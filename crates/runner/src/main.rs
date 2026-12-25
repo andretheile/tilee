@@ -14,6 +14,8 @@ mod callers;
 #[cfg(target_os = "linux")]
 mod check;
 #[cfg(target_os = "linux")]
+mod connector;
+#[cfg(target_os = "linux")]
 mod database;
 #[cfg(target_os = "linux")]
 mod guided;

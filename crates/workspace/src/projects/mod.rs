@@ -43,6 +43,7 @@ pub use crate::volumes::PROJECTS as FOLDERS;
 pub use environment::{Built, Way};
 use git::Remote;
 pub use git::Source;
+pub use lock_file::Requirements;
 pub use look::Difference;
 pub use package::Installed;
 

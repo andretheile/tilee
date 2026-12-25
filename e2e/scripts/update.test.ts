@@ -156,9 +156,12 @@ function asleep(m: Machine, handle: string): void {
   m.docker.update((s) => (s.containers[`board-ws-${handle}`]!.running = false));
   m.world.db.prepare("INSERT INTO workspace_sleep (user_id, state, since) VALUES (?, 'asleep', ?) ON CONFLICT (user_id) DO UPDATE SET state = 'asleep'").run(idFor(handle), new Date().toISOString());
 }
-/** A routine due within the next two minutes makes the workspace busy; returns how to end that. */
+/**
+ * A routine due within the next two minutes makes the workspace busy; returns how to end that. Its time is a whole
+ * minute, so this one is due in one to two minutes.
+ */
 async function dueRoutine(m: Machine, handle: string): Promise<() => Promise<void>> {
-  const time = new Date(Date.now() + 60_000).toISOString().slice(11, 16);
+  const time = new Date(Date.now() + 120_000).toISOString().slice(11, 16);
   const body = { title: 'Morning', prompt: 'Say hello', quiet: false, schedule: { kind: 'daily', times: [time] } };
   const made = await m.world.api('POST', '/api/routines', { as: handle, body });
   expect(made.status, made.text).toBe(201);

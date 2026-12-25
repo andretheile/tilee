@@ -3,7 +3,7 @@
 use std::error::Error;
 use std::io;
 use std::os::unix::net::UnixListener;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
@@ -30,23 +30,21 @@ use crate::projects::{self, Projects};
 use crate::repo::{Held, Repository};
 use crate::reports::{Kind, Reporter, Reports};
 use crate::runs::{self, Runs};
-use crate::scripts::{Jobs, ReaderParts, Readers, Scripts, Starter};
+use crate::scripts::{Jobs, Launcher, ReaderParts, Readers, Scripts, Starter, Writable};
 use crate::secrets::Secrets;
 use crate::settings::Settings;
 use crate::sleep;
-use crate::socket::{self, Socket};
+use crate::socket::{self, Door, Socket};
 use crate::triggers::{Kinds, Triggers};
 use crate::uploads::Uploads;
 use crate::users::{Slot, User, Users};
 
-const TRIGGERS: &str = "/api/workspace/triggers";
+const LINE: &str = "/api/workspace/triggers";
 const SECRETS: &str = ".board/secrets.json";
 const MAIL: &str = ".board/mail.json";
 const SOCKET: &str = ".board/board.sock";
 /// What the runner writes down of its own work.
 const WORK: &str = ".board-runner";
-/// The start of the container made one here for each user that runs scripts of tiles.
-const WRITABLE: &str = "/run/board";
 
 /// What of it is still to be done when it is told to stop may take so long: the container is killed soon after.
 const ENDING: Duration = Duration::from_secs(5);
@@ -85,7 +83,7 @@ pub async fn run(
     let allowance = Allowance::new(settings.allowance.as_deref(), files, database.clone(), reports.clone(), log.clone());
     let tables = Tables::new(database.clone(), allowance.clone(), reports.clone(), log.clone());
     let (tell, news) = unbounded_channel();
-    let secrets = Secrets::open(settings.home.join(SECRETS), users.are_apart(), tell, reports.clone(), log.clone())?;
+    let secrets = Secrets::open(settings.home.join(SECRETS), tell, reports.clone(), log.clone())?;
     let (front, path) = listen(front, settings)?;
     let mut env = settings.passed_on.clone();
     env.insert("BOARD_SOCKET".to_owned(), path.display().to_string());
@@ -112,17 +110,14 @@ pub async fn run(
         log: log.clone(),
     };
     let projects = Projects::open(parts, &work)?;
+    let writers = [User::Script, User::Job].into_iter().chain(Slot::all().map(User::Project));
+    let writable = Writable::open(&users, &settings.home.join(".board"), writers)?;
     let starter = Arc::new(Starter {
         repository: Arc::clone(&repository),
-        writable: writable(&users, settings)?,
-        users: users.clone(),
-        callers: callers.clone(),
-        secrets: secrets.clone(),
         database: database.clone(),
         allowance: allowance.clone(),
         projects: projects.clone(),
-        person: person.clone(),
-        env,
+        launcher: Launcher { users: users.clone(), callers: callers.clone(), secrets: secrets.clone(), person: person.clone(), env, writable },
     });
     let jobs = Jobs::open(Arc::clone(&starter), work.join("jobs.json"), hub.clone(), log.clone())?;
     let scripts = Scripts::new(starter, hub.clone(), reports.clone(), log.clone());
@@ -150,8 +145,7 @@ pub async fn run(
         log: log.clone(),
     });
     let socket = Socket::new(socket::Parts {
-        callers: callers.clone(),
-        scripts: scripts.clone(),
+        door: Door::new(callers.clone(), scripts.refreshes().clone(), hub.clone(), log),
         board: board.clone(),
         database: database.clone(),
         allowance: allowance.clone(),
@@ -160,8 +154,6 @@ pub async fn run(
         mail: mail.clone(),
         readers: readers.clone(),
         users: users.clone(),
-        hub: hub.clone(),
-        log: log.clone(),
     });
     let memory = Memory::of(settings.repository.clone());
     let parts = runs::Parts {
@@ -182,7 +174,7 @@ pub async fn run(
     let mut reporter = Reporter::new(reports.clone(), hub.clone());
     board.report(&mut reporter);
     reporter.add(Kind::Agents, agents.report());
-    reporter.add(Kind::Secrets, secrets.report());
+    reporter.add(Kind::Secrets, secrets.report("/api/workspace/secrets", apart));
     reporter.add(Kind::Mailbox, mail.report());
     reporter.add(Kind::Projects, projects.report());
     reporter.add(Kind::Scripts, scripts.report());
@@ -220,10 +212,10 @@ pub async fn run(
     // Nothing goes up before the hub has the workspace on its line.
     let watch = board.clone().watch().await;
     let all = reporter.kinds();
-    let mut triggers = Triggers::new(kinds, hub.clone(), log.clone());
+    let mut triggers = Triggers::new(kinds, LINE, hub.clone(), log.clone());
     // A file is read for a tile only where the reader has a user of its own.
     let abilities: Abilities = if apart { [Ability::Scripts, Ability::Intake].into_iter().collect() } else { [Ability::Scripts].into_iter().collect() };
-    let mut line = hub.line(TRIGGERS, &abilities, log.clone());
+    let mut line = hub.line(LINE, &abilities, log.clone());
     log.info("runner.start", &[("dir", &settings.repository.display()), ("hub", &settings.hub)]);
     // What it sends of a board is much to put together, and nothing else is to wait for it.
     let mut beside = JoinSet::new();
@@ -239,7 +231,7 @@ pub async fn run(
     beside.spawn(kept.keep_order());
     beside.spawn(jobs.clone().keep());
     log.info("socket.listening", &[("path", &path.display())]);
-    beside.spawn(socket.serve(front));
+    beside.spawn(socket::serve(socket, front));
     loop {
         tokio::select! {
             came = line.next() => match came {
@@ -272,20 +264,5 @@ fn listen(front: Option<UnixListener>, settings: &Settings) -> io::Result<(tokio
         let _ = std::fs::remove_file(&path);
         UnixListener::bind(&path)
     };
-    let front = front.map_or_else(own, Ok)?;
-    let path = front.local_addr()?.as_pathname().map(Path::to_owned).ok_or_else(|| io::Error::other("the socket of bin/board has no path"))?;
-    front.set_nonblocking(true)?;
-    Ok((tokio::net::UnixListener::from_std(front)?, path))
-}
-
-/// The folder with one for each user whose scripts can write there to a file that the runner makes for them.
-fn writable(users: &Users, settings: &Settings) -> io::Result<PathBuf> {
-    if users.are_apart() {
-        return Ok(WRITABLE.into());
-    }
-    let folder = settings.home.join(".board");
-    for user in [User::Script, User::Job].into_iter().chain(Slot::all().map(User::Project)) {
-        std::fs::create_dir_all(folder.join(format!("{}-out", user.name())))?;
-    }
-    Ok(folder)
+    socket::ready(front.map_or_else(own, Ok)?)
 }

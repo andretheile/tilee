@@ -50,7 +50,7 @@ impl Sleep {
         if let Some(why) = self.is_busy() {
             return Answer::failed(why.to_owned());
         }
-        let paused = self.parts.scripts.pause();
+        let paused = self.parts.scripts.refreshes().pause();
         // What the person arranged a moment ago is in a commit then.
         drop(self.parts.board.turn().await);
         if let Err(why) = self.parts.reports.settled(None).await {

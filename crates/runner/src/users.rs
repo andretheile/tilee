@@ -25,6 +25,7 @@ use tilee_workspace::exec::{self, Answer, Control};
 use tilee_workspace::ids::Account;
 use tilee_workspace::refusal::{About as _, Refusal, Result};
 use tilee_workspace::request::Failure;
+use tilee_workspace::start::HomeUser;
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader, Lines};
 use tokio::net::unix::pipe::{Receiver, Sender};
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
@@ -104,6 +105,8 @@ pub enum User {
     Mail,
     /// As whom the reader of a tile reads a file. It reaches no network.
     Reader,
+    /// As whom the script of a tile runs at a connector. It reaches what that tile's person let it reach there.
+    Home(HomeUser),
 }
 
 const PROJECTS: [&str; MAX] = ["project1", "project2", "project3", "project4"];
@@ -123,6 +126,7 @@ impl User {
             Self::Command(slot) => COMMANDS[slot.0 as usize - 1],
             Self::Mail => "imap",
             Self::Reader => "intake",
+            Self::Home(user) => user.name(),
         }
     }
 }
@@ -256,7 +260,16 @@ impl Users {
 
     /// The number of a user, where each is one of their own.
     pub fn number(&self, user: User) -> Result<Option<u32>> {
-        if self.are_apart() { Account::of(user.name()).map(|account| Some(account.uid)) } else { Ok(None) }
+        Ok(self.account(user)?.map(|account| account.uid))
+    }
+
+    /// The number of the group that is a user's own, where each is one of their own.
+    pub fn group(&self, user: User) -> Result<Option<u32>> {
+        Ok(self.account(user)?.map(|account| account.gid))
+    }
+
+    fn account(&self, user: User) -> Result<Option<Account>> {
+        self.are_apart().then(|| Account::of(user.name())).transpose()
     }
 
     /// The home of a user, which is the runner's own where everybody is the same user.

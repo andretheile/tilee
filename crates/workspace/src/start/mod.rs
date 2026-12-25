@@ -34,13 +34,13 @@ use crate::refusal::{About as _, Refusal, Result};
 use crate::step::{self, Step};
 use crate::volumes::{FILES, HOMES, KEPT, MARKER, Marked, REPO, RUNNERS, marked, residents};
 use crate::wire;
-use home_rules::HomeRules;
+pub use home_rules::{HomeRules, HomeTile, HomeUser, Places};
 
 const TINI: &str = "/usr/bin/tini";
 /// How a person puts the volumes right.
 const RECREATE: &str = "Prepare it with: scripts/add-workspace <handle> --recreate.";
-/// In the runner's home, which root cannot enter here.
-const RULES_FILE: &str = "home-rules.json";
+/// The rules of a connector's tiles, in the runner's home, which root cannot enter here.
+pub const RULES_FILE: &str = "home-rules.json";
 /// The rights, by their numbers.
 const RIGHTS: [(u32, &str); 3] = [(6, "SETGID"), (7, "SETUID"), (12, "NET_ADMIN")];
 

@@ -42,7 +42,7 @@ pub async fn tiles(repository: &Repository) -> Result<Tiles> {
     let programs = declared.values().flatten().filter_map(|script| path(repository, &script.script)).collect::<Vec<_>>();
     let programs = repository.find(Place::Folder, &programs.iter().map(String::as_str).collect::<Vec<_>>()).await?;
     for script in declared.values_mut() {
-        if let Some(why) = script.as_ref().ok().and_then(|script| not_startable(repository, "refresh", &script.script, &programs)) {
+        if let Some(why) = script.as_ref().ok().and_then(|script| not_among(repository, "refresh", &script.script, &programs)) {
             *script = Err(why);
         }
     }
@@ -99,7 +99,7 @@ async fn startable<T>(repository: &Repository, tile: &TileName, what: &str, says
     let says = says.map_err(wrong)?;
     let programs = path(repository, script(&says)).unwrap_or_default();
     let programs = repository.find(Place::Folder, &[&programs]).await.map_err(|why| wrong(why.to_string()))?;
-    not_startable(repository, what, script(&says), &programs).map_or(Ok(says), |why| Err(wrong(why)))
+    not_among(repository, what, script(&says), &programs).map_or(Ok(says), |why| Err(wrong(why)))
 }
 
 /// The `widget.json` of each of these tiles; nothing for one that cannot be read, as when somebody writes it just now.
@@ -117,14 +117,26 @@ fn path(repository: &Repository, script: &Script) -> Option<String> {
     script.program.strip_prefix(repository.folder()).ok()?.to_str().map(str::to_owned)
 }
 
-/// Why the program of a script cannot be started, as far as its file tells.
-fn not_startable(repository: &Repository, what: &str, script: &Script, found: &[Found]) -> Option<String> {
+/// Why a script cannot be started whose program was looked for in the repository.
+fn not_among(repository: &Repository, what: &str, script: &Script, found: &[Found]) -> Option<String> {
     let path = path(repository, script)?;
+    let program = found.iter().find(|file| file.path == path);
+    not_startable(what, script, program.map(|file| Program { is_file: file.is_file(), is_executable: file.executable }))
+}
+
+/// What is there where a script has its program.
+pub struct Program {
+    pub is_file: bool,
+    pub is_executable: bool,
+}
+
+/// Why a script cannot be started, as far as its program tells.
+pub fn not_startable(what: &str, script: &Script, program: Option<Program>) -> Option<String> {
     let named = script.command.split_whitespace().next().unwrap_or_default();
-    let why = match found.iter().find(|file| file.path == path) {
+    let why = match program {
         None => "does not exist",
-        Some(file) if !file.is_file() => "is not a file",
-        Some(file) if !file.executable => "is not executable (chmod +x)",
+        Some(Program { is_file: false, .. }) => "is not a file",
+        Some(Program { is_executable: false, .. }) => "is not executable (chmod +x)",
         Some(_) => return None,
     };
     Some(format!("{what} script {named} {why}"))
