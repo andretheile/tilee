@@ -117,6 +117,7 @@ async fn read(State(chat): State<Chat>, caller: Caller, Query(Which { conversati
     let mut state = look.await?;
     if let Some(messages) = state["messages"].as_array_mut() {
         shows.says_what_stands(&caller.account, messages).await?;
+        shows.add_files(&caller, messages).await?;
     }
     Ok(Json(state))
 }
@@ -258,6 +259,7 @@ async fn events(State(chat): State<Chat>, caller: Caller, Path(run): Path<String
             caller.still(everyone)?;
             if let Some(end) = said.end() {
                 end.leaves_offered(|tile| asks.offered.get().map_or(Ok(false), |is_offered| is_offered(everyone, &caller.account, tile)))?;
+                end.finds_files(|text| asks.files.get().map_or(Ok(Vec::new()), |has| has.named(everyone, &caller.account, text)))?;
             }
             Ok(said)
         },

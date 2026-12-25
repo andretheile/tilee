@@ -113,7 +113,7 @@ async fn what_the_person_saw_is_what_the_gallery_gets_and_only_once_it_is_sent()
     let world = World::new(&[("README.md", "# Ideas")]).await;
     let World { hub, github } = &world;
     let entry = hub.offers("anna", "runs", &copy().with("playbook.md", "# Runs\n\nAsk how far.\n")).await;
-    assert_eq!((hub.gallery.takes_proposals(), &hub.gets("anna", "/api/board").await["galleryProposals"]), (true, &json!(true)));
+    assert_eq!((hub.kit.offered().contains("galleryProposals"), &hub.gets("anna", "/api/board").await["galleryProposals"]), (true, &json!(true)));
     assert_eq!(world.mine(&entry).await, (Value::Null, Value::Null));
     assert_eq!(hub.gets("anna", &format!("/api/library/{entry}/contribution")).await, json!({ "project": null }));
     let (_, folder) = hub.asks("anna", "POST", &format!("/api/library/{entry}/contribution"), typed("harbour-runs", 1)).await;
@@ -517,7 +517,7 @@ async fn an_entry_and_an_account_take_what_waits_with_them() {
 #[tokio::test]
 async fn without_the_app_nothing_is_shared_with_everyone() {
     let hub = Hub::new().await;
-    assert!(!hub.gallery.takes_proposals());
+    assert!(!hub.kit.offered().contains("galleryProposals"));
     let entry = hub.offers("anna", "runs", &copy()).await;
     assert_eq!(hub.asks("anna", "POST", &format!("/api/library/{entry}/contribution"), typed("runs", 1)).await.0, 404);
     let shown = hub.gets("anna", &format!("/api/library/{entry}")).await;

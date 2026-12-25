@@ -66,18 +66,18 @@ pub enum Question {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Limits {
     /// How many page accounts a person may manage.
-    managed: i64,
+    pub managed: i64,
     /// How many of them a person may make in 24 hours, so that nobody uses up handles by making and deleting them.
-    in_a_day: Option<i64>,
+    pub in_a_day: Option<i64>,
     /// How many accounts the server takes.
-    accounts: Option<i64>,
+    pub accounts: Option<i64>,
 }
 
 /// A program that may publish tiles to an account.
 #[derive(Debug, Serialize)]
 pub struct Source {
-    id: String,
-    name: String,
+    pub id: String,
+    pub name: String,
 }
 
 /// The manager is not being deleted: one who is manages nothing any longer.
@@ -115,21 +115,23 @@ impl Everyone<'_> {
         )
     }
 
-    fn managers(&self, account: &str) -> Result<Vec<Profile>> {
+    /// The persons who manage a page account, the owner first.
+    pub fn managers(&self, account: &str) -> Result<Vec<Profile>> {
         self.profiles(
             &format!("SELECT {PROFILE} FROM page_managers m JOIN users p ON p.id = m.manager_id AND p.kind = 'person' WHERE m.account_id = ? ORDER BY m.added_at, m.rowid"),
             account,
         )
     }
 
-    fn owner(&self, account: &str) -> Result<Option<String>> {
+    /// The id of a page account's owner.
+    pub fn owner(&self, account: &str) -> Result<Option<String>> {
         let owner =
             format!("SELECT p.id FROM page_managers m JOIN users p ON p.id = m.manager_id AND p.kind = 'person' WHERE m.account_id = ? AND {STAYS} ORDER BY m.added_at, m.rowid");
         Ok(self.column(&owner, [account])?.into_iter().next())
     }
 
     /// The page accounts that would be left with nobody without this person, by their handles.
-    pub(super) fn only_managed_by(&self, person: &str) -> Result<Vec<Profile>> {
+    pub fn only_managed_by(&self, person: &str) -> Result<Vec<Profile>> {
         self.profiles(
             &format!(
                 "SELECT {PROFILE} FROM users a WHERE kind = 'page' AND id IN (SELECT account_id FROM page_managers WHERE manager_id = ?1)
@@ -148,7 +150,8 @@ impl Everyone<'_> {
         Ok(profiles.collect::<rusqlite::Result<_>>()?)
     }
 
-    fn create_page_account(&self, id: &str, handle: &str, name: &str, person: &str, limits: Limits, listed: bool) -> Result<Outcome<Option<Profile>>> {
+    /// Makes a page account, and the person its owner. `listed` as an administrator says it (handles.rs).
+    pub fn create_page_account(&self, id: &str, handle: &str, name: &str, person: &str, limits: Limits, listed: bool) -> Result<Outcome<Option<Profile>>> {
         self.change(|| {
             if let Some(problem) = self.handle_problem(handle, None, listed)? {
                 return Ok(Err(problem));
@@ -193,7 +196,8 @@ impl Everyone<'_> {
         Ok(made.next()?.map(|row| row.get::<_, Text>(0)).transpose()?.map(|at| Time(at.0.0 + DAY)))
     }
 
-    fn add_manager(&self, account: &str, person: &str, most: i64) -> Result<Outcome<bool>> {
+    /// Has a person manage a page account as well. `most` is how many they may. False where they do already.
+    pub fn add_manager(&self, account: &str, person: &str, most: i64) -> Result<Outcome<bool>> {
         self.change(|| {
             if self.person(person)?.is_none() {
                 return Ok(Err(Refusal::NotAPerson));
@@ -211,7 +215,7 @@ impl Everyone<'_> {
 
     /// Any manager may leave, but only the owner takes another one off, and the last one stays: somebody can always
     /// act for the account, and delete it. Answers with the sources that ended.
-    fn remove_manager(&self, account: &str, person: &str, asker: &str) -> Result<Outcome<Vec<Source>>> {
+    pub fn remove_manager(&self, account: &str, person: &str, asker: &str) -> Result<Outcome<Vec<Source>>> {
         self.change(|| {
             if !self.manages(person, account)? {
                 return Ok(Err(Refusal::NotFound));

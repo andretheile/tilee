@@ -130,7 +130,7 @@ impl Everyone<'_> {
 
     /// Makes a session act for a page account that its person manages, or for the person again. False, and nothing
     /// changes, where the person does not manage it, or there is no such session.
-    fn act_as(&self, session: &str, account: Option<&str>) -> Result<bool> {
+    pub fn act_as(&self, session: &str, account: Option<&str>) -> Result<bool> {
         let mut act = self.db.prepare_cached(
             "UPDATE sessions SET acting_as = ?2 WHERE hash = ?1 AND (?2 IS NULL OR EXISTS (
                SELECT 1 FROM page_managers m JOIN standing a ON a.id = m.account_id AND a.kind = 'page' WHERE m.account_id = ?2 AND m.manager_id = user_id))",

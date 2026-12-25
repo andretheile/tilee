@@ -18,12 +18,13 @@ export const PROBE = 'stress-probe';
 export class ChatLoop {
   /**
    * @param {import('../load/page.mjs').StandInPage[]} pages pages with `trackRuns`, of accounts with a runner
-   * @param {{ pauseMs?: number, waitMs?: number }} options the pause after a run (random, up to), and the longest wait for its end
+   * @param {{ pauseMs?: number, waitMs?: number, each?: number }} options the pause after a run (random, up to), the longest wait for its end, and how many runs each page has at the most
    */
-  constructor(pages, { pauseMs = 0, waitMs = 60_000 } = {}) {
+  constructor(pages, { pauseMs = 0, waitMs = 60_000, each = Infinity } = {}) {
     this.pages = pages;
     this.pauseMs = pauseMs;
     this.waitMs = waitMs;
+    this.each = each;
     this.stopped = false;
     /** run id → { page, at } of every message the hub accepted. */
     this.accepted = new Map();
@@ -35,8 +36,13 @@ export class ChatLoop {
     this.loops = this.pages.map((page) => this.#loop(page));
   }
 
+  /** Resolves when every page has had its runs (`each`), or was stopped. */
+  async done() {
+    await Promise.all(this.loops);
+  }
+
   async #loop(page) {
-    while (!this.stopped) {
+    for (let had = 0; had < this.each && !this.stopped; ) {
       this.sent += 1;
       const run = await page.sendChat();
       if (!run) {
@@ -44,6 +50,7 @@ export class ChatLoop {
         await sleep(1000 + Math.random() * 1000);
         continue;
       }
+      had += 1;
       this.accepted.set(run, { page, at: performance.now() });
       const end = performance.now() + this.waitMs;
       // Also once stopped: the run that goes is waited for.
@@ -55,7 +62,7 @@ export class ChatLoop {
   /** Sends nothing more; waits for the runs that go to end (each at most `waitMs`). */
   async stop() {
     this.stopped = true;
-    await Promise.all(this.loops);
+    await this.done();
   }
 }
 

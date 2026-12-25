@@ -79,6 +79,13 @@ pub(crate) struct Waiting {
     pub invite: Option<String>,
 }
 
+/// A provider that the page has a button for.
+#[derive(Serialize)]
+pub(crate) struct Offered {
+    id: String,
+    name: String,
+}
+
 /// One of a person's, as the page gets it.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -178,6 +185,11 @@ pub(crate) fn routes(entry: &Arc<Entry>, joining: &Arc<Joining>, confirmations: 
 }
 
 impl Identities {
+    /// The providers that one can sign in with, in the order in which the page shows them.
+    pub fn offered(&self) -> Vec<Offered> {
+        self.providers.iter().map(|provider| Offered { id: provider.id().to_owned(), name: provider.name().to_owned() }).collect()
+    }
+
     /// Whoever waits in this browser for an account; 410 `identity_expired` if they waited too long, or the server does not
     /// offer their provider any more.
     pub fn waiting(&self, headers: &HeaderMap) -> Option<Answer<Waiting>> {

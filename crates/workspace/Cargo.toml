@@ -15,7 +15,7 @@ mail-parser = { version = "0.11", features = ["full_encoding"] }
 nix = { version = "0.32", default-features = false, features = ["process", "signal", "socket", "uio", "user"] }
 regex.workspace = true
 rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
-rustix = { workspace = true, features = ["event", "fs", "net", "pipe", "process", "rand", "stdio", "thread"] }
+rustix = { workspace = true, features = ["event", "fs", "net", "pipe", "process", "pty", "rand", "stdio", "termios", "thread"] }
 serde.workspace = true
 serde_json.workspace = true
 tilee-clock.workspace = true

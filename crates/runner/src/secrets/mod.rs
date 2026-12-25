@@ -77,6 +77,7 @@ impl Secrets {
     pub fn open(file: PathBuf, are_safe: bool, news: UnboundedSender<News>, reports: Reports, log: Log) -> io::Result<Self> {
         let key = Key::new().map_err(io::Error::other)?;
         let (file, kept) = OwnFile::<Kept>::open(file, &log)?;
+        let kept = kept.ok().flatten().unwrap_or_default();
         Ok(Self(Arc::new(Inner { key, are_safe, kept: Mutex::new(kept), file, news, reports, log })))
     }
 
@@ -120,7 +121,7 @@ impl Secrets {
             if this.0.are_safe {
                 report["protected"] = true.into();
             }
-            report
+            Some(report)
         })
     }
 

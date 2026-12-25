@@ -64,7 +64,7 @@ impl Areas {
             chat.keeps_from(tools);
         }
         let gallery = Gallery::new(env, &tilee_gallery::On { kit, net, channels: &channels, workspaces: &workspaces, boards: &boards, workbench: &workbench, chat: &chat })?;
-        let tiles = Arc::new(Tiles::new(kit, env, &channels, &boards, &scripts)?);
+        let tiles = Arc::new(Tiles::new(env, &tilee_tiles::On { kit, channels: &channels, boards: &boards, chat: &chat, scripts: &scripts, gallery: &gallery })?);
         // Before the sharing, which looks up on a board what an entry of Today names of others.
         let day = Day::new(kit, &channels, &boards, &workspaces, &workbench, &chat);
         let for_sharing =
@@ -80,7 +80,7 @@ impl Areas {
             tiles.routes(),
             day.routes(),
             sharing.routes(),
-            tilee_entry::routes(kit, env, net, &post, &workspaces, &boards)?,
+            tilee_entry::routes(env, tilee_entry::On { kit, net, post: &post, channels: &channels, workspaces: &workspaces, boards: &boards, chat: &chat, day: &day })?,
         ];
         let board = areas.into_iter().fold(health(env)?, Routes::and);
         let on = tilee_apps::On { kit, net, boards: &boards, assistant: Arc::new(ForApps::new(kit, chat)), is_site: Box::new(tiles.is_name_of_a_site()), board: &board };
@@ -93,7 +93,7 @@ impl Areas {
 pub(crate) fn commands(net: &Net) -> Commands {
     monitoring::commands()
         .and(archive::commands())
-        .and(tilee_entry::commands())
+        .and(tilee_entry::commands(net))
         .and(tilee_workspaces::commands())
         .and(tilee_boards::commands())
         .and(tilee_chat::commands())

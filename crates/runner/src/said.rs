@@ -6,6 +6,55 @@
 use tilee_rules::said::Table;
 
 pub const RUNNER: Table = tilee_rules::table! {
+    // --- The agents, and how each is signed in -------------------------------------------------------
+    "agent.not_installed": "{agent} is not installed in this workspace.",
+    "agent.no_answer": "{agent} did not answer in time.",
+    "agent.unreadable": "Could not read the login state of {agent}.",
+    "agent.not_checked": "Could not be checked.",
+    "agent.not_signed_in": "Not signed in.",
+    "agent.long_lived_token": "Signed in with a long-lived token from the environment.",
+    "agent.login_may_have_ended": "The login may have ended; sign in again.",
+    "agent.antigravity.link": "The login of the Antigravity CLI is behind a link, which the runner does not follow. Sign out and connect it again.",
+    "agent.antigravity.not_own": "The login file of the Antigravity CLI does not belong to its user. Sign out and connect it again.",
+    "agent.antigravity.too_big": "The login file of the Antigravity CLI is too big to be a login. Sign out and connect it again.",
+    "agent.antigravity.unknown": "The login file of the Antigravity CLI is not in a form the runner knows, so it cannot tell whether it is signed in. Sign out and connect it again.",
+    "agent.copilot.link": "The state file of GitHub Copilot CLI is behind a link, which the runner does not follow. Sign out and connect it again.",
+    "agent.copilot.not_own": "The state file of GitHub Copilot CLI does not belong to its user. Sign out and connect it again.",
+    "agent.copilot.user_without_token": "GitHub Copilot CLI names an account but keeps no login in its file, so the runner cannot tell whether it is signed in. Sign out and connect it again.",
+    "agent.copilot.unknown": "The state file of GitHub Copilot CLI is not in a form the runner knows, so it cannot tell whether it is signed in. Sign out and connect it again.",
+    "agent.opencode.no_key": "OpenCode has no API key yet. Put one in from a terminal of the workspace: opencode auth login, as the user opencode.",
+
+    // --- A guided sign-in ---------------------------------------------------------------------------
+    "login.in_terminal": "Sign in from a terminal in the workspace instead, as the user {user}, with the CLI's own sign-in; Settings, Your AI, says at its foot how to open one.",
+    "login.not_confirmed": "The guided sign-in for {agent} is not confirmed yet.",
+    "login.time_limit_minutes": "The sign-in took longer than {n} minute and was stopped.|The sign-in took longer than {n} minutes and was stopped.",
+    "login.no_link": "{agent} did not show a sign-in link.",
+    "login.no_shown_link": "{agent} did not show a sign-in link that can be shown here.",
+    "login.host_not_allowed": "{agent} showed a sign-in link to a site that is not one of its vendor's sign-in sites, so it is not shown.",
+    "login.code_refused": "{agent} did not accept the code. Each sign-in link takes one code: start the sign-in again.",
+    "login.terminal_failed": "The sign-in could not be started ({error}).",
+    "login.signed_in": "Signed in to {agent}.",
+    "login.not_confirmed_after": "{agent} said the sign-in worked, but it could not be confirmed. Start the sign-in again.",
+    "login.cli_stopped": "The sign-in did not finish: {agent} was stopped.",
+    "login.cli_exit": "The sign-in did not finish: {agent} exited with code {code}.",
+    "login.hint.codex": "Device code sign-in has to be turned on in your ChatGPT security settings first.",
+    "login.hint.copilot": "Use a GitHub account with a Copilot plan; an organisation that gives you Copilot must allow Copilot CLI.",
+    "login.stopped_cancelled": "The sign-in was cancelled.",
+    "login.restarting": "The sign-in was stopped because the workspace is restarting.",
+    "login.not_waiting": "This sign-in is not waiting for a code.",
+    "login.busy": "Another sign-in is still running in this workspace; finish or cancel it first.",
+    "login.no_such_agent": "There is no agent called \"{agent}\".",
+    "login.no_such_sign_in": "No such sign-in is waiting for a code.",
+    "login.code_again": "{reason} Paste it again.",
+    "login.code_exhausted": "{reason} The sign-in was stopped after {n} attempts; start it again.",
+
+    // --- Signing out, also when the time to stay signed in is up -------------------------------------
+    "logout.exit_but_out": "{agent}'s sign-out exited with code {code}, but it is signed out now.",
+    "logout.no_command": "{agent} has no sign-out command the runner can use; sign out in a terminal, as the user {user}.",
+    "logout.missing": "{agent} is not installed in this workspace.",
+    "access.no_sign_out_left": "Its time to stay signed in has ended, but {agent} has no sign-out the runner can run: a login it has stays in the workspace until you sign out in a terminal, as the user {user}.",
+    "access.missing_left": "Its time to stay signed in has ended, but {agent} is not installed, so it could not be signed out. A login it left in /home/{user} stays until removed in a terminal, as the user {user}.",
+
     // --- Secrets -----------------------------------------------------------------------------------
     "secret.not_stored": "The value of {name} was not stored: {reason}.",
     "secret.value_empty": "the value is empty",

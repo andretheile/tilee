@@ -11,7 +11,7 @@ use std::time::Duration;
 use axum::body::Body;
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse as _, Response};
 use futures_util::TryStreamExt as _;
 use rustix::fs::OFlags;
@@ -63,6 +63,8 @@ pub struct ForAnybody(Arc<Mutex<HashMap<Client, usize>>>);
 /// Who loads such a file. A handler takes it from the request.
 pub struct Loads {
     client: Client,
+    /// It asks what there is to load, and gets none of it.
+    only_looks: bool,
     /// The versions that the client has.
     holds: String,
     cut: Cut,
@@ -73,7 +75,12 @@ impl<S: Sync> FromRequestParts<S> for Loads {
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Answer<Self> {
         let Ok(client) = Client::from_request_parts(parts, state).await;
-        Ok(Self { client: site_of(client), holds: text(&parts.headers, &header::IF_NONE_MATCH), cut: parts.extensions.get().cloned().unwrap_or_default() })
+        Ok(Self {
+            client: site_of(client),
+            only_looks: parts.method == Method::HEAD,
+            holds: text(&parts.headers, &header::IF_NONE_MATCH),
+            cut: parts.extensions.get().cloned().unwrap_or_default(),
+        })
     }
 }
 
@@ -84,6 +91,9 @@ impl ForAnybody {
             Ok(held) => return Ok(held),
             Err(headers) => headers,
         };
+        if to.only_looks {
+            return start(path, headers, None).await;
+        }
         let Some(place) = self.take(to) else {
             let busy = Refusal::new(StatusCode::SERVICE_UNAVAILABLE, "busy", "too many files are being sent; try again in a moment");
             return Err(instead(busy.retry_after(Wait(Duration::from_secs(5))), headers));
@@ -169,9 +179,11 @@ async fn read(path: &Path, place: Option<Place>) -> io::Result<(u64, Body)> {
     Ok((about.len(), Body::from_stream(pieces)))
 }
 
-/// `refusal` with what a page may do with the answer, as the file itself would have had it.
+/// `refusal` with what a page may do with the answer, as the file itself would have had it. Nobody keeps it: the file may
+/// be there the next time.
 fn instead(refusal: Refusal, headers: HeaderMap) -> Refusal {
     let of_the_file = [header::CONTENT_DISPOSITION, header::CONTENT_LENGTH, header::CONTENT_TYPE, header::ETAG, header::CACHE_CONTROL];
+    let refusal = refusal.header(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.iter().filter(|(name, _)| !of_the_file.contains(name)).fold(refusal, |refusal, (name, value)| refusal.header(name.clone(), value.clone()))
 }
 
@@ -199,13 +211,12 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use axum::body::to_bytes;
-    use axum::http::HeaderValue;
     use tokio::time::timeout;
 
     use super::*;
 
     fn loads(client: usize) -> Loads {
-        Loads { client: Ipv4Addr::from(u32::try_from(client).unwrap()).into(), holds: String::new(), cut: Cut::default() }
+        Loads { client: Ipv4Addr::from(u32::try_from(client).unwrap()).into(), only_looks: false, holds: String::new(), cut: Cut::default() }
     }
 
     #[tokio::test]
@@ -218,6 +229,7 @@ mod tests {
             (header::CONTENT_TYPE, HeaderValue::from_static("image/png")),
             (header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")),
             (header::ETAG, HeaderValue::from_static("\"a\"")),
+            (header::CACHE_CONTROL, HeaderValue::from_static("immutable")),
         ]);
         let answer = send(&HeaderMap::new(), &file, headers.clone()).await.unwrap();
         assert_eq!((&answer.headers()[header::CONTENT_LENGTH], &answer.headers()[header::CONTENT_TYPE]), (&HeaderValue::from(200_000), &HeaderValue::from_static("image/png")));
@@ -227,7 +239,7 @@ mod tests {
             let refusal = send(&HeaderMap::new(), path, headers.clone()).await.unwrap_err();
             assert_eq!(refusal.code(), "file_gone", "{path:?}");
             let answer = refusal.into_response();
-            assert_eq!(answer.headers()[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+            assert_eq!((&answer.headers()[header::X_CONTENT_TYPE_OPTIONS], &answer.headers()[header::CACHE_CONTROL]), (&"nosniff".parse().unwrap(), &"no-store".parse().unwrap()));
             assert!(!answer.headers().contains_key(header::ETAG) && answer.headers()[header::CONTENT_TYPE] == "application/json");
         }
     }
@@ -273,6 +285,9 @@ mod tests {
         let refusal = places.send(loads(PLACES), Path::new("/"), HeaderMap::new()).await.unwrap_err();
         assert_eq!(refusal.code(), "busy");
         assert_eq!(refusal.into_response().headers()[header::RETRY_AFTER], "5");
+        // Who only asks what there is needs no place.
+        let looks = Loads { only_looks: true, ..loads(PLACES) };
+        assert_eq!(places.send(looks, Path::new("/"), HeaderMap::new()).await.unwrap_err().code(), "file_gone");
         held.clear();
         assert!(places.lock().is_empty());
     }

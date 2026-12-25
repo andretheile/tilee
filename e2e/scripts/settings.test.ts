@@ -65,19 +65,13 @@ const FIXED_IN_IMAGE = ['PORT', 'WIDGET_PORT', 'SHELL_DIST_DIR', 'GALLERY_DIR', 
 const NOT_PASSED = ['WORKSPACE_DIR', 'TELEGRAM_API_URL', 'GALLERY_API_URL', 'EXTRA_CA_FILE'];
 /** Words in the hub's sources that are written as settings are, and are none. */
 const NO_SETTINGS = ['GET', 'METRICS_TOKEN', 'EVENTS_TOKEN', 'TELEGRAM_TOKEN', 'TELEGRAM_BOT_TOKEN', 'GALLERY_APP_KEY', 'GALLERY_TOKEN', 'GITHUB_TOKEN'];
-/** Of areas that are not in the new hub yet. Empty at the swap, and gone with it. */
-const NOT_YET = [
-  'ACCOUNTS_LEFT_SHOWN', 'BUILD_RELEASE', 'BUILD_SOURCE', 'EXPLORE',
-  'GIVEN_FILES_ARRIVING_MB', 'GIVEN_FILES_MB_PER_DAY', 'HUB_IMAGE', 'MAILBOXES', 'MAX_ACCOUNTS', 'MAX_PAGE_ACCOUNTS', 'MAX_PEOPLE',
-  'MAX_SIGNUPS_PER_DAY', 'MAX_WORKSPACES', 'OIDC_FILE', 'PUBLISH_ARRIVING_MB', 'PUBLISH_MB_PER_DAY', 'WORKSPACE_MODE',
-];
 
 /** Other programs than the hub, with an environment of their own. */
 const OTHER_PROGRAMS = /^crates\/(link|node|front|provisioner|runner|trial|workspace)\//;
 
 /** Every setting the hub reads: the words in capitals of those of its sources that ask its environment (`Env`), tests left out. */
 function hubReads(): Set<string> {
-  const names = new Set(NOT_YET);
+  const names = new Set<string>();
   for (const file of fs.globSync('crates/*/src/**/*.rs', { cwd: ROOT })) {
     const text = read(file).split(/#\[cfg\(test\)\]\nmod \w+ \{/)[0]!;
     if (OTHER_PROGRAMS.test(file) || /tests?\.rs$/.test(file) || !/\bEnv\b|\benv\.[a-z_]+\("[A-Z]/.test(text)) continue;

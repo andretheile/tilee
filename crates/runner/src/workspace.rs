@@ -13,6 +13,7 @@ use tilee_rules::abilities::{Abilities, Ability};
 use tokio::sync::mpsc::unbounded_channel;
 use tokio::task::JoinSet;
 
+use crate::agents::Agents;
 use crate::board::{Awaited, Board};
 use crate::callers::Callers;
 use crate::hub::{Came, Hub};
@@ -58,6 +59,7 @@ pub async fn run(settings: &Settings, users: Users, front: Option<UnixListener>,
     let (front, path) = listen(front, settings)?;
     let mut env = settings.passed_on.clone();
     env.insert("BOARD_SOCKET".to_owned(), path.display().to_string());
+    let agents = Agents::open(users.clone(), env.clone(), settings.home.clone(), hub.clone(), reports.clone(), log.clone())?;
     let callers = Callers::default();
     let starter = Starter {
         repository: Arc::clone(&repository),
@@ -74,6 +76,7 @@ pub async fn run(settings: &Settings, users: Users, front: Option<UnixListener>,
 
     let mut reporter = Reporter::new(reports.clone(), hub.clone());
     board.report(&mut reporter);
+    reporter.add(Kind::Agents, agents.report());
     reporter.add(Kind::Secrets, secrets.report());
     reporter.add(Kind::Scripts, scripts.report());
 
@@ -82,7 +85,8 @@ pub async fn run(settings: &Settings, users: Users, front: Option<UnixListener>,
     reporter.answer(&mut kinds);
     board.answer(&mut kinds);
     scripts.answer(&mut kinds);
-    sleep::answer(&mut kinds, board.clone(), scripts.clone(), reports.clone(), log.clone());
+    agents.answer(&mut kinds);
+    sleep::answer(&mut kinds, board.clone(), scripts.clone(), agents.clone(), reports.clone(), log.clone());
 
     // Nothing goes up before the hub has the workspace on its line.
     let watch = board.clone().watch().await;
@@ -96,12 +100,16 @@ pub async fn run(settings: &Settings, users: Users, front: Option<UnixListener>,
     beside.spawn(watch);
     beside.spawn(board.clone().keep_edits());
     beside.spawn(scripts.clone().keep(news));
+    beside.spawn(agents.clone().keep());
     log.info("socket.listening", &[("path", &path.display())]);
     beside.spawn(socket.serve(front));
     loop {
         tokio::select! {
             came = line.next() => match came {
-                Came::Connected => reports.anew(all.iter().copied()),
+                Came::Connected => {
+                    reports.anew(all.iter().copied());
+                    agents.connected();
+                }
                 Came::Asked(trigger) => triggers.take(trigger),
             },
             Some(Err(failed)) = beside.join_next() => return Err(failed.into()),
@@ -109,8 +117,8 @@ pub async fn run(settings: &Settings, users: Users, front: Option<UnixListener>,
         }
     }
     // Whatever changes the repository now is through then, and nothing changes it any more. The same goes for the script
-    // that runs.
-    let _last = tokio::time::timeout(ENDING, async { tokio::join!(board.turn(), scripts.stop()) }).await;
+    // that runs, and for a sign-in or a sign-out.
+    let _last = tokio::time::timeout(ENDING, async { tokio::join!(board.turn(), scripts.stop(), agents.stop()) }).await;
     Ok(())
 }
 

@@ -5,6 +5,7 @@
 
 #![cfg(target_os = "linux")]
 
+mod assistant_tables;
 mod container;
 mod database;
 mod fenced;
@@ -16,3 +17,4 @@ mod queries;
 mod services;
 mod shell;
 mod start;
+mod terminal;

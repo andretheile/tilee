@@ -95,10 +95,10 @@ flowchart TB
 | Area | What it is for |
 |---|---|
 | **apps** | The AI apps of other makers that a person let use their board: how one is let in, and the tools it then calls |
-| **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators. **There so far:** signing in by password, passkey or identity provider, the identities linked to an account, a new password with a code by mail or a link, a person's e-mail address, making an account with an invitation or on an open server, and the administrators' invitations |
+| **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators |
 | **day** | Today, routines, and the rules of what must fit. **There** |
 | **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, tiles that know their people, questions, what others share with somebody, what they changed since somebody looked, pages of accounts, notes shown to others, tiles between this server and other ones, and what stands of all that behind the bell and in Telegram |
-| **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites. **There so far:** the documents of tiles, the scripts they load, the picture behind a board, sites, and the files and pictures that a workspace gives |
+| **tiles** | All that is served at the tiles' origin: their documents, the scripts they load, the picture behind a board, sites, the files and pictures that a workspace gives, and what somebody sees of a tile before they have it |
 | **gallery** | The library of tiles, ideas, copies, galleries elsewhere, and the searches in it. **There so far:** the library with its starters, its ideas and what people offer, what the galleries elsewhere have, proposals to the product's gallery, what administrators took down, and the program that checks a gallery's folder (`pnpm gallery:check`) |
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks. **There so far:** conversations and their runs, chats about a tile, what a run is told, which agent answers and for how long it may, signing in to one, whether it is kept from its own login, models and internet, files, playbooks, and the hub's own commands in the chat |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** refreshing tiles, secrets and connectors, the queries of tiles, and jobs |
@@ -135,14 +135,14 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 | `previewed`: the page at the address of a preview | For whom the address was made, and that it shows nothing once they signed out or there is another version |
 | `visited`: the page of a starter or an idea at the address that visitors without an account get | That only a server where anybody may make an account shows them anything, and that nothing of the people here is among it |
 | Nothing for the galleries that the hub follows: they are there once a `Gallery` is made | When each is asked and for what, that a stranger's files are judged before anything of them is kept, and that an idea stays when its newer version is not taken |
-| `takes_proposals`: whether a tile can be proposed to the product's gallery, which it can on a server with the gallery's app at GitHub. People do that and administrators send it through the routes | That its person says yes to a folder with nothing in it but what they saw, by its hash, and that it leaves the server only when an administrator sends it. How a send that broke off is gone on with, what is asked at GitHub and when, and that no key and no token is ever told |
+| Nothing for the proposals to the product's gallery, which a server with the gallery's app at GitHub has: people make them and administrators send them through the routes | That its person says yes to a folder with nothing in it but what they saw, by its hash, and that it leaves the server only when an administrator sends it. How a send that broke off is gone on with, what is asked at GitHub and when, and that no key and no token is ever told |
 | `take_down`, `lift`: an administrator takes something from everybody, or gives it back. A `Subject` is an account, a script, a gallery or anything the library shows | In which table that stands. That it is noted beside the database too, and is taken down again when the database comes back from a backup that does not know of it |
 | `forget`: an account is deleted, in the change that deletes it | What still named it |
 | `commands`: `library`, `mirror` and `galleries` for an operator | That what strangers wrote does nothing to a terminal |
 
 ### Tiles
 
-**Begun.** `crates/tiles` answers at the tiles' origin. That origin is another site than the page's, so that a tile, which may be made by anybody, is never a part of the page for a browser. Nobody is signed in there. An address says what it leads to and for whom it was made, and whether they may still see it is asked every time.
+**There.** `crates/tiles` answers at the tiles' origin. That origin is another site than the page's, so that a tile, which may be made by anybody, is never a part of the page for a browser. Nobody is signed in there. An address says what it leads to and for whom it was made, and whether they may still see it is asked every time.
 
 | Offers | Hides |
 |---|---|
@@ -157,6 +157,8 @@ A **site** is a folder of files that a workspace publishes, with a page of its o
 
 A **given file** is for the person, whom an assistant names it to in the chat, or it is a picture of a tile, which the tile's page knows by a key. Nothing is believed that a workspace says of it. What can be refused is refused before any of it is read, and it goes to the disk as it comes. What begins like a picture is drawn anew by a program of its own (`crates/pictures`), in turns between the accounts, and only what that drew is ever shown. Everything else is something to be saved, which no browser shows. Its address is made for the one who looks, and stays the same for an hour, so that a browser can keep the picture and the document that names it.
 
+A **preview** is a tile that somebody sees before they have it. The gallery says what is at such an address and for whom it was made, and the page around the frame answers the tile with its example, so there is nothing in it of whoever looks. A person sees it in the look of their own board, and nobody keeps it. Visitors, who are shown some where anybody may make an account, all see the same, so anybody may keep it for a day.
+
 ### Apps
 
 **There.** `crates/apps` stands above all other areas. An app gets in by OAuth, and then calls tools by the Model Context Protocol at the one address `/api/mcp`; its token opens nothing else.
@@ -167,6 +169,23 @@ A **given file** is for the person, whom an assistant names it to in the chat, o
 | `Assistant`: what the apps need of the chat, which answers for an app as for its person | Which app may read which answer, and how long a call is held |
 
 A tool asks the board's own routes, inside the program. So whatever holds there holds for an app, and an area says with each route whether apps may use it (`Who::READING_APP`, `Who::WRITING_APP`). What an app may do besides is never more than what goes on: while a run of an agent works for the person, their apps do only what that run may do, because an app may be the very one that the agent uses.
+
+### Entry
+
+**There.** `crates/entry` knows who somebody is and what an account is, from the first visit to its deletion.
+
+| Offers | Hides |
+|---|---|
+| `routes`: every way in, one's own account, page accounts, and what administrators do about all of them | Which ways in there are. Each ends in the same function, which begins the session, so what holds for a sign-in holds for all of them. How a password, a passkey, a provider's word or a code is checked; that a wrong one costs the same time and gets the same answer whether there is such an account or not; and how often one may try |
+| `commands`: the same for an operator on the server itself, who may do more | That the page and the command refuse the same in the same words, as both ask one place |
+
+Everything else it tells as news of the kit, or as a change of what the kit has: that an account is suspended, that it is being deleted, that it is gone.
+
+What is decided between accounts is decided in one change of what is between them: that an invitation is used once, that a handle is one account's alone, who manages a page account, how many more people a server takes.
+
+A **deletion** is one row, written in the change in which it is decided. From then on nobody can sign in to the account and nobody sees it. All the rest goes on by itself, one step after the other, also after the hub ended in between: agents are signed out, the workspace is given up, tiles and files go, and the name is taken out of what others have. At last the files of the database are written anew, so that nothing of it is left in their bytes. The handle stays nobody's for a year, which also holds when the database comes back from a backup.
+
+A **page account** has no way in of its own. Those who manage it act for it from their own session, and it is asked at every request whether they still may.
 
 ### Day
 
@@ -268,6 +287,7 @@ What a run changed in tiles, and what it proposed for them, stands under its ans
 | `lets_build`: lets a person's agent build for them, or no longer | In which accounts it does, and that what it still builds ends |
 | `playbook_came`, `playbook_of`, `asks_ideas`, `ideas_changed`: the playbooks that come with an idea of the gallery | What their person said to one, which are off, and that one goes off when its idea is gone or hidden |
 | `asks_offered`: where the gallery says whether a tile is in it | Which tiles the builder changed, and how many of them an answer names |
+| `shows_files`: where the tiles say which files an answer names, and where a session finds them | Where such an answer is shown, and that each page hears the addresses of its own session |
 | `was_led_here`: whether somebody who came to the tiles' origin was sent there by a check | Which checks go, and what each found |
 | `asks_routines`, `asks_settled`: where a later area says how a routine stands and on which ways it tells its person what came of it, and what came of questions to others | What an agent was told already, how much of it there is room for, and that nobody hears what another tile's routine wrote |
 | `Ended`: news that a run is over, with its answer or why there is none, and on which ways its person was told | What its agent said on the way, and what is told a person of a run that was not started as they chose |
@@ -285,7 +305,7 @@ What a run changed in tiles, and what it proposed for them, stands under its ans
 | `change`, `look`; `change_if`: a change of one account that depends on something between accounts | The [three rules of order](08-concepts.md#order) |
 | `Refusal`: why something is not done | The form of every error, and that what broke is in the log and not in the answer |
 | `Sent`: the body of a request, up to a size | Bytes counted as they arrive, and slow senders |
-| `live`: telling pages, workspaces and connectors something as it happens | Who hears it, slow readers, and that a stream ends with its session or token |
+| `live`: telling pages, workspaces and connectors something as it happens, the same to all or to each what is for them alone | Who hears it, slow readers, and that a stream ends with its session or token |
 | `makes`: the areas, one after the other | That what one of them does or tells of itself waits until all are there |
 | `tell` and `on`: news from one area to others | Who listens. The area that tells it does not know |
 | `Work`: tasks beside a request, and rounds that come again | Never two rounds at once, a fault that ends only its round, stopping |
@@ -403,7 +423,7 @@ flowchart LR
     Script -->|"bin/board"| Runner
 ```
 
-**Runner. Begun:** its way to the hub, the repository, the secrets, the board and the scripts of tiles are there; agents and jobs come next. `crates/runner` holds the stream on which the hub asks for something and answers it; watches the board and uploads it; runs agents, scripts on their schedules and jobs. A run of any agent looks the same to the rest of it, and what is peculiar to one agent is known in that agent's adapter alone. It has the workspace's token and passes it to nobody.
+**Runner. Begun:** its way to the hub, the repository, the secrets, the board, the scripts of tiles and the agents' sign-ins are there; the agents' runs and jobs come next. `crates/runner` holds the stream on which the hub asks for something and answers it; watches the board and uploads it; runs agents, scripts on their schedules and jobs. A run of any agent looks the same to the rest of it, and what is peculiar to one agent is known in one file for it alone. It has the workspace's token and passes it to nobody.
 
 | Part of the runner | What it is for | What it hides |
 |---|---|---|
@@ -415,9 +435,10 @@ flowchart LR
 | **secrets** | The keys and tokens of tiles' scripts. A run is given those it declares, and what it renewed is kept | How the page seals a value, where it is kept, and in how many forms one may stand in what a script says |
 | **scripts** | Tiles' scripts: each runs when its time has come, when a secret it waited for is entered or when its person asks, and one that connects its tile to a service does so while its person looks on | Which one is next, the hours of a day in which one runs more often, what a failure changes, how it was before this start, and that they run one after another, each with its own tile's folder, words and secrets |
 | **socket** | What a script may have the hub do with `bin/board`: its tile's data and lines, its routine, files for its tile | How a program without a token is known as the script that it is, and what it may not ask for |
-| **guided** | What is done step by step while the person looks on and is asked for a code | That each step is on the page before the next, how the code is sealed, how often it may be wrong |
+| **agents** | Which agents there are and how each is; signing in to one at the page and out of it, and out by itself when the time that the person chose is up | How each CLI is asked, what of its screen is for the person, that no link goes to the page but its vendor's, a clock that is set, a hub that is away, a record that cannot be read, a sign-out that does not work |
+| **guided** | What is done step by step while the person looks on and is asked for a code: connecting a tile, signing in to an agent | That there is one at a time, that each step is on the page before the next, how the code is sealed, how often it may be wrong, how long it all may take, and that it can be called off |
 | **sleep** | Whether this is a moment to stop the workspace | All that would be cut off or not be sent, and that nothing begins once it said yes |
-| **users** | Starting a program as another user | The services |
+| **users** | Starting a program as another user, also one that wants a terminal | The services |
 
 **Workspace. Begun:** the start program, the services, the agents' shell, the preparation of the volumes, the database's supervisor and the helpers are there, for the image to use once the runner does. `crates/workspace` is one small program with many names: the start program, which gives up every right before anything else runs; one service for each Unix user, the only way from one user to another; the supervisor, which makes the database at its first need and holds every session to its limits; and the helpers that act as one user each: for the files of the repository and of the file space, a project's programs, its repository and its packages, a tile's reader of a file, and the person's mailbox. What a stranger wrote is taken apart by them, never by the runner. Before a container is made, the same program prepares its volumes in a container of its own. Its library is the way to a service, which the runner uses. No `unsafe` in it, and no program that is root once the container has started.
 
@@ -474,14 +495,14 @@ As of 24 December 2026, on the branch where the server is moved.
 | kit, net, mail, web, document, scripts, check, trial | **There**, for the areas to come | `hub/src/`, `hub/trial/`, `crates/front` |
 | rules | **Begun** | `rules/`, `hub/src/` |
 | gallery | **Begun** | `hub/src/` |
-| entry | **Begun** | `hub/src/` |
+| entry | **There** | `hub/src/` |
 | workspaces | **There** | `hub/src/` |
 | boards | **There** | `hub/src/` |
 | meaning | **There**, for the gallery to come | `hub/src/` |
 | workbench | **Begun** | `hub/src/` |
 | sharing | **Begun** | `hub/src/` |
 | chat | **Begun** | `hub/src/` |
-| tiles | **Begun** | `hub/src/` |
+| tiles | **There** | `hub/src/` |
 | day | **There** | `hub/src/` |
 | channels | **Begun** | `hub/src/` |
 | hub | **Begun** | `hub/src/` |

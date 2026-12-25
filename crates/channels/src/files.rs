@@ -31,7 +31,8 @@ impl FileRef {
     }
 
     /// Each that a text names, once.
-    fn all_in(text: &str) -> Vec<Self> {
+    #[must_use]
+    pub fn all_in(text: &str) -> Vec<Self> {
         let mut all = Vec::new();
         for named in NAMED.captures_iter(text) {
             let file = Self(named[1].to_owned());

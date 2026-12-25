@@ -44,10 +44,7 @@ async fn a_handle_or_an_address_signs_in_with_the_password() {
 #[tokio::test]
 async fn whoever_is_refused_does_not_learn_why() {
     let world = World::new().await;
-    world.does(
-        "INSERT INTO account_deletions (user_id, handle, kind, workspace, by_whom, started_at, step, step_at)
-         SELECT id, handle, kind, workspace_mode, 'person', created_at, 'started', created_at FROM users WHERE handle = 'berta'",
-    );
+    world.is_being_deleted("2");
     let refused = world.browser().signs_in_as("anna", WRONG).await;
     assert_eq!((refused.status, refused.code()), (401, "bad_credentials"));
     for login in ["nobody", "@@anna", "anna@tilee.example:4400", "anna@other.example", "anna@example.com", "choir", "carl", "berta", ""] {
