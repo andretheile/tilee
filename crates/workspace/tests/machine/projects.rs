@@ -265,7 +265,14 @@ fn a_repositorys_environment_holds_what_its_lock_names() {
     assert_eq!(world.done("holds", json!({}))["env"], "python");
     assert_eq!(world.container.sh(&format!("ls -A {SLOT}; stat -c %a {SLOT}/home; ls /tmp")), "commit\nenv\nhome\nrepo\ntmp\n700\nboard\n");
 
-    // A file that pip would not follow to the letter, and one that it cannot follow: the environment stays as it was.
+    // One that cannot be built again stays as it was.
+    world.container.sh(&format!("mv {HOST}/files {HOST}/gone; mkdir {HOST}/files"));
+    assert_eq!(world.refused("build", json!({})).0, "env_failed");
+    assert_eq!(world.run("coach").out, "coach one\n");
+    assert!(!world.slot().contains(&"env.new".to_owned()));
+    world.container.sh(&format!("rm -r {HOST}/files; mv {HOST}/gone {HOST}/files"));
+
+    // A file that pip would not follow to the letter, and one that it cannot follow. An environment goes with its commit.
     world.git("alice/coach", "rm -q uv.lock");
     fetch("requirements.txt", "tiny-dep>=1");
     assert_eq!(world.refused("build", json!({})), ("loose".to_owned(), "line 1: \"tiny-dep>=1\" has no exact version (package==version)".to_owned()));
@@ -273,8 +280,15 @@ fn a_repositorys_environment_holds_what_its_lock_names() {
     let failed = world.ask("build", json!({}));
     assert_eq!((&failed["ok"], &failed["code"]), (&json!(false), &json!("env_failed")));
     assert!(failed["log"].as_str().unwrap().contains("DO NOT MATCH THE HASHES"), "{failed}");
-    assert_eq!(world.run("coach").out, "coach one\n");
-    assert!(!world.slot().contains(&"env.new".to_owned()));
+    assert_eq!(world.slot(), ["commit", "home", "repo", "tmp"]);
+
+    // Some of Node's modules are no environment.
+    world.container.sh("printf '#!/bin/sh\\nmkdir -p node_modules/some; exit 1' > /usr/bin/npm; chmod +x /usr/bin/npm");
+    world.git("alice/coach", "rm -q requirements.txt pyproject.toml");
+    let commit = world.commit("alice/coach", "node", &[("package.json", "{}"), ("package-lock.json", r#"{ "lockfileVersion": 3, "packages": {} }"#)]);
+    world.done("fetch", json!({ "url": COACH, "commit": commit }));
+    assert_eq!(world.refused("build", json!({})), ("env_failed".to_owned(), "npm ci failed".to_owned()));
+    assert_eq!(world.done("holds", json!({}))["env"], Value::Null);
 }
 
 #[test]

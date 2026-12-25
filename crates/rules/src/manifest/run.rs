@@ -14,6 +14,7 @@ use super::{Every, Kind, project};
 use crate::clock::Zone;
 use crate::jobs::{Ask, Shown, digest};
 use crate::json;
+use crate::projects;
 use crate::secrets::{MAX, SecretName};
 use crate::text::{first_units, trim};
 
@@ -30,6 +31,8 @@ pub struct Script {
     pub secrets: Vec<SecretName>,
     /// It wants the workspace's database to be there.
     pub uses_database: bool,
+    /// Where it runs, if that is in a project.
+    pub project: Option<projects::Name>,
 }
 
 /// The script that fetches a tile's contents again and again, where the workspace runs it.
@@ -99,8 +102,6 @@ pub struct LongScript {
     pub limit: Every,
     /// What the person answers when they start it.
     pub ask: Option<Ask>,
-    /// Whose user runs it.
-    project: Option<String>,
 }
 
 impl LongScript {
@@ -119,13 +120,12 @@ impl LongScript {
         let limit = Every::limit(declared.get("limit")).ok_or_else(|| format!("\"{}.limit\" must be a number followed by m or h, from 1m to 12h", declared.what))?;
         let ask = declared.get("ask").map(Ask::read).transpose().map_err(|problem| format!("\"{}.{}\" {}", declared.what, problem.field, problem.rule))?;
         let title = declared.get("title").and_then(Value::as_str).map(trim).filter(|title| !title.is_empty());
-        let project = declared.manifest.get("project").and_then(Value::as_str).map(str::to_owned);
-        Ok(Self { script, title: first_units(title.unwrap_or(name), 80).to_owned(), limit, ask, project })
+        Ok(Self { script, title: first_units(title.unwrap_or(name), 80).to_owned(), limit, ask })
     }
 
     /// Whether this is what the page showed the person, by its [digest](crate::jobs::digest).
     pub fn is(&self, shown: &str) -> bool {
-        let Self { script: Script { command, secrets, .. }, limit, ask, project, .. } = self;
+        let Self { script: Script { command, secrets, project, .. }, limit, ask, .. } = self;
         digest(Shown { command, limit_ms: limit.ms(), secrets, project: project.as_deref(), ask: ask.as_ref() }) == shown
     }
 }
@@ -133,11 +133,20 @@ impl LongScript {
 /// Whether something of the tile uses the workspace's database: its queries, or one of its scripts. Nothing of a tile whose
 /// scripts run at a connector does.
 pub fn uses_database(manifest: &Object) -> bool {
+    let has_queries = manifest.get("queries").and_then(Value::as_object).is_some_and(|queries| !queries.is_empty());
+    !manifest.contains_key("runsAt") && (has_queries || scripts(manifest).any(|script| script.get("database") == Some(&Value::Bool(true))))
+}
+
+/// The secrets that the tile's scripts ask for, also those of a script with which something else is wrong.
+pub fn secrets(manifest: &Object) -> impl Iterator<Item = SecretName> {
+    let named = scripts(manifest).filter_map(|script| script.get("secrets")?.as_array()).flatten();
+    named.filter_map(|name| SecretName::try_from(name.as_str()?).ok())
+}
+
+fn scripts(manifest: &Object) -> impl Iterator<Item = &Object> {
     let object = |name: &str| manifest.get(name).and_then(Value::as_object);
-    let says_so = |script: &Object| script.get("database") == Some(&Value::Bool(true));
     let jobs = object("jobs").into_iter().flat_map(|jobs| jobs.values().filter_map(Value::as_object));
-    let mut scripts = object("refresh").into_iter().chain(object("connect")).chain(jobs);
-    !manifest.contains_key("runsAt") && (object("queries").is_some_and(|queries| !queries.is_empty()) || scripts.any(says_so))
+    object("refresh").into_iter().chain(object("connect")).chain(jobs)
 }
 
 /// A script as a widget.json has it: `what` it is there, and what is said of it.
@@ -181,15 +190,13 @@ impl Declared<'_> {
     fn script(&self, folder: &Path) -> Result<Script, String> {
         let (command, secrets) = (self.command()?, self.secrets()?);
         let uses_database = self.yes_or_no("database", "the script uses the workspace database")?;
-        if let Some(name) = self.manifest.get("project") {
-            project(name).map_err(|why| format!("\"project\": {why}"))?;
-        }
+        let project = self.manifest.get("project").map(project).transpose().map_err(|why| format!("\"project\": {why}"))?;
         let mut words = command.split_whitespace().map(str::to_owned);
         let program = below(folder, &words.next().unwrap_or_default()).ok_or_else(|| {
             let (what, tile) = (self.what, folder.file_name().unwrap_or_default().display());
             format!("the {what} script must be inside widgets/{tile}/, such as ./{}.mjs", what.trim_start_matches("jobs."))
         })?;
-        Ok(Script { command: command.to_owned(), program, args: words.collect(), secrets, uses_database })
+        Ok(Script { command: command.to_owned(), program, args: words.collect(), secrets, uses_database, project })
     }
 }
 
@@ -238,6 +245,7 @@ mod tests {
             args: vec!["--all".into(), "7".into()],
             secrets: vec![key, token],
             uses_database: true,
+            project: None,
         };
         assert_eq!((&read.script, read.window.is_some(), read.is_shown, read.writes_files), (&script, true, false, false));
         assert!(refreshing(json!({ "files": true }), json!({})).unwrap().unwrap().writes_files);
@@ -273,6 +281,7 @@ mod tests {
         let read = |manifest: &Object, name: &str| LongScript::of(manifest, name, Path::new("/w/widgets/a"));
         let import = read(&manifest, "import").unwrap().unwrap();
         assert_eq!((&*import.script.command, import.script.args.len(), &*import.title, import.limit.ms()), ("./import.py all", 1, "Import everything", 90 * 60_000));
+        assert_eq!(import.script.project.as_deref(), Some("coach"));
         let shown = |project| {
             let secrets: [SecretName; 2] = ["KEY", "TOKEN"].map(|name| name.try_into().unwrap());
             digest(Shown { command: "./import.py all", limit_ms: 90 * 60_000, secrets: &secrets, project, ask: import.ask.as_ref() })

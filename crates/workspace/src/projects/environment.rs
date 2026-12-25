@@ -18,7 +18,7 @@ use tilee_rules::text::spelled_out;
 
 use super::package::{Installed, is_command, site_packages};
 use super::uv::UvLock;
-use super::{Kind, MIB, Programs, Slot, WRITING, lock_file, program, text};
+use super::{Kind, MIB, Programs, Slot, WRITING, lock_file, program, remove_own, text};
 use crate::folder::{Folder, Writing};
 use crate::refusal::{Refusal, Result};
 use crate::request::Failure;
@@ -30,23 +30,25 @@ const NEW: &str = "env.new";
 const MOST_COMMANDS: usize = 20;
 
 /// The way to what is installed.
-#[derive(Deserialize)]
-pub(super) struct Way {
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Way {
     /// The runner's proxy, which lets through to the index of packages and to the project's hosts.
-    proxy: Option<String>,
+    pub proxy: Option<String>,
     /// The certificate of a test's index, and its address.
-    ca: Option<String>,
-    index: Option<String>,
+    pub ca: Option<String>,
+    pub index: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
-pub(super) struct Built {
-    kind: Kind,
+/// An environment that was built.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Built {
+    pub kind: Kind,
     /// The file that said what to install.
-    file: String,
+    pub file: String,
     #[serde(flatten)]
-    installed: Installed,
-    log: String,
+    pub installed: Installed,
+    /// The end of what the programs said that built it.
+    pub log: String,
 }
 
 struct Builder<'a> {
@@ -215,7 +217,12 @@ impl Builder<'_> {
             node.env("YARN_CACHE_FOLDER", self.slot.path.join("home/.yarn-cache"));
             node.args(["install", "--frozen-lockfile", "--ignore-scripts", "--non-interactive", "--no-default-rc", "--production", REGISTRY]);
         }
-        self.run(node, if is_npm { "npm ci failed" } else { "yarn install failed" })?;
+        let made = self.run(node, if is_npm { "npm ci failed" } else { "yarn install failed" });
+        if made.is_err() {
+            // The modules are built where they stay, and some of them are no environment.
+            remove_own(repo, &folder, "node_modules")?;
+        }
+        made?;
         Ok(text(repo, "package.json", MIB).map(|manifest| commands_of_node(&manifest)).unwrap_or_default())
     }
 }

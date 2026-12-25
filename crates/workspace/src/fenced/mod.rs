@@ -32,8 +32,9 @@ use crate::refusal::{About as _, Refusal, Result};
 use crate::step::{self, Step};
 use crate::wire;
 
-pub use command::command;
-pub use intake::intake;
+pub use command::Request;
+pub(crate) use command::command;
+pub(crate) use intake::intake;
 
 const MIB: u64 = 1024 * 1024;
 /// What each program may take, beside its time. Its memory is what it writes to: Node sets a large part of its
@@ -59,24 +60,19 @@ struct Fenced<'a> {
 }
 
 /// How it ended, as the runner reads it.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Ended {
-    exit: Option<i32>,
-    signal: Option<&'static str>,
-    timed_out: bool,
-    ms: u128,
-    #[serde(serialize_with = "lossy")]
-    stdout: Vec<u8>,
+pub struct Ended {
+    pub exit: Option<i32>,
+    pub signal: Option<String>,
+    pub timed_out: bool,
+    pub ms: u64,
+    pub stdout: String,
     /// It printed more than it may, which is not in `stdout`.
-    cut: bool,
-    stderr_tail: String,
+    pub cut: bool,
+    pub stderr_tail: String,
     /// How many processes of its user could not be ended.
-    left: usize,
-}
-
-fn lossy<S: serde::Serializer>(bytes: &[u8], to: S) -> std::result::Result<S::Ok, S::Error> {
-    to.serialize_str(&String::from_utf8_lossy(bytes))
+    pub left: usize,
 }
 
 impl Fenced<'_> {
@@ -102,25 +98,33 @@ impl Fenced<'_> {
         // Also what detached itself from the program, and may hold the pipes still.
         let mut left = 0;
         let followed = follow(&mut program.child, (stdout, stderr), started + Duration::from_secs(self.seconds), self.most, || left = end_user())?;
-        let ms = started.elapsed().as_millis();
+        let ms = started.elapsed().as_millis().try_into().unwrap_or(u64::MAX);
         // Whatever is still there keeps the next program from starting.
         let _ = clear();
         if let Some((refusal, _)) = refused {
             return Err(refusal);
         }
         let Followed { status, timed_out, printed } = followed;
-        let signal = status.signal().and_then(|signal| Signal::try_from(signal).ok()).map(Signal::as_str);
-        Ok(Ended { exit: status.code(), signal, timed_out, ms, stdout: printed.out, cut: printed.is_cut, stderr_tail: shown(&printed.err), left })
+        let signal = status.signal().and_then(|signal| Signal::try_from(signal).ok()).map(|signal| signal.to_string());
+        Ok(Ended {
+            exit: status.code(),
+            signal,
+            timed_out,
+            ms,
+            stdout: String::from_utf8_lossy(&printed.out).into_owned(),
+            cut: printed.is_cut,
+            stderr_tail: shown(&String::from_utf8_lossy(&printed.err)),
+            left,
+        })
     }
 }
 
 /// A program's text for the runner: without what steers a terminal, and without any character that does not show but
 /// a line feed and a tab.
-fn shown(printed: &[u8]) -> String {
+fn shown(printed: &str) -> String {
     static STEERS: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[@-Z\\-_])").ok());
     let is_private = |c| matches!(c, '\u{e000}'..='\u{f8ff}' | '\u{f0000}'..);
-    let text = String::from_utf8_lossy(printed);
-    let text = STEERS.as_ref().map_or(text.clone(), |steers| steers.replace_all(&text, ""));
+    let text = STEERS.as_ref().map_or(printed.into(), |steers| steers.replace_all(printed, ""));
     text.chars().filter(|&c| matches!(c, '\n' | '\t') || !(is_hidden(c) || is_private(c))).collect()
 }
 
@@ -192,6 +196,6 @@ mod tests {
     #[test]
     fn what_a_program_says_is_shown_without_what_steers_a_terminal() {
         let printed = "\u{1b}[1;31mred\u{1b}[0m\u{1b}]0;title\u{7} a\u{202e}b\u{e000}\u{200b}\tc\r\n".as_bytes();
-        assert_eq!(shown(&[printed, b"\xff"].concat()), "red ab\tc\n\u{fffd}");
+        assert_eq!(shown(&String::from_utf8_lossy(&[printed, b"\xff"].concat())), "red ab\tc\n\u{fffd}");
     }
 }

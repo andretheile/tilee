@@ -17,7 +17,8 @@ use serde::Serialize;
 use serde::de::{DeserializeOwned, IgnoredAny};
 use serde_json::{Value, json};
 use tilee_log::Log;
-use tilee_workspace::database::{Ask, Asked, Said, Sessions, State};
+use tilee_rules::projects::Name;
+use tilee_workspace::database::{Ask, Asked, Bound, Said, Sessions, State};
 use tilee_workspace::refusal::{Refusal, Result};
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::net::UnixStream;
@@ -27,7 +28,7 @@ use tokio::time::timeout;
 
 use crate::hub::{Hub, Id, Patience, Standing};
 use crate::triggers::{Answer, Kinds};
-use crate::users::User;
+use crate::users::{Slot, User};
 pub use assistant::Tables;
 use query::{Contents, Found, Query};
 
@@ -162,6 +163,28 @@ impl Database {
         self.ask::<IgnoredAny>(Ask::Ensure, MAKING).await.map(drop).map_err(|refusal| refusal.message)
     }
 
+    /// Makes the schema of a project, or puts it right, whatever a restore has brought back.
+    pub async fn make_schema(&self, project: &Name) -> Result<(), String> {
+        self.ensure().await?;
+        self.ask::<IgnoredAny>(Ask::Schema(project.to_string()), CALL).await.map(drop).map_err(|refusal| refusal.message)
+    }
+
+    /// Has the users of a project's slot find the tables of this project, or none. The database keeps that.
+    pub async fn bind(&self, slot: Slot, project: Option<&Name>) {
+        if self.now().state != State::Ready {
+            return;
+        }
+        let log = &self.0.log;
+        let name = project.map_or("", |name| name);
+        match self.ask::<Bound>(Ask::Bind { slot: slot.number(), schema: project.map(ToString::to_string) }, CALL).await {
+            Ok(Bound { bound: false, reason, .. }) if project.is_some() => {
+                log.warn("db.slot-unbound", &[("slot", &slot), ("schema", &name), ("reason", &reason.unwrap_or_default())]);
+            }
+            Ok(_) => {}
+            Err(why) => log.warn("db.slot-failed", &[("slot", &slot), ("schema", &name), ("reason", &why)]),
+        }
+    }
+
     /// Waits until it is there or known not to be, though not for long.
     pub async fn settled(&self) {
         let _ = timeout(STARTING, self.changes().wait_for(|now| now.state != State::Starting)).await;
@@ -180,7 +203,7 @@ impl Database {
             Ok(Sessions { left, .. }) => log.error("db.sessions-not-ended", &[("user", &user_name), ("left", &left)]),
             Err(why) => log.error("db.sessions-not-ended", &[("user", &user_name), ("reason", &why)]),
         }
-        if matches!(user, User::Work | User::Script) {
+        if matches!(user, User::Work | User::Script | User::Job | User::Project(_)) {
             self.0.now.send_modify(|now| now.edited += 1);
         }
     }

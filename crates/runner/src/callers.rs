@@ -31,7 +31,7 @@ pub enum Does {
 }
 
 impl Does {
-    /// As whom it runs: a job as somebody else, so that the other scripts go on meanwhile.
+    /// As whom it runs when it is in no project: a job as somebody else, so that the other scripts go on meanwhile.
     pub const fn user(self) -> User {
         match self {
             Self::Refresh | Self::Connect => User::Script,
@@ -50,6 +50,8 @@ pub enum Caller {
 pub struct Script {
     pub tile: TileName,
     pub does: Does,
+    /// As whom it runs.
+    pub user: User,
     /// The last answer to its asking for a routine, and until when that holds. Locked while it waits for one.
     pub asked: Mutex<Option<(Passed, Instant)>>,
 }
@@ -60,11 +62,13 @@ pub struct Run {
     pub kind: RunKind,
     /// What it shows to the hub. Its programs never see it.
     pub token: RunToken,
+    /// What its person wrote, word for word.
+    pub message: String,
 }
 
 impl Script {
-    pub fn new(tile: TileName, does: Does) -> Self {
-        Self { tile, does, asked: Mutex::default() }
+    pub fn new(tile: TileName, does: Does, user: User) -> Self {
+        Self { tile, does, user, asked: Mutex::default() }
     }
 }
 
@@ -164,7 +168,7 @@ mod tests {
     #[tokio::test]
     async fn a_run_is_known_by_its_user_or_its_cli() {
         let callers = Callers::default();
-        let run = |id: &str, kind| Run { id: id.to_owned().try_into().unwrap(), kind, token: format!("br_{}", "x".repeat(43)).try_into().unwrap() };
+        let run = |id: &str, kind| Run { id: id.to_owned().try_into().unwrap(), kind, token: format!("br_{}", "x".repeat(43)).try_into().unwrap(), message: String::new() };
         let id = |caller: Option<Arc<Caller>>| caller.map(|caller| if let Caller::Run(run) = &*caller { run.id.to_string() } else { String::new() });
         let builder = callers.begin(run("b", RunKind::Builder), Some(4)).await;
         let assistant = callers.begin(run("a", RunKind::Assistant), None).await;

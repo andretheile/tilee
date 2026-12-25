@@ -105,6 +105,11 @@ impl Secrets {
         });
     }
 
+    /// What the person stored under a name.
+    pub fn value(&self, name: &SecretName) -> Option<String> {
+        self.kept().secrets.get(name).map(|secret| secret.value.clone())
+    }
+
     /// Their values as they are now, to be looked for in what leaves the workspace.
     pub fn values(&self) -> Values {
         Values::in_files(self.kept().secrets.iter().map(|(name, secret)| (name, secret.value.as_str())))

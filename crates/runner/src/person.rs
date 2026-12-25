@@ -37,6 +37,10 @@ impl Person {
         self.now().zone
     }
 
+    pub fn language(&self) -> Language {
+        self.now().language
+    }
+
     /// For the environment of what runs for them.
     pub fn variables(&self) -> [(String, String); 2] {
         let Is { zone, language } = self.now();

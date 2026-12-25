@@ -28,6 +28,8 @@ mod own_file;
 #[cfg(target_os = "linux")]
 mod person;
 #[cfg(target_os = "linux")]
+mod projects;
+#[cfg(target_os = "linux")]
 mod repo;
 #[cfg(target_os = "linux")]
 mod reports;

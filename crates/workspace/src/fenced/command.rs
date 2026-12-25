@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::process::ExitCode;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::{Ended, Fenced, check_seconds, my_name, own_folder, shown};
 use crate::folder::Folder;
@@ -22,29 +22,43 @@ const ARGS: usize = 40;
 const ARG_BYTES: usize = 1024;
 const ARGS_BYTES: usize = 16 * 1024;
 
-#[derive(Deserialize)]
-struct Request {
-    program: String,
+/// A command of a project's to run.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Request {
+    /// By its name in the project's environment.
+    pub program: String,
     #[serde(default)]
-    args: Vec<String>,
+    pub args: Vec<String>,
     #[serde(default)]
-    env: BTreeMap<String, String>,
-    timeout_s: u64,
+    pub env: BTreeMap<String, String>,
+    /// In seconds.
+    #[serde(rename = "timeout_s")]
+    pub limit: u64,
 }
 
-pub fn command() -> ExitCode {
+impl Request {
+    /// Whether these are arguments of a command, or why not, in words for whoever gave them.
+    pub fn check(args: &[String]) -> Result<()> {
+        let is_one = |arg: &String| !arg.contains('\0') && arg.len() <= ARG_BYTES;
+        if args.len() <= ARGS && args.iter().all(is_one) && args.iter().map(String::len).sum::<usize>() <= ARGS_BYTES {
+            return Ok(());
+        }
+        let most = format!("at most {ARGS} arguments of at most {ARG_BYTES} bytes each, {} KB together", ARGS_BYTES / 1024);
+        Err(Refusal::new("bad_arguments", format!("a project's command takes {most}")))
+    }
+}
+
+pub(crate) fn command() -> ExitCode {
     answer(REQUEST, run)
 }
 
 fn run(request: Request) -> Result<Ended> {
-    let Request { program, args, mut env, timeout_s: seconds } = request;
+    let Request { program, args, mut env, limit: seconds } = request;
     let bad = |message: String| Err(Refusal::new("bad_request", message));
     if !is_a_name(&program) {
         return bad("\"program\" is the name of a program of the environment".to_owned());
     }
-    if args.len() > ARGS || args.iter().any(|arg| arg.contains('\0') || arg.len() > ARG_BYTES) || args.iter().map(String::len).sum::<usize>() > ARGS_BYTES {
-        return bad(format!("\"args\" are at most {ARGS} strings of at most {ARG_BYTES} bytes, {ARGS_BYTES} together"));
-    }
+    Request::check(&args)?;
     if let Some((name, _)) = env.iter().find(|(name, value)| !may_be_set(name) || value.contains('\0')) {
         return bad(format!("{name:?} is not given to a command"));
     }
@@ -70,7 +84,7 @@ fn run(request: Request) -> Result<Ended> {
     let argv = [python, "-I".to_owned(), "-B".to_owned(), format!("{path}/{program}")].into_iter().chain(args).collect();
     let ended = Fenced { argv, env, folder: &run, seconds, most: PRINTED, input: None, reaches: None }.run();
     let ended = ended.map_err(|refusal| Refusal::new("not_started", format!("{program} could not be started ({}: {refusal})", refusal.code)))?;
-    Ok(Ended { stdout: shown(&ended.stdout).into_bytes(), ..ended })
+    Ok(Ended { stdout: shown(&ended.stdout), ..ended })
 }
 
 fn is_a_name(program: &str) -> bool {

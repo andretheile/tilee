@@ -8,12 +8,13 @@
 //! may write to could hold a configuration that names a program to run.
 
 use std::collections::HashMap;
+use std::fmt;
 use std::path::PathBuf;
 use std::process::Command;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tilee_rules::projects::{Address, Commit, History};
 
 use super::{MIB, Programs, Slot, program};
@@ -39,16 +40,23 @@ const SETTINGS: [&str; 7] = [
 ];
 
 /// Where a repository is, and the way there.
-#[derive(Deserialize)]
-pub(super) struct Source {
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Source {
     #[serde(rename = "url")]
     pub address: Address,
     /// The person's secret for this repository: `<user>:<password>`, or a token alone. It goes to the address's host.
-    secret: Option<String>,
+    pub secret: Option<String>,
     /// The runner's proxy, which lets through to this host alone.
-    proxy: Option<String>,
+    pub proxy: Option<String>,
     /// The certificate of a test's host.
-    ca: Option<String>,
+    pub ca: Option<String>,
+}
+
+/// The secret is in none of the runner's logs.
+impl fmt::Debug for Source {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.address)
+    }
 }
 
 /// Git in one folder. With a source it speaks to that host, without one to none.
@@ -318,6 +326,8 @@ impl Stage<'_> {
             self.slot.remove(mark)?;
         }
         self.slot.replace("repo", STAGE)?;
+        // An environment is of one commit.
+        self.slot.remove("env")?;
         self.slot.mark("commit", &self.commit)
     }
 }

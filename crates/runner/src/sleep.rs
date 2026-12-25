@@ -10,6 +10,7 @@ use tokio::time::timeout;
 use crate::agents::Agents;
 use crate::board::Board;
 use crate::check::Checks;
+use crate::projects::Projects;
 use crate::reports::Reports;
 use crate::runs::Runs;
 use crate::scripts::{Jobs, Scripts};
@@ -27,6 +28,7 @@ pub struct Parts {
     pub agents: Agents,
     pub checks: Checks,
     pub runs: Runs,
+    pub projects: Projects,
     pub reports: Reports,
 }
 
@@ -72,9 +74,10 @@ impl Sleep {
     }
 
     fn is_busy(&self) -> Option<&'static str> {
-        let Parts { scripts, jobs, agents, checks, runs, .. } = &self.parts;
+        let Parts { scripts, jobs, agents, checks, runs, projects, .. } = &self.parts;
         // This is one of what the hub asks for itself.
         let working = (self.working.going() > 1).then_some("it is carrying out what the hub asked");
-        working.or_else(|| checks.is_busy()).or_else(|| runs.is_busy()).or_else(|| scripts.is_busy()).or_else(|| jobs.is_busy()).or_else(|| agents.is_busy())
+        let of_the_person = working.or_else(|| checks.is_busy()).or_else(|| runs.is_busy());
+        of_the_person.or_else(|| scripts.is_busy()).or_else(|| jobs.is_busy()).or_else(|| projects.is_busy()).or_else(|| agents.is_busy())
     }
 }
