@@ -1110,7 +1110,7 @@ scripts/up --no-build                      # starts it; without --no-build, scri
 scripts/official-build show                # which build the hub runs
 ```
 
-Every release after version 0.5.0 has signed images; earlier ones do not. Back up first, as before every update. With `--no-build` nothing else is built either: when you use the provisioner or search by meaning, build their images first (`docker build -f docker/provisioner.Dockerfile -t board-provisioner .`, `docker build -f docker/embed.Dockerfile -t board-embed:latest .`).
+Every release has signed images. Back up first, as before every update. With `--no-build` nothing else is built either: when you use the provisioner or search by meaning, build their images first (`docker build -f docker/provisioner.Dockerfile -t board-provisioner .`, `docker build -f docker/embed.Dockerfile -t board-embed:latest .`).
 
 **What is published.** `ghcr.io/andretheile/tilee-hub` and `ghcr.io/andretheile/tilee-workspace`, for x86-64 and arm64, under the version (`0.6.0`). The workspace image holds no agent programs, because it passes on no vendor's program: `scripts/official-build get hub workspace` suits a server whose workspaces run scripts only. For workspaces with an agent, build the image here as before.
 

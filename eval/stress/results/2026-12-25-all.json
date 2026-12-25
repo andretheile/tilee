@@ -1,12 +1,11 @@
 {
   "format": 2,
-  "label": "old",
+  "label": "all",
   "date": "2026-12-25",
-  "startedAt": "2026-12-25T00:37:38.396Z",
-  "endedAt": "2026-12-25T01:30:34.456Z",
-  "server": "old",
+  "startedAt": "2026-12-25T02:28:03.648Z",
+  "endedAt": "2026-12-25T03:21:17.035Z",
   "commit": {
-    "sha": "34c27a81fa3e59c4efcbffd4350260d78ed3d683",
+    "sha": "80db4866bea1f4de562d334c3d33eaf14e44092d",
     "hubChanged": false
   },
   "machine": {
@@ -17,7 +16,6 @@
     "node": "v22.24.0"
   },
   "options": {
-    "server": "old",
     "accounts": 1000,
     "runners": 100,
     "pages": 100,
@@ -26,7 +24,7 @@
     "tiles": 4,
     "rate": 0.1,
     "runMs": 12000,
-    "label": "old",
+    "label": "all",
     "scenarios": [
       "hub-kill",
       "hub-stop",
@@ -42,32 +40,32 @@
   },
   "seeding": {
     "accounts": 1000,
-    "peopleMs": 14180,
-    "boardsMs": 27769,
-    "dataFolderBytes": 150921283,
-    "hubSqliteBytes": 4059136
+    "peopleMs": 11229,
+    "boardsMs": 11903,
+    "dataFolderBytes": 151036128,
+    "hubSqliteBytes": 4173824
   },
   "scenarios": [
     {
       "name": "hub-kill",
-      "passed": false,
-      "seconds": 119,
+      "passed": true,
+      "seconds": 99,
       "verdicts": [
         {
           "what": "after every SIGKILL, every runner is connected again and every page's event stream is open again within 30 s of the hub's first answer",
           "ok": true,
           "measured": {
-            "runnersLastS": 1.7,
-            "pagesLastS": 3.3,
+            "runnersLastS": 1.2,
+            "pagesLastS": 4.5,
             "runnersMedianS": [
-              0.2,
-              1,
-              1.2
+              1.1,
+              1.1,
+              1
             ],
             "pagesMedianS": [
-              1.5,
-              1.1,
-              0.9
+              2.8,
+              2.6,
+              2.7
             ]
           },
           "bound": {
@@ -78,7 +76,7 @@
           "what": "every chat message the hub accepted came to its runner exactly once (none lost, none carried out twice)",
           "ok": true,
           "measured": {
-            "accepted": 387,
+            "accepted": 438,
             "lost": 0,
             "twice": 0
           },
@@ -92,10 +90,10 @@
           "ok": true,
           "measured": {
             "stillGoing": 0,
-            "waitedS": 47.8,
+            "waitedS": 46.3,
             "statuses": {
-              "done": 361,
-              "done (read when the stream opened again)": 26
+              "done": 389,
+              "done (read when the stream opened again)": 49
             }
           },
           "bound": {
@@ -106,7 +104,7 @@
           "what": "every data write the hub acknowledged before a SIGKILL is read back as written",
           "ok": true,
           "measured": {
-            "checked": 214,
+            "checked": 300,
             "lost": 0
           },
           "bound": {
@@ -115,9 +113,9 @@
         },
         {
           "what": "the hub's log after each start holds no error",
-          "ok": false,
+          "ok": true,
           "measured": {
-            "errorLines": 3
+            "errorLines": 0
           },
           "bound": {
             "errorLines": 0
@@ -128,117 +126,111 @@
         "restarts": [
           {
             "n": 1,
-            "atSecond": 18,
-            "downMs": 3014,
-            "startMs": 2987,
+            "atSecond": 13,
+            "downMs": 72,
+            "startMs": 40,
             "allBack": true,
             "runners": {
               "back": 100,
               "of": 100,
               "count": 100,
-              "median": 0.2,
-              "last": 0.7
+              "median": 1.1,
+              "last": 1.1
             },
             "pages": {
               "back": 100,
               "of": 100,
               "count": 100,
-              "median": 1.5,
-              "last": 2.8
+              "median": 2.8,
+              "last": 4.4
             },
             "writes": {
               "pages": 100,
-              "checked": 73,
-              "acked": 828,
-              "unread": 27,
+              "checked": 100,
+              "acked": 615,
+              "unread": 0,
               "lost": []
             },
-            "logErrors": 1,
-            "logErrorLines": [
-              "2026-12-25T00:38:55.593Z warn  hub.unanswered error=\"client error (SendRequest)\" cause=\"connection error\""
-            ],
-            "gapMs": 2998
+            "logErrors": 0,
+            "logErrorLines": [],
+            "gapMs": 198
           },
           {
             "n": 2,
             "atSecond": 28,
-            "downMs": 3315,
-            "startMs": 3292,
+            "downMs": 67,
+            "startMs": 45,
+            "allBack": true,
+            "runners": {
+              "back": 100,
+              "of": 100,
+              "count": 100,
+              "median": 1.1,
+              "last": 1.2
+            },
+            "pages": {
+              "back": 100,
+              "of": 100,
+              "count": 100,
+              "median": 2.6,
+              "last": 4.4
+            },
+            "writes": {
+              "pages": 100,
+              "checked": 100,
+              "acked": 1423,
+              "unread": 0,
+              "lost": []
+            },
+            "logErrors": 0,
+            "logErrorLines": [],
+            "gapMs": 68
+          },
+          {
+            "n": 3,
+            "atSecond": 42,
+            "downMs": 60,
+            "startMs": 32,
             "allBack": true,
             "runners": {
               "back": 100,
               "of": 100,
               "count": 100,
               "median": 1,
-              "last": 1.4
+              "last": 1.2
             },
             "pages": {
               "back": 100,
               "of": 100,
               "count": 100,
-              "median": 1.1,
-              "last": 3.2
+              "median": 2.7,
+              "last": 4.5
             },
             "writes": {
               "pages": 100,
-              "checked": 69,
-              "acked": 1220,
-              "unread": 31,
+              "checked": 100,
+              "acked": 2124,
+              "unread": 0,
               "lost": []
             },
-            "logErrors": 1,
-            "logErrorLines": [
-              "2026-12-25T00:39:05.431Z warn  hub.unanswered error=\"client error (SendRequest)\" cause=\"connection error\""
-            ],
-            "gapMs": 3317
-          },
-          {
-            "n": 3,
-            "atSecond": 43,
-            "downMs": 3564,
-            "startMs": 3503,
-            "allBack": true,
-            "runners": {
-              "back": 100,
-              "of": 100,
-              "count": 100,
-              "median": 1.2,
-              "last": 1.7
-            },
-            "pages": {
-              "back": 100,
-              "of": 100,
-              "count": 100,
-              "median": 0.9,
-              "last": 3.3
-            },
-            "writes": {
-              "pages": 100,
-              "checked": 72,
-              "acked": 1965,
-              "unread": 28,
-              "lost": []
-            },
-            "logErrors": 1,
-            "logErrorLines": [
-              "2026-12-25T00:39:21.265Z warn  hub.unanswered error=\"client error (SendRequest)\" cause=\"connection error\""
-            ],
-            "gapMs": 3553
+            "logErrors": 0,
+            "logErrorLines": [],
+            "gapMs": 226
           }
         ],
         "chats": {
-          "sent": 406,
-          "accepted": 387,
+          "sent": 483,
+          "accepted": 438,
           "statuses": {
-            "done": 361,
-            "done (read when the stream opened again)": 26
+            "done": 389,
+            "done (read when the stream opened again)": 49
           }
         },
         "writes": {
           "lastCheck": {
             "pages": 100,
             "checked": 100,
-            "acked": 4259,
+            "acked": 4254,
             "unread": 0,
             "lost": []
           }
@@ -247,259 +239,240 @@
       "stages": [
         {
           "name": "active",
-          "seconds": 94.8,
+          "seconds": 88.7,
           "wait": {
-            "median": 1.3,
-            "p95": 32.8,
-            "p99": 57.4,
-            "max": 967.9,
-            "samples": 1647
+            "median": 0.6,
+            "p95": 0.8,
+            "p99": 4.4,
+            "max": 79,
+            "samples": 1732
           },
           "memory": {
-            "rssStart": 401223680,
-            "rssEnd": 452530176,
-            "rssMax": 466755584
+            "rssStart": 138293248,
+            "rssEnd": 161013760,
+            "rssMax": 163463168
           },
           "cpu": null,
           "peaks": {
             "pages": 100,
-            "runners": 100,
-            "triggers": 100
+            "runners": null,
+            "triggers": null
           },
-          "storageWait": null,
+          "storageWait": {
+            "count": 7653,
+            "median": 1,
+            "p99": 100
+          },
           "requests": {
             "chat.run": {
               "count": 11,
               "failed": 0,
-              "median": 15344.1,
-              "p95": 27822.1,
-              "p99": 27822.1,
-              "max": 27822.1,
+              "median": 16543.6,
+              "p95": 22023.2,
+              "p99": 22023.2,
+              "max": 22023.2,
               "failures": {}
             },
             "page.chat-get": {
               "count": 400,
               "failed": 0,
-              "median": 29.4,
-              "p95": 85.9,
-              "p99": 617.1,
-              "max": 633.6,
+              "median": 1,
+              "p95": 18.4,
+              "p99": 20.4,
+              "max": 20.5,
               "failures": {}
             },
             "page.chat-send": {
-              "count": 419,
-              "failed": 21,
-              "median": 25.1,
-              "p95": 160.6,
-              "p99": 167.1,
-              "max": 198.9,
+              "count": 495,
+              "failed": 46,
+              "median": 4.4,
+              "p95": 97.1,
+              "p99": 228.9,
+              "max": 298,
               "failures": {
-                "0 ECONNREFUSED": 15,
-                "409 workspace_offline": 4,
-                "502 hub_unavailable": 2
+                "409 workspace_offline": 40,
+                "0 ECONNREFUSED": 5,
+                "0 ECONNRESET": 1
               }
             },
             "page.data-get": {
-              "count": 930,
-              "failed": 151,
-              "median": 22,
-              "p95": 854.6,
-              "p99": 1078.3,
-              "max": 1096.1,
+              "count": 885,
+              "failed": 1,
+              "median": 1.5,
+              "p95": 273.1,
+              "p99": 283,
+              "max": 291.1,
               "failures": {
-                "503 busy": 87,
-                "0 ECONNREFUSED": 64
+                "0 ECONNRESET": 1
               }
             },
             "page.data-put": {
-              "count": 4434,
-              "failed": 490,
-              "median": 3.5,
-              "p95": 49.4,
-              "p99": 82.7,
-              "max": 561.9,
+              "count": 4450,
+              "failed": 17,
+              "median": 1.6,
+              "p95": 3.2,
+              "p99": 145.2,
+              "max": 268.9,
               "failures": {
-                "0 ECONNREFUSED": 487,
-                "502 hub_unavailable": 2,
-                "0 UND_ERR_SOCKET": 1
+                "0 ECONNREFUSED": 15,
+                "0 ECONNRESET": 2
               }
-            },
-            "page.notices": {
-              "count": 106,
-              "failed": 0,
-              "median": 46.5,
-              "p95": 174.4,
-              "p99": 518.9,
-              "max": 768.4,
-              "failures": {}
             },
             "page.query": {
-              "count": 80,
-              "failed": 12,
-              "median": 7,
-              "p95": 122.1,
-              "p99": 807.8,
-              "max": 807.8,
-              "failures": {
-                "0 ECONNREFUSED": 12
-              }
+              "count": 79,
+              "failed": 0,
+              "median": 2.8,
+              "p95": 134.6,
+              "p99": 221.1,
+              "max": 221.1,
+              "failures": {}
             },
             "page.search": {
-              "count": 82,
-              "failed": 8,
-              "median": 4,
-              "p95": 125.6,
-              "p99": 209,
-              "max": 209,
-              "failures": {
-                "0 ECONNREFUSED": 8
-              }
+              "count": 71,
+              "failed": 0,
+              "median": 1.6,
+              "p95": 6.2,
+              "p99": 41.2,
+              "max": 41.2,
+              "failures": {}
             },
             "page.shared-data": {
-              "count": 230,
-              "failed": 12,
-              "median": 3.5,
-              "p95": 51.2,
-              "p99": 82.2,
-              "max": 344,
+              "count": 231,
+              "failed": 1,
+              "median": 1.6,
+              "p95": 2.7,
+              "p99": 50.5,
+              "max": 121,
               "failures": {
-                "0 ECONNREFUSED": 12
+                "0 ECONNREFUSED": 1
               }
             },
             "page.shared-list": {
-              "count": 121,
-              "failed": 12,
-              "median": 2.2,
-              "p95": 89.4,
-              "p99": 399.8,
-              "max": 468.1,
+              "count": 116,
+              "failed": 1,
+              "median": 1.2,
+              "p95": 2.8,
+              "p99": 177.5,
+              "max": 221,
               "failures": {
-                "0 ECONNREFUSED": 12
+                "0 ECONNREFUSED": 1
               }
             },
             "page.tile-doc": {
-              "count": 109,
+              "count": 115,
               "failed": 0,
-              "median": 5.5,
-              "p95": 58.3,
-              "p99": 159.3,
-              "max": 175.3,
+              "median": 2.4,
+              "p95": 7.8,
+              "p99": 174.1,
+              "max": 227.1,
               "failures": {}
             },
             "runner.history": {
               "count": 300,
-              "failed": 34,
-              "median": 891.1,
-              "p95": 1389,
-              "p99": 1450.8,
-              "max": 1464.6,
-              "failures": {
-                "503 busy": 34
-              }
+              "failed": 0,
+              "median": 19.9,
+              "p95": 34,
+              "p99": 38.6,
+              "max": 42.5,
+              "failures": {}
             },
             "runner.query-answer": {
-              "count": 59,
+              "count": 62,
               "failed": 0,
-              "median": 2.4,
-              "p95": 40,
-              "p99": 52.1,
-              "max": 52.1,
+              "median": 0.7,
+              "p95": 0.9,
+              "p99": 65.4,
+              "max": 65.4,
               "failures": {}
             },
             "runner.report": {
               "count": 3300,
               "failed": 0,
-              "median": 31.1,
-              "p95": 75.6,
-              "p99": 106.3,
-              "max": 182.7,
+              "median": 17.8,
+              "p95": 52.5,
+              "p99": 105.9,
+              "max": 210.3,
               "failures": {}
             },
             "runner.run-events": {
-              "count": 3416,
-              "failed": 630,
-              "median": 4,
-              "p95": 60.5,
-              "p99": 91.7,
-              "max": 983.1,
+              "count": 3148,
+              "failed": 5,
+              "median": 1.5,
+              "p95": 24.6,
+              "p99": 1401.3,
+              "max": 2127.5,
               "failures": {
-                "0 ECONNREFUSED": 626,
-                "502 hub_unavailable": 4
+                "0 ECONNREFUSED": 4,
+                "0 UND_ERR_SOCKET": 1
               }
             },
             "runner.snapshot": {
               "count": 600,
-              "failed": 177,
-              "median": 1701.1,
-              "p95": 2051.7,
-              "p99": 2173.7,
-              "max": 2179.8,
-              "failures": {
-                "503 busy": 177
-              }
+              "failed": 0,
+              "median": 204.8,
+              "p95": 316,
+              "p99": 342.3,
+              "max": 364.1,
+              "failures": {}
             },
             "runner.stream-open": {
-              "count": 1100,
-              "failed": 800,
-              "median": 210.5,
-              "p95": 1034.2,
-              "p99": 1125.5,
-              "max": 1134.4,
-              "failures": {
-                "0 ECONNREFUSED": 800
-              }
+              "count": 300,
+              "failed": 0,
+              "median": 76.3,
+              "p95": 211.7,
+              "p99": 218.8,
+              "max": 220.9,
+              "failures": {}
             },
             "runner.trigger-answer": {
-              "count": 398,
+              "count": 449,
               "failed": 0,
-              "median": 6.4,
-              "p95": 48.7,
-              "p99": 65.6,
-              "max": 72.7,
+              "median": 0.7,
+              "p95": 14.8,
+              "p99": 102.9,
+              "max": 213.8,
               "failures": {}
             }
           },
           "totals": {
-            "count": 16095,
-            "failed": 2347,
-            "refused": 298
+            "count": 15012,
+            "failed": 71,
+            "refused": 0
           },
           "sizes": {
-            "hubSqlite": 5373016,
-            "dataFolder": 452937146
+            "hubSqlite": 4882112,
+            "dataFolder": 446462124
           },
           "benchmarkLoop": {
-            "p99": 7.6,
-            "max": 56.5
+            "p99": 2.5,
+            "max": 120.4
           },
           "restarts": 3
         }
       ],
-      "notes": [
-        "86 read-backs of a page's entry failed after a start and were not checked"
-      ],
+      "notes": [],
       "error": null
     },
     {
       "name": "hub-stop",
       "passed": true,
-      "seconds": 123,
+      "seconds": 100,
       "verdicts": [
         {
           "what": "after every SIGTERM, every runner is connected again and every page's event stream is open again within 30 s of the hub's first answer",
           "ok": true,
           "measured": {
-            "runnersLastS": 1.4,
-            "pagesLastS": 2.2,
+            "runnersLastS": 1.1,
+            "pagesLastS": 4.9,
             "runnersMedianS": [
-              0.7,
-              0.4,
-              0.3
+              0.8,
+              1,
+              1
             ],
             "pagesMedianS": [
-              0.8,
-              1.7,
-              1.6
+              3.4,
+              3.5,
+              3.5
             ]
           },
           "bound": {
@@ -510,7 +483,7 @@
           "what": "every chat message the hub accepted came to its runner exactly once (none lost, none carried out twice)",
           "ok": true,
           "measured": {
-            "accepted": 389,
+            "accepted": 437,
             "lost": 0,
             "twice": 0
           },
@@ -524,10 +497,10 @@
           "ok": true,
           "measured": {
             "stillGoing": 0,
-            "waitedS": 48.4,
+            "waitedS": 44.4,
             "statuses": {
-              "done": 339,
-              "done (read when the stream opened again)": 50
+              "done": 429,
+              "done (read when the stream opened again)": 8
             }
           },
           "bound": {
@@ -538,7 +511,7 @@
           "what": "every data write the hub acknowledged before a SIGTERM is read back as written",
           "ok": true,
           "measured": {
-            "checked": 242,
+            "checked": 300,
             "lost": 0
           },
           "bound": {
@@ -560,111 +533,111 @@
         "restarts": [
           {
             "n": 1,
-            "atSecond": 15,
-            "downMs": 3858,
-            "startMs": 3528,
+            "atSecond": 12,
+            "downMs": 226,
+            "startMs": 32,
             "allBack": true,
             "runners": {
               "back": 100,
               "of": 100,
               "count": 100,
-              "median": 0.7,
-              "last": 1.4
+              "median": 0.8,
+              "last": 0.9
             },
             "pages": {
               "back": 100,
               "of": 100,
               "count": 100,
-              "median": 0.8,
-              "last": 2
+              "median": 3.4,
+              "last": 4.7
             },
             "writes": {
               "pages": 100,
               "checked": 100,
-              "acked": 752,
+              "acked": 576,
               "unread": 0,
               "lost": []
             },
             "logErrors": 0,
             "logErrorLines": [],
-            "gapMs": 4206
+            "gapMs": 59
           },
           {
             "n": 2,
-            "atSecond": 32,
-            "downMs": 2943,
-            "startMs": 2731,
+            "atSecond": 31,
+            "downMs": 159,
+            "startMs": 52,
             "allBack": true,
             "runners": {
               "back": 100,
               "of": 100,
               "count": 100,
-              "median": 0.4,
-              "last": 0.6
+              "median": 1,
+              "last": 1
             },
             "pages": {
               "back": 100,
               "of": 100,
               "count": 100,
-              "median": 1.7,
-              "last": 2.2
+              "median": 3.5,
+              "last": 4.8
             },
             "writes": {
               "pages": 100,
-              "checked": 64,
-              "acked": 1475,
-              "unread": 36,
+              "checked": 100,
+              "acked": 1443,
+              "unread": 0,
               "lost": []
             },
             "logErrors": 0,
             "logErrorLines": [],
-            "gapMs": 1
+            "gapMs": 206
           },
           {
             "n": 3,
-            "atSecond": 44,
-            "downMs": 2974,
-            "startMs": 2797,
+            "atSecond": 45,
+            "downMs": 113,
+            "startMs": 29,
             "allBack": true,
             "runners": {
               "back": 100,
               "of": 100,
               "count": 100,
-              "median": 0.3,
-              "last": 0.7
+              "median": 1,
+              "last": 1.1
             },
             "pages": {
               "back": 100,
               "of": 100,
               "count": 100,
-              "median": 1.6,
-              "last": 2.1
+              "median": 3.5,
+              "last": 4.9
             },
             "writes": {
               "pages": 100,
-              "checked": 78,
-              "acked": 2051,
-              "unread": 22,
+              "checked": 100,
+              "acked": 2117,
+              "unread": 0,
               "lost": []
             },
             "logErrors": 0,
             "logErrorLines": [],
-            "gapMs": 10
+            "gapMs": 200
           }
         ],
         "chats": {
-          "sent": 566,
-          "accepted": 389,
+          "sent": 491,
+          "accepted": 437,
           "statuses": {
-            "done": 339,
-            "done (read when the stream opened again)": 50
+            "done": 429,
+            "done (read when the stream opened again)": 8
           }
         },
         "writes": {
           "lastCheck": {
             "pages": 100,
             "checked": 100,
-            "acked": 4305,
+            "acked": 4153,
             "unread": 0,
             "lost": []
           }
@@ -673,253 +646,233 @@
       "stages": [
         {
           "name": "active",
-          "seconds": 94.9,
+          "seconds": 89.1,
           "wait": {
-            "median": 1.4,
-            "p95": 20.4,
-            "p99": 53.8,
-            "max": 933.3,
-            "samples": 1668
+            "median": 0.7,
+            "p95": 1,
+            "p99": 5.1,
+            "max": 66.8,
+            "samples": 1730
           },
           "memory": {
-            "rssStart": 391159808,
-            "rssEnd": 435740672,
-            "rssMax": 435740672
+            "rssStart": 136777728,
+            "rssEnd": 158367744,
+            "rssMax": 167378944
           },
           "cpu": null,
           "peaks": {
             "pages": 100,
-            "runners": 100,
-            "triggers": 1
+            "runners": null,
+            "triggers": null
           },
-          "storageWait": null,
+          "storageWait": {
+            "count": 6501,
+            "median": 1,
+            "p99": 1
+          },
           "requests": {
             "chat.run": {
               "count": 12,
               "failed": 0,
-              "median": 15512.7,
-              "p95": 26033.5,
-              "p99": 26033.5,
-              "max": 26033.5,
+              "median": 13711.5,
+              "p95": 22593.4,
+              "p99": 22593.4,
+              "max": 22593.4,
               "failures": {}
             },
             "page.chat-get": {
               "count": 400,
               "failed": 0,
-              "median": 28.1,
-              "p95": 73.5,
-              "p99": 112.2,
-              "max": 1261.7,
+              "median": 1.1,
+              "p95": 20.1,
+              "p99": 23,
+              "max": 26.4,
               "failures": {}
             },
             "page.chat-send": {
-              "count": 579,
-              "failed": 178,
-              "median": 17.6,
-              "p95": 205.7,
-              "p99": 281.6,
-              "max": 1329,
+              "count": 503,
+              "failed": 54,
+              "median": 5,
+              "p95": 122,
+              "p99": 278.9,
+              "max": 311.1,
               "failures": {
-                "0 ECONNREFUSED": 144,
-                "409 workspace_offline": 34
-              }
-            },
-            "page.data-get": {
-              "count": 934,
-              "failed": 117,
-              "median": 14.4,
-              "p95": 1174.8,
-              "p99": 1533.1,
-              "max": 1558.8,
-              "failures": {
-                "503 busy": 59,
-                "0 ECONNREFUSED": 58
-              }
-            },
-            "page.data-put": {
-              "count": 4483,
-              "failed": 479,
-              "median": 3.7,
-              "p95": 27.8,
-              "p99": 67,
-              "max": 775.2,
-              "failures": {
-                "0 ECONNREFUSED": 477,
-                "0 UND_ERR_SOCKET": 2
-              }
-            },
-            "page.notices": {
-              "count": 342,
-              "failed": 290,
-              "median": 35.9,
-              "p95": 831,
-              "p99": 973.9,
-              "max": 973.9,
-              "failures": {
-                "0 ECONNREFUSED": 289,
-                "503 busy": 1
-              }
-            },
-            "page.query": {
-              "count": 71,
-              "failed": 7,
-              "median": 6.1,
-              "p95": 70.5,
-              "p99": 595.6,
-              "max": 595.6,
-              "failures": {
+                "409 workspace_offline": 47,
                 "0 ECONNREFUSED": 7
               }
             },
-            "page.search": {
-              "count": 90,
-              "failed": 12,
-              "median": 3.9,
-              "p95": 30.1,
-              "p99": 292.8,
-              "max": 292.8,
+            "page.data-get": {
+              "count": 894,
+              "failed": 1,
+              "median": 1.6,
+              "p95": 284.9,
+              "p99": 299.3,
+              "max": 301.9,
               "failures": {
-                "0 ECONNREFUSED": 12
+                "0 ECONNREFUSED": 1
+              }
+            },
+            "page.data-put": {
+              "count": 4341,
+              "failed": 35,
+              "median": 1.8,
+              "p95": 3.6,
+              "p99": 142,
+              "max": 284.3,
+              "failures": {
+                "0 ECONNREFUSED": 34,
+                "0 UND_ERR_SOCKET": 1
+              }
+            },
+            "page.query": {
+              "count": 76,
+              "failed": 0,
+              "median": 3.2,
+              "p95": 4.8,
+              "p99": 60.3,
+              "max": 60.3,
+              "failures": {}
+            },
+            "page.search": {
+              "count": 75,
+              "failed": 1,
+              "median": 1.7,
+              "p95": 6.6,
+              "p99": 240.5,
+              "max": 240.5,
+              "failures": {
+                "0 ECONNREFUSED": 1
               }
             },
             "page.shared-data": {
-              "count": 209,
-              "failed": 17,
-              "median": 3.6,
-              "p95": 32.2,
-              "p99": 56,
-              "max": 103.8,
+              "count": 221,
+              "failed": 3,
+              "median": 1.7,
+              "p95": 2.9,
+              "p99": 11.1,
+              "max": 23.2,
               "failures": {
-                "0 ECONNREFUSED": 17
+                "0 ECONNREFUSED": 3
               }
             },
             "page.shared-list": {
-              "count": 113,
-              "failed": 16,
-              "median": 2.3,
-              "p95": 84.1,
-              "p99": 1214.3,
-              "max": 1214.3,
+              "count": 112,
+              "failed": 2,
+              "median": 1.3,
+              "p95": 2.3,
+              "p99": 81,
+              "max": 267.4,
               "failures": {
-                "0 ECONNREFUSED": 16
+                "0 ECONNREFUSED": 2
               }
             },
             "page.tile-doc": {
-              "count": 97,
+              "count": 110,
               "failed": 1,
-              "median": 5.9,
-              "p95": 40.7,
-              "p99": 109.3,
-              "max": 109.3,
+              "median": 2.8,
+              "p95": 6.8,
+              "p99": 10.7,
+              "max": 91,
               "failures": {
-                "0 UND_ERR_SOCKET": 1
+                "0 ECONNREFUSED": 1
               }
             },
             "runner.history": {
               "count": 300,
-              "failed": 15,
-              "median": 586.4,
-              "p95": 812.6,
-              "p99": 857.6,
-              "max": 869.3,
-              "failures": {
-                "503 busy": 15
-              }
+              "failed": 0,
+              "median": 21.4,
+              "p95": 29.6,
+              "p99": 35.3,
+              "max": 36.5,
+              "failures": {}
             },
             "runner.query-answer": {
-              "count": 52,
+              "count": 61,
               "failed": 0,
-              "median": 1.9,
-              "p95": 25.7,
-              "p99": 32.6,
-              "max": 32.6,
+              "median": 0.8,
+              "p95": 1.3,
+              "p99": 17.7,
+              "max": 17.7,
               "failures": {}
             },
             "runner.report": {
               "count": 3300,
               "failed": 0,
-              "median": 23.3,
-              "p95": 45.9,
-              "p99": 57.7,
-              "max": 154.3,
+              "median": 19.5,
+              "p95": 35.5,
+              "p99": 141.6,
+              "max": 228.2,
               "failures": {}
             },
             "runner.run-events": {
-              "count": 3279,
-              "failed": 472,
-              "median": 3.5,
-              "p95": 36.6,
-              "p99": 59.3,
-              "max": 1004.8,
+              "count": 3153,
+              "failed": 10,
+              "median": 1.8,
+              "p95": 15.3,
+              "p99": 1522.4,
+              "max": 2160.2,
               "failures": {
-                "0 ECONNREFUSED": 471,
-                "0 UND_ERR_SOCKET": 1
+                "0 ECONNREFUSED": 10
               }
             },
             "runner.snapshot": {
               "count": 600,
-              "failed": 351,
-              "median": 1266.1,
-              "p95": 2237.7,
-              "p99": 2344.2,
-              "max": 2368.4,
-              "failures": {
-                "503 busy": 351
-              }
+              "failed": 0,
+              "median": 228.3,
+              "p95": 331.1,
+              "p99": 360.3,
+              "max": 369.9,
+              "failures": {}
             },
             "runner.stream-open": {
-              "count": 1000,
-              "failed": 700,
-              "median": 253,
-              "p95": 959.7,
-              "p99": 1070.3,
-              "max": 1091.8,
-              "failures": {
-                "0 ECONNREFUSED": 700
-              }
+              "count": 300,
+              "failed": 0,
+              "median": 71.2,
+              "p95": 158.5,
+              "p99": 169,
+              "max": 177,
+              "failures": {}
             },
             "runner.trigger-answer": {
-              "count": 401,
+              "count": 449,
               "failed": 0,
-              "median": 4.3,
-              "p95": 75.2,
-              "p99": 95.5,
-              "max": 98.3,
+              "median": 0.9,
+              "p95": 18.4,
+              "p99": 155.5,
+              "max": 210.9,
               "failures": {}
             }
           },
           "totals": {
-            "count": 16262,
-            "failed": 2655,
-            "refused": 426
+            "count": 14907,
+            "failed": 107,
+            "refused": 0
           },
           "sizes": {
-            "hubSqlite": 5368872,
-            "dataFolder": 452921347
+            "hubSqlite": 4877968,
+            "dataFolder": 451161146
           },
           "benchmarkLoop": {
-            "p99": 6.2,
-            "max": 59
+            "p99": 2.8,
+            "max": 155.5
           },
           "restarts": 3
         }
       ],
-      "notes": [
-        "58 read-backs of a page's entry failed after a start and were not checked"
-      ],
+      "notes": [],
       "error": null
     },
     {
       "name": "signins",
-      "passed": false,
-      "seconds": 43,
+      "passed": true,
+      "seconds": 132,
       "verdicts": [
         {
           "what": "1 of 100 questions that need nothing waits under 100 ms while the passwords are checked",
           "ok": true,
           "measured": {
-            "p99": 93.4,
-            "max": 323.8
+            "p99": 4,
+            "max": 24.7
           },
           "bound": {
             "ms": 100
@@ -929,7 +882,7 @@
           "what": "every refusal says when to come back (a Retry-After)",
           "ok": true,
           "measured": {
-            "refusals": 24248,
+            "refusals": 54432,
             "withoutRetryAfter": 0
           },
           "bound": {
@@ -938,11 +891,11 @@
         },
         {
           "what": "everyone is in at the end, each having come back when told to, within 180 s",
-          "ok": false,
+          "ok": true,
           "measured": {
-            "in": 409,
+            "in": 1000,
             "of": 1000,
-            "lastInS": 31.4
+            "lastInS": 127.3
           },
           "bound": {
             "seconds": 180
@@ -951,78 +904,76 @@
       ],
       "numbers": {
         "pages": 1000,
-        "in": 409,
-        "lastInS": 31.4,
-        "perSecond": 13,
+        "in": 1000,
+        "lastInS": 127.3,
+        "perSecond": 7.9,
         "refusals": {
-          "429 busy": 23657,
-          "429 too_many_attempts": 591
+          "429 busy": 54432
         },
-        "gaveUp": {
-          "429 too_many_attempts": 591
-        }
+        "gaveUp": {}
       },
       "stages": [
         {
           "name": "signins",
-          "seconds": 32.4,
+          "seconds": 127.3,
           "wait": {
-            "median": 1.4,
-            "p95": 24.8,
-            "p99": 93.4,
-            "max": 323.8,
-            "samples": 633
+            "median": 0.7,
+            "p95": 1,
+            "p99": 4,
+            "max": 24.7,
+            "samples": 2528
           },
           "memory": {
-            "rssStart": 238882816,
-            "rssEnd": 303005696,
-            "rssMax": 375394304
+            "rssStart": 37949440,
+            "rssEnd": 59052032,
+            "rssMax": 126144512
           },
-          "cpu": 1.751,
+          "cpu": 0.627,
           "peaks": {
             "pages": 0,
-            "runners": 0,
-            "triggers": 0
+            "runners": null,
+            "triggers": null
           },
-          "storageWait": null,
+          "storageWait": {
+            "count": 4129,
+            "median": 1,
+            "p99": 5
+          },
           "requests": {
             "page.sign-in": {
-              "count": 24657,
-              "failed": 24248,
-              "median": 119.7,
-              "p95": 241,
-              "p99": 1708.3,
-              "max": 1897.6,
+              "count": 55432,
+              "failed": 54432,
+              "median": 77,
+              "p95": 96,
+              "p99": 147.9,
+              "max": 1403.1,
               "failures": {
-                "429 busy": 23657,
-                "429 too_many_attempts": 591
+                "429 busy": 54432
               }
             }
           },
           "totals": {
-            "count": 24657,
-            "failed": 24248,
-            "refused": 24248
+            "count": 55432,
+            "failed": 54432,
+            "refused": 54432
           },
           "sizes": {
-            "hubSqlite": 8281592,
-            "dataFolder": 438547803
+            "hubSqlite": 8519160,
+            "dataFolder": 438168536
           },
           "benchmarkLoop": {
-            "p99": 10.8,
-            "max": 243.4
+            "p99": 4.7,
+            "max": 143.7
           }
         }
       ],
-      "notes": [
-        "591 pages gave up: 591 after 429 too_many_attempts"
-      ],
+      "notes": [],
       "error": null
     },
     {
       "name": "noisy",
       "passed": true,
-      "seconds": 225,
+      "seconds": 211,
       "verdicts": [
         {
           "what": "page flood: the flooder is refused on every kind the hub limits, once past the limit",
@@ -1071,7 +1022,7 @@
           "what": "page flood: 1 of 100 questions that need nothing waits under 100 ms",
           "ok": true,
           "measured": {
-            "p99": 3.4
+            "p99": 0.9
           },
           "bound": {
             "ms": 100
@@ -1130,7 +1081,7 @@
           "what": "workspace flood: 1 of 100 questions that need nothing waits under 100 ms",
           "ok": true,
           "measured": {
-            "p99": 8.3
+            "p99": 3
           },
           "bound": {
             "ms": 100
@@ -1139,637 +1090,649 @@
       ],
       "numbers": {
         "wait": {
-          "baseline": 11.3,
-          "page": 3.4,
-          "workspace": 8.3
+          "baseline": 1.1,
+          "page": 0.9,
+          "workspace": 3
         },
         "flood": {
-          "page": 1069,
-          "workspace": 98582
+          "page": 1153,
+          "workspace": 141362
         }
       },
       "stages": [
         {
           "name": "baseline",
-          "seconds": 66.3,
+          "seconds": 66.2,
           "wait": {
-            "median": 1.3,
-            "p95": 1.8,
-            "p99": 11.3,
-            "max": 1228.1,
+            "median": 0.6,
+            "p95": 0.8,
+            "p99": 1.1,
+            "max": 3.4,
             "samples": 1316
           },
           "memory": {
-            "rssStart": 399294464,
-            "rssEnd": 407244800,
-            "rssMax": 408174592
+            "rssStart": 133521408,
+            "rssEnd": 142090240,
+            "rssMax": 142090240
           },
-          "cpu": 0.068,
+          "cpu": 0.024,
           "peaks": {
             "pages": 100,
-            "runners": 100,
-            "triggers": 0
+            "runners": null,
+            "triggers": null
           },
-          "storageWait": null,
+          "storageWait": {
+            "count": 4107,
+            "median": 1,
+            "p99": 1
+          },
           "requests": {
             "chat.run": {
               "count": 9,
               "failed": 0,
-              "median": 12049,
-              "p95": 12061,
-              "p99": 12061,
-              "max": 12061,
+              "median": 12028.1,
+              "p95": 12037.4,
+              "p99": 12037.4,
+              "max": 12037.4,
               "failures": {}
             },
             "page.chat-send": {
               "count": 9,
               "failed": 0,
-              "median": 12,
-              "p95": 14.8,
-              "p99": 14.8,
-              "max": 14.8,
+              "median": 4.4,
+              "p95": 5.4,
+              "p99": 5.4,
+              "max": 5.4,
               "failures": {}
             },
             "page.data-get": {
-              "count": 427,
+              "count": 425,
               "failed": 0,
-              "median": 2.3,
-              "p95": 3.2,
-              "p99": 5.4,
-              "max": 119.4,
+              "median": 1.5,
+              "p95": 1.9,
+              "p99": 3.1,
+              "max": 4.1,
               "failures": {}
             },
             "page.data-put": {
-              "count": 151,
+              "count": 157,
               "failed": 0,
-              "median": 4,
-              "p95": 5.9,
-              "p99": 11.8,
-              "max": 28.2,
+              "median": 2.4,
+              "p95": 3.3,
+              "p99": 5.1,
+              "max": 9.9,
               "failures": {}
             },
             "page.query": {
               "count": 28,
               "failed": 0,
-              "median": 6.4,
-              "p95": 7.9,
-              "p99": 8,
-              "max": 8,
+              "median": 3.4,
+              "p95": 7.2,
+              "p99": 80.9,
+              "max": 80.9,
               "failures": {}
             },
             "page.search": {
-              "count": 61,
+              "count": 66,
               "failed": 0,
-              "median": 4.3,
-              "p95": 6.8,
-              "p99": 10.8,
-              "max": 10.8,
+              "median": 1.9,
+              "p95": 3.1,
+              "p99": 7.5,
+              "max": 7.5,
               "failures": {}
             },
             "page.shared-data": {
-              "count": 162,
+              "count": 156,
               "failed": 0,
-              "median": 3.2,
-              "p95": 5.3,
-              "p99": 8.7,
-              "max": 135.4,
+              "median": 1.7,
+              "p95": 2.7,
+              "p99": 3.9,
+              "max": 4.2,
               "failures": {}
             },
             "page.shared-list": {
-              "count": 81,
+              "count": 78,
               "failed": 0,
-              "median": 2.4,
-              "p95": 3.1,
-              "p99": 59.6,
-              "max": 59.6,
+              "median": 1.6,
+              "p95": 2,
+              "p99": 3.2,
+              "max": 3.2,
               "failures": {}
             },
             "page.tile-doc": {
-              "count": 81,
+              "count": 78,
               "failed": 0,
-              "median": 4.3,
-              "p95": 7,
-              "p99": 74.4,
-              "max": 74.4,
+              "median": 1.9,
+              "p95": 2.8,
+              "p99": 3.3,
+              "max": 3.3,
               "failures": {}
             },
             "runner.query-answer": {
-              "count": 23,
+              "count": 24,
               "failed": 0,
-              "median": 2.3,
-              "p95": 2.9,
-              "p99": 3.4,
-              "max": 3.4,
+              "median": 0.9,
+              "p95": 1.5,
+              "p99": 1.7,
+              "max": 1.7,
               "failures": {}
             },
             "runner.run-events": {
               "count": 63,
               "failed": 0,
-              "median": 3,
-              "p95": 6.1,
-              "p99": 7.1,
-              "max": 7.1,
+              "median": 1.7,
+              "p95": 2.2,
+              "p99": 9.9,
+              "max": 9.9,
               "failures": {}
             },
             "runner.trigger-answer": {
               "count": 9,
               "failed": 0,
-              "median": 1.7,
-              "p95": 2.8,
-              "p99": 2.8,
-              "max": 2.8,
+              "median": 0.7,
+              "p95": 0.9,
+              "p99": 0.9,
+              "max": 0.9,
               "failures": {}
             }
           },
           "totals": {
-            "count": 1104,
+            "count": 1102,
             "failed": 0,
             "refused": 0
           },
           "sizes": {
-            "hubSqlite": 8257040,
-            "dataFolder": 426561456
+            "hubSqlite": 7201864,
+            "dataFolder": 424460142
           },
           "benchmarkLoop": {
             "p99": 0.9,
-            "max": 6.4
+            "max": 8.9
           },
           "flood": {}
         },
         {
           "name": "page flood",
-          "seconds": 66.3,
+          "seconds": 66.2,
           "wait": {
-            "median": 1.3,
-            "p95": 1.7,
-            "p99": 3.4,
-            "max": 10.7,
-            "samples": 1314
+            "median": 0.6,
+            "p95": 0.8,
+            "p99": 0.9,
+            "max": 1.9,
+            "samples": 1316
           },
           "memory": {
-            "rssStart": 405159936,
-            "rssEnd": 334180352,
-            "rssMax": 406323200
+            "rssStart": 142221312,
+            "rssEnd": 143945728,
+            "rssMax": 143945728
           },
-          "cpu": 0.092,
+          "cpu": 0.031,
           "peaks": {
             "pages": 104,
-            "runners": 100,
-            "triggers": 0
+            "runners": null,
+            "triggers": null
           },
-          "storageWait": null,
+          "storageWait": {
+            "count": 8531,
+            "median": 1,
+            "p99": 1
+          },
           "requests": {
             "chat.run": {
               "count": 9,
               "failed": 0,
-              "median": 12043.1,
-              "p95": 12052.4,
-              "p99": 12052.4,
-              "max": 12052.4,
+              "median": 12023.8,
+              "p95": 12037.9,
+              "p99": 12037.9,
+              "max": 12037.9,
               "failures": {}
             },
             "page.chat-send": {
               "count": 9,
               "failed": 0,
-              "median": 8.2,
-              "p95": 13.5,
-              "p99": 13.5,
-              "max": 13.5,
+              "median": 4.3,
+              "p95": 5.8,
+              "p99": 5.8,
+              "max": 5.8,
               "failures": {}
             },
             "page.data-get": {
-              "count": 418,
+              "count": 408,
               "failed": 0,
-              "median": 2.4,
-              "p95": 3.1,
-              "p99": 5,
-              "max": 13.1,
+              "median": 1.5,
+              "p95": 2,
+              "p99": 2.2,
+              "max": 2.8,
               "failures": {}
             },
             "page.data-put": {
-              "count": 164,
+              "count": 145,
               "failed": 0,
-              "median": 3.7,
-              "p95": 6.3,
-              "p99": 9.1,
-              "max": 11.1,
+              "median": 2.2,
+              "p95": 2.8,
+              "p99": 3.4,
+              "max": 3.8,
               "failures": {}
             },
             "page.query": {
-              "count": 28,
+              "count": 35,
               "failed": 0,
-              "median": 5.8,
-              "p95": 7.8,
-              "p99": 9.1,
-              "max": 9.1,
+              "median": 3.4,
+              "p95": 5,
+              "p99": 5.5,
+              "max": 5.5,
               "failures": {}
             },
             "page.search": {
-              "count": 65,
+              "count": 56,
               "failed": 0,
-              "median": 4.2,
-              "p95": 5.8,
-              "p99": 7.2,
-              "max": 7.2,
+              "median": 1.9,
+              "p95": 2.5,
+              "p99": 15.1,
+              "max": 15.1,
               "failures": {}
             },
             "page.shared-data": {
-              "count": 172,
+              "count": 196,
               "failed": 0,
-              "median": 2.8,
-              "p95": 4.8,
-              "p99": 6.2,
-              "max": 8.8,
+              "median": 1.5,
+              "p95": 3,
+              "p99": 4.2,
+              "max": 5.9,
               "failures": {}
             },
             "page.shared-list": {
-              "count": 86,
+              "count": 98,
               "failed": 0,
-              "median": 2.4,
-              "p95": 3,
-              "p99": 5.6,
-              "max": 5.6,
+              "median": 1.7,
+              "p95": 2.3,
+              "p99": 2.6,
+              "max": 2.6,
               "failures": {}
             },
             "page.tile-doc": {
-              "count": 86,
+              "count": 98,
               "failed": 0,
-              "median": 4.2,
-              "p95": 5.5,
-              "p99": 7.6,
-              "max": 7.6,
+              "median": 2.1,
+              "p95": 3.1,
+              "p99": 3.8,
+              "max": 3.8,
               "failures": {}
             },
             "runner.query-answer": {
-              "count": 25,
+              "count": 32,
               "failed": 0,
-              "median": 2.1,
-              "p95": 3.9,
-              "p99": 4.9,
-              "max": 4.9,
+              "median": 0.9,
+              "p95": 1.2,
+              "p99": 1.3,
+              "max": 1.3,
               "failures": {}
             },
             "runner.run-events": {
               "count": 63,
               "failed": 0,
-              "median": 2.5,
-              "p95": 3.6,
-              "p99": 6.2,
-              "max": 6.2,
+              "median": 1.7,
+              "p95": 2.4,
+              "p99": 2.9,
+              "max": 2.9,
               "failures": {}
             },
             "runner.trigger-answer": {
               "count": 9,
               "failed": 0,
-              "median": 1.6,
-              "p95": 2.4,
-              "p99": 2.4,
-              "max": 2.4,
+              "median": 0.6,
+              "p95": 0.8,
+              "p99": 0.8,
+              "max": 0.8,
               "failures": {}
             }
           },
           "totals": {
-            "count": 1134,
+            "count": 1158,
             "failed": 0,
             "refused": 0
           },
           "sizes": {
-            "hubSqlite": 8257040,
-            "dataFolder": 432827526
+            "hubSqlite": 7280144,
+            "dataFolder": 431080296
           },
           "benchmarkLoop": {
-            "p99": 1.1,
-            "max": 5.7
+            "p99": 0.9,
+            "max": 2.8
           },
           "flood": {
             "page.chat-send": {
               "count": 9,
               "failed": 0,
-              "median": 4.4,
-              "p95": 8.6,
-              "p99": 8.6,
-              "max": 8.6,
+              "median": 3.1,
+              "p95": 5.3,
+              "p99": 5.3,
+              "max": 5.3,
               "failures": {}
             },
             "page.data-get": {
-              "count": 390,
+              "count": 357,
               "failed": 0,
-              "median": 1.9,
-              "p95": 2.6,
-              "p99": 3.2,
-              "max": 4.7,
+              "median": 1.2,
+              "p95": 1.6,
+              "p99": 1.9,
+              "max": 10.3,
               "failures": {}
             },
             "page.data-put": {
-              "count": 153,
+              "count": 138,
               "failed": 0,
-              "median": 3.7,
-              "p95": 4.9,
-              "p99": 6.2,
-              "max": 7.7,
+              "median": 2.1,
+              "p95": 3.2,
+              "p99": 4.5,
+              "max": 7.2,
               "failures": {}
             },
             "page.query": {
-              "count": 65,
+              "count": 59,
               "failed": 0,
-              "median": 2.7,
-              "p95": 5,
-              "p99": 6.6,
-              "max": 6.6,
+              "median": 1.5,
+              "p95": 4.8,
+              "p99": 13.5,
+              "max": 13.5,
               "failures": {}
             },
             "page.search": {
-              "count": 54,
-              "failed": 24,
-              "median": 3.4,
-              "p95": 5.4,
-              "p99": 6,
-              "max": 6,
+              "count": 60,
+              "failed": 30,
+              "median": 1.3,
+              "p95": 2,
+              "p99": 2,
+              "max": 2,
               "failures": {
-                "429 rate_limited": 24
+                "429 rate_limited": 30
               }
             },
             "page.shared-data": {
-              "count": 176,
+              "count": 242,
               "failed": 0,
-              "median": 2.8,
-              "p95": 4.4,
-              "p99": 8.1,
-              "max": 8.2,
+              "median": 1.4,
+              "p95": 2.2,
+              "p99": 2.6,
+              "max": 7.2,
               "failures": {}
             },
             "page.shared-list": {
-              "count": 88,
+              "count": 121,
               "failed": 0,
-              "median": 2,
-              "p95": 2.8,
-              "p99": 8.9,
-              "max": 8.9,
+              "median": 1.3,
+              "p95": 1.7,
+              "p99": 1.9,
+              "max": 1.9,
               "failures": {}
             },
             "page.tile-doc": {
-              "count": 88,
+              "count": 121,
               "failed": 0,
-              "median": 3.8,
-              "p95": 6.8,
-              "p99": 25.3,
-              "max": 25.3,
+              "median": 1.9,
+              "p95": 2.4,
+              "p99": 4.3,
+              "max": 19,
               "failures": {}
             },
             "runner.query-answer": {
               "count": 5,
               "failed": 0,
-              "median": 1.8,
-              "p95": 2.1,
-              "p99": 2.1,
-              "max": 2.1,
+              "median": 0.7,
+              "p95": 1,
+              "p99": 1,
+              "max": 1,
               "failures": {}
             },
             "runner.run-events": {
               "count": 35,
               "failed": 0,
-              "median": 2.6,
-              "p95": 6.1,
-              "p99": 6.6,
-              "max": 6.6,
+              "median": 1.9,
+              "p95": 2.7,
+              "p99": 2.8,
+              "max": 2.8,
               "failures": {}
             },
             "runner.trigger-answer": {
               "count": 6,
               "failed": 0,
-              "median": 1.7,
-              "p95": 2.2,
-              "p99": 2.2,
-              "max": 2.2,
+              "median": 0.7,
+              "p95": 1,
+              "p99": 1,
+              "max": 1,
               "failures": {}
             }
           }
         },
         {
           "name": "workspace flood",
-          "seconds": 67.4,
+          "seconds": 66.9,
           "wait": {
-            "median": 1.1,
-            "p95": 4.4,
-            "p99": 8.3,
-            "max": 26,
-            "samples": 1330
+            "median": 0.4,
+            "p95": 0.7,
+            "p99": 3,
+            "max": 14.1,
+            "samples": 1334
           },
           "memory": {
-            "rssStart": 349368320,
-            "rssEnd": 445218816,
-            "rssMax": 447447040
+            "rssStart": 146608128,
+            "rssEnd": 146399232,
+            "rssMax": 150310912
           },
-          "cpu": 0.776,
+          "cpu": 0.265,
           "peaks": {
             "pages": 100,
-            "runners": 100,
-            "triggers": 0
+            "runners": null,
+            "triggers": null
           },
-          "storageWait": null,
+          "storageWait": {
+            "count": 143963,
+            "median": 1,
+            "p99": 1
+          },
           "requests": {
             "chat.run": {
               "count": 9,
               "failed": 0,
-              "median": 12078.1,
-              "p95": 12107,
-              "p99": 12107,
-              "max": 12107,
+              "median": 12062.4,
+              "p95": 12070.7,
+              "p99": 12070.7,
+              "max": 12070.7,
               "failures": {}
             },
             "page.chat-send": {
               "count": 9,
               "failed": 0,
-              "median": 16.2,
-              "p95": 30.9,
-              "p99": 30.9,
-              "max": 30.9,
+              "median": 9.1,
+              "p95": 11.7,
+              "p99": 11.7,
+              "max": 11.7,
               "failures": {}
             },
             "page.data-get": {
               "count": 421,
               "failed": 0,
-              "median": 6.1,
-              "p95": 15.4,
-              "p99": 22.7,
-              "max": 40.8,
+              "median": 3.9,
+              "p95": 8.9,
+              "p99": 16.9,
+              "max": 22.4,
               "failures": {}
             },
             "page.data-put": {
-              "count": 165,
+              "count": 144,
               "failed": 0,
-              "median": 7.5,
-              "p95": 16.4,
-              "p99": 23,
-              "max": 27.1,
+              "median": 4.1,
+              "p95": 8.3,
+              "p99": 11.9,
+              "max": 19.8,
               "failures": {}
             },
             "page.query": {
-              "count": 30,
+              "count": 37,
               "failed": 0,
-              "median": 13,
-              "p95": 19.8,
-              "p99": 37,
-              "max": 37,
+              "median": 9.1,
+              "p95": 23.1,
+              "p99": 36.1,
+              "max": 36.1,
               "failures": {}
             },
             "page.search": {
-              "count": 58,
+              "count": 48,
               "failed": 0,
               "median": 5.4,
-              "p95": 12.5,
-              "p99": 21.3,
-              "max": 21.3,
+              "p95": 8.6,
+              "p99": 21.9,
+              "max": 21.9,
               "failures": {}
             },
             "page.shared-data": {
-              "count": 154,
+              "count": 168,
               "failed": 0,
-              "median": 6.6,
-              "p95": 18.5,
-              "p99": 25,
-              "max": 25.3,
+              "median": 4.5,
+              "p95": 8.3,
+              "p99": 10.5,
+              "max": 10.6,
               "failures": {}
             },
             "page.shared-list": {
-              "count": 77,
+              "count": 84,
               "failed": 0,
-              "median": 4.8,
-              "p95": 12.8,
-              "p99": 17.2,
-              "max": 17.2,
+              "median": 4.3,
+              "p95": 7.9,
+              "p99": 28.3,
+              "max": 28.3,
               "failures": {}
             },
             "page.tile-doc": {
-              "count": 77,
+              "count": 84,
               "failed": 0,
-              "median": 19.8,
-              "p95": 45.6,
-              "p99": 55,
-              "max": 55,
+              "median": 15,
+              "p95": 35.9,
+              "p99": 50,
+              "max": 50,
               "failures": {}
             },
             "runner.query-answer": {
-              "count": 28,
+              "count": 34,
               "failed": 0,
-              "median": 5,
-              "p95": 10.4,
-              "p99": 10.9,
-              "max": 10.9,
+              "median": 3.5,
+              "p95": 12.1,
+              "p99": 14.3,
+              "max": 14.3,
               "failures": {}
             },
             "runner.run-events": {
               "count": 63,
               "failed": 0,
-              "median": 5.2,
-              "p95": 11.7,
-              "p99": 17.1,
-              "max": 17.1,
+              "median": 4.3,
+              "p95": 8.7,
+              "p99": 11.2,
+              "max": 11.2,
               "failures": {}
             },
             "runner.trigger-answer": {
               "count": 9,
               "failed": 0,
-              "median": 4.7,
-              "p95": 7,
-              "p99": 7,
-              "max": 7,
+              "median": 3.1,
+              "p95": 3.8,
+              "p99": 3.8,
+              "max": 3.8,
               "failures": {}
             }
           },
           "totals": {
-            "count": 1100,
+            "count": 1110,
             "failed": 0,
             "refused": 0
           },
           "sizes": {
-            "hubSqlite": 8257040,
-            "dataFolder": 438908782
+            "hubSqlite": 7292504,
+            "dataFolder": 435995251
           },
           "benchmarkLoop": {
-            "p99": 8.4,
-            "max": 18.9
+            "p99": 6,
+            "max": 12.4
           },
           "flood": {
             "runner.run-events": {
               "count": 28,
               "failed": 0,
-              "median": 5.3,
-              "p95": 15,
-              "p99": 28.5,
-              "max": 28.5,
+              "median": 4.8,
+              "p95": 16.2,
+              "p99": 18,
+              "max": 18,
               "failures": {}
             },
             "runner.trigger-answer": {
               "count": 3,
               "failed": 0,
-              "median": 4.8,
-              "p95": 9.2,
-              "p99": 9.2,
-              "max": 9.2,
+              "median": 3.2,
+              "p95": 3.3,
+              "p99": 3.3,
+              "max": 3.3,
               "failures": {}
             },
             "workspace.data-put": {
-              "count": 50094,
-              "failed": 49974,
-              "median": 4.4,
-              "p95": 11.7,
-              "p99": 14.8,
-              "max": 15.5,
+              "count": 70693,
+              "failed": 70573,
+              "median": 2.3,
+              "p95": 7.7,
+              "p99": 8.7,
+              "max": 9.7,
               "failures": {
-                "429 too_many_requests": 49974
+                "429 too_many_requests": 70573
               }
             },
             "workspace.history": {
-              "count": 12369,
-              "failed": 12359,
-              "median": 47.7,
-              "p95": 86,
-              "p99": 86,
-              "max": 86,
+              "count": 17787,
+              "failed": 17777,
+              "median": 1.2,
+              "p95": 4.5,
+              "p99": 4.5,
+              "max": 4.5,
               "failures": {
-                "429 too_many_requests": 12359
+                "429 too_many_requests": 17777
               }
             },
             "workspace.refresh-status": {
-              "count": 12480,
-              "failed": 12450,
-              "median": 4.3,
-              "p95": 14.2,
-              "p99": 16.4,
-              "max": 16.4,
+              "count": 17749,
+              "failed": 17719,
+              "median": 2.4,
+              "p95": 7.6,
+              "p99": 9.3,
+              "max": 9.3,
               "failures": {
-                "429 too_many_requests": 12450
+                "429 too_many_requests": 17719
               }
             },
             "workspace.snapshot": {
-              "count": 11156,
-              "failed": 11126,
-              "median": 54.7,
-              "p95": 81.5,
-              "p99": 108.5,
-              "max": 108.5,
+              "count": 17324,
+              "failed": 17294,
+              "median": 11.5,
+              "p95": 26,
+              "p99": 27.7,
+              "max": 27.7,
               "failures": {
-                "429 too_many_requests": 11126
+                "429 too_many_requests": 17294
               }
             },
             "workspace.usage": {
-              "count": 12452,
-              "failed": 12422,
-              "median": 6.2,
-              "p95": 14.1,
-              "p99": 16.6,
-              "max": 16.6,
+              "count": 17778,
+              "failed": 17748,
+              "median": 3,
+              "p95": 8.8,
+              "p99": 9.3,
+              "max": 9.3,
               "failures": {
-                "429 too_many_requests": 12422
+                "429 too_many_requests": 17748
               }
             }
           }
         }
       ],
       "notes": [
-        "page flood: the flood did not go past the hub's limit of page.query (65 in 66 s, limit 300 a minute), page.chat-send (9 in 66 s, limit 5 waiting)",
-        "page flood: the hub does not limit page.data-get (353 a minute, 0 failed), page.data-put (138 a minute, 0 failed), page.shared-list (80 a minute, 0 failed), page.shared-data (159 a minute, 0 failed), page.tile-doc (80 a minute, 0 failed)",
+        "page flood: the flood did not go past the hub's limit of page.query (59 in 66 s, limit 300 a minute), page.chat-send (9 in 66 s, limit 5 waiting)",
+        "page flood: the hub does not limit page.data-get (324 a minute, 0 failed), page.data-put (125 a minute, 0 failed), page.shared-list (110 a minute, 0 failed), page.shared-data (219 a minute, 0 failed), page.tile-doc (110 a minute, 0 failed)",
         "workspace flood: run events (POST /api/workspace/runs/<run>/events) are not limited per minute by the hub; the flood does not send them, as it has no run of its own going"
       ],
       "error": null
@@ -1777,7 +1740,7 @@
     {
       "name": "chats",
       "passed": true,
-      "seconds": 342,
+      "seconds": 300,
       "verdicts": [
         {
           "what": "every run ends, within its length and 60 s",
@@ -1821,13 +1784,13 @@
             "accepted": 500,
             "atOnce": 100,
             "lag": {
-              "median": 3,
-              "p95": 39.2,
-              "p99": 68.2,
-              "max": 74.9
+              "median": 1.4,
+              "p95": 19.8,
+              "p99": 24.2,
+              "max": 40.1
             },
-            "waitP99": 32,
-            "rssMaxMB": 412,
+            "waitP99": 1.3,
+            "rssMaxMB": 136,
             "unended": 0,
             "broken": 0,
             "duplicated": 0
@@ -1839,13 +1802,13 @@
             "accepted": 1000,
             "atOnce": 200,
             "lag": {
-              "median": 2.5,
-              "p95": 34.7,
-              "p99": 58.1,
-              "max": 114.4
+              "median": 2.1,
+              "p95": 32.2,
+              "p99": 76.2,
+              "max": 112.8
             },
-            "waitP99": 36.3,
-            "rssMaxMB": 477,
+            "waitP99": 1.4,
+            "rssMaxMB": 202,
             "unended": 0,
             "broken": 0,
             "duplicated": 0
@@ -1857,13 +1820,13 @@
             "accepted": 2000,
             "atOnce": 400,
             "lag": {
-              "median": 2.8,
-              "p95": 27.4,
-              "p99": 54.9,
-              "max": 68.3
+              "median": 2.4,
+              "p95": 26.5,
+              "p99": 66.8,
+              "max": 105
             },
-            "waitP99": 35.7,
-            "rssMaxMB": 646,
+            "waitP99": 1.3,
+            "rssMaxMB": 314,
             "unended": 0,
             "broken": 0,
             "duplicated": 0
@@ -1875,13 +1838,13 @@
             "accepted": 4000,
             "atOnce": 800,
             "lag": {
-              "median": 4,
-              "p95": 91.2,
-              "p99": 517.1,
-              "max": 616.4
+              "median": 3.8,
+              "p95": 61.6,
+              "p99": 169.6,
+              "max": 266.5
             },
-            "waitP99": 687.6,
-            "rssMaxMB": 759,
+            "waitP99": 1.6,
+            "rssMaxMB": 546,
             "unended": 0,
             "broken": 0,
             "duplicated": 0
@@ -1891,52 +1854,56 @@
       "stages": [
         {
           "name": "×1",
-          "seconds": 61.3,
+          "seconds": 60.8,
           "wait": {
-            "median": 1.4,
-            "p95": 3.4,
-            "p99": 32,
-            "max": 70,
-            "samples": 1235
+            "median": 0.7,
+            "p95": 0.9,
+            "p99": 1.3,
+            "max": 2.3,
+            "samples": 1217
           },
           "memory": {
-            "rssStart": 396771328,
-            "rssEnd": 412172288,
-            "rssMax": 412172288
+            "rssStart": 133120000,
+            "rssEnd": 136450048,
+            "rssMax": 136450048
           },
-          "cpu": 0.118,
+          "cpu": 0.046,
           "peaks": {
             "pages": 100,
-            "runners": 100,
-            "triggers": 0
+            "runners": null,
+            "triggers": null
           },
-          "storageWait": null,
+          "storageWait": {
+            "count": 17089,
+            "median": 1,
+            "p99": 25
+          },
           "requests": {
             "page.chat-send": {
               "count": 500,
               "failed": 0,
-              "median": 62.3,
-              "p95": 181.4,
-              "p99": 200.8,
-              "max": 203.7,
+              "median": 36.1,
+              "p95": 113.4,
+              "p99": 114.2,
+              "max": 114.9,
               "failures": {}
             },
             "runner.run-events": {
               "count": 3500,
               "failed": 0,
-              "median": 3.3,
-              "p95": 43.7,
-              "p99": 75.7,
-              "max": 102.6,
+              "median": 1.8,
+              "p95": 20.1,
+              "p99": 25.9,
+              "max": 41.1,
               "failures": {}
             },
             "runner.trigger-answer": {
               "count": 500,
               "failed": 0,
-              "median": 17.7,
-              "p95": 50.1,
-              "p99": 74.5,
-              "max": 79.8,
+              "median": 1.9,
+              "p95": 15,
+              "p99": 19.6,
+              "max": 20.4,
               "failures": {}
             }
           },
@@ -1946,63 +1913,67 @@
             "refused": 0
           },
           "sizes": {
-            "hubSqlite": 8257040,
-            "dataFolder": 427694279
+            "hubSqlite": 7238944,
+            "dataFolder": 425440591
           },
           "benchmarkLoop": {
-            "p99": 1.6,
-            "max": 22.3
+            "p99": 1,
+            "max": 9.7
           },
           "factor": 1
         },
         {
           "name": "×2",
-          "seconds": 61.4,
+          "seconds": 61.2,
           "wait": {
-            "median": 1.2,
-            "p95": 3.8,
-            "p99": 36.3,
-            "max": 82.3,
-            "samples": 1235
+            "median": 0.7,
+            "p95": 0.9,
+            "p99": 1.4,
+            "max": 4.3,
+            "samples": 1215
           },
           "memory": {
-            "rssStart": 469897216,
-            "rssEnd": 471298048,
-            "rssMax": 476717056
+            "rssStart": 195661824,
+            "rssEnd": 202170368,
+            "rssMax": 202170368
           },
-          "cpu": 0.149,
+          "cpu": 0.065,
           "peaks": {
             "pages": 200,
-            "runners": 200,
-            "triggers": 10
+            "runners": null,
+            "triggers": null
           },
-          "storageWait": null,
+          "storageWait": {
+            "count": 33556,
+            "median": 1,
+            "p99": 25
+          },
           "requests": {
             "page.chat-send": {
               "count": 1000,
               "failed": 0,
-              "median": 49.6,
-              "p95": 333.3,
-              "p99": 424.5,
-              "max": 441.2,
+              "median": 63.7,
+              "p95": 162,
+              "p99": 167.1,
+              "max": 168.3,
               "failures": {}
             },
             "runner.run-events": {
               "count": 7000,
               "failed": 0,
-              "median": 2.6,
-              "p95": 38.3,
-              "p99": 77.3,
-              "max": 117.7,
+              "median": 2.4,
+              "p95": 35.4,
+              "p99": 72.3,
+              "max": 112.6,
               "failures": {}
             },
             "runner.trigger-answer": {
               "count": 1000,
               "failed": 0,
-              "median": 13.2,
-              "p95": 57.9,
-              "p99": 73.6,
-              "max": 415.8,
+              "median": 5.7,
+              "p95": 35.6,
+              "p99": 44.4,
+              "max": 60,
               "failures": {}
             }
           },
@@ -2012,63 +1983,67 @@
             "refused": 0
           },
           "sizes": {
-            "hubSqlite": 8322576,
-            "dataFolder": 437594353
+            "hubSqlite": 8359392,
+            "dataFolder": 434330779
           },
           "benchmarkLoop": {
-            "p99": 2.1,
-            "max": 21.4
+            "p99": 2.6,
+            "max": 39.5
           },
           "factor": 2
         },
         {
           "name": "×4",
-          "seconds": 62.9,
+          "seconds": 61.6,
           "wait": {
-            "median": 1,
-            "p95": 7.7,
-            "p99": 35.7,
-            "max": 48,
-            "samples": 1255
+            "median": 0.6,
+            "p95": 0.8,
+            "p99": 1.3,
+            "max": 5.6,
+            "samples": 1217
           },
           "memory": {
-            "rssStart": 633606144,
-            "rssEnd": 615723008,
-            "rssMax": 645808128
+            "rssStart": 308232192,
+            "rssEnd": 313716736,
+            "rssMax": 313716736
           },
-          "cpu": 0.402,
+          "cpu": 0.137,
           "peaks": {
             "pages": 400,
-            "runners": 400,
-            "triggers": 39
+            "runners": null,
+            "triggers": null
           },
-          "storageWait": null,
+          "storageWait": {
+            "count": 68043,
+            "median": 1,
+            "p99": 25
+          },
           "requests": {
             "page.chat-send": {
               "count": 2000,
               "failed": 0,
-              "median": 70.1,
-              "p95": 1341.4,
-              "p99": 1395.9,
-              "max": 1401.3,
+              "median": 61.3,
+              "p95": 343.9,
+              "p99": 362.7,
+              "max": 365.5,
               "failures": {}
             },
             "runner.run-events": {
               "count": 14000,
               "failed": 0,
-              "median": 2.7,
-              "p95": 45,
-              "p99": 84.3,
-              "max": 153.8,
+              "median": 2.8,
+              "p95": 29.4,
+              "p99": 70.8,
+              "max": 105.1,
               "failures": {}
             },
             "runner.trigger-answer": {
               "count": 2000,
               "failed": 0,
-              "median": 11.4,
-              "p95": 47.1,
-              "p99": 56.6,
-              "max": 71,
+              "median": 10.4,
+              "p95": 81.8,
+              "p99": 101.1,
+              "max": 110.6,
               "failures": {}
             }
           },
@@ -2078,63 +2053,67 @@
             "refused": 0
           },
           "sizes": {
-            "hubSqlite": 8412688,
-            "dataFolder": 387919737
+            "hubSqlite": 8404448,
+            "dataFolder": 446409352
           },
           "benchmarkLoop": {
-            "p99": 4.5,
-            "max": 45.2
+            "p99": 5.6,
+            "max": 49.1
           },
           "factor": 4
         },
         {
           "name": "×8",
-          "seconds": 65.4,
+          "seconds": 63.3,
           "wait": {
-            "median": 1.1,
-            "p95": 61.9,
-            "p99": 687.6,
-            "max": 1547.7,
-            "samples": 1314
+            "median": 0.5,
+            "p95": 0.8,
+            "p99": 1.6,
+            "max": 4.4,
+            "samples": 1276
           },
           "memory": {
-            "rssStart": 572395520,
-            "rssEnd": 759177216,
-            "rssMax": 759177216
+            "rssStart": 490864640,
+            "rssEnd": 545636352,
+            "rssMax": 545636352
           },
-          "cpu": 0.756,
+          "cpu": 0.279,
           "peaks": {
             "pages": 800,
-            "runners": 800,
-            "triggers": 58
+            "runners": null,
+            "triggers": null
           },
-          "storageWait": null,
+          "storageWait": {
+            "count": 149383,
+            "median": 1,
+            "p99": 250
+          },
           "requests": {
             "page.chat-send": {
               "count": 4000,
               "failed": 0,
-              "median": 132.1,
-              "p95": 1413.2,
-              "p99": 1663.3,
-              "max": 1773.3,
+              "median": 92.1,
+              "p95": 833.9,
+              "p99": 866.2,
+              "max": 884.1,
               "failures": {}
             },
             "runner.run-events": {
               "count": 28000,
               "failed": 0,
-              "median": 4.2,
-              "p95": 122.6,
-              "p99": 480.6,
-              "max": 782.4,
+              "median": 4.1,
+              "p95": 60.2,
+              "p99": 154.1,
+              "max": 271.2,
               "failures": {}
             },
             "runner.trigger-answer": {
               "count": 4000,
               "failed": 0,
-              "median": 23.9,
-              "p95": 469.3,
-              "p99": 1167.6,
-              "max": 1559.2,
+              "median": 13.8,
+              "p95": 202.7,
+              "p99": 243.6,
+              "max": 300.1,
               "failures": {}
             }
           },
@@ -2144,12 +2123,12 @@
             "refused": 0
           },
           "sizes": {
-            "hubSqlite": 8609296,
-            "dataFolder": 335854248
+            "hubSqlite": 8547856,
+            "dataFolder": 475802665
           },
           "benchmarkLoop": {
-            "p99": 12.5,
-            "max": 143.7
+            "p99": 15.4,
+            "max": 147.9
           },
           "factor": 8
         }
@@ -2160,7 +2139,7 @@
     {
       "name": "streams",
       "passed": true,
-      "seconds": 97,
+      "seconds": 86,
       "verdicts": [
         {
           "what": "every stream asked for is open",
@@ -2184,10 +2163,10 @@
             "heard": 5000,
             "inTime": 5000,
             "spread": {
-              "median": 114,
-              "p95": 140.3,
-              "p99": 141.9,
-              "max": 142.3
+              "median": 55.4,
+              "p95": 79.6,
+              "p99": 81.2,
+              "max": 81.5
             }
           },
           "bound": {
@@ -2198,7 +2177,7 @@
           "what": "1 of 100 questions that need nothing waits under 100 ms with the streams at rest",
           "ok": true,
           "measured": {
-            "p99": 3.3,
+            "p99": 1.3,
             "fanOutP99": null
           },
           "bound": {
@@ -2209,42 +2188,42 @@
       "numbers": {
         "asked": 5000,
         "open": 5000,
-        "openingS": 2.3,
-        "bytesPerStream": 26752,
-        "waitAtRest": 3.3,
+        "openingS": 0.6,
+        "bytesPerStream": 16386,
+        "waitAtRest": 1.3,
         "fanout": {
           "of": 5000,
           "heard": 5000,
           "inTime": 5000,
           "spread": {
-            "median": 114,
-            "p95": 140.3,
-            "p99": 141.9,
-            "max": 142.3
+            "median": 55.4,
+            "p95": 79.6,
+            "p99": 81.2,
+            "max": 81.5
           }
         }
       },
       "stages": [
         {
           "name": "opening",
-          "seconds": 2.3,
+          "seconds": 0.6,
           "wait": {
-            "median": 21.8,
-            "p95": 68.2,
-            "p99": 480.9,
-            "max": 480.9,
-            "samples": 60
+            "median": 0.8,
+            "p95": 3.8,
+            "p99": 4.6,
+            "max": 4.6,
+            "samples": 20
           },
           "memory": {
-            "rssStart": 218828800,
-            "rssEnd": 359817216,
-            "rssMax": 359817216
+            "rssStart": 100126720,
+            "rssEnd": 100126720,
+            "rssMax": 100126720
           },
-          "cpu": 1.738,
+          "cpu": null,
           "peaks": {
-            "pages": 4288,
-            "runners": 0,
-            "triggers": 0
+            "pages": 3648,
+            "runners": null,
+            "triggers": null
           },
           "storageWait": null,
           "requests": {},
@@ -2254,12 +2233,12 @@
             "refused": 0
           },
           "sizes": {
-            "hubSqlite": 8330768,
-            "dataFolder": 438596992
+            "hubSqlite": 8457744,
+            "dataFolder": 438724403
           },
           "benchmarkLoop": {
-            "p99": 5.2,
-            "max": 10.4
+            "p99": 7.9,
+            "max": 7.9
           },
           "statuses": {
             "200": 5000
@@ -2269,24 +2248,28 @@
           "name": "at rest",
           "seconds": 60,
           "wait": {
-            "median": 1.4,
-            "p95": 1.8,
-            "p99": 3.3,
-            "max": 13.8,
+            "median": 0.8,
+            "p95": 1,
+            "p99": 1.3,
+            "max": 6.1,
             "samples": 1195
           },
           "memory": {
-            "rssStart": 383832064,
-            "rssEnd": 356921344,
-            "rssMax": 387690496
+            "rssStart": 123731968,
+            "rssEnd": 125612032,
+            "rssMax": 125612032
           },
-          "cpu": 0.044,
+          "cpu": 0.029,
           "peaks": {
             "pages": 5000,
-            "runners": 0,
-            "triggers": 0
+            "runners": null,
+            "triggers": null
           },
-          "storageWait": null,
+          "storageWait": {
+            "count": 158,
+            "median": 1,
+            "p99": 5
+          },
           "requests": {},
           "totals": {
             "count": 0,
@@ -2294,12 +2277,12 @@
             "refused": 0
           },
           "sizes": {
-            "hubSqlite": 8330768,
-            "dataFolder": 437979705
+            "hubSqlite": 8457744,
+            "dataFolder": 438107118
           },
           "benchmarkLoop": {
-            "p99": 0.9,
-            "max": 62.4
+            "p99": 0.7,
+            "max": 146.2
           }
         },
         {
@@ -2321,12 +2304,12 @@
             "refused": 0
           },
           "sizes": {
-            "hubSqlite": 8330768,
-            "dataFolder": 438033105
+            "hubSqlite": 8457744,
+            "dataFolder": 438160518
           },
           "benchmarkLoop": {
-            "p99": 77.6,
-            "max": 77.6
+            "p99": 41.7,
+            "max": 41.7
           }
         }
       ],
@@ -2338,7 +2321,7 @@
     {
       "name": "herd",
       "passed": true,
-      "seconds": 1457,
+      "seconds": 1544,
       "verdicts": [
         {
           "what": "morning: every routine ran exactly once",
@@ -2367,7 +2350,7 @@
           "what": "morning: 1 of 100 questions that need nothing waits under 100 ms",
           "ok": true,
           "measured": {
-            "p99": 9.8
+            "p99": 0.9
           },
           "bound": {
             "ms": 100
@@ -2400,7 +2383,7 @@
           "what": "room for 25: 1 of 100 questions that need nothing waits under 100 ms",
           "ok": true,
           "measured": {
-            "p99": 1.8
+            "p99": 0.9
           },
           "bound": {
             "ms": 100
@@ -2422,17 +2405,17 @@
               "ran": 100
             },
             "startMs": {
-              "median": 16081.5,
-              "p95": 16172.8,
-              "p99": 16180.1,
-              "max": 16180.3,
+              "median": 19470.1,
+              "p95": 19504.1,
+              "p99": 19507.4,
+              "max": 19507.6,
               "count": 100
             },
             "endMs": {
-              "median": 28127.2,
-              "p95": 28197.8,
-              "p99": 28207.4,
-              "max": 28215.5,
+              "median": 31495.9,
+              "p95": 31575.1,
+              "p99": 31584.6,
+              "max": 31587.9,
               "count": 100
             }
           },
@@ -2441,7 +2424,7 @@
             "asleep": 100,
             "of": 100,
             "wokenEarly": 0,
-            "refused": 150,
+            "refused": 225,
             "once": 100,
             "twice": 0,
             "none": 0,
@@ -2449,17 +2432,17 @@
               "ran": 100
             },
             "startMs": {
-              "median": 256570.2,
-              "p95": 886343.4,
-              "p99": 886391.5,
-              "max": 886398.1,
+              "median": 329671,
+              "p95": 959619.3,
+              "p99": 959630.1,
+              "max": 959632,
               "count": 100
             },
             "endMs": {
-              "median": 268608.4,
-              "p95": 898378.5,
-              "p99": 898410.2,
-              "max": 898425.2,
+              "median": 341763.6,
+              "p95": 971705.2,
+              "p99": 971705.8,
+              "max": 971708.3,
               "count": 100
             }
           }
@@ -2468,88 +2451,92 @@
       "stages": [
         {
           "name": "morning",
-          "seconds": 129,
+          "seconds": 132.1,
           "wait": {
-            "median": 1.2,
-            "p95": 1.6,
-            "p99": 9.8,
-            "max": 163.2,
-            "samples": 2572
+            "median": 0.6,
+            "p95": 0.8,
+            "p99": 0.9,
+            "max": 7.8,
+            "samples": 2631
           },
           "memory": {
-            "rssStart": 285450240,
-            "rssEnd": 331444224,
-            "rssMax": 400322560
+            "rssStart": 114962432,
+            "rssEnd": 143699968,
+            "rssMax": 146055168
           },
-          "cpu": 0.068,
+          "cpu": 0.022,
           "peaks": {
             "pages": 0,
-            "runners": 100,
-            "triggers": 11
+            "runners": null,
+            "triggers": null
           },
-          "storageWait": null,
+          "storageWait": {
+            "count": 11510,
+            "median": 1,
+            "p99": 100
+          },
           "requests": {
             "provisioner.start": {
               "count": 100,
               "failed": 0,
-              "median": 2061.8,
-              "p95": 2135.5,
-              "p99": 2160.6,
-              "max": 2188.3,
+              "median": 978.7,
+              "p95": 984.8,
+              "p99": 986.4,
+              "max": 986.6,
               "failures": {}
             },
             "runner.history": {
               "count": 100,
               "failed": 0,
-              "median": 263.5,
-              "p95": 401,
-              "p99": 533.4,
-              "max": 534.6,
+              "median": 28.6,
+              "p95": 39.9,
+              "p99": 40.6,
+              "max": 41,
               "failures": {}
             },
             "runner.report": {
               "count": 1100,
               "failed": 0,
-              "median": 12,
-              "p95": 27.5,
-              "p99": 65.5,
-              "max": 205.2,
+              "median": 17,
+              "p95": 34.6,
+              "p99": 91.2,
+              "max": 100.1,
               "failures": {}
             },
             "runner.run-events": {
               "count": 700,
               "failed": 0,
-              "median": 2,
-              "p95": 14.5,
-              "p99": 20.4,
-              "max": 22.2,
+              "median": 2.6,
+              "p95": 16.9,
+              "p99": 21.1,
+              "max": 28.9,
               "failures": {}
             },
             "runner.snapshot": {
               "count": 200,
               "failed": 0,
-              "median": 480.3,
-              "p95": 547.7,
-              "p99": 566,
-              "max": 579.1,
+              "median": 242,
+              "p95": 296,
+              "p99": 320.1,
+              "max": 334.2,
               "failures": {}
             },
             "runner.stream-open": {
               "count": 100,
               "failed": 0,
-              "median": 16.3,
-              "p95": 84.4,
-              "p99": 152.7,
-              "max": 174.6,
+              "median": 109.8,
+              "p95": 239,
+              "p99": 275.6,
+              "max": 277.6,
               "failures": {}
             },
             "runner.trigger-answer": {
               "count": 100,
               "failed": 0,
-              "median": 8,
-              "p95": 60.4,
-              "p99": 80.4,
-              "max": 86.8,
+              "median": 6.5,
+              "p95": 10.1,
+              "p99": 11.9,
+              "max": 12.5,
               "failures": {}
             }
           },
@@ -2559,124 +2546,128 @@
             "refused": 0
           },
           "sizes": {
-            "hubSqlite": 8330768,
-            "dataFolder": 435596002
+            "hubSqlite": 8441432,
+            "dataFolder": 431587075
           },
           "benchmarkLoop": {
-            "p99": 0.8,
-            "max": 17.1
+            "p99": 0.5,
+            "max": 109.8
           },
           "asleep": 100,
           "budget": null
         },
         {
           "name": "room for 25",
-          "seconds": 999.2,
+          "seconds": 1072.2,
           "wait": {
-            "median": 1.1,
-            "p95": 1.4,
-            "p99": 1.8,
-            "max": 68.3,
-            "samples": 19914
+            "median": 0.6,
+            "p95": 0.8,
+            "p99": 0.9,
+            "max": 6.6,
+            "samples": 21369
           },
           "memory": {
-            "rssStart": 332664832,
-            "rssEnd": 329142272,
-            "rssMax": 370524160
+            "rssStart": 144097280,
+            "rssEnd": 152727552,
+            "rssMax": 152727552
           },
-          "cpu": 0.03,
+          "cpu": 0.009,
           "peaks": {
             "pages": 0,
-            "runners": 25,
-            "triggers": 3
+            "runners": null,
+            "triggers": null
           },
-          "storageWait": null,
+          "storageWait": {
+            "count": 38185,
+            "median": 1,
+            "p99": 50
+          },
           "requests": {
             "provisioner.start": {
-              "count": 250,
+              "count": 325,
               "failed": 0,
-              "median": 628.7,
-              "p95": 1046.2,
-              "p99": 1064.8,
-              "max": 1066.6,
+              "median": 108.3,
+              "p95": 467.4,
+              "p99": 474.2,
+              "max": 475.2,
               "failures": {}
             },
             "provisioner.stop": {
               "count": 75,
               "failed": 0,
-              "median": 54.2,
-              "p95": 74.7,
-              "p99": 78.4,
-              "max": 78.4,
+              "median": 25,
+              "p95": 33.3,
+              "p99": 33.7,
+              "max": 33.7,
               "failures": {}
             },
             "runner.history": {
               "count": 100,
               "failed": 0,
-              "median": 105.8,
-              "p95": 177.9,
-              "p99": 192.8,
-              "max": 195.1,
+              "median": 9.9,
+              "p95": 24.2,
+              "p99": 24.9,
+              "max": 25.8,
               "failures": {}
             },
             "runner.report": {
               "count": 1100,
               "failed": 0,
-              "median": 6.5,
-              "p95": 15.1,
-              "p99": 24.8,
-              "max": 30.5,
+              "median": 8.1,
+              "p95": 18.7,
+              "p99": 23.3,
+              "max": 28.9,
               "failures": {}
             },
             "runner.run-events": {
               "count": 700,
               "failed": 0,
               "median": 2,
-              "p95": 6.1,
-              "p99": 10.6,
-              "max": 18.9,
+              "p95": 13.2,
+              "p99": 20.5,
+              "max": 28.6,
               "failures": {}
             },
             "runner.snapshot": {
               "count": 200,
               "failed": 0,
-              "median": 270.9,
-              "p95": 336.7,
-              "p99": 349.5,
-              "max": 353.8,
+              "median": 84.9,
+              "p95": 144.4,
+              "p99": 157.5,
+              "max": 163.3,
               "failures": {}
             },
             "runner.stream-open": {
               "count": 100,
               "failed": 0,
-              "median": 15.1,
-              "p95": 36.1,
-              "p99": 63.2,
-              "max": 93.5,
+              "median": 44.9,
+              "p95": 87.7,
+              "p99": 93.7,
+              "max": 94.5,
               "failures": {}
             },
             "runner.trigger-answer": {
               "count": 175,
               "failed": 0,
-              "median": 10.8,
-              "p95": 32.8,
-              "p99": 71.8,
-              "max": 79.5,
+              "median": 16.4,
+              "p95": 77.5,
+              "p99": 85.8,
+              "max": 88.3,
               "failures": {}
             }
           },
           "totals": {
-            "count": 2700,
+            "count": 2775,
             "failed": 0,
             "refused": 0
           },
           "sizes": {
-            "hubSqlite": 8465936,
-            "dataFolder": 452623168
+            "hubSqlite": 8597080,
+            "dataFolder": 445750720
           },
           "benchmarkLoop": {
-            "p99": 0.5,
-            "max": 17.3
+            "p99": 0.4,
+            "max": 35.1
           },
           "asleep": 100,
           "budget": 25
@@ -2688,14 +2679,14 @@
     {
       "name": "big",
       "passed": true,
-      "seconds": 223,
+      "seconds": 221,
       "verdicts": [
         {
           "what": "no single action has others wait longer than 250 ms, which the hub calls slow",
           "ok": true,
           "measured": {
-            "longestMs": 15.7,
-            "p99": 6.3
+            "longestMs": 6.6,
+            "p99": 1
           },
           "bound": {
             "ms": 250
@@ -2719,60 +2710,60 @@
         "snapshotBytes": 8088067,
         "dataEntries": 150,
         "runs": 250,
-        "longestWaitMs": 15.7,
-        "baselineLongestMs": 12.2,
+        "longestWaitMs": 6.6,
+        "baselineLongestMs": 2.7,
         "big": {
           "big.board": {
-            "count": 49,
+            "count": 52,
             "failed": 0,
-            "median": 12,
-            "max": 16.4,
+            "median": 9.5,
+            "max": 13.1,
             "failures": {}
           },
           "big.chat": {
-            "count": 49,
+            "count": 52,
             "failed": 0,
-            "median": 10.6,
-            "max": 15.7,
+            "median": 1.9,
+            "max": 5.6,
             "failures": {}
           },
           "big.data-get": {
-            "count": 49,
+            "count": 52,
             "failed": 0,
-            "median": 15.3,
-            "max": 22.8,
+            "median": 9.3,
+            "max": 14.6,
             "failures": {}
           },
           "big.data-put": {
-            "count": 49,
+            "count": 52,
             "failed": 0,
-            "median": 59.7,
-            "max": 83.4,
+            "median": 69.7,
+            "max": 88.3,
             "failures": {}
           },
           "big.history": {
-            "count": 49,
+            "count": 52,
             "failed": 0,
-            "median": 8.9,
-            "max": 30.7,
+            "median": 11.6,
+            "max": 18.4,
             "failures": {}
           },
           "big.search": {
-            "count": 49,
-            "failed": 19,
-            "median": 3.3,
-            "max": 5.4,
+            "count": 52,
+            "failed": 22,
+            "median": 2,
+            "max": 9.4,
             "failures": {
-              "429 rate_limited": 19
+              "429 rate_limited": 22
             }
           },
           "big.snapshot": {
-            "count": 49,
-            "failed": 19,
-            "median": 179.7,
-            "max": 219.7,
+            "count": 52,
+            "failed": 22,
+            "median": 70.6,
+            "max": 91.5,
             "failures": {
-              "429 too_many_requests": 19
+              "429 too_many_requests": 22
             }
           }
         }
@@ -2782,364 +2773,369 @@
           "name": "baseline",
           "seconds": 66.2,
           "wait": {
-            "median": 1.2,
-            "p95": 1.5,
-            "p99": 1.7,
-            "max": 12.2,
-            "samples": 1316
+            "median": 0.7,
+            "p95": 0.9,
+            "p99": 1,
+            "max": 2.7,
+            "samples": 1336
           },
           "memory": {
-            "rssStart": 430022656,
-            "rssEnd": 377229312,
-            "rssMax": 430022656
+            "rssStart": 212455424,
+            "rssEnd": 218578944,
+            "rssMax": 218578944
           },
-          "cpu": 0.061,
+          "cpu": 0.022,
           "peaks": {
             "pages": 101,
-            "runners": 100,
-            "triggers": 0
+            "runners": null,
+            "triggers": null
           },
-          "storageWait": null,
+          "storageWait": {
+            "count": 4206,
+            "median": 1,
+            "p99": 1
+          },
           "requests": {
             "chat.run": {
               "count": 9,
               "failed": 0,
-              "median": 12035.4,
-              "p95": 12049.3,
-              "p99": 12049.3,
-              "max": 12049.3,
+              "median": 12027.8,
+              "p95": 12035.9,
+              "p99": 12035.9,
+              "max": 12035.9,
               "failures": {}
             },
             "page.chat-send": {
               "count": 9,
-              "failed": 0,
-              "median": 8.6,
-              "p95": 11.4,
-              "p99": 11.4,
-              "max": 11.4,
-              "failures": {}
-            },
-            "page.data-get": {
-              "count": 421,
-              "failed": 0,
-              "median": 2.2,
-              "p95": 2.7,
-              "p99": 3.7,
-              "max": 11.5,
-              "failures": {}
-            },
-            "page.data-put": {
-              "count": 161,
-              "failed": 0,
-              "median": 3.7,
-              "p95": 5.2,
-              "p99": 6,
-              "max": 7.2,
-              "failures": {}
-            },
-            "page.query": {
-              "count": 28,
-              "failed": 0,
-              "median": 6,
-              "p95": 11,
-              "p99": 22,
-              "max": 22,
-              "failures": {}
-            },
-            "page.search": {
-              "count": 52,
-              "failed": 0,
-              "median": 4.1,
-              "p95": 5.4,
-              "p99": 14.3,
-              "max": 14.3,
-              "failures": {}
-            },
-            "page.shared-data": {
-              "count": 191,
-              "failed": 1,
-              "median": 2.5,
-              "p95": 5,
-              "p99": 5.3,
-              "max": 5.6,
-              "failures": {
-                "404 not_found": 1
-              }
-            },
-            "page.shared-list": {
-              "count": 96,
-              "failed": 0,
-              "median": 2.3,
-              "p95": 2.7,
-              "p99": 3.3,
-              "max": 3.3,
-              "failures": {}
-            },
-            "page.tile-doc": {
-              "count": 95,
-              "failed": 0,
-              "median": 3.9,
-              "p95": 6.4,
-              "p99": 8.3,
-              "max": 8.3,
-              "failures": {}
-            },
-            "runner.query-answer": {
-              "count": 27,
-              "failed": 0,
-              "median": 2.1,
-              "p95": 6.2,
-              "p99": 6.4,
-              "max": 6.4,
-              "failures": {}
-            },
-            "runner.run-events": {
-              "count": 63,
-              "failed": 0,
-              "median": 2.4,
-              "p95": 4,
-              "p99": 11.8,
-              "max": 11.8,
-              "failures": {}
-            },
-            "runner.trigger-answer": {
-              "count": 9,
-              "failed": 0,
-              "median": 1.5,
-              "p95": 1.8,
-              "p99": 1.8,
-              "max": 1.8,
-              "failures": {}
-            }
-          },
-          "totals": {
-            "count": 1161,
-            "failed": 1,
-            "refused": 0
-          },
-          "sizes": {
-            "hubSqlite": 8244704,
-            "dataFolder": 594798157
-          },
-          "benchmarkLoop": {
-            "p99": 0.9,
-            "max": 7.6
-          }
-        },
-        {
-          "name": "big",
-          "seconds": 66.6,
-          "wait": {
-            "median": 1.1,
-            "p95": 2,
-            "p99": 6.3,
-            "max": 15.7,
-            "samples": 1335
-          },
-          "memory": {
-            "rssStart": 387022848,
-            "rssEnd": 656482304,
-            "rssMax": 694755328
-          },
-          "cpu": 0.217,
-          "peaks": {
-            "pages": 101,
-            "runners": 100,
-            "triggers": 0
-          },
-          "storageWait": null,
-          "requests": {
-            "chat.run": {
-              "count": 9,
-              "failed": 0,
-              "median": 12046.2,
-              "p95": 12052.6,
-              "p99": 12052.6,
-              "max": 12052.6,
-              "failures": {}
-            },
-            "page.chat-send": {
-              "count": 9,
-              "failed": 0,
-              "median": 9.1,
-              "p95": 15.5,
-              "p99": 15.5,
-              "max": 15.5,
-              "failures": {}
-            },
-            "page.data-get": {
-              "count": 414,
-              "failed": 0,
-              "median": 2.2,
-              "p95": 5.2,
-              "p99": 25.1,
-              "max": 60.9,
-              "failures": {}
-            },
-            "page.data-put": {
-              "count": 163,
-              "failed": 0,
-              "median": 3.5,
-              "p95": 12.3,
-              "p99": 42,
-              "max": 45,
-              "failures": {}
-            },
-            "page.query": {
-              "count": 29,
               "failed": 0,
               "median": 5.6,
-              "p95": 14,
-              "p99": 14.7,
-              "max": 14.7,
+              "p95": 8.1,
+              "p99": 8.1,
+              "max": 8.1,
+              "failures": {}
+            },
+            "page.data-get": {
+              "count": 416,
+              "failed": 0,
+              "median": 1.7,
+              "p95": 2.1,
+              "p99": 2.9,
+              "max": 10.5,
+              "failures": {}
+            },
+            "page.data-put": {
+              "count": 139,
+              "failed": 0,
+              "median": 2.7,
+              "p95": 3.8,
+              "p99": 4.2,
+              "max": 6.1,
+              "failures": {}
+            },
+            "page.query": {
+              "count": 24,
+              "failed": 0,
+              "median": 4.2,
+              "p95": 4.9,
+              "p99": 7,
+              "max": 7,
               "failures": {}
             },
             "page.search": {
-              "count": 67,
+              "count": 65,
               "failed": 0,
-              "median": 4,
-              "p95": 5.3,
-              "p99": 7.3,
-              "max": 7.3,
+              "median": 2.2,
+              "p95": 3.3,
+              "p99": 11.2,
+              "max": 11.2,
               "failures": {}
             },
             "page.shared-data": {
-              "count": 175,
-              "failed": 2,
-              "median": 2.9,
-              "p95": 7.5,
-              "p99": 28.6,
-              "max": 44.8,
-              "failures": {
-                "404 not_found": 1,
-                "0 UND_ERR_SOCKET": 1
-              }
+              "count": 184,
+              "failed": 0,
+              "median": 1.9,
+              "p95": 3.4,
+              "p99": 4.2,
+              "max": 4.3,
+              "failures": {}
             },
             "page.shared-list": {
-              "count": 88,
+              "count": 92,
               "failed": 0,
-              "median": 2.2,
-              "p95": 5.9,
-              "p99": 18.4,
-              "max": 18.4,
+              "median": 1.9,
+              "p95": 2.4,
+              "p99": 6,
+              "max": 6,
               "failures": {}
             },
             "page.tile-doc": {
-              "count": 87,
+              "count": 92,
               "failed": 0,
-              "median": 4,
-              "p95": 15.7,
-              "p99": 23.6,
-              "max": 23.6,
-              "failures": {}
-            },
-            "runner.query-answer": {
-              "count": 27,
-              "failed": 0,
-              "median": 2,
-              "p95": 4,
+              "median": 2.4,
+              "p95": 3.6,
               "p99": 8.5,
               "max": 8.5,
               "failures": {}
             },
+            "runner.query-answer": {
+              "count": 24,
+              "failed": 0,
+              "median": 1,
+              "p95": 1.3,
+              "p99": 1.7,
+              "max": 1.7,
+              "failures": {}
+            },
             "runner.run-events": {
               "count": 63,
               "failed": 0,
-              "median": 2.3,
-              "p95": 3.7,
-              "p99": 4.3,
-              "max": 4.3,
+              "median": 1.8,
+              "p95": 2.7,
+              "p99": 2.9,
+              "max": 2.9,
               "failures": {}
             },
             "runner.trigger-answer": {
               "count": 9,
               "failed": 0,
-              "median": 1.7,
-              "p95": 2,
-              "p99": 2,
-              "max": 2,
+              "median": 1,
+              "p95": 1.3,
+              "p99": 1.3,
+              "max": 1.3,
               "failures": {}
             }
           },
           "totals": {
-            "count": 1140,
+            "count": 1126,
+            "failed": 0,
+            "refused": 0
+          },
+          "sizes": {
+            "hubSqlite": 7317224,
+            "dataFolder": 591976113
+          },
+          "benchmarkLoop": {
+            "p99": 0.9,
+            "max": 2.9
+          }
+        },
+        {
+          "name": "big",
+          "seconds": 72.6,
+          "wait": {
+            "median": 0.6,
+            "p95": 0.8,
+            "p99": 1,
+            "max": 6.6,
+            "samples": 1455
+          },
+          "memory": {
+            "rssStart": 234385408,
+            "rssEnd": 270663680,
+            "rssMax": 270663680
+          },
+          "cpu": 0.098,
+          "peaks": {
+            "pages": 101,
+            "runners": null,
+            "triggers": null
+          },
+          "storageWait": {
+            "count": 5976,
+            "median": 1,
+            "p99": 1
+          },
+          "requests": {
+            "chat.run": {
+              "count": 10,
+              "failed": 0,
+              "median": 12036,
+              "p95": 12061,
+              "p99": 12061,
+              "max": 12061,
+              "failures": {}
+            },
+            "page.chat-send": {
+              "count": 10,
+              "failed": 0,
+              "median": 5.1,
+              "p95": 6.6,
+              "p99": 6.6,
+              "max": 6.6,
+              "failures": {}
+            },
+            "page.data-get": {
+              "count": 427,
+              "failed": 0,
+              "median": 1.7,
+              "p95": 2.2,
+              "p99": 15.9,
+              "max": 37,
+              "failures": {}
+            },
+            "page.data-put": {
+              "count": 136,
+              "failed": 0,
+              "median": 2.4,
+              "p95": 4,
+              "p99": 7,
+              "max": 9.4,
+              "failures": {}
+            },
+            "page.query": {
+              "count": 30,
+              "failed": 0,
+              "median": 4,
+              "p95": 4.6,
+              "p99": 4.9,
+              "max": 4.9,
+              "failures": {}
+            },
+            "page.search": {
+              "count": 59,
+              "failed": 0,
+              "median": 2.1,
+              "p95": 4.9,
+              "p99": 17.7,
+              "max": 17.7,
+              "failures": {}
+            },
+            "page.shared-data": {
+              "count": 166,
+              "failed": 2,
+              "median": 1.7,
+              "p95": 2.9,
+              "p99": 6.5,
+              "max": 7,
+              "failures": {
+                "404 not_found": 2
+              }
+            },
+            "page.shared-list": {
+              "count": 84,
+              "failed": 0,
+              "median": 1.9,
+              "p95": 2.3,
+              "p99": 14.8,
+              "max": 14.8,
+              "failures": {}
+            },
+            "page.tile-doc": {
+              "count": 82,
+              "failed": 0,
+              "median": 2.4,
+              "p95": 4,
+              "p99": 14.1,
+              "max": 14.1,
+              "failures": {}
+            },
+            "runner.query-answer": {
+              "count": 28,
+              "failed": 0,
+              "median": 1,
+              "p95": 1.4,
+              "p99": 1.4,
+              "max": 1.4,
+              "failures": {}
+            },
+            "runner.run-events": {
+              "count": 70,
+              "failed": 0,
+              "median": 1.9,
+              "p95": 3.1,
+              "p99": 5.2,
+              "max": 5.2,
+              "failures": {}
+            },
+            "runner.trigger-answer": {
+              "count": 10,
+              "failed": 0,
+              "median": 0.8,
+              "p95": 1.1,
+              "p99": 1.1,
+              "max": 1.1,
+              "failures": {}
+            }
+          },
+          "totals": {
+            "count": 1112,
             "failed": 2,
             "refused": 0
           },
           "sizes": {
-            "hubSqlite": 8244704,
-            "dataFolder": 620672676
+            "hubSqlite": 7325464,
+            "dataFolder": 617413130
           },
           "benchmarkLoop": {
-            "p99": 10.9,
-            "max": 24.7
+            "p99": 11.9,
+            "max": 25.2
           },
           "big": {
             "big.board": {
-              "count": 49,
+              "count": 52,
               "failed": 0,
-              "median": 12,
-              "p95": 15.1,
-              "p99": 16.4,
-              "max": 16.4,
+              "median": 9.5,
+              "p95": 12.2,
+              "p99": 13.1,
+              "max": 13.1,
               "failures": {}
             },
             "big.chat": {
-              "count": 49,
+              "count": 52,
               "failed": 0,
-              "median": 10.6,
-              "p95": 14.7,
-              "p99": 15.7,
-              "max": 15.7,
+              "median": 1.9,
+              "p95": 3.7,
+              "p99": 5.6,
+              "max": 5.6,
               "failures": {}
             },
             "big.data-get": {
-              "count": 49,
+              "count": 52,
               "failed": 0,
-              "median": 15.3,
-              "p95": 18.9,
-              "p99": 22.8,
-              "max": 22.8,
+              "median": 9.3,
+              "p95": 12.6,
+              "p99": 14.6,
+              "max": 14.6,
               "failures": {}
             },
             "big.data-put": {
-              "count": 49,
+              "count": 52,
               "failed": 0,
-              "median": 59.7,
-              "p95": 71.6,
-              "p99": 83.4,
-              "max": 83.4,
+              "median": 69.7,
+              "p95": 85.9,
+              "p99": 88.3,
+              "max": 88.3,
               "failures": {}
             },
             "big.history": {
-              "count": 49,
+              "count": 52,
               "failed": 0,
-              "median": 8.9,
-              "p95": 14.8,
-              "p99": 30.7,
-              "max": 30.7,
+              "median": 11.6,
+              "p95": 17.3,
+              "p99": 18.4,
+              "max": 18.4,
               "failures": {}
             },
             "big.search": {
-              "count": 49,
-              "failed": 19,
-              "median": 3.3,
-              "p95": 5.3,
-              "p99": 5.4,
-              "max": 5.4,
+              "count": 52,
+              "failed": 22,
+              "median": 2,
+              "p95": 4.5,
+              "p99": 9.4,
+              "max": 9.4,
               "failures": {
-                "429 rate_limited": 19
+                "429 rate_limited": 22
               }
             },
             "big.snapshot": {
-              "count": 49,
-              "failed": 19,
-              "median": 179.7,
-              "p95": 209.5,
-              "p99": 219.7,
-              "max": 219.7,
+              "count": 52,
+              "failed": 22,
+              "median": 70.6,
+              "p95": 89,
+              "p99": 91.5,
+              "max": 91.5,
               "failures": {
-                "429 too_many_requests": 19
+                "429 too_many_requests": 22
               }
             }
           }
@@ -3151,7 +3147,7 @@
     {
       "name": "runner-loss",
       "passed": true,
-      "seconds": 339,
+      "seconds": 321,
       "verdicts": [
         {
           "what": "the page sees every interrupted run end within 330 s (the hub gives up a run that hears nothing for 5 minutes)",
@@ -3171,7 +3167,7 @@
               "statuses": {
                 "failed": 50
               },
-              "lastS": 312
+              "lastS": 303
             }
           },
           "bound": {
@@ -3215,120 +3211,122 @@
           "statuses": {
             "failed": 50
           },
-          "lastS": 312
+          "lastS": 303
         }
       },
       "stages": [
         {
           "name": "runner-loss",
-          "seconds": 318.5,
+          "seconds": 309.6,
           "wait": {
-            "median": 1.2,
-            "p95": 1.8,
-            "p99": 6.4,
-            "max": 80.8,
-            "samples": 6359
+            "median": 0.7,
+            "p95": 0.9,
+            "p99": 1.1,
+            "max": 5.3,
+            "samples": 6158
           },
           "memory": {
-            "rssStart": 409538560,
-            "rssEnd": 322666496,
-            "rssMax": 499384320
+            "rssStart": 132685824,
+            "rssEnd": 142979072,
+            "rssMax": 151379968
           },
-          "cpu": 0.042,
+          "cpu": 0.014,
           "peaks": {
             "pages": 100,
-            "runners": 100,
-            "triggers": 0
+            "runners": null,
+            "triggers": null
           },
-          "storageWait": null,
+          "storageWait": {
+            "count": 14192,
+            "median": 1,
+            "p99": 25
+          },
           "requests": {
             "page.chat-send": {
               "count": 100,
               "failed": 0,
-              "median": 160.1,
-              "p95": 181.4,
-              "p99": 181.7,
-              "max": 181.7,
+              "median": 105.4,
+              "p95": 114.3,
+              "p99": 114.5,
+              "max": 114.8,
               "failures": {}
             },
             "page.notices": {
-              "count": 164,
+              "count": 165,
               "failed": 0,
-              "median": 4.5,
-              "p95": 36.7,
-              "p99": 79.4,
-              "max": 93.5,
+              "median": 2.6,
+              "p95": 100.9,
+              "p99": 174.5,
+              "max": 174.9,
               "failures": {}
             },
             "runner.history": {
               "count": 100,
               "failed": 0,
-              "median": 273.3,
-              "p95": 324.6,
-              "p99": 333.9,
-              "max": 336.7,
+              "median": 10.6,
+              "p95": 13.3,
+              "p99": 14.3,
+              "max": 15.2,
               "failures": {}
             },
             "runner.report": {
               "count": 1100,
               "failed": 0,
-              "median": 11.2,
-              "p95": 23.4,
-              "p99": 29.9,
-              "max": 36.9,
+              "median": 8.4,
+              "p95": 15.9,
+              "p99": 36.9,
+              "max": 43.2,
               "failures": {}
             },
             "runner.run-events": {
-              "count": 450,
+              "count": 494,
               "failed": 0,
-              "median": 16.4,
-              "p95": 47.5,
-              "p99": 52.1,
-              "max": 52.6,
+              "median": 2.1,
+              "p95": 6.9,
+              "p99": 16.7,
+              "max": 21.5,
               "failures": {}
             },
             "runner.snapshot": {
               "count": 200,
-              "failed": 3,
-              "median": 353.6,
-              "p95": 487.9,
-              "p99": 507.5,
-              "max": 508.3,
-              "failures": {
-                "503 busy": 3
-              }
+              "failed": 0,
+              "median": 113.2,
+              "p95": 154.3,
+              "p99": 173.5,
+              "max": 179.5,
+              "failures": {}
             },
             "runner.stream-open": {
               "count": 100,
               "failed": 0,
-              "median": 52.7,
-              "p95": 93.4,
-              "p99": 102.3,
-              "max": 103.3,
+              "median": 41.6,
+              "p95": 100.3,
+              "p99": 106.2,
+              "max": 164.4,
               "failures": {}
             },
             "runner.trigger-answer": {
               "count": 150,
               "failed": 0,
-              "median": 40.4,
-              "p95": 61.6,
-              "p99": 72.5,
-              "max": 73.3,
+              "median": 2.4,
+              "p95": 8.8,
+              "p99": 10.4,
+              "max": 10.9,
               "failures": {}
             }
           },
           "totals": {
-            "count": 2364,
-            "failed": 3,
-            "refused": 3
+            "count": 2409,
+            "failed": 0,
+            "refused": 0
           },
           "sizes": {
-            "hubSqlite": 8265256,
-            "dataFolder": 447462326
+            "hubSqlite": 8223624,
+            "dataFolder": 445069697
           },
           "benchmarkLoop": {
-            "p99": 0.6,
-            "max": 38.1
+            "p99": 0.5,
+            "max": 77
           }
         }
       ],
@@ -3338,16 +3336,16 @@
     {
       "name": "slow-readers",
       "passed": true,
-      "seconds": 163,
+      "seconds": 153,
       "verdicts": [
         {
           "what": "the hub holds at most its backlog per slow stream (2162688 bytes) and 100 MB more: its memory stops growing, or it cuts the streams",
           "ok": true,
           "measured": {
-            "heldMB": 13,
+            "heldMB": 29,
             "cut": 100,
             "of": 100,
-            "growthMBPerMinute": -3.1
+            "growthMBPerMinute": 0.5
           },
           "bound": {
             "MB": 316
@@ -3369,615 +3367,623 @@
       "numbers": {
         "slow": 100,
         "cut": 100,
-        "loudWrites": 4683,
-        "loudEventMB": 307,
-        "rssBaselineMB": 416,
-        "rssMaxMB": 429,
-        "growthMBPerMinute": -3.1,
+        "loudWrites": 4625,
+        "loudEventMB": 303,
+        "rssBaselineMB": 134,
+        "rssMaxMB": 164,
+        "growthMBPerMinute": 0.5,
         "rss": [
           [
-            1798162158042,
-            409948160
+            1798168801430,
+            137699328
           ],
           [
-            1798162159042,
-            411963392
+            1798168802430,
+            137973760
           ],
           [
-            1798162160042,
-            412372992
+            1798168803430,
+            138252288
           ],
           [
-            1798162161042,
-            412909568
+            1798168804431,
+            138252288
           ],
           [
-            1798162162042,
-            413827072
+            1798168805430,
+            138530816
           ],
           [
-            1798162163043,
-            418185216
+            1798168806431,
+            138530816
           ],
           [
-            1798162164043,
-            423788544
+            1798168807431,
+            139489280
           ],
           [
-            1798162165043,
-            428654592
+            1798168808431,
+            145469440
           ],
           [
-            1798162166043,
-            415608832
+            1798168809431,
+            151252992
           ],
           [
-            1798162167043,
-            416407552
+            1798168810432,
+            157605888
           ],
           [
-            1798162168043,
-            415768576
+            1798168811432,
+            163532800
           ],
           [
-            1798162169043,
-            416178176
+            1798168812431,
+            150753280
           ],
           [
-            1798162170043,
-            416866304
+            1798168813432,
+            145608704
           ],
           [
-            1798162171043,
-            417267712
+            1798168814433,
+            143814656
           ],
           [
-            1798162172043,
-            417660928
+            1798168815433,
+            143814656
           ],
           [
-            1798162173043,
-            418308096
+            1798168816433,
+            143814656
           ],
           [
-            1798162174044,
-            418836480
+            1798168817433,
+            143953920
           ],
           [
-            1798162175045,
-            419500032
+            1798168818433,
+            143953920
           ],
           [
-            1798162176045,
-            419909632
+            1798168819434,
+            143953920
           ],
           [
-            1798162177045,
-            420257792
+            1798168820434,
+            144240640
           ],
           [
-            1798162178045,
-            420810752
+            1798168821434,
+            144240640
           ],
           [
-            1798162179045,
-            421654528
+            1798168822434,
+            144240640
           ],
           [
-            1798162180045,
-            369340416
+            1798168823434,
+            144240640
           ],
           [
-            1798162181045,
-            373145600
+            1798168824434,
+            144384000
           ],
           [
-            1798162182045,
-            373800960
+            1798168825435,
+            144384000
           ],
           [
-            1798162183045,
-            374018048
+            1798168826436,
+            144384000
           ],
           [
-            1798162184045,
-            381087744
+            1798168827436,
+            144384000
           ],
           [
-            1798162185045,
-            381661184
+            1798168828437,
+            144384000
           ],
           [
-            1798162186046,
-            381923328
+            1798168829437,
+            144384000
           ],
           [
-            1798162187046,
-            381923328
+            1798168830437,
+            144384000
           ],
           [
-            1798162188047,
-            382328832
+            1798168831437,
+            144384000
           ],
           [
-            1798162189047,
-            382881792
+            1798168832437,
+            144515072
           ],
           [
-            1798162190047,
-            381005824
+            1798168833437,
+            144515072
           ],
           [
-            1798162191047,
-            382492672
+            1798168834436,
+            144515072
           ],
           [
-            1798162192047,
-            382619648
+            1798168835437,
+            144515072
           ],
           [
-            1798162193047,
-            382750720
+            1798168836437,
+            144515072
           ],
           [
-            1798162194047,
-            383823872
+            1798168837437,
+            144658432
           ],
           [
-            1798162195047,
-            383954944
+            1798168838437,
+            144801792
           ],
           [
-            1798162196047,
-            384221184
+            1798168839437,
+            144801792
           ],
           [
-            1798162197047,
-            384532480
+            1798168840438,
+            144801792
           ],
           [
-            1798162198047,
-            384512000
+            1798168841438,
+            144945152
           ],
           [
-            1798162199047,
-            384643072
+            1798168842438,
+            144945152
           ],
           [
-            1798162200047,
-            380862464
+            1798168843438,
+            144945152
           ],
           [
-            1798162201046,
-            380645376
+            1798168844438,
+            145076224
           ],
           [
-            1798162202047,
-            380645376
+            1798168845438,
+            145076224
           ],
           [
-            1798162203051,
-            380493824
+            1798168846438,
+            145076224
           ],
           [
-            1798162204052,
-            380493824
+            1798168847438,
+            145076224
           ],
           [
-            1798162205052,
-            380493824
+            1798168848438,
+            145207296
           ],
           [
-            1798162206052,
-            380633088
+            1798168849438,
+            145207296
           ],
           [
-            1798162207052,
-            380678144
+            1798168850438,
+            145207296
           ],
           [
-            1798162208052,
-            380735488
+            1798168851439,
+            145207296
           ],
           [
-            1798162209052,
-            380747776
+            1798168852439,
+            145207296
           ],
           [
-            1798162210052,
-            380657664
+            1798168853440,
+            145207296
           ],
           [
-            1798162211052,
-            380915712
+            1798168854440,
+            145207296
           ],
           [
-            1798162212051,
-            380915712
+            1798168855440,
+            145207296
           ],
           [
-            1798162213052,
-            381198336
+            1798168856441,
+            145207296
           ],
           [
-            1798162214053,
-            381329408
+            1798168857441,
+            145346560
           ],
           [
-            1798162215053,
-            381329408
+            1798168858441,
+            145346560
           ],
           [
-            1798162216053,
-            381329408
+            1798168859441,
+            145346560
           ],
           [
-            1798162217053,
-            381329408
+            1798168860441,
+            145346560
           ],
           [
-            1798162218053,
-            381329408
+            1798168861441,
+            145346560
           ],
           [
-            1798162219053,
-            381329408
+            1798168862442,
+            145346560
           ],
           [
-            1798162220053,
-            381329408
+            1798168863442,
+            145346560
           ],
           [
-            1798162221053,
-            381329408
+            1798168864442,
+            145346560
           ],
           [
-            1798162222054,
-            381329408
+            1798168865442,
+            145346560
           ],
           [
-            1798162223054,
-            381329408
+            1798168866442,
+            145346560
           ],
           [
-            1798162224054,
-            381329408
+            1798168867442,
+            145346560
           ],
           [
-            1798162225055,
-            381329408
+            1798168868442,
+            145346560
           ],
           [
-            1798162226055,
-            381329408
+            1798168869443,
+            145346560
           ],
           [
-            1798162227055,
-            381329408
+            1798168870444,
+            145346560
           ],
           [
-            1798162228055,
-            381329408
+            1798168871444,
+            145346560
           ],
           [
-            1798162229055,
-            381329408
+            1798168872444,
+            144498688
           ],
           [
-            1798162230056,
-            381329408
+            1798168873444,
+            144498688
           ]
         ]
       },
       "stages": [
         {
           "name": "baseline",
-          "seconds": 66.2,
+          "seconds": 66.3,
           "wait": {
-            "median": 1.3,
-            "p95": 1.7,
-            "p99": 11.3,
-            "max": 45.7,
-            "samples": 1316
+            "median": 0.8,
+            "p95": 1,
+            "p99": 1.4,
+            "max": 4.2,
+            "samples": 1314
           },
           "memory": {
-            "rssStart": 404434944,
-            "rssEnd": 415744000,
-            "rssMax": 417038336
+            "rssStart": 127000576,
+            "rssEnd": 134062080,
+            "rssMax": 134062080
           },
-          "cpu": 0.068,
+          "cpu": 0.028,
           "peaks": {
             "pages": 110,
-            "runners": 100,
-            "triggers": 0
+            "runners": null,
+            "triggers": null
           },
-          "storageWait": null,
+          "storageWait": {
+            "count": 4113,
+            "median": 1,
+            "p99": 1
+          },
           "requests": {
             "chat.run": {
               "count": 9,
               "failed": 0,
-              "median": 12042.1,
-              "p95": 12052.6,
-              "p99": 12052.6,
-              "max": 12052.6,
+              "median": 12025.8,
+              "p95": 12042.9,
+              "p99": 12042.9,
+              "max": 12042.9,
               "failures": {}
             },
             "page.chat-send": {
               "count": 9,
               "failed": 0,
-              "median": 10.8,
-              "p95": 15.8,
-              "p99": 15.8,
-              "max": 15.8,
+              "median": 5.6,
+              "p95": 9.2,
+              "p99": 9.2,
+              "max": 9.2,
               "failures": {}
             },
             "page.data-get": {
-              "count": 391,
+              "count": 404,
               "failed": 0,
-              "median": 2.3,
-              "p95": 2.8,
-              "p99": 4.4,
-              "max": 8.2,
+              "median": 1.8,
+              "p95": 2.2,
+              "p99": 5.8,
+              "max": 11.3,
               "failures": {}
             },
             "page.data-put": {
-              "count": 164,
+              "count": 147,
               "failed": 0,
-              "median": 3.9,
-              "p95": 5.4,
-              "p99": 7.9,
-              "max": 10.8,
+              "median": 2.8,
+              "p95": 4.2,
+              "p99": 6.9,
+              "max": 16.2,
               "failures": {}
             },
             "page.query": {
-              "count": 56,
+              "count": 43,
               "failed": 0,
-              "median": 5.9,
-              "p95": 9.3,
-              "p99": 13.3,
-              "max": 13.3,
+              "median": 4.2,
+              "p95": 6.1,
+              "p99": 6.3,
+              "max": 6.3,
               "failures": {}
             },
             "page.search": {
-              "count": 54,
+              "count": 73,
               "failed": 0,
-              "median": 4.1,
-              "p95": 6.3,
-              "p99": 14.1,
-              "max": 14.1,
+              "median": 2.4,
+              "p95": 3.8,
+              "p99": 10.6,
+              "max": 10.6,
               "failures": {}
             },
             "page.shared-data": {
-              "count": 192,
+              "count": 154,
               "failed": 0,
-              "median": 3.1,
-              "p95": 4.9,
-              "p99": 6.1,
-              "max": 6.5,
+              "median": 2,
+              "p95": 3.6,
+              "p99": 35.2,
+              "max": 51,
               "failures": {}
             },
             "page.shared-list": {
-              "count": 96,
+              "count": 77,
               "failed": 0,
-              "median": 2.3,
-              "p95": 2.7,
-              "p99": 4.6,
-              "max": 4.6,
+              "median": 2,
+              "p95": 2.3,
+              "p99": 3.3,
+              "max": 3.3,
               "failures": {}
             },
             "page.tile-doc": {
-              "count": 96,
+              "count": 77,
               "failed": 0,
-              "median": 4,
-              "p95": 6.2,
-              "p99": 23.2,
-              "max": 23.2,
+              "median": 2.6,
+              "p95": 4.4,
+              "p99": 6.2,
+              "max": 6.2,
               "failures": {}
             },
             "runner.query-answer": {
-              "count": 44,
+              "count": 31,
               "failed": 0,
-              "median": 2,
-              "p95": 3.2,
-              "p99": 4.9,
-              "max": 4.9,
+              "median": 1.2,
+              "p95": 1.7,
+              "p99": 1.8,
+              "max": 1.8,
               "failures": {}
             },
             "runner.run-events": {
               "count": 63,
               "failed": 0,
-              "median": 2.5,
-              "p95": 6,
-              "p99": 7.7,
-              "max": 7.7,
+              "median": 2.1,
+              "p95": 3.2,
+              "p99": 3.4,
+              "max": 3.4,
               "failures": {}
             },
             "runner.trigger-answer": {
               "count": 9,
               "failed": 0,
-              "median": 1.6,
-              "p95": 2.8,
-              "p99": 2.8,
-              "max": 2.8,
+              "median": 0.9,
+              "p95": 1,
+              "p99": 1,
+              "max": 1,
               "failures": {}
             }
           },
           "totals": {
-            "count": 1183,
+            "count": 1096,
             "failed": 0,
             "refused": 0
           },
           "sizes": {
-            "hubSqlite": 8257040,
-            "dataFolder": 426675005
+            "hubSqlite": 7362544,
+            "dataFolder": 423687925
           },
           "benchmarkLoop": {
-            "p99": 0.9,
-            "max": 11.5
+            "p99": 1,
+            "max": 22.2
           }
         },
         {
           "name": "slow readers",
           "seconds": 72.3,
           "wait": {
-            "median": 1,
-            "p95": 1.7,
-            "p99": 5.9,
-            "max": 11.6,
-            "samples": 1435
+            "median": 0.6,
+            "p95": 0.9,
+            "p99": 1.1,
+            "max": 3.8,
+            "samples": 1434
           },
           "memory": {
-            "rssStart": 422662144,
-            "rssEnd": 381329408,
-            "rssMax": 428654592
+            "rssStart": 136482816,
+            "rssEnd": 145346560,
+            "rssMax": 163532800
           },
-          "cpu": 0.251,
+          "cpu": 0.102,
           "peaks": {
             "pages": 210,
-            "runners": 100,
-            "triggers": 0
+            "runners": null,
+            "triggers": null
           },
-          "storageWait": null,
+          "storageWait": {
+            "count": 24737,
+            "median": 1,
+            "p99": 1
+          },
           "requests": {
             "chat.run": {
               "count": 10,
               "failed": 0,
-              "median": 12034.6,
-              "p95": 12062.9,
-              "p99": 12062.9,
-              "max": 12062.9,
+              "median": 12035.1,
+              "p95": 12038.2,
+              "p99": 12038.2,
+              "max": 12038.2,
               "failures": {}
             },
             "page.chat-send": {
               "count": 10,
               "failed": 0,
-              "median": 8.8,
-              "p95": 24.6,
-              "p99": 24.6,
-              "max": 24.6,
+              "median": 4.7,
+              "p95": 5.3,
+              "p99": 5.3,
+              "max": 5.3,
               "failures": {}
             },
             "page.data-get": {
-              "count": 413,
+              "count": 393,
               "failed": 0,
-              "median": 1.6,
-              "p95": 3.4,
-              "p99": 10.4,
-              "max": 16.6,
+              "median": 1.3,
+              "p95": 2,
+              "p99": 8.4,
+              "max": 11.6,
               "failures": {}
             },
             "page.data-put": {
-              "count": 151,
+              "count": 155,
               "failed": 0,
-              "median": 2.9,
-              "p95": 5.3,
-              "p99": 10.5,
-              "max": 12.5,
+              "median": 2.1,
+              "p95": 3.4,
+              "p99": 7.8,
+              "max": 9.6,
               "failures": {}
             },
             "page.query": {
-              "count": 53,
+              "count": 48,
               "failed": 0,
-              "median": 4.6,
-              "p95": 7,
-              "p99": 16.7,
-              "max": 16.7,
+              "median": 3.3,
+              "p95": 5.1,
+              "p99": 17.2,
+              "max": 17.2,
               "failures": {}
             },
             "page.search": {
-              "count": 55,
+              "count": 67,
               "failed": 0,
-              "median": 3.3,
-              "p95": 6.6,
-              "p99": 10.8,
-              "max": 10.8,
+              "median": 1.9,
+              "p95": 2.6,
+              "p99": 5.8,
+              "max": 5.8,
               "failures": {}
             },
             "page.shared-data": {
-              "count": 162,
+              "count": 184,
               "failed": 0,
-              "median": 2.5,
-              "p95": 5,
-              "p99": 9.9,
-              "max": 10,
+              "median": 1.7,
+              "p95": 2.8,
+              "p99": 3.8,
+              "max": 5.3,
               "failures": {}
             },
             "page.shared-list": {
-              "count": 81,
+              "count": 92,
               "failed": 0,
-              "median": 1.6,
-              "p95": 4.8,
-              "p99": 7,
-              "max": 7,
+              "median": 1.5,
+              "p95": 2.3,
+              "p99": 3.9,
+              "max": 3.9,
               "failures": {}
             },
             "page.tile-doc": {
-              "count": 81,
+              "count": 92,
               "failed": 0,
-              "median": 4,
-              "p95": 13.5,
-              "p99": 27.1,
-              "max": 27.1,
+              "median": 2.3,
+              "p95": 3.6,
+              "p99": 4.4,
+              "max": 4.4,
               "failures": {}
             },
             "runner.query-answer": {
-              "count": 49,
+              "count": 42,
               "failed": 0,
-              "median": 1.6,
-              "p95": 2.8,
-              "p99": 6.1,
-              "max": 6.1,
+              "median": 0.9,
+              "p95": 1.3,
+              "p99": 3.3,
+              "max": 3.3,
               "failures": {}
             },
             "runner.run-events": {
               "count": 420,
               "failed": 0,
-              "median": 1.9,
-              "p95": 5,
-              "p99": 10.7,
-              "max": 15.5,
+              "median": 1.7,
+              "p95": 3.7,
+              "p99": 12.6,
+              "max": 19.1,
               "failures": {}
             },
             "runner.trigger-answer": {
               "count": 60,
               "failed": 0,
-              "median": 1.7,
-              "p95": 4.9,
-              "p99": 7.7,
-              "max": 7.7,
+              "median": 0.9,
+              "p95": 4.2,
+              "p99": 6,
+              "max": 6,
               "failures": {}
             }
           },
           "totals": {
-            "count": 1545,
+            "count": 1573,
             "failed": 0,
             "refused": 0
           },
           "sizes": {
-            "hubSqlite": 8257040,
-            "dataFolder": 437441061
+            "hubSqlite": 7370784,
+            "dataFolder": 434701256
           },
           "benchmarkLoop": {
-            "p99": 1.5,
-            "max": 9.9
+            "p99": 1.1,
+            "max": 14.8
           },
           "loud": {
             "page.chat-send": {
               "count": 50,
               "failed": 0,
-              "median": 6.6,
-              "p95": 73.1,
-              "p99": 79.9,
-              "max": 79.9,
+              "median": 8.8,
+              "p95": 19.9,
+              "p99": 20.3,
+              "max": 20.3,
               "failures": {}
             },
             "page.data-put": {
-              "count": 4683,
+              "count": 4625,
               "failed": 0,
-              "median": 3.5,
-              "p95": 7.2,
-              "p99": 17.1,
-              "max": 71,
+              "median": 2.5,
+              "p95": 3.8,
+              "p99": 7.6,
+              "max": 20,
               "failures": {}
             }
           }

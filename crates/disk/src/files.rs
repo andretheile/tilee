@@ -2,7 +2,7 @@
 
 use std::fs::{self, Metadata};
 use std::io::{self, ErrorKind, Write as _};
-use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
+use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Component, Path, PathBuf};
 use std::time::SystemTime;
 
@@ -157,6 +157,12 @@ pub fn remove(path: &Path) -> io::Result<()> {
         if fs::symlink_metadata(path)?.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) }
     };
     unless_gone(remove(), ())
+}
+
+/// An empty folder in the place of whatever is there. Nobody but this user and root can open it.
+pub fn start_anew(folder: &Path) -> io::Result<()> {
+    remove(folder)?;
+    fs::DirBuilder::new().recursive(true).mode(0o700).create(folder)
 }
 
 /// The names in a folder, sorted; none when it is not there.

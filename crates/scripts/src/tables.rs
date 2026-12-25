@@ -141,7 +141,7 @@ impl<'a> Tables<'a> {
         })
     }
 
-    /// Gives `each` of what a kept script names in turn. The hub before this one left some of it in a text of its own.
+    /// Gives `each` of what a kept script names in turn. Of one that was kept long ago, some of it is in a text of its own.
     pub fn parts(&self, script: &str, mut each: impl FnMut(&str)) -> Result<()> {
         let mut parts = self.db.prepare_cached("SELECT path FROM tile_library_parts WHERE parent = ?")?;
         let mut parts = parts.query([script])?;

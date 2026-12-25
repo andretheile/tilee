@@ -176,7 +176,7 @@ One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `ru
 - **A rule that several sides decide is written once.** Where it has to be in Rust and in TypeScript, both are held to its cases in `docs/test-vectors/`.
 - **Dependencies.** What more than one crate uses stands in `[workspace.dependencies]`, and a crate names it with `workspace = true`. Take a crate only for what would be hard to get right, and only the features in use.
 - **`tokio` with several threads and `axum`** for the hub, `jiff` for time zones. Reaching out goes through `crates/net` alone.
-- **Cryptography is `aws-lc-rs`**, for signatures as well as for TLS ([decision 15](09-decisions.md#15-one-library-for-all-cryptography)).
+- **Cryptography is `aws-lc-rs`**, for signatures as well as for TLS ([decision 14](09-decisions.md#14-one-library-for-all-cryptography)).
 - **Errors.** A library's error is a type of its own (`thiserror`) when its callers decide by it, and `anyhow` when somebody only reads it.
 - **No `unsafe`.** The workspace forbids it.
 - **Logs** go through `tilee-log`, and what anybody on the internet can cause through `Log::seldom`.

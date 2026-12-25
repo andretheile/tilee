@@ -21,7 +21,7 @@ In a hurry: chapter 4, then the pictures of 3 and 5.
 
 ## Not built yet
 
-What is described here and not there yet carries the words **Not built yet**. [Chapter 5](05-building-blocks.md#what-is-built) says what of the move to Rust ([decision 2](09-decisions.md#2-the-backend-is-written-in-rust)) is still to come.
+What is described here and not there yet carries the words **Not built yet**. [Chapter 5](05-building-blocks.md#what-is-built) says which program is still to come.
 
 ## What stands elsewhere
 
