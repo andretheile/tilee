@@ -246,7 +246,15 @@ async fn round(State(trial): State<Arc<Trial>>, Path(id): Path<u64>, Json(Round 
 }
 
 async fn settled(State(trial): State<Arc<Trial>>, Path(id): Path<u64>) -> Told {
-    trial.hub(id)?.0.kit().work.settled().await;
+    let (hub, _) = trial.hub(id)?;
+    let kit = hub.kit();
+    kit.work.settled().await;
+    // What a change between accounts has one of them write is done before anything else is asked of that one. A test that
+    // reads the account's file itself asks nothing.
+    let accounts = kit.look_at_all(|everyone| Ok(everyone.accounts()?)).await?;
+    for account in accounts {
+        kit.look(&account.account.id, |_| Ok(())).await?;
+    }
     Ok(Json(json!({})))
 }
 

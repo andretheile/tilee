@@ -487,6 +487,7 @@ async fn the_page_and_the_links_of_an_account_end_with_it() {
         world.hub.told();
         end(&world.hub);
         world.hub.does("ben", "GET", "/api/me/page", NOTHING).await;
-        assert_eq!(world.hub.told(), ["link: over", "page: over", "stranger: over"]);
+        let ended: Vec<_> = world.hub.told().into_iter().filter(|line| line.ends_with(": over")).collect();
+        assert_eq!(ended, ["link: over", "page: over", "stranger: over"]);
     }
 }

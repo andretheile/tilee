@@ -65,7 +65,7 @@ The hub runs as a server with accounts, or on a developer's computer without any
 ```mermaid
 flowchart TB
     Hub["<b>hub</b><br/>the program and its admin commands"]
-    Areas["<b>Areas</b><br/>entry, day, sharing, tiles, gallery,<br/>chat, workbench, meaning, boards, workspaces,<br/>channels, scripts"]
+    Areas["<b>Areas</b><br/>entry, sharing, day, tiles, gallery,<br/>chat, workbench, meaning, boards, workspaces,<br/>channels, scripts"]
     Common["<b>What every area uses</b><br/>kit, web, mail, net, storage"]
     Parts["<b>Parts that know one thing</b><br/>views, sites, history, search,<br/>servers, events, document,<br/>check, zip, pictures"]
     Ground["<b>Ground</b><br/>rules, clock, disk, sqlite, log"]
@@ -96,8 +96,8 @@ flowchart TB
 |---|---|
 | **apps** | The AI apps of other makers that a person let use their board: how one is let in, and the tools it then calls |
 | **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators. **There so far:** signing in by password, passkey or identity provider, the identities linked to an account, a new password with a code by mail or a link, a person's e-mail address, making an account with an invitation or on an open server, and the administrators' invitations |
+| **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There** |
 | **day** | Today, routines, and the rules of what must fit. **There** |
-| **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, tiles that know their people, questions, what others share with somebody, what they changed since somebody looked, pages of accounts, notes shown to others, tiles between this server and other ones, and what stands of all that behind the bell and in Telegram |
 | **tiles** | All that is served at the tiles' origin: their documents, the scripts they load, the picture behind a board, sites, the files and pictures that a workspace gives, and what somebody sees of a tile before they have it |
 | **gallery** | The library of tiles, ideas, copies, galleries elsewhere, and the searches in it. **There so far:** the library with its starters, its ideas and what people offer, what the galleries elsewhere have, proposals to the product's gallery, what administrators took down, and the program that checks a gallery's folder (`pnpm gallery:check`) |
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks. **There so far:** conversations and their runs, chats about a tile, what a run is told, which agent answers and for how long it may, signing in to one, whether it is kept from its own login, models and internet, files, playbooks, and the hub's own commands in the chat |
@@ -169,6 +169,22 @@ A **preview** is a tile that somebody sees before they have it. The gallery says
 | `Assistant`: what the apps need of the chat, which answers for an app as for its person | Which app may read which answer, and how long a call is held |
 
 A tool asks the board's own routes, inside the program. So whatever holds there holds for an app, and an area says with each route whether apps may use it (`Who::READING_APP`, `Who::WRITING_APP`). What an app may do besides is never more than what goes on: while a run of an agent works for the person, their apps do only what that run may do, because an app may be the very one that the agent uses.
+
+### Sharing
+
+**There.** `crates/sharing` has who sees what of whom, and what follows from it. Whether somebody may see a tile is not asked here but of [storage](#storage), by every area alike.
+
+| Offers | Hides |
+|---|---|
+| `routes`: lists and whom a tile is shared with, links, an account's page, notes shown to others, the people of a tile, questions, and tiles between servers | What ends with a change. When a share, a list or a tile goes, so do the answers, the marks, the open pages and the questions that hung on it, in the same step. Who is told what, and that a guest is told nothing that names somebody |
+| `page_document`: what the page's document needs to know of whoever opens a page or a link | Which sites its frames may come from, and that a page that is not there looks like one that nobody may see |
+| `commands`: the other servers, for an operator | Keys, signed messages, second tries, and what an official build is |
+
+All of it is decided between the accounts, in one function on the directory's thread with the owner's published board at hand. One way changes something there: it makes the change, looks at what follows from it, and tells pages and phones once all of it is kept. So nobody sees a tile for a moment longer than its share lasts.
+
+A tile can know its people: their names, what each of them marked, and who changed it last. The owner switches that on for one page, by whoever made that page. It ends by itself when the page is somebody else's. Whose page it is the hub knows from its own record of what was taken and published, and never from what the tile says. As long as that record is on its way, the switch waits.
+
+A question to a tile's people is settled here too. It goes to their bell and their phones, is reminded of by each one's own clock, and enters what was agreed into the tile with the right that its asker has at that moment. One that an assistant prepared goes to nobody until its person sends it.
 
 ### Day
 
@@ -482,7 +498,7 @@ As of 24 December 2026, on the branch where the server is moved.
 | boards | **Begun** | `hub/src/` |
 | meaning | **There**, for the gallery to come | `hub/src/` |
 | workbench | **Begun** | `hub/src/` |
-| sharing | **Begun** | `hub/src/` |
+| sharing | **There** | `hub/src/` |
 | chat | **Begun** | `hub/src/` |
 | tiles | **There** | `hub/src/` |
 | day | **There** | `hub/src/` |

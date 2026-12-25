@@ -90,6 +90,7 @@ sharing/other-servers-rogue.test.ts
 sharing/other-servers.test.ts
 sharing/page-owner.test.ts
 sharing/pages.test.ts
+sharing/people-origin.test.ts
 sharing/people.test.ts
 sharing/shown.test.ts
 sharing/told.test.ts

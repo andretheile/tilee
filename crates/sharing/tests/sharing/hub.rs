@@ -122,7 +122,12 @@ impl Hub {
 
     async fn made(at: &str, net: &Net, more: &[(&str, &str)], runs: fn(&Chat) -> Routes) -> Self {
         let (data, origin) = (tempfile::tempdir().unwrap(), format!("https://{at}"));
-        let env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", &origin), ("EVENTS_TOKEN_FILE", "x")];
+        // Nothing came with this product.
+        let gallery = data.path().join("gallery");
+        std::fs::create_dir_all(gallery.join("starters")).unwrap();
+        std::fs::write(gallery.join("ideas.json"), "[]").unwrap();
+        let env =
+            [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", &origin), ("EVENTS_TOKEN_FILE", "x"), ("GALLERY_DIR", gallery.to_str().unwrap())];
         let env: Env = env.iter().chain(more).copied().collect();
         let clock = Clock::new();
         let waits = ["device-waits-gather", "publish-answer"].map(|wait| (wait.to_owned(), Duration::ZERO)).into();
