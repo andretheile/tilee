@@ -148,6 +148,8 @@ describe('the ways from a workspace back to the server', () => {
     expect((await putView(mailWorld, token, 'draft', { ...handed.files, 'widgets/wip/index.html': '<p>w</p>', 'widgets/wip/widget.json': JSON.stringify({ version: 1, title: 'W' }) }, handed.id)).status).toBe(200);
     expect((await browser.api('GET', '/api/me/workspace')).body.handover).toBe(true);
     expect((await browser.api('DELETE', '/api/me/workspace/token', { password: PASSWORD })).status).toBe(200);
+    // It is brought back after the answer; the page hears it then.
+    await mailWorld.settled();
     expect((await browser.api('GET', '/api/board?view=draft')).body.widgets.wip).toBeUndefined();
     expect((await browser.api('GET', '/api/history')).body.commits.map((c: { message: string }) => c.message)).toEqual(['Change the look of the board', 'Initial board']);
   });
