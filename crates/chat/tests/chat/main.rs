@@ -9,6 +9,7 @@ mod files;
 mod happened;
 mod hub;
 mod playbooks;
+mod proposals;
 mod runs;
 mod settings;
 mod signing;

@@ -48,6 +48,7 @@ mod routes;
 mod telegram;
 mod tile_chats;
 mod tile_line;
+mod toggles;
 mod turns;
 mod waiting;
 mod words;
@@ -81,6 +82,7 @@ pub use telegram::{Answered, Fetched, Pressed, Question, Said, SentFile};
 pub use tile_chats::TileChat;
 pub use tile_line::TileLine;
 pub use tilee_net::Button;
+pub use toggles::{Lacks, Toggle};
 
 /// What is said on a channel has at most so many characters, counted as Telegram does.
 const MOST: usize = 4000;

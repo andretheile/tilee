@@ -42,10 +42,13 @@ impl Routines {
                     }),
                 };
                 if routine.approved {
+                    if let Some(change) = &routine.change {
+                        notices.push(of.to_change(who_proposed(&chat, own, change.run.as_deref())?).at(change.at));
+                    }
                     notices.extend(of.wants(routine));
                     notices.extend(of.failed(routine));
                 } else {
-                    notices.push(of.proposed(who_proposed(&chat, own, routine)?));
+                    notices.push(of.proposed(who_proposed(&chat, own, routine.proposed_run.as_deref())?));
                 }
             }
             if !asker.only_waiting {
@@ -66,6 +69,10 @@ struct Of {
 impl Of {
     fn proposed(&self, by: Option<&'static str>) -> Notice {
         Notice::waiting(format!("routine:{}", self.id()), &json!({ "kind": "routine-proposed", "routine": self.routine, "tile": self.tile, "by": by }))
+    }
+
+    fn to_change(&self, by: Option<&'static str>) -> Notice {
+        Notice::waiting(format!("routine-change:{}", self.id()), &json!({ "kind": "routine-change", "routine": self.routine, "tile": self.tile, "by": by }))
     }
 
     fn wants(&self, Routine { asks, .. }: &Routine) -> Option<Notice> {
@@ -90,9 +97,9 @@ impl Of {
     }
 }
 
-/// Whose run made it, as far as that is known still.
-fn who_proposed(chat: &Chat, own: &Account<'_>, routine: &Routine) -> Answer<Option<&'static str>> {
-    let Some(run) = &routine.proposed_run else { return Ok(None) };
+/// Whose run it was that made one or would change it, as far as that is known still.
+fn who_proposed(chat: &Chat, own: &Account<'_>, run: Option<&str>) -> Answer<Option<&'static str>> {
+    let Some(run) = run else { return Ok(None) };
     Ok(chat.report(own, run)?.map(|report| if report.run.conversation == Conversation::Builder { "builder" } else { "assistant" }))
 }
 

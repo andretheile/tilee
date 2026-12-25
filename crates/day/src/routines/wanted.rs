@@ -240,6 +240,17 @@ pub(crate) fn read_change(sent: &Value) -> Read<Wanted> {
     read(&Place::whole(sent)?)
 }
 
+/// What of a routine an agent can propose to change while that goes on: when it runs, and what it does then. All else is
+/// its person's, or needs no yes of theirs.
+pub(crate) fn read_proposal(sent: &Value) -> Read<Wanted> {
+    const PARTS: [&str; 4] = ["title", "prompt", "schedule", "quiet"];
+    let place = Place::whole(sent)?;
+    if sent.as_object().is_none_or(|fields| fields.is_empty() || fields.keys().any(|name| !PARTS.contains(&&**name))) {
+        return Err(format!("a change of a routine names only {}", PARTS.join(", ")));
+    }
+    read(&place)
+}
+
 pub(super) fn read(sent: &Place<'_>) -> Read<Wanted> {
     Ok(Wanted {
         title: sent.read("title", title)?,

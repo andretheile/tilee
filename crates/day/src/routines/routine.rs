@@ -19,7 +19,7 @@ use super::wanted::{Place, Wanted, joined, read};
 /// How many of its last runs are shown.
 const SHOWN: usize = 5;
 /// What an archive leaves out of a routine.
-const NOT_ARCHIVED: [&str; 3] = ["proposedRun", "waitingSince", "arranges"];
+const NOT_ARCHIVED: [&str; 4] = ["proposedRun", "waitingSince", "arranges", "change"];
 /// The most that an archive has of an id, of what a script said to a run, and of why a run went wrong.
 const ID: usize = 64;
 const NOTE: usize = 400;
@@ -41,6 +41,9 @@ pub(crate) struct Routine {
     allowed: Option<Does>,
     /// The run that made it or changed what it does.
     pub proposed_run: Option<String>,
+    /// What an agent would have it do instead. It goes on as its person allowed it until they say yes to that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change: Option<Change>,
     /// Its tile was taken off the board, which switched it off.
     orphaned: bool,
     /// There is one while it is switched on.
@@ -72,6 +75,15 @@ pub(crate) struct Does {
     pub widget: Option<TileName>,
     /// A level of its own; none for that of all routines.
     pub internet: Option<Level>,
+}
+
+/// A change of what a routine does, which waits for its person.
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct Change {
+    /// The run that proposes it, where that is known.
+    pub run: Option<String>,
+    pub at: Time,
+    pub does: Does,
 }
 
 /// What the person lets it do besides. An agent only ever takes away from it.
@@ -181,6 +193,7 @@ impl Routine {
             approved: false,
             allowed: None,
             proposed_run: None,
+            change: None,
             orphaned: false,
             next_run: None,
             waiting_since: None,
@@ -200,6 +213,10 @@ impl Routine {
         // It has a tile again, or its person wants it without.
         routine.orphaned &= wanted.widget.is_none() && wanted.enabled != Some(true);
         routine.takes(wanted);
+        // Whatever it was to do instead was said of what it did until now.
+        if routine.does != self.does {
+            routine.change = None;
+        }
         if routine.approved {
             routine.allowed = Some(routine.does.clone());
         }
@@ -250,6 +267,15 @@ impl Routine {
         self.tidies &= !has_tile;
     }
 
+    /// It with something else that it could do, for its person to say yes to. What the same run said before stays, but for
+    /// what it says again. `None` when it does all of that already.
+    pub fn to_change(self, wanted: Wanted, run: Option<String>, now: Time) -> Option<Self> {
+        let before = self.change.as_ref().filter(|change| run.is_some() && change.run == run);
+        let mut other = Self { does: before.map_or_else(|| self.does.clone(), |change| change.does.clone()), ..self.clone() };
+        other.takes(wanted);
+        (other.does != self.does).then(|| Self { change: Some(Change { run, at: now, does: other.does }), ..self })
+    }
+
     /// As it goes into its account's archive: without what is between it and that account's runs and board.
     pub fn archived(&self) -> Value {
         let mut written = serde_json::json!(self);
@@ -265,7 +291,7 @@ impl Routine {
         written.read("allowed", read)?;
         let Some(fields) = written.value.as_object() else { return written.wrong("a routine is an object") };
         let mut all = fields.clone();
-        all.extend(NOT_ARCHIVED.map(str::to_owned).into_iter().zip([Value::Null, Value::Null, false.into()]));
+        all.extend(NOT_ARCHIVED.map(str::to_owned).into_iter().zip([Value::Null, Value::Null, false.into(), Value::Null]));
         let mut routine: Self = serde_json::from_value(all.into()).or_else(|error| written.wrong(error))?;
         let known = routine.archived();
         if let Some(name) = other_than(written.value, &known) {

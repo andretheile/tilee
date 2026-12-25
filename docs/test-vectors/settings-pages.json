@@ -1,0 +1,32 @@
+{
+  "about": "The pages of the settings by the last part of their address: `pages` are those that an agent may hand its person as a button (crates/rules/src/settings_pages.rs), `neverNamed` the others that the page of the board has (shell/src/settings-place.ts).",
+  "pages": [
+    "look",
+    "arrange-each-morning",
+    "board-history",
+    "agent-sign-in",
+    "models-and-internet",
+    "routines",
+    "what-must-fit",
+    "messages",
+    "instructions-for-the-assistant",
+    "secrets",
+    "mailbox",
+    "database",
+    "projects",
+    "publishing",
+    "workspace",
+    "connectors",
+    "page-settings",
+    "page-accounts",
+    "your-name-in-tiles",
+    "language",
+    "e-mail-address",
+    "time-zone",
+    "passkeys",
+    "sign-ins",
+    "apps-with-access",
+    "account"
+  ],
+  "neverNamed": ["accounts", "new-accounts", "proposed-for-everyone", "sign-out"]
+}

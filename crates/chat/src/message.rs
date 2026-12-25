@@ -6,6 +6,8 @@ use tilee_kit::secrets::random;
 use tilee_rules::names::TileName;
 use tilee_rules::passed_files::ATTACHED_PER_MESSAGE;
 use tilee_rules::said::{HUB, Part, Said, Sentence};
+use tilee_rules::secrets::SecretName;
+use tilee_rules::settings_pages::SettingsPage;
 use tilee_rules::text::{code_points, is_control_or_bidi, trim, units};
 
 use crate::conversation::Conversation;
@@ -118,6 +120,15 @@ pub(crate) struct Under {
     /// The new contents that it proposed, one for each tile.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub proposed: Vec<ProposedFor>,
+    /// The run proposes a change of settings (`settings::proposal`), which is found by the run.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub settings: bool,
+    /// The names of the keys that the person is asked to type.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keys: Vec<SecretName>,
+    /// The pages of the settings that it hands over.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pages: Vec<SettingsPage>,
     /// What the person would likely say next, each a message as it stands.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub next: Vec<String>,
@@ -232,7 +243,7 @@ impl Message {
     /// here, or that a page could not show safely.
     pub fn is_right(&self) -> Result<(), &'static str> {
         let Self { text, text_said, routine, app, attachments, model, suggestions, suggestions_said, under, .. } = self;
-        let Under { suggestion, offers, prepared, changed_offered, playbooks, contents: _, proposed: _, next } = under;
+        let Under { suggestion, offers, prepared, changed_offered, playbooks, contents: _, proposed: _, settings: _, keys: _, pages: _, next } = under;
         let is_short = |text: &Option<String>| text.as_deref().is_none_or(|text| units(text) <= NAME);
         let is_said = |said: &Said| Said::from_outside(&json!(said)).is_some();
         let is_file = |file: &Attachment| [&file.id, &file.name, &file.kind].into_iter().all(|text| units(text) <= NAME);
