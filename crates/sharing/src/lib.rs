@@ -30,6 +30,7 @@ use tilee_boards::{Board, Boards, Reshared, TileId, View};
 use tilee_channels::Channels;
 use tilee_chat::Chat;
 use tilee_day::Day;
+use tilee_gallery::Gallery;
 use tilee_kit::live::Stream;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes};
@@ -61,6 +62,7 @@ pub struct On<'a> {
     pub channels: &'a Channels,
     pub workbench: &'a Arc<Workbench>,
     pub chat: &'a Chat,
+    pub gallery: &'a Gallery,
     pub tiles: &'a Arc<Tiles>,
     pub day: &'a Day,
     pub greets: Greets,
@@ -74,6 +76,7 @@ pub struct Sharing {
     channels: Channels,
     workbench: Arc<Workbench>,
     chat: Chat,
+    gallery: Gallery,
     tiles: Arc<Tiles>,
     day: Day,
     greets: Greets,
@@ -120,7 +123,7 @@ impl From<&Caller> for Actor {
 
 impl Sharing {
     pub fn new(env: &Env, on: On<'_>) -> Result<Arc<Self>, Wrong> {
-        let On { kit, net, workspaces, boards, channels, workbench, chat, tiles, day, greets } = on;
+        let On { kit, net, workspaces, boards, channels, workbench, chat, gallery, tiles, day, greets } = on;
         let this = Arc::new(Self {
             kit: Arc::clone(kit),
             workspaces: workspaces.clone(),
@@ -128,6 +131,7 @@ impl Sharing {
             channels: channels.clone(),
             workbench: Arc::clone(workbench),
             chat: chat.clone(),
+            gallery: gallery.clone(),
             tiles: Arc::clone(tiles),
             day: day.clone(),
             greets,

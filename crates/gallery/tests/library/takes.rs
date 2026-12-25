@@ -92,8 +92,11 @@ async fn an_account_takes_one_thing_at_a_time_and_so_much_in_an_hour() {
     assert_eq!(hub.asks("ben", "POST", TODO, json!({ "version": 1 })).await.0, 202);
     let first = runner.asked("library-take").await;
     assert_eq!(hub.refuses("ben", "POST", "/api/library/st_meters/take", json!({ "version": 1 })).await, "409 take_pending");
+    let is_taking = || [("ben", "st_todo"), ("ben", "st_meters"), ("anna", "st_todo")].map(|(who, entry)| hub.gallery.is_taking(who, entry));
+    assert_eq!(is_taking(), [true, false, false]);
     // What did not come is not counted as taken, and the next may be.
     runner.says(&first, json!({ "ok": false, "message": "there is no room" })).await;
+    hub.until(async || !is_taking()[0]).await;
     hub.takes(&mut runner, "st_todo", json!({ "version": 1 })).await;
     assert_eq!(taken(&hub, "st_todo").await, 1);
 

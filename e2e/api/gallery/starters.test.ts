@@ -2,7 +2,7 @@
 // the ideas for a tile that a builder makes.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { listStarters } from '../../../gallery/render.mjs';
+import { starters as brought } from '../../../gallery/starters.mjs';
 import { Library } from '../support/library.ts';
 import { createWorld, type World } from '../support/world.ts';
 
@@ -18,7 +18,7 @@ afterEach(() => world.close());
 describe('the starters', () => {
   it('are entries by the server’s own name, each in the language of who asks', async () => {
     const starters = (await library.entries('alice')).filter(({ starter }) => starter);
-    expect(starters.map(({ id }) => id)).toEqual(listStarters().map((name) => `st_${name}`));
+    expect(starters.map(({ id }) => id)).toEqual(Object.keys(brought()).map((name) => `st_${name}`));
     const weather = (entries: typeof starters) => entries.find(({ id }) => id === 'st_weather')!;
     expect(weather(starters)).toMatchObject({ version: 1, title: 'Weather', by: { name: 'Example' }, hasScript: true, contacts: ['api.open-meteo.com'], wantsSecrets: [], mine: false, starter: true, widget: 'weather', offeredAt: null, taken: 0 });
     expect(weather(starters).preview).toMatch(new RegExp(`^${world.widgetOrigin}/l/[A-Za-z0-9_-]+/$`));

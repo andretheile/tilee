@@ -68,8 +68,19 @@ impl Areas {
         let day = Day::new(kit, &channels, &boards, &workspaces, &workbench, &chat);
         let says_build = SaysBuild::new(page, kit);
         let greets = Box::new(move |stream| says_build.greets(stream));
-        let on =
-            tilee_sharing::On { kit, net, workspaces: &workspaces, boards: &boards, channels: &channels, workbench: &workbench, chat: &chat, tiles: &tiles, day: &day, greets };
+        let on = tilee_sharing::On {
+            kit,
+            net,
+            workspaces: &workspaces,
+            boards: &boards,
+            channels: &channels,
+            workbench: &workbench,
+            chat: &chat,
+            gallery: &gallery,
+            tiles: &tiles,
+            day: &day,
+            greets,
+        };
         let sharing = Sharing::new(env, on)?;
         let areas = [
             channels.routes(),

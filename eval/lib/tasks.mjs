@@ -2,7 +2,7 @@
 // board before (gallery starters with data of the task's own), its message, its checks and its time
 // limit. Dates are written relative to the day of the run, so that a task means the same on every
 // day: "vars" are date tokens as the gallery's examples have them ("@today+100d", "@week+1w-34y";
-// gallery/render.mjs), and "{name}" in the message, in a tile's data and in a check becomes the
+// dates.mjs), and "{name}" in the message, in a tile's data and in a check becomes the
 // date "YYYY-MM-DD", "{name:long}" the date in words in the task's language. Two vars are numbers
 // of today rather than dates: "@week-number" (the ISO calendar week) and "@day-of-year".
 //
@@ -13,8 +13,8 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { resolveDates } from '../../gallery/render.mjs';
 import { CHECKS } from './checks.mjs';
+import { resolveDates } from './dates.mjs';
 
 export const JOBS = ['builder', 'assistant'];
 export const LEVELS = [1, 2, 3];
@@ -160,7 +160,7 @@ export function resolveTask(task, today) {
   const raw = task.vars ?? {};
   const dated = Object.fromEntries(Object.entries(raw).filter(([, token]) => !NUMBER_VARS.includes(token)));
   const vars = {
-    ...resolveDates(dated, { today }),
+    ...resolveDates(dated, today),
     ...Object.fromEntries(Object.entries(raw).filter(([, token]) => NUMBER_VARS.includes(token)).map(([name, token]) => [name, String(token === '@week-number' ? numbers.week : numbers.dayOfYear)])),
   };
   const lang = task.lang ?? 'en';
@@ -172,7 +172,7 @@ export function resolveTask(task, today) {
     if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v)]));
     return value;
   };
-  const tiles = Object.fromEntries(Object.entries(task.tiles ?? {}).map(([key, tile]) => [key, { ...tile, data: resolveDates(fill(tile.data ?? null), { today }) }]));
+  const tiles = Object.fromEntries(Object.entries(task.tiles ?? {}).map(([key, tile]) => [key, { ...tile, data: resolveDates(fill(tile.data ?? null), today) }]));
   const messages = (task.messages ?? [task.message]).map(fill);
   return { ...task, level: task.level, lang, vars, today, message: messages[0], messages, tiles, checks: fill(task.checks), look: fill(task.look ?? []) };
 }

@@ -155,7 +155,19 @@ impl Hub {
             stream.line().tell(&Event::changed("build"));
             stream
         });
-        let on = On { kit: &kit, net, workspaces: &workspaces, boards: &boards, channels: &channels, workbench: &workbench, chat: &chat, tiles: &tiles, day: &day, greets };
+        let on = On {
+            kit: &kit,
+            net,
+            workspaces: &workspaces,
+            boards: &boards,
+            channels: &channels,
+            workbench: &workbench,
+            chat: &chat,
+            gallery: &gallery,
+            tiles: &tiles,
+            day: &day,
+            greets,
+        };
         let sharing = Sharing::new(&env, on).unwrap();
         let areas = [sharing.routes(), tiles.routes(), day.routes(), workbench.routes(), channels.routes(), boards.routes(), workspaces.routes(), runs(&chat)];
         let router = areas.into_iter().fold(Routes::new(), Routes::and).serve(&kit);

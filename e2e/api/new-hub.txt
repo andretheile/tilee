@@ -157,6 +157,7 @@ operator/archive-refusals.test.ts
 operator/archive.test.ts
 operator/commands.test.ts
 operator/happened.test.ts
+operator/in-use.test.ts
 operator/monitoring-settings.test.ts
 operator/monitoring.test.ts
 operator/numbers.test.ts

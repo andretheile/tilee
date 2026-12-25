@@ -465,8 +465,6 @@ async fn a_board_of_a_workspace_is_changed_there() {
     let mut take = copy("todo");
     take.besides.insert("playbook".into(), json!("# Todo"));
     let changed = hub.boards.change(&session("anna"), Edit::Take(take)).await.unwrap();
-    let is_taking = |who, entry| hub.boards.is_taking(who, entry);
-    assert_eq!((is_taking("anna", "le_abcdefghijkl"), is_taking("anna", "le_another00000"), is_taking("cara", "le_abcdefghijkl")), (true, false, false));
     let trigger = asked(&mut runner).await;
     assert_eq!(
         (&trigger["type"], &trigger["entry"], &trigger["name"], &trigger["avoid"], &trigger["place"], &trigger["playbook"]),
@@ -476,7 +474,6 @@ async fn a_board_of_a_workspace_is_changed_there() {
     let result = format!("/api/workspace/triggers/{}/result", trigger["id"].as_str().unwrap());
     assert_eq!(hub.asks("bw_1", "POST", &result, r#"{ "ok": true, "widget": "todo-2" }"#).await.0, 200);
     assert_eq!(changed.tile().await.as_deref(), Some("todo-2"));
-    assert!(!is_taking("anna", "le_abcdefghijkl"));
     let noted = hub.kit.look_at_all(|everyone| Ok(everyone.db().query_row("SELECT count(*) FROM widget_origins WHERE widget = 'todo-2'", [], |row| row.get::<_, u32>(0))?));
     assert_eq!(noted.await.unwrap(), 1);
 }

@@ -11,7 +11,7 @@
 // every repetition.
 
 import { randomUUID } from 'node:crypto';
-import { dateIn } from '../../gallery/render.mjs';
+import { dateIn } from './dates.mjs';
 import { HubError } from './hub.mjs';
 import { resolveTask } from './tasks.mjs';
 import { runChecks } from './checks.mjs';

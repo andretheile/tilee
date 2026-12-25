@@ -179,7 +179,7 @@ pub(crate) fn offered(sharing: &Sharing, everyone: &Everyone<'_>, owner: &str, b
     let page = whose(everyone, owner, name, &tile.manifest)?;
     let is_arriving = page.author == Some(Author::Unknown)
         && match &tile.manifest.from {
-            Some(from) => sharing.boards.is_taking(owner, &from.entry),
+            Some(from) => sharing.gallery.is_taking(owner, &from.entry),
             None => sharing.workbench.is_arriving(owner, name),
         };
     if is_arriving {

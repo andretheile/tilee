@@ -236,7 +236,8 @@ jobs:
       # gallery:test drives the starters in Chromium.
       - run: pnpm exec playwright install --only-shell chromium
       - run: pnpm scripts:test
-      - run: pnpm gallery:check
+      # As `pnpm gallery:check`, with the program that is built already.
+      - run: target/release/tilee-gallery check
       - run: pnpm gallery:test
 
   # The browser tests, in four jobs: one run of all of them took 20 to 28 minutes and held every
