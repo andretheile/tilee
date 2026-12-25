@@ -152,13 +152,18 @@ jobs:
       - uses: ./.github/actions/rust-checks
 
   # A workspace's container on an older kernel. What a process may keep of its user ids, and what Landlock can
-  # close, depend on the kernel, and GitHub's other machines have a much newer one than many a server. Linux 6.8
-  # is Ubuntu 24.04's own.
+  # close, depend on the kernel, and GitHub's other machines have a much newer one than many a server. The
+  # machine of Ubuntu 22.04 has 6.8, which is also Ubuntu 24.04's own. Only the kernel is meant: the programs
+  # around the tests are those of the image that the workspace's programs are built in (RUST_IMAGE in docker/).
   older-linux:
     name: A workspace on Linux 6.8
     needs: [tree]
     if: ${{ !cancelled() && needs.tree.outputs.passed != 'true' }}
     runs-on: ubuntu-22.04
+    container:
+      image: rust:1.97.0-slim-trixie@sha256:686a437ead83701e8f871e66e838c3ec55f46b5fc235b025756396ac823bdc51
+      # The tests make containers of their own. What they leave behind ends only if a first process sees to it.
+      options: --privileged --init
     timeout-minutes: 20
     env:
       CARGO_INCREMENTAL: 0
@@ -166,14 +171,12 @@ jobs:
     steps:
       # GitHub decides which kernel its machines have. With another one this job would say nothing.
       - run: uname -r | grep '^6\.8\.'
+      - run: apt-get update && apt-get install -y --no-install-recommends ca-certificates git iproute2 openssl procps sudo
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - run: rustup toolchain install
       - uses: ./.github/actions/workspace-machine
       - run: cargo test -p tilee-workspace --locked --no-fail-fast -- --include-ignored
-        env:
-          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: sudo -E
 
   # Each suite on a runner of its own: some hold bounds of time that a busy machine misses. The hub's asks
   # a whole server over HTTP (e2e/api/README.md); what is inside of it is tested with "Rust" above.
