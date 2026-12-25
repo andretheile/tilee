@@ -26,7 +26,7 @@ if (BOARD.test(path)) {
   if (boardShownLast()) void import('./SignedIn.tsx').catch(() => {});
 }
 if (HELP.test(path)) {
-  void import('./components/Help.tsx').catch(() => {});
+  void import('./help/index.ts').catch(() => {});
   // That language's text of it too. Each import stands alone: the bundler preloads what a statement may
   // import, and one statement naming both languages would have the browser fetch both texts.
   if (language === 'de') void import('./i18n/help/de.ts').catch(() => {});

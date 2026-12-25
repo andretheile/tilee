@@ -71,7 +71,7 @@ const PARTS = {
     components/TablesAndKept components/TileRun components/TileSetup components/WorkspaceSettings
   `,
   settings: 'components/Settings components/SettingsWindow components/settings-entries',
-  help: 'help components/Help components/HelpClip components/HelpSearch',
+  help: '',
 
   page: 'App BoardApp SignedIn board-client board-shown early main components/Notices',
 } as const;
@@ -99,7 +99,6 @@ const LEFT: Readonly<Record<string, number>> = {
   'settings > workbench': 9,
   'sharing > board': 7, 'sharing > chat': 1, 'sharing > client': 12, 'sharing > gallery': 3, 'sharing > notes': 1, 'sharing > page': 1,
   'tile > board': 3, 'tile > chat': 1, 'tile > client': 7, 'tile > workbench': 1,
-  'words > help': 2,
   'workbench > board': 1, 'workbench > chat': 1, 'workbench > client': 15, 'workbench > gallery': 3,
 };
 
@@ -110,7 +109,7 @@ const files = fs
   .map((file) => file.split(path.sep).join('/'))
   .filter((file) => /\.tsx?$/.test(file));
 
-const placed = ORDER.flatMap((part) => PARTS[part].trim().split(/\s+/).map((name) => ({ part, name })));
+const placed = ORDER.flatMap((part) => PARTS[part].split(/\s+/).filter(Boolean).map((name) => ({ part, name })));
 
 function partOf(file: string): Part | null {
   const folder = file.split('/')[0] as Part;

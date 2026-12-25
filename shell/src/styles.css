@@ -3251,7 +3251,7 @@ button.tile-news-text {
 }
 
 /* The parts' pages, the documentation, laid out as a website of its own: over the whole window, on the
-   look's plain surface, with a bar at the top. Beside the text, where there is room (Help.tsx has the same
+   look's plain surface, with a bar at the top. Beside the text, where there is room (help/Documentation.tsx has the same
    widths), the list of all parts and the page's headings; on a narrower screen both are folded over it. */
 .docs {
   min-height: 100vh;

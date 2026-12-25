@@ -337,7 +337,7 @@ export const de = {
   'This invitation asks for your e-mail address first. Load the page again.': 'Diese Einladung fragt zuerst nach deiner E-Mail-Adresse. Lade die Seite neu.',
   'This request must come through the board’s own address.': 'Diese Anfrage muss über die eigene Adresse des Boards kommen.',
 
-  // --- Help (Help.tsx, the account menu). Die Teile selbst: i18n/help/de.ts ---
+  // --- Help (help/, the account menu). Die Teile selbst: i18n/help/de.ts ---
   Help: 'Hilfe',
   Contents: 'Inhalt',
   'All topics': 'Alle Themen',
