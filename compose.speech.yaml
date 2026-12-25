@@ -28,7 +28,7 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    # About 0.9 GB at work (docker/README.md), most of it the model's file, which the system may drop.
+    # Up to 1.1 GB at work (docker/README.md), more than half of it the model's file, which the system may drop.
     mem_limit: ${SPEECH_MEMORY:-2g}
     memswap_limit: ${SPEECH_MEMORY:-2g}
     cpus: ${SPEECH_CPUS:-2}

@@ -1,0 +1,15 @@
+# What speech/split_weights.py needs, for docker/speech.Dockerfile alone: installed with
+# `pip install --no-deps --require-hashes` while the image is built, and not in the finished image.
+# Wheels for Linux on amd64 and arm64, Python 3.13.
+onnx==1.24.0 \
+    --hash=sha256:da67a0d13099bcaf833890bc173e1a5b69687259188e8f56f7e497e2a2156c78 \
+    --hash=sha256:94d8b4b1b7d39d72133902ce9900b1b38434af8f07e6b86cb743bdd496783f58
+ml-dtypes==0.7.0 \
+    --hash=sha256:5fb56999e1a03f47af5583af4089e00d04b68f87d4fadd659a5927ecd7687c3d \
+    --hash=sha256:9e0f30247d011782286f9f5b8b0a3fad3f4f945d2a92cb9964c68d566ed17878
+protobuf==7.37.1 \
+    --hash=sha256:bd78ca54d30a0569dafd4230d20891906145c06a98343e83bf71b186fca81417 \
+    --hash=sha256:c494ba8431716cae99d878cf5c7bacb778e4037b0da3c9b060e93e799705801b
+numpy==2.5.4 \
+    --hash=sha256:6ffa07666f8da0eef81d149934a626d0d95fbd6838432a33e66245423a9062c0 \
+    --hash=sha256:1c2e71b04c6cad90026e544501bbe0ab9290fa8a4d845e7e8c0d124fb429c988

@@ -1,4 +1,4 @@
-# The speech service, board-speech: NVIDIA's Parakeet TDT 0.6B v3 behind GET /healthz and
+# The speech service, board-speech: Moondream's Parakeet Ultra behind GET /healthz and
 # POST /v1/words, as a user that is not root. Build from the repository root:
 #
 #   docker build -f docker/speech.Dockerfile -t board-speech .
@@ -10,7 +10,7 @@
 #
 # The model's files are downloaded while the image is built, each from its repository at a fixed
 # revision and checked against its SHA-256 (speech/model.json, embed/fetch_model.py); no account and
-# no token is used. Then the model hears speech/reference.wav: a build that understands anything but
+# no token is used. Its weights get a file of their own (speech/split_weights.py). Then the model hears speech/reference.wav: a build that understands anything but
 # the sentence in it fails. The running container fetches nothing and has no way out
 # (compose.speech.yaml).
 
@@ -27,6 +27,11 @@ RUN python -m venv /opt/speech/venv \
  && /opt/speech/venv/bin/python -c "import sherpa_onnx, numpy"
 COPY embed/fetch_model.py speech/model.json /tmp/speech/
 RUN python -I /tmp/speech/fetch_model.py /tmp/speech/model.json /opt/speech/model
+COPY speech/split-requirements.txt speech/split_weights.py /tmp/speech/
+RUN python -m venv /tmp/split \
+ && /tmp/split/bin/pip install --no-deps --require-hashes --only-binary=:all: -r /tmp/speech/split-requirements.txt \
+ && /tmp/split/bin/python -I /tmp/speech/split_weights.py /opt/speech/model \
+ && rm -rf /tmp/split
 COPY speech/backends.py speech/server.py speech/model.json speech/ort.config speech/reference.wav /opt/speech/app/
 # The sentence is a synthetic voice's.
 RUN SPEECH_MODEL_DIR=/opt/speech/model /opt/speech/venv/bin/python -I -B /opt/speech/app/server.py --self-test /opt/speech/app/reference.wav "Was steht heute auf meiner Liste?" \

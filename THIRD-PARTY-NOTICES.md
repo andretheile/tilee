@@ -105,9 +105,11 @@ These are not part of this repository. Each comes under its own licence:
 - **The Python packages** of the speech service (`speech/requirements.txt`): sherpa-onnx (Apache License
   2.0), with the ONNX Runtime (MIT) in it, and NumPy (BSD-3-Clause).
 - **The speech model's files**, downloaded while `docker/speech.Dockerfile` is built. The model is
-  [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA, licensed under
-  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The files are the k2-fsa project's
-  conversion of it to ONNX, with its weights rounded to 8 bits; we changed nothing about them.
+  [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra) by Moondream, who trained
+  [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA further. Both are
+  licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and neither company has to do
+  with Tilee. The files are the sherpa-onnx project's conversion of it to ONNX, with its weights rounded
+  to 8 bits; the build of the image only moves the weights into a file of their own.
   `speech/model.json` names them, with their revision and SHA-256 sums.
 - **The Python packages of the workspace image** (`docker/python/requirements.txt`), installed while
   `docker/workspace.Dockerfile` is built: python-calamine, openpyxl and et-xmlfile, each under the

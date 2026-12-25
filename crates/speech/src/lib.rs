@@ -62,7 +62,7 @@ async fn words(State(this): State<Arc<Speech>>, caller: Caller, sent: Sent) -> A
     this.count(&caller.account, sound.len())?;
     this.hears(sound).await.map(Json).map_err(|why| {
         this.kit.log.seldom("speech.failed", &[("why", &why)]);
-        Refusal::new(StatusCode::SERVICE_UNAVAILABLE, "speech_away", "the server cannot hear anybody at the moment; try again, or type").into()
+        Refusal::new(StatusCode::SERVICE_UNAVAILABLE, "speech_away", "the server cannot hear anybody at the moment; try again, or type")
     })
 }
 
@@ -72,7 +72,7 @@ impl Speech {
             if let Err(wait) = self.heard.take(Arc::clone(account), self.kit.clock.now()) {
                 // What is refused is not counted.
                 (0..counted).for_each(|_| self.heard.give_back(account));
-                return Err(Refusal::too_many(wait, "you said a lot within a minute; wait a moment").into());
+                return Err(Refusal::too_many(wait, "you said a lot within a minute; wait a moment"));
             }
         }
         Ok(())

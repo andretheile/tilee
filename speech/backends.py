@@ -1,7 +1,8 @@
 """What turns a sound into words, for server.py: the model, or for tests how long the sound was.
 
-`model` is NVIDIA's Parakeet TDT 0.6B v3 (25 languages of Europe, which it tells apart by itself) in
-the 8-bit build of the sherpa-onnx project, run by that project's library on the processor alone.
+`model` is Moondream's Parakeet Ultra, NVIDIA's Parakeet TDT 0.6B v3 trained further (25 languages of
+Europe, which it tells apart by itself), in the 8-bit build of the sherpa-onnx project, run by that
+project's library on the processor alone.
 """
 
 from __future__ import annotations
@@ -21,8 +22,9 @@ class ModelBackend:
 
         spec = json.loads((Path(__file__).resolve().parent / "model.json").read_text())
         self.model = spec["name"]
-        # Without the copies of its weights that ONNX Runtime would make for speed, the model takes
-        # about 0.7 GB instead of 1.8, and is as quick on the processors that were measured.
+        # Without the copies of its weights that ONNX Runtime would make for speed (ort.config), and with
+        # the weights in a file of their own (split_weights.py), the model takes a third of the memory
+        # and is as quick on the processors that were measured.
         self.recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
             encoder=str(folder / "encoder.int8.onnx"),
             decoder=str(folder / "decoder.int8.onnx"),
@@ -36,6 +38,9 @@ class ModelBackend:
     def words(self, sound: bytes) -> str:
         import numpy
 
+        # In perfect silence, which no microphone gives, the model hears a letter.
+        if not any(sound):
+            return ""
         samples = numpy.frombuffer(sound, dtype="<i2").astype(numpy.float32) / 32768
         stream = self.recognizer.create_stream()
         stream.accept_waveform(RATE, samples)

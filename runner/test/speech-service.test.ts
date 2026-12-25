@@ -229,14 +229,15 @@ describe.skipIf(!ON)('the real image, started as compose.speech.yaml starts it',
   it('understands the sentence of its reference, thirty seconds of it too, and logs neither', () => {
     // Without the 44 bytes of the WAV file's head; a second of quiet after each.
     const said = fs.readFileSync(path.join(ROOT, 'speech', 'reference.wav')).subarray(44);
-    expect(words(said)).toEqual({ model: 'nvidia/parakeet-tdt-0.6b-v3', text: 'Was steht heute auf meiner Liste?' });
+    expect(words(said)).toEqual({ model: 'moondream/parakeet-ultra', text: 'Was steht heute auf meiner Liste?' });
     const once = Buffer.concat([said, Buffer.alloc(SECOND)]);
     const long = Buffer.concat(Array(12).fill(once)).subarray(0, 30 * SECOND);
     expect(words(long).text.match(/Liste/g)!.length).toBeGreaterThanOrEqual(9);
     expect(words(Buffer.alloc(3 * SECOND)).text).toBe('');
     const logs = docker(['logs', C]);
     expect(`${logs.stdout}${logs.stderr}`).not.toContain('Liste');
-    const memory = must(['exec', C, 'sh', '-c', 'grep -E "^(anon|file) " /sys/fs/cgroup/memory.stat; cat /sys/fs/cgroup/memory.peak']).trim().split('\n').join(', ');
-    console.log(`board-speech: memory (bytes) ${memory}\n${logs.stdout}`);
+    // Of the init and the service in it, the service is the large one.
+    const memory = must(['exec', C, 'sh', '-c', 'grep -hE "^(VmHWM|RssAnon|RssFile):.*[0-9]{5} kB" /proc/1/status /proc/$(cat /proc/1/task/1/children | cut -d" " -f1)/status']).trim().replace(/\s+/g, ' ');
+    console.log(`board-speech: memory ${memory}\n${logs.stdout}`);
   }, 300_000);
 });

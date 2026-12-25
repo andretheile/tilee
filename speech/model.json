@@ -1,12 +1,11 @@
 {
-  "about": "What docker/speech.Dockerfile puts into the image, checked by these SHA-256 sums (embed/fetch_model.py), and the name the service reports. The model is NVIDIA's Parakeet TDT 0.6B v3, CC BY 4.0, in the 8-bit ONNX build of the sherpa-onnx project.",
-  "name": "nvidia/parakeet-tdt-0.6b-v3",
+  "about": "What docker/speech.Dockerfile puts into the image, checked by these SHA-256 sums (embed/fetch_model.py), and the name the service reports. The model is Moondream's Parakeet Ultra, which is NVIDIA's Parakeet TDT 0.6B v3 trained further, CC BY 4.0, in the 8-bit ONNX build of the sherpa-onnx project.",
+  "name": "moondream/parakeet-ultra",
   "licence": "CC-BY-4.0",
   "files": [
-    { "repo": "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8", "revision": "REVISION", "path": "encoder.int8.onnx", "save": "encoder.int8.onnx", "size": 42455691, "sha256": "d3b34b1c10a55f1346d8d7d9ab20e162ecda65dc128c3eb46cc80580d5e126ec" },
-    { "repo": "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8", "revision": "REVISION", "path": "encoder.int8.weights", "save": "encoder.int8.weights", "size": 610897920, "sha256": "20ae5418d9d0a91e0ebe711d1c308dc01b63995aa7e46da42ab2b4e53106e98f" },
-    { "repo": "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8", "revision": "REVISION", "path": "decoder.int8.onnx", "save": "decoder.int8.onnx", "size": 11845274, "sha256": "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5" },
-    { "repo": "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8", "revision": "REVISION", "path": "joiner.int8.onnx", "save": "joiner.int8.onnx", "size": 6355277, "sha256": "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98" },
-    { "repo": "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8", "revision": "REVISION", "path": "tokens.txt", "save": "tokens.txt", "size": 93939, "sha256": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d" }
+    { "repo": "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8", "revision": "4b0343cafa24552cee726dedd0c36d7aaf97d87d", "path": "encoder.int8.onnx", "save": "encoder.int8.onnx", "size": 653312951, "sha256": "11c856ea0e80397aeff33bdb14ff80e7adf67d331da1797626a9c57b16aa1250" },
+    { "repo": "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8", "revision": "4b0343cafa24552cee726dedd0c36d7aaf97d87d", "path": "decoder.int8.onnx", "save": "decoder.int8.onnx", "size": 11845274, "sha256": "1fab98fe6c12aded87d2da66272cc9e148d0a0044ce3850a12fe56302ec4a922" },
+    { "repo": "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8", "revision": "4b0343cafa24552cee726dedd0c36d7aaf97d87d", "path": "joiner.int8.onnx", "save": "joiner.int8.onnx", "size": 6355277, "sha256": "8a71aaccfdba3d451775507a889afd2257d2e754463fd81095a8c8f290f924c2" },
+    { "repo": "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8", "revision": "4b0343cafa24552cee726dedd0c36d7aaf97d87d", "path": "tokens.txt", "save": "tokens.txt", "size": 93939, "sha256": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d" }
   ]
 }
