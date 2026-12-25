@@ -215,7 +215,7 @@ impl Known {
     }
 
     /// Whether a check could find anything at all.
-    pub fn can_be_checked(&self) -> bool {
+    pub(crate) fn can_be_checked(&self) -> bool {
         SeparationPoint::ALL.into_iter().any(|point| matches!(self.points.at(point), Finding::Confirmed | Finding::Failed | Finding::Unconfirmed))
     }
 }

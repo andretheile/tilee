@@ -9,7 +9,7 @@ use crate::address::ScriptPath;
 
 /// How many parts are taken of one script. What it names beyond is not followed, and whoever made a tile with it
 /// is told: 200 would let one script and its parts name 40,000 more.
-pub const PARTS_MOST: usize = 50;
+pub(crate) const PARTS_MOST: usize = 50;
 
 /// `import … from`, `export … from` and `import "…"`; then `import("…")`.
 static IMPORTS: [LazyLock<Regex>; 2] = [

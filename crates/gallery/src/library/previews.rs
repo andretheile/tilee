@@ -80,7 +80,7 @@ impl Library {
         address(&self.kit, reader, What::Entry(entry.id.to_string(), entry.facts.version))
     }
 
-    pub fn preview_of_copy(&self, reader: &Reader, tile: &TileName, hash: &str) -> Option<String> {
+    pub(crate) fn preview_of_copy(&self, reader: &Reader, tile: &TileName, hash: &str) -> Option<String> {
         address(&self.kit, reader, What::Copy(tile.clone(), hash[..SHORT].to_owned()))
     }
 

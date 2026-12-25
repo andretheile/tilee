@@ -131,7 +131,7 @@ pub fn open_until(everyone: &Everyone<'_>, account: &str) -> Result<Option<Time>
 }
 
 impl Telegram {
-    pub fn show_code(&self, everyone: &Everyone<'_>, account: &str) -> Result<Shown> {
+    pub(crate) fn show_code(&self, everyone: &Everyone<'_>, account: &str) -> Result<Shown> {
         let (code, expires_at) = self.codes.make(everyone, account)?;
         self.shared.kit.log.info("telegram.pairing", &[("account", &format_args!("@{account}"))]);
         let bot = self.itself().name.map(|bot| bot.to_string());

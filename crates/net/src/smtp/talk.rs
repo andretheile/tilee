@@ -154,7 +154,7 @@ impl Talk {
     }
 
     /// The connection itself, unless the relay said more than was asked.
-    pub fn into_stream(self) -> Option<Box<dyn Stream>> {
+    pub(crate) fn into_stream(self) -> Option<Box<dyn Stream>> {
         self.read.is_empty().then_some(self.stream)
     }
 

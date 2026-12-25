@@ -21,7 +21,7 @@ pub const FILE_MAX_BYTES: u64 = 1024 * 1024;
 pub const MAX_BYTES: u64 = 16 * 1024 * 1024;
 /// The name of what says what the site is. It is read, and never served.
 pub const MANIFEST: &str = "site.json";
-pub const MANIFEST_MAX_BYTES: usize = 16 * 1024;
+pub(crate) const MANIFEST_MAX_BYTES: usize = 16 * 1024;
 
 const PATH_MAX: usize = 200;
 const FOLDERS_MAX: usize = 10;

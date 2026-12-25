@@ -136,7 +136,7 @@ impl<const MOST: usize> From<String> for Line<MOST> {
 
 impl<const MOST: usize> Line<MOST> {
     /// For a field that may be left out, where a line with nothing in it is none.
-    pub fn if_any<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Self>, D::Error> {
+    pub(crate) fn if_any<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Self>, D::Error> {
         Ok(Option::<Self>::deserialize(from)?.filter(|line| !line.0.is_empty()))
     }
 }

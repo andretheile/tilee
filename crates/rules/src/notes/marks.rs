@@ -44,7 +44,7 @@ pub enum Marked {
 }
 
 /// Suggestions kept for one set.
-pub const MARKS_MAX: usize = 300;
+pub(crate) const MARKS_MAX: usize = 300;
 
 impl Marks {
     /// Reads the suggestions, whatever is in the file: what is none is left out.
@@ -88,7 +88,7 @@ impl Mark {
     }
 
     /// Whether two suggestions say the same of the same notes, in whatever order.
-    pub fn says_the_same(&self, other: &Self) -> bool {
+    pub(crate) fn says_the_same(&self, other: &Self) -> bool {
         let sorted = |mark: &Self| {
             let mut of = mark.of.clone();
             of.sort();

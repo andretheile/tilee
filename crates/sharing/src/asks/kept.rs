@@ -167,7 +167,7 @@ impl Question {
         Ok(enter.execute(params![word(entered)?, self.id])? > 0)
     }
 
-    pub fn is_to_be_entered(&self) -> bool {
+    pub(crate) fn is_to_be_entered(&self) -> bool {
         self.change.is_some() && self.entered.is_none() && matches!(self.ended, Some((_, Ending::Settled)))
     }
 }

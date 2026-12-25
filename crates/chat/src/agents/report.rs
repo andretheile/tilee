@@ -206,7 +206,7 @@ impl Report {
     }
 
     /// The same, with an agent signed in of which the runner did not say it yet. One whose CLI cannot say it stays as it is.
-    pub fn with_signed_in(mut self, agent: Agent) -> Self {
+    pub(crate) fn with_signed_in(mut self, agent: Agent) -> Self {
         let state = self.agents.entry(agent.to_string()).or_insert_with(|| State { signed_in: Some(false), ..State::default() });
         if state.signed_in.is_some() {
             (state.installed, state.signed_in) = (true, Some(true));
@@ -215,7 +215,7 @@ impl Report {
     }
 
     /// Whether it says the same as another, whenever that came.
-    pub fn is_like(&self, other: &Self) -> bool {
+    pub(crate) fn is_like(&self, other: &Self) -> bool {
         self.agents == other.agents
     }
 }

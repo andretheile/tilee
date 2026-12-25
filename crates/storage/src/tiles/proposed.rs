@@ -185,7 +185,7 @@ impl Account<'_> {
         Ok(())
     }
 
-    pub fn drop_old_proposed(&self) -> Result<usize> {
+    pub(crate) fn drop_old_proposed(&self) -> Result<usize> {
         Ok(self.db().prepare_cached("DELETE FROM proposed WHERE made_at <= ?")?.execute([self.oldest_proposed()])?)
     }
 

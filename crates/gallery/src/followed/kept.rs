@@ -271,7 +271,7 @@ impl Shown {
 impl StoredIdea {
     /// Its files as a tile gets them: its manifest has the words of the card in each language of it, so that the title
     /// follows whoever looks, as that of a starter does.
-    pub fn files_to_take(&self) -> Vec<File> {
+    pub(crate) fn files_to_take(&self) -> Vec<File> {
         let with_words = |file: &File| if file.path == MANIFEST { self.with_words(&file.content) } else { None };
         self.files.iter().map(|file| with_words(file).map_or_else(|| file.clone(), |content| File { path: file.path.clone(), content })).collect()
     }
@@ -294,7 +294,7 @@ impl StoredIdea {
 
 impl Before {
     /// Whether these rules judged this very state of it.
-    pub fn is_judged(&self, digest: &str) -> bool {
+    pub(crate) fn is_judged(&self, digest: &str) -> bool {
         self.judged.iter().any(|judged| judged == digest)
     }
 
@@ -427,7 +427,7 @@ impl<'a> Kept<'a> {
     }
 
     /// Takes something off the list.
-    pub fn unlist(&self, kind: Kind, place: &Place, name: &str) -> Result<()> {
+    pub(crate) fn unlist(&self, kind: Kind, place: &Place, name: &str) -> Result<()> {
         let sql = format!("DELETE FROM {} WHERE gallery = ? AND name = ? AND source = ?", kind.listed());
         self.change(&sql, params![place.gallery.as_str(), name, place.source.as_str()]).map(drop)
     }
@@ -445,7 +445,7 @@ impl<'a> Kept<'a> {
 
     /// What is wrong with an idea that is as it should be but for the project that it names, and the digest under which it is
     /// refused then: with the project and how that stands, so that it is judged again only once that is another.
-    pub fn lacks_project(&self, place: &Place, digest: &str, sound: &Sound) -> Result<Option<(Problem, String)>> {
+    pub(crate) fn lacks_project(&self, place: &Place, digest: &str, sound: &Sound) -> Result<Option<(Problem, String)>> {
         let Sound::Idea(idea) = sound else { return Ok(None) };
         let Some(project) = idea.project() else { return Ok(None) };
         let is_listed = self.has_project(place, project)?;
@@ -522,7 +522,7 @@ impl<'a> Kept<'a> {
     }
 
     /// The project of this name that the product's own gallery has, also when nobody is shown it.
-    pub fn project_of_product(&self, name: &str) -> Result<Option<Project>> {
+    pub(crate) fn project_of_product(&self, name: &str) -> Result<Option<Project>> {
         let sql = "SELECT card, project_json, lock FROM gallery_projects WHERE gallery = ? AND name = ? ORDER BY version DESC, source LIMIT 1";
         self.db.prepare_cached(sql)?.query_row([GalleryId::PRODUCT, name], project).optional()
     }

@@ -71,7 +71,7 @@ fn eight_bits(picture: DynamicImage) -> DynamicImage {
 }
 
 /// The picture as it is meant to be seen, without what said so beside its pixels.
-pub fn upright_in_srgb(mut picture: DynamicImage, orientation: Orientation, profile: Option<&[u8]>) -> DynamicImage {
+pub(crate) fn upright_in_srgb(mut picture: DynamicImage, orientation: Orientation, profile: Option<&[u8]>) -> DynamicImage {
     picture.apply_orientation(orientation);
     match profile.map(|profile| in_srgb(&picture, profile)) {
         Some(Some(picture)) => picture,

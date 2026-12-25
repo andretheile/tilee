@@ -115,7 +115,7 @@ impl Kind {
     }
 
     /// What such a run of the agent has where nothing was chosen. The largest model of Claude is used only by who picks it.
-    pub fn default_of(self, agent: Agent) -> Setting {
+    pub(crate) fn default_of(self, agent: Agent) -> Setting {
         let model = match (agent, self) {
             (Agent::Claude, Self::Routine) => Some("haiku".to_owned()),
             (Agent::Claude, Self::Builder | Self::Assistant) => Some("opus".to_owned()),
@@ -141,7 +141,7 @@ impl Choice {
     }
 
     /// How much of the internet the assistant has from now on.
-    pub fn assistants_internet(level: Level) -> Self {
+    pub(crate) fn assistants_internet(level: Level) -> Self {
         Self { assistant: Some(level), ..Self::default() }
     }
 }

@@ -12,7 +12,7 @@ const WRITTEN_OTHERWISE: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'.')
 
 /// The name as it is kept and shown, from one that is written as in an address: without folders, on one line, nothing in it
 /// that does not show, and not hidden by a dot.
-pub fn cleaned(written: &str) -> String {
+pub(crate) fn cleaned(written: &str) -> String {
     let Ok(name) = percent_decode_str(written).decode_utf8() else { return NAMELESS.to_owned() };
     let last = name.split(['/', '\\']).rfind(|part| !part.is_empty()).unwrap_or_default();
     let shown = shown_name(last);
@@ -28,7 +28,7 @@ pub fn cleaned(written: &str) -> String {
 }
 
 /// The header that has a browser save a file under its name, and never show it (RFC 6266).
-pub fn to_save(name: &str) -> String {
+pub(crate) fn to_save(name: &str) -> String {
     let plain: String = name.chars().map(|c| if matches!(c, ' '..='~') && !matches!(c, '"' | '\\' | ';') { c } else { '_' }).collect();
     format!("attachment; filename=\"{plain}\"; filename*=UTF-8''{}", utf8_percent_encode(name, WRITTEN_OTHERWISE))
 }

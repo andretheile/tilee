@@ -173,7 +173,7 @@ impl Files {
     }
 
     /// They belong to this message, and wait for the workspace now.
-    pub fn go_with(&self, own: &Own<'_>, attached: &[Attachment], message: &str) -> Answer<()> {
+    pub(crate) fn go_with(&self, own: &Own<'_>, attached: &[Attachment], message: &str) -> Answer<()> {
         for file in attached {
             if let Some(upload) = own.get::<Upload>(&file.id)? {
                 own.put(&Upload { message: Some(message.to_owned()), ..upload })?;

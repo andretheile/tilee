@@ -91,7 +91,7 @@ impl Routines {
         routes::of(self)
     }
 
-    pub async fn move_to_their_zone(self: &Arc<Self>, account: &str) -> Answer<()> {
+    pub(crate) async fn move_to_their_zone(self: &Arc<Self>, account: &str) -> Answer<()> {
         let (routines, zone) = (Arc::clone(self), self.zone(account).await?);
         let change = self.kit.change(account, move |own| {
             for mut routine in own.all::<Routine>()? {
@@ -105,7 +105,7 @@ impl Routines {
     }
 
     /// What the account's tiles show of the routines that keep them current.
-    pub fn on_tiles(own: &Account<'_>) -> Answer<BTreeMap<TileName, Value>> {
+    pub(crate) fn on_tiles(own: &Account<'_>) -> Answer<BTreeMap<TileName, Value>> {
         Ok(own.all::<Routine>()?.into_iter().filter_map(|routine| Some((routine.does.widget.clone()?, routine.on_its_tile()))).collect())
     }
 

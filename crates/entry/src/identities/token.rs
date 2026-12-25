@@ -89,7 +89,7 @@ impl Keys {
     }
 
     /// Whether the token names a key that is not among these, and so may be from one that is newer.
-    pub fn lack(&self, token: &Token<'_>) -> bool {
+    pub(crate) fn lack(&self, token: &Token<'_>) -> bool {
         token.key.as_ref().is_some_and(|id| self.0.iter().all(|key| key["kid"] != **id))
     }
 

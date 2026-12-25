@@ -38,7 +38,7 @@ impl Served {
 
 impl Telegram {
     /// Begins once there is somebody who has the files. Until then they wait.
-    pub fn begin_files(self: &Arc<Self>) {
+    pub(crate) fn begin_files(self: &Arc<Self>) {
         let (begins, finds, gives) = (Arc::clone(self), Arc::clone(self), Arc::clone(self));
         self.at_first(move |everyone| begins.drop_unknown(everyone, true));
         let next = move |places| {

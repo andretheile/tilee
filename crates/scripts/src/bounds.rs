@@ -117,14 +117,14 @@ impl Stock {
     }
 
     /// Without the scripts, for one that was counted when it was sent for.
-    pub fn bytes_alone(self) -> Self {
+    pub(crate) fn bytes_alone(self) -> Self {
         let bytes = |amount: Amount| Amount { scripts: 0, ..amount };
         Self { kept: bytes(self.kept), today: bytes(self.today) }
     }
 }
 
 /// How long the names of what an account was shown are kept after it was shown last.
-pub const SHOWN_FOR: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+pub(crate) const SHOWN_FOR: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 #[cfg(test)]
 mod tests {

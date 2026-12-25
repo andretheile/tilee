@@ -99,7 +99,7 @@ pub(crate) struct Asks {
 }
 
 impl Asks {
-    pub fn is_nothing(&self) -> bool {
+    pub(crate) fn is_nothing(&self) -> bool {
         self.writes.is_empty() && !self.on_event && self.tell.is_empty()
     }
 }
@@ -260,7 +260,7 @@ impl Routine {
 
     /// One out of an archive, as it was there but for its id. Everything that somebody may want of a routine is held to
     /// the same as when they ask for it.
-    pub fn of_archive(written: &Place<'_>, id: String) -> Result<Self, String> {
+    pub(crate) fn of_archive(written: &Place<'_>, id: String) -> Result<Self, String> {
         let wanted = read(written)?;
         written.read("allowed", read)?;
         let Some(fields) = written.value.as_object() else { return written.wrong("a routine is an object") };
@@ -296,7 +296,7 @@ impl Routine {
     }
 
     /// Nobody has let it do anything here. It asks for what it could do where it comes from.
-    pub fn asks_anew(self) -> Self {
+    pub(crate) fn asks_anew(self) -> Self {
         let May { writes, on_event, tell, max_event_runs } = self.may;
         Self {
             approved: false,
@@ -314,7 +314,7 @@ impl Routine {
     }
 
     /// Whether its tile may have it run.
-    pub fn runs_for_its_tile(&self) -> bool {
+    pub(crate) fn runs_for_its_tile(&self) -> bool {
         self.runs() && !self.orphaned && self.does.widget.is_some() && self.may.on_event
     }
 
@@ -323,11 +323,11 @@ impl Routine {
         self.last_run.as_ref().filter(|last| (last.ok == Some(false) || last.skipped.is_some()) && self.enabled && !self.orphaned)
     }
 
-    pub fn asked_most(&self) -> usize {
+    pub(crate) fn asked_most(&self) -> usize {
         self.may.max_event_runs as usize
     }
 
-    pub fn waiting_since(&self) -> Option<Time> {
+    pub(crate) fn waiting_since(&self) -> Option<Time> {
         self.waiting_since
     }
 
@@ -345,7 +345,7 @@ impl Routine {
 
     /// Its tile is not on the board any more. What the person let that one do holds for no other of its name. Whether it
     /// had it until now.
-    pub fn loses_its_tile(&mut self) -> bool {
+    pub(crate) fn loses_its_tile(&mut self) -> bool {
         let had_it = !self.orphaned;
         if had_it {
             (self.enabled, self.orphaned) = (false, true);
@@ -357,7 +357,7 @@ impl Routine {
 
     /// If its time has come, it waits for its turn from now on. Its next time does not move with that; one that waits
     /// already waits for one run still.
-    pub fn comes_due(&mut self, now: Time, zone: &Zone) -> bool {
+    pub(crate) fn comes_due(&mut self, now: Time, zone: &Zone) -> bool {
         let Some(due) = self.next_run().filter(|due| *due <= now) else { return false };
         self.next_run = self.does.schedule.next(now, due, zone);
         self.waiting_since.get_or_insert(now);
@@ -365,7 +365,7 @@ impl Routine {
     }
 
     /// Its turn passed without a run.
-    pub fn is_skipped(&mut self, skipped: Skipped, why: Sentence, now: Time) {
+    pub(crate) fn is_skipped(&mut self, skipped: Skipped, why: Sentence, now: Time) {
         self.waiting_since = None;
         self.last_run = Some(LastRun { at: now, ok: Some(false), run: None, skipped: Some(skipped), message: Some(why.text), message_said: why.said, internet: None });
     }

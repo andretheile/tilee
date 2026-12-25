@@ -77,7 +77,7 @@ impl Memory {
         this
     }
 
-    pub fn weigh(&self, bytes: usize) -> Weight {
+    pub(crate) fn weigh(&self, bytes: usize) -> Weight {
         self.inner().weigh(bytes)
     }
 

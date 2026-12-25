@@ -9,8 +9,8 @@ use crate::{Refusal, Result, invalid};
 /// Quick, for the many frames an animation may have.
 const FRAME: Effort = Effort { quality: 80.0, method: 0 };
 /// What a file's header says of it.
-pub const HAS_ALPHA: u8 = 1 << 4;
-pub const HAS_FRAMES: u8 = 1 << 1;
+pub(crate) const HAS_ALPHA: u8 = 1 << 4;
+pub(crate) const HAS_FRAMES: u8 = 1 << 1;
 /// The frame takes the place of what is there, and is not laid over it.
 const REPLACES: u8 = 1 << 1;
 

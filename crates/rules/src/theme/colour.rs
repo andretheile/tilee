@@ -26,8 +26,8 @@ pub enum Toward {
     Light,
 }
 
-pub const BLACK: Colour = Colour(0x000000);
-pub const WHITE: Colour = Colour(0xffffff);
+pub(crate) const BLACK: Colour = Colour(0x000000);
+pub(crate) const WHITE: Colour = Colour(0xffffff);
 
 impl Colour {
     /// `#4f7cff` or `#47f`, in either case.
@@ -63,13 +63,13 @@ impl Colour {
     }
 
     /// The contrast of two colours (WCAG 2), from 1 to 21.
-    pub fn contrast(self, other: Self) -> f64 {
+    pub(crate) fn contrast(self, other: Self) -> f64 {
         let (a, b) = (self.luminance(), other.luminance());
         (a.max(b) + 0.05) / (a.min(b) + 0.05)
     }
 
     /// This colour, or the nearest shade of the same hue that has at least `contrast` with every one of `grounds`.
-    pub fn readable_on(self, grounds: &[Self], contrast: f64, toward: Toward) -> Self {
+    pub(crate) fn readable_on(self, grounds: &[Self], contrast: f64, toward: Toward) -> Self {
         let reads = |colour: Self| grounds.iter().all(|&ground| colour.contrast(ground) >= contrast);
         if reads(self) {
             return self;
@@ -91,12 +91,12 @@ impl Colour {
     }
 
     /// What one sees of this colour, `opacity` solid, over a grey from 0 to 1.
-    pub fn over_grey(self, opacity: f64, grey: f64) -> Self {
+    pub(crate) fn over_grey(self, opacity: f64, grey: f64) -> Self {
         Self::nearest(self.channels().map(|c| opacity * c + (1.0 - opacity) * grey))
     }
 
     /// As CSS writes it with an opacity.
-    pub fn with_alpha(self, alpha: f64) -> String {
+    pub(crate) fn with_alpha(self, alpha: f64) -> String {
         let [red, green, blue] = self.bytes();
         format!("rgb({red} {green} {blue} / {alpha})")
     }

@@ -43,7 +43,7 @@ pub const FILE_BYTES_MAX: usize = 64 * 1024;
 /// The most bytes of all files of a set together.
 pub const BYTES_MAX: usize = 2 * 1024 * 1024;
 /// How many folders deep a page may lie below the set's own.
-pub const DEPTH_MAX: usize = 2;
+pub(crate) const DEPTH_MAX: usize = 2;
 /// The most characters of a fact.
 pub const FACT_MAX: usize = 1000;
 /// The file beside the pages that holds what an assistant suggests about them. It is no note.

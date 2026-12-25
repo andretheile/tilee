@@ -37,13 +37,13 @@ impl Actor {
     }
 
     /// Whether it does the assistant's own, in a chat or for a routine.
-    pub fn is_assistant(self) -> bool {
+    pub(crate) fn is_assistant(self) -> bool {
         matches!(self, Self::Assistant | Self::Routine)
     }
 
     /// The same, where a workspace comes with one token for its scripts and for what its agent does by hand: while its
     /// builder is at work, it is taken for that one.
-    pub fn or_builder(self, chat: &Chat, own: &Account<'_>) -> Answer<Self> {
+    pub(crate) fn or_builder(self, chat: &Chat, own: &Account<'_>) -> Answer<Self> {
         let builds = || Ok::<_, tilee_kit::Refusal>(chat.underway(own)?.iter().any(|run| run.status == Status::Running && run.conversation == Conversation::Builder));
         Ok(if self == Self::Script && builds()? { Self::Builder } else { self })
     }

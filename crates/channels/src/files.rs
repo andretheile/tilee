@@ -123,7 +123,7 @@ impl Shared {
     }
 
     /// The files that go along with a message.
-    pub fn files_along(&self, everyone: &Everyone<'_>, account: &str, message: &Message) -> Answer<Vec<Named>> {
+    pub(crate) fn files_along(&self, everyone: &Everyone<'_>, account: &str, message: &Message) -> Answer<Vec<Named>> {
         let may_go = |file: &FileRef| Ok::<_, Refusal>(self.file(everyone, account, file)?.filter(|known| known.may_go).map(|known| known.name));
         let mut along: Vec<Named> = Vec::new();
         match &message.along {
@@ -162,7 +162,7 @@ impl Shared {
 }
 
 /// Says below a mail's text which files belong to it. Nothing that a workspace made but text is in a mail.
-pub fn below_mail(text: String, files: &[Named], language: Language) -> String {
+pub(crate) fn below_mail(text: String, files: &[Named], language: Language) -> String {
     if files.is_empty() {
         return text;
     }

@@ -313,7 +313,7 @@ impl Fact {
     }
 
     /// Whether somebody else wrote it, whoever may change the person's own tiles apart.
-    pub fn is_others(&self) -> bool {
+    pub(crate) fn is_others(&self) -> bool {
         self.author != Author::Own || self.source.as_ref().is_some_and(Source::is_others)
     }
 
@@ -380,7 +380,7 @@ fn parts_of<'a>(link: &Captures<'a>) -> Option<(&'a str, &'a str)> {
 }
 
 /// The most characters of a link's address.
-pub const LINK_MAX: usize = 160;
+pub(crate) const LINK_MAX: usize = 160;
 /// The most links of one fact.
 const LINKS_MAX: usize = 12;
 
@@ -465,6 +465,6 @@ pub fn one_line(text: &str, max: usize) -> String {
 }
 
 /// A text whose lines end as those of Unix do.
-pub fn with_line_feeds(text: &str) -> String {
+pub(crate) fn with_line_feeds(text: &str) -> String {
     text.replace("\r\n", "\n").replace('\r', "\n")
 }

@@ -240,7 +240,7 @@ impl Versions {
         Ok(own.get("")?.unwrap_or(Self { version: 0, confirmed: -1, confirmed_at: None }))
     }
 
-    pub fn are_confirmed(&self) -> bool {
+    pub(crate) fn are_confirmed(&self) -> bool {
         i64::try_from(self.version) == Ok(self.confirmed)
     }
 

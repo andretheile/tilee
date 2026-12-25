@@ -227,7 +227,7 @@ impl Library {
     }
 
     /// The same with its files.
-    pub async fn show_whole<'a>(&self, whole: &'a Whole, reader: &Reader) -> Answer<ShownWhole<'a>> {
+    pub(crate) async fn show_whole<'a>(&self, whole: &'a Whole, reader: &Reader) -> Answer<ShownWhole<'a>> {
         let mut theirs = self.theirs(&reader.account, &*self.stock.shelf().await?).await?;
         let Whole { entry, files, .. } = whole;
         let example = self.example(whole, reader.language, &reader.zone);

@@ -292,7 +292,7 @@ impl File {
     }
 
     /// Whether another process wrote into it since this was asked last. So it is the first time.
-    pub fn was_changed_by_others(&self) -> Result<bool> {
+    pub(crate) fn was_changed_by_others(&self) -> Result<bool> {
         let version = self.version()?;
         Ok(self.seen.replace(Some(version)) != Some(version))
     }
@@ -311,12 +311,12 @@ impl File {
     }
 
     /// The tiles' rows take this much more now, or less.
-    pub fn use_more(&self, bytes: i64) {
+    pub(crate) fn use_more(&self, bytes: i64) {
         self.used.set(self.used.get().map(|(version, used)| (version, used + bytes)));
     }
 
     /// The rows are to be added up again.
-    pub fn recount(&self) {
+    pub(crate) fn recount(&self) {
         self.used.set(None);
     }
 

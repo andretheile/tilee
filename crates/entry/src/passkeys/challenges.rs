@@ -44,7 +44,7 @@ impl Challenges {
     }
 
     /// The one that the browser has, or a new one.
-    pub fn to_sign_in(&self, cookie: Option<&str>, now: Time) -> Challenge {
+    pub(crate) fn to_sign_in(&self, cookie: Option<&str>, now: Time) -> Challenge {
         let carried = cookie.and_then(|cookie| self.read(cookie, now)).filter(|carried| carried.ends > now + LEFT);
         carried.unwrap_or_else(|| {
             let ends = now + LIFE;
@@ -71,12 +71,12 @@ impl Challenges {
     }
 
     /// Lets it sign somebody in. False if it already did.
-    pub fn use_up(&self, Challenge { text, ends }: &Challenge, now: Time) -> bool {
+    pub(crate) fn use_up(&self, Challenge { text, ends }: &Challenge, now: Time) -> bool {
         self.used.use_up(text, *ends, now)
     }
 
     /// One to add a passkey with, in place of any that the session had. `None` when too many people are adding some.
-    pub fn to_add(&self, session: &str, now: Time) -> Option<String> {
+    pub(crate) fn to_add(&self, session: &str, now: Time) -> Option<String> {
         let mut adding = self.adding();
         adding.retain(|of, (ends, _)| *ends > now && of != session);
         if adding.len() >= self.most_adding {

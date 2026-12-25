@@ -64,7 +64,7 @@ impl Source {
         Ok(everyone.db().prepare_cached(&format!("SELECT 1 {WORKS} AND s.id = ?"))?.exists(params![Text(everyone.now()), self.id])?)
     }
 
-    pub fn may_publish(&self, kind: Kind, name: &TileName) -> bool {
+    pub(crate) fn may_publish(&self, kind: Kind, name: &TileName) -> bool {
         match kind {
             Kind::Tile => self.tiles.contains(name),
             Kind::Site => self.sites.contains(name),
@@ -102,7 +102,7 @@ impl Did {
     }
 
     /// What was on its way when the hub ended is not any more.
-    pub fn lose_all(everyone: &Everyone<'_>) -> Answer<()> {
+    pub(crate) fn lose_all(everyone: &Everyone<'_>) -> Answer<()> {
         everyone.db().execute("UPDATE publish_sources SET last_outcome = 'lost' WHERE last_outcome = 'waiting'", [])?;
         Ok(())
     }

@@ -171,7 +171,7 @@ impl Codes {
     }
 
     /// Refuses on a server that sends no mail.
-    pub fn can_be_sent(&self) -> Answer<()> {
+    pub(crate) fn can_be_sent(&self) -> Answer<()> {
         let is_off = || Refusal::conflict("codes_off", "this server sends no mail, so no code can be sent (mail is not set up)");
         self.entry.post.is_set_up().then_some(()).ok_or_else(is_off)
     }
@@ -203,7 +203,7 @@ impl Codes {
     }
 
     /// Sends the same once more.
-    pub async fn send_again(self: &Arc<Self>, holder: Holder) -> Answer<(StatusCode, Json<Value>)> {
+    pub(crate) async fn send_again(self: &Arc<Self>, holder: Holder) -> Answer<(StatusCode, Json<Value>)> {
         let this = Arc::clone(self);
         let send = self.entry.kit.change_all(move |everyone| {
             let now = everyone.now();
@@ -255,12 +255,12 @@ impl Codes {
     }
 
     /// Ends what was proven, for the one thing that it was proven for. False when something else was done with it already.
-    pub fn use_up(&self, proven: &Proven) -> bool {
+    pub(crate) fn use_up(&self, proven: &Proven) -> bool {
         self.claimed().remove(&proven.holder).is_some()
     }
 
     /// Ends whatever was asked for with an invitation, which was withdrawn.
-    pub fn end_invitation(&self, id: &str) {
+    pub(crate) fn end_invitation(&self, id: &str) {
         self.claimed().retain(|_, challenge| challenge.claim.invite().is_none_or(|invite| *invite.id != *id));
         self.limits.forget(&id.into());
     }

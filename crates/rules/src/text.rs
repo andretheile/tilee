@@ -58,7 +58,7 @@ pub fn cut(text: &str, max: usize) -> Cow<'_, str> {
 }
 
 /// Whether each accented letter that there is as one character is written as one (NFC).
-pub fn is_composed(text: &str) -> bool {
+pub(crate) fn is_composed(text: &str) -> bool {
     ComposingNormalizerBorrowed::new_nfc().is_normalized(text)
 }
 
@@ -204,7 +204,7 @@ pub fn is_hidden(c: char) -> bool {
 
 /// Whether a text of several lines holds a character that does not show: [`is_hidden`], but a line feed and a
 /// tab are its lines.
-pub fn hides_in_lines(text: &str) -> bool {
+pub(crate) fn hides_in_lines(text: &str) -> bool {
     text.contains(|c| is_hidden(c) && !matches!(c, '\n' | '\t'))
 }
 

@@ -183,7 +183,7 @@ pub enum Notice {
 
 impl Message {
     /// `run` answers it, or the hub itself does.
-    pub fn by_person(conversation: Conversation, text: String, run: Option<String>, now: Time) -> Self {
+    pub(crate) fn by_person(conversation: Conversation, text: String, run: Option<String>, now: Time) -> Self {
         Self { run, ..Self::of(Role::User, conversation, Sentence::plain(text), now) }
     }
 

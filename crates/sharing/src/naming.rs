@@ -56,7 +56,7 @@ impl Naming {
 
     /// Refuses `by` after too many handles that nobody has, for a while: whether somebody has the next one or not, so that
     /// the refusal tells nothing. People whom they know already are still taken.
-    pub fn may_name(&self, everyone: &Everyone<'_>, by: &str, named: &[Named]) -> Answer<()> {
+    pub(crate) fn may_name(&self, everyone: &Everyone<'_>, by: &str, named: &[Named]) -> Answer<()> {
         let Err(wait) = self.misses.check(&by.to_owned(), None, everyone.now()) else { return Ok(()) };
         for Named { id, .. } in named {
             if id != by && !everyone.knows(by, id)? {

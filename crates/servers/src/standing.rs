@@ -29,7 +29,7 @@ pub enum Changed {
 }
 
 /// What this server does not understand of another one's build proves nothing, and is no reason to refuse its card.
-pub fn build_or_none<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Build>, D::Error> {
+pub(crate) fn build_or_none<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Build>, D::Error> {
     let said = serde_json::Value::deserialize(from)?;
     Ok(serde_json::from_value(said).ok())
 }

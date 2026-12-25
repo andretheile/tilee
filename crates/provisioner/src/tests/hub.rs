@@ -93,7 +93,7 @@ impl Hub {
         self.told(job).into_iter().find(|told| told["done"] == true && told.get("refused").is_none())
     }
 
-    pub fn drop_connections(&self) {
+    pub(crate) fn drop_connections(&self) {
         self.knows().streams.clear();
     }
 }

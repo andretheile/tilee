@@ -54,7 +54,7 @@ impl<'a> Kept<'a> {
     }
 
     /// The account that comes after this one.
-    pub fn account_after(&self, account: &str) -> Result<Option<Arc<str>>> {
+    pub(crate) fn account_after(&self, account: &str) -> Result<Option<Arc<str>>> {
         self.db.prepare_cached("SELECT id FROM users WHERE id > ? ORDER BY id LIMIT 1")?.query_map([account], |row| row.get(0))?.next().transpose()
     }
 
@@ -65,27 +65,27 @@ impl<'a> Kept<'a> {
     }
 
     /// What the vectors of an account's tiles were made of.
-    pub fn of_own(&self, account: &str) -> Result<HashMap<String, Of>> {
+    pub(crate) fn of_own(&self, account: &str) -> Result<HashMap<String, Of>> {
         let mut own = self.db.prepare_cached("SELECT widget, text_hash, model FROM widget_vectors WHERE user_id = ?")?;
         own.query_map([account], |row| Ok((row.get(0)?, of(row, 1)?)))?.collect()
     }
 
     /// Nothing is kept for an account that is gone by now.
-    pub fn keep_own(&self, account: &str, tile: &TileName, of: &Of, vector: &Vector) -> Result<()> {
+    pub(crate) fn keep_own(&self, account: &str, tile: &TileName, of: &Of, vector: &Vector) -> Result<()> {
         let sql = "INSERT INTO widget_vectors (user_id, widget, part, text_hash, model, vector, embedded_at) SELECT id, ?2, 0, ?3, ?4, ?5, ?6 FROM users WHERE id = ?1
                    ON CONFLICT (user_id, widget, part) DO UPDATE SET text_hash = excluded.text_hash, model = excluded.model, vector = excluded.vector, embedded_at = excluded.embedded_at";
         self.db.prepare_cached(sql)?.execute(params![account, &**tile, of.hash, of.model, vector.stored(), Written(self.now)])?;
         Ok(())
     }
 
-    pub fn drop_own<'t>(&self, account: &str, tiles: impl IntoIterator<Item = &'t str>) -> Result<()> {
+    pub(crate) fn drop_own<'t>(&self, account: &str, tiles: impl IntoIterator<Item = &'t str>) -> Result<()> {
         let mut drop = self.db.prepare_cached("DELETE FROM widget_vectors WHERE user_id = ? AND widget = ?")?;
         tiles.into_iter().try_for_each(|tile| drop.execute([account, tile]).map(|_| ()))
     }
 
     /// What the vectors of the library were made of. Those of what it does not show any more go; the second is whether there
     /// were any.
-    pub fn of_library(&self, shown: &HashSet<Key>) -> Result<(HashMap<Key, Of>, bool)> {
+    pub(crate) fn of_library(&self, shown: &HashSet<Key>) -> Result<(HashMap<Key, Of>, bool)> {
         let mut library = self.db.prepare_cached("SELECT entry_id, lang, text_hash, model FROM library_vectors")?;
         let all = library.query_map([], |row| Ok(((row.get(0)?, row.get(1)?), of(row, 2)?)))?.collect::<Result<HashMap<Key, Of>>>()?;
         let (kept, gone): (HashMap<_, _>, HashMap<_, _>) = all.into_iter().partition(|(key, _)| shown.contains(key));
@@ -95,7 +95,7 @@ impl<'a> Kept<'a> {
     }
 
     /// That of something a person offers goes with the offer, and so with their account.
-    pub fn keep_library(&self, (id, language): &Key, of: &Of, vector: &Vector) -> Result<()> {
+    pub(crate) fn keep_library(&self, (id, language): &Key, of: &Of, vector: &Vector) -> Result<()> {
         let sql = "INSERT INTO library_vectors (entry_id, lang, text_hash, model, vector, embedded_at, entry_ref)
                    VALUES (?1, ?2, ?3, ?4, ?5, ?6, (SELECT id FROM library_entries WHERE id = ?1))
                    ON CONFLICT (entry_id, lang) DO UPDATE SET text_hash = excluded.text_hash, model = excluded.model, vector = excluded.vector, embedded_at = excluded.embedded_at,
@@ -106,7 +106,7 @@ impl<'a> Kept<'a> {
 
     /// Adds the next vectors that a model made of the library, those after `last`, and gives the last of them; `None` once
     /// there are no more.
-    pub fn add_library(&self, model: &str, last: &Key, to: &mut Vectors) -> Result<Option<Key>> {
+    pub(crate) fn add_library(&self, model: &str, last: &Key, to: &mut Vectors) -> Result<Option<Key>> {
         let sql = "SELECT entry_id, lang, vector FROM library_vectors WHERE model = ? AND (entry_id, lang) > (?, ?) ORDER BY entry_id, lang LIMIT ?";
         let mut library = self.db.prepare_cached(sql)?;
         let mut rows = library.query(params![model, last.0, last.1, STEP])?;

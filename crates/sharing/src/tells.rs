@@ -92,12 +92,12 @@ impl Tells {
     }
 
     /// The owner has no page any more, also where it is open.
-    pub fn page_ended(&mut self) {
+    pub(crate) fn page_ended(&mut self) {
         self.page = Some(Page::Ended);
     }
 
     /// A public link shows nothing any more, also where it is open.
-    pub fn link_ended(&mut self, hash: String) {
+    pub(crate) fn link_ended(&mut self, hash: String) {
         self.links.push(hash);
     }
 
@@ -119,7 +119,7 @@ impl Tells {
     }
 
     /// Has all of it told once the change is kept, about the tiles of `owner`.
-    pub fn once_kept(self, everyone: &Everyone<'_>, sharing: &Arc<Sharing>, owner: &str) -> Answer<()> {
+    pub(crate) fn once_kept(self, everyone: &Everyone<'_>, sharing: &Arc<Sharing>, owner: &str) -> Answer<()> {
         for (person, question) in &self.phones {
             sharing.channels.ask(everyone, person, question, AskedBy::Others)?;
         }

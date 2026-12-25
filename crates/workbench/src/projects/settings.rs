@@ -378,7 +378,7 @@ pub(super) struct Theirs {
 
 impl Theirs {
     /// For whoever asks nothing that depends on the account: what it gives a project is never missing.
-    pub fn unasked() -> Self {
+    pub(crate) fn unasked() -> Self {
         Self { time_zone: String::new(), language: Language::default() }
     }
 }

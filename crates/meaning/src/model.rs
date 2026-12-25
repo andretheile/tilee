@@ -67,7 +67,7 @@ impl Model {
     }
 
     /// These tiles are not on the account's board any more.
-    pub fn forget_tiles(&self, account: &str, tiles: &[TileName]) {
+    pub(crate) fn forget_tiles(&self, account: &str, tiles: &[TileName]) {
         let mut memory = self.memory();
         if let Some(refused) = memory.refused.get_mut(account) {
             refused.retain(|tile, _| !tiles.contains(tile));

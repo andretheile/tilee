@@ -266,7 +266,7 @@ impl Live {
     /// Ends the connections whose caller may no longer act for the account it was opened for: of `account`, or of the
     /// person or token that acts for it, or all. To be asked after a session or a token ended, and now and then, as
     /// another process may have ended it.
-    pub async fn recheck(&self, directory: &Directory, only: Option<&str>) {
+    pub(crate) async fn recheck(&self, directory: &Directory, only: Option<&str>) {
         let callers: Vec<(u64, Caller)> = {
             let table = self.table();
             let asked = |caller: &Caller| only.is_none_or(|only| *caller.account == *only || caller.person().is_some_and(|person| **person == *only));

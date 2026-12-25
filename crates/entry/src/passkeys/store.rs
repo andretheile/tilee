@@ -45,7 +45,7 @@ pub(super) struct Passkey {
 }
 
 impl Passkey {
-    pub fn algorithm_name(&self) -> String {
+    pub(crate) fn algorithm_name(&self) -> String {
         Algorithm::of(self.algorithm).map_or_else(|| format!("COSE {}", self.algorithm), |algorithm| algorithm.name().to_owned())
     }
 }

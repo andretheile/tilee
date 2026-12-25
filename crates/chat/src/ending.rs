@@ -118,7 +118,7 @@ impl TryFrom<String> for Stray {
 impl End {
     /// Leaves only those of the changed tiles whose person has to know of it: they are in the gallery, where others see them
     /// as they were.
-    pub fn leaves_offered(&mut self, is_offered: impl Fn(&TileName) -> Answer<bool>) -> Answer<()> {
+    pub(crate) fn leaves_offered(&mut self, is_offered: impl Fn(&TileName) -> Answer<bool>) -> Answer<()> {
         let mut offered = Vec::new();
         for tile in mem::take(&mut self.widgets.0) {
             if offered.len() < UNDER && !self.offers.0.iter().take(UNDER).any(|other| *other == tile) && is_offered(&tile)? {
@@ -130,7 +130,7 @@ impl End {
     }
 
     /// Finds the files that the answer names, so that it is shown with them.
-    pub fn finds_files(&mut self, named: impl Fn(&str) -> Answer<Vec<FileShown>>) -> Answer<()> {
+    pub(crate) fn finds_files(&mut self, named: impl Fn(&str) -> Answer<Vec<FileShown>>) -> Answer<()> {
         self.files = named(trim(&self.text))?;
         Ok(())
     }

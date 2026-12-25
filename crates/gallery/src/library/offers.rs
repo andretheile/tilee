@@ -170,7 +170,7 @@ impl<'a> Offers<'a> {
     }
 
     /// Whether the account may offer this tile now; why not otherwise.
-    pub fn may_offer(&self, account: &str, tile: &str) -> Answer<()> {
+    pub(crate) fn may_offer(&self, account: &str, tile: &str) -> Answer<()> {
         let there = self.db.prepare_cached("SELECT removed_at IS NOT NULL FROM library_entries WHERE user_id = ? AND widget = ?")?.query_row([account, tile], |row| row.get(0));
         match there.optional()? {
             Some(true) => return Err(Refusal::conflict("entry_removed", "an administrator removed this entry; withdraw it before offering this widget again")),
@@ -184,7 +184,7 @@ impl<'a> Offers<'a> {
     }
 
     /// Whether the account may take something now; why not otherwise.
-    pub fn may_take(&self, account: &str) -> Answer<()> {
+    pub(crate) fn may_take(&self, account: &str) -> Answer<()> {
         if self.in_an_hour(account, TAKE)? < TAKES_AN_HOUR { Ok(()) } else { Err(too_many("too_many_takes", format!("at most {TAKES_AN_HOUR} takes an hour"))) }
     }
 
@@ -342,7 +342,7 @@ impl<'a> Offers<'a> {
     }
 
     /// The workspace has a copy no more. False when there was none.
-    pub fn unprepare(&self, account: &str, tile: &str) -> Result<bool> {
+    pub(crate) fn unprepare(&self, account: &str, tile: &str) -> Result<bool> {
         Ok(self.change("DELETE FROM library_prepared WHERE user_id = ? AND widget = ?", [account, tile])? > 0)
     }
 

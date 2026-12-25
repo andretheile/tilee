@@ -173,7 +173,7 @@ impl Telegram {
 }
 
 /// Sets what a person is told in their chat besides what is said to them.
-pub fn set_asks(everyone: &Everyone<'_>, account: &str, on: bool) -> Result<()> {
+pub(crate) fn set_asks(everyone: &Everyone<'_>, account: &str, on: bool) -> Result<()> {
     everyone.db().prepare_cached("UPDATE channel_links SET asks = ? WHERE user_id = ? AND channel = 'telegram'")?.execute(rusqlite::params![on, account])?;
     Ok(())
 }

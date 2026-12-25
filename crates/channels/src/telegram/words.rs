@@ -133,7 +133,7 @@ fn reason(code: &str, language: Language) -> String {
 }
 
 /// What a chat that the hub does not know is told, whatever it sent. Nobody knows its language.
-pub fn to_stranger(app: &str) -> String {
+pub(crate) fn to_stranger(app: &str) -> String {
     format!(
         "{app}: this bot answers only people who paired it with their account, in Settings, Notifications.\n\
          {app}: Dieser Bot antwortet nur Menschen, die ihn unter Einstellungen, Benachrichtigungen, mit ihrem Konto verbunden haben."

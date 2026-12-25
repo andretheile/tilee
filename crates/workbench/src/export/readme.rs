@@ -99,7 +99,7 @@ pub(super) fn shown(text: &str, most: usize) -> String {
 
 impl Left {
     /// So many more were left out, which nobody names.
-    pub fn and_more(more: u32) -> Self {
+    pub(crate) fn and_more(more: u32) -> Self {
         Self { named: Vec::new(), more }
     }
 

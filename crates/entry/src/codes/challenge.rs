@@ -154,12 +154,12 @@ impl Challenge {
         self.proven.unwrap_or(self.began + LIFE)
     }
 
-    pub fn is_proven(&self) -> bool {
+    pub(crate) fn is_proven(&self) -> bool {
         self.proven.is_some()
     }
 
     /// Refuses to send it once more.
-    pub fn may_be_sent(&self, now: Time) -> Answer<()> {
+    pub(crate) fn may_be_sent(&self, now: Time) -> Answer<()> {
         if self.is_proven() {
             return Err(Refusal::conflict("already_verified", "this address is confirmed already"));
         }
@@ -183,7 +183,7 @@ impl Challenge {
     }
 
     /// Refuses a code whatever it is.
-    pub fn may_be_typed(&self, now: Time) -> Answer<()> {
+    pub(crate) fn may_be_typed(&self, now: Time) -> Answer<()> {
         if self.is_proven() {
             return Err(Refusal::conflict("already_verified", "this code was used already"));
         }

@@ -39,7 +39,7 @@ impl World {
         world
     }
 
-    pub fn before_it_starts(given: &[(&str, &str)]) -> Self {
+    pub(crate) fn before_it_starts(given: &[(&str, &str)]) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let docker = Docker::new(&folder.path().join("docker"));
         let path = |name: &str| folder.path().join(name).display().to_string();
@@ -62,7 +62,7 @@ impl World {
         Self { hub: Hub::listen(&folder.path().join("hub.sock")), docker, clock, lines: Arc::default(), given, is_test_build: false, running: None, folder }
     }
 
-    pub fn built_for_tests(mut self) -> Self {
+    pub(crate) fn built_for_tests(mut self) -> Self {
         self.is_test_build = true;
         self
     }
@@ -84,7 +84,7 @@ impl World {
     }
 
     /// Ends the provisioner as a kill does, with everything that it started.
-    pub fn is_killed(&mut self) {
+    pub(crate) fn is_killed(&mut self) {
         self.running = None;
     }
 
@@ -116,7 +116,7 @@ impl World {
         serde_json::from_slice::<Value>(&std::fs::read(self.state_file()).unwrap()).unwrap()[name].take()
     }
 
-    pub fn state_file(&self) -> PathBuf {
+    pub(crate) fn state_file(&self) -> PathBuf {
         self.folder.path().join("state/state.json")
     }
 
@@ -159,7 +159,7 @@ impl World {
     }
 
     /// Lets days pass, until everything that is due has been done.
-    pub async fn days_pass(&self, days: i64) {
+    pub(crate) async fn days_pass(&self, days: i64) {
         self.clock.move_by(days * 24 * 60 * 60 * 1000);
         self.it().round().await;
     }
@@ -169,7 +169,7 @@ impl World {
     }
 
     /// The lines of the log with this event, without their time.
-    pub fn lines_of(&self, event: &str) -> Vec<String> {
+    pub(crate) fn lines_of(&self, event: &str) -> Vec<String> {
         let lines = self.lines.lock().unwrap();
         lines
             .iter()
@@ -229,7 +229,7 @@ impl Docker {
         self.write(&machine);
     }
 
-    pub fn has_container(&self, name: &str, labels: Value) {
+    pub(crate) fn has_container(&self, name: &str, labels: Value) {
         self.change(|machine| {
             let number = machine["counter"].as_u64().unwrap() + 1;
             machine["counter"] = number.into();
@@ -274,17 +274,17 @@ impl Docker {
     }
 
     /// The same, but only once a call that begins with the first words was made.
-    pub fn holds_after(&self, first: &str, call: &str) {
+    pub(crate) fn holds_after(&self, first: &str, call: &str) {
         self.says("after", first);
         self.holds(call);
     }
 
     /// The machine's routes cannot be read, as from inside a container.
-    pub fn has_no_routes(&self) {
+    pub(crate) fn has_no_routes(&self) {
         symlink("/bin/false", self.folder.join("ip")).unwrap();
     }
 
-    pub fn started_long_ago(&self, handle: &str) {
+    pub(crate) fn started_long_ago(&self, handle: &str) {
         self.change(|machine| machine["containers"][format!("board-ws-{handle}")]["startedAt"] = "2026-11-01T00:00:00Z".into());
     }
 
@@ -292,7 +292,7 @@ impl Docker {
         until("a held call", || self.folder.join("held").exists().then_some(())).await;
     }
 
-    pub fn lets_go(&self) {
+    pub(crate) fn lets_go(&self) {
         std::fs::remove_file(self.folder.join("holds")).unwrap();
         std::fs::remove_file(self.folder.join("held")).unwrap();
     }
@@ -318,7 +318,7 @@ impl Docker {
         self.calls().iter().map(|call| call["args"].as_array().unwrap().iter().map(|word| word.as_str().unwrap()).collect::<Vec<_>>().join(" ")).collect()
     }
 
-    pub fn forgets_the_calls(&self) {
+    pub(crate) fn forgets_the_calls(&self) {
         _ = std::fs::remove_file(self.folder.join("calls.jsonl"));
     }
 }

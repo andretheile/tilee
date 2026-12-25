@@ -31,7 +31,7 @@ const HOUR: Millis = 60 * 60_000;
 /// How long an event is kept for whoever reads.
 pub const KEPT_FOR: Millis = 7 * 24 * HOUR;
 /// How many are kept at most.
-pub const MOST_KEPT: u32 = 500_000;
+pub(crate) const MOST_KEPT: u32 = 500_000;
 /// How many one answer has at most.
 pub const MOST_READ: usize = 1000;
 /// How many wait in memory at most while they cannot be written down.

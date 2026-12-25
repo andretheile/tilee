@@ -44,7 +44,7 @@ impl Answer {
     }
 
     /// Whether the hub has no such job, or has ended it.
-    pub fn job_is_over(&self) -> bool {
+    pub(crate) fn job_is_over(&self) -> bool {
         self.status == 404 || self.is("job_ended")
     }
 

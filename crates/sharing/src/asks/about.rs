@@ -81,7 +81,7 @@ impl<'a> About<'a> {
     }
 
     /// Those of its people who said yes to being shown, by their accounts, for one of them. Nobody for anybody else.
-    pub fn named_to(&self, person: &str) -> Answer<BTreeMap<String, Shown>> {
+    pub(crate) fn named_to(&self, person: &str) -> Answer<BTreeMap<String, Shown>> {
         let people = self.people()?.filter(|people| people.has(person));
         Ok(people.map(|people| people.shown()).transpose()?.unwrap_or_default().into_iter().collect())
     }
@@ -101,7 +101,7 @@ impl<'a> About<'a> {
     }
 
     /// Whom `asker` could ask, each by their account: the owner first, and then in the order of their names.
-    pub fn askable_by(&self, asker: &str) -> Answer<Vec<(String, Askable)>> {
+    pub(crate) fn askable_by(&self, asker: &str) -> Answer<Vec<(String, Askable)>> {
         let day = self.everyone.now() - Duration::from_secs(24 * 60 * 60);
         let mut askable = Vec::new();
         for (person, id) in self.known_to(asker)? {
@@ -122,7 +122,7 @@ impl<'a> About<'a> {
     }
 
     /// Whether the asker has sent as many questions as one may within a day.
-    pub fn has_asked_enough(&self, asker: &str) -> Answer<bool> {
+    pub(crate) fn has_asked_enough(&self, asker: &str) -> Answer<bool> {
         let day = self.everyone.now() - Duration::from_secs(24 * 60 * 60);
         Ok(kept::sent_since(self.everyone, asker, None, day)? >= A_DAY)
     }
@@ -133,7 +133,7 @@ impl<'a> About<'a> {
     }
 
     /// The tile's address on the board of this person.
-    pub fn address_for(&self, person: &str) -> Answer<String> {
+    pub(crate) fn address_for(&self, person: &str) -> Answer<String> {
         Ok(address(person, self.owner, &handle_of(self.everyone, self.owner)?, self.tile))
     }
 }

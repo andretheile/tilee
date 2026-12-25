@@ -66,7 +66,7 @@ pub struct Words {
 }
 
 impl Facts {
-    pub fn of_starter(starter: &Starter) -> Self {
+    pub(crate) fn of_starter(starter: &Starter) -> Self {
         let words = |language| Words { title: starter.title(language).into(), description: starter.description(language).into(), size: starter.bytes(language) };
         let scripts = || starter.files().iter().filter(|file| Script::named(&file.path).is_some());
         Self {
@@ -82,7 +82,7 @@ impl Facts {
         }
     }
 
-    pub fn of_idea(idea: StoredIdea) -> Self {
+    pub(crate) fn of_idea(idea: StoredIdea) -> Self {
         let StoredIdea { card, has_script, contacts, wants_secrets, size, .. } = idea;
         let words = |words: tilee_check::gallery::Words| Words { title: words.title, description: words.description, size };
         Self {
@@ -100,13 +100,13 @@ impl Facts {
 }
 
 /// A gallery's project as it goes with a tile, in the languages in which it says what it is for.
-pub fn project_for_tile(name: &projects::Name, project: &Project) -> Worded<tilee_check::Project> {
+pub(crate) fn project_for_tile(name: &projects::Name, project: &Project) -> Worded<tilee_check::Project> {
     let german = project.about.purpose.de.is_some();
     Worded { en: project.for_tile(name.clone(), Language::En), de: german.then(|| project.for_tile(name.clone(), Language::De)) }
 }
 
 /// The same as pages show it.
-pub fn shown_project(project: &Worded<tilee_check::Project>) -> Worded<ShownProject> {
+pub(crate) fn shown_project(project: &Worded<tilee_check::Project>) -> Worded<ShownProject> {
     Worded { en: project.en.shown(), de: project.de.as_ref().map(tilee_check::Project::shown) }
 }
 

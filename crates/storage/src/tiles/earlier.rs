@@ -272,7 +272,7 @@ impl Account<'_> {
         Ok(())
     }
 
-    pub fn drop_old_earlier(&self) -> Result<usize> {
+    pub(crate) fn drop_old_earlier(&self) -> Result<usize> {
         Ok(self.db().prepare_cached("DELETE FROM earlier WHERE changed_until <= ?")?.execute([self.oldest_kept()])?)
     }
 
@@ -364,7 +364,7 @@ impl Account<'_> {
         }
     }
 
-    pub fn changes_of_run(&self, tile: &str, run: &str, by: Option<&str>) -> Result<Option<RunChanges>> {
+    pub(crate) fn changes_of_run(&self, tile: &str, run: &str, by: Option<&str>) -> Result<Option<RunChanges>> {
         let mut rows = self.db().prepare_cached(&format!("SELECT changes FROM earlier WHERE {OF_RUN}"))?;
         let mut kept: Vec<Option<Json>> = rows.query_map(params![tile, run, by, self.oldest_kept()], |row| row.get(0))?.collect::<rusqlite::Result<_>>()?;
         let only = kept.len() == 1;

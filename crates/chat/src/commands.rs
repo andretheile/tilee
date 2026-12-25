@@ -56,7 +56,7 @@ impl Command {
         Some(Self { what, argument: trim(argument).to_owned() })
     }
 
-    pub fn takes_no_files() -> Refusal {
+    pub(crate) fn takes_no_files() -> Refusal {
         Refusal::invalid("command_with_attachments", "a command of the board takes no files; send the files in a message of their own")
     }
 

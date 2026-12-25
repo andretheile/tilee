@@ -46,7 +46,7 @@ pub(super) struct Fact {
 }
 
 impl Fact {
-    pub fn is_too_long(&self) -> bool {
+    pub(crate) fn is_too_long(&self) -> bool {
         code_points(&self.text) > FACT_MAX
     }
 }
@@ -88,7 +88,7 @@ impl Entry {
         NoteCopy { entry: self.id.to_string(), sha: self.sha.to_string(), set: self.set.as_ref().map(ToString::to_string), page: self.page.to_string(), words: self.text.clone() }
     }
 
-    pub fn is_head(&self) -> bool {
+    pub(crate) fn is_head(&self) -> bool {
         matches!(self.words, Words::Head(_))
     }
 

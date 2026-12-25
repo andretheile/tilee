@@ -146,7 +146,7 @@ impl Kept {
     }
 
     /// When it was woken last for others than its account, for this; `None` for what its account wants itself.
-    pub fn disturbed_at(&mut self, why: Why) -> Option<&mut Option<Time>> {
+    pub(crate) fn disturbed_at(&mut self, why: Why) -> Option<&mut Option<Time>> {
         match why {
             Why::Viewer => Some(&mut self.viewer_wake_at),
             Why::Publish => Some(&mut self.publish_wake_at),

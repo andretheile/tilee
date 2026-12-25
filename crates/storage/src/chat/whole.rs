@@ -44,7 +44,7 @@ impl Account<'_> {
     }
 
     /// The runs whose message a person sent for this account no longer name them. Answers how many there are.
-    pub fn forget_sender(&self, person: &str) -> Result<usize> {
+    pub(crate) fn forget_sender(&self, person: &str) -> Result<usize> {
         Ok(self.db().prepare_cached("UPDATE runs SET run = json_remove(run, '$.sentBy') WHERE run ->> '$.sentBy' = ?")?.execute([person])?)
     }
 }

@@ -189,7 +189,7 @@ impl Machine {
     }
 
     /// Every workspace, or those that run. It costs Docker a description of each.
-    pub async fn census(&self, only_running: bool) -> Result<Census> {
+    pub(crate) async fn census(&self, only_running: bool) -> Result<Census> {
         let listed = self.ask(if only_running { &["container", "ls", "--quiet", "--no-trunc"] } else { &["container", "ls", "--all", "--quiet", "--no-trunc"] }).await?;
         let ids: Vec<&str> = listed.split_whitespace().collect();
         let containers = if ids.is_empty() { vec![] } else { self.containers(&ids).await? };
@@ -224,7 +224,7 @@ impl Machine {
     }
 
     /// Whether there is the image that workspaces are made of. None is ever fetched.
-    pub async fn has_image(&self) -> Result<bool> {
+    pub(crate) async fn has_image(&self) -> Result<bool> {
         let ran = self.docker(&["image", "inspect", "--format", "{{.Id}}", &self.settings.image]).await?;
         match ran.is_ok() {
             true => Ok(!ran.out.trim().is_empty()),
@@ -259,7 +259,7 @@ impl Machine {
     }
 
     /// Which of those that a removal was to take are gone, whatever has their names now.
-    pub async fn what_went(&self, removing: &Removing) -> Result<Vec<String>> {
+    pub(crate) async fn what_went(&self, removing: &Removing) -> Result<Vec<String>> {
         let mut gone = vec![];
         if let Some(Named { name, id }) = &removing.container
             && self.containers(&[&id.0]).await?.is_empty()
@@ -288,7 +288,7 @@ impl Machine {
     }
 
     /// How a volume is put down for deletion: as it is now, and with the label by which it is recognised.
-    pub fn put_down(&self, volume: &FoundVolume, handle: &Handle) -> Volume {
+    pub(crate) fn put_down(&self, volume: &FoundVolume, handle: &Handle) -> Volume {
         let (label, value) = if volume.made_here { (PROVISIONED, &*self.settings.machine) } else { (WORKSPACE, &**handle) };
         Volume { name: volume.name.clone(), created_at: volume.created_at.clone(), label: label.into(), value: value.into(), deleting_since: None }
     }
@@ -307,7 +307,7 @@ impl Machine {
     }
 
     /// Docker refuses this for a volume that any container still uses.
-    pub async fn delete_volume(&self, volume: &Volume) -> Result<()> {
+    pub(crate) async fn delete_volume(&self, volume: &Volume) -> Result<()> {
         self.ask(&["volume", "rm", &volume.name]).await.map(drop)
     }
 

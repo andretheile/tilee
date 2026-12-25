@@ -54,7 +54,7 @@ impl Kind {
     ];
 
     /// Its contents come again by themselves.
-    pub fn is_machine(self) -> bool {
+    pub(crate) fn is_machine(self) -> bool {
         matches!(self, Self::Script | Self::Push)
     }
 }
@@ -267,7 +267,7 @@ impl Account<'_> {
 
     /// `persons` are named nowhere any longer, for one tile or for all, and neither are the runs that wrote
     /// for them. Answers how many tiles they had written last, and how many earlier contents named them.
-    pub fn forget_names(&self, persons: &[String], tile: Option<&str>) -> Result<(usize, usize)> {
+    pub(crate) fn forget_names(&self, persons: &[String], tile: Option<&str>) -> Result<(usize, usize)> {
         let persons = list(persons)?;
         let forget = |table: &str, columns: &str, by: &str| -> Result<usize> {
             let sql = format!("UPDATE {table} SET {columns} WHERE {by} IN (SELECT value FROM json_each(?1)) AND (?2 IS NULL OR tile = ?2)");

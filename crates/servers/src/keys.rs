@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use crate::name::ServerName;
 
 /// How many of a server's former keys its card names.
-pub const MOST_BEFORE: usize = 10;
+pub(crate) const MOST_BEFORE: usize = 10;
 
 /// `N` bytes that are written in base64url without padding, in exactly one way.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -112,7 +112,7 @@ fn succession(server: &ServerName, next: &PublicKey) -> String {
 }
 
 /// Whether `now` is the key of a server whose key was `kept`: the same, or its successor by an unbroken line of signatures.
-pub fn succeeds(server: &ServerName, kept: &PublicKey, now: &PublicKey, before: &[Before]) -> bool {
+pub(crate) fn succeeds(server: &ServerName, kept: &PublicKey, now: &PublicKey, before: &[Before]) -> bool {
     let mut next = now;
     for link in before.iter().take(MOST_BEFORE) {
         if next == kept {

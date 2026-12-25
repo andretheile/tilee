@@ -36,7 +36,7 @@ impl Readers {
     }
 
     /// Who reads any tile of this account.
-    pub fn of_any(&self, owner: &str) -> impl Iterator<Item = &Arc<str>> {
+    pub(crate) fn of_any(&self, owner: &str) -> impl Iterator<Item = &Arc<str>> {
         self.of_owner.get(owner).into_iter().flatten()
     }
 }

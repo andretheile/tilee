@@ -23,7 +23,7 @@ impl Walk {
         self.next.pop_front()
     }
 
-    pub fn on_to(&mut self, script: &str) {
+    pub(crate) fn on_to(&mut self, script: &str) {
         if self.seen.contains(script) {
             return;
         }

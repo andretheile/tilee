@@ -100,7 +100,7 @@ impl Proxies {
     }
 
     /// Whether a connection from `peer` came past all of them.
-    pub fn are_past(&self, peer: IpAddr) -> bool {
+    pub(crate) fn are_past(&self, peer: IpAddr) -> bool {
         !self.trusted.is_empty() && !self.trusts(peer.to_canonical())
     }
 

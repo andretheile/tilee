@@ -105,7 +105,7 @@ impl Lines {
     }
 
     /// Puts the line with this text off for somebody. False when it is so already, or there is none.
-    pub fn put_off(&mut self, text: &str, person: &str, until: Time) -> bool {
+    pub(crate) fn put_off(&mut self, text: &str, person: &str, until: Time) -> bool {
         self.mark(text, person, |mark| mark.later.replace(until) != Some(until))
     }
 
@@ -132,7 +132,7 @@ impl Lines {
     }
 
     /// Whether finishing one of them changes what the tile holds.
-    pub fn have_ends(&self) -> bool {
+    pub(crate) fn have_ends(&self) -> bool {
         self.0.iter().any(|kept| kept.line.done.is_some())
     }
 }
@@ -267,7 +267,7 @@ impl Shown {
 
     /// The line for an agent or an app, which can neither finish it nor put it off, and is not told what finishing it does;
     /// one that is put off is hidden for today. `None` for what is done.
-    pub fn for_reader(self, owner: Option<&str>) -> Option<Self> {
+    pub(crate) fn for_reader(self, owner: Option<&str>) -> Option<Self> {
         let hidden = self.hidden || self.later.is_some();
         let line = Line { done: None, ..self.line };
         (self.tick != Some(Tick::Made)).then_some(Self { line, hidden, tick: None, later: None, tomorrow: None, news: None, owner: owner.map(str::to_owned), ..self })

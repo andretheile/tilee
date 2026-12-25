@@ -55,7 +55,7 @@ impl Hosts {
     }
 
     /// Whether a host with this name was given to a site, on whatever port.
-    pub fn has_name(&self, name: &str) -> bool {
+    pub(crate) fn has_name(&self, name: &str) -> bool {
         self.find(|given| given.split(':').next() == Some(name)).is_some()
     }
 

@@ -71,7 +71,7 @@ impl Account<'_> {
     }
 
     /// Deletes the earlier and the proposed contents that are older than they are kept, and answers how many.
-    pub fn drop_old(&self) -> Result<usize> {
+    pub(crate) fn drop_old(&self) -> Result<usize> {
         Ok(self.drop_old_earlier()? + self.drop_old_proposed()?)
     }
 

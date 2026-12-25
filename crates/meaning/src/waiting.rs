@@ -58,7 +58,7 @@ impl Waiting {
     }
 
     /// The one after the last of everybody was looked at; `None` when there is none.
-    pub fn went_on_to(&mut self, account: Option<Arc<str>>) {
+    pub(crate) fn went_on_to(&mut self, account: Option<Arc<str>>) {
         self.everybody = self.everybody.take().zip(account).map(|(everybody, last)| Everybody { last, left: everybody.left.saturating_sub(1) });
     }
 

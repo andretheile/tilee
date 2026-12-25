@@ -26,7 +26,7 @@ fn may(access: Access) -> &'static str {
 
 impl Shared {
     /// In another place than it was: whom it names, and whom it let in.
-    pub fn stays_behind(&self) -> Vec<Item> {
+    pub(crate) fn stays_behind(&self) -> Vec<Item> {
         let shares = &self.shares;
         let mut out = Vec::new();
         for list in shares.lists.iter().filter(|list| !list.members.is_empty()) {
@@ -50,7 +50,7 @@ impl Shared {
     }
 
     /// In the place where it was: people who are others by now, and secrets that are not in the archive.
-    pub fn is_not_again(&self, everyone: &Everyone<'_>, how: &How) -> Answer<Vec<Item>> {
+    pub(crate) fn is_not_again(&self, everyone: &Everyone<'_>, how: &How) -> Answer<Vec<Item>> {
         let mut out = Vec::new();
         for list in &self.shares.lists {
             let mut others: Vec<&str> = Vec::new();
@@ -77,7 +77,7 @@ impl Shared {
     }
 
     /// In the place where it was: what the account does not have `now`, because it was ended after the archive was made.
-    pub fn is_again(&self, now: &Self, everyone: &Everyone<'_>, how: &How) -> Answer<Vec<Item>> {
+    pub(crate) fn is_again(&self, now: &Self, everyone: &Everyone<'_>, how: &How) -> Answer<Vec<Item>> {
         let is_same = |id, handle| Ok::<_, tilee_kit::Refusal>(Here::of(everyone, &how.account, id, handle)? == Here::Same);
         let (then, shares) = (&self.shares, &now.shares);
         let mut out = Vec::new();
