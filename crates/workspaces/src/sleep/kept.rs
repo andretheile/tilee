@@ -145,6 +145,15 @@ impl Kept {
         Self::found(everyone, "JOIN workspace_sleep s ON s.user_id = u.id ORDER BY u.id", [])
     }
 
+    /// When it was woken last for others than its account, for this; `None` for what its account wants itself.
+    pub fn disturbed_at(&mut self, why: Why) -> Option<&mut Option<Time>> {
+        match why {
+            Why::Viewer => Some(&mut self.viewer_wake_at),
+            Why::Publish => Some(&mut self.publish_wake_at),
+            _ => None,
+        }
+    }
+
     pub fn becomes(&mut self, state: SleepState, now: Time) {
         if self.state != state {
             (self.state, self.since) = (state, now);

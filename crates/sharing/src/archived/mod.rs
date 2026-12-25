@@ -15,8 +15,8 @@ use std::{fmt, mem};
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use tilee_kit::archive::{About, Archive, Archived, How, Says, With};
-use tilee_kit::{Answer, Everyone, Own, Time, secrets};
+use tilee_kit::archive::{About, Archive, Archived, How, Says, Secret, With};
+use tilee_kit::{Answer, Everyone, Own, Time};
 use tilee_rules::addresses::{AccountNumber, Handle};
 use tilee_rules::manifest::Embed;
 use tilee_rules::names::TileName;
@@ -117,8 +117,7 @@ struct OnPage {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Link {
     widget: TileName,
-    /// It is only in an archive that is encrypted.
-    token: Option<String>,
+    token: Secret,
     created_at: Time,
 }
 
@@ -159,23 +158,12 @@ struct Besides {
     shows_notes: bool,
 }
 
-impl Link {
-    /// Its secret, as far as it can be believed.
-    fn token(&self, with: With) -> Option<&str> {
-        self.token.as_deref().filter(|_| with.tokens)
-    }
-}
-
 impl Line {
     fn is_right(&self) -> bool {
         let is_of_tile = self.widget.is_empty() || TileName::try_from(self.widget.as_str()).is_ok();
         let is_said = self.said.as_ref().is_none_or(|said| said.len() <= SAID && tilee_rules::json::parse(said).is_ok());
         is_of_tile && is_said && units(&self.change) <= LINE
     }
-}
-
-fn is_token(token: &str) -> bool {
-    token.len() == 43 && token.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
 }
 
 fn at_most(what: &str, has: usize, most: usize) -> Result<(), String> {
@@ -211,9 +199,6 @@ impl Shares {
         at_most("shares.shareLog", share_log.len(), LINES)?;
         if let Some(number) = share_log.iter().position(|line| !line.is_right()) {
             return Err(format!("shares.shareLog.{number}: not a line of the log"));
-        }
-        if let Some(number) = public_links.iter().position(|link| link.token.as_deref().is_some_and(|token| !is_token(token))) {
-            return Err(format!("shares.publicLinks.{number}.token: not a token"));
         }
         for list in lists {
             at_most(&format!("the members of the list \"{}\"", list.name), list.members.len(), usize::try_from(MEMBERS).unwrap_or(usize::MAX))?;
@@ -276,7 +261,7 @@ impl Shared {
             }
         }
         let is_same = |id: &AccountNumber, handle: &Handle| Ok(how.is_restore && Here::of(everyone, &how.account, id, handle)? == Here::Same);
-        let Shares { lists, audience_lists, person_shares, public_links, share_log, .. } = &mut shared.shares;
+        let Shares { lists, audience_lists, person_shares, share_log, .. } = &mut shared.shares;
         for list in lists {
             list.id = how.new_id(&list.id);
             list.members = filtered(mem::take(&mut list.members), |member| is_same(&member.id, &member.handle))?;
@@ -285,16 +270,6 @@ impl Shared {
             share.list_id = how.new_id(&share.list_id);
         }
         *person_shares = filtered(mem::take(person_shares), |share| is_same(&share.id, &share.handle))?;
-        // A secret leads to one tile. One that somebody else's link has by now stays theirs.
-        let mut taken = HashSet::new();
-        for link in public_links {
-            let token = match link.token(how.with) {
-                Some(token) if !taken.contains(token) && everyone.link(&secrets::hash(token))?.is_none() => token.to_owned(),
-                _ => secrets::random_secret(),
-            };
-            taken.insert(token.clone());
-            link.token = Some(token);
-        }
         for (what, items) in [("left out", &how.said.left_out), ("brought back", &how.said.brought_back)] {
             share_log.extend(items.iter().map(|item| Line {
                 at: how.now,
@@ -318,7 +293,7 @@ impl Archived for Shared {
     fn take_between(&mut self, everyone: &Everyone<'_>, account: &str, with: With) -> Answer<()> {
         *self = Self::kept(everyone, account)?;
         if !with.tokens {
-            self.shares.public_links.iter_mut().for_each(|link| link.token = None);
+            self.shares.public_links.iter_mut().for_each(|link| link.token = Secret::default());
         }
         Ok(())
     }
@@ -330,6 +305,10 @@ impl Archived for Shared {
             return Err(format!("embedHosts.{number}.host: not a host"));
         }
         once("the embed host", self.embed_hosts.iter().map(|host| &host.host)).map(drop)
+    }
+
+    fn secrets(&self) -> Vec<&Secret> {
+        self.shares.public_links.iter().map(|link| &link.token).collect()
     }
 
     fn about(&self, _: With, _: Time) -> About {
@@ -359,7 +338,7 @@ impl Archived for Shared {
 
     fn put_between(&self, everyone: &Everyone<'_>, how: &How) -> Answer<()> {
         kept::forget(everyone, how)?;
-        self.let_in(everyone, how)?.put(everyone, &how.account)
+        self.let_in(everyone, how)?.put(everyone, how)
     }
 
     /// Whom the account showed notes is forgotten, and so are the copies that were made for them.

@@ -1,5 +1,8 @@
 //! A workspace's runner: its parts, put together, for as long as the workspace runs.
 
+use std::io;
+use std::os::unix::net::UnixListener;
+use std::path::{Path, PathBuf};
 use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
@@ -7,25 +10,35 @@ use std::time::Duration;
 use tilee_log::Log;
 use tilee_net::{Net, Parts};
 use tilee_rules::abilities::{Abilities, Ability};
+use tokio::sync::mpsc::unbounded_channel;
 use tokio::task::JoinSet;
 
-use crate::board::Board;
+use crate::board::{Awaited, Board};
+use crate::callers::Callers;
 use crate::hub::{Came, Hub};
+use crate::person::Person;
 use crate::repo::{Held, Repository};
 use crate::reports::{Kind, Reporter, Reports};
+use crate::scripts::{Scripts, Starter};
 use crate::secrets::Secrets;
 use crate::settings::Settings;
+use crate::sleep;
+use crate::socket::Socket;
 use crate::triggers::{Kinds, Triggers};
 use crate::users::Users;
 
 const TRIGGERS: &str = "/api/workspace/triggers";
 const SECRETS: &str = ".board/secrets.json";
+const SOCKET: &str = ".board/board.sock";
+/// The start of the container made this folder for it.
+const WRITABLE: &str = "/run/board/script-out";
 
 /// What of it is still to be done when it is told to stop may take so long: the container is killed soon after.
 const ENDING: Duration = Duration::from_secs(5);
 
 /// Prepares the workspace, and then does what the hub asks for until `stop`. It ends by itself only when it cannot go on.
-pub async fn run(settings: &Settings, users: Users, log: &Log, stop: impl Future<Output = ()>) -> Result<(), Box<dyn std::error::Error>> {
+/// `front` is where `bin/board` finds it; without one, as on a developer's machine, it makes its own.
+pub async fn run(settings: &Settings, users: Users, front: Option<UnixListener>, log: &Log, stop: impl Future<Output = ()>) -> Result<(), Box<dyn std::error::Error>> {
     let mut stop = pin!(stop);
     let hub = Hub::new(Net::new(Parts::default())?, settings.hub.clone(), &settings.token)?;
     let repository = Arc::new(Repository::new(users.clone(), settings.repository.clone(), &settings.home, log.clone()));
@@ -40,17 +53,36 @@ pub async fn run(settings: &Settings, users: Users, log: &Log, stop: impl Future
     };
 
     let reports = Reports::new(log.clone());
-    let secrets = Secrets::open(settings.home.join(SECRETS), users.are_apart(), reports.clone(), log.clone())?;
-    let board = Board::new(repository, secrets.clone(), reports.clone(), hub.clone(), held, taken, log.clone());
+    let (tell, news) = unbounded_channel();
+    let secrets = Secrets::open(settings.home.join(SECRETS), users.are_apart(), tell, reports.clone(), log.clone())?;
+    let (front, path) = listen(front, settings)?;
+    let mut env = settings.passed_on.clone();
+    env.insert("BOARD_SOCKET".to_owned(), path.display().to_string());
+    let callers = Callers::default();
+    let starter = Starter {
+        repository: Arc::clone(&repository),
+        writable: writable(&users, settings)?,
+        users,
+        callers: callers.clone(),
+        secrets: secrets.clone(),
+        person: Person::default(),
+        env,
+    };
+    let scripts = Scripts::new(starter, hub.clone(), reports.clone(), log.clone());
+    let board = Board::new(repository, secrets.clone(), scripts.clone(), reports.clone(), hub.clone(), Awaited::new(held, taken), log.clone());
+    let socket = Socket::new(callers, scripts.clone(), hub.clone(), log);
 
     let mut reporter = Reporter::new(reports.clone(), hub.clone());
     board.report(&mut reporter);
     reporter.add(Kind::Secrets, secrets.report());
+    reporter.add(Kind::Scripts, scripts.report());
 
     let mut kinds = Kinds::default();
     secrets.answer(&mut kinds);
     reporter.answer(&mut kinds);
     board.answer(&mut kinds);
+    scripts.answer(&mut kinds);
+    sleep::answer(&mut kinds, board.clone(), scripts.clone(), reports.clone(), log.clone());
 
     // Nothing goes up before the hub has the workspace on its line.
     let watch = board.clone().watch().await;
@@ -63,6 +95,9 @@ pub async fn run(settings: &Settings, users: Users, log: &Log, stop: impl Future
     beside.spawn(reporter.send());
     beside.spawn(watch);
     beside.spawn(board.clone().keep_edits());
+    beside.spawn(scripts.clone().keep(news));
+    log.info("socket.listening", &[("path", &path.display())]);
+    beside.spawn(socket.serve(front));
     loop {
         tokio::select! {
             came = line.next() => match came {
@@ -73,7 +108,32 @@ pub async fn run(settings: &Settings, users: Users, log: &Log, stop: impl Future
             () = &mut stop => break,
         }
     }
-    // Whatever changes the repository now is through then, and nothing changes it any more.
-    let _last = tokio::time::timeout(ENDING, board.turn()).await;
+    // Whatever changes the repository now is through then, and nothing changes it any more. The same goes for the script
+    // that runs.
+    let _last = tokio::time::timeout(ENDING, async { tokio::join!(board.turn(), scripts.stop()) }).await;
     Ok(())
+}
+
+/// The socket of `bin/board`, and where it is.
+fn listen(front: Option<UnixListener>, settings: &Settings) -> io::Result<(tokio::net::UnixListener, PathBuf)> {
+    let own = || {
+        let path = settings.home.join(SOCKET);
+        std::fs::create_dir_all(path.parent().unwrap_or(&path))?;
+        let _ = std::fs::remove_file(&path);
+        UnixListener::bind(&path)
+    };
+    let front = front.map_or_else(own, Ok)?;
+    let path = front.local_addr()?.as_pathname().map(Path::to_owned).ok_or_else(|| io::Error::other("the socket of bin/board has no path"))?;
+    front.set_nonblocking(true)?;
+    Ok((tokio::net::UnixListener::from_std(front)?, path))
+}
+
+/// Where a script can write to a file that the runner makes for it.
+fn writable(users: &Users, settings: &Settings) -> io::Result<PathBuf> {
+    if users.are_apart() {
+        return Ok(WRITABLE.into());
+    }
+    let folder = settings.home.join(".board/script-out");
+    std::fs::create_dir_all(&folder)?;
+    Ok(folder)
 }

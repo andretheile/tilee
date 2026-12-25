@@ -45,6 +45,9 @@ impl Board {
         };
         let turn = self.turn().await;
         let made = change(&turn, &script, &widget, base).await;
+        if made.is_ok() {
+            self.scripts.wrote(&widget).await;
+        }
         self.finish(turn, made, |error| say!("script.failed", error = error)).await
     }
 

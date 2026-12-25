@@ -11,11 +11,13 @@ use axum::response::IntoResponse;
 use axum::routing::{get, put};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use tilee_channels::{Channels, Notice};
 use tilee_kit::limits::Rate;
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::{Answer, Caller, Kit, Refusal, Routes, Sent, Who};
+use tilee_kit::{Account, Answer, Caller, Kit, Refusal, Routes, Sent, Who};
 use tilee_storage::{Record, Time};
 
+use crate::notices::List;
 use crate::secrets::Secrets;
 
 /// In bytes.
@@ -63,6 +65,14 @@ impl Record for Usage {
     fn id(&self) -> &str {
         ""
     }
+}
+
+/// The entry of the list behind the bell that says that the workspace takes more than it may.
+const OVER: &str = "storage-over";
+
+pub(crate) fn lists(own: &Account<'_>, list: &mut List) -> Answer<()> {
+    list.add(own.get::<Usage>("")?.filter(Usage::is_over).map(|_| Notice::problem(OVER, &json!({ "kind": OVER }))));
+    Ok(())
 }
 
 /// News: the workspace has a database for the first time, or none any more.
@@ -114,23 +124,27 @@ async fn report(State(this): State<Arc<Usages>>, caller: Caller, sent: Sent) -> 
     let keep = this.kit.change_as(&caller, move |own| {
         let before = own.get::<Usage>("")?.map(|before| Usage { reported_at: now, ..before });
         own.put(&usage)?;
+        let was_over = before.as_ref().is_some_and(Usage::is_over);
         if before.as_ref() == Some(&usage) {
-            return Ok(());
+            return Ok(false);
         }
-        let over_changed = before.as_ref().is_some_and(|before| before.over) != over;
         let database_changed = before.is_none_or(|before| before.database_present != database_present);
         own.after(move || {
             let page = Topic::Account(Arc::clone(&of));
             // Whether a job may start depends on it.
-            for what in ["storage", "jobs"].into_iter().chain(over_changed.then_some("notices")) {
+            for what in ["storage", "jobs"].into_iter().chain((was_over != over).then_some("notices")) {
                 kit.live.tell(&page, &Event::changed(what));
             }
             if database_changed {
                 kit.tell(&OtherDatabase { account: of });
             }
         });
-        Ok(())
+        Ok(was_over && !over)
     });
-    keep.await?;
+    if keep.await? {
+        // Its entry has no time: who put it away wants to hear of it when it happens again.
+        let of = Arc::clone(&account);
+        this.kit.change_all(move |everyone| Ok(Channels::is_over(everyone, &of, OVER)?)).await?;
+    }
     Ok(Json(json!({ "ok": true, "protected": this.secrets.is_protected(&account).await? })))
 }
