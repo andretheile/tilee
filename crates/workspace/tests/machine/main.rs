@@ -16,3 +16,4 @@ mod queries;
 mod services;
 mod shell;
 mod start;
+mod terminal;
