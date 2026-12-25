@@ -438,9 +438,6 @@ busy() {
   container_exists "$HUB" || return 0
   local out code=0
   out="$(docker exec "$HUB" tilee-hub admin busy 2>&1)" || code=$?
-  # The hub written in TypeScript, which the first deployment of this one replaces, has another program. This
-  # goes once no installation runs it or could go back to it.
-  if [[ "$code" -ge 126 ]]; then code=0; out="$(docker exec "$HUB" node hub/dist/admin.js busy 2>&1)" || code=$?; fi
   if [[ "$code" -ne 0 ]]; then
     printf 'the hub could not say (%s)' "$(head -n 1 <<<"$out" | masked)"
     return 1
