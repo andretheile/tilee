@@ -49,7 +49,7 @@ describe('a site', () => {
   test('is shown to its owner as it is written, and to others as it is committed', async () => {
     await workspace.sh(`${SITE}; ${says('First')}; ${commit('A blog')}`);
     await saysSoon('published', 'First');
-    // The draft comes on its own way, and may come second.
+    // What the owner sees comes up by itself, before the commit or after it.
     await saysSoon('draft', 'First');
     const picture = (await board()).widgets.blog!.url + 'pictures/dot.png';
     expect(Buffer.from(await (await world.widget(picture)).arrayBuffer()).toString('hex')).toBe('89504e470d0a00ff');
