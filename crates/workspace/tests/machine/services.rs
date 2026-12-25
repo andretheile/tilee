@@ -13,7 +13,7 @@ fn sh(script: &str) -> Value {
 fn a_program_runs_as_the_user_of_the_service_and_has_nothing_of_anybody_else() {
     let container = Container::workspace();
     let mut request = sh(
-        "id -un; id -G; umask; pwd; env | sort; grep -E '^(Uid|Gid|CapEff|CapPrm|NoNewPrivs)' /proc/self/status | tr '\\t' ' '; ls /proc/$$/fd | tr '\\n' ' '; ps -o ppid= $$ >/dev/null; [ $(ps -o sid= $$) = $$ ] && echo leader",
+        "id -un; id -G; umask; pwd; env | sort; grep -E '^(Uid|Gid|CapEff|CapPrm|NoNewPrivs)' /proc/self/status | tr '\\t' ' '; ls -m /proc/$$/fd; ps -o ppid= $$ >/dev/null; [ $(ps -o sid= $$) = $$ ] && echo leader",
     );
     request["cwd"] = "/files".into();
     request["env"] = json!({ "PATH": "/usr/bin:/bin", "HOME": "/root", "USER": "root", "BOARD_TOKEN": "x", "ANTHROPIC_API_KEY": "x", "TILE": "a=b \u{fc}" });
@@ -22,7 +22,8 @@ fn a_program_runs_as_the_user_of_the_service_and_has_nothing_of_anybody_else() {
         "script\n1008 1104 1105 1106 1117 1119\n0002\n/files\n",
         "HOME=/home/script\nLOGNAME=script\nPATH=/usr/bin:/bin\nPWD=/files\nPYTHONNOUSERSITE=1\nTILE=a=b \u{fc}\nTMPDIR=/home/script/tmp\nUSER=script\n",
         "Uid: 1008 1008 1008 1008\nGid: 1008 1008 1008 1008\nCapPrm: 0000000000000000\nCapEff: 0000000000000000\nNoNewPrivs: 1\n",
-        "0 1 2 leader\n",
+        // Listed without a pipe: the shell has one open itself until it has started both its ends.
+        "0, 1, 2\nleader\n",
     ];
     assert_eq!(ran.out, expected.concat());
     assert_eq!(ran.code, 0);
