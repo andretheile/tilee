@@ -369,7 +369,7 @@ for (const [width, mode, style] of [[360, 'light', 'day'], [390, 'dark', 'day'],
     await opened(page).getByRole('searchbox', { name: G('Find a person, a place or a plan') }).fill('Kinder');
     await shot(page, `memory-find-de-${width}-${style}-${mode}`);
     await opened(page).locator('.memory-found .knows-entry').first().click();
-    await expect(centre(page)).toHaveAccessibleName(`${LONG[0]} 0, ${G('Person')}`);
+    await expect(centre(page)).toHaveAccessibleName(`${LONG[0]} 0, ${G('Person#note')}`);
     await still(page);
     expect((await wrong(picture(page).locator('.memory-dot'))).filter((one) => !one.includes(' on '))).toEqual([]);
     await fitsWidth(page);

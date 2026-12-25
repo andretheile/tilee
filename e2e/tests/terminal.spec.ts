@@ -4,7 +4,7 @@
 
 import type { Page } from '@playwright/test';
 import { themeBase } from '../../shell/src/shared/theme.ts';
-import { openSetting, takeOff, tileMenu } from '../support/menu.ts';
+import { adjustLook, openSetting, takeOff, tileMenu } from '../support/menu.ts';
 import { openChat } from '../support/page.ts';
 import { apiCall, boardFiles, claudeReady, expect, frame, pinned, test, type World } from '../support/server.ts';
 
@@ -108,8 +108,8 @@ test('the settings offer the terminal other inks and the spacing it had left alo
   await expect(page.locator('html')).toHaveAttribute('data-style', 'terminal');
   const dialog = await openSetting(page, 'Look');
   await expect(dialog.getByRole('radio', { name: /^Terminal/ })).toBeChecked();
-  const adjust = dialog.getByRole('region', { name: 'Adjust “Terminal”' });
-  await expect(adjust.getByRole('heading')).toHaveText(['Adjust “Terminal”', 'Variant', 'Accent']);
+  const adjust = await adjustLook(dialog, 'Terminal');
+  await expect(adjust.getByRole('heading')).toHaveText(['Variant', 'Accent']);
   await expect(dialog.getByRole('radiogroup', { name: 'Colour plate' })).toHaveCount(0);
   // The accent and the size of the text are the person's here too; what the file holds of the rest stays.
   await dialog.getByRole('radio', { name: 'Accent #d9468f' }).click();

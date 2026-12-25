@@ -26,7 +26,7 @@ describe('the connection status in the header', () => {
     const fading: string[] = [];
     for (const sheet of sheets) {
       for (const [selector, declarations] of rules(fs.readFileSync(path.join(SHELL, sheet), 'utf8'))) {
-        // The status and its label; the dot (.conn-dot) is no text and may pulse.
+        // The status and its label; the dot (.conn-dot) is no text.
         const hits = selector.split(',').some((s) => /\.conn(?![-\w])|\.conn-label\b/.test(s) && !/\.conn-dot\b/.test(s.trim().split(/\s+/).at(-1) ?? ''));
         if (hits && /(^|;|\s)(opacity|filter)\s*:/.test(declarations)) fading.push(`${sheet}: ${selector}`);
       }

@@ -6,7 +6,7 @@ import { personAddress, type AccountUser, type StorageResponse } from '../shared
 import { useAction } from '../action.ts';
 import { browserTimeZone, type BoardClient } from '../client.ts';
 import { navigate } from '../hooks.ts';
-import { formatDate, formatFixed, formatNumber, t, tx } from '../i18n/index.ts';
+import { formatFixed, formatNumber, t, tx } from '../i18n/index.ts';
 import { FormError, messageFor } from './Account.tsx';
 import { MenuPopover, type MoreEntry } from './Chrome.tsx';
 import { HELP_PATH } from './Foot.tsx';
@@ -234,14 +234,6 @@ function timeZones(current: string | null): string[] {
   return [...all].sort((a, b) => (a === 'UTC' ? -1 : b === 'UTC' ? 1 : a.localeCompare(b)));
 }
 
-function clockIn(timezone: string): string {
-  try {
-    return formatDate(new Date(), { timeZone: timezone, weekday: 'short', hour: '2-digit', minute: '2-digit' });
-  } catch {
-    return '';
-  }
-}
-
 /** The settings' Sign out: the same act as the account menu's, where a search for "log out" finds it. */
 export function SignOutPanel({ client }: { client: BoardClient }) {
   const [busy, setBusy] = useState(false);
@@ -311,7 +303,6 @@ export function TimezonePanel({ timezone, client }: { timezone: string | null; c
             </option>
           ))}
         </select>
-        <span className="field-hint">{t('It is {time} there now.', { time: clockIn(value) })}</span>
       </label>
       {device && device !== value && (
         <button

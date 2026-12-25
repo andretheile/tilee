@@ -1004,7 +1004,7 @@ test("a server without a place left: ready-made tiles work without one, and one'
         await expect(offer(page).getByRole('link', { name: 'Open the gallery' })).toHaveAttribute('href', '/gallery');
         await offer(page).getByRole('button', { name: "I'd rather run it on my own computer" }).click();
         await expect(page.getByRole('dialog').locator('nav.settings-nav').getByRole('link', { name: 'Workspace', exact: true })).toHaveAttribute('aria-current', 'page');
-        await expect(page.getByRole('dialog')).toContainText('No place free');
+        await expect(page.getByRole('dialog')).toContainText('Every place is taken right now.');
       } finally {
         await context.close();
       }

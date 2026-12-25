@@ -12,12 +12,13 @@ import { SampleBoard } from './SampleBoard.tsx';
 /**
  * `more` stands under all of it, in the page's whole width: the tiles to try of the sign-in page.
  * `sample`: a page a person arrives on, whose panel shows a small board (SampleBoard.tsx).
- * `tab`: the browser's title where it is not the card's.
+ * `about`: what this server is, which the browser's title then says beside its name, instead of the card's title.
  */
-export function AuthLayout({ title, tab = title, lead, children, wide = false, sample = false, more }: { title: string; tab?: string; lead?: React.ReactNode; children: React.ReactNode; wide?: boolean; sample?: boolean; more?: React.ReactNode }) {
+export function AuthLayout({ title, about, lead, children, wide = false, sample = false, more }: { title: string; about?: string; lead?: React.ReactNode; children: React.ReactNode; wide?: boolean; sample?: boolean; more?: React.ReactNode }) {
+  const app = knownAppName();
   useEffect(() => {
-    document.title = tab;
-  }, [tab]);
+    document.title = about ? `${app} · ${about}` : title;
+  }, [title, about, app]);
   return (
     <div className="auth-page">
       <div className="auth-column">
@@ -25,7 +26,7 @@ export function AuthLayout({ title, tab = title, lead, children, wide = false, s
           <aside className="auth-aside">
             <div className="auth-brand">
               <BoardMark size={26} />
-              <span className="auth-brand-name">{knownAppName()}</span>
+              <span className="auth-brand-name">{app}</span>
               <HelpMark />
             </div>
             {/* What this is, in one sentence; the help says more. */}

@@ -22,7 +22,7 @@ import {
   type StaySignedIn,
   type WorkspaceSetup,
 } from '../shared/index.ts';
-import { AGENT_SERVICES, agentMark, agentRuns } from '../agent-names.ts';
+import { AGENT_SERVICES, agentRuns } from '../agent-names.ts';
 import { STAY_LABELS } from '../availability.ts';
 import { errorSentence, type BoardClient, type ClientState, type LoginView } from '../client.ts';
 import { useNowUntil } from '../hooks.ts';
@@ -180,13 +180,11 @@ export function AgentChoices({ agents = ONBOARDING_AGENTS, picked, name, labelle
       {agents.map((agent) => (
         <label key={agent} className="choice" data-on={picked === agent ? '' : undefined}>
           <input type="radio" name={name} value={agent} checked={picked === agent} onChange={() => onPick(agent)} />
-          <span className="agent-mark" aria-hidden="true">
-            {agentMark(agent)}
-          </span>
           <span className="choice-text">
             <span className="choice-name">{AGENT_SERVICES[agent]}</span>
             <span className="choice-sub">
-              {agentRuns(agent)} · {PLAN_NEEDS[agent]()}
+              <span>{agentRuns(agent)}</span>
+              <span>{PLAN_NEEDS[agent]()}</span>
             </span>
           </span>
           <span className="choice-radio" aria-hidden="true" />

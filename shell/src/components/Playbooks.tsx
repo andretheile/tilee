@@ -12,6 +12,7 @@ import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { useWindow } from '../windows.ts';
 import { CloseButton } from './CloseButton.tsx';
+import { WithHint } from './Hint.tsx';
 import { SpinnerIcon } from './icons.tsx';
 
 /** The state in a word: what the list and the dialog say beside the switch. */
@@ -122,12 +123,14 @@ export function PlaybookBody({ playbook, state, client }: { playbook: PlaybookIn
     <div className="playbook-body" data-testid="playbook" data-widget={playbook.widget} data-state={playbook.state} data-pending={playbook.pending ? 'true' : 'false'}>
       <div className="page-switch">
         {control}
-        <span className="page-switch-text">
-          <span className="page-switch-name">
-            {stateWord(playbook)} {playbook.pending && <SpinnerIcon size={12} />}
+        <WithHint about={stateWord(playbook)} hint={!playbook.pending && stateSentence(playbook, reachable)}>
+          <span className="page-switch-text">
+            <span className="page-switch-name">
+              {stateWord(playbook)} {playbook.pending && <SpinnerIcon size={12} />}
+            </span>
+            {playbook.pending && <span className="field-hint">{stateSentence(playbook, reachable)}</span>}
           </span>
-          <span className="page-switch-hint">{stateSentence(playbook, reachable)}</span>
-        </span>
+        </WithHint>
       </div>
       {problem}
       {taken && (
@@ -171,14 +174,16 @@ export function PlaybookDialog({ widget, title, client, onClose }: { widget: str
     >
       <div className="dialog-body">
         <header className="dialog-head">
-          <div>
-            <h2 id={titleId}>{t('Instructions for the assistant')}</h2>
-            <p className="dialog-lead">
-              {playbook?.taken
+          <WithHint
+            about={t('Instructions for the assistant')}
+            hint={
+              playbook?.taken
                 ? t('What your assistant follows when it works with “{title}”. They came with the tile from the gallery.', { title })
-                : t('What your assistant follows when it works with “{title}”. Your builder writes them with the tile.', { title })}
-            </p>
-          </div>
+                : t('What your assistant follows when it works with “{title}”. Your builder writes them with the tile.', { title })
+            }
+          >
+            <h2 id={titleId}>{t('Instructions for the assistant')}</h2>
+          </WithHint>
           <CloseButton onClick={() => ref.current?.close()} />
         </header>
         {error ? (
@@ -235,7 +240,7 @@ function PlaybookRow({ playbook, state, client, reachable, onRead }: { playbook:
     <li className="secret-row playbook-row" data-widget={playbook.widget} data-state={playbook.state}>
       <div className="secret-head">
         <span className="secret-name">{playbook.title}</span>
-        <span className="secret-meta">{playbook.rewritten ? `${stateWord(playbook)} · ${t('written again')}` : stateWord(playbook)}</span>
+        {playbook.rewritten && <span className="secret-meta">{t('written again')}</span>}
         <span className="secret-actions">
           <button type="button" className="button button-small" aria-label={t('Read the instructions for “{title}”', { title: playbook.title })} onClick={onRead}>
             {t('Read')}
@@ -243,7 +248,7 @@ function PlaybookRow({ playbook, state, client, reachable, onRead }: { playbook:
           {control}
         </span>
       </div>
-      {(playbook.pending || playbook.state === 'off') && <p className="field-hint">{stateSentence(playbook, reachable)}</p>}
+      {playbook.pending && <p className="field-hint">{stateSentence(playbook, reachable)}</p>}
       {problem}
     </li>
   );

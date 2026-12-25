@@ -15,6 +15,7 @@ import { SOURCE_REPOSITORY_URL, type WorkspacePairingResponse, type WorkspaceTok
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
+import { WithHint } from './Hint.tsx';
 import { CheckIcon, CopyIcon, KeyIcon, PlugIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { Step } from './Steps.tsx';
 import { confirmationFor, usePasswordAgain } from './SignIns.tsx';
@@ -110,7 +111,7 @@ export function WorkspaceSettings({ state, client, leaving = false }: { state: C
       : pairing.online
         ? t('Online')
         : pairing.lastSeen
-          ? t('Offline · last seen {when}', { when: relativeTime(pairing.lastSeen, now) })
+          ? t('Offline, last seen {when}', { when: relativeTime(pairing.lastSeen, now) })
           : t('Not connected yet');
 
   const ask = (action: Action) => {
@@ -165,7 +166,7 @@ export function WorkspaceSettings({ state, client, leaving = false }: { state: C
           {t('Your workspace')}
           <span className="settings-value">{modeLabel}</span>
         </h3>
-        <p className="field-hint">{onlineLabel}</p>
+        {!pairing.online && <p className="field-hint">{onlineLabel}</p>}
         {pairing.handover && (
           <p className="field-hint" data-testid="workspace-handover">
             {t('Your board waits for the workspace: it takes the board over when it first connects. Until then the board stays as it was, and changes to it are not saved.')}
@@ -173,11 +174,9 @@ export function WorkspaceSettings({ state, client, leaving = false }: { state: C
         )}
         {pairing.handover && pairing.handoverNotHeld.length > 0 && <HandoverWaits notHeld={pairing.handoverNotHeld} triesLeft={pairing.handoverTriesLeft} />}
         {pairing.handoverLeft && <HandoverLeft left={pairing.handoverLeft} />}
-        {managed && (
+        {managed && pairing.request && (
           <p className="field-hint">
-            {pairing.request
-              ? t('Your workspace is being made. If that does not work by {when}, your board stays as it was, and you can ask again.', { when: fullTime(pairing.request.endsAt) })
-              : t('This workspace is made and run by the server. There is no token of your own to make here.')}
+            {t('Your workspace is being made. If that does not work by {when}, your board stays as it was, and you can ask again.', { when: fullTime(pairing.request.endsAt) })}
           </p>
         )}
       </section>
@@ -186,19 +185,13 @@ export function WorkspaceSettings({ state, client, leaving = false }: { state: C
         <section className="settings-section" aria-labelledby={managedId}>
           <h3 className="settings-heading" id={managedId}>
             {t('On this server')}
-            <span className="settings-value">
-              {pairing.managedSlotsLeft > 0 ? t('{n} place free|{n} places free', { n: pairing.managedSlotsLeft }) : t('No place free')}
-            </span>
           </h3>
           {pairing.managedSlotsLeft > 0 ? (
-            <>
-              <p className="field-hint">{t('The server makes one for you and runs it, which takes about a minute. Then you can connect your AI.')}</p>
-              <div className="secret-form">
-                <button type="button" className="button button-primary" disabled={busy !== null} onClick={() => void requestManaged()}>
-                  {busy === 'managed' && <SpinnerIcon size={14} />} {t('Get a workspace on this server')}
-                </button>
-              </div>
-            </>
+            <div className="secret-form">
+              <button type="button" className="button button-primary" disabled={busy !== null} onClick={() => void requestManaged()}>
+                {busy === 'managed' && <SpinnerIcon size={14} />} {t('Get a workspace on this server')}
+              </button>
+            </div>
           ) : (
             <p className="field-hint">{t('Every place is taken right now. Your board and its ready-made tiles work without one, or use your own computer below.')}</p>
           )}
@@ -207,13 +200,11 @@ export function WorkspaceSettings({ state, client, leaving = false }: { state: C
 
       {!managed && (
         <section className="settings-section" aria-labelledby={byoId}>
-          <h3 className="settings-heading" id={byoId}>
-            {t('On your own computer')}
-            <span className="settings-value">{pairing.hasToken ? t('Token active') : t('Not set up')}</span>
-          </h3>
-          <p className="field-hint">
-            {t('For a computer that is on whenever your AI or your tiles’ scripts should work, with Docker on it. It only connects out to this server, over HTTPS; no port has to be opened.')}
-          </p>
+          <WithHint about={t('On your own computer')} hint={t('For a computer that is on whenever your AI or your tiles’ scripts should work, with Docker on it. It only connects out to this server, over HTTPS; no port has to be opened.')}>
+            <h3 className="settings-heading" id={byoId}>
+              {t('On your own computer')}
+            </h3>
+          </WithHint>
           {!pairing.hasToken && <OwnComputerLinks />}
           <p className="field-hint" role="note">
             {t('Whoever runs that workspace sees your chats with the agents, the files you attach and the codes of your AI sign-ins, and can change your board and what others see of it. Keep the token like a password. Changing your password ends it.')}

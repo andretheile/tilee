@@ -13,7 +13,7 @@ import type { AgentState } from '../support/fake-runner.ts';
 import { expect as localExpect, test as localTest } from '../support/hub.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { boardFiles, createAccount, expect, isSamePage, markPage, PASSWORD, signIn, test, uniqueHandle, type World } from '../support/server.ts';
-import { boardHistory, chooseInMenu, moreWays, openSetting, openSettings, tileMenuEntry } from '../support/menu.ts';
+import { boardHistory, chooseInMenu, moreWays, openSetting, openSettings, readHint, tileMenuEntry } from '../support/menu.ts';
 import { G } from '../support/german.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
@@ -359,6 +359,9 @@ async function cutOff(page: Page): Promise<string[]> {
       // A count that sits at a button's corner (the bar's, where only icons show) is meant to overlap its edge.
       const corner = el.querySelector(':scope > .bar-count');
       if (corner && getComputedStyle(corner).position === 'absolute') range.setEndBefore(corner);
+      // Words at the end that only a screen reader gets take no room.
+      const spoken = el.querySelector(':scope > .sr-only:last-child');
+      if (spoken) range.setEndBefore(spoken);
       const text = range.getBoundingClientRect();
       if (text.width > 0 && (text.right > box.right + 2 || text.left < box.left - 2)) found.push(`sticks out: ${describe(el)} (${Math.round(text.width)} in ${Math.round(box.width)})`);
     }
@@ -594,10 +597,10 @@ test('the New accounts entry of an administrator in German, at both widths', asy
         await openSetting(page, G('New accounts'));
         const dialog = page.locator('dialog.settings-dialog');
         await expect(dialog).toHaveAccessibleName(G('New accounts'));
-        await expect(dialog.getByTestId('registration')).toContainText(G('By invitation'));
         // Plurals in a sentence of places: one person has a board, one invitation is waiting.
-        await expect(dialog).toContainText(G('{n} person has a board|{n} people have a board', { n: 1 }));
-        await expect(dialog).toContainText(G('{n} invitation is waiting|{n} invitations are waiting', { n: 1 }));
+        const about = await readHint(dialog, G('New invitation'), G);
+        expect(about).toContain(G('{n} person has a board|{n} people have a board', { n: 1 }));
+        expect(about).toContain(G('{n} invitation is waiting|{n} invitations are waiting', { n: 1 }));
         expect(await cutOff(page), `invitations at ${width.name}`).toEqual([]);
       } finally {
         await context.close();

@@ -29,7 +29,7 @@ import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { boardFiles, createAccount, expect, pinned, signIn } from '../support/server.ts';
 import { G } from '../support/german.ts';
 import { notedPage } from '../support/known-pages.ts';
-import { boardHistory, noticeOf, openNotices, openSetting, tileMenuEntry } from '../support/menu.ts';
+import { boardHistory, noticeOf, openNotices, openSetting, readHint, tileMenuEntry } from '../support/menu.ts';
 import { sideways } from '../support/page.ts';
 
 const MEMORY = 1610612736;
@@ -431,28 +431,23 @@ test('the account switches sleeping off in the Agents view, the workspace\'s ent
   await settings.getByRole('button', { name: 'Close', exact: true }).click();
   await openMenu(page, 'Account: Ada Example', 'Your AI');
   const choice = settings.getByTestId('sleep-choice');
-  const toggle = choice.getByRole('checkbox', { name: 'Let your workspace sleep' });
+  const toggle = choice.getByRole('switch', { name: 'Let your workspace sleep' });
   await expect(toggle).toBeChecked();
-  await expect(choice.locator('.field-hint')).toHaveText(
+  expect(await readHint(choice, 'Let your workspace sleep')).toBe(
     'Your workspace sleeps while nobody uses it, and wakes when you open your board or something is due, such as a routine. Waking takes a few seconds.',
   );
-  await expect(toggle).toHaveAccessibleDescription(/^Your workspace sleeps while nobody uses it/);
 
   // Switched off with the keyboard.
   await tabTo(page, toggle);
   await page.keyboard.press(' ');
   await expect(toggle).not.toBeChecked();
-  await expect(choice.locator('.field-hint')).toHaveText(
-    'Your workspace stays awake all the time. Switched on, it sleeps while nobody uses it, and wakes when you open your board or something is due.',
-  );
   await expect.poll(() => listed(ada.handle)).toMatch(/sleeping switched off by its account/);
 
   // Kept across a reload.
   await page.reload();
   await openMenu(page, 'Account: Ada Example', 'Your AI');
   const inAgents = page.getByRole('dialog', { name: 'Your AI' }).getByTestId('sleep-choice');
-  await expect(inAgents.getByRole('checkbox', { name: 'Let your workspace sleep' })).not.toBeChecked();
-  await expect(inAgents.locator('.field-hint')).toHaveText(/^Your workspace stays awake all the time\./);
+  await expect(inAgents.getByRole('switch', { name: 'Let your workspace sleep' })).not.toBeChecked();
   await settings.getByRole('button', { name: 'Close', exact: true }).click();
 
   // In German, the same, still off.
@@ -460,12 +455,9 @@ test('the account switches sleeping off in the Agents view, the workspace\'s ent
   await page.reload();
   await openMenu(page, 'Konto: Ada Example', 'Deine KI');
   const german = settings.getByTestId('sleep-choice');
-  await expect(german.getByRole('heading', { name: 'Schlafen' })).toBeVisible();
-  const schalter = german.getByRole('checkbox', { name: 'Arbeitsbereich schlafen lassen' });
+  const schalter = german.getByRole('switch', { name: 'Arbeitsbereich schlafen lassen' });
   await expect(schalter).not.toBeChecked();
-  await expect(german.locator('.field-hint')).toHaveText(
-    'Dein Arbeitsbereich bleibt die ganze Zeit wach. Eingeschaltet schläft er, solange ihn niemand nutzt, und wacht auf, wenn du dein Board öffnest oder etwas ansteht.',
-  );
+  expect(await readHint(german, 'Arbeitsbereich schlafen lassen', G)).toMatch(/^Dein Arbeitsbereich schläft, solange ihn niemand nutzt/);
   // On again.
   await schalter.check();
   await expect(schalter).toBeChecked();
@@ -473,7 +465,7 @@ test('the account switches sleeping off in the Agents view, the workspace\'s ent
   await settings.getByRole('button', { name: 'Schließen', exact: true }).click();
   await page.reload();
   await openMenu(page, 'Konto: Ada Example', 'Deine KI');
-  await expect(page.getByRole('dialog', { name: 'Deine KI' }).getByRole('checkbox', { name: 'Arbeitsbereich schlafen lassen' })).toBeChecked();
+  await expect(page.getByRole('dialog', { name: 'Deine KI' }).getByRole('switch', { name: 'Arbeitsbereich schlafen lassen' })).toBeChecked();
 });
 
 test('a restore, a secret and a connection started while the workspace wakes say beside themselves that they wait, the connection with the keyboard, and are carried out once its runner is there', async ({ browser }) => {

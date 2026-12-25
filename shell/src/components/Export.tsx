@@ -8,6 +8,7 @@
 import { useId, useState, type MouseEvent } from 'react';
 import { errorSentence, HubError, notWoken, type BoardClient, type ClientState } from '../client.ts';
 import { t, tx } from '../i18n/index.ts';
+import { WithHint } from './Hint.tsx';
 import { DownloadIcon, SpinnerIcon } from './icons.tsx';
 import { settingsPath } from '../settings-place.ts';
 
@@ -65,14 +66,16 @@ export function ExportSettings({ state, client }: { state: ClientState; client: 
   return (
     <div className="settings-body export-settings" data-testid="export-settings">
       <section className="settings-section" aria-labelledby={headingId}>
-        <h3 className="settings-heading" id={headingId}>
-          {t('Download your tiles')}
-        </h3>
-        <p className="export-what">
-          {t('One zip file with each of your tiles, all its files and its data, and your board’s layout and look; no secret, no sign-in, no history, and nothing that others share with you.')}
-        </p>
+        <WithHint
+          about={t('Download your tiles')}
+          hint={t('One zip file with each of your tiles, all its files and its data, and your board’s layout and look; no secret, no sign-in, no history, and nothing that others share with you.')}
+        >
+          <h3 className="settings-heading" id={headingId}>
+            {t('Download your tiles')}
+          </h3>
+        </WithHint>
         <div className="export-actions">
-          <button type="button" className="button button-primary" data-export-button disabled={busy !== null} aria-busy={busy === 'own' || undefined} onClick={() => void download()}>
+          <button type="button" className="button" data-export-button disabled={busy !== null} aria-busy={busy === 'own' || undefined} onClick={() => void download()}>
             {busy === 'own' ? <SpinnerIcon size={13} /> : <DownloadIcon size={13} />}
             {busy === 'own' ? t('Making the file…') : t('Download my tiles')}
           </button>

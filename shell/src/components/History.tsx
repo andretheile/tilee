@@ -96,12 +96,7 @@ export function BoardHistory({ state, client }: HistoryProps) {
                     <time dateTime={commit.at} title={t('{time}, version {sha}', { time: fullTime(commit.at), sha: commit.sha.slice(0, 7) })}>
                       {relativeTime(commit.at, now)}
                     </time>
-                    {author && (
-                      <>
-                        <span aria-hidden="true"> · </span>
-                        <span>{author}</span>
-                      </>
-                    )}
+                    {author && <span>{author}</span>}
                   </p>
                   <ChangedWidgets names={commit.widgets} board={state.board} history={history} />
                   {confirming === commit.sha && !isPending && (
@@ -297,8 +292,7 @@ function RemovedWidgets({ history, client, online, pending }: { history: History
                     <p className="removed-widget-title">{info.title}</p>
                     {commit && (
                       <p className="commit-meta">
-                        {t('Removed {when}', { when: relativeTime(commit.at, now) })}
-                        <span aria-hidden="true"> · </span>
+                        <span>{t('Removed {when}', { when: relativeTime(commit.at, now) })}</span>
                         <span>{versionLines(commit, history.commits, now, state.actor, { titleOf: (each) => widgetTitle(each, state.board, history) }).subject}</span>
                       </p>
                     )}

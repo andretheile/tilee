@@ -14,7 +14,8 @@ import { useWindow } from '../windows.ts';
 import { CloseButton } from './CloseButton.tsx';
 import { RestoreNotice } from './History.tsx';
 import { TileContents } from './TileContents.tsx';
-import { AlertIcon, PushIcon, SpinnerIcon } from './icons.tsx';
+import { WithHint } from './Hint.tsx';
+import { AlertIcon, SpinnerIcon } from './icons.tsx';
 import { versionLines } from '../restored.ts';
 import { waitingWord } from './Waking.tsx';
 
@@ -109,12 +110,11 @@ export function WidgetHistoryDialog({ name, title, client, online, onClose, onPu
         {contents && <TileContents name={name} title={shown} client={client} />}
 
         <section className="widget-history-part" aria-labelledby="widget-history-built" data-testid="history-built">
-          <div>
+          <WithHint about={t('How it is built')} hint={<p>{t('Every saved version of this tile. Restoring adds a new version with its files as they were; its data stays as it is.')}</p>}>
             <h3 className="settings-heading" id="widget-history-built">
               {t('How it is built')}
             </h3>
-            <p className="dialog-lead">{t('Every saved version of this tile. Restoring adds a new version with its files as they were; its data stays as it is.')}</p>
-          </div>
+          </WithHint>
           {!online && (
             <p className="panel-notice" data-tone="muted" role="status">
               {t('Your workspace is offline. Restoring needs it running.')}
@@ -152,12 +152,7 @@ export function WidgetHistoryDialog({ name, title, client, online, onClose, onPu
                         <time dateTime={commit.at} title={t('{time}, version {sha}', { time: fullTime(commit.at), sha: commit.sha.slice(0, 7) })}>
                           {relativeTime(commit.at, now)}
                         </time>
-                        {author && (
-                          <>
-                            <span aria-hidden="true"> · </span>
-                            <span>{author}</span>
-                          </>
-                        )}
+                        {author && <span>{author}</span>}
                       </p>
                       {confirming === commit.sha && !isPending && (
                         <div className="commit-confirm" role="group" aria-label={t('Confirm restore')}>
@@ -232,8 +227,8 @@ export function WidgetHistoryDialog({ name, title, client, online, onClose, onPu
             </p>
           )}
         </section>
-        <footer className="dialog-foot">
-          {onPush ? (
+        {onPush && (
+          <footer className="dialog-foot">
             <button
               type="button"
               className="button"
@@ -242,16 +237,10 @@ export function WidgetHistoryDialog({ name, title, client, online, onClose, onPu
                 onPush();
               }}
             >
-              <PushIcon size={13} />
               {t('Push address')}
             </button>
-          ) : (
-            <span />
-          )}
-          <button type="button" className="button button-primary" onClick={() => ref.current?.close()}>
-            {t('Done')}
-          </button>
-        </footer>
+          </footer>
+        )}
       </div>
     </dialog>
   );

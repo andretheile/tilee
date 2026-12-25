@@ -6,7 +6,7 @@ import type { Page } from '@playwright/test';
 import { ANTIGRAVITY_LINK, type AgentState, type FakeRunner, type Trigger } from '../support/fake-runner.ts';
 import { boardFiles, expect, test, type World } from '../support/server.ts';
 import { breakableStreams } from '../support/stream.ts';
-import { noticeOf, openAgents, openNotices, openSetting } from '../support/menu.ts';
+import { noticeOf, openAgents, openHint, openNotices, openSetting } from '../support/menu.ts';
 
 const agent = (change: Partial<AgentState> = {}): AgentState => ({
   installed: true,
@@ -64,7 +64,6 @@ test('a device-code sign-in shows the host and the code, and opens the link with
   const codex = agents.locator('[data-agent="codex"]');
   await expect(codex).toContainText('Not signed in');
   await expect(agents.locator('[data-agent="grok"]')).toHaveCount(0);
-  await expect(agents).toContainText('Not installed in your workspace: Grok Build.');
   await codex.getByRole('button', { name: 'Connect' }).click();
 
   const dialog = await startSignIn(page, 'Codex');
@@ -426,7 +425,7 @@ for (const [size, viewport, touch] of [
     await expect(row).toContainText('Not signed in');
     await row.getByRole('button', { name: 'Connect' }).click();
     const dialog = await startSignIn(page, 'Antigravity');
-    await expect(dialog.locator('.dialog-lead')).toHaveText(
+    await expect(await openHint(dialog, 'Sign in to Antigravity')).toHaveText(
       "You sign in with your Google account on Google's own site, in a new tab. Antigravity's own page then shows a code, which you paste here. This board never sees your password, and Antigravity keeps its login in your workspace.",
     );
     // The link goes to Google, and the dialog says so before it is opened; the code comes from Antigravity's own page.

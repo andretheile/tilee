@@ -23,8 +23,3 @@ export function agentRuns(agent: AgentName): string {
   const program = AGENT_LABELS[agent];
   return program === AGENT_SERVICES[agent] ? t('From {vendor}', { vendor }) : t('Runs {program}, from {vendor}', { program, vendor });
 }
-
-/** The two letters of its mark: "Cl", "Ch". One letter would be the same for several of them. */
-export function agentMark(agent: AgentName): string {
-  return AGENT_SERVICES[agent].slice(0, 2);
-}

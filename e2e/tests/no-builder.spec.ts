@@ -98,7 +98,10 @@ async function switchBuilder(admin: Page, handle: string, on: boolean): Promise<
     await admin.goto('/');
     await openSetting(admin, 'Accounts', { exact: true });
   }
-  const builder = dialog.locator(`.account-row[data-handle="${handle}"]`).getByRole('switch', { name: `Builder for @${handle}` });
+  const row = dialog.locator(`.account-row[data-handle="${handle}"]`);
+  const builder = row.getByRole('switch', { name: `Builder for @${handle}` });
+  await expect(row).toBeVisible();
+  if (!(await builder.isVisible())) await row.locator('.account-details > summary').click();
   await builder.click();
   if (on) await expect(builder).toBeChecked();
   else await expect(builder).not.toBeChecked();
@@ -233,6 +236,7 @@ test('"New accounts get the builder" switched off: an account made afterwards st
     await admin.goto('/');
     await openSetting(admin, 'Accounts', { exact: true });
     const accounts = admin.getByRole('dialog', { name: 'Accounts' });
+    for (const handle of ['emil', 'dora']) await accounts.locator(`.account-row[data-handle="${handle}"] .account-details > summary`).click();
     await expect(accounts.getByRole('switch', { name: 'Builder for @emil' })).not.toBeChecked();
     await expect(accounts.getByRole('switch', { name: 'Builder for @dora' })).toBeChecked();
   } finally {

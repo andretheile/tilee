@@ -58,7 +58,7 @@ test('a routine asks to write a shared widget, the user agrees, and its write th
   const proposal = dialog.getByRole('group', { name: 'Routine “Echo keeper”: waiting for you' });
   await expect(proposal.locator('.routine-proposal-prompt')).toHaveText('Keep the echo current.');
   await expect(proposal).toContainText('Every hour');
-  await expect(dialog.locator('.routine-waiting')).toHaveText('· waiting for you');
+  await expect(dialog.locator('.routine-waiting')).toHaveText('waiting for you');
   // Its switch is off until the yes, and it cannot be run yet: no "Run now" on its card.
   const onSchedule = dialog.getByRole('switch', { name: 'Echo keeper runs on its schedule' });
   await expect(onSchedule).not.toBeChecked();

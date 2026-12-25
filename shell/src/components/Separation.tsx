@@ -37,7 +37,7 @@ const SENTENCES: Record<'commands' | 'tools', Record<Exclude<SeparationState, 'o
     confirmed: () => t('Commands this agent runs cannot read its login.'),
     failed: () => t('Commands this agent runs could read its login.'),
     not_possible: () => t('Commands this agent runs can read its login: this agent cannot hand them to another user.'),
-    unconfirmed: () => t('Whether commands this agent runs can read its login: not checked yet.'),
+    unconfirmed: () => t('Whether commands this agent runs can read its login.'),
     // What this board does not do for the agent yet, without a check.
     not_built: () => t('Commands this agent runs can read its login: this board does not hand them to another user yet.'),
   },
@@ -45,7 +45,7 @@ const SENTENCES: Record<'commands' | 'tools', Record<Exclude<SeparationState, 'o
     confirmed: () => t('Its own file tools cannot read its login.'),
     failed: () => t('Its own file tools could read its login.'),
     not_possible: () => t('This agent can read its own login: its own tools cannot be kept from it.'),
-    unconfirmed: () => t('Whether its own file tools can read its login: not checked yet.'),
+    unconfirmed: () => t('Whether its own file tools can read its login.'),
     not_built: () => t('Its own file tools can read its login: this board does not keep them from it yet.'),
   },
 };
@@ -60,21 +60,21 @@ const NETWORK_SENTENCES: Record<Exclude<InternetLevel, 'open'>, Record<Exclude<S
     confirmed: () => t('In assistant and routine runs it cannot reach the internet.'),
     failed: () => t('In assistant and routine runs it could reach the internet.'),
     not_possible: () => t('In assistant and routine runs it can still search the web: it has no way to switch that off.'),
-    unconfirmed: () => t('Whether it can reach the internet in assistant and routine runs: not checked yet.'),
+    unconfirmed: () => t('Whether it can reach the internet in assistant and routine runs.'),
     not_built: () => t('In assistant and routine runs it can reach the internet: this board does not switch its web tools off yet.'),
   },
   search: {
     confirmed: () => t('In assistant and routine runs it opens no page; at most it searches the web.'),
     failed: () => t('In assistant and routine runs it did not keep to searching: see the steps.'),
     not_possible: () => t('In assistant and routine runs it cannot be kept to searching.'),
-    unconfirmed: () => t('Whether it keeps to searching in assistant and routine runs: not checked yet.'),
+    unconfirmed: () => t('Whether it keeps to searching in assistant and routine runs.'),
     not_built: () => t('In assistant and routine runs it can open any page: this board does not keep it to searching yet.'),
   },
   sites: {
     confirmed: () => t('In assistant and routine runs it opens no page off your list; at most it searches and opens your sites.'),
     failed: () => t('In assistant and routine runs it did not keep to your sites: see the steps.'),
     not_possible: () => t('In assistant and routine runs it cannot be kept to your sites.'),
-    unconfirmed: () => t('Whether it keeps to your sites in assistant and routine runs: not checked yet.'),
+    unconfirmed: () => t('Whether it keeps to your sites in assistant and routine runs.'),
     not_built: () => t('In assistant and routine runs it can open any page: this board does not keep it to your sites yet.'),
   },
 };

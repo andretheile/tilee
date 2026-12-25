@@ -4,7 +4,7 @@
 
 import type { Locator, Page } from '@playwright/test';
 import { resolveTheme, themeBase } from '../../shell/src/shared/theme.ts';
-import { chooseInMenu, openSetting } from '../support/menu.ts';
+import { adjustLook, chooseInMenu, openSetting } from '../support/menu.ts';
 import { fitsWidth } from '../support/page.ts';
 import { apiCall, boardFiles, claudeReady, expect, frame, test, type World } from '../support/server.ts';
 
@@ -104,8 +104,8 @@ test('an accent is the second colour of the print, on the page and in the tiles,
   const { page, runner } = await onLeaf(world, 'leafset', DESK);
   const dialog = await openSetting(page, 'Look');
   await expect(dialog.getByRole('radio', { name: /^Tear-off calendar/ })).toBeChecked();
-  const adjust = dialog.getByRole('region', { name: 'Adjust “Tear-off calendar”' });
-  await expect(adjust.getByRole('heading')).toHaveText(['Adjust “Tear-off calendar”', 'Second colour of the print', 'Font']);
+  const adjust = await adjustLook(dialog, 'Tear-off calendar');
+  await expect(adjust.getByRole('heading')).toHaveText(['Second colour of the print', 'Font']);
   const second = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--red').trim());
   const inTile = () => frame(page, 'echo').locator('html').evaluate((html) => getComputedStyle(html).getPropertyValue('--t-second').trim());
   expect(await second()).toBe(resolveTheme(themeBase('leaf'), false).danger);

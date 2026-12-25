@@ -24,13 +24,14 @@ import {
   type StaySignedIn,
 } from '../shared/index.ts';
 import { useAction, type Action } from '../action.ts';
-import { AGENT_SERVICES, agentMark, agentRuns } from '../agent-names.ts';
+import { AGENT_SERVICES, agentRuns } from '../agent-names.ts';
 import { atText, availability, deadlines, leftText, PAUSE_CHOICES, STAY_LABELS, untilText, type Availability } from '../availability.ts';
 import { canReach, errorSentence, HubError, isWaking, notWoken, offlineSentence, type BoardClient, type ClientState, type LoginView } from '../client.ts';
 import { fullTime, relativeTime, useNow, useNowUntil } from '../hooks.ts';
 import { formatDate, t, useLanguage } from '../i18n/index.ts';
 import { useWindow } from '../windows.ts';
 import { CloseButton } from './CloseButton.tsx';
+import { WithHint } from './Hint.tsx';
 import { AlertIcon, CheckIcon, ClockIcon, CopyIcon, ExternalIcon, KeyIcon, LockIcon, PlugIcon, SpinnerIcon } from './icons.tsx';
 import { SeparationSection } from './Separation.tsx';
 import { SleepChoice } from './Settings.tsx';
@@ -168,7 +169,7 @@ function accessText(state: Availability, now: number, label: string): string | n
   switch (state.kind) {
     case 'ready':
       return state.until === null
-        ? t('Stays signed in until you sign it out.')
+        ? null
         : t('{left} left: your workspace signs {agent} out {when}.', { left: leftText(state.until - now), agent: label, when: atText(state.until, now) });
     case 'paused':
       return state.until === null
@@ -269,14 +270,6 @@ function AccessControls({ name, agent, state, busy, run, client }: AccessControl
   );
 }
 
-function AgentMark({ agent }: { agent: AgentName }) {
-  return (
-    <span className="agent-mark" aria-hidden="true">
-      {agentMark(agent)}
-    </span>
-  );
-}
-
 // --- the agents panel ------------------------------------------------------------------------
 
 interface AgentsPanelProps {
@@ -298,7 +291,6 @@ export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPan
   const [signedOut, setSignedOut] = useState<AgentName | null>(null);
   const agents = state.agents;
   const installed = AGENT_NAMES.filter((name) => agents?.agents[name]?.installed);
-  const missing = AGENT_NAMES.filter((name) => agents?.agents[name] && !agents.agents[name]?.installed);
   const online = agents?.workspace.online ?? state.board?.workspace?.online ?? false;
   // Signing in and out, and a check, wake a sleeping workspace and wait for it.
   const waking = isWaking(state.board?.workspace);
@@ -353,21 +345,6 @@ export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPan
           </p>
         )}
 
-        {agents && !agents.separateUsers && installed.length > 0 && (
-          <p className="agents-separation-off" data-testid="separation-off">
-            <LockIcon size={12} />{' '}
-            {agents.workspace.ownMachine
-              ? t('Your workspace runs on your own computer and has not said that it keeps each agent apart from its own login, which it does only in the container of compose.workspace.yaml. Start it that way.')
-              : t('Your workspace does not run with separate users yet, so it cannot be checked whether each agent is kept from its own login. Your administrator can update it.')}
-          </p>
-        )}
-        {/* Where the workspace runs. */}
-        {agents?.workspace.ownMachine && (
-          <p className="share-hint" data-testid="own-machine">
-            {t('Your workspace runs on your own computer: your agents, their sign-ins and your tiles\' scripts are there, not on this server.')}
-          </p>
-        )}
-
         {!agents ? (
           <p className="share-hint">{t('Loading…')}</p>
         ) : noWorkspace ? null : installed.length === 0 ? (
@@ -383,7 +360,6 @@ export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPan
               const access = signingIn ? null : accessText(available, now, AGENT_LABELS[name]);
               return (
                 <li key={name} className="agent-row" data-agent={name} data-signed-in={String(agent.signedIn)} data-availability={available.kind}>
-                  <AgentMark agent={name} />
                   <div className="agent-text">
                     <p className="agent-name">{AGENT_SERVICES[name]}</p>
                     <p className="agent-program">{agentRuns(name)}</p>
@@ -434,7 +410,7 @@ export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPan
                     {agent.signedIn !== true ? (
                       <button
                         type="button"
-                        className="button button-small button-primary"
+                        className="button button-small"
                         disabled={!reachable || signingIn}
                         onClick={() => void client.startLogin(name)}
                       >
@@ -461,7 +437,6 @@ export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPan
             })}
           </ul>
         )}
-        {missing.length > 0 && <p className="share-hint">{t('Not installed in your workspace: {agents}.', { agents: missing.map((n) => AGENT_LABELS[n]).join(', ') })}</p>}
         {/* Whether the workspace sleeps while nobody uses it, and the account's switch. */}
         <SleepChoice state={state} client={client} className="agents-sleep" />
         {error && (
@@ -472,35 +447,51 @@ export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPan
 
         {/* For whoever wants them: each agent's version and its checks, and the way to a terminal. */}
         {agents && !noWorkspace && (
-          <details className="quiet-details agents-details" open={detailsOpen} onToggle={(event) => setDetailsOpen(event.currentTarget.open)} data-testid="agents-details">
+          <details className="fold fold-plain" open={detailsOpen} onToggle={(event) => setDetailsOpen(event.currentTarget.open)} data-testid="agents-details">
             <summary>{t('Details')}</summary>
-            {installed.map((name) => {
-              const agent = agents.agents[name]!;
-              const available = availability(agent, now);
-              return (
-                <section key={name} className="agents-detail" data-checks-agent={name} aria-label={AGENT_LABELS[name]}>
-                  <p className="agents-detail-name">
-                    {AGENT_LABELS[name]}
-                    {agent.version && <span className="agent-version">{agent.version}</span>}
-                  </p>
-                  {checked.includes(name) && (
-                    <SeparationSection
-                      name={name}
-                      agent={agent}
-                      client={client}
-                      online={reachable}
-                      available={available.kind === 'ready' || available.kind === 'unknown'}
-                      anyChecking={AGENT_NAMES.some((other) => agents.agents[other]?.separation?.checking)}
-                    />
-                  )}
-                </section>
-              );
-            })}
-            <p className="dialog-link agents-foot">
-              {agents.workspace.ownMachine
-                ? t('Prefer a terminal? On your computer, in the agent\'s home and never in /workspace: docker compose -f compose.workspace.yaml exec --user <the agent\'s user> --workdir /home/<the agent\'s user> workspace <its command>.')
-                : t("Prefer a terminal? Your administrator can open one in your workspace with scripts/ws, also as the agent's user.")}
-            </p>
+            <div className="fold-body">
+              {!agents.separateUsers && installed.length > 0 && (
+                <p className="agents-separation-off" data-testid="separation-off">
+                  <LockIcon size={12} />{' '}
+                  {agents.workspace.ownMachine
+                    ? t('Your workspace runs on your own computer and has not said that it keeps each agent apart from its own login, which it does only in the container of compose.workspace.yaml. Start it that way.')
+                    : t('Your workspace does not run with separate users yet, so it cannot be checked whether each agent is kept from its own login. Your administrator can update it.')}
+                </p>
+              )}
+              {/* Where the workspace runs. */}
+              {agents.workspace.ownMachine && (
+                <p className="dialog-link" data-testid="own-machine">
+                  {t('Your workspace runs on your own computer: your agents, their sign-ins and your tiles\' scripts are there, not on this server.')}
+                </p>
+              )}
+              {installed.map((name) => {
+                const agent = agents.agents[name]!;
+                const available = availability(agent, now);
+                return (
+                  <section key={name} className="agents-detail" data-checks-agent={name} aria-label={AGENT_LABELS[name]}>
+                    <p className="agents-detail-name">
+                      {AGENT_LABELS[name]}
+                      {agent.version && <span className="agent-version">{agent.version}</span>}
+                    </p>
+                    {checked.includes(name) && (
+                      <SeparationSection
+                        name={name}
+                        agent={agent}
+                        client={client}
+                        online={reachable}
+                        available={available.kind === 'ready' || available.kind === 'unknown'}
+                        anyChecking={AGENT_NAMES.some((other) => agents.agents[other]?.separation?.checking)}
+                      />
+                    )}
+                  </section>
+                );
+              })}
+              <p className="dialog-link agents-foot">
+                {agents.workspace.ownMachine
+                  ? t('Prefer a terminal? On your computer, in the agent\'s home and never in /workspace: docker compose -f compose.workspace.yaml exec --user <the agent\'s user> --workdir /home/<the agent\'s user> workspace <its command>.')
+                  : t("Prefer a terminal? Your administrator can open one in your workspace with scripts/ws, also as the agent's user.")}
+              </p>
+            </div>
           </details>
         )}
         {onModels && (
@@ -557,16 +548,18 @@ export function SignInDialog({ login, client }: { login: LoginView; client: Boar
     >
       <div className="dialog-body">
         <header className="dialog-head">
-          <div>
+          <WithHint
+            about={t('Sign in to {agent}', { agent: label })}
+            hint={
+              own?.lead ??
+              t("You sign in on {vendor}'s own site, in a new tab. This board never sees your password, and {agent} keeps its login in your workspace.", {
+                vendor: VENDORS[login.agent],
+                agent: label,
+              })
+            }
+          >
             <h2 id="signin-title">{t('Sign in to {agent}', { agent: label })}</h2>
-            <p className="dialog-lead">
-              {own?.lead ??
-                t("You sign in on {vendor}'s own site, in a new tab. This board never sees your password, and {agent} keeps its login in your workspace.", {
-                  vendor: VENDORS[login.agent],
-                  agent: label,
-                })}
-            </p>
-          </div>
+          </WithHint>
           <CloseButton label={ended ? undefined : t('Cancel sign-in')} onClick={close} />
         </header>
 
@@ -580,7 +573,11 @@ export function SignInDialog({ login, client }: { login: LoginView; client: Boar
             }}
           >
             <fieldset>
-              <legend className="signin-step-title">{t('Stay signed in')}</legend>
+              <legend className="signin-step-title">
+                <WithHint about={t('Stay signed in')} hint={STAY_NOTE}>
+                  <span>{t('Stay signed in')}</span>
+                </WithHint>
+              </legend>
               <div className="stay-choices" role="radiogroup" aria-label={t('Stay signed in')}>
                 {STAY_SIGNED_IN.map((choice) => (
                   <label key={String(choice)} className="stay-choice">
@@ -590,9 +587,6 @@ export function SignInDialog({ login, client }: { login: LoginView; client: Boar
                 ))}
               </div>
             </fieldset>
-            <p className="signin-note signin-stay-note" data-testid="signin-stay-note">
-              <LockIcon size={11} /> {STAY_NOTE}
-            </p>
           </form>
         )}
 
@@ -634,7 +628,7 @@ export function SignInDialog({ login, client }: { login: LoginView; client: Boar
             </>
           ) : (
             <>
-              <span className="dialog-link">{t('The sign-in stops by itself after 10 minutes.')}</span>
+              <span />
               <button type="button" className="button" onClick={close}>
                 {t('Cancel sign-in')}
               </button>

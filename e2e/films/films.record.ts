@@ -158,7 +158,7 @@ test('together', async ({ world, server, browser }) => {
     await film.type(mira.page, '@theo', { letters: 1, ms: 120 });
     await film.press(share.getByText('Can tick and add', { exact: true }), { hold: 250 });
     await film.press(share.getByRole('button', { name: 'Share', exact: true }), { hold: 900 });
-    await film.press(share.getByRole('button', { name: 'Done' }), { hold: 300 });
+    await film.press(share.getByRole('button', { name: 'Close', exact: true }), { hold: 300 });
     film.say('Theo sees this tile, and nothing else of the board.');
     await expect(theo.page.getByTestId('notices-button')).toHaveAttribute('data-dot', 'waits');
     await film.show(500);

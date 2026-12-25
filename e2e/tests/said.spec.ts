@@ -339,7 +339,7 @@ test('a widget’s restore in German: why it was refused, and a widget brought b
   await expect(refused).toContainText(reason);
   const [prefix] = catalog['Could not restore the version from {time}: {reason}']!.split('{time}');
   await expect(refused).toHaveText(new RegExp(`^${prefix!.replace(/[.*+?^$()[\]\\|]/g, '\\$&')}`));
-  await dialog.getByRole('button', { name: G('Done') }).click();
+  await dialog.getByRole('button', { name: G('Close'), exact: true }).click();
 
   // "Bring back": the folder is back, its tile could not be placed, said in German, not "is back on your board".
   const panel = await boardHistory(page, G('Board history'));

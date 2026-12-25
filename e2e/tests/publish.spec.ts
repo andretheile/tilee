@@ -52,7 +52,7 @@ test('a source made in Settings publishes a widget and its data; the board and t
   await openSetting(page, 'Publishing');
   const dialog = page.locator('dialog.settings-dialog');
   await expect(dialog.getByRole('heading', { name: 'Publishing' })).toBeVisible();
-  await expect(dialog.getByText('Nothing may publish here yet.')).toBeVisible();
+  await expect(dialog.getByText('No project publishes here yet.')).toBeVisible();
 
   await dialog.getByRole('button', { name: 'Make a source' }).click();
   await dialog.getByLabel('Name').fill('budget-repo');

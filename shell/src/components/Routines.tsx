@@ -46,13 +46,15 @@ import { useAction } from '../action.ts';
 import { availability, untilText } from '../availability.ts';
 import { canReach, errorSentence, HubError, isWaking, notWoken, offlineSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
-import { formatDate, formatNumber, language, t, tx } from '../i18n/index.ts';
+import { formatDate, language, t, tx } from '../i18n/index.ts';
 import { cannotText, inlineLevelName, levelName, levelText, ROUTINE_WANTS } from '../internet.ts';
 import { AlertIcon, CheckIcon, ClockIcon, GlobeIcon, LockIcon, PencilIcon, PlayIcon, PlusIcon, RefreshIcon, SendIcon, SpinnerIcon, TrashIcon, UsersIcon, WarningIcon } from './icons.tsx';
 import { givenOf } from './OtherServers.tsx';
 import { audienceSentence } from './Tile.tsx';
 import { saidText } from '../i18n/said.ts';
 import { waitingWord } from './Waking.tsx';
+import { Field, Hint, littleLeft } from './Hint.tsx';
+import { SwitchRow } from './SwitchRow.tsx';
 import { SettingsFoot, useUnsaved } from './settings-foot.tsx';
 import { settingsPlace } from '../settings-place.ts';
 import { shownTitle } from '../tile-names.ts';
@@ -502,24 +504,10 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
           />
         ) : (
           <>
-            {data && (
-              <div className="routine-usage" data-limited={limited ? '' : undefined}>
-                <div className="routine-usage-text">
-                  <span>{t('Runs today')}</span>
-                  <strong>{t('{runs} of {limit}', { runs: data.runsToday, limit: data.dailyLimit })}</strong>
-                </div>
-                <div
-                  className="routine-meter"
-                  role="meter"
-                  aria-label={t('Routine runs today')}
-                  aria-valuemin={0}
-                  aria-valuemax={data.dailyLimit}
-                  aria-valuenow={data.runsToday}
-                >
-                  <span style={{ width: `${Math.min(100, (data.runsToday / data.dailyLimit) * 100)}%` }} />
-                </div>
-                {limited && <p className="routine-usage-note">{t('The daily limit is reached: routines wait for tomorrow.')}</p>}
-              </div>
+            {data && littleLeft(data.runsToday, data.dailyLimit) && (
+              <p className="dialog-notice" role="status" data-testid="routine-usage">
+                {limited ? t('The daily limit is reached: routines wait for tomorrow.') : t('Runs today: {runs} of {limit}', { runs: data.runsToday, limit: data.dailyLimit })}
+              </p>
             )}
             {data && !online && (
               <p className="dialog-notice" role="status">
@@ -573,11 +561,6 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
                       <div className="routine-main">
                         <p className="routine-title">
                           <span>{routine.title}</span>
-                          {routine.quiet && (
-                            <span className="routine-quiet" title={t('Only tells you when there is something to say')}>
-                              {t('Quiet')}
-                            </span>
-                          )}
                           {routine.arranges && (
                             <span className="routine-quiet routine-arranges" data-testid="routine-arranges" title={t('Its runs put your tiles in the order of what matters today')}>
                               {t('Arranges your board')}
@@ -596,16 +579,18 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
                           )}
                         </p>
                         <p className="routine-schedule">
-                          <ClockIcon size={12} />
-                          {scheduleText(routine.schedule)}
+                          <span>
+                            <ClockIcon size={12} />
+                            {scheduleText(routine.schedule)}
+                          </span>
                           {waiting ? (
-                            <span className="routine-next routine-waiting">· {t('waiting for you')}</span>
+                            <span className="routine-next routine-waiting">{t('waiting for you')}</span>
                           ) : routine.enabled && routine.nextRun ? (
                             <span className="routine-next" title={fullTime(routine.nextRun)}>
-                              · {t('next {when}', { when: relativeTime(routine.nextRun, now) })}
+                              {t('next {when}', { when: relativeTime(routine.nextRun, now) })}
                             </span>
                           ) : (
-                            <span className="routine-next">· {t('off#routine')}</span>
+                            <span className="routine-next">{t('off#routine')}</span>
                           )}
                         </p>
                         <p className="routine-last" data-state={last} title={routine.lastRun ? fullTime(routine.lastRun.at) : undefined}>
@@ -649,9 +634,9 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
                             <p className="routine-widget routine-on-event">
                               <RefreshIcon size={11} />
                               <span data-testid="routine-on-event">
-                                {t('Also runs when its tile asks')}
-                                {' · '}
-                                {t('{runs} of {limit} today', { runs: routine.eventRunsToday, limit: routine.maxEventRuns })}
+                                {littleLeft(routine.eventRunsToday, routine.maxEventRuns)
+                                  ? t('Also runs when its tile asks, {runs} of {limit} today', { runs: routine.eventRunsToday, limit: routine.maxEventRuns })
+                                  : t('Also runs when its tile asks')}
                               </span>
                               <button
                                 type="button"
@@ -663,9 +648,7 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
                               </button>
                             </p>
                             {/* A run may switch the routine on again; this it cannot give back. */}
-                            <p className="routine-on-event-hint" data-testid="routine-on-event-hint">
-                              {t('Taking this away is the stop that no run can undo; a run may switch the routine on again, but not this.')}
-                            </p>
+                            <Hint about={t('Take that away')}>{t('Taking this away is the stop that no run can undo; a run may switch the routine on again, but not this.')}</Hint>
                           </div>
                         )}
                         {(routine.onEvent || routine.recentRuns.some((run) => run.by === 'refresh' || run.by === 'job')) && !waiting && <RecentRuns routine={routine} now={now} />}
@@ -1019,7 +1002,8 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
                 </label>
               ))}
             </div>
-            <span className="field-hint">{days.length === 0 || days.length === 7 ? t('Every day.') : t('Only on the days you picked.')}</span>
+            {/* None picked is every day, which the days themselves do not show. */}
+            <span className="field-hint">{days.length === 0 && t('Every day.')}</span>
           </div>
         ) : kind === 'monthly' ? (
           <div className="routine-every">
@@ -1062,110 +1046,97 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
         )}
       </fieldset>
 
-      <label className="field">
-        <span className="field-label">{t('What the assistant does')}</span>
-        <textarea
-          className="input routine-prompt"
-          name="prompt"
-          rows={5}
-          maxLength={PROMPT_MAX}
-          placeholder={t('Look at my calendar and the weather, and put what matters today into Today.')}
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
+      <Field
+        label={t('What the assistant does')}
+        hint={t('The assistant reads your data and may change it and what is in Today; it never changes your tiles.')}
+      >
+        {(id) => (
+          <>
+            <textarea
+              id={id}
+              className="input routine-prompt"
+              name="prompt"
+              rows={5}
+              maxLength={PROMPT_MAX}
+              placeholder={t('Look at my calendar and the weather, and put what matters today into Today.')}
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+            />
+            {prompt.length > PROMPT_MAX - 500 && <span className="field-hint">{t('{n} character left|{n} characters left', { n: PROMPT_MAX - prompt.length })}</span>}
+          </>
+        )}
+      </Field>
+
+      <Field label={t('Keeps a tile current')} hint={t('Its tile then says it is kept current by this routine, and refreshing the tile runs it.')}>
+        {(id) => (
+          <select id={id} className="input" value={widget} onChange={(e) => setWidget(e.target.value)}>
+            <option value="">{t('No tile of its own')}</option>
+            {widgets.map((w) => (
+              <option key={w.name} value={w.name} disabled={taken.has(w.name) && taken.get(w.name) !== routine?.id}>
+                {taken.has(w.name) && taken.get(w.name) !== routine?.id ? t('{title} (has a routine)', { title: w.title }) : w.title}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+
+      {widget && (
+        <SwitchRow
+          label={t('Also runs when its tile asks')}
+          hint={t('Its refresh script or a job may start it when it notices something, at least {gap} minutes apart.', { gap: EVENT_GAP_MINUTES })}
+          checked={onEvent}
+          onChange={setOnEvent}
         />
-        <span className="field-hint">
-          {t('The assistant reads your data and may change it and what is in Today; it never changes your tiles.')}
-          {prompt.length > PROMPT_MAX - 500 ? ` ${formatNumber(prompt.length)} / ${formatNumber(PROMPT_MAX)}` : ''}
-        </span>
-      </label>
-
-      <label className="field">
-        <span className="field-label">{t('Keeps a tile current')}</span>
-        <select className="input" value={widget} onChange={(e) => setWidget(e.target.value)}>
-          <option value="">{t('No tile of its own')}</option>
-          {widgets.map((w) => (
-            <option key={w.name} value={w.name} disabled={taken.has(w.name) && taken.get(w.name) !== routine?.id}>
-              {taken.has(w.name) && taken.get(w.name) !== routine?.id ? t('{title} (has a routine)', { title: w.title }) : w.title}
-            </option>
-          ))}
-        </select>
-        <span className="field-hint">{t('Its tile then says it is kept current by this routine, and refreshing the tile runs it.')}</span>
-      </label>
-
-      <label className="share-option routine-quiet-option routine-on-event-option">
-        <input type="checkbox" checked={Boolean(widget) && onEvent} disabled={!widget} onChange={(e) => setOnEvent(e.target.checked)} />
-        <span className="share-option-text">
-          <span className="share-option-name">{t('Also runs when its tile asks')}</span>
-          <span className="share-option-meta">
-            {widget
-              ? t('Its refresh script or a job may start it when it notices something, at least {gap} minutes apart.', { gap: EVENT_GAP_MINUTES })
-              : t('Choose the tile it keeps current first.')}
-          </span>
-        </span>
-      </label>
+      )}
       {widget && onEvent && (
-        <label className="field routine-event-limit">
-          <span className="field-label">{t('Times a day its tile may start it')}</span>
-          <input
-            className="input routine-minutes"
-            type="number"
-            name="maxEventRuns"
-            min={1}
-            max={EVENT_RUNS_MAX}
-            step={1}
-            inputMode="numeric"
-            value={maxEventRuns}
-            onChange={(e) => setMaxEventRuns(e.target.value)}
-          />
-          <span className="field-hint">{t('1 to {max}. They count toward the daily limit of routine runs too.', { max: EVENT_RUNS_MAX })}</span>
-        </label>
+        <Field className="routine-event-limit" label={t('Times a day its tile may start it')} hint={t('1 to {max}. They count toward the daily limit of routine runs too.', { max: EVENT_RUNS_MAX })}>
+          {(id) => (
+            <input
+              id={id}
+              className="input routine-minutes"
+              type="number"
+              name="maxEventRuns"
+              min={1}
+              max={EVENT_RUNS_MAX}
+              step={1}
+              inputMode="numeric"
+              value={maxEventRuns}
+              onChange={(e) => setMaxEventRuns(e.target.value)}
+            />
+          )}
+        </Field>
       )}
 
-      <label className="field">
-        <span className="field-label">{t('Internet')}</span>
-        <select className="input" aria-label={t('Internet for this routine')} value={internet} onChange={(e) => setInternet(e.target.value as InternetLevel | '')}>
-          <option value="">{routineLevel ? t('Your level for routines ({level})', { level: inlineLevelName(routineLevel) }) : t('Your level for routines')}</option>
-          {INTERNET_LEVELS.map((level) => (
-            <option key={level} value={level}>
-              {levelName(level)}
-            </option>
-          ))}
-        </select>
-        <span className="field-hint">
-          {effectiveLevel ? [levelText(effectiveLevel), levelNote(effectiveLevel)].filter(Boolean).join(' ') : t('Your level for routines is in {place}.', { place: settingsPlace('agent') })}
-        </span>
-      </label>
+      <Field label={t('Internet for this routine')} hint={t('Your level for routines is in {place}.', { place: settingsPlace('agent') })}>
+        {(id) => (
+          <>
+            <select id={id} className="input" value={internet} onChange={(e) => setInternet(e.target.value as InternetLevel | '')}>
+              <option value="">{routineLevel ? t('Your level for routines ({level})', { level: inlineLevelName(routineLevel) }) : t('Your level for routines')}</option>
+              {INTERNET_LEVELS.map((level) => (
+                <option key={level} value={level}>
+                  {levelName(level)}
+                </option>
+              ))}
+            </select>
+            {effectiveLevel && levelNote(effectiveLevel) && <span className="field-hint">{levelNote(effectiveLevel)}</span>}
+          </>
+        )}
+      </Field>
 
-      <label className="share-option routine-quiet-option">
-        <input type="checkbox" checked={quiet} onChange={(e) => setQuiet(e.target.checked)} />
-        <span className="share-option-text">
-          <span className="share-option-name">{t('Quiet')}</span>
-          <span className="share-option-meta">{t('Only tell me when there is something to say. An answer of “NOTHING” leaves no message.')}</span>
-        </span>
-      </label>
-
-      <label className="page-switch routine-arranges-option">
-        <span className="switch">
-          <input type="checkbox" role="switch" aria-label={t('Arranges your board')} checked={arranges} onChange={(e) => setArranges(e.target.checked)} />
-          <span aria-hidden="true" />
-        </span>
-        <span className="page-switch-text">
-          <span className="page-switch-name">{t('Arranges your board')}</span>
-          <span className="field-hint">{t('Its runs also put your tiles in the order of what matters today. One routine arranges your board: switched on here, it no longer does in another.')}</span>
-        </span>
-      </label>
-
+      <SwitchRow label={t('Only tell me when there is something to say')} hint={t('An answer of “NOTHING” leaves no message.')} checked={quiet} onChange={setQuiet} />
+      <SwitchRow
+        label={t('Arranges your board')}
+        hint={t('Its runs also put your tiles in the order of what matters today. One routine arranges your board: switched on here, it no longer does in another.')}
+        checked={arranges}
+        onChange={setArranges}
+      />
       {!widget && (
-        <label className="page-switch routine-arranges-option">
-          <span className="switch">
-            <input type="checkbox" role="switch" aria-label={t('Goes through the notes')} checked={tidies} onChange={(e) => setTidies(e.target.checked)} />
-            <span aria-hidden="true" />
-          </span>
-          <span className="page-switch-text">
-            <span className="page-switch-name">{t('Goes through the notes')}</span>
-            <span className="field-hint">{t('Its runs look through what your assistant noted and change none of it: what disagrees, is over or stands there twice then waits for you under “To check”. One routine does this: switched on here, it no longer does in another.')}</span>
-          </span>
-        </label>
+        <SwitchRow
+          label={t('Goes through the notes')}
+          hint={t('Its runs look through what your assistant noted and change none of it: what disagrees, is over or stands there twice then waits for you under “To check”. One routine does this: switched on here, it no longer does in another.')}
+          checked={tidies}
+          onChange={setTidies}
+        />
       )}
 
       <SettingsFoot>

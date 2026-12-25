@@ -26,6 +26,14 @@ test('a person deletes their account in the settings, cannot sign in afterwards,
   await openSetting(dialog.page(), 'Download and delete');
   await expect(dialog.getByRole('heading', { name: 'Download and delete', level: 2 })).toBeVisible();
   const section = dialog.getByTestId('delete-account');
+  await expect(section).not.toContainText('What goes');
+  // With the keyboard: the button opens the form, the password has the focus, and the last button
+  // waits for the handle typed again.
+  await section.getByRole('button', { name: 'Delete account' }).focus();
+  await page.keyboard.press('Enter');
+  const password = section.getByLabel('Current password');
+  await expect(password).toBeFocused();
+  // What goes is said before it is done, with the form.
   await expect(section).toContainText('What goes');
   await expect(section).toContainText('What does not go');
   await expect(section).toContainText(`Nobody, you included, can take the handle @${quentin.handle} for 12 months.`);
@@ -34,13 +42,6 @@ test('a person deletes their account in the settings, cannot sign in afterwards,
   await expect(section.getByTestId('delete-page-accounts')).not.toContainText('Book Club');
   await expect(section).toContainText('The page accounts you manage with others stay, without you.');
   await expect(section).not.toContainText('goes back to');
-
-  // With the keyboard: the button opens the form, the password has the focus, and the last button
-  // waits for the handle typed again.
-  await section.getByRole('button', { name: 'Delete account' }).focus();
-  await page.keyboard.press('Enter');
-  const password = section.getByLabel('Current password');
-  await expect(password).toBeFocused();
   await page.keyboard.type('not the password at all');
   const last = section.getByRole('button', { name: 'Delete my account for good' });
   await expect(last).toBeDisabled();
@@ -96,7 +97,6 @@ test('its only manager deletes a page account where page accounts are made, at a
   expect(overflow).toBeLessThanOrEqual(0);
   await form.getByRole('button', { name: 'Delete Community Garden for good' }).click();
   await expect(card).toHaveCount(0);
-  await expect(dialog.getByText('You manage no page account yet.')).toBeVisible();
   // Alice stays signed in, with her board.
   expect((await page.request.get('/api/me')).status()).toBe(200);
   await expect(createAccount(server, garden)).rejects.toThrow(/could not create .*: 409/);

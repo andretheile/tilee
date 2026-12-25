@@ -22,11 +22,9 @@
   --subtle: color-mix(in srgb, var(--board-fg) 4%, var(--board-surface));
   --shadow: 0 1px 2px rgb(20 20 24 / 0.04), 0 2px 6px -2px rgb(20 20 24 / 0.05);
   --shadow-raised: 0 18px 48px -12px rgb(20 20 24 / 0.22), 0 2px 6px rgb(20 20 24 / 0.06);
-  /* Rings of the shared chrome: a focused field, a chosen option, the halo round a status dot. */
+  /* Rings of the shared chrome: a focused field, a chosen option. */
   --ring-focus: 0 0 0 3px color-mix(in srgb, var(--board-accent) 22%, transparent);
   --ring-chosen: 0 0 0 2px color-mix(in srgb, var(--board-accent) 30%, transparent);
-  --halo-accent: 0 0 0 3px color-mix(in srgb, var(--board-accent) 20%, transparent);
-  --halo-warning: 0 0 0 3px color-mix(in srgb, var(--board-warning) 20%, transparent);
   /* Corners of the shared chrome (chips, fields, buttons, cards, menus); a look's own radius is
      --board-radius. */
   --radius-s: 6px;
@@ -430,19 +428,15 @@ a {
   height: 8px;
   border-radius: 50%;
   background: var(--board-success);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--board-success) 20%, transparent);
 }
 
 .conn[data-connection='connecting'] .conn-dot,
 .conn[data-connection='reconnecting'] .conn-dot {
   background: var(--board-warning);
-  box-shadow: var(--halo-warning);
-  animation: pulse 1.4s ease-in-out infinite;
 }
 
 .conn[data-connection='offline'] .conn-dot {
   background: var(--board-danger);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--board-danger) 20%, transparent);
 }
 
 @keyframes pulse {
@@ -646,10 +640,8 @@ a {
 .notices-group-title {
   padding: 14px 16px 4px;
   color: var(--board-muted);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-s);
   font-weight: var(--fw-strong);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .notices-list {
@@ -2080,7 +2072,6 @@ a.menu-item {
 
 .commit[data-current] .commit-rail::before {
   background: var(--board-accent);
-  box-shadow: var(--halo-accent);
 }
 
 .commit-message {
@@ -2090,6 +2081,9 @@ a.menu-item {
 }
 
 .commit-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
   margin-top: 1px;
   color: var(--board-muted);
   font-size: var(--fs-s);
@@ -2099,26 +2093,6 @@ a.menu-item {
   display: flex;
   align-items: flex-start;
   padding-top: 1px;
-}
-
-.commit-side .button {
-  opacity: 0;
-  transition: opacity 0.15s, background-color 0.15s;
-}
-
-.commit:hover .commit-side .button,
-.commit-side .button:focus-visible {
-  opacity: 1;
-}
-
-.commit:hover .commit-side .button:disabled {
-  opacity: 0.5;
-}
-
-@media (hover: none) {
-  .commit-side .button {
-    opacity: 1;
-  }
 }
 
 .badge {
@@ -3827,31 +3801,23 @@ button.tile-news-text {
 }
 
 .share-heading {
-  color: var(--board-muted);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-m);
   font-weight: var(--fw-strong);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .share-options {
-  margin: 0;
+  /* The words stand under the heading; what lights up under the pointer reaches past them. */
+  margin: 0 -8px;
   padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--board-border);
-  border-radius: var(--radius-xl);
   list-style: none;
-}
-
-.share-options li + li {
-  border-top: 1px solid var(--board-border);
 }
 
 .share-option {
   display: flex;
   align-items: center;
   gap: 11px;
-  padding: 10px 12px;
+  padding: 8px;
+  border-radius: var(--radius-m);
   cursor: pointer;
   transition: background-color 0.15s;
 }
@@ -3860,6 +3826,7 @@ button.tile-news-text {
 .share-row {
   display: flex;
   align-items: center;
+  border-radius: var(--radius-m);
 }
 
 .share-row .share-option {
@@ -4037,6 +4004,22 @@ button.tile-news-text {
   border-radius: var(--radius-xl);
 }
 
+/* In the settings and in the row of a list it is a line among others: no frame. */
+.fold-plain {
+  border: 0;
+}
+
+.fold-plain > summary {
+  margin: 0 -8px;
+  padding: 8px;
+}
+
+.fold-plain > .fold-body {
+  display: grid;
+  gap: 16px;
+  padding: 10px 0 0 14px;
+}
+
 .share-more > summary,
 .fold > summary {
   display: flex;
@@ -4086,7 +4069,7 @@ button.tile-news-text {
 .share-more-body {
   display: grid;
   gap: 18px;
-  padding: 6px 12px 14px;
+  padding: 6px 0 4px;
 }
 
 .share-option:hover {
@@ -4103,22 +4086,6 @@ button.tile-news-text {
   height: 16px;
   margin: 0;
   accent-color: var(--board-accent);
-}
-
-.share-option-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-m);
-  background: var(--hover);
-  color: var(--board-muted);
-}
-
-.share-option:has(input:checked) .share-option-icon {
-  background: color-mix(in srgb, var(--board-accent) 14%, transparent);
-  color: var(--board-accent);
 }
 
 .share-option-text {
@@ -4899,11 +4866,6 @@ button.tile-news-text {
 }
 
 /* The agent page's details: each agent's version and its checks, then the way to a terminal. */
-.agents-details[open] {
-  display: grid;
-  gap: 12px;
-}
-
 .agents-detail {
   display: grid;
   gap: 8px;
@@ -4938,10 +4900,8 @@ button.tile-news-text {
   align-items: center;
   gap: 6px;
   color: var(--board-muted);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-s);
   font-weight: var(--fw-strong);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .separation-points {
@@ -5195,21 +5155,6 @@ button.tile-news-text {
   border-top: 1px solid var(--board-border);
 }
 
-.agent-mark {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: var(--radius-l);
-  background: var(--subtle);
-  box-shadow: inset 0 0 0 1px var(--board-border);
-  color: var(--board-fg);
-  font-size: var(--fs-s);
-  font-weight: var(--fw-bold);
-  letter-spacing: 0.02em;
-}
-
 .agent-text {
   flex: 1;
   min-width: 0;
@@ -5255,7 +5200,6 @@ button.tile-news-text {
 
 .agent-row[data-signed-in='true'] .agent-dot {
   background: var(--board-success);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--board-success) 20%, transparent);
 }
 
 .agent-row[data-signed-in='false'] .agent-dot {
@@ -5269,7 +5213,6 @@ button.tile-news-text {
  */
 .agent-row[data-availability='paused'] .agent-dot {
   background: var(--board-accent);
-  box-shadow: var(--halo-accent);
 }
 
 .agent-row[data-availability='time-up'] .agent-dot,
@@ -5691,7 +5634,6 @@ button.tile-news-text {
   border: 2px solid var(--board-bg);
   border-radius: 50%;
   background: var(--board-accent);
-  animation: pulse 1.4s ease-in-out infinite;
 }
 
 /* A drawer on the right, over the board, which keeps its width and place; on a phone the whole screen. */
@@ -5832,7 +5774,7 @@ button.tile-news-text {
 
 .chat-agent-dot[data-ok] {
   background: var(--board-success);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--board-success) 20%, transparent);
+  box-shadow: none;
 }
 
 .chat-head-actions {
@@ -5916,7 +5858,6 @@ button.tile-news-text {
   height: 7px;
   border-radius: 50%;
   background: var(--board-accent);
-  box-shadow: var(--halo-accent);
 }
 
 /* Under the assistant's tab: the board's chat and the chats of tiles. */
@@ -6531,10 +6472,8 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 .chat-topics-day {
   margin: 12px 8px 4px;
   color: var(--board-muted);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-s);
   font-weight: var(--fw-strong);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .chat-topics-item {
@@ -6545,7 +6484,6 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   min-height: 44px;
   padding: 6px 8px;
   border: 0;
-  border-left: 2px solid transparent;
   border-radius: var(--radius-m);
   background: transparent;
   color: var(--board-fg);
@@ -6560,7 +6498,6 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 }
 
 .chat-topics-item[aria-current='true'] {
-  border-left-color: var(--board-fg);
   background: var(--hover);
 }
 
@@ -6732,10 +6669,8 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   gap: 10px;
   margin: 6px 0;
   color: var(--board-muted);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-s);
   font-weight: var(--fw-strong);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .chat-divider::before,
@@ -6852,10 +6787,8 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   align-items: center;
   gap: 6px;
   color: color-mix(in srgb, var(--board-accent) 75%, var(--board-fg));
-  font-size: var(--fs-xs);
+  font-size: var(--fs-s);
   font-weight: var(--fw-strong);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
 }
 
 .chat-suggestion-text {
@@ -7201,8 +7134,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 }
 
 .md-quote {
-  padding: 2px 0 2px 10px;
-  border-left: 3px solid color-mix(in srgb, var(--board-accent) 35%, var(--board-border));
+  padding: 2px 0 2px 14px;
   color: var(--board-muted);
 }
 
@@ -7325,8 +7257,6 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   color: var(--board-muted);
   font-size: var(--fs-xs);
   font-weight: var(--fw-strong);
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 
@@ -7353,31 +7283,6 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   justify-content: space-between;
   color: var(--board-muted);
   font-size: var(--fs-m);
-}
-
-.routine-usage-text strong {
-  color: var(--board-fg);
-  font-weight: var(--fw-strong);
-  font-variant-numeric: tabular-nums;
-}
-
-.routine-meter {
-  height: 6px;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: var(--hover);
-}
-
-.routine-meter span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--board-accent);
-  transition: width 0.2s;
-}
-
-.routine-usage[data-limited] .routine-meter span {
-  background: var(--board-warning);
 }
 
 .routine-usage-note {
@@ -7446,13 +7351,9 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 
 .routine-quiet {
   flex: none;
-  padding: 1px 7px;
-  border-radius: var(--radius-pill);
-  background: var(--hover);
   color: var(--board-muted);
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-strong);
-  letter-spacing: 0.03em;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-regular);
 }
 
 .routine-internet {
@@ -7469,6 +7370,19 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   min-width: 0;
   color: var(--board-muted);
   font-size: var(--fs-s);
+}
+
+/* On a phone the next run stands under the times, not beside them. */
+.routine-schedule {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.routine-schedule > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 .routine-schedule svg,
@@ -7759,12 +7673,6 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   resize: vertical;
 }
 
-.routine-quiet-option {
-  padding: 10px 12px;
-  border: 1px solid var(--board-border);
-  border-radius: var(--radius-xl);
-}
-
 .routine-quiet-option .share-option-name,
 .routine-quiet-option .share-option-meta {
   white-space: normal;
@@ -8044,7 +7952,6 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   color: var(--board-accent);
 }
 
-
 /* What waits for the workspace's wake, as a line of its own (Waking.tsx); a button says it in its label. */
 .waiting-wake {
   display: flex;
@@ -8152,10 +8059,34 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 .settings-group-name {
   padding: 6px 10px 4px;
   color: var(--board-muted);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-s);
   font-weight: var(--fw-strong);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+}
+
+/* The heading of what few boards need: pressed, it shows its entries. */
+.settings-unfold {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.settings-unfold:hover {
+  color: var(--board-fg);
+}
+
+.settings-unfold[aria-expanded='true'] > svg {
+  transform: rotate(180deg);
+}
+
+.settings-entries[hidden] {
+  display: none;
 }
 
 .settings-entries {
@@ -8221,9 +8152,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 }
 
 .settings-entry[aria-current='page'] {
-  background: var(--board-surface);
-  box-shadow: var(--shadow), 0 0 0 1px var(--board-border);
-  font-weight: var(--fw-strong);
+  background: color-mix(in srgb, var(--board-fg) 9%, transparent);
 }
 
 .settings-entry[aria-current='page'] > svg {
@@ -8258,7 +8187,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   border-bottom: 1px solid var(--board-border);
 }
 
-.settings-main > .dialog-head > div {
+.settings-main > .dialog-head > :is(h2, .with-hint) {
   flex: 1;
   min-width: 0;
 }
@@ -8289,7 +8218,6 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
   gap: 8px;
   margin-top: 4px;
 }
@@ -8406,27 +8334,26 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   min-width: 0;
 }
 
+/* A button is as wide as its words, under what it belongs to. */
+.settings-section > .button {
+  justify-self: start;
+}
+
 /* What belongs to this browser alone, after the board's look. */
 .settings-body > fieldset + .settings-section {
   padding-top: 18px;
   border-top: 1px solid var(--board-border);
 }
 
-/* What can be adjusted of the look chosen above. */
-.look-adjust {
-  gap: 16px;
-  padding-left: 14px;
-  border-left: 2px solid var(--board-border);
-}
-
-.look-adjust > .settings-heading + .field-hint {
-  margin: -10px 0 0;
-}
-
 .settings-pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
+}
+
+/* As many as fit beside each other. */
+.settings-pair-wrap {
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
 }
 
 .settings-pair > div {
@@ -8825,25 +8752,19 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 0.9fr);
   align-items: end;
   gap: 4px 12px;
-  padding: 12px 0;
+  padding: 8px 0;
 }
 
-.model-row + .model-row {
-  border-top: 1px solid var(--board-border);
-}
-
-.model-kind {
-  align-self: center;
+/* On its fields' line. */
+.model-row > .model-name {
+  display: grid;
+  align-content: center;
+  min-height: 38px;
 }
 
 .model-name {
   font-size: var(--fs-l);
   font-weight: var(--fw-strong);
-}
-
-.model-text {
-  color: var(--board-muted);
-  font-size: var(--fs-s);
 }
 
 .model-field {
@@ -8891,30 +8812,21 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 }
 
 .internet-levels {
-  overflow: hidden;
-  border: 1px solid var(--board-border);
-  border-radius: var(--radius-xl);
+  display: grid;
 }
 
 .internet-level {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 9px 11px;
+  padding: 7px 8px;
+  border-radius: var(--radius-m);
   cursor: pointer;
   transition: background-color 0.15s;
 }
 
-.internet-level + .internet-level {
-  border-top: 1px solid var(--board-border);
-}
-
 .internet-level:hover {
   background: var(--hover);
-}
-
-.internet-level[data-checked] {
-  background: color-mix(in srgb, var(--board-accent) 8%, transparent);
 }
 
 .internet-level input {
@@ -8929,41 +8841,19 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   display: grid;
   gap: 2px;
   min-width: 0;
-}
-
-.internet-level-name {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
   font-size: var(--fs-m);
-  font-weight: var(--fw-strong);
-}
-
-.internet-default {
-  color: var(--board-muted);
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-strong);
-}
-
-.internet-level-meaning {
-  color: var(--board-muted);
-  font-size: var(--fs-s);
-  line-height: 1.4;
 }
 
 /* What the active agent gets instead of a level it cannot give here. */
 .internet-level-cannot {
   color: var(--board-muted);
   font-size: var(--fs-s);
-  font-style: italic;
   line-height: 1.4;
 }
 
 /* At this level the agent's runs do not start: said plainly, as a warning. */
 .internet-level-cannot[data-fit='refuses'] {
   color: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
-  font-style: normal;
-  font-weight: var(--fw-strong);
 }
 
 .internet-sites {
@@ -9017,24 +8907,6 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 
 .internet-site-add .button {
   flex: none;
-}
-
-/* What stays true at every level: said plainly, not as an alarm. */
-.internet-strangers {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 9px 11px;
-  border-radius: var(--radius-l);
-  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 10%, transparent));
-  color: color-mix(in srgb, var(--board-warning) 55%, var(--board-fg));
-  font-size: var(--fs-m);
-  line-height: 1.45;
-}
-
-.internet-strangers svg {
-  flex: none;
-  transform: translateY(2px);
 }
 
 /* ---------------------------------------------------------------- arrange mode */
@@ -9156,8 +9028,6 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   color: var(--board-muted);
   font-size: var(--fs-xs);
   font-weight: var(--fw-strong);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .arrange-tray-empty {
@@ -9417,12 +9287,6 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 }
 
 /* The stop that no run can undo, said beside it. */
-.routine-on-event-hint {
-  margin: 2px 0 0 17px;
-  color: var(--board-muted);
-  font-size: var(--fs-s);
-}
-
 /* A routine that waits for its turn behind another routine's run. */
 .routine-waits {
   color: var(--board-fg);
@@ -9851,9 +9715,9 @@ pre.routine-change-before {
     flex-wrap: wrap;
   }
 
-  /* The text takes the row beside the mark; the buttons go to the next line, under the text. */
+  /* The text takes the row; the buttons go to the next line, under it. */
   .agent-text {
-    flex: 1 1 calc(100% - 46px);
+    flex: 1 1 100%;
   }
 
   .chat-tab {
@@ -9864,7 +9728,6 @@ pre.routine-change-before {
   .agent-actions {
     justify-content: flex-start;
     max-width: none;
-    margin-left: 46px;
   }
 
   .signin-code-form {
@@ -10404,6 +10267,17 @@ pre.routine-change-before {
   margin-top: 1px;
 }
 
+/* One line beside its switch, and the "?" after it. */
+.page-switch:not(:has(.field-hint)) {
+  align-items: center;
+}
+
+/* The page's own address, beside its switch. */
+.page-address {
+  overflow-wrap: anywhere;
+  font-size: var(--fs-m);
+}
+
 .page-switch-text {
   display: grid;
   gap: 2px;
@@ -10759,6 +10633,14 @@ pre.routine-change-before {
     flex-direction: column;
   }
 
+  .page-about .input {
+    flex: none;
+  }
+
+  .page-about .button {
+    align-self: flex-start;
+  }
+
   .view-as-actions {
     width: 100%;
   }
@@ -10956,24 +10838,6 @@ pre.routine-change-before {
 
 /* ---------------------------------------------------------------- secrets */
 
-.secret-note {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  margin: 0;
-  padding: 9px 12px;
-  border-radius: var(--radius-l);
-  background: var(--subtle);
-  color: var(--board-muted);
-  font-size: var(--fs-m);
-}
-
-.secret-note svg {
-  flex: none;
-  margin-top: 2px;
-  color: var(--board-success);
-}
-
 .secret-rows {
   display: grid;
   gap: 8px;
@@ -11107,7 +10971,6 @@ pre.routine-change-before {
 .secret-add-actions {
   display: flex;
   grid-column: 1 / -1;
-  justify-content: flex-end;
   gap: 8px;
 }
 
@@ -11978,6 +11841,10 @@ pre.routine-change-before {
   overflow-wrap: anywhere;
 }
 
+.database-table-name {
+  margin-right: auto;
+}
+
 .database-table-size {
   color: var(--board-muted);
   font-size: var(--fs-s);
@@ -12371,6 +12238,7 @@ pre.routine-change-before {
     font-size: var(--fs-xl) !important;
   }
 
+  :is(.secret-form, .inline-form) .button,
   :is(.share-link, .signin-code-form, .secret-form, .secret-add, .inline-form, .list-rename, .page-account-add) .input,
   .view-as-field select {
     height: 44px;
@@ -12783,6 +12651,9 @@ pre.routine-change-before {
 }
 
 .choice-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
   color: var(--board-muted);
   font-size: var(--fs-s);
 }
@@ -12853,6 +12724,90 @@ pre.routine-change-before {
   }
 }
 
+/* ---------------------------------------------------------------- the "?" beside a title (Hint.tsx) */
+
+.with-hint {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.with-hint > :first-child {
+  min-width: 0;
+}
+
+/* Drawn small beside the words; what takes the press is larger, and moves nothing. */
+.hint-mark {
+  position: relative;
+  display: grid;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid var(--board-border);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--board-muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: var(--fw-strong);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.hint-mark::after {
+  position: absolute;
+  inset: -6px;
+  content: '';
+}
+
+.hint-mark:hover,
+.hint-mark[aria-expanded='true'] {
+  border-color: var(--board-fg);
+  color: var(--board-fg);
+}
+
+.hint {
+  position: fixed;
+  inset: auto;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 24px));
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+  background: var(--board-surface);
+  box-shadow: var(--shadow-raised);
+  color: var(--board-fg);
+  font-size: var(--fs-m);
+  font-weight: var(--fw-regular);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.hint > p {
+  margin: 0;
+}
+
+.hint > p + p {
+  margin-top: 8px;
+}
+
+@media (pointer: coarse), (max-width: 720px) {
+  .hint-mark {
+    width: 22px;
+    height: 22px;
+  }
+
+  /* A finger's size: from inside the border, 20 pixels wide. */
+  .hint-mark::after {
+    inset: -12px;
+  }
+}
+
 /* ---------------------------------------------------------------- the First steps card */
 
 /* Framed as a tile is (its border, corners, surface and shadow), across the board's whole width. */
@@ -12887,7 +12842,6 @@ pre.routine-change-before {
   font-size: var(--fs-s);
   font-weight: var(--fw-strong);
 }
-
 
 .first-steps-body {
   display: grid;
@@ -13607,30 +13561,6 @@ button.ws-offline:hover {
 
 /* ---------------------------------------------------------------- invitations */
 
-.places {
-  display: flex;
-  gap: 3px;
-  height: 10px;
-}
-
-.places i {
-  min-width: 6px;
-  border-radius: 4px;
-}
-
-.places-used {
-  background: var(--board-accent);
-}
-
-.places-held {
-  background: color-mix(in srgb, var(--board-accent) 35%, var(--board-surface));
-}
-
-.places-left {
-  background: var(--subtle);
-  box-shadow: inset 0 0 0 1px var(--board-border);
-}
-
 .newlink {
   display: grid;
   gap: 8px;
@@ -13718,6 +13648,17 @@ button.ws-offline:hover {
   color: var(--board-muted);
 }
 
+/* The name and what is known at a glance, each on a line of its own beside the fold's sign. */
+.account-details > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  font-weight: var(--fw-regular);
+}
+
+.account-details > summary > .inv-sub {
+  grid-column: 2;
+}
+
 .inv-text {
   display: grid;
   flex: 1 1 180px;
@@ -13744,6 +13685,9 @@ button.ws-offline:hover {
 }
 
 .inv-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
   color: var(--board-muted);
   font-size: var(--fs-s);
   overflow-wrap: anywhere;
@@ -13792,10 +13736,6 @@ button.ws-offline:hover {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
-}
-
-.inv-ended > summary {
-  cursor: pointer;
 }
 
 /* A workspace of a deleted account that waits, with its command. */
@@ -13857,10 +13797,6 @@ button.ws-offline:hover {
   margin: 0;
 }
 
-.inv-ended[open] > summary {
-  margin-bottom: 8px;
-}
-
 /* Settings, Accounts: every account on the hub, and deleting one in its row. */
 .accounts .inv-list {
   margin-bottom: 10px;
@@ -13876,14 +13812,15 @@ button.ws-offline:hover {
   display: none;
 }
 
-/* A person's switch "Builder", in the folded row. */
-.account-builder {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: fit-content;
-  cursor: pointer;
+/* What an administrator may know of an account, in its folded row. */
+.account-facts {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  color: var(--board-muted);
   font-size: var(--fs-s);
+  list-style: none;
 }
 
 /* Where making the workspace stands, and "Try again" beside it once it failed. */
@@ -13940,7 +13877,6 @@ button.ws-offline:hover {
     flex: 1 1 auto;
   }
 }
-
 
 /* ---------------------------------------------------------------- the gallery */
 
@@ -14395,17 +14331,6 @@ button.ws-offline:hover {
   border: 1px dashed color-mix(in srgb, var(--board-accent) 35%, var(--board-border));
   border-radius: var(--board-radius);
   background: color-mix(in srgb, var(--board-accent) 3%, var(--board-surface));
-}
-
-.gallery-idea-mark {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  margin-bottom: 2px;
-  border-radius: var(--radius-l);
-  background: color-mix(in srgb, var(--board-accent) 12%, var(--board-surface));
-  color: var(--board-accent);
 }
 
 .gallery-idea-text {
@@ -15265,13 +15190,6 @@ summary.code-file-name {
   outline-offset: 2px;
 }
 
-/* Where the person is told, and the mark of a message that came from there. */
-.page-switch-hint {
-  display: block;
-  color: var(--board-muted);
-  font-size: 0.85em;
-}
-
 .channel-pairing {
   display: grid;
   gap: 8px;
@@ -15363,6 +15281,9 @@ summary.code-file-name {
   flex: none;
 }
 .passkey-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
   margin: 0;
   font-size: 0.8em;
   color: var(--board-muted);
@@ -15545,12 +15466,10 @@ summary.code-file-name {
   min-width: 0;
   overflow: hidden;
   color: var(--board-muted);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-s);
   font-weight: var(--fw-strong);
-  letter-spacing: 0.06em;
   line-height: 14px;
   text-overflow: ellipsis;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 
@@ -15964,6 +15883,9 @@ summary.code-file-name {
 }
 
 .given-file-where {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
   grid-area: where;
   font-size: 0.85em;
   color: var(--board-muted);
@@ -15972,7 +15894,6 @@ summary.code-file-name {
 .given-file .button {
   grid-area: button;
 }
-
 
 /* An idea's source on its card. */
 
@@ -16463,8 +16384,8 @@ summary.code-file-name {
 
 /* What somebody else wrote is quoted. */
 .knows-fact[data-other] > .knows-text {
-  padding-left: 10px;
-  border-left: 3px solid var(--board-border);
+  padding-left: 14px;
+  color: var(--board-muted);
 }
 
 .knows-fact-foot {

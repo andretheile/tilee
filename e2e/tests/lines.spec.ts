@@ -5,7 +5,7 @@
 
 import type { Locator, Page } from '@playwright/test';
 import { hexToRgb, resolveTheme, themeBase } from '../../shell/src/shared/theme.ts';
-import { chooseInMenu, openSetting, tileMenuEntry } from '../support/menu.ts';
+import { adjustLook, chooseInMenu, openSetting, tileMenuEntry } from '../support/menu.ts';
 import { fitsWidth } from '../support/page.ts';
 import { apiCall, boardFiles, claudeReady, expect, frame, test, type World } from '../support/server.ts';
 
@@ -179,8 +179,8 @@ test('the look has other pairs of two colours, which show at once in the page an
   const { page, runner } = await onLines(world, 'linesset', DESK);
   const dialog = await openSetting(page, 'Look');
   await expect(dialog.getByRole('radio', { name: /^One line each/ })).toBeChecked();
-  const adjust = dialog.getByRole('region', { name: 'Adjust “One line each”' });
-  await expect(adjust.getByRole('heading')).toHaveText(['Adjust “One line each”', 'Variant', 'Font']);
+  const adjust = await adjustLook(dialog, 'One line each');
+  await expect(adjust.getByRole('heading')).toHaveText(['Variant', 'Font']);
   await expect(adjust.getByRole('radiogroup', { name: 'Variant' }).getByRole('radio')).toHaveText([/Pink and ink$/, /Mint and forest$/, /Butter and plum$/, /Sky and oxblood$/, /Stone and black$/]);
   await expect(dialog.getByRole('radio', { name: /^Accent / })).toHaveCount(0);
   await mark(page, 'things');

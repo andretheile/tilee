@@ -335,7 +335,7 @@ test('“No more questions” takes what waits away; the asker learns only that 
   const stops = theo.page.getByTestId('ask-stops');
   await expect(stops.locator('.secret-name')).toHaveText(['Mira Example']);
   await stops.getByRole('button', { name: 'Allow questions again: Mira Example' }).click();
-  await expect(stops).toContainText('You have stopped no questions.');
+  await expect(stops).toHaveCount(0);
   await expect((await openWindow(mira.page)).getByRole('checkbox', { name: /Theo Example/ })).toBeEnabled();
 });
 

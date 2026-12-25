@@ -397,28 +397,18 @@ export function SignInsSettings({ state, client }: { state: ClientState; client:
   const missing = providers.filter((provider) => !list.some((identity) => identity.provider === provider.id));
   return (
     <div className="settings-body sign-ins-settings" data-testid="sign-ins-settings">
-      <p className="secret-note">
-        {state.noPassword
-          ? t('You sign in to your board with an account you have at another service. That service learns that you signed in here, and when; this board keeps only which service it is and the id it gives you.')
-          : t('Sign in with an account you have at another service instead of typing your password. That service learns that you signed in here, and when; this board keeps only which service it is and the id it gives you. Your password stays and works as before; a new password removes every sign-in with another service and every passkey.')}
-      </p>
-      <section className="settings-section" aria-label={t('Your sign-ins')}>
-        <h3 className="settings-heading">{t('Your sign-ins')}</h3>
-        {added && (
-          <p className="field-hint" role="status">
-            {t('Added: {name}. You can sign in with it on this board from now on.', { name: added.name })}
-          </p>
-        )}
-        {list.length === 0 ? (
-          <p className="field-hint">{t('None yet.')}</p>
-        ) : (
-          <ul className="passkey-list">
-            {list.map((identity) => (
-              <IdentityRow key={identity.id} identity={identity} noPassword={state.noPassword} client={client} />
-            ))}
-          </ul>
-        )}
-      </section>
+      {added && (
+        <p className="field-hint" role="status">
+          {t('Added: {name}. You can sign in with it on this board from now on.', { name: added.name })}
+        </p>
+      )}
+      {list.length > 0 && (
+        <ul className="passkey-list" aria-label={t('Your sign-ins')}>
+          {list.map((identity) => (
+            <IdentityRow key={identity.id} identity={identity} noPassword={state.noPassword} client={client} />
+          ))}
+        </ul>
+      )}
       {missing.length > 0 && <AddSignIn providers={missing} client={client} />}
       {state.noPassword && (
         <p className="field-hint" data-testid="set-a-password">
@@ -455,9 +445,9 @@ function IdentityRow({ identity, noPassword, client }: { identity: IdentityInfo;
         </span>
       </div>
       <p className="passkey-meta">
-        {t('Added {date}', { date: formatDate(identity.createdAt, { dateStyle: 'medium' }) })}
-        {' · '}
-        {identity.lastUsedAt ? t('Last used {date}', { date: formatDate(identity.lastUsedAt, { dateStyle: 'medium' }) }) : t('Not used yet')}
+        <span title={t('Added {date}', { date: formatDate(identity.createdAt, { dateStyle: 'medium' }) })}>
+          {identity.lastUsedAt ? t('Last used {date}', { date: formatDate(identity.lastUsedAt, { dateStyle: 'medium' }) }) : t('Not used yet')}
+        </span>
       </p>
       {!identity.available && (
         <p className="passkey-problem">

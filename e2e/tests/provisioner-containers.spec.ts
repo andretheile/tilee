@@ -85,7 +85,7 @@ async function accountRow(page: Page, handle: string) {
 async function makeLink(note: string): Promise<string> {
   const dialog = await openNewAccounts(admin);
   await dialog.getByLabel('Who is it for?').fill(note);
-  await dialog.getByRole('button', { name: 'Make a link' }).click();
+  await dialog.getByRole('button', { name: 'Create invitation' }).click();
   return dialog.getByTestId('new-link').getByLabel("The invitation's link").inputValue();
 }
 

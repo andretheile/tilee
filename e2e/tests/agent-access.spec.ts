@@ -11,7 +11,7 @@ import type { AgentName } from '../../shell/src/shared/types.ts';
 import type { AgentState, FakeRunner } from '../support/fake-runner.ts';
 import type { ServerHub } from '../support/hub.ts';
 import { apiCall, expect, test, type World } from '../support/server.ts';
-import { openAgents, openSetting } from '../support/menu.ts';
+import { openAgents, openHint, openSetting } from '../support/menu.ts';
 
 const HOUR = 60 * 60 * 1000;
 const NOTE = 'Your login is stored in your workspace. A time limit removes it when the time is up.';
@@ -71,7 +71,9 @@ test('signed in for 4 hours: the dialog asks first, the panel counts down, Exten
   const choices = dialog.getByRole('radiogroup', { name: 'Stay signed in' });
   await expect(choices.getByRole('radio')).toHaveCount(5);
   await expect(choices.getByRole('radio', { name: 'Always', exact: true })).toBeChecked();
-  await expect(dialog.getByTestId('signin-stay-note')).toHaveText(NOTE);
+  await expect(await openHint(dialog, 'Stay signed in')).toHaveText(NOTE);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.hint')).toHaveCount(0);
   expect(runner.received.filter((t) => t.type === 'login-start')).toEqual([]);
   await choices.getByRole('radio', { name: '4 hours', exact: true }).check();
   await dialog.getByRole('button', { name: 'Start sign-in' }).click();
@@ -193,7 +195,9 @@ test('while paused, routines are skipped and the panel says why; "Sign out now" 
   await expect(row.getByTestId('agent-access')).toHaveText('Paused until you resume it. The chat and routines wait; refresh scripts keep running.');
   await row.getByRole('button', { name: 'Resume' }).click();
   await runner.waitForTrigger('resume');
-  await expect(row.getByTestId('agent-access')).toHaveText('Stays signed in until you sign it out.');
+  // Without an end there is nothing to say about it.
+  await expect(row.getByTestId('agent-access')).toHaveCount(0);
+  await expect(row).toHaveAttribute('data-availability', 'ready');
   await row.getByRole('button', { name: 'Sign out now' }).click();
   expect(await runner.waitForTrigger('logout')).toMatchObject({ agent: 'claude' });
   await expect(row).toContainText('Not signed in');

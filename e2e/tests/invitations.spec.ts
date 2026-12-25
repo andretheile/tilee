@@ -13,7 +13,7 @@ import { test } from '../support/browser.ts';
 import { FakeRunner } from '../support/fake-runner.ts';
 import { startRestartableHub, startServerHub, type ServerHub } from '../support/hub.ts';
 import { boardFiles, createAccount, expect, PASSWORD, signIn } from '../support/server.ts';
-import { openSetting, settingsEntry } from '../support/menu.ts';
+import { openHint, openSetting, readHint, settingsEntry } from '../support/menu.ts';
 
 interface AdminHub {
   hub: ServerHub;
@@ -70,20 +70,20 @@ test('an administrator makes, copies and withdraws invitations, and follows the 
   try {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: hub.url });
     const dialog = await openNewAccounts(page);
-    await expect(dialog.getByText('Who can make an account here, the places left, and links for people you invite. Each link makes one account with its own workspace.')).toBeVisible();
-    // How new accounts come: read only, set on the server.
-    await expect(dialog.getByTestId('registration').locator('.settings-value')).toHaveText('By invitation');
-    await expect(dialog.getByTestId('registration')).toContainText('Only people with an invitation can make an account. Set on the server, with REGISTRATION.');
-    await expect(dialog.getByTestId('places-text')).toHaveText('1 person has a board, 0 invitations are waiting, 2 places are left');
-    await expect(dialog.getByRole('heading', { name: /^Places/ }).locator('.settings-value')).toHaveText('2 of 3 left');
-    await expect(dialog.getByText('Only you see this note. It helps you remember whom you sent the link to.')).toBeVisible();
+    // How accounts come here, the places and the note wait behind the "?"; how many places are left shows once few are.
+    const about = await openHint(dialog, 'New invitation');
+    await expect(about).toContainText('Only people with an invitation can make an account.');
+    await expect(about.getByTestId('places-text')).toHaveText('1 person has a board, 0 invitations are waiting, 2 places are left');
+    await expect(about).toContainText('Only you see this note. It helps you remember whom you sent the link to.');
+    await page.keyboard.press('Escape');
+    await expect(dialog.getByText('2 of 3 left')).toHaveCount(0);
     // Whether new accounts get the builder: on, until an administrator says otherwise (no-builder.spec.ts switches it).
     await expect(dialog.getByRole('switch', { name: 'New accounts get the builder' })).toBeChecked();
-    await expect(dialog.getByTestId('new-builder')).toContainText('Off: everyone who joins from now on starts with the assistant only. Existing accounts keep what they have.');
+    expect(await readHint(dialog, 'New accounts get the builder')).toBe('Off: everyone who joins from now on starts with the assistant only. Existing accounts keep what they have.');
 
     // A link for Anna: shown once, with Copy.
     await dialog.getByLabel('Who is it for?').fill('Anna, climbing club');
-    await dialog.getByRole('button', { name: 'Make a link' }).click();
+    await dialog.getByRole('button', { name: 'Create invitation' }).click();
     const made = dialog.getByTestId('new-link');
     await expect(made).toContainText('Link for Anna, climbing club');
     const annaLink = await made.getByLabel("The invitation's link").inputValue();
@@ -94,14 +94,14 @@ test('an administrator makes, copies and withdraws invitations, and follows the 
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(annaLink);
     await expect(dialog.getByLabel('Who is it for?')).toHaveValue('');
     await expect(dialog.getByRole('list', { name: 'Waiting invitations' })).toContainText('Anna, climbing club');
-    await expect(dialog.getByTestId('places-text')).toHaveText('1 person has a board, 1 invitation is waiting, 1 place is left');
+    expect(await readHint(dialog, 'New invitation')).toContain('1 person has a board, 1 invitation is waiting, 1 place is left');
 
     // One for Ben takes the last place: the button is off, and the tab says why.
     await dialog.getByLabel('Who is it for?').fill('Ben');
-    await dialog.getByRole('button', { name: 'Make a link' }).click();
+    await dialog.getByRole('button', { name: 'Create invitation' }).click();
     await expect(dialog.getByTestId('new-link')).toContainText('Link for Ben');
     const benLink = await dialog.getByTestId('new-link').getByLabel("The invitation's link").inputValue();
-    await expect(dialog.getByRole('button', { name: 'Make a link' })).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: 'Create invitation' })).toBeDisabled();
     await expect(dialog.getByTestId('invitations-full')).toHaveText(
       'All 3 places are taken. A place becomes free when a waiting invitation is withdrawn or runs out, or when the workspace of a deleted account is removed.',
     );
@@ -112,8 +112,8 @@ test('an administrator makes, copies and withdraws invitations, and follows the 
     await expect(ben).toContainText('Withdraw the invitation for Ben? The link stops working at once.');
     await ben.getByRole('button', { name: 'Withdraw', exact: true }).click();
     await expect(dialog.getByRole('list', { name: 'Waiting invitations' })).not.toContainText('Ben');
-    await expect(dialog.getByTestId('places-text')).toHaveText('1 person has a board, 1 invitation is waiting, 1 place is left');
-    await expect(dialog.getByRole('button', { name: 'Make a link' })).toBeEnabled();
+    expect(await readHint(dialog, 'New invitation')).toContain('1 person has a board, 1 invitation is waiting, 1 place is left');
+    await expect(dialog.getByRole('button', { name: 'Create invitation' })).toBeEnabled();
     await expect(dialog.locator('.inv-ended summary')).toHaveText('1 invitation was withdrawn or ran out');
     const stranger = await browser.newContext({ baseURL: hub.url });
     try {
@@ -135,8 +135,8 @@ test('an administrator makes, copies and withdraws invitations, and follows the 
     const used = dialog.getByRole('list', { name: 'Used invitations' }).locator('.inv', { hasText: 'Anna Berg' });
     await expect(used).toContainText('Anna Berg');
     await expect(used).toContainText('@anna');
-    await expect(used).toContainText('“Anna, climbing club” · joined today');
-    await expect(dialog.getByTestId('places-text')).toHaveText('2 people have a board, 0 invitations are waiting, 1 place is left');
+    await expect(used.locator('.inv-sub > span')).toHaveText(['“Anna, climbing club”', 'joined today']);
+    expect(await readHint(dialog, 'New invitation')).toContain('2 people have a board, 0 invitations are waiting, 1 place is left');
     // Her workspace is no part of New accounts: Accounts follows it, in her row.
     await expect(used.getByTestId('workspace-chip')).toHaveCount(0);
     await openSetting(page, 'Accounts', { exact: true });
@@ -149,7 +149,7 @@ test('an administrator makes, copies and withdraws invitations, and follows the 
       await expect(row.getByTestId('workspace-chip')).toHaveCount(0);
       await expect(row).toContainText('no AI connected yet');
       await runner.reportAgents({ claude: { installed: true, version: '2', signedIn: true, method: 'subscription', expiresAt: null, detail: '' } });
-      await expect(row).toContainText(' · AI connected');
+      await expect(row).toContainText('@annaAI connected');
     } finally {
       await runner.disconnect();
     }
@@ -271,8 +271,8 @@ test('with every place taken, and with registration closed, the entry says so', 
   try {
     full.hub.admin('invite', '--note', 'Made on the server');
     const dialog = await openNewAccounts(full.page);
-    await expect(dialog.getByTestId('places-text')).toHaveText('1 person has a board, 1 invitation is waiting, 0 places are left');
-    await expect(dialog.getByRole('button', { name: 'Make a link' })).toBeDisabled();
+    expect(await readHint(dialog, 'New invitation')).toContain('1 person has a board, 1 invitation is waiting, 0 places are left');
+    await expect(dialog.getByRole('button', { name: 'Create invitation' })).toBeDisabled();
     await expect(dialog.getByTestId('invitations-full')).toContainText('All 2 places are taken.');
     await expect(dialog.getByRole('list', { name: 'Waiting invitations' })).toContainText('Made on the server');
   } finally {
@@ -290,11 +290,10 @@ test('with every place taken, and with registration closed, the entry says so', 
     await signIn(context, hub, 'chief');
     const page = await context.newPage();
     const dialog = await openNewAccounts(page);
-    await expect(dialog.getByTestId('registration').locator('.settings-value')).toHaveText('Closed');
     await expect(dialog.getByTestId('invitations-closed')).toHaveText(
-      'Nobody can make a new account now, not even with an invitation. People who have a board can still sign in. Set on the server, with REGISTRATION.',
+      'Nobody can make a new account now, not even with an invitation. People who have a board can still sign in.',
     );
-    await expect(dialog.getByRole('button', { name: 'Make a link' })).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Create invitation' })).toHaveCount(0);
     // The open one stays listed and can be withdrawn; its link cannot be used meanwhile.
     await expect(dialog.getByRole('list', { name: 'Waiting invitations' })).toContainText('Made before');
     const visitor = await context.browser()!.newPage();
@@ -330,7 +329,7 @@ test('the New accounts entry on a phone, in the dark, with the keyboard only', a
     for (let i = 0; i < 30 && !(await page.evaluate(() => document.activeElement?.textContent === 'New accounts')); i++) await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'New accounts' });
-    await expect(dialog.getByTestId('places-text')).toBeVisible();
+    await expect(dialog.getByPlaceholder(/^For example/)).toBeVisible();
     for (let i = 0; i < 30 && !(await page.evaluate(() => (document.activeElement as HTMLInputElement | null)?.placeholder?.startsWith('For example'))); i++) await page.keyboard.press('Tab');
     await page.keyboard.type('Cleo from the choir');
     await page.keyboard.press('Enter');

@@ -40,18 +40,18 @@ test('buttons are pills on the sign-in page, in the gallery and among the lists,
   expect(tabs.filter((tab) => tab.share >= 0.5)).toEqual([]);
 });
 
-test('Done stands at the right of the share dialog\'s foot, beside its link; the settings save at once and have no Done', async ({ world }) => {
+test('the settings and the share dialog save at once: neither has a Done, and the × closes them', async ({ world }) => {
   const { page } = await world.user('done', { viewport: { width: 1280, height: 900 } });
   await page.goto('/');
-  const settings = await openSetting(page, 'Look');
-  await expect(settings.getByRole('button', { name: 'Done' })).toHaveCount(0);
-  await expect(settings.locator('.dialog-foot')).toBeHidden();
-  await settings.getByRole('button', { name: 'Close', exact: true }).click();
-  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  const open = page.locator('dialog[open]');
+  await openSetting(page, 'Look');
+  await expect(open.getByRole('button', { name: 'Done' })).toHaveCount(0);
+  await expect(open.locator('.dialog-foot')).toBeHidden();
+  await open.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(open).toHaveCount(0);
   await (await tileMenuEntry(page.locator('[data-zone="pinned"][data-widget="echo"]'), 'Share')).click();
-  const foot = page.locator('dialog[open] .dialog-foot');
-  await expect(foot).toBeVisible();
-  const [box, done] = await Promise.all([foot.boundingBox(), foot.getByRole('button', { name: 'Done' }).boundingBox()]);
-  const padding = await foot.evaluate((el) => parseFloat(getComputedStyle(el).paddingRight));
-  expect(Math.abs(box!.x + box!.width - padding - (done!.x + done!.width))).toBeLessThanOrEqual(1);
+  await expect(open).toHaveAccessibleName('Share “Echo”');
+  await expect(open.getByRole('button', { name: 'Done' })).toHaveCount(0);
+  await open.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(open).toHaveCount(0);
 });

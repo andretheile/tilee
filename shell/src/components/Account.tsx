@@ -123,7 +123,7 @@ export function SignInPage({ client, tiles }: { client: BoardClient; tiles?: Rea
   // For someone who came to look the browser's title says what this is, as a search engine shows it too.
   const what = t('Small apps for you and the people around you, built by your own AI.').replace(/\.$/, '');
   return (
-    <AuthLayout title={t('Sign in')} tab={more ? `${options?.appName} · ${what}` : undefined} lead={t('to your board')} sample more={more}>
+    <AuthLayout title={t('Sign in')} about={more ? what : undefined} lead={t('to your board')} sample more={more}>
       {deleted && (
         <p className="dialog-notice" role="status" data-testid="account-deleted">
           {t('Your account @{handle} was deleted.', { handle: deleted })}
