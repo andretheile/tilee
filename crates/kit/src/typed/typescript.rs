@@ -61,21 +61,29 @@ fn type_of(schema: &Value) -> String {
         words.iter().map(literal).collect::<Vec<_>>().join(" | ")
     } else if let Some(fields) = schema.get("properties").and_then(Value::as_object) {
         let fields = object(fields, schema.get("required"));
-        one_of.map_or(fields.clone(), |one_of| format!("{fields} & ({one_of})"))
+        or_null(schema, one_of.map_or(fields.clone(), |one_of| format!("{fields} & ({one_of})")))
     } else if let Some(one_of) = one_of {
         one_of
     } else if let Some(each) = schema.get("items") {
-        format!("Array<{}>", type_of(each))
+        or_null(schema, format!("Array<{}>", type_of(each)))
+    } else if let Some(each) = schema.get("prefixItems").and_then(Value::as_array) {
+        or_null(schema, format!("[{}]", each.iter().map(type_of).collect::<Vec<_>>().join(", ")))
     } else {
         match schema.get("type") {
             Some(Value::Array(kinds)) => kinds.iter().map(|kind| plain(kind, schema)).collect::<Vec<_>>().join(" | "),
             Some(kind) => plain(kind, schema),
             None => {
-                assert!(schema.keys().all(|key| key == "description"), "nobody has said yet how this is written in TypeScript: {schema:?}");
+                assert!(schema.keys().all(|key| key == "description" || key == "default"), "nobody has said yet how this is written in TypeScript: {schema:?}");
                 "unknown".to_owned()
             }
         }
     }
+}
+
+/// This, or null where the schema has that among its kinds.
+fn or_null(schema: &Map<String, Value>, is: String) -> String {
+    let may_be_null = schema.get("type").and_then(Value::as_array).is_some_and(|kinds| kinds.iter().any(|kind| kind == "null"));
+    if may_be_null { is + " | null" } else { is }
 }
 
 /// A field that may be left out is left out, and is never null, unless it says that null says something else
@@ -108,4 +116,26 @@ fn plain(kind: &Value, schema: &Map<String, Value>) -> String {
 
 fn literal(word: &Value) -> String {
     word.as_str().map_or_else(|| word.to_string(), |word| format!("'{word}'"))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::type_of;
+
+    #[test]
+    fn a_list_that_may_be_null_says_so() {
+        let each = json!({ "$ref": "#/$defs/Note" });
+        assert_eq!(type_of(&json!({ "type": "array", "items": each })), "Array<Note>");
+        assert_eq!(type_of(&json!({ "type": ["array", "null"], "items": each })), "Array<Note> | null");
+    }
+
+    #[test]
+    fn an_object_or_a_pair_that_may_be_null_says_so() {
+        let fields = json!({ "url": { "type": "string" } });
+        assert_eq!(type_of(&json!({ "type": ["object", "null"], "properties": fields, "required": ["url"] })), "{\n  url: string;\n} | null");
+        let pair = json!([{ "type": "string" }, { "type": ["number", "null"] }]);
+        assert_eq!(type_of(&json!({ "type": "array", "prefixItems": pair, "minItems": 2, "maxItems": 2 })), "[string, number | null]");
+    }
 }

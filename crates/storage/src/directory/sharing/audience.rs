@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use rusqlite::{OptionalExtension, Row, params};
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use super::lists::List;
@@ -31,7 +32,7 @@ impl Audience {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 pub struct ListShare {
     #[serde(flatten)]
     pub list: List,

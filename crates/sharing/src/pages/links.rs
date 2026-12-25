@@ -5,12 +5,12 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{Path, State};
-use axum::routing::get;
+use schemars::JsonSchema;
 use serde::Serialize;
-use serde_json::{Value, json};
 use tilee_boards::{Address, Held, TileId, View};
 use tilee_kit::clients::Client;
 use tilee_kit::live::{Stream, Topic};
+use tilee_kit::typed;
 use tilee_kit::{Answer, Refusal, Routes, Who, secrets};
 use tilee_rules::manifest::Manifest;
 use tilee_rules::theme::{ForPage, Theme};
@@ -22,7 +22,11 @@ use crate::others::Look;
 
 pub(super) fn routes(sharing: &Arc<Sharing>) -> Routes {
     let this = || Arc::clone(sharing);
-    Routes::new().at("/api/public/{token}", Who::STRANGERS, get(behind).with_state(this())).at("/api/public/{token}/events", Who::STRANGERS, get(events).with_state(this()))
+    Routes::new().at("/api/public/{token}", Who::STRANGERS, typed::get(behind).with_state(this())).at(
+        "/api/public/{token}/events",
+        Who::STRANGERS,
+        axum::routing::get(events).with_state(this()),
+    )
 }
 
 /// What a link shows.
@@ -66,26 +70,34 @@ impl Sharing {
     }
 }
 
-#[derive(Serialize)]
+/// The same as its page gets it.
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-struct Linked<'a> {
-    app_name: &'a str,
-    owner: Value,
+#[schemars(rename = "BehindLink")]
+struct Linked {
+    app_name: String,
+    owner: Owner,
     manifest: Manifest,
     revision: String,
     url: String,
-    theme: ForPage<'a>,
+    theme: ForPage<'static>,
     #[serde(flatten)]
     held: Held,
 }
 
-async fn behind(State(this): State<Arc<Sharing>>, Path(token): Path<String>) -> Answer<Json<Value>> {
+#[derive(Serialize, JsonSchema)]
+#[schemars(inline)]
+struct Owner {
+    name: String,
+}
+
+async fn behind(State(this): State<Arc<Sharing>>, Path(token): Path<String>) -> Answer<Json<Linked>> {
     let link = secrets::hash(&token);
     let Behind { owner, manifest, look, theme } = this.behind(&link).await?.ok_or_else(gone)?;
     let held = this.boards.contents(&look.tile, false).await?;
     let url = this.shows(&manifest, &look, Address::Linked { link });
-    let linked = Linked { app_name: &this.kit.settings.name, owner: json!({ "name": owner }), manifest, revision: look.revision, url, theme: theme.for_visitors(), held };
-    Ok(Json(serde_json::to_value(linked)?))
+    let (app_name, theme) = (this.kit.settings.name.clone(), theme.for_visitors());
+    Ok(Json(Linked { app_name, owner: Owner { name: owner }, manifest, revision: look.revision, url, theme, held }))
 }
 
 /// It ends when the link does.

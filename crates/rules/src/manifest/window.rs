@@ -9,6 +9,7 @@ use std::fmt;
 use std::ops::Range;
 
 use jiff::civil::Time;
+use schemars::JsonSchema;
 use serde::{Serialize, Serializer, ser::SerializeStruct};
 use serde_json::Value;
 
@@ -21,11 +22,16 @@ const WORKSPACE: usize = 8 * 60;
 const EXAMPLE: &str = r#"{ "from": "05:00", "until": "10:00", "every": "5m" }"#;
 
 /// `refresh.window` of a widget.json.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, JsonSchema)]
+#[schemars(rename = "RefreshWindow")]
 pub struct Window {
+    /// `05:00`
+    #[schemars(with = "String")]
     from: Time,
+    #[schemars(with = "String")]
     until: Time,
-    /// Minutes from one run to the next.
+    /// Minutes from one run to the next, written `5m`.
+    #[schemars(with = "String")]
     every: u8,
 }
 

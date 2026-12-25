@@ -60,6 +60,12 @@ pub struct Body<T> {
 }
 
 impl<T> Body<T> {
+    /// As [`Sent::refused_as`].
+    #[must_use]
+    pub fn refused_as(self, wrong: &'static str) -> Self {
+        Self { sent: self.sent.refused_as(wrong), ..self }
+    }
+
     /// What was sent, refused as [`Sent::json`] refuses it.
     pub async fn json(self, most: usize) -> Answer<T>
     where
@@ -85,6 +91,16 @@ impl<S: Send + Sync, T> FromRequest<S> for Body<T> {
 /// The answer of a route that has nothing to say but that it is done.
 #[derive(Serialize, JsonSchema)]
 pub struct Nothing {}
+
+/// The same, of a route that says it in a word.
+#[derive(Serialize, JsonSchema)]
+pub struct Done {
+    ok: bool,
+}
+
+impl Done {
+    pub const IT_IS: Self = Self { ok: true };
+}
 
 /// The methods of a path.
 pub struct Methods<S = ()> {
@@ -126,6 +142,12 @@ impl Takes for HeaderMap {}
 impl<S> Takes for State<S> {}
 /// The path itself names its parts.
 impl<T> Takes for Path<T> {}
+
+impl<T: Takes> Takes for Option<T> {
+    fn says(form: &mut Form) {
+        T::says(form);
+    }
+}
 
 impl<T: JsonSchema> Takes for Query<T> {
     fn says(form: &mut Form) {

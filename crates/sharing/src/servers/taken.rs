@@ -4,6 +4,7 @@
 use std::sync::{Arc, Weak};
 
 use futures_util::future::BoxFuture;
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::json;
 use serde_json::value::RawValue;
@@ -35,7 +36,8 @@ pub(crate) struct Taken {
 }
 
 /// The server that somebody's tile is on.
-#[derive(Serialize)]
+#[derive(Clone, Serialize, JsonSchema)]
+#[schemars(rename = "TileServer")]
 pub(crate) struct From {
     name: ServerName,
     /// What is known of the build that it runs.

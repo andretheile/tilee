@@ -1,4 +1,5 @@
 use rusqlite::{OptionalExtension, params};
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use super::log::Said;
@@ -16,7 +17,7 @@ pub struct Lists {
     pub member_of: Vec<MemberOf>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 pub struct OwnedList {
     pub id: String,
     pub name: String,
@@ -29,7 +30,8 @@ pub struct MemberOf {
     pub owner: Known,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(rename = "NamedList")]
 pub struct List {
     pub id: String,
     pub name: String,

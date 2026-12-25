@@ -16,7 +16,7 @@ use tilee_rules::say;
 use tilee_storage::sharing::Ended;
 use tilee_storage::{Access, Visitor};
 
-use super::{Theirs, Via, frame};
+use super::{Frame, Theirs, Via};
 use crate::news::{self, Seen, Watched, is_their_own};
 use crate::people::{self, Knows};
 use crate::servers::{Absent, Taken};
@@ -231,7 +231,7 @@ impl Sharing {
             fields.set("people", people);
         }
         if let Some(embed) = &tile.manifest.embed {
-            fields.set("embed", frame(embed));
+            fields.set("embed", Frame::of(embed));
         }
         if let Some(site) = &tile.look.site {
             fields.set("site", site);

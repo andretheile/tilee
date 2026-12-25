@@ -1,5 +1,6 @@
 use rusqlite::types::{Assign, FromSql, FromSqlResult, ValueRef};
 use rusqlite::{Row, ToSql};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Who an account is.
@@ -29,8 +30,9 @@ impl Profile {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "AccountKind")]
 pub enum Kind {
     Person,
     /// It stands for a thing and never signs in: its managers act for it.
@@ -86,7 +88,8 @@ impl FromSql for WorkspaceMode {
 }
 
 /// An account as others are told of it.
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(rename = "AccountUser")]
 pub struct Named {
     pub handle: String,
     pub name: String,

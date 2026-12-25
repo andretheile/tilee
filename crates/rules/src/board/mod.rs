@@ -9,6 +9,7 @@ mod reading;
 
 use std::collections::BTreeMap;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::addresses;
@@ -42,7 +43,8 @@ impl TileRef {
 }
 
 /// A `board.json`, in which everything is right. As JSON it is what the page gets of it.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(rename = "BoardLayout")]
 pub struct Board {
     version: Version,
     pub title: String,
@@ -52,20 +54,24 @@ pub struct Board {
     pub page: Option<Page>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(inline)]
 pub struct Page {
     /// Tiles of the account, which are never collapsed here and have no place on a phone.
     pub pinned: Vec<Tile>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(untagged)]
+#[schemars(rename = "PinnedEntry")]
 pub enum Entry {
     Tile(Tile),
     Folder(Folder),
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+/// A tile on a board, and its place there.
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(rename = "PinnedTile")]
 pub struct Tile {
     #[serde(rename = "widget")]
     pub name: TileRef,
@@ -80,8 +86,9 @@ pub struct Tile {
 }
 
 /// A set of tiles that is one cover on the board.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "PinnedFolder")]
 pub struct Folder {
     /// What names it in an address and in its chat, for all its life. It is the name of a tile only when that is in it.
     #[serde(rename = "folder")]
@@ -101,7 +108,7 @@ pub struct Folder {
 }
 
 /// Where something is on a grid, and how large it is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Place {
     pub x: u32,
     pub y: u32,
