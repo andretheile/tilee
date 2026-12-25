@@ -227,8 +227,8 @@ pub struct File {
     pub unnamed: RefCell<HashMap<String, Unnamed>>,
     /// The version of the file when that was asked last ([`Self::was_changed_by_others`]).
     seen: Cell<Option<i64>>,
-    /// Whether the change that goes on deletes what may not stay in the log.
-    empties_log: Cell<bool>,
+    /// The log is to be emptied once the change that goes on is kept.
+    empties: Cell<bool>,
 }
 
 impl File {
@@ -261,7 +261,7 @@ impl File {
 
     fn of(db: Connection, path: Option<PathBuf>) -> Self {
         db.set_prepared_statement_cache_capacity(STATEMENTS);
-        Self { db, path, used: Cell::new(None), unnamed: RefCell::default(), seen: Cell::new(None), empties_log: Cell::new(false) }
+        Self { db, path, used: Cell::new(None), unnamed: RefCell::default(), seen: Cell::new(None), empties: Cell::new(false) }
     }
 
     pub fn db(&self) -> &Connection {
@@ -285,14 +285,14 @@ impl File {
         }
         let transaction = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate).map_err(Error::from)?;
         let done = work().and_then(|done| Ok(transaction.commit().map(|()| done).map_err(Error::from)?));
-        let empties_log = self.empties_log.take();
         if done.is_err() {
             // What was noted beside the file may be of the change that did not happen.
             self.used.set(None);
             self.unnamed.borrow_mut().clear();
-        } else if empties_log {
-            // The change is kept, whatever comes of this.
-            let _ = self.empty_log();
+        }
+        if self.empties.take() && done.is_ok() {
+            // The change is kept, whatever becomes of its log.
+            _ = self.empty_log();
         }
         done
     }
@@ -330,12 +330,12 @@ impl File {
         Ok(self.db.prepare_cached("PRAGMA data_version")?.query_one([], |row| row.get(0))?)
     }
 
-    /// Writes the log back and empties it, as it holds what was deleted; within a change, once that is kept.
-    /// Answers whether it is empty. It is not while another process reads the file: the log is then written
-    /// back later, as after any write.
+    /// Writes the log back and empties it, as it holds what was deleted. Not while another process reads
+    /// the file: the log is then written back later, as after any write. Within a change it is done right after that,
+    /// and is not done yet when this returns.
     pub fn empty_log(&self) -> Result<bool> {
         if !self.db.is_autocommit() {
-            self.empties_log.set(true);
+            self.empties.set(true);
             return Ok(false);
         }
         self.without_waiting(|db| Ok(db.query_one("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get::<_, i64>(0))? == 0))
