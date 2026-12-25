@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 
 use serde_json::{Map, Value};
+use tilee_rules::intake::Intake;
 use tilee_rules::manifest::{self, LongScript, Refreshing, Script, uses_database, windows_over_limit};
 use tilee_rules::names::TileName;
 use tilee_rules::secrets::SecretName;
@@ -75,6 +76,13 @@ pub async fn job(repository: &Repository, tile: &TileName, name: &str) -> Result
     let job = LongScript::of(&manifest_of(repository, tile).await?, name, &repository.tile(tile));
     let job = job.ok_or_else(|| format!("Widget \"{tile}\" has no job \"{}\".", first_units(name, 40)))?;
     startable(repository, tile, &format!("job {name}"), job, |job| &job.script).await
+}
+
+/// The script with which a tile reads a file, and which files that are; or why it cannot be run.
+pub async fn reading(repository: &Repository, tile: &TileName) -> Result<(Script, Intake), String> {
+    let reads = Script::reading(&manifest_of(repository, tile).await?, &repository.tile(tile));
+    let reads = reads.ok_or_else(|| format!("Widget \"{tile}\" has no script that reads a file (\"intake\" in its widget.json)."))?;
+    startable(repository, tile, "intake", reads, |(script, _)| script).await
 }
 
 async fn manifest_of(repository: &Repository, tile: &TileName) -> Result<Map<String, Value>, String> {

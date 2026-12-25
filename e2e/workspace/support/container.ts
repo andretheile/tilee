@@ -6,13 +6,15 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { tempDir } from '../../api/support/folders.ts';
 import { built } from '../../api/support/trial.ts';
-import { waitFor } from './wait.ts';
 import { STAND_INS } from './alone.ts';
+import { SERVER } from './mail-server.ts';
 import { HOST } from './out-there.ts';
 import { endOf, Failed, linesOf, run } from './program.ts';
+import { waitFor } from './wait.ts';
 import type { Running, Setting } from './workspace.ts';
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
@@ -24,6 +26,9 @@ const [START, PREPARE] = [',+setuid,+setgid,+net_admin', ',+chown,+dac_override,
 const PATH = '/opt/board/shim:/opt/fake-cli:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
 /** Where the image says that the database and the file space are. */
 const IMAGES = { PGHOST: '/run/board/db', PGDATABASE: 'board', PGREQUIREPEER: 'db', BOARD_FILES: '/files' };
+
+/** An address out there in a container's network, whose port of mail servers leads to the one of a test. */
+const MAIL = '93.184.216.35';
 
 let image: Promise<ChildProcess> | null = null;
 
@@ -65,21 +70,22 @@ export async function runInContainer(): Promise<(setting: Setting) => Promise<Ru
   const volumes = path.join(place, 'volumes');
   fs.mkdirSync(path.join(volumes, 'database'), { recursive: true });
 
-  return async ({ hub, token, more, outThere }) => {
+  return async ({ hub, token, more, outThere, mailServer }) => {
     const { port } = new URL(hub);
     const projects = outThere && {
       BOARD_PROJECTS_TEST_HOSTS: `${HOST}=127.0.0.1:${outThere.port}`,
       BOARD_PROJECTS_TEST_CA: '/opt/out-there.pem',
       BOARD_PROJECTS_TEST_PYPI: `https://${HOST}/simple/`,
     };
+    const mail = mailServer && { BOARD_MAIL_TEST_HOSTS: `${SERVER}=${MAIL}:993`, BOARD_MAIL_TEST_CA: '/opt/mail-server.pem' };
     // As `compose.workspace.yaml` does it before every start: the volumes are prepared without the two folders in them
     // that are mounted on their own then.
     const before = `umount /files/kept; rmdir /files/kept 2> /dev/null || true
       printf %s ${token} | setpriv --no-new-privs --bounding-set=-all${PREPARE} --inh-caps=-all /opt/board/runner/exec/board-prep forward --token-stdin
       for folder in /files/kept /workspace/memory; do mount --bind "$folder" "$folder"; done
       install -d -o db -g db -m 0700 /var/lib/board/db
-      echo '${outThere?.authority ?? ''}' > /opt/out-there.pem`;
-    const env = Object.entries({ BOARD_HUB_URL: hub, PATH, ...IMAGES, ...projects, ...more }).map(([name, value]) => `${name}=${value}`);
+      echo '${outThere?.authority ?? ''}' > /opt/out-there.pem; echo '${mailServer?.authority ?? ''}' > /opt/mail-server.pem`;
+    const env = Object.entries({ BOARD_HUB_URL: hub, PATH, ...IMAGES, ...projects, ...mail, ...more }).map(([name, value]) => `${name}=${value}`);
     const container = spawn('sh', [`${MACHINE}/run.sh`, String(imagePid), before, START, '/opt/board/bin/tilee-runner'], {
       env: { PATH: process.env.PATH, BOOT_ENV: env.join(' '), BOOT_PRIVS: '--no-new-privs', BOOT_VOLUMES: volumes },
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -92,8 +98,10 @@ export async function runInContainer(): Promise<(setting: Setting) => Promise<Ru
     // Below run.sh, the container's first process is the child of `unshare`.
     const childOf = async (pid: number | undefined) => Number(await run('pgrep', ['-f', '-P', String(pid), 'unshare|tini']));
     const init = await childOf(await childOf(container.pid));
-    for (const there of [Number(port), ...(outThere ? [outThere.port] : [])]) {
-      const door = await openDoor(init, there, place);
+    if (mailServer) await run('nsenter', [`--target=${init}`, '--net', 'ip', 'address', 'add', `${MAIL}/32`, 'dev', 'lo']);
+    const here = [Number(port), ...(outThere ? [outThere.port] : [])].map((there) => ({ there, at: ['127.0.0.1', there] as const }));
+    for (const { there, at } of [...here, ...(mailServer ? [{ there: mailServer.port, at: [MAIL, 993] as const }] : [])]) {
+      const door = await openDoor(init, there, at, place);
       void ended.then(() => door.close());
     }
 
@@ -116,19 +124,20 @@ export async function runInContainer(): Promise<(setting: Setting) => Promise<Ru
   };
 }
 
-/** When the last program of an agent is over, whatever else its user runs is ended too, a script of a test among it. That one runs again then. */
+/** When the last program of an agent is over, whatever else its user runs is ended too, for as long as anything is there, a script of a test among it. That one runs again then. */
 async function unlessEnded(script: () => Promise<string>): Promise<string> {
-  for (let left = 5; ; left -= 1) {
+  for (let left = 20; ; left -= 1) {
     try {
       return await script();
     } catch (error) {
       if (left === 0 || !(error instanceof Failed && error.wasEnded)) throw error;
+      await sleep(100);
     }
   }
 }
 
-/** Has the container reach a port of this machine at the same port of its own: from there by a socket in a folder, which both networks see. */
-async function openDoor(container: number, port: number, place: string): Promise<{ close(): void }> {
+/** Has the container reach a port of this machine at an address and port of its own: from there by a socket in a folder, which both networks see. */
+async function openDoor(container: number, port: number, [address, own]: readonly [string, number], place: string): Promise<{ close(): void }> {
   const socket = path.join(place, `door-${container}-${port}`);
   const way = (from: net.Socket, to: net.Socket) => {
     from.pipe(to).pipe(from);
@@ -136,7 +145,7 @@ async function openDoor(container: number, port: number, place: string): Promise
   };
   const outside = net.createServer((asked) => way(asked, net.connect(port, '127.0.0.1')));
   await new Promise<void>((resolve) => outside.listen(socket, resolve));
-  const script = `const net = require('node:net'); const way = ${way.toString()}; net.createServer((asked) => way(asked, net.connect(${JSON.stringify(socket)}))).listen(${port}, '127.0.0.1');`;
+  const script = `const net = require('node:net'); const way = ${way.toString()}; net.createServer((asked) => way(asked, net.connect(${JSON.stringify(socket)}))).listen(${own}, '${address}');`;
   const inside = spawn('nsenter', [`--target=${container}`, '--net', process.execPath, '-e', script], { stdio: ['ignore', 'ignore', 'inherit'] });
   return {
     close() {

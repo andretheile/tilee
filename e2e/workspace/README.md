@@ -22,6 +22,6 @@ What only a workspace with separate users does stands under `describe.skipIf(!AP
 
 The agents' programs are stand-ins (`runner/test/fixtures/fake-cli`), which stand first on the search path in both. `support/agents.ts` says what one of them does next, and signs in or out as somebody at a terminal would. In the container each runs as its own user, so what a test finds of a login is what that user has. `support/chat.ts` is the chat: `says` has an agent do something, and what comes back tells what the page saw of it on the way and how it ended.
 
-`support/out-there.ts` stands in for the host of repositories and the index of Python's packages that a project comes from: `commit` and `publish` put something there, `asked` says what a workspace wanted of it.
+`support/out-there.ts` stands in for the host of repositories and the index of Python's packages that a project comes from: `commit` and `publish` put something there, `asked` says what a workspace wanted of it. `support/mail-server.ts` stands in for the server of a person's mailbox: `logins` and `changes` say what was wanted there.
 
 A test waits for what it is about (`waitFor`), never for a time. It names what a person or an agent sees, a commit or a file in the repository, before a line of the log.

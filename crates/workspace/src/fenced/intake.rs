@@ -8,11 +8,14 @@
 use std::collections::BTreeMap;
 use std::io::{Seek as _, Write as _};
 use std::os::fd::OwnedFd;
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use rustix::fs::{MemfdFlags, memfd_create};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use tilee_rules::intake::PRINTED_MAX_BYTES;
+use tilee_rules::names::TileName;
 
 use super::{Ended, Fenced, MIB, check_seconds, my_name};
 use crate::folder::Held;
@@ -25,30 +28,34 @@ const RUN: &str = "/var/lib/board/intake-run";
 /// The tile's contents are at most 1 MB; written with escapes they are more.
 const REQUEST: u64 = 8 * MIB;
 const FILE: u64 = 25 * MIB;
-const PRINTED: usize = 1024 * 1024;
 /// What the script gets of the runner's environment.
 const ENV: [&str; 4] = ["PATH", "LANG", "BOARD_TIME_ZONE", "BOARD_LANGUAGE"];
 
-#[derive(Deserialize)]
-struct Request {
-    widget: String,
+/// A file for the reader of a tile.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Reading {
+    #[serde(rename = "widget")]
+    pub tile: TileName,
     /// In the tile's folder.
-    script: String,
-    args: Vec<String>,
+    pub script: PathBuf,
+    pub args: Vec<String>,
     /// In the file space, by its whole path.
-    file: String,
+    pub file: String,
     /// What the script gets on its standard input, with `file` in it.
-    input: Map<String, Value>,
-    env: BTreeMap<String, String>,
-    timeout_s: u64,
+    pub input: Map<String, Value>,
+    pub env: BTreeMap<String, String>,
+    /// In seconds.
+    #[serde(rename = "timeout_s")]
+    pub limit: u64,
 }
 
 pub(crate) fn intake() -> ExitCode {
     answer(REQUEST, run)
 }
 
-fn run(request: Request) -> Result<Ended> {
-    let Request { widget, script, args, file, mut input, mut env, timeout_s: seconds } = request;
+fn run(request: Reading) -> Result<Ended> {
+    let Reading { tile, script, args, file, mut input, mut env, limit: seconds } = request;
+    let script = script.to_string_lossy();
     check_seconds(seconds)?;
     let me = my_name()?;
     if me != USER {
@@ -65,12 +72,12 @@ fn run(request: Request) -> Result<Ended> {
     if entry.size() > FILE {
         return Err(Refusal::new("too_large", format!("the file is larger than {} MB", FILE / MIB)));
     }
-    let folder = format!("widgets/{widget}");
+    let folder = format!("widgets/{tile}");
     let mut reaches: Vec<OwnedFd> = vec![opened.into(), reach(REPO, &folder, "the tile's folder")?.into()];
     if !reach(REPO, &format!("{folder}/{script}"), "the script")?.entry()?.is_file() {
         return Err(Refusal::new("no_program", format!("{script} is no file of the tile")));
     }
-    match reach(REPO, &format!(".board/venvs/{widget}"), "the tile's Python environment") {
+    match reach(REPO, &format!(".board/venvs/{tile}"), "the tile's Python environment") {
         Ok(python) => reaches.push(python.into()),
         // It has none.
         Err(refusal) if refusal.is("no_file") => {}
@@ -81,7 +88,7 @@ fn run(request: Request) -> Result<Ended> {
     env.extend(own.map(|(name, value)| (name.to_owned(), value.to_owned())));
     input.insert("file".to_owned(), Value::from(file));
     let argv = std::iter::once(format!("{REPO}/{folder}/{script}")).chain(args).collect();
-    let ended = Fenced { argv, env, folder: RUN, seconds, most: PRINTED, input: Some(held(&input)?), reaches: Some(reaches) }.run();
+    let ended = Fenced { argv, env, folder: RUN, seconds, most: PRINTED_MAX_BYTES, input: Some(held(&input)?), reaches: Some(reaches) }.run();
     // It is the script's own fault, such as a first line with a program that this user may not start.
     ended.map_err(|refusal| if refusal.is("no_landlock") { refusal } else { Refusal::new("no_program", format!("{script} could not be started ({}: {refusal})", refusal.code)) })
 }

@@ -64,6 +64,8 @@ pub struct Run {
     pub token: RunToken,
     /// What its person wrote, word for word.
     pub message: String,
+    /// Its agent's own web tools open pages: what the run reads could leave in an address.
+    pub opens_pages: bool,
 }
 
 impl Script {
@@ -168,7 +170,13 @@ mod tests {
     #[tokio::test]
     async fn a_run_is_known_by_its_user_or_its_cli() {
         let callers = Callers::default();
-        let run = |id: &str, kind| Run { id: id.to_owned().try_into().unwrap(), kind, token: format!("br_{}", "x".repeat(43)).try_into().unwrap(), message: String::new() };
+        let run = |id: &str, kind| Run {
+            id: id.to_owned().try_into().unwrap(),
+            kind,
+            token: format!("br_{}", "x".repeat(43)).try_into().unwrap(),
+            message: String::new(),
+            opens_pages: false,
+        };
         let id = |caller: Option<Arc<Caller>>| caller.map(|caller| if let Caller::Run(run) = &*caller { run.id.to_string() } else { String::new() });
         let builder = callers.begin(run("b", RunKind::Builder), Some(4)).await;
         let assistant = callers.begin(run("a", RunKind::Assistant), None).await;

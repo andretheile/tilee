@@ -367,6 +367,8 @@ impl Runs {
         let Parts { uploads, callers, projects, .. } = &self.0.parts;
         let users = &uploads.users;
         let hands = hands(asked);
+        // The builder has all of the internet.
+        let opens_pages = internet.as_ref().is_none_or(|(level, _)| matches!(level, Level::Sites | Level::Open));
         let files = match asked.files.len() {
             0 => String::new(),
             several => {
@@ -395,7 +397,8 @@ impl Runs {
         let user = users.number(hands).unwrap_or_default();
         // Nobody wrote what a check asks.
         let message = asked.check.as_ref().map_or_else(|| asked.prompt.clone(), |_| String::new());
-        let going = callers.begin(callers::Run { id: asked.run.clone(), kind: asked.kind, token: asked.token.clone(), message }, user).await;
+        let run = callers::Run { id: asked.run.clone(), kind: asked.kind, token: asked.token.clone(), message, opens_pages };
+        let going = callers.begin(run, user).await;
         let mut tell = |event| match event {
             Event::Starts(leader) => going.has_started(leader),
             Event::Says(text) => telling.tell(Told::Text { text }),
