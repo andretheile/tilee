@@ -4,26 +4,43 @@
 import { useSyncExternalStore } from 'react';
 import { ask, type Answer, type Route, type Sends } from './ask.ts';
 import { whenSignedOut } from './session.ts';
-import { hear, whenMissed } from './stream.ts';
+import { hear, whenFirstUp, whenMissed } from './stream.ts';
 
 /** The routes that only read and need nothing besides their address. */
 type Read = { [R in Route]: R extends `GET ${string}` ? (Sends<R> extends [] ? R : never) : never }[Route];
 
-/** The events by which the hub says that an answer is another one now. */
-const AGAIN: Record<Read, readonly string[]> = {
-  'GET /api/channels': ['channels'],
-  'GET /api/notices': ['notices'],
-  // They are of the tiles on the board.
-  'GET /api/playbooks': ['playbooks', 'board'],
-  'GET /api/routines': ['routines'],
-  'GET /api/rules': ['rules'],
-};
+/** When an answer that somebody asked for is asked for again, besides after every gap in the stream. */
+interface Again {
+  /** The events by which the hub says that it is another one now. */
+  on: readonly string[];
+  /** It must not be older than the stream: what the hub said between the page's first requests and that went past it. */
+  sinceStream?: true;
+  /**
+   * Every page has it, whether the person looks at it or not. After a gap it waits a random moment: many pages come
+   * back together after a restart, and what somebody looks at should not wait behind it.
+   */
+  onEveryPage?: true;
+  /**
+   * It may be another one for many people at the same moment, and takes the hub a while to make: each page waits a
+   * random time of up to so many ms, after an event too, and what comes in that time is one more ask, not many.
+   */
+  within?: number;
+}
 
-/**
- * What may be another answer for many people at the same moment, and takes the hub a while to make: each page waits a
- * random time of up to so many ms before it asks again, and what comes in that time is one more ask, not many.
- */
-const WITHIN: Partial<Record<Read, number>> = { 'GET /api/notices': 3000 };
+/** The answers that are kept, each with the event that says it is another one now, or with more about that. */
+const AGAIN = {
+  'GET /api/channels': 'channels',
+  'GET /api/notices': { on: ['notices'], within: 3000 },
+  // They are of the tiles on the board.
+  'GET /api/playbooks': { on: ['playbooks', 'board'] },
+  'GET /api/routines': 'routines',
+  'GET /api/rules': 'rules',
+} as const satisfies Partial<Record<Read, string | Again>>;
+
+type Keeps = keyof typeof AGAIN;
+
+/** The most that an answer on every page waits after a gap. */
+const MOMENT_MS = 2000;
 
 export interface Seen<T> {
   /** The last answer; null until there is one. */
@@ -36,25 +53,23 @@ export interface Kept<T> {
   readonly get: () => Seen<T>;
   readonly subscribe: (hearer: () => void) => () => void;
   /**
-   * Asks for it, the first time or once more. From then on it is asked for again whenever the hub says that it is
-   * another one, and after a gap in the stream.
+   * Asks for it, the first time or once more. From the first answer on it is asked for again whenever the hub says
+   * that it is another one, and after a gap in the stream.
    */
   readonly load: () => Promise<void>;
-  /** The page did something after which it may be another answer: asks for it again as if the hub had said so. */
-  readonly again: () => void;
+  /** Asks for it once more where somebody did already, as something changed that the hub's events do not say; else nothing. */
+  readonly again: () => Promise<void>;
   /** Changes the answer at hand by what the hub said to a change of the person's; nothing while there is none. */
   readonly change: (to: (value: T) => T) => void;
 }
 
 const NOTHING: Seen<never> = { value: null, error: null };
 
-function keep<R extends Read>(route: R): Kept<Answer<R>> {
+function keep<R extends Keeps>(route: R): Kept<Answer<R>> {
   let seen: Seen<Answer<R>> = NOTHING;
   let asked = 0;
   /** The newest request that has its answer: an older one's comes too late. */
   let answered = 0;
-  /** Somebody asked for it since the person signed in. */
-  let wanted = false;
   const hearers = new Set<() => void>();
   const set = (next: Seen<Answer<R>>) => {
     seen = next;
@@ -62,7 +77,6 @@ function keep<R extends Read>(route: R): Kept<Answer<R>> {
   };
   const load = async () => {
     const turn = ++asked;
-    wanted = true;
     const next = await (ask as (route: R) => Promise<Answer<R>>)(route).then(
       (value) => ({ value, error: null }),
       (error: unknown) => ({ value: seen.value, error }),
@@ -71,24 +85,31 @@ function keep<R extends Read>(route: R): Kept<Answer<R>> {
     answered = turn;
     set(next);
   };
-  const within = WITHIN[route];
-  let soon: number | undefined;
+  // One that is still on its way may be older than what happened meanwhile.
+  const now = () => (seen.value !== null || asked > answered ? load() : Promise.resolve());
+  const said: string | Again = AGAIN[route];
+  const { on, sinceStream, onEveryPage, within }: Again = typeof said === 'string' ? { on: [said] } : said;
+  let soon: Promise<void> | null = null;
+  let endWait = (): void => {};
   const again = () => {
-    if (!wanted) return;
-    if (within === undefined) return void load();
-    soon ??= window.setTimeout(() => {
-      soon = undefined;
-      void load();
-    }, Math.random() * within);
+    if (within === undefined) return now();
+    return (soon ??= new Promise((resolve) => {
+      endWait = () => {
+        window.clearTimeout(timer);
+        soon = null;
+        resolve(now());
+      };
+      const timer = window.setTimeout(endWait, Math.random() * within);
+    }));
   };
-  for (const event of AGAIN[route]) hear(event, again);
-  whenMissed(again);
+  for (const event of on) hear(event, () => void again());
+  if (sinceStream) whenFirstUp(() => void again());
+  whenMissed(() => void (onEveryPage ? window.setTimeout(again, Math.random() * MOMENT_MS) : again()));
   whenSignedOut(() => {
-    window.clearTimeout(soon);
-    soon = undefined;
     answered = asked;
-    wanted = false;
     set(NOTHING);
+    // Nobody wants it any more: this asks for nothing.
+    endWait();
   });
   return {
     get: () => seen,
@@ -104,10 +125,10 @@ function keep<R extends Read>(route: R): Kept<Answer<R>> {
   };
 }
 
-const all = new Map<Read, unknown>();
+const all = new Map<Keeps, unknown>();
 
 /** The page's one copy of what a route answers. It is empty until somebody loads it. */
-export function kept<R extends Read>(route: R): Kept<Answer<R>> {
+export function kept<R extends Keeps>(route: R): Kept<Answer<R>> {
   if (!all.has(route)) all.set(route, keep(route));
   return all.get(route) as Kept<Answer<R>>;
 }

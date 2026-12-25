@@ -2421,8 +2421,6 @@ export class BoardClient implements DataSource {
       }
       return;
     }
-    // The day asked for that, and hears it itself.
-    if (outcome.type === 'playbook-set') return;
     if (outcome.type === 'logout') void this.loadAgents();
     if (outcome.type === 'board-edit') return void this.#editAnswered(outcome);
     // One that is not known yet is asked for once its request returned (outcomeThere).
