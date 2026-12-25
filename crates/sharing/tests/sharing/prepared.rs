@@ -139,13 +139,13 @@ async fn people_are_meant_by_their_names_or_ids() {
     hub.has_person("erin", "Erin").await;
     let (status, answer) = hub.asks("br_anna_chat", "POST", "/api/workspace/runs/chat/asks", wish(json!({ "to": ["Erin"] }))).await;
     assert_eq!((status, &answer["error"]), (400, &json!({ "code": "unknown_person", "message": "nobody called \"Erin\" can be asked about this tile" })));
-    assert_eq!(names(&prepared(&hub, "chat", json!({ "to": ["ben", "@ben2", " CARL ", "carl"] })).await), ["Ben", "ben", "Carl"]);
+    assert_eq!(names(&prepared(&hub, "chat", json!({ "to": ["ben", "@ben2", " CARL ", "carl"] })).await), ["ben", "Ben", "Carl"]);
     // Whoever wants no more questions cannot be asked, and is left out where everybody is meant.
     let id = asked(&hub, "anna", &["dora"], json!({})).await;
     hub.does("dora", "POST", &format!("/api/asks/{id}/stop"), json!({ "from": "person" })).await;
     let (status, answer) = hub.asks("br_anna_chat", "POST", "/api/workspace/runs/chat/asks", wish(json!({ "to": ["Dora"] }))).await;
     assert_eq!((status, &answer["error"]), (409, &json!({ "code": "cannot_ask", "message": "\"Dora\" cannot be asked" })));
-    assert_eq!(names(&prepared(&hub, "chat", json!({ "to": "everyone" })).await), ["Ben", "ben", "Carl"]);
+    assert_eq!(names(&prepared(&hub, "chat", json!({ "to": "everyone" })).await), ["ben", "Ben", "Carl"]);
 }
 
 #[tokio::test]
