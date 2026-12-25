@@ -1,92 +1,66 @@
 //! One program, from its start to the end of the last process it left behind.
 
-use std::io;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt as _;
-use std::process::{Command, ExitCode, Stdio};
+use std::process::{Command, Stdio};
 use std::str::FromStr as _;
 
 use command_fds::{CommandFdExt as _, FdMapping};
 use nix::sys::signal::Signal;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::process::{Pid, PidfdFlags, WaitOptions, WaitStatus, pidfd_open, wait};
-use serde::{Deserialize, Serialize};
 
 use super::{Answer, MAX_NUMBER, Pass, Program};
 use crate::ids::Ids;
 use crate::processes;
 use crate::refusal::{About as _, Refusal, Result};
-use crate::step::{self, Step};
+use crate::step;
 use crate::wire::{self, borrowed};
 
-/// Holds one program for a service: starts it, passes on signals, and sees to it that whatever it started ends
-/// with it. For that, every process that loses its parent below this one becomes this one's.
+/// Holds one program for a service, in a process of its own: starts it, passes on signals, and sees to it that whatever
+/// it started ends with it. For that, every process that loses its parent below this one becomes this one's.
 ///
-/// Its files are the connection to whoever asked, the mark of the service's [`super::service::Stretch`], and
-/// those of the program. To the service it says one letter when it has its ids, one when the program runs, and
-/// closes its side when the program and all it left are gone.
-#[derive(Serialize, Deserialize)]
-pub(crate) struct Hold {
-    pub ids: Ids,
-    pub program: Program,
-}
-
-/// It has its ids: no process of the user reaches it any more.
-pub(super) const READY: u8 = b'r';
-/// The program runs.
-pub(super) const RUNS: u8 = b'p';
-
-impl Step for Hold {
-    const NAME: &'static str = "hold";
-
-    fn run(self, mut files: Vec<OwnedFd>, service: UnixStream) -> ExitCode {
-        if files.is_empty() {
-            return ExitCode::FAILURE;
-        }
-        let caller = UnixStream::from(files.remove(0));
-        let mark = |letter: u8| Ok::<_, Refusal>(rustix::io::write(&service, &[letter]).map(drop)?);
-        let started = (|| {
-            self.ids.take()?;
-            mark(READY)?;
-            rustix::process::set_child_subreaper(Some(Pid::INIT))?;
-            let program = start(self.program, files)?;
-            mark(RUNS)?;
-            Ok::<_, Refusal>(program)
-        })();
-        let program = match started {
-            Ok(program) => program,
-            Err(Refusal { code, message }) => {
-                let _ = wire::send(&caller, &Answer::Failed { error: code, message }, &[]);
-                return ExitCode::SUCCESS;
-            }
-        };
-        let _ = wire::send(&caller, &Answer::Started { pid: program.as_raw_nonzero().get() }, &[]);
-        let exit = stay_with(program, &caller);
-        // The service hears of the end first: what is asked for next begins after it.
-        let _ = service.shutdown(std::net::Shutdown::Both);
-        if let Some(exit) = exit {
-            let _ = wire::send(&caller, &Answer::Ended { exit }, &[]);
-        }
-        ExitCode::SUCCESS
+/// The files are the connection to whoever asked, the mark of the service's [`super::service::Stretch`], and those of
+/// the program. The service gets one letter when the program runs, and its socket is closed when the program and all it
+/// left are gone.
+pub(super) fn hold(program: Program, mut files: Vec<OwnedFd>, service: &UnixStream) -> Result<()> {
+    if files.is_empty() {
+        return Err(Refusal::new("EINVAL", "nobody asked for the program"));
     }
+    let caller = UnixStream::from(files.remove(0));
+    let started = (|| {
+        rustix::process::set_child_subreaper(Some(Pid::INIT))?;
+        let program = start(program, files)?;
+        rustix::io::write(service, b"r")?;
+        Ok::<_, Refusal>(program)
+    })();
+    let program = match started {
+        Ok(program) => program,
+        Err(Refusal { code, message }) => {
+            let _ = wire::send(&caller, &Answer::Failed { error: code, message }, &[]);
+            return Ok(());
+        }
+    };
+    let _ = wire::send(&caller, &Answer::Started { pid: program.as_raw_nonzero().get() }, &[]);
+    let exit = stay_with(program, &caller);
+    // The service hears of the end first: what is asked for next begins after it.
+    let _ = service.shutdown(std::net::Shutdown::Both);
+    if let Some(exit) = exit {
+        let _ = wire::send(&caller, &Answer::Ended { exit }, &[]);
+    }
+    Ok(())
 }
 
 fn start(program: Program, files: Vec<OwnedFd>) -> Result<Pid> {
-    let argv0 = program.argv.first().map(|argv0| argv0.0.to_string_lossy().into_owned()).unwrap_or_default();
-    let started = step::start(&Become(program), &argv0, &borrowed(&files)).map_err(|error| match error.kind() {
-        // It went before it had taken its work, as when every process of the user is ended.
-        io::ErrorKind::BrokenPipe | io::ErrorKind::ConnectionReset => Refusal::new("ECANCELED", "start: it was ended before it began"),
-        _ => Refusal::from(error).about("start"),
-    })?;
-    let pid = Pid::from_child(&started.child);
+    let started = step::split(c"tilee-program", &borrowed(&files), |files, holder| program.run(files, holder)).about("start")?;
     match wire::receive::<Refusal>(&started.socket) {
         Ok((refusal, _)) => {
-            let _ = rustix::process::waitpid(Some(pid), WaitOptions::empty());
+            let _ = started.wait();
             Err(refusal)
         }
         // Its side closed without a word: it became the program.
-        Err(_) => Ok(pid),
+        Err(_) => Ok(started.pid),
     }
 }
 
@@ -151,34 +125,23 @@ impl Heard {
     }
 }
 
-/// The process that becomes the program: the user alone, in a session of its own, with the files of the request
-/// under their numbers and nothing else open. Its first file is the mark of the service's stretch.
-#[derive(Serialize, Deserialize)]
-pub(crate) struct Become(Program);
-
-impl Step for Become {
-    const NAME: &'static str = "become";
-
-    fn run(self, files: Vec<OwnedFd>, starter: UnixStream) -> ExitCode {
+impl Program {
+    /// Becomes the program: the user alone, in a session of its own, with the files of the request under their numbers
+    /// and nothing else open. The first file is the mark of the service's stretch. `holder` hears why it did not.
+    fn run(self, files: Vec<OwnedFd>, holder: UnixStream) -> Result<()> {
         // Out of the way of the numbers that the program's files get. The program does not get it: it closes then.
-        let above = self.0.fds.iter().max().map_or(3, |highest| highest + 1);
-        let refusal = match rustix::io::fcntl_dupfd_cloexec(&starter, above.clamp(3, MAX_NUMBER + 1)) {
-            Err(error) => {
-                let _ = wire::send(&starter, &Refusal::from(error).about("start"), &[]);
-                return ExitCode::FAILURE;
-            }
+        let above = self.fds.iter().max().map_or(3, |highest| highest + 1);
+        let moved = rustix::io::fcntl_dupfd_cloexec(&holder, above.clamp(3, MAX_NUMBER + 1));
+        let (holder, refusal) = match moved {
+            Err(error) => (holder, Refusal::from(error).about("start")),
             Ok(moved) => {
-                drop(starter);
-                let refusal = self.0.take_over(files);
-                let _ = wire::send(&UnixStream::from(moved), &refusal, &[]);
-                refusal
+                drop(holder);
+                (moved.into(), self.take_over(files))
             }
         };
-        ExitCode::from(if refusal.is("ENOENT") { 127 } else { 126 })
+        Ok(wire::send(&holder, &refusal, &[])?)
     }
-}
 
-impl Program {
     /// Returns only when it cannot be started.
     fn take_over(self, files: Vec<OwnedFd>) -> Refusal {
         match self.prepare(files) {

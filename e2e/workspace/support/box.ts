@@ -5,8 +5,9 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { waitFor } from './wait.ts';
 import type { World } from '../../api/support/world.ts';
+import { newPlace } from './container.ts';
 import type { OutThere } from './out-there.ts';
-import { newPlace, type Running } from './workspace.ts';
+import type { Running } from './workspace.ts';
 
 export class Box {
   readonly #starts: Running[] = [];

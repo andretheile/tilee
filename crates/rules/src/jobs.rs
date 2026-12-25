@@ -18,7 +18,7 @@
 //!   author's text, shown as text only.
 //! - Nothing else: a key that a question does not have is a fault.
 //!
-//! The page has the same rule (`rules/job-ask.ts`); `docs/test-vectors/job-ask.json` has the cases for both.
+//! The page has the same rule (`shell/src/rules/job-ask.ts`); `docs/test-vectors/job-ask.json` has the cases for both.
 
 use std::ops::Deref;
 

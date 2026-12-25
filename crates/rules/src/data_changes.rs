@@ -1,7 +1,7 @@
 //! What changed between two contents of a tile, as facts and not as sentences: for each list of things,
 //! how many were added, removed, ticked, unticked or changed, and the names of the first few. What does
-//! not fit these facts is `other`. `rules/data-changes.ts` has the same shape for the page, which makes
-//! the sentence.
+//! not fit these facts is `other`. The page has the same shape
+//! (`DataChanges` in `shell/src/shared/types.ts`) and makes the sentence.
 //!
 //! A list is an array of objects that each have an `id` of their own, a text or a number, by which they
 //! are matched. Lists are found at the top of the contents and in objects below it, not inside a list's

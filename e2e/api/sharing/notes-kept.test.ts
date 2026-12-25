@@ -4,7 +4,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { NOTE_LIMITS } from '../../../rules/note-pages.ts';
 import { createDeletingWorld, deleted } from '../support/deletions.ts';
 import { PASSWORD } from '../support/mail-world.ts';
 import { notePage } from '../support/notes-workspace.ts';
@@ -56,7 +55,7 @@ describe('the most', () => {
 
   it('that a shown note may have is the letters of a note', async () => {
     await start();
-    ann.put('long.md', notePage('p-long0001', 'Long', '', `${'x'.repeat(NOTE_LIMITS.fact + 1)} <!-- f-long0001 you -->`, 'Short. <!-- f-short001 you -->'));
+    ann.put('long.md', notePage('p-long0001', 'Long', '', `${'x'.repeat(1001)} <!-- f-long0001 you -->`, 'Short. <!-- f-short001 you -->'));
     expect((await ann.tryShow('nora', ['f-long0001'], 'long.md')).body).toMatchObject({ error: { code: 'note_too_long' } });
     await ann.show('nora', ['f-short001'], 'long.md');
   });

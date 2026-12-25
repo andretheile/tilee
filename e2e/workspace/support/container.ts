@@ -1,4 +1,4 @@
-// The runner in Rust in a workspace's container, with the image's users and programs, but without Docker: what
+// The runner in a workspace's container, with the image's users and programs, but without Docker: what
 // the container's own tests start (crates/workspace/tests/machine). Its network is its own, too; the server's
 // address leads out of it by a door that this file holds open.
 
@@ -10,7 +10,6 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { tempDir } from '../../api/support/folders.ts';
 import { built } from '../../api/support/trial.ts';
-import { STAND_INS } from './alone.ts';
 import { SERVER } from './mail-server.ts';
 import { HOST } from './out-there.ts';
 import { endOf, Failed, linesOf, run } from './program.ts';
@@ -19,6 +18,8 @@ import type { Running, Setting } from './workspace.ts';
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 const MACHINE = path.join(ROOT, 'crates/workspace/tests/machine');
+/** Programs that stand for those of the agents, and reach nobody. */
+export const STAND_INS = path.join(ROOT, 'e2e/fixtures/fake-cli');
 /** The rights of root that the start needs, and those of the volumes' preparation (scripts/add-workspace). */
 const [START, PREPARE] = [',+setuid,+setgid,+net_admin', ',+chown,+dac_override,+fowner,+fsetid'];
 
@@ -34,7 +35,7 @@ let image: Promise<ChildProcess> | null = null;
 
 /** What every container of this test file is made from. It goes with this process. */
 async function makeImage(): Promise<ChildProcess> {
-  if (process.getuid?.() !== 0) throw new Error("the runner in Rust runs as one of the image's users here, so these tests need root");
+  if (process.getuid?.() !== 0) throw new Error("a workspace runs as the image's users here, so these tests need root");
   const nothing = '/bin/true';
   const args = ['--mount', 'sh', `${MACHINE}/image.sh`, built('tilee-workspace'), nothing, path.join(ROOT, 'docker')];
   const made = spawn('unshare', args, { stdio: ['pipe', 'pipe', 'pipe'] });
@@ -54,7 +55,8 @@ async function makeImage(): Promise<ChildProcess> {
   return made;
 }
 
-export async function runInContainer(): Promise<(setting: Setting) => Promise<Running>> {
+/** A new place for a workspace, which keeps what it has from one start to the next. */
+export async function newPlace(): Promise<(setting: Setting) => Promise<Running>> {
   const { pid: imagePid } = await (image ??= makeImage());
   const place = await tempDir('tilee-workspace-');
   const volumes = path.join(place, 'volumes');

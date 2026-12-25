@@ -71,6 +71,8 @@ export default async function setUp(): Promise<() => Promise<void>> {
     ]);
     const workspace = built.find((image) => image.as === 'board-workspace:latest')!;
     workspace.from = await build('tilee-journeys/workspace-with-stand-ins', 'e2e/journeys/support/workspace.Dockerfile', ['--build-arg', `WORKSPACE=${workspace.from}`]);
+    const agents = process.env.JOURNEYS_AGENTS;
+    if (agents) built.push({ as: 'board-workspace:agents', from: await build('tilee-journeys/workspace-with-agents', 'e2e/journeys/support/agents.Dockerfile', ['--build-arg', `WORKSPACE=${agents}`]) });
 
     const images = [...built, { from: caddy, as: caddy }];
     const authority = path.join(folder, 'authority');

@@ -4,7 +4,7 @@
 ARG WORKSPACE
 FROM ${WORKSPACE}
 USER root
-COPY runner/test/fixtures/fake-cli /opt/fake-cli
+COPY e2e/fixtures/fake-cli /opt/fake-cli
 COPY e2e/journeys/agent /opt/journeys
 RUN chmod -R u=rwX,go=rX /opt/fake-cli /opt/journeys \
  && chmod 0755 /opt/fake-cli/claude /opt/fake-cli/codex /opt/fake-cli/grok /opt/fake-cli/agy /opt/fake-cli/copilot /opt/journeys/*.sh

@@ -16,6 +16,35 @@ export function readManifest(manifest: unknown, file: string): { manifest: Widge
   return { manifest: read.manifest, problems: read.problems.map(told) };
 }
 
+/** What is wrong with a `theme.json`. */
+export const themeProblems = (theme: unknown): Problem[] => asked<{ problems: Problem[] }>({ theme: { text: JSON.stringify(theme) } }).problems.map(told);
+
+/** What is wrong with a tile's playbook, and in which line unless it is the whole file. */
+export const playbookProblems = (text: string): { line: number | null; message: string }[] => asked<{ problems: { line: number | null; message: string }[] }>({ playbook: { text } }).problems;
+
+/** A file of a tile: its name in the tile's folder, and its text. */
+export interface TileFile {
+  path: string;
+  content: string;
+}
+
+/** What an update compares of a tile: the hash of its files and of each part, and the names in them. */
+export interface TileFacts {
+  hash: string;
+  page: string | null;
+  scripts: Record<string, string>;
+  secrets: string[];
+  hosts: string[];
+  project: string | null;
+  dataVersion: number;
+}
+
+/** What a workspace says of a tile with these files, once somebody looks for an update of it. */
+export const tileFacts = (files: readonly TileFile[]): TileFacts => asked({ tile: { files } });
+
+/** The hash of a taken tile's files, which its widget.json says beside where it is from. */
+export const takenHash = (files: readonly TileFile[]): string => tileFacts(files).hash;
+
 /** What is wrong with a `board.json` on an account that has these tiles. */
 export function boardProblems(board: unknown, tiles: readonly string[]): Problem[] {
   return asked<{ problems: Problem[] }>({ board: { text: JSON.stringify(board), tiles } }).problems.map(told);

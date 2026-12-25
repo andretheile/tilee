@@ -3,7 +3,7 @@
 // which names both: the files that were shown and the tile as it was.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { takenHash, tileFacts, type TileFacts } from '../../../rules/taken.ts';
+import { takenHash, tileFacts, type TileFacts } from '../support/files.ts';
 import { codeOf } from '../support/asks-world.ts';
 import { publish } from '../support/board.ts';
 import { placed, Receiving, type Trigger } from '../support/from-others.ts';

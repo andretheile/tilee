@@ -13,8 +13,8 @@
 # offers it. (Security updates do not wait.)
 version: 2
 updates:
-  # The packages of the pnpm workspace (pnpm-workspace.yaml): hub, shell, runner and rules, with the
-  # one pnpm-lock.yaml at the root. The ecosystem is called `npm` also for pnpm; GitHub lists pnpm 7
+  # The packages of the pnpm workspace (pnpm-workspace.yaml): shell and rules, with the one
+  # pnpm-lock.yaml at the root. The ecosystem is called `npm` also for pnpm; GitHub lists pnpm 7
   # to 12 as supported, and package.json names pnpm 10.33.4.
   - package-ecosystem: npm
     directory: /

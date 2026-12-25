@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { tempDir } from '../../api/support/folders.ts';
-import { bareRepo, makeWheel, standInHost, type StandInHost } from '../../../runner/test/project-host.ts';
+import { bareRepo, makeWheel, standInHost, type StandInHost } from '../../support/project-host.ts';
 
 export const HOST = 'githost.test';
 /** Whoever reads what is below /private/ is asked for this. */

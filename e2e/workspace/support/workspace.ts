@@ -1,19 +1,11 @@
 // A person's workspace for a test: a real runner on a real server (../../api/support/world.ts), which knows
-// nothing of being tested. Which runner, TILEE_RUNNER says:
-//
-//   old     the runner in TypeScript, as the user who runs the tests (unset means this one)
-//   new     the runner in Rust, in a workspace's container with the image's users. It needs root.
+// nothing of being tested, in a workspace's container (container.ts).
 
 import { waitFor } from './wait.ts';
 import type { World } from '../../api/support/world.ts';
-import { runAlone } from './alone.ts';
-import { runInContainer } from './container.ts';
+import { newPlace } from './container.ts';
 import type { MailServer } from './mail-server.ts';
 import type { OutThere } from './out-there.ts';
-
-export const RUNNER: 'old' | 'new' = process.env.TILEE_RUNNER === 'new' ? 'new' : 'old';
-/** Whether agents, scripts and the runner are users of their own. Without that a workspace keeps no secrets. */
-export const APART = RUNNER === 'new';
 
 /** Who has a home that a test looks into: the runner, and the program of each agent. */
 export type WorkspaceUser = 'runner' | 'claude' | 'codex' | 'grok' | 'agy' | 'copilot' | 'opencode';
@@ -26,7 +18,7 @@ export interface Running {
   sh(script: string): Promise<string>;
   /** The same as root, who sees everything of it. */
   asRoot(script: string): Promise<string>;
-  /** The same in the home of one of its users, as that one. Without users of their own, all of them have one home. */
+  /** The same in the home of one of its users, as that one. */
   as(user: WorkspaceUser, script: string): Promise<string>;
   /** Tells it to stop, as an update does; its exit code. */
   stop(): Promise<number | null>;
@@ -42,9 +34,9 @@ export interface Setting {
   home?: Record<string, number>;
   /** What its administrator says of it beside that, as variables of its environment. */
   more: Record<string, string>;
-  /** What stands for the hosts out there that its projects come from. Only one with users of its own keeps projects. */
+  /** What stands for the hosts out there that its projects come from. */
   outThere?: OutThere;
-  /** What stands for the server of its person's mailbox, which only one with users of its own reads. */
+  /** What stands for the server of its person's mailbox. */
   mailServer?: MailServer;
 }
 
@@ -100,7 +92,7 @@ export class Workspace {
 
   /** The processes of one of its users, beside the ones that are there to start and end them. */
   runningAs(user: string): Promise<string> {
-    return this.asRoot(`pgrep -u ${user} -a | grep -vE ' (serve|keep) ${user}$| end-every-process$' || true`);
+    return this.asRoot(`pgrep -u ${user} -a | grep -vE ' (serve|keep) ${user}$' || true`);
   }
 
   as(user: WorkspaceUser, script: string): Promise<string> {
@@ -128,9 +120,6 @@ export class Workspace {
 }
 
 const open: Workspace[] = [];
-
-/** A new place for the runner, which keeps what it has from one start to the next. */
-export const newPlace = (): Promise<(setting: Setting) => Promise<Running>> => (RUNNER === 'new' ? runInContainer() : runAlone());
 
 /** The workspace of this person, which has never been started. */
 export async function newWorkspace(world: World, handle: string): Promise<Workspace> {

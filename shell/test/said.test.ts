@@ -5,8 +5,6 @@
 import fs from 'node:fs';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { SAID_CODE_PATTERN, saidOf } from '../src/shared/index.ts';
-import { sentenceOf } from '@tilee/rules/said-engine';
-import { RUNNER_SAID } from '../../runner/src/said.ts';
 import { loadGerman, setLanguage } from '../src/i18n/index.ts';
 import { saidText, toldText } from '../src/i18n/said.ts';
 import { SAID_SENTENCES } from '../src/i18n/said-table.ts';
@@ -23,8 +21,15 @@ function tableIn(file: string): Record<string, string> {
 }
 
 const HUB_SAID = tableIn('../../crates/rules/src/said/hub.rs');
+const RUNNER_SAID = tableIn('../../crates/runner/src/said.rs');
 const TABLES: Record<'hub' | 'runner', Readonly<Record<string, string>>> = { hub: HUB_SAID, runner: RUNNER_SAID };
 const PLACE = /\{([a-zA-Z][a-zA-Z0-9]*)\}/g;
+
+/** A template with these values, as the server fills it (crates/rules/src/said): `one|other` are its two forms by `{n}`. */
+function filled(template: string, values: Record<string, string | number>): string {
+  const [one, other = one] = template.includes('{n}') ? template.split('|') : [template];
+  return (values.n === 1 ? one : other)!.replace(PLACE, (_, name: string) => String(values[name]));
+}
 
 /** Values for every place of a template: a marked word for a text, 1 and then 2 for `n`. */
 function samples(template: string): Record<string, string | number>[] {
@@ -43,11 +48,6 @@ describe('the codes of the hub and the runner', () => {
     expect(both, 'a code of the hub and of the runner').toEqual([]);
   });
 
-  // The runner in Rust has the codes of what it does already. It gets the others with the rest of its work.
-  it('are the same in both runners, as far as the one in Rust has them', () => {
-    expect(RUNNER_SAID).toMatchObject(tableIn('../../crates/runner/src/said.rs'));
-  });
-
   it('each have a sentence of the page with the same English', () => {
     setLanguage('en');
     const wrong: string[] = [];
@@ -59,7 +59,7 @@ describe('the codes of the hub and the runner', () => {
           continue;
         }
         for (const values of samples(template)) {
-          const english = sentenceOf(template, code, values).text;
+          const english = filled(template, values);
           const page = sentence(values);
           if (page !== english) wrong.push(`${who} ${code}: the hub says ${JSON.stringify(english)}, the page ${JSON.stringify(page)}`);
         }

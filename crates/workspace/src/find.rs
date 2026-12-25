@@ -44,7 +44,8 @@ pub struct Found {
     pub r#type: Type,
     pub executable: bool,
     pub size: u64,
-    /// It is another one whenever the content is: when it was written, or git's name for it.
+    /// It is another one whenever the content is: when it was written, or git's name for it. An older Linux counts the time
+    /// in steps of some milliseconds, and two writes within one of them look like one.
     pub mark: String,
 }
 
@@ -241,6 +242,8 @@ mod tests {
         assert_eq!(found("u/*"), [], "no link is followed");
         assert_eq!(found("u")[0].r#type, Type::Link);
         assert_eq!(found("t/run.sh")[0].mark, run.mark);
+        // Longer than any step in which Linux counts the time of a file.
+        std::thread::sleep(std::time::Duration::from_millis(20));
         fs::write(dir.path().join("t/run.sh"), "id").unwrap();
         assert_ne!(found("t/run.sh")[0].mark, run.mark);
     }

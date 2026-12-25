@@ -42,7 +42,7 @@ pub const HUB: Table = crate::table! {
     "chat.reverted_moved": "The assistant changed files it may not change, so they were put back: {files}. The new ones among them were moved to {folder}/, where nothing is deleted; the builder can look at them there.",
     "chat.attachment_dropped.one": "Not passed on to your AI, because it waited more than a day: {files}. Attach it again if you still want your AI to have it.",
     "chat.attachment_dropped.many": "Not passed on to your AI, because they waited more than a day: {files}. Attach them again if you still want your AI to have them.",
-    // How a run ended, when the hub says it (the runner's own sentences are runner/src/said.ts's).
+    // How a run ended, when the hub says it (the runner's own sentences are in crates/runner/src/said.rs).
     "chat.stopped": "Stopped.",
     "chat.not_available": "Not started: your AI is not available.",
     "chat.run_failed": "The run failed.",

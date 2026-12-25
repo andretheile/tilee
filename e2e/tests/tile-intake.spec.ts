@@ -4,7 +4,7 @@
 // the same month, a file it does not know and the way on with the assistant, a window closed too early, a
 // tile that changed meanwhile, `bin/board data propose --file` in a run, German, and a phone.
 // The suite's stand-in plays the tile's script; the script itself is run by the runner's tests
-// (runner/test/intake.test.ts, intake-container.test.ts). With SHOTS_DIR set, pictures, light and dark.
+// (e2e/workspace/readers.test.ts). With SHOTS_DIR set, pictures, light and dark.
 
 import fs from 'node:fs';
 import path from 'node:path';

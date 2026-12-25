@@ -167,7 +167,7 @@ test.describe('switched on', () => {
     await expect(row.getByTestId('mailbox-answer')).toHaveText('imap.gmail.com took the sign-in, and the inbox can be read.');
     await expect(body).not.toContainText('Connected. Test it');
     // The wait in words.
-    // The runner's English text, as it sends it beside the code (runner/src/said.ts).
+    // The runner's English text, as it sends it beside the code (crates/runner/src/said.rs).
     testAnswer = { ok: false, message: 'The mailbox was tried less than a minute ago; try again in 42 seconds.', messageSaid: { code: 'mail.test_wait', values: { n: 42 } } };
     await row.getByRole('button', { name: 'Test' }).click();
     await expect(row.getByTestId('mailbox-answer')).toHaveText('The mailbox was tried less than a minute ago; try again in 42 seconds.');

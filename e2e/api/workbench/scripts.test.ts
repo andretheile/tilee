@@ -3,7 +3,7 @@
 // script printed reaches its owner's page and nobody else, whatever is shared.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { TileScript } from '../../../rules/tile-script.ts';
+import type { TileScript } from '../../../shell/src/rules/tile-script.ts';
 import { boardFiles, boardOf, publish } from '../support/board.ts';
 import { PASSWORD } from '../support/mail-world.ts';
 import { accessFor, createMcpWorld } from '../support/mcp-world.ts';

@@ -7,7 +7,7 @@ import { createWorld, type World } from '../../api/support/world.ts';
 import { StandIn } from './agents.ts';
 import { Chat } from './chat.ts';
 import { Page } from './page.ts';
-import { APART, newWorkspace, type Workspace } from './workspace.ts';
+import { newWorkspace, type Workspace } from './workspace.ts';
 
 export interface Home {
   world: World;
@@ -24,7 +24,7 @@ export async function atHome(...agents: [AgentName, ...AgentName[]]): Promise<Ho
 /** The same on this server. */
 export async function atHomeOn(world: World, ...agents: [AgentName, ...AgentName[]]): Promise<Home> {
   await world.addUser('alice');
-  if (APART) await world.separateUsers('alice');
+  await world.separateUsers('alice');
   const workspace = await newWorkspace(world, 'alice');
   await workspace.start();
   for (const agent of agents) await new StandIn(workspace, agent).signsIn();
@@ -34,7 +34,7 @@ export async function atHomeOn(world: World, ...agents: [AgentName, ...AgentName
   const page = await Page.open(world, 'alice');
   await letAnswer(world, page, agents[0]);
   // The server hears of the agents first. What needs users of their own, the page offers only from here on.
-  if (APART) await waitFor(async () => (await page.get<AgentsResponse>('/api/agents')).separateUsers, 15_000);
+  await waitFor(async () => (await page.get<AgentsResponse>('/api/agents')).separateUsers, 15_000);
   return { world, workspace, page, chat: new Chat(world, 'alice', page) };
 }
 

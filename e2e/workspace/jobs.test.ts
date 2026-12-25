@@ -9,7 +9,7 @@ import { closeWorlds, type World } from '../api/support/world.ts';
 import { atHome } from './support/home.ts';
 import type { Page } from './support/page.ts';
 import { Failed } from './support/program.ts';
-import { APART, closeWorkspaces, type Workspace } from './support/workspace.ts';
+import { closeWorkspaces, type Workspace } from './support/workspace.ts';
 
 let world: World;
 let workspace: Workspace;
@@ -51,7 +51,7 @@ async function starts(input?: string): Promise<string> {
 /** How many sessions its user has in the database. */
 const SESSIONS = "select count(*) from pg_stat_activity where usename = 'job'";
 
-describe.skipIf(!APART)('a job of a tile', () => {
+describe('a job of a tile', () => {
   beforeEach(async () => {
     ({ world, workspace, page } = await atHome('claude'));
   });

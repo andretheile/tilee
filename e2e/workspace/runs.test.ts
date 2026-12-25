@@ -10,7 +10,7 @@ import { StandIn } from './support/agents.ts';
 import type { Chat } from './support/chat.ts';
 import { asAlice, atHome, letAnswer } from './support/home.ts';
 import type { Page } from './support/page.ts';
-import { APART, closeWorkspaces, type Workspace } from './support/workspace.ts';
+import { closeWorkspaces, type Workspace } from './support/workspace.ts';
 
 afterEach(async () => {
   await closeWorkspaces();
@@ -188,7 +188,7 @@ ${commit('Prepare')}`);
     expect((await commits())[0]).toMatch(/^Mind the shop /);
   });
 
-  test.skipIf(!APART)('has the files that go with a message', async () => {
+  test('has the files that go with a message', async () => {
     const claude = await open('claude');
     const upload = async (name: string, text: string) => {
       const headers = { 'x-upload-name': encodeURIComponent(name), 'content-type': 'text/csv' };
@@ -209,7 +209,7 @@ ${commit('Prepare')}`);
     expect(workspace.logged('upload.confirm-failed')).toEqual([]);
   });
 
-  test.skipIf(!APART)('says the name of a secret where it would say its value', async () => {
+  test('says the name of a secret where it would say its value', async () => {
     const claude = await open('claude');
     const { publicKey } = await waitFor(async () => [await page.get<SecretsResponse>('/api/secrets')].find(({ publicKey }) => publicKey));
     await page.asks('PUT', '/api/secrets/SERVICE_KEY', await encryptSecretValue('sesame-93ab', 'SERVICE_KEY', publicKey!));
@@ -230,7 +230,7 @@ describe.each<[AgentName, string, string, RegExp]>([
   ['copilot', 'GitHub Copilot', 'edit', /^Editing files$/],
 ])('%s as the builder', (agent, name, edit, does) => {
   // Where everybody is one user, these two have no login that the runner could see.
-  test.skipIf(!APART && (agent === 'antigravity' || agent === 'copilot'))('edits, goes on in its conversation, and says why it cannot', async () => {
+  test('edits, goes on in its conversation, and says why it cannot', async () => {
     const cli = await open(agent);
     await workspace.sh(`${tile('clock')}; ${commit('Add a clock')}`);
     // Some of them are given the whole manual with the first message, which their stand-ins would say after it.
@@ -274,8 +274,7 @@ describe('the assistant', () => {
 
   test('knows the tiles, who sees them and its notes as a conversation begins, and in a routine, and is not told again', async () => {
     const claude = await open('claude');
-    // Where every user is the same one, nobody makes the folder of the notes.
-    await workspace.sh(`${tile('clock')}; ${commit('Add a clock')}${APART ? '' : '; mkdir -p memory/board'}`);
+    await workspace.sh(`${tile('clock')}; ${commit('Add a clock')}`);
     await (await chat.says('Emil swims on Thursdays. [fake:board notes new emil --title Emil --kind person]', 'assistant')).answer();
     await (await chat.says('And now?', 'assistant')).answer();
     await chat.anew('assistant');
@@ -318,28 +317,26 @@ describe('the assistant', () => {
   test('gets back what it changed, but for its notes, and what it made is put aside', async () => {
     await open('claude');
     await workspace.sh(`${tile('clock')}; echo plan > plan.md; echo '{"version":1}' > theme.json; ${commit('A clock')}; echo '{"version":1,"mode":"dark"}' > theme.json; echo mine > scratch.txt`);
-    // Its own tools change what nobody told them not to. Its commands change nothing here where they go as a user of their own.
+    // Its own tools change what nobody told them not to. Its commands change nothing here, as a user of their own.
     const files = ['board.json', '.gitignore', 'widgets/clock/widget.json', 'widgets/evil/index.html', 'looks/evil.json', 'memory/board/people.md'];
     const changes = [...['widgets/clock/index.html', 'plan.md', 'sites/evil/index.html'].map((file) => `[fake:edit ${file}]`), ...files.map((file) => `[fake:shell-edit ${file}]`)];
     const run = await chat.says(`Tidy up ${changes.join(' ')}`, 'assistant');
     const { told } = await run.over();
     expect(told.map(({ role }) => role)).toEqual(['agent', 'notice']);
     expect(told[0]!.text).toContain('not allowed to edit widgets/clock/index.html');
-    for (const file of ['plan.md', 'sites/evil/index.html', ...(APART ? [] : ['widgets/evil/index.html', 'looks/evil.json'])]) expect(told[1]!.text).toContain(file);
+    for (const file of ['plan.md', 'sites/evil/index.html']) expect(told[1]!.text).toContain(file);
     expect(told[1]!.text).toContain(`.board/stray-${run.id}/`);
     expect((await status()).split('\n').map((line) => line.trim()).sort()).toEqual(['', '?? scratch.txt', 'M theme.json']);
     expect(await workspace.sh(`cat theme.json scratch.txt plan.md; ls .board/stray-${run.id}/sites/evil; [ -e sites/evil ] || [ -e widgets/evil ] || [ -e looks ] || echo gone`)).toBe('{"version":1,"mode":"dark"}\nmine\nplan\nindex.html\ngone\n');
     expect(await noted('board/people.md')).toContain('written by a script');
   });
 
-  test('gets back a commit that it made, where it can make one', async () => {
+  test('cannot make a commit', async () => {
     await open('claude');
     await workspace.sh(`${tile('clock')}; ${commit('A clock')}`);
     const run = await chat.says('Commit it [fake:shell-edit widgets/clock/widget.json] [fake:shell-edit widgets/extra/index.html] [fake:commit]', 'assistant');
-    expect((await run.over()).told).toHaveLength(APART ? 1 : 2);
-    const [last, ...before] = await commits();
-    if (APART) expect(last).toBe('A clock');
-    else expect([last, ...before.slice(0, 2), await workspace.sh('git diff HEAD~2 HEAD')]).toEqual(['Undo changes an assistant run made', 'agent commit', 'A clock', '']);
+    expect((await run.over()).told).toHaveLength(1);
+    expect((await commits())[0]).toBe('A clock');
     expect(await status()).toBe('');
   });
 
@@ -365,7 +362,7 @@ describe('the assistant', () => {
 });
 
 /** What is in a file of the assistant's notes, which nobody but the runner gets at when no run is going. */
-const noted = (file: string) => (APART ? workspace.asRoot(`cat /workspace/memory/${file}`) : workspace.sh(`cat memory/${file}`));
+const noted = (file: string) => workspace.asRoot(`cat /workspace/memory/${file}`);
 
 describe('a routine', () => {
   test('is run by the assistant, each time as if it had never been', async () => {
@@ -407,7 +404,7 @@ describe('an agent that may not go on', () => {
     expect((await (await chat.says('Who am I?')).answer()).text).toBe('Done: Who am I?.');
   });
 
-  test.skipIf(!APART)('is signed out when it asks for a sign-in instead of answering', async () => {
+  test('is signed out when it asks for a sign-in instead of answering', async () => {
     const agy = await open('antigravity');
     const { run } = await (await chat.says('Hello [fake:needs-login]')).over();
     expect(run.error).toMatchObject({ kind: 'auth', message: expect.stringMatching(/^Google AI is not signed in: it asked for a sign-in instead of answering\. Connect it again on the board\.$/) });

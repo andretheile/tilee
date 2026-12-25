@@ -8,13 +8,13 @@
 
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import { stampOf } from '../../rules/note-tiles.ts';
-import { memoryManifest } from '../../rules/tile-kinds.ts';
+import { stampOf } from '../../shell/src/rules/note-tiles.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { family, notedPage } from '../support/known-pages.ts';
 import { tileMenuEntry, workspaceOffline } from '../support/menu.ts';
 import { fitsWidth } from '../support/page.ts';
 import { apiCall, boardFiles, expect, test, type World } from '../support/server.ts';
+import { memoryManifest } from '../support/tiles.ts';
 
 type Server = Parameters<typeof apiCall>[1];
 

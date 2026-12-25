@@ -4,7 +4,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { formatJson } from '../../../rules/board-rules.ts';
 import { handover, hubPerson, olderEntry, ownWorkspace, pair, placeOf, putView, storedFile, take, tryTake, unpair, wasTaken, workspaceOf } from '../support/hub-board.ts';
 import { createMailWorld, PASSWORD, type MailWorld } from '../support/mail-world.ts';
 import { idFor } from '../support/numbers.ts';
@@ -327,8 +326,8 @@ describe('one set of rules for the hub and the runner', () => {
     await take(world, 'alice', 'st_shopping');
     const after = storedFile(world, 'alice', 'draft', 'board.json')!;
     expect(JSON.parse(after).pinned.map((p: { widget: string }) => p.widget)).toEqual(['todo', 'notes', 'notes2', 'shopping']);
-    // Written in the runner's format, so that the first commit after the hand-over does not re-indent it.
-    expect(after).toBe(formatJson(JSON.parse(after)));
+    // Written as the workspace writes it, a tile on a line, so that the first commit after the hand-over does not re-indent it.
+    expect(after).toMatch(/^\{\n  "version": 1,\n(?:.*\n)*  "pinned": \[\n(?: {4}\{ "widget": .* \},?\n){4}  \]/);
   });
 
   it('a layout edit on a board.json that does not parse is not saved, and the file stays as it was', async () => {
@@ -363,7 +362,7 @@ describe('the look a new board starts with', () => {
     world = await createWorld();
     await hubPerson(world, 'alice');
     const template = fs.readFileSync(path.join(import.meta.dirname, '../../..', 'workspace-template', 'theme.json'), 'utf8');
-    expect(template).toBe(formatJson(DEFAULT_THEME));
+    expect(JSON.parse(template)).toEqual(DEFAULT_THEME);
     for (const view of ['draft', 'published'] as const) expect(storedFile(world, 'alice', view, 'theme.json')).toBe(template);
   });
 });

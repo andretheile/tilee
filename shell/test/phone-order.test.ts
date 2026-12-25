@@ -1,10 +1,9 @@
 // The phone's own order of the board (`phone` on an entry of `pinned`): the order it gives (phoneOrder),
-// and what keeps it: the folder commands, moving up and down, putting back, and the shared merge.
+// and what keeps it: the folder commands, moving up and down, and putting back.
 
 import { describe, expect, it } from 'vitest';
 import { addToFolder, moveIntoFolder, newFolderWith, takeOutOfFolder, withFolderTiles, withoutTile } from '../src/folders.ts';
 import { movedOnPhone } from '../src/layout.ts';
-import * as rules from '../../rules/board-rules.ts';
 import { normalizePinnedEntry, phoneOrder, type PinnedEntry } from '../src/shared/index.ts';
 
 const t = (widget: string, x: number, y: number, phone?: number) => ({ widget, x, y, w: 4, h: 2, ...(phone === undefined ? {} : { phone }) });
@@ -48,15 +47,6 @@ describe("the page's commands keep it", () => {
     const made = newFolderWith(board, 'a', 'g', 'G')!;
     expect(made[0]).toMatchObject({ folder: 'g', phone: 1, subTiles: [{ widget: 'a', x: 0, y: 0, w: 4, h: 2 }] });
     expect(addToFolder(board, 'f', 'd', { w: 4, h: 2 })[1]).toMatchObject({ subTiles: [t('b', 0, 0, 1), t('c', 4, 0, 0), { widget: 'd', x: 8, y: 0, w: 4, h: 2 }] });
-  });
-});
-
-describe('the shared merge keeps it', () => {
-  it("the page's entries keep theirs, a folder's and its tiles' too; a tile the builder pinned meanwhile keeps the one it wrote when it is one, and none else", () => {
-    const page = [t('a', 0, 0, 1), { folder: 'f', groupTitle: 'F', x: 4, y: 0, w: 4, h: 3, phone: 0, subTiles: [t('b', 0, 0, 0)] }];
-    const file = [...page, { widget: 'new', x: 8, y: 0, w: 4, h: 2, phone: 7 }, { widget: 'odd', x: 0, y: 6, w: 4, h: 2, phone: 'x' }];
-    const merged = rules.mergePinned(file, page, (w) => w === 'new' || w === 'odd', () => true);
-    expect(merged.pinned).toEqual([...page, t('new', 8, 0, 7), t('odd', 0, 6)]);
   });
 });
 

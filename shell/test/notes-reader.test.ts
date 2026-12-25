@@ -3,7 +3,7 @@
 // the page is dropped.
 
 import { describe, expect, it } from 'vitest';
-import { EMPTY_OUTLINE } from '../../rules/note-types.ts';
+import { EMPTY_OUTLINE } from '../src/rules/note-types.ts';
 import type { NotePageResponse, NotesOutline } from '../src/shared/index.ts';
 import { MemoryNotes, type NotesClient, type NotesNews } from '../src/notes-reader.ts';
 

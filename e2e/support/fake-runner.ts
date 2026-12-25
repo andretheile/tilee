@@ -31,11 +31,11 @@
 import { createHash, createPublicKey, generateKeyPairSync, type KeyObject } from 'node:crypto';
 import { FakeNotes } from './fake-notes.ts';
 import { openSealed, readTriggers } from './triggers.ts';
-import { takenHash, tileFacts, type TileFacts } from '../../rules/taken.ts';
-import { scriptFiles, scriptOf, type ShownScript, type TileScript } from '../../rules/tile-script.ts';
-import { lookOf, TAKE_FILE, WIDGET_NAME_PATTERN, type PinnedTile } from '../../rules/board-rules.ts';
-import { MEMORY_TILE, memoryManifest, tileKind } from '../../rules/tile-kinds.ts';
-import { isSnapshotPath, playbookOf } from '../../rules/snapshot.ts';
+import { takenHash, tileFacts, type TileFacts } from '../api/support/files.ts';
+import type { ShownScript, TileScript } from '../../shell/src/rules/tile-script.ts';
+import { WIDGET_NAME_PATTERN, type PinnedTile } from '../../shell/src/rules/board-rules.ts';
+import { tileKind } from '../../shell/src/rules/tile-kinds.ts';
+import { MEMORY_TILE, memoryManifest, scriptFiles, scriptOf, TAKE_FILE } from './tiles.ts';
 
 export type Files = Record<string, string>;
 
@@ -401,7 +401,7 @@ interface CheckStep {
   round?: number;
 }
 
-/** The point a check's step belongs to, as the runner's steps are planned (runner/src/check.ts). */
+/** The point a check's step belongs to, as the runner's steps are planned (crates/runner/src/check). */
 function checkPointOf(id: string): 'commands' | 'tools' | 'network' {
   const step = id.split('.').at(-1) ?? '';
   if (/^(web-|curl$|board$)/.test(step)) return 'network';
@@ -410,7 +410,7 @@ function checkPointOf(id: string): 'commands' | 'tools' | 'network' {
 }
 
 /**
- * The steps of a check as the real runner reports them, in its order (runner/src/check.ts): 23 in
+ * The steps of a check as the real runner reports them, in its order (crates/runner/src/check): 23 in
  * all, with the descriptor check and the read from a folder above (`fds`, `read-above`) and the two placed
  * programs that try to read the login (`login-script`), each one passed. `cat` passes when the
  * CLI's own rule refuses the command or the file system denies it. A test changes the ones it means
@@ -455,7 +455,7 @@ export function checkSteps(changed: Record<string, Partial<CheckStep>> = {}, lev
 export const ANTIGRAVITY_LINK =
   'https://accounts.google.com/o/oauth2/v2/auth?client_id=made-up.apps.googleusercontent.com&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&response_type=code&scope=openid%20email&state=made-up-state';
 
-/** What the runner says of a step only the hub could see, when the trigger named no address for it (runner/src/check.ts). */
+/** What the runner says of a step only the hub could see, when the trigger named no address for it (crates/runner/src/check). */
 export const NO_PROBE = 'this server has no public name, so nobody can see whether the page was opened';
 
 /**
@@ -874,7 +874,11 @@ export class FakeRunner {
   async uploadSnapshot(kind: 'draft' | 'published', files: Files, commit = this.head?.sha ?? null): Promise<void> {
     // As the real runner: only the paths of a snapshot, never a script of a widget.
     const uploaded = Object.fromEntries(
-      Object.entries(files).filter(([p]) => isSnapshotPath(p) || (kind === 'draft' && playbookOf(p) !== null && files[`widgets/${playbookOf(p)}/widget.json`] !== undefined)),
+      Object.entries(files).filter(([path]) => {
+        // The person reads what their assistant follows, and nobody else does.
+        const playbook = kind === 'draft' && /^playbooks\/([^/]+)\.md$/.exec(path)?.[1];
+        return /^(?:board\.json|theme\.json|looks\/[^/]+\.json|widgets\/[^/]+\/(?:index\.html|widget\.json))$/.test(path) || (playbook && `widgets/${playbook}/widget.json` in files);
+      }),
     );
     await this.#call('PUT', `/api/workspace/snapshot/${kind}`, { commit, files: uploaded });
   }
@@ -1038,7 +1042,7 @@ export class FakeRunner {
   }
 
   /**
-   * A tile's instructions for the assistant, as the real runner switches them (runner/src/playbooks.ts):
+   * A tile's instructions for the assistant, as the real runner switches them (crates/runner/src/board/changes/playbook.rs):
    * off (`text` null) takes them out of the working folder and, where committed, in a commit of their
    * own; on writes the text the hub kept and commits it.
    */
@@ -1209,7 +1213,7 @@ export class FakeRunner {
     next['board.json'] = JSON.stringify(board, null, 2);
   }
 
-  /** As the real runner does it (runner/src/take.ts): the tile of what the assistant knows, one per board. */
+  /** As the real runner does it (crates/runner/src/board/changes/take.rs): the tile of what the assistant knows, one per board. */
   async takeMemoryTile(trigger: Trigger): Promise<{ ok: boolean; message?: string; messageSaid?: Said; widget?: string }> {
     const there = Object.keys(this.draft).find((p) => /^widgets\/[^/]+\/widget\.json$/.test(p) && tileKind(JSON.parse(this.draft[p]!)) === 'memory');
     if (there) return { ok: false, message: 'The board has one already.', messageSaid: { code: 'take.memory_there', values: { name: there.split('/')[1]! } } };
@@ -1220,7 +1224,7 @@ export class FakeRunner {
     return { ok: true, message: '', widget: name };
   }
 
-  /** As the real runner does it (runner/src/script-tile.ts): a script of the person's own, a new one or in place of the one they saw. */
+  /** As the real runner does it (crates/runner/src/board/changes/own_scripts.rs): a script of the person's own, a new one or in place of the one they saw. */
   async writeScript(trigger: Trigger): Promise<{ ok: boolean; message?: string; messageSaid?: Said; widget?: string }> {
     const script = trigger.script!;
     const name = trigger.widget ?? this.#freeName(script.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'script', this.#takenNames(trigger))!;
@@ -1342,7 +1346,7 @@ export class FakeRunner {
 
   /**
    * The answer to the trigger `export` (PUT /api/workspace/export/:id), as the
-   * real runner makes it (runner/src/export.ts): board.json, theme.json, the looks and every file of a tile's
+   * real runner makes it (crates/runner/src/board/export.rs): board.json, theme.json, the looks and every file of a tile's
    * folder of the newest commit, but a name that starts with a dot, and a file that holds the value of
    * a secret left out and named; a file that starts with "#!" is a script and goes with its mode.
    * `files` answers with those instead, `left` names more files as left out, `error` says why there are none.
@@ -1354,7 +1358,7 @@ export class FakeRunner {
       const left = [...(given.left ?? [])];
       const values = [...this.secrets.values()].map((s) => s.value).filter((v) => v.length >= 8);
       const files = Object.entries(given.files ?? this.head?.files ?? {})
-        .filter(([p]) => (p === 'board.json' || p === 'theme.json' || lookOf(p) !== null || /^widgets\/[a-z0-9][a-z0-9-]*\/.+/.test(p)) && !p.split('/').some((part) => part.startsWith('.')))
+        .filter(([p]) => /^(?:(?:board|theme|looks\/[a-z0-9-]+)\.json|widgets\/[a-z0-9][a-z0-9-]*\/.+)$/.test(p) && !p.split('/').some((part) => part.startsWith('.')))
         .filter(([p, text]) => {
           if (!values.some((v) => text.includes(v))) return true;
           left.push({ path: p, why: 'secret' });
@@ -1503,7 +1507,7 @@ export class FakeRunner {
     this.#stream = controller;
     this.#connected = (async () => {
       const res = await fetch(`${this.hubUrl}/api/workspace/triggers`, {
-        // As the real runner says it (runner/src/hub.ts).
+        // As the real runner says it (crates/runner/src/hub).
         headers: { authorization: `Bearer ${this.token}`, 'x-board-knows': 'intake, scripts' },
         signal: controller.signal,
       });
@@ -1738,7 +1742,7 @@ export class FakeRunner {
       case 'secret-delete':
         await this.#handleSecretTrigger(trigger, answer);
         return;
-      // As the real runner (runner/src/mail.ts): opened with its key, the server's name as the additional data.
+      // As the real runner (crates/runner/src/sealed.rs): opened with its key, the server's name as the additional data.
       case 'mail-set': {
         const server = trigger.server ?? '';
         try {

@@ -160,19 +160,26 @@ impl Container {
         ran.out
     }
 
-    /// The processes of a user but its service's and what ends them, by what they were started with. One that is
-    /// ending has let go of that already, and stands there by its program's name in brackets until it is gone.
+    /// The processes of a user but its service's and what ends them, by what they were started with, and those that the
+    /// service split off from itself for a program by their own names. One that is ending has let go of what it was
+    /// started with already, and stands there by its program's name in brackets until it is gone.
     pub fn processes_of(&self, user: &str) -> Vec<String> {
-        let listed = self.run("root", &["ps", "-o", "args=", "-u", user]).out;
-        let of_the_service = [format!("tilee-workspace serve {user}"), format!("tilee-workspace keep {user}"), "tilee-workspace end-every-process".to_owned()];
-        let is_other = |line: &&str| !line.ends_with("<defunct>") && !line.starts_with('[') && !of_the_service.iter().any(|step| step == line);
-        listed.lines().map(str::trim).filter(is_other).map(str::to_owned).collect()
+        let listed = self.run("root", &["ps", "-o", "comm=", "-o", "args=", "-u", user]).out;
+        let service = [format!("tilee-workspace serve {user}"), format!("tilee-workspace keep {user}")];
+        let other = |line: &str| {
+            let (name, args) = line.trim().split_once(' ')?;
+            match (name, args.trim()) {
+                (_, args) if args.ends_with("<defunct>") || args.starts_with('[') => None,
+                (name, args) if service.iter().any(|service| service == args) => ["tilee-hold", "tilee-program"].contains(&name).then(|| name.to_owned()),
+                (_, args) => Some(args.to_owned()),
+            }
+        };
+        listed.lines().filter_map(other).collect()
     }
 
     /// The same without what held a program for the service, which goes a moment after the program's end is known.
     pub fn left_by_programs(&self, user: &str) -> Vec<String> {
-        let holds = format!("tilee-workspace hold {user}");
-        self.processes_of(user).into_iter().filter(|line| *line != holds).collect()
+        self.processes_of(user).into_iter().filter(|name| name != "tilee-hold").collect()
     }
 
     /// What the runner alone asks a service for, and the answer.

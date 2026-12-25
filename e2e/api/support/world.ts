@@ -196,7 +196,7 @@ export class World {
     return stream;
   }
 
-  /** The runner's trigger stream, held open with the account's workspace token; `knows` as a runner in its container says it (runner/src/hub.ts). */
+  /** The runner's trigger stream, held open with the account's workspace token; `knows` as a runner in its container says it (crates/runner/src/hub). */
   runner(handle: string, knows = 'intake'): Promise<EventStream> {
     return this.events('/api/workspace/triggers', { token: handle, headers: { 'x-board-knows': knows } });
   }

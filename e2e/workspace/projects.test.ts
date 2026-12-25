@@ -12,7 +12,7 @@ import type { Chat } from './support/chat.ts';
 import { asAlice, atHome } from './support/home.ts';
 import { HOST, OutThere, READER } from './support/out-there.ts';
 import { Page } from './support/page.ts';
-import { APART, closeWorkspaces, newWorkspace, type Workspace } from './support/workspace.ts';
+import { closeWorkspaces, newWorkspace, type Workspace } from './support/workspace.ts';
 
 let world: World;
 let workspace: Workspace;
@@ -99,7 +99,7 @@ async function isThere(): Promise<string> {
   return commit;
 }
 
-describe.skipIf(!APART)('a project', { timeout: 100_000 }, () => {
+describe('a project', { timeout: 100_000 }, () => {
   beforeEach(async () => {
     outThere = await OutThere.open();
     ({ world, workspace, page, chat } = await atHome('claude'));

@@ -418,7 +418,7 @@ An agent can propose a change of its person's settings, ask for a key by its nam
 | **sqlite** | Opens a part's own database and takes it, step by step, to the form the part knows |
 | **log** | One line for each event. What anybody on the internet can cause is written once a minute with a count |
 
-What the page decides too stays in TypeScript in `rules/` as well, and both are held to the cases in `docs/test-vectors/`.
+What the page decides too stands in TypeScript in `shell/src/rules/` as well, and both are held to the cases in `docs/test-vectors/`.
 
 ## Inside a workspace
 
@@ -474,7 +474,7 @@ flowchart LR
 | **sleep** | Whether this is a moment to stop the workspace | All that would be cut off or not be sent, and that nothing begins once it said yes |
 | **users** | Starting a program as another user, also one that wants a terminal | The services |
 
-**Workspace.** `crates/workspace` is one small program with many names: the start program, which gives up every right before anything else runs; one service for each Unix user, the only way from one user to another; the supervisor, which makes the database at its first need and holds every session to its limits; and the helpers that act as one user each: for the files of the repository and of the file space, a project's programs, its repository and its packages, a tile's reader of a file, and the person's mailbox. What a stranger wrote is taken apart by them, never by the runner. Before a container is made, the same program prepares its volumes in a container of its own. Its library is the way to a service, which the runner uses. No `unsafe` in it, and no program that is root once the container has started.
+**Workspace.** `crates/workspace` is one small program with many names: the start program, which gives up every right before anything else runs; one service for each Unix user, the only way from one user to another; the supervisor, which makes the database at its first need and holds every session to its limits; and the helpers that act as one user each: for the files of the repository and of the file space, a project's programs, its repository and its packages, a tile's reader of a file, and the person's mailbox. What a stranger wrote is taken apart by them, never by the runner. Before a container is made, the same program prepares its volumes in a container of its own. Its library is the way to a service, which the runner uses. A service acts as its user but belongs to an id that nothing else has, so that no program of the user's can end it. Before Linux 6.16 a process with two ids like that loses the user when it starts a program, so whatever a service needs another process for, it splits off from itself (`step.rs`). No `unsafe` in it, and no program that is root once the container has started.
 
 **Provisioner.** `crates/provisioner` takes jobs from the hub and makes them so with Docker, whatever state it finds. From the hub it takes a job's kind, a handle and a token and nothing else: the image, limits, mounts and commands are its own settings, so that a hub in the wrong hands cannot start what it likes.
 
@@ -521,4 +521,4 @@ What is in which file is in [chapter 8](08-concepts.md#where-the-data-is).
 
 ## What is built
 
-Everything on this page. No image has anything of `runner/` any more; the folder goes next.
+Everything on this page.
