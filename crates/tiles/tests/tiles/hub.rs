@@ -100,7 +100,7 @@ impl Hub {
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
         let scripts = Scripts::new(&kit, &env, net).unwrap();
-        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &Arc::new(Workbench::new(&kit, &workspaces, &boards)));
+        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &Arc::new(Workbench::new(&kit, &env, &channels, &workspaces, &boards).unwrap()));
         let tiles = Tiles::new(&kit, &env, &channels, &boards, &chat, &scripts).unwrap();
         let page = tiles.routes().and(boards.routes()).and(chat.routes()).and(tokens()).serve(&kit);
         Self { page, tiles: tiles.serve(Routes::new()), area: tiles, kit, boards, channels, clock, log, data }
