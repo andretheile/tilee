@@ -58,8 +58,7 @@ Much of Tilee was written in a short time by coding agents, for one owner.
 |---|---|---|
 | **Two languages on the server** until the change-over, with a layer between them | Everything in between exists twice, or is passed through | The old hub goes ([what is built](05-building-blocks.md#what-is-built)) |
 | **Rules in Rust and in TypeScript**, where the page decides too | Two places to change, held together by cases both have to pass | It stays, but should stay small |
-| **A rush of sign-ins is too slow** (M9). Only few passwords are checked at once, on purpose. Whoever is sent away comes back as told, but each try counts, until they have none left | A large server's morning after everybody was signed out | Not planned yet. To be measured again on the new hub |
 | **Open sign-up has no cost** for whoever asks for a code, and accounts that nobody uses stay | On a server for strangers an administrator has to watch it | Not planned yet |
-| **The numbers in chapter 10 are the old hub's** | We do not know yet whether the new one is better | Before the change-over |
+| **Three numbers in chapter 10 are the old hub's** (M3, M4 and M6), as no benchmark measures them | We know how the new hub does elsewhere, and only assume it there | Not planned yet |
 | **The types of the API** are written in TypeScript, in the old hub | Where they live once it is gone is open | Before the change-over |
 | **The base images in `docker/`** are raised by hand | Somebody has to remember it | Not planned yet |

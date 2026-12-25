@@ -149,6 +149,7 @@ describe('the load benchmark', () => {
     assert.match(table, /^\| Memory with nobody there \| 211 MB \| 19 MB \|$/m);
     assert.equal(table.includes('Processor'), false, 'what only one of them has is left out');
     assert.equal(renderComparisons([ran('old', 2600, 211e6), ran('new', 12, 19e6, { accounts: 5000 })]), '', 'with other accounts there is nothing to compare');
+    assert.equal(renderComparisons([ran('old', 2600, 211e6), ran('new', 12, 19e6, { stages: ['start'] })]), '', 'nor after other stages, as each adds to the one before');
   });
 
   it('counts a folder with all that is in it, and a file with two names once', async () => {

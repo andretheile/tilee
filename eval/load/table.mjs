@@ -108,7 +108,7 @@ const unit = (n, of) => (Number.isFinite(n) ? `${n < 10 ? Math.round(n * 100) / 
 
 /** The old server's run and the new one's side by side, for every two that were made alike on the same machine. */
 export function renderComparisons(results) {
-  const alike = (r) => JSON.stringify([r.machine, { ...r.options, stages: undefined }]);
+  const alike = (r) => JSON.stringify([r.machine, r.options]);
   const parts = [];
   for (const now of results.filter((r) => r.server === 'new')) {
     const before = results.findLast((r) => r.server === 'old' && alike(r) === alike(now));
@@ -140,7 +140,7 @@ export function loadDocument(results, files) {
     renderLoadTable(results),
   ];
   const compared = renderComparisons(results);
-  if (compared) parts.push('## The old and the new server', '', 'The hub in TypeScript and the one in Rust that takes its place, each with the same accounts and the same work on the same machine.', '', compared);
+  if (compared) parts.push('## The old and the new server', '', 'The hub in TypeScript and the one in Rust that takes its place, each with the same accounts and the same work on the same machine. The stage `most` comes after the ramp, which goes on until a hub gives way: its numbers are those of a hub that was just asked for too much. A run with that stage alone says what a fresh one gives.', '', compared);
   for (const r of results) {
     const active = r.stages.find((s) => s.name === 'active');
     if (!active) continue;
