@@ -2,7 +2,7 @@
 
 # Tilee
 
-**Personal apps you can change until they fit. Your own AI coding agent builds and changes them, and the people you share them with just use them.**
+**Personal apps you can change until they fit. Your own AI coding agent builds and changes them, Tilee runs them, and the people you share them with just use them.**
 
 [What it is](#what-it-is) · [What it does](#what-it-does) · [Try it](#try-it-on-your-computer) · [Your AI](#your-ai-and-what-it-costs) · [Run a server](#run-a-server) · [Security](#security-and-privacy) · [Docs](#documentation)
 
@@ -22,6 +22,8 @@ Tilee is a board of **tiles**. A tile is a small app made for one situation in y
 > *"Add a stock section to my sourdough planner and compare it with the bake plan, so I see what to buy before I start."*
 
 ![A clip with made-up data. Someone types this request into the chat of the Builder, next to a sourdough planner on the board. The tile gets a section “Stock”, which marks that 30 g of whole wheat flour have to be bought.](docs/media/build.gif)
+
+**It runs where it is built.** An AI can write an app in minutes. Then the app needs a place to run, somewhere to keep its data and a way for others to open it. A tile has all three as soon as it is saved: Tilee serves it, keeps its data and lets in whom you choose. There is nothing to deploy and no hosting to look for: one server runs them all, [tilee.app](https://tilee.app) or one of your own.
 
 **One person builds, everyone uses.** Only the person who builds needs an AI. The family, club or small team a tile is shared with opens it and uses it without one. Clay Shirky called software made for one particular group [situated software](https://gwern.net/doc/technology/2004-03-30-shirky-situatedsoftware). An agent makes it quick enough to be worth building for five people.
 

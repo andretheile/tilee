@@ -188,7 +188,7 @@ test('a stranger on a phone sees the front page of an open hub: what it is, a pi
     const asked = tileRequests(page);
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Personal apps you can change until they fit.');
-    await expect(page.getByText('Share them with your family, team or club, and they just use them.')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText('They run on Example, so there is nothing to host. Share them with your family, team or club, and they just use them.')).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole('link', { name: 'Create a board' })).toHaveAttribute('href', '/signup');
     await expect(page.getByRole('link', { name: 'Create a board' })).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole('link', { name: 'Help' })).toBeInViewport({ ratio: 1 });

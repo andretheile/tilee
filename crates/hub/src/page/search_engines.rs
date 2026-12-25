@@ -65,7 +65,7 @@ impl Leave {
         let (title, description) = match path {
             "/" => (
                 format!("{name} · Personal apps you can change until they fit"),
-                Some("A board of personal apps, such as a shopping list, a chore plan or who takes the child to daycare. Your own AI builds and changes them, and the people you share them with need none.".to_owned()),
+                Some(format!("A board of personal apps, such as a shopping list, a chore plan or who takes the child to daycare. Your own AI builds and changes them, {name} runs them, and the people you share them with need no AI.")),
             ),
             "/gallery" => (
                 format!("Gallery · {name}"),
