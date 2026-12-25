@@ -167,14 +167,18 @@ impl Keeper {
         Ok(held.is_some_and(|held| scripts.iter().any(|script| held.left.contains(script))))
     }
 
-    /// Looks at what an account's names reach, and sends for what is missing as far as the bounds let it.
+    /// Looks at what an account's names reach, and sends for what is missing as far as the bounds let it. The names of one
+    /// that is not served hold nothing, also when its board is only read after it was suspended.
     pub fn look(self: &Arc<Self>, all: &Everyone<'_>, account: &Arc<str>, whose: Whose) -> Answer<Option<Held>> {
         let tables = Tables::of(all);
+        if !tables.is_served(account)? {
+            return Ok(None);
+        }
         let mut reach = self.reach(&tables, account, whose)?;
         if let Some(reached) = &mut *self.reached.lock().unwrap_or_else(PoisonError::into_inner) {
             reached.extend(reach.stored);
         }
-        if (reach.missing.is_empty() && !reach.cut) || !tables.is_served(account)? {
+        if reach.missing.is_empty() && !reach.cut {
             return Ok(None);
         }
         let mut its = Stock { kept: reach.kept, today: tables.today(account, whose)? };

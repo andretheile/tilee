@@ -149,12 +149,12 @@ describe('the record', () => {
     const count = Math.ceil((MOST / 4000) * 1.3);
     const now = await world.now();
     const long = 'x'.repeat(4000);
-    const many = Array.from({ length: count }, (_, i): Line => ({ kind: 'library', subject: `st_${i}_${long}`, down: i % 10 !== 9, at: new Date(now - (count - i) * 1000).toISOString() }));
+    const many = Array.from({ length: count }, (_, i): Line => ({ kind: 'mirror', subject: `/npm/${i}@1.0.0/${long}.js`, down: i % 10 !== 9, at: new Date(now - (count - i) * 1000).toISOString() }));
     const written = (line: Line) => `${JSON.stringify(line)}\n`;
     let size = 0;
     const first = many.filter((line) => (size += written(line).length) <= MOST);
     // To the last byte: one more is too much.
-    const rest: Line = { kind: 'library', subject: 'st_rest_', down: true, at: new Date(now).toISOString() };
+    const rest: Line = { kind: 'mirror', subject: '/npm/rest@1.0.0/', down: true, at: new Date(now).toISOString() };
     const room = MOST - first.map(written).join('').length - written(rest).length;
     if (room >= 0) first.push({ ...rest, subject: `${rest.subject}${'x'.repeat(room)}` });
     fs.writeFileSync(record, first.map(written).join(''));
