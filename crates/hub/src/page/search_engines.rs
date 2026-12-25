@@ -8,6 +8,9 @@ use tilee_kit::settings::{Env, Origin, Settings, Wrong};
 
 use super::{escaped, replace};
 
+/// Where a search engine learns which pages there are.
+pub(super) const SITEMAP: &str = "/sitemap.xml";
+
 /// The parts of the help, each at `/help/<part>`. Any other address below the help shows the short help, and is not found.
 /// `docs/test-vectors/help-pages.json` has them too, by which the page is held to the same.
 const HELP: [&str; 16] = [
@@ -51,6 +54,24 @@ impl Leave {
     pub fn read(env: &Env, settings: &Settings) -> Result<Option<Self>, Wrong> {
         let is_given = !settings.is_local() && env.switch("SEARCH_ENGINES", false)? && tilee_entry::takes_anybody(env)?;
         Ok(is_given.then(|| Self { name: settings.name.clone(), origin: settings.origin.clone() }))
+    }
+
+    /// The address of each page that may be found.
+    fn addresses(&self) -> impl Iterator<Item = String> {
+        let parts = HELP.iter().map(|part| format!("/help/{part}"));
+        ["/", "/gallery", "/help"].into_iter().map(str::to_owned).chain(parts).map(|path| format!("{}{path}", self.origin.as_str()))
+    }
+
+    /// `/robots.txt`. It keeps nobody from anything: a search engine that may not read a page would not learn from it that
+    /// it is to stay out either.
+    pub fn robots(&self) -> String {
+        format!("User-agent: *\nAllow: /\n\nSitemap: {}{SITEMAP}\n", self.origin.as_str())
+    }
+
+    /// The list of those pages, for `/sitemap.xml`.
+    pub fn sitemap(&self) -> String {
+        let pages: String = self.addresses().map(|address| format!("  <url><loc>{}</loc></url>\n", escaped(&address))).collect();
+        format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n{pages}</urlset>\n")
     }
 
     /// The page at `path`, if there is one to be found.
@@ -134,6 +155,10 @@ mod tests {
         }
         for at in ["", "/help/none", "/help/tiles/more", "/hilfen", "/gallery/none", "//gallery", "/Gallery", "/privacy", "/explore"] {
             assert_eq!(path(at), None, "{at}");
+        }
+        for address in hub.addresses() {
+            let at = address.strip_prefix(hub.origin.as_str()).unwrap();
+            assert_eq!(path(at).as_deref(), Some(at));
         }
         let pages: serde_json::Value = serde_json::from_str(include_str!("../../../../docs/test-vectors/help-pages.json")).unwrap();
         assert_eq!(serde_json::json!(HELP), pages["pages"]);

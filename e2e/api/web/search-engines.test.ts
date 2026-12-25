@@ -1,7 +1,7 @@
 // What search engines may show of the server itself: with SEARCH_ENGINES=on on an open one the page on which a visitor
-// arrives, the gallery and the help, each with its title, its description and its one address. From the other side:
-// without the setting, without open registration, for somebody signed in and at every other address it asks them to stay
-// away, in the header and in the document.
+// arrives, the gallery and the help, each with its title, its description and its one address, and a list of them. From
+// the other side: without the setting, without open registration, for somebody signed in and at every other address it
+// asks them to stay away, in the header and in the document.
 
 import fs from 'node:fs';
 import { afterEach, expect, it } from 'vitest';
@@ -50,6 +50,15 @@ it('shows the pages for visitors, each at one address', async () => {
   }
 });
 
+it('lists exactly these pages for them, and keeps nobody from reading', async () => {
+  await start();
+  const robots = await world.api('GET', '/robots.txt');
+  expect([robots.status, robots.headers.get('content-type'), robots.text]).toEqual([200, 'text/plain; charset=utf-8', `User-agent: *\nAllow: /\n\nSitemap: ${world.origin}/sitemap.xml\n`]);
+  const sitemap = await world.api('GET', '/sitemap.xml');
+  expect([sitemap.status, sitemap.headers.get('content-type')]).toEqual([200, 'application/xml']);
+  expect([...sitemap.text.matchAll(/<url><loc>([^<]+)<\/loc><\/url>/g)].map(([, at]) => at)).toEqual(FOUND.map((at) => `${world.origin}${at}`));
+});
+
 it('gives them a title, a description and words that need no script', async () => {
   await start();
   const titles = new Set<string>();
@@ -92,4 +101,5 @@ it.each([
 ])('shows nothing of any other server: %s', async (_, env) => {
   await start(env);
   for (const at of FOUND) await staysOut(at);
+  for (const at of ['/robots.txt', '/sitemap.xml']) expect((await world.api('GET', at)).status, at).toBe(404);
 });
