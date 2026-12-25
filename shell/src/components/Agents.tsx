@@ -36,6 +36,7 @@ import { WithHint } from './Hint.tsx';
 import { AlertIcon, CheckIcon, ClockIcon, CopyIcon, ExternalIcon, KeyIcon, LockIcon, PlugIcon, SpinnerIcon } from './icons.tsx';
 import { SeparationSection } from './Separation.tsx';
 import { SleepChoice } from './Settings.tsx';
+import { LoadingRows } from './Skeleton.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
 import { saidText, toldText } from '../i18n/said.ts';
 
@@ -347,7 +348,7 @@ export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPan
         )}
 
         {!agents ? (
-          <p className="share-hint">{t('Loading…')}</p>
+          <LoadingRows />
         ) : noWorkspace ? null : installed.length === 0 ? (
           <p className="agents-empty">{t('The AIs you can connect show here in a moment.')}</p>
         ) : (

@@ -146,7 +146,7 @@ describe('the budget starter on a board', () => {
         ],
         recent: 8,
       });
-      const viewer = await board.frame('eve').evaluate(() => [getComputedStyle(document.getElementById('foot')).display, document.querySelectorAll('button.row').length, document.querySelectorAll('div.row').length]);
+      const viewer = await board.frame('eve').evaluate(() => [getComputedStyle(document.getElementById('foot')).display, document.querySelectorAll('button.row').length, document.querySelectorAll('#scroll div.row').length]);
       assert.deepEqual(viewer, ['none', 0, 14]);
       assert.deepEqual(await board.problems(), []);
     } finally {
@@ -154,14 +154,16 @@ describe('the budget starter on a board', () => {
     }
   });
 
-  it('is the figure and the pace on its cover, without the categories, the expenses and their buttons', async (t) => {
+  it('is the figure, the pace and the fullest categories that fit on its cover, without the expenses and the buttons', async (t) => {
     const data = starterExample('budget', 'en');
     const html = starterPage('budget', 'en');
-    const board = await openBoard({ cover: { html, data, view: 'cover', width: 270, height: 150 }, open: { html, data, view: 'open', width: 758, height: 786 } });
+    const board = await openBoard({ cover: { html, data, view: 'cover', width: 270, height: 254 }, low: { html, data, view: 'cover', width: 270, height: 100 }, open: { html, data, view: 'open', width: 758, height: 786 } });
     if (!board) return t.skip('no Chromium');
-    const visible = (frame) => board.frame(frame).evaluate(() => ['amount', 'of', 'pace', 'perday', 'scroll', 'foot'].filter((id) => document.getElementById(id).checkVisibility()));
+    const visible = (frame) => board.frame(frame).evaluate(() => ['amount', 'of', 'pace', 'first', 'perday', 'scroll', 'foot'].filter((id) => document.getElementById(id).checkVisibility()));
     try {
-      assert.deepEqual(await visible('cover'), ['amount', 'of', 'pace']);
+      assert.deepEqual(await visible('cover'), ['amount', 'of', 'pace', 'first']);
+      assert.deepEqual(await board.locator('cover').locator('#first .name').allTextContents(), ['Eating out', 'Groceries', 'Clothes', 'Getting around'], 'what is over its limit first, then the fullest');
+      assert.equal((await visible('low')).includes('first'), false, 'no room for one');
       assert.equal(await board.locator('cover').getByRole('button').count(), 0);
       assert.deepEqual(await visible('open'), ['amount', 'of', 'pace', 'perday', 'scroll', 'foot']);
       // An expense added opened: the cover's figure follows.

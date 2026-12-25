@@ -129,9 +129,9 @@ describe('the warranties starter on a board', () => {
         ['warranty', 'Kaffeevollautomat', 'bis 27. März 2028'],
       ]);
       assert.equal(v.worth, '3.126 €');
-      assert.equal(v.fold, '2 abgelaufen · zeigen');
+      assert.equal(v.fold, '2 abgelaufene zeigen');
       assert.equal(v.expired, true);
-      await board.locator('w').getByRole('button', { name: '2 abgelaufen · zeigen' }).click();
+      await board.locator('w').getByRole('button', { name: '2 abgelaufene zeigen' }).click();
       const open = await view();
       assert.equal(open.expired, false);
       assert.equal(open.fold, 'Abgelaufene ausblenden');

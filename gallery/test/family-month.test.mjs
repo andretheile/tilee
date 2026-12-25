@@ -183,7 +183,7 @@ describe('the family month starter: reading a shift plan', () => {
     assert.equal(kim.codes, days(1, 31, (d) => `K${d}`).join(' '));
     // Planned and worked in two rows, the ward in every row: the row's own words tell them apart.
     const twice = [['Ward', 'Name', '', ...days(1, 7, (d) => `Tu ${d}`)], ['South', 'Kim', 'planned', ...'EELL'], ['South', 'Kim', 'worked', ...'EEEE'], ['South', 'Ada', 'planned', ...'NN'], ['South', 'Ada', 'worked', ...'NN']];
-    assert.deepEqual((await plan(await pasted(twice.map((row) => row.join('\t')).join('\n')), 'Kim · planned')).lines, ['Kim · planned', 'Kim · worked', 'Ada · planned', 'Ada · worked']);
+    assert.deepEqual((await plan(await pasted(twice.map((row) => row.join('\t')).join('\n')), 'Kim, planned')).lines, ['Kim, planned', 'Kim, worked', 'Ada, planned', 'Ada, worked']);
     // Two rows of one name are told apart by number; text without days is no plan.
     const same = [['', ...days(1, 6)], ['Kim', 'E'], ['Kim', 'L']];
     assert.deepEqual((await plan(await pasted(same.map((row) => row.join('\t')).join('\n')), 'Kim')).lines, ['Kim', 'Kim (2)']);
@@ -454,12 +454,12 @@ describe('the family month starter: on the page', () => {
     try {
       const page = board.locator('w');
       await page.locator('#next').click();
-      assert.match(await page.locator('#sum').textContent(), /^2 days open · \d+ to agree on · 4 days without a shift plan$/);
+      assert.match(await page.locator('#sum').textContent(), /^2 days open, \d+ to agree on, 4 days without a shift plan$/);
       await page.locator('#agree').click();
       await until(async () => /are agreed on/.test(await page.locator('#said').textContent()), { message: 'the days agreed on' });
       let stored = await board.stored();
       assert.equal(await page.locator('#agree').isVisible(), false);
-      assert.equal(await page.locator('#sum').textContent(), '2 days open · 4 days without a shift plan');
+      assert.equal(await page.locator('#sum').textContent(), '2 days open, 4 days without a shift plan');
       const open = stored.days.find((d) => d.date === '2026-12-03');
       assert.deepEqual(open, { date: '2026-12-03', bring: 'kim' }, 'nobody can collect that day');
       assert.deepEqual(stored.plan.find((d) => d.date === '2026-12-03'), { date: '2026-12-03', bring: 'kim', bringAt: '08:00', open: true });
@@ -726,7 +726,7 @@ describe('the family month starter: on the page', () => {
       const kim = await texts(board, 'kim');
       assert.deepEqual(nowLinesOf(kim), { lines: kim }, 'as the board takes them');
       assert.deepEqual(kim.map((x) => x.text), ['Fri: you bring 08:00, Alex collects 16:00', 'Nursery still open: Thu 3 Dec', 'Mon: Alex brings 08:00, you collect 16:00']);
-      assert.deepEqual((await texts(board, 'alex')).map((x) => x.text)[2], 'Mon: you bring 08:00, Kim collects 16:00 · run home', 'with their own sport');
+      assert.deepEqual((await texts(board, 'alex')).map((x) => x.text)[2], 'Mon: you bring 08:00, Kim collects 16:00, run home', 'with their own sport');
       assert.deepEqual((await texts(board, 'page')).map((x) => x.text)[0], 'Fri: Kim brings 08:00, Alex collects 16:00');
       // Until the child is collected; Monday's from 19:30 on Sunday.
       assert.equal(new Date(kim[0].until).toISOString(), '2026-11-27T15:15:00.000Z');
@@ -749,7 +749,7 @@ describe('the family month starter: on the page', () => {
       assert.deepEqual(nowLinesOf(lines), { lines });
       assert.deepEqual(lines.map((x) => x.text), ['Fr: Kim bringt 08:00, Alex holt 16:00 ab', 'Der Dienstplan von Kim für Dezember fehlt noch', 'Mo: Alex bringt 08:00, Kim holt 16:00 ab (nicht zugesagt)']);
       const cover = await board.locator('w').locator('.cover').innerText();
-      assert.match(cover, /HEUTE · FR\., 27\. NOV\.\s+Bringt um 08:00\s+Kim\s+Holt um 16:00 ab\s+Alex/i);
+      assert.match(cover, /HEUTE, FR\., 27\. NOV\.\s+Bringt um 08:00\s+Kim\s+Holt um 16:00 ab\s+Alex/i);
       assert.match(cover, /Noch kein Dienstplan/);
       assert.deepEqual(await board.problems(), []);
     } finally {

@@ -306,7 +306,7 @@ describe('the line of a person’s rule about the tile', () => {
     await look();
   };
   /** The lines, without the tile's name and the days. */
-  const told = async (chat: number) => (await toPhone(chat)).map((text) => text.replace(/^Tile "Plan": | · .*$/g, ''));
+  const told = async (chat: number) => (await toPhone(chat)).map((text) => text.replace(/^Tile "Plan": | \([^()]*\)$/g, ''));
 
   it('goes when something newly does not fit, not when one of several is solved; what the day brought goes at eight', async () => {
     await pairTelegram(world, telegram, 'alice', 81050);

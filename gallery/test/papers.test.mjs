@@ -72,10 +72,10 @@ describe('the papers starter on a board', () => {
         dots: document.querySelectorAll('#strip .dot').length,
       }));
       assert.equal(view.headline, 'RenewPassport (Tom)');
-      assert.equal(view.sub, 'Valid until 15 Jan 2027 · renewing takes about 8 weeks');
+      assert.equal(view.sub, 'Valid until 15 Jan 2027, renewing takes about 8 weeks');
       assert.deepEqual(view.rows.slice(0, 3), [
         ['fine', 'Bank card', 'Runs out in 34 days', 'Dec 2026'],
-        ['renew', 'Passport', 'Renew now · takes about 8 weeks', '15 Jan 2027'],
+        ['renew', 'Passport', 'Renew now, takes about 8 weeks', '15 Jan 2027'],
         ['fine', 'Car inspection (TÜV)', 'Runs out in 3 months', 'Feb 2027'],
       ]);
       assert.equal(view.rows.length, 7);

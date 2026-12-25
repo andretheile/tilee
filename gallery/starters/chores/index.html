@@ -403,7 +403,7 @@
     const turn = el('div', 'turn');
     const who = el('b', '', name(s.who));
     turn.append(who, ...(s.who !== s.rota ? [` ${fill(T.insteadOf, { name: name(s.rota) })}`] : []), ` ${fill(s.started ? T.turnUntil : T.turnFrom, { date: shortDate(s.started ? s.ends : c.start) })}`);
-    turn.title = `${plural(UNIT_WORDS[every.unit], every.n)} · ${fill(T.thenNext, { name: name(s.next) })}`;
+    turn.title = `${plural(UNIT_WORDS[every.unit], every.n)}, ${fill(T.thenNext, { name: name(s.next) })}`;
     info.append(title, turn);
     if (s.last) {
       const last = el('div', `last${s.last.done ? '' : ' missed'}`, s.last.done ? fill(T.lastDone, { name: name(s.last.done.by ?? s.last.who) }) : fill(T.lastMissed, { name: name(s.last.who) }));
@@ -449,7 +449,7 @@
     $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : people.length ? T.emptyText : T.emptyNobodyText;
     $('big').textContent = open.length ? plural(T.toDo, open.length) : T.allDone;
     $('sub').textContent = rows.length ? fill(T.doneOf, { done: rows.filter((r) => r.s.done).length, total: rows.length }) : '';
-    $('tiny').textContent = open.length ? open.map((r) => `${r.c.name}: ${name(r.s.who)}`).join(' · ') : T.allDone;
+    $('tiny').textContent = open.length ? open.map((r) => `${r.c.name}: ${name(r.s.who)}`).join(', ') : T.allDone;
     const focused = document.activeElement?.closest?.('.chore')?.dataset.id;
     const focusedClass = document.activeElement?.className;
     const focusedIn = document.activeElement?.closest?.('ul')?.id ?? 'list';

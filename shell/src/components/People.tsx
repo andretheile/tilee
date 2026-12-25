@@ -18,6 +18,7 @@ import { t } from '../i18n/index.ts';
 import { WithHint } from './Hint.tsx';
 import { CloseIcon, SpinnerIcon, UsersIcon } from './icons.tsx';
 import { settingsPlace } from '../settings-place.ts';
+import { LoadingRows } from './Skeleton.tsx';
 
 /** Who wrote a page that is not the owner's own builder's, in one sentence. */
 function authorSentence(author: PageAuthor): string {
@@ -164,7 +165,7 @@ export function PeopleSettings({ state, client }: { state: ClientState; client: 
     void client.loadAskStops();
   }, [client]);
   const answers = state.peopleAnswers;
-  if (!answers) return <p className="share-hint settings-body">{t('Loading…')}</p>;
+  if (!answers) return <LoadingRows />;
   return (
     <div className="settings-body people-settings">
       {answers.length === 0 && <p className="field-hint">{t('No tile has asked you yet.')}</p>}

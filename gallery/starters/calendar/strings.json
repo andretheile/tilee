@@ -1,8 +1,8 @@
 {
   "en": {
     "calendars": "Calendars",
-    "todayOn": "Today · {date}",
-    "tomorrowOn": "Tomorrow · {date}",
+    "todayOn": "Today, {date}",
+    "tomorrowOn": "Tomorrow, {date}",
     "allDay": "All day",
     "dayOf": "Day {n} of {of}",
     "noTitle": "(no title)",
@@ -48,8 +48,8 @@
   },
   "de": {
     "calendars": "Kalender",
-    "todayOn": "Heute · {date}",
-    "tomorrowOn": "Morgen · {date}",
+    "todayOn": "Heute, {date}",
+    "tomorrowOn": "Morgen, {date}",
     "allDay": "Ganztags",
     "dayOf": "Tag {n} von {of}",
     "noTitle": "(ohne Titel)",
