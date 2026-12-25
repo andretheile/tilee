@@ -5,8 +5,10 @@ use std::sync::Arc;
 
 use tilee_boards::{Boards, View};
 use tilee_day::Day;
+use tilee_gallery::Gallery;
 use tilee_kit::live::Stream;
 use tilee_kit::{Answer, Everyone};
+use tilee_rules::manifest::Manifest;
 use tilee_sharing::{Later, Look, Picture};
 use tilee_tiles::{Backdrop, Tiles};
 use tilee_workbench::Workbench;
@@ -20,11 +22,12 @@ pub(crate) struct ForSharing {
     pub tiles: Arc<Tiles>,
     pub day: Day,
     pub workbench: Arc<Workbench>,
+    pub gallery: Gallery,
 }
 
 impl tilee_sharing::Needs for ForSharing {
-    fn is_arriving(&self, _: &Everyone<'_>, owner: &str, name: &str) -> Answer<bool> {
-        Ok(self.workbench.is_arriving(owner, name))
+    fn is_arriving(&self, owner: &str, name: &str, says: &Manifest) -> bool {
+        self.workbench.is_arriving(owner, name) || says.from.as_ref().is_some_and(|from| self.gallery.is_taking(owner, &from.entry))
     }
 
     fn pushed(&self, everyone: &Everyone<'_>, owner: &str) -> Answer<Vec<String>> {

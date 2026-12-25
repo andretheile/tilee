@@ -94,6 +94,10 @@ impl Takes {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    pub fn is_taking(&self, account: &str, entry: &str) -> bool {
+        self.table().get(account).is_some_and(|taking| taking.entry == entry)
+    }
+
     /// What workspaces are used for by it, of all accounts or of one.
     pub fn needs(&self, only: Option<&Arc<str>>) -> Vec<Need> {
         let table = self.table();

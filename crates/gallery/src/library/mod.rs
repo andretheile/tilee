@@ -77,7 +77,7 @@ pub struct Library {
     pub proposals: Option<Arc<Proposals>>,
     judge: Judge,
     searches: Rate<Arc<str>>,
-    takes: Takes,
+    pub takes: Takes,
     /// None where nobody can make an account by themself.
     visitors: Option<Visitors>,
 }

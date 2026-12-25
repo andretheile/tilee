@@ -176,12 +176,13 @@ pub(crate) fn offered(sharing: &Sharing, everyone: &Everyone<'_>, owner: &str, b
         let why = format!("a tile knows at most {PEOPLE} people, you included; it is shared with {}", named.len());
         return Err(Refusal::conflict("too_many_people", why));
     }
-    if sharing.needs.is_arriving(everyone, owner, name)? {
+    let whose = whose(everyone, owner, name, &tile.manifest)?;
+    if whose.author == Some(Author::Unknown) && sharing.needs.is_arriving(owner, name, &tile.manifest) {
         // Switched on as a page that nobody knows, it would end by itself once the record is there.
         let why = "this tile was just taken or published and the hub has not recorded where its page came from yet; switch it on once that is done";
         return Err(Refusal::conflict("people_wait", why));
     }
-    Ok(whose(everyone, owner, name, &tile.manifest)?.key)
+    Ok(whose.key)
 }
 
 /// Has a tile know its people while its page is that of `author`. A switch for another page ends first, with all that was
