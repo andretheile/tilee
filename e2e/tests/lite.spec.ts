@@ -62,6 +62,13 @@ test('?lite=1 keeps lite in this browser: no background, solid tiles without blu
   const surface = await css(root, '--board-surface');
   expect(surface).toMatch(/^#[0-9a-f]{6}$/);
   expect(await css(tilePage, '--board-surface')).toBe(surface);
+  // At rest the tile's page stands still (tile-base.spec.ts); opened, it moves as it says.
+  await expect(tilePage).toHaveAttribute('data-still', '');
+  await page.goto('/widget/echo');
+  const opened = page.frameLocator('iframe[src*="view=open"]').locator('html');
+  await expect(opened).toHaveAttribute('data-view', 'open');
+  await expect(opened).not.toHaveAttribute('data-still');
+  await board(page, '/');
   // The bar at rest stays without a background of its own.
   expect(await css(page.locator('.board-bar'), 'background-color')).toBe('rgba(0, 0, 0, 0)');
 
@@ -71,6 +78,7 @@ test('?lite=1 keeps lite in this browser: no background, solid tiles without blu
   await expect(root).not.toHaveAttribute('data-lite');
   await expect(page.locator('.board-backdrop')).toBeAttached();
   await expect(root).toHaveAttribute('data-translucent', '');
+  await expect(tilePage).not.toHaveAttribute('data-still');
 
   // None of it was the board's: the workspace was never asked to write its look.
   expect(boardEdits(runner)).toEqual([]);

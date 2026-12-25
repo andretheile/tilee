@@ -7,6 +7,7 @@ import { frameAddress } from '../frame-address.ts';
 import { keptSince, useRunsInView } from '../frames-in-view.ts';
 import { actedIn, keyFrom, openWidgetLink, pressedOn, registerFrame } from '../frames.ts';
 import { t, useLanguage } from '../i18n/index.ts';
+import { lite } from '../lite.ts';
 import { sendFonts } from '../looks/fonts.ts';
 import { HubError } from '../request.ts';
 import { KeyboardIcon } from './icons.tsx';
@@ -314,7 +315,7 @@ function WidgetDocument({
   const decideRef = useRef(use.decide);
   // The address is fixed for this frame's life. In server mode the board is fetched again for fresh
   // signed URLs; a new src would reload the widget (and count as navigating away).
-  const [src] = useState(() => frameAddress(url, view));
+  const [src] = useState(() => frameAddress(url, view, lite));
   const [coverView] = useState(view === 'cover');
   const [fits] = useState(fit);
   const tokensRef = useRef(tokens);
