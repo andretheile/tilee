@@ -9,6 +9,7 @@ use tempfile::TempDir;
 use tilee_hub::{Hub, NotStarted, Parts, admin, api, image};
 use tilee_kit::settings::Env;
 use tilee_kit::{Clock, Console, Log, Tuning};
+use tilee_stand_ins::{APP, GitHubStandIn};
 use tilee_storage::Tables;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
@@ -75,7 +76,11 @@ fn build(folder: &Path) {
 async fn the_page_knows_what_it_may_ask() {
     let known = concat!(env!("CARGO_MANIFEST_DIR"), "/../../shell/src/server/api.ts");
     let world = World::new().await;
-    let api = api(&world.env(&[]), world.parts()).unwrap();
+    // The routes of the proposals are there only with the gallery's app.
+    let key = world.folder.path().join("key.pem");
+    fs::write(&key, GitHubStandIn::start(&[]).await.key()).unwrap();
+    let app = [("GALLERY_APP_ID", APP), ("GALLERY_APP_KEY_FILE", key.to_str().unwrap())];
+    let api = api(&world.env(&app), world.parts()).unwrap();
     if std::env::var_os("WRITE_API").is_some() {
         fs::write(known, &api).unwrap();
     }

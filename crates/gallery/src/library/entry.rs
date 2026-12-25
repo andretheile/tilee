@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_check::ShownProject;
 use tilee_check::gallery::{Project, Worded};
@@ -176,7 +177,7 @@ impl Reader {
 }
 
 /// What an entry says of itself, as it goes over the wire.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct About<'a> {
     id: String,
@@ -186,30 +187,42 @@ pub struct About<'a> {
     tags: &'a [String],
     by: Credit<'a>,
     has_script: bool,
+    /// The hosts that its scripts name.
     contacts: &'a [String],
+    /// The secrets that its scripts need.
     wants_secrets: &'a [String],
+    /// It is of the product.
     starter: bool,
+    /// What a tile taken from it is called, where that name is free.
     widget: &'a str,
+    /// The gallery that it is an idea of.
     #[serde(skip_serializing_if = "Option::is_none")]
     gallery: Option<At<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     project: Option<&'a ShownProject>,
+    /// It has instructions for the assistant.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     playbook: bool,
 }
 
-/// The same for somebody with an account: `LibraryEntry` in the page's types.
-#[derive(Serialize)]
+/// An entry of the library as somebody with an account is shown it.
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "LibraryEntry")]
 pub struct Shown<'a> {
     #[serde(flatten)]
     about: About<'a>,
+    /// The bytes of its files, with the example.
     size: usize,
+    /// How often somebody else took it.
     taken: u32,
+    /// The reader offers it.
     mine: bool,
     offered_at: Option<&'a str>,
+    /// Where its preview is, for this session and for some hours.
     #[serde(skip_serializing_if = "Option::is_none")]
     preview: Option<String>,
+    /// The reader's tiles that were taken from it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     on_board: Vec<OnBoard>,
     /// For whoever offers it.
@@ -217,13 +230,17 @@ pub struct Shown<'a> {
     proposed: Option<Proposed>,
 }
 
-#[derive(Serialize)]
+/// Who it is said to be from; empty when nobody is named.
+#[derive(Serialize, JsonSchema)]
+#[schemars(inline)]
 struct Credit<'a> {
     name: &'a str,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(inline)]
 struct At<'a> {
     id: &'a str,
+    /// Where it is, unless it is the product's own.
     host: Option<&'a str>,
 }

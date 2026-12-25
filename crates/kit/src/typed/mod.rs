@@ -75,6 +75,14 @@ impl<T> Body<T> {
         self.sent.json(most).await
     }
 
+    /// The same for a route that needs no body, as [`Sent::json_if_any`] reads it.
+    pub async fn json_if_any(self, most: usize) -> Answer<T>
+    where
+        T: DeserializeOwned + Default,
+    {
+        self.sent.json_if_any(most).await
+    }
+
     /// Any JSON that was sent, for an area that reads a `T` out of it itself and says what is wrong with it.
     pub async fn any_json(self, most: usize) -> Answer<Value> {
         self.sent.json(most).await
@@ -202,6 +210,11 @@ impl<T: JsonSchema> Gives for Written<T> {
     fn says(form: &mut Form) {
         Json::<T>::says(form);
     }
+}
+
+/// A status alone has no body.
+impl Gives for StatusCode {
+    fn says(_: &mut Form) {}
 }
 
 impl<G: Gives> Gives for (StatusCode, G) {

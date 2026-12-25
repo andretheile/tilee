@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 
 use futures_util::future::BoxFuture;
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::json;
 use tilee_boards::{Board, Part, Shown, Tile, To, View};
@@ -25,12 +26,14 @@ use crate::ids::Id;
 const COPIES_TOLD: usize = 50;
 
 /// A tile of the reader's that was taken from an entry: "On your board" on its card.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(rename = "TakenTile")]
 pub struct OnBoard {
     widget: TileName,
     title: String,
     /// The version that was taken. The number of a starter says nothing of its files, so it is left out.
     version: Option<u32>,
+    /// There is a newer version that it can be updated to.
     newer: bool,
 }
 

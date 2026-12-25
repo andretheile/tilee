@@ -1872,6 +1872,7 @@ version = "0.1.0"
 dependencies = [
  "aho-corasick",
  "regex",
+ "schemars",
  "serde",
  "serde_json",
  "tilee-rules",
@@ -1999,6 +2000,7 @@ dependencies = [
  "jiff",
  "regex",
  "rusqlite",
+ "schemars",
  "serde",
  "serde_json",
  "tempfile",
@@ -2062,6 +2064,7 @@ dependencies = [
  "tilee-scripts",
  "tilee-sharing",
  "tilee-speech",
+ "tilee-stand-ins",
  "tilee-storage",
  "tilee-tiles",
  "tilee-web",
