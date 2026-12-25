@@ -285,7 +285,8 @@ impl Runs {
             let end = self.go(&asked, &stop, &telling).await.map_or_else(End::failed, |(outcome, left)| end(outcome, left));
             // Its words may be somebody's.
             let (kind, commit) = (end.error.as_ref().map_or_else(|| "none".to_owned(), |why| format!("{:?}", why.kind)), end.left.commit.as_deref().unwrap_or("none"));
-            log.info("run.end", &[("run", &asked.run), ("ok", &end.ok), ("error", &kind), ("ms", &since.elapsed().as_millis()), ("commit", &commit)]);
+            let context = end.context_tokens.map_or_else(|| "unknown".to_owned(), |tokens| tokens.to_string());
+            log.info("run.end", &[("run", &asked.run), ("ok", &end.ok), ("error", &kind), ("ms", &since.elapsed().as_millis()), ("context", &context), ("commit", &commit)]);
             self.is_over(&asked.run);
             telling.tell(Told::End(Box::new(end)));
         };
@@ -510,12 +511,12 @@ fn subject(prompt: &str) -> String {
     first_units(line, SUBJECT_MAX).trim_end().to_owned()
 }
 
-fn end(Outcome { answer, said, model, is_effort_ignored, model_as, .. }: Outcome, left: Left) -> End {
+fn end(Outcome { answer, said, model, context, is_effort_ignored, model_as, .. }: Outcome, left: Left) -> End {
     let (text, error) = match answer {
         Ok(answer) => (answer, None),
         Err(why) => (said, Some(why)),
     };
-    End { ok: error.is_none(), text, error, left, model, is_effort_ignored, model_as }
+    End { ok: error.is_none(), text, error, left, model, context_tokens: context, is_effort_ignored, model_as }
 }
 
 /// Of the paths that the builder's commits changed, whose they are.

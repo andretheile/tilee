@@ -193,6 +193,7 @@ impl Lines {
             return;
         }
         heard.is_by(&message["model"]);
+        heard.has_read(["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"].map(|kind| &message["usage"][kind]));
         let id = text(&message["id"]);
         for (block, at) in blocks.iter().zip(0..) {
             match text(&block["type"]) {
@@ -309,12 +310,13 @@ mod tests {
             message("m1", json!([{ "type": "tool_use", "id": "t1", "name": "Read", "input": { "file_path": "/repo/board.json" } }])),
             // A helper's.
             json!({ "type": "assistant", "parent_tool_use_id": "t1", "message": { "id": "m9", "content": [{ "type": "text", "text": "No." }] } }),
-            message("m2", json!([{ "type": "text", "text": "Done." }])),
+            json!({ "type": "assistant", "message": { "id": "m2", "usage": { "input_tokens": 2, "cache_read_input_tokens": 30, "cache_creation_input_tokens": 4, "output_tokens": 5 }, "content": [{ "type": "text", "text": "Done." }] } }),
             json!({ "type": "result", "subtype": "success", "is_error": false, "result": "", "session_id": "s-2" }),
         ]);
         let says = |text: &str| Event::Says(text.into());
         assert_eq!(events, [says("Let me "), says("look."), Event::Does(say!("activity.reading", what = "board.json")), says("\n\nDone.")]);
         assert_eq!((end.word, end.session.as_deref(), end.model.as_deref()), (Some(Ok("Done.".into())), Some("s-2"), Some("claude-opus-5-6")));
+        assert_eq!(end.context, Some(36));
     }
 
     #[test]

@@ -93,6 +93,7 @@ pub struct Heard {
     has_begun: bool,
     session: Option<String>,
     model: Option<String>,
+    context: Option<u64>,
     trouble: Option<Wrong>,
     is_over: bool,
     /// The answer that it names itself, or why it has none.
@@ -114,6 +115,7 @@ impl Heard {
             has_begun: false,
             session: None,
             model: None,
+            context: None,
             trouble: None,
             is_over: false,
             word: None,
@@ -235,6 +237,15 @@ impl Heard {
         }
     }
 
+    /// So many tokens the model read before it answered just now, those that its vendor still had included: the whole
+    /// conversation as it stood then.
+    pub fn has_read<const N: usize>(&mut self, tokens: [&Value; N]) {
+        let tokens = tokens.into_iter().filter_map(Value::as_u64).fold(0, u64::saturating_add);
+        if tokens > 0 {
+            self.context = Some(tokens);
+        }
+    }
+
     /// Something went wrong, after which it may still go on. It is why there is no answer if there is none.
     pub fn is_in_trouble(&mut self, wrong: Wrong) {
         self.trouble = Some(wrong);
@@ -285,13 +296,13 @@ impl Heard {
 
     /// What it was in the end: what it said, its answer or why there is none, if it said that, and by whom and where.
     pub(super) fn end(self) -> End {
-        let Self { said, last, word, trouble, session, model, trace, .. } = self;
+        let Self { said, last, word, trouble, session, model, context, trace, .. } = self;
         let word = match word {
             Some(Ok(answer)) if answer.is_empty() => Some(Ok(trim(&said[last..]).to_owned())),
             Some(word) => Some(word),
             None => trouble.map(Err),
         };
-        End { said, word, session, model, trace: trace.map(|(trace, _)| trace).unwrap_or_default() }
+        End { said, word, session, model, context, trace: trace.map(|(trace, _)| trace).unwrap_or_default() }
     }
 }
 
@@ -301,6 +312,8 @@ pub(super) struct End {
     pub word: Option<Result<String, Wrong>>,
     pub session: Option<String>,
     pub model: Option<String>,
+    /// How long the conversation was in the end, in tokens, where the CLI says it.
+    pub context: Option<u64>,
     pub trace: Trace,
 }
 

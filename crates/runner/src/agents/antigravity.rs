@@ -135,7 +135,10 @@ impl Reader for Lines {
                 let step = &line["step_update"];
                 heard.is_in(&step["conversation_id"]);
                 match text(&step["step_type"]) {
-                    "agent_response" => heard.piece("", step["step_index"].as_u64().unwrap_or_default(), text(&step["text_delta"])),
+                    "agent_response" => {
+                        heard.piece("", step["step_index"].as_u64().unwrap_or_default(), text(&step["text_delta"]));
+                        heard.has_read(["input_tokens", "cache_read_tokens"].map(|kind| &step["usage"][kind]));
+                    }
                     "tool" => tool(step, heard),
                     _ => {}
                 }
@@ -234,10 +237,15 @@ mod tests {
         let writes = |state: &str| {
             step(json!({ "step_index": 2, "step_type": "tool", "state": state, "tool_name": "write_file", "tool_info": { "parameters": { "Path": "/repo/a.txt" } } }))
         };
-        let lines = [says(1, "I "), says(1, "will."), writes("ACTIVE"), writes("DONE"), says(3, "Done.")];
+        let read = |index: u64, new: u64, before: u64| {
+            step(json!({ "step_index": index, "step_type": "agent_response", "state": "DONE", "usage": { "input_tokens": new, "cache_read_tokens": before, "output_tokens": 7 } }))
+        };
+        let lines = [says(1, "I "), says(1, "will."), read(1, 20, 0), writes("ACTIVE"), writes("DONE"), says(3, "Done."), read(3, 5, 20)];
         let (events, end) = hear(Box::new(Lines), &[lines.as_slice(), &[json!({ "event": "result", "result": { "status": "SUCCESS", "response": "Done." } })]].concat());
         assert_eq!(events[2], Event::Does(say!("activity.editing", file = "a.txt")));
         assert_eq!((events.len(), end.said.as_str(), end.word, end.session.as_deref()), (4, "I will.\n\nDone.", Some(Ok("Done.".into())), Some("c-1")));
+        // What it read last, not all that it read.
+        assert_eq!(end.context, Some(25));
 
         let failed = |result: Value| hear(Box::new(Lines), &[json!({ "event": "result", "result": result })]).1.word.unwrap().unwrap_err();
         assert_eq!(failed(json!({ "status": "ERROR", "error": { "message": "no" } })), Wrong::new("no"));

@@ -104,6 +104,8 @@ pub struct Outcome {
     pub said: String,
     /// The model that it was by, where the CLI says it.
     pub model: Option<String>,
+    /// How long the conversation was in the end, in tokens, where the CLI says it.
+    pub context: Option<u64>,
     /// It would not run with the level of thinking that it was asked for, and ran without it.
     pub is_effort_ignored: bool,
     /// The model has this other name with that level.
@@ -559,8 +561,8 @@ impl Once {
 }
 
 impl From<Once> for Outcome {
-    fn from(Once { end: End { said, session, model, trace, .. }, answer, .. }: Once) -> Self {
-        Self { answer, said, model, is_effort_ignored: false, model_as: None, session, trace }
+    fn from(Once { end: End { said, session, model, context, trace, .. }, answer, .. }: Once) -> Self {
+        Self { answer, said, model, context, is_effort_ignored: false, model_as: None, session, trace }
     }
 }
 
