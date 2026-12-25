@@ -3,30 +3,29 @@
 // to its client, so that a visitor's page loads without them.
 
 import { useEffect, useState } from 'react';
-import type { MeResponse } from '../shared/index.ts';
-import type { Connection } from '../client.ts';
+import { StandardBackdrop } from '../components/Backdrop.tsx';
+import type { Connection } from '../components/Connection.tsx';
+import { HelpMark } from '../components/Foot.tsx';
+import { AlertIcon, ReloadIcon } from '../components/icons.tsx';
+import { LoadingRows } from '../components/Skeleton.tsx';
 import { useThemeTokens } from '../hooks.ts';
 import { setLanguage, t } from '../i18n/index.ts';
 import { heardPageBuild } from '../page-build.ts';
 import { hubGet, reconnectPause } from '../reach.ts';
-import { StandardBackdrop } from './Backdrop.tsx';
-import { HelpMark } from './Foot.tsx';
-import { AlertIcon } from './icons.tsx';
-import { LoadingRows } from './Skeleton.tsx';
+import { HubError } from '../request.ts';
+import type { MeResponse } from '../shared/index.ts';
 
-/** The hub answered with an error status that is not one of the page's own states. */
-export class AnsweredError extends Error {
-  readonly status: number;
+/** Why there is nothing to show: no such page or link, too many requests, or an error. */
+export type Refusal = { kind: 'gone' } | { kind: 'limited' } | { kind: 'error'; error: unknown };
 
-  constructor(status: number) {
-    super(`HTTP ${status}`);
-    this.status = status;
-  }
+export function refusalOf(error: unknown): Refusal {
+  const status = error instanceof HubError ? error.status : null;
+  return status === 404 ? { kind: 'gone' } : status === 429 ? { kind: 'limited' } : { kind: 'error', error };
 }
 
 /** What a page that could not load says, in the page's language as it is now. */
 function loadErrorText(error: unknown): string {
-  if (error instanceof AnsweredError) return t('The server answered {status}.', { status: String(error.status) });
+  if (error instanceof HubError) return t('The server answered {status}.', { status: String(error.status) });
   return error instanceof Error ? error.message : String(error);
 }
 
@@ -85,14 +84,12 @@ export function useVisitorStream(address: string, load: () => Promise<boolean>, 
   }, [address, load, setConnection, listen, reopened]);
 }
 
-type Refusal = { kind: 'limited' } | { kind: 'error'; error: unknown };
-
 /**
  * What a visitor sees while there is nothing to show: "Loading…", what the caller says of a page
  * or link that is not there (children), or, after too many requests or an error, why with "Try
  * again"; then the foot.
  */
-export function VisitorStatus({ loading, refused, retry, foot, children }: { loading: boolean; refused: Refusal | null; retry: () => void; foot: React.ReactNode; children?: React.ReactNode }) {
+export function VisitorStatus({ loading, refused, retry, foot, children }: { loading: boolean; refused: Exclude<Refusal, { kind: 'gone' }> | null; retry: () => void; foot: React.ReactNode; children?: React.ReactNode }) {
   // No page's look is known here: the standard's, its background too.
   const tokens = useThemeTokens(undefined);
   return (
@@ -120,6 +117,30 @@ export function VisitorStatus({ loading, refused, retry, foot, children }: { loa
   );
 }
 
+/** A tile that stopped, in its place. */
+export function Stopped({ message, onReload }: { message: string; onReload: () => void }) {
+  return (
+    <div className="tile-error" role="alert">
+      <span className="tile-error-icon">
+        <AlertIcon size={16} />
+      </span>
+      <p className="tile-error-heading">{t('This tile stopped')}</p>
+      <ul className="tile-error-list">
+        <li>{message}</li>
+      </ul>
+      <button type="button" className="button" onClick={onReload}>
+        <ReloadIcon size={14} /> {t('Reload')}
+      </button>
+    </div>
+  );
+}
+
+/** Who is signed in here; null for a visitor without a session. */
+export async function whoIsHere(): Promise<MeResponse | null> {
+  const me = await hubGet('/api/me', { headers: { Accept: 'application/json' } });
+  return me.ok ? ((await me.json()) as MeResponse) : null;
+}
+
 /**
  * On a page anyone may open: whether the visitor has a session, and
  * while they have one the page in their account's language; a visitor without one gets the switch.
@@ -134,14 +155,10 @@ export function useVisitorSession(known: boolean | null | undefined): boolean | 
     let current = true;
     void (async () => {
       try {
-        const me = await hubGet('/api/me', { headers: { Accept: 'application/json' } });
-        if (!me.ok) {
-          if (current) setAsked(false);
-          return;
-        }
-        const { language } = (await me.json()) as MeResponse;
-        if (current && language) setLanguage(language);
-        if (current) setAsked(true);
+        const me = await whoIsHere();
+        if (!current) return;
+        if (me?.language) setLanguage(me.language);
+        setAsked(me !== null);
       } catch {
         if (current) setAsked(false);
       }

@@ -28,7 +28,7 @@ import { CheckIcon, PlugIcon, SearchIcon, SpinnerIcon } from './icons.tsx';
 import { BarOrnament } from './Ornament.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { problemPlace, takeBackError } from './ShareCopies.tsx';
-import { useSharing } from './ShareDialog.tsx';
+import { askShare, useSharing } from '../sharing/index.ts';
 import { LoadingCards } from './Skeleton.tsx';
 import { takeLabel, useTake, type TakeAction } from './Take.tsx';
 import { onBoardLine, TileUpdateDialog, updateLabel } from './TileUpdate.tsx';
@@ -146,7 +146,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
   const live = useLivePreviews(order);
 
   // The person's own card opens its tile's Share dialog at the copies for others, here over the gallery.
-  const sharing = useSharing(board, state, client, tokens);
+  const sharing = useSharing(tokens);
   const onBoard = useCallback((widget: string) => board.widgets[widget] !== undefined && !widget.startsWith('@'), [board.widgets]);
   // The tile chosen before the sign-up, in this browser's session: its card is scrolled to and marked, once.
   const [chosen, setChosen] = useState<string | null>(null);
@@ -465,7 +465,7 @@ function EntryCard({ entry, client, chosen, tokens, live, observe, onGone, onSta
                 {t('Withdraw')}
               </button>
               {canShareWithEveryone(entry) && onBoard(entry.widget) && !noBuilder && (
-                <button type="button" className="button" aria-describedby={titleId} onClick={() => client.askShare(entry.widget)}>
+                <button type="button" className="button" aria-describedby={titleId} onClick={() => askShare(entry.widget)}>
                   {t('Copies for others')}
                 </button>
               )}

@@ -3,12 +3,11 @@
 
 import { useEffect } from 'react';
 import type { Chunk } from '../chunks.ts';
-import type { Connection } from '../client.ts';
 import { useChunk, usePath } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { reloadWall } from '../page-build.ts';
 import { wall } from '../wall.ts';
-import { ConnectionIndicator } from './Connection.tsx';
+import { ConnectionIndicator, type Connection } from './Connection.tsx';
 import { LoadingPage } from './Skeleton.tsx';
 
 /** On a wall a part that did not come is asked for again this often. */

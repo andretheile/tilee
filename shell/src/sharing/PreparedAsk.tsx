@@ -6,30 +6,45 @@
 // and nothing else.
 
 import { useState } from 'react';
-import { ASK_DAYS, type PreparedAsk } from '../shared/index.ts';
 import { useAction } from '../action.ts';
-import { changeText, needText, outcomeText } from '../ask-words.ts';
-import { preparedStops, useAsks } from '../asks.ts';
-import type { BoardClient } from '../client.ts';
+import { CheckIcon, CloseIcon, HelpIcon, PencilIcon, SpinnerIcon, WarningIcon } from '../components/icons.tsx';
 import { useNowUntil } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
-import { AsksDialog, AskWindow, personNote } from './AskOthers.tsx';
-import { CheckIcon, CloseIcon, HelpIcon, PencilIcon, SpinnerIcon, WarningIcon } from './icons.tsx';
+import { useKept, type PreparedAsk } from '../server/index.ts';
+import { ASK_DAYS } from '../shared/index.ts';
+import { changeText, needText, outcomeText } from './ask-words.ts';
+import { asks, dropPrepared, preparedStops, sendPrepared, useAsks } from './asks.ts';
+import { AsksDialog } from './AsksDialog.tsx';
+import { AskWindow } from './AskWindow.tsx';
+import { personNote } from './WhomToAsk.tsx';
 
 /** The window that asks with a prepared question in it, wherever it is opened from; its earlier questions take its place. */
-export function PreparedAskWindow({ prepared, client, onClose }: { prepared: PreparedAsk; client: BoardClient; onClose: () => void }) {
+export function PreparedAskWindow({ prepared, onClose }: { prepared: PreparedAsk; onClose: () => void }) {
   const [listed, setListed] = useState(false);
-  const earlier = useAsks(client, prepared.ref).length;
-  if (listed) return <AsksDialog client={client} dataKey={prepared.ref} title={prepared.title} onClose={onClose} />;
-  return <AskWindow client={client} dataKey={prepared.ref} title={prepared.title} start={{ from: 'prepared', prepared }} earlier={earlier} onEarlier={() => setListed(true)} onClose={onClose} />;
+  const earlier = useAsks(prepared.ref).length;
+  if (listed) return <AsksDialog dataKey={prepared.ref} title={prepared.title} onClose={onClose} />;
+  return <AskWindow dataKey={prepared.ref} title={prepared.title} start={{ from: 'prepared', prepared }} earlier={earlier} onEarlier={() => setListed(true)} onClose={onClose} />;
 }
 
-/** Under the answer of the run that prepared it; once it is sent, what came of it. */
-export function PreparedAskCard({ prepared, client }: { prepared: PreparedAsk; client: BoardClient }) {
+/** The questions that a run prepared, under its answer in the chat. */
+export function PreparedAskCards({ run }: { run: string }) {
+  const prepared = (useKept(asks).value?.prepared ?? []).filter((one) => one.run === run).reverse();
+  if (prepared.length === 0) return null;
+  return (
+    <div className="chat-proposals" data-run={run}>
+      {prepared.map((one) => (
+        <PreparedAskCard key={one.id} prepared={one} />
+      ))}
+    </div>
+  );
+}
+
+/** One of them; once it is sent, what came of it. */
+function PreparedAskCard({ prepared }: { prepared: PreparedAsk }) {
   const { busy, error, run } = useAction();
   const [open, setOpen] = useState<'change' | 'answers' | null>(null);
   const now = useNowUntil(prepared.until ? [Date.parse(prepared.until)] : []);
-  const asked = useAsks(client, prepared.ref).find((ask) => ask.id === prepared.ask);
+  const asked = useAsks(prepared.ref).find((ask) => ask.id === prepared.ask);
   if (prepared.ask !== null) {
     if (!asked) return null;
     return (
@@ -43,7 +58,7 @@ export function PreparedAskCard({ prepared, client }: { prepared: PreparedAsk; c
             </button>
           </span>
         </p>
-        {open === 'answers' && <AsksDialog client={client} dataKey={prepared.ref} title={prepared.title} onClose={() => setOpen(null)} />}
+        {open === 'answers' && <AsksDialog dataKey={prepared.ref} title={prepared.title} onClose={() => setOpen(null)} />}
       </div>
     );
   }
@@ -93,7 +108,7 @@ export function PreparedAskCard({ prepared, client }: { prepared: PreparedAsk; c
         </p>
       )}
       <div className="routine-proposal-actions">
-        <button type="button" className="button button-small button-primary" disabled={busy !== null || stops !== null} onClick={() => void run(() => client.sendPrepared(prepared.id, can.map((person) => person.id)), 'send')}>
+        <button type="button" className="button button-small button-primary" disabled={busy !== null || stops !== null} onClick={() => void run(() => sendPrepared(prepared.id, can.map((person) => person.id)), 'send')}>
           {busy === 'send' ? <SpinnerIcon size={12} /> : <CheckIcon size={12} />}
           {can.length === 0 ? t('Ask') : t('Ask {n} person|Ask {n} people', { n: can.length })}
         </button>
@@ -101,7 +116,7 @@ export function PreparedAskCard({ prepared, client }: { prepared: PreparedAsk; c
           <PencilIcon size={12} />
           {t('Change#ask')}
         </button>
-        <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void run(() => client.dropPrepared(prepared.id), 'no')}>
+        <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void run(() => dropPrepared(prepared.id), 'no')}>
           {busy === 'no' ? <SpinnerIcon size={12} /> : <CloseIcon size={12} />}
           {t('No')}
         </button>
@@ -111,7 +126,7 @@ export function PreparedAskCard({ prepared, client }: { prepared: PreparedAsk; c
           {error}
         </p>
       )}
-      {open === 'change' && <PreparedAskWindow prepared={prepared} client={client} onClose={() => setOpen(null)} />}
+      {open === 'change' && <PreparedAskWindow prepared={prepared} onClose={() => setOpen(null)} />}
     </div>
   );
 }

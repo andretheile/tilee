@@ -21,7 +21,7 @@ import { Head, useModal } from '../parts/Dialog.tsx';
 import { SpinnerIcon } from './icons.tsx';
 import { dayText, Loading, pageKind, sourceText, type SetKey } from './NoteParts.tsx';
 import { initials } from './people.ts';
-import { PersonField } from './SharePerson.tsx';
+import { PersonField } from '../sharing/index.ts';
 
 /** A page that is there, with who sees anything of it. */
 export type ShownPage = NotePageResponse & { page: NotePageShown };

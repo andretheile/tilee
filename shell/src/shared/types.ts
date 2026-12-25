@@ -786,7 +786,7 @@ export interface WidgetManifest {
    * own; or a site of the account: `sites/<site>/` of the workspace, served by the hub; or `memory`:
    * what the account's assistant knows, which the page draws for its owner and nobody else.
    */
-  kind?: Exclude<TileKind, 'widget'>;
+  kind?: TileKind;
   /** For an embed: the https address it shows. */
   embed?: { url: string };
   /** For a site: the name of its folder under `sites/`. */
@@ -3091,101 +3091,6 @@ function checkedSaid(value: unknown, depth: number, used: { values: number; text
 
 /** What a list, or everyone on the server, may do with a shared widget. */
 export type ShareAccess = 'view' | 'edit';
-export interface OwnedList {
-  /** Opaque. */
-  id: string;
-  name: string;
-  members: AccountUser[];
-}
-
-/** A way someone shares tiles with the user by name: a list of theirs the user is on, or the user alone. */
-export interface MemberOf {
-  /** The list, to leave it; null where the owner shares with the user without a list. */
-  id: string | null;
-  /** What the list is called is its owner's alone: it is not here. */
-  owner: AccountUser;
-  /** What the user sees through it now. */
-  tiles: { ref: string; title: string }[];
-}
-
-/** `GET /api/lists` */
-export interface ListsResponse {
-  owned: OwnedList[];
-  memberOf: MemberOf[];
-}
-
-interface PublicLinkInfo {
-  url: string;
-  createdAt: string;
-}
-
-/** Who sees one of the owner's widgets, and who of them may change its data. */
-export interface Audience {
-  lists: { id: string; name: string; access: ShareAccess }[];
-  /** The people it is shared with one by one, without a list; left out where there are none. */
-  persons?: { handle: string; name: string; access: ShareAccess }[];
-  /** All users of this instance, and what they may do; false when it is not shared with them. */
-  instance: false | ShareAccess;
-  /** Always view-only. */
-  public: PublicLinkInfo | null;
-  /** "On my page": everyone who opens the owner's page, signed in or not. */
-  page: boolean;
-  /**
-   * The owner let this tile know the people it is shared with. Left out
-   * while the switch is off.
-   */
-  people?: true;
-}
-
-/** `GET /api/shares`: every widget of the user that has an audience. */
-export interface SharesResponse {
-  widgets: Record<string, Audience>;
-}
-
-/**
- * `PUT /api/shares/:widget`. `page` left out keeps the page part as it is. The people it is shared with
- * one by one stay as they are: they change at `/api/shares/:widget/people/:handle`.
- */
-export interface AudienceUpdate {
-  lists: { id: string; access?: ShareAccess }[];
-  instance: false | ShareAccess;
-  page?: boolean;
-  /** The owner's switch; left out, it stays as it is. */
-  people?: boolean;
-}
-
-/** `PUT /api/shares/:widget/people/:handle`: shares it with that one person, or changes what they may do. */
-export interface SharePersonBody {
-  access: ShareAccess;
-}
-
-/** `GET /api/shares/log`, newest first. */
-export interface ShareLogEntry {
-  at: string;
-  widget: string;
-  change: string;
-  /** The code of `change`; left out for an entry without one. */
-  changeSaid?: Said;
-}
-
-export interface SharedWidget {
-  /** `@<owner>/<name>`, as it can be written in board.json. */
-  ref: string;
-  owner: AccountUser;
-  name: string;
-  manifest: WidgetManifest;
-  revision: string;
-  /** Address of the document, made for the user who asked. */
-  url: string;
-  /** As in `SharedInfo`: never the name of a list. */
-  via: string[];
-  /** Whether the user may change its data. */
-  access: ShareAccess;
-  /** The tile knows the people it is shared with, the user among them. */
-  people?: TilePeople;
-  /** Set for a tile from another server. */
-  server?: TileServer;
-}
 
 // --- other Tilee servers (docs/between-servers.md) ------------------------------------------------
 
@@ -3209,17 +3114,6 @@ export interface FarShare {
   endedAt: string | null;
 }
 
-/** A tile of the account's, shared with somebody on another server or offered to them. */
-export interface GivenAway extends FarShare {
-  widget: string;
-  /** Their full address. */
-  person: string;
-  /** What they call themselves, once they took it. */
-  name: string | null;
-  /** The other server has yet to hear of the offer or of its end. */
-  onItsWay: boolean;
-}
-
 /** A tile that somebody on another server shares with the account, or offers. */
 export interface TakenIn extends FarShare {
   /** `@andi@tilee.example/budget`, as board.json names it. */
@@ -3227,28 +3121,6 @@ export interface TakenIn extends FarShare {
   /** By their full address. */
   owner: AccountUser;
   server: TileServer;
-}
-
-/** `GET /api/other-servers`, the newest first, with what ended within the last year. */
-export interface OtherServersResponse {
-  given: GivenAway[];
-  received: TakenIn[];
-}
-
-/** `POST /api/other-servers/given`: what would be shared, for the person to look at, and the code that confirms exactly this. */
-export interface ShareProposal {
-  code: string;
-  until: string;
-  widget: string;
-  title: SharedTitle;
-  person: string;
-  server: string;
-  standing: ServerStanding;
-}
-
-/** `GET /api/shared`: everything other users share with the session's user. */
-export interface SharedResponse {
-  widgets: SharedWidget[];
 }
 
 // --- a tile that knows its people ---------------------------------------------------------------
@@ -3304,11 +3176,6 @@ export interface PeopleState {
   me: string | null;
   /** Every key with at least one mark, each with its marks in the order they were set. */
   marks: Record<string, TileMark[]>;
-}
-
-/** `GET /api/me/people`: every answer of the session's person, with their own marks there, for the settings. */
-export interface PeopleAnswersResponse {
-  answers: { owner: AccountUser; widget: string; title: string; answer: PeopleAnswer; at: string; marks: { key: string; value: unknown; at: string }[] }[];
 }
 
 /** Per frame: at most one mark change a second and three in five seconds. */
@@ -3418,6 +3285,15 @@ export interface Ask {
   entered?: AskEntered;
 }
 
+/** Somebody a question about the tile can go to. */
+export interface AskablePerson {
+  id: string;
+  name: string;
+  owner?: true;
+  /** Why not now: `no`, they cannot be asked; `today`, asked often enough today. */
+  not?: 'no' | 'today';
+}
+
 /**
  * A question an assistant or a routine prepared: nobody but the person it is prepared for sees it, and it
  * goes to nobody until they press for that. `ask` is the question it became then.
@@ -3440,62 +3316,6 @@ export interface PreparedAsk {
   routine: string | null;
   at: string;
   ask: string | null;
-}
-
-/** `GET /api/asks`: the questions this person asked, is asked, or that others ask about their tiles, and those prepared for them. */
-export interface AsksResponse {
-  asks: Ask[];
-  prepared: PreparedAsk[];
-}
-
-/** Somebody a question about the tile can go to. */
-export interface AskablePerson {
-  id: string;
-  name: string;
-  owner?: true;
-  /** Why not now: `no`, they cannot be asked; `today`, asked often enough today. */
-  not?: 'no' | 'today';
-}
-
-/** `GET /api/asks/:owner/:widget/people`: whom this person may ask about the tile. */
-export interface AskPeopleResponse {
-  people: AskablePerson[];
-  /** Whether the tile knows its people, so that a change may enter the tile's own id of a person. */
-  knows: boolean;
-}
-
-/** `POST /api/asks` */
-export interface AskRequest {
-  owner: string;
-  widget: string;
-  text: string;
-  answers: string[];
-  need: number;
-  until: string | null;
-  people: string[];
-  /** One small change of the tile's contents (rules/item-change.ts). */
-  change?: unknown;
-  /** The prepared question the person changed in the window: this one takes its place, with the change it carries. */
-  prepared?: string;
-}
-
-/** `POST /api/asks/prepared/:id/send`: the ids of those the person saw it would go to. */
-export interface PreparedSendRequest {
-  people: string[];
-}
-
-/** What a person wants no more questions from: a tile, or somebody. */
-export interface AskStop {
-  id: string;
-  /** The tile's title and its owner's name; or the name of who asked. */
-  tile?: { title: string | null; owner: string };
-  person?: string;
-  at: string;
-}
-
-/** `GET /api/me/ask-stops` */
-export interface AskStopsResponse {
-  stops: AskStop[];
 }
 
 /**
@@ -3528,25 +3348,6 @@ export interface TileAskRequest {
   need?: number | 'all';
   until?: string;
   change?: unknown;
-}
-
-/** `GET /api/workspace/shared-with-me` */
-export interface WorkspaceSharedResponse {
-  widgets: Omit<SharedWidget, 'url'>[];
-}
-
-/** `GET /api/public/:token`. Carries no handle. */
-export interface PublicResponse {
-  appName: string;
-  owner: { name: string };
-  manifest: WidgetManifest;
-  revision: string;
-  url: string;
-  theme: ThemeFile;
-  data: unknown;
-  updatedAt: string | null;
-  /** Always null: a public link never names anyone. */
-  by: null;
 }
 
 // --- agents, guided sign-in and chat (server mode) --------------------------------------------
@@ -4337,77 +4138,6 @@ export interface AssetsResponse {
 }
 
 // --- pages, page accounts and embeds (server mode) --------------------------------------------
-
-/**
- * `GET` and `PUT /api/me/page`. `listed` is this hub's addition: whether `/explore` lists the page,
- * when the instance has it.
- */
-export interface PageSettings {
-  enabled: boolean;
-  /** One line under the name, at most 160 characters. */
-  about: string;
-  /** Search engines may index the page. */
-  indexing: boolean;
-  /** The background picture is shown on the page too. */
-  background: boolean;
-  listed: boolean;
-}
-
-export interface PageSettingsResponse extends PageSettings {
-  /** The page's address, `{PUBLIC_ORIGIN}/<handle>`. */
-  url: string;
-  /** Why the page cannot be switched on: the handle is a path of the shell. */
-  unavailable: 'reserved_handle' | null;
-  /** Whether this instance has `/explore`. */
-  explore: boolean;
-}
-
-/** A widget on a page, as a visitor gets it. */
-export interface PageWidget {
-  manifest: WidgetManifest;
-  revision: string;
-  /** The document's address, made for this visitor, or the embedded address of an embed, or a site's public address. */
-  url: string;
-  embed?: EmbedInfo;
-  /** A site, shown at its public address. */
-  site?: SiteInfo;
-}
-
-/** One way the owner can look at their page ("view as"). */
-export interface PageView {
-  /** `public`, `signed-in` (on none of the owner's lists) or `list:<id>`. */
-  id: string;
-  label: string;
-}
-
-/** Who looks at a page. */
-export type PageViewer =
-  | { kind: 'anonymous' }
-  | { kind: 'user'; handle: string }
-  /** The owner, looking as `as` would. */
-  | { kind: 'owner'; as: string; views: PageView[] };
-
-/** `GET /api/pages/:handle`: what this visitor may see. */
-export interface PageResponse {
-  appName: string;
-  owner: { handle: string; name: string; about: string; kind: AccountKind };
-  /** The owner's look; a picture only when the owner shows it on the page. */
-  theme: ThemeFile;
-  /** The owner's order with the tiles this visitor does not see taken out, moved up. */
-  layout: PinnedTile[];
-  widgets: Record<string, PageWidget>;
-  /** The owner's picture, when the theme shows one and the page may show it. */
-  background: { url: string } | null;
-  indexing: boolean;
-  viewer: PageViewer;
-  /** The embed hosts of this page, which the shell's policy lists for it. */
-  frameHosts: string[];
-}
-
-/** `GET /api/explore` */
-export interface ExploreResponse {
-  pages: { handle: string; name: string; about: string; kind: AccountKind }[];
-}
 
 /** One of the page accounts a user manages. */
 export interface PageAccount {

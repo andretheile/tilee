@@ -7,11 +7,9 @@ import {
   parseWidgetRef,
   refreshes,
   type AccountUser,
-  type Audience,
   type BoardResponse,
   type EmbedInfo,
   type EndedShare,
-  type GivenAway,
   type Problem,
   type SiteInfo,
   type RefreshStatus,
@@ -30,7 +28,7 @@ import { focusByPage } from '../focus.ts';
 import { fullTime, relativeTime, useNow, useSearch } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import type { TileMenuEntry } from '../parts/TileMenuPopover.tsx';
-import { ask } from '../server/index.ts';
+import { ask, type Audience, type GivenAway } from '../server/index.ts';
 import { initials } from './people.ts';
 import {
   AlertIcon,
@@ -67,11 +65,8 @@ import { graphHere, graphShown, NotebookGraph } from './NotebookGraph.tsx';
 import { waitingWord } from './Waking.tsx';
 import { TileUpdateDialog } from './TileUpdate.tsx';
 import { useTileFiles } from './TileFiles.tsx';
-import { PeopleStep } from './People.tsx';
-import { farPerson, UnprovenMark } from './OtherServers.tsx';
-import { TileAsks } from './AskOthers.tsx';
 import { newsSwitch, tellsNews, TileNewsLine } from './TileNews.tsx';
-import { useAsks, useFrameAsks, usePreparedAsks, waitsForMe, type AskStart } from '../asks.ts';
+import { farPerson, PeopleStep, TileAsks, UnprovenMark, useAsks, useFrameAsks, usePreparedAsks, waitsForMe, type AskStart } from '../sharing/index.ts';
 import { hasSettings } from './ProjectSettings.tsx';
 import { TileSetupCard, useProject, useTileSetup } from './TileSetup.tsx';
 import { tileRunLine, TileRunCard, TileRunDialog, waitsForYes } from './TileRun.tsx';
@@ -554,8 +549,8 @@ function OwnTile({
   const named = Boolean(audience && (audience.persons?.length || audience.lists.length > 0));
   const mayAsk = !wall && board.mode === 'server' && named && client.getState().actor === null;
   const [asking, setAsking] = useState<AskStart | null>(null);
-  const asks = useAsks(board.mode === 'server' ? client : undefined, name);
-  const prepared = usePreparedAsks(board.mode === 'server' ? client : undefined, name).length > 0;
+  const asks = useAsks(name);
+  const prepared = usePreparedAsks(name).length > 0;
   const frameAsks = useFrameAsks(asks, mayAsk);
   const { quiet, onEmpty } = useSelfCollapse(board.user ?? '', name, collapse, framed && !telling && (wall || !(prepared || asks.some(waitsForMe))));
   const collapsed = collapse?.collapsed === true;
@@ -768,7 +763,7 @@ function OwnTile({
       )}
       {job && <JobStrip widget={name} client={client} />}
       {changesWait && <ChangesWait />}
-      {server && !wall && <TileAsks client={client} dataKey={name} title={title} asking={asking} onAsking={setAsking} />}
+      {server && !wall && <TileAsks dataKey={name} title={title} asking={asking} onAsking={setAsking} />}
       {folderCover ? folderCover.news : zone === 'pinned' && <TileNewsLine client={client} dataKey={name} title={title} onOpen={opener} />}
       {routineProblem && (
         <div className="tile-refresh-error" role="alert">
@@ -1024,8 +1019,8 @@ export function SharedTile({
   // Somebody who may change it asks its owner, and those the tile names to them.
   const mayAsk = !wall && access === 'edit' && client.getState().actor === null;
   const [asking, setAsking] = useState<AskStart | null>(null);
-  const asks = useAsks(client, dataKey);
-  const prepared = usePreparedAsks(client, dataKey).length > 0;
+  const asks = useAsks(dataKey);
+  const prepared = usePreparedAsks(dataKey).length > 0;
   const frameAsks = useFrameAsks(asks, mayAsk);
   // While its changes or a question wait it says so under its bar: not collapsed by itself (as in OwnTile).
   const { quiet, onEmpty } = useSelfCollapse(viewer ?? '', dataKey, collapse, framed && !changesWait && (wall || !(prepared || asks.some(waitsForMe))));
@@ -1079,7 +1074,7 @@ export function SharedTile({
         {place}
       </TileBar>
       {changesWait && <ChangesWait />}
-      {!wall && <TileAsks client={client} dataKey={dataKey} title={title} asking={asking} onAsking={setAsking} />}
+      {!wall && <TileAsks dataKey={dataKey} title={title} asking={asking} onAsking={setAsking} />}
       {folderCover ? folderCover.news : zone === 'pinned' && <TileNewsLine client={client} dataKey={dataKey} title={title} onOpen={onOpen} />}
       <div className="tile-body" ref={fit.ref} data-fit={zone === 'pinned' ? bodyFit : undefined} inert={collapsed}>
           {embed ? (

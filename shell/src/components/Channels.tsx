@@ -47,7 +47,7 @@ function AssistantSwitch({ on, onChange, busy }: { on: boolean; onChange: (on: b
   );
 }
 
-/** Questions that somebody asks about a tile (AskOthers.tsx); they wait in the bell either way. */
+/** Questions that somebody asks about a tile (sharing/); they wait in the bell either way. */
 function AsksSwitch({ on, onChange, busy, hint }: { on: boolean; onChange: (on: boolean) => void; busy: boolean; hint: string }) {
   return <SwitchRow label={t('Questions from people I share tiles with')} hint={hint} checked={on} disabled={busy} onChange={onChange} />;
 }

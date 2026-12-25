@@ -4,11 +4,12 @@
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
 import { underAnswer } from '../components/Chat.tsx';
-import { givenOf } from '../components/OtherServers.tsx';
 import { settingsSections } from '../components/settings-entries.ts';
 import { audienceSentence } from '../components/Tile.tsx';
 import { ArrangeMorning, FitCards, fits, FitsPanel, RoutineCards, routines, RoutinesPanel, SurroundingsProvider, Today, type Surroundings } from '../day/index.ts';
+import { useKept } from '../server/index.ts';
 import { parseWidgetRef } from '../shared/index.ts';
+import { givenIn, otherServers, shares } from '../sharing/index.ts';
 import { shownTitle } from '../tile-names.ts';
 
 type State = ReturnType<typeof client.getState>;
@@ -37,7 +38,8 @@ const DOES: Pick<Surroundings, 'chooseAgent' | 'askAssistant' | 'loadAgents' | '
 };
 
 function useAround(state: State): Surroundings {
-  const { board, workspaceMode, agents, models, channels, shares, otherServers } = state;
+  const { board, workspaceMode, agents, models, channels } = state;
+  const [shared, away] = [useKept(shares).value, useKept(otherServers).value];
   return useMemo(
     () => ({
       ...DOES,
@@ -51,9 +53,9 @@ function useAround(state: State): Surroundings {
         .filter(([name]) => !parseWidgetRef(name))
         .map(([name, info]) => ({ name, title: shownTitle(info.manifest) }))
         .sort((a, b) => a.title.localeCompare(b.title)),
-      audienceOf: (tile) => audienceSentence(shares?.widgets[tile], givenOf({ otherServers }, tile)),
+      audienceOf: (tile) => audienceSentence(shared?.widgets[tile], givenIn(away, tile)),
     }),
-    [board, workspaceMode, agents, models, channels, shares, otherServers],
+    [board, workspaceMode, agents, models, channels, shared, away],
   );
 }
 

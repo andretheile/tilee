@@ -14,7 +14,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { AGENT_SERVICES, failureWords, folderOf, hasOwnPage, hasPinnedWidget, parseWidgetRef, refreshCause, repairOffered, type AccountUser, type Ask, type BoardResponse, type Notice, type NoticeGroup, type PreparedAsk, type ProposedContents } from '../shared/index.ts';
 import { useAction } from '../action.ts';
-import { outcomeText } from '../ask-words.ts';
 import { useAskingTiles } from '../asking.ts';
 import { canReach, errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, navigate, relativeTime, replaceSearch, SETTINGS_ENTRY, useNow, useSearch } from '../hooks.ts';
@@ -25,10 +24,8 @@ import { settingsPath, settingsPlace, type ShownEntry } from '../settings-place.
 import { boardPathOf, openOnBoard } from '../sheet.ts';
 import { showWhenThere } from '../show-place.ts';
 import { endedSentence, endedText, joinAnd, sharedTitle, shownTitle, tileNameOutside } from '../tile-names.ts';
-import { AskAnswers, askedNote, AsksDialog, StopAsksDialog } from './AskOthers.tsx';
-import { PreparedAskWindow } from './AskPrepared.tsx';
+import { answerAsk, AskAnswers, askedNote, AsksDialog, askShare, dropPrepared, outcomeText, PreparedAskWindow, SharedFolderDialog, StopAsksDialog } from '../sharing/index.ts';
 import { BackIcon, BellIcon, CloseIcon, SpinnerIcon } from './icons.tsx';
-import { SharedFolderDialog } from './FolderShare.tsx';
 import { jobErrorText } from './Jobs.tsx';
 import { askProposal, failureText } from './Proposals.tsx';
 import { ProposedAnswers, proposedLine, ProposedLook, ProposedThings } from './Proposed.tsx';
@@ -478,7 +475,7 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
         title: t('“{routine}” prepared a question: {text}', { routine: prepared.routine ?? '', text: prepared.text }),
         sentence: names.length > 0 ? `${t('It goes to {names}.', { names: names.join(', ') })} ${t('Nobody has been asked yet.')}` : t('None of them can be asked now.'),
         action: { label: t('Look at it'), run: () => ctx.openDialog({ kind: 'prepared-ask', prepared }) },
-        also: { label: t('No'), stays: true, run: () => client.dropPrepared(prepared.id) },
+        also: { label: t('No'), stays: true, run: () => dropPrepared(prepared.id) },
       };
     }
     case 'shown-notes': {
@@ -536,7 +533,7 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
             if (!tile) return goTo('/gallery', `[data-proposal="${CSS.escape(notice.proposal)}"]`);
             // The tile's Share dialog at its copies for others, where it is proposed again.
             if (window.location.pathname !== '/gallery') navigate('/');
-            client.askShare(tile.widget);
+            askShare(tile.widget);
           },
         },
       };
@@ -579,7 +576,7 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
           run: () => {
             // The tile's Share dialog at its copies for others, over the board, or over the gallery that has it too.
             if (window.location.pathname !== '/gallery') navigate('/');
-            client.askShare(notice.tile.widget);
+            askShare(notice.tile.widget);
           },
         },
       };
@@ -921,9 +918,9 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
       )}
       {dialog?.kind === 'update' && <TileUpdateDialog client={client} widget={dialog.widget} title={dialog.title} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'playbook' && <PlaybookDialog widget={dialog.widget} title={dialog.title} client={client} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'asks' && <AsksDialog client={client} dataKey={dialog.widget} title={dialog.title} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'stop-asks' && <StopAsksDialog client={client} ask={dialog.ask} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'prepared-ask' && <PreparedAskWindow client={client} prepared={dialog.prepared} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'asks' && <AsksDialog dataKey={dialog.widget} title={dialog.title} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'stop-asks' && <StopAsksDialog ask={dialog.ask} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'prepared-ask' && <PreparedAskWindow prepared={dialog.prepared} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'notes-of' && <NotesOfDialog client={client} owner={dialog.owner.handle} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'no-notes' && <NoNotesDialog client={client} owner={dialog.owner} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'history' && (
@@ -939,7 +936,7 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
       {dialog?.kind === 'proposed' && <ProposedLook id={dialog.id} client={client} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'terms' && <TermsDialog client={client} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'shared-folder' && (
-        <SharedFolderDialog owner={dialog.owner} tiles={dialog.tiles} name={dialog.name} board={board} state={state} client={client} onClose={() => setDialog(null)} />
+        <SharedFolderDialog owner={dialog.owner} tiles={dialog.tiles} name={dialog.name} onClose={() => setDialog(null)} />
       )}
     </div>
   );
@@ -1106,7 +1103,7 @@ function NoticeItem({ entry, now, client, observe, onLeave }: { entry: Entry; no
             />
           </div>
         )}
-        {entry.ask && <AskAnswers ask={entry.ask} disabled={busy !== null} busy={busy} onAnswer={(answer) => void run(() => client.answerAsk(entry.ask!.id, answer), `answer:${answer}`)} />}
+        {entry.ask && <AskAnswers ask={entry.ask} disabled={busy !== null} busy={busy} onAnswer={(answer) => void run(() => answerAsk(entry.ask!.id, answer), `answer:${answer}`)} />}
         {(entry.action || entry.also) && (
           <div className="notice-actions">
             {[entry.action, entry.also].map(

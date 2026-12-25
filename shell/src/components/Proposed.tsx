@@ -16,6 +16,7 @@ import { errorSentence, HubError, type BoardClient, type ClientState } from '../
 import { quoted, unsureWords } from '../file-reading.ts';
 import { proposedThings, proposedWords, toldWhole } from '../contents-words.ts';
 import { useThemeTokens } from '../hooks.ts';
+import { kept, useKept } from '../server/index.ts';
 import { t, tx } from '../i18n/index.ts';
 import { shownTitle } from '../tile-names.ts';
 import { useWindow } from '../windows.ts';
@@ -26,7 +27,7 @@ import { LoadingRows } from './Skeleton.tsx';
 
 /** A tile's title as the page knows it, for one of the person's or one that is shared with them. */
 export function contentsTitle(state: ClientState, tile: string): string {
-  return shownTitle(state.board?.widgets[tile]?.manifest) ?? shownTitle(state.shared?.widgets.find((w) => w.ref === tile)?.manifest) ?? parseWidgetRef(tile)?.name ?? tile;
+  return shownTitle(state.board?.widgets[tile]?.manifest) ?? shownTitle(kept('GET /api/shared').get().value?.widgets.find((w) => w.ref === tile)?.manifest) ?? parseWidgetRef(tile)?.name ?? tile;
 }
 
 const source = (from: string): string => t('from “{source}”', { source: quoted(from) });
@@ -239,11 +240,12 @@ export function ProposedLook({ id, client, onClose }: { id: number; client: Boar
   const tile = made?.tile ?? '';
   const ref_ = parseWidgetRef(tile);
   // Somebody else's tile that is not on the board is in the list of what is shared.
-  const url = state.board?.widgets[tile]?.url || state.shared?.widgets.find((w) => w.ref === tile)?.url || '';
+  const ofOthers = useKept(kept('GET /api/shared'));
+  const url = state.board?.widgets[tile]?.url || ofOthers.value?.widgets.find((w) => w.ref === tile)?.url || '';
   const ask = ref_ !== null && url === '';
   useEffect(() => {
-    if (ask) void client.loadShared();
-  }, [ask, client]);
+    if (ask) void kept('GET /api/shared').load();
+  }, [ask]);
   const own = useThemeTokens(state.board?.theme);
   const tokens = useMemo(() => (ref_ ? tokensForAnotherAccount(own) : own), [own, ref_ !== null]);
   const title = contentsTitle(state, tile);

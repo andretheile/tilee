@@ -13,13 +13,14 @@ import { Board } from './components/Board.tsx';
 import { ConnectDialog } from './components/Connect.tsx';
 import { FileReadingWindow } from './components/FileReading.tsx';
 import { GalleryView } from './components/Gallery.tsx';
-import { ListsView, SharedView } from './components/Sharing.tsx';
 import { TryingLook } from './components/TryLook.tsx';
 import { WelcomePage } from './components/Welcome.tsx';
 import { GALLERY_ROUTE } from './gallery.ts';
 import { TodayPart, useLinesAway } from './day/index.ts';
 import { LookInUse } from './look.ts';
 import { today, WithDay } from './page/day.tsx';
+import { WithSharing } from './page/sharing.tsx';
+import { ListsView, SharedView } from './page/SharingPages.tsx';
 import { boardSheetOf, folderOfPath, SHARED_WIDGET_ROUTE } from './sheet.ts';
 import { boardTitle, shownTitle } from './tile-names.ts';
 import { wall } from './wall.ts';
@@ -71,16 +72,18 @@ export function SignedIn({ path, board, tokens, state }: Props) {
   // And a file that a tile's own reader reads.
   const reading = !wall && board.mode === 'server' && state.fileReading ? <FileReadingWindow key={state.fileReading.n} asked={state.fileReading} client={client} state={state} /> : null;
   return (
-    <WithDay state={state}>
-      {backdrop}
-      {!wall && <TryingLook state={state} client={client} />}
-      <LookInUse value={lookOf(board.theme)}>
-        <Page path={path} sharedWidget={sharedWidget} board={board} tokens={tokens} state={state} />
-      </LookInUse>
-      {signIn}
-      {connect}
-      {reading}
-    </WithDay>
+    <WithSharing board={board} state={state}>
+      <WithDay state={state}>
+        {backdrop}
+        {!wall && <TryingLook state={state} client={client} />}
+        <LookInUse value={lookOf(board.theme)}>
+          <Page path={path} sharedWidget={sharedWidget} board={board} tokens={tokens} state={state} />
+        </LookInUse>
+        {signIn}
+        {connect}
+        {reading}
+      </WithDay>
+    </WithSharing>
   );
 }
 
@@ -89,9 +92,9 @@ function Page({ path, sharedWidget, board, tokens, state }: Props & { sharedWidg
   if (board.mode === 'server') {
     if (SHARED_ROUTE.test(path) || sharedWidget) {
       const [, owner = '', name = ''] = sharedWidget ?? [];
-      return <SharedView board={board} tokens={tokens} state={state} client={client} sheet={sharedWidget ? { owner, name } : null} />;
+      return <SharedView board={board} tokens={tokens} state={state} sheet={sharedWidget ? { owner, name } : null} />;
     }
-    if (LISTS_ROUTE.test(path)) return <ListsView board={board} tokens={tokens} state={state} client={client} />;
+    if (LISTS_ROUTE.test(path)) return <ListsView board={board} tokens={tokens} state={state} />;
     if (GALLERY_ROUTE.test(path)) return <GalleryView key="gallery" board={board} tokens={tokens} state={state} client={client} />;
   }
   // The board, also under the sheet of a tile opened from it.

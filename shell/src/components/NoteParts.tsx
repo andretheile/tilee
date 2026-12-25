@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { allPinnedWidgets, farIn, folderByKey, folderName, parseWidgetRef, tileIn, type BoardResponse, type Conversation, type NoteChange, type NoteFactShown, type NotePageResponse, type NoteRun, type PageKind, type Thing } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import type { BoardClient, ClientState } from '../client.ts';
+import { kept } from '../server/index.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { shownTitle } from '../tile-names.ts';
 import { LoadingRows } from './Skeleton.tsx';
@@ -90,7 +91,7 @@ export function sourceText(fact: Pick<NoteFactShown, 'source'>, run: NoteRun | u
   if (kind === 'file') return t('From the file “{name}”', { name });
   const tile = tileIn(source)?.tile ?? name;
   const ref = parseWidgetRef(tile);
-  const theirs = shownTitle(state.board?.widgets[tile]?.manifest) ?? shownTitle(state.shared?.widgets.find((w) => w.ref === tile)?.manifest);
+  const theirs = shownTitle(state.board?.widgets[tile]?.manifest) ?? shownTitle(kept('GET /api/shared').get().value?.widgets.find((w) => w.ref === tile)?.manifest);
   return ref ? t('From the tile “{title}” of {owner}', { title: theirs ?? ref.name, owner: `@${ref.owner}` }) : t('From the tile “{title}”', { title: nameOfSet(state, tile) });
 }
 

@@ -2,18 +2,17 @@
 // exists only when the instance switches it on (EXPLORE=on); otherwise the hub answers 404.
 
 import { useEffect, useState } from 'react';
-import type { ExploreResponse } from '../shared/index.ts';
-import { hubGet } from '../reach.ts';
+import { StandardBackdrop } from '../components/Backdrop.tsx';
+import { HelpMark, PageFoot } from '../components/Foot.tsx';
+import { AlertIcon, FlagIcon, LockIcon } from '../components/icons.tsx';
+import { initials } from '../components/people.ts';
+import { LoadingRows } from '../components/Skeleton.tsx';
 import { loadPage, useApplyTheme, useThemeTokens } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
-import { AlertIcon, FlagIcon, LockIcon } from './icons.tsx';
-import { StandardBackdrop } from './Backdrop.tsx';
-import { HelpMark, PageFoot } from './Foot.tsx';
-import { initials } from './people.ts';
-import { LoadingRows } from './Skeleton.tsx';
-import { useVisitorSession } from './Visitor.tsx';
+import { ask, type ListedPages } from '../server/index.ts';
+import { refusalOf, useVisitorSession } from './Visitor.tsx';
 
-type State = { kind: 'loading' } | { kind: 'ready'; pages: ExploreResponse['pages'] } | { kind: 'off' } | { kind: 'error' };
+type State = { kind: 'loading' } | { kind: 'ready'; pages: ListedPages['pages'] } | { kind: 'off' } | { kind: 'error' };
 
 export function ExploreView() {
   const [state, setState] = useState<State>({ kind: 'loading' });
@@ -28,13 +27,10 @@ export function ExploreView() {
     document.title = title;
   }, [title]);
   useEffect(() => {
-    hubGet('/api/explore', { headers: { Accept: 'application/json' } })
-      .then(async (res) => {
-        if (res.status === 404) setState({ kind: 'off' });
-        else if (!res.ok) setState({ kind: 'error' });
-        else setState({ kind: 'ready', pages: ((await res.json()) as ExploreResponse).pages });
-      })
-      .catch(() => setState({ kind: 'error' }));
+    ask('GET /api/explore').then(
+      ({ pages }) => setState({ kind: 'ready', pages }),
+      (error) => setState({ kind: refusalOf(error).kind === 'gone' ? 'off' : 'error' }),
+    );
   }, []);
 
   if (state.kind !== 'ready') {

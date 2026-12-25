@@ -1,4 +1,3 @@
-import { MarkNotice } from './People.tsx';
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import {
   boardOrderForPage,
@@ -29,7 +28,6 @@ import {
   type PinnedTile,
   type ArrangedShown,
   type Said,
-  type SharesResponse,
   type ThemeTokens,
 } from '../shared/index.ts';
 import { addToFolder, dissolved, withCollapsed, folderKeyFor, moveIntoFolder, newFolderWith, putBackAt, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames, withoutOwnersTiles, withoutTile } from '../folders.ts';
@@ -38,6 +36,7 @@ import { lastEmpty, useQuiet } from '../collapse.ts';
 import { useNewTiles } from '../show-new-tiles.ts';
 import { canReach, editWaits, type BoardClient, type ClientState, type TriggerState } from '../client.ts';
 import { dayText, linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNarrow, useNowUntil, usePath, useSearch, useToday } from '../hooks.ts';
+import { kept, useKept, type Shares } from '../server/index.ts';
 import type { TileMenuEntry } from '../parts/TileMenuPopover.tsx';
 import { boardSheetOf, closeFolder, closeSheet, folderOfPath, folderPageOf, isFullSearch, openFolder, openInstead, setSheetFull, tileAddress, WIDGET_ROUTE } from '../sheet.ts';
 import { boardTitle, nameWithout, shownTitle } from '../tile-names.ts';
@@ -57,8 +56,7 @@ import { settingsOfPath, settingsPath, type ShownEntry } from '../settings-place
 import { SettingsWindow, type SettingsFocus } from './SettingsWindow.tsx';
 import { PasskeyNotice } from './Passkeys.tsx';
 import { signinFailureText, useSigninFailure } from './SignIns.tsx';
-import { FolderShareDialog, folderAudience, ShareLikeFolderDialog } from './FolderShare.tsx';
-import { useSharing } from './ShareDialog.tsx';
+import { FolderShareDialog, MarkNotice, sharedUnlikeFolder, ShareLikeFolderDialog, useSharing } from '../sharing/index.ts';
 import { graphShown } from './NotebookGraph.tsx';
 import { LineWords, Tile, TileLine, tileWrong } from './Tile.tsx';
 import { FolderNewsLine } from './TileNews.tsx';
@@ -150,13 +148,13 @@ function gridLength({ rows, gaps, bars }: GridLength): string {
  * the user's own widgets that some visitor of the page could see, as such a visitor sees them: moved
  * up, each a tile of five fields, a folder's tiles in a row where the folder stands (the page has no folders).
  */
-function defaultPageOrder(pinned: readonly PinnedEntry[], shares: SharesResponse | null): PinnedTile[] {
+function defaultPageOrder(pinned: readonly PinnedEntry[], shares: Shares | null): PinnedTile[] {
   const order = boardOrderForPage(pinned).filter((entry) => !parseWidgetRef(entry.widget));
   return compactLayout(order, new Set(order.filter((entry) => reachesPage(shares, entry.widget)).map((entry) => entry.widget)), [], true);
 }
 
 /** A widget that some visitor of the page could see: on the page, shared with everyone, or with a list. */
-function reachesPage(shares: SharesResponse | null, name: string): boolean {
+function reachesPage(shares: Shares | null, name: string): boolean {
   const audience = shares?.widgets[name];
   return Boolean(audience && (audience.page || audience.instance || audience.persons?.length || audience.lists.length > 0));
 }
@@ -223,8 +221,9 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
   }, [sheet, folderAt, board.mode, chatsKnown, client]);
   // A tile in a folder talks in the folder's chat.
   const chatKey = folderAt ? folderAt.key : sheet ? (folderOf(board.board.pinned, sheet)?.folder ?? sheet) : null;
+  const ofOthers = useKept(kept('GET /api/shared')).value;
   // What lies under the chat, where its way back on a phone leads: the opened tile, else the folder.
-  const titleAt = (name: string) => shownTitle(board.widgets[name]?.manifest) ?? shownTitle(state.shared?.widgets.find((w) => w.ref === name)?.manifest) ?? nameWithout(board, name);
+  const titleAt = (name: string) => shownTitle(board.widgets[name]?.manifest) ?? shownTitle(ofOthers?.widgets.find((tile) => tile.ref === name)?.manifest) ?? nameWithout(board, name);
   const folderUnder = folderAt ? folderByKey(board.board.pinned, folderAt.key) : null;
   const under = sheet ? titleAt(sheet) : folderUnder ? folderName(folderUnder, titleAt) : undefined;
   const chat = useChatDock({
@@ -274,7 +273,8 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
   const madeFailure = state.onboarding?.workspace.message ? { text: state.onboarding.workspace.message, said: state.onboarding.workspace.messageSaid } : null;
   // No workspace at all: the board is on the hub.
   const noWorkspace = server && state.workspaceMode === 'hub';
-  const sharing = useSharing(board, state, client, tokens, pagesOn ? () => openSettings('page') : undefined);
+  const audiences = useKept(kept('GET /api/shares')).value;
+  const sharing = useSharing(tokens, pagesOn ? () => openSettings('page') : undefined);
   const openSecrets = useCallback(() => openSettings('secrets'), [openSettings]);
   // At a project's card, from a tile's menu ("Settings of the project").
   const openProjects = useCallback(
@@ -285,8 +285,8 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
     [openSettings],
   );
   const titleOf = useCallback(
-    (name: string) => shownTitle(board.widgets[name]?.manifest) ?? shownTitle(state.shared?.widgets.find((w) => w.ref === name)?.manifest) ?? nameWithout(board, name),
-    [board, state.shared],
+    (name: string) => shownTitle(board.widgets[name]?.manifest) ?? shownTitle(ofOthers?.widgets.find((tile) => tile.ref === name)?.manifest) ?? nameWithout(board, name),
+    [board, ofOthers],
   );
   const zone = {
     board,
@@ -311,7 +311,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
   const [arranging, setArranging] = useState(queryArrange !== null);
   const [target, setTarget] = useState<ArrangeTarget>(queryArrange ?? 'board');
   const [announcement, setAnnouncement] = useState('');
-  const pageOrder = board.board.page?.pinned ?? defaultPageOrder(pinned, state.shares);
+  const pageOrder = board.board.page?.pinned ?? defaultPageOrder(pinned, audiences);
   const arrangingPage = arranging && target === 'page';
   const staged = useStagedLayout(arrangingPage ? pageOrder : pinned, (next) =>
     target === 'page' ? client.savePageLayout(next.filter((entry): entry is PinnedTile => !isFolder(entry))) : client.saveLayout(next),
@@ -428,7 +428,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
   /** A tile of the person's put into a folder whose other tiles are shared alike: asked once whether it is shared so too. */
   const askShareLike = (widget: string, key: string) => {
     const folder = folderByKey(layout, key);
-    if (server && folder && folderAudience(folder, widget, board, state.shares)) setFolderAsk({ kind: 'share-like', widget, key });
+    if (server && folder && sharedUnlikeFolder(folder, widget, board)) setFolderAsk({ kind: 'share-like', widget, key });
   };
   /** A command's new arrangement, saved as arranging saves it, and said; nothing when it does not apply. */
   const place = (next: PinnedEntry[] | null, said: string) => {
@@ -655,7 +655,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
           {state.editNotice && <EditNotice message={state.editNotice.message} tone={state.editNotice.tone} onDismiss={() => client.dismissEditNotice()} />}
           {server && signinFailure && <EditNotice message={() => signinFailureText(signinFailure, state.mailOptions?.registration ?? null)} onDismiss={dismissSigninFailure} />}
           {/* What the user's tiles marked in their name, said outside the tiles. */}
-          {server && <MarkNotice notice={state.markNotice} client={client} settingsHref={settingsPath('people')} />}
+          {server && <MarkNotice notice={state.markNotice} onDismiss={client.dismissMarkNotice} />}
         </>
       )}
 
@@ -676,7 +676,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
           // The column stood in today's order: arranging shows the person's own, and a change ends today's.
           dayCovers={!narrow && !openedFolder && !arrangingPage && look.dayColumns !== undefined}
           dayOrderEnds={inColumn && !openedFolder && !arrangingPage && server && !published && board.arranged !== undefined}
-          pageWidgets={Object.keys(board.widgets).filter((name) => !parseWidgetRef(name) && reachesPage(state.shares, name))}
+          pageWidgets={Object.keys(board.widgets).filter((name) => !parseWidgetRef(name) && reachesPage(audiences, name))}
           onFollowBoard={
             board.board.page
               ? () => {
@@ -827,16 +827,15 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
         />
       )}
       {folderAsk?.kind === 'share' && folderByKey(layout, folderAsk.key) && (
-        <FolderShareDialog folder={folderByKey(layout, folderAsk.key)!} name={folderName(folderByKey(layout, folderAsk.key)!, titleOf)} board={board} state={state} client={client} onClose={() => setFolderAsk(null)} />
+        <FolderShareDialog folder={folderByKey(layout, folderAsk.key)!} name={folderName(folderByKey(layout, folderAsk.key)!, titleOf)} onClose={() => setFolderAsk(null)} />
       )}
       {knows !== null && <KnowsDialog set={knows} client={client} onClose={() => setKnows(null)} />}
       {folderAsk?.kind === 'share-like' && folderByKey(layout, folderAsk.key) && (
         <ShareLikeFolderDialog
           widget={folderAsk.widget}
           title={titleOf(folderAsk.widget)}
-          folder={folderName(folderByKey(layout, folderAsk.key)!, titleOf)}
-          audience={folderAudience(folderByKey(layout, folderAsk.key)!, folderAsk.widget, board, state.shares) ?? { lists: [], instance: false }}
-          client={client}
+          folder={folderByKey(layout, folderAsk.key)!}
+          folderName={folderName(folderByKey(layout, folderAsk.key)!, titleOf)}
           onClose={() => setFolderAsk(null)}
         />
       )}

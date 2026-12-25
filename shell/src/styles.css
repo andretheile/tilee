@@ -11476,7 +11476,7 @@ pre.routine-change-before {
   margin-top: 8px;
 }
 
-/* A prepared question's card (AskPrepared.tsx), with a second line under some of its facts. */
+/* A prepared question's card (sharing/PreparedAsk.tsx), with a second line under some of its facts. */
 .prepared-ask {
   overflow-wrap: anywhere;
 }
