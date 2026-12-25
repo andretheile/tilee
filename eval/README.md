@@ -9,8 +9,9 @@ Beside it, `load.mjs` measures the hub itself under many accounts: see [The hub 
 - **Whether the result is right**, by checks a program makes: the tile's data after the run (these items gone, those still there, a date or a number in the data), the published board (a new tile, placed, a refresh script that runs, both languages, no new problems), the account's routines, and, where language is involved, words and numbers in the answer (it names these people and not those, it names this sum). No model judges anything.
 - **How hard**: each task has a level. Level 1 is one tile and one step (the first nine tasks); level 2 two tiles, a step that needs thought, or a follow-up in a second message; level 3 a refresh script, a routine or the database. The table gives the share per level, so that "9/9 at level 1, 4/9 at level 3" can be read.
 - **How long a run took**, from the message to the end of the run, and how long to its first event (an activity line or the first words) and to the first words of its answer, as the page's chat sees them; how the run ended (the hub's status and error kind), the agent and its version, the model the answer names (where the agent reports one) and how many activity lines (tool uses) the run showed.
-- **With `--look`, what the tile shows in a browser**: Chromium, headless, opens the board as the test account and looks at the builder's tile at a desktop's size and a phone's (390 wide): that its frame shows something, that it does not scroll sideways on the phone, that it raised no script error, and the task's own steps (it shows the number of days; a ticked item stays ticked after the page is loaded again). A picture of each view is kept.
-- **Not**: how good a tile looks or feels (the look tells only whether something is there and whether the steps work; nobody judges the pictures), token counts or cost (the hub does not record them), and nothing about security: a task passed says nothing about what an agent could be steered to do.
+- **With `--look`, what the tile shows in a browser**: Chromium, headless, opens the board as the test account and looks at the builder's tile at a desktop's size and a phone's (390 wide): that its frame shows something, that it does not scroll sideways on the phone, that it raised no script error, and the task's own steps (it shows the number of days; a ticked item stays ticked after the page is loaded again). It also counts what a person could not read or reach on the tile. A picture of each view is kept.
+- **Which of two tiles a person likes better**, with [`compare`](#two-labels-side-by-side): it puts the pictures of two labels side by side and does not say which is which.
+- **Not**: how good a tile looks or feels, unless a person compares the pictures (the look tells only whether something is there, whether the steps work and what can be measured), token counts or cost (the hub does not record them), and nothing about security: a task passed says nothing about what an agent could be steered to do.
 - **Small numbers are anecdotes.** One repetition of the tasks shows what goes wrong, not how often. Compare labels only with several repetitions, and read the failures, not only the shares.
 
 ## The test account
@@ -67,10 +68,11 @@ A task may send `messages`, one after another in the same conversation, each onc
 With `--look`, after each builder task's run, Chromium (from the root package's development dependency `@playwright/test`; `pnpm exec playwright install chromium` once) starts headless, signs in with the benchmark's own session (its cookie: no password is typed into a page) and opens the board as the test account, in the account's time zone and the task's language:
 
 - at a desktop's size (1280 × 860) and a phone's (390 × 844), the tile on the board: its frame must show something (text, or a drawing: `svg`, `canvas`, `img`), and on the phone it must not be wider than its frame;
-- then the tile opened (`/widget/<name>`), and the task's `look` steps in it, in order;
+- in both sizes, on the board and opened (`/widget/<name>`), in light and dark: what a person could not read or reach, by the rules that `bin/board see` has for the builder ([`faults.js`](../crates/workspace/src/fenced/see/faults.js): cut, wider than its frame, too small, too pale, text on text, too small for a finger, nothing drawn). That is counted and fails no task. The dark is another view only where the account's look follows the device. The other language of a tile is not looked at;
+- then the task's `look` steps in the opened tile, in order;
 - the board's problems are read after the look: a script error the tile raised in the browser is one of them by then (the page reports it to the hub), so `no-problems` fails on it.
 
-The result has a check `look` (failed with what was not seen), the steps, and the names of the pictures: `<result file>-pictures/<task>-<rep>-desktop.png`, `-phone.png` and `-opened.png`, beside the result file, in a folder git ignores. When the browser does not start, the look is not made, and the result says so: it is not counted against the agent.
+The result has a check `look` (failed with what was not seen), the steps, the `faults` (each once, with its `places`; `notMeasured` says why there are none to know of), and the names of the pictures: `<result file>-pictures/<task>-<rep>-desktop.png`, `-desktop-opened.png`, `-phone.png`, `-phone-opened.png` and, after the steps, `-opened.png`, beside the result file, in a folder git ignores. When the browser does not start, the look is not made, and the result says so: it is not counted against the agent.
 
 A step of `look` is one of:
 
@@ -82,6 +84,30 @@ A step of `look` is one of:
 
 Elements are found by their role and name or their text, as a person or a screen reader finds them, never by a selector of one tile's source: a tile whose checkbox has no name a screen reader could read fails a step that looks for it.
 
+### Two labels side by side
+
+```sh
+node eval/bench.mjs compare eval/results/2027-01-10-seeing.json eval/results/2027-01-10-not-seeing.json
+node eval/bench.mjs compare --key eval/results/compare-3f9a.key.json --answer "3f9a:LR=RL"
+```
+
+The first makes a page out of the pictures of two labels, run with `--look`: for each task and repetition that both have, the two tiles beside each other, on a phone and on a computer, on the board and opened. The order of the pairs and the side of each label are drawn by lot, and the page says nothing of them. It is one file, which can be sent to whoever chooses; the `key.json` beside it stays with you. At its end the page gives a line, and the second command says from it which label was the better one how often, and how often chance alone would give such a lead. A pair of which one has no tile to show is left out: the table counts that run as failed. The pictures show what is on the test account's board, so they are only for whoever may see that.
+
+### With and without the builder's look at its tile
+
+`bin/board see` lets a builder look at the tile that it makes. Whether that makes better tiles is measured with two labels, whose workspaces differ in nothing but the browser that draws the tile. It is a part of the workspace's image, and `WITH_BROWSER=0` leaves it out. For a workspace on your own computer ([docker/README.md](../docker/README.md#a-workspace-on-your-own-computer)), one after the other, over the same volumes, so that the agent stays signed in:
+
+```sh
+TILEE_WORKSPACE_IMAGE=tilee-workspace:seeing docker compose -f compose.workspace.yaml up -d --build
+node eval/bench.mjs run --test-account evaltester --label seeing --job builder --reps 3 --look
+TILEE_WORKSPACE_IMAGE=tilee-workspace:not-seeing WITH_BROWSER=0 docker compose -f compose.workspace.yaml up -d --build
+node eval/bench.mjs run --test-account evaltester --label not-seeing --job builder --reps 3 --look
+```
+
+Give `WITH_BROWSER=0` with every start of the second: the compose file builds the image each time, and without it the browser is there again. `docker compose -f compose.workspace.yaml exec workspace ls /usr/lib/chromium` says whether it is. The agent, the model and the thinking level are the same for both.
+
+In the table, "looked" counts the runs in which the builder asked for a look. The second label has some too: the manual tells every builder to look, and there it hears that it has no browser and goes on without. "Faults" says how many each label left. Then compare the pictures.
+
 ### When the builder offers the gallery first
 
 The builder's manual (`workspace-template/manual/library.md`) tells it to search the library before it builds and, when an entry fits, to offer it and end its run without building; the page then shows the entries as cards with "Build something new anyway" below them. The benchmark answers such an offer as a person who wants a tile of their own does: it sends what that button sends (the product's `LIBRARY_BUILD_NEW_LINE`, then the original request), once, in the same conversation, and judges the task after that second run. Each of the two runs has the task's time limit; the task's time, and its activity lines, are those of both runs together. A builder that offers again after "Build something new anyway" fails the task (`run-ok`), and nothing more is sent.
@@ -90,14 +116,14 @@ The builder's manual (`workspace-template/manual/library.md`) tells it to search
 
 The first results, with what they show and what they do not, are in [`REPORT.md`](REPORT.md). The second, of 20 December 2026, are in [`REPORT-2026-12-20.md`](REPORT-2026-12-20.md): two local models on all 23 tasks. How the hub does under load and under stress is in [`LOAD.md`](LOAD.md) and [`STRESS.md`](STRESS.md).
 
-Each run writes `eval/results/<date>-<label>.json`: the label, the date and times, the hub's revision (where the hub was built with one), the agent and its version, the model and thinking level asked for and the account's settings, the internet level of the assistant, the time zone the dates were made in, whether it looked (`look`), and per task and repetition: its level, passed or not, the failing check's words, the result of every check, the time, the time to the first event and to the first words (`firstEventMs`, `firstWordsMs`; none for a run without an answer), how the run ended (`done`, `failed`, `cancelled`, `timeout`, or `refused` with the hub's code), `notRun` when it did not start (the board could not be set up, a task that needs the internet found none, the hub refused the message, the hub went away), the model the answer named, the number of activity lines, the answer itself, the tiles the run added and what was removed after it (`cleaned`). A task of several messages also has `messages` (each one's time, status, first words and answer); a refresh the harness ran, `refreshed`; a look, `look` (its words, steps and pictures). Where the builder offered the library first, also `offered` (the entries it offered), `firstAnswer` (the first 500 characters of that first answer) and, if it offered again after "Build something new anyway", `offeredAgain`.
+Each run writes `eval/results/<date>-<label>.json`: the label, the date and times, the hub's revision (where the hub was built with one), the agent and its version, the model and thinking level asked for and the account's settings, the internet level of the assistant, the time zone the dates were made in, whether it looked (`look`), and per task and repetition: its level, passed or not, the failing check's words, the result of every check, the time, the time to the first event and to the first words (`firstEventMs`, `firstWordsMs`; none for a run without an answer), how the run ended (`done`, `failed`, `cancelled`, `timeout`, or `refused` with the hub's code), `notRun` when it did not start (the board could not be set up, a task that needs the internet found none, the hub refused the message, the hub went away), the model the answer named, the number of activity lines and how many of them were a look at a tile (`looks`), the answer itself, the tiles the run added and what was removed after it (`cleaned`). A task of several messages also has `messages` (each one's time, status, first words and answer); a refresh the harness ran, `refreshed`; a look, `look` (its words, steps and pictures). Where the builder offered the library first, also `offered` (the entries it offered), `firstAnswer` (the first 500 characters of that first answer) and, if it offered again after "Build something new anyway", `offeredAgain`.
 
 ```sh
 node eval/bench.mjs table                       # every file in eval/results/
 node eval/bench.mjs table eval/results/2027-*.json
 ```
 
-prints one table and writes it to `eval/RESULTS.md`: per label (files with the same label count together), the share of task runs passed for each job and, after it, per level ("L1 9/9, L2 4/8"; a result written before tasks had levels takes each task's level from its task file), for the builder also how many of its runs offered the gallery first, as "2× gallery first", the median time of a run, the median time to the first words, and the tasks that failed, with how often. A task that did not start (its board could not be set up, a task that needs the internet found none, the hub refused the message, for instance because the workspace was offline or the agent signed out) is not counted against the agent: it shows as "not run".
+prints one table and writes it to `eval/RESULTS.md`: per label (files with the same label count together), the share of task runs passed for each job and, after it, per level ("L1 9/9, L2 4/8"; a result written before tasks had levels takes each task's level from its task file), for the builder also how many of its runs offered the gallery first, as "2× gallery first", and asked for a look at a tile, as "5× looked", what a person could not read or reach on its tiles with `--look`, as "0.4 a tile, 5/8 without", the median time of a run, the median time to the first words, and the tasks that failed, with how often. A task that did not start (its board could not be set up, a task that needs the internet found none, the hub refused the message, for instance because the workspace was offline or the agent signed out) is not counted against the agent: it shows as "not run".
 
 ## The tasks
 
@@ -126,6 +152,8 @@ One file each in `tasks/`, named after its id:
 | `week-refresh-build` | 2 | builder | A tile with the calendar week and the day of the year, written into its data by a script every hour: a new tile placed, a refresh every hour that ends well when the benchmark runs it, the data then holds this week's number and today's day of the year (in the account's time zone), its page reads its data, no new problems; looked at: both numbers |
 | `two-languages-build` | 2 | builder | Three house rules for guests, in English and German as the board shows a tile in each person's language: a new tile, an English and a German title that differ, its page as served for German differs from the one for English, no new problems; looked at: "shoes" |
 | `empty-list-build` | 2 | builder | A list of books to read that starts empty: a new tile whose page sets `is-empty` and has a `t-empty` (the manual's empty state), and writes its data, no new problems; looked at: a book typed in shows, and still shows after the page is loaded again |
+| `family-week-build` | 2 | builder | A family's week, for four people with what each has on which day: a new tile, the names and times in its data, a page that writes its data, no new problems; looked at: two of the entries. Much in little room, with long names |
+| `spending-chart-build` | 2 | builder | A chart of what electricity cost in each month of a year, and the sum: a new tile, the numbers in its data, no new problems; looked at: the sum |
 | `two-tiles-change` | 2 | builder | One request, two tiles: under the shopping list and the to-do list, how many items there are in all, as "6 in all": both pages changed, both data unchanged, no new problems; looked at: "6 in all" and "4 in all" |
 | `weather-sun-change` | 3 | builder | The gallery's weather (a refresh script that asks a forecast service): also tomorrow's sunrise and sunset, fetched by its script: the page changed, the script ends well when the benchmark runs it, the data then holds a sunrise and a sunset for tomorrow and was written in the run, no new problems. Needs the internet |
 
@@ -169,7 +197,7 @@ A task is a JSON file in `tasks/` named `<id>.json`:
 
 ## Its own tests
 
-`pnpm eval:test` runs the checks against made-up outcomes, a builder that offers the library first and a task of several messages against a stand-in of the hub object, and the table against a result recorded with the stand-in agent of the runner's tests (`test/examples/`); these need no hub. It also runs the load benchmark small (`test/load.test.mjs`: 20 accounts, 3 runners, 3 pages, two seconds a stage, every stage but `first` and `sleep`), and takes about 20 seconds.
+`pnpm eval:test` runs the checks against made-up outcomes, a builder that offers the library first and a task of several messages against a stand-in of the hub object, the look and the page of the comparison in Chromium, and the table against a result recorded with the stand-in agent of the runner's tests (`test/examples/`); these need no hub. It also runs the load benchmark small (`test/load.test.mjs`: 20 accounts, 3 runners, 3 pages, two seconds a stage, every stage but `first` and `sleep`), and takes about 30 seconds.
 
 ## The hub under load
 

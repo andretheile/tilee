@@ -28,8 +28,8 @@ function fakeHub(answers, { status = () => 'done' } = {}) {
       const id = `run${sent.length}`;
       const { text, offers } = answers[sent.length - 1];
       const tell = (data) => hub.listeners.forEach((listener) => listener('chat', { conversation: body.conversation, ...data }));
-      tell({ run: id, event: { type: 'activity' } });
-      tell({ run: id, event: { type: 'activity' } });
+      tell({ run: id, event: { type: 'activity', label: 'Editing widgets/countdown/index.html' } });
+      tell({ run: id, event: { type: 'activity', label: 'Running bin/board see countdown' } });
       tell({ run: id, event: { type: 'text', text } });
       tell({ run: { id, status: status(sent.length), agent: 'codex' } });
       tell({ message: { role: 'agent', run: id, text, ...(offers ? { offers } : {}) } });
@@ -55,6 +55,7 @@ describe('a builder that offers the library first', () => {
     assert.equal(talk.offeredAgain, undefined);
     assert.equal(talk.run.status, 'done');
     assert.equal(talk.run.activity, 4, 'the activity lines of both runs');
+    assert.equal(talk.run.looks, 2, 'it looked at its tile in both');
     assert.equal(hub.listeners.size, 0);
   });
 
