@@ -1,41 +1,33 @@
-//! Looks of a person's own: each is a file, `looks/<name>.json`, with values that are laid over one of Tilee's looks as its
-//! own variants are.
-//!
-//! Such a file may come from anybody, and what it says covers the whole page, with the buttons that allow something. So it
-//! holds values and nothing else, and none of its text gets into a page's or a tile's style: a colour becomes a number, a
-//! font and a shadow one of Tilee's. What says a state (overdue, done) is not in it, but the base's, so that no look can
-//! hide it. And a look whose text cannot be made to read at 7:1 is none.
+//! Looks of a person's own: each is a file, `looks/<name>.json`, with [`Values`] that are laid over one of Tilee's looks as
+//! its own variants are, and a title. One that was taken from the gallery also says from where.
 
-use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use schemars::JsonSchema;
 use serde::Serialize;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
-use super::colour::{BLACK, Colour};
-use super::looks::{Both, Look, Palette, Preset, Setting};
-use super::tokens::{self, Text};
-use super::{Font, OPACITY_MIN, RADIUS_MAX, Scheme, Style};
+use super::Style;
+use super::looks::Preset;
+use super::values::{Fields, Moved, Values};
 use crate::Language;
-use crate::fields::{self, keep, one_of};
+use crate::fields;
+use crate::hash::Sha256;
 use crate::json;
 use crate::names::TileName;
 use crate::problems::Problems;
 use crate::said::Sentence;
 use crate::snapshot::Path;
-use crate::text::{code_points, first_units, is_control_or_invisible, trim};
+use crate::text::{code_points, is_control_or_invisible, trim};
 
 /// Of one file.
 pub const MAX_BYTES: usize = 4 * 1024;
-const TITLE_MAX: usize = 60;
-/// What all its text keeps.
-const CONTRAST: f64 = 7.0;
-/// The looks that it can be made from: those that have variants, so their drawing follows other colours.
-const BASES: [Style; 3] = [Style::Day, Style::Lines, Style::Terminal];
+/// Of the id by which the gallery knows a look.
+const ENTRY_MAX: usize = 100;
 
 /// A look of a person's own that can be worn.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 pub struct OwnLook {
     title: String,
     /// The title in a language, where it has another one there.
@@ -43,31 +35,29 @@ pub struct OwnLook {
     titles: BTreeMap<Language, String>,
     /// Which of Tilee's looks it is laid over.
     base: Style,
+    /// What it is drawn from.
     #[serde(rename = "wears")]
     preset: Preset,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    from: Option<Taken>,
+    #[serde(skip)]
+    values: Values,
+}
+
+/// Where a look was taken from.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(rename = "LookTaken")]
+pub struct Taken {
+    /// Its id in the gallery.
+    pub entry: String,
+    pub version: u32,
+    /// Whether it has other values by now than it was taken with.
+    pub changed: bool,
 }
 
 /// Those of a board, by the names of their files.
 #[derive(Clone, Debug, Default)]
 pub struct Looks(BTreeMap<TileName, Option<Arc<OwnLook>>>);
-
-/// A colour of a look's file that the board shows in another shade, because nobody could read this one.
-#[derive(Debug, PartialEq, Serialize)]
-pub struct Moved {
-    /// `accent.light`
-    field: String,
-    from: Colour,
-    to: Colour,
-}
-
-/// How a tile stands out from the page.
-#[derive(Clone, Copy)]
-enum Shadow {
-    None,
-    Line,
-    Soft,
-    Raised,
-}
 
 impl Looks {
     /// The looks that these files make. What is wrong with one is said, and it cannot be worn.
@@ -84,6 +74,20 @@ impl Looks {
     /// Whether there is a file of this name, right or wrong.
     pub fn has(&self, name: &str) -> bool {
         self.0.contains_key(name)
+    }
+
+    /// How many files there are, right or wrong.
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// The look of this name, if it can be worn.
+    pub fn get(&self, name: &str) -> Option<&OwnLook> {
+        self.0.get(name)?.as_deref()
     }
 
     /// Those that can be worn.
@@ -105,6 +109,9 @@ impl Looks {
 }
 
 impl OwnLook {
+    /// Characters.
+    pub const TITLE_MAX: usize = 60;
+
     /// The text of a look's file. Everything that is wrong with it, if it cannot be worn.
     pub fn read(text: &str) -> Result<Self, Vec<String>> {
         if text.len() > MAX_BYTES {
@@ -113,29 +120,63 @@ impl OwnLook {
         let value = json::parse(text.strip_prefix('\u{feff}').unwrap_or(text)).map_err(|error| vec![format!("is not valid JSON: {error}")])?;
         let object = value.as_object().ok_or_else(|| vec!["must be a JSON object".to_owned()])?;
         let mut faults = Vec::new();
-        let read = File { object, faults: &mut faults }.read();
-        let Some(look) = read.filter(|_| faults.is_empty()) else { return Err(faults) };
-        let faults: Vec<_> = [Scheme::Light, Scheme::Dark].into_iter().filter_map(|scheme| unreadable(&look, scheme)).collect();
-        if faults.is_empty() { Ok(look) } else { Err(faults) }
+        let mut file = Fields { object, faults: &mut faults };
+        if object.get("version").is_some_and(|version| json::whole(version) != Some(1)) {
+            file.faults.push("version must be 1".into());
+        }
+        let name = file.field("title", title);
+        let titles = Language::ALL.into_iter().filter_map(|language| Some((language, title_in(&mut file, language)?))).collect();
+        let from = file.choice("from", from);
+        let values = file.values(|key| ["version", "title", "en", "de", "from"].contains(&key) || key.starts_with('$'));
+        let values = Values::readable(values, faults)?;
+        // Whatever is not there was a fault.
+        let title = name.unwrap_or_default();
+        let from = from.map(|(entry, version, sha256)| Taken { entry, version, changed: sha256 != values.sha256() });
+        Ok(Self { title, titles, base: values.base(), preset: values.preset(), from, values })
+    }
+
+    /// A look with these values, by what it is called in English, and perhaps in German.
+    pub fn new(en: &str, de: Option<&str>, values: Values) -> Result<Self, Vec<String>> {
+        let mut faults = Vec::new();
+        let mut named = |language: Language, text: &str| fields::keep(&mut faults, &format!("{language}.title"), Some(title(&text.into())));
+        let (title, de) = (named(Language::En, en), de.and_then(|de| named(Language::De, de)));
+        let title = title.filter(|_| faults.is_empty()).ok_or(faults)?;
+        let titles = de.into_iter().filter(|de| *de != title).map(|de| (Language::De, de)).collect();
+        Ok(Self { title, titles, base: values.base(), preset: values.preset(), from: None, values })
+    }
+
+    /// Whether a look may be called this.
+    pub fn is_title(text: &str) -> bool {
+        title(&text.into()).is_ok_and(|title| title == text)
+    }
+
+    /// The text of the file that has it on a board, taken from there in that version.
+    pub fn file(&self, entry: &str, version: u32) -> String {
+        let mut file = Map::new();
+        file.insert("version".into(), 1.into());
+        file.insert("title".into(), self.title.as_str().into());
+        file.extend(self.titles.iter().map(|(language, title)| (language.to_string(), json!({ "title": title }))));
+        file.extend(self.values.fields());
+        file.insert("from".into(), json!({ "entry": entry, "version": version, "sha256": self.values.sha256() }));
+        json::file_text(&file.into(), None).unwrap_or_default()
+    }
+
+    /// What it is called for somebody who reads this language.
+    pub fn title(&self, language: Language) -> &str {
+        self.titles.get(&language).unwrap_or(&self.title)
+    }
+
+    pub fn values(&self) -> &Values {
+        &self.values
+    }
+
+    pub fn taken(&self) -> Option<&Taken> {
+        self.from.as_ref()
     }
 
     /// What the board shows otherwise than the file says it, on solid tiles.
     pub fn moved(&self) -> Vec<Moved> {
-        let of = |scheme: Scheme| {
-            let (name, palette, accent) = (scheme.name(), self.preset.palette.get(scheme), *self.preset.accent.get(scheme));
-            let text = self.text(scheme, 1.0);
-            let moved = |field: String, from: Colour, to: Colour| (from != to).then_some(Moved { field, from, to });
-            // An accent that is the ink is said with the ink.
-            let accent = if accent == palette.fg { None } else { moved(format!("accent.{name}"), accent, text.accent) };
-            [moved(format!("{name}.fg"), palette.fg, text.fg), moved(format!("{name}.muted"), palette.muted, text.muted), accent]
-        };
-        [Scheme::Light, Scheme::Dark].into_iter().flat_map(of).flatten().collect()
-    }
-
-    /// Its text in one of the two, on tiles that are this solid.
-    fn text(&self, scheme: Scheme, opacity: f64) -> Text {
-        let palette = self.preset.palette.get(scheme);
-        Text::on(tokens::grounds(palette, opacity, scheme), palette, *self.preset.accent.get(scheme), CONTRAST, scheme.toward_ink(), true)
+        self.values.moved()
     }
 
     pub(super) fn base(&self) -> Style {
@@ -147,169 +188,38 @@ impl OwnLook {
     }
 }
 
-/// The fields of a file while they are read.
-struct File<'a> {
-    object: &'a Map<String, Value>,
-    faults: &'a mut Vec<String>,
-}
-
-impl File<'_> {
-    fn read(mut self) -> Option<OwnLook> {
-        let base = self.field("base", |value| word(&BASES, value).ok_or_else(|| format!("must be {}", one_of(BASES))));
-        if self.object.get("version").is_some_and(|version| json::whole(version) != Some(1)) {
-            self.faults.push("version must be 1".into());
-        }
-        let title = self.field("title", title);
-        let titles = Language::ALL.into_iter().filter_map(|language| Some((language, self.title_in(language)?))).collect();
-        let [light, dark] = ["light", "dark"].map(|scheme| self.colours(scheme, ["bg", "surface", "fg", "muted", "border"]));
-        // What a look brings itself no variant of it has either.
-        let look = base.map(Style::look);
-        let takes = |setting: &Setting| look.is_none_or(|look| !look.brings.contains(setting));
-        let plain = look.is_none_or(|look| look.brings.is_empty());
-        let accent = takes(&Setting::Accent).then(|| self.object.contains_key("accent").then(|| self.colours("accent", ["light", "dark"]))).flatten();
-        let font = plain.then(|| self.choice("font", |value| word(&Font::ALL, value).ok_or_else(|| format!("must be {}", one_of(Font::ALL))))).flatten();
-        let radius = plain.then(|| self.choice("radius", radius)).flatten();
-        let shadow = plain.then(|| self.choice("shadow", |value| Shadow::read(value).ok_or_else(|| format!("must be {}", one_of(Shadow::ALL.map(|(word, _)| word)))))).flatten();
-        self.no_others(&[("accent", takes(&Setting::Accent)), ("font", plain), ("radius", plain), ("shadow", plain)], base);
-
-        let (base, light, dark) = (base?, light?, dark?);
-        let own = &base.look().preset;
-        let palette = Both { light: palette(light, base.look(), Scheme::Light, shadow), dark: palette(dark, base.look(), Scheme::Dark, shadow) };
-        let accent = match accent {
-            Some(accent) => accent.map(|[light, dark]| Both { light, dark })?,
-            None => Both { light: palette.light.fg, dark: palette.dark.fg },
-        };
-        let preset = Preset { palette, accent, radius: radius.unwrap_or(own.radius), font: font.unwrap_or(own.font), contrast: Some(CONTRAST), glows: false };
-        Some(OwnLook { title: title?, titles, base, preset })
-    }
-
-    /// A field that has to be there.
-    fn field<T>(&mut self, name: &str, read: impl Fn(&Value) -> Result<T, String>) -> Option<T> {
-        let value = self.object.get(name).ok_or_else(|| "is required".to_owned());
-        keep(self.faults, name, Some(value.and_then(read)))
-    }
-
-    fn choice<T>(&mut self, name: &str, read: impl Fn(&Value) -> Result<T, String>) -> Option<T> {
-        keep(self.faults, name, self.object.get(name).map(read))
-    }
-
-    /// `"de": { "title": "…" }`
-    fn title_in(&mut self, language: Language) -> Option<String> {
-        let words = self
-            .choice(language.as_str(), |value| value.as_object().filter(|words| words.keys().all(|key| key == "title")).cloned().ok_or_else(|| "must be { \"title\" }".into()))?;
-        keep(self.faults, &format!("{language}.title"), Some(words.get("title").ok_or_else(|| "is required".to_owned()).and_then(title)))
-    }
-
-    /// An object that has these colours and nothing else.
-    fn colours<const N: usize>(&mut self, name: &str, parts: [&str; N]) -> Option<[Colour; N]> {
-        let object = keep(self.faults, name, Some(fields::object(self.object.get(name))))?;
-        for key in object.keys().filter(|key| !parts.contains(&key.as_str())).take(1) {
-            self.faults.push(format!("{name} has {} and may have only {}", json::quoted(first_units(key, 40)), parts.map(json::quoted).join(", ")));
-        }
-        let colours = parts.map(|part| {
-            let colour = object.get(part).ok_or_else(|| "is required".to_owned());
-            let colour = colour.and_then(|colour| colour.as_str().and_then(Colour::read).ok_or_else(|| "must be a hex colour such as \"#4f7cff\"".into()));
-            keep(self.faults, &format!("{name}.{part}"), Some(colour))
-        });
-        colours.iter().all(Option::is_some).then(|| colours.map(|colour| colour.unwrap_or(BLACK)))
-    }
-
-    /// Nothing is there that no look has, or that a look made from `base` does not take.
-    fn no_others(&mut self, some: &[(&str, bool)], base: Option<Style>) {
-        const ALL: [&str; 7] = ["version", "title", "en", "de", "base", "light", "dark"];
-        let unknown = json::entries(self.object).map(|(key, _)| key.as_str()).filter(|key| !ALL.contains(key) && !key.starts_with('$'));
-        for key in unknown.take(10) {
-            match (some.iter().find(|(name, _)| *name == key), base) {
-                (Some((_, true)), _) => {}
-                (Some(_), Some(base)) => self.faults.push(format!("{key} is not for a look made from \"{base}\", which has its own")),
-                _ => self.faults.push(format!("{} is not a field of a look", first_units(key, 40))),
-            }
-        }
-    }
-}
-
-fn word<T: Copy + ToString>(all: &[T], value: &Value) -> Option<T> {
-    value.as_str().and_then(|text| all.iter().copied().find(|word| word.to_string() == text))
+/// `"de": { "title": "…" }`
+fn title_in(file: &mut Fields<'_>, language: Language) -> Option<String> {
+    let words =
+        file.choice(language.as_str(), |value| value.as_object().filter(|words| words.keys().all(|key| key == "title")).cloned().ok_or_else(|| "must be { \"title\" }".into()))?;
+    fields::keep(file.faults, &format!("{language}.title"), Some(words.get("title").ok_or_else(|| "is required".to_owned()).and_then(title)))
 }
 
 fn title(value: &Value) -> Result<String, String> {
     let title = trim(fields::text(Some(value), "a text")?);
-    let is_plain = (1..=TITLE_MAX).contains(&code_points(title)) && !title.contains(is_control_or_invisible);
-    is_plain.then(|| title.to_owned()).ok_or_else(|| format!("must be one line of 1 to {TITLE_MAX} characters, all of which show"))
+    let is_plain = (1..=OwnLook::TITLE_MAX).contains(&code_points(title)) && !title.contains(is_control_or_invisible);
+    is_plain.then(|| title.to_owned()).ok_or_else(|| format!("must be one line of 1 to {} characters, all of which show", OwnLook::TITLE_MAX))
 }
 
-fn radius(value: &Value) -> Result<f64, String> {
-    value.as_f64().filter(|radius| (0.0..=RADIUS_MAX).contains(radius)).ok_or_else(|| format!("must be a number from 0 to {RADIUS_MAX}"))
-}
-
-fn palette([bg, surface, fg, muted, border]: [Colour; 5], look: &Look, scheme: Scheme, shadow: Option<Shadow>) -> Palette {
-    let own = look.preset.palette.get(scheme);
-    // Where the base says a state in its ink, and with a word, this one does in its own.
-    let state = |colour: Colour| if colour == own.fg { fg } else { colour };
-    let shadow = match shadow {
-        Some(shadow) => shadow.drawn(fg, border, scheme),
-        None if own.shadow == "none" => Cow::Borrowed("none"),
-        None => Shadow::Soft.drawn(fg, border, scheme),
+/// The entry, its version and the hash of its values, as [`OwnLook::file`] writes them.
+fn from(value: &Value) -> Result<(String, u32, Sha256), String> {
+    let read = || {
+        let from = value.as_object().filter(|from| from.len() == 3)?;
+        let is_id = |id: &&str| (1..=ENTRY_MAX).contains(&id.len()) && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'));
+        let entry = from.get("entry")?.as_str().filter(is_id)?;
+        let version = from.get("version").and_then(json::whole).filter(|version| *version > 0)?;
+        Some((entry.to_owned(), version.try_into().ok()?, from.get("sha256")?.as_str()?.to_owned().try_into().ok()?))
     };
-    Palette { bg, surface, fg, muted, border, danger: state(own.danger), warning: state(own.warning), success: state(own.success), shadow }
-}
-
-impl Shadow {
-    const ALL: [(&str, Self); 4] = [("none", Self::None), ("line", Self::Line), ("soft", Self::Soft), ("raised", Self::Raised)];
-
-    fn read(value: &Value) -> Option<Self> {
-        Self::ALL.into_iter().find(|(word, _)| value.as_str() == Some(word)).map(|(_, shadow)| shadow)
-    }
-
-    /// In the dark a shadow is black, and a thin light edge says where the tile ends.
-    fn drawn(self, fg: Colour, border: Colour, scheme: Scheme) -> Cow<'static, str> {
-        let ink = |alpha: f64| fg.with_alpha(alpha);
-        let black = |alpha: f64| BLACK.with_alpha(alpha);
-        match (self, scheme) {
-            (Self::None, _) => Cow::Borrowed("none"),
-            (Self::Line, _) => format!("0 0 0 1px {border}").into(),
-            (Self::Soft, Scheme::Light) => format!("0 0 0 1px {}, 0 1px 2px {}, 0 8px 20px -12px {}", ink(0.07), ink(0.05), ink(0.18)).into(),
-            (Self::Soft, Scheme::Dark) => format!("0 0 0 1px {}, 0 8px 20px -10px {}", ink(0.06), black(0.6)).into(),
-            (Self::Raised, Scheme::Light) => format!("0 1px 2px {}, 0 14px 30px -14px {}", ink(0.08), ink(0.45)).into(),
-            (Self::Raised, Scheme::Dark) => format!("0 0 0 1px {}, 0 14px 30px -12px {}", ink(0.08), black(0.85)).into(),
-        }
-    }
-}
-
-/// The first text that no shade makes readable, with what it stands on. In a look that leaves the person their own
-/// background, that may show through the tiles.
-fn unreadable(look: &OwnLook, scheme: Scheme) -> Option<String> {
-    let (palette, accent) = (look.preset.palette.get(scheme), *look.preset.accent.get(scheme));
-    let least = if look.base.look().brings.contains(&Setting::Background) { 1.0 } else { OPACITY_MIN };
-    let grounds = tokens::grounds(palette, least, scheme);
-    let text = look.text(scheme, least);
-    // Text is the darker of the two in light, and the lighter one in the dark.
-    let (name, too) = (scheme.name(), if scheme == Scheme::Light { Scheme::Dark } else { Scheme::Light }.name());
-    let reads = |text: Colour, ground: Colour| text.contrast(ground) >= CONTRAST && ground.is_lighter_than(text) == (scheme == Scheme::Light);
-    let own = |part: &str| format!("{name}.{part}");
-    let of_base = |state: &str| format!("the base's colour for {state}");
-    let texts = [
-        (own("fg"), palette.fg, text.fg),
-        (own("muted"), palette.muted, text.muted),
-        (format!("accent.{name}"), accent, text.accent),
-        (of_base("danger"), palette.danger, text.danger),
-        (of_base("warning"), palette.warning, text.warning),
-        (of_base("success"), palette.success, text.success),
-    ];
-    let on = [("surface", palette.surface, ""), ("bg", palette.bg, ""), ("surface", palette.surface, " while a background shows through the tiles")];
-    grounds.into_iter().zip(on).find_map(|(ground, (part, colour, when))| {
-        let tint = text.fg.over(tokens::TINT, ground);
-        let (what, chosen, _) = texts.iter().find(|(_, _, shown)| !reads(*shown, ground) || !reads(*shown, tint))?;
-        Some(format!("{} ({colour}) is too {too}: no shade of {what} ({chosen}) reaches 7:1 on it{when}", own(part)))
-    })
+    read().ok_or_else(|| "must stay as it was written when the look was taken, or be left out".into())
 }
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
-    use crate::theme::{Background, Softened, Theme};
+    use crate::theme::colour::{BLACK, Colour};
+    use crate::theme::looks::Both;
+    use crate::theme::values::CONTRAST;
+    use crate::theme::{Background, OPACITY_MIN, Softened, Theme};
 
     /// Numbers by chance, the same ones in every run.
     struct Chance(u64);
@@ -417,5 +327,61 @@ mod tests {
         for radius in ["-1", "24.5", "\"4\"", "null"] {
             assert_eq!(refused(&look(&format!(r#", "radius": {radius}"#))), ["radius must be a number from 0 to 24"], "{radius}");
         }
+    }
+    fn harbour() -> Value {
+        let light = json!({ "bg": "#CFE6E6", "surface": "#f7fdfc", "fg": "#06282b", "muted": "#2f5558", "border": "#a9cfce" });
+        let dark = json!({ "bg": "#04181c", "surface": "#0c2b31", "fg": "#e3fbf8", "muted": "#9fcac8", "border": "#1d474e" });
+        json!({ "base": "day", "light": light, "dark": dark, "accent": { "light": "#e4572e", "dark": "#ff9c78" }, "radius": 22.0 })
+    }
+
+    #[test]
+    fn a_look_that_was_taken_says_from_where_and_whether_it_changed() {
+        let values = Values::read(&harbour()).unwrap();
+        let file = OwnLook::new("Harbour", Some("Hafen"), values.clone()).unwrap().file("gl_product_harbour", 3);
+        let written = file.replace(&values.sha256().to_string(), "…");
+        assert_eq!(
+            written,
+            r##"{
+  "version": 1,
+  "title": "Harbour",
+  "de": { "title": "Hafen" },
+  "base": "day",
+  "light": { "bg": "#cfe6e6", "surface": "#f7fdfc", "fg": "#06282b", "muted": "#2f5558", "border": "#a9cfce" },
+  "dark": { "bg": "#04181c", "surface": "#0c2b31", "fg": "#e3fbf8", "muted": "#9fcac8", "border": "#1d474e" },
+  "accent": { "light": "#e4572e", "dark": "#ff9c78" },
+  "radius": 22,
+  "from": { "entry": "gl_product_harbour", "version": 3, "sha256": "…" }
+}
+"##
+        );
+        let taken = |changed| Some(Taken { entry: "gl_product_harbour".into(), version: 3, changed });
+        let look = OwnLook::read(&file).unwrap();
+        assert_eq!((look.title(Language::En), look.title(Language::De), look.values()), ("Harbour", "Hafen", &values));
+        assert_eq!(look.taken().cloned(), taken(false));
+        // Another title is no other look, and neither are the same values written in another way.
+        let renamed = file.replace("\"Hafen\"", "\"Meiner\"").replace("\"radius\": 22", "\"radius\": 2.2e1").replace("#ff9c78", "#FF9C78");
+        assert_eq!(OwnLook::read(&renamed).unwrap().taken().cloned(), taken(false));
+        assert_eq!(OwnLook::read(&file.replace("#ff9c78", "#ffaa88")).unwrap().taken().cloned(), taken(true));
+        for (is, wrong) in [("\"version\": 3", "\"version\": 0"), ("gl_product_harbour", "a b"), ("\"sha256\"", "\"hash\""), ("\"entry\"", "\"more\": 1, \"entry\"")] {
+            assert_eq!(OwnLook::read(&file.replace(is, wrong)).unwrap_err(), ["from must stay as it was written when the look was taken, or be left out"], "{wrong}");
+        }
+        assert_eq!(OwnLook::new("a\u{202e}b", Some(""), values).unwrap_err().len(), 2);
+    }
+
+    #[test]
+    fn values_alone_have_no_other_field() {
+        let with = |name: &str, value: Value| {
+            let mut look = harbour();
+            look[name] = value;
+            Values::read(&look).map(|_| ())
+        };
+        assert_eq!(with("shadow", "line".into()), Ok(()));
+        for name in ["title", "$note", "from", "version", "css"] {
+            assert_eq!(with(name, 1.into()).unwrap_err(), [format!("{name} is not a field of a look")]);
+        }
+        assert_eq!(with("shadow", "0 0 9px red".into()).unwrap_err(), ["shadow must be \"none\", \"line\", \"soft\" or \"raised\""]);
+        assert_eq!(with("base", "glaze".into()).unwrap_err(), ["base must be \"day\", \"lines\" or \"terminal\""]);
+        let (light, dark) = Values::read(&harbour()).unwrap().contrast();
+        assert!(light >= CONTRAST && dark >= CONTRAST && light < 21.0, "{light} {dark}");
     }
 }
