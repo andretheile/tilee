@@ -1,5 +1,5 @@
 //! Programs that run as a user of their own, for one call of the runner's each: a project's command ([`command`]),
-//! a tile's own reader of a file ([`intake`]), and the browser in which a builder sees a tile ([`look`]).
+//! a tile's own reader of a file ([`intake`]), and the browser in which a builder sees a tile ([`see`]).
 //!
 //! What they reach is little: their users have no network (`start`), no secret and no shell. Here a program is
 //! held to its time and its limits, what it prints is read up to a bound, and nothing of it is left when it has
@@ -8,7 +8,7 @@
 mod command;
 mod fence;
 mod intake;
-mod look;
+mod see;
 
 use std::collections::BTreeMap;
 use std::os::fd::OwnedFd;
@@ -38,8 +38,8 @@ pub use command::Request;
 pub(crate) use command::command;
 pub use intake::Reading;
 pub(crate) use intake::intake;
-pub(crate) use look::look;
-pub use look::{Colours, Load, Loaded, Look, Looked, ScriptError, View};
+pub(crate) use see::see;
+pub use see::{Colours, Load, Loaded, ScriptError, Seen, Showing, View};
 
 const MIB: u64 = 1024 * 1024;
 /// What each program may take, beside its time. Its memory is what it writes to: Node sets a large part of its

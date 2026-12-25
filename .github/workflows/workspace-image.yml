@@ -101,13 +101,13 @@ jobs:
             WITH_ANTIGRAVITY=0
             WITH_COPILOT=0
             WITH_OPENCODE=0
-            WITH_LOOK=1
-          tags: tilee-workspace:look
+            WITH_BROWSER=1
+          tags: tilee-workspace:browser
           push: false
           load: true
           provenance: false
       - name: A tile drawn as a builder sees it
         run: |
-          docker image inspect --format '{{.Size}} bytes with the browser' tilee-workspace:look
-          docker run --rm --network none --cpus 2 --memory 2g -v "$PWD/docker/workspace/look-check.mjs:/look-check.mjs:ro" \
-            --entrypoint node tilee-workspace:look /look-check.mjs
+          docker image inspect --format '{{.Size}} bytes with the browser' tilee-workspace:browser
+          docker run --rm --network none --cpus 2 --memory 2g -v "$PWD/docker/workspace/see-check.mjs:/see-check.mjs:ro" \
+            --entrypoint node tilee-workspace:browser /see-check.mjs

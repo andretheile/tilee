@@ -39,11 +39,11 @@ asked 1121 opencode
 asked 1122 grok
 asked 1123 imap
 asked 1124 intake
-asked 1125 look
+asked 1125 browser
 
 nologin=/usr/sbin/nologin
 # The runner and the agents' CLIs, whose shell hands every command over.
-user 1001 runner $nologin /home/runner repo,memory,files,shell,posix-sh,ask-claude,ask-codex,ask-grok,ask-agy,ask-copilot,ask-opencode,ask-script,ask-work,ask-quiet,ask-job,ask-db,ask-imap,ask-intake,ask-look
+user 1001 runner $nologin /home/runner repo,memory,files,shell,posix-sh,ask-claude,ask-codex,ask-grok,ask-agy,ask-copilot,ask-opencode,ask-script,ask-work,ask-quiet,ask-job,ask-db,ask-imap,ask-intake,ask-browser
 cli=repo,memory,tmp-builder,tmp-assistant,ask-work,ask-quiet,ask-runner
 user 1002 claude /opt/board/shim/bash /home/claude $cli
 user 1003 codex /opt/board/shim/bash /home/codex $cli
@@ -61,7 +61,7 @@ user 1010 job $nologin /home/job ask-runner,ask-db,files,shell,posix-sh
 user 1009 db $nologin /var/lib/board/db ask-db,shell,posix-sh
 user 1014 imap $nologin /nonexistent
 user 1015 intake $nologin /var/lib/board/intake-run
-user 1016 look $nologin /var/lib/board/look-run
+user 1016 browser $nologin /var/lib/board/browser-run
 
 chmod 0755 /home
 for who in runner claude codex grok agy copilot opencode work quiet script job; do folder 0700 "$who" "$who" "/home/$who"; done
@@ -72,7 +72,7 @@ folder 2750 db ask-db /run/board/db
 ln -s /run/board/db /run/postgresql
 folder 0700 db db /var/lib/board/db
 folder 0700 intake intake /var/lib/board/intake-run
-folder 0700 look look /var/lib/board/look-run
+folder 0700 browser browser /var/lib/board/browser-run
 folder 2775 work repo /workspace
 folder 2775 root files /files
 # Where a script or a job writes the secrets that it hands back: it can reach its own file there and list none.
@@ -120,7 +120,7 @@ done
 # Whatever a shell is called here, those who may start none cannot, and Grok Build only the one that it needs.
 may() { setpriv --reuid="$1" --regid="$1" --init-groups test -x "$2"; }
 for shell in $(grep '^/' /etc/shells); do
-  for who in claude codex agy copilot opencode imap intake look projcmd1 projcmd2 projcmd3 projcmd4; do
+  for who in claude codex agy copilot opencode imap intake browser projcmd1 projcmd2 projcmd3 projcmd4; do
     if may "$who" "$shell"; then echo "$who can start $shell" >&2; exit 1; fi
   done
   if may grok "$shell" && [ "$(readlink -f "$shell")" != "$(readlink -f /bin/sh)" ]; then echo "grok can start $shell" >&2; exit 1; fi
@@ -131,7 +131,7 @@ may grok /bin/sh
 # A shared folder takes the number of its group; nobody else may have become somebody they are not.
 test "$(id -G imap)" = 1014
 test "$(id -G intake)" = 1015
-test "$(id -G look)" = 1016
+test "$(id -G browser)" = 1016
 for n in 1 2 3 4; do
   test "$(getent group "project-read$n" | cut -d: -f4)" = "projcmd$n,work,quiet"
   test "$(getent group "home$n" | cut -d: -f4)" = runner

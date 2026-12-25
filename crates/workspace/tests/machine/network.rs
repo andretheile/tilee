@@ -31,7 +31,7 @@ fn an_assistants_commands_and_a_projects_reach_no_network() {
             ("project1", false),
             ("projcmd2", false),
             ("intake", false),
-            ("look", false),
+            ("browser", false),
             ("imap", false),
         ] {
             let said = container.connect(user, address);

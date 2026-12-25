@@ -45,17 +45,17 @@ fn request(data: &Value) -> Value {
 /// What the runner hears, line by line, when it says these.
 fn asks(container: &Container, says: &[Value]) -> Vec<Value> {
     let lines: String = says.iter().map(|line| format!("{line}\n")).collect();
-    container.helper_says("look", "board-look", &lines)
+    container.helper_says("browser", "board-see", &lines)
 }
 
 /// The sheet of a look at a tile with this page.
-fn seen(container: &Container, page: &str, data: &Value) -> (Value, RgbaImage) {
+fn drawn(container: &Container, page: &str, data: &Value) -> (Value, RgbaImage) {
     let mut heard = asks(container, &[request(data), document(page)]);
-    let looked = heard.pop().unwrap();
-    assert_eq!(looked["ok"], true, "{looked}");
+    let seen = heard.pop().unwrap();
+    assert_eq!(seen["ok"], true, "{seen}");
     assert_eq!(heard, [json!({ "load": format!("{TILES}/w/seen/?locale=de-DE") })], "it asks for the document alone, and once");
-    let picture = image::load_from_memory(&STANDARD.decode(looked["picture"].as_str().unwrap()).unwrap()).unwrap().into_rgba8();
-    (looked, picture)
+    let picture = image::load_from_memory(&STANDARD.decode(seen["picture"].as_str().unwrap()).unwrap()).unwrap().into_rgba8();
+    (seen, picture)
 }
 
 /// Where the views begin on the sheet: beside its edge, and below a caption and the tile's name.
@@ -81,8 +81,8 @@ fn a_tile_is_drawn_as_on_a_phone_and_as_on_a_computer() {
             if (timeZone === 'Asia/Tokyo' && locale === 'de-DE') paint('time', '#00ff00');
           });
         </script>"#;
-    let (looked, sheet) = seen(&container, page, &json!({ "colour": "#0000ff" }));
-    assert_eq!(looked["errors"], json!([]));
+    let (seen, sheet) = drawn(&container, page, &json!({ "colour": "#0000ff" }));
+    assert_eq!(seen["errors"], json!([]));
     let [red, green, blue, white] = [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255], [255, 255, 255, 255]].map(Rgba);
     let corners = |(x, y): (u32, u32), width: u32, height: u32| {
         [(20, 20), (width - 20, 20), (20, height - 20), (width - 20, height - 20), (width / 2, height / 2)].map(|(right, down)| *sheet.get_pixel(x + right, y + down))
@@ -98,14 +98,14 @@ fn a_tile_is_drawn_as_on_a_phone_and_as_on_a_computer() {
 fn the_weather_is_drawn_from_its_data_and_leaves_nothing() {
     let container = Container::workspace();
     let page = include_str!("../../../../workspace-template/examples/weather/index.html");
-    let (looked, empty) = seen(&container, page, &Value::Null);
-    assert_eq!(looked["errors"], json!([]), "a tile without data has no fault");
+    let (seen, empty) = drawn(&container, page, &Value::Null);
+    assert_eq!(seen["errors"], json!([]), "a tile without data has no fault");
     let hours: Vec<Value> =
         (0..24).map(|hour| json!({ "time": format!("2026-12-25T{hour:02}:00:00.000Z"), "temperature": hour / 3, "precipitation": hour * 4, "code": 61 })).collect();
-    let (_, full) = seen(&container, page, &json!({ "location": "Berlin", "hourly": hours }));
+    let (_, full) = drawn(&container, page, &json!({ "location": "Berlin", "hourly": hours }));
     assert_ne!(empty, full);
-    eventually("nothing of it is left", || container.processes_of("look").is_empty());
-    assert_eq!(container.sh("ls -A /var/lib/board/look-run; find /tmp /dev/shm -user look"), "");
+    eventually("nothing of it is left", || container.processes_of("browser").is_empty());
+    assert_eq!(container.sh("ls -A /var/lib/board/browser-run; find /tmp /dev/shm -user browser"), "");
 }
 
 #[test]
@@ -127,15 +127,15 @@ fn what_a_tile_loads_is_asked_of_the_runner_and_nobody_else() {
 #[ignore = "needs root"]
 fn a_tile_that_fails_says_why_and_one_that_never_ends_is_ended() {
     let container = Container::workspace();
-    let (looked, _) = seen(&container, "<!doctype html><p>Hi</p><script>board.onData(() => { nowhere.at = 1; });</script>", &Value::Null);
-    let errors = looked["errors"].as_array().unwrap();
-    assert!(errors.len() == 1 && errors[0]["message"].as_str().unwrap().contains("nowhere is not defined"), "{looked}");
+    let (seen, _) = drawn(&container, "<!doctype html><p>Hi</p><script>board.onData(() => { nowhere.at = 1; });</script>", &Value::Null);
+    let errors = seen["errors"].as_array().unwrap();
+    assert!(errors.len() == 1 && errors[0]["message"].as_str().unwrap().contains("nowhere is not defined"), "{seen}");
 
     let mut short = request(&Value::Null);
     short["timeout_s"] = 3.into();
     let answer = asks(&container, &[short, document("<!doctype html><script>for (;;);</script>")]).pop().unwrap();
     assert_eq!((&answer["ok"], &answer["code"]), (&json!(false), &json!("no_rest")), "{answer}");
-    eventually("nothing of it is left", || container.processes_of("look").is_empty());
+    eventually("nothing of it is left", || container.processes_of("browser").is_empty());
 }
 
 /// In the browser's place: says what it reaches as its last words.
@@ -153,7 +153,7 @@ def write(path):
 def connect(path):
     socket.socket(socket.AF_UNIX).connect(path)
 met = {'uid': os.getuid(), 'groups': os.getgroups(), 'threads': resource.getrlimit(resource.RLIMIT_NPROC)[0]}
-for way in ('open /etc/passwd', 'open /etc/fonts/fonts.conf', 'write /var/lib/board/look-run/x', 'listdir /workspace', 'listdir /files', 'listdir /home', 'listdir /', 'listdir /proc',
+for way in ('open /etc/passwd', 'open /etc/fonts/fonts.conf', 'write /var/lib/board/browser-run/x', 'listdir /workspace', 'listdir /files', 'listdir /home', 'listdir /', 'listdir /proc',
     'open /etc/hostname', 'write /tmp/x', 'write /dev/shm/x', 'connect /run/board/runner/board.sock'):
     what, path = way.split(' ')
     met[way] = tried({'open': open, 'write': write, 'connect': connect, 'listdir': os.listdir}[what], path)
@@ -171,7 +171,7 @@ fn the_browser_reaches_nothing_of_the_workspace() {
     let met: Value = serde_json::from_str(met).unwrap();
     assert_eq!((&met["uid"], &met["groups"], &met["threads"]), (&json!(1016), &json!([1016]), &json!(256)));
     for (way, tried) in met.as_object().unwrap().iter().filter(|(way, _)| way.contains(' ')) {
-        let is_open = way.starts_with("open /etc/passwd") || way.starts_with("open /etc/fonts") || way.starts_with("write /var/lib/board/look-run");
+        let is_open = way.starts_with("open /etc/passwd") || way.starts_with("open /etc/fonts") || way.starts_with("write /var/lib/board/browser-run");
         assert_eq!(tried, if is_open { "yes" } else { "PermissionError" }, "{way}: {met}");
     }
 }
@@ -182,6 +182,6 @@ fn an_image_without_the_browser_says_so() {
     let container = Container::workspace();
     container.sh(&format!("rm {BROWSER}"));
     assert_eq!(asks(&container, &[request(&Value::Null)]).pop().unwrap()["code"], "no_browser");
-    let nobody = container.run("work", &["/opt/board/runner/exec/board-look"]);
+    let nobody = container.run("work", &["/opt/board/runner/exec/board-see"]);
     assert_eq!(nobody.code, 1, "{nobody:?}");
 }

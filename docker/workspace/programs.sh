@@ -13,7 +13,7 @@ for name in bash sh zsh git; do ln -s "$program" "/opt/board/shim/$name"; done
 # What a container is started and prepared with, its database, and the way to a service.
 for name in start prep db pipe; do ln -s "$program" "/opt/board/runner/exec/board-$name"; done
 # What a service starts as its user, for the runner.
-for name in open terminal repo upload project command intake look mail; do ln -s "$program" "/opt/board/runner/exec/board-$name"; done
+for name in open terminal repo upload project command intake see mail; do ln -s "$program" "/opt/board/runner/exec/board-$name"; done
 # What stands around an agent's program: its home before a run, its login, the tools that it is told to use.
 for name in agy-home agy-login agy-refuse agy-share codex-env codex-home copilot-home copilot-login grok-home opencode-home webfetch; do
   ln -s "$program" "/opt/board/runner/exec/board-$name"

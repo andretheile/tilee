@@ -159,7 +159,7 @@ fn bin_board_reaches_the_runner_and_the_runner_sees_who_it_is() {
     for (who, uid) in [("work", 1006), ("quiet", 1007), ("claude", 1002), ("script", 1008), ("project1", 1201), ("home1", 1401)] {
         assert_eq!(pipe(who, "/run/board/runner/board.sock"), (0, format!("{uid} says hello"), String::new()), "{who}");
     }
-    for who in ["intake", "look"] {
+    for who in ["intake", "browser"] {
         let (code, _, err) = pipe(who, "/run/board/runner/board.sock");
         assert!(code == 3 && err.starts_with("board-pipe: "), "{who}: {code} {err}");
     }

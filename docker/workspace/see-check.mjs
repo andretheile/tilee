@@ -1,9 +1,9 @@
 // Has a tile drawn in a built workspace image, as a builder's look at it is, and says what that takes: the image takes
 // the newest browser that Debian has, so whether it still starts behind its fence only the image can say
-// (.github/workflows/workspace-image.yml). What it stands on is checked by crates/workspace/tests/machine/look.rs.
+// (.github/workflows/workspace-image.yml). What it stands on is checked by crates/workspace/tests/machine/see.rs.
 //
-//   docker run --rm --network none --cpus 2 --memory 2g -v "$PWD/docker/workspace/look-check.mjs:/look-check.mjs:ro" \
-//     --entrypoint node <image> /look-check.mjs
+//   docker run --rm --network none --cpus 2 --memory 2g -v "$PWD/docker/workspace/see-check.mjs:/see-check.mjs:ro" \
+//     --entrypoint node <image> /see-check.mjs
 //
 // A path after it is where the picture goes.
 import { spawn } from 'node:child_process';
@@ -14,7 +14,7 @@ const TILE = '/opt/board/workspace-template/examples/weather';
 const TILES = 'https://tiles.tilee.invalid';
 const TIMES = 5;
 
-const userId = Number(/^look:[^:]*:(\d+):/m.exec(fs.readFileSync('/etc/passwd', 'utf8'))[1]);
+const userId = Number(/^browser:[^:]*:(\d+):/m.exec(fs.readFileSync('/etc/passwd', 'utf8'))[1]);
 const [now, HOUR, DAY] = [Date.UTC(2026, 11, 25, 9), 3_600_000, 86_400_000];
 const data = {
   location: 'Berlin', timezone: 'Europe/Berlin', fetchedAt: new Date(now).toISOString(), units: { temperature: '°C', wind: 'km/h' },
@@ -61,8 +61,8 @@ function memory() {
   return Math.round(kilobytes / 1000);
 }
 
-async function look() {
-  const helper = spawn('/opt/board/runner/exec/board-look', { uid: userId, gid: userId, stdio: ['pipe', 'pipe', 'inherit'] });
+async function see() {
+  const helper = spawn('/opt/board/runner/exec/board-see', { uid: userId, gid: userId, stdio: ['pipe', 'pipe', 'inherit'] });
   let most = 0;
   const watch = setInterval(() => { most = Math.max(most, memory()); }, 25);
   helper.stdin.write(`${JSON.stringify(request)}\n`);
@@ -76,11 +76,11 @@ async function look() {
   return { ms: answer.ms, most, picture: Buffer.from(answer.picture, 'base64') };
 }
 
-const looks = [];
-for (let time = 0; time < TIMES; time++) looks.push(await look());
-const [first, ...later] = looks;
+const seen = [];
+for (let time = 0; time < TIMES; time++) seen.push(await see());
+const [first, ...later] = seen;
 console.log(`${process.arch}: ${request.views.length} views of the weather in ${first.ms} ms at first, then in ${later.map(({ ms }) => ms).join(', ')} ms`);
-console.log(`memory of its own: ${Math.max(...looks.map(({ most }) => most))} MB at most; the picture: ${Math.round(first.picture.length / 1000)} KB`);
+console.log(`memory of its own: ${Math.max(...seen.map(({ most }) => most))} MB at most; the picture: ${Math.round(first.picture.length / 1000)} KB`);
 // One without letters and shapes is a few KB.
 if (first.picture.length < 30_000) throw new Error('the picture is empty');
 if (process.argv[2]) fs.writeFileSync(process.argv[2], first.picture);

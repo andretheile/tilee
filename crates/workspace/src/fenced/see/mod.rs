@@ -1,6 +1,6 @@
-//! `board-look`: one look at a tile, as a person sees it on a phone and on a computer, for the builder that makes it.
+//! `board-see`: one look at a tile, as a person sees it on a phone and on a computer, for the builder that makes it.
 //!
-//! A browser without a window draws the tile and runs its script, which may be a stranger's. It runs as `look`, who has
+//! A browser without a window draws the tile and runs its script, which may be a stranger's. It runs as `browser`, who has
 //! no network, no repository and no secret, and the kernel lets it open nothing but the system's programs and an empty
 //! folder of its own. What the tile's page asks for, its own document first, is asked of the runner here, one line of
 //! JSON on standard output and the answer in one on standard input. Nothing that the tile does while it is looked at
@@ -30,8 +30,8 @@ use crate::refusal::{About as _, Refusal, Result};
 use crate::request::{read_line, say};
 use crate::wire;
 
-const USER: &str = "look";
-const RUN: &str = "/var/lib/board/look-run";
+const USER: &str = "browser";
+const RUN: &str = "/var/lib/board/browser-run";
 /// Where Debian has it. A link of root's may lead to another one.
 const BROWSER: &str = "/usr/lib/chromium/chromium-headless-shell";
 /// The settings of the fonts, and what is known of them already.
@@ -54,9 +54,9 @@ const BOARD: &str = include_str!("board.html");
 const SHEET: &str = include_str!("sheet.html");
 const AT_REST: &str = include_str!("at_rest.js");
 
-/// A tile to look at.
+/// A tile to be shown.
 #[derive(Debug, Serialize, Deserialize)]
-pub struct Look {
+pub struct Showing {
     /// The origin of the board, which the tile's document names.
     pub board: String,
     /// The address of the document, as a frame of the board has it, without the view.
@@ -114,7 +114,7 @@ pub struct Loaded {
 
 /// What there was to see.
 #[derive(Debug, Serialize, Deserialize)]
-pub struct Looked {
+pub struct Seen {
     /// All views on one sheet, a PNG in base64.
     pub picture: String,
     /// What went wrong in the tile's scripts, each once.
@@ -128,42 +128,42 @@ pub struct ScriptError {
     pub stack: String,
 }
 
-pub(crate) fn look() -> ExitCode {
+pub(crate) fn see() -> ExitCode {
     let mut stdin = std::io::stdin().lock();
     say(read_line(&mut stdin, REQUEST).and_then(|request| run(&request, &mut stdin)).map_err(Into::into))
 }
 
-fn run(look: &Look, runner: &mut impl BufRead) -> Result<Looked> {
+fn run(showing: &Showing, runner: &mut impl BufRead) -> Result<Seen> {
     let me = my_name()?;
     if me != USER {
         return Err(Refusal::new("wrong_user", format!("runs as {USER} only, started by its service")));
     }
     let is_side = |side| (1..=SIDE).contains(&side);
-    if !(1..=VIEWS).contains(&look.views.len()) || !look.views.iter().all(|view| is_side(view.width) && is_side(view.height)) {
+    if !(1..=VIEWS).contains(&showing.views.len()) || !showing.views.iter().all(|view| is_side(view.width) && is_side(view.height)) {
         return Err(Refusal::new("bad_request", format!("a look has 1 to {VIEWS} views of at most {SIDE} pixels each way")));
     }
-    check_seconds(look.limit)?;
+    check_seconds(showing.limit)?;
     let begun = Instant::now();
     clear(RUN).about("what ran before could not be cleared away")?;
     let ((from_here, to), (from, from_there)) = (std::io::pipe()?, std::io::pipe()?);
     let mut errors = tempfile()?;
     // It takes its commands from its file 3, and answers on 4.
     let files = vec![nothing()?, nothing()?, errors.try_clone()?.into(), from_here.into(), from_there.into()];
-    let mut program = chromium(look)?.start(files)?;
+    let mut program = chromium(showing)?.start(files)?;
 
     let (done, is_done) = channel::<()>();
-    let (looked, is_late) = std::thread::scope(|scope| {
+    let (seen, is_late) = std::thread::scope(|scope| {
         let watch = scope.spawn(move || {
-            let is_late = is_done.recv_timeout(Duration::from_secs(look.limit)) == Err(RecvTimeoutError::Timeout);
+            let is_late = is_done.recv_timeout(Duration::from_secs(showing.limit)) == Err(RecvTimeoutError::Timeout);
             if is_late {
                 // The browser's end of the pipes closes, which nothing here waits for in vain then.
                 end_user();
             }
             is_late
         });
-        let looked = draw(look, &mut Browser::new(to, from, Box::new(loads(look, runner))));
+        let seen = draw(showing, &mut Browser::new(to, from, Box::new(loads(showing, runner))));
         drop(done);
-        (looked, watch.join().unwrap_or(false))
+        (seen, watch.join().unwrap_or(false))
     });
     end_user();
     let _ = program.child.wait();
@@ -171,14 +171,14 @@ fn run(look: &Look, runner: &mut impl BufRead) -> Result<Looked> {
     if let Ok((refusal, _)) = wire::receive::<Refusal>(&program.socket) {
         return Err(refusal);
     }
-    let (picture, script_errors) = looked.map_err(|refusal| {
+    let (picture, script_errors) = seen.map_err(|refusal| {
         if is_late {
-            return Refusal::new("no_rest", format!("the tile was not drawn within {} seconds: a script of its may never end", look.limit));
+            return Refusal::new("no_rest", format!("the tile was not drawn within {} seconds: a script of its may never end", showing.limit));
         }
         let last = last_words(&mut errors);
         if last.is_empty() { refusal } else { Refusal { message: format!("{}; it said: {last}", refusal.message), ..refusal } }
     })?;
-    Ok(Looked { picture, errors: script_errors, ms: millis_since(begun) })
+    Ok(Seen { picture, errors: script_errors, ms: millis_since(begun) })
 }
 
 /// The end of what the browser wrote about itself.
@@ -193,16 +193,16 @@ fn tempfile() -> Result<File> {
     Ok(memfd_create("errors", MemfdFlags::CLOEXEC)?.into())
 }
 
-fn chromium(look: &Look) -> Result<Fenced<'static>> {
+fn chromium(showing: &Showing) -> Result<Fenced<'static>> {
     let none = |_| Refusal::new("no_browser", "this workspace's image was built without the browser that draws a tile");
     let browser = std::fs::canonicalize(BROWSER).map_err(none)?;
     // It reads its parts from beside itself.
     let beside = browser.parent().unwrap_or(Path::new("/"));
     let reaches = FONTS.iter().map(Path::new).chain([beside]).filter_map(|path| open(path, OFlags::PATH | OFlags::CLOEXEC, Mode::empty()).ok());
-    let accept = format!("--accept-lang={}", look.locale);
+    let accept = format!("--accept-lang={}", showing.locale);
     let args = [
         "--remote-debugging-pipe",
-        "--user-data-dir=/var/lib/board/look-run/profile",
+        "--user-data-dir=/var/lib/board/browser-run/profile",
         // Its sandbox needs what a container has not, and the shared memory of one is small.
         "--no-sandbox",
         "--no-zygote",
@@ -229,17 +229,17 @@ fn chromium(look: &Look) -> Result<Fenced<'static>> {
         "--font-render-hinting=none",
     ];
     let argv = std::iter::once(browser.to_string_lossy().into_owned()).chain(args.map(str::to_owned)).chain([accept]).collect();
-    let env = [("HOME", RUN), ("TMPDIR", RUN), ("USER", USER), ("LOGNAME", USER), ("PATH", "/usr/bin:/bin"), ("LANG", "C.UTF-8"), ("TZ", &look.time_zone)];
+    let env = [("HOME", RUN), ("TMPDIR", RUN), ("USER", USER), ("LOGNAME", USER), ("PATH", "/usr/bin:/bin"), ("LANG", "C.UTF-8"), ("TZ", &showing.time_zone)];
     let env = env.map(|(name, value)| (name.to_owned(), value.to_owned())).into();
-    Ok(Fenced { argv, env, folder: RUN, seconds: look.limit, processes: PROCESSES, reaches: Some(reaches.collect::<Vec<OwnedFd>>()) })
+    Ok(Fenced { argv, env, folder: RUN, seconds: showing.limit, processes: PROCESSES, reaches: Some(reaches.collect::<Vec<OwnedFd>>()) })
 }
 
 /// What is at an address: the two pages of this program's, and else what the runner says, which is asked once for each.
-fn loads<'a>(look: &'a Look, runner: &'a mut impl BufRead) -> impl FnMut(&str) -> Result<Option<Loaded>> + 'a {
+fn loads<'a>(showing: &'a Showing, runner: &'a mut impl BufRead) -> impl FnMut(&str) -> Result<Option<Loaded>> + 'a {
     let mut known: BTreeMap<String, Option<Loaded>> = BTreeMap::new();
     for (path, page) in [("/", BOARD), ("/sheet", SHEET)] {
         let headers = vec![("content-type".to_owned(), "text/html; charset=utf-8".to_owned())];
-        known.insert(format!("{}{path}", look.board), Some(Loaded { headers, body: base64(page.as_bytes()) }));
+        known.insert(format!("{}{path}", showing.board), Some(Loaded { headers, body: base64(page.as_bytes()) }));
     }
     move |address| {
         if let Some(loaded) = known.get(address) {
@@ -262,12 +262,12 @@ fn base64(bytes: &[u8]) -> String {
 }
 
 /// The sheet with all views, in base64, and what went wrong in the tile's scripts.
-fn draw(look: &Look, browser: &mut Browser<'_>) -> Result<(String, Vec<ScriptError>)> {
+fn draw(showing: &Showing, browser: &mut Browser<'_>) -> Result<(String, Vec<ScriptError>)> {
     // The last one is the sheet.
-    let pages = browser.pages(look.views.len() + 1)?;
+    let pages = browser.pages(showing.views.len() + 1)?;
     let Some((sheet, pages)) = pages.split_last() else { return Err(Refusal::new("bad_request", "nothing is to be seen")) };
-    let shown = || pages.iter().zip(&look.views);
-    let scheme = json!([{ "name": "prefers-color-scheme", "value": if look.is_dark { "dark" } else { "light" } }, { "name": "prefers-reduced-motion", "value": "reduce" }]);
+    let shown = || pages.iter().zip(&showing.views);
+    let scheme = json!([{ "name": "prefers-color-scheme", "value": if showing.is_dark { "dark" } else { "light" } }, { "name": "prefers-reduced-motion", "value": "reduce" }]);
     browser.all(shown().flat_map(|(page, view)| {
         let size = json!({ "width": view.width, "height": view.height, "deviceScaleFactor": 1, "mobile": view.by_finger });
         [
@@ -277,12 +277,12 @@ fn draw(look: &Look, browser: &mut Browser<'_>) -> Result<(String, Vec<ScriptErr
         ]
     }))?;
     // It holds for the process of all pages, which takes it once.
-    browser.all([(Some(sheet), "Emulation.setLocaleOverride", json!({ "locale": look.locale }))])?;
-    let go = |page, path: &str| (Some(page), "Page.navigate", json!({ "url": format!("{}{path}", look.board) }));
+    browser.all([(Some(sheet), "Emulation.setLocaleOverride", json!({ "locale": showing.locale }))])?;
+    let go = |page, path: &str| (Some(page), "Page.navigate", json!({ "url": format!("{}{path}", showing.board) }));
     browser.all(pages.iter().map(|page| go(page, "/")).chain([go(sheet, "/sheet")]))?;
     let _: Vec<bool> = browser.work_out(shown().map(|(page, view)| {
-        let address = format!("{}#view={}", look.tile, if view.is_open { "open" } else { "cover" });
-        (page, when_there(&format!("show({}, {}, {}).then(() => true)", json!(address), json!(look.colours.card), json!(look.says))))
+        let address = format!("{}#view={}", showing.tile, if view.is_open { "open" } else { "cover" });
+        (page, when_there(&format!("show({}, {}, {}).then(() => true)", json!(address), json!(showing.colours.card), json!(showing.says))))
     }))?;
     let _: Vec<bool> = browser.work_out_inside(pages, AT_REST)?;
     let pictures = pictures(browser, pages)?;
@@ -294,8 +294,8 @@ fn draw(look: &Look, browser: &mut Browser<'_>) -> Result<(String, Vec<ScriptErr
         }
     }
     let views: Vec<_> =
-        look.views.iter().zip(pictures).map(|(view, picture)| json!({ "caption": view.caption, "width": view.width, "height": view.height, "picture": picture })).collect();
-    let joined = when_there(&format!("join({}, {}, {})", json!(look.title), json!(look.colours), json!(views)));
+        showing.views.iter().zip(pictures).map(|(view, picture)| json!({ "caption": view.caption, "width": view.width, "height": view.height, "picture": picture })).collect();
+    let joined = when_there(&format!("join({}, {}, {})", json!(showing.title), json!(showing.colours), json!(views)));
     let clip: Value = browser.work_out([(sheet, joined)])?.remove(0);
     let sheet = browser.one((Some(sheet), "Page.captureScreenshot", json!({ "format": "png", "clip": clip, "captureBeyondViewport": true })), "/data")?;
     Ok((sheet, errors))

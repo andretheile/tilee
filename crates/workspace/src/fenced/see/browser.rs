@@ -81,7 +81,7 @@ impl<'a> Browser<'a> {
         let trees = self.all(pages.clone().into_iter().map(|page| (Some(page), "Page.getFrameTree", json!({}))))?;
         let worlds = pages.clone().into_iter().zip(&trees).map(|(page, tree)| {
             let frame = tree.pointer("/frameTree/childFrames/0/frame/id");
-            (Some(page), "Page.createIsolatedWorld", json!({ "frameId": frame, "worldName": "look" }))
+            (Some(page), "Page.createIsolatedWorld", json!({ "frameId": frame, "worldName": "tilee" }))
         });
         let worlds = self.all(worlds)?;
         let scripts = pages.into_iter().zip(&worlds).map(|(page, world)| {
