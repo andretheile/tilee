@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use tilee_kit::archive::{About, Archive, Archived, How, Item, Says, With};
+use tilee_kit::archive::{About, Archive, Archived, How, Item, Says, Secret, With};
 use tilee_kit::settings::Env;
 use tilee_kit::{Account, Answer, Clock, Everyone, Kit, Log, Own, Record, Refusal, Time, Tuning};
 
@@ -199,4 +199,48 @@ fn a_file_that_no_export_wrote_is_refused() {
     assert_eq!(why(|file| file["wishes"][0]["text"] = "".into()), "wishes: one is empty");
     let unknown = why(|file| file["wishes"][0]["by"] = "me".into());
     assert!(unknown.starts_with("wishes.0.by: unknown field `by`"), "{unknown}");
+}
+
+/// Something that others get to by its secret.
+#[derive(Debug, Default, Deserialize, Serialize)]
+struct Doors {
+    doors: Vec<Secret>,
+}
+
+impl Archived for Doors {
+    const FIELDS: &'static [&'static str] = &["doors"];
+
+    fn secrets(&self) -> Vec<&Secret> {
+        self.doors.iter().collect()
+    }
+}
+
+const ONE: &str = "abcdefghijklmnopqrstuvwxyz-_ABCDEFGHIJKLMNO";
+const BOTH: [With; 2] = [With { tokens: true, logins: false }, With { tokens: false, logins: false }];
+
+#[test]
+fn a_secret_is_only_where_the_archive_says_it_has_them() {
+    let fits = |doors: Value| {
+        let read = Archive::new().with::<Doors>().read(fields(json!({ "doors": doors }))).map_err(|why| why.contains("not a token"));
+        read.map(|read| BOTH.map(|with| read.fits(with).map_err(|why| why.rsplit(' ').next().unwrap())))
+    };
+    assert_eq!(fits(json!([])), Ok([Ok(()), Ok(())]));
+    assert_eq!(fits(json!([ONE, ONE])), Ok([Ok(()), Err("some")]));
+    assert_eq!(fits(json!([null])), Ok([Err("missing"), Ok(())]));
+    assert_eq!(fits(json!([ONE, null])), Ok([Err("missing"), Err("some")]));
+    for wrong in [&ONE[1..], &ONE.replace('-', "+"), ""] {
+        assert_eq!(fits(json!([wrong])), Err(true), "{wrong}");
+    }
+    assert_eq!(BOTH.map(|with| json!(Secret::of(ONE.into(), with))), [json!(ONE), Value::Null]);
+}
+
+#[tokio::test]
+async fn a_secret_that_is_not_believed_or_leads_elsewhere_is_made_anew() {
+    let world = World::new().await;
+    let secret = Secret::of(ONE.into(), BOTH[0]);
+    let from_now_on = |with, leads: bool| secret.from_now_on(&How::new(&world.kit, "1".into(), true, with, None), |_| Ok(leads)).unwrap();
+    assert_eq!(from_now_on(BOTH[0], false), ONE);
+    for other in [from_now_on(BOTH[0], true), from_now_on(BOTH[1], false)] {
+        assert!(other != ONE && other.len() == ONE.len(), "{other}");
+    }
 }

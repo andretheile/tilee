@@ -13,7 +13,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use aws_lc_rs::digest;
@@ -94,7 +94,12 @@ impl Sites {
             place.bring_back();
             place.remove_leftovers()?;
         }
-        Ok(names(&home)?.into_iter().filter(|name| !name.starts_with('.') && dir_is_real(&home.join(name))).collect())
+        Ok(there(&home)?)
+    }
+
+    /// How many sites an account has in a view. It cleans up nothing, so that it can be asked while one is written.
+    pub fn count(&self, account: &str, view: &str) -> Result<usize> {
+        Ok(there(&self.home(account, view)?)?.len())
     }
 
     /// What is kept of a site; None when there is no such site, or not the files it speaks of.
@@ -194,6 +199,11 @@ impl NewSite {
     pub fn put_in_place(self) -> std::io::Result<Replaced> {
         self.folder.put_in_place()
     }
+}
+
+/// The names of the sites in a folder of them.
+fn there(home: &Path) -> std::io::Result<Vec<String>> {
+    Ok(names(home)?.into_iter().filter(|name| !name.starts_with('.') && dir_is_real(&home.join(name))).collect())
 }
 
 /// `name`, when it can stand in a path as the name of one folder that is in use.

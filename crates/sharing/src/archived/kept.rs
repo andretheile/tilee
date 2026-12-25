@@ -108,8 +108,9 @@ impl Shared {
         Ok(Self { shares, page: page.into_iter().next(), embed_hosts, besides })
     }
 
-    /// Writes all of it into the tables, from which what the account had is gone. Each link has its secret.
-    pub fn put(&self, everyone: &Everyone<'_>, account: &str) -> Answer<()> {
+    /// Writes all of it into the tables, from which what the account had is gone.
+    pub fn put(&self, everyone: &Everyone<'_>, how: &How) -> Answer<()> {
+        let account = &*how.account;
         let text = serde_json::to_string(self)?;
         for table in PUT {
             everyone.db().prepare_cached(table)?.execute([account, &text])?;
@@ -120,9 +121,9 @@ impl Shared {
         }
         let mut put = everyone.db().prepare_cached("INSERT INTO public_links (owner_id, widget, token, hash, created_at) VALUES (?, ?, ?, ?, ?)")?;
         for link in &self.shares.public_links {
-            if let Some(token) = &link.token {
-                put.execute([account, &link.widget, token, &secrets::hash(token), &link.created_at.to_string()])?;
-            }
+            // One that is somebody else's by now stays theirs.
+            let token = link.token.from_now_on(how, |token| Ok(everyone.link(&secrets::hash(token))?.is_some()))?;
+            put.execute([account, &link.widget, &token, &secrets::hash(&token), &link.created_at.to_string()])?;
         }
         Ok(())
     }
