@@ -5,6 +5,7 @@
 //! bounded: 5 to 15 minutes from one run to the next (with more, a wake for each run costs less), 6 hours for one window, 8
 //! hours of the day for all windows of a workspace. The script ends the window for the day when what it waited for came.
 
+use std::fmt;
 use std::ops::Range;
 
 use jiff::civil::Time;
@@ -123,12 +124,23 @@ fn hours(minutes: usize) -> String {
     format!("{}{rest} hours", minutes / 60)
 }
 
+/// A time of day as the file has it.
+fn shown(time: Time) -> String {
+    format!("{:02}:{:02}", time.hour(), time.minute())
+}
+
+/// `from 05:00 to 10:00`
+impl fmt::Display for Window {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "from {} to {}", shown(self.from), shown(self.until))
+    }
+}
+
 impl Serialize for Window {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let time = |time: Time| format!("{:02}:{:02}", time.hour(), time.minute());
         let mut window = serializer.serialize_struct("Window", 3)?;
-        window.serialize_field("from", &time(self.from))?;
-        window.serialize_field("until", &time(self.until))?;
+        window.serialize_field("from", &shown(self.from))?;
+        window.serialize_field("until", &shown(self.until))?;
         window.serialize_field("every", &format!("{}m", self.every))?;
         window.end()
     }

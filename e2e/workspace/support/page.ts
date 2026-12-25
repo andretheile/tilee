@@ -31,6 +31,11 @@ export class Page {
     return (await this.#world.api<T>('GET', path, { as: this.#handle })).body;
   }
 
+  /** Waits until the page is told this of an event of the server's stream. */
+  async hears<T = any>(event: string, that: (data: T) => boolean): Promise<T> {
+    return (await this.#events.waitFor((told) => told.event === event && that(told.data as T), 15_000)).data as T;
+  }
+
   /** Asks for something that the workspace does, and waits until it has. */
   async asks(method: string, path: string, body?: unknown): Promise<Outcome> {
     const asked = await this.#world.api<{ trigger: string }>(method, path, { as: this.#handle, body });
