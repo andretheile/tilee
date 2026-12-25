@@ -2,7 +2,8 @@
 // rate with chats, and churn, because churn finds the leaks a steady state hides: every minute some
 // pages sign out, sign in again and open their streams again, some runners lose their connection and
 // connect again, and workspaces without a page fall asleep and are woken by a visit. Before that, the
-// chats are filled (FULL_RUNS), as they are on a server that has run for a while. Once a minute,
+// chats are filled (FULL_RUNS) and the runners connect again (FULL_CONNECTS), as they have on a server
+// that has run for a while. Once a minute,
 // when the churn of that minute is over, it samples the hub: its memory, its open files, its streams,
 // hub.sqlite and its log, the data folder, and how long 1 of 100 questions that need nothing waited in that
 // minute. The verdicts look at the time after the first fifth.
@@ -42,6 +43,12 @@ const MINUTE_MS = 60_000;
  */
 const FULL_RUNS = 400;
 const FULL_RUN_MS = 60;
+/**
+ * How often each runner connects again before the time begins, all at once. Each brings its board, and what the hub
+ * took for so many at a time it keeps for the next: 45 MB with 60 runners, and no more after 1,800 connections.
+ */
+const FULL_CONNECTS = 5;
+const CONNECT_MS = 2000;
 
 const mb = (bytes) => (bytes === null ? null : Math.round((bytes / 1e6) * 10) / 10);
 
@@ -85,7 +92,12 @@ export default {
     full.start();
     await full.done();
     for (const runner of world.runners.values()) runner.options.runMs = o.runMs;
-    world.log(`  ${chatPages.length} chats had ${full.accepted.size} runs in ${Math.round((performance.now() - filling) / 1000)} s`);
+    for (let n = 0; n < FULL_CONNECTS; n++) {
+      for (const runner of world.runners.values()) runner.dropStream();
+      await sleep(CONNECT_MS);
+      await until(() => [...world.runners.values()].every((r) => r.connected), 20_000, 250);
+    }
+    world.log(`  ${chatPages.length} chats had ${full.accepted.size} runs, and every runner connected again ${FULL_CONNECTS} times, in ${Math.round((performance.now() - filling) / 1000)} s`);
 
     const activity = world.activity(pages, { rate: o.rate * RATE_FACTOR, chatsPerPageMinute: 0 });
     const chats = new ChatLoop(chatPages, { pauseMs: 10_000, waitMs: o.runMs + 60_000 });
