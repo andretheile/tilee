@@ -497,7 +497,7 @@ As of 24 December 2026, on the branch where the server is moved.
 | gallery | **Begun** | `hub/src/` |
 | entry | **There** | `hub/src/` |
 | workspaces | **There** | `hub/src/` |
-| boards | **Begun** | `hub/src/` |
+| boards | **There** | `hub/src/` |
 | meaning | **There**, for the gallery to come | `hub/src/` |
 | workbench | **Begun** | `hub/src/` |
 | sharing | **Begun** | `hub/src/` |

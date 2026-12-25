@@ -18,7 +18,7 @@ async fn with_todo() -> Hub {
 impl Hub {
     /// Stores something in Anna's `todo` as somebody with whom it is shared.
     async fn puts_in_annas(&self, who: &Caller, data: &Value) {
-        self.boards.write(&Writer::of(who), &todo(), Base::Any, Data::of(data.clone()).unwrap()).await.unwrap();
+        self.boards.write(&Writer::of(who), &todo(), Base::Any, Data::of(data).unwrap()).await.unwrap();
     }
 
     async fn todo(&self) -> Value {
@@ -99,7 +99,7 @@ async fn says_what_changed_and_by_whom() {
     hub.puts_in_annas(&run("br_bens"), &json!(5)).await;
     hub.puts_in_annas(&session("ben"), &json!(6)).await;
     hub.puts("br_routine", &json!(7)).await;
-    hub.boards.write(&Writer::push(|_| Ok(())), &todo(), Base::Any, Data::of(json!(8)).unwrap()).await.unwrap();
+    hub.boards.write(&Writer::push(|_| Ok(())), &todo(), Base::Any, Data::of(&json!(8)).unwrap()).await.unwrap();
     hub.puts("ba_1", &json!(9)).await;
     let ben = json!({ "id": "ben", "name": "Ben" });
     let writers: Vec<_> = hub.earlier().await["earlier"].as_array().unwrap().iter().rev().map(|earlier| earlier["change"]["writer"].clone()).collect();

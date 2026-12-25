@@ -20,51 +20,56 @@ use tilee_storage::{Access, State, Visitor};
 use crate::board::Board;
 use crate::{Boards, TileId, View};
 
-/// What a tile is to hold: any JSON, of at most 1 MB as it is kept.
-#[derive(Clone, Debug)]
-pub struct Data {
-    value: Value,
-    /// As `JSON.stringify` writes it, which is how it is kept and told.
-    json: Box<RawValue>,
-}
+/// What a tile is to hold: any JSON, of at most 1 MB, as `JSON.stringify` writes it. That is how it is kept and told, and it
+/// may be nested deeper than a [`Value`].
+#[derive(Clone, Debug, Serialize)]
+#[serde(transparent)]
+pub struct Data(Box<RawValue>);
 
 impl Data {
     pub const MOST: usize = 1024 * 1024;
 
-    pub fn of(value: Value) -> Answer<Self> {
-        let json = json::stringify(&value);
-        if json.len() > Self::MOST {
-            return Err(too_large());
-        }
-        Ok(Self { value, json: RawValue::from_string(json)? })
+    pub fn of(value: &Value) -> Answer<Self> {
+        Self::fits(json::stringify(value))
+    }
+
+    /// The same for JSON as somebody wrote it.
+    pub fn parse(text: &str) -> Answer<Self> {
+        Self::fits(json::normal(text).map_err(not_json)?)
     }
 
     /// What a request sends, whoever sends it.
     pub async fn read(sent: Sent) -> Answer<Self> {
-        Self::of(Self::sent(sent, 0).await?)
+        Self::parse(&Self::text(sent, 0).await?)
     }
 
-    #[must_use]
-    pub fn value(&self) -> &Value {
-        &self.value
+    fn fits(json: String) -> Answer<Self> {
+        if json.len() > Self::MOST { Err(too_large()) } else { Self::kept(json) }
     }
 
-    /// What was sent as JSON, with room for so many bytes beside what a tile holds.
-    pub(crate) async fn sent(sent: Sent, beside: usize) -> Answer<Value> {
+    /// What was kept of one.
+    pub(crate) fn kept(json: String) -> Answer<Self> {
+        Ok(Self(RawValue::from_string(json)?))
+    }
+
+    /// What was sent, with room for so many bytes beside what a tile holds.
+    async fn text(sent: Sent, beside: usize) -> Answer<String> {
         let bytes = sent.bytes(Self::MOST + beside).await.map_err(|refusal| if refusal.status() == StatusCode::PAYLOAD_TOO_LARGE { too_large() } else { refusal })?;
-        let text = String::from_utf8_lossy(&bytes);
-        json::parse(text.trim_start_matches('\u{feff}')).map_err(|error| Refusal::invalid("invalid_json", format!("the body must be JSON: {error}")))
+        Ok(String::from_utf8_lossy(&bytes).trim_start_matches('\u{feff}').to_owned())
+    }
+
+    /// Something sent as JSON in which there is what a tile is to hold.
+    pub(crate) async fn around(sent: Sent, beside: usize) -> Answer<Value> {
+        json::parse(&Self::text(sent, beside).await?).map_err(not_json)
     }
 
     pub(crate) fn json(&self) -> &str {
-        self.json.get()
+        self.0.get()
     }
 }
 
-impl Serialize for Data {
-    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
-        self.json.serialize(to)
-    }
+fn not_json(error: serde_json::Error) -> Refusal {
+    Refusal::invalid("invalid_json", format!("the body must be JSON: {error}"))
 }
 
 fn too_large() -> Refusal {
@@ -209,6 +214,14 @@ pub struct Held {
     pub data: Option<Box<RawValue>>,
     pub updated_at: Option<Time>,
     pub by: Option<Told>,
+}
+
+impl Held {
+    /// What is in it, for whoever looks for something there. Nothing is found in one that is nested too deep to be a value.
+    #[must_use]
+    pub fn value(&self) -> Option<Value> {
+        json::parse(self.data.as_ref()?.get()).ok()
+    }
 }
 
 /// Why a change of something in a tile was not made.
@@ -369,9 +382,9 @@ impl Boards {
         let name = tile.name.clone();
         let stored = self.store(writer, tile, move |own, _| {
             let held = own.contents(&name).map_err(Refusal::from)?.ok_or(NotChanged::Item(NotMade::Gone))?;
-            let mut value = json::parse(&held.json).map_err(Refusal::from)?;
+            let mut value = held.value().ok_or(NotChanged::Item(NotMade::Gone))?;
             let given = change(&mut value).map_err(NotChanged::Item)?;
-            Ok((New::of(Data::of(value)?, Base::Any), given))
+            Ok((New::of(Data::of(&value)?, Base::Any), given))
         });
         match stored.await? {
             Ok((written, given)) => Ok((written.updated_at, given)),

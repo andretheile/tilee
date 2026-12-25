@@ -110,7 +110,7 @@ async fn a_tile_of_somebody_else_has_its_name_on_the_board() {
     hub.kit.change_all(move |everyone| Ok(everyone.db().execute(share, [])?)).await.unwrap();
 
     let plan = TileId { owner: "club".into(), name: "plan".try_into().unwrap() };
-    let stores = async |writer: Writer, data: Value| hub.boards.write(&writer, &plan, Base::Any, Data::of(data).unwrap()).await.unwrap();
+    let stores = async |writer: Writer, data: Value| hub.boards.write(&writer, &plan, Base::Any, Data::of(&data).unwrap()).await.unwrap();
     stores(Writer::person("anna"), items(&["Tea"])).await;
     let run = hub.goes(&mut runner, "assistant").await;
     let agent = Caller::new("anna", By::Run(tilee_kit::Run { id: Arc::from(&*run.id), kind: RunKind::Assistant }), |_| Ok(true));

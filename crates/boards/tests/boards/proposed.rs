@@ -21,7 +21,7 @@ fn of(token: &str) -> (Caller, Proposer) {
 }
 
 fn proposal(tile: &str, base: Option<&str>, data: Value) -> Proposal {
-    Proposal { tile: tile.try_into().unwrap(), base: base.map(|base| base.parse().unwrap()), from: "plan.jpg".into(), data: Data::of(data).unwrap(), read: None }
+    Proposal { tile: tile.try_into().unwrap(), base: base.map(|base| base.parse().unwrap()), from: "plan.jpg".into(), data: Data::of(&data).unwrap(), read: None }
 }
 
 impl Hub {
