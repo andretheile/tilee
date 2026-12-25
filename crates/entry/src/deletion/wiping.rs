@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use tilee_kit::{Answer, Kit};
+use tilee_kit::Kit;
 use tilee_mail::Post;
 use tilee_rules::email::EmailAddress;
 use tilee_storage::{Forgotten, Scrubbed};
@@ -23,13 +23,12 @@ pub struct Wiping {
     left: Mutex<Left>,
 }
 
-/// What is still to be done.
+/// What is still to be done. Whatever is done now is taken out of it, as another deletion may ask for the same meanwhile.
 #[derive(Default)]
 struct Left {
-    /// The log of what is between the accounts.
-    log: bool,
-    /// Which is emptied once no mail waits for one of these any more: it names the account.
-    addresses: Vec<EmailAddress>,
+    /// That the log of what is between the accounts is emptied, once no mail waits for one of these any more: it names the
+    /// account.
+    log: Option<Vec<EmailAddress>>,
     /// The accounts whose file is to be written anew.
     files: BTreeSet<String>,
     tries: u32,
@@ -57,10 +56,7 @@ impl Wiping {
 
     /// An account was deleted, whose person had this address.
     pub fn log(self: &Arc<Self>, address: Option<EmailAddress>) {
-        self.wipes(|left| {
-            left.log = true;
-            left.addresses.extend(address);
-        });
+        self.wipes(|left| left.log.get_or_insert_default().extend(address));
     }
 
     fn wipes(self: &Arc<Self>, what: impl FnOnce(&mut Left)) {
@@ -82,25 +78,18 @@ impl Wiping {
     /// Whether something is left that is to be tried again.
     async fn tries(&self) -> bool {
         let _going = self.kit.work.going();
-        let files = self.left().files.clone();
+        let files = std::mem::take(&mut self.left().files);
         for account in files {
             match self.kit.scrub(&account).await {
-                Ok(Scrubbed::Busy) => continue,
+                Ok(Scrubbed::Busy) => _ = self.left().files.insert(account),
                 Ok(Scrubbed::Done) => {}
                 Ok(Scrubbed::Large(bytes)) => self.is_large(&account, bytes),
                 Err(error) => self.kit.log.warn("account.scrub-failed", &[("account", &format_args!("@{account}")), ("error", &error)]),
             }
-            self.left().files.remove(&account);
         }
-        if self.left().log {
-            match self.empties_log().await {
-                Ok(true) => self.kit.log.info("account.checkpoint", &[("so", &"the database log is written back and emptied")]),
-                Ok(false) => {}
-                Err(error) => self.kit.log.warn("account.checkpoint-failed", &[("error", &error)]),
-            }
-        }
+        while self.empties_log().await {}
         let mut left = self.left();
-        let (log, files) = (left.log, left.files.len());
+        let (log, files) = (left.log.is_some(), left.files.len());
         left.goes_on = (log || files > 0) && left.tries < TRIES;
         left.tries += 1;
         if !left.goes_on {
@@ -115,28 +104,86 @@ impl Wiping {
         left.goes_on
     }
 
-    async fn empties_log(&self) -> Answer<bool> {
-        let (post, addresses) = (self.post.clone(), self.left().addresses.clone());
+    /// Whether another deletion asked for it meanwhile, which may not be done with it.
+    async fn empties_log(&self) -> bool {
+        let Some(addresses) = self.left().log.take() else { return false };
+        let (post, of) = (self.post.clone(), addresses.clone());
         let empty = self.kit.look_at_all(move |everyone| {
-            for address in &addresses {
+            for address in &of {
                 if post.has_for(everyone, address)? {
                     return Ok(false);
                 }
             }
             Ok(everyone.empty_log()?)
         });
-        let is_empty = empty.await?;
-        if is_empty {
-            let mut left = self.left();
-            left.log = false;
-            left.addresses.clear();
+        let is_empty = empty.await;
+        let mut left = self.left();
+        match is_empty {
+            Ok(true) if left.log.is_some() => return true,
+            Ok(true) => self.kit.log.info("account.checkpoint", &[("so", &"the database log is written back and emptied")]),
+            Ok(false) => left.log.get_or_insert_default().extend(addresses),
+            Err(error) => {
+                left.log.get_or_insert_default().extend(addresses);
+                self.kit.log.warn("account.checkpoint-failed", &[("error", &error)]);
+            }
         }
-        Ok(is_empty)
+        false
     }
 
     fn is_large(&self, account: &str, bytes: u64) {
         let size = bytes as f64 / 1024.0 / 1024.0;
         let so = format!("data.sqlite is {size:.1} MB, too large to be written anew; its log is emptied, and what it freed long ago may remain");
         self.kit.log.warn("account.scrub-large", &[("account", &format_args!("@{account}")), ("so", &so)]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+    use std::sync::mpsc::channel;
+
+    use tilee_kit::settings::Env;
+    use tilee_kit::{Clock, Log, Tuning};
+    use tilee_net::{Net, Parts};
+    use tokio::task::yield_now;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn what_is_asked_for_while_the_log_is_emptied_is_done_after_that() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("secret"), "07".repeat(32)).unwrap();
+        let env: Env = [("MODE", "server"), ("DATA_DIR", folder.path().to_str().unwrap()), ("PUBLIC_ORIGIN", "https://tilee.example")].into_iter().collect();
+        let tuning = Tuning::trial(HashMap::new(), [("deletion-checkpoint".to_owned(), Duration::ZERO)].into(), HashMap::new());
+        let lines = Arc::new(Mutex::new(Vec::new()));
+        let log = Arc::clone(&lines);
+        let kit = Kit::open(&env, tuning, Clock::new(), Log::new(Box::new(move |line| log.lock().unwrap().push(line)))).unwrap();
+        let post = Post::open(&kit, &env, &Net::new(Parts::default()).unwrap()).unwrap();
+        let wiping = Wiping::new(&kit, &post);
+        let does = |sql: &'static str| kit.change_all(move |everyone| Ok(everyone.db().execute_batch(sql)?));
+        let said = async || {
+            while wiping.left().goes_on {
+                yield_now().await;
+            }
+            let said: Vec<_> = std::mem::take(&mut *lines.lock().unwrap());
+            said.into_iter().filter_map(|line: String| Some(line.split_once("account.")?.1.split(' ').next()?.to_owned())).collect::<Vec<_>>()
+        };
+
+        does("INSERT INTO mail_waiting (kind, code, recipient, ref, subject, body, queued_at, tries, delivering) VALUES ('x', 0, 'Anna@example.org', '', '', '', 0, 0, 0)")
+            .await
+            .unwrap();
+        // The first one is under way until this is dropped.
+        let (goes_on, stopped) = channel::<()>();
+        drop(kit.look_at_all(move |_| Ok(stopped.recv().is_err())));
+        wiping.log(None);
+        while wiping.left().log.is_some() {
+            yield_now().await;
+        }
+        wiping.log(EmailAddress::read("anna@example.org"));
+        drop(goes_on);
+        assert_eq!(said().await, ["checkpoint-held"], "it waits for her mail");
+        does("DELETE FROM mail_waiting").await.unwrap();
+        wiping.log(None);
+        assert_eq!(said().await, ["checkpoint"]);
     }
 }
