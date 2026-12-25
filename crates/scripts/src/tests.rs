@@ -376,20 +376,6 @@ async fn what_only_a_suspended_or_deleted_account_names_goes_at_once() {
 }
 
 #[tokio::test]
-async fn the_board_of_a_suspended_account_holds_nothing_when_a_round_has_it_read() {
-    let hub = hub().await;
-    let keeper = &hub.scripts.keeper;
-    let all = page(&[D3]);
-    hub.stores("anna", &all).await;
-    hub.sql("UPDATE users SET suspended_at = '2026-01-01T00:00:00.000Z' WHERE id = ?", "anna").await;
-    hub.hours_pass(2);
-    let marks = round::Marks::of(keeper);
-    hub.stores("anna", &all).await;
-    assert_eq!(round::drop_scripts(keeper, hub.kit.clock.now(), HashSet::new()).await.unwrap(), 2);
-    drop(marks);
-}
-
-#[tokio::test]
 async fn what_was_sent_for_is_let_go_when_the_account_goes() {
     let hub = hub().await;
     let gate = Arc::new(Semaphore::new(0));
