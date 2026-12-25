@@ -1,0 +1,149 @@
+//! What the tiles say of their scripts, as their files are in the folder now.
+
+use serde_json::{Map, Value};
+use tilee_rules::manifest::{Refreshing, Script, windows_over_limit};
+use tilee_rules::names::TileName;
+use tilee_rules::snapshot::FILE_MAX_BYTES;
+use tilee_workspace::find::Found;
+use tilee_workspace::refusal::Result;
+
+use super::schedule::Declared;
+use crate::repo::{Place, Repository};
+
+/// The refresh script of every tile that has one, and the tiles whose file cannot be read right now.
+pub async fn refreshing(repository: &Repository) -> Result<(Declared, Vec<TileName>)> {
+    let found = repository.find(Place::Folder, &["widgets/*/widget.json"]).await?;
+    let (mut declared, mut unreadable) = (Declared::new(), Vec::new());
+    for (tile, manifest) in manifests(repository, &found).await? {
+        let Some(manifest) = manifest else {
+            unreadable.push(tile);
+            continue;
+        };
+        if let Some(script) = Refreshing::of(&manifest, &repository.tile(&tile)) {
+            declared.insert(tile, script);
+        }
+    }
+
+    let programs = declared.values().flatten().filter_map(|script| path(repository, &script.script)).collect::<Vec<_>>();
+    let programs = repository.find(Place::Folder, &programs.iter().map(String::as_str).collect::<Vec<_>>()).await?;
+    for script in declared.values_mut() {
+        if let Some(why) = script.as_ref().ok().and_then(|script| not_startable(repository, "refresh", &script.script, &programs)) {
+            *script = Err(why);
+        }
+    }
+
+    let windows = declared.iter().filter_map(|(tile, script)| Some((&**tile, script.as_ref().ok()?.window.as_ref()?)));
+    let over: Vec<TileName> = windows_over_limit(windows).into_iter().filter_map(|(tile, _)| tile.try_into().ok()).collect();
+    for tile in &over {
+        if let Some(Ok(script)) = declared.get_mut(tile) {
+            script.window = None;
+        }
+    }
+    Ok((declared, unreadable))
+}
+
+/// The script that connects a tile to a service, or why it cannot be run.
+pub async fn connecting(repository: &Repository, tile: &TileName) -> Result<Script, String> {
+    let file = format!("widgets/{tile}/widget.json");
+    let unreadable = || format!("{file} cannot be read right now.");
+    let found = repository.find(Place::Folder, &[&file]).await.map_err(|_| unreadable())?;
+    let manifest = manifests(repository, &found).await.map_err(|_| unreadable())?.pop();
+    let (_, manifest) = manifest.ok_or_else(|| format!("There is no widget \"{tile}\" in this workspace."))?;
+    let script = Script::connecting(&manifest.ok_or_else(unreadable)?, &repository.tile(tile));
+    let wrong = |why: String| format!("Widget \"{tile}\": {why}");
+    let script = script.ok_or_else(|| format!("Widget \"{tile}\" has no connect script."))?.map_err(wrong)?;
+    let programs = path(repository, &script).unwrap_or_default();
+    let programs = repository.find(Place::Folder, &[&programs]).await.map_err(|why| wrong(why.to_string()))?;
+    not_startable(repository, "connect", &script, &programs).map_or(Ok(script), |why| Err(wrong(why)))
+}
+
+/// The `widget.json` of each of these tiles; nothing for one that cannot be read, as when somebody writes it just now.
+async fn manifests(repository: &Repository, found: &[Found]) -> Result<Vec<(TileName, Option<Map<String, Value>>)>> {
+    let mut read = repository.read(Place::Folder, found, FILE_MAX_BYTES as u64).await?;
+    let manifests = found.iter().filter_map(|file| {
+        let tile = file.path.split('/').nth(1)?.try_into().ok()?;
+        Some((tile, read.remove(&file.path).and_then(|bytes| serde_json::from_slice(&bytes).ok())))
+    });
+    Ok(manifests.collect())
+}
+
+/// Where the program of a script is in the repository.
+fn path(repository: &Repository, script: &Script) -> Option<String> {
+    script.program.strip_prefix(repository.folder()).ok()?.to_str().map(str::to_owned)
+}
+
+/// Why the program of a script cannot be started, as far as its file tells.
+fn not_startable(repository: &Repository, what: &str, script: &Script, found: &[Found]) -> Option<String> {
+    let path = path(repository, script)?;
+    let named = script.command.split_whitespace().next().unwrap_or_default();
+    let why = match found.iter().find(|file| file.path == path) {
+        None => "does not exist",
+        Some(file) if !file.is_file() => "is not a file",
+        Some(file) if !file.executable => "is not executable (chmod +x)",
+        Some(_) => return None,
+    };
+    Some(format!("{what} script {named} {why}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::{PermissionsExt as _, symlink};
+
+    use super::*;
+    use crate::repo::tests::Workspace;
+
+    #[tokio::test]
+    async fn a_script_that_cannot_be_started_is_said_at_once() {
+        let workspace = Workspace::new();
+        workspace.prepare(None).await;
+        let tile = |name: &str, manifest: &str| workspace.write(&format!("widgets/{name}/widget.json"), manifest);
+        let refresh = |name: &str, more: &str| {
+            tile(name, &format!(r#"{{ "version": 1, "title": "A", "refresh": {{ "command": "./a.sh now", "every": "1h"{more} }}, "connect": {{ "command": "./a.sh" }} }}"#))
+        };
+        for name in ["good", "gone", "folder", "plain", "link"] {
+            refresh(name, "");
+        }
+        for name in ["good", "plain"] {
+            workspace.write(&format!("widgets/{name}/a.sh"), "#!/bin/sh\n");
+        }
+        std::fs::set_permissions(workspace.path("widgets/good/a.sh"), std::fs::Permissions::from_mode(0o775)).unwrap();
+        workspace.write("widgets/folder/a.sh/x", "");
+        symlink("../good/a.sh", workspace.path("widgets/link/a.sh")).unwrap();
+        tile("half", "{ \"version\": 1,");
+        tile("none", r#"{ "version": 1, "title": "A" }"#);
+        let (declared, unreadable) = refreshing(&workspace.repository).await.unwrap();
+        assert_eq!(unreadable, ["half".try_into().unwrap()]);
+        let said: Vec<_> = declared.iter().map(|(tile, script)| (&**tile, script.as_ref().map(|script| script.script.args.join(" ")).map_err(String::as_str))).collect();
+        let wrong = |why| Err::<String, _>(why);
+        assert_eq!(
+            said,
+            [
+                ("folder", wrong("refresh script ./a.sh is not a file")),
+                ("gone", wrong("refresh script ./a.sh does not exist")),
+                ("good", Ok("now".into())),
+                ("link", wrong("refresh script ./a.sh is not a file")),
+                ("plain", wrong("refresh script ./a.sh is not executable (chmod +x)")),
+            ]
+        );
+
+        let connects = async |tile: &str| connecting(&workspace.repository, &tile.try_into().unwrap()).await.map(|script| script.command);
+        assert_eq!(connects("good").await.as_deref(), Ok("./a.sh"));
+        for (tile, why) in [
+            ("gone", "Widget \"gone\": connect script ./a.sh does not exist"),
+            ("none", "Widget \"none\" has no connect script."),
+            ("half", "widgets/half/widget.json cannot be read right now."),
+            ("never", "There is no widget \"never\" in this workspace."),
+        ] {
+            assert_eq!(connects(tile).await.unwrap_err(), why);
+        }
+
+        // Together the windows would cover more than eight hours: the last of them is not used.
+        for (name, from, until) in [("good", "01:00", "07:00"), ("plain", "10:00", "15:00")] {
+            refresh(name, &format!(r#", "window": {{ "from": "{from}", "until": "{until}", "every": "5m" }}"#));
+        }
+        std::fs::set_permissions(workspace.path("widgets/plain/a.sh"), std::fs::Permissions::from_mode(0o775)).unwrap();
+        let (declared, _) = refreshing(&workspace.repository).await.unwrap();
+        let has_window = |tile: &str| declared[&TileName::try_from(tile).unwrap()].as_ref().unwrap().window.is_some();
+        assert_eq!((has_window("good"), has_window("plain")), (true, false));
+    }
+}

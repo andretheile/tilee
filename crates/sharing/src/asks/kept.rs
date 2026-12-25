@@ -507,7 +507,7 @@ pub(super) fn find(everyone: &Everyone<'_>, person: &str, which: &Which, most: u
             rows(everyone, sql, params![person, Text(everyone.now()), most], read)
         }
         Which::EndedSince(then) => {
-            let sql = "SELECT id, owner_id FROM asks WHERE asker_id = ? AND ended_at >= ? AND ending <> 'closed' ORDER BY ended_at DESC, id LIMIT ?";
+            let sql = "SELECT id, owner_id FROM asks WHERE asker_id = ? AND ended_at >= ? AND ending <> 'closed' ORDER BY ended_at DESC, rowid DESC LIMIT ?";
             rows(everyone, sql, params![person, Text(*then), most], read)
         }
     }

@@ -104,6 +104,11 @@ impl Routines {
         self.kit.look_at_all(move |everyone| zone(everyone, &account, false)).await
     }
 
+    /// The day that an account's person has now.
+    pub(crate) async fn today(&self, account: &str) -> Answer<Date> {
+        Ok(today(self.kit.clock.now(), &self.zone(account).await?))
+    }
+
     pub(crate) async fn look_which_are_due(self: &Arc<Self>) -> Answer<()> {
         let mut accounts: Vec<_> = self.kit.due_now::<Routine>().await?.into_iter().map(|due| due.account).collect();
         accounts.sort_unstable();

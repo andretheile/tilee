@@ -24,7 +24,7 @@ use crate::page::Named;
 use crate::problems::{Missing, Problem, Why};
 use crate::tables::{State, Tables};
 use crate::walk::Walk;
-use crate::{Before, Blocked, Found, Page, Script, scripts};
+use crate::{Found, Page, Script, scripts};
 
 /// How many are fetched at once.
 const AT_ONCE: usize = 4;
@@ -40,7 +40,6 @@ pub struct Keeper {
     pub bounds: Bounds,
     /// How the scripts are asked for. The hosts learn nothing of the hub, its address or its people.
     asks: File,
-    /// Each script's bytes under their hash.
     pub folder: PathBuf,
     coming: Arc<Coming>,
     readers: Semaphore,
@@ -75,6 +74,40 @@ struct Fresh {
     parts: Parts,
 }
 
+/// Each script's bytes under their hash.
+pub fn folder(kit: &Kit) -> PathBuf {
+    kit.settings.data_dir.join("tile-libraries")
+}
+
+impl Reach {
+    /// Goes along what an account's names reach, to one script more than it may have. `is_coming` says whether one is
+    /// being fetched.
+    pub fn of(tables: &Tables<'_>, account: &str, whose: Whose, bounds: &Bounds, is_coming: impl Fn(&str) -> bool) -> Answer<Self> {
+        let most = bounds.of(whose).kept.scripts as u32 + 1;
+        let mut walk = Walk::from(tables.names(account, whose, most)?, most as usize);
+        let mut reach = Self::default();
+        while let Some(script) = walk.next() {
+            let state = tables.state(&script)?;
+            if state.is_some() {
+                reach.stored.push(Arc::clone(&script));
+            }
+            match state {
+                Some(State::Kept { bytes, .. }) => {
+                    reach.kept.scripts += 1;
+                    reach.kept.bytes += bytes;
+                    tables.parts(&script, |part| walk.on_to(part))?;
+                }
+                _ if is_coming(&script) => reach.kept.scripts += 1,
+                Some(State::Blocked) => {}
+                Some(State::Failed { again, .. }) if again > tables.now() => {}
+                _ => reach.missing.push(script),
+            }
+        }
+        reach.cut = walk.is_cut();
+        Ok(reach)
+    }
+}
+
 /// Fetches what is sent for, as long as the hub runs.
 pub fn begin(keeper: &Arc<Keeper>) {
     for _ in 0..AT_ONCE {
@@ -96,7 +129,7 @@ impl Keeper {
         let within = kit.tuning.wait("library", Duration::from_secs(30));
         Self {
             asks: File { client: "Tilee-libraries/1", accept: "*/*", stays: "a script is", within, most: bounds.script },
-            folder: kit.settings.data_dir.join("tile-libraries"),
+            folder: folder(kit),
             coming: Arc::default(),
             readers: Semaphore::new(bounds.readers),
             reached: Mutex::default(),
@@ -173,30 +206,8 @@ impl Keeper {
         Ok(held)
     }
 
-    /// Goes along what an account's names reach, to one script more than it may have.
     pub fn reach(&self, tables: &Tables<'_>, account: &str, whose: Whose) -> Answer<Reach> {
-        let most = self.bounds.of(whose).kept.scripts as u32 + 1;
-        let mut walk = Walk::from(tables.names(account, whose, most)?, most as usize);
-        let mut reach = Reach::default();
-        while let Some(script) = walk.next() {
-            let state = tables.state(&script)?;
-            if state.is_some() {
-                reach.stored.push(Arc::clone(&script));
-            }
-            match state {
-                Some(State::Kept { bytes, .. }) => {
-                    reach.kept.scripts += 1;
-                    reach.kept.bytes += bytes;
-                    tables.parts(&script, |part| walk.on_to(part))?;
-                }
-                _ if self.coming.has(&script) => reach.kept.scripts += 1,
-                Some(State::Blocked) => {}
-                Some(State::Failed { again, .. }) if again > self.kit.clock.now() => {}
-                _ => reach.missing.push(script),
-            }
-        }
-        reach.cut = walk.is_cut();
-        Ok(reach)
+        Reach::of(tables, account, whose, &self.bounds, |script| self.coming.has(script))
     }
 
     /// What is missing of an address that a page names, when `held` keeps the account's scripts from being fetched.
@@ -322,22 +333,6 @@ impl Keeper {
         all.after(move || drop(going));
         Ok(())
     }
-
-    pub fn block(&self, all: &Everyone<'_>, script: &str, known: Option<&str>) -> Answer<Blocked> {
-        let tables = Tables::of(all);
-        let was = match tables.state(script)? {
-            Some(State::Kept { .. }) => Before::Kept,
-            Some(State::Blocked) => Before::Blocked,
-            _ => Before::Absent,
-        };
-        let known = known.filter(|known| is_hash(known));
-        let (sha256, also) = tables.block(script, known)?;
-        if let Some(bytes) = sha256.as_ref().map(|sha256| self.folder.join(sha256)) {
-            // What cannot be removed now goes with the next round, as no script has it any more.
-            all.after(move || _ = tilee_disk::remove(&bytes));
-        }
-        Ok(Blocked { was, sha256, also })
-    }
 }
 
 impl Fresh {
@@ -347,8 +342,4 @@ impl Fresh {
         file.write_all(bytes)?;
         Ok(Self { file, bytes: bytes.len() as i64, sha256: sha256(bytes), parts: Parts::of(bytes, script) })
     }
-}
-
-fn is_hash(text: &str) -> bool {
-    text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }

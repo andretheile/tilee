@@ -35,12 +35,12 @@ pub use accounts::Account;
 pub use card::{CARD, CARD_MOST};
 pub use confirm::{Proposal, Wish};
 pub use given::Given;
-pub use inbox::{About, Fact, Step};
+pub use inbox::{About, DataText, Fact, Step};
 pub use name::ServerName;
 pub use outbox::{Due, Sending, Signed};
 pub use peers::{Known, Trouble};
 pub use received::{Copy, Received};
-pub use standing::{Build, Standing};
+pub use standing::{Build, Changed, Standing};
 pub use words::{Data, MESSAGE_MOST, Page, Person, Refusal, Title, Titles};
 
 use accounts::Ids;

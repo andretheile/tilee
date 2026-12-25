@@ -26,6 +26,7 @@ impl Asked {
 }
 
 /// What a stand-in does with a request. After it the connection ends.
+#[derive(Clone)]
 pub enum Reply {
     Answer {
         status: u16,

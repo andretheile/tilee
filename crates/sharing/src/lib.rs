@@ -9,15 +9,18 @@
 //! this crate changes something there: it has the owner's published board at hand, does what follows from the change
 //! (`follow`), and tells pages once all of it is kept.
 
+mod archived;
 mod asks;
 mod naming;
 mod needs;
 mod news;
 mod notes;
+mod notices;
 mod others;
 mod own;
 mod pages;
 mod people;
+mod servers;
 mod tells;
 
 use std::collections::{BTreeSet, HashMap};
@@ -25,24 +28,43 @@ use std::sync::Arc;
 
 use futures_util::future::try_join_all;
 use tilee_boards::{Board, Boards, Reshared, TileId, View};
+use tilee_channels::Channels;
+use tilee_chat::Chat;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes};
+use tilee_net::Net;
 use tilee_storage::Admission;
 use tilee_workspaces::Workspaces;
 
 use naming::Naming;
 use people::Marking;
+use servers::OtherServers;
 use tells::Tells;
 
-pub use asks::{Ask, Button, Came, Message, Outcome, Prepared, Pressed, Waits};
-pub use needs::{Later, Line, Look, Needs, Picture, Site, Writer};
+pub use archived::archive;
+pub use needs::{Later, Look, Needs, Picture, Site};
 pub use pages::Document;
+pub use servers::commands;
+
+/// What sharing builds on.
+pub struct On<'a> {
+    pub kit: &'a Arc<Kit>,
+    /// The way to other servers.
+    pub net: &'a Net,
+    pub workspaces: &'a Workspaces,
+    pub boards: &'a Boards,
+    pub channels: &'a Channels,
+    pub chat: &'a Chat,
+    pub needs: Arc<dyn Needs>,
+}
 
 /// This area. The hub has it once.
 pub struct Sharing {
     kit: Arc<Kit>,
     workspaces: Workspaces,
     boards: Boards,
+    channels: Channels,
+    chat: Chat,
     needs: Arc<dyn Needs>,
     naming: Naming,
     marking: Marking,
@@ -50,6 +72,8 @@ pub struct Sharing {
     looking: news::Looking,
     visits: pages::Visits,
     notes: notes::Notes,
+    /// Where tiles are shared with people on other servers.
+    servers: Option<Arc<OtherServers>>,
     /// The server has a list of the pages that want to be in it.
     explore: bool,
 }
@@ -84,11 +108,14 @@ impl From<&Caller> for Actor {
 }
 
 impl Sharing {
-    pub fn new(kit: &Arc<Kit>, env: &Env, workspaces: &Workspaces, boards: &Boards, needs: Arc<dyn Needs>) -> Result<Arc<Self>, Wrong> {
+    pub fn new(env: &Env, on: On<'_>) -> Result<Arc<Self>, Wrong> {
+        let On { kit, net, workspaces, boards, channels, chat, needs } = on;
         let this = Arc::new(Self {
             kit: Arc::clone(kit),
             workspaces: workspaces.clone(),
             boards: boards.clone(),
+            channels: channels.clone(),
+            chat: chat.clone(),
             needs,
             naming: Naming::new(&kit.settings.origin),
             marking: Marking::default(),
@@ -96,6 +123,7 @@ impl Sharing {
             looking: news::Looking::default(),
             visits: pages::Visits::default(),
             notes: notes::Notes::default(),
+            servers: OtherServers::new(env, kit, boards, net)?,
             explore: env.switch("EXPLORE", false)?,
         });
         // Also where nobody shares anything: a board says of others' tiles that they are not.
@@ -107,6 +135,7 @@ impl Sharing {
         pages::begin(&this);
         asks::begin(&this);
         notes::begin(&this);
+        notices::begin(&this);
         Ok(this)
     }
 
@@ -116,7 +145,9 @@ impl Sharing {
         if self.kit.settings.is_local() {
             return Routes::new();
         }
-        own::routes(self).and(others::routes(self)).and(news::routes(self)).and(pages::routes(self)).and(people::routes(self)).and(asks::routes(self)).and(notes::routes(self))
+        let of_servers = self.servers.as_ref().map(OtherServers::routes).unwrap_or_default();
+        let routes = [own::routes(self), others::routes(self), news::routes(self), pages::routes(self), people::routes(self), asks::routes(self), notes::routes(self), of_servers];
+        routes.into_iter().fold(Routes::new(), Routes::and)
     }
 
     /// Does something that nobody waits for. When it fails, the log says so.
@@ -162,7 +193,7 @@ impl Sharing {
             let board = this.boards.here(&account, View::Published).unwrap_or(board);
             let mut tells = Tells::default();
             let made = work(everyone, &board, &mut tells)?;
-            tells.once_kept(everyone, &this, &account);
+            tells.once_kept(everyone, &this, &account)?;
             Ok(made)
         });
         made.await

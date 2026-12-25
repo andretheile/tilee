@@ -18,11 +18,16 @@ const COORDINATE: usize = 32;
 /// How a public key begins of which both coordinates follow.
 const BOTH: u8 = 4;
 
+/// More than any code that a service shows, or the address that it leads back to.
+const PASTED_MAX_BYTES: usize = 2032;
+
 /// What something was sealed for.
 #[derive(Clone, Copy, Debug)]
 pub enum Purpose<'a> {
     /// The value of the secret of this name.
     Secret(&'a SecretName),
+    /// What the person pastes for the connection or the sign-in with this id.
+    Pasted(&'a str),
 }
 
 impl<'a> Purpose<'a> {
@@ -30,6 +35,7 @@ impl<'a> Purpose<'a> {
     fn parts(self) -> (&'static str, &'a str, usize) {
         match self {
             Self::Secret(name) => ("board-secret", name, VALUE_MAX_BYTES),
+            Self::Pasted(id) => ("board-login-code", id, PASTED_MAX_BYTES),
         }
     }
 }
@@ -140,8 +146,8 @@ pub mod tests {
     #[test]
     fn what_a_browser_sealed_opens() {
         for (example, info, about, text) in [
-            (include_str!("../../../../docs/test-vectors/secret.json"), "board-secret", "name", "value"),
-            (include_str!("../../../../docs/test-vectors/login-code.json"), "board-login-code", "login", "code"),
+            (include_str!("../../../docs/test-vectors/secret.json"), "board-secret", "name", "value"),
+            (include_str!("../../../docs/test-vectors/login-code.json"), "board-login-code", "login", "code"),
         ] {
             let example: Value = serde_json::from_str(example).unwrap();
             let own = URL_SAFE_NO_PAD.decode(example["runnerKey"]["privateJwk"]["d"].as_str().unwrap()).unwrap();
@@ -164,6 +170,7 @@ pub mod tests {
         let good = seal("value", key.public(), "board-secret", "API_KEY");
         let open = |sealed: &Value| Sealed::deserialize(sealed).ok().and_then(|sealed| key.open(&sealed, Purpose::Secret(&name)));
         assert_eq!(open(&good).as_deref(), Some("value"));
+        assert_eq!(key.open(&Sealed::deserialize(&good).unwrap(), Purpose::Pasted("API_KEY")), None);
         for (field, value) in [
             ("/iv", json!("AAAA")),
             ("/iv", json!("not base64!")),

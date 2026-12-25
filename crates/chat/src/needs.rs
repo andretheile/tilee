@@ -17,8 +17,7 @@ impl Chat {
         } else {
             let mut needs = Vec::new();
             for found in self.kit.runs_underway().await? {
-                let runs = found.runs.into_iter().map(|one| Ok(one.run.read()?)).collect::<Answer<_>>()?;
-                needs.extend(of(&found.account.into(), runs));
+                needs.extend(of(&found.account.into(), Underway::read(found.runs).all().collect()));
             }
             needs
         };

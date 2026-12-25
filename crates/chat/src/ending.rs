@@ -53,6 +53,9 @@ pub(crate) struct End {
     effort_ignored: bool,
     /// The name that stood in for the chosen model's, which ends in another thinking level than the chosen one.
     model_as: Option<String>,
+    /// What the builder made of the board. Its history says that too, so nothing is done with it here.
+    #[serde(rename = "commit")]
+    _commit: Option<Commit>,
 }
 
 #[derive(Deserialize)]
@@ -75,6 +78,20 @@ impl TryFrom<String> for Path {
 
     fn try_from(path: String) -> Result<Self, &'static str> {
         if (1..=300).contains(&units(&path)) { Ok(Self(spaced(&path, |c| c.is_ascii_control()))) } else { Err("a path has 1 to 300 characters") }
+    }
+}
+
+/// How git calls a commit, whole or cut.
+#[derive(Deserialize)]
+#[serde(try_from = "String")]
+struct Commit;
+
+impl TryFrom<String> for Commit {
+    type Error = &'static str;
+
+    fn try_from(name: String) -> Result<Self, &'static str> {
+        let is_one = (4..=64).contains(&name.len()) && name.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
+        if is_one { Ok(Self) } else { Err("commit must be a commit sha") }
     }
 }
 

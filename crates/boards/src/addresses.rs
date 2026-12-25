@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
+use tilee_rules::addresses::{Person, Tile};
 use tilee_rules::names::TileName;
 use tilee_storage::{LOCAL, Visitor};
 
@@ -25,6 +26,12 @@ pub enum Address {
         tile: TileId,
         viewer: Arc<str>,
     },
+    /// The same for a tile on another server.
+    Elsewhere {
+        #[serde(flatten)]
+        tile: Tile,
+        viewer: Arc<str>,
+    },
     /// On its owner's page.
     OnPage {
         #[serde(flatten)]
@@ -39,6 +46,7 @@ pub enum Address {
 /// What is sealed for somebody with whom a tile is shared.
 #[derive(Serialize, Deserialize)]
 struct ForViewer {
+    /// The account's id, or the whole address of somebody on another server.
     o: String,
     w: TileName,
     u: String,
@@ -69,6 +77,7 @@ impl Boards {
             Address::Own { tile, .. } if kit.settings.is_local() => format!("w/{}/{}/", tile.owner, tile.name),
             Address::Own { tile, view } => format!("w/{}/{}/?v={view}&t={}", tile.owner, tile.name, kit.ticket(&own(&tile, view))),
             Address::Shared { tile: TileId { owner, name }, viewer } => format!("s/{}/", kit.seal(SHARED, &ForViewer { o: owner.to_string(), w: name, u: viewer.to_string() })),
+            Address::Elsewhere { tile: Tile { owner, name }, viewer } => format!("s/{}/", kit.seal(SHARED, &ForViewer { o: owner.to_string(), w: name, u: viewer.to_string() })),
             Address::OnPage { tile: TileId { owner, name }, visitor } => format!("v/{}/", kit.seal(PAGE, &ForVisitor { o: owner.to_string(), w: name, v: code(&visitor) })),
             Address::Linked { link } => format!("p/{}/", kit.seal(PUBLIC, &ForAnybody { h: link })),
         };
@@ -94,7 +103,11 @@ impl Boards {
             }
             "s" => {
                 let ForViewer { o, w: name, u } = kit.unseal(SHARED, rest)?;
-                Address::Shared { tile: TileId { owner: o.into(), name }, viewer: u.into() }
+                let viewer = u.into();
+                if o.contains('@') {
+                    return Some(Address::Elsewhere { tile: Tile { owner: Person::read(&o, &self.here_is()?)?, name }, viewer });
+                }
+                Address::Shared { tile: TileId { owner: o.into(), name }, viewer }
             }
             "v" => {
                 let ForVisitor { o, w: name, v } = kit.unseal(PAGE, rest)?;

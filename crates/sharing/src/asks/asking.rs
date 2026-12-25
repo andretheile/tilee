@@ -16,7 +16,7 @@ use super::settling::{end_due, is_over, tell_all};
 use super::times::reminder;
 use super::{ANSWER, ANSWERS, DAYS, DAYS_AHEAD, Done, EVERYBODY, Not, OPEN, PEOPLE, Presser, TEXT, text};
 use crate::Sharing;
-use crate::tells::Tells;
+use crate::tells::{Again, Tells};
 
 pub(super) const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -175,8 +175,8 @@ impl Sharing {
                 kept::ask_again(everyone, &question.id, person)?;
             }
             goes_to(everyone, question, &people, tells)?;
-            tells.again("asks", [asker]);
-            tells.again("notices", people);
+            tells.again(Again::Asks, [asker]);
+            tells.again(Again::Notices, people);
             Ok(Ok(()))
         });
         again.await
@@ -193,7 +193,7 @@ fn keep(everyone: &Everyone<'_>, question: &Question, to: &[String], written: Op
     if let Some(written) = written {
         written.became(everyone, &question.id)?;
         if written.routine.is_some() {
-            tells.again("notices", [&question.asker]);
+            tells.again(Again::Notices, [&question.asker]);
         }
     }
     goes_to(everyone, question, to, tells)?;

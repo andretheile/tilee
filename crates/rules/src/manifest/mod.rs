@@ -6,6 +6,7 @@
 
 mod kind;
 mod queries;
+mod run;
 mod scripts;
 mod setup;
 mod sql;
@@ -30,6 +31,7 @@ use crate::{Language, json, say};
 
 pub use kind::{Kind, Reach};
 pub use queries::{Parameter, Query};
+pub use run::{Refreshing, Script};
 pub use scripts::{Connect, Every, Job, Place, Refresh, RunsAt};
 pub use setup::{Does, Step};
 pub use window::{Window, windows_over_limit};
@@ -156,6 +158,13 @@ pub struct TakenFrom {
     /// The hash of the files as they were taken. Only a tile with one learns of a newer version.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hash: Option<String>,
+}
+
+impl TakenFrom {
+    /// A tile of this version of an entry, which is `by` somebody.
+    pub fn new(entry: impl Into<String>, version: u32, by: impl Into<String>) -> Self {
+        Self { entry: entry.into(), version, by: by.into(), project: None, lang: None, hash: None }
+    }
 }
 
 impl Manifest {

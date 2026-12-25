@@ -1,6 +1,7 @@
 //! The hub's routes, and who may use each. That is said where a route is made, and nowhere else: one that does not say
 //! it cannot be made.
 
+use std::collections::HashMap;
 use std::ops::BitOr;
 use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
@@ -15,6 +16,7 @@ use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, any};
 use futures_util::FutureExt as _;
+use tower_service::Service as _;
 
 use crate::caller::{By, Caller, RunKind};
 use crate::clients::Client;
@@ -143,16 +145,26 @@ impl Routes {
         self
     }
 
-    /// As the hub serves them at the page's address. That a path under `/api/` is none is said only to somebody who is
-    /// signed in.
+    /// As the hub serves them at the page's address. Under `/api/` only somebody who is signed in hears that a path is none,
+    /// and that a path does not take a method only whoever may use it with another one.
     pub fn serve(self, kit: &Arc<Kit>) -> Router {
-        let nothing = |path: &'static str, who| Self::new().at(path, who, any(nothing));
-        let pages = ["/api", "/api/", "/api/{*rest}"].into_iter().fold(self, |routes, path| routes.and(nothing(path, Who::PERSON)));
-        pages.and(nothing("/api/workspace/{*rest}", Who::WORKSPACE)).serve_elsewhere(kit)
+        let nothing_at = |path: &str, who| Self::new().at(path, who, any(nothing));
+        let nowhere = ["/api", "/api/", "/api/{*rest}"].map(|path| nothing_at(path, Who::PERSON)).into_iter().fold(nothing_at("/api/workspace/{*rest}", Who::WORKSPACE), Self::and);
+        let mut whose: HashMap<&str, Who> = HashMap::new();
+        for Route { path, who, .. } in self.routes.iter().filter(|route| route.path.starts_with("/api/")) {
+            whose.entry(path).and_modify(|all| *all = *all | *who).or_insert(*who);
+        }
+        let no_method = whose.into_iter().fold(nowhere.clone(), |routes, (path, who)| routes.and(nothing_at(path, who)));
+        let mut no_method = Self { tokens: self.tokens.clone(), ..no_method }.guarded(kit).fallback(nothing);
+        self.and(nowhere).guarded(kit).method_not_allowed_fallback(move |request: Request| no_method.call(request))
     }
 
     /// The same at another address of the hub, which has no API.
     pub fn serve_elsewhere(self, kit: &Arc<Kit>) -> Router {
+        self.guarded(kit).method_not_allowed_fallback(nothing)
+    }
+
+    fn guarded(self, kit: &Arc<Kit>) -> Router {
         let tokens = Arc::new(self.tokens);
         let guard = |Route { path, who, methods }: Route| {
             let gate = Gate { kit: Arc::clone(kit), tokens: Arc::clone(&tokens), who, path: path.clone() };
@@ -162,18 +174,14 @@ impl Routes {
         for (path, methods) in self.routes.into_iter().map(guard) {
             router = router.route(&path, methods);
         }
-        if let Some(others) = self.others {
-            router = router.fallback_service(guard(others).1);
+        match self.others {
+            Some(others) => router.fallback_service(guard(others).1),
+            None => router,
         }
-        router.method_not_allowed_fallback(async |method: Method, uri: Uri| nothing_here(&method, &uri))
     }
 }
 
 async fn nothing(method: Method, uri: Uri) -> Refusal {
-    nothing_here(&method, &uri)
-}
-
-fn nothing_here(method: &Method, uri: &Uri) -> Refusal {
     Refusal::missing("not_found", format!("no endpoint {method} {}", uri.path()))
 }
 
