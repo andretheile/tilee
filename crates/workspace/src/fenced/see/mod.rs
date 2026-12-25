@@ -36,8 +36,9 @@ const RUN: &str = "/var/lib/board/browser-run";
 const BROWSER: &str = "/usr/lib/chromium/chromium-headless-shell";
 /// The settings of the fonts, and what is known of them already.
 const FONTS: [&str; 2] = ["/etc/fonts", "/var/cache/fontconfig"];
-/// It has 67 with four pages.
-const PROCESSES: u64 = 256;
+/// It has 67 with four pages. The kernel counts those of this user in all workspaces of a server together, so this is room
+/// for a look in many of them at once. What a single one may have, its container says.
+const PROCESSES: u64 = 4096;
 /// A request, and a file that a page asks for: the largest library or picture, written in base64.
 const REQUEST: u64 = 32 * MIB;
 /// How many addresses the pages may ask for.
@@ -358,17 +359,22 @@ fn base64(bytes: &[u8]) -> String {
 /// The sheet with the views of the first board, in base64, and what is wrong with the tile on each of them.
 fn draw(showing: &Showing, browser: &mut Browser<'_>, until: Instant) -> Result<Seen> {
     let mut seen = Seen { picture: String::new(), errors: Vec::new(), faults: Vec::new(), measured: 0, ms: 0 };
-    let most = showing.boards.iter().map(|board| board.views.len()).max().unwrap_or(0);
-    // The last one is the sheet.
-    let pages = browser.pages(most + 1)?;
-    let Some((sheet, pages)) = pages.split_last() else { return Err(Refusal::new("bad_request", "nothing is to be seen")) };
+    let most = |by_finger| showing.boards.iter().map(|board| board.views.iter().filter(|view| view.by_finger == by_finger).count()).max().unwrap_or(0);
+    let for_fingers = browser.pages(most(true))?;
+    let for_mice = browser.pages(most(false))?;
+    let sheet = &browser.pages(1)?[0];
+    // A page stays for a finger, and nothing is said to the others: one that is told that there is no finger forgets that
+    // there is a mouse.
+    browser.all(for_fingers.iter().map(|page| (Some(page), "Emulation.setTouchEmulationEnabled", json!({ "enabled": true }))))?;
     let go = |page, path: &str| (Some(page), "Page.navigate", json!({ "url": format!("{}{path}", showing.board) }));
-    browser.all(pages.iter().map(|page| go(page, "/")).chain([go(sheet, "/sheet")]))?;
+    browser.all(for_fingers.iter().chain(&for_mice).map(|page| go(page, "/")).chain([go(sheet, "/sheet")]))?;
     for (at, board) in showing.boards.iter().enumerate() {
         if at > 0 && Instant::now() > until {
             break;
         }
-        match look_at(showing, at, browser, sheet, &pages[..board.views.len()], &mut seen) {
+        let (mut for_fingers, mut for_mice) = (for_fingers.iter(), for_mice.iter());
+        let pages: Vec<&Page> = board.views.iter().filter_map(|view| if view.by_finger { for_fingers.next() } else { for_mice.next() }).collect();
+        match look_at(showing, at, browser, sheet, &pages, &mut seen) {
             // The picture is there already, and a tile that takes too long in the dark is no reason to go without it.
             Err(_) if at > 0 => break,
             looked => looked?,
@@ -379,20 +385,20 @@ fn draw(showing: &Showing, browser: &mut Browser<'_>, until: Instant) -> Result<
 }
 
 /// Has the tile drawn on one of the boards, and notes what is wrong with it there. The first one is the picture.
-fn look_at(showing: &Showing, at: usize, browser: &mut Browser<'_>, sheet: &Page, pages: &[Page], seen: &mut Seen) -> Result<()> {
+fn look_at(showing: &Showing, at: usize, browser: &mut Browser<'_>, sheet: &Page, pages: &[&Page], seen: &mut Seen) -> Result<()> {
     let board = &showing.boards[at];
     show(showing, board, browser, sheet, pages)?;
-    let _: Vec<bool> = browser.work_out(pages.iter().map(|page| (page, "answered()".to_owned())))?;
-    let rests: Vec<bool> = browser.work_out_inside(pages.iter().map(|page| (page, AT_REST.to_owned())))?;
+    let _: Vec<bool> = browser.work_out(pages.iter().map(|page| (*page, "answered()".to_owned())))?;
+    let rests: Vec<bool> = browser.work_out_inside(pages.iter().map(|page| (*page, AT_REST.to_owned())))?;
     let pictures = if at == 0 { pictures(browser, pages)? } else { Vec::new() };
-    let bands: Vec<Value> = browser.work_out(pages.iter().map(|page| (page, "lastBand()".to_owned())))?;
+    let bands: Vec<Value> = browser.work_out(pages.iter().map(|page| (*page, "lastBand()".to_owned())))?;
     if at == 0 {
         seen.picture = join(showing, board, browser, sheet, &pictures, &bands)?;
     }
 
     let measure = |(page, view): (_, &View)| (page, format!("({FAULTS})({})", view.by_finger));
-    let measured: Vec<Vec<Fault>> = browser.work_out_inside(pages.iter().zip(&board.views).map(measure))?;
-    let errors: Vec<Vec<ScriptError>> = browser.work_out(pages.iter().map(|page| (page, "errors".to_owned())))?;
+    let measured: Vec<Vec<Fault>> = browser.work_out_inside(pages.iter().copied().zip(&board.views).map(measure))?;
+    let errors: Vec<Vec<ScriptError>> = browser.work_out(pages.iter().map(|page| (*page, "errors".to_owned())))?;
     for (view, faults) in measured.into_iter().enumerate() {
         let plain = |kind| Fault { kind, element: "body".to_owned(), words: String::new(), other: None, count: 1, size: 0.0, needs: None };
         let restless = (!rests[view]).then(|| plain(FaultKind::Restless));
@@ -410,16 +416,12 @@ fn look_at(showing: &Showing, at: usize, browser: &mut Browser<'_>, sheet: &Page
 }
 
 /// Has each page show the tile as in one view of this board.
-fn show(showing: &Showing, board: &Around, browser: &mut Browser<'_>, sheet: &Page, pages: &[Page]) -> Result<()> {
-    let shown = || pages.iter().zip(&board.views);
+fn show(showing: &Showing, board: &Around, browser: &mut Browser<'_>, sheet: &Page, pages: &[&Page]) -> Result<()> {
+    let shown = || pages.iter().copied().zip(&board.views);
     let scheme = json!([{ "name": "prefers-color-scheme", "value": if board.is_dark { "dark" } else { "light" } }, { "name": "prefers-reduced-motion", "value": "reduce" }]);
     browser.all(shown().flat_map(|(page, view)| {
         let size = json!({ "width": view.width, "height": view.height, "deviceScaleFactor": 1, "mobile": view.by_finger });
-        [
-            (Some(page), "Emulation.setDeviceMetricsOverride", size),
-            (Some(page), "Emulation.setTouchEmulationEnabled", json!({ "enabled": view.by_finger })),
-            (Some(page), "Emulation.setEmulatedMedia", json!({ "features": scheme })),
-        ]
+        [(Some(page), "Emulation.setDeviceMetricsOverride", size), (Some(page), "Emulation.setEmulatedMedia", json!({ "features": scheme }))]
     }))?;
     // It holds for the process of all pages, which takes it from one of them.
     browser.all([(Some(sheet), "Emulation.setLocaleOverride", json!({ "locale": board.locale }))])?;
@@ -452,14 +454,14 @@ fn when_there(script: &str) -> String {
 }
 
 /// The picture of each page once it is the same twice, as what a tile draws by itself is seen only in it.
-fn pictures(browser: &mut Browser<'_>, pages: &[Page]) -> Result<Vec<String>> {
+fn pictures(browser: &mut Browser<'_>, pages: &[&Page]) -> Result<Vec<String>> {
     let mut pictures: Vec<String> = vec![String::new(); pages.len()];
     let mut moving: Vec<usize> = (0..pages.len()).collect();
     for tried in 0..TRIES {
         if tried > 0 {
             std::thread::sleep(BETWEEN);
         }
-        let taken = browser.all(moving.iter().map(|&at| (Some(&pages[at]), "Page.captureScreenshot", json!({ "format": "png" }))))?;
+        let taken = browser.all(moving.iter().map(|&at| (Some(pages[at]), "Page.captureScreenshot", json!({ "format": "png" }))))?;
         let mut still = Vec::new();
         for (&at, taken) in moving.iter().zip(&taken) {
             let picture = taken["data"].as_str().unwrap_or_default();

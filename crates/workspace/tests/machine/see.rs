@@ -213,6 +213,40 @@ fn what_a_person_could_not_read_or_reach_is_found_on_each_board() {
 
 #[test]
 #[ignore = "needs root"]
+fn each_view_has_a_finger_or_a_mouse_on_every_board() {
+    let container = Container::workspace();
+    let page = r#"<!doctype html><script>
+          const has = (what) => matchMedia(`(${what})`).matches;
+          const hand = [has('pointer: coarse') && has('hover: none') && 'finger', has('pointer: fine') && has('hover: hover') && 'mouse'];
+          throw `${has('prefers-color-scheme: dark') ? 'dark' : 'light'}, ${innerWidth}: ${hand.filter(Boolean)}`;
+        </script>"#;
+    let mut request = request(&Value::Null);
+    let mut dark = request["boards"][0].clone();
+    dark["is_dark"] = true.into();
+    request["boards"][0]["views"] = json!([view("Phone", (300, 200), false, true), view("Computer", (400, 200), false, false)]);
+    dark["views"] = json!([view("Computer", (410, 200), false, false), view("Computer", (420, 200), false, false), view("Phone", (310, 200), false, true)]);
+    request["boards"].as_array_mut().unwrap().push(dark);
+    let seen = asks(&container, &[request, document(page)]).pop().unwrap();
+    let said: Vec<&str> = seen["errors"].as_array().unwrap_or_else(|| panic!("{seen}")).iter().filter_map(|error| error["message"].as_str()).collect();
+    assert_eq!(said, ["light, 300: finger", "light, 400: mouse", "dark, 410: mouse", "dark, 420: mouse", "dark, 310: finger"].map(|said| format!("Uncaught {said}")));
+}
+
+/// The user of the browser is the same one to the kernel in all of them, which counts its processes.
+#[test]
+#[ignore = "needs root"]
+fn many_workspaces_of_a_server_look_at_the_same_time() {
+    let containers: Vec<Container> = (0..6).map(|_| Container::workspace()).collect();
+    // Nobody is done before all have begun.
+    let page = "<!doctype html><p id=n>0</p><script>setInterval(() => { document.getElementById('n').textContent = Math.random(); }, 20);</script>";
+    std::thread::scope(|scope| {
+        for container in &containers {
+            scope.spawn(|| drawn(container, page, &Value::Null));
+        }
+    });
+}
+
+#[test]
+#[ignore = "needs root"]
 fn a_tile_that_fails_says_why_and_one_that_never_ends_is_ended() {
     let container = Container::workspace();
     let (seen, _) = drawn(&container, "<!doctype html><p>Hi</p><script>board.onData(() => { nowhere.at = 1; });</script>", &Value::Null);
@@ -257,7 +291,7 @@ fn the_browser_reaches_nothing_of_the_workspace() {
     assert_eq!(answer["code"], "not_drawn", "{answer}");
     let (_, met) = answer["error"].as_str().unwrap().split_once("it said: ").unwrap_or_else(|| panic!("{answer}"));
     let met: Value = serde_json::from_str(met).unwrap();
-    assert_eq!((&met["uid"], &met["groups"], &met["threads"]), (&json!(1016), &json!([1016]), &json!(256)));
+    assert_eq!((&met["uid"], &met["groups"], &met["threads"]), (&json!(1016), &json!([1016]), &json!(4096)));
     for (way, tried) in met.as_object().unwrap().iter().filter(|(way, _)| way.contains(' ')) {
         let is_open = way.starts_with("open /etc/passwd") || way.starts_with("open /etc/fonts") || way.starts_with("write /var/lib/board/browser-run");
         assert_eq!(tried, if is_open { "yes" } else { "PermissionError" }, "{way}: {met}");
