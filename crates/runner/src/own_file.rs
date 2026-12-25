@@ -17,27 +17,34 @@ pub struct OwnFile<T> {
     holds: PhantomData<fn() -> T>,
 }
 
-impl<T: Serialize + DeserializeOwned + Default> OwnFile<T> {
-    /// Reads it. One that cannot be read is moved aside for somebody to look at, and never written over.
-    pub fn open(path: PathBuf, log: &Log) -> io::Result<(Self, T)> {
+/// It was there and could not be read. It has been moved aside for somebody to look at.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Broken;
+
+/// What it held, if there was one.
+pub type Held<T> = Result<Option<T>, Broken>;
+
+impl<T: Serialize + DeserializeOwned> OwnFile<T> {
+    /// Reads it. One that cannot be read is never written over.
+    pub fn open(path: PathBuf, log: &Log) -> io::Result<(Self, Held<T>)> {
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder)?;
         }
         let read = match std::fs::read(&path) {
-            Ok(text) => serde_json::from_slice(&text).map_err(|error| error.to_string()),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(T::default()),
+            Ok(text) => serde_json::from_slice(&text).map(Some).map_err(|error| error.to_string()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(error.to_string()),
         };
-        let value = match read {
-            Ok(value) => value,
+        let held = match read {
+            Ok(held) => Ok(held),
             Err(error) => {
                 let aside = path.with_added_extension(format!("unreadable-{}", Time::from(SystemTime::now()).0));
                 std::fs::rename(&path, &aside)?;
                 log.warn("runner.file-unreadable", &[("file", &path.display()), ("error", &error), ("movedTo", &aside.display())]);
-                T::default()
+                Err(Broken)
             }
         };
-        Ok((Self { path, holds: PhantomData }, value))
+        Ok((Self { path, holds: PhantomData }, held))
     }
 
     pub fn write(&self, value: &T) -> io::Result<()> {
@@ -72,7 +79,7 @@ mod tests {
 
     use super::*;
 
-    #[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
+    #[derive(Debug, PartialEq, Serialize, Deserialize)]
     struct Kept {
         names: Vec<String>,
     }
@@ -83,12 +90,12 @@ mod tests {
         let path = folder.path().join("own/kept.json");
         let log = Log::new(Box::new(drop));
         let (file, kept) = OwnFile::<Kept>::open(path.clone(), &log).unwrap();
-        assert_eq!(kept, Kept::default());
+        assert_eq!(kept, Ok(None));
         file.write(&Kept { names: vec!["a".into()] }).unwrap();
         assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
-        assert_eq!(OwnFile::<Kept>::open(path.clone(), &log).unwrap().1.names, ["a"]);
+        assert_eq!(OwnFile::<Kept>::open(path.clone(), &log).unwrap().1, Ok(Some(Kept { names: vec!["a".into()] })));
         std::fs::write(&path, "{ \"names\": ").unwrap();
-        assert_eq!(OwnFile::<Kept>::open(path.clone(), &log).unwrap().1, Kept::default());
+        assert_eq!(OwnFile::<Kept>::open(path.clone(), &log).unwrap().1, Err(Broken));
         let left: Vec<_> = std::fs::read_dir(path.parent().unwrap()).unwrap().map(|entry| entry.unwrap().path()).collect();
         assert!(!path.exists() && left.len() == 1 && std::fs::read_to_string(&left[0]).unwrap() == "{ \"names\": ");
     }

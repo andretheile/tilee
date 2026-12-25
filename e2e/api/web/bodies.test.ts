@@ -9,8 +9,9 @@ const KB = 1024;
 const MB = 1024 * KB;
 
 /**
- * The most bytes that each route takes, and what a larger body is refused with. A value that is sealed for a
- * workspace has a bound of its own (entered codes in chat/agents.test.ts, secrets in workbench/secrets.test.ts).
+ * The most bytes that each route takes, and what a larger body is refused with; either of two codes where only a runner
+ * hears it, which reads neither. A value that is sealed for a workspace has a bound of its own (entered codes in
+ * chat/agents.test.ts, secrets in workbench/secrets.test.ts).
  */
 const BOUNDS: [bytes: number, code: string, routes: string][] = [
   [KB, 'payload_too_large', `
@@ -56,8 +57,9 @@ const BOUNDS: [bytes: number, code: string, routes: string][] = [
     POST /api/workspace/projects/requests/id/done`],
   [256 * KB, 'payload_too_large', `
     POST /api/workspace/projects/requests`],
+  [256 * KB, 'payload_too_large|too_large', `
+    PUT /api/workspace/assistant-grants`],
   [256 * KB, 'too_large', `
-    PUT /api/workspace/assistant-grants
     POST /api/workspace/assistant-answers/id /api/workspace/kept-answers/id`],
   [392 * KB, 'payload_too_large', `
     POST /api/scripts
@@ -120,7 +122,7 @@ describe('a body', () => {
         const said = ({ status, body }: Answer<any>) => [status, body?.error?.code];
         // What is refused whatever is sent may be refused before the body is looked at.
         const refused = over.status !== 413 && over.status !== 400 && right.status === over.status;
-        expect.soft(said(over), `${method} ${path}`).toEqual(refused ? said(right) : [413, code]);
+        expect.soft(said(over), `${method} ${path}`).toEqual(refused ? said(right) : [413, expect.stringMatching(`^(${code})$`)]);
         expect.soft(right.status, `${method} ${path}`).not.toBe(413);
         expect.soft(right.text, `${method} ${path}`).not.toBe(nowhere.replace('POST /api/nowhere', `${method} ${path}`));
       }

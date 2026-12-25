@@ -422,7 +422,7 @@ flowchart LR
     Script -->|"bin/board"| Runner
 ```
 
-**Runner. Begun:** its way to the hub, the repository, the secrets, the board and the scripts of tiles are there; agents and jobs come next. `crates/runner` holds the stream on which the hub asks for something and answers it; watches the board and uploads it; runs agents, scripts on their schedules and jobs. A run of any agent looks the same to the rest of it, and what is peculiar to one agent is known in that agent's adapter alone. It has the workspace's token and passes it to nobody.
+**Runner. Begun:** its way to the hub, the repository, the secrets, the board, the scripts of tiles and the agents' sign-ins are there; the agents' runs and jobs come next. `crates/runner` holds the stream on which the hub asks for something and answers it; watches the board and uploads it; runs agents, scripts on their schedules and jobs. A run of any agent looks the same to the rest of it, and what is peculiar to one agent is known in one file for it alone. It has the workspace's token and passes it to nobody.
 
 | Part of the runner | What it is for | What it hides |
 |---|---|---|
@@ -434,9 +434,10 @@ flowchart LR
 | **secrets** | The keys and tokens of tiles' scripts. A run is given those it declares, and what it renewed is kept | How the page seals a value, where it is kept, and in how many forms one may stand in what a script says |
 | **scripts** | Tiles' scripts: each runs when its time has come, when a secret it waited for is entered or when its person asks, and one that connects its tile to a service does so while its person looks on | Which one is next, the hours of a day in which one runs more often, what a failure changes, how it was before this start, and that they run one after another, each with its own tile's folder, words and secrets |
 | **socket** | What a script may have the hub do with `bin/board`: its tile's data and lines, its routine, files for its tile | How a program without a token is known as the script that it is, and what it may not ask for |
-| **guided** | What is done step by step while the person looks on and is asked for a code | That each step is on the page before the next, how the code is sealed, how often it may be wrong |
+| **agents** | Which agents there are and how each is; signing in to one at the page and out of it, and out by itself when the time that the person chose is up | How each CLI is asked, what of its screen is for the person, that no link goes to the page but its vendor's, a clock that is set, a hub that is away, a record that cannot be read, a sign-out that does not work |
+| **guided** | What is done step by step while the person looks on and is asked for a code: connecting a tile, signing in to an agent | That there is one at a time, that each step is on the page before the next, how the code is sealed, how often it may be wrong, how long it all may take, and that it can be called off |
 | **sleep** | Whether this is a moment to stop the workspace | All that would be cut off or not be sent, and that nothing begins once it said yes |
-| **users** | Starting a program as another user | The services |
+| **users** | Starting a program as another user, also one that wants a terminal | The services |
 
 **Workspace. Begun:** the start program, the services, the agents' shell, the preparation of the volumes, the database's supervisor and the helpers are there, for the image to use once the runner does. `crates/workspace` is one small program with many names: the start program, which gives up every right before anything else runs; one service for each Unix user, the only way from one user to another; the supervisor, which makes the database at its first need and holds every session to its limits; and the helpers that act as one user each: for the files of the repository and of the file space, a project's programs, its repository and its packages, a tile's reader of a file, and the person's mailbox. What a stranger wrote is taken apart by them, never by the runner. Before a container is made, the same program prepares its volumes in a container of its own. Its library is the way to a service, which the runner uses. No `unsafe` in it, and no program that is root once the container has started.
 

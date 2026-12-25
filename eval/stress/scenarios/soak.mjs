@@ -1,7 +1,8 @@
 // `soak` (only when named; --minutes, 30 by default): steady activity at several times the usual
 // rate with chats, and churn, because churn finds the leaks a steady state hides: every minute some
 // pages sign out, sign in again and open their streams again, some runners lose their connection and
-// connect again, and workspaces without a page fall asleep and are woken by a visit. Once a minute,
+// connect again, and workspaces without a page fall asleep and are woken by a visit. Before that, the
+// chats are filled (FULL_RUNS), as they are on a server that has run for a while. Once a minute,
 // when the churn of that minute is over, it samples the hub: its memory, its open files, its streams,
 // hub.sqlite and its log, the data folder, and how long 1 of 100 questions that need nothing waited in that
 // minute. The verdicts look at the time after the first fifth.
@@ -34,6 +35,13 @@ const STREAMS_ROOM = 2;
 /** hub.sqlite's log may not keep growing: at most 5 MB an hour by a line through its sizes (SQLite checkpoints it into the database). */
 const WAL_MB_PER_HOUR = 5;
 const MINUTE_MS = 60_000;
+/**
+ * The runs each chat has before the time begins, short ones without a pause. The new hub keeps up to 512 KB of every
+ * open account in memory (`cache_size` in crates/storage/src/file.rs). A chat fills that with about 400 runs, and until
+ * then the memory grows with every run, which no line through the samples tells from a leak.
+ */
+const FULL_RUNS = 400;
+const FULL_RUN_MS = 60;
 
 const mb = (bytes) => (bytes === null ? null : Math.round((bytes / 1e6) * 10) / 10);
 
@@ -49,7 +57,7 @@ function sizeOf(file) {
 export default {
   name: 'soak',
   summary: 'steady activity at several times the usual rate with chats, and churn of pages, runners and sleeping workspaces, for --minutes',
-  minutes: (o) => o.minutes + 2,
+  minutes: (o) => o.minutes + 5,
   key: (entry) => {
     const n = entry.numbers;
     return `memory ${n.memorySlopeMBPerHour} MB an hour, open files ${n.openFiles.baseline} → ${n.openFiles.last}, streams ${n.streams.baseline} → ${n.streams.last}, log ${n.walSlopeMBPerHour} MB an hour over ${n.samples.length} minutes`;
@@ -69,9 +77,18 @@ export default {
     const driver = await world.provisioner(sleeperRunners);
     world.log(`  ${world.runners.size} runners (${sleepers} may sleep), ${pages.length} pages; ${o.minutes} minutes`);
 
+    const withChat = pages.filter((p) => p.options.chat);
+    const chatPages = withChat.slice(0, Math.ceil(withChat.length / 2));
+    const filling = performance.now();
+    for (const runner of world.runners.values()) runner.options.runMs = FULL_RUN_MS;
+    const full = new ChatLoop(chatPages, { each: FULL_RUNS });
+    full.start();
+    await full.done();
+    for (const runner of world.runners.values()) runner.options.runMs = o.runMs;
+    world.log(`  ${chatPages.length} chats had ${full.accepted.size} runs in ${Math.round((performance.now() - filling) / 1000)} s`);
+
     const activity = world.activity(pages, { rate: o.rate * RATE_FACTOR, chatsPerPageMinute: 0 });
-    const chatPages = pages.filter((p) => p.options.chat);
-    const chats = new ChatLoop(chatPages.slice(0, Math.ceil(chatPages.length / 2)), { pauseMs: 10_000, waitMs: o.runMs + 60_000 });
+    const chats = new ChatLoop(chatPages, { pauseMs: 10_000, waitMs: o.runMs + 60_000 });
     chats.start();
     const meter = world.meter('soak');
     const samples = [];
@@ -118,7 +135,7 @@ export default {
         streams: last.own?.['tilee_sse_streams_open{bus="board"}'] ?? null,
         hubSqlite: sizeOf(path.join(world.dataDir, 'hub.sqlite')),
         wal: sizeOf(path.join(world.dataDir, 'hub.sqlite-wal')),
-        dataFolder: folderBytes(world.dataDir),
+        dataFolder: await folderBytes(world.dataDir),
         waitP99: spread(lines.flatMap((l) => l.waits)).p99,
         asleep: driver.asleep.size,
       };
@@ -128,7 +145,7 @@ export default {
     }
     await chats.stop();
     await world.stopActivity(activity);
-    const stage = meter.finish({ minutes: o.minutes });
+    const stage = await meter.finish({ minutes: o.minutes });
 
     // After the first fifth.
     const settled = samples.slice(Math.floor(samples.length / 5));

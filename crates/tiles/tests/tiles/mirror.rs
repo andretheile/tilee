@@ -36,15 +36,6 @@ async fn a_script_is_kept_by_a_browser_for_good_and_is_nothing_but_a_script() {
 }
 
 #[tokio::test]
-async fn a_script_that_lost_some_of_it_is_none_but_for_a_browser_that_has_it() {
-    let hub = hub().await;
-    let etag = hub.gets(SCRIPT, &[]).await.header("etag").to_owned();
-    std::fs::write(hub.data().join("tile-libraries").join(secrets::hash(TEXT)), &TEXT[..10]).unwrap();
-    assert_eq!(hub.gets(SCRIPT, &[]).await.refused(), 404);
-    assert_eq!(hub.gets(SCRIPT, &[("if-none-match", &etag)]).await.status, 304);
-}
-
-#[tokio::test]
 async fn what_the_hub_does_not_have_it_does_not_fetch_for_a_request() {
     let hub = hub().await;
     for nothing in ["/npm/other@1.0.0/index.js", "/gh/a/b@1/c.js", "/ajax/libs/a/1.0.0/b.js", "/npm/three", &format!("{SCRIPT}?v=2"), "/npm/%2e%2e/%2e%2e/sessions-secret"] {

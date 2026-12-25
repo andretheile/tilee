@@ -169,7 +169,7 @@ describe('who takes it', () => {
     // Nothing went to the workspace between the two.
     const tile = await bob.asks.asked('library-take');
     expect(tile).toMatchObject({ entry: made.id, name: 'runs', project: { name: 'garmin_sync', lockSha256: sha256(LOCK) } });
-    expect(tile.files.map(({ path }) => path)).toEqual(['index.html', 'widget.json', 'job.py', 'refresh.py']);
+    expect(tile.files.map(({ path }) => path).sort()).toEqual(['index.html', 'job.py', 'refresh.py', 'widget.json']);
     expect(await outcome(() => bob.asks.answers(tile, { widget: 'runs' }), taken.body.trigger)).toMatchObject({ type: 'library-take', ok: true, entry: made.id, widget: 'runs' });
     expect((await bob.list()).projects).toMatchObject([{ name: 'garmin_sync', source: 'packages', offered: { by: 'Alice Example' }, purpose: 'Syncs the watch' }]);
 

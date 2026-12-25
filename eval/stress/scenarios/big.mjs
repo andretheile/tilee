@@ -153,7 +153,7 @@ export default {
     let activity = world.activity(pages, { rate: o.rate });
     await sleep(o.seconds * 1000);
     await world.stopActivity(activity);
-    const baseline = baselineMeter.finish();
+    const baseline = await baselineMeter.finish();
 
     // --- the big account does the ordinary things, the others as before ---
     big.reset();
@@ -173,7 +173,7 @@ export default {
       await sleep(1000);
     }
     await world.stopActivity(activity);
-    const stage = meter.finish({ big: big.summary() });
+    const stage = await meter.finish({ big: big.summary() });
     const longest = stage.wait?.max ?? null;
     const compared = againstBaseline(baseline.requests, stage.requests, { factor: BASELINE_FACTOR, floorMs: BASELINE_FLOOR_MS, minCount: 10, kinds: /^(page|runner)\./ });
     const worse = compared.filter((c) => !c.ok);

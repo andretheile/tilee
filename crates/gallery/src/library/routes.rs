@@ -40,6 +40,8 @@ const REQUEST_MOST: usize = 500;
 const FOUND_MOST: usize = 24;
 const MATCHES_MOST: usize = 3;
 const SMALL: usize = 8 * 1024;
+/// A name, and what a person agrees to.
+const A_YES: usize = 4 * 1024;
 const CARDS: usize = 16 * 1024;
 /// A builder offers so many things at once, each with a sentence of so many UTF-16 units.
 const CARDS_MOST: usize = 3;
@@ -289,7 +291,7 @@ struct Take {
 async fn take(State(library): On, caller: Caller, Path(id): Path<String>, Query(asked): Query<Asked>, sent: Sent) -> Answer<Response> {
     only_a_person(&caller, "taking is the person's, on the page")?;
     let id = id.parse().map_err(|_| unknown_entry())?;
-    let Take { version, name, place, agreed } = sent.json(SMALL).await?;
+    let Take { version, name, place, agreed } = sent.json(A_YES).await?;
     let reader = asked.reader(&library, &caller).await?;
     library.take(&caller, &reader, id, (version, &agreed), (name, place.unwrap_or(true))).await
 }
@@ -303,7 +305,7 @@ async fn update(State(library): On, caller: Caller, Path(tile): Path<String>, Qu
 async fn renew(State(library): On, caller: Caller, Path(tile): Path<String>, Query(asked): Query<Asked>, sent: Sent) -> Answer<(StatusCode, Json<OnItsWay>)> {
     only_a_person(&caller, UPDATES)?;
     let tile = named(&tile)?;
-    let yes = sent.json(SMALL).await?;
+    let yes = sent.json(A_YES).await?;
     let reader = asked.reader(&library, &caller).await?;
     Ok((StatusCode::ACCEPTED, Json(library.renew(&caller, &reader, &tile, yes).await?)))
 }
