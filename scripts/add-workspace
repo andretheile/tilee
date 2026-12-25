@@ -27,7 +27,7 @@
 # an account chose.
 #
 # Before the container starts, a short-lived container prepares the volumes for the image and
-# writes the token into a file that only the runner reads (runner/exec/board-prep). It also makes
+# writes the token into a file that only the runner reads (board-prep). It also makes
 # the two sub-folders that the workspace's container mounts on their own, so that nobody in it can
 # rename, remove or replace them: the repo's memory/ (the assistant's notes, the runner's) at
 # /workspace/memory and the file space's kept/ at /files/kept; Docker refuses to start a container

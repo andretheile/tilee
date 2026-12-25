@@ -8,9 +8,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { RUNNER_DIR } from './helpers.ts';
+import { ROOT } from '../support/hub.ts';
 
-const DOCKER_DIR = path.join(RUNNER_DIR, '..', 'docker');
+const DOCKER_DIR = path.join(ROOT, 'docker');
 
 /** The instructions of a Dockerfile: comment lines dropped, continued lines joined. */
 function instructions(text: string): string[] {

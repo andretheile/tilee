@@ -62,9 +62,9 @@ pub fn run(called: &OsStr, args: &[OsString]) -> Option<ExitCode> {
         AsRunner::NAME => step::run::<AsRunner>(),
         Supervise::NAME => step::run::<Supervise>(),
         Within::NAME => step::run::<Within>(),
-        "board-git" => stand_ins::git(),
+        "git" => stand_ins::git(),
         "board-agy-refuse" => stand_ins::refuse(),
-        "board-opencode" => stand_ins::opencode(args),
+        "opencode" => stand_ins::opencode(args),
         "board-webfetch" => webfetch(),
         "board-agy-share" => share(name, args),
         "board-repo" => {

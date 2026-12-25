@@ -114,6 +114,17 @@ for shell in $(grep '^/' /etc/shells | xargs -n1 readlink -f | sort -u); do
   chmod 0750 "$shell"
 done
 
+# Whatever a shell is called here, those who may start none cannot, and Grok Build only the one that it needs.
+may() { setpriv --reuid="$1" --regid="$1" --init-groups test -x "$2"; }
+for shell in $(grep '^/' /etc/shells); do
+  for who in claude codex agy copilot opencode imap intake projcmd1 projcmd2 projcmd3 projcmd4; do
+    if may "$who" "$shell"; then echo "$who can start $shell" >&2; exit 1; fi
+  done
+  if may grok "$shell" && [ "$(readlink -f "$shell")" != "$(readlink -f /bin/sh)" ]; then echo "grok can start $shell" >&2; exit 1; fi
+  may work "$shell"
+done
+may grok /bin/sh
+
 # A shared folder takes the number of its group; nobody else may have become somebody they are not.
 test "$(id -G imap)" = 1014
 test "$(id -G intake)" = 1015

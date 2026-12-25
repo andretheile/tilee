@@ -1,6 +1,6 @@
 # Codex's configuration in a workspace. The runner
-# writes this into ~/.codex/config.toml of the user codex before every run (runner/exec/
-# board-codex-home); whatever was there is replaced. On purpose it has no notify program, no MCP
+# writes this into ~/.codex/config.toml of the user codex before every run (board-codex-home);
+# whatever was there is replaced. On purpose it has no notify program, no MCP
 # servers, no hooks, no providers or addresses of its own and no profiles.
 
 # A permission profile that allows everything and needs no sandbox (a profile that may write

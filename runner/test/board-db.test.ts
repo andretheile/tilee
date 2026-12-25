@@ -135,7 +135,7 @@ describe('board-db and the projects\' schemas and slots', () => {
     expect(res.stderr).not.toMatch(/Traceback/);
     const lines = res.stdout.trim().split('\n');
     expect(lines[0]).toBe("{'ended': 1, 'left': 0}");
-    expect(lines[1]).toBe("[('postgres', \"-- The roles of a workspace's database, run by runner/exec/board-db as\"), ('board', 'select board.slot_settings(2)')]");
+    expect(lines[1]).toBe("[('postgres', \"-- The roles of a workspace's database, run by board-db as\"), ('board', 'select board.slot_settings(2)')]");
     expect(lines[3]).toBe("[('board', 'select board.slot_settings(4)')]");
   });
 });

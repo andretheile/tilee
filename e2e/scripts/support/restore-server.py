@@ -64,12 +64,12 @@ if me == 'docker':
         if 'board-db-presence' in cmd:
             print('present')
             sys.exit(0)
-        if len(cmd) >= 4 and cmd[2].endswith('/board-db'):
-            if cmd[3] == 'schemas':
+        if cmd[0].endswith('/board-db'):
+            if cmd[1] == 'schemas':
                 sys.stdout.write(read('schemas-now'))
                 sys.exit(0)
-            if cmd[3] == 'schema':
-                log('board-db schema ' + cmd[4])
+            if cmd[1] == 'schema':
+                log('board-db schema ' + cmd[2])
                 if os.path.exists(os.path.join(S, 'schema-fails')):
                     print('board-db: the schema could not be made (stand-in)', file=sys.stderr)
                     sys.exit(1)

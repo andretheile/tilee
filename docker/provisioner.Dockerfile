@@ -7,7 +7,7 @@
 # scripts/up builds and starts it (scripts/start-provisioner) when .env sets PROVISIONER_SOCKET;
 # docker/README.md, "The provisioner", says how it runs. It builds with Docker's classic builder,
 # which the server has (no BuildKit there): nothing in it is BuildKit's alone, which
-# runner/test/dockerfiles.test.ts checks. It never pulls an image at run time.
+# e2e/scripts/dockerfiles.test.ts checks. It never pulls an image at run time.
 
 # Debian 13 (trixie), slim: the digest of the multi-platform index (amd64 and arm64), read with
 # `docker buildx imagetools inspect debian:13.8-slim`. Its bash is fixed by this digest, and

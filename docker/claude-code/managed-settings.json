@@ -19,11 +19,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/usr/bin/python3",
-            "args": [
-              "-IB",
-              "/opt/board/runner/exec/board-webfetch"
-            ],
+            "command": "/opt/board/runner/exec/board-webfetch",
+            "args": [],
             "timeout": 10,
             "onFailure": "block"
           }

@@ -437,7 +437,7 @@ flowchart LR
     Script -->|"bin/board"| Runner
 ```
 
-**Runner. Begun:** its way to the hub, the repository, the secrets, the board, the scripts and jobs of tiles, the agents with their runs in the chat, their notes and the check of what they can get at, the database with the room that it and the files may take, the originals that tiles keep, the projects from outside, the mailbox, the tiles' readers of files and the connector are there; it takes the place of the runner in TypeScript next. `crates/runner` holds the stream on which the hub asks for something and answers it; watches the board and uploads it; runs agents, scripts on their schedules and jobs. A run of any agent looks the same to the rest of it, and what is peculiar to one agent is known in one file for it alone. It has the workspace's token and passes it to nobody.
+**Runner.** `crates/runner` holds the stream on which the hub asks for something and answers it; watches the board and uploads it; runs agents, scripts on their schedules and jobs. A run of any agent looks the same to the rest of it, and what is peculiar to one agent is known in one file for it alone. It has the workspace's token and passes it to nobody.
 
 | Part of the runner | What it is for | What it hides |
 |---|---|---|
@@ -464,7 +464,7 @@ flowchart LR
 | **sleep** | Whether this is a moment to stop the workspace | All that would be cut off or not be sent, and that nothing begins once it said yes |
 | **users** | Starting a program as another user, also one that wants a terminal | The services |
 
-**Workspace. Begun:** the start program, the services, the agents' shell, the preparation of the volumes, the database's supervisor and the helpers are there, for the image to use once the runner does. `crates/workspace` is one small program with many names: the start program, which gives up every right before anything else runs; one service for each Unix user, the only way from one user to another; the supervisor, which makes the database at its first need and holds every session to its limits; and the helpers that act as one user each: for the files of the repository and of the file space, a project's programs, its repository and its packages, a tile's reader of a file, and the person's mailbox. What a stranger wrote is taken apart by them, never by the runner. Before a container is made, the same program prepares its volumes in a container of its own. Its library is the way to a service, which the runner uses. No `unsafe` in it, and no program that is root once the container has started.
+**Workspace.** `crates/workspace` is one small program with many names: the start program, which gives up every right before anything else runs; one service for each Unix user, the only way from one user to another; the supervisor, which makes the database at its first need and holds every session to its limits; and the helpers that act as one user each: for the files of the repository and of the file space, a project's programs, its repository and its packages, a tile's reader of a file, and the person's mailbox. What a stranger wrote is taken apart by them, never by the runner. Before a container is made, the same program prepares its volumes in a container of its own. Its library is the way to a service, which the runner uses. No `unsafe` in it, and no program that is root once the container has started.
 
 **Provisioner.** `crates/provisioner` takes jobs from the hub and makes them so with Docker, whatever state it finds. From the hub it takes a job's kind, a handle and a token and nothing else: the image, limits, mounts and commands are its own settings, so that a hub in the wrong hands cannot start what it likes.
 
@@ -511,4 +511,4 @@ What is in which file is in [chapter 8](08-concepts.md#where-the-data-is).
 
 ## What is built
 
-All of it but one: **the runner in Rust**. `crates/runner` and `crates/workspace` have what [Inside a workspace](#inside-a-workspace) says they have. The image of the workspace still has the runner in TypeScript (`runner/`), which does all of it, until the one in Rust passes `e2e/workspace` too.
+Everything on this page. No image has anything of `runner/` any more; the folder goes next.

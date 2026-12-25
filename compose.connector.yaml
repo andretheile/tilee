@@ -24,8 +24,6 @@ services:
     security_opt:
       - no-new-privileges:true
     entrypoint:
-      - /usr/bin/python3
-      - -I
       - /opt/board/runner/exec/board-prep
       - forward
       - --connector

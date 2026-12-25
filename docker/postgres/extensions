@@ -1,5 +1,5 @@
 # The extensions the workspace's database gets: one name per line,
-# created by runner/exec/board-db as db at every start. Only extensions the image ships can be
+# created by board-db as db at every start. Only extensions the image ships can be
 # named (PostgreSQL's own contrib modules are in it); the roles board_rw and board_ro can add none
 # themselves. None by default. To allow one, add its name here, rebuild the image and recreate the
 # workspaces, for example:

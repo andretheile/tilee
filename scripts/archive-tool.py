@@ -43,7 +43,7 @@ the file space's part the kept originals come first: `kept/`, then `kept/.kept.j
 link, no `.incoming/`), and the export takes them only from the runner's own folder; the import gives
 them the runner's owner and the modes the preparing step and the runner give them. The files
 attached to chat messages, `uploads/` and below, it gives work's owner and the modes
-runner/exec/board-upload gives them, so that script and job only read them.
+board-upload gives them, so that script and job only read them.
 Its only members are files, folders and symbolic links, and the pax records path, linkpath, size
 and mtime. The archive is a tar of manifest.json and the parts, in this order: manifest.json,
 manifest.mac, hub.json, repo.tar.gz, home.tar.gz (only in an encrypted archive), files.tar.gz,
@@ -240,9 +240,9 @@ def link_problem(part, name, target):
 
 
 # What of the runner's own state in its home becomes an argument of a program. The agents'
-# session ids (runner/src/sessions.ts) go to the agent's CLI (--resume <id>, exec resume <id>): each
+# session ids (crates/runner/src/agents/sessions.rs) go to the agent's CLI (--resume <id>, exec resume <id>): each
 # must be one, as the hub's own are (crates/kit/src/archive.rs), never anything an option could be:
-# the runner's own rule (runner/src/sessions.ts, SESSION_ID), at most 128.
+# the runner's own rule (crates/runner/src/agents/heard.rs, is_session), at most 128.
 # Its jobs (jobs.json) are taken only with ids of their pattern by the runner itself, and nothing else
 # there is an argument or a path.
 RUNNER_SESSIONS = 'runner/.board-runner/sessions.json'
@@ -1107,7 +1107,7 @@ def write_new(path, data):
 def repo_dir_mode(rel):
     """
     memory/, memory/tiles/ and the folders of the sets of notes in them get the modes that preparing
-    the volumes and the runner give them (runner/exec/board_fs.py, settle_notes): every set closed.
+    the volumes and the runner give them: every set closed.
     What an older archive has in memory/ beside them, the preparing step moves into memory/board/.
     """
     parts = rel.split('/')
@@ -1139,7 +1139,7 @@ def kept_mode(rel, kind):
 def uploads_mode(rel, kind):
     """
     The modes of the files attached to chat messages, uploads/ and all below it, as
-    runner/exec/board-upload gives them: folders 2755, files 644, never runnable and never what the
+    board-upload gives them: folders 2755, files 644, never runnable and never what the
     archive says. work makes, moves and removes what is in them; script and job, the group files,
     only read, so that a tile's script or a job cannot change in place a file a person attached.
     None for everything else.
@@ -1297,7 +1297,7 @@ def cmd_extract(args):
             os.close(stack.pop()[1])
 
     if part == 'home':
-        # The marker of prepared volumes, as runner/exec/board-prep writes it for a new workspace: the
+        # The marker of prepared volumes, as board-prep writes it for a new workspace: the
         # homes are in place, and board-prep makes an empty one for each user whose home is not in
         # the archive.
         payload = (json.dumps({'layout': 'users', 'phase': 'done', 'manifest': {}}, indent=1) + '\n').encode()
