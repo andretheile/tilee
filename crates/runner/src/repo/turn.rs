@@ -71,12 +71,21 @@ impl Turn<'_> {
 
     /// Commits one file as it is in the folder, or that it is gone. `None` when the latest commit has it so.
     pub async fn commit_file(&self, path: &str, message: &str) -> Result<Option<String>> {
-        let edits: Vec<_> = match (self.files.look(path).await?, self.files.read(path).await?) {
-            (_, Some(now)) => self.git.lacking(vec![Write::shared(path, now)]).await?.into_iter().map(Edit::Write).collect(),
-            (None, None) => vec![Edit::Remove(path.to_owned())],
-            // Something else is there.
-            (Some(_), None) => Vec::new(),
-        };
+        self.commit_files(&[path], message).await
+    }
+
+    /// The same for several files, in one commit.
+    pub async fn commit_files(&self, paths: &[&str], message: &str) -> Result<Option<String>> {
+        let (mut there, mut edits) = (Vec::new(), Vec::new());
+        for path in paths {
+            match (self.files.look(path).await?, self.files.read(path).await?) {
+                (_, Some(now)) => there.push(Write::shared(*path, now)),
+                (None, None) => edits.push(Edit::Remove((*path).to_owned())),
+                // Something else is there.
+                (Some(_), None) => {}
+            }
+        }
+        edits.extend(self.git.lacking(there).await?.into_iter().map(Edit::Write));
         if edits.is_empty() { Ok(None) } else { self.git.commit_as_is(&edits, message).await }
     }
 

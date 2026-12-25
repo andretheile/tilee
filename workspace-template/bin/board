@@ -1471,6 +1471,11 @@ function validateTheme(problems) {
       bad(variants.length > 0 ? `"variant" of the style "${style}" must be one of ${variants.map((v) => `"${v}"`).join(', ')}` : `"variant" does not go with the style "${style}", which has none`);
     }
   }
+  // A look of the user's own, laid over the style beside it.
+  if (t.look !== undefined) {
+    if (typeof t.look !== 'string' || !NAME_RE.test(t.look)) bad('"look" must be the name of a file in looks/, without ".json"');
+    else if (!fs.existsSync(path.join(ROOT, 'looks', `${t.look}.json`))) bad(`"look" is "${t.look}", and there is no looks/${t.look}.json`);
+  }
   oneOf('today', ['headline', 'card']);
   oneOf('chat', ['bar', 'float']);
   oneOf('pattern', ['arches', 'leaves', 'diamonds', 'checks', 'none']);
@@ -1495,7 +1500,7 @@ function validateTheme(problems) {
   }
 }
 
-const THEME_FIELDS = ['version', 'mode', 'style', 'variant', 'today', 'chat', 'pattern', 'palette', 'accent', 'radius', 'font', 'fontSize', 'density', 'background', 'tileOpacity'];
+const THEME_FIELDS = ['version', 'mode', 'style', 'variant', 'today', 'chat', 'pattern', 'palette', 'accent', 'radius', 'font', 'look', 'fontSize', 'density', 'background', 'tileOpacity'];
 const THEME_STYLES = ['day', 'glaze', 'leaf', 'lines', 'terminal', 'calm', 'atelier', 'clean', 'paper', 'contrast', 'soft', 'neon'];
 const THEME_VARIANTS = {
   day: ['calm', 'atelier', 'clean', 'paper', 'soft', 'neon'],

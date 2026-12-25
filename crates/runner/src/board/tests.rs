@@ -1,5 +1,8 @@
 //! What goes to the hub of a board, against a hub that takes everything.
 
+use std::future::ready;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use serde_json::{Value, json};
 use tilee_stand_ins::{Asked, Reply, Web};
 use tokio::sync::mpsc::unbounded_channel;
@@ -15,19 +18,27 @@ struct Stand {
     board: Board,
     hub: Hub,
     web: Web,
+    /// Whether the hub is one from before there were looks of a person's own.
+    is_old: Arc<AtomicBool>,
     /// The requests before were looked at.
     seen: usize,
 }
 
 impl Stand {
     async fn new() -> Self {
-        let answer = async |asked: Asked| {
+        let is_old = Arc::new(AtomicBool::new(false));
+        let was_told = Arc::clone(&is_old);
+        let answer = move |asked: Asked| {
             let has = match (asked.method.as_str(), asked.path.as_str()) {
+                ("PUT", _) if was_told.load(Ordering::Relaxed) && String::from_utf8_lossy(&asked.body).contains("looks/") => {
+                    let refusal = json!({ "error": { "code": "invalid_path", "message": "" } }).to_string();
+                    return ready(Reply::Answer { status: 400, headers: Vec::new(), body: refusal.into() });
+                }
                 ("GET", "/api/workspace/sites") => json!({ "draft": { "gone": "a" }, "published": { "gone": "a" } }),
                 ("GET", "/api/workspace/tile-runs") => json!({ "tiles": {} }),
                 _ => json!({}),
             };
-            Reply::ok(has.to_string())
+            ready(Reply::ok(has.to_string()))
         };
         let (web, hub) = crate::hub::tests::hub(answer).await;
         let workspace = Workspace::new();
@@ -39,12 +50,16 @@ impl Stand {
         let projects = crate::projects::tests::none(&workspace.repository, &secrets, &hub);
         let parts = Parts { repository: Arc::clone(&workspace.repository), secrets, scripts, projects, reports, hub: hub.clone(), log };
         let board = Board::new(parts, Awaited::new(None, None));
-        Self { workspace, board, hub, web, seen: 0 }
+        Self { workspace, board, hub, web, is_old, seen: 0 }
     }
 
     /// Sends a report, and gives what the hub was asked to change.
     async fn send(&mut self, report: &mut impl Report) -> Vec<(String, Value)> {
-        report.send(&self.hub, false).await.unwrap();
+        self.send_as(report, false).await
+    }
+
+    async fn send_as(&mut self, report: &mut impl Report, anew: bool) -> Vec<(String, Value)> {
+        report.send(&self.hub, anew).await.unwrap();
         let asked = self.web.asked().split_off(self.seen);
         self.seen += asked.len();
         let changes = asked.into_iter().filter(|asked| asked.method != "GET").map(|asked| {
@@ -88,6 +103,25 @@ async fn a_view_goes_when_it_is_another() {
     stand.workspace.commit("Clock");
     let sent = stand.send(&mut published).await;
     assert_eq!((&sent[0].1["commit"], sent[0].1["files"].get("playbooks/clock.md")), (&stand.head(), None));
+}
+
+/// It would refuse all of the board because of a look, and nobody would see what changes any more.
+#[tokio::test]
+async fn a_hub_that_knows_no_looks_gets_the_board_without_them() {
+    let mut stand = Stand::new().await;
+    let (mut draft, mut published) = (Shown::draft(stand.board.clone()), Shown::published(stand.board.clone()));
+    let looks = |sent: &[(String, Value)]| sent.iter().map(|(_, body)| body["files"].get("looks/cookbook.json").is_some()).collect::<Vec<_>>();
+    stand.is_old.store(true, Ordering::Relaxed);
+    stand.workspace.write("looks/cookbook.json", "{}");
+    stand.workspace.commit("A look");
+    assert_eq!(looks(&stand.send(&mut draft).await), [true, false]);
+    // It is asked once, for both views.
+    assert_eq!(looks(&stand.send(&mut published).await), [false]);
+    assert_eq!((stand.send(&mut draft).await, stand.send(&mut published).await), (vec![], vec![]));
+    // After the next connection it may be another hub.
+    assert_eq!(looks(&stand.send_as(&mut draft, true).await), [true, false]);
+    stand.is_old.store(false, Ordering::Relaxed);
+    assert_eq!((looks(&stand.send_as(&mut draft, true).await), looks(&stand.send_as(&mut published, true).await)), (vec![true], vec![true]));
 }
 
 #[tokio::test]

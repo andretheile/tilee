@@ -10,6 +10,7 @@ Every field is optional. A file that names a `style` keeps that style's look: a 
 | `mode` | `auto` (follows the user's system), `light`, `dark` |
 | `style` | The look: `day` ("Calm" on the board page), `glaze` ("Glazed tiles"), `leaf` ("Tear-off calendar"), `lines` ("One line each": the board as a list, what is due today open beside it), `terminal` or `contrast`. A file without `style` shows the standard look, `day`. When you set a style, write it out: a named style stays as it is. `calm`, `atelier`, `clean`, `paper`, `soft` and `neon` are styles from before: see below |
 | `variant` | A ready-made variant of the look, in other colours: of `day` it is `calm` ("First version"), `atelier`, `clean`, `paper`, `soft` or `neon` (these have their own corners and font too), of `lines` `mint`, `butter`, `sky` or `stone`, of `terminal` `green`, `amber` or `blue`. Leave it out for the look's own; the other looks have none |
+| `look` | A look of the user's own: the name of its file `looks/<name>.json`, without `.json`. It is laid over the look it is made from, which `style` names beside it, and takes the place of a `variant`. When the user asks for another look, leave it out |
 | `today` | `headline` or `card`: Today as the board's headline or on a card above the tiles. Only for `day` |
 | `chat` | `bar` or `float`: the button of the chat at the top or floating at the lower right. Only for `day` and the styles from before; on a phone it is at the foot of the screen either way |
 | `pattern` | `arches`, `leaves`, `diamonds`, `checks` or `none`: another pattern in the top bar and in the free places between the tiles, or none. Only for `glaze`. Leave it out for the one made from the board's name |
@@ -22,7 +23,7 @@ Every field is optional. A file that names a `style` keeps that style's look: a 
 | `background` | `{ "kind": "none" }`, `{ "kind": "gradient", "preset": "travertine" }` (presets: `travertine`, `terracotta`, `moss`, `mist`, `ember`, `meadow`, `dusk`, `aurora`) or `{ "kind": "image" }` (the user's own picture, which the user uploads on the board page). Gradient and image take optional `dim` 0 to 0.7 and `blur` 0 to 24 |
 | `tileOpacity` | 0.6 to 1: how solid tiles are over a background |
 
-On the board page the user picks a look and adjusts it in the section below it. Choosing a look leaves out `variant`, `today`, `chat`, `pattern`, `palette`, `accent`, `radius` and `font`, so that the look's own apply, and choosing a variant leaves out the last four; keep that when the user asks for one.
+On the board page the user picks a look and adjusts it in the section below it. Choosing a look leaves out `look`, `variant`, `today`, `chat`, `pattern`, `palette`, `accent`, `radius` and `font`, so that the look's own apply, and choosing a variant leaves out `look` and the last four; keep that when the user asks for one.
 
 A look brings some of these fields itself, and what the file holds of them shows again with another look but changes nothing meanwhile:
 

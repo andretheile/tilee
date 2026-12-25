@@ -17,11 +17,14 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { PLAYBOOK_LIMITS } from '@tilee/rules/playbook';
 import type { Git } from './git.ts';
+import { lookOf } from '@tilee/rules/board-rules';
 import {
   isSnapshotPath,
   playbookOf,
   SNAPSHOT_MAX_BYTES,
   SNAPSHOT_MAX_FILE_BYTES,
+  SNAPSHOT_MAX_LOOK_BYTES,
+  SNAPSHOT_MAX_LOOKS,
   SNAPSHOT_TOP_FILES,
   SNAPSHOT_WIDGET_FILES,
 } from '@tilee/rules/snapshot';
@@ -117,8 +120,10 @@ function order(a: string, b: string): number {
   const rank = (p: string) => {
     const top = (SNAPSHOT_TOP_FILES as readonly string[]).indexOf(p);
     if (top >= 0) return [top, '', 0] as const;
+    const look = lookOf(p);
+    if (look !== null) return [SNAPSHOT_TOP_FILES.length, look, 0] as const;
     const widget = widgetOf(p) ?? '';
-    return [SNAPSHOT_TOP_FILES.length, widget, (SNAPSHOT_WIDGET_FILES as readonly string[]).indexOf(path.posix.basename(p))] as const;
+    return [SNAPSHOT_TOP_FILES.length + 1, widget, (SNAPSHOT_WIDGET_FILES as readonly string[]).indexOf(path.posix.basename(p))] as const;
   };
   const [ra, wa, fa] = rank(a);
   const [rb, wb, fb] = rank(b);
@@ -130,17 +135,18 @@ function order(a: string, b: string): number {
 /** The paths a draft may carry: a published snapshot's and the tiles' playbooks. */
 const isDraftPath = (p: string): boolean => isSnapshotPath(p) || playbookOf(p) !== null;
 
-/** The most a file of this path may have: a playbook's limit, or 1 MB. */
-const limitOf = (p: string): number => (playbookOf(p) === null ? SNAPSHOT_MAX_FILE_BYTES : PLAYBOOK_LIMITS.bytes);
+/** The most a file of this path may have: a playbook's or a look's limit, or 1 MB. */
+const limitOf = (p: string): number => (playbookOf(p) !== null ? PLAYBOOK_LIMITS.bytes : lookOf(p) !== null ? SNAPSHOT_MAX_LOOK_BYTES : SNAPSHOT_MAX_FILE_BYTES);
 
 function tooLarge(p: string, size: number): string {
+  if (lookOf(p) !== null) return `larger than a look may be (${size} bytes, at most ${SNAPSHOT_MAX_LOOK_BYTES})`;
   return playbookOf(p) === null ? `larger than 1 MB (${(size / MB).toFixed(2)} MB)` : `larger than a playbook may be (${size} bytes, at most ${PLAYBOOK_LIMITS.bytes})`;
 }
 
 /**
  * Applies the snapshot rules to a list of candidate files: allowed paths only (`allow`, a published
- * snapshot's by default), at most 200 widgets (by name), at most 1 MB per file (a playbook
- * PLAYBOOK_LIMITS.bytes) and 8 MB in all. A widget that would push the snapshot over 8 MB is left out
+ * snapshot's by default), at most 200 widgets and 12 looks (by name), at most 1 MB per file (a playbook
+ * PLAYBOOK_LIMITS.bytes, a look 4 KB) and 8 MB in all. A widget that would push the snapshot over 8 MB is left out
  * as a whole, with its playbook, so the hub never sees half a widget because of the total.
  */
 export async function selectFiles(candidates: readonly Candidate[], read: ReadFiles, guard?: SecretGuard, allow: (p: string) => boolean = isSnapshotPath): Promise<{ files: Record<string, string>; bytes: number; skipped: Skipped[] }> {
@@ -150,6 +156,7 @@ export async function selectFiles(candidates: readonly Candidate[], read: ReadFi
   // Plan with the sizes the source reports, so that nothing oversized is ever read.
   const widgets: string[] = [];
   const planned: Candidate[] = [];
+  let looks = 0;
   for (const c of allowed) {
     const widget = widgetOf(c.path);
     if (widget !== null && !widgets.includes(widget)) {
@@ -161,6 +168,10 @@ export async function selectFiles(candidates: readonly Candidate[], read: ReadFi
     }
     if (c.size > limitOf(c.path)) {
       skipped.push({ path: c.path, reason: tooLarge(c.path, c.size) });
+      continue;
+    }
+    if (lookOf(c.path) !== null && ++looks > SNAPSHOT_MAX_LOOKS) {
+      skipped.push({ path: c.path, reason: `more than ${SNAPSHOT_MAX_LOOKS} looks` });
       continue;
     }
     planned.push(c);
@@ -236,6 +247,14 @@ async function draftCandidates(dir: string): Promise<Candidate[]> {
   for (const name of SNAPSHOT_TOP_FILES) {
     const stat = await lstatOrNull(path.join(dir, name));
     if (stat?.isFile()) candidates.push({ path: name, size: stat.size });
+  }
+  const looksDir = path.join(dir, 'looks');
+  if ((await lstatOrNull(looksDir))?.isDirectory()) {
+    for (const file of await fs.readdir(looksDir).catch(() => [] as string[])) {
+      if (lookOf(`looks/${file}`) === null) continue;
+      const stat = await lstatOrNull(path.join(looksDir, file));
+      if (stat?.isFile()) candidates.push({ path: `looks/${file}`, size: stat.size });
+    }
   }
   const widgetsDir = path.join(dir, 'widgets');
   const widgetsStat = await lstatOrNull(widgetsDir);

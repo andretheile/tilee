@@ -5,6 +5,7 @@
 //! page is answered when the hub has the board with the change.
 
 mod edits;
+mod look;
 mod new_tile;
 mod own_scripts;
 mod playbook;
@@ -64,7 +65,7 @@ fn reason(why: &impl ToString) -> String {
 impl Board {
     /// Says what the runner does for each kind of change.
     pub fn answer(&self, kinds: &mut Kinds) {
-        self.on(kinds, "board-edit", Self::edit);
+        self.on(kinds, "board-edit", Self::change);
         self.on(kinds, "restore", Self::restore);
         self.on(kinds, "library-take", Self::take);
         self.on(kinds, "library-update-check", Self::check_update);
