@@ -24,6 +24,9 @@ use crate::{Chat, Ended};
 /// How long the reason may be why a run did not end well.
 const ERROR: usize = 500;
 
+/// From so many tokens on, a conversation is long: each step of a run takes longer then, as the model reads all of it anew.
+const LONG: u64 = 200_000;
+
 /// How a run ended, as its workspace says it. The default is an end that the workspace says nothing of.
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -52,6 +55,8 @@ pub(crate) struct End {
     looks: UpTo<TileName, 50>,
     /// The model that answered.
     model: Option<String>,
+    /// How long the agent's conversation is now, in tokens, where the agent says it.
+    context_tokens: Option<u64>,
     /// The agent refused the thinking level, and did the run without one.
     #[serde(default)]
     effort_ignored: bool,
@@ -227,6 +232,7 @@ fn answer(kept: &Kept, end: &End) -> Option<(Sentence, Under)> {
         changed_offered: some(&end.widgets, built && is_done),
         playbooks: some(&end.playbooks, built),
         looks: some(&end.looks, built),
+        is_long: built && end.context_tokens.is_some_and(|tokens| tokens >= LONG),
         ..kept.under.clone()
     };
     if !is_done {

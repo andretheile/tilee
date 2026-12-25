@@ -4096,6 +4096,8 @@ export interface ChatMessage {
    * text as the person's message.
    */
   next?: string[];
+  /** On a builder's answer: its conversation has grown long, which slows each step. The page offers a new one under the newest answer. */
+  long?: true;
   /** On an agent's answer: its run proposes changes of the person's settings, which wait for them (GET /api/chat/settings says which, and how they stand). */
   settings?: true;
   /** On an agent's answer: the names of keys its run asks for, at most three. The page draws a field for each that a tile of the person's names (SettingsCards.tsx). */

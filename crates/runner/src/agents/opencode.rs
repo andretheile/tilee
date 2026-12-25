@@ -112,8 +112,14 @@ impl Reader for Lines {
                 heard.uses(call, text(&part["tool"]), &state["input"]);
                 heard.has_used(call, if state["status"] == "error" { Err(text(&state["error"])) } else { Ok(()) });
             }
-            // Another step follows its use of a tool.
-            "step_finish" if part["reason"] != "tool-calls" => heard.has_answered(""),
+            "step_finish" => {
+                let tokens = &part["tokens"];
+                heard.has_read([&tokens["input"], &tokens["cache"]["read"], &tokens["cache"]["write"]]);
+                // Another step follows its use of a tool.
+                if part["reason"] != "tool-calls" {
+                    heard.has_answered("");
+                }
+            }
             "error" => {
                 let (error, data) = (&line["error"], &line["error"]["data"]);
                 let name = text(&error["name"]);
@@ -159,15 +165,16 @@ mod tests {
             line("step_start", json!({})),
             line("text", json!({ "id": "p1", "text": "I will." })),
             line("tool_use", json!({ "callID": "t", "tool": "bash", "state": { "input": { "command": "ls" } } })),
-            line("step_finish", json!({ "reason": "tool-calls" })),
+            line("step_finish", json!({ "reason": "tool-calls", "tokens": { "input": 9, "output": 2, "cache": { "read": 0, "write": 0 } } })),
             line("step_start", json!({ "providerID": "openrouter", "modelID": "x/y" })),
             line("text", json!({ "id": "p2", "text": "Done." })),
         ];
         assert_eq!(hear(Box::new(Lines), &lines).1.word, None);
-        let end = line("step_finish", json!({ "reason": "stop" }));
+        let end = line("step_finish", json!({ "reason": "stop", "tokens": { "input": 3, "output": 2, "cache": { "read": 9, "write": 1 } } }));
         let (events, heard) = hear(Box::new(Lines), &[&lines[..], std::slice::from_ref(&end)].concat());
         assert_eq!((events.len(), heard.said.as_str(), heard.word), (3, "I will.\n\nDone.", Some(Ok("Done.".into()))));
         assert_eq!((heard.session.as_deref(), heard.model.as_deref()), (Some("ses_1"), Some("openrouter/x/y")));
+        assert_eq!(heard.context, Some(13));
 
         let word = |lines: &[Value]| hear(Box::new(Lines), lines).1.word;
         assert_eq!(word(&[end.clone(), line("step_start", json!({}))]), None);

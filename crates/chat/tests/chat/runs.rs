@@ -309,6 +309,19 @@ async fn an_answer_says_which_changed_tiles_are_in_the_gallery() {
 }
 
 #[tokio::test]
+async fn a_builders_answer_says_when_its_conversation_has_grown_long() {
+    let hub = Hub::new().await;
+    let _runner = hub.runner().await;
+    let long = async |conversation: &str, tokens: Option<u64>| {
+        let run = hub.run(conversation, "Larger letters").await;
+        assert_eq!(hub.says(&run, json!([{ "type": "end", "ok": true, "text": "Done.", "contextTokens": tokens }])).await.0, 200);
+        hub.reads(conversation).await["messages"].as_array().unwrap().last().unwrap().get("long").cloned()
+    };
+    assert_eq!([long("builder", None).await, long("builder", Some(199_999)).await, long("builder", Some(200_000)).await], [None, None, Some(json!(true))]);
+    assert_eq!(long("assistant", Some(200_000)).await, None);
+}
+
+#[tokio::test]
 async fn a_builders_answer_names_the_looks_it_made_and_an_assistants_does_not() {
     let hub = Hub::new().await;
     let _runner = hub.runner().await;

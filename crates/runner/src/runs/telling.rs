@@ -69,6 +69,8 @@ pub struct End {
     pub left: Left,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context_tokens: Option<u64>,
     #[serde(rename = "effortIgnored", skip_serializing_if = "std::ops::Not::not")]
     pub is_effort_ignored: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
