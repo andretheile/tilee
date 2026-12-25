@@ -22,6 +22,7 @@ tilee-net.workspace = true
 tilee-rules.workspace = true
 tilee-servers.workspace = true
 tilee-storage.workspace = true
+tilee-tiles.workspace = true
 tilee-workspaces.workspace = true
 tokio = { workspace = true, features = ["macros", "sync", "time"] }
 

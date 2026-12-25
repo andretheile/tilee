@@ -23,13 +23,14 @@ use axum::routing::{delete, get, post};
 use futures_util::future::BoxFuture;
 use serde_json::{Value, json};
 use tilee_boards::{Boards, Part, Shown, Stored, TileId, To, View};
-use tilee_channels::{Channels, KnownFile};
+use tilee_channels::{Channels, FileRef, KnownFile};
+use tilee_chat::{Chat, FileShown, HasFiles};
 use tilee_kit::clients::Client;
 use tilee_kit::limits::Rate;
 use tilee_kit::live::{Event, Live, Topic};
 use tilee_kit::numbers::Count;
 use tilee_kit::settings::{Env, Wrong};
-use tilee_kit::{Answer, Caller, Kit, Refusal, Routes, Sent, Who, secrets};
+use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes, Sent, Who, secrets};
 use tilee_rules::names::{PictureKey, TileName};
 use tilee_rules::passed_files::GIVEN_MAX_BYTES;
 
@@ -39,6 +40,7 @@ use arriving::Arriving;
 use kept::{File, For, Kept, New, megabytes};
 use lane::Lane;
 use picture::{Kind, NoPicture, Original};
+use served::Sealed;
 
 pub use kept::archive;
 
@@ -74,11 +76,26 @@ struct Answers {
     too_many: Count,
 }
 
+impl HasFiles for Given {
+    fn named(&self, everyone: &Everyone<'_>, account: &str, text: &str) -> Answer<Vec<FileShown>> {
+        let mut shown = Vec::new();
+        for file in FileRef::all_in(text) {
+            let found = File::find(everyone, account, file.id())?.filter(|file| file.tile.is_none());
+            shown.extend(found.map(|File { id, name, bytes, is_picture, mime, is_over, .. }| FileShown { id, name, size: bytes, is_picture, kind: mime, is_over }));
+        }
+        Ok(shown)
+    }
+
+    fn address(&self, account: &Arc<str>, id: &str, session: &Arc<str>) -> String {
+        self.address_of(&Sealed::OfChat { account: Arc::clone(account), id: id.to_owned(), session: Arc::clone(session) })
+    }
+}
+
 /// Adds the pictures of an account's tiles to their revisions.
 struct Revisions(Arc<Kept>);
 
 impl Given {
-    pub fn new(kit: &Arc<Kit>, env: &Env, channels: &Channels, boards: &Boards, sight: &Sight) -> Result<Arc<Self>, Wrong> {
+    pub fn new(kit: &Arc<Kit>, env: &Env, channels: &Channels, boards: &Boards, chat: &Chat, sight: &Sight) -> Result<Arc<Self>, Wrong> {
         let (room, of_a_day) = (env.megabytes("GIVEN_FILES_ARRIVING_MB", 64)?, env.megabytes("GIVEN_FILES_MB_PER_DAY", 1024)?);
         let largest = kit.tuning.most("given-file-bytes", GIVEN_MAX_BYTES);
         let arriving = Arriving::new(kit, room, largest).map_err(|error| Wrong(format!("DATA_DIR has no room for files that are given: {error}")))?;
@@ -121,7 +138,7 @@ impl Given {
             let kept = Arc::clone(&clears);
             async move { kept.clear_away().await }
         });
-        Ok(Arc::new(Self {
+        let given = Arc::new(Self {
             kit: Arc::clone(kit),
             boards: boards.clone(),
             sight: sight.clone(),
@@ -133,7 +150,9 @@ impl Given {
             served: of_a_client(SERVED),
             refused: of_a_client(REFUSED),
             answers: Answers { served, not_valid, not_found, too_many },
-        }))
+        });
+        chat.shows_files(Arc::clone(&given) as Arc<dyn HasFiles>);
+        Ok(given)
     }
 
     /// Where a workspace gives them, and where it and its person see and remove them.

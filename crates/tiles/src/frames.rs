@@ -1,5 +1,6 @@
 //! The documents that show the tiles, each in its frame.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -13,6 +14,7 @@ use tilee_kit::clients::Client;
 use tilee_kit::limits::Rate;
 use tilee_kit::{Deleted, Kit, Routes, Who};
 use tilee_rules::Language;
+use tilee_rules::theme::Theme;
 use tilee_scripts::Scripts;
 use tilee_web::{Compressed, Version};
 use url::form_urlencoded;
@@ -41,6 +43,22 @@ pub(crate) struct Frames {
     headers: HeaderMap,
     accounts: Rate<Arc<str>>,
     strangers: Rate<Client>,
+}
+
+/// A page that somebody may see, and how.
+pub(crate) struct Shown<'a> {
+    /// With whose documents it is kept.
+    pub account: &'a str,
+    pub name: &'a str,
+    pub page: &'a str,
+    /// What tells this page from every other one, so that a version that is known is not made again.
+    pub source: Option<&'a str>,
+    pub theme: &'a Theme,
+    pub language: Option<Language>,
+    pub pictures: BTreeMap<String, String>,
+    pub lacks_scripts: bool,
+    /// Who may keep it, and for how long.
+    pub kept: &'static str,
 }
 
 impl Frames {
@@ -93,10 +111,10 @@ impl Frames {
     }
 
     async fn answer(&self, client: Client, uri: &Uri, asked: &HeaderMap) -> Result<Response, Instead> {
-        let (path, now) = (uri.path(), self.kit.clock.now());
+        let path = uri.path();
         // Counted before the address is read, as anybody can make one up.
         if path.starts_with("/v/") || path.starts_with("/p/") {
-            self.strangers.take(client, now).map_err(|_| Instead::TooOften(TOO_OFTEN))?;
+            self.count_stranger(client)?;
         }
         let is_local = self.kit.settings.is_local();
         let address = self.boards.addressed(path, uri.query().unwrap_or_default()).ok_or(if is_local { Instead::Nothing } else { Instead::NotValid })?;
@@ -111,22 +129,45 @@ impl Frames {
         // another server, which no account here has published.
         let is_elsewhere = matches!(page.from, Source::Elsewhere(_));
         let lacks_scripts = (is_local || is_elsewhere) && self.scripts.shown(&page.account, html).await? && is_elsewhere;
-        let tokens = page.theme.tokens();
-        let look = tokens.tile_css();
-        // A tile from another server is given nothing here.
-        let given = self.given.as_ref().filter(|_| !is_elsewhere);
-        let pictures =
-            if let Some(given) = given { given.addresses(&address, TileId { owner: Arc::clone(&page.account), name: page.name.clone() }).await? } else { Default::default() };
-        let tile = tilee_document::Tile { name: &page.name, page: html, language: language(uri.query()), theme: &tokens, look: &look, pictures: &pictures, lacks_scripts };
-        let headers = HeaderMap::from_iter([(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"))]);
-        let make = |is_there: &mut dyn FnMut(&str) -> bool| {
-            let tilee_document::Answer { etag, document } = self.documents.answer(&page.account, Some(&source), &tile, is_there);
-            Version { etag, document }
+        let pictures = match &self.given {
+            Some(given) if !is_elsewhere => given.addresses(&address, TileId { owner: Arc::clone(&page.account), name: page.name.clone() }).await?,
+            _ => BTreeMap::new(),
         };
-        Ok(self.compressed.answer(asked, headers, &page.account, make).await)
+        let shown = Shown {
+            account: &page.account,
+            name: &page.name,
+            page: html,
+            source: Some(&source),
+            theme: &page.theme,
+            language: language(uri.query()),
+            pictures,
+            lacks_scripts,
+            kept: "private, no-cache",
+        };
+        Ok(self.show(asked, shown).await)
     }
 
-    fn count(&self, account: &Arc<str>) -> Result<(), Instead> {
+    /// The document of a page, for a request with the headers `asked`.
+    pub async fn show(&self, asked: &HeaderMap, shown: Shown<'_>) -> Response {
+        let Shown { account, name, page, source, theme, language, pictures, lacks_scripts, kept } = shown;
+        let tokens = theme.tokens();
+        let look = tokens.tile_css();
+        let tile = tilee_document::Tile { name, page, language, theme: &tokens, look: &look, pictures: &pictures, lacks_scripts };
+        let headers = HeaderMap::from_iter([(header::CACHE_CONTROL, HeaderValue::from_static(kept))]);
+        let make = |is_there: &mut dyn FnMut(&str) -> bool| {
+            let tilee_document::Answer { etag, document } = self.documents.answer(account, source, &tile, is_there);
+            Version { etag, document }
+        };
+        self.compressed.answer(asked, headers, account, make).await
+    }
+
+    /// Counts a document for somebody without an account.
+    pub fn count_stranger(&self, client: Client) -> Result<(), Instead> {
+        self.strangers.take(client, self.kit.clock.now()).map_err(|_| Instead::TooOften(TOO_OFTEN))
+    }
+
+    /// Counts a document for whoever sees it on their own page.
+    pub fn count(&self, account: &Arc<str>) -> Result<(), Instead> {
         // This is shown in the place of the tile, whose frame does not load again by itself.
         let too_often = "This board asked for its tiles too often in the last minute. Reload the page in a minute to see this one.";
         self.accounts.take(Arc::clone(account), self.kit.clock.now()).map_err(|_| Instead::TooOften(too_often))
@@ -138,14 +179,14 @@ async fn document(State(frames): State<Arc<Frames>>, client: Client, uri: Uri, a
 }
 
 /// What a document loads is beside it, so it has the address of a folder.
-async fn with_slash(uri: Uri) -> Response {
+pub(crate) async fn with_slash(uri: Uri) -> Response {
     let query = uri.query().map(|query| format!("?{query}")).unwrap_or_default();
     (StatusCode::PERMANENT_REDIRECT, [(header::LOCATION, format!("{}/{query}", uri.path()))]).into_response()
 }
 
 /// The language of the page around the frame, which it says in the frame's address (`locale=de-CH`). Its region is for the
 /// SDK alone, so a document has two versions and not one for every region. A language that no tile has is English.
-fn language(query: Option<&str>) -> Option<Language> {
+pub(crate) fn language(query: Option<&str>) -> Option<Language> {
     let (_, locale) = form_urlencoded::parse(query?.as_bytes()).find(|(name, _)| name == "locale")?;
     let mut parts = locale.split('-');
     let language = if parts.next() == Some("de") { Language::De } else { Language::En };
