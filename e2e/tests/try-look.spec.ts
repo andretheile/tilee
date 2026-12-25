@@ -35,8 +35,8 @@ async function build(run: Trigger & { run: string }, r: FakeRunner): Promise<voi
     ? { cookbook: text('cookbook'), harbour: text('harbour'), kiosk: text('kiosk') }
     : prompt.includes('darker')
       ? { cookbook: text('cookbook').replace(COOKBOOK.light, COOKBOOK.darker) }
-      : prompt.includes('pale')
-        ? { pale: text('cookbook').replace('"#2b1a10"', '"#d8cdb9"') }
+      : prompt.includes('black on black')
+        ? { night: text('cookbook').replace(COOKBOOK.light, '#1c130d') }
         : { cookbook: text('cookbook') };
   const commit = await r.commit(prompt, { ...r.draft, ...Object.fromEntries(Object.entries(made).map(([name, look]) => [`looks/${name}.json`, look])) });
   await r.runEvents(run.run, [{ type: 'end', ok: true, text: `Done: ${prompt}`, error: null, commit: commit.sha, looks: Object.keys(made) }]);
@@ -146,9 +146,12 @@ test('three looks to choose from are three cards, one after another on the board
   await expect(dialog.getByRole('radio', { name: /^Calm:/ })).toBeChecked();
 
   await page.goto('/?chat=builder');
-  await ask(page, 'Message to the builder', 'Something pale');
-  await expect(chat.getByText('Done: Something pale')).toBeVisible();
-  await expect(titles).toHaveCount(3);
+  const answered = page.waitForResponse(async (response) => response.url().endsWith('/api/board') && (await response.text()).includes('looks/night.json'));
+  await ask(page, 'Message to the builder', 'Something black on black');
+  await expect(chat.getByText('Done: Something black on black')).toBeVisible();
+  // The board has the file by now, and says why nobody can wear it.
+  await answered;
+  await expect(titles).toHaveText(['Old cookbook', 'Harbour', 'Kiosk']);
 });
 
 test('on a phone the chat closes for the look, and the line stands over the board and covers nothing of it, in German too', async ({ world, server }) => {
