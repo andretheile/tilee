@@ -159,6 +159,13 @@ test('a workspace that sleeps wakes for a message, and one that does not in time
   expect((await chat()).filter((message) => message.role === 'user').map((message) => message.text)).toEqual(['Good morning']);
 });
 
+test("each run is told where the apps' tools are, for its agent to be kept from them", async () => {
+  await types('What is on my list?');
+  const { run: id, ownMcp } = await run();
+  expect(ownMcp).toBe(`${world.origin}/api/mcp`);
+  await end(id);
+});
+
 test('while a routine runs, an app leaves alone what others see', async () => {
   await share();
   const made = await world.api<Routine>('POST', '/api/routines', { as: 'ann', body: { title: 'Morning', prompt: 'Look.', schedule: { kind: 'daily', times: ['07:00'] } } });
