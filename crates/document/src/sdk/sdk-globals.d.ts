@@ -84,6 +84,15 @@ interface BoardSdk {
   onAsks(fn: (asks: readonly BoardAsk[] | null) => void): () => void;
   /** Opens the board's window "Ask the others", filled in, right after the person's own press on this tile. */
   ask(request: { text: string; answers?: string[]; need?: number | 'all'; until?: string | Date; change?: unknown }): Promise<unknown>;
+  /** Whether the board shows the notes of this tile in its own graph here: the opened tile, on its owner's board. */
+  readonly canOpenGraph: boolean;
+  /**
+   * Shows that graph in the tile's place, right after the person's own press on this tile: the data's
+   * `notes` (`[{ id, title, text }]`), linked by `[[Title]]`, with what the person's assistants know.
+   */
+  openGraph(id?: string | null): Promise<void>;
+  /** The person pressed "Open this note" in that graph: the tile is shown again, and goes to the note. */
+  onOpenNote(fn: (id: string) => void): () => void;
   /** The tile's lines for Now: at most 3, each shown while its window is open. Replaces the earlier ones. */
   setNow(lines: readonly BoardNowLine[]): Promise<void>;
 }

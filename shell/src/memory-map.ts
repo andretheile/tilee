@@ -48,14 +48,27 @@ interface FarLink {
   needs: boolean;
 }
 
+/** A note of the person's own, out of a tile's data (notebook.ts). */
+export interface OwnNote {
+  id: string;
+  title: string;
+  /** Markdown, as the person wrote it. */
+  text: string;
+  /** The day it was changed last, as `2026-12-22`. */
+  day: string | null;
+  /** The folder it is in, and that folder's sign, an emoji. */
+  subject: string | null;
+  icon: string | null;
+}
+
 export interface KnownPage {
   /** Its set and its file: a page is one of its set, also where another set has one of the same name. A tile is one for all sets. */
   key: string;
   set: SetKey;
-  /** Its file; a tile's name, or `@owner/name`. */
+  /** Its file; a tile's name, or `@owner/name`; the id of a note of the person's own. */
   path: string;
   title: string;
-  kind: PageKind | 'tile';
+  kind: PageKind | 'tile' | 'note';
   about: string;
   facts: number;
   others: number;
@@ -68,6 +81,8 @@ export interface KnownPage {
   far?: FarLink[];
   /** Whose it is, for a page that somebody shows the person. */
   of?: AccountUser;
+  /** The person's own note of that title: with `kind` "note" all there is, else beside the assistant's page. */
+  note?: OwnNote;
 }
 
 export type Pages = ReadonlyMap<string, KnownPage>;
@@ -128,14 +143,15 @@ export function knownPages(outlines: ReadonlyMap<SetKey, NotesOutline>): Pages {
 }
 
 /** One more reason for `from` to be linked with `to`; `needs`: which of the two depends on the other. */
-function link(from: KnownPage, to: KnownPage, why: string, needs: 'it' | 'this' | null): void {
+export function link(from: KnownPage, to: KnownPage, why: string, needs: 'it' | 'this' | null): void {
   let one = from.links.find((each) => each.to === to.key);
   if (!one) from.links.push((one = { to: to.key, why: [], needs: null }));
   if (why && !one.why.includes(why)) one.why.push(why);
   if (needs) one.needs = one.needs === null || one.needs === needs ? needs : 'both';
 }
 
-function inOrder(pages: Pages): void {
+/** Each page's links in the picture's order. */
+export function inOrder(pages: Pages): void {
   for (const page of pages.values()) page.links.sort((a, b) => byWeight(pages.get(a.to)!, pages.get(b.to)!));
 }
 

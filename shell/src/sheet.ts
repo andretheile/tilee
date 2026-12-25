@@ -14,7 +14,7 @@
 //
 // An opened tile may be as large as the window: `?full` after any of these addresses. Changing its
 // size changes the address in place, so that Back closes the tile from either size and a reload or a
-// link keeps the size.
+// link keeps the size. `?graph` is the same for the graph of its notes, which stands in its place.
 
 import { folderOf, OWNER_PATTERN, parseWidgetRef, type PinnedEntry } from './shared/index.ts';
 import { navigate, pushedEntry, replaceSearch, searchWith } from './hooks.ts';
@@ -50,6 +50,16 @@ const FULL_SEARCH = '?full';
 /** Whether the address's query makes the opened tile as large as the window. */
 export function isFullSearch(search: string): boolean {
   return new URLSearchParams(search).has('full');
+}
+
+/** Whether the address's query shows the graph in the opened tile's place: its notes, and what the assistants know (NotebookGraph.tsx). */
+export function isGraphSearch(search: string): boolean {
+  return new URLSearchParams(search).has('graph');
+}
+
+/** The graph in the opened tile's place, or the tile again, in place. */
+export function setSheetGraph(graph: boolean): void {
+  replaceSearch(searchWith('graph', graph ? '' : null));
 }
 
 /** The opened tile as large as the window, or at its normal size again, in place. */
