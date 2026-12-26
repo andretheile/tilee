@@ -19,7 +19,7 @@ use crate::names::TileName;
 use crate::problems::Problems;
 use crate::said::Sentence;
 use crate::snapshot::Path;
-use crate::text::{code_points, is_control_or_invisible, trim};
+use crate::text::{code_points, hides_beside_emoji, trim};
 
 /// Of one file.
 pub const MAX_BYTES: usize = 4 * 1024;
@@ -204,7 +204,7 @@ fn title_in(file: &mut Fields<'_>, language: Language) -> Option<String> {
 
 fn title(value: &Value) -> Result<String, String> {
     let title = trim(fields::text(Some(value), "a text")?);
-    let is_plain = (1..=OwnLook::TITLE_MAX).contains(&code_points(title)) && !title.contains(is_control_or_invisible);
+    let is_plain = (1..=OwnLook::TITLE_MAX).contains(&code_points(title)) && !hides_beside_emoji(title);
     is_plain.then(|| title.to_owned()).ok_or_else(|| format!("must be one line of 1 to {} characters, all of which show", OwnLook::TITLE_MAX))
 }
 
@@ -328,7 +328,7 @@ mod tests {
             let accent = json!({ "light": value, "dark": "#fff" });
             assert_eq!(refused(&look(&format!(r#", "accent": {accent}"#))), ["accent.light must be a hex colour such as \"#4f7cff\""], "{value}");
         }
-        for title in ["", " ", "a\u{202e}b", "a\u{200b}b", "a\nb", &"x".repeat(61)] {
+        for title in ["", " ", "a\u{202e}b", "a\u{200b}b", "a\nb", "\u{3164}\u{3164}", "\u{2800}", "a\u{e0041}b", &"x".repeat(61)] {
             assert_eq!(refused(&look(&format!(r#", "de": {}"#, json!({ "title": title })))), ["de.title must be one line of 1 to 60 characters, all of which show"], "{title:?}");
         }
         for radius in ["-1", "24.5", "\"4\"", "null"] {

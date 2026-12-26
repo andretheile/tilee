@@ -448,8 +448,8 @@ impl Words {
         for (field, text, max) in [("title", &title, title_max), ("description", &description, Self::DESCRIPTION_MAX)] {
             if text::trim(text).is_empty() || text::units(text) > max {
                 wrong.push(format!("\"{language}\".{field} must be 1 to {max} characters"));
-            } else if text.contains(text::is_control_or_bidi) {
-                wrong.push(format!("\"{language}\".{field} has a control character or one that changes the direction of text"));
+            } else if text::hides_beside_emoji(text) {
+                wrong.push(format!("\"{language}\".{field} has a control character, one that changes the direction of text, or another that does not show"));
             }
         }
         Some(Self { title, description })

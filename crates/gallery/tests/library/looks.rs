@@ -270,7 +270,10 @@ async fn what_is_shared_is_looked_through_and_only_a_person_shares_it() {
     let (status, refused) = hub.shares("anna", "kitchen", "Ask cook@example.org").await;
     assert_eq!((status, &refused["error"]["code"]), (422, &json!("not_offerable")));
     assert_eq!(refused["problems"][0]["messageSaid"]["code"], "gallery.problem.look_email", "{refused}");
-    assert_eq!(hub.does_not_share("anna", "kitchen", "a\u{202e}b").await, "422 not_offerable");
+    // A name that nobody would see, all of it or a part.
+    for title in ["a\u{202e}b", "\u{3164}\u{3164}", "\u{2800}", "a\u{e0041}b"] {
+        assert_eq!(hub.does_not_share("anna", "kitchen", title).await, "422 not_offerable", "{title:?}");
+    }
     assert_eq!(hub.does_not_share("anna", "none", "None").await, "404 unknown_look");
     let words = json!({ "title": "Kitchen", "description": "Warm." });
     let (_, outdated) = hub.asks("anna", "POST", "/api/gallery/looks", json!({ "look": "kitchen", "consent": "0", "en": words })).await;

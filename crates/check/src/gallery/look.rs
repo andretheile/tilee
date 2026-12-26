@@ -335,9 +335,12 @@ mod tests {
         );
         // Nobody can read it, whatever shade its text takes.
         assert_eq!(told(with(|look| look["look"]["light"]["surface"] = "#777777".into())).len(), 1);
-        for (title, why) in
-            [("x".repeat(61), "must be 1 to 60 characters"), ("a\u{200b}b".into(), "must be one line of 1 to 60 characters, all of which show"), (" ".into(), "must be 1 to 60")]
-        {
+        for (title, why) in [
+            ("x".repeat(61), "must be 1 to 60 characters"),
+            ("a\u{200b}b".into(), "another that does not show"),
+            ("\u{3164}".into(), "another that does not show"),
+            (" ".into(), "must be 1 to 60"),
+        ] {
             let told = told(with(|look| look["de"]["title"] = title.into()));
             assert!(told.len() == 1 && told[0].contains(why), "{told:?}");
         }
