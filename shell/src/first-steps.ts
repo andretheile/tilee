@@ -4,7 +4,7 @@
 // be asked. Kept in the browser only, never sent to the hub. The keys hold a hash of the handle
 // (marks.ts), so that the storage names nobody.
 
-import { accountMark } from './tile/index.ts';
+import { accountMark } from './parts/account-mark.ts';
 
 export type FirstStepsMark = 'hidden' | 'done';
 

@@ -1,7 +1,5 @@
-// A mark for what this browser keeps of an account: a hash, so that the storage names nobody. The
-// tiles' collapse (collapse.ts), the set-up cards (tile-setup.ts), the First steps card
-// (first-steps.ts) and the notice that an update put a project's settings back (ProjectSettings.tsx)
-// use it. It imports nothing, so that the browser tests can use it too.
+// A mark for what this browser keeps of an account: a hash, so that the storage names nobody. It imports nothing, so that
+// the browser tests can use it too.
 
 /** A 53-bit hash of a text (cyrb53), as 14 hexadecimal digits: enough to tell accounts apart, and not to name one. */
 export function accountMark(id: string): string {

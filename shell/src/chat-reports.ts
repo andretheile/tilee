@@ -3,7 +3,7 @@
 // holding a report not yet shown here, and when each conversation was last shown here. The key holds a
 // hash of the handle (marks.ts), so that the storage names nobody.
 
-import { accountMark } from './tile/index.ts';
+import { accountMark } from './parts/account-mark.ts';
 
 export interface KeptReports {
   /** Each conversation with a report not shown in this browser: the report's time. */

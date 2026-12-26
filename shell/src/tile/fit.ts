@@ -13,7 +13,7 @@
 // held in the same frame in which the heights change. The key holds a hash of the handle (marks.ts).
 
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
-import { accountMark } from './marks.ts';
+import { accountMark } from '../parts/account-mark.ts';
 
 /** Where a cover draws something, in its frame's pixels, and whether more runs below the frame. */
 export interface Extent {

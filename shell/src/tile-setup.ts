@@ -2,7 +2,7 @@
 // that the person chose "Show the tile" while a step was open. Kept in the browser only, never sent to
 // the hub; the key holds a hash of the handle (marks.ts), so that the storage names nobody.
 
-import { accountMark } from './tile/index.ts';
+import { accountMark } from './parts/account-mark.ts';
 
 /** The key of an account's mark for one of its tiles. */
 function tileSetupKey(handle: string, widget: string): string {

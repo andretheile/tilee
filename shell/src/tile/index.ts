@@ -17,6 +17,5 @@ export { ChangedError, type DataEntry, type DataSource, type MarkAnswer, type Ma
 export { type FileReading, readingWords } from './file-reading.ts';
 export { bodyRoom, movedByItself, useFit } from './fit.ts';
 export { useLooked } from './looked.ts';
-export { accountMark } from './marks.ts';
 export { assistantName, boardTitle, endedSentence, endedText, endedTitle, joinAnd, nameWithout, sharedTitle, shownConnect, shownStep, shownTitle, tileNameOutside } from './names.ts';
 export { TileWrites, type WriteAnswer, type WritesClient } from './writes.ts';
