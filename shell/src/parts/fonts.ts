@@ -2,7 +2,7 @@
 // first shows, and serves the page and every tile. The tiles get the bytes (`board:fonts`), since
 // their policy lets them load no font from anywhere. A look without fonts loads nothing.
 //
-// The files are in fonts/ beside this module; the build gives them a name with their hash.
+// The files are in looks/fonts/, beside the looks' styles; the build gives them a name with their hash.
 
 import { STYLE_LOOKS, type ThemeStyle } from '../shared/index.ts';
 import { fontStore, type FrameFont } from './font-store.ts';
@@ -11,11 +11,11 @@ const NONE: readonly FrameFont[] = [];
 
 // A file each, also a small one, which the build would else write into the script as a `data:` address:
 // the page's policy lets it fetch none.
-const ADDRESSES = import.meta.glob<string>('./fonts/*.woff2', { query: '?url&no-inline', import: 'default', eager: true });
+const ADDRESSES = import.meta.glob<string>('../looks/fonts/*.woff2', { query: '?url&no-inline', import: 'default', eager: true });
 
 const store = fontStore(
   async (file) => {
-    const response = await fetch(ADDRESSES[`./fonts/${file}`] ?? '');
+    const response = await fetch(ADDRESSES[`../looks/fonts/${file}`] ?? '');
     if (!response.ok) throw new Error(`${file}: ${response.status}`);
     return response.arrayBuffer();
   },
