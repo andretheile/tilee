@@ -70,7 +70,7 @@ export function TopBar({ bar, board, tokens, connection, place, heading = <BackT
     <header className="topbar board-bar" ref={bar} data-place={place}>
       <div className="topbar-heading">{heading}</div>
       {/* For the eye only (looks.ts, `mosaic`). */}
-      <BarOrnament board={board} tokens={tokens} />
+      <BarOrnament name={boardTitle(board.board.title)} tokens={tokens} />
       <div className="topbar-actions">
         {server && <WorkspaceMark workspace={board.workspace} missing={onHub} making={making} makingSaid={makingSaid} onConnectAi={() => showSteps('ai')} />}
         <ConnectionIndicator connection={connection} />

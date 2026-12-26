@@ -1,10 +1,9 @@
 // A piece of the pattern of a board (looks/ornament.ts), in a look with `mosaic`: in the middle of the
 // top bar, and in the grid's free places. For the eye only; the look's own file colours and spaces it.
 
-import type { BoardResponse, StyleLook, ThemeTokens } from '../shared/index.ts';
+import type { StyleLook, ThemeTokens } from '../shared/index.ts';
 import { memo, useMemo } from 'react';
 import { useLook } from '../look.ts';
-import { boardTitle } from '../tile/index.ts';
 import { MOTIFS, patternOf } from '../looks/ornament.ts';
 
 const SPREAD = 1.03;
@@ -50,7 +49,7 @@ export const Ornament = memo(function Ornament({ mosaic, name, x, y, columns, ro
 const BAR_TILES = 8;
 
 /** The piece in the top bar, the row over the board's first; nothing in a look without a pattern, or while the person has none. */
-export function BarOrnament({ board, tokens }: { board: BoardResponse; tokens: ThemeTokens }) {
+export function BarOrnament({ name, tokens }: { name: string; tokens: ThemeTokens }) {
   const { mosaic } = useLook(tokens);
-  return mosaic && mosaic !== 'none' ? <Ornament mosaic={mosaic} name={boardTitle(board.board.title)} x={3} y={-1} columns={BAR_TILES} rows={1} /> : null;
+  return mosaic && mosaic !== 'none' ? <Ornament mosaic={mosaic} name={name} x={3} y={-1} columns={BAR_TILES} rows={1} /> : null;
 }
