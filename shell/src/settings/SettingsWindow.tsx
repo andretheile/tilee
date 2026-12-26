@@ -18,7 +18,7 @@ import { t } from '../i18n/index.ts';
 import { kept, useKept, useSigninOptions, type BoardResponse } from '../server/index.ts';
 import { entryName, isLeaving, type LeavingEntry, type SettingsEntry, type SettingsFocus, type ShownEntry } from '../settings-place.ts';
 import { useWindow } from '../windows.ts';
-import { entryLead, settingsSections, type Here } from './entries.ts';
+import { entryLead, hereWith, settingsSections, type Here } from './entries.ts';
 import { EntryList, useEntryList } from './EntryList.tsx';
 import { UnsavedQuestion, useUnsavedForms } from './unsaved.tsx';
 
@@ -51,7 +51,7 @@ function useHere(board: BoardResponse): Here {
   // The lead of Routines names their time zone, and the one of Projects how many there may be.
   useKept(kept('GET /api/routines'));
   useKept(kept('GET /api/projects'));
-  return { board, me: useAccount(), options: useSigninOptions() };
+  return hereWith(board, useAccount(), useSigninOptions());
 }
 
 /** Whether a key press goes into something that takes text, where `/` is a character. */

@@ -59,11 +59,12 @@ export const settingsSections = offers<SettingsSection>();
 export interface Here {
   board: BoardResponse | null;
   me: Me | null;
-  /** What the server offers. */
+  /** What the server offers, known here as soon as it is known to whom. */
   options: SigninOptions | null;
 }
 
-export const hereNow = (board: BoardResponse | null): Here => ({ board, me: account.get().value, options: knownSigninOptions() });
+export const hereWith = (board: BoardResponse | null, me: Me | null, options: SigninOptions | null): Here => ({ board, me, options: me && options });
+export const hereNow = (board: BoardResponse | null): Here => hereWith(board, account.get().value, knownSigninOptions());
 
 /**
  * `advanced`: what few boards need, folded in the list. `admin`: an administrator's entries, about the
