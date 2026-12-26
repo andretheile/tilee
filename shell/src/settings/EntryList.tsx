@@ -7,7 +7,8 @@ import { searchWords } from '../fold.ts';
 import { LANGUAGE_NAMES, t, useLanguage } from '../i18n/index.ts';
 import { zoneLabel } from '../i18n/zones.ts';
 import { entryName, isLeaving, settingsPath, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
-import { entryHeading, entryIcon, HEADING_NAMES, HEADING_ORDER, matchingEntries, offeredEntries, type Here, type SettingsHeading } from './entries.ts';
+import { entryHeading, entryIcon, HEADING_NAMES, HEADING_ORDER, matchingEntries, type SettingsHeading } from './entries.ts';
+import { offeredEntries, type Here } from './offered.ts';
 import { StorageNote } from './StorageNote.tsx';
 
 /** What the window and its list share: what the search finds, and where the list's one tab stop is. `asked`: the entry the address names. */

@@ -1,14 +1,13 @@
 // The entries of the settings window as its list shows them: their headings, icons, leads and
-// search words, who is offered which, and the search. Their names and addresses are in
-// settings-place.ts. The window (SettingsWindow.tsx) lists them.
+// search words, and the search. Their names and addresses are in settings-place.ts, who is offered
+// which in offered.ts. The window (SettingsWindow.tsx) lists them.
 
-import type { ComponentType, ReactNode } from 'react';
-import { account, identities } from '../entry/index.ts';
+import type { ReactNode } from 'react';
+import { account } from '../entry/index.ts';
 import { fold } from '../fold.ts';
 import { t } from '../i18n/index.ts';
-import { offers } from '../parts/offers.ts';
-import { kept, knownSigninOptions, type Me, type SigninOptions, type BoardResponse } from '../server/index.ts';
-import { entryName, offersAccountSettings, offersOwnWorkspace, settingsPlace, type SettingsEntry, type SettingsFocus, type ShownEntry } from '../settings-place.ts';
+import { kept } from '../server/index.ts';
+import { entryName, offersAccountSettings, settingsPlace, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
 import {
   AgentIcon,
   ArrangeIcon,
@@ -37,34 +36,7 @@ import {
   UserIcon,
   UsersIcon,
 } from '../components/icons.tsx';
-
-/** An entry whose content is another area's: the page puts it here (page/). */
-export interface SettingsSection {
-  entry: ShownEntry;
-  Content: ComponentType<{
-    /** What of the entry to show first. */
-    focus: SettingsFocus;
-    /** Goes on to another entry. */
-    onOpen: (entry: ShownEntry) => void;
-    /** The title over the content, in place of the entry's own; null for that one. */
-    onTitle: (title: string | null) => void;
-    /** Closes the settings, over the First steps card. */
-    onFirstSteps: () => void;
-  }>;
-}
-
-export const settingsSections = offers<SettingsSection>();
-
-/** What decides which entries there are, and what some of them say: null where it is not known yet. */
-export interface Here {
-  board: BoardResponse | null;
-  me: Me | null;
-  /** What the server offers, known here as soon as it is known to whom. */
-  options: SigninOptions | null;
-}
-
-export const hereWith = (board: BoardResponse | null, me: Me | null, options: SigninOptions | null): Here => ({ board, me, options: me && options });
-export const hereNow = (board: BoardResponse | null): Here => hereWith(board, account.get().value, knownSigninOptions());
+import type { Here } from './offered.ts';
 
 /**
  * `advanced`: what few boards need, folded in the list. `admin`: an administrator's entries, about the
@@ -309,42 +281,6 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   },
 };
 
-/** The entries in the list's order, heading by heading. */
-const ENTRY_ORDER: readonly SettingsEntry[] = [
-  'look',
-  'arrange',
-  'history',
-  'agents',
-  'workspace',
-  'agent',
-  'routines',
-  'fits',
-  'channels',
-  'playbooks',
-  'secrets',
-  'mailbox',
-  'database',
-  'your-page',
-  'page',
-  'lists',
-  'people',
-  'language',
-  'address',
-  'timezone',
-  'passkeys',
-  'sign-ins',
-  'account',
-  'sign-out',
-  'projects',
-  'sources',
-  'connectors',
-  'apps',
-  'page-accounts',
-  'accounts',
-  'new-accounts',
-  'proposals',
-];
-
 export const HEADING_ORDER: readonly SettingsHeading[] = ['board', 'agent', 'data', 'sharing', 'account', 'advanced', 'admin'];
 
 export function entryHeading(entry: SettingsEntry): SettingsHeading {
@@ -357,72 +293,6 @@ export function entryIcon(entry: SettingsEntry): EntryText['icon'] {
 
 export function entryLead(entry: ShownEntry, here: Here): string | undefined {
   return ENTRY_TEXT[entry].lead?.(here);
-}
-
-/**
- * The entries this session is offered, in the list's order. `asked`, the one the address names, is there
- * with nothing in it yet too, and so is every one a search looks for (`searching`).
- */
-export function offeredEntries(here: Here, asked: ShownEntry | null = null, searching = false): SettingsEntry[] {
-  const { board, me, options } = here;
-  const server = board?.mode === 'server';
-  const page = board?.pages === true;
-  const admin = me?.admin === true;
-  /** The person's own account; not one of a page, which they act for. */
-  const own = !me?.actor;
-  // The workspace is a container.
-  const contained = me?.workspaceMode === 'provisioned' || me?.workspaceMode === 'byo';
-  const shown: Record<SettingsEntry, boolean> = {
-    look: true,
-    arrange: true,
-    history: true,
-    agents: true,
-    agent: true,
-    routines: true,
-    fits: server,
-    channels: true,
-    // A board on the hub has no assistant, and so no instructions for one.
-    playbooks: server,
-    secrets: true,
-    // Where the server offers it, for an account whose workspace is a container; the person's own, not
-    // while acting for a page account, whose workspace every manager's assistant reads.
-    mailbox: options?.mailboxes === true && contained && own,
-    database: true,
-    // Only for an account whose workspace is a container.
-    projects: contained,
-    sources: true,
-    // A person's own account, on a server that offers it.
-    workspace: offersOwnWorkspace(here),
-    // A person's own account on a server; never while acting for a page account.
-    connectors: server && own,
-    'your-page': page,
-    page,
-    'page-accounts': true,
-    lists: true,
-    // Once a tile asked, or a person was told not to ask again.
-    people: server && ((kept('GET /api/me/people').get().value?.answers.length ?? 0) > 0 || (kept('GET /api/me/ask-stops').get().value?.stops.length ?? 0) > 0),
-    // Administrators only.
-    'new-accounts': admin,
-    // Not while acting for a page account: that session is no administrator's for the hub.
-    accounts: admin && own,
-    proposals: admin && board?.galleryProposals === true,
-    language: true,
-    // Where mail is set up, or the account has an address already.
-    address: options?.codes === true || Boolean(me?.address),
-    timezone: true,
-    // The person's own, where the server has passkeys on; not while acting for a page account.
-    passkeys: options?.passkeys === true && own,
-    // The person's own, where the server offers sign-ins through other services or the account has
-    // one; not while acting for a page account.
-    'sign-ins': ((options?.providers?.length ?? 0) > 0 || (identities.get().value?.identities.length ?? 0) > 0) && own,
-    // The person's own, where the server lets apps in; not while acting for a page account.
-    apps: options?.apps === true && own,
-    // The download for every account, deleting for the person's own.
-    account: server,
-    // A session to end: none on a board without accounts.
-    'sign-out': server && me !== null,
-  };
-  return ENTRY_ORDER.filter((entry) => shown[entry] || (entry === 'people' && (asked === 'people' || searching) && server));
 }
 
 /** How many of the words `entry` has in its name, its lead or its search words. */

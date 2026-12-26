@@ -2,6 +2,8 @@
 
 export const settings = {
   Advanced: 'Erweitert',
+  'The settings could not be loaded. Check your connection, or reload the page.':
+    'Die Einstellungen konnten nicht geladen werden. Prüf deine Verbindung oder lade die Seite neu.',
   // --- The account menu and the settings' entries (entry/AccountMenu.tsx, settings-place.ts) ------------
   'The data your tiles keep on this server, of what it keeps for you':
     'Wie viel deine Kacheln auf diesem Server speichern, gemessen an dem, was er für dich bereithält',

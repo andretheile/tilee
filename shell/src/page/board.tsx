@@ -1,15 +1,17 @@
 // The board with everything of the other areas that stands on it or opens over it: Today, what sharing gives the tiles and
 // the folders, and the settings window.
 
-import { aboutSharing, Board, BoardHistory, putOnBoard, ShareFolder, ShareLikeFolder, shownBoard, showTile } from '../board/index.ts';
-import { settingsSections, SettingsWindow } from '../settings/index.ts';
+import { useEffect } from 'react';
+import { aboutSharing, Board, putOnBoard, ShareFolder, ShareLikeFolder, showTile } from '../board/index.ts';
+import { chunk, loadSoon } from '../chunks.ts';
 import { TodayPart, useLinesAway } from '../day/index.ts';
-import { opensChat, PasskeyNotice, showFirstSteps, useAccount } from '../entry/index.ts';
-import { usePath } from '../hooks.ts';
+import { opensChat, PasskeyNotice, showFirstSteps } from '../entry/index.ts';
+import { useChunk, usePath } from '../hooks.ts';
 import { closeSettings, openSettings, settingsFocus } from '../parts/settings-window.ts';
 import { toBoard } from '../parts/to-board.ts';
 import { settingsOfPath } from '../settings-place.ts';
 import type { BoardResponse } from '../server/index.ts';
+import { SettingsFrame, SettingsWaits, type SettingsWindowProps } from '../settings/index.ts';
 import type { ThemeTokens } from '../shared/index.ts';
 import { FolderShareDialog, ShareDialogs, sharedUnlikeFolder, ShareLikeFolderDialog } from '../sharing/index.ts';
 import { wall } from '../wall.ts';
@@ -20,20 +22,19 @@ ShareFolder.fill(FolderShareDialog);
 ShareLikeFolder.fill(({ tile, name, ...asked }) => <ShareLikeFolderDialog widget={tile} folderName={name} {...asked} />);
 aboutSharing.fill({ unlikeFolder: sharedUnlikeFolder });
 
-settingsSections.add({
-  entry: 'history',
-  Content: () => {
-    const board = shownBoard.use();
-    const me = useAccount();
-    return (
-      <div className="settings-body">
-        <BoardHistory board={board} onHub={me?.workspaceMode === 'hub'} actor={me?.actor ?? null} />
-      </div>
-    );
-  },
-});
-
 toBoard.fill({ showTile, putOnBoard });
+
+const loadSettings = chunk(() => import('./settings.tsx'));
+
+/** The settings window; its frame alone until the rest is there. */
+function Settings(props: Omit<SettingsWindowProps, 'contents' | 'frame'>) {
+  const { part, failed, retry } = useChunk(loadSettings);
+  return (
+    <SettingsFrame onClose={props.onClose}>
+      {(frame) => (part ? <part.Settings {...props} frame={frame} /> : <SettingsWaits frame={frame} failed={failed} onRetry={retry} onClose={props.onClose} />)}
+    </SettingsFrame>
+  );
+}
 
 interface Props {
   board: BoardResponse;
@@ -47,11 +48,13 @@ export function BoardPage({ board, tokens }: Props) {
   const settings = server ? settingsOfPath(path) : null;
   const focus = settingsFocus.use();
   const linesAway = useLinesAway(today);
+  // There for the first press. A wall has no menu that leads to the settings.
+  useEffect(() => (server && !wall ? loadSoon(loadSettings) : undefined), [server]);
   return (
     <Board board={board} tokens={tokens} connection={connection.use()} today={(at) => <TodayPart today={today} place={at} />} linesAway={linesAway} opensChat={opensChat} covered={settings !== null}>
       <ShareDialogs onPageSettings={server && board.pages === true ? () => openSettings('page') : undefined} />
       {settings && (
-        <SettingsWindow
+        <Settings
           board={board}
           asked={settings.entry}
           focus={focus}

@@ -65,6 +65,13 @@ describe('which code a page loads', () => {
     for (const file of ['chat/OpenConversation.tsx', 'chat/ConversationView.tsx', 'chat/Composer.tsx', 'chat/attachments.ts', 'chat/voice/use-voice.ts']) expect(page).not.toContain(file);
   });
 
+  it('what a settings window shows comes after the page too, but not who is offered which entry', () => {
+    const page = brought('SignedIn.tsx');
+    expect([...page]).toEqual(expect.arrayContaining(['settings/SettingsFrame.tsx', 'settings/offered.ts']));
+    for (const file of ['page/settings.tsx', 'settings/SettingsWindow.tsx', 'settings/entries.ts', 'look/LookSettings.tsx', 'day/RoutinesPanel.tsx', 'entry/admin/Accounts.tsx']) expect(page).not.toContain(file);
+    expect([...brought('page/settings.tsx')]).toEqual(expect.arrayContaining(['settings/SettingsWindow.tsx', 'look/LookSettings.tsx', 'day/RoutinesPanel.tsx']));
+  });
+
   it('the first script is small: it brings the language rule and the note of a board shown before, nothing else', () => {
     expect([...brought('early.ts')].sort()).toEqual(['board-shown.ts', 'early.ts', 'i18n/which.ts']);
   });

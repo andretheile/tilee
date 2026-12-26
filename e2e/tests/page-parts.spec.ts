@@ -3,7 +3,8 @@
 // for its catalog beside the main script and draws nothing in English first; switching to German loads
 // the catalog, and a file that does not come leaves the page as it was, usable and in one language,
 // until the next try; the help opens in both languages, also when its first request fails. What an open
-// chat needs comes soon after the board; a chat opened before that has its head, and says when it did not come.
+// chat needs and the settings window come soon after the board; a chat opened before that has its head, the
+// settings their frame, and both say when the rest did not come.
 //
 // The files are found by what they contain, since their names change with every build.
 
@@ -13,6 +14,7 @@ import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { ROOT, type ServerHub } from '../support/hub.ts';
 import { claudeReady, expect, test } from '../support/server.ts';
 import { G } from '../support/german.ts';
+import { accountMenu, settingsWindow } from '../support/menu.ts';
 import { HELP_PARTS } from '../../shell/src/i18n/help/parts.ts';
 
 const ASSETS = path.join(ROOT, 'shell', 'dist', 'assets');
@@ -28,6 +30,7 @@ const helpEnglish = () => partWith('Each topic has a page of its own');
 const helpGerman = () => partWith('Jedes Thema hat eine eigene Seite');
 /** A class, as every sentence is in the German catalog too. */
 const conversation = () => partWith('chat-topics-when');
+const settings = () => partWith('settings-unfold');
 
 /** The scripts of the build the page asks for, in the order of its requests and the ends of its answers. */
 function watchScripts(page: Page): string[] {
@@ -227,23 +230,26 @@ for (const language of ['en', 'de'] as const) {
   });
 }
 
-test('what an open chat needs comes soon after the board, before anybody opens the chat, and not to who signs in', async ({ world }) => {
+test('what an open chat needs and the settings come soon after the board, before anybody opens them, and not to who signs in', async ({ world }) => {
   const visitor = await world.anonymous();
   const events = watchScripts(visitor);
   await visitor.goto('/');
   await expect(visitor.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await visitor.waitForLoadState('load');
-  expect(events).not.toContain(`ask ${conversation()}`);
+  for (const name of [conversation(), settings()]) expect(events, name).not.toContain(`ask ${name}`);
 
   const { page } = await claudeReady(world, 'soon');
   const own = watchScripts(page);
   await page.reload();
   await expect(page.getByRole('button', { name: 'Chat' })).toBeVisible();
-  await expect.poll(() => own).toContain(`done ${conversation()}`);
-  // It is there: the chat opens whole, also without the server's files.
+  for (const name of [conversation(), settings()]) await expect.poll(() => own, name).toContain(`done ${name}`);
+  // They are there: the chat and the settings open whole, also without the server's files.
   await page.route('**/assets/*.js', (route) => route.abort());
   await page.getByRole('button', { name: 'Chat' }).click();
   await expect(page.getByLabel('Message to the assistant')).toBeFocused();
+  await page.getByRole('button', { name: 'Close the chat' }).click();
+  await (await accountMenu(page)).getByRole('menuitem', { name: 'Settings' }).click();
+  await expect(settingsWindow(page).getByRole('searchbox', { name: 'Search the settings' })).toBeVisible();
 });
 
 test('a chat opened before what it needs has come shows its head at once, then says that it did not come, and the next try brings it', async ({ world }) => {
@@ -298,3 +304,40 @@ test('a chat that comes late takes the cursor only from whoever has gone nowhere
   await expect(field).toBeEnabled();
   await expect(elsewhere).toBeFocused();
 });
+
+for (const phone of [false, true]) {
+  test(`${phone ? 'on a phone, ' : ''}settings opened before their window has come show its frame, then say that it did not come, and the next try brings it`, async ({ world }) => {
+    const { page } = await claudeReady(world, phone ? 'latephone' : 'lateset', phone ? { viewport: { width: 390, height: 844 }, touch: true } : {});
+    let blocked = true;
+    await page.route(`**/assets/${settings()}`, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      return blocked ? route.abort() : route.continue();
+    });
+    // Its own address opens the window by itself.
+    await page.goto('/settings/time-zone');
+    const window = settingsWindow(page);
+    await expect(window.getByRole('heading', { name: 'Settings' })).toBeVisible();
+    await expect(window.getByRole('alert')).toHaveText('The settings could not be loaded. Check your connection, or reload the page.Try again');
+    const frame = (await window.boundingBox())!;
+    // It closes as the window does, by its button and by Escape, and opens again from the menu.
+    await window.getByRole('button', { name: 'Close' }).click();
+    await expect(window).toHaveCount(0);
+    await expect(page).toHaveURL((url) => url.pathname === '/');
+    await (await accountMenu(page)).getByRole('menuitem', { name: 'Settings' }).click();
+    await expect(window.getByRole('alert')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(window).toHaveCount(0);
+
+    await page.goto('/settings/time-zone');
+    await expect(window.getByRole('alert')).toBeVisible();
+    blocked = false;
+    await window.getByRole('button', { name: 'Try again' }).click();
+    await expect(window.getByRole('heading', { name: 'Time zone' })).toBeVisible();
+    expect(await window.boundingBox(), 'the window stands where its frame stood').toEqual(frame);
+    await page.keyboard.press('Escape');
+    if (phone) await page.keyboard.press('Escape');
+    await expect(window).toHaveCount(0);
+    // The keyboard goes on at the button that leads here.
+    await expect(page.locator('.account > button')).toBeFocused();
+  });
+}
