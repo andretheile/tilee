@@ -11,8 +11,8 @@ use std::time::Duration;
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::response::IntoResponse;
+use axum::routing::get;
 use futures_util::future::BoxFuture;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -21,7 +21,7 @@ use tilee_boards::{Board, Boards, Part, Shown, Stored, To, Types, View};
 use tilee_channels::Notice;
 use tilee_kit::limits::Rate;
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::{Account, Answer, Caller, Kit, Own, Refusal, Routes, Sent, Who};
+use tilee_kit::{Account, Answer, Caller, Kit, Own, Refusal, Routes, Sent, Who, typed};
 use tilee_rules::Language;
 use tilee_rules::names::TileName;
 use tilee_storage::Everyone;
@@ -95,12 +95,13 @@ type This = State<Arc<Refreshes>>;
 pub(crate) fn routes(this: &Arc<Refreshes>) -> Routes {
     let state = || Arc::clone(this);
     Routes::new()
-        .at("/api/workspace/refresh/{tile}", Who::PERSON | Who::WORKSPACE, post(refresh).with_state(state()))
+        .at("/api/workspace/refresh/{tile}", Who::PERSON | Who::WORKSPACE, typed::post(refresh).with_state(state()))
         .at("/api/workspace/refresh-status", Who::WORKSPACE, get(statuses).put(workspace_says).with_state(state()))
         .at("/api/connector/refresh-status", Who::CONNECTOR, get(connectors_statuses).put(connector_says).with_state(state()))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
+#[schemars(inline)]
 struct Asked {
     /// `1`: the answer comes when the script is over, and says how it went. So whoever writes a script can try it without
     /// ever holding a secret.
@@ -108,7 +109,24 @@ struct Asked {
     wait: String,
 }
 
-async fn refresh(State(this): This, caller: Caller, Path(tile): Path<String>, Query(Asked { wait }): Query<Asked>) -> Answer<Response> {
+/// A refresh that was asked for.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "RefreshResponse")]
+struct Begun {
+    /// By this the page hears how it went.
+    trigger: String,
+    #[serde(flatten)]
+    went: Option<Went>,
+}
+
+/// How it went, for whoever waited for it.
+#[derive(Serialize, JsonSchema)]
+struct Went {
+    ok: bool,
+    message: String,
+}
+
+async fn refresh(State(this): This, caller: Caller, Path(tile): Path<String>, Query(Asked { wait }): Query<Asked>) -> Answer<(StatusCode, Json<Begun>)> {
     let tile = crate::tile_name(&tile)?;
     let account = &caller.account;
     let draft = this.boards.board(account, View::Draft).await?;
@@ -123,16 +141,17 @@ async fn refresh(State(this): This, caller: Caller, Path(tile): Path<String>, Qu
             (this.workspaces.ask(account, trigger).await?, "the workspace".to_owned())
         }
     };
-    let trigger = asked.id.clone();
+    let trigger = asked.id.to_string();
     if wait != "1" {
-        return Ok((StatusCode::ACCEPTED, Json(json!({ "trigger": trigger }))).into_response());
+        return Ok((StatusCode::ACCEPTED, Json(Begun { trigger, went: None })));
     }
     let outcome = asked.outcome().await;
     if outcome.timed_out {
         let message = format!("{runner} did not answer within the time limit; look at bin/board check and the tile");
         return Err(Refusal::new(StatusCode::GATEWAY_TIMEOUT, "refresh_timeout", message));
     }
-    Ok(Json(json!({ "trigger": trigger, "ok": outcome.ok, "message": outcome.message.text })).into_response())
+    let went = Went { ok: outcome.ok, message: outcome.message.text };
+    Ok((StatusCode::OK, Json(Begun { trigger, went: Some(went) })))
 }
 
 /// Refuses a tile that runs at no connector as far as it is published, when it has no script for the workspace.

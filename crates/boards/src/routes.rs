@@ -192,9 +192,10 @@ async fn data(State(boards): State<Boards>, caller: Caller, Path(name): Path<Str
     Ok(Json(if keeps { held } else { Held::default() }))
 }
 
+/// What a write of a tile's data is made from.
 #[derive(Deserialize, JsonSchema)]
 #[schemars(inline)]
-struct From {
+pub struct MadeFrom {
     /// The `updatedAt` that the change was made from; empty where nothing was stored. Left out, it replaces whatever is
     /// there.
     base: Option<String>,
@@ -202,26 +203,34 @@ struct From {
     looked: Option<String>,
 }
 
+impl MadeFrom {
+    /// Who makes the write, and what has to be there for it.
+    pub fn read(&self, caller: &Caller) -> Answer<(Writer, Base)> {
+        let writer = Writer::of(caller);
+        let writer = if self.looked.as_deref() == Some("1") { writer.looking() } else { writer };
+        Ok((writer, Base::asked(self.base.as_deref())?))
+    }
+}
+
 /// A write that was made.
 #[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 #[schemars(rename = "PutDataResponse")]
-struct Stored {
+pub struct Wrote {
     updated_at: Time,
     by: Option<Told>,
 }
 
-async fn put_data(State(boards): State<Boards>, caller: Caller, Path(name): Path<String>, Query(From { base, looked }): Query<From>, sent: Body<Value>) -> Answer<Json<Stored>> {
+async fn put_data(State(boards): State<Boards>, caller: Caller, Path(name): Path<String>, Query(made): Query<MadeFrom>, sent: Body<Value>) -> Answer<Json<Wrote>> {
     let (tile, _, _) = boards.own_tile(caller.clone(), &name, true).await?;
-    let base = Base::asked(base.as_deref())?;
+    let (writer, base) = made.read(&caller)?;
     let data = boards.sent(&caller, sent.sent()).await?;
-    let writer = Writer::of(&caller);
-    let writer = if looked.is_some_and(|looked| looked == "1") { writer.looking() } else { writer };
-    Ok(Json(Stored::of(&*boards.write(&writer, &tile, base, data).await?)))
+    Ok(Json(Wrote::of(&*boards.write(&writer, &tile, base, data).await?)))
 }
 
-impl Stored {
-    fn of(written: &Written) -> Self {
+impl Wrote {
+    #[must_use]
+    pub fn of(written: &Written) -> Self {
         Self { updated_at: written.updated_at, by: written.writer.told.clone() }
     }
 }
@@ -252,30 +261,32 @@ struct PutBack {
     other_version: bool,
 }
 
-async fn put_back(State(boards): State<Boards>, caller: Caller, Path((name, id)): Path<(String, String)>, sent: Body<PutBack>) -> Answer<Json<Stored>> {
+async fn put_back(State(boards): State<Boards>, caller: Caller, Path((name, id)): Path<(String, String)>, sent: Body<PutBack>) -> Answer<Json<Wrote>> {
     let tile = boards.own(&caller.account, &name).await?;
     let PutBack { base, other_version } = sent.json(RESTORE_MOST).await?;
     let base = Base::asked(Some(&base))?;
-    Ok(Json(Stored::of(&*boards.put_back(&Writer::of(&caller), &tile, number(&id), base, other_version).await?)))
+    Ok(Json(Wrote::of(&*boards.put_back(&Writer::of(&caller), &tile, number(&id), base, other_version).await?)))
 }
 
+/// The person undoes what their assistant did.
 #[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct UndoRun {
+pub struct UndoRun {
     /// Whose change of the tile is undone.
-    run: String,
+    pub run: String,
+    /// They want it although the tile may not show it correctly.
     #[serde(default)]
-    other_version: bool,
+    pub other_version: bool,
 }
 
-async fn undo(State(boards): State<Boards>, caller: Caller, Path(name): Path<String>, sent: Body<UndoRun>) -> Answer<Json<Stored>> {
+async fn undo(State(boards): State<Boards>, caller: Caller, Path(name): Path<String>, sent: Body<UndoRun>) -> Answer<Json<Wrote>> {
     let tile = boards.own(&caller.account, &name).await?;
     let UndoRun { run, other_version } = sent.json(RESTORE_MOST).await?;
-    Ok(Json(Stored::of(&*boards.undo(&Writer::of(&caller), &tile, &run, other_version).await?)))
+    Ok(Json(Wrote::of(&*boards.undo(&Writer::of(&caller), &tile, &run, other_version).await?)))
 }
 
 /// "Undo that", said to the assistant in a chat.
-async fn undo_last(State(boards): State<Boards>, caller: Caller, Path(run): Path<String>, sent: Sent) -> Answer<Json<Stored>> {
+async fn undo_last(State(boards): State<Boards>, caller: Caller, Path(run): Path<String>, sent: Sent) -> Answer<Json<Wrote>> {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Asked {
@@ -291,7 +302,7 @@ async fn undo_last(State(boards): State<Boards>, caller: Caller, Path(run): Path
     let Asked { widget } = sent.json(RESTORE_MOST).await?;
     let name = TileRef::try_from(&*widget).map_err(|_| Refusal::invalid("invalid_widget_name", "widget is the name of a tile, or @owner/name"))?;
     let tile = boards.meant(&caller.account, &name).await?.ok_or_else(not_shared)?;
-    Ok(Json(Stored::of(&*boards.undo_last(&Writer::of(&caller), &tile).await?)))
+    Ok(Json(Wrote::of(&*boards.undo_last(&Writer::of(&caller), &tile).await?)))
 }
 
 /// What is asked for by a number that the page was given. No other text is one of something that is kept.
