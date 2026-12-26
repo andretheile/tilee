@@ -4,28 +4,20 @@
 import { useEffect, useMemo, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
 import { underAnswer } from '../components/Chat.tsx';
-import { NotesShared } from '../components/OthersNotes.tsx';
 import { settingsSections } from '../components/settings-entries.ts';
 import { ShareCopies } from '../components/ShareCopies.tsx';
 import { newFolderOf } from '../folders.ts';
 import type { BoardResponse } from '../shared/index.ts';
-import { asks, movesWithAsks, PeopleSettings, PreparedAskCards, sharedSections, shares, SurroundingsProvider, type Surroundings } from '../sharing/index.ts';
+import { asks, movesWithAsks, PeopleSettings, PreparedAskCards, shares, SurroundingsProvider, type Surroundings } from '../sharing/index.ts';
 
 type State = ReturnType<typeof client.getState>;
 
 settingsSections.add({ entry: 'people', Content: PeopleSettings });
 underAnswer.add({ Card: PreparedAskCards, below: true });
-sharedSections.add(SharedNotes);
 // A question that the person dealt with goes from their notices too.
 movesWithAsks.add(() => client.loadNotices());
 
 const useClient = (): State => useSyncExternalStore(client.subscribe, client.getState);
-
-/** What others show the person of their notes; somebody who acts for a page account sees none of the account's. */
-function SharedNotes() {
-  const state = useClient();
-  return state.board?.mode === 'server' && state.actor === null ? <NotesShared state={state} client={client} /> : null;
-}
 
 function Copies(props: ComponentProps<Surroundings['Copies']>) {
   const state = useClient();

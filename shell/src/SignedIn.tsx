@@ -19,6 +19,7 @@ import { GALLERY_ROUTE } from './gallery.ts';
 import { TodayPart, useLinesAway } from './day/index.ts';
 import { LookInUse } from './look.ts';
 import { today, WithDay } from './page/day.tsx';
+import { WithNotes } from './page/notes.tsx';
 import { WithSharing } from './page/sharing.tsx';
 import { ListsView, SharedView } from './page/SharingPages.tsx';
 import { boardSheetOf, folderOfPath, SHARED_WIDGET_ROUTE } from './sheet.ts';
@@ -74,14 +75,16 @@ export function SignedIn({ path, board, tokens, state }: Props) {
   return (
     <WithSharing board={board} state={state}>
       <WithDay state={state}>
-        {backdrop}
-        {!wall && <TryingLook state={state} client={client} />}
-        <LookInUse value={lookOf(board.theme)}>
-          <Page path={path} sharedWidget={sharedWidget} board={board} tokens={tokens} state={state} />
-        </LookInUse>
-        {signIn}
-        {connect}
-        {reading}
+        <WithNotes state={state}>
+          {backdrop}
+          {!wall && <TryingLook state={state} client={client} />}
+          <LookInUse value={lookOf(board.theme)}>
+            <Page path={path} sharedWidget={sharedWidget} board={board} tokens={tokens} state={state} />
+          </LookInUse>
+          {signIn}
+          {connect}
+          {reading}
+        </WithNotes>
       </WithDay>
     </WithSharing>
   );

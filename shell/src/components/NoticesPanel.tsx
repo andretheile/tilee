@@ -29,7 +29,7 @@ import { BackIcon, BellIcon, CloseIcon, SpinnerIcon } from './icons.tsx';
 import { jobErrorText } from './Jobs.tsx';
 import { askProposal, failureText } from './Proposals.tsx';
 import { ProposedAnswers, proposedLine, ProposedLook, ProposedThings } from './Proposed.tsx';
-import { NoNotesDialog, NotesOfDialog } from './OthersNotes.tsx';
+import { answerShownNotes, NoNotesDialog, NotesOfDialog } from '../notes/index.ts';
 import { LoadingRows } from './Skeleton.tsx';
 import { askedLabel } from './SettingsCards.tsx';
 import { TermsDialog } from './Terms.tsx';
@@ -487,7 +487,8 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
           label: t('Look#notes'),
           stays: true,
           run: async () => {
-            await client.answerShownNotes(owner.handle, 'look');
+            await answerShownNotes(owner.handle, 'look');
+            void client.loadNotices();
             ctx.openDialog({ kind: 'notes-of', owner });
           },
         },
@@ -921,8 +922,8 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
       {dialog?.kind === 'asks' && <AsksDialog dataKey={dialog.widget} title={dialog.title} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'stop-asks' && <StopAsksDialog ask={dialog.ask} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'prepared-ask' && <PreparedAskWindow prepared={dialog.prepared} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'notes-of' && <NotesOfDialog client={client} owner={dialog.owner.handle} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'no-notes' && <NoNotesDialog client={client} owner={dialog.owner} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'notes-of' && <NotesOfDialog owner={dialog.owner.handle} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'no-notes' && <NoNotesDialog owner={dialog.owner} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'history' && (
         <WidgetHistoryDialog
           name={dialog.widget}

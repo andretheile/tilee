@@ -5,9 +5,10 @@ export * from '../../../shell/src/shared/types.ts';
 // Of what the hub writes itself (`pnpm api:types`), under the names it has here.
 export type {
   AccountPage as PageResponse,
-  AskablePeople as AskPeopleResponse,
   Ask,
+  AskablePeople as AskPeopleResponse,
   Asks as AsksResponse,
+  AssistantWishes as AssistantWishesResponse,
   Audience,
   BehindLink as PublicResponse,
   FinishedLine as NowDoneResponse,
@@ -16,6 +17,11 @@ export type {
   GivenAway,
   Lists as ListsResponse,
   MyAnswers as PeopleAnswersResponse,
+  NoteFactShown,
+  NotePage as NotePageResponse,
+  NoteReader,
+  NotesFromOthers as NotesFromOthersResponse,
+  NotesList as NotesListResponse,
   OtherServers as OtherServersResponse,
   PreparedAsk,
   Routine,
@@ -25,10 +31,16 @@ export type {
   ShareLogEntry,
   ShareProposal,
   Shares as SharesResponse,
+  ShownNotes as ShownNotesResponse,
   TakenIn,
 } from '../../../shell/src/server/api.ts';
 
 /** `GET /api/workspace/shared-with-me` */
 export interface WorkspaceSharedResponse {
   widgets: Omit<SharedWidget, 'url'>[];
+}
+
+/** `POST /api/notes/tile`, which the page does not ask: the id under which the workspace's answer comes as a `trigger` event. */
+export interface MemoryTileResponse {
+  trigger: string;
 }

@@ -21,11 +21,10 @@ import { BackToBoard, EditNotice, firstSteps, openSettingsFrom, ToTop, TopBar } 
 import { usePageChat } from './Chat.tsx';
 import { PageFoot } from './Foot.tsx';
 import { CardFace, GalleryFilters, GallerySection, SEARCH_MAX, useGalleryView, useLivePreviews } from './GalleryCards.tsx';
-import { hasAssistantHere } from './Knows.tsx';
-import { MemoryCard, memoryFits, memoryTile } from './MemoryCard.tsx';
 import { ScriptCard, scriptFits } from './Script.tsx';
 import { CheckIcon, PlugIcon, SearchIcon, SpinnerIcon } from './icons.tsx';
 import { BarOrnament } from './Ornament.tsx';
+import { fitsOwnCard, ownCards, OwnCardView } from './OwnCards.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { problemPlace, takeBackError } from './ShareCopies.tsx';
 import { askShare, useSharing } from '../sharing/index.ts';
@@ -165,10 +164,13 @@ export function GalleryView({ board, tokens, state, client }: Props) {
   const ideaFilter = !noBuilder && (filter === 'all' || filter === 'ideas');
   // Ready-made too, but no entries anybody else could take: the page's own cards. A script is written
   // where there is a workspace that runs it, by whoever may have their board changed.
-  const memory = memoryTile(board);
+  const onHub = state.workspaceMode === 'hub';
   const own = [
-    memory !== undefined && hasAssistantHere(board, state) && (!q || memoryFits(q)) && <MemoryCard key="memory" board={board} client={client} there={memory} />,
-    state.workspaceMode !== 'hub' && !noBuilder && (!q || scriptFits(q)) && <ScriptCard key="script" board={board} client={client} />,
+    ...ownCards
+      .all()
+      .filter((card) => card.shown({ board, onHub, noBuilder }) && (!q || fitsOwnCard(card, q)))
+      .map((card) => <OwnCardView key={card.key} card={card} board={board} />),
+    !onHub && !noBuilder && (!q || scriptFits(q)) && <ScriptCard key="script" board={board} client={client} />,
   ].filter((card) => card !== false);
 
   return (

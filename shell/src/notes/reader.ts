@@ -1,31 +1,31 @@
-// What the assistants know, as the tile that shows it reads it (components/Memory.tsx): every
+// What the assistants know, as the tile that shows it reads it (MemoryTile.tsx): every
 // assistant's pages, asked of the workspace. The tile on the board and the opened one show the same, so
-// it is read once for both and kept beside the client, never in the browser's storage, and only while
+// it is read once for both and kept in the page, never in the browser's storage, and only while
 // one of them is in the page: with the last of them it is gone.
 //
 // The hub answers only so many questions a minute, and a person who tidies up changes one note after the
-// other. So what the client says of a change (`notesNews`) decides what is read again: the set that was
+// other. So what is said of a change (`notesNews`) decides what is read again: the set that was
 // changed and no other, once for both tiles, and only for one that the person can see.
 //
-// The hook the tile uses is in memory-notes.ts; this knows nothing of the page, so that the hub's tests
-// can ask it.
+// The hook the tile uses is in known.ts; this knows nothing of the page, so that the tests can ask it.
 
-import { EMPTY_OUTLINE, type NotePageResponse, type NotePageShown, type NotesOutline } from './shared/index.ts';
-import { atRest, byWeight, knownPages, lineOf, pageKey, type Pages, type SetKey } from './memory-map.ts';
+import type { NotePage, NotePageShown, NotesOutline } from '../server/index.ts';
+import { atRest, lineOf } from './at-rest.ts';
+import { byWeight, EMPTY_OUTLINE, knownPages, pageKey, type Pages, type SetKey } from './pages.ts';
 
 /** What may have changed the assistants' notes. */
 export type NotesNews =
   /** Any page of these notes: a tile's or a folder's by its key, the board's for null, anybody's for undefined. */
   | { set: string | null | undefined; page?: undefined }
   /** One page, by the person, and what it is now. */
-  | { set: string | null; page: { path: string; now: NotePageResponse } };
+  | { set: string | null; page: { path: string; now: NotePage } };
 
-/** What this needs of the client. */
+/** What this needs of whoever asks the hub (hub.ts). */
 export interface NotesClient {
   getState(): { notesNews: NotesNews | null };
   subscribe(listener: () => void): () => void;
   loadNotes(set: SetKey): Promise<NotesOutline>;
-  loadNotePage(set: SetKey, path: string): Promise<NotePageResponse>;
+  loadNotePage(set: SetKey, path: string): Promise<NotePage>;
 }
 
 export interface Known {

@@ -7,7 +7,6 @@ import { intakeTakes, type Intake, type IntakeFailure, type Unsure } from '../ru
 import { canBeSeen, itemChangeOf, type ItemChange } from '../rules/item-change.ts';
 import type { JobAsk } from '../rules/job-ask.ts';
 import type { DeclaredSetting, SettingWords } from '../rules/project-settings.ts';
-import type { NOTE_LIMITS, NotePageShown, NotesOutline, PageKind, ShownFact, ShownHead } from '../rules/note-types.ts';
 
 export { FIT_LIST_MAX, FIT_WEEK } from '../rules/fits.ts';
 
@@ -20,9 +19,6 @@ import type { TileKind } from '../rules/tile-kinds.ts';
 export { hasOwnPage, refreshes, tileReach } from '../rules/tile-kinds.ts';
 export { SCRIPT_CODE_MAX, SCRIPT_LANGUAGES, SCRIPT_TIMES, SCRIPT_TITLE_MAX, type ScriptLanguage, type ShownScript, type TileScript } from '../rules/tile-script.ts';
 
-export type { CheckedNote, NoteChange, NoteCheck as NoteQuestion, NoteChecks, NoteEntry, NoteFactShown, NoteLeft, NoteLinkShown, NotePageShown, NotesOutline, PageKind, ShownHead } from '../rules/note-types.ts';
-export { EMPTY_OUTLINE, farIn } from '../rules/note-types.ts';
-export { stampOf, thingIn, tileIn, type Thing, type TileAddress } from '../rules/note-tiles.ts';
 
 import {
   allPinnedWidgets,
@@ -2302,103 +2298,9 @@ export interface KeptResponse {
   lastCheck: { at: string; checked: number; changed: number; missing: number } | null;
 }
 
-/** Characters of a person's own words on how an assistant should be, and of one of its notes. */
-export const WISH_MAX = 1000;
-export const NOTE_FACT_MAX: (typeof NOTE_LIMITS)['fact'] = 1000;
-
-/** `POST /api/notes/list`: one set of notes. */
-export interface NotesListResponse {
-  outline: NotesOutline;
-}
-
-/** `POST /api/notes/tile`: the id under which the workspace's answer comes as a `trigger` event. */
-export interface MemoryTileResponse {
-  trigger: string;
-}
-
 /** `POST /api/scripts` and `PUT /api/scripts/:widget`: the id under which the workspace's answer comes as a `trigger` event. */
 export interface ScriptWrittenResponse {
   trigger: string;
-}
-
-/** The run that wrote a note: the conversation it was in, its answer while the chat still shows it, and the routine's title for a routine's. */
-export interface NoteRun {
-  conversation: Conversation;
-  message: string | null;
-  at: string;
-  routine: string | null;
-}
-
-/** `POST /api/notes/page` and `/api/notes/change`: a page as it is now (null: it is deleted), and the runs its notes name. */
-export interface NotePageResponse {
-  page: NotePageShown | null;
-  runs: Record<string, NoteRun>;
-  /** Who else sees anything of this page; left out when nobody does. */
-  readers?: NoteReader[];
-}
-
-/** Somebody the person shows a page to, and what they see of it. */
-export interface NoteReader {
-  handle: string;
-  name: string;
-  /** The title, kind and first words they still see, where the page has others by now; null: as it is. */
-  head: ShownHead | null;
-  /** The notes they see, by their ids: null as it is now, else the older words they still see, until the person says that they may see the new ones. */
-  facts: Record<string, string | null>;
-}
-
-/** The answer to `POST /api/notes/show`: who sees anything of that page now. */
-export interface NoteReadersResponse {
-  readers: NoteReader[];
-}
-
-/** Somebody the person shows notes to, with the pages: what the hub knows without asking the workspace. */
-export interface ShownToPerson {
-  handle: string;
-  name: string;
-  pages: { id: string; set: string | null; title: string; kind: PageKind; facts: number }[];
-}
-
-/** `GET /api/notes/shown`: whom the person shows notes to, and whom else they know by name, to choose from. */
-export interface ShownNotesResponse {
-  shown: ShownToPerson[];
-  known: AccountUser[];
-}
-
-/** A page of somebody else's notes, with what this reader sees of it and the links between such pages. */
-export interface ShownNotePage extends ShownHead {
-  id: string;
-  facts: (Omit<ShownFact, 'page'> & { id: string })[];
-}
-
-/** Somebody wants to show the person notes: how many pages, and nothing of what is on them. */
-export interface ShownOffer {
-  owner: AccountUser;
-  pages: number;
-  at: string;
-}
-
-/** `GET /api/shown-notes`, and the answer to every `PUT /api/shown-notes/:owner`. */
-export interface NotesFromOthersResponse {
-  offers: ShownOffer[];
-  from: { owner: AccountUser; pages: ShownNotePage[] }[];
-  /** From whom the person wants to be shown nothing. */
-  never: AccountUser[];
-}
-
-/** What a person says to being shown notes: look at them, not these, nothing from this person any more, or that they may ask again. */
-export type ShownAnswer = 'look' | 'stop' | 'never' | 'again';
-
-/** How an assistant should be, in the person's words: the board's (`set` null), a tile's or a folder's. */
-export interface AssistantWish {
-  set: string | null;
-  text: string;
-  at: string;
-}
-
-/** `GET /api/notes/wishes` and `PUT /api/notes/wish`. */
-export interface AssistantWishesResponse {
-  wishes: AssistantWish[];
 }
 
 /** `GET /api/db`: what is in the database, for its owner. */
