@@ -10,12 +10,12 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { EARLIER_CONTENTS_DAYS, EARLIER_CONTENTS_PER_TILE, type ContentsWriter, type EarlierContents, type EarlierContentsResponse } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
-import { changeLine, writerWords } from '../contents-words.ts';
+import { changeLine, writerWords } from './contents-words.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatNumber, t } from '../i18n/index.ts';
 import { savedAt } from '../restored.ts';
-import { WithHint } from './Hint.tsx';
-import { AlertIcon, SpinnerIcon } from './icons.tsx';
+import { WithHint } from '../components/Hint.tsx';
+import { AlertIcon, SpinnerIcon } from '../components/icons.tsx';
 
 /** This many lines show at first; the rest on a press, so that how the tile is built is not far below. */
 const SHOWN = 5;

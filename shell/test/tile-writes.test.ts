@@ -1,10 +1,10 @@
-// The changes of tiles on their way to the hub (shell/src/tile-writes.ts), with a hub that the test
+// The changes of tiles on their way to the hub (shell/src/tile/writes.ts), with a hub that the test
 // takes away and that answers when the test lets it: what is sent, in which order and with which base,
 // and what the tile that wrote hears.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ChangedError, ReplacedError, type DataEntry } from '../src/data-source.ts';
-import { TileWrites, type WriteAnswer, type WritesClient } from '../src/tile-writes.ts';
+import { ChangedError, ReplacedError, type DataEntry } from '../src/tile/data-source.ts';
+import { TileWrites, type WriteAnswer, type WritesClient } from '../src/tile/writes.ts';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());

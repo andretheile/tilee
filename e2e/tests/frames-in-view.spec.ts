@@ -1,5 +1,5 @@
 // On a slow device and on a wall a tile's page runs only while its tile is in or near view
-// (shell/src/frames-in-view.ts): the pages further down are not there, come when their tile does, with
+// (shell/src/tile/frames-in-view.ts): the pages further down are not there, come when their tile does, with
 // the data as it is then, and go a while after it left; one a person was in stays. In lite the pages
 // out of view take turns, so that Today has their lines; a wall has no Today and leaves them alone.
 // Everywhere else every tile runs. A folder's address is a wall with that folder's tiles alone.

@@ -7,7 +7,7 @@
 // report.
 
 import { useSyncExternalStore } from 'react';
-import { accountMark } from './marks.ts';
+import { accountMark } from './tile/index.ts';
 
 /** The key of an account's last report of one of its tiles. */
 function emptyKey(handle: string, widget: string): string {

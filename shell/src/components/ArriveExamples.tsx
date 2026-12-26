@@ -11,7 +11,7 @@ import { useMedia } from '../hooks.ts';
 import { language, t } from '../i18n/index.ts';
 import { loadFull } from './Gallery.tsx';
 import { useLivePreviews } from './GalleryCards.tsx';
-import { PreviewFrame } from './Preview.tsx';
+import { PreviewFrame } from '../tile/index.ts';
 
 /** The narrowest window with room for them; styles.css shows them by the card's own width. */
 const ROOM = '(min-width: 1000px)';

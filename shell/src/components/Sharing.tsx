@@ -25,7 +25,7 @@ import { TileSheet, useHeldSheet } from './TileSheet.tsx';
 import { offers } from '../parts/offers.ts';
 import { closeSheet, isFullSearch, openTile, setSheetFull } from '../sheet.ts';
 import { settingsPath } from '../settings-place.ts';
-import { endedSentence, endedText, joinAnd, shownTitle } from '../tile-names.ts';
+import { endedSentence, endedText, joinAnd, shownTitle } from '../tile/index.ts';
 
 const LISTS_PER_USER = 20;
 

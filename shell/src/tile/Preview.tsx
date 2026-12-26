@@ -18,11 +18,11 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { createPortal } from 'react-dom';
 import type { ShellToWidgetMessage, ThemeStyle, ThemeTokens } from '../shared/index.ts';
 import { guardFrame, ownWidgetVerdict, takeKeyboard } from '../focus-guard.ts';
-import { frameAddress } from '../frame-address.ts';
+import { frameAddress } from './frame-address.ts';
 import { t, useLanguage } from '../i18n/index.ts';
 import { sendFonts } from '../looks/fonts.ts';
-import { previewAnswerer, type PreviewAnswerer } from '../preview.ts';
-import { CheckIcon, ExpandIcon, KeyboardIcon, TryIcon } from './icons.tsx';
+import { previewAnswerer, type PreviewAnswerer } from './preview.ts';
+import { CheckIcon, ExpandIcon, KeyboardIcon, TryIcon } from '../components/icons.tsx';
 
 // --- the frames: a listener of their own, apart from frames.ts ---------------------------------
 

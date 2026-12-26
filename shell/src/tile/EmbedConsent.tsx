@@ -5,8 +5,8 @@ import type { EmbedInfo } from '../shared/index.ts';
 import { errorSentence } from '../error-sentence.ts';
 import { t, tx } from '../i18n/index.ts';
 import { useWindow } from '../windows.ts';
-import { CloseButton } from './CloseButton.tsx';
-import { FrameIcon, SpinnerIcon } from './icons.tsx';
+import { CloseButton } from '../components/CloseButton.tsx';
+import { FrameIcon, SpinnerIcon } from '../components/icons.tsx';
 
 /** Asks before an account allows a host: the site sees everyone who sees the tile. */
 export function EmbedConsentDialog({ embed, allow, onClose }: { embed: EmbedInfo; allow: (host: string) => Promise<void>; onClose: () => void }) {

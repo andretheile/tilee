@@ -1,16 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { MARK_FRAME_BURST, MARK_FRAME_GAP_MS, MARK_FRAME_WINDOW_MS, nowLinesOf, tileLook, type FrameAsks, type PeopleState, type QueryAnswer, type ShellToWidgetMessage, type ThemeTokens, type TileAskRequest, type WidgetDataState } from '../shared/index.ts';
-import { ChangedError, type DataEntry, type DataSource, type WriteHow } from '../data-source.ts';
+import { ChangedError, type DataEntry, type DataSource, type WriteHow } from './data-source.ts';
 import { cameInByItself, guardFrame, ownWidgetVerdict, pressedToUse, takeKeyboard, usedAt, type Evidence, type Verdict } from '../focus-guard.ts';
 import { useLabelClear } from '../float-clear.ts';
-import { frameAddress } from '../frame-address.ts';
-import { keptSince, useRunsInView } from '../frames-in-view.ts';
-import { actedIn, keyFrom, openWidgetLink, pressedOn, registerFrame } from '../frames.ts';
+import { frameAddress } from './frame-address.ts';
+import { keptSince, useRunsInView } from './frames-in-view.ts';
+import { actedIn, keyFrom, openWidgetLink, pressedOn, registerFrame } from './frames.ts';
 import { t, useLanguage } from '../i18n/index.ts';
 import { lite } from '../lite.ts';
 import { sendFonts } from '../looks/fonts.ts';
 import { HubError } from '../request.ts';
-import { KeyboardIcon } from './icons.tsx';
+import { KeyboardIcon } from '../components/icons.tsx';
 
 type TileView = 'cover' | 'open';
 

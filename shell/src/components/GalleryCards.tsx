@@ -7,10 +7,9 @@ import type { GalleryCardEntry, ThemeTokens } from '../shared/index.ts';
 import { chooseLive, gallerySource, playbookSentence, type GalleryFilter } from '../gallery.ts';
 import { replaceSearch, searchWith, useSearch } from '../hooks.ts';
 import { language, t } from '../i18n/index.ts';
-import { joinAnd } from '../tile-names.ts';
+import { joinAnd, PreviewFrame } from '../tile/index.ts';
 import { WithHint } from './Hint.tsx';
 import { KeyIcon, PlugIcon } from './icons.tsx';
-import { PreviewFrame } from './Preview.tsx';
 
 /** How far beyond the visible part a card counts as near. */
 const NEAR_MARGIN = '400px 0px';

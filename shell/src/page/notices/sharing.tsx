@@ -8,7 +8,7 @@ import { SharedFolderDialog } from '../../components/FolderShare.tsx';
 import { t } from '../../i18n/index.ts';
 import { answerShownNotes, NoNotesDialog, NotesOfDialog } from '../../notes/index.ts';
 import { kept } from '../../server/index.ts';
-import { joinAnd, sharedTitle, shownTitle } from '../../tile-names.ts';
+import { joinAnd, sharedTitle, shownTitle } from '../../tile/index.ts';
 import { goTo, onTheTile, tileTitle, type WordsOf } from './words.ts';
 
 /** Shared tiles go into a folder of the board as it is while the window is open. */

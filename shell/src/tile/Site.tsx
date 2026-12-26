@@ -10,7 +10,7 @@ import { SITE_FRAME_SANDBOX, type Problem, type SiteInfo } from '../shared/index
 import { guardFrame } from '../focus-guard.ts';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
-import { ExternalIcon, FrameIcon } from './icons.tsx';
+import { ExternalIcon, FrameIcon } from '../components/icons.tsx';
 import { FrameStopped, useInUse } from './WidgetFrame.tsx';
 
 /** The site's frame. `foreign`: another account's, in use only after a press on its tile. */

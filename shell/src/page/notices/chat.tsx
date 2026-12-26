@@ -1,12 +1,11 @@
 // What a run of the assistant or the builder proposes, and the sign-in of the person's AI.
 
 import { client } from '../../board-client.ts';
-import { proposedLine, ProposedAnswers, ProposedLook, ProposedThings } from '../../components/Proposed.tsx';
+import { joinAnd, ProposedAnswers, proposedLine, ProposedLook, ProposedThings } from '../../tile/index.ts';
 import { askedLabel } from '../../components/SettingsCards.tsx';
 import { navigate } from '../../hooks.ts';
 import { formatDate, t } from '../../i18n/index.ts';
 import { AGENT_SERVICES } from '../../shared/index.ts';
-import { joinAnd } from '../../tile-names.ts';
 import { tileTitle, type WordsOf } from './words.ts';
 
 export const chatNotices: WordsOf<'settings-proposal' | 'proposed-data' | 'signin'> = {

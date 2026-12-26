@@ -42,7 +42,7 @@ import { useAction } from '../action.ts';
 import { makePreview, MAX_FILE_BYTES, MAX_FILES, sizeText, unavailableText, uploadErrorText, uploadFile, type PendingFile } from '../attachments.ts';
 import { atText, availability, canRun, deadlines, untilText } from '../availability.ts';
 import { canReach, errorSentence, HubError, isWaking, neverConnected, notWoken, SUGGESTION_PREFIX, UnreachableError, type BoardClient, type ChatView, type ClientState } from '../client.ts';
-import { movedByItself } from '../fit.ts';
+import { ContentsChanged, movedByItself, ProposedChanges, shownTitle } from '../tile/index.ts';
 import { fullTime, linkTo, navigate, pushedEntry, replaceSearch, searchWith, useNow, useNowUntil, usePath, useSearch } from '../hooks.ts';
 import { MenuPopover, type MoreEntry, openSettingsFrom } from './Chrome.tsx';
 import { noBuilderSentence } from '../i18n/errors.ts';
@@ -64,8 +64,6 @@ import { AskedKey, AskedPages, AskedSettingsCard } from './SettingsCards.tsx';
 import { OfferCards } from './OfferCards.tsx';
 import { ChangedHint, ChatCopy } from './ChatCopies.tsx';
 import { ChatLook } from './TryLook.tsx';
-import { ContentsChanged } from './ChatContents.tsx';
-import { ProposedChanges } from './Proposed.tsx';
 import { AT_END, ChatTopics } from './ChatTopics.tsx';
 import { Facts } from './Facts.tsx';
 import { MicrophoneButton, VoiceLine } from './Voice.tsx';
@@ -93,7 +91,6 @@ import {
   WarningIcon,
   WrenchIcon,
 } from './icons.tsx';
-import { shownTitle } from '../tile-names.ts';
 import { wall } from '../wall.ts';
 import { LoadingRows } from './Skeleton.tsx';
 

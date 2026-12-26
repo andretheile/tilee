@@ -4,11 +4,11 @@
 
 import { useId, useRef } from 'react';
 import type { BoardClient, ClientState } from '../client.ts';
-import { quoted, readingWords, type FileReading } from '../file-reading.ts';
+import { quoted, readingWords, type FileReading } from './file-reading.ts';
 import { t } from '../i18n/index.ts';
 import { useWindow } from '../windows.ts';
-import { CloseButton } from './CloseButton.tsx';
-import { SpinnerIcon } from './icons.tsx';
+import { CloseButton } from '../components/CloseButton.tsx';
+import { SpinnerIcon } from '../components/icons.tsx';
 import { contentsTitle, NotKnown, ProposedLook } from './Proposed.tsx';
 
 export function FileReadingWindow({ asked, client, state }: { asked: FileReading; client: BoardClient; state: ClientState }) {

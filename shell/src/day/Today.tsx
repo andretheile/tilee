@@ -17,7 +17,7 @@ import { useLook } from '../look.ts';
 import { lookFonts } from '../looks/fonts.ts';
 import { openFromToday } from '../sheet.ts';
 import { GRID_COLUMNS, GRID_ROW_HEIGHT, type BoardResponse, type ThemeStyle, type ThemeTokens } from '../shared/index.ts';
-import { shownTitle, tileNameOutside } from '../tile-names.ts';
+import { shownTitle, tileNameOutside } from '../tile/index.ts';
 import { linesOf, timesOf, type LinesNow } from './today-lines.ts';
 import { TodayLineItem } from './TodayLine.tsx';
 import { useTodayNow, type Today, type TodayHidden } from './today.ts';

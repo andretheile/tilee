@@ -7,9 +7,9 @@
 // change with its count, "adds 2, changes 1", then the names of each kind, and in words whatever these
 // facts have no word for.
 
-import type { ChangedThings, ContentsWriter, DataChanges } from './shared/index.ts';
-import { language, t } from './i18n/index.ts';
-import { joinAnd } from './tile-names.ts';
+import type { ChangedThings, ContentsWriter, DataChanges } from '../shared/index.ts';
+import { language, t } from '../i18n/index.ts';
+import { joinAnd } from './names.ts';
 
 /** At most this many parts are said ("added …" is one); what is beyond them is "something else". */
 const PARTS_MAX = 4;

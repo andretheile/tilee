@@ -179,14 +179,13 @@ import {
 } from './shared/index.ts';
 import { ofAgent, stepsOf } from './asked-settings.ts';
 import { withoutTile } from './folders.ts';
-import { ChangedError, ReplacedError, type DataEntry, type DataSource, type MarkAnswer, type MarkChange, type PeopleChange, type WriteHow } from './data-source.ts';
+import { ChangedError, type DataEntry, type DataSource, type FileReading, type MarkAnswer, type MarkChange, type PeopleChange, readingWords, ReplacedError, shownConnect, shownTitle, TileWrites, type WriteAnswer, type WriteHow, type WritesClient } from './tile/index.ts';
 import { errorSentence, notThereSentence, notWoken, notWokenSentence, NOT_THERE, NOT_WOKEN, offlineSentence } from './error-sentence.ts';
 import { errorText, secretNameText } from './i18n/errors.ts';
 import { languageMeant, rememberLanguage, setLanguage, t, type Language } from './i18n/index.ts';
 import { firstFree } from './layout.ts';
 import { tilesNewOnBoard } from './new-tiles.ts';
 import { saidText, toldText, type Told } from './i18n/said.ts';
-import { readingWords, type FileReading } from './file-reading.ts';
 import { EncryptionError, encryptLoginCode, encryptMailbox, encryptSecretValue } from './login-crypto.ts';
 import { readReports, reportsKey, writeReports, type KeptReports } from './chat-reports.ts';
 import { heardPageBuild } from './page-build.ts';
@@ -196,8 +195,6 @@ import { canReach, isWaking, wakeFailure } from './rules/workspace.ts';
 import { ask, closeStream, hear, kept, leaving, openStream, outcomeOf, outcomeThere, sendsBy, signedOut, streamOpen, type StreamHolder } from './server/index.ts';
 import { askSigninOptions } from './signin-options.ts';
 import { sentTheme, withLook } from './theme-file.ts';
-import { shownConnect, shownTitle } from './tile-names.ts';
-import { TileWrites, type WriteAnswer, type WritesClient } from './tile-writes.ts';
 import { wall } from './wall.ts';
 import { loadPage } from './hooks.ts';
 
@@ -350,7 +347,7 @@ export interface ClientState {
   proposed: ProposedResponse | null;
   /** Server mode: the changes of the person's settings that runs proposed, once an answer shows one. */
   askedSettings: AskedSettingsResponse | null;
-  /** A file that a tile's own reader reads for this page, and what came of it, in a window (FileReading.tsx). */
+  /** A file that a tile's own reader reads for this page, and what came of it, in a window (tile/FileReading.tsx). */
   fileReading: FileReading | null;
   /** What the user's frames marked in their name lately. */
   markNotice: MarkNoticeState | null;
@@ -4818,7 +4815,7 @@ export class BoardClient implements DataSource {
    * stored now. Every frame of that widget hears about it before this resolves.
    *
    * While the hub cannot be reached the write waits, in memory, and is sent once it is back
-   * (tile-writes.ts says which, and in what order).
+   * (tile/writes.ts says which, and in what order).
    */
   putData(name: string, data: unknown, base?: string | null, how: WriteHow = {}): Promise<string> {
     const title = shownTitle(this.#state.board?.widgets[name]?.manifest) ?? shownTitle(this.#state.shared?.widgets.find((w) => w.ref === name)?.manifest);

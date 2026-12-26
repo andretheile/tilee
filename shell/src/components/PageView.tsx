@@ -22,7 +22,7 @@ import type {
 } from '../shared/index.ts';
 import { chunk } from '../chunks.ts';
 import type { Connection } from '../client.ts';
-import type { DataEntry, DataSource } from '../data-source.ts';
+import { type DataEntry, type DataSource, EmbedBody, EmbedNote, shownTitle, SiteBody, SiteOpenLink, WidgetFrame } from '../tile/index.ts';
 import { hubGet } from '../reach.ts';
 import { loadPage, useApplyTheme, useThemeTokens } from '../hooks.ts';
 import { askQuery } from '../request.ts';
@@ -30,15 +30,11 @@ import { t } from '../i18n/index.ts';
 import { LOGIN_PATH } from '../login-path.ts';
 import { Backdrop } from './Backdrop.tsx';
 import { ConnectionIndicator } from './Connection.tsx';
-import { EmbedBody, EmbedNote } from './Embed.tsx';
-import { SiteBody, SiteOpenLink } from './Site.tsx';
 import { AlertIcon, ArrangeIcon, BackIcon, BoardMark, EyeIcon, FlagIcon, LockIcon, PageIcon, ReloadIcon } from './icons.tsx';
 import { HelpMark, PageFoot } from './Foot.tsx';
 import { initials } from './people.ts';
 import { AnsweredError, useVisitorSession, useVisitorStream, VisitorStatus } from './Visitor.tsx';
-import { WidgetFrame } from './WidgetFrame.tsx';
 import { settingsPath } from '../settings-place.ts';
-import { shownTitle } from '../tile-names.ts';
 
 /** The data of the page's widgets, as this visitor may read it. */
 class PageData implements DataSource {

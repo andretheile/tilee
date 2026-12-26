@@ -11,7 +11,7 @@ import { SignInDialog } from './components/Agents.tsx';
 import { Backdrop } from './components/Backdrop.tsx';
 import { Board } from './components/Board.tsx';
 import { ConnectDialog } from './components/Connect.tsx';
-import { FileReadingWindow } from './components/FileReading.tsx';
+import { boardTitle, FileReadingWindow, shownTitle } from './tile/index.ts';
 import { GalleryView } from './components/Gallery.tsx';
 import { ListsView, SharedView } from './components/Sharing.tsx';
 import { TryingLook } from './components/TryLook.tsx';
@@ -22,7 +22,6 @@ import { LookInUse } from './look.ts';
 import { today, WithDay } from './page/day.tsx';
 import { WithNotes } from './page/notes.tsx';
 import { boardSheetOf, folderOfPath, SHARED_WIDGET_ROUTE } from './sheet.ts';
-import { boardTitle, shownTitle } from './tile-names.ts';
 import { wall } from './wall.ts';
 
 const SHARED_ROUTE = /^\/shared\/?$/;

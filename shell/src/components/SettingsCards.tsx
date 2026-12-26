@@ -13,7 +13,7 @@ import { keyPlaces, type KeyPlace } from '../asked-settings.ts';
 import { canReach, errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { LANGUAGE_NAMES, t, tx } from '../i18n/index.ts';
 import { entryName, settingsOfPath } from '../settings-place.ts';
-import { joinAnd } from '../tile-names.ts';
+import { joinAnd } from '../tile/index.ts';
 import { zoneLabel } from './AccountMenu.tsx';
 import { ChangeCard } from './ChangeCard.tsx';
 import { openSettingsFrom } from './Chrome.tsx';

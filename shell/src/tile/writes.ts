@@ -5,7 +5,7 @@
 // or of HTTP, so that the hub's tests can ask it.
 
 import { ChangedError, ReplacedError, type DataEntry, type WriteHow } from './data-source.ts';
-import { t } from './i18n/index.ts';
+import { t } from '../i18n/index.ts';
 
 /** What the hub said to a write. */
 export type WriteAnswer =

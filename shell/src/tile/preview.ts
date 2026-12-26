@@ -10,9 +10,9 @@
 // viewer (no widget's name or data, no token, no `by`), an answer to a query (`board:query` is
 // refused), a tab (`board:open-link` is ignored), or a request to the hub on its behalf (its
 // `board:error` is ignored too, never reported). This module imports nothing that talks to the hub,
-// and needs no DOM: components/Preview.tsx listens to the frames and posts what this answers.
+// and needs no DOM: Preview.tsx listens to the frames and posts what this answers.
 
-import { PREVIEW_UPDATED_AT, tileLook, type ShellToWidgetMessage, type ThemeTokens } from './shared/index.ts';
+import { PREVIEW_UPDATED_AT, tileLook, type ShellToWidgetMessage, type ThemeTokens } from '../shared/index.ts';
 
 /** As the SDK limits a write: what a preview may keep at most, as JSON. */
 export const PREVIEW_DATA_MAX_BYTES = 1024 * 1024;

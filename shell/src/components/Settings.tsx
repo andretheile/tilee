@@ -53,7 +53,7 @@ import { canStayAwake, chooseWall, keepNight, readNight, type Night } from '../w
 import { LoadingRows } from './Skeleton.tsx';
 import { screenHint } from './Wall.tsx';
 import { cannotText, levelName } from '../internet.ts';
-import { boardTitle } from '../tile-names.ts';
+import { boardTitle } from '../tile/index.ts';
 import { GRADIENTS } from './Backdrop.tsx';
 import { Hint, WithHint } from './Hint.tsx';
 import { CheckIcon, ExternalIcon, ImageIcon, PlugIcon, PlusIcon, SpinnerIcon, TrashIcon, WrenchIcon } from './icons.tsx';

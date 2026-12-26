@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import type { PublicResponse, QueryAnswer, QueryParam } from '../shared/index.ts';
 import type { Connection } from '../client.ts';
-import type { DataEntry, DataSource } from '../data-source.ts';
+import { type DataEntry, type DataSource, EmbedBody, type FrameExtent, shownTitle, WidgetFrame } from '../tile/index.ts';
 import { hubGet } from '../reach.ts';
 import { useApplyTheme, useThemeTokens } from '../hooks.ts';
 import { askQuery } from '../request.ts';
@@ -14,11 +14,8 @@ import { t, tx } from '../i18n/index.ts';
 import { AlertIcon, BoardMark, LockIcon, ReloadIcon } from './icons.tsx';
 import { StandardBackdrop } from './Backdrop.tsx';
 import { ConnectionIndicator } from './Connection.tsx';
-import { EmbedBody } from './Embed.tsx';
 import { HelpMark, PageFoot } from './Foot.tsx';
 import { AnsweredError, useVisitorStream, VisitorStatus } from './Visitor.tsx';
-import { WidgetFrame, type FrameExtent } from './WidgetFrame.tsx';
-import { shownTitle } from '../tile-names.ts';
 
 /** The widget's data, as the page last heard it. */
 class PublicData implements DataSource {

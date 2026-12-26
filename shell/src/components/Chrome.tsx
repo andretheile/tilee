@@ -9,7 +9,7 @@ import { still } from '../lite.ts';
 import { offers } from '../parts/offers.ts';
 import { t, tx } from '../i18n/index.ts';
 import { settingsPath, type ShownEntry } from '../settings-place.ts';
-import { boardTitle } from '../tile-names.ts';
+import { boardTitle } from '../tile/index.ts';
 import { wall } from '../wall.ts';
 import { AccountMenu } from './AccountMenu.tsx';
 import { AddMenu, type PutBack } from './AddTile.tsx';

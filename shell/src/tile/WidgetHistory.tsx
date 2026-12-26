@@ -11,13 +11,13 @@ import { errorSentence, HubError, isWaking, notWoken, type BoardClient } from '.
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatNumber, t } from '../i18n/index.ts';
 import { useWindow } from '../windows.ts';
-import { CloseButton } from './CloseButton.tsx';
-import { RestoreNotice } from './History.tsx';
+import { CloseButton } from '../components/CloseButton.tsx';
+import { RestoreNotice } from '../components/History.tsx';
 import { TileContents } from './TileContents.tsx';
-import { WithHint } from './Hint.tsx';
-import { AlertIcon, SpinnerIcon } from './icons.tsx';
+import { WithHint } from '../components/Hint.tsx';
+import { AlertIcon, SpinnerIcon } from '../components/icons.tsx';
 import { versionLines } from '../restored.ts';
-import { waitingWord } from './Waking.tsx';
+import { waitingWord } from '../components/Waking.tsx';
 
 interface Props {
   name: string;

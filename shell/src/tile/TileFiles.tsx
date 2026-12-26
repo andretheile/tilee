@@ -13,8 +13,8 @@ import { folderByKey, folderName, intakeTakes, type BoardResponse } from '../sha
 import { uploadFile } from '../attachments.ts';
 import type { BoardClient } from '../client.ts';
 import { t } from '../i18n/index.ts';
-import { shownTitle } from '../tile-names.ts';
-import { PaperclipIcon } from './icons.tsx';
+import { shownTitle } from './names.ts';
+import { PaperclipIcon } from '../components/icons.tsx';
 
 /** A drag says that it goes on several times a second; without a word for this long it is over. */
 const DRAG_ENDED_MS = 1000;

@@ -20,7 +20,7 @@ import { useWaking, waitingWord } from './Waking.tsx';
 import { useUnsaved } from './settings-foot.tsx';
 import { littleLeft, WithHint } from './Hint.tsx';
 import { settingsPlace } from '../settings-place.ts';
-import { shownTitle } from '../tile-names.ts';
+import { shownTitle } from '../tile/index.ts';
 
 /** The one sentence every value field carries; `connector`: a field of the connector of that name. */
 export function valueNote(connector?: string): string {

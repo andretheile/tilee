@@ -5,7 +5,7 @@ import { allPinnedWidgets, folderByKey, folderName, parseWidgetRef, type BoardRe
 import { formatDate, t } from '../i18n/index.ts';
 import { tileIn, type Thing } from '../rules/note-tiles.ts';
 import type { NoteFactShown, NoteRun, PageKind } from '../server/index.ts';
-import { shownTitle } from '../tile-names.ts';
+import { shownTitle } from '../tile/index.ts';
 import { farIn, type SetKey } from './pages.ts';
 import type { Surroundings } from './surroundings.ts';
 

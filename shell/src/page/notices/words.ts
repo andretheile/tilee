@@ -10,7 +10,7 @@ import { settingsPath, type ShownEntry } from '../../settings-place.ts';
 import { folderOf, type BoardResponse, type NoticeFacts, type NoticeKind } from '../../shared/index.ts';
 import { openOnBoard } from '../../sheet.ts';
 import { showWhenThere } from '../../show-place.ts';
-import { shownTitle, tileNameOutside } from '../../tile-names.ts';
+import { shownTitle, tileNameOutside } from '../../tile/index.ts';
 
 export type State = ReturnType<typeof client.getState>;
 

@@ -52,22 +52,16 @@ import {
   UsersIcon,
 } from './icons.tsx';
 import { JobStrip, JobsWindow, useHasJobs, useJobRunning } from './Jobs.tsx';
-import { EmbedBody, EmbedNote } from './Embed.tsx';
-import { EmbedConsentDialog } from './EmbedConsent.tsx';
-import { SiteBody, siteProblems } from './Site.tsx';
+import { assistantName, EmbedBody, EmbedConsentDialog, EmbedNote, endedSentence, endedText, endedTitle, joinAnd, newsSwitch, shownConnect, shownTitle, SiteBody, siteProblems, tellsNews, TileNewsLine, useFit, useLooked, useTileFiles, WidgetFrame, WidgetHistoryDialog } from '../tile/index.ts';
 import { PushAddressDialog, TileMenu, type TilePhone, type TileSwitch } from './PushAddress.tsx';
 import { chatAboutRun } from './Chat.tsx';
-import { WidgetFrame } from './WidgetFrame.tsx';
 import { saidText } from '../i18n/said.ts';
-import { WidgetHistoryDialog } from './WidgetHistory.tsx';
 import { ScriptBody, ScriptDialog } from './Script.tsx';
 import { waitingWord } from './Waking.tsx';
 import { TileUpdateDialog } from './TileUpdate.tsx';
-import { useTileFiles } from './TileFiles.tsx';
 import { PeopleStep } from './People.tsx';
 import { farPerson, UnprovenMark } from './OtherServers.tsx';
 import { TileAsks } from './AskOthers.tsx';
-import { newsSwitch, tellsNews, TileNewsLine } from './TileNews.tsx';
 import { useAsks, useFrameAsks, usePreparedAsks, waitsForMe, type AskStart } from '../asks.ts';
 import { hasSettings } from './ProjectSettings.tsx';
 import { TileSetupCard, useProject, useTileSetup } from './TileSetup.tsx';
@@ -77,10 +71,7 @@ import { KnowsWindow } from '../parts/knows-window.ts';
 import { place } from '../parts/offers.ts';
 import { graphHere, graphShown, openTile, setSheetGraph } from '../sheet.ts';
 import { openNotices } from '../show-place.ts';
-import { useLooked } from '../looked.ts';
 import { keepEmpty, lastEmpty, setQuiet } from '../collapse.ts';
-import { useFit } from '../fit.ts';
-import { assistantName, endedSentence, endedText, endedTitle, joinAnd, shownConnect, shownTitle } from '../tile-names.ts';
 import { wall } from '../wall.ts';
 
 /**

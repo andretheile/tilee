@@ -8,7 +8,7 @@
 
 import { t } from '../i18n/index.ts';
 import type { AccountUser, NoteFactShown, NotePage, NotePageShown, NotePart, NoteReader } from '../server/index.ts';
-import { joinAnd } from '../tile-names.ts';
+import { joinAnd } from '../tile/index.ts';
 import { changeNotes, showNotes, unshowNotes } from './hub.ts';
 import type { SetKey } from './pages.ts';
 

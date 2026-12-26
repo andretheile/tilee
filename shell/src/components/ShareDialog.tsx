@@ -18,7 +18,7 @@ import { PeopleSwitch } from './People.tsx';
 import { AccessSelect, knownPeople, PersonField, PersonRows } from './SharePerson.tsx';
 import { FarConfirm, farPerson, FarRows, givenOf } from './OtherServers.tsx';
 import { ShareCopies } from './ShareCopies.tsx';
-import { shownTitle } from '../tile-names.ts';
+import { shownTitle } from '../tile/index.ts';
 
 const NOBODY: Audience = { lists: [], instance: false, public: null, page: false };
 

@@ -14,7 +14,7 @@ import { InstructionsOf, KnowsDialog, memoryCard, MemoryTile, NotebookGraph, Not
 import { KnowsWindow } from '../parts/knows-window.ts';
 import { kept } from '../server/index.ts';
 import type { Conversation } from '../shared/index.ts';
-import { shownTitle } from '../tile-names.ts';
+import { shownTitle } from '../tile/index.ts';
 
 type State = ReturnType<typeof client.getState>;
 

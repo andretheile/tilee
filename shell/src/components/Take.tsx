@@ -22,7 +22,7 @@ import type { EntryProjectView, LibraryEntry, LibraryEntryFull, LibraryFile, Tri
 import { errorSentence, HubError, isWaking, notWoken, offlineSentence, type BoardClient } from '../client.ts';
 import { needsScriptStep, needsTakeStep, othersPageSentence, outsidePageSentence, pageFile, playbookSentence, scriptFiles, secretsItGets, visibleSegments } from '../gallery.ts';
 import { language, t } from '../i18n/index.ts';
-import { joinAnd } from '../tile-names.ts';
+import { joinAnd } from '../tile/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { useWindow } from '../windows.ts';
 import { CloseButton } from './CloseButton.tsx';

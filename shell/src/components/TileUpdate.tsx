@@ -16,7 +16,7 @@ import type { TakenTile, TileUpdate, TileUpdatePlaybook, TileUpdateScript, Trigg
 import { errorSentence, HubError, notWoken, offlineSentence, type BoardClient } from '../client.ts';
 import { othersPageSentence, outsidePageSentence, secretsItGets } from '../gallery.ts';
 import { formatNumber, language, t } from '../i18n/index.ts';
-import { joinAnd } from '../tile-names.ts';
+import { joinAnd } from '../tile/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { useWindow } from '../windows.ts';
 import { CloseButton } from './CloseButton.tsx';

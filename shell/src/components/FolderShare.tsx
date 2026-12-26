@@ -15,7 +15,7 @@ import { CheckIcon, SpinnerIcon } from './icons.tsx';
 import { NameField } from './FolderDialogs.tsx';
 import { Head, useModal } from '../parts/Dialog.tsx';
 import { AccessSelect, knownPeople, PersonField, PersonRows } from './SharePerson.tsx';
-import { joinAnd, shownTitle } from '../tile-names.ts';
+import { joinAnd, shownTitle } from '../tile/index.ts';
 import { LoadingRows } from './Skeleton.tsx';
 
 /** A size for a tile whose manifest names none. */

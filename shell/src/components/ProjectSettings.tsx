@@ -23,7 +23,7 @@ import { useAction } from '../action.ts';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { navigate, SETTINGS_ENTRY } from '../hooks.ts';
 import { formatDate, language, t, tx } from '../i18n/index.ts';
-import { accountMark } from '../marks.ts';
+import { accountMark } from '../tile/index.ts';
 import { settingsOfPath, settingsPath, settingsPlace, type ShownEntry } from '../settings-place.ts';
 import { WithHint } from './Hint.tsx';
 import { SpinnerIcon } from './icons.tsx';

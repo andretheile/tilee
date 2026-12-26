@@ -25,7 +25,7 @@ import { CloseButton } from './CloseButton.tsx';
 import { CheckIcon, LockIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { LoadingRows } from './Skeleton.tsx';
 import { ShownText } from './Take.tsx';
-import { bodyRoom } from '../fit.ts';
+import { bodyRoom } from '../tile/index.ts';
 
 /** Below this width or height of the tile's body, the card is one line and opens in a dialog. */
 const COMPACT_WIDTH = 260;

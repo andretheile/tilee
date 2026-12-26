@@ -13,16 +13,16 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { parseWidgetRef, tokensForAnotherAccount, type ProposedContents, type RunProposed, type Unsure } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
-import { quoted, unsureWords } from '../file-reading.ts';
-import { proposedThings, proposedWords, toldWhole } from '../contents-words.ts';
+import { quoted, unsureWords } from './file-reading.ts';
+import { proposedThings, proposedWords, toldWhole } from './contents-words.ts';
 import { useThemeTokens } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
-import { shownTitle } from '../tile-names.ts';
+import { shownTitle } from './names.ts';
 import { useWindow } from '../windows.ts';
-import { CloseButton } from './CloseButton.tsx';
-import { CheckIcon, CloseIcon, PencilIcon, SpinnerIcon, WarningIcon } from './icons.tsx';
+import { CloseButton } from '../components/CloseButton.tsx';
+import { CheckIcon, CloseIcon, PencilIcon, SpinnerIcon, WarningIcon } from '../components/icons.tsx';
 import { PreviewFrame } from './Preview.tsx';
-import { LoadingRows } from './Skeleton.tsx';
+import { LoadingRows } from '../components/Skeleton.tsx';
 
 /** A tile's title as the page knows it, for one of the person's or one that is shared with them. */
 export function contentsTitle(state: ClientState, tile: string): string {

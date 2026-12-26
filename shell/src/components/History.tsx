@@ -12,7 +12,7 @@ import { AlertIcon, CheckIcon, CloseIcon, SpinnerIcon } from './icons.tsx';
 import { saidText } from '../i18n/said.ts';
 import { versionLines } from '../restored.ts';
 import { waitingWord } from './Waking.tsx';
-import { joinAnd, shownTitle } from '../tile-names.ts';
+import { joinAnd, shownTitle } from '../tile/index.ts';
 
 interface HistoryProps {
   state: ClientState;

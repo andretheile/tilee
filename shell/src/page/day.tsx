@@ -28,7 +28,7 @@ import {
 import { useLanguage } from '../i18n/index.ts';
 import { whenLeaving } from '../server/index.ts';
 import { parseWidgetRef } from '../shared/index.ts';
-import { shownTitle } from '../tile-names.ts';
+import { shownTitle } from '../tile/index.ts';
 import { Bell } from './notices/Bell.tsx';
 
 type State = ReturnType<typeof client.getState>;

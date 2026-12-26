@@ -6,9 +6,9 @@
 import { useState } from 'react';
 import { parseWidgetRef, type RunContents } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
-import { changeWords } from '../contents-words.ts';
+import { changeWords } from './contents-words.ts';
 import { t } from '../i18n/index.ts';
-import { HistoryIcon, SpinnerIcon } from './icons.tsx';
+import { HistoryIcon, SpinnerIcon } from '../components/icons.tsx';
 import { contentsTitle } from './Proposed.tsx';
 import { WidgetHistoryDialog } from './WidgetHistory.tsx';
 

@@ -8,7 +8,7 @@ import { saidText } from '../../i18n/said.ts';
 import type { NoticeAction, PageProblem } from '../../parts/notice.ts';
 import { settingsPlace } from '../../settings-place.ts';
 import { hasPinnedWidget, parseWidgetRef, type BoardResponse } from '../../shared/index.ts';
-import { endedSentence, endedText, tileNameOutside } from '../../tile-names.ts';
+import { endedSentence, endedText, tileNameOutside } from '../../tile/index.ts';
 import { askBuilder, openSettings, showTile, tileTitle, type Around } from './words.ts';
 
 type FileProblem = BoardResponse['problems'][number];

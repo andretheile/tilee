@@ -11,7 +11,7 @@ import { useAction } from '../action.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
-import { sharedTitle } from '../tile-names.ts';
+import { sharedTitle } from '../tile/index.ts';
 import { CloseIcon, SpinnerIcon, UsersIcon } from './icons.tsx';
 import { initials } from './people.ts';
 

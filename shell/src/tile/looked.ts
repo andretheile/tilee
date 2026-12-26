@@ -1,5 +1,5 @@
 // When a tile counts as looked at, for the line that says what others changed since then
-// (components/TileNews.tsx): it was opened, or it was in view for ten seconds in a row. The hub keeps when
+// (TileNews.tsx): it was opened, or it was in view for ten seconds in a row. The hub keeps when
 // (crates/sharing); a change made in the tile counts too, which the client says with the change
 // itself (client.ts). Never on a wall, where whoever looks is not the account.
 //
@@ -9,8 +9,8 @@
 // to be looked at again.
 
 import { useEffect, type RefObject } from 'react';
-import type { BoardClient } from './client.ts';
-import { wall } from './wall.ts';
+import type { BoardClient } from '../client.ts';
+import { wall } from '../wall.ts';
 
 const LOOK_SECONDS = 10;
 

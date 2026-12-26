@@ -36,8 +36,7 @@ import { connectorSecretsNotice, secretsNotice, ValueForm, valueNote } from './S
 import { LoadingRows } from './Skeleton.tsx';
 import { Step, type StepState } from './Steps.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
-import { bodyRoom } from '../fit.ts';
-import { shownStep, shownTitle } from '../tile-names.ts';
+import { bodyRoom, shownStep, shownTitle } from '../tile/index.ts';
 
 /** Below this width or height of the tile's body, the card is one line and its steps open in a dialog. */
 const COMPACT_WIDTH = 260;
