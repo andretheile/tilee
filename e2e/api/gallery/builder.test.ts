@@ -55,6 +55,9 @@ describe('a copy for others', () => {
     expect(await names()).toEqual({ text: 'Done.', changedOffered: ['tally'] });
     await agents.end('alice', await agents.chat('alice', 'builder'), '', { widgets: ['tally'], offers: ['tally'] });
     expect(await names()).toEqual({ text: 'The copy for others is ready.', code: 'chat.copy_only', prepared: ['tally'] });
+    // Nor does one that made one of a tile and its newer version.
+    await agents.end('alice', await agents.chat('alice', 'builder'), '', { updates: ['clock'] });
+    expect(await lastAnswer(world, 'alice')).toMatchObject({ textSaid: { code: 'chat.merged_only' }, merged: ['clock'] });
 
     // The page asks where a tile stands.
     const standing = (tile: string) => world.api('GET', `/api/library/standing/${tile}`, { as: 'alice' });

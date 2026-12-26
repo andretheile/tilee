@@ -108,8 +108,8 @@ export const board = {
   'Take it off your board': 'Von deinem Board nehmen',
   'Put {title} on my board': '{title} auf mein Board',
   'Adds {widget} to your board': 'Legt {widget} auf dein Board',
+  'Tiles and looks to take, and ideas to ask for': 'Kacheln und Looks zum Übernehmen und Ideen zum Wünschen',
   // --- The gallery and the library (Gallery, Offer, OfferCards, Take) --
-  'Tiles to take, and ideas to ask for': 'Kacheln zum Übernehmen und Ideen zum Wünschen',
   'Nothing here yet.': 'Hier ist noch nichts.',
   'Suggest tiles': 'Kacheln vorschlagen',
   'or take one from {gallery}.': 'oder nimm eine aus {gallery}.',

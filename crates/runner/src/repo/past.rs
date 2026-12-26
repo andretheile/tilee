@@ -128,6 +128,11 @@ impl Past {
         })
     }
 
+    /// Every tile as every commit left it that changed it, the oldest first.
+    pub fn all(&self) -> impl Iterator<Item = (&str, &TileName)> {
+        self.commits.iter().rev().flat_map(move |walked| walked.tiles.iter().filter(|(_, change)| !change.is_gone).map(|(tile, _)| (walked.commit.sha.as_str(), tile)))
+    }
+
     /// The first change of a folder from there on.
     fn change(&self, tile: &TileName, from: usize) -> Option<(usize, &TileName)> {
         let (name, changes) = self.changes.get_key_value(tile)?;

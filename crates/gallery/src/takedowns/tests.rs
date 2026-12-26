@@ -17,6 +17,7 @@ const THERE: &str = "
     INSERT INTO users (id, handle, name, password, created_at) VALUES ('7', 'ann', 'Ann', '', '2026-01-01T00:00:00.000Z');
     INSERT INTO sessions (hash, user_id, created_at, last_used_at) VALUES ('s', '7', '2026-01-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z');
     INSERT INTO library_entries (id, user_id, widget, version, created_at) VALUES ('le_abcdefabcdef', '7', 'runs', 1, '2026-01-01T00:00:00.000Z');
+    INSERT INTO look_offers (id, user_id, name, version, look, consent, offered_by, offered_at) VALUES ('lo_abcdefabcdef', '7', 'dusk', 1, '', '1', '7', '2026-01-01T00:00:00.000Z');
     INSERT INTO gallery_marks (gallery, name, taken) VALUES ('product', 'water', 3);
     INSERT INTO tile_library_files (path, state, bytes, sha256, reason, at, retry_at) VALUES
       ('/npm/chart.js@4.4.1/dist/chart.umd.js', 'kept', 1, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', '', 0, 0),
@@ -24,7 +25,8 @@ const THERE: &str = "
 
 /// The database as a backup from before has it.
 const FROM_BEFORE: &str = "
-    DELETE FROM users; DELETE FROM library_entries; DELETE FROM library_starters; DELETE FROM gallery_marks; DELETE FROM gallery_project_marks; DELETE FROM tile_library_files;";
+    DELETE FROM users; DELETE FROM library_entries; DELETE FROM library_starters; DELETE FROM gallery_marks; DELETE FROM gallery_project_marks; DELETE FROM gallery_look_marks;
+    DELETE FROM tile_library_files;";
 
 struct Hub {
     kit: Arc<Kit>,
@@ -96,7 +98,7 @@ fn shown(id: &str) -> Subject {
 
 /// One of each kind.
 fn all() -> Vec<Subject> {
-    let mut all: Vec<_> = ["le_abcdefabcdef", "st_todo", "gi_product_water", "gi_g0123456789_runs", "gj_product_garmin"].map(shown).into();
+    let mut all: Vec<_> = ["le_abcdefabcdef", "st_todo", "gi_product_water", "gi_g0123456789_runs", "gj_product_garmin", "gl_product_harbour", "lo_abcdefabcdef"].map(shown).into();
     all.extend([Subject::Account("7".into()), Subject::Gallery("g0123456789".parse().unwrap()), Subject::Script(CHART.into())]);
     all
 }
@@ -144,12 +146,12 @@ async fn what_is_not_there_can_be_down_if_it_may_come() {
     let hub = hub.starts_again().await;
     let mut down = all();
     down.push(Subject::Script(SAME.into()));
-    down.retain(|subject| !matches!(subject, Subject::Account(_) | Subject::Shown(Id::Offer(_))));
+    down.retain(|subject| !matches!(subject, Subject::Account(_) | Subject::Shown(Id::Offer(_) | Id::LookOffer(_))));
     down.sort();
     assert_eq!(hub.down().await, down);
     assert_eq!(hub.logged().len(), down.len());
     // One that is brought back later has them still.
-    assert_eq!(hub.noted().len(), 10);
+    assert_eq!(hub.noted().len(), 12);
     assert_eq!(take_down(&hub.kit, Subject::Account("8".into())).await.unwrap().was, Was::Absent);
 }
 
@@ -167,7 +169,7 @@ async fn what_was_lifted_is_never_taken_down_again() {
     assert_eq!(hub.down().await, []);
     // How often it was taken is still there.
     assert_eq!(hub.look(|all| Ok(all.db().query_row("SELECT taken FROM gallery_marks WHERE name = 'water'", [], |row| row.get::<_, i64>(0))?)).await, 3);
-    assert_eq!(hub.noted().len(), 9);
+    assert_eq!(hub.noted().len(), 11);
     assert!(hub.noted().iter().all(|line| line.ends_with(r#""down":false"#)));
 
     // A database from when it was down.
@@ -194,7 +196,8 @@ async fn the_log_says_with_which_command_each_is_lifted_again() {
     let log = hub.log.lock().unwrap();
     let mut with: Vec<_> = log.iter().filter_map(|line| line.split_once("lift it again, with ")).map(|(_, command)| command.trim_end_matches('"')).collect();
     with.sort_unstable();
-    let shown = ["gi_g0123456789_runs", "gi_product_water", "gj_product_garmin", "le_abcdefabcdef", "st_todo"].map(|id| format!("library restore {id}"));
+    let shown = ["gi_g0123456789_runs", "gi_product_water", "gj_product_garmin", "gl_product_harbour", "le_abcdefabcdef", "lo_abcdefabcdef", "st_todo"]
+        .map(|id| format!("library restore {id}"));
     let mut commands = vec!["galleries show g0123456789".to_owned()];
     commands.extend(shown);
     commands.extend([CHART, SAME].map(|path| format!("mirror unblock {path}")));

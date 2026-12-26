@@ -61,9 +61,9 @@ describe('an idea of a gallery', () => {
     const preview = await here.world.widget(plant!.preview!, { headers: { 'sec-fetch-dest': 'iframe' } });
     expect([preview.status, preview.headers.get('content-security-policy')]).toEqual([200, expect.stringContaining("connect-src 'none'")]);
     expect(await preview.text()).toContain('board.onData');
-    // The gallery was asked for its index and the files that the index names, and for nothing else.
+    // The gallery was asked for its index and the files that the index names, for its looks, and for nothing else.
     const named = Object.entries(GOOD).flatMap(([name, folder]) => Object.keys(folder).map((file) => `tiles/${name}/${file}`));
-    expect([...here.stranger.fetched].sort()).toEqual(['index.json', ...named].sort());
+    expect([...here.stranger.fetched].sort()).toEqual(['index.json', 'looks.json', ...named].sort());
   });
 
   it('that does not pass is shown to nobody, and the administrator is told which and why; the others are listed', async () => {

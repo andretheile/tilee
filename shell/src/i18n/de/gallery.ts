@@ -25,6 +25,57 @@ export const gallery = {
   'This changed since you looked at it. Look at it again, then take it.': 'Das hat sich geändert, seit du es angesehen hast. Sieh es dir noch einmal an und übernimm es dann.',
   'Gets its data from {hosts}': 'Holt seine Daten von {hosts}',
   'Needs {name}': 'Braucht {name}',
+  // Looks to take, and one's own to give (LooksShelf, ShareLook, ProposedLook).
+  Looks: 'Looks',
+  'Colours, corners and a font for your whole board. Trying one changes nothing: your board has its own look again once you go back.':
+    'Farben, Ecken und eine Schrift für dein ganzes Board. Ausprobieren ändert nichts: Wenn du zurückgehst, sieht dein Board aus wie vorher.',
+  'No look fits “{q}”.': 'Kein Look passt zu „{q}“.',
+  'Nobody has shared a look yet. You can share one of yours in the settings, under Look.': 'Noch hat niemand einen Look geteilt. Du kannst einen von deinen teilen, in den Einstellungen unter Aussehen.',
+  'Made from “{title}” by {name}': 'Gemacht aus „{title}“ von {name}',
+  'Made from “{title}”': 'Gemacht aus „{title}“',
+  'Your look “{title}” is version {version} of it.': 'Dein Look „{title}“ ist Version {version} davon.',
+  'Take version {version}': 'Version {version} nehmen',
+  'Replace yours?': 'Deinen ersetzen?',
+  'You changed this look. Version {version} takes the place of yours, and your changes are gone.': 'Du hast diesen Look geändert. Version {version} kommt an seine Stelle, und deine Änderungen sind weg.',
+  'Replace it': 'Ersetzen',
+  'Keep mine': 'Meinen behalten',
+  'An administrator took this look out of the gallery. Only you still see it here.': 'Ein Admin hat diesen Look aus der Galerie genommen. Nur du siehst ihn hier noch.',
+  'Withdraw “{title}” from the gallery? Whoever took it keeps theirs, and yours stays on your board.':
+    '„{title}“ aus der Galerie zurückziehen? Wer ihn genommen hat, behält ihn, und deiner bleibt auf deinem Board.',
+  'Share this look…': 'Diesen Look teilen …',
+  'Others take a copy of the look. Your board, your tiles and your background picture are not in it.':
+    'Andere nehmen eine Kopie des Looks. Dein Board, deine Kacheln und dein Hintergrundbild sind nicht darin.',
+  'Share it here': 'Hier teilen',
+  'An administrator took this look out of the gallery, so it gets no new version. Withdraw it first; what you share next is then a new one.':
+    'Ein Admin hat diesen Look aus der Galerie genommen, darum bekommt er keine neue Version. Zieh ihn zuerst zurück; was du danach teilst, ist dann ein neuer.',
+  'You changed the look since. People here take version {version}, as it was.': 'Du hast den Look seitdem geändert. Die Leute hier nehmen Version {version}, so wie er war.',
+  'Share the new version': 'Neue Version teilen',
+  'Change its words': 'Texte ändern',
+  'Share the new words': 'Neue Texte teilen',
+  'Write the title and the description in English. People whose page is in German see the German ones, if there are any.':
+    'Schreib Titel und Beschreibung auf Englisch. Wer die Seite auf Deutsch hat, sieht die deutschen, wenn es welche gibt.',
+  'In German it needs both, a title and a description, or neither.': 'Auf Deutsch braucht es beides, einen Titel und eine Beschreibung, oder nichts davon.',
+  'The look goes as it is in this server’s gallery, with its words there. This server’s administrator looks at it first.':
+    'Der Look geht so, wie er in der Galerie dieses Servers ist, mit seinen Texten dort. Der Admin dieses Servers sieht ihn sich vorher an.',
+  'Exactly as you type it, or no name at all.': 'Genau so, wie du ihn schreibst, oder gar kein Name.',
+  'I share this look, the title and the description I wrote for it and my display name with the other users of this server. Others may copy and change it. I can take it back later; those who already took it keep theirs.':
+    'Ich teile diesen Look, den Titel und die Beschreibung, die ich dafür geschrieben habe, und meinen Anzeigenamen mit den anderen Nutzern dieses Servers. Andere dürfen ihn kopieren und ändern. Ich kann ihn später zurückziehen; wer ihn schon genommen hat, behält ihn.',
+  "I give this look, the title and the description I wrote for it and the name I chose to be credited by (or none) to everyone, under the Apache License 2.0. Anyone may copy, change and pass it on. This server's administrator looks at it before it leaves this server. Then it is proposed publicly at the gallery, where a maintainer decides, and my handle on this server is named publicly with it as the one who proposed it. Once the gallery has taken it, it cannot be taken back: it can only be left out of later versions of the gallery.":
+    'Ich gebe diesen Look, den Titel und die Beschreibung, die ich dafür geschrieben habe, und den Namen, unter dem ich genannt werden will (oder keinen), allen, unter der Apache License 2.0. Alle dürfen ihn kopieren, ändern und weitergeben. Der Admin dieses Servers sieht ihn sich an, bevor er diesen Server verlässt. Dann wird er öffentlich bei der Galerie vorgeschlagen, wo eine Maintainerin oder ein Maintainer entscheidet, und mein Benutzername auf diesem Server wird dabei öffentlich als der genannt, der ihn vorgeschlagen hat. Hat die Galerie ihn einmal aufgenommen, lässt er sich nicht zurücknehmen: Er kann nur in späteren Versionen der Galerie weggelassen werden.',
+  'The look could not be put on your board. Try again.': 'Der Look konnte nicht auf dein Board gelegt werden. Versuch es noch einmal.',
+  'There is a newer version of this look now. Look at it again.': 'Von diesem Look gibt es jetzt eine neuere Version. Sieh ihn dir noch einmal an.',
+  'Your board has too many looks of this name. Remove one in the settings, under Look, then try again.':
+    'Dein Board hat zu viele Looks mit diesem Namen. Entferne einen in den Einstellungen unter Aussehen und versuch es dann noch einmal.',
+  'You share as many looks here as an account may. Withdraw one first.': 'Du teilst hier so viele Looks, wie ein Konto teilen kann. Zieh zuerst einen zurück.',
+  'A look by {handle}, {when}': 'Ein Look von {handle}, {when}',
+  'A look by a deleted account, {when}': 'Ein Look von einem gelöschten Konto, {when}',
+  'The file that goes': 'Die Datei, die mitgeht',
+  'The look': 'Der Look',
+  'Credited to {name}.': 'Genannt wird {name}.',
+  'Without a name to be credited by.': 'Genannt wird niemand.',
+  'The lowest contrast of any text is {light} to 1 in light and {dark} to 1 in dark.': 'Der niedrigste Kontrast eines Textes ist {light} zu 1 in Hell und {dark} zu 1 in Dunkel.',
+  'So that everything reads, some colours are shown in another shade than they were chosen:': 'Damit sich alles lesen lässt, werden einige Farben in einem anderen Ton gezeigt, als sie gewählt wurden:',
+  'is shown as': 'wird gezeigt als',
   // Ideas of galleries, and sharing one's own entry with everyone.
   'A name to be credited by is a name as you write it, at most 60 characters: no handle, no mail address, no address of a site.': 'Ein Name für die Nennung ist ein Name, wie du ihn schreibst, höchstens 60 Zeichen: kein Handle, keine Mailadresse, keine Adresse einer Website.',
   'That was many tries in a short time. Wait a while, then try again.': 'Das waren viele Versuche in kurzer Zeit. Warte eine Weile und versuch es dann noch einmal.',
@@ -99,6 +150,7 @@ export const gallery = {
   'It is on your board now, and the builder starts from it.': 'Es ist jetzt auf deinem Board, und der Builder fängt damit an.',
   // Offering a widget (Offer).
   'Prepare my tile widgets/{name}/ for the gallery.': 'Bereite meine Kachel widgets/{name}/ für die Galerie vor.',
+  'Combine my changes to widgets/{name}/ with its newer version: updates/{name}/open.md says how.': 'Verbinde meine Änderungen an widgets/{name}/ mit der neueren Version: Wie, steht in updates/{name}/open.md.',
   'Your copies were checked many times in the last minute. Wait a moment, then try again.': 'Deine Kopien wurden in der letzten Minute oft geprüft. Warte einen Moment und versuch es dann noch einmal.',
   'The copy changed since it was shown. This is the copy as it is now: look at it again before you offer it.':
     'Die Kopie hat sich geändert, seit sie gezeigt wurde. So ist sie jetzt: Sieh sie dir noch einmal an, bevor du sie anbietest.',
@@ -141,13 +193,13 @@ export const gallery = {
   'Withdraw it?': 'Zurückziehen?',
   'Withdraw it from this server’s gallery? Copies others took stay with them.':
     'Aus der Galerie dieses Servers zurückziehen? Kopien, die andere genommen haben, bleiben bei ihnen.',
-  'Show its card': 'Ihre Karte zeigen',
+  'Show its card': 'Karte in der Galerie zeigen',
   'Offer it here': 'Hier anbieten',
-  'This tile’s proposal is being sent right now. Try again in a moment.': 'Der Vorschlag dieser Kachel wird gerade gesendet. Versuch es gleich noch einmal.',
+  'The proposal is being sent right now. Try again in a moment.': 'Der Vorschlag wird gerade gesendet. Versuch es gleich noch einmal.',
   'The gallery’s side of this idea changed meanwhile. The card says how it is now: try again.':
     'Bei der Galerie hat sich diese Idee inzwischen geändert. Die Karte zeigt, wie es jetzt ist: Versuch es noch einmal.',
   'It could not be sent: the gallery has version {version} of it already. Propose it again as the next version.':
-    'Er konnte nicht gesendet werden: Die Galerie hat schon ihre Version {version}. Schlag sie noch einmal als nächste Version vor.',
+    'Er konnte nicht gesendet werden: Die Galerie hat Version {version} davon schon. Schlag die nächste Version vor.',
   'The gallery has the idea under this name, so it stays.': 'Die Galerie hat die Idee unter diesem Namen, deshalb bleibt er.',
   // A new version of a tile offered before, as one step.
   'Your tile changed since you offered version {version}.': 'Deine Kachel hat sich geändert, seit du Version {version} angeboten hast.',
@@ -184,7 +236,7 @@ export const gallery = {
   'Offer version {version} and propose it': 'Version {version} anbieten und vorschlagen',
   'Offer version {version}': 'Version {version} anbieten',
   'In the gallery for everyone': 'In der Galerie für alle',
-  'Public, under an open licence. Possible once it is in this server’s gallery.': 'Öffentlich, unter einer offenen Lizenz. Möglich, sobald sie in der Galerie dieses Servers ist.',
+  'Public, under an open licence. Possible once it is in this server’s gallery.': 'Öffentlich, unter einer offenen Lizenz. Zuerst kommt die Galerie dieses Servers.',
   'The copy in this server’s gallery goes, with the card below. This server’s administrator looks at it first.':
     'Die Kopie in der Galerie dieses Servers geht mit der Karte unten. Der Admin dieses Servers sieht sie sich zuerst an.',
   'Title in German (optional)': 'Titel auf Deutsch (freiwillig)',
@@ -309,10 +361,8 @@ export const gallery = {
     "Die Galerie antwortet seit {when} nicht.",
   "All proposals":
     "Alle Vorschläge",
-  "tiles/{name}/, version {version}, proposed by {handle} {when}.":
-    "tiles/{name}/, Version {version}, vorgeschlagen von {handle} {when}.",
-  "tiles/{name}/, version {version}, proposed by an account deleted since, {when}.":
-    "tiles/{name}/, Version {version}, vorgeschlagen von einem inzwischen gelöschten Konto, {when}.",
+  '{path}, version {version}, proposed by {handle} {when}.': '{path}, Version {version}, vorgeschlagen von {handle} {when}.',
+  '{path}, version {version}, proposed by an account deleted since, {when}.': '{path}, Version {version}, vorgeschlagen von einem inzwischen gelöschten Konto, {when}.',
   "It replaces version {version} at the gallery.":
     "Er ersetzt Version {version} bei der Galerie.",
   "The gallery has not answered since {when}; this is what it said before.":
@@ -395,6 +445,25 @@ export const gallery = {
     'Sie behält ihren Namen, ihren Platz auf dem Board, ihre Daten, ihre Schlüssel und Passwörter und mit wem sie geteilt ist.',
   'This tile was changed on your board since you took it. The update replaces those changes; the tile’s history keeps them.': 'Diese Kachel wurde auf deinem Board geändert, seit du sie übernommen hast. Die Aktualisierung ersetzt diese Änderungen; der Verlauf der Kachel behält sie.',
   'Read it before you update the tile: this is the code that will run.': 'Lies es, bevor du die Kachel aktualisierst: Das ist der Code, der laufen wird.',
+  'Read it before you update the tile: this is the code that will run, with what you changed in it.': 'Lies es, bevor du die Kachel aktualisierst: Das ist der Code, der laufen wird, mit dem, was du darin geändert hast.',
+  // What becomes of the person's own changes (gallery/OwnChanges.tsx).
+  'Your changes': 'Deine Änderungen',
+  'Keep my changes': 'Meine Änderungen behalten',
+  'Take the new version without my changes': 'Die neue Version ohne meine Änderungen nehmen',
+  'Update without my changes': 'Ohne meine Änderungen aktualisieren',
+  'You changed this tile, and your changes stay. This is how it looks with the new version.': 'Du hast diese Kachel geändert, und deine Änderungen bleiben. So sieht sie mit der neuen Version aus.',
+  'Your builder combined your changes with the new version. This is how it looks.': 'Dein Builder hat deine Änderungen mit der neuen Version verbunden. So sieht sie aus.',
+  'It shows made-up data here. Nothing you press in it here is kept.': 'Hier zeigt sie erfundene Daten. Nichts, was du hier darin drückst, wird behalten.',
+  'Nothing you press in it here is kept.': 'Nichts, was du hier darin drückst, wird behalten.',
+  'Your changes to this tile and the new version do not go together by themselves. Your builder can combine them. You see the result here before anything changes on your board.': 'Deine Änderungen an dieser Kachel und die neue Version passen nicht von selbst zusammen. Dein Builder kann sie verbinden. Du siehst das Ergebnis hier, bevor sich auf deinem Board etwas ändert.',
+  'Your changes to this tile and the new version do not go together by themselves. You can stay with yours, or take the new version without your changes.': 'Deine Änderungen an dieser Kachel und die neue Version passen nicht von selbst zusammen. Du kannst bei deiner bleiben oder die neue Version ohne deine Änderungen nehmen.',
+  'Have the builder combine them': 'Vom Builder verbinden lassen',
+  'Ask the builder again': 'Den Builder noch einmal fragen',
+  'The builder is combining them. This can take a few minutes. You can close this window: its answer in the chat leads back here.': 'Der Builder verbindet sie. Das kann ein paar Minuten dauern. Du kannst dieses Fenster schließen: Seine Antwort im Chat führt hierher zurück.',
+  'The builder has not combined them yet. Its answer in the chat may say why.': 'Der Builder hat sie noch nicht verbunden. Vielleicht steht in seiner Antwort im Chat, warum.',
+  'Your changes are still in it. The tile’s history has it as it was before, if you want it back.': 'Deine Änderungen sind noch darin. Im Verlauf der Kachel steht sie, wie sie vorher war, falls du sie zurückhaben willst.',
+  'The tile’s history has it as it was before, if you want it back.': 'Im Verlauf der Kachel steht sie, wie sie vorher war, falls du sie zurückhaben willst.',
+  '“{title}” has your changes and the new version in it now. It goes on your board when you say so.': 'In „{title}“ sind jetzt deine Änderungen und die neue Version. Sie kommt auf dein Board, wenn du es sagst.',
   // --- The notices: the bell in the bar and its panel ---------------------------------------------
   // A tile's instructions for the assistant at a take, at an update and afterwards.
   'Your assistant follows them for this tile, within its own rules, with what it reaches: your connected services, the web as far as you allow it, messages to your phone, every tile’s data and its notes. They cannot widen any of that.':

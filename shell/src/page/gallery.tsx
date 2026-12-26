@@ -2,11 +2,12 @@
 // builder's answers, and a tile's update in its menu. It also gives the gallery what other areas know.
 
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { SaidOverBoard, TopBar, ToTop } from '../board/index.ts';
-import { ChangedOffer, FoundTiles, PreparedCopy } from '../chat/index.ts';
+import { board as ownBoard, SaidOverBoard, TopBar, ToTop } from '../board/index.ts';
+import { ChangedOffer, FoundTiles, MergedTile, PreparedCopy } from '../chat/index.ts';
 import { DownloadIcon } from '../components/icons.tsx';
-import { ChangedHint, ChatCopy, GalleryPage, OfferCards, SuggestTiles, type Surroundings, SurroundingsProvider, TileUpdateDialog } from '../gallery/index.ts';
+import { ChangedHint, ChatCopy, GalleryPage, MergedHint, OfferCards, SuggestTiles, type Surroundings, SurroundingsProvider, TileUpdateDialog } from '../gallery/index.ts';
 import { ActingBanner, FirstTiles } from '../entry/index.ts';
+import { useChosenTheme } from '../look/index.ts';
 import { PageFoot } from '../parts/Foot.tsx';
 import { withFocus, type OwnTile, type TileAddition } from '../parts/tile-additions.ts';
 import { toChat } from '../parts/to-chat.ts';
@@ -21,6 +22,7 @@ FirstTiles.fill(SuggestTiles);
 FoundTiles.fill(OfferCards);
 PreparedCopy.fill(ChatCopy);
 ChangedOffer.fill(ChangedHint);
+MergedTile.fill(MergedHint);
 
 /** The update of a tile whose source has a newer version, in its menu. */
 function useTileUpdate({ name, title, info }: OwnTile): TileAddition {
@@ -40,7 +42,9 @@ interface Props {
 
 /** Everything of a signed-in person's page, with the gallery in it. */
 export function WithGallery({ board, tokens, children }: Props & { children: ReactNode }) {
-  const around = useMemo((): Surroundings => ({ board, tokens, showCopies: (tile) => askShare(tile, true) }), [board, tokens]);
+  // As the hub has it: a look that the person only tries is not the board's.
+  const theme = useChosenTheme(ownBoard.use()) ?? board.theme;
+  const around = useMemo((): Surroundings => ({ board, tokens, theme, showCopies: (tile) => askShare(tile, true) }), [board, tokens, theme]);
   return <SurroundingsProvider value={around}>{children}</SurroundingsProvider>;
 }
 

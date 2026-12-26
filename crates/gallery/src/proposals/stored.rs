@@ -1,5 +1,5 @@
-//! What is stored of the proposals. Each has its folder exactly as its person saw it, and none is changed: what an entry
-//! has become since is another proposal.
+//! What is stored of the proposals, of tiles and of looks. Each has its files exactly as its person saw them, and none is
+//! changed: what an entry has become since is another proposal.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -13,7 +13,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::to_string;
 use tilee_check::Problem;
-use tilee_check::gallery::{Card, Words};
+use tilee_check::gallery::{Card, Worded, Words};
 use tilee_kit::secrets::random;
 use tilee_kit::{Answer, Everyone, Refusal, Time};
 use tilee_net::RepositoryFailure;
@@ -22,7 +22,7 @@ use tilee_rules::projects::{Hosts, Name};
 use tilee_rules::taken::{File, PAGE};
 use tilee_storage::Text;
 
-use super::folder::{Folder, Kind};
+use super::folder::Kind;
 use crate::{json, tile};
 
 type Result<T> = rusqlite::Result<T>;
@@ -44,6 +44,15 @@ pub struct Stored<'a> {
     now: Time,
     /// Where people see the repository of the gallery.
     at: &'a str,
+}
+
+/// What a proposal is of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(rename = "ProposalOf")]
+pub enum Thing {
+    Tile,
+    Look,
 }
 
 /// Where a proposal stands.
@@ -72,8 +81,10 @@ pub enum State {
 #[schemars(rename = "ProposalView")]
 pub struct Told {
     pub id: String,
+    /// What it is of.
+    pub of: Thing,
     pub state: State,
-    /// What the idea is called in the gallery, and its version there.
+    /// What it is called in the gallery, and its version there.
     pub name: String,
     pub version: u32,
     pub made_at: Time,
@@ -150,10 +161,24 @@ pub struct AboutProject {
 
 /// The same as it is stored.
 #[derive(Serialize, Deserialize)]
-struct StoredProject {
+pub struct StoredProject {
     #[serde(flatten)]
-    about: AboutProject,
-    files: Vec<File>,
+    pub about: AboutProject,
+    pub files: Vec<File>,
+}
+
+/// What the gallery is to get, as it is kept.
+pub struct New<'a> {
+    pub of: Thing,
+    /// What it is to be called in the gallery, and its version there.
+    pub name: &'a str,
+    pub version: u32,
+    pub title: &'a str,
+    pub files: &'a [File],
+    pub project: Option<StoredProject>,
+    pub hash: String,
+    /// Which text its person said yes to.
+    pub consent: &'a str,
 }
 
 /// Why something was not done at the gallery.
@@ -171,10 +196,10 @@ pub struct Failure {
 #[serde(rename_all = "camelCase")]
 #[schemars(rename = "ProposalCard")]
 pub struct NextCard {
-    name: String,
-    /// The gallery took the idea by this name.
-    name_fixed: bool,
-    version: u32,
+    pub name: String,
+    /// The gallery took it by this name.
+    pub name_fixed: bool,
+    pub version: u32,
     credit: Option<String>,
     en: Words,
     de: Option<Words>,
@@ -192,6 +217,14 @@ pub struct Proposed {
     card: Option<NextCard>,
 }
 
+/// What a proposal kept of what its person typed, in the file that says it in the gallery.
+#[derive(Deserialize)]
+struct Typed {
+    credit: Option<String>,
+    #[serde(flatten)]
+    words: Worded<Words>,
+}
+
 /// The files of a proposal, and those of the project that goes with it.
 pub struct Files {
     pub files: Vec<File>,
@@ -205,6 +238,22 @@ pub struct Offered<'a> {
     pub person: &'a str,
     pub entry: &'a str,
     pub version: u32,
+}
+
+impl Thing {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Tile => "tile",
+            Self::Look => "look",
+        }
+    }
+}
+
+impl FromSql for Thing {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        let text = value.as_str()?;
+        [Self::Tile, Self::Look].into_iter().find(|thing| thing.as_str() == text).ok_or(FromSqlError::InvalidType)
+    }
 }
 
 impl State {
@@ -245,7 +294,8 @@ impl Failure {
 impl Proposal {
     const COLUMNS: &str = "id, user_id, handle, entry_id, entry_version, name, idea_version, title, hash, consent, made_at, state, reason, problems, failure, \
                            replaces, branch, pull, sent_at, ended_at, asked_at, checked_at, check_failed_at, replaced_by, \
-                           json_remove(project, '$.files') AS project, (SELECT widget FROM library_entries WHERE id = entry_id) AS tile";
+                           json_remove(project, '$.files') AS project, kind, \
+                           (SELECT widget FROM library_entries WHERE id = entry_id) AS tile";
 
     fn read(row: &Row<'_>, at: &str) -> Result<Self> {
         let state = row.get("state")?;
@@ -255,6 +305,7 @@ impl Proposal {
         Ok(Self {
             told: Told {
                 id: row.get("id")?,
+                of: row.get("kind")?,
                 state,
                 name: row.get("name")?,
                 version: row.get("idea_version")?,
@@ -345,8 +396,9 @@ impl<'a> Stored<'a> {
     /// after the last one that the gallery took or had.
     fn card(&self, before: &[Proposal]) -> Result<Option<NextCard>> {
         let Some(last) = before.last() else { return Ok(None) };
-        let sql = "SELECT json_extract(value, '$.content') FROM gallery_proposals p, json_each(files) WHERE p.id = ? AND json_extract(value, '$.path') = ?";
-        let Card { credit, words, .. } = self.db.prepare_cached(sql)?.query_one([&last.told.id, Card::FILE], |row| json(row, 0))?;
+        let said = "SELECT json_extract(value, '$.content') FROM gallery_proposals p, json_each(files)
+                    WHERE p.id = ? AND json_extract(value, '$.path') = iif(p.kind = 'look', p.name || '.json', ?)";
+        let Typed { credit, words } = self.db.prepare_cached(said)?.query_one([&last.told.id, Card::FILE], |row| json(row, 0))?;
         let merged = || before.iter().map(|one| &one.told).filter(|one| one.state == State::Merged);
         let has = merged().map(|one| one.version).chain(before.iter().filter_map(|one| one.told.gallery_has)).max().unwrap_or(0);
         let name = merged().next_back().unwrap_or(&last.told).name.clone();
@@ -357,20 +409,21 @@ impl<'a> Stored<'a> {
 
     /// Keeps a proposal, in the place of the one of its entry that waits, and gives the ids of both. What was sent stays
     /// until this one is sent as well, and what came to nothing goes.
-    pub fn propose(&self, of: &Offered<'_>, folder: &Folder, consent: &str) -> Answer<(String, Option<String>)> {
+    pub fn propose(&self, of: &Offered<'_>, new: &New<'_>) -> Answer<(String, Option<String>)> {
         let Offered { account, person, entry, version } = *of;
-        let before = self.all("WHERE entry_id = ? ORDER BY made_at", [entry])?;
+        let before = self.of_entry(entry)?;
         if before.iter().any(|one| one.told.state == State::Sending) {
             return Err(Refusal::conflict("proposal_sending", "the administrator is sending this entry's proposal right now; propose again once it is sent"));
         }
         let card = self.card(&before)?;
-        if let Some(card) = card.as_ref().filter(|card| card.name_fixed && card.name != *folder.name) {
+        if let Some(card) = card.as_ref().filter(|card| card.name_fixed && card.name != new.name) {
             let why = format!("the gallery took this entry as {}; a new version keeps that name", card.name);
             return Err(Refusal::conflict("name_fixed", why).beside("card", card));
         }
+        // A look has its number from here ([`Self::next_look`]).
         let next = card.as_ref().map_or(1, |card| card.version);
-        if folder.card.version != next {
-            return Err(Refusal::conflict("version", format!("a proposal of this entry is version {next} of its idea now")).beside("card", card));
+        if new.of == Thing::Tile && new.version != next {
+            return Err(Refusal::conflict("version", format!("a proposal of this entry is version {next} in the gallery now")).beside("card", card));
         }
         let replaced = before.into_iter().map(|one| one.told).find(|one| one.state == State::Waiting).map(|one| one.id);
         self.change("DELETE FROM gallery_proposals WHERE entry_id = ? AND state IN ('waiting', 'declined', 'refused')", [entry])?;
@@ -383,28 +436,45 @@ impl<'a> Stored<'a> {
             return too_many("proposals_full", format!("at most {WAITING_ON_HUB} proposals wait on this server at once; try again later"));
         }
         let id = format!("gp_{}", random::<9>());
-        let project = folder.project.as_ref().map(|project| StoredProject { about: project.about(), files: project.files.clone() });
         self.change(
             "INSERT INTO gallery_proposals
-               (id, user_id, handle, entry_id, entry_version, name, idea_version, title, files, project, hash, consent, made_by, made_at, state)
-             VALUES (?1, ?2, (SELECT handle FROM users WHERE id = ?2), ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 'waiting')",
+               (id, user_id, handle, entry_id, entry_version, kind, name, idea_version, title, files, project, hash, consent, made_by, made_at, state)
+             VALUES (?1, ?2, (SELECT handle FROM users WHERE id = ?2), ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, 'waiting')",
             params![
                 id,
                 account,
                 entry,
                 version,
-                &*folder.name,
-                folder.card.version,
-                folder.card.words.en.title,
-                to_string(&folder.files)?,
-                project.as_ref().map(to_string).transpose()?,
-                folder.hash(),
-                consent,
+                new.of.as_str(),
+                new.name,
+                new.version,
+                new.title,
+                to_string(new.files)?,
+                new.project.as_ref().map(to_string).transpose()?,
+                new.hash,
+                new.consent,
                 person,
                 self.at()
             ],
         )?;
         Ok((id, replaced))
+    }
+
+    /// What the next proposal of a look that somebody shares is called in the gallery, and its version there. Once the gallery
+    /// took it, it keeps its name; until then it has the first of these names that nothing else has, there or on the way.
+    pub fn next_look(&self, entry: &str, names: impl Iterator<Item = TileName>, has: impl Fn(&str) -> Result<bool>) -> Answer<(TileName, u32)> {
+        let before = self.of_entry(entry)?;
+        if let Some(NextCard { name, name_fixed: true, version, .. }) = self.card(&before)? {
+            return Ok((TileName::try_from(name).map_err(Refusal::broken)?, version));
+        }
+        for name in names {
+            let is_met = before.iter().any(|one| one.told.name == *name && one.told.gallery_has.is_some());
+            let on_its_way = "kind = 'look' AND name = ? AND entry_id IS NOT ? AND state IN ('waiting', 'sending', 'sent', 'merged')";
+            if !is_met && !has(&name)? && self.count(on_its_way, [&*name, entry])? == 0 {
+                return Ok((name, 1));
+            }
+        }
+        Err(Refusal::conflict("name_taken", "the gallery already has too many looks of this name; give it another title"))
     }
 
     /// Takes back what waits of an entry, and gives its id.
@@ -441,7 +511,8 @@ impl<'a> Stored<'a> {
     /// Ends a send that did not go through: the proposal waits again. It goes when its account or its entry went meanwhile,
     /// and then this is false.
     pub fn back(&self, id: &str, failure: Option<&Failure>) -> Answer<bool> {
-        let sql = "DELETE FROM gallery_proposals WHERE id = ? AND (user_id IS NULL OR entry_id IS NULL OR entry_id NOT IN (SELECT id FROM library_entries))";
+        let sql = "DELETE FROM gallery_proposals WHERE id = ? AND (user_id IS NULL OR entry_id IS NULL
+                     OR entry_id NOT IN (SELECT id FROM library_entries UNION ALL SELECT id FROM look_offers))";
         if self.change(sql, [id])? > 0 {
             return Ok(false);
         }
@@ -502,6 +573,11 @@ impl<'a> Stored<'a> {
 
     const fn at(&self) -> Text {
         Text(self.now)
+    }
+
+    /// What was proposed of an entry, the oldest first.
+    fn of_entry(&self, entry: &str) -> Result<Vec<Proposal>> {
+        self.all("WHERE entry_id = ? ORDER BY made_at", [entry])
     }
 
     fn all(&self, which: &str, values: impl Params) -> Result<Vec<Proposal>> {

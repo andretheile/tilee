@@ -1,6 +1,6 @@
 // Which cards the gallery shows: the filter by kind, and the search by words.
 
-import type { GalleryIdea, LibraryEntry } from '../server/index.ts';
+import type { GalleryIdea, GalleryLook, LibraryEntry } from '../server/index.ts';
 
 /**
  * Words that say nothing about a widget, as the hub counts a search by words
@@ -31,11 +31,14 @@ export const ideaMatches = (idea: GalleryIdea, q: string): boolean => wordsIn(q,
 /** Whether a card fits a search that the page filters itself: the gallery for visitors asks no search of the hub. */
 export const entryMatches = (entry: Pick<LibraryEntry, 'title' | 'description' | 'tags'>, q: string): boolean => wordsIn(q, [entry.title, entry.description, ...entry.tags]);
 
-export type GalleryFilter = 'all' | 'starters' | 'people' | 'galleries' | 'ideas';
+export type GalleryFilter = 'all' | 'starters' | 'people' | 'galleries' | 'looks' | 'ideas';
+
+/** The kinds that are not tiles: the page has them beside the hub's list, and filters them itself. */
+export const NO_TILES: ReadonlySet<GalleryFilter> = new Set(['looks', 'ideas']);
 
 /** The entries a filter shows, in the hub's order (people's newest first, then the starters, then the galleries' ideas; or best first). */
 export function entriesFor<T extends Pick<LibraryEntry, 'starter' | 'gallery'>>(filter: GalleryFilter, entries: readonly T[]): T[] {
-  if (filter === 'ideas') return [];
+  if (NO_TILES.has(filter)) return [];
   if (filter === 'starters') return entries.filter((e) => e.starter);
   if (filter === 'people') return entries.filter((e) => !e.starter && !e.gallery);
   if (filter === 'galleries') return entries.filter((e) => e.gallery);
@@ -45,4 +48,10 @@ export function entriesFor<T extends Pick<LibraryEntry, 'starter' | 'gallery'>>(
 export function ideasFor(filter: GalleryFilter, ideas: readonly GalleryIdea[], q: string): GalleryIdea[] {
   if (filter !== 'all' && filter !== 'ideas') return [];
   return ideas.filter((idea) => ideaMatches(idea, q));
+}
+
+/** By what it is called and says of itself, and who it is from. */
+export function looksFor(filter: GalleryFilter, looks: readonly GalleryLook[], q: string): GalleryLook[] {
+  if (filter !== 'all' && filter !== 'looks') return [];
+  return looks.filter(({ title, description, by }) => wordsIn(q, [title, description, by]));
 }

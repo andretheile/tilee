@@ -21,10 +21,12 @@ struct Place {
     instead: &'static str,
 }
 
-const PLACES: [Place; 4] = [
+const PLACES: [Place; 5] = [
     Place { path: "/api/workspace/notes-answers/{question}", most: 4 * 1024 * 1024, unknown: "unknown_answer", instead: "" },
     Place { path: "/api/workspace/assistant-answers/{question}", most: 256 * 1024, unknown: "unknown_answer", instead: "" },
     Place { path: "/api/workspace/kept-answers/{question}", most: 256 * 1024, unknown: "unknown_answer", instead: "" },
+    // A tile's page of 256 KB, which JSON writes longer.
+    Place { path: "/api/workspace/merged-answers/{question}", most: 640 * 1024, unknown: "unknown_answer", instead: "" },
     // A runner takes any other 404 here for a hub that has no such path. The largest result is 1 MB, and has some room.
     Place {
         path: "/api/workspace/db-answers/{question}",

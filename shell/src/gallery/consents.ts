@@ -1,4 +1,4 @@
-// The texts the person says yes to before a tile of theirs goes to others. A new text is a new version of it.
+// The texts the person says yes to before a tile or a look of theirs goes to others. A new text is a new version of it.
 
 import { t } from '../i18n/index.ts';
 import type { EntryProjectView } from '../server/index.ts';
@@ -35,3 +35,21 @@ export function galleryProjectConsentText(project: Pick<EntryProjectView, 'name'
     { name: project.name, package: project.package, version: project.version, n: project.packages.length, hosts: project.hosts.join(', ') },
   );
 }
+
+/** The consents for a look, whose English is the hub's too, each with its version there. */
+export const LOOK_CONSENTS = {
+  server: {
+    version: '1',
+    text: () =>
+      t(
+        'I share this look, the title and the description I wrote for it and my display name with the other users of this server. Others may copy and change it. I can take it back later; those who already took it keep theirs.',
+      ),
+  },
+  everyone: {
+    version: '1',
+    text: () =>
+      t(
+        "I give this look, the title and the description I wrote for it and the name I chose to be credited by (or none) to everyone, under the Apache License 2.0. Anyone may copy, change and pass it on. This server's administrator looks at it before it leaves this server. Then it is proposed publicly at the gallery, where a maintainer decides, and my handle on this server is named publicly with it as the one who proposed it. Once the gallery has taken it, it cannot be taken back: it can only be left out of later versions of the gallery.",
+      ),
+  },
+} as const;

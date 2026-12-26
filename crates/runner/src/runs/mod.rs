@@ -64,9 +64,10 @@ const SUBJECT_MAX: usize = 72;
 const NAMED: usize = 50;
 const PATH_MAX: usize = 300;
 /// What the assistant changes in no run. The files of the CLIs are among it, which would set them up.
-const KEPT: [&str; 23] = [
+const KEPT: [&str; 24] = [
     "widgets/",
     "offers/",
+    "updates/",
     "playbooks/",
     "projects.json",
     "board.json",
@@ -538,7 +539,7 @@ fn built(changed: &[String]) -> Built {
     let files = || changed.iter().filter_map(|path| snapshot::Path::read(path));
     let playbooks = files().filter_map(|path| if let snapshot::Path::Playbook(tile) = path { Some(tile) } else { None });
     let looks = files().filter_map(|path| if let snapshot::Path::Look(name) = path { Some(name) } else { None });
-    Built { widgets: below("widgets/"), offers: below("offers/"), playbooks: named(playbooks), looks: named(looks) }
+    Built { widgets: below("widgets/"), offers: below("offers/"), updates: below("updates/"), playbooks: named(playbooks), looks: named(looks) }
 }
 
 fn named(names: impl Iterator<Item = TileName>) -> Vec<String> {
@@ -570,13 +571,14 @@ mod tests {
             "widgets/a.txt",
             "widgets/No/x",
             "offers/plants/refresh.py",
+            "updates/clock/open.md",
             "playbooks/plants.md",
             "playbooks/x/y.md",
             "looks/cookbook.json",
             "looks/x.txt",
             "looks/x/y.json",
         ];
-        let Built { widgets, offers, playbooks, looks } = built(&changed.map(str::to_owned));
-        assert_eq!([widgets, offers, playbooks, looks], [["clock"], ["plants"], ["plants"], ["cookbook"]]);
+        let Built { widgets, offers, updates, playbooks, looks } = built(&changed.map(str::to_owned));
+        assert_eq!([widgets, offers, updates, playbooks, looks], [["clock"], ["plants"], ["clock"], ["plants"], ["cookbook"]]);
     }
 }
