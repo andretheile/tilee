@@ -325,6 +325,25 @@ async fn a_stranger_can_have_little_mail_sent() {
 }
 
 #[tokio::test]
+async fn whoever_has_a_network_of_their_own_leaves_the_day_to_others() {
+    let world = World::with(&[&OPEN[..], &[("MAX_SIGNUPS_PER_DAY", "50"), ("MAIL_PER_HOUR", "1000")]].concat()).await;
+    let asks = async |from: String, n: usize| world.browser().at(&from).wants_account(None, &format!("a{n}@example.org")).await;
+    // Each time from another /64 of a /48.
+    let mut all = Vec::new();
+    for n in 0..50 {
+        all.push(asks(format!("2001:db8:7:{n:x}::1"), n).await.status);
+    }
+    assert_eq!(all, [vec![202; 10], vec![429; 40]].concat());
+    let refused = asks("2001:db8:7:ff::1".into(), 50).await;
+    assert_eq!((refused.code(), refused.wait()), ("too_many_attempts", 24 * 60 * 60));
+    for (n, other) in ["2001:db8:8:1::1", "192.0.2.7", "192.0.2.8"].into_iter().enumerate() {
+        assert_eq!(asks(other.into(), 60 + n).await.status, 202, "{other}");
+    }
+    world.later(DAY);
+    assert_eq!(asks("2001:db8:7:1::1".into(), 70).await.status, 202);
+}
+
+#[tokio::test]
 async fn a_server_is_open_only_with_what_that_needs() {
     let world = World::new().await;
     for (settings, why) in [
