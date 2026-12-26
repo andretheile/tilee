@@ -213,7 +213,7 @@ function More({ name, title, page, onPage, copies }: MoreProps) {
   const [more, setMore] = useState({ open: copies?.at === true, seen: copies?.at === true });
   return (
     <details
-      className="share-more fold-plain"
+      className="share-fold fold-plain"
       open={more.open}
       onToggle={(event) => {
         const { open } = event.currentTarget;
@@ -223,10 +223,10 @@ function More({ name, title, page, onPage, copies }: MoreProps) {
       <summary>
         <span>{page && copies ? t('Your page, copies for others') : page ? t('Your page') : t('Copies for others')}</span>
         {/* Said while it is closed too: the tile may be on the page already. */}
-        {page && onPage && <span className="share-more-meta">{t('It is on your page.')}</span>}
+        {page && onPage && <span className="share-fold-meta">{t('It is on your page.')}</span>}
       </summary>
       {more.seen && (
-        <div className="share-more-body">
+        <div className="share-fold-body">
           {page}
           {copies?.ready && <Copies name={name} title={title} />}
         </div>

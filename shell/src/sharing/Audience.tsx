@@ -39,7 +39,7 @@ export function PersonRows({
   return (
     <ul className="share-options share-persons" aria-label={t('Shared with')}>
       {persons.map((person) => (
-        <li key={person.handle} className="share-row share-person-row" data-handle={person.handle}>
+        <li key={person.handle} className="who-row share-person-row" data-handle={person.handle}>
           <span className="avatar avatar-sm" aria-hidden="true">
             {initials(person.name)}
           </span>
@@ -84,7 +84,7 @@ export function ListRows({ lists, chosen, instance, disabled, onLists, onInstanc
       {lists.map((list) => {
         const access = chosen.find((one) => one.id === list.id)?.access ?? null;
         return (
-          <li key={list.id} className="share-row" data-list={list.name}>
+          <li key={list.id} className="who-row" data-list={list.name}>
             <label className="share-option">
               <input
                 type="checkbox"
@@ -108,7 +108,7 @@ export function ListRows({ lists, chosen, instance, disabled, onLists, onInstanc
           </li>
         );
       })}
-      <li className="share-row">
+      <li className="who-row">
         <label className="share-option">
           <input type="checkbox" checked={instance !== false} disabled={disabled} onChange={() => onInstance(instance === false ? 'view' : false)} />
           <span className="share-option-text">

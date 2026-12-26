@@ -52,8 +52,8 @@ export function ShareWithPeople({ tile, persons, steps, field }: { tile: string;
     window.setTimeout(() => field.current?.focus({ preventScroll: true }));
   };
   return (
-    <section className="share-section" aria-labelledby="share-people">
-      <h3 id="share-people" className="share-heading">
+    <section className="dialog-part" aria-labelledby="share-people">
+      <h3 id="share-people" className="dialog-part-title">
         {t('People')}
       </h3>
       {proposal ? (

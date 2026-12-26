@@ -38,9 +38,9 @@ export function WhomToAsk({ whom, error, chosen, onChoose, id }: { whom: Askable
   const can = whom.people.filter((person) => !person.not).map((person) => person.id);
   const all = can.length > 0 && can.every((person) => chosen.includes(person));
   return (
-    <section className="share-section" aria-labelledby={`${id}-people`}>
+    <section className="dialog-part" aria-labelledby={`${id}-people`}>
       <div className="ask-people-head">
-        <h3 className="share-heading" id={`${id}-people`}>
+        <h3 className="dialog-part-title" id={`${id}-people`}>
           {t('Whom you ask')}
         </h3>
         {can.length > 2 && can.length <= ASK_PEOPLE_MAX && (

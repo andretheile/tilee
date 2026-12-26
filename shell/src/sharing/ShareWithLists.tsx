@@ -23,8 +23,8 @@ interface Props {
 export function ShareWithLists({ lists, choice, editors, steps, onChange, onLeave }: Props) {
   const anyEditors = editors || choice.lists.some((list) => list.access === 'edit') || choice.instance === 'edit';
   return (
-    <section className="share-section" aria-labelledby="share-groups">
-      <h3 id="share-groups" className="share-heading">
+    <section className="dialog-part" aria-labelledby="share-groups">
+      <h3 id="share-groups" className="dialog-part-title">
         {t('Lists')}
       </h3>
       <ListRows

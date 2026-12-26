@@ -21,8 +21,8 @@ interface Props {
 export function OnYourPage({ on, steps, onChange, address, onSettings }: Props) {
   const page = useKept(pageSettings).value;
   return (
-    <section className="share-section" aria-labelledby="share-page">
-      <h3 id="share-page" className="share-heading">
+    <section className="dialog-part" aria-labelledby="share-page">
+      <h3 id="share-page" className="dialog-part-title">
         {t('Your page')}
       </h3>
       <ul className="share-options">

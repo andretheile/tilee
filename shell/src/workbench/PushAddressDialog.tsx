@@ -74,7 +74,7 @@ export function PushAddressDialog({ tile, title, onClose }: { tile: string; titl
         ) : value.widgets[tile] ? (
           <Address address={value.widgets[tile]} tile={tile} act={act} />
         ) : (
-          <section className="share-section">
+          <section className="dialog-part">
             <p className="share-hint">{whoeverHasIt()}</p>
             <button type="button" className="button button-primary" disabled={act.busy !== null} onClick={() => void act.run(() => makeAddress(tile), 'create')}>
               {act.busy === 'create' ? <SpinnerIcon size={13} /> : <PushIcon size={13} />}
@@ -112,8 +112,8 @@ function Address({ address: { url, lastUsed, createdAt }, tile, act: { busy, run
     }
   };
   return (
-    <section className="share-section" aria-labelledby={id}>
-      <h3 id={id} className="share-heading">
+    <section className="dialog-part" aria-labelledby={id}>
+      <h3 id={id} className="dialog-part-title">
         {t('Address')}
       </h3>
       <div className="share-link">

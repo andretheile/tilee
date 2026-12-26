@@ -234,8 +234,8 @@ function Settled({ need, count, yes, until, onChange, id }: { need: number; coun
 function Preview({ draft, title, mine, knows, change, yes, id }: { draft: Draft; title: string; mine: boolean; knows: boolean; change: Pick<AskChange, 'item' | 'values'> | null; yes: string; id: string }) {
   const name = useAccount()?.user.name ?? null;
   return (
-    <section className="share-section" aria-labelledby={`${id}-seen`}>
-      <h3 className="share-heading" id={`${id}-seen`}>
+    <section className="dialog-part" aria-labelledby={`${id}-seen`}>
+      <h3 className="dialog-part-title" id={`${id}-seen`}>
         {t('What the others see')}
       </h3>
       <div className="tile-ask ask-preview" data-testid="ask-preview">
