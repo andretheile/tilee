@@ -82,7 +82,7 @@ function useBoardCode(session: ReturnType<typeof auth.get>): void {
   useEffect(() => {
     if (session === 'unknown') return;
     const signedIn = session === 'signed-in';
-    keepBoardShown(signedIn);
+    keepBoardShown(!signedIn ? null : !wall && shownBoard.get()?.mode === 'server' ? 'account' : 'other');
     const load = () => void signedInPart().catch(() => {});
     if (signedIn) return load();
     const onUse = (event: Event) => {

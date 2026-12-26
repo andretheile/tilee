@@ -58,6 +58,8 @@ export interface MarkAnswer {
 /** Where a widget frame gets its data from: the board client, or a public page. */
 export interface DataSource {
   ensureData(key: string): Promise<DataEntry>;
+  /** A frame of the tile loads, and will ask for its data: the source may read it meanwhile. */
+  expectData?(key: string): void;
   subscribeData(key: string, listener: (entry: DataEntry) => void): () => void;
   /**
    * One of the widget's named queries, asked on the hub's path for where the widget is shown. Rejects

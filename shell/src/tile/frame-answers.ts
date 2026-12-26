@@ -239,6 +239,7 @@ export function frameAnswers(terms: FrameTerms, element: () => HTMLIFrameElement
       sendFonts(tokens.style, post);
     };
 
+    source.expectData?.(dataKey);
     const ends = [
       registerFrame(frame, (message) => answer(talk, message, { start, started, writes, mark, answered: stale.answered })),
       source.subscribeData(dataKey, (entry) => {

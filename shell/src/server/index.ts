@@ -11,7 +11,7 @@ export { ask, askLeaving, askOnce, askWithBytes, type Answer } from './ask.ts';
 export { endedRun, type ChatEvent } from './chat-event.ts';
 export { kept, useKept, useLoaded, type Kept, type Seen } from './kept.ts';
 export { outcomeOf, outcomeThere } from './outcomes.ts';
-export { hear, useHeard, whenFirstUp, whenMissed } from './stream.ts';
+export { hear, onceUp, useHeard, whenFirstUp, whenMissed } from './stream.ts';
 export { leaving, onceForgotten, signedIn, whenLeaving, whenSignedIn, whenSignedOut } from './session.ts';
 
 // For whoever has the session (page/session.ts).

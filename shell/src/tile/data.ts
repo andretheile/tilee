@@ -6,7 +6,7 @@ import { held } from '../parts/held.ts';
 import { hubDown, hubFetch, hubFetchWatched, hubGet, UnreachableError, whenBack } from '../reach.ts';
 import { askQuery, errorFrom, HubError } from '../request.ts';
 import { errorSentence } from '../error-sentence.ts';
-import { hear, onceForgotten, signedOut, whenFirstUp, whenLeaving, whenMissed, whenSignedOut, type Me, type PutDataResponse } from '../server/index.ts';
+import { hear, onceForgotten, onceUp, signedOut, whenFirstUp, whenLeaving, whenMissed, whenSignedOut, type Me, type PutDataResponse } from '../server/index.ts';
 import { parseWidgetRef, type ChangedResponse, type DataBy, type DataResponse, type QueryAnswer, type QueryParam } from '../shared/index.ts';
 import { around, knownTitle } from './around.ts';
 import { ChangedError, ReplacedError, type DataEntry, type WriteHow } from './data-source.ts';
@@ -70,6 +70,9 @@ export function ensureData(name: string): Promise<DataEntry> {
   const there = entries.get(name);
   return there ? Promise.resolve(there) : read(name);
 }
+
+/** The same for a frame that still loads. What is read before the stream is up is read again (readAgain), so this waits for it. */
+export const expectData = (name: string): void => onceUp(() => void ensureData(name));
 
 export function subscribeData(name: string, hearer: Hearer): () => void {
   const all = hearers.get(name) ?? new Set();

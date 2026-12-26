@@ -111,12 +111,12 @@ function isJson(res: Response): boolean {
 /**
  * fetch, telling the hub's own answers from everything else. A network failure, and an error status
  * without the hub's JSON error body, mark the hub as unreachable and throw UnreachableError; any
- * answer of the hub (also an error) is returned as it is.
+ * answer of the hub (also an error) is returned as it is. `sent`: the request, where it is on its way already.
  */
-export async function hubFetch(input: string, init?: RequestInit): Promise<Response> {
+export async function hubFetch(input: string, init?: RequestInit, sent: Promise<Response> | null = null): Promise<Response> {
   let res: Response;
   try {
-    res = await fetch(input, init);
+    res = await (sent ?? fetch(input, init));
   } catch (error) {
     if ((error as Error).name === 'AbortError') throw error;
     markDown();
@@ -130,13 +130,22 @@ export async function hubFetch(input: string, init?: RequestInit): Promise<Respo
   throw new UnreachableError();
 }
 
+let before: (address: string) => Promise<Response> | null = () => null;
+
+/** Whoever asked the hub before this code was there says here what is on its way from an address, once each (early.ts). */
+export function sentBefore(answer: typeof before): void {
+  before = answer;
+}
+
 /** A read: it waits for the hub quietly, as long as it takes, and is asked again. */
 export async function hubGet(input: string, init?: RequestInit): Promise<Response> {
+  let sent = before(input);
   for (;;) {
     try {
-      return await hubFetch(input, init);
+      return await hubFetch(input, init, sent);
     } catch (error) {
       if (!(error instanceof UnreachableError)) throw error;
+      sent = null;
       await whenBack();
     }
   }

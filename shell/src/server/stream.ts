@@ -46,6 +46,15 @@ export function whenFirstUp(then: () => void): void {
   firstUp.push(then);
 }
 
+let isUp = false;
+let waiting: (() => void)[] = [];
+
+/** `then` runs once the stream is up, at once while it is: for an answer that would be asked for a second time then, if it came sooner. */
+export function onceUp(then: () => void): void {
+  if (isUp) then();
+  else waiting.push(then);
+}
+
 const GAPS = '';
 const counted = new Map<string, { n: number; hearers: Set<() => void> }>();
 
@@ -76,6 +85,7 @@ export function closeStream(): void {
   window.clearTimeout(retry);
   source?.close();
   source = null;
+  isUp = false;
 }
 
 /** Opens the stream, in place of one that is there. */
@@ -84,13 +94,16 @@ export function openStream(holder: StreamHolder): void {
   const events = new EventSource('/api/events');
   source = events;
   events.onopen = () => {
+    isUp = true;
     const again = wasUp || missedFirst;
     wasUp = true;
     missedFirst = false;
     holder.up(again);
     for (const load of again ? missed : firstUp) load();
+    for (const then of waiting.splice(0)) then();
   };
   events.onerror = () => {
+    isUp = false;
     if (!wasUp) missedFirst = true;
     if (events.readyState !== EventSource.CLOSED) return holder.down(wasUp ? 'reconnecting' : 'connecting');
     holder.down('offline');
@@ -104,6 +117,7 @@ export function openStream(holder: StreamHolder): void {
 
 whenSignedOut(() => {
   closeStream();
+  waiting = [];
   wasUp = false;
   missedFirst = false;
 });

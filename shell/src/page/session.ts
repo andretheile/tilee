@@ -3,10 +3,12 @@
 // somebody else's whose visitor has a board here (VisitorBoard.tsx).
 
 import { beginVisit, countVisits, leaveBoard, loadBoard, whenBoardCame } from '../board/index.ts';
+import { askedFirst, forgetFirst } from '../board-shown.ts';
 import type { Connection } from '../components/Connection.tsx';
 import { account, firstVisit, followAccount, followFirstVisit } from '../entry/index.ts';
 import { heardPageBuild } from '../page-build.ts';
 import { store } from '../parts/store.ts';
+import { sentBefore } from '../reach.ts';
 import { HubError, send } from '../request.ts';
 import { closeStream, hear, openStream, sendsBy, signedOut, streamOpen, whenSignedIn, whenSignedOut, type StreamHolder } from '../server/index.ts';
 import { visitBegins } from '../tile/index.ts';
@@ -30,6 +32,8 @@ sendsBy(async <T>(method: string, url: string, body?: unknown, again?: boolean) 
     throw error;
   }
 });
+
+sentBefore(askedFirst);
 
 let isRunning = false;
 let endVisits = () => {};
@@ -88,6 +92,7 @@ whenBoardCame(({ board, visit }) => {
 });
 
 whenSignedOut(() => {
+  forgetFirst();
   auth.set('signed-out');
   connection.set('connecting');
 });
