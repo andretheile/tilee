@@ -1774,7 +1774,7 @@ button.tile-collapse:disabled {
 
   /*
    * Arranging with a finger: a swipe over a tile scrolls the board (it is mostly tiles); a tile is
-   * picked up by holding it a moment (use-arrange-grid.tsx). The corner resizes at once.
+   * picked up by holding it a moment (use-drag.ts). The corner resizes at once.
    */
   .arrange-layer {
     touch-action: manipulation;
