@@ -4,7 +4,6 @@
 // tile of both first.
 
 import { useEffect, useRef, useState } from 'react';
-import { toChat } from '../parts/to-chat.ts';
 import { HubError } from '../request.ts';
 import { askOnce, type TileUpdate, type TileUpdateRequest } from '../server/index.ts';
 import { useBuilderAsk } from './builder-asks.ts';
@@ -98,7 +97,7 @@ export function useUpdate(widget: string, onUpdated?: () => void) {
 
   /** Has the builder make one tile of both, as the window showed them. */
   const combine = ({ hash, base }: TileUpdate) =>
-    builder.begin(async () => {
+    builder.ask(async () => {
       try {
         await askOnce('POST /api/library/updates/{tile}/merge', { tile: widget, query: {}, body: { hash, base } });
       } catch (error) {
@@ -106,7 +105,7 @@ export function useUpdate(widget: string, onUpdated?: () => void) {
         await load(true);
         return null;
       }
-      return (await toChat.send(combineRequest(widget), 'builder')).run?.id ?? null;
+      return combineRequest(widget);
     });
   // What it made is there once it has ended.
   useEffect(() => {

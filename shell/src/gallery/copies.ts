@@ -2,7 +2,6 @@
 // offer to this server's gallery.
 
 import { language } from '../i18n/index.ts';
-import { toChat } from '../parts/to-chat.ts';
 import { ask, askOnce, type CopyStanding, type LibraryEntryFull, type PreparedOffer } from '../server/index.ts';
 import { useBuilderAsk, type BuilderAsk } from './builder-asks.ts';
 
@@ -21,13 +20,5 @@ export function copyOutdated(changedAt: string | null, preparedAt: string | null
   return changedAt !== null && since !== null && Date.parse(changedAt) > Date.parse(since);
 }
 
-export interface CopyAsk extends Omit<BuilderAsk, 'begin'> {
-  /** Asks the builder for the copy, or for a change of it, in a message of the person's. */
-  ask: (request: string) => void;
-}
-
 /** The builder's work on a tile's copy, as every part of the page that shows the copy sees it. */
-export function useCopyAsk(tile: string): CopyAsk {
-  const { begin, ...asked } = useBuilderAsk(`offers/${tile}`);
-  return { ...asked, ask: (request) => begin(async () => (await toChat.send(request, 'builder')).run?.id ?? null) };
-}
+export const useCopyAsk = (tile: string): BuilderAsk => useBuilderAsk(`offers/${tile}`);

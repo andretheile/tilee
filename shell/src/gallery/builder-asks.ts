@@ -3,6 +3,7 @@
 
 import { useAction } from '../action.ts';
 import { held, useHeld } from '../parts/held.ts';
+import { toChat } from '../parts/to-chat.ts';
 import { endedRun, hear, type ChatEvent } from '../server/index.ts';
 
 /** The last run that the builder was asked with, by what it is about, a folder of the board. */
@@ -20,8 +21,8 @@ export interface BuilderAsk {
   ended: boolean;
   /** Why the builder could not be asked. */
   error: string | null;
-  /** `start` asks the builder in a message of the person's, and says which run that began, if it began one. */
-  begin: (start: () => Promise<string | null>) => void;
+  /** Sends the builder a message of the person's, once what comes before it is done, if anything does; null sends none. */
+  ask: (request: string | (() => Promise<string | null>)) => void;
 }
 
 export function useBuilderAsk(about: string): BuilderAsk {
@@ -31,10 +32,11 @@ export function useBuilderAsk(about: string): BuilderAsk {
     working: busy !== null || asked?.ended === false,
     ended: asked?.ended === true,
     error,
-    begin: (start) =>
+    ask: (request) =>
       void run(async () => {
-        const id = await start();
-        if (id) asks.set({ ...asks.get(), [about]: { run: id, ended: false } });
+        const text = typeof request === 'string' ? request : await request();
+        const begun = text === null ? null : (await toChat.send(text, 'builder')).run;
+        if (begun) asks.set({ ...asks.get(), [about]: { run: begun.id, ended: false } });
       }),
   };
 }
