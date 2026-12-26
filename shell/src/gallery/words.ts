@@ -1,7 +1,7 @@
 // What the gallery says of an entry, in the page's language.
 
 import { language, t } from '../i18n/index.ts';
-import type { LibraryEntry, ProposalState, ProposalView } from '../server/index.ts';
+import type { LibraryEntry, LookAfter, ProposalState, ProposalView } from '../server/index.ts';
 import { PRODUCT_GALLERY } from '../shared/index.ts';
 import { othersPageSentence } from '../words/taken-tiles.ts';
 
@@ -18,6 +18,9 @@ export function byline(entry: Pick<LibraryEntry, 'starter' | 'gallery' | 'by'>, 
   if (entry.gallery) return gallerySource(entry.gallery, appName);
   return entry.starter ? null : t('by {name}', { name: entry.by.name });
 }
+
+/** The look that another one was made from, for the card of that. */
+export const madeFrom = ({ title, credit }: LookAfter): string => (credit ? t('Made from “{title}” by {name}', { title, name: credit }) : t('Made from “{title}”', { title }));
 
 /** The first sentence of what a tile says of itself: what its card shows while it is not open. */
 export function firstSentence(text: string): string {

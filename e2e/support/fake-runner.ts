@@ -200,8 +200,8 @@ export interface Trigger {
   /** `board-edit`: the new pinned list, or the new theme. */
   layout?: { pinned: PinnedEntry[] };
   theme?: Record<string, unknown>;
-  /** A look of the person's own: the text of its file, or null when it goes. */
-  look?: { name: string; text: string | null };
+  /** A look of the person's own: the text of its file, or null when it goes; `wear`: the board's theme from now on, with it. */
+  look?: { name: string; text: string | null; wear?: Record<string, unknown> };
   /** `board-edit`: the page's own arrangement, or null to drop it. */
   page?: { pinned: { widget: string; x: number; y: number; w: number; h: number }[] } | null;
   ephemeralKey?: { kty: string; crv: string; x: string; y: string };
@@ -1112,10 +1112,12 @@ export class FakeRunner {
       message = 'Rearrange the page';
     } else if (trigger.look) {
       // As the real runner does it: a board that wears a look that goes takes it off.
-      const { name, text } = trigger.look;
+      const { name, text, wear } = trigger.look;
       const theme = JSON.parse(files['theme.json'] ?? '{}') as Record<string, unknown>;
-      if (text !== null) files[`looks/${name}.json`] = text;
-      else {
+      if (text !== null) {
+        files[`looks/${name}.json`] = text;
+        if (wear) files['theme.json'] = JSON.stringify(wear, null, 2);
+      } else {
         delete files[`looks/${name}.json`];
         if (theme.look === name) {
           delete theme.look;

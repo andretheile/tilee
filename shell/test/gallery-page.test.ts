@@ -5,23 +5,28 @@
 
 import fs from 'node:fs';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import './as-page.ts';
 import { linesOf } from '../src/gallery/OfferFile.tsx';
-import { consentText, galleryProjectConsentText, galleryProposalConsentText } from '../src/gallery/consents.ts';
+import { consentText, galleryProjectConsentText, galleryProposalConsentText, LOOK_CONSENTS } from '../src/gallery/consents.ts';
+import { wordsOf, wordsReady } from '../src/gallery/idea-card.ts';
+import { asItIs } from '../src/gallery/looks.ts';
 import { canShareWithEveryone, needsScriptStep, needsTakeStep, pageFile, scriptFiles, secretsItGets } from '../src/gallery/needs.ts';
 import { chooseLive } from '../src/gallery/previews.ts';
 import { fixRequest, prepareRequest } from '../src/gallery/requests.ts';
-import { entriesFor, FILLER_WORDS, ideaMatches, ideasFor, searchWords } from '../src/gallery/search.ts';
+import { entriesFor, FILLER_WORDS, ideaMatches, ideasFor, looksFor, searchWords } from '../src/gallery/search.ts';
 import { gallerySource } from '../src/gallery/words.ts';
 import { changeRequest } from '../src/words/taken-tiles.ts';
 import { loadGerman, setLanguage } from '../src/i18n/index.ts';
 import { visibleSegments } from '../src/rules/text.ts';
-import type { EntryProjectView, GalleryIdea, LibraryEntry } from '../src/server/index.ts';
+import type { EntryProjectView, GalleryIdea, GalleryLook, LibraryEntry } from '../src/server/index.ts';
 import { GALLERY_PROPOSAL_CONSENT_VERSION, LIBRARY_CONSENT_VERSION, libraryStartFromLine } from '../src/shared/index.ts';
 
 /** What the hub holds as the page does. */
 const alike = JSON.parse(fs.readFileSync(new URL('../../docs/test-vectors/gallery.json', import.meta.url), 'utf8')) as {
   offer: { version: string; text: string };
   proposal: { version: string; text: string };
+  look: { version: string; text: string };
+  lookProposal: { version: string; text: string };
   project: { project: Pick<EntryProjectView, 'name' | 'package' | 'version' | 'packages' | 'hosts'>; text: string };
   filler: string[];
   searches: [string, string[]][];
@@ -77,6 +82,7 @@ describe('the search of the ideas by their words on the page', () => {
     expect(entriesFor('starters', entries).map((e) => e.id)).toEqual(['st_b']);
     expect(entriesFor('people', entries).map((e) => e.id)).toEqual(['le_a', 'le_c']);
     expect(entriesFor('ideas', entries)).toEqual([]);
+    expect(entriesFor('looks', entries)).toEqual([]);
     expect(ideasFor('starters', [idea], '')).toEqual([]);
     expect(ideasFor('people', [idea], '')).toEqual([]);
     expect(ideasFor('ideas', [idea], 'running')).toEqual([idea]);
@@ -124,6 +130,43 @@ describe('the consent of the offer dialog', () => {
     expect({ version: LIBRARY_CONSENT_VERSION, text: consentText() }).toEqual(alike.offer);
     setLanguage('de');
     expect(consentText()).toMatch(/^Ich biete /);
+  });
+});
+
+describe('the looks of the gallery on the page', () => {
+  const look = (over: Partial<GalleryLook>) => ({ id: 'x', version: 2, title: 'Harbour', description: 'Cool water and a warm sail.', by: 'Mira', onBoard: [], ...over }) as unknown as GalleryLook;
+
+  it('are filtered by their words here, and shown by the filters for all and for looks', () => {
+    const looks = [look({}), look({ id: 'y', title: 'Kiosk', description: 'Loud.', by: '' })];
+    const ids = (filter: Parameters<typeof looksFor>[0], q: string) => looksFor(filter, looks, q).map(({ id }) => id);
+    expect(ids('all', '')).toEqual(['x', 'y']);
+    expect(ids('looks', 'mira WATER')).toEqual(['x']);
+    expect(ids('looks', 'garden')).toEqual([]);
+    expect(ids('people', '')).toEqual([]);
+  });
+
+  it('are on the board already where one was taken as it is now and not changed since', () => {
+    const taken = (version: number, changed: boolean) => asItIs(look({ onBoard: [{ name: 'harbour', version, changed }] }))?.name ?? null;
+    expect([taken(2, false), taken(1, false), taken(2, true)]).toEqual(['harbour', null, null]);
+  });
+
+  it('go to others with both words in each language, or with none in German', () => {
+    const text = { enTitle: ' Harbour ', enDescription: 'Cool water.', deTitle: '', deDescription: '' };
+    expect(wordsReady(text)).toBe(true);
+    expect(wordsOf(text)).toEqual({ en: { title: 'Harbour', description: 'Cool water.' } });
+    expect(wordsReady({ ...text, deTitle: 'Hafen' })).toBe(false);
+    expect(wordsReady({ ...text, enDescription: ' ' })).toBe(false);
+    expect(wordsOf({ ...text, deTitle: 'Hafen', deDescription: 'Kühles Wasser.' }).de).toEqual({ title: 'Hafen', description: 'Kühles Wasser.' });
+  });
+
+  it('need two consents, each in English the hub’s text of its version, and in German the catalog’s', () => {
+    const said = ({ version, text }: { version: string; text: () => string }) => ({ version, text: text() });
+    setLanguage('en');
+    expect(said(LOOK_CONSENTS.server)).toEqual(alike.look);
+    expect(said(LOOK_CONSENTS.everyone)).toEqual(alike.lookProposal);
+    setLanguage('de');
+    expect(LOOK_CONSENTS.server.text()).toMatch(/^Ich teile diesen Look/);
+    expect(LOOK_CONSENTS.everyone.text()).toMatch(/^Ich gebe diesen Look.*Benutzername/);
   });
 });
 

@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tempfile::TempDir;
-use tilee_check::gallery::{Files, Idea, Index, Project};
+use tilee_check::gallery::{Files, Idea, Index, Looks, Project};
 use tilee_kit::settings::Env;
 use tilee_kit::{Clock, Kit, Log, Tuning};
 use tilee_net::{Lookup, Net, Parts, Reach};
@@ -64,6 +64,14 @@ impl Written {
     }
 }
 
+/// A look as a gallery lists it.
+fn look(name: &str, version: u32) -> Value {
+    let light = json!({ "bg": "#cfe6e6", "surface": "#f7fdfc", "fg": "#06282b", "muted": "#2f5558", "border": "#a9cfce" });
+    let dark = json!({ "bg": "#04181c", "surface": "#0c2b31", "fg": "#e3fbf8", "muted": "#9fcac8", "border": "#1d474e" });
+    let words = json!({ "title": "Harbour", "description": "Cool water." });
+    json!({ "name": name, "version": version, "licence": "Apache-2.0", "en": words, "look": { "base": "day", "light": light, "dark": dark } })
+}
+
 /// What is there around a hub.
 struct World {
     web: Web,
@@ -93,7 +101,8 @@ impl World {
             let slowly = slowly.lock().unwrap().filter(|_| !asked.path.ends_with(Index::FILE));
             async move {
                 tokio::time::sleep(slowly.unwrap_or_default()).await;
-                file.map_or_else(|| Reply::status(500), Reply::ok)
+                // Only looks may be missing.
+                file.map_or_else(|| Reply::status(if asked.path.ends_with(Looks::FILE) { 404 } else { 500 }), Reply::ok)
             }
         });
         Self { web: web.await, certificate, served, slow, folder: TempDir::new().unwrap(), data: TempDir::new().unwrap() }
@@ -113,10 +122,15 @@ impl World {
         }
     }
 
-    /// The names of the files that were asked for since the last time.
+    /// The gallery at the address has these looks now.
+    fn serves_looks(&self, looks: &[Value]) {
+        self.served.lock().unwrap().insert(Looks::FILE.into(), json!({ "format": 1, "looks": looks }).to_string().into());
+    }
+
+    /// The names of the files that were asked for since the last time, without the list of looks, which every round asks for.
     fn asked(&self, before: &mut usize) -> Vec<String> {
         let asked = self.web.asked();
-        let names = asked[*before..].iter().map(|asked| asked.path.replacen("/gallery/", "", 1)).collect();
+        let names = asked[*before..].iter().map(|asked| asked.path.replacen("/gallery/", "", 1)).filter(|name| name != Looks::FILE).collect();
         *before = asked.len();
         names
     }
@@ -165,6 +179,12 @@ impl Hub {
         ideas.iter().map(line).collect()
     }
 
+    /// The looks that are listed, in the same way.
+    async fn looks(&self) -> Vec<String> {
+        let looks = self.look(|kept, followed| kept.looks(followed, None)).await;
+        looks.iter().map(|look| format!("{} {} {}{}", look.source, look.name, look.version, if look.hidden { " hidden" } else { "" })).collect()
+    }
+
     /// What was not taken, with what is wrong with it.
     async fn not_taken(&self) -> Vec<String> {
         let line = |one: &NotTaken| {
@@ -173,6 +193,7 @@ impl Hub {
         };
         let mut all = self.look(|kept, followed| kept.not_taken(Kind::Idea, followed)).await;
         all.extend(self.look(|kept, followed| kept.not_taken(Kind::Project, followed)).await);
+        all.extend(self.look(|kept, followed| kept.not_taken(Kind::Look, followed)).await);
         all.iter().map(line).collect()
     }
 
@@ -401,4 +422,100 @@ async fn an_administrator_has_them_asked_at_once() {
     look().await;
     hub.kit.work.settled().await;
     assert_eq!(world.web.asked().len(), before);
+}
+
+#[tokio::test]
+async fn looks_come_with_every_round_and_a_wrong_one_alone_is_left_out() {
+    let world = World::new().await;
+    world.serves(&Written::default());
+    let mut wrong = look("wrong", 1);
+    wrong["look"]["light"]["fg"] = json!("var(--x)");
+    world.serves_looks(&[look("harbour", 1), wrong, json!({ "name": "No name" }), look("kiosk", 3)]);
+    let hub = world.hub(ADDRESS).await;
+    hub.asks().await;
+    assert_eq!(hub.looks().await, ["fetch harbour 1", "fetch kiosk 3"]);
+    let said = &hub.not_taken().await[..];
+    assert!(matches!(said, [one] if one.starts_with("wrong 0 looks/wrong.json: ")), "{said:?}");
+    assert_eq!(hub.went().await.why.as_deref(), Some("1 look of looks.json had no look's name and was left out"));
+
+    // One that is older than the one listed is not taken, and what the list names no more goes.
+    world.serves_looks(&[look("harbour", 2), look("kiosk", 2), look("wrong", 1)]);
+    hub.asks().await;
+    assert_eq!(hub.looks().await, ["fetch harbour 2", "fetch kiosk 3", "fetch wrong 1"]);
+    let said = &hub.not_taken().await[..];
+    assert!(matches!(said, [one] if one.starts_with("kiosk 2 beside looks/kiosk.json: ")), "{said:?}");
+    assert_eq!(hub.went().await.why, None);
+    world.serves_looks(&[look("harbour", 2)]);
+    hub.asks().await;
+    assert_eq!((hub.looks().await, hub.not_taken().await.len()), (vec!["fetch harbour 2".to_owned()], 0));
+
+    // What an administrator hid stays hidden in its next version.
+    hub.sql("INSERT INTO gallery_look_marks (gallery, name, hidden_at) SELECT gallery, name, judged_at FROM gallery_looks").await;
+    world.serves_looks(&[look("harbour", 3)]);
+    hub.asks().await;
+    assert_eq!(hub.looks().await, ["fetch harbour 3 hidden"]);
+}
+
+#[tokio::test]
+async fn a_gallery_may_do_without_looks() {
+    let world = World::new().await;
+    let ideas = Written::default().idea("runs", 1, None);
+    world.serves(&ideas);
+    let hub = world.hub_with(ADDRESS, &[("gallery", Duration::from_millis(1500))]).await;
+    hub.asks().await;
+    assert_eq!((hub.looks().await.len(), hub.went().await.why), (0, None));
+    world.serves_looks(&[look("harbour", 1)]);
+    hub.asks().await;
+    assert_eq!(hub.looks().await, ["fetch harbour 1"]);
+
+    // While its list is none, or does not come, all stays as it is, and the ideas come all the same.
+    world.serves(&ideas.clone().idea("water", 1, None));
+    world.served.lock().unwrap().insert(Looks::FILE.into(), "[]".into());
+    hub.asks().await;
+    assert_eq!((hub.looks().await.len(), hub.ideas().await.len()), (1, 2));
+    assert_eq!(hub.went().await.why.as_deref(), Some("looks.json is not { \"format\": 1, \"looks\": [...] }"));
+    *world.slow.lock().unwrap() = Some(Duration::from_secs(5));
+    hub.asks().await;
+    assert_eq!(hub.looks().await.len(), 1);
+    let why = hub.went().await.why.unwrap();
+    assert!(why.starts_with("looks.json: timeout: "), "{why}");
+
+    // Once it has none any more, neither has the hub.
+    *world.slow.lock().unwrap() = None;
+    world.serves(&ideas);
+    hub.asks().await;
+    assert_eq!(hub.looks().await, [""; 0]);
+}
+
+#[tokio::test]
+async fn a_gallery_has_five_hundred_looks_at_most() {
+    let world = World::new().await;
+    world.serves(&Written::default());
+    let all: Vec<_> = (0..=500).map(|number| look(&format!("look-{number}"), 1)).collect();
+    world.serves_looks(&all[1..]);
+    let hub = world.hub(ADDRESS).await;
+    hub.asks().await;
+    assert_eq!(hub.looks().await.len(), 500);
+    world.serves_looks(&all);
+    hub.asks().await;
+    assert_eq!((hub.looks().await.len(), hub.went().await.why.as_deref()), (500, Some("looks.json lists 501 looks; a hub takes at most 500 from one gallery")));
+}
+
+#[tokio::test]
+async fn the_product_brings_looks_too_and_the_higher_version_is_shown() {
+    let world = World::new().await;
+    world.brings(&Written::default());
+    fs::write(world.folder.path().join(Looks::FILE), json!({ "format": 1, "looks": [look("harbour", 2), look("kiosk", 1)] }).to_string()).unwrap();
+    let hub = world.hub("product").await;
+    assert_eq!(hub.looks().await, ["build harbour 2", "build kiosk 1"]);
+    hub.sql("INSERT INTO gallery_looks SELECT gallery, name, 'fetch', 3, look, judged_at FROM gallery_looks WHERE name = 'harbour'").await;
+    let shown = hub.look(|kept, followed| kept.shown_looks(followed, None)).await;
+    assert_eq!(shown.iter().map(|look| (&*look.name, look.version)).collect::<Vec<_>>(), [("harbour", 3), ("kiosk", 1)]);
+    // The product's own gallery takes one licence only.
+    let mut other = look("harbour", 3);
+    other["licence"] = json!("MIT");
+    hub.kit.close().await;
+    fs::write(world.folder.path().join(Looks::FILE), json!({ "format": 1, "looks": [other] }).to_string()).unwrap();
+    let said = &world.hub("product").await.not_taken().await[..];
+    assert!(matches!(said, [one] if one.contains("looks/harbour.json: ") && one.contains("MIT")), "{said:?}");
 }

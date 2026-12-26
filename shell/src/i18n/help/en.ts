@@ -100,11 +100,12 @@ export const helpEn: HelpWriter = (f) => {
           `Something missing? ${b('+')}, then ${b(t('Describe it'))}, has the builder make it.`,
         ),
         body: p(
-          `The gallery holds tiles to take and ideas to ask the builder for. Open it with ${b(t('Ready-made'))} under ${b('+')} at the top of your board. Every tile there shows itself, live, with made-up example data, never anybody’s own. Under ${b(t('Show'))} you choose what you see:`,
+          `The gallery holds tiles and looks to take, and ideas to ask the builder for. Open it with ${b(t('Ready-made'))} under ${b('+')} at the top of your board. Every tile there shows itself, live, with made-up example data, never anybody’s own. Under ${b(t('Show'))} you choose what you see:`,
           list(
             `${b(t('Starters'))} come with ${theApp} and work without an account or a key.`,
             `${b(t('From people here'))}: tiles that people on ${app} offered to each other.`,
             `${b(t('From galleries'))}: tiles that people gave to everyone. Someone outside this server wrote them; each one says which gallery it comes from.`,
+            `${b(t('Looks'))}: colours, corners and a font for your whole board, from people here and from galleries.`,
             `${b(t('Ideas'))}: things the builder can make for you. ${b(t('Ask for this'))} puts the idea into the builder’s chat, and nothing is sent until you send it.`,
           ),
           h('start', 'Where to start'),
@@ -119,6 +120,9 @@ export const helpEn: HelpWriter = (f) => {
           `A tile from the gallery shared with everyone can bring instructions for your assistant, reviewed there. Before you take it, the page shows their whole text and what they reach; your assistant follows them only if you tick ${b(t('Let my assistant follow these instructions.'))}, and without the tick the tile comes with them switched off. An update that changes them shows what changes and asks again. If the builder changes them, they are your own from then on. When the gallery takes the tile away, or an administrator of this server hides it, they are switched off by themselves. Tiles from this server’s gallery or from other galleries come without such instructions.`,
           h('updates', 'A newer version'),
           `When what you took has a newer version, its card in the gallery says so beside “On your board”, and the tile’s ${b(t('More'))} menu offers the update; your board itself does not show it. Before you say yes, the page says what changes: the page of the tile, each script that comes, changes or goes (another person’s script shown in full, as at a take), keys it newly asks for, the sites its scripts newly contact, a project it sets up or changes, and a newer form of its data. The update keeps the tile’s name, its place, its data, its keys and who it is shared with. If you or the builder changed the tile since you took it, the page says so: the update replaces those changes, and the tile’s ${b(t('History'))} keeps them. A tile whose record of where it came from was removed cannot be updated.`,
+          h('looks', 'Looks'),
+          `${b(t('Try it'))} on a look shows it on your own board, and nothing is kept until you press ${b(t('Use this look#own'))}. Then it is one of ${b(t('Your looks'))} in ${b(at('look'))}, and yours: it does not change by itself. When it has a newer version, its card offers it with ${b(t('Take version {version}', { version: 2 }))}, and asks first if you changed yours.`,
+          `To share a look of your own, open ${b(at('look'))} and press ${b(t('Share…'))} under it. You write its title and a sentence about it, say yes, and ${b(t('Share it here'))} lets everyone with an account on ${app} take a copy. It holds only the look: nothing of your board, your tiles or your picture. ${b(t('Withdraw it'))} takes it back; whoever took it keeps theirs. A look that you took can be shared once you changed it, and then says which one it was made of.${f.galleryProposals === true ? ` ${b(t('Propose it for everyone'))} suggests it to the gallery for everyone, as with a tile: an administrator looks at it first.` : ''}`,
           h('visitors', 'Without an account'),
           `On a server where anyone can sign up, someone without an account can look through its gallery too, from ${b(t('Try the tiles'))} on the first page they see: the starters and the tiles of the galleries it follows, each live with made-up data. ${b(t('Sign up to take it'))} leads to the sign-up, and afterwards your gallery shows the tile you chose; you add it to your board yourself. Three starters to try stand on that first page too.`,
           h('offering', 'Letting others take a copy of yours'),
@@ -370,7 +374,7 @@ export const helpEn: HelpWriter = (f) => {
           list(
             `${b(t('Light or dark'))}: ${b(t('Automatic'))} follows your device.`,
             `${b(t('Choose a look'))}: how the whole board is drawn, with its own colours, corners and font. There are six: ${b(t('Calm'))}, ${b(t('Glazed tiles'))}, ${b(t('Tear-off calendar'))}, ${b(t('One line each'))}, ${b(t('Terminal'))} and ${b(t('Contrast'))}.`,
-            `${b(t('Your looks'))}: looks made for you. Tell the builder what your board should feel like, for example warm like an old cookbook. ${b(t('Try it'))} under its answer shows the look on your board, and only ${b(t('Use this look#own'))} keeps it.`,
+            `${b(t('Your looks'))}: looks made for you. Tell the builder what your board should feel like, for example warm like an old cookbook. ${b(t('Try it'))} under its answer shows the look on your board, and only ${b(t('Use this look#own'))} keeps it. The gallery has looks to take too, and ${b(t('Share…'))} gives one of yours to others.`,
             `${b(t('Adjust “{look}”', { look: t('Calm') }))}: what you can change about the look you chose. Some looks have ready-made variants; ${b(t('Calm'))} has the styles from before as its own, and you can choose whether Today is a headline or on a card and where the chat button is; ${b(t('Glazed tiles'))} has other patterns to choose from, or none. ${b(t('Undo the adjustments'))} brings the look back as it was made.`,
             `${b(t('Text size'))} and ${b(t('Spacing'))} hold for every look that has them.`,
             `${b(t('Background'))}: none, a gradient, or ${b(t('Your picture'))} after ${b(t('Upload a picture'))} (PNG, JPEG or WebP, up to 5 MB). With a background, tiles can let it show through.`,

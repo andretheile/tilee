@@ -83,14 +83,19 @@ impl Changed {
     /// What the page is answered, 202.
     #[must_use]
     pub fn answer(&self) -> (StatusCode, typed::Written<Answered<'static>>) {
-        let said = match &self.0 {
+        (StatusCode::ACCEPTED, typed::Written::<Answered<'static>>::json(self.told()))
+    }
+
+    /// The same for an answer that says more.
+    #[must_use]
+    pub fn told(&self) -> Answered<'_> {
+        match &self.0 {
             Made::Here { outcome, revision, tile } => {
                 let applied = Applied { applied: ByHub::Hub, revision: revision.as_deref(), widget: tile.as_ref() };
                 Answered { trigger: &outcome.id, here: Some(Here { outcome, applied }) }
             }
             Made::Asked { trigger, .. } => Answered { trigger, here: None },
-        };
-        (StatusCode::ACCEPTED, typed::Written::<Answered<'static>>::json(said))
+        }
     }
 
     /// The name of a tile that was taken, once it is on the board; `None` when it did not get there.
@@ -260,7 +265,7 @@ impl Boards {
             Some(Edit::Layout(layout)) => Plan::layout(layout, self.0.placed.unseen(account, self.0.kit.clock.now())),
             Some(Edit::Page(order)) => Plan::page(order),
             Some(Edit::Theme(theme)) => Plan::theme(theme),
-            Some(Edit::Look { name, text }) => Plan::look(name, text),
+            Some(Edit::Look { name, text, wear }) => Plan::look(name, text, wear),
             Some(Edit::Take(take)) => Plan::take(take, texts, &self.0.kit.look(account, |own| Ok(own.tiles_with_data()?)).await?)?,
             Some(Edit::Remove(tile)) => Plan::remove(tile, texts)?,
             Some(Edit::Restore { state, tile }) => self.back_to(account, state, tile).await?,

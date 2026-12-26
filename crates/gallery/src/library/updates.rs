@@ -207,8 +207,8 @@ impl Library {
         let is_strange = whole.is_a_strangers(&reader.account);
         let (kind, is_starter) = match whole.entry.id {
             Id::Starter(_) => (IsFrom::Starter, true),
-            Id::Offer(_) => (IsFrom::Entry, false),
-            Id::Idea(..) | Id::Project(..) => (IsFrom::Idea, false),
+            Id::Offer(_) | Id::LookOffer(_) => (IsFrom::Entry, false),
+            Id::Idea(..) | Id::Project(..) | Id::Look(..) => (IsFrom::Idea, false),
         };
         let merge = both.map(|merged::Told { tile: both, by_builder, both: files, unknown, laid_out }| Merge {
             tile: both.map(|both| Merged { preview: self.preview_of_merged(reader, tile, &both.hash), changes: Changes::between(&now, &both), hash: both.hash }),

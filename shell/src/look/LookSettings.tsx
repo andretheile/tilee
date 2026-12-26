@@ -31,13 +31,15 @@ interface LookSettingsProps {
   board: HasLook;
   /** What the person sees the board called, for the name of a look they save as a file. */
   boardName: string;
+  /** The person's own looks can be given to others: the board is on a server. */
+  shares: boolean;
   /** A change reaches the board: it wakes a sleeping workspace, or is made on the hub. */
   online: boolean;
   /** Hands the beginning of a request to the builder; undefined for a person without one. */
   onBuilder?: (text: string) => void;
 }
 
-export function LookSettings({ board, boardName, online, onBuilder }: LookSettingsProps) {
+export function LookSettings({ board, boardName, shares, online, onBuilder }: LookSettingsProps) {
   const { draft, change, remove } = useDraftLook(board);
   const looks = board.looks ?? [];
   const worn = looks.find(({ name }) => name === draft.look);
@@ -57,6 +59,7 @@ export function LookSettings({ board, boardName, online, onBuilder }: LookSettin
           theme={draft}
           onPick={(look) => change((now) => withLook(now, look))}
           onRemove={remove}
+          shares={shares}
           onBuilder={onBuilder && (() => onBuilder(t('Make me a look for my board: ')))}
         />
       )}

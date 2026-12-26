@@ -363,7 +363,7 @@ impl Whole {
                 of_gallery.push((Kind::Idea, there));
                 Some(Self { entry, files, project, of_gallery })
             }
-            Id::Project(..) => None,
+            Id::Project(..) | Id::Look(..) | Id::LookOffer(_) => None,
         })
     }
 }

@@ -26,7 +26,7 @@ settingsSections.add({
     const online = canReach(useWorkspace()) || onHub;
     return (
       <div className="settings-body">
-        {board && <LookSettings board={board} boardName={boardTitle(board.board.title)} online={online} onBuilder={noBuilder ? undefined : askBuilder} />}
+        {board && <LookSettings board={board} boardName={boardTitle(board.board.title)} shares={board.mode === 'server'} online={online} onBuilder={noBuilder ? undefined : askBuilder} />}
         <DrawingChoice />
         <WallChoice />
       </div>

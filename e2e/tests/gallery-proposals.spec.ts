@@ -269,7 +269,7 @@ test('the card’s other states, for the screenshots: closed at the gallery, and
     await person.page.reload();
     await expect(mine.getByTestId('proposal')).toHaveAttribute('data-state', 'closed');
     await shot(mine, 'card-closed');
-    db.prepare("UPDATE gallery_proposals SET state = 'refused', pull = NULL, problems = ? WHERE entry_id = ?").run(JSON.stringify([{ file: 'index.html', line: 3, reason: 'unpinned_script', message: 'a script from a CDN names no exact version' }]), person.entry);
+    db.prepare("UPDATE gallery_proposals SET state = 'refused', pull = NULL, problems = ? WHERE entry_id = ?").run(JSON.stringify([{ file: 'index.html', line: 3, reason: 'page', message: 'a script from a CDN names no exact version' }]), person.entry);
     await person.page.reload();
     await expect(mine.getByTestId('proposal')).toHaveAttribute('data-state', 'refused');
     await shot(mine, 'card-refused');

@@ -1,5 +1,5 @@
 // The theme that the page shows: the board's own, one that is on its way there, one that the Look settings show before
-// anything is sent, or the board's with a look of the person's own that they only try.
+// anything is sent, or the board's with a look that the person only tries.
 
 import { RefusedError } from '../request.ts';
 import { t } from '../i18n/index.ts';
@@ -8,7 +8,7 @@ import { boardAgain, edits, type Pending } from '../parts/edits.ts';
 import { madeOf, store, type Read } from '../parts/store.ts';
 import { askOnce, outcomeOf, whenSignedOut, type BoardResponse, type OwnLook } from '../server/index.ts';
 import type { ThemeFile } from '../shared/index.ts';
-import { sentTheme, withLook } from './theme-file.ts';
+import { sentTheme, withLook, type OfferedLook } from './theme-file.ts';
 
 /** What the board has of it: its theme, and the looks of the person's own. */
 export interface HasLook {
@@ -23,8 +23,8 @@ const onItsWay = edits<ThemeFile>({
   notMade: (reason) => t('The new look was not saved. {reason}', { reason }),
 });
 const previewed = store<ThemeFile | null>(null);
-/** The name of the look that is tried. Nothing of it is stored: the page opened again shows the board's own look. */
-export const triedLook = store<string | null>(null);
+/** The look that is tried: one of the person's own by its name, or one that the gallery offers. Nothing of it is stored: the page opened again shows the board's own look. */
+export const triedLook = store<string | OfferedLook | null>(null);
 
 // Nobody has it but this page.
 holdReload(() => previewed.get() !== null);
@@ -39,13 +39,24 @@ export function previewTheme(theme: ThemeFile | null): void {
   if (theme) triedLook.set(null);
 }
 
-/** Shows a look of the person's own on their board, on this page only; null goes back to the one it has. `saveTheme` with the theme that shows takes it. */
-export const tryLook = (name: string | null): void => triedLook.set(name);
+/** Shows a look of the person's own, by its name, or one of the gallery on their board, on this page only; null goes back to the one it has. `keepLook` takes the one that shows. */
+export const tryLook = (look: string | OfferedLook | null): void => triedLook.set(look);
 
 /** The look that the person is trying, in a component; null while they try none. */
 export const useTriedLook = (board: HasLook | null): OwnLook | null => lookTried(board, triedLook.use());
 
-const lookTried = (board: HasLook | null, name: string | null): OwnLook | null => board?.looks?.find((look) => look.name === name) ?? null;
+function lookTried(board: HasLook | null, tried: string | OfferedLook | null): OwnLook | null {
+  if (tried !== null && typeof tried === 'object') return tried.look;
+  return board?.looks?.find((look) => look.name === tried) ?? null;
+}
+
+/** The look that is tried is the board's from now on; `theme` is the one that shows. Rejects when a look of the gallery did not come. */
+export async function keepLook(theme: ThemeFile): Promise<void> {
+  const tried = triedLook.get();
+  if (tried === null || typeof tried === 'string') return void (await saveTheme(theme));
+  await tried.take(theme);
+  if (triedLook.get() === tried) triedLook.set(null);
+}
 
 /** Sends a theme. It shows until the board has it, and goes back when it was not saved: then the answer is false. */
 export function saveTheme(theme: ThemeFile): Promise<boolean> {
@@ -68,6 +79,12 @@ export async function removeLook(name: string): Promise<void> {
 
 /** The theme as the person chose it: without a look that they are only trying. */
 export const chosenTheme = (board: HasLook | null): ThemeFile | undefined => previewed.get() ?? onItsWay.get()?.value ?? board?.theme;
+
+/** The same in a component. */
+export function useChosenTheme(board: HasLook | null): ThemeFile | undefined {
+  const [chosen, sent] = [previewed.use(), onItsWay.use()];
+  return chosen ?? sent?.value ?? board?.theme;
+}
 
 /** The hub's next board is here: a theme that it has is no longer on its way, and a look that it wears by now, or no longer has, is not tried any more. */
 export function themeSeen(board: BoardResponse): void {

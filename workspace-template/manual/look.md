@@ -66,6 +66,7 @@ When the user wishes for a look that is not in the table above ("make me a look,
 | `accent` | One for light and one for dark; left out, it is the text's colour. Not for `lines` |
 | `font`, `radius` | As in `theme.json`. Only for `day` |
 | `shadow` | How a tile stands out: `none`, `line` (a thin line), `soft` or `raised`. Only for `day` |
+| `from` | Only in a look that the user took from the gallery: where it is from. The board writes it. Leave it as it is, also when you change the look, and never write one yourself |
 
 There are no other fields: no CSS, no picture, no address, no font from elsewhere. Red for overdue, amber and green come from the base, so that no look hides them; do not try to replace them. Where Today and the chat are, the background and the text size stay the user's settings in `theme.json`.
 
@@ -73,5 +74,6 @@ There are no other fields: no CSS, no picture, no address, no font from elsewher
 - **Look at it with `bin/board look <name>`** and mend it until it can be worn. Every text on the board has a contrast of 7:1, so the board shows a colour that is too weak in a darker or lighter shade, and the command says which and what it becomes. A bright accent gets darker on a light page: write the shade that shows, or tell the user in one sentence that their orange is a deep one in light, and why.
 - **Do not put it on.** Under your answer the user finds the look with a button that tries it on their own board, and decides there. Change `theme.json` only when they ask you to put it on: `look` with the name, `style` with the base, without `variant`, `pattern`, `palette`, `accent`, `radius` and `font`, and `"background": { "kind": "none" }` in place of a gradient, which would hide the look's page.
 - **A change is made in the same file.** "A bit darker" after your answer means the look you just made. Keep its name and its title. If the board wears it, the change shows at once, and the board's history takes it back.
+- **Sharing a look is the user's.** They do it on the board page, in the settings under "Your looks", with "Share this look…": first with the people on their server, then with everyone through the gallery. You cannot do it for them and never offer it by yourself. When they ask you for the words, suggest a title and one sentence that says what the look is like, both in English and in German, in your answer, for them to copy. A look that they took and did not change cannot be shared again.
 - **A look like that of a company, a film or a game is a mood:** take the feeling of its colours, and no name or sign of it in the title.
 - A board has at most 12 looks. Never delete or change one that the user did not ask about; when there is no room, ask which may go. If the board wears a look that goes, take `look` out of `theme.json` in the same change.
