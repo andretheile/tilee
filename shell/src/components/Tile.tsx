@@ -76,6 +76,7 @@ import { hasAssistantHere, notesOfTile } from '../rules/assistants.ts';
 import { KnowsWindow } from '../parts/knows-window.ts';
 import { place } from '../parts/offers.ts';
 import { graphHere, graphShown, openTile, setSheetGraph } from '../sheet.ts';
+import { openNotices } from '../show-place.ts';
 import { useLooked } from '../looked.ts';
 import { keepEmpty, lastEmpty, setQuiet } from '../collapse.ts';
 import { useFit } from '../fit.ts';
@@ -761,7 +762,7 @@ function OwnTile({
         {shared && <AudienceBadge audience={audience} away={away} />}
         {routineShown && !routineShown.waiting ? <RoutineStatus view={routineShown} /> : refreshShown && <RefreshStatus view={refreshShown} />}
       </TileBar>
-      {refreshProblem && <RefreshProblem title={title} strip={refreshProblem} onSecrets={onSecrets} client={client} />}
+      {refreshProblem && <RefreshProblem title={title} strip={refreshProblem} onSecrets={onSecrets} />}
       {runLine && (
         <p className="tile-needs-workspace" role="note" data-testid="tile-run-line">
           {runLine}
@@ -1660,7 +1661,7 @@ function RoutineStatus({ view }: { view: RoutineView }) {
  * tile the sentence wraps; in the narrowest the strip is its mark and its button (board.css). On a wall
  * (wall.ts) it says so without the button: neither the settings nor the notices are there.
  */
-function RefreshProblem({ title, strip, onSecrets, client }: { title: string; strip: RefreshStrip; onSecrets?: () => void; client: BoardClient }) {
+function RefreshProblem({ title, strip, onSecrets }: { title: string; strip: RefreshStrip; onSecrets?: () => void }) {
   if (strip.kind === 'retrying') {
     const sentence = t('Trying again…');
     return (
@@ -1691,7 +1692,7 @@ function RefreshProblem({ title, strip, onSecrets, client }: { title: string; st
       <AlertIcon size={12} />
       <p>{sentence}</p>
       {!wall && (
-        <button type="button" className="button button-small" onClick={() => client.openNotices()}>
+        <button type="button" className="button button-small" onClick={openNotices}>
           {t('Details')}
         </button>
       )}

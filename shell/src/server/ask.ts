@@ -9,17 +9,20 @@ export type Route = keyof Routes;
 /** What stands in braces in an address: `id` in `/api/rules/{id}`. */
 type Named<Address extends string> = Address extends `${string}{${infer Name}}${infer Rest}` ? Name | Named<Rest> : never;
 
-type Sent<R extends Route> = { [Name in Named<R>]: string } & (Routes[R] extends { body: infer Body } ? { body: Body } : unknown);
+type Sent<R extends Route> = { [Name in Named<R>]: string } & (Routes[R] extends { query: infer Query } ? { query: Query } : unknown) &
+  (Routes[R] extends { body: infer Body } ? { body: Body } : unknown);
 
-/** What a call takes besides its route: what its address names and its `body`, in one object; nothing where it has neither. */
+/** What a call takes besides its route: what its address names, its `query` and its `body`, in one object; nothing where it has none. */
 export type Sends<R extends Route> = keyof Sent<R> extends never ? [] : [sent: Sent<R>];
 
 export type Answer<R extends Route> = Routes[R]['answer'];
 
 function requestOf<R extends Route>(route: R, [sent]: Sends<R>): { method: string; url: string; body: unknown } {
-  const { body, ...named } = (sent ?? {}) as { body?: unknown } & Record<string, string>;
+  const { query, body, ...named } = (sent ?? {}) as { query?: Record<string, unknown>; body?: unknown } & Record<string, string>;
   const [method, address] = route.split(' ') as [string, string];
-  return { method, url: address.replace(/\{(\w+)\}/g, (_, name: string) => encodeURIComponent(named[name]!)), body };
+  const asked = Object.entries(query ?? {}).flatMap(([name, value]) => (value === undefined ? [] : [`${name}=${encodeURIComponent(String(value))}`]));
+  const url = address.replace(/\{(\w+)\}/g, (_, name: string) => encodeURIComponent(named[name]!));
+  return { method, url: asked.length === 0 ? url : `${url}?${asked.join('&')}`, body };
 }
 
 /**
@@ -29,6 +32,12 @@ function requestOf<R extends Route>(route: R, [sent]: Sends<R>): { method: strin
 export function ask<R extends Route>(route: R, ...sends: Sends<R>): Promise<Answer<R>> {
   const { method, url, body } = requestOf(route, sends);
   return through(method, url, body);
+}
+
+/** The same, but it fails at once while the hub is away, and is never sent a second time: for a press whose answer the person waits for. */
+export function askOnce<R extends Route>(route: R, ...sends: Sends<R>): Promise<Answer<R>> {
+  const { method, url, body } = requestOf(route, sends);
+  return through(method, url, body, false);
 }
 
 /** The same while the page goes away: the request outlives it, and nobody learns what came of it. */

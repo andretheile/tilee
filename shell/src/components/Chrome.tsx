@@ -1,12 +1,12 @@
-// Pieces of the page around the tiles: the top bar with its one menu and the
-// bell of the notices (NoticesPanel.tsx), and in server mode the workspace while it is being made or
-// wakes, "Shared with me" and the draft/published views.
+// Pieces of the page around the tiles: the top bar with its one menu and what other areas have in it (inBar), and in
+// server mode the workspace while it is being made or wakes, "Shared with me" and the draft/published views.
 
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useState, type ComponentType } from 'react';
 import type { BoardResponse, WorkspaceStatus } from '../shared/index.ts';
 import { isWaking, type BoardClient, type ClientState } from '../client.ts';
 import { linkTo, navigate, SETTINGS_ENTRY, useDismiss } from '../hooks.ts';
 import { still } from '../lite.ts';
+import { offers } from '../parts/offers.ts';
 import { t, tx } from '../i18n/index.ts';
 import { settingsPath, type ShownEntry } from '../settings-place.ts';
 import { boardTitle } from '../tile-names.ts';
@@ -16,8 +16,10 @@ import { AddMenu, type PutBack } from './AddTile.tsx';
 import { ConnectionIndicator } from './Connection.tsx';
 import { workspaceBeingMade } from './FirstSteps.tsx';
 import { BackIcon, CloseIcon, EyeIcon, PlugIcon, SpinnerIcon, ToTopIcon, WarningIcon } from './icons.tsx';
-import { NoticesBell } from './NoticesPanel.tsx';
 import { toldText, type Told } from '../i18n/said.ts';
+
+/** What other areas have in the bar, between the "+" and the person's menu: the page puts it here (page/). */
+export const inBar = offers<ComponentType<{ board: BoardResponse }>>();
 
 /**
  * Opens the settings window from a page other than the board: the board shows it, and closing it
@@ -84,7 +86,9 @@ export function TopBar({ bar, board, state, client, place, heading, ornament = n
         <ConnectionIndicator connection={state.connection} />
         {chat}
         {server && <AddMenu board={board} state={state} client={client} place={place} putBack={putBack} />}
-        <NoticesBell board={board} state={state} client={client} />
+        {inBar.all().map((Button, i) => (
+          <Button key={i} board={board} />
+        ))}
         {/* A board without accounts has no person: the same menu behind a "…". */}
         <AccountMenu
           user={server ? board.user : null}

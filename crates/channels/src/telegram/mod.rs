@@ -33,7 +33,7 @@ pub use inbox::{Fetched, Said, SentFile};
 pub use links::makes_link;
 pub use outbox::{Goes, What};
 use pairing::Codes;
-pub use pairing::{chat_of, open_until};
+pub use pairing::{Code, chat_of, open_until};
 pub use questions::{Answered, Pressed, Question};
 use questions::{Presses, Says};
 pub use topics::Replaced;

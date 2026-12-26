@@ -704,6 +704,24 @@ async function familyWorld(world: World, prefix: string, aliceOptions: { viewpor
   return { alice, bob, call, list };
 }
 
+test('a folder made of shared tiles from the bell keeps what was moved on the board a moment before, still on its way', async ({ world }) => {
+  const { alice, bob, call, list } = await familyWorld(world, 'fway');
+  expect((await call('POST', '/api/shares', { widgets: ['echo', 'version'], lists: [{ id: list, access: 'view' }], persons: [], instance: false })).status).toBe(200);
+  const page = bob.page;
+  await page.goto('/');
+  let go = (): void => {};
+  const held = new Promise<void>((resolve) => (go = resolve));
+  await page.route('**/api/layout', async (route) => (await held, route.continue()));
+  await (await tileMenuEntry(tileOf(page, 'weather'), 'Take off the board')).click();
+  await expect(tileOf(page, 'weather')).toHaveCount(0);
+  await noticeOf(await openNotices(page), 'shares').getByRole('button', { name: 'Put them into a folder' }).click();
+  await page.getByTestId('shared-folder').getByRole('button', { name: 'Create folder' }).click();
+  go();
+  const pinned = await sentLayout(bob.runner, (p) => Boolean(folderIn(p, 'family')));
+  expect(folderIn(pinned, 'family')!.subTiles!.map((t) => t.widget).sort()).toEqual([`@${alice.handle}/echo`, `@${alice.handle}/version`]);
+  expect(pinned.map((entry) => entry.widget)).not.toContain('weather');
+});
+
 test('a folder’s Share: one choice shares each of the owner’s own tiles in it, says first which not and why; the receiver has one notice that makes a folder of their own; a tile put in later is asked about once', async ({ world }) => {
   const { alice, bob, call, list } = await familyWorld(world, 'fsh');
   const page = alice.page;

@@ -4,9 +4,9 @@
 import type { ReactNode } from 'react';
 import { LockIcon, SendIcon } from '../components/icons.tsx';
 import { t, tx } from '../i18n/index.ts';
-import type { Routine, RoutineWanted } from '../server/index.ts';
-import { CHANNEL_NAMES, EVENT_GAP_MINUTES, type ChannelsResponse } from '../shared/index.ts';
-import { CHANNEL_TEXT, usableChannels } from './channels.ts';
+import type { ChannelName, Routine, RoutineWanted } from '../server/index.ts';
+import { EVENT_GAP_MINUTES } from '../shared/index.ts';
+import { CHANNEL_NAMES, CHANNEL_TEXT } from './channels.ts';
 
 interface AskProps {
   /** The question in short, as its group is read out. */
@@ -85,15 +85,15 @@ export function RoutineAsks({ routine, busy, titleOf, audienceOf, onChange }: Ro
 
 interface RoutineTellProps {
   routine: Routine;
-  channels: ChannelsResponse | null;
+  /** Those the person has switched on. */
+  usable: readonly ChannelName[];
   busy: boolean;
   onChange: (change: RoutineWanted) => void;
 }
 
 /** Where its result is told besides the board: the person's to choose, among the channels they have switched on. */
-export function RoutineTell({ routine, channels, busy, onChange }: RoutineTellProps) {
+export function RoutineTell({ routine, usable, busy, onChange }: RoutineTellProps) {
   const { tell, wantsTell: asked } = routine;
-  const usable = usableChannels(channels);
   const shown = CHANNEL_NAMES.filter((name) => usable.includes(name) || tell.includes(name));
   return (
     <>

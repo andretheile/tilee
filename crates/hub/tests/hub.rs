@@ -75,7 +75,8 @@ fn build(folder: &Path) {
 async fn the_page_knows_what_it_may_ask() {
     let known = concat!(env!("CARGO_MANIFEST_DIR"), "/../../shell/src/server/api.ts");
     let world = World::new().await;
-    let api = api(&world.env(&[]), world.parts()).unwrap();
+    // With an address at which a browser takes notifications: another hub has no routes for them.
+    let api = api(&world.env(&[("PUBLIC_ORIGIN", "https://board.example.org"), ("WIDGET_ORIGIN", "https://tiles.example.org")]), world.parts()).unwrap();
     if std::env::var_os("WRITE_API").is_some() {
         fs::write(known, &api).unwrap();
     }
