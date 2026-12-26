@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
+import { saveLayout } from '../board/index.ts';
 import { underAnswer } from '../chat/index.ts';
 import { settingsSections } from '../components/settings-entries.ts';
 import { newFolderOf } from '../folders.ts';
@@ -40,7 +41,7 @@ function useAround(board: BoardResponse, { me, actor, server, workspaceMode, noB
       board,
       acting: actor !== null,
       hasBuilder: workspaceMode !== 'hub' && !noBuilder,
-      makeFolder: (name, tiles) => client.saveLayout(newFolderOf(board, tiles, name)),
+      makeFolder: async (name, tiles) => void (await saveLayout(newFolderOf(board, tiles, name))),
     }),
     [board, me, actor, server, workspaceMode, noBuilder],
   );

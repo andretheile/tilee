@@ -18,7 +18,7 @@ import { ExploreView, PageView, PublicPage } from './visitors/index.ts';
 const boardPart = chunk(() => import('./BoardApp.tsx'));
 const helpPart = chunk(() => import('./help/index.ts'));
 const noticePart = chunk(() => import('./components/Notices.tsx'));
-const wallPart = chunk(() => import('./components/Wall.tsx'));
+const wallPart = chunk(() => import('./page/Wall.tsx'));
 const visitorBoard = chunk(() => import('./page/VisitorBoard.tsx'));
 
 const PUBLIC_ROUTE = /^\/p\/([A-Za-z0-9_-]{1,100})\/?$/;

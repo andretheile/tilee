@@ -3,14 +3,17 @@
 
 import { useSyncExternalStore } from 'react';
 import { client } from '../board-client.ts';
+import { shownBoard } from '../board/index.ts';
 import * as chat from '../chat/index.ts';
 import { underAnswer } from '../chat/index.ts';
-import { boardWithEdits, whyNotThere } from '../client.ts';
-import { openSettingsFrom } from '../components/Chrome.tsx';
+import { whyNotThere } from '../client.ts';
 import { offeredEntries } from '../components/settings-entries.ts';
 import { navigate } from '../hooks.ts';
+import { triedLook, tryLook } from '../look/index.ts';
+import { openSettings } from '../parts/settings-window.ts';
 import { toChat } from '../parts/to-chat.ts';
 import { canReach } from '../rules/workspace.ts';
+import type { BoardResponse } from '../shared/index.ts';
 import { entryName, settingsOfPath } from '../settings-place.ts';
 import { ContentsChanged, ProposedChanges } from '../tile/index.ts';
 
@@ -21,26 +24,26 @@ const useClient = () => useSyncExternalStore(client.subscribe, client.getState);
 function tellAround(): void {
   const state = client.getState();
   const now: chat.Around = {
-    board: boardWithEdits(state),
+    board: shownBoard.get() as BoardResponse | null,
     onHub: state.workspaceMode === 'hub',
     noBuilder: state.noBuilder,
     hears: state.mailOptions?.voice === true,
     notThere: whyNotThere(state),
-    tryingLook: state.tryingLook,
+    tryingLook: triedLook.get(),
   };
   const before = chat.around.get();
   if ((Object.keys(now) as (keyof chat.Around)[]).some((key) => now[key] !== before[key])) chat.around.set(now);
 }
-client.subscribe(tellAround);
+for (const told of [client, shownBoard, triedLook]) told.subscribe(tellAround);
 tellAround();
 
 chat.page.fill({
-  tryLook: (name) => client.tryLook(name),
+  tryLook,
   spokenWords: (sound) => client.spokenWords(sound),
   settingsPage: (name) => {
     const state = client.getState();
     const entry = settingsOfPath(`/settings/${name}`)?.entry;
-    return entry && offeredEntries(state, entry).includes(entry) ? { entry, title: entryName(entry, state), open: () => openSettingsFrom(entry) } : null;
+    return entry && offeredEntries(state, entry).includes(entry) ? { entry, title: entryName(entry, state), open: () => openSettings(entry) } : null;
   },
   setTimezone: (timezone) => client.setTimezone(timezone),
   setSleep: (on) => client.setSleep(on),
@@ -54,8 +57,8 @@ toChat.fill({
   usePageDock: (options) =>
     chat.useChatDock({
       ...options,
-      onAgents: () => openSettingsFrom('agents'),
-      onInternet: () => openSettingsFrom('agent'),
+      onAgents: () => openSettings('agents'),
+      onInternet: () => openSettings('agent'),
       onFirstSteps: () => {
         client.showFirstSteps('ai');
         navigate('/');

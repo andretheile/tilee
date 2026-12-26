@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
+import { loadBoard, showTile } from '../board/index.ts';
 import { underAnswer } from '../chat/index.ts';
 import { settingsSections } from '../components/settings-entries.ts';
 import { usePasswordAgain } from '../components/SignIns.tsx';
@@ -54,8 +55,8 @@ settingsSections.add({ entry: 'connectors', Content: ConnectorsSettings });
 const DOES: Pick<Surroundings, 'untilThere' | 'runOnServer' | 'refreshBoard' | 'showTile' | 'usePasswordAgain'> = {
   untilThere: () => client.untilThere(),
   runOnServer: () => client.requestManagedWorkspace(),
-  refreshBoard: () => client.refreshBoard(),
-  showTile: (tile) => client.showTile(tile),
+  refreshBoard: loadBoard,
+  showTile,
   usePasswordAgain: (back, remember) => usePasswordAgain(client, back, remember),
 };
 

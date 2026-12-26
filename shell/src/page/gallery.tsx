@@ -4,17 +4,17 @@
 
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
+import { loadBoard, SaidOverBoard, showTile, TopBar, ToTop } from '../board/index.ts';
 import { ChangedOffer, FoundTiles, PreparedCopy } from '../chat/index.ts';
-import { BackToBoard, EditNotice, firstSteps, openSettingsFrom, TopBar, ToTop } from '../components/Chrome.tsx';
 import { FirstTiles } from '../components/FirstSteps.tsx';
 import { PageFoot } from '../components/Foot.tsx';
 import { DownloadIcon } from '../components/icons.tsx';
-import { BarOrnament } from '../components/Ornament.tsx';
 import { ActingBanner } from '../components/PageAccounts.tsx';
 import { settingsSections } from '../components/settings-entries.ts';
 import { ChangedHint, ChatCopy, GalleryPage, OfferCards, ProposalsSettings, SuggestTiles, SurroundingsProvider, TileUpdateDialog, type Surroundings } from '../gallery/index.ts';
 import { navigate } from '../hooks.ts';
 import { withFocus, type OwnTile, type TileAddition } from '../parts/tile-additions.ts';
+import { openSettings } from '../parts/settings-window.ts';
 import { toChat } from '../parts/to-chat.ts';
 import { ask } from '../server/index.ts';
 import { offersOwnWorkspace } from '../settings-place.ts';
@@ -49,11 +49,11 @@ function toFirstSteps(part: 'tiles' | 'ai'): void {
 
 /** What does not change with the state. */
 const DOES: Omit<Surroundings, 'board' | 'tokens' | 'onHub' | 'noBuilder' | 'admin' | 'myName' | 'askWhatFits'> = {
-  refreshBoard: () => client.refreshBoard(),
-  showTile: (tile) => client.showTile(tile),
+  refreshBoard: loadBoard,
+  showTile,
   showCopies: (tile) => askShare(tile, true),
   // The settings have every way to one; a server that offers none has no such entry, and the card says so.
-  connectAi: () => (offersOwnWorkspace(client.getState()) ? openSettingsFrom('workspace') : toFirstSteps('ai')),
+  connectAi: () => (offersOwnWorkspace(client.getState()) ? openSettings('workspace') : toFirstSteps('ai')),
   askBuilder: (text) => toChat.askBuilder(text),
   tellBuilder: async (text) => {
     await toChat.send(text, 'builder');
@@ -97,9 +97,9 @@ export function GalleryView({ board, tokens, state }: Props) {
   const chat = toChat.usePageDock({ tokens });
   return (
     <div className="page page-sub gallery-page" data-has-dock={chat.inBar ? undefined : ''} data-chat-open={chat.open ? '' : undefined}>
-      <TopBar bar={bar} board={board} state={state} client={client} place="gallery" heading={<BackToBoard board={board} />} ornament={<BarOrnament board={board} tokens={tokens} />} chat={chat.bar} onFirstSteps={firstSteps(state, client)} />
+      <TopBar bar={bar} board={board} tokens={tokens} state={state} client={client} place="gallery" chat={chat.bar} />
       <ActingBanner state={state} client={client} />
-      {state.editNotice && <EditNotice message={state.editNotice.message} tone={state.editNotice.tone} onDismiss={() => client.dismissEditNotice()} />}
+      <SaidOverBoard />
       <main className="sub-main">
         <GalleryPage />
       </main>

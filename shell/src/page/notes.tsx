@@ -3,6 +3,7 @@
 
 import { useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
+import { putOnBoard, showTile } from '../board/index.ts';
 import { beginAnew, openOn, openOnMessage, openTileChat, send } from '../chat/index.ts';
 import { LoadingRows } from '../components/Skeleton.tsx';
 import { PlaybookBody, usePlaybooks } from '../day/index.ts';
@@ -62,8 +63,8 @@ const DOES: Omit<Surroundings, 'board' | 'onHub' | 'acting' | 'tileChats' | 'tit
   showAnswer: openOnMessage,
   newConversation: beginAnew,
   tileData: { hear: subscribeData, load: ensureData },
-  putOnBoard: (tile) => client.putOnBoard(tile, client.getState().board!.widgets[tile]!.manifest.size),
-  showTile: (tile) => client.showTile(tile),
+  putOnBoard: (tile) => putOnBoard(tile, client.getState().board!.widgets[tile]!.manifest.size),
+  showTile,
   answered: () => void kept('GET /api/notices').load(),
 };
 

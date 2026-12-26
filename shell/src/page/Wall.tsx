@@ -8,13 +8,13 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { client } from '../board-client.ts';
+import { ReachBanner } from '../components/Connection.tsx';
+import { ExpandIcon, MoreIcon, ShrinkIcon, WarningIcon } from '../components/icons.tsx';
 import { formatDate, t } from '../i18n/index.ts';
 import { reloadWall } from '../page-build.ts';
-import { hubFetch } from '../reach.ts';
-import { canStayAwake, chooseWall, isNight, readNight } from '../wall.ts';
-import { ReachBanner } from './Connection.tsx';
 import { Head, useModal } from '../parts/Dialog.tsx';
-import { ExpandIcon, MoreIcon, ShrinkIcon, WarningIcon } from './icons.tsx';
+import { hubFetch } from '../reach.ts';
+import { canStayAwake, chooseWall, isNight, readNight, screenHint } from '../wall.ts';
 
 /** How long the way out shows after a touch. */
 const BUTTON_MS = 6_000;
@@ -182,11 +182,6 @@ function WayOut({ awake, onClose }: { awake: boolean; onClose: () => void }) {
       </div>
     </dialog>
   );
-}
-
-/** What to do where the page cannot keep the screen awake. */
-export function screenHint(): string {
-  return t('This browser cannot keep the screen awake: switch off the automatic lock in the device’s own settings.');
 }
 
 /**

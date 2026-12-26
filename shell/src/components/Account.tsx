@@ -10,6 +10,7 @@ import { linkTo, navigate } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { LOGIN_PATH } from '../login-path.ts';
 import { toldText } from '../i18n/said.ts';
+import { boardNotice } from '../parts/board-notice.ts';
 import { SpinnerIcon } from './icons.tsx';
 import { useServerOptions } from './Foot.tsx';
 import { AuthLayout } from './AuthLayout.tsx';
@@ -120,7 +121,7 @@ export function SignInPage({ client, front }: { client: BoardClient; front?: (op
   // A sign-in through another service that failed there, once.
   const [failure] = useSigninFailure();
   // Changes of a tile that still waited for the hub when the session ended.
-  const [unsaved] = useState(() => client.getState().editNotice);
+  const [unsaved] = useState(boardNotice);
   // Whoever is to be told something about their account came to sign in.
   if (front && !deleted && !unsaved && !failure) {
     // Nothing for the moment until it is known: a form that goes away again would be in the way.

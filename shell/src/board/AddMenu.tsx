@@ -3,15 +3,14 @@
 // the person's own tiles that are not on the board wait in a list, from which they go back onto it.
 
 import { useCallback, useRef, useState } from 'react';
-import { toChat } from '../parts/to-chat.ts';
-import type { BoardResponse } from '../shared/index.ts';
-import type { BoardClient, ClientState } from '../client.ts';
+import { GalleryIcon, PencilIcon, PlusIcon, RemoveIcon, UsersIcon } from '../components/icons.tsx';
 import { navigate } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { MenuPopover, type MenuEntry } from '../parts/MenuPopover.tsx';
-import type { BarPlace } from './Chrome.tsx';
-import { GalleryIcon, PencilIcon, PlusIcon, RemoveIcon, UsersIcon } from './icons.tsx';
-import { TakenOffDialog } from './TakenOff.tsx';
+import { toChat } from '../parts/to-chat.ts';
+import type { BoardResponse } from '../shared/index.ts';
+import type { BarPlace } from './TopBar.tsx';
+import { TakenOffDialog } from './TakenOffDialog.tsx';
 
 /** How a page puts one of the person's tiles back: the board onto itself, or into the folder that is open there. */
 export interface PutBack {
@@ -20,7 +19,17 @@ export interface PutBack {
   run: (widget: string) => void;
 }
 
-export function AddMenu({ board, state, client, place, putBack }: { board: BoardResponse; state: ClientState; client: BoardClient; place: BarPlace; putBack?: PutBack }) {
+interface AddMenuProps {
+  board: BoardResponse;
+  /** The board lives on the hub, without a workspace. */
+  onHub: boolean;
+  /** There is a builder to describe a tile to. */
+  hasBuilder: boolean;
+  place: BarPlace;
+  putBack?: PutBack;
+}
+
+export function AddMenu({ board, onHub, hasBuilder, place, putBack }: AddMenuProps) {
   const [open, setOpen] = useState(false);
   const [listing, setListing] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -30,9 +39,8 @@ export function AddMenu({ board, state, client, place, putBack }: { board: Board
   const back = useCallback(() => button.current?.focus(), []);
   const entries: MenuEntry[] = [
     { key: 'gallery', label: t('Ready-made'), icon: <GalleryIcon size={14} />, href: '/gallery', current: place === 'gallery', title: t('Tiles to take, and ideas to ask for') },
-    ...(state.noBuilder
-      ? []
-      : [
+    ...(hasBuilder
+      ? [
           {
             key: 'describe',
             label: t('Describe it'),
@@ -44,7 +52,8 @@ export function AddMenu({ board, state, client, place, putBack }: { board: Board
               if (place !== 'board') navigate('/');
             },
           },
-        ]),
+        ]
+      : []),
     { key: 'shared', label: t('Shared with me'), icon: <UsersIcon size={14} />, href: '/shared', current: place === 'shared', title: t('Tiles that others share with you') },
     // The published board is only looked at.
     ...((board.view ?? 'draft') === 'draft'
@@ -85,7 +94,7 @@ export function AddMenu({ board, state, client, place, putBack }: { board: Board
           </div>
         </MenuPopover>
       )}
-      {listing && <TakenOffDialog state={state} client={client} putBack={putBack} onClose={() => setListing(false)} />}
+      {listing && <TakenOffDialog board={board} onHub={onHub} putBack={putBack} onClose={() => setListing(false)} />}
     </div>
   );
 }

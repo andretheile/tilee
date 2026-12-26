@@ -20,7 +20,6 @@ import { AppsSettings } from './Apps.tsx';
 import { AccountSettings } from './DeleteAccount.tsx';
 import { ExportSettings } from './Export.tsx';
 import { WithHint } from './Hint.tsx';
-import { BoardHistory } from './History.tsx';
 import { BackIcon, ChevronIcon, CloseIcon, LeaveIcon, SearchIcon } from './icons.tsx';
 import { AccountsSettings } from './Accounts.tsx';
 import { LanguageChoice } from './LanguageSwitch.tsx';
@@ -29,7 +28,7 @@ import { AddressPanel } from './Mail.tsx';
 import { PageAccountsPanel } from './PageAccounts.tsx';
 import { PasskeysSettings } from './Passkeys.tsx';
 import { SignInsSettings } from './SignIns.tsx';
-import { LookEntry, PageSettingsPanel } from './Settings.tsx';
+import { PageSettingsPanel } from './PageSettings.tsx';
 import {
   entryHeading,
   entryIcon,
@@ -447,14 +446,6 @@ function EntryContent({ entry, state, client, focus, onOpen, onFirstSteps, onTit
   const section = settingsSections.all().find((one) => one.entry === entry);
   if (section) return <section.Content focus={focus} onOpen={onOpen} onTitle={onTitle} onFirstSteps={onFirstSteps} />;
   switch (entry) {
-    case 'look':
-      return <LookEntry state={state} client={client} />;
-    case 'history':
-      return (
-        <div className="settings-body">
-          <BoardHistory state={state} client={client} />
-        </div>
-      );
     case 'page':
       return <PageSettingsPanel state={state} />;
     case 'page-accounts':
@@ -489,6 +480,7 @@ function EntryContent({ entry, state, client, focus, onOpen, onFirstSteps, onTit
     case 'sign-out':
       return <SignOutPanel client={client} />;
     // Another area's, which the page puts here (settingsSections).
+    case 'look':
     case 'arrange':
     case 'channels':
     case 'fits':

@@ -1,10 +1,10 @@
 // Trying a look of the person's own before they take it: its card under the builder's answer that made
 // it (chat/OwnCards.tsx), and the line that stays in sight on every page of the board while they try it
-// (SignedIn.tsx). Trying is this page's alone: nothing is sent before "Use this look" (client.tryLook).
+// (SignedIn.tsx). Trying is this page's alone: nothing is sent before "Use this look".
 
-import { triedLook, type BoardClient, type ClientState } from '../client.ts';
 import { revealNextLook } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
+import { saveTheme, tryLook, useTriedLook, type HasLook } from '../look/theme.ts';
 import type { OwnLook, ThemeFile } from '../shared/index.ts';
 import { CheckIcon, EyeIcon } from './icons.tsx';
 import { ownLookTitle, StyleSample } from './StylePicker.tsx';
@@ -53,17 +53,16 @@ export function ChatLook({ look, theme, trying, onTry }: ChatLookProps) {
 }
 
 /** Which look the person is trying, and the two ways out of it. */
-export function TryingLook({ state, client }: { state: ClientState; client: BoardClient }) {
-  const look = triedLook(state);
-  const theme = state.board?.theme;
-  if (!look || !theme) return null;
+export function TryingLook({ board }: { board: HasLook }) {
+  const look = useTriedLook(board);
+  if (!look) return null;
   return (
     <div className="view-banner trying-look" role="status">
       <EyeIcon size={15} />
       <p>{t('You are trying “{title}”.', { title: ownLookTitle(look) })}</p>
       <div className="trying-look-actions">
-        {/* What shows is the board's theme in this look (client.ts, boardWithEdits). */}
-        <button type="button" className="button button-small button-primary" onClick={() => void client.saveTheme(theme)}>
+        {/* What shows is the board's theme in this look (look/theme.ts). */}
+        <button type="button" className="button button-small button-primary" onClick={() => void saveTheme(board.theme)}>
           {t('Use this look#own')}
         </button>
         <button
@@ -71,7 +70,7 @@ export function TryingLook({ state, client }: { state: ClientState; client: Boar
           className="button button-small"
           onClick={() => {
             revealNextLook();
-            client.tryLook(null);
+            tryLook(null);
           }}
         >
           {t('Back')}

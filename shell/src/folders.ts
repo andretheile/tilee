@@ -34,8 +34,16 @@ export function withFolderTiles(layout: readonly PinnedEntry[], key: string, til
   });
 }
 
+/** The size of a tile that says none. */
+const TILE_SIZE = { w: 4, h: 3 };
+
+/** The board, or the page, with a tile of `widget` at the first free place, at its own size. */
+export function withTile<Entry extends PinnedEntry>(layout: readonly Entry[], widget: string, size: { w: number; h: number } = TILE_SIZE): (Entry | PinnedTile)[] {
+  return [...layout, { widget, ...firstFree(layout, size) }];
+}
+
 /** The board with a tile of `widget` put into folder `key`, at the first free spot of its grid, collapsed or open as `collapsed` says. */
-export function addToFolder(layout: readonly PinnedEntry[], key: string, widget: string, size: { w: number; h: number }, collapsed: { collapsed?: boolean } = {}): PinnedEntry[] {
+export function addToFolder(layout: readonly PinnedEntry[], key: string, widget: string, size: { w: number; h: number } = TILE_SIZE, collapsed: { collapsed?: boolean } = {}): PinnedEntry[] {
   return layout.map((entry) => {
     if (!isFolder(entry) || entry.folder !== key) return entry;
     return normalizePinnedEntry({ ...entry, subTiles: [...entry.subTiles, { widget, ...firstFree(entry.subTiles, size), ...collapsed }] });

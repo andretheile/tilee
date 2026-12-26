@@ -2,7 +2,7 @@
 // error, a refresh that did not run. Each key names the occurrence (the file and its problem's words, the tile and its
 // error's words, the refresh's run), so that one put away shows again when it is another.
 
-import { client } from '../../board-client.ts';
+import { takeOffBoard } from '../../board/index.ts';
 import { t } from '../../i18n/index.ts';
 import { saidText } from '../../i18n/said.ts';
 import type { NoticeAction, PageProblem } from '../../parts/notice.ts';
@@ -73,7 +73,7 @@ function ofEndedShare(key: string, ref: string, { board }: Around): PageProblem 
     key,
     title: ended ? endedSentence(ended) : t('A tile on your board is not shared with you'),
     sentence: null,
-    action: isOnBoard ? { label: t('Take it off my board'), run: () => void client.takeOffBoard(ref).catch(() => {}) } : null,
+    action: isOnBoard ? { label: t('Take it off my board'), run: () => void takeOffBoard(ref).catch(() => {}) } : null,
   };
 }
 

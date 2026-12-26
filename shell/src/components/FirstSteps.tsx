@@ -30,13 +30,15 @@ import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore }
 import { agentOf, agents, chooseForLater, useSignIn } from '../agents/index.ts';
 import { toChat } from '../parts/to-chat.ts';
 import { AGENT_NAMES, type AgentName, type BoardResponse, type ThemeFile, type WorkspaceSetup } from '../shared/index.ts';
-import { canReach, editWaits, type BoardClient, type ClientState, type FirstStepsPart } from '../client.ts';
+import { canReach, type BoardClient, type ClientState, type FirstStepsPart } from '../client.ts';
 import { firstLookMark, firstStepsMark, firstTilesSkipped, keepFirstLookMark, keepFirstStepsMark, keepFirstTilesSkipped, type FirstStepsMark } from '../first-steps.ts';
 import { linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { AiOffer, signInFromCard } from './AiOffer.tsx';
 import { place } from '../parts/offers.ts';
 import { kept, useKept, type Agents } from '../server/index.ts';
+import { useThemeOnItsWay } from '../look/index.ts';
+import { waitsForWake } from '../parts/edits.ts';
 import { ChooseLook } from './ChooseLook.tsx';
 import { HELP_PATH } from './Foot.tsx';
 import { Step } from './Steps.tsx';
@@ -294,6 +296,7 @@ export function FirstSteps({ board, state, client, card, covered, onWorkspaceSet
   const { steps, focus } = card;
   const app = board.appName;
   const headingId = useId();
+  const lookOnItsWay = useThemeOnItsWay();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const offerRef = useRef<HTMLHeadingElement>(null);
   // The person is choosing their first tiles: the card holds that step until they added or skipped.
@@ -431,10 +434,9 @@ export function FirstSteps({ board, state, client, card, covered, onWorkspaceSet
             {view === 'look' && card.ownTheme && (
               <Step n={null} state="open" next title={t('Choose your look')}>
                 <ChooseLook
-                  client={client}
                   own={card.ownTheme}
                   shown={board.theme}
-                  waiting={editWaits(state, 'theme')}
+                  waiting={waitsForWake(lookOnItsWay, board.workspace)}
                   onDone={(look) => {
                     if (look) setBrought({ text: t('Your board has the look {look} now.', { look }), from: 'look', over: null });
                     card.lookAnswered();

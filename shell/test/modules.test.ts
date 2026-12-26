@@ -39,8 +39,7 @@ const PARTS = {
   `,
 
   board: `
-    folders layout list new-tiles show-new-tiles components/AddTile components/Arrange components/Board
-    components/Chrome components/FolderDialogs components/History components/TakenOff components/TileSheet components/Wall
+    folders layout list components/TileSheet
   `,
   day: '',
   chat: '',
@@ -51,10 +50,10 @@ const PARTS = {
   visitors: '',
   gallery: '',
   workbench: '',
-  settings: 'components/Settings components/SettingsWindow components/settings-entries',
+  settings: 'components/PageSettings components/SettingsWindow components/settings-entries',
   help: '',
 
-  page: 'App BoardApp SignedIn board-client board-shown early main components/Notices components/Place',
+  page: 'App BoardApp SignedIn board-client board-shown early main components/Notices',
 } as const;
 
 type Part = keyof typeof PARTS;
@@ -64,13 +63,13 @@ const BESIDE: readonly Part[] = ['board', 'day', 'chat', 'notes', 'sharing', 'vi
 
 /** How many imports still go where none may, by direction. Lower a number when some are gone; never raise one. */
 const LEFT: Readonly<Record<string, number>> = {
-  'board > client': 6, 'board > page': 1, 'board > settings': 1, 'board > sharing': 1,
-  'client > board': 3, 'client > entry': 1, 'client > tile': 1,
+  'board > client': 2,
+  'client > board': 1, 'client > entry': 1, 'client > tile': 1,
   'entry > client': 16,
-  'look > client': 2, 'look > tile': 1,
-  'page > client': 3,
+  'look > tile': 1,
+  'page > client': 2,
   'parts > client': 3, 'parts > entry': 1,
-  'settings > board': 2, 'settings > client': 3,
+  'settings > client': 3,
 };
 
 const may = (from: Part, to: Part): boolean => to !== 'client' && ORDER.indexOf(to) < ORDER.indexOf(from) && !(BESIDE.includes(from) && BESIDE.includes(to));

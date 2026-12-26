@@ -1,8 +1,10 @@
 // The wall mode: this browser shows the board all day, as an old tablet on a kitchen wall does. No bar,
-// chat, dock or notice, only the tiles; what such a screen needs besides is in components/Wall.tsx.
+// chat, dock or notice, only the tiles; what such a screen needs besides is in page/Wall.tsx.
 // Like lite (lite.ts) it belongs to this browser, never to the account: `?wall=1` in the address
 // keeps it, `?wall=0` drops it, the settings and the wall's own way out load the page with one of them,
 // and it is decided once, when the page loads. A browser that refuses storage follows the address.
+
+import { t } from './i18n/index.ts';
 
 const STORAGE_KEY = 'board-wall';
 const NIGHT_KEY = 'board-wall-night';
@@ -65,3 +67,8 @@ export function isNight(night: Night, at: Date): boolean {
 
 /** Whether this browser can keep the screen awake (only on https). */
 export const canStayAwake = 'wakeLock' in navigator;
+
+/** What to do where the page cannot keep the screen awake. */
+export function screenHint(): string {
+  return t('This browser cannot keep the screen awake: switch off the automatic lock in the device’s own settings.');
+}

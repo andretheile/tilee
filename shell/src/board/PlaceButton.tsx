@@ -5,15 +5,16 @@
 // sentence a take of another person's entry says: the same step in the arrange tray.
 
 import { useId, useRef, useState } from 'react';
-import { hasPinnedWidget } from '../shared/index.ts';
-import { boardWithEdits, type BoardClient, type ClientState } from '../client.ts';
+import { CloseButton } from '../components/CloseButton.tsx';
+import { CheckIcon, PinIcon, RemoveIcon, SpinnerIcon } from '../components/icons.tsx';
+import { waitingWord } from '../components/Waking.tsx';
 import { t } from '../i18n/index.ts';
 import { canReach, isWaking } from '../rules/workspace.ts';
+import { hasPinnedWidget, type BoardResponse } from '../shared/index.ts';
 import { useWindow } from '../windows.ts';
 import { othersPageSentence } from '../words/taken-tiles.ts';
-import { CloseButton } from './CloseButton.tsx';
-import { CheckIcon, PinIcon, RemoveIcon, SpinnerIcon } from './icons.tsx';
-import { waitingWord } from './Waking.tsx';
+import { putOnBoard, takeOffBoard } from './arrangement.ts';
+import { showTile } from './new-tiles.ts';
 
 export interface PlaceButtonProps {
   /** `@owner/name` */
@@ -22,19 +23,19 @@ export interface PlaceButtonProps {
   /** The owner's display name, for the step. */
   ownerName: string;
   size: { w: number; h: number };
-  state: ClientState;
-  client: BoardClient;
+  /** The person's own board, and whether it lives on the hub, without a workspace. */
+  board: BoardResponse;
+  onHub: boolean;
 }
 
-export function PlaceButton({ widgetRef, title, ownerName, size, state, client }: PlaceButtonProps) {
+export function PlaceButton({ widgetRef, title, ownerName, size, board, onHub }: PlaceButtonProps) {
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  const board = boardWithEdits(state);
-  if (!board || board.mode !== 'server' || board.user === widgetRef.slice(1).split('/')[0]) return null;
+  if (board.mode !== 'server' || board.user === widgetRef.slice(1).split('/')[0]) return null;
   const on = hasPinnedWidget(board.board.pinned, widgetRef);
   // An edit of the board wakes a sleeping workspace, or runs directly on the hub.
-  const online = canReach(board.workspace) || state.workspaceMode === 'hub';
+  const online = canReach(board.workspace) || onHub;
   const waiting = busy && isWaking(board.workspace);
   const offline = t('Your AI is offline, so your board cannot change now');
   const act = (action: () => Promise<void>) => {
@@ -55,7 +56,7 @@ export function PlaceButton({ widgetRef, title, ownerName, size, state, client }
           title={waiting ? waitingWord() : online ? t('Take it off your board') : offline}
           data-waiting={waiting ? '' : undefined}
           disabled={busy || !online}
-          onClick={() => act(() => client.takeOffBoard(widgetRef))}
+          onClick={() => act(() => takeOffBoard(widgetRef))}
         >
           {busy ? <SpinnerIcon size={12} /> : <RemoveIcon size={13} />}
         </button>
@@ -90,8 +91,8 @@ export function PlaceButton({ widgetRef, title, ownerName, size, state, client }
           onPut={() => {
             setAsking(false);
             // Back on the board, the person finds it there: it goes to the tile.
-            client.showTile(widgetRef);
-            act(() => client.putOnBoard(widgetRef, size));
+            showTile(widgetRef);
+            act(() => putOnBoard(widgetRef, size));
           }}
         />
       )}

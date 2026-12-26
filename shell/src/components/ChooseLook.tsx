@@ -1,20 +1,19 @@
 // The second step of the First steps card (FirstSteps.tsx): the looks as in the Look settings, without
 // the styles from before them. A press shows a look on the board behind the card at once and stores
-// nothing (client.previewTheme); "Continue with this look" stores it, "Skip" keeps the one the board has. Who
+// nothing; "Continue with this look" stores it, "Skip" keeps the one the board has. Who
 // leaves the step without either finds the board as it was.
 
 import { useEffect, useState } from 'react';
 import type { ThemeFile, ThemeStyle } from '../shared/index.ts';
-import type { BoardClient } from '../client.ts';
 import { revealNextLook } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
+import { previewTheme, saveTheme } from '../look/theme.ts';
 import { tidyTheme, withStyle } from '../theme-file.ts';
 import { LookCards, lookText } from './StylePicker.tsx';
 import { Onward } from './Steps.tsx';
 import { WaitingForWorkspace } from './Waking.tsx';
 
 interface Props {
-  client: BoardClient;
   /** The board's own theme. */
   own: ThemeFile;
   /** What the page shows: the same, the look the person tries, or the one on its way to the board. */
@@ -25,24 +24,22 @@ interface Props {
   onDone: (look: string | null) => void;
 }
 
-export function ChooseLook({ client, own, shown, waiting, onDone }: Props) {
+export function ChooseLook({ own, shown, waiting, onDone }: Props) {
   const [saving, setSaving] = useState(false);
   // Left without an answer, the step takes back what it showed.
-  useEffect(() => () => client.previewTheme(null), [client]);
+  useEffect(() => () => previewTheme(null), []);
 
   const show = (style: ThemeStyle) => {
     if (style === shown.style && !shown.look) return;
     revealNextLook();
-    client.previewTheme(style === own.style ? null : withStyle(own, style));
+    previewTheme(style === own.style ? null : withStyle(own, style));
   };
   const take = async () => {
     setSaving(true);
-    await client.saveTheme(tidyTheme(shown));
+    const saved = await saveTheme(tidyTheme(shown));
     setSaving(false);
     // Not saved: the board says why, and the step stays.
-    const { editNotice } = client.getState();
-    if (editNotice?.edit === 'theme' && editNotice.tone !== 'info') return;
-    onDone(lookText(shown).name());
+    if (saved) onDone(lookText(shown).name());
   };
 
   return (

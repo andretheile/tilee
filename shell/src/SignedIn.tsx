@@ -7,18 +7,18 @@ import { useEffect } from 'react';
 import { folderByKey, folderName, lookOf, type ThemeTokens } from './shared/index.ts';
 import { SignInDialog, useSignIn } from './agents/index.ts';
 import { client } from './board-client.ts';
-import { Backdrop } from './components/Backdrop.tsx';
-import { Board } from './components/Board.tsx';
 import { boardTitle, FileReadingWindow, shownTitle } from './tile/index.ts';
 import { TryingLook } from './components/TryLook.tsx';
 import { WelcomePage } from './components/Welcome.tsx';
-import { TodayPart, useLinesAway } from './day/index.ts';
 import { GALLERY_ROUTE } from './gallery/index.ts';
 import { LookInUse } from './look.ts';
+import { BoardBackdrop } from './look/index.ts';
 import { useAgentsLoaded } from './page/agents.tsx';
+import { BoardPage } from './page/board.tsx';
 import './page/chat.tsx';
-import { today, WithDay } from './page/day.tsx';
+import { WithDay } from './page/day.tsx';
 import { GalleryView, WithGallery } from './page/gallery.tsx';
+import './page/look.tsx';
 import { WithNotes } from './page/notes.tsx';
 import { useProposals } from './page/tile.ts';
 import { WithSharing } from './page/sharing.tsx';
@@ -63,7 +63,7 @@ export function SignedIn({ path, board, tokens, state }: Props) {
 
   // Every page of the board stands on the board's own background: the board, a tile's full view, the
   // welcome, the gallery, the lists and what is shared.
-  const backdrop = <Backdrop background={board.theme.background} tokens={tokens} pictureUrl={state.assets?.background?.url ?? null} ownLook={board.theme.wears !== undefined} />;
+  const backdrop = <BoardBackdrop theme={board.theme} tokens={tokens} />;
   // /welcome shows the guided sign-in as a page of its own.
   if (board.mode === 'server' && state.welcome) {
     return (
@@ -85,7 +85,7 @@ export function SignedIn({ path, board, tokens, state }: Props) {
           <WithGallery board={board} tokens={tokens} state={state}>
             <WithWorkbench state={state}>
               {backdrop}
-              {!wall && <TryingLook state={state} client={client} />}
+              {!wall && <TryingLook board={board} />}
               <LookInUse value={lookOf(board.theme)}>
                 <Page path={path} sharedWidget={sharedWidget} board={board} tokens={tokens} state={state} />
               </LookInUse>
@@ -111,10 +111,5 @@ function Page({ path, sharedWidget, board, tokens, state }: Props & { sharedWidg
     if (GALLERY_ROUTE.test(path)) return <GalleryView key="gallery" board={board} tokens={tokens} state={state} />;
   }
   // The board, also under the sheet of a tile opened from it.
-  return <BoardWithToday board={board} tokens={tokens} state={state} />;
-}
-
-/** The board and Today over it, each of which knows the other only from here. */
-function BoardWithToday({ board, tokens, state }: Omit<Props, 'path'>) {
-  return <Board board={board} tokens={tokens} client={client} state={state} today={(at) => <TodayPart today={today} place={at} />} linesAway={useLinesAway(today)} />;
+  return <BoardPage board={board} tokens={tokens} state={state} />;
 }
