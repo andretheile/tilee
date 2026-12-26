@@ -17,7 +17,6 @@ import { entryName, isLeaving, offersAccountSettings, settingsPath, type Setting
 import { SignOutPanel, StorageNote, TimezonePanel, useStorage, zoneLabel } from './AccountMenu.tsx';
 import { AgentsPanel } from './Agents.tsx';
 import { AppsSettings } from './Apps.tsx';
-import { ChannelsSettings } from './Channels.tsx';
 import { DatabaseSettings } from './Database.tsx';
 import { AccountSettings } from './DeleteAccount.tsx';
 import { ExportSettings } from './Export.tsx';
@@ -30,7 +29,6 @@ import { NewAccountsSettings } from './NewAccounts.tsx';
 import { AddressPanel } from './Mail.tsx';
 import { PageAccountsPanel } from './PageAccounts.tsx';
 import { PasskeysSettings } from './Passkeys.tsx';
-import { PlaybooksSettings } from './Playbooks.tsx';
 import { SignInsSettings } from './SignIns.tsx';
 import { ProjectsSettings } from './Projects.tsx';
 import { ProposalsSettings } from './Proposals.tsx';
@@ -472,10 +470,6 @@ function EntryContent({ entry, state, client, focus, onModels, onOpen, onFirstSt
       return <AgentsPanel state={state} client={client} onModels={onModels} onFirstSteps={onFirstSteps} />;
     case 'agent':
       return <AgentSettings state={state} client={client} focus={focus === 'internet' ? 'internet' : null} />;
-    case 'channels':
-      return <ChannelsSettings state={state} client={client} />;
-    case 'playbooks':
-      return <PlaybooksSettings state={state} client={client} />;
     case 'secrets':
       return <SecretsSettings state={state} client={client} />;
     case 'mailbox':
@@ -527,8 +521,10 @@ function EntryContent({ entry, state, client, focus, onModels, onOpen, onFirstSt
       return <SignOutPanel client={client} />;
     // Another area's, which the page puts here (settingsSections).
     case 'arrange':
-    case 'routines':
+    case 'channels':
     case 'fits':
+    case 'playbooks':
+    case 'routines':
       return null;
   }
 }

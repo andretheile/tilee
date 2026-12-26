@@ -44,9 +44,8 @@ const PARTS = {
     components/Chrome components/FolderDialogs components/History components/Proposed components/TakenOff components/Tile
     components/TileSheet components/Wall components/WidgetHistory
   `,
-  day: `
-    device-push components/Channels components/NoticesPanel components/Playbooks
-  `,
+  // All of it is in its folder.
+  day: '',
   chat: `
     asked-settings asking attachments chat-reports voice/* components/Agents components/AiOffer components/Chat
     components/ChatCopies components/ChatTopics components/OfferCards components/Separation components/SettingsCards components/SuggestTiles
@@ -79,18 +78,17 @@ const BESIDE: readonly Part[] = ['board', 'day', 'chat', 'notes', 'sharing', 'vi
 
 /** How many imports still go where none may, by direction. Lower a number when some are gone; never raise one. */
 const LEFT: Readonly<Record<string, number>> = {
-  'board > chat': 3, 'board > client': 9, 'board > day': 1, 'board > gallery': 2, 'board > page': 1, 'board > settings': 1,
+  'board > chat': 3, 'board > client': 9, 'board > gallery': 2, 'board > page': 1, 'board > settings': 1,
   'board > sharing': 2, 'board > workbench': 7,
-  'chat > board': 3, 'chat > client': 12, 'chat > day': 1, 'chat > gallery': 6, 'chat > settings': 2,
+  'chat > board': 3, 'chat > client': 12, 'chat > gallery': 6, 'chat > settings': 2,
   'chat > workbench': 3,
-  'client > board': 3, 'client > chat': 2, 'client > day': 1, 'client > entry': 2, 'client > tile': 4,
-  'day > board': 2, 'day > chat': 2, 'day > client': 3, 'day > gallery': 2, 'day > notes': 1, 'day > sharing': 1, 'day > workbench': 2,
+  'client > board': 3, 'client > chat': 2, 'client > entry': 2, 'client > tile': 4,
   'entry > board': 1, 'entry > chat': 3, 'entry > client': 17, 'entry > gallery': 3, 'entry > workbench': 1,
   'gallery > board': 1, 'gallery > chat': 2, 'gallery > client': 8, 'gallery > sharing': 1, 'gallery > workbench': 4,
   'look > client': 2, 'look > tile': 1,
-  'page > client': 3,
+  'page > client': 2,
   'parts > client': 3, 'parts > entry': 1,
-  'settings > board': 2, 'settings > chat': 1, 'settings > client': 3, 'settings > day': 2, 'settings > gallery': 1,
+  'settings > board': 2, 'settings > chat': 1, 'settings > client': 3, 'settings > gallery': 1,
   'settings > workbench': 9,
   'tile > board': 3, 'tile > chat': 1, 'tile > client': 7, 'tile > workbench': 1,
   'words > help': 2,

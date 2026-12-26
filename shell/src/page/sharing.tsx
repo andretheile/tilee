@@ -7,6 +7,7 @@ import { underAnswer } from '../components/Chat.tsx';
 import { settingsSections } from '../components/settings-entries.ts';
 import { ShareCopies } from '../components/ShareCopies.tsx';
 import { newFolderOf } from '../folders.ts';
+import { kept } from '../server/index.ts';
 import type { BoardResponse } from '../shared/index.ts';
 import { asks, movesWithAsks, PeopleSettings, PreparedAskCards, shares, SurroundingsProvider, type Surroundings } from '../sharing/index.ts';
 
@@ -15,7 +16,7 @@ type State = ReturnType<typeof client.getState>;
 settingsSections.add({ entry: 'people', Content: PeopleSettings });
 underAnswer.add({ Card: PreparedAskCards, below: true });
 // A question that the person dealt with goes from their notices too.
-movesWithAsks.add(() => client.loadNotices());
+movesWithAsks.add(() => kept('GET /api/notices').load());
 
 const useClient = (): State => useSyncExternalStore(client.subscribe, client.getState);
 

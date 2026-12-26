@@ -20,17 +20,26 @@ interface Again {
    * back together after a restart, and what somebody looks at should not wait behind it.
    */
   onEveryPage?: true;
+  /**
+   * It may be another one for many people at the same moment, and takes the hub a while to make: each page waits a
+   * random time of up to so many ms, after an event too, and what comes in that time is one more ask, not many.
+   */
+  within?: number;
 }
 
 /** The answers that are kept, each with the event that says it is another one now, or with more about that. */
 const AGAIN = {
   'GET /api/asks': { on: ['asks'], onEveryPage: true },
+  'GET /api/channels': 'channels',
   'GET /api/lists': { on: ['shares'], sinceStream: true },
   'GET /api/me/ask-stops': { on: [] },
   'GET /api/me/page': 'page',
   // Some of the event `people` as well, for this one and the tiles of others (sharing/shares.ts).
   'GET /api/me/people': { on: [] },
+  'GET /api/notices': { on: ['notices'], within: 3000 },
   'GET /api/other-servers': { on: ['shares', 'shared'], sinceStream: true },
+  // They are of the tiles on the board.
+  'GET /api/playbooks': { on: ['playbooks', 'board'] },
   'GET /api/routines': 'routines',
   'GET /api/rules': 'rules',
   'GET /api/shared': 'shared',
@@ -53,8 +62,8 @@ export interface Kept<T> {
   readonly get: () => Seen<T>;
   readonly subscribe: (hearer: () => void) => () => void;
   /**
-   * Asks for it, the first time or once more. From the first answer on it is asked for again whenever the hub says
-   * that it is another one, and after a gap in the stream.
+   * Asks for it, the first time or once more. From then on it is asked for again whenever the hub says that it is
+   * another one, and after a gap in the stream.
    */
   readonly load: () => Promise<void>;
   /** Asks for it once more where somebody did already, as something changed that the hub's events do not say; else nothing. */
@@ -70,6 +79,8 @@ function keep<R extends Keeps>(route: R): Kept<Answer<R>> {
   let asked = 0;
   /** The newest request that has its answer: an older one's comes too late. */
   let answered = 0;
+  /** So many requests are an earlier person's. Somebody wants it once there are more, also where the first one failed. */
+  let before = 0;
   const hearers = new Set<() => void>();
   const set = (next: Seen<Answer<R>>) => {
     seen = next;
@@ -86,15 +97,30 @@ function keep<R extends Keeps>(route: R): Kept<Answer<R>> {
     set(next);
   };
   // One that is still on its way may be older than what happened meanwhile.
-  const again = () => (seen.value !== null || asked > answered ? load() : Promise.resolve());
+  const now = () => (asked > before ? load() : Promise.resolve());
   const said: string | Again = AGAIN[route];
-  const { on, sinceStream, onEveryPage }: Again = typeof said === 'string' ? { on: [said] } : said;
+  const { on, sinceStream, onEveryPage, within }: Again = typeof said === 'string' ? { on: [said] } : said;
+  let soon: Promise<void> | null = null;
+  let endWait = (): void => {};
+  const again = () => {
+    if (within === undefined) return now();
+    return (soon ??= new Promise((resolve) => {
+      endWait = () => {
+        window.clearTimeout(timer);
+        soon = null;
+        resolve(now());
+      };
+      const timer = window.setTimeout(endWait, Math.random() * within);
+    }));
+  };
   for (const event of on) hear(event, () => void again());
   if (sinceStream) whenFirstUp(() => void again());
   whenMissed(() => void (onEveryPage ? window.setTimeout(again, Math.random() * MOMENT_MS) : again()));
   whenSignedOut(() => {
-    answered = asked;
+    answered = before = asked;
     set(NOTHING);
+    // Nobody wants it any more: this asks for nothing.
+    endWait();
   });
   return {
     get: () => seen,
