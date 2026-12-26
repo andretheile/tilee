@@ -15,7 +15,6 @@ import {
   type AuthorizationAnswer,
   type AuthorizationDecision,
   type AuthorizationView,
-  type AssetsResponse,
   type StorageResponse,
   type BoardResponse,
   type BoardView,
@@ -178,8 +177,6 @@ export interface ClientState {
   historyError: string | null;
   /** Server mode: the account's time zone; null until it is known or set. */
   timezone: string | null;
-  /** Server mode: the user's background picture. */
-  assets: AssetsResponse | null;
   /** Server mode: while the session acts for a page account, the person signed in. */
   actor: AccountUser | null;
   /** Server mode: the page accounts the person manages, once loaded. */
@@ -465,7 +462,6 @@ type Load = ({ path: string } | { load: 'loadHistory' }) & {
 /** What the page loads, by its key in the state. A resync loads again what an event would have. */
 const LOADS = {
   // The background picture, changed in this or another tab.
-  assets: { path: '/api/assets', event: 'assets', on: 'always', resync: 'server' },
   // Changes of tiles proposed, taken over or answered, here or in another tab; a tile that changed since moves them too (#proposedMoved).
   history: { load: 'loadHistory', event: 'history', on: 'loaded', resync: 'loaded' },
   // Its earlier contents: a `data` event of that tile loads them again.
@@ -498,7 +494,6 @@ function firstState(): ClientState {
     history: null,
     historyError: null,
     timezone: null,
-    assets: null,
     actor: null,
     pageAccounts: null,
     secrets: null,
@@ -766,7 +761,6 @@ export class BoardClient {
     if (visit) visitBegins(board as BoardResponse);
     if (firstLoad || !streamOpen()) this.#connect();
     if (board.mode !== 'server') return;
-    if (firstLoad || !this.#state.assets) void this.loadAssets();
     if (!this.#state.me) void this.#loadMe();
     if (firstLoad) void this.loadConnect();
     if (firstLoad || !this.#state.jobs) void this.loadJobs();
@@ -1263,32 +1257,6 @@ export class BoardClient {
   readonly putOnBoard = putOnBoard;
   readonly takeOffBoard = takeOffBoard;
   readonly showTile = showTile;
-
-  // --- the background picture ------------------------------------------------------------
-
-  loadAssets(): Promise<void> {
-    return this.#load('assets');
-  }
-
-  /** Uploads a picture as it is; the hub decides by its bytes what it is. */
-  async uploadBackground(file: Blob): Promise<void> {
-    const res = await hubFetch('/api/assets/background', {
-      method: 'PUT',
-      headers: { 'Content-Type': file.type || 'application/octet-stream', Accept: 'application/json' },
-      body: file,
-    });
-    if (!res.ok) {
-      const error = await errorFrom(res);
-      if (error.status === 401) this.#signedOut();
-      throw error;
-    }
-    await this.loadAssets();
-  }
-
-  async removeBackground(): Promise<void> {
-    await this.#call('DELETE', '/api/assets/background');
-    this.#set({ assets: { background: null } });
-  }
 
   // --- taking one's tiles along ----------------------------------------------------------
 

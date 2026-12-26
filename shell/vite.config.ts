@@ -72,6 +72,7 @@ const CHUNKS = [
   { name: 'shared', minShareCount: 2, entriesAware: true, entriesAwareMergeThreshold: 10_000 },
 ];
 
+export const DOOR = /[\\/]src[\\/](?:look|tile|entry|board|day|chat|notes|sharing|gallery|workbench|settings|help)[\\/]index\.ts$/;
 export default defineConfig({
   plugins: [react(), earlyScript(), ...(process.env.HUB ? [behindVite(process.env.HUB)] : [])],
   build: {

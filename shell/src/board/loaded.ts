@@ -1,6 +1,7 @@
 // The board as the hub has it. It is asked for again as long as live news says that it is another one; whoever draws from
 // it reads it here.
 
+import { editsAreOf } from '../parts/edits.ts';
 import { store } from '../parts/store.ts';
 import { ask, hear, whenFirstUp, whenSignedOut, type BoardResponse, type BoardView, type RefreshStatus } from '../server/index.ts';
 
@@ -167,6 +168,7 @@ hear<{ ref: string; revision: string }>('shared-widget', ({ ref, revision }) => 
 });
 // What the hub said between the page's first request and the stream went past it.
 whenFirstUp(() => void loadBoard());
+editsAreOf({ refresh: loadBoard });
 hear<{ widgets: Record<string, RefreshStatus> }>('refresh', ({ widgets }) =>
   boardTold((now) => {
     const known = Object.entries(widgets).filter(([tile]) => now.widgets[tile]?.refresh);

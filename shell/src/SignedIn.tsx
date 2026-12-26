@@ -7,7 +7,6 @@ import { useEffect } from 'react';
 import { folderByKey, folderName, lookOf, type ThemeTokens } from './shared/index.ts';
 import { SignInDialog, useSignIn } from './agents/index.ts';
 import { client } from './board-client.ts';
-import { Backdrop } from './components/Backdrop.tsx';
 import { Board } from './components/Board.tsx';
 import { ConnectDialog } from './components/Connect.tsx';
 import { boardTitle, FileReadingWindow, shownTitle } from './tile/index.ts';
@@ -19,7 +18,9 @@ import { TodayPart, useLinesAway } from './day/index.ts';
 import { LookInUse } from './look.ts';
 import { useAgentsLoaded } from './page/agents.tsx';
 import './page/chat.tsx';
+import { BoardBackdrop } from './look/index.ts';
 import { today, WithDay } from './page/day.tsx';
+import './page/look.tsx';
 import { WithNotes } from './page/notes.tsx';
 import { useProposals } from './page/tile.ts';
 import { WithSharing } from './page/sharing.tsx';
@@ -64,7 +65,7 @@ export function SignedIn({ path, board, tokens, state }: Props) {
 
   // Every page of the board stands on the board's own background: the board, a tile's full view, the
   // welcome, the gallery, the lists and what is shared.
-  const backdrop = <Backdrop background={board.theme.background} tokens={tokens} pictureUrl={state.assets?.background?.url ?? null} ownLook={board.theme.wears !== undefined} />;
+  const backdrop = <BoardBackdrop theme={board.theme} tokens={tokens} />;
   // /welcome shows the guided sign-in as a page of its own.
   if (board.mode === 'server' && state.welcome) {
     return (

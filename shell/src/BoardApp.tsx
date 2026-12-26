@@ -10,7 +10,7 @@ import { keepBoardShown } from './board-shown.ts';
 import { chunk } from './chunks.ts';
 import { InvitePage, ResetPage, SignInPage } from './components/Account.tsx';
 import { AUTHORIZE_ROUTE, AuthorizePage, keepAuthorization, resumeAuthorization, waitingAuthorization } from './components/Authorize.tsx';
-import { Backdrop, StandardBackdrop } from './components/Backdrop.tsx';
+import { StandardBackdrop } from './components/Backdrop.tsx';
 import { ForgotPage, SignupPage } from './components/Mail.tsx';
 import { BoardStatus, Part, PartFailed } from './components/Part.tsx';
 import { FrontPage } from './components/FrontPage.tsx';
@@ -19,6 +19,7 @@ import { GALLERY_ROUTE } from './gallery.ts';
 import { errorSentence } from './error-sentence.ts';
 import { navigate, useApplyTheme, useThemeTokens, WAITING_THEME } from './hooks.ts';
 import { t } from './i18n/index.ts';
+import { BoardBackdrop } from './look/index.ts';
 import { LOGIN_ROUTE } from './login-path.ts';
 import { wall } from './wall.ts';
 import { askSigninOptionsOnce, knownSigninOptions, subscribeSigninOptions } from './signin-options.ts';
@@ -136,7 +137,7 @@ export function BoardApp({ path }: { path: string }) {
   if (authorizing && board?.mode === 'server') {
     return (
       <>
-        <Backdrop background={board.theme.background} tokens={tokens} pictureUrl={state.assets?.background?.url ?? null} ownLook={board.theme.wears !== undefined} />
+        <BoardBackdrop theme={board.theme} tokens={tokens} />
         <AuthorizePage state={state} client={client} />
       </>
     );

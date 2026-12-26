@@ -2,12 +2,15 @@
 // The published one shows what was published, and nothing else.
 
 import { madeOf, type Read } from '../parts/store.ts';
-import { shownTheme, themeSeen, triedLook, tryLook } from '../look/index.ts';
+import { loadPicture, shownTheme, themeSeen, triedLook, tryLook } from '../look/index.ts';
 import type { BoardResponse } from '../server/index.ts';
 import { shownLayout } from './arrangement.ts';
 import { board, boardView, showView, whenBoardCame } from './loaded.ts';
 
-whenBoardCame((came) => themeSeen(came.board));
+whenBoardCame(({ board, before }) => {
+  themeSeen(board);
+  if (!before && board.mode === 'server') void loadPicture();
+});
 // A look is tried on the person's own board.
 triedLook.subscribe(() => triedLook.get() !== null && showView('draft'));
 boardView.subscribe(() => boardView.get() === 'published' && tryLook(null));

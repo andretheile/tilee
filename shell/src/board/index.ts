@@ -5,3 +5,4 @@ export { beginVisit, board, boardFailure, boardTold, boardView, leaveBoard, load
 export { showTile, useNewTiles } from './new-tiles.ts';
 export { shownBoard } from './shown.ts';
 export { countVisits } from './visits.ts';
+export { WallChoice } from './WallChoice.tsx';

@@ -60,7 +60,7 @@ const PARTS = {
     components/ProjectSettings components/Projects components/PushAddress components/Script components/Secrets components/Sources
     components/TablesAndKept components/TileRun components/TileSetup components/WorkspaceSettings
   `,
-  settings: 'components/Settings components/SettingsWindow components/settings-entries',
+  settings: 'components/PageSettings components/SettingsWindow components/settings-entries',
   help: 'help components/Help components/HelpClip components/HelpSearch',
 
   page: 'App BoardApp SignedIn board-client board-shown early main components/Notices',
@@ -80,7 +80,7 @@ const LEFT: Readonly<Record<string, number>> = {
   'look > tile': 1,
   'page > client': 2,
   'parts > client': 3, 'parts > entry': 1,
-  'settings > board': 2, 'settings > client': 3, 'settings > gallery': 1, 'settings > workbench': 8,
+  'settings > board': 1, 'settings > client': 3, 'settings > gallery': 1, 'settings > workbench': 8,
   'words > help': 2,
   'workbench > client': 16, 'workbench > gallery': 1,
 };

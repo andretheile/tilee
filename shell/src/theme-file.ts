@@ -1,6 +1,6 @@
 // A theme as the page writes it (theme.json), for the Look settings and the question at the start.
 
-import { DEFAULT_THEME, lookOf, STYLE_LOOKS, type OwnLook, type ThemeBackground, type ThemeChat, type ThemeFile, type ThemeStyle, type ThemeToday, type ThemeVariant } from './shared/index.ts';
+import { DEFAULT_THEME, lookOf, STYLE_LOOKS, type LookSetting, type OwnLook, type ThemeBackground, type ThemeChat, type ThemeFile, type ThemeStyle, type ThemeToday, type ThemeVariant } from './shared/index.ts';
 
 /**
  * A theme as it is written: the style always, also the default's (a chosen style
@@ -110,6 +110,9 @@ export function unadjusted(theme: ThemeFile): ThemeFile {
 export function isAdjusted(theme: ThemeFile): boolean {
   return JSON.stringify(tidyTheme(theme)) !== JSON.stringify(unadjusted(theme));
 }
+
+/** Whether a look leaves a setting to the person; one that it brings itself is not offered. */
+export const leavesOpen = ({ style }: ThemeFile, setting: LookSetting): boolean => !STYLE_LOOKS[style].own?.includes(setting);
 
 /** The board looks as a new one does: nobody has chosen a style, a colour or a background. Light or dark, the text's size and the spacing say nothing about that. */
 export function isStandardLook(theme: ThemeFile): boolean {

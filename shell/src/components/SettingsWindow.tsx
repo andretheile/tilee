@@ -34,7 +34,7 @@ import { ProjectsSettings } from './Projects.tsx';
 import { ProposalsSettings } from './Proposals.tsx';
 import { SecretsSettings } from './Secrets.tsx';
 import { MailboxSettings } from './Mailbox.tsx';
-import { LookEntry, PageSettingsPanel } from './Settings.tsx';
+import { PageSettingsPanel } from './PageSettings.tsx';
 import {
   entryHeading,
   entryIcon,
@@ -453,8 +453,6 @@ function EntryContent({ entry, state, client, focus, onOpen, onFirstSteps, onTit
   const section = settingsSections.all().find((one) => one.entry === entry);
   if (section) return <section.Content focus={focus} onOpen={onOpen} onTitle={onTitle} onFirstSteps={onFirstSteps} />;
   switch (entry) {
-    case 'look':
-      return <LookEntry state={state} client={client} />;
     case 'history':
       return (
         <div className="settings-body">
@@ -511,6 +509,7 @@ function EntryContent({ entry, state, client, focus, onOpen, onFirstSteps, onTit
     case 'sign-out':
       return <SignOutPanel client={client} />;
     // Another area's, which the page puts here (settingsSections).
+    case 'look':
     case 'arrange':
     case 'channels':
     case 'fits':
