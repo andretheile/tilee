@@ -87,6 +87,16 @@ describe("a builder's look at its tile", { timeout: 60_000 }, () => {
     expect((await picture()).tile).toEqual([0x80, 0, 0]);
   });
 
+  test('shows the tile as it is together with a newer version', async () => {
+    expect(await hears('bin/board see paint --update')).toContain('there is no updates/paint/merged/widget.json');
+    await asAlice(world, 'PUT', '/api/data/paint', { colour: '#2060c0' });
+    const combines = `mkdir -p updates/paint && cp -r widgets/paint updates/paint/merged && sed -i "s/data.colour/'#00a000'/" updates/paint/merged/index.html`;
+    expect(await hears(`${combines} && bin/board see paint --update`)).toContain('exit 0');
+    expect((await picture()).tile).toEqual([0, 0xa0, 0]);
+    // The builder's answer names the tile, for the person to look at.
+    expect((await chat.messages()).at(-1)).toMatchObject({ role: 'agent', merged: ['paint'] });
+  });
+
   test('says what went wrong in the tile, and what it did not get', async () => {
     await writes('index.html', '<!doctype html><script src="https://cdn.jsdelivr.net/npm/none@1.0.0/none.js"></script><img src="https://elsewhere.example/x.png"><script>board.onData(() => { nowhere.at = 1; });</script>');
     const said = await hears('bin/board see paint');

@@ -10,13 +10,13 @@ use tilee_rules::board::Board as Places;
 use tilee_rules::manifest::{Manifest, Size};
 use tilee_rules::names::TileName;
 use tilee_rules::problems::Problems;
-use tilee_rules::snapshot::{FILE_MAX_BYTES, Path, TileFile};
+use tilee_rules::snapshot::{FILE_MAX_BYTES, Path};
 use tilee_rules::theme::{Looks, Theme, Tokens};
 use tilee_workspace::fenced::{Colours, Shows, View};
 use tilee_workspace::request::Failure;
 
 use super::{BOARD, TILES, fonts, frames};
-use crate::repo::{Place, Repository};
+use crate::repo::{MARKS, Place, Repository, is_marked};
 use crate::secrets::Values;
 use crate::users::no_answer;
 
@@ -56,22 +56,35 @@ impl Board<'_> {
     }
 }
 
-/// The files that say what a tile is and how it looks, as they are in the folder now.
-async fn files_of(repository: &Repository, name: &TileName) -> Result<BTreeMap<Path, String>, Failure> {
-    let (manifest, page) = (format!("widgets/{name}/widget.json"), format!("widgets/{name}/index.html"));
-    let found = repository.find(Place::Folder, &["board.json", "theme.json", "looks/*.json", &manifest, &page]).await?;
-    let read = repository.read(Place::Folder, &found, FILE_MAX_BYTES as u64).await?;
-    Ok(read.into_iter().filter_map(|(path, bytes)| Some((Path::read(&path)?, String::from_utf8_lossy(&bytes).into_owned()))).collect())
+/// Which files of a tile are looked at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Of {
+    /// Its own.
+    Tile,
+    /// Those that the builder makes of the tile and its newer version.
+    Update,
+}
+
+impl Of {
+    fn folder(self, name: &TileName) -> String {
+        match self {
+            Self::Tile => format!("widgets/{name}"),
+            Self::Update => format!("updates/{name}/merged"),
+        }
+    }
 }
 
 impl Tile {
     /// Reads it, or says why there is nothing to be drawn. `secrets`: a page with one of them never leaves the folder.
-    pub async fn read(repository: &Repository, secrets: &Values, name: &TileName) -> Result<Self, Failure> {
-        let mut files = files_of(repository, name).await?;
-        let (manifest_file, page_file) = (Path::Tile(name.clone(), TileFile::Manifest), Path::Tile(name.clone(), TileFile::Page));
+    pub async fn read(repository: &Repository, secrets: &Values, name: &TileName, of: Of) -> Result<Self, Failure> {
+        let folder = of.folder(name);
+        let (manifest_file, page_file) = (format!("{folder}/widget.json"), format!("{folder}/index.html"));
+        let found = repository.find(Place::Folder, &["board.json", "theme.json", "looks/*.json", &manifest_file, &page_file]).await?;
+        let read = repository.read(Place::Folder, &found, FILE_MAX_BYTES as u64).await?;
+        let mut files: BTreeMap<_, _> = read.into_iter().map(|(path, bytes)| (path, String::from_utf8_lossy(&bytes).into_owned())).collect();
         let mut problems = Problems::default();
         let manifest = files.remove(&manifest_file).ok_or_else(|| no_answer("no_tile", format!("there is no {manifest_file}, so there is no such tile")))?;
-        let manifest = Manifest::read(&manifest, &manifest_file.to_string(), &mut problems).ok_or_else(|| {
+        let manifest = Manifest::read(&manifest, &manifest_file, &mut problems).ok_or_else(|| {
             let why = std::mem::take(&mut problems).list().into_iter().next().map_or_else(|| "it cannot be read".to_owned(), |problem| problem.message);
             no_answer("bad_tile", format!("{manifest_file} makes no tile: {why}"))
         })?;
@@ -83,9 +96,13 @@ impl Tile {
             let why = format!("{page_file} contains the value of the secret {secret}, so it does not go to the board; a secret never goes into a widget file");
             return Err(no_answer("secret_in_page", why));
         }
+        if of == Of::Update && is_marked(&page) {
+            return Err(no_answer("not_merged", format!("{page_file} still has places that both versions changed, between `{}` and `{}`", MARKS[0], MARKS[1])));
+        }
 
         // What is wrong in these is for `bin/board check` to say, and the board shows the tile all the same.
         let mut problems = Problems::default();
+        let files: BTreeMap<_, _> = files.into_iter().filter_map(|(path, text)| Some((Path::read(&path)?, text))).collect();
         let looks = files.iter().filter_map(|(path, text)| if let Path::Look(name) = path { Some((name, text.as_str())) } else { None });
         let looks = Looks::read(looks, &mut problems);
         let theme = files.get(&Path::Theme).map(|text| Theme::read(text, &looks, &mut problems)).unwrap_or_default();
@@ -171,7 +188,7 @@ mod tests {
         let secrets = secrets(folder.path());
         set(&secrets, "API_KEY", "sesame-93ab");
         let workspace = Workspace::new();
-        let read = async |name: &str| Tile::read(&workspace.repository, &secrets.values(), &name.try_into().unwrap()).await;
+        let read = async |name: &str| Tile::read(&workspace.repository, &secrets.values(), &name.try_into().unwrap(), Of::Tile).await;
         let refused = async |name: &str| read(name).await.err().unwrap().code;
 
         assert_eq!(refused("seen").await, "no_tile");
@@ -218,5 +235,14 @@ mod tests {
 
         workspace.write("widgets/seen/widget.json", &json!({ "title": "Seen", "en": { "title": "Seen" }, "de": { "title": "Gesehen" } }).to_string());
         assert_eq!(boards(&read("seen").await.unwrap()).last().unwrap(), &(Language::En, false, "in English"));
+
+        // The builder makes one of it and its newer version.
+        let update = async || Tile::read(&workspace.repository, &secrets.values(), &"seen".try_into().unwrap(), Of::Update).await;
+        assert_eq!(update().await.err().unwrap().code, "no_tile");
+        workspace.write("updates/seen/merged/widget.json", r#"{"title":"Merged"}"#);
+        workspace.write("updates/seen/merged/index.html", &format!("{}\n<p>", MARKS[0]));
+        assert_eq!(update().await.err().unwrap().code, "not_merged");
+        workspace.write("updates/seen/merged/index.html", "<p>");
+        assert_eq!(update().await.unwrap().title(Language::En), "Merged");
     }
 }

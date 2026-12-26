@@ -7,8 +7,12 @@
 // next steps under its answer while the tile's copy is older than the answer: the tile is in the gallery as version N and
 // has changed since, and "Make a new copy" sends the builder the message the dialog's button sends. Nothing is made
 // without that press: a copy costs a run.
+//
+// A run that made one tile of the person's and its newer version (`message.merged`) has a line there too, as long as that
+// tile waits for the person: they look at it and take it in the window of the update.
 
-import { SpinnerIcon, WrenchIcon } from '../components/icons.tsx';
+import { useState } from 'react';
+import { ExpandIcon, SpinnerIcon, WrenchIcon } from '../components/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { useAnswer } from '../parts/use-answer.ts';
 import { copyOutdated, copyStanding, useCopyAsk } from './copies.ts';
@@ -16,6 +20,8 @@ import { useCopyNews, useLibraryNews } from './news.ts';
 import { prepareRequest } from './requests.ts';
 import { CopyPath } from './ShareCopies.tsx';
 import { Failed } from './Stage.tsx';
+import { useSurroundings } from './surroundings.ts';
+import { TileUpdateDialog } from './TileUpdate.tsx';
 
 /** The copy of one tile under the answer of the run that made it. `latest`: no later answer has a copy of this tile. */
 export function ChatCopy({ name, title, latest }: { name: string; title: string; latest: boolean }) {
@@ -53,6 +59,23 @@ export function ChangedHint({ name, title, at }: { name: string; title: string; 
         </button>
       )}
       <Failed>{ask.error}</Failed>
+    </div>
+  );
+}
+
+/** The hint under the latest answer that made one tile of the person's and its newer version. */
+export function MergedHint({ name, title }: { name: string; title: string }) {
+  const { board } = useSurroundings();
+  const [open, setOpen] = useState(false);
+  // On the board already, or nothing is newer any more.
+  if (!open && !board.widgets[name]?.update) return null;
+  return (
+    <div className="chat-next-hint" data-testid="merged-hint" data-widget={name}>
+      <p className="chat-next-note">{t('“{title}” has your changes and the new version in it now. It goes on your board when you say so.', { title })}</p>
+      <button type="button" className="chat-suggest" onClick={() => setOpen(true)}>
+        <ExpandIcon size={13} /> {t('Look at it')}
+      </button>
+      {open && <TileUpdateDialog widget={name} title={title} onClose={() => setOpen(false)} />}
     </div>
   );
 }

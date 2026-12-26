@@ -22,6 +22,7 @@ const WAYS: [method: string, path: string, body?: unknown][] = [
   ['DELETE', '/api/library/le_aaaaaaaaaaaa'],
   ['POST', '/api/library/st_todo/take', { as: null, version: 1 }],
   ['POST', '/api/library/updates/tally', { hash: HASH, base: HASH }],
+  ['POST', '/api/library/updates/tally/merge', { hash: HASH, base: HASH }],
   ['POST', '/api/library/check', { widget: 'tally', files: [] }],
   ['GET', '/api/gallery/ideas'],
   ['GET', '/api/workspace/offers'],

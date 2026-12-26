@@ -14,6 +14,7 @@ export const said = {
   'I have a suggestion for the builder.': 'Ich habe einen Vorschlag für den Builder.',
   'I found something in the gallery that may fit.': 'Ich habe in der Galerie etwas gefunden, das passen könnte.',
   'The copy for others is ready.': 'Die Kopie für andere ist fertig.',
+  'Your changes and the new version are one tile now.': 'Deine Änderungen und die neue Version sind jetzt eine Kachel.',
   'I changed what is in a tile.': 'Ich habe geändert, was in einer Kachel steht.',
   'I prepared a change of a tile. It is not in the tile until you take it over on your board.':
     'Ich habe eine Änderung für eine Kachel vorbereitet. Sie steht erst in der Kachel, wenn du sie auf deinem Board übernimmst.',

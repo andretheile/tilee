@@ -4,6 +4,7 @@ mod commits;
 mod files;
 mod git;
 mod hand_over;
+mod lines;
 mod past;
 mod place;
 mod runs;
@@ -23,6 +24,7 @@ pub use commits::{CHANGED, Edit};
 pub use files::{Files, Left, Write};
 use git::{Git, IDENTITY};
 pub use hand_over::Held;
+pub use lines::{MARKS, is_marked};
 pub use past::{Commit, Past, Version};
 pub use place::Place;
 pub use turn::{NO_FILE, Turn};
@@ -423,7 +425,7 @@ pub mod tests {
         git.says(&["status"]).await.unwrap();
         let edit = |text: &str| [Edit::Write(Write::shared("widgets/a/index.html", text))];
         git.commit_as_is(&edit("newer"), "two").await.unwrap().unwrap();
-        git.commit_and_make(&edit("newest"), "test", "three").await.unwrap().unwrap();
+        git.commit_and_make(&[(&edit("newest"), "three")], "test").await.unwrap().unwrap();
         assert_eq!(fs::read_to_string(format!("{trap}.ran")).ok(), None);
         // The agent's own git runs them.
         workspace.git(&["-c", "core.fsmonitor=false", "-c", "commit.gpgSign=false", "commit", "--quiet", "--allow-empty", "-m", "four"]);

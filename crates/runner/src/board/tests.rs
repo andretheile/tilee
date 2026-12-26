@@ -13,11 +13,11 @@ use crate::hub::Hub;
 use crate::repo::tests::{Workspace, held};
 use crate::reports::Report;
 
-struct Stand {
-    workspace: Workspace,
-    board: Board,
+pub struct Stand {
+    pub workspace: Workspace,
+    pub board: Board,
     hub: Hub,
-    web: Web,
+    pub web: Web,
     /// Whether the hub is one from before there were looks of a person's own.
     is_old: Arc<AtomicBool>,
     /// The requests before were looked at.
@@ -25,7 +25,7 @@ struct Stand {
 }
 
 impl Stand {
-    async fn new() -> Self {
+    pub async fn new() -> Self {
         let is_old = Arc::new(AtomicBool::new(false));
         let was_told = Arc::clone(&is_old);
         let answer = move |asked: Asked| {
@@ -51,6 +51,13 @@ impl Stand {
         let parts = Parts { repository: Arc::clone(&workspace.repository), secrets, scripts, projects, reports, hub: hub.clone(), log };
         let board = Board::new(parts, Awaited::new(None, None));
         Self { workspace, board, hub, web, is_old, seen: 0 }
+    }
+
+    /// The board goes to the hub whenever it changes, as whoever changes it waits for.
+    pub fn goes_up(&self) {
+        let mut reporter = Reporter::new(self.board.reports.clone(), self.hub.clone());
+        reporter.add(Kind::Published, Shown::published(self.board.clone()));
+        tokio::spawn(reporter.send());
     }
 
     /// Sends a report, and gives what the hub was asked to change.

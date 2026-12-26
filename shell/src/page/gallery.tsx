@@ -4,10 +4,10 @@
 
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { SaidOverBoard, TopBar, ToTop } from '../board/index.ts';
-import { ChangedOffer, FoundTiles, PreparedCopy } from '../chat/index.ts';
+import { ChangedOffer, FoundTiles, MergedTile, PreparedCopy } from '../chat/index.ts';
 import { DownloadIcon } from '../components/icons.tsx';
 import { settingsSections } from '../settings/index.ts';
-import { ChangedHint, ChatCopy, GalleryPage, OfferCards, ProposalsSettings, SuggestTiles, type Surroundings, SurroundingsProvider, TileUpdateDialog } from '../gallery/index.ts';
+import { ChangedHint, ChatCopy, GalleryPage, MergedHint, OfferCards, ProposalsSettings, SuggestTiles, type Surroundings, SurroundingsProvider, TileUpdateDialog } from '../gallery/index.ts';
 import { ActingBanner, FirstTiles } from '../entry/index.ts';
 import { PageFoot } from '../parts/Foot.tsx';
 import { withFocus, type OwnTile, type TileAddition } from '../parts/tile-additions.ts';
@@ -23,6 +23,7 @@ FirstTiles.fill(SuggestTiles);
 FoundTiles.fill(OfferCards);
 PreparedCopy.fill(ChatCopy);
 ChangedOffer.fill(ChangedHint);
+MergedTile.fill(MergedHint);
 settingsSections.add({ entry: 'proposals', Content: ProposalsSettings });
 
 /** The update of a tile whose source has a newer version, in its menu. */

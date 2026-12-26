@@ -45,3 +45,5 @@ export const FoundTiles = place<{ run: string; offers: readonly OfferCard[]; ori
 export const PreparedCopy = place<{ name: string; title: string; latest: boolean }>();
 /** That the run changed a tile which others can take, at the time of the answer; one of the next steps. */
 export const ChangedOffer = place<{ name: string; title: string; at: string }>();
+/** That the run made one tile of the person's and its newer version, for them to look at; one of the next steps. */
+export const MergedTile = place<{ name: string; title: string }>();
