@@ -18,4 +18,4 @@ export { SettingProposalsOf } from './SettingProposals.tsx';
 export { SourcesSettings } from './SourcesSettings.tsx';
 export { TileRunDialog } from './TileRunCard.tsx';
 export { WorkspaceSettings } from './WorkspaceSettings.tsx';
-export { ConnectScript, useWorkbenchSoon } from './windows.tsx';
+export { ConnectScript, loadWorkbench } from './windows.tsx';

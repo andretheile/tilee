@@ -17,4 +17,4 @@ export { askShare, ShareDialogs } from './ShareDialogs.tsx';
 export { SharedTiles, sharedSections } from './SharedTiles.tsx';
 export { audienceIn, shared, shares } from './shares.ts';
 export { SurroundingsProvider, type Surroundings } from './surroundings.ts';
-export { AsksDialog, FolderShareDialog, Lists, PreparedAskWindow, SharedFolderDialog, ShareLikeFolderDialog, StopAsksDialog, useSharingSoon } from './windows.ts';
+export { AsksDialog, FolderShareDialog, Lists, loadSharing, PreparedAskWindow, SharedFolderDialog, ShareLikeFolderDialog, StopAsksDialog, withWindows } from './windows.ts';

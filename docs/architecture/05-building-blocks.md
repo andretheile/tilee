@@ -487,7 +487,7 @@ flowchart LR
 
 `shell/` is React and TypeScript, built with Vite. It stays TypeScript.
 
-- **It loads in parts** (`App.tsx`, `BoardApp.tsx`, `SignedIn.tsx`), so that a visitor of a public tile does without the code of the board. What only an open chat needs (`chat/OpenConversation.tsx`), the settings window with what each area shows there (`page/settings.tsx`), and the windows of the notes (`page/notes-opened.tsx`) come soon after the board, before anybody opens them (`loadSoon` in `chunks.ts`; `parts/Late.tsx` shows what stands there until then).
+- **It loads in parts** (`App.tsx`, `BoardApp.tsx`, `SignedIn.tsx`), so that a visitor of a public tile does without the code of the board. What only an open chat or an open window shows comes soon after the board, before anybody opens it (`useSoon` in `hooks.ts`): the conversation with the cards of all areas under its answers (`page/answers.tsx`), the settings with what each area shows there (`page/settings.tsx`), and the windows of an area (`windows.ts`, whose contents are in `opened.ts`; the notes' are `page/notes-opened.tsx`). `parts/Late.tsx` shows what stands there until then, or that it did not come.
 - **It hears of changes on one stream** (`GET /api/events`) and never talks to a workspace.
 - **It stands between a tile and everything else.** A tile has `window.board`, a small script the hub puts into every tile's document, which talks to the page by `postMessage`. The page reads and writes the tile's data at the hub. The tile never sees the session, nor who is looking.
 - **Every look** is a set of values and one style sheet ([`DESIGN.md`](../../DESIGN.md)); **every text** is there in English and German (`shell/src/i18n/`).

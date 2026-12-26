@@ -3,8 +3,8 @@
 // for its catalog beside the main script and draws nothing in English first; switching to German loads
 // the catalog, and a file that does not come leaves the page as it was, usable and in one language,
 // until the next try; the help opens in both languages, also when its first request fails. What an open
-// chat needs, the settings window and the windows of the notes come soon after the board; a chat opened before
-// that has its head, the settings their frame, and all of them say when the rest did not come.
+// chat needs, the settings, the gallery and nearly every other window come soon after the board; a chat opened
+// before that has its head, the settings their frame, and all of them say when the rest did not come.
 //
 // The files are found by what they contain, since their names change with every build.
 
@@ -15,7 +15,7 @@ import { ROOT, type ServerHub } from '../support/hub.ts';
 import { boardFiles, claudeReady, expect, test, type World } from '../support/server.ts';
 import { G } from '../support/german.ts';
 import { family } from '../support/known-pages.ts';
-import { accountMenu, settingsWindow, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
+import { accountMenu, chooseToAdd, settingsWindow, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
 import { memoryManifest } from '../support/tiles.ts';
 import { HELP_PARTS } from '../../shell/src/i18n/help/parts.ts';
 
@@ -34,6 +34,8 @@ const helpGerman = () => partWith('Jedes Thema hat eine eigene Seite');
 const conversation = () => partWith('chat-topics-when');
 const settings = () => partWith('settings-unfold');
 const notesOpened = () => partWith('knows-wish');
+/** Everything that comes soon after the board: also the windows of sharing, the workbench and the gallery, and a tile's history. */
+const comesSoon = () => [conversation(), settings(), notesOpened(), ...['share-more-body', 'connect-code-form', 'tile-update', 'history-built'].map(partWith)];
 
 /** The scripts of the build the page asks for, in the order of its requests and the ends of its answers. */
 function watchScripts(page: Page): string[] {
@@ -233,26 +235,29 @@ for (const language of ['en', 'de'] as const) {
   });
 }
 
-test('what an open chat needs, the settings and the opened notes come soon after the board, before anybody opens them, and not to who signs in', async ({ world }) => {
+test('what only an opened chat or window shows comes soon after the board, before anybody opens it, and not to who signs in', async ({ world }) => {
   const visitor = await world.anonymous();
   const events = watchScripts(visitor);
   await visitor.goto('/');
   await expect(visitor.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await visitor.waitForLoadState('load');
-  for (const name of [conversation(), settings(), notesOpened()]) expect(events, name).not.toContain(`ask ${name}`);
+  for (const name of comesSoon()) expect(events, name).not.toContain(`ask ${name}`);
 
   const { page } = await claudeReady(world, 'soon');
   const own = watchScripts(page);
   await page.reload();
   await expect(page.getByRole('button', { name: 'Chat' })).toBeVisible();
-  for (const name of [conversation(), settings(), notesOpened()]) await expect.poll(() => own, name).toContain(`done ${name}`);
-  // They are there: the chat and the settings open whole, also without the server's files.
+  for (const name of comesSoon()) await expect.poll(() => own, name).toContain(`done ${name}`);
+  // They are there: the chat, the settings and the gallery open whole, also without the server's files.
   await page.route('**/assets/*.js', (route) => route.abort());
   await page.getByRole('button', { name: 'Chat' }).click();
   await expect(page.getByLabel('Message to the assistant')).toBeFocused();
   await page.getByRole('button', { name: 'Close the chat' }).click();
   await (await accountMenu(page)).getByRole('menuitem', { name: 'Settings' }).click();
   await expect(settingsWindow(page).getByRole('searchbox', { name: 'Search the settings' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await chooseToAdd(page, 'gallery');
+  await expect(page.getByRole('heading', { name: 'Gallery', level: 1 })).toBeVisible();
 });
 
 test('a chat opened before what it needs has come shows its head at once, then says that it did not come, and the next try brings it', async ({ world }) => {

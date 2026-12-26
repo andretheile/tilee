@@ -5,7 +5,7 @@
 export { ArrangeMorning } from './ArrangeMorning.tsx';
 export { ChannelsPanel } from './ChannelsPanel.tsx';
 export { uncheckedText } from './fit-words.ts';
-export { FitCards, FitsPanel, repairRule } from './Fits.tsx';
+export { FitCards, FitsPanel } from './Fits.tsx';
 export { fits } from './fits.ts';
 export { clockOrDay } from './notice-entries.ts';
 export { keepNotices, notices } from './notices.ts';
@@ -20,3 +20,4 @@ export { SurroundingsProvider, type Surroundings } from './surroundings.ts';
 export { forgetThisDevice } from './this-device.ts';
 export { TodayPart, type TodayPlace } from './Today.tsx';
 export { Today, useLinesAway } from './today.ts';
+export { repairRule } from './repair-rule.ts';

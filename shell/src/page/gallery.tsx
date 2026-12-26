@@ -4,8 +4,9 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { SaidOverBoard, TopBar, ToTop } from '../board/index.ts';
 import { DownloadIcon } from '../components/icons.tsx';
-import { GalleryPage, SuggestTiles, type Surroundings, SurroundingsProvider, TileUpdateDialog } from '../gallery/index.ts';
+import { GalleryPage, loadGallery, SuggestTiles, type Surroundings, SurroundingsProvider, TileUpdateDialog } from '../gallery/index.ts';
 import { ActingBanner, FirstTiles } from '../entry/index.ts';
+import { useSoon } from '../hooks.ts';
 import { PageFoot } from '../parts/Foot.tsx';
 import { withFocus, type OwnTile, type TileAddition } from '../parts/tile-additions.ts';
 import { toChat } from '../parts/to-chat.ts';
@@ -14,6 +15,7 @@ import { askShare, ShareDialogs } from '../sharing/index.ts';
 import type { ThemeTokens } from '../shared/index.ts';
 import { updateLabel } from '../words/taken-tiles.ts';
 import { tileOffers } from '../tile/index.ts';
+import { wall } from '../wall.ts';
 import { connection } from './session.ts';
 
 FirstTiles.fill(SuggestTiles);
@@ -36,6 +38,7 @@ interface Props {
 
 /** Everything of a signed-in person's page, with the gallery in it. */
 export function WithGallery({ board, tokens, children }: Props & { children: ReactNode }) {
+  useSoon(loadGallery, board.mode === 'server' && !wall);
   const around = useMemo((): Surroundings => ({ board, tokens, showCopies: (tile) => askShare(tile, true) }), [board, tokens]);
   return <SurroundingsProvider value={around}>{children}</SurroundingsProvider>;
 }

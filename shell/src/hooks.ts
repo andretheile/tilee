@@ -9,7 +9,7 @@ import {
   type ThemeFile,
   type ThemeTokens,
 } from './shared/index.ts';
-import type { Chunk } from './chunks.ts';
+import { loadSoon, type Chunk } from './chunks.ts';
 import { formatDate, formatRelative, t } from './i18n/index.ts';
 import { drawnTheme, still } from './lite.ts';
 import { lookFonts } from './looks/fonts.ts';
@@ -252,6 +252,11 @@ export function useChunk<T>(chunk: Chunk<T>): { part: T | null; failed: boolean;
     };
   }, [chunk, there, attempt]);
   return { part, failed: failed && !there, retry: useCallback(() => setAttempt((n) => n + 1), []) };
+}
+
+/** Has the page load the part soon (chunks.ts, `loadSoon`), before anybody opens what is in it. `there`: something here can open it. */
+export function useSoon(chunk: Chunk<unknown>, there: boolean): void {
+  useEffect(() => (there ? loadSoon(chunk) : undefined), [chunk, there]);
 }
 
 // --- time ---------------------------------------------------------------------------------

@@ -21,17 +21,17 @@ export function lateWindow<Part, Props extends { onClose: (done: boolean) => voi
 }
 
 /**
- * The same for what stands in a place of the page. `className`: of the place until then. `quiet`: nothing says that it
- * loads, as there may be nothing to show.
+ * The same for what stands in a place of the page. `className`: of the place until then. `Waits`: what stands there while it
+ * loads, in the shape of what follows. `quiet`: nothing does, as there may be nothing to show.
  */
-export function latePart<Part, Props extends object>(part: Chunk<Part>, pick: (part: Part) => ComponentType<Props>, { className, quiet }: { className?: string; quiet?: true } = {}): ComponentType<Props> {
+export function latePart<Part, Props extends object>(part: Chunk<Part>, pick: (part: Part) => ComponentType<Props>, { className, Waits = LoadingRows, quiet }: { className?: string; Waits?: ComponentType; quiet?: true } = {}): ComponentType<Props> {
   return function LatePart(props: Props) {
     const { part: there, failed, retry } = useChunk(part);
     if (there) return createElement(pick(there), props);
     if (quiet && !failed) return null;
     return (
       <div className={className}>
-        <div className="late-part">{failed ? <DidNotCome onRetry={retry} /> : <LoadingRows />}</div>
+        <div className="late-part">{failed ? <DidNotCome onRetry={retry} /> : <Waits />}</div>
       </div>
     );
   };
@@ -46,10 +46,10 @@ function OnItsWay({ failed, onRetry, onClose }: { failed: boolean; onRetry: () =
   // Once it stands it stays, also while it is tried again.
   const [stands, setStands] = useState(false);
   if (!stands && (isLong || failed)) setStands(true);
-  return stands && <Waits failed={failed} onRetry={onRetry} onClose={onClose} />;
+  return stands && <Window failed={failed} onRetry={onRetry} onClose={onClose} />;
 }
 
-function Waits({ failed, onRetry, onClose }: { failed: boolean; onRetry: () => void; onClose: () => void }) {
+function Window({ failed, onRetry, onClose }: { failed: boolean; onRetry: () => void; onClose: () => void }) {
   const modal = useModal(onClose);
   const titleId = useId();
   return (

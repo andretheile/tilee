@@ -5,9 +5,9 @@
 
 import { useEffect, useState } from 'react';
 import { agentOf, agents, availability, canRun, deadlines } from '../agents/index.ts';
-import { chunk, loadSoon } from '../chunks.ts';
+import { chunk } from '../chunks.ts';
 import { LoadingRows } from '../components/Skeleton.tsx';
-import { useChunk, useNow, useNowUntil } from '../hooks.ts';
+import { useChunk, useNow, useNowUntil, useSoon } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { useHeld } from '../parts/held.ts';
 import { KnowsWindow } from '../parts/knows-window.ts';
@@ -27,7 +27,7 @@ const loadConversation = chunk(async () => {
 });
 
 /** The page can open its chat: what an open chat needs comes soon, and is there for the first press. */
-export const useChatSoon = (canOpen: boolean): void => useEffect(() => (canOpen ? loadSoon(loadConversation) : undefined), [canOpen]);
+export const useChatSoon = (canOpen: boolean): void => useSoon(loadConversation, canOpen);
 
 export interface ChatPanelProps extends Omit<ChatDockOptions, 'onShow'> {
   onClose: () => void;

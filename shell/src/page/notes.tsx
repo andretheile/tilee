@@ -2,11 +2,12 @@
 // of a notebook, "Shared with me", and a card in the gallery. It also gives the notes what other areas know. What shows only
 // once somebody opens it comes after the board (notes-opened.tsx).
 
-import { useEffect, useMemo, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { beginAnew, openOn, openOnMessage, openTileChat, send } from '../chat/index.ts';
-import { chunk, loadSoon } from '../chunks.ts';
+import { chunk } from '../chunks.ts';
 import { session } from '../entry/index.ts';
 import { ownCards } from '../gallery/index.ts';
+import { useSoon } from '../hooks.ts';
 import { memoryCard, MemoryTile, SurroundingsProvider, type Surroundings } from '../notes/index.ts';
 import { KnowsWindow } from '../parts/knows-window.ts';
 import { latePart, lateWindow } from '../parts/Late.tsx';
@@ -64,6 +65,6 @@ export function WithNotes({ board, children }: { board: BoardResponse; children:
     [board, onHub, acting, chats, theirs],
   );
   // There for the first press. A wall opens none of it.
-  useEffect(() => (board.mode === 'server' && !wall ? loadSoon(loadOpened) : undefined), [board.mode]);
+  useSoon(loadOpened, board.mode === 'server' && !wall);
   return <SurroundingsProvider value={around}>{children}</SurroundingsProvider>;
 }

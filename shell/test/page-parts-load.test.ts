@@ -88,6 +88,27 @@ describe('which code a page loads', () => {
     expect([...brought('sharing/opened.ts')]).toEqual(expect.arrayContaining(windows));
   });
 
+  it('what stands under an answer comes with the conversation', () => {
+    const page = brought('SignedIn.tsx');
+    const cards = ['day/RoutineProposal.tsx', 'day/Fits.tsx', 'sharing/PreparedAsk.tsx', 'workbench/JobRequests.tsx', 'workbench/AskedKeys.tsx', 'gallery/OfferCards.tsx', 'gallery/ChatCopies.tsx'];
+    for (const file of ['page/answers.tsx', ...cards]) expect(page).not.toContain(file);
+    expect([...brought('page/answers.tsx')]).toEqual(expect.arrayContaining(cards));
+  });
+
+  it('the windows of the workbench, the page of the gallery with what opens from it, and the history of a tile come after the page', () => {
+    const page = brought('SignedIn.tsx');
+    expect([...page]).toEqual(expect.arrayContaining(['workbench/windows.tsx', 'workbench/connect.ts', 'gallery/windows.ts', 'gallery/SuggestTiles.tsx', 'tile/windows.ts']));
+    const windows = {
+      'workbench/opened.ts': ['workbench/ConnectDialog.tsx', 'workbench/PushAddressDialog.tsx', 'workbench/ScriptDialog.tsx'],
+      'gallery/opened.ts': ['gallery/GalleryPage.tsx', 'gallery/EntryCard.tsx', 'gallery/ShareCopies.tsx', 'gallery/TakeDialog.tsx', 'gallery/TileUpdate.tsx'],
+      'tile/WidgetHistory.tsx': ['tile/WidgetHistory.tsx', 'tile/TileContents.tsx'],
+    };
+    for (const [part, files] of Object.entries(windows)) {
+      for (const file of [part, ...files]) expect(page).not.toContain(file);
+      expect([...brought(part)]).toEqual(expect.arrayContaining(files));
+    }
+  });
+
   it('the first script is small: it brings the language rule and the note of a board shown before, nothing else', () => {
     expect([...brought('early.ts')].sort()).toEqual(['board-shown.ts', 'early.ts', 'i18n/which.ts']);
   });
