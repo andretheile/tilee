@@ -8,7 +8,7 @@ import type { WidgetToShellMessage } from './frame-messages.ts';
 
 type Handler = (message: WidgetToShellMessage) => void;
 
-const handlers = new Map<MessageEventSource, Handler>();
+const handlers = new Map<HTMLIFrameElement, Handler>();
 let listening = false;
 
 /** The lowest a tile's report of its drawn band may reach, in the frame's pixels: far below any tile's frame. */
@@ -129,13 +129,19 @@ function askRequest(value: unknown): TileAskRequest | null {
 function onMessage(event: MessageEvent): void {
   // Sandboxed frames without allow-same-origin always have the opaque origin "null".
   if (event.origin !== 'null' || !event.source) return;
-  const handler = handlers.get(event.source);
+  const handler = handlerOf(event.source);
   if (!handler) return;
   const message = parse(event.data);
   if (message) handler(message);
 }
 
-export function registerFrame(frame: Window, handler: Handler): () => void {
+function handlerOf(source: MessageEventSource): Handler | undefined {
+  for (const [frame, handler] of handlers) if (frame.contentWindow === source) return handler;
+  return undefined;
+}
+
+/** Its window is asked for only as messages come: a browser makes the window of a frame that has nothing in it yet only for whoever asks, and that takes long. */
+export function registerFrame(frame: HTMLIFrameElement, handler: Handler): () => void {
   if (!listening) {
     window.addEventListener('message', onMessage);
     listening = true;

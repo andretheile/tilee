@@ -10,6 +10,7 @@
 //   nothing is written by this, and the tile is never told what the assistants know.
 // It knows nothing of the page, so the tests can ask it.
 
+import { dayOf } from '../calendar.ts';
 import { inOrder, link, pageKey, type KnownPage, type OwnNote, type Pages } from './pages.ts';
 
 /** How much of a note's text says what it is about, where only a line is shown. */
@@ -21,11 +22,10 @@ const listOf = (value: unknown): Record<string, unknown>[] => (Array.isArray(val
 const textOf = (value: unknown): string => (typeof value === 'string' ? value : '');
 const same = (title: string): string => title.trim().toLocaleLowerCase();
 
-/** The day of a time, where the person is, as the assistants' notes write days. */
-function dayOf(time: unknown): string | null {
+/** The day a note was last edited, as the assistants' notes write days. */
+function dayOfNote(time: unknown): string | null {
   const date = new Date(textOf(time));
-  if (Number.isNaN(date.getTime())) return null;
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  return Number.isNaN(date.getTime()) ? null : dayOf(date);
 }
 
 /** The notes in a tile's data; none where it has none. */
@@ -37,7 +37,7 @@ export function notesIn(data: unknown): OwnNote[] {
     if (!title || typeof note.id !== 'string' || !note.id) return [];
     const text = textOf(note.text).replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/, '');
     const folder = folders.get(note.folder);
-    return [{ id: note.id, title, text, day: dayOf(note.edited), subject: textOf(folder?.name).trim() || null, icon: textOf(folder?.icon).trim() || null }];
+    return [{ id: note.id, title, text, day: dayOfNote(note.edited), subject: textOf(folder?.name).trim() || null, icon: textOf(folder?.icon).trim() || null }];
   });
 }
 

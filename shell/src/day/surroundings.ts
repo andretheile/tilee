@@ -8,8 +8,8 @@ export interface Surroundings {
   appName: string;
   /** The person's account; null on a hub without accounts, which has no notices and no channels. */
   account: string | null;
-  /** The person's own tiles, by their titles. */
-  tiles: readonly { name: string; title: string }[];
+  /** The person's own tiles, by their titles. Worked out only for whoever asks: the page gives this with every board. */
+  tiles: () => readonly { name: string; title: string }[];
   /** Who sees a tile of theirs, in a sentence. */
   audienceOf: (tile: string) => string;
 }

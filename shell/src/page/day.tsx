@@ -51,10 +51,11 @@ function useAround(board: BoardResponse): Surroundings {
     () => ({
       appName: board.appName,
       account: accountOf(board),
-      tiles: Object.entries(board.widgets)
-        .filter(([name]) => !parseWidgetRef(name))
-        .map(([name, info]) => ({ name, title: shownTitle(info.manifest) }))
-        .sort((a, b) => a.title.localeCompare(b.title)),
+      tiles: () =>
+        Object.entries(board.widgets)
+          .filter(([name]) => !parseWidgetRef(name))
+          .map(([name, info]) => ({ name, title: shownTitle(info.manifest) }))
+          .sort((a, b) => a.title.localeCompare(b.title)),
       audienceOf: (tile) => audienceSentence({ audience: audienceIn(shared, tile), away: givenIn(away, tile) }),
     }),
     [board, shared, away, language],

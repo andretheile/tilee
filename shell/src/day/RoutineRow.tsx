@@ -42,7 +42,7 @@ export function RoutineRow({ routine, now, limited, busy, onBusy, onEdit }: Rout
   const { value: told } = useKept(channels);
   const [error, setError] = useState<string | null>(null);
   const waiting = !routine.approved;
-  const titleOf = (name: string) => around.tiles.find((tile) => tile.name === name)?.title ?? name;
+  const titleOf = (name: string) => around.tiles().find((tile) => tile.name === name)?.title ?? name;
   const act = async (what: string, action: () => Promise<void>) => {
     onBusy(`${routine.id}:${what}`);
     setError(null);

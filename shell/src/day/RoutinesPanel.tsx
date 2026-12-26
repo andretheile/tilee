@@ -89,7 +89,7 @@ export function RoutinesPanel({ onTitle }: { onTitle: (title: string | null) => 
 
 /** The form for a new routine (`null`) or one of theirs, in place of the list. */
 function Editing({ routine, all, onDone }: { routine: Routine | null; all: readonly Routine[]; onDone: () => void }) {
-  const { tiles } = useSurroundings();
+  const tiles = useSurroundings().tiles();
   const { agents, level: routineLevel } = useRunner();
   const active = agents?.active ?? null;
   const levels = active ? agents?.agents[active]?.internetLevels : undefined;

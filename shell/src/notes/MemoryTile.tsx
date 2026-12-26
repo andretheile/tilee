@@ -7,6 +7,7 @@
 // in any case, which wakes one that sleeps.
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { dayOf } from '../calendar.ts';
 import { aboutHealth } from '../health-words.ts';
 import { useToday } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
@@ -42,11 +43,6 @@ function useInView(ref: RefObject<HTMLElement | null>): boolean {
     return () => observer.disconnect();
   }, [ref]);
   return seen;
-}
-
-/** The day it is where the person is, as the notes write days. */
-function dayOf(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
 /** "3 new this week, 1 to check"; without anything new how many pages there are. */

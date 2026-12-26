@@ -199,13 +199,13 @@ export function frameAnswers(terms: FrameTerms, element: () => HTMLIFrameElement
   const mark = frameMarks();
 
   const connect = ({ name, dataKey, source }: Shown): (() => void) => {
-    const frame = element()?.contentWindow;
+    const frame = element();
     if (!frame) return () => {};
     let active = true;
     const people = framePeople();
     const post = (message: ShellToWidgetMessage): void => {
       // The document has an opaque origin, so there is no narrower target than '*'.
-      if (active) frame.postMessage(message, '*');
+      if (active) frame.contentWindow?.postMessage(message, '*');
     };
     const who = () => (terms.knowsPeople ? people.me() : now.viewer);
     const talk: FrameTalk = { terms, dataKey, source, element, now: () => now, post, there: () => active, who };
@@ -265,8 +265,8 @@ export function frameAnswers(terms: FrameTerms, element: () => HTMLIFrameElement
   const drawn = (next: FrameNow): void => {
     const before = now;
     now = next;
-    const frame = element()?.contentWindow;
-    if (frame && started) tellNew(frame, before, next);
+    const frame = started ? element()?.contentWindow : null;
+    if (frame) tellNew(frame, before, next);
   };
 
   return { connect, drawn, waits: writes.waits };
