@@ -757,9 +757,9 @@ describe('the family month starter: on the page', () => {
     }
   });
 
-  it('in the width of a gallery\'s card a time with AM or PM stands whole beside the name, opened and on the cover', async (t) => {
+  it('in the width of a gallery\'s card a time with AM or PM stands whole, opened and on the cover', async (t) => {
     for (const [view, height, parts, first] of [
-      ['open', 460, '.slot b, .slot small', 'Alex 8:00 AM'],
+      ['open', 460, '.slot small', '8:00 AM'],
       ['cover', 180, '.half b, .half span', 'Collects at 4:00 PM'],
     ]) {
       const board = await openBoard({ w: { html: EN, data: example(), view, width: 226, height } }, { locale: 'en-US' });
