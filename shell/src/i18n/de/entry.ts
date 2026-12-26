@@ -5,6 +5,8 @@ export const entry = {
   Handle: 'Benutzername',
   // --- Signing in, the invitation page, a new password (entry/signing-in/) -------------------------------
   'to your board': 'bei deinem Board',
+  'Your browser blocks all cookies, and signing in needs one. Allow cookies for this page, then load it again.':
+    'Dein Browser blockiert alle Cookies, und zum Anmelden braucht es eines. Erlaube Cookies für diese Seite und lade sie dann neu.',
   'Your account @{handle} was deleted.': 'Dein Konto @{handle} wurde gelöscht.',
   Password: 'Passwort',
   'There is no sign-up here. To join, ask the person who runs this board for an invite.':
