@@ -1,8 +1,8 @@
-// Which tiles the board marks as new (shell/src/board/new-tiles.ts).
+// Which tiles the board marks as new (shell/src/board/came.ts).
 
 import { describe, expect, it } from 'vitest';
 import './as-page.ts';
-import { tilesNewOnBoard } from '../src/board/new-tiles.ts';
+import { tilesNewOnBoard } from '../src/board/came.ts';
 import type { BoardResponse } from '../src/server/index.ts';
 import type { PinnedEntry } from '../src/shared/index.ts';
 

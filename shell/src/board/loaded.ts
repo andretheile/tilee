@@ -5,6 +5,7 @@ import { editsAreOf } from '../parts/edits.ts';
 import { store } from '../parts/store.ts';
 import { ask, hear, whenFirstUp, whenSignedOut, type BoardResponse, type BoardView, type RefreshStatus } from '../server/index.ts';
 import { workspace } from '../workspace/index.ts';
+import { boardCame } from './came.ts';
 
 /**
  * The board is asked for once more after news that an answer may not have; one such follow-up starts at most this often. So
@@ -33,7 +34,7 @@ export interface Came {
 
 const hearers: ((came: Came) => void)[] = [];
 
-/** `then` runs with every answer, once the page has it. */
+/** `then` runs with every answer from now on, once the page has it. A part of the page that is loaded after the board misses the first ones. */
 export function whenBoardCame(then: (came: Came) => void): void {
   hearers.push(then);
 }
@@ -76,6 +77,7 @@ export async function loadBoard(): Promise<void> {
     const before = board.get();
     const now = sinceAsked.reduce<BoardResponse>((changed, change) => change(changed), answer);
     board.set(now);
+    boardCame(before, now);
     workspace.set(now.workspace ?? null);
     boardFailure.set(null);
     if (visit) visitDue = false;

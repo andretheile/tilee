@@ -166,7 +166,7 @@ whenMissed(() => {
 });
 
 // The person has the builder again: what was said there meanwhile.
-let hadNone = false;
+let hadNone = session.get().noBuilder;
 session.subscribe(() => {
   const { noBuilder } = session.get();
   if (account.get().value && hadNone && !noBuilder && wasOpened()) void load('builder');
