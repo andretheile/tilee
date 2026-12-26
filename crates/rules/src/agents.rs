@@ -1,6 +1,7 @@
 //! The agents: which there are, which models each takes, and the words that the hub and a workspace's runner say to
 //! each other about them.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -81,7 +82,7 @@ pub enum NoModelName {
 }
 
 /// Why a run has no answer.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RunError {
     pub kind: ErrorKind,
@@ -90,8 +91,9 @@ pub struct RunError {
     pub message_said: Option<Said>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "RunErrorKind")]
 pub enum ErrorKind {
     /// The agent is signed out.
     Auth,

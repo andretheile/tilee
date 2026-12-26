@@ -5,6 +5,7 @@
 
 use std::time::Duration;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tilee_kit::Time;
@@ -24,7 +25,8 @@ const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 const CLOCK_AHEAD: Duration = DAY;
 
 /// A line, as its tile says it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "SaidLine")]
 pub(crate) struct Line {
     pub text: String,
     /// Without it, the line is there from now on.
@@ -33,6 +35,7 @@ pub(crate) struct Line {
     pub until: Time,
     /// The day on which its matter is due, in the calendar of whoever reads it. The page puts Today in order by it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<String>")]
     pub due: Option<Date>,
     /// The one change of what the tile holds that finishes its matter.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -12,11 +12,11 @@ import type { BoardClient, ClientState } from '../client.ts';
 import { focusByPage } from '../focus.ts';
 import { loadPage, navigate } from '../hooks.ts';
 import { LANGUAGE_NAMES, t, useLanguage } from '../i18n/index.ts';
+import { kept, useKept } from '../server/index.ts';
 import { entryName, isLeaving, offersAccountSettings, settingsPath, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
 import { SignOutPanel, StorageNote, TimezonePanel, useStorage, zoneLabel } from './AccountMenu.tsx';
 import { AgentsPanel } from './Agents.tsx';
 import { AppsSettings } from './Apps.tsx';
-import { ArrangeMorningEntry } from './ArrangeMorning.tsx';
 import { ChannelsSettings } from './Channels.tsx';
 import { DatabaseSettings } from './Database.tsx';
 import { AccountSettings } from './DeleteAccount.tsx';
@@ -35,8 +35,6 @@ import { SignInsSettings } from './SignIns.tsx';
 import { PeopleSettings } from './People.tsx';
 import { ProjectsSettings } from './Projects.tsx';
 import { ProposalsSettings } from './Proposals.tsx';
-import { FitsPanel } from './Fits.tsx';
-import { RoutinesPanel } from './Routines.tsx';
 import { SecretsSettings } from './Secrets.tsx';
 import { MailboxSettings } from './Mailbox.tsx';
 import { AgentSettings, LookEntry, PageSettingsPanel } from './Settings.tsx';
@@ -48,6 +46,7 @@ import {
   HEADING_ORDER,
   matchingEntries,
   offeredEntries,
+  settingsSections,
 } from './settings-entries.ts';
 import { searchWords } from '../fold.ts';
 import { SourcesSettings } from './Sources.tsx';
@@ -163,6 +162,8 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
     if (asked !== null && !shown.includes(asked) && state.mailOptions !== null) onChoose(null);
   });
 
+  // The lead of Routines names their time zone.
+  useKept(kept('GET /api/routines'));
   const title = entry === null ? '' : entry === 'routines' && override ? override : entryName(entry, state);
   const found = matchingEntries(offered, words, state);
   const unfolded = advanced || words.length > 0 || (entry !== null && entryHeading(entry) === 'advanced');
@@ -361,7 +362,7 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
                   client={client}
                   focus={focus}
                   onModels={() => choose('agent', false)}
-                  onRoutines={() => choose('routines', false)}
+                  onOpen={(entry) => choose(entry, false)}
                   onFirstSteps={onFirstSteps}
                   onTitle={setOverride}
                 />
@@ -446,19 +447,19 @@ interface EntryContentProps {
   client: BoardClient;
   focus: SettingsFocus;
   onModels: () => void;
-  /** Opens Routines, from "Arrange each morning". */
-  onRoutines: () => void;
+  /** Goes on to another entry. */
+  onOpen: (entry: ShownEntry) => void;
   onFirstSteps: () => void;
   onTitle: (title: string | null) => void;
 }
 
 /** The whole content of an entry, on the right. */
-function EntryContent({ entry, state, client, focus, onModels, onRoutines, onFirstSteps, onTitle }: EntryContentProps) {
+function EntryContent({ entry, state, client, focus, onModels, onOpen, onFirstSteps, onTitle }: EntryContentProps) {
+  const section = settingsSections.all().find((one) => one.entry === entry);
+  if (section) return <section.Content onOpen={onOpen} onTitle={onTitle} />;
   switch (entry) {
     case 'look':
       return <LookEntry state={state} client={client} />;
-    case 'arrange':
-      return <ArrangeMorningEntry state={state} client={client} onRoutines={onRoutines} />;
     case 'history':
       return (
         <div className="settings-body">
@@ -469,10 +470,6 @@ function EntryContent({ entry, state, client, focus, onModels, onRoutines, onFir
       return <AgentsPanel state={state} client={client} onModels={onModels} onFirstSteps={onFirstSteps} />;
     case 'agent':
       return <AgentSettings state={state} client={client} focus={focus === 'internet' ? 'internet' : null} />;
-    case 'routines':
-      return <RoutinesPanel state={state} client={client} onTitle={onTitle} />;
-    case 'fits':
-      return <FitsPanel state={state} client={client} />;
     case 'channels':
       return <ChannelsSettings state={state} client={client} />;
     case 'playbooks':
@@ -528,5 +525,10 @@ function EntryContent({ entry, state, client, focus, onModels, onRoutines, onFir
       );
     case 'sign-out':
       return <SignOutPanel client={client} />;
+    // Another area's, which the page puts here (settingsSections).
+    case 'arrange':
+    case 'routines':
+    case 'fits':
+      return null;
   }
 }

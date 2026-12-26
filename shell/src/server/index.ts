@@ -1,0 +1,15 @@
+// The hub, for every part of the page. `ask` makes one call, `kept` has an answer that stays current by itself, and
+// `hear` tells one kind of live news. What lies behind them is nobody else's matter: waiting while the hub is away,
+// trying again, the live stream and its gaps, and forgetting everything when the person is signed out.
+//
+// api.ts is written from the hub's routes. An area whose routes are not in it yet still asks through client.ts.
+
+export type * from './api.ts';
+export { ask, askLeaving, type Answer } from './ask.ts';
+export { kept, useKept, type Kept, type Seen } from './kept.ts';
+export { hear } from './stream.ts';
+export { whenSignedOut } from './session.ts';
+
+// For client.ts alone, which has the session until the last area has left it.
+export { sendsBy, signedOut } from './session.ts';
+export { closeStream, openStream, streamOpen, type StreamHolder } from './stream.ts';

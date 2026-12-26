@@ -13,13 +13,16 @@
 //   changes none of them itself.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { ROUTINE_DAY_MAX, type CheckedNote, type NoteChecks, type NoteQuestion, type NotesOutline, type RoutineInput } from '../shared/index.ts';
+import { ROUTINE_DAY_MAX, type CheckedNote, type NoteChecks, type NoteQuestion, type NotesOutline } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';
+import { ask, kept, useKept, type RoutineInput } from '../server/index.ts';
 import { settingsPlace } from '../settings-place.ts';
 import { ChatIcon, CheckIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { askAssistant, changePage, conversationOf, dayText, DoneNotice, nameOfAssistant, pageName, sourceText, type Done, type SetKey } from './NoteParts.tsx';
+
+const ROUTINES = kept('GET /api/routines');
 
 /** Questions shown before "Show all". */
 const CHECKS_FIRST = 6;
@@ -344,17 +347,18 @@ export function offersTidying(read: ReadonlyMap<SetKey, NotesOutline>): boolean 
 }
 
 /** The offer of "Tidy notes" (`offer`: offersTidying), as long as no routine of the person's does it. What was answered stays to be read. */
-export function TidyOffer({ offer, state, client }: { offer: boolean; state: ClientState; client: BoardClient }) {
+export function TidyOffer({ offer, client }: { offer: boolean; client: BoardClient }) {
   const heading = useId();
   const box = useRef<HTMLElement>(null);
   const [said, setSaid] = useState<{ yes: string } | 'no' | 'runs' | null>(null);
   const { busy, error, run } = useAction();
-  const known = state.routines !== null;
+  const routines = useKept(ROUTINES).value;
+  const known = routines !== null;
   useEffect(() => {
-    if (offer && !known) void client.loadRoutines();
-  }, [client, offer, known]);
+    if (offer && !known) void ROUTINES.load();
+  }, [offer, known]);
   // While it is being set up the routine is there already: the box stays, and the focus with it.
-  if (said === null && busy === null && (!offer || !known || state.routines!.routines.some((routine) => routine.tidies))) return null;
+  if (said === null && busy === null && (!offer || !routines || routines.routines.some((routine) => routine.tidies))) return null;
   const act = (work: () => Promise<NonNullable<typeof said>>) =>
     run(async () => {
       setSaid(await work());
@@ -381,7 +385,7 @@ export function TidyOffer({ offer, state, client }: { offer: boolean; state: Cli
       <span className="knows-done-actions">
         {said === null && (
           <>
-            <button type="button" className="button button-small button-primary" disabled={busy !== null} onClick={() => void act(async () => ({ yes: (await client.createRoutine(tidyRoutine())).id }))}>
+            <button type="button" className="button button-small button-primary" disabled={busy !== null} onClick={() => void act(async () => ({ yes: (await ask('POST /api/routines', { body: tidyRoutine() })).id }))}>
               {busy && <SpinnerIcon size={12} />} {t('Yes, once a month')}
             </button>
             <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void act(async () => (await client.changeNotes(null, { do: 'no-offer' }), 'no'))}>
@@ -390,7 +394,7 @@ export function TidyOffer({ offer, state, client }: { offer: boolean; state: Cli
           </>
         )}
         {typeof said === 'object' && said !== null && (
-          <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void act(async () => (await client.runRoutine(said.yes), 'runs'))}>
+          <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void act(async () => (await ask('POST /api/routines/{id}/run', { id: said.yes }), 'runs'))}>
             {busy && <SpinnerIcon size={12} />} {t('Look now')}
           </button>
         )}

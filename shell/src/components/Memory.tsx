@@ -430,7 +430,7 @@ export function MemoryOpen({ client, board, state, notebook }: MemoryProps & { n
           {t('What your assistant knows is on its way.')}
         </p>
       )}
-      <TidyOffer offer={known.outlines !== null && offersTidying(known.outlines)} state={state} client={client} />
+      <TidyOffer offer={known.outlines !== null && offersTidying(known.outlines)} client={client} />
       {view === 'check' ? (
         <section className="memory-checks" aria-label={t('To check')}>
           <ToCheck

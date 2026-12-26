@@ -1,0 +1,164 @@
+// How the page asks the hub (src/server): one call by its route, an answer that stays current by itself, and the
+// live stream behind it.
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ask, closeStream, hear, kept, openStream, sendsBy, signedOut, type FitRules, type StreamHolder } from '../src/server/index.ts';
+
+/** The browser's stream, as the hub speaks through it here. */
+class Stream extends EventTarget {
+  static readonly CLOSED = 2;
+  static now: Stream;
+  readyState = 1;
+  onopen: () => void = () => {};
+  onerror: () => void = () => {};
+  constructor() {
+    super();
+    Stream.now = this;
+  }
+  close(): void {
+    this.readyState = Stream.CLOSED;
+  }
+  says(name: string, data: unknown = {}): void {
+    this.dispatchEvent(new MessageEvent(name, { data: JSON.stringify(data) }));
+  }
+}
+vi.stubGlobal('EventSource', Stream);
+vi.stubGlobal('window', globalThis);
+
+const HOLDER: StreamHolder = { up: () => {}, down: () => {}, stillWanted: () => Promise.resolve(false) };
+
+/** What went to the hub, and its answers, each given when the test says so. */
+let sent: { method: string; url: string; body: unknown; answer: (value: unknown) => Promise<void>; refuse: (error: Error) => Promise<void> }[];
+/** Until everything that waits for an answer went on. */
+const settled = () => new Promise<void>((resolve) => setTimeout(resolve));
+
+beforeEach(() => {
+  signedOut();
+  sent = [];
+  sendsBy(
+    <T>(method: string, url: string, body?: unknown) =>
+      new Promise<T>((resolve, reject) => {
+        sent.push({ method, url, body, answer: (value) => (resolve(value as T), settled()), refuse: (error) => (reject(error), settled()) });
+      }),
+  );
+});
+
+const rules = kept('GET /api/rules');
+const answer = (...ids: string[]) => ({ rules: ids.map((id) => ({ id })) }) as unknown as FitRules;
+const known = () => rules.get().value?.rules.map((rule) => rule.id) ?? null;
+
+describe('a call', () => {
+  it('goes to the address of its route, with what the address names and its body', async () => {
+    const switched = ask('PATCH /api/rules/{id}', { id: 'a/b c', body: { on: true } });
+    const { method, url, body } = sent[0]!;
+    expect([method, url, body]).toEqual(['PATCH', '/api/rules/a%2Fb%20c', { on: true }]);
+    await sent[0]!.answer({ id: 'a/b c' });
+    expect(await switched).toEqual({ id: 'a/b c' });
+  });
+});
+
+describe('an answer that is kept', () => {
+  it('is asked for once somebody wants it, and again whenever the hub says that it is another one', async () => {
+    openStream(HOLDER);
+    Stream.now.onopen();
+    Stream.now.says('rules');
+    expect(sent).toHaveLength(0);
+    void rules.load();
+    await sent[0]!.answer(answer('one'));
+    expect(known()).toEqual(['one']);
+    Stream.now.says('routines');
+    expect(sent).toHaveLength(1);
+    Stream.now.says('rules');
+    await sent[1]!.answer(answer('one', 'two'));
+    expect(known()).toEqual(['one', 'two']);
+  });
+
+  it('is one for the whole page, and tells everyone who looks at it', async () => {
+    let told = 0;
+    const leave = rules.subscribe(() => told++);
+    void kept('GET /api/rules').load();
+    await sent[0]!.answer(answer('one'));
+    expect([known(), told]).toEqual([['one'], 1]);
+    leave();
+    rules.change(() => answer());
+    expect([known(), told]).toEqual([[], 1]);
+  });
+
+  it('is the newest one, also where an older answer comes later', async () => {
+    void rules.load();
+    void rules.load();
+    await sent[1]!.answer(answer('new'));
+    await sent[0]!.answer(answer('old'));
+    expect(known()).toEqual(['new']);
+  });
+
+  it('stays while asking again fails, and says why', async () => {
+    void rules.load();
+    await sent[0]!.answer(answer('one'));
+    const away = new Error('away');
+    void rules.load();
+    await sent[1]!.refuse(away);
+    expect([known(), rules.get().error]).toEqual([['one'], away]);
+    void rules.load();
+    await sent[2]!.answer(answer('two'));
+    expect([known(), rules.get().error]).toEqual([['two'], null]);
+  });
+
+  it('is asked for again after a gap in the stream, in which it may have changed', async () => {
+    openStream(HOLDER);
+    Stream.now.onopen();
+    void rules.load();
+    await sent[0]!.answer(answer('one'));
+    Stream.now.onopen();
+    expect(sent).toHaveLength(2);
+  });
+
+  it('is forgotten when the person is signed out, and so is what was on its way for them', async () => {
+    void rules.load();
+    await sent[0]!.answer(answer('theirs'));
+    void rules.load();
+    signedOut();
+    expect(known()).toBeNull();
+    await sent[1]!.answer(answer('theirs'));
+    expect(known()).toBeNull();
+    void rules.load();
+    await sent[2]!.answer(answer('of the next one'));
+    expect(known()).toEqual(['of the next one']);
+  });
+});
+
+describe('the live stream', () => {
+  it('tells everyone who hears its news, whether they came before it was opened or after', () => {
+    const heard: string[] = [];
+    hear<{ name: string }>('data', ({ name }) => heard.push(`before: ${name}`));
+    openStream(HOLDER);
+    hear<{ name: string }>('data', ({ name }) => heard.push(`after: ${name}`));
+    Stream.now.says('data', { name: 'shopping' });
+    openStream(HOLDER);
+    Stream.now.says('data', { name: 'plants' });
+    expect(heard).toEqual(['before: shopping', 'after: shopping', 'before: plants', 'after: plants']);
+    closeStream();
+    expect(Stream.now.readyState).toBe(Stream.CLOSED);
+  });
+
+  it('says how it is: not up yet, up, up again after a gap, and given up', async () => {
+    const was: string[] = [];
+    const holder: StreamHolder = { up: (again) => was.push(again ? 'up again' : 'up'), down: (how) => was.push(how), stillWanted: () => Promise.resolve(false) };
+    openStream(holder);
+    Stream.now.onopen();
+    Stream.now.onerror();
+    Stream.now.onopen();
+    Stream.now.close();
+    Stream.now.onerror();
+    await settled();
+    expect(was).toEqual(['up', 'reconnecting', 'up again', 'offline']);
+  });
+
+  it('missed something also where the very first try failed', () => {
+    const was: string[] = [];
+    openStream({ ...HOLDER, up: (again) => was.push(again ? 'up again' : 'up'), down: (how) => was.push(how) });
+    Stream.now.onerror();
+    Stream.now.onopen();
+    expect(was).toEqual(['connecting', 'up again']);
+  });
+});

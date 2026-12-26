@@ -5,11 +5,12 @@ use std::collections::BTreeSet;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::routing::{delete, get, put};
+use axum::routing::{get, put};
 use jiff::civil::Date;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 use tilee_kit::live::{Event, Topic};
+use tilee_kit::typed::delete;
 use tilee_kit::{Account, Answer, By, Caller, Refusal, Routes, Run, RunKind, Sent, Who};
 
 use super::summary::{Entry, entries};
@@ -141,16 +142,23 @@ impl Sorted {
     }
 }
 
-async fn take_back(State(day): State<Day>, caller: Caller) -> Answer<Json<Value>> {
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "ArrangedDropped")]
+struct Dropped {
+    /// There was an order for today.
+    dropped: bool,
+}
+
+async fn take_back(State(day): State<Day>, caller: Caller) -> Answer<Json<Dropped>> {
     let today = day.0.routines.today(&caller.account).await?;
     let live = day.0.kit.live.clone();
     let take = day.0.kit.change_as(&caller, move |own| {
-        let is_dropped = Arranged::ends(own)? == Some(today);
-        if is_dropped {
+        let dropped = Arranged::ends(own)? == Some(today);
+        if dropped {
             let page = Topic::Account(own.id().into());
             own.after(move || live.tell(&page, &Event::changed("board")));
         }
-        Ok(Json(json!({ "dropped": is_dropped })))
+        Ok(Json(Dropped { dropped }))
     });
     take.await
 }

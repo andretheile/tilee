@@ -1,0 +1,220 @@
+//! Routes that the page asks: made with [`get`] and the others here instead of those of `axum::routing`, a route says in
+//! TypeScript what it takes and gives. That is read from the signature of its handler, so there is no second place to say
+//! it. `shell/src/server/api.ts` is made of all such routes ([`crate::Routes::as_typescript`]).
+//!
+//! A handler takes its body as a [`Body`] of the type that the page sends, and gives a `Json` of the one that it gets.
+//! Both derive `JsonSchema`, and `#[schemars(rename = "…")]` says what the page calls one whose name says too little there.
+//!
+//! ```
+//! use axum::Json;
+//! use axum::extract::Path;
+//! use schemars::JsonSchema;
+//! use serde::{Deserialize, Serialize};
+//! use tilee_kit::typed::{Body, put};
+//! use tilee_kit::{Answer, Routes, Who};
+//!
+//! #[derive(Deserialize, JsonSchema)]
+//! struct Wish {
+//!     text: String,
+//!     until: Option<String>,
+//! }
+//!
+//! #[derive(Serialize, JsonSchema)]
+//! struct Kept {
+//!     number: u32,
+//! }
+//!
+//! async fn wish(Path(_id): Path<String>, sent: Body<Wish>) -> Answer<Json<Kept>> {
+//!     let Wish { text, until: _ } = sent.json(1000).await?;
+//!     Ok(Json(Kept { number: text.len() as u32 }))
+//! }
+//!
+//! let made = Routes::new().at("/api/wishes/{wish}", Who::PERSON, put(wish)).as_typescript();
+//! assert!(made.contains("export type Wish = {\n  text: string;\n  until?: string;\n};\n"));
+//! assert!(made.contains("export interface Routes {\n  'PUT /api/wishes/{wish}': { body: Wish; answer: Kept };\n}\n"));
+//! ```
+
+mod typescript;
+
+use std::marker::PhantomData;
+
+use axum::Json;
+use axum::extract::{FromRequest, Path, Query, Request, State};
+use axum::handler::Handler;
+use axum::http::{HeaderMap, StatusCode};
+use axum::routing::MethodRouter;
+use schemars::{JsonSchema, Schema, SchemaGenerator};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+
+use crate::refusal::{Answer, Refusal};
+use crate::{Caller, Sent};
+
+pub(crate) use typescript::written;
+
+/// The body of a request, which is to be a `T`, not read yet.
+pub struct Body<T> {
+    sent: Sent,
+    is_to_be: PhantomData<fn() -> T>,
+}
+
+impl<T> Body<T> {
+    /// What was sent, refused as [`Sent::json`] refuses it.
+    pub async fn json(self, most: usize) -> Answer<T>
+    where
+        T: DeserializeOwned,
+    {
+        self.sent.json(most).await
+    }
+
+    /// Any JSON that was sent, for an area that reads a `T` out of it itself and says what is wrong with it.
+    pub async fn any_json(self, most: usize) -> Answer<Value> {
+        self.sent.json(most).await
+    }
+}
+
+impl<S: Send + Sync, T> FromRequest<S> for Body<T> {
+    type Rejection = <Sent as FromRequest<S>>::Rejection;
+
+    async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
+        Ok(Self { sent: Sent::from_request(request, state).await?, is_to_be: PhantomData })
+    }
+}
+
+/// The answer of a route that has nothing to say but that it is done.
+#[derive(Serialize, JsonSchema)]
+pub struct Nothing {}
+
+/// The methods of a path.
+pub struct Methods<S = ()> {
+    pub(crate) router: MethodRouter<S>,
+    pub(crate) calls: Vec<Call>,
+}
+
+/// What one method of a path takes and gives.
+#[derive(Clone, Copy)]
+pub(crate) struct Call {
+    method: &'static str,
+    says: fn(&mut Form),
+}
+
+/// What a call takes and gives, as schemas.
+#[derive(Default)]
+pub struct Form {
+    query: Option<Schema>,
+    body: Option<Schema>,
+    answer: Option<Schema>,
+    types: Types,
+}
+
+/// The types that have a name.
+struct Types {
+    /// As they are read: what has a default may be left out.
+    read: SchemaGenerator,
+    /// As they are written.
+    written: SchemaGenerator,
+}
+
+/// A part of a request that a handler takes.
+pub trait Takes {
+    fn says(_form: &mut Form) {}
+}
+
+impl Takes for Caller {}
+impl Takes for HeaderMap {}
+impl<S> Takes for State<S> {}
+/// The path itself names its parts.
+impl<T> Takes for Path<T> {}
+
+impl<T: JsonSchema> Takes for Query<T> {
+    fn says(form: &mut Form) {
+        form.query = Some(form.types.read.subschema_for::<T>());
+    }
+}
+
+impl<T: JsonSchema> Takes for Body<T> {
+    fn says(form: &mut Form) {
+        form.body = Some(form.types.read.subschema_for::<T>());
+    }
+}
+
+/// What a handler gives.
+pub trait Gives {
+    fn says(form: &mut Form);
+}
+
+impl<T: JsonSchema> Gives for Json<T> {
+    fn says(form: &mut Form) {
+        form.answer = Some(form.types.written.subschema_for::<T>());
+    }
+}
+
+impl<G: Gives> Gives for (StatusCode, G) {
+    fn says(form: &mut Form) {
+        G::says(form);
+    }
+}
+
+impl<G: Gives> Gives for Result<G, Refusal> {
+    fn says(form: &mut Form) {
+        G::says(form);
+    }
+}
+
+/// A handler whose signature says all that. `M` is axum's: how a handler takes its parts.
+pub trait Typed<M> {
+    fn says(form: &mut Form);
+}
+
+macro_rules! typed {
+    ($($part:ident)*) => {
+        impl<F, Fut, Via, $($part),*> Typed<(Via, $($part),*)> for F
+        where
+            F: FnOnce($($part),*) -> Fut,
+            Fut: Future<Output: Gives>,
+            $($part: Takes),*
+        {
+            fn says(form: &mut Form) {
+                $($part::says(form);)*
+                Fut::Output::says(form);
+            }
+        }
+    };
+}
+
+typed!(A);
+typed!(A B);
+typed!(A B C);
+typed!(A B C D);
+typed!(A B C D E);
+
+impl<S> From<MethodRouter<S>> for Methods<S> {
+    fn from(router: MethodRouter<S>) -> Self {
+        Self { router, calls: Vec::new() }
+    }
+}
+
+impl<S: Clone + Send + Sync + 'static> Methods<S> {
+    pub fn with_state(self, state: S) -> Methods {
+        Methods { router: self.router.with_state(state), calls: self.calls }
+    }
+}
+
+macro_rules! methods {
+    ($($method:ident)*) => {
+        impl<S: Clone + Send + Sync + 'static> Methods<S> {
+            $(pub fn $method<H: Handler<M, S> + Typed<M>, M: 'static>(mut self, handler: H) -> Self {
+                self.calls.push(Call { method: stringify!($method), says: H::says });
+                Self { router: self.router.$method(handler), calls: self.calls }
+            })*
+        }
+
+        $(#[doc = concat!("As `axum::routing::", stringify!($method), "`.")]
+        pub fn $method<H: Handler<M, S> + Typed<M>, M: 'static, S: Clone + Send + Sync + 'static>(handler: H) -> Methods<S> {
+            Methods::from(MethodRouter::new()).$method(handler)
+        })*
+    };
+}
+
+methods!(get post put patch delete);
