@@ -54,7 +54,7 @@ export function GalleryView({ board, tokens }: Props) {
   const chat = toChat.usePageDock({ tokens });
   return (
     <div className="page page-sub gallery-page" data-has-dock={chat.inBar ? undefined : ''} data-chat-open={chat.open ? '' : undefined}>
-      <TopBar bar={bar} board={board} tokens={tokens} connection={connection.use()} place="gallery" chat={chat.bar} />
+      <TopBar bar={bar} board={board} tokens={tokens} connection={connection} place="gallery" chat={chat.bar} />
       <ActingBanner />
       <SaidOverBoard />
       <main className="sub-main">

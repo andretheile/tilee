@@ -9,6 +9,7 @@ import { t } from '../i18n/index.ts';
 import { PageFoot } from '../parts/Foot.tsx';
 import type { MenuEntry } from '../parts/MenuPopover.tsx';
 import { openSettings } from '../parts/settings-window.ts';
+import type { Read } from '../parts/store.ts';
 import { toChat } from '../parts/to-chat.ts';
 import type { BoardResponse } from '../server/index.ts';
 import type { ThemeTokens } from '../shared/index.ts';
@@ -36,7 +37,7 @@ import { useHere, type Here } from './use-here.ts';
 interface BoardProps {
   board: BoardResponse;
   tokens: ThemeTokens;
-  connection: Connection;
+  connection: Read<Connection>;
   today: DrawToday;
   /** The lines the person put away or finished in Today a moment ago. */
   linesAway: readonly LineAway[];

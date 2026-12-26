@@ -51,7 +51,7 @@ export function BoardPage({ board, tokens }: Props) {
   // There for the first press. A wall has no menu that leads to the settings.
   useEffect(() => (server && !wall ? loadSoon(loadSettings) : undefined), [server]);
   return (
-    <Board board={board} tokens={tokens} connection={connection.use()} today={(at) => <TodayPart today={today} place={at} />} linesAway={linesAway} opensChat={opensChat} covered={settings !== null}>
+    <Board board={board} tokens={tokens} connection={connection} today={(at) => <TodayPart today={today} place={at} />} linesAway={linesAway} opensChat={opensChat} covered={settings !== null}>
       <ShareDialogs onPageSettings={server && board.pages === true ? () => openSettings('page') : undefined} />
       {settings && (
         <Settings

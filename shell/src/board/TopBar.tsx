@@ -10,6 +10,7 @@ import { t } from '../i18n/index.ts';
 import type { MenuEntry } from '../parts/MenuPopover.tsx';
 import { offers } from '../parts/offers.ts';
 import { openSettings } from '../parts/settings-window.ts';
+import type { Read } from '../parts/store.ts';
 import type { BoardResponse } from '../server/index.ts';
 import type { ThemeTokens } from '../shared/index.ts';
 import { boardTitle } from '../tile/index.ts';
@@ -28,7 +29,8 @@ interface TopBarProps {
   bar: RefObject<HTMLElement | null>;
   board: BoardResponse;
   tokens: ThemeTokens;
-  connection: Connection;
+  /** Heard by what says it alone: a board is not drawn again for it. */
+  connection: Read<Connection>;
   place: BarPlace;
   /** What the board is called; another page has the way back to the board there. */
   heading?: ReactNode;
@@ -43,6 +45,8 @@ interface TopBarProps {
   /** How the board puts back a tile from the list of the "+"; another page goes to the board with it. */
   putBack?: PutBack;
 }
+
+const ConnectionNow = ({ of }: { of: Read<Connection> }) => <ConnectionIndicator connection={of.use()} />;
 
 /**
  * The bar of the board and of the pages around it (Shared with me, the gallery, a tile's full view):
@@ -74,7 +78,7 @@ export function TopBar({ bar, board, tokens, connection, place, heading = <BackT
       <BarOrnament name={boardTitle(board.board.title)} tokens={tokens} />
       <div className="topbar-actions">
         {server && <WorkspaceMark workspace={board.workspace} missing={onHub} making={making} makingSaid={makingSaid} onConnectAi={() => showSteps('ai')} />}
-        <ConnectionIndicator connection={connection} />
+        <ConnectionNow of={connection} />
         {chat}
         {server && <AddMenu board={board} onHub={onHub} hasBuilder={!me?.noBuilder} place={place} putBack={putBack} />}
         {inBar.all().map((Button, i) => (
