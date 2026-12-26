@@ -10,7 +10,7 @@ import type { SettingWords } from '../rules/project-settings.ts';
 
 export { FIT_LIST_MAX, FIT_WEEK } from '../rules/fits.ts';
 
-import { AGENT_NAMES, INTERNET_LEVELS, type AgentName, type InternetLevel, type SeparationPoint, type StaySignedIn } from '../rules/agent-words.ts';
+import { INTERNET_LEVELS, type AgentName, type InternetLevel, type SeparationPoint, type StaySignedIn } from '../rules/agent-words.ts';
 export { AGENT_NAMES, INTERNET_LEVELS, SEPARATION_POINTS, STAY_SIGNED_IN } from '../rules/agent-words.ts';
 export type { AgentName, InternetLevel, SeparationPoint, StaySignedIn };
 import { secretNameFault } from '../rules/secret-names.ts';
