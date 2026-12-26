@@ -36,7 +36,6 @@ underAnswer.add({ at: 'playbooks', OfAnswer: ({ message: { playbooks }, titleOf 
 
 inBar.add(Bell);
 
-
 // While the session still may say so: a browser that is no longer signed in gets nothing more on its lock screen.
 whenLeaving(() => {
   return forgetThisDevice([board.get()?.user, account.get().value?.user.handle].filter((handle) => handle !== undefined));

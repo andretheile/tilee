@@ -10,7 +10,6 @@ import type { BoardResponse } from '../server/index.ts';
 import type { ThemeFile } from '../shared/index.ts';
 import { useWorkspace } from '../workspace/index.ts';
 
-
 FirstLook.fill(({ onDone }) => {
   const own = ownBoard.use()?.theme;
   const board = shownBoard.use();
