@@ -1,10 +1,10 @@
-// The board of a signed-in visitor on somebody else's page (PageView.tsx), which is there only to put the
+// The board of a signed-in visitor on somebody else's page (visitors/PageView.tsx), which is there only to put the
 // page's tiles on it. A part that loads on its own, since it brings the board's client.
 
 import { useSyncExternalStore } from 'react';
 import { client } from '../board-client.ts';
 import '../page/tile.ts';
-import { PlaceButton, type PlaceButtonProps } from './Place.tsx';
+import { PlaceButton, type PlaceButtonProps } from '../components/Place.tsx';
 
 /** Loads the visitor's board and follows it until the function it answers is called. */
 export function startBoard(): () => void {

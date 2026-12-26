@@ -33,7 +33,6 @@ import {
   type ChatMode,
   type Conversation,
   type JobRequest,
-  type PreparedAsk,
   type ProjectSettingProposal,
   type ThemeTokens,
   type TileChat,
@@ -57,7 +56,6 @@ import { hasAssistantHere } from '../rules/assistants.ts';
 import { underSheet } from '../sheet.ts';
 import { chatShortcutLabel, useChatShortcut } from '../shortcut.ts';
 import { useVoice } from '../voice/use-voice.ts';
-import { PreparedAskCard } from './AskPrepared.tsx';
 import { JobRequestCard } from './Jobs.tsx';
 import { SettingProposalCard } from './ProjectSettings.tsx';
 import { AskedKey, AskedPages, AskedSettingsCard } from './SettingsCards.tsx';
@@ -96,9 +94,11 @@ import { LoadingRows } from './Skeleton.tsx';
 
 /** What other areas show under the answer of a run (its last message), about what that run did: the page puts it here (page/). */
 export const underAnswer = offers<{
-  /** Asks for what the cards show, as the chat opens. */
-  load: () => void;
+  /** Asks for what the cards show, as the chat opens, where the page does not have it anyway. */
+  load?: () => void;
   Card: ComponentType<{ run: string; titleOf: (tile: string) => string }>;
+  /** Below the cards about settings, keys and notes, instead of above them. */
+  below?: true;
 }>();
 
 /** What other areas show under a message of the assistant or the builder, from what the message itself tells. */
@@ -723,7 +723,7 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
   useEffect(() => {
     void client.loadChats();
     void client.loadAgents();
-    for (const offer of underAnswer.all()) offer.load();
+    for (const offer of underAnswer.all()) offer.load?.();
   }, [client]);
 
   // Escape closes the chat when nothing lies over the page, and whenever the keyboard is in the chat,
@@ -1363,9 +1363,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
   const passedOn = new Set(
     (builder?.messages ?? []).filter((m) => m.role === 'user' && m.text.startsWith(`${SUGGESTION_PREFIX}\n\n`)).map((m) => m.text.slice(SUGGESTION_PREFIX.length + 2)),
   );
-  // The questions to other people each run prepared, shown once, under that run's last message.
-  const preparedAsks = new Map<string, PreparedAsk[]>();
-  for (const one of state.asks?.prepared ?? []) preparedAsks.set(one.run, [one, ...(preparedAsks.get(one.run) ?? [])]);
+  const cardsUnder = (run: string, below?: true) => underAnswer.all().map((offer, i) => offer.below === below && <offer.Card key={i} run={run} titleOf={titleOf} />);
   // The last notice of a run the agent could not do carries what to do, as long as that still applies.
   const lastUnavailable = chat?.messages.filter((m) => m.notice === 'unavailable').at(-1)?.id ?? null;
   // A run that did not start because its agent cannot be as strict as the level of internet asked:
@@ -1617,7 +1615,6 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
             chat.messages.map((message) => {
               const last = message.run !== null && lastOfRun.get(message.run) === message.id;
               const looks = message.role === 'agent' ? board.looks?.filter(({ name }) => lastLook.get(name) === message.id) : undefined;
-              const questions = last && message.run ? preparedAsks.get(message.run) : undefined;
               const asked = last && message.run ? requests.get(message.run) : undefined;
               const suggested = last && message.run ? settingProposals.get(message.run) : undefined;
               return (
@@ -1642,7 +1639,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                     <ContentsChanged run={message.run} contents={message.contents} online={reachable} />
                   )}
                   {message.role === 'agent' && message.run && message.proposed && message.proposed.length > 0 && <ProposedChanges run={message.run} proposed={message.proposed} />}
-                  {last && underAnswer.all().map(({ Card }, i) => <Card key={i} run={message.run!} titleOf={titleOf} />)}
+                  {last && cardsUnder(message.run!)}
                   {message.role === 'agent' && message.run && message.settings && (
                     <div className="chat-proposals" data-run={message.run}>
                       <AskedSettingsCard run={message.run} client={client} state={state} />
@@ -1656,13 +1653,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                     </div>
                   )}
                   {message.role === 'agent' && message.pages && message.pages.length > 0 && <AskedPages pages={message.pages} state={state} />}
-                  {questions && (
-                    <div className="chat-proposals" data-run={message.run}>
-                      {questions.map((prepared) => (
-                        <PreparedAskCard key={prepared.id} prepared={prepared} client={client} />
-                      ))}
-                    </div>
-                  )}
+                  {last && cardsUnder(message.run!, true)}
                   {asked && (
                     <div className="chat-proposals" data-run={message.run}>
                       {asked.map((request) => (

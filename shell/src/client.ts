@@ -1,8 +1,7 @@
 // The shell's connection to the hub: the board, the live event stream and a cache of widget data.
 // In server mode also the account (sign-in state), the two views of the board, the history, the
-// triggers the owner started (restore, refresh), and sharing: the owner's lists and audiences, and
-// what other users share with them. Data of someone else's widget is cached under its reference
-// (`@owner/name`), which can never clash with a widget name of the user's own. Also the two
+// triggers the owner started (restore, refresh). Data of someone else's widget is cached under its
+// reference (`@owner/name`), which can never clash with a widget name of the user's own. Also the two
 // conversations of the chat and the time zone.
 
 import {
@@ -11,29 +10,20 @@ import {
   DEFAULT_CONVERSATION,
   parseWidgetRef,
   TILE_CHATS_MAX,
-  widgetRef,
   type Said,
   type AccountUser,
   type AgentAccess,
   type AgentName,
   type AgentsResponse,
   type AppGrantsResponse,
-  type Ask,
-  type AskPeopleResponse,
-  type AskRequest,
-  type AsksResponse,
   type AskedSettings,
   type AskedSettingsResponse,
-  type AskStop,
-  type AskStopsResponse,
   type AuthorizationAnswer,
   type AuthorizationDecision,
   type AuthorizationView,
   type AssetsResponse,
   type StorageResponse,
-  type Audience,
   type ChatCommandResponse,
-  type AudienceUpdate,
   type BoardResponse,
   type BoardView,
   type AddressStarted,
@@ -79,24 +69,20 @@ import {
   type UserWorkspaceMode,
   type WorkspacePairingResponse,
   type WorkspaceTokenCreatedResponse,
-  type ListsResponse,
   type LoginEvent,
   type LoginInfo,
   type LoginStep,
   type MeResponse,
   type TermsToAccept,
   type ModelsResponse,
-  type OwnedList,
   type PageAccount,
   type PageAccountsResponse,
-  type PageSettings,
   type ProjectsResponse,
   type ProjectSettingsBody,
   type ProjectSettingsResponse,
   type ScriptWrittenResponse,
   type ShownScript,
   type TileScript,
-  type PageSettingsResponse,
   type PinnedEntry,
   type PostMessageResponse,
   type UploadsResponse,
@@ -112,7 +98,6 @@ import {
   type AssistantGrantsResponse,
   type KeptResponse,
   type PeopleAnswer,
-  type PeopleAnswersResponse,
   type TileMark,
   type RefreshStatus,
   type RunKind,
@@ -123,14 +108,6 @@ import {
   type ConnectorsResponse,
   type ConnectorTokenResponse,
   type TileRunResponse,
-  type SharedResponse,
-  type SharePersonBody,
-  type SharesResponse,
-  type GivenAway,
-  type OtherServersResponse,
-  type ShareProposal,
-  type TakenIn,
-  type ShareAccess,
   type StaySignedIn,
   type ThemeFile,
   type TriggerOutcome,
@@ -150,7 +127,6 @@ import {
   type ProposalView,
   type ContributionResponse,
   type PreparedOffer,
-  type PreparedSendRequest,
   type CopyStanding,
   type TakeRequest,
   type TakeResponse,
@@ -178,6 +154,7 @@ import { hubFetch, hubGet, UnreachableError, whenBack } from './reach.ts';
 import { errorFrom, HubError, RefusedError, send } from './request.ts';
 import { canReach, isWaking, wakeFailure } from './rules/workspace.ts';
 import { ask, closeStream, hear, kept, leaving, openStream, outcomeOf, outcomeThere, sendsBy, signedOut, streamOpen, type ProposedContents, type StreamHolder } from './server/index.ts';
+import type { Connection } from './components/Connection.tsx';
 import { askSigninOptions } from './signin-options.ts';
 import { sentTheme, withLook } from './theme-file.ts';
 import { wall } from './wall.ts';
@@ -186,8 +163,6 @@ import { loadPage } from './hooks.ts';
 // What an error of the client's calls is and says: whoever calls the client gets it here too.
 export { errorSentence, HubError, notWoken, notWokenSentence, offlineSentence, UnreachableError };
 export { canReach, isWaking, wakeFailure };
-
-export type Connection = 'connecting' | 'live' | 'reconnecting' | 'offline';
 
 /** `unknown` until the first answer; a local hub is always `signed-in`. */
 type Auth = 'unknown' | 'signed-in' | 'signed-out';
@@ -290,23 +265,8 @@ export interface ClientState {
   history: HistoryResponse | null;
   historyError: string | null;
   logouts: readonly LogoutState[];
-  /** Server mode: the audience of each of the user's shared widgets (for badges). */
-  shares: SharesResponse | null;
-  /** Server mode: loaded when the lists or a share dialog are first opened, then kept current. */
-  lists: ListsResponse | null;
-  /** Server mode: what others share with the user; loaded with the "Shared with me" view. */
-  shared: SharedResponse | null;
-  /** Server mode, where the server takes part between servers: the tiles the user shares with people on other servers, and those offered to them or taken from there. */
-  otherServers: OtherServersResponse | null;
-  /** Server mode: the questions about tiles that the user asked, is asked, or that others ask about their tiles. */
-  asks: AsksResponse | null;
-  /** What the user wants no more questions from, loaded with the settings. */
-  askStops: AskStop[] | null;
-  /** The user's answers to tiles that know their people, loaded with the settings. */
-  peopleAnswers: PeopleAnswersResponse['answers'] | null;
   /** Server mode: the changes of the person's settings that runs proposed, once an answer shows one. */
   askedSettings: AskedSettingsResponse | null;
-  sharedError: string | null;
   /** Server mode: the agents the runner reported, the one that answers the chat, a sign-in in progress. */
   agents: AgentsResponse | null;
   /** Server mode: the guided sign-in the dialog shows, if any. */
@@ -361,8 +321,6 @@ export interface ClientState {
   models: ModelsResponse | null;
   /** Server mode: while the session acts for a page account, the person signed in. */
   actor: AccountUser | null;
-  /** Server mode: the page's settings, once loaded. */
-  pageSettings: PageSettingsResponse | null;
   /** Server mode: the page accounts the person manages, once loaded. */
   pageAccounts: PageAccountsResponse | null;
   /** The page's own arrangement sent from the page (null: back to the board's order), until the board has it. */
@@ -469,8 +427,6 @@ export interface ClientState {
    * whether it ended. The tile's Share dialog says the builder works meanwhile.
    */
   copyAsks: Readonly<Record<string, { run: string; ended: boolean }>>;
-  /** A tile's Share dialog was asked for at its copies for others (a notice): the board, or the gallery, opens it. */
-  shareAsked: { widget: string; n: number } | null;
   /**
    * Text for the builder's input, from the gallery or an offer card: the board
    * opens the chat on the builder with it there, and nothing is sent.
@@ -832,12 +788,11 @@ export function justDeleted(): string | null {
 type Reload = 'always' | 'server' | 'loaded';
 
 /**
- * How a view loads: a GET of the hub's `path` whose answer is the state's value (and, with `error`,
- * the state key that holds the words of a refusal, null after an answer); or the client's own loader.
+ * How a view loads: a GET of the hub's `path` whose answer is the state's value; or the client's own loader.
  * `event` is the event after which it loads again, `on` when; `resync` when a resync loads it again,
  * after the event stream was down (none: never).
  */
-type Load = ({ path: string; error?: 'sharedError' } | { load: 'loadTileChats' | 'loadHistory' }) & {
+type Load = ({ path: string } | { load: 'loadTileChats' | 'loadHistory' }) & {
   event?: string;
   on?: Reload;
   resync?: Reload;
@@ -847,18 +802,9 @@ type Load = ({ path: string; error?: 'sharedError' } | { load: 'loadTileChats' |
 const LOADS = {
   // The background picture, changed in this or another tab.
   assets: { path: '/api/assets', event: 'assets', on: 'always', resync: 'server' },
-  // Sharing: the `shares` event and a resync load these three again (#reloadSharing).
-  shares: { path: '/api/shares' },
-  lists: { path: '/api/lists' },
-  // The `shared` and `people` events load it again with more.
-  shared: { path: '/api/shared', error: 'sharedError', resync: 'loaded' },
-  // What goes to other servers and comes from them: the `shares` and `shared` events load it again too.
-  otherServers: { path: '/api/other-servers', resync: 'loaded' },
   // Changes of tiles proposed, taken over or answered, here or in another tab; a tile that changed since moves them too (#proposedMoved).
   // Changes of the person's settings proposed or answered, here or in another tab.
   askedSettings: { path: '/api/chat/settings', event: 'asked-settings', on: 'loaded', resync: 'loaded' },
-  // Questions about tiles: one asked, answered, settled or gone, here or by anyone they concern.
-  asks: { path: '/api/asks', event: 'asks', on: 'always', resync: 'server' },
   // A tile chat opened or removed, here or in another tab.
   tileChats: { load: 'loadTileChats', event: 'tile-chats', on: 'loaded', resync: 'loaded' },
   history: { load: 'loadHistory', event: 'history', on: 'loaded', resync: 'loaded' },
@@ -868,8 +814,6 @@ const LOADS = {
   storage: { path: '/api/me/storage', event: 'storage', on: 'loaded', resync: 'loaded' },
   // Jobs and the allowance.
   jobs: { path: '/api/jobs', event: 'jobs', on: 'always', resync: 'server' },
-  // The page's settings, changed in this or another tab.
-  pageSettings: { path: '/api/me/page', event: 'page', on: 'loaded', resync: 'loaded' },
   pageAccounts: { path: '/api/page-accounts' },
   pushAddresses: { path: '/api/push-addresses', event: 'push-addresses', on: 'loaded', resync: 'loaded' },
   // Files given to the person: given, removed, or gone with their widget.
@@ -896,15 +840,7 @@ function firstState(): ClientState {
     history: null,
     historyError: null,
     logouts: [],
-    shares: null,
-    lists: null,
-    shared: null,
-    asks: null,
-    askStops: null,
-    peopleAnswers: null,
     askedSettings: null,
-    otherServers: null,
-    sharedError: null,
     agents: null,
     login: null,
     chats: NO_CHATS,
@@ -926,7 +862,6 @@ function firstState(): ClientState {
     editNotice: null,
     models: null,
     actor: null,
-    pageSettings: null,
     pageAccounts: null,
     pendingPage: null,
     outbox: { assistant: null, builder: null },
@@ -963,7 +898,6 @@ function firstState(): ClientState {
     libraryStamp: 0,
     offersStamp: null,
     copyAsks: {},
-    shareAsked: null,
     tablesAndKeptStamp: 0,
     chatDraft: null,
     chatFiles: null,
@@ -1137,10 +1071,8 @@ export class BoardClient {
       if (again) return this.#resync();
       // The first time the stream is up: what the hub said between the page's first reads and now
       // went past it. The board changes the most then (the page's own first requests make the
-      // hub tell it), and so does the data its tiles read. Whom a tile is shared with must not be an
-      // older state either; the rest loads again with the next event.
+      // hub tell it), and so does the data its tiles read. The rest loads again with the next event.
       void this.refreshBoard();
-      this.#reloadSharing();
     },
     down: (connection) => this.#set({ connection }),
     // Asking for the board tells whether the hub is down or the session ended (signed out elsewhere, or a new
@@ -1185,27 +1117,20 @@ export class BoardClient {
     hear<TriggerOutcome>('trigger', (outcome) => this.#settleTrigger(outcome));
 
     // Sharing.
-    hear('shares', () => this.#reloadSharing());
     hear('shared', () => {
       this.#boardMoved();
-      if (this.#state.shared) void this.loadShared();
-      if (this.#state.otherServers) void this.#load('otherServers');
     });
     // Something of a tile that knows its people changed; the marks alone are the tile's matter.
     hear<{ key?: string; marks?: TileMark[] }>('people', ({ key, marks }) => {
       if (key !== undefined && marks) return;
       this.#boardMoved();
-      if (this.#state.shared) void this.loadShared();
-      if (this.#state.peopleAnswers) void this.loadPeopleAnswers();
     });
     hear<{ ref: string; revision: string }>('shared-widget', ({ ref, revision }) => {
-      const { board, shared } = this.#state;
+      const board = this.#state.board;
       const widget = board?.widgets[ref];
-      if (board && widget) this.#boardHeard++;
-      this.#set({
-        board: board && widget ? { ...board, widgets: { ...board.widgets, [ref]: { ...widget, revision } } } : board,
-        shared: shared ? { widgets: shared.widgets.map((w) => (w.ref === ref ? { ...w, revision } : w)) } : shared,
-      });
+      if (!board || !widget) return;
+      this.#boardHeard++;
+      this.#set({ board: { ...board, widgets: { ...board.widgets, [ref]: { ...widget, revision } } } });
     });
 
     // Agents, sign-in and chat.
@@ -1267,10 +1192,9 @@ export class BoardClient {
     const load = LOAD[key];
     if ('load' in load) return this[load.load]();
     try {
-      const value = await this.#call<unknown>('GET', load.path);
-      this.#set({ [key]: value, ...(load.error ? { [load.error]: null } : {}) } as Partial<ClientState>);
-    } catch (failure) {
-      if (load.error) this.#set({ [load.error]: errorWords(failure) } as Partial<ClientState>);
+      this.#set({ [key]: await this.#call<unknown>('GET', load.path) } as Partial<ClientState>);
+    } catch {
+      // The view says so by showing nothing new.
     }
   }
 
@@ -1284,7 +1208,6 @@ export class BoardClient {
     // The stream is back before the next look, and the board that is loaded now begins the visit.
     this.#sleptLong();
     void this.refreshBoard();
-    if (this.#state.peopleAnswers) void this.loadPeopleAnswers();
     if (this.#server) void this.loadAgents();
     for (const conversation of this.#conversations()) if (this.#state.chats[conversation]) void this.loadChat(conversation);
     // A run that went in a conversation not loaded yet may have ended meanwhile: loading it tells.
@@ -1305,17 +1228,9 @@ export class BoardClient {
   /** The other half of #resync: what every page of the server keeps current, whether the person looks at it or not. */
   #resyncRest(): void {
     for (const key of LOAD_KEYS) if (LOAD[key].resync !== 'loaded' && this.#due(key, LOAD[key].resync)) void this.#load(key);
-    this.#reloadSharing();
     if (this.#server) void this.#builderChanged();
     if (this.#server) void this.loadConnect();
     if (this.#server) void this.loadOnboarding();
-  }
-
-  #reloadSharing(): void {
-    if (!this.#server) return;
-    void this.loadShares();
-    if (this.#state.lists) void this.loadLists();
-    if (this.#state.otherServers) void this.#load('otherServers');
   }
 
   /** Says something about a tile over the board, where a refused edit is said too. */
@@ -1391,12 +1306,10 @@ export class BoardClient {
       if (board.mode === 'server') {
         if (firstLoad || !this.#state.assets) void this.loadAssets();
         if (!this.#state.me) void this.#loadMe();
-        if (firstLoad || !this.#state.shares) void this.loadShares();
         if (firstLoad || !this.#state.agents) void this.loadAgents();
         if (firstLoad) void this.loadConnect();
         if (firstLoad || !this.#state.jobs) void this.loadJobs();
         if (firstLoad || !this.#state.onboarding) void this.loadOnboarding();
-        if (firstLoad || !this.#state.asks) void this.#load('asks');
         window.clearTimeout(this.#urlTimer);
         this.#urlTimer = window.setTimeout(() => void this.refreshBoard(), URL_REFRESH_MS);
       }
@@ -1455,7 +1368,7 @@ export class BoardClient {
       const { user, timezone, actor, admin, language: chosen, address, server, workspaceMode, terms, noPassword, noBuilder, otherServers } = await send<MeResponse>('GET', '/api/me');
       this.#set({ me: user, timezone, actor: actor ?? null, admin: admin === true, address: address ?? null, server: server ?? null, terms: terms ?? null, workspaceMode: workspaceMode ?? null, noPassword: noPassword === true });
       this.#setNoBuilder(noBuilder === true);
-      if (otherServers) void this.#load('otherServers');
+      if (otherServers) void kept('GET /api/other-servers').load();
       // Whether mail is set up, for the account menu's address; the sign-ins through other services
       // where the server offers them, or where the account has nothing else to confirm with.
       void this.signinOptions().then(
@@ -2255,7 +2168,7 @@ export class BoardClient {
     return { from: res.headers.get('x-export-from') === 'hub' ? 'hub' : 'workspace', left: Number(res.headers.get('x-export-left')) || 0 };
   }
 
-  // --- sharing (server mode) -------------------------------------------------------------
+  // --- one request, and the workspace it may wait for ------------------------------------
 
   /**
    * Runs a request; a 401 signs the client out, and the error is thrown again for the caller. A
@@ -2317,140 +2230,10 @@ export class BoardClient {
     });
   }
 
-  loadShares(): Promise<void> {
-    return this.#load('shares');
-  }
-
-  loadLists(): Promise<void> {
-    return this.#load('lists');
-  }
-
-  loadShared(): Promise<void> {
-    return this.#load('shared');
-  }
-
-  /** Whether a widget is in the published snapshot, which is what can be shared. */
-  async isPublished(name: string): Promise<boolean> {
-    return (await this.publishedNames()).has(name);
-  }
-
   /** The names of the widgets in the published board: what can be shared. */
   async publishedNames(): Promise<Set<string>> {
     const board = await this.#call<BoardResponse>('GET', '/api/board?view=published');
     return new Set(Object.keys(board.widgets));
-  }
-
-  /** The audience of one of the user's widgets, from the last known state. */
-  audienceOf(name: string): Audience {
-    return this.#state.shares?.widgets[name] ?? { lists: [], instance: false, public: null, page: false };
-  }
-
-  #setAudience(name: string, audience: Audience): void {
-    const shares = { ...(this.#state.shares?.widgets ?? {}) };
-    if (audience.lists.length === 0 && !audience.persons?.length && !audience.instance && !audience.public && !audience.page) delete shares[name];
-    else shares[name] = audience;
-    this.#set({ shares: { widgets: shares } });
-  }
-
-  async setAudience(name: string, update: AudienceUpdate): Promise<void> {
-    const audience = await this.#call<Audience>('PUT', `/api/shares/${encodeURIComponent(name)}`, update);
-    this.#setAudience(name, audience);
-  }
-
-  /** Shares a tile with one person, by their exact handle, or changes what they may do; whom else it is shared with stays. */
-  async sharePerson(name: string, handle: string, access: ShareAccess): Promise<Audience> {
-    const audience = await this.#call<Audience>('PUT', `/api/shares/${encodeURIComponent(name)}/people/${encodeURIComponent(handle)}`, { access } satisfies SharePersonBody);
-    this.#setAudience(name, audience);
-    return audience;
-  }
-
-  /** Stops sharing a tile with one person; a list they are on still shows it to them. */
-  async stopPerson(name: string, handle: string): Promise<void> {
-    this.#setAudience(name, await this.#call<Audience>('DELETE', `/api/shares/${encodeURIComponent(name)}/people/${encodeURIComponent(handle)}`));
-  }
-
-  /** The first step of sharing a tile with somebody on another server, by their full address: what would be shared, for the user to look at. Nothing is shared yet. */
-  proposeFar(widget: string, person: string): Promise<ShareProposal> {
-    return this.#call<ShareProposal>('POST', '/api/other-servers/given', { widget, person });
-  }
-
-  /** The second step: the user looked at what the code stands for and shares exactly that. */
-  async confirmFar(code: string): Promise<GivenAway> {
-    const share = await this.#call<GivenAway>('POST', '/api/other-servers/given/confirm', { code });
-    await this.#load('otherServers');
-    return share;
-  }
-
-  /** Takes back what the user shares with somebody on another server, or offered to them. */
-  async stopFar(share: string): Promise<void> {
-    await this.#call('DELETE', `/api/other-servers/given/${encodeURIComponent(share)}`);
-    await this.#load('otherServers');
-  }
-
-  /** Takes a tile that somebody on another server offers. */
-  async takeFar(offer: TakenIn): Promise<void> {
-    await this.#call('POST', `${this.#receivedPath(offer)}/accept`);
-    await Promise.all([this.#load('otherServers'), this.#state.shared ? this.loadShared() : Promise.resolve()]);
-  }
-
-  /** Declines such an offer, or gives a tile back. */
-  async leaveFar(share: TakenIn): Promise<void> {
-    await this.#call('DELETE', this.#receivedPath(share));
-    await Promise.all([this.#load('otherServers'), this.#state.shared ? this.loadShared() : Promise.resolve()]);
-  }
-
-  #receivedPath(share: TakenIn): string {
-    return `/api/other-servers/received/${encodeURIComponent(share.server.name)}/${encodeURIComponent(share.share)}`;
-  }
-
-  /** The user no longer wants what `owner` shares with them one by one; a list of theirs is left by itself (removeMember). */
-  async leaveOwner(owner: string): Promise<void> {
-    await this.#call('DELETE', `/api/shared/${encodeURIComponent(owner)}`);
-    await this.loadLists();
-  }
-
-  /** Shares several of one's own tiles with the same people, lists (and everyone on the server) in one go, each besides what it has; a folder's Share. */
-  async shareTiles(names: string[], to: { lists: { id: string; access: ShareAccess }[]; persons: { handle: string; access: ShareAccess }[]; instance: false | ShareAccess }): Promise<void> {
-    const { widgets } = await this.#call<SharesResponse>('POST', '/api/shares', { widgets: names, ...to });
-    for (const [name, audience] of Object.entries(widgets)) this.#setAudience(name, audience);
-  }
-
-  async createPublicLink(name: string): Promise<string> {
-    const { url } = await this.#call<{ url: string }>('POST', `/api/shares/${encodeURIComponent(name)}/public-link`);
-    this.#setAudience(name, { ...this.audienceOf(name), public: { url, createdAt: new Date().toISOString() } });
-    return url;
-  }
-
-  async revokePublicLink(name: string): Promise<void> {
-    await this.#call('DELETE', `/api/shares/${encodeURIComponent(name)}/public-link`);
-    this.#setAudience(name, { ...this.audienceOf(name), public: null });
-  }
-
-  async createList(name: string): Promise<OwnedList> {
-    const list = await this.#call<OwnedList>('POST', '/api/lists', { name });
-    await this.loadLists();
-    return list;
-  }
-
-  async renameList(id: string, name: string): Promise<void> {
-    await this.#call('PATCH', `/api/lists/${encodeURIComponent(id)}`, { name });
-    await Promise.all([this.loadLists(), this.loadShares()]);
-  }
-
-  async deleteList(id: string): Promise<void> {
-    await this.#call('DELETE', `/api/lists/${encodeURIComponent(id)}`);
-    await Promise.all([this.loadLists(), this.loadShares()]);
-  }
-
-  async addMember(id: string, handle: string): Promise<void> {
-    await this.#call('PUT', `/api/lists/${encodeURIComponent(id)}/members/${encodeURIComponent(handle.trim().toLowerCase())}`);
-    await this.loadLists();
-  }
-
-  /** Removes a member from one of the user's lists, or, with the user's own handle, leaves a list. */
-  async removeMember(id: string, handle: string): Promise<void> {
-    await this.#call('DELETE', `/api/lists/${encodeURIComponent(id)}/members/${encodeURIComponent(handle)}`);
-    await this.loadLists();
   }
 
   // --- agents and the guided sign-in (server mode) ---------------------------------------
@@ -3447,14 +3230,6 @@ export class BoardClient {
     }
   }
 
-  loadPageSettings(): Promise<void> {
-    return this.#load('pageSettings');
-  }
-
-  async savePageSettings(patch: Partial<PageSettings>): Promise<void> {
-    this.#set({ pageSettings: await this.#call<PageSettingsResponse>('PUT', '/api/me/page', patch) });
-  }
-
   // --- page accounts ---------------------------------------------------------------------
 
   loadPageAccounts(): Promise<void> {
@@ -4164,16 +3939,6 @@ export class BoardClient {
     if (answer.run) this.#set({ copyAsks: { ...this.#state.copyAsks, [widget]: { run: answer.run.id, ended: false } } });
   }
 
-  /** Has the board (or the gallery) open a tile's Share dialog at its copies for others. */
-  askShare(widget: string): void {
-    this.#set({ shareAsked: { widget, n: (this.#state.shareAsked?.n ?? 0) + 1 } });
-  }
-
-  /** The Share dialog that was asked for opened. */
-  takeShareAsk(n: number): void {
-    if (this.#state.shareAsked?.n === n) this.#set({ shareAsked: null });
-  }
-
   /** The chat took the draft into its input. */
   takeChatDraft(n: number): void {
     if (this.#state.chatDraft?.n === n) this.#set({ chatDraft: null });
@@ -4221,12 +3986,6 @@ export class BoardClient {
 
   // --- a tile that knows its people ------------------------------------------------------
 
-  /** The user clears their own marks of a tile from Settings, several as one change. */
-  async clearOwnMarks(owner: string, widget: string, keys: string[]): Promise<void> {
-    await this.#call<{ keys: Record<string, TileMark[]> }>('POST', `/api/people/${encodeURIComponent(owner)}/${encodeURIComponent(widget)}/marks/clear`, { keys });
-    await this.loadPeopleAnswers();
-  }
-
   /**
    * The user's answer for a tile, from the step before it or from the settings. The board,
    * what others share and the settings' list follow, and the tile's open frames hear its people anew.
@@ -4236,106 +3995,7 @@ export class BoardClient {
     const owner = ref ? ref.owner : this.#state.board?.user;
     if (!owner || !this.#server) return;
     await ask('PUT /api/people/{owner}/{tile}/answer', { owner, tile: ref ? ref.name : key, body: { answer } });
-    await Promise.all([
-      peopleAgain(key),
-      this.refreshBoard(),
-      this.#state.shared ? this.loadShared() : Promise.resolve(),
-      this.#state.peopleAnswers ? this.loadPeopleAnswers() : Promise.resolve(),
-    ]);
-  }
-
-  /** The key of a tile in the settings' list: the user's own by its name, someone else's by reference. */
-  peopleKey(owner: string, widget: string): string {
-    return owner === this.#state.board?.user ? widget : widgetRef(owner, widget);
-  }
-
-  async loadPeopleAnswers(): Promise<void> {
-    if (!this.#server) return;
-    try {
-      this.#set({ peopleAnswers: (await this.#call<PeopleAnswersResponse>('GET', '/api/me/people')).answers });
-    } catch {
-      // Not reachable: the settings say so by showing nothing new.
-    }
-  }
-
-  // --- questions about a tile ------------------------------------------------------------
-
-  /** Whom the user may ask about a tile (their own by its name, someone else's by `@owner/name`). */
-  async askPeople(key: string): Promise<AskPeopleResponse> {
-    const { owner, widget } = this.#askedTile(key);
-    return this.#call<AskPeopleResponse>('GET', `/api/asks/${encodeURIComponent(owner)}/${encodeURIComponent(widget)}/people`);
-  }
-
-  #askedTile(key: string): { owner: string; widget: string } {
-    const ref = parseWidgetRef(key);
-    return ref ? { owner: ref.owner, widget: ref.name } : { owner: this.#state.board?.user ?? '', widget: key };
-  }
-
-  /** Sends a question; only the button of the page's own window calls this (AskOthers.tsx). */
-  async sendAsk(key: string, ask: Omit<AskRequest, 'owner' | 'widget'>): Promise<void> {
-    this.#applyAsk(await this.#call<Ask>('POST', '/api/asks', { ...this.#askedTile(key), ...ask } satisfies AskRequest));
-  }
-
-  /** The user's answer by its number, from 0; it can be changed until the question is settled. */
-  async answerAsk(id: string, answer: number): Promise<void> {
-    await this.#askAct(async () => this.#applyAsk(await this.#call<Ask>('PUT', `/api/asks/${encodeURIComponent(id)}/answer`, { answer })));
-  }
-
-  /** Sends a prepared question to these of its people; only a button that named them calls this (AskPrepared.tsx). */
-  async sendPrepared(id: string, people: readonly string[]): Promise<void> {
-    await this.#askAct(async () => this.#applyAsk(await this.#call<Ask>('POST', `/api/asks/prepared/${encodeURIComponent(id)}/send`, { people: [...people] } satisfies PreparedSendRequest)));
-  }
-
-  /** The user does not want to ask what was prepared. */
-  async dropPrepared(id: string): Promise<void> {
-    await this.#askAct(async () => void (await this.#call('DELETE', `/api/asks/prepared/${encodeURIComponent(id)}`)));
-  }
-
-  async askAgain(id: string): Promise<void> {
-    await this.#askAct(async () => this.#applyAsk(await this.#call<Ask>('POST', `/api/asks/${encodeURIComponent(id)}/again`)));
-  }
-
-  async closeAsk(id: string): Promise<void> {
-    await this.#askAct(async () => this.#applyAsk(await this.#call<Ask>('POST', `/api/asks/${encodeURIComponent(id)}/close`)));
-  }
-
-  async deleteAsk(id: string): Promise<void> {
-    await this.#askAct(async () => void (await this.#call('DELETE', `/api/asks/${encodeURIComponent(id)}`)));
-  }
-
-  /** No more questions from the tile the question is about, or from whoever asks it. */
-  async stopAsks(id: string, from: 'tile' | 'person'): Promise<void> {
-    await this.#askAct(async () => void (await this.#call('POST', `/api/asks/${encodeURIComponent(id)}/stop`, { from })));
-    if (this.#state.askStops) await this.loadAskStops();
-  }
-
-  /** What was done to a question, then the questions and the notices as they are now, also when it was refused: it may have ended meanwhile. */
-  async #askAct(act: () => Promise<void>): Promise<void> {
-    try {
-      await act();
-    } finally {
-      await Promise.all([this.#load('asks'), kept('GET /api/notices').load()]);
-    }
-  }
-
-  /** The question as the hub answered it, in its place, until the list comes again. */
-  #applyAsk(ask: Ask): void {
-    const { asks, prepared } = this.#state.asks ?? { asks: [], prepared: [] };
-    this.#set({ asks: { asks: asks.some((one) => one.id === ask.id) ? asks.map((one) => (one.id === ask.id ? ask : one)) : [ask, ...asks], prepared } });
-  }
-
-  async loadAskStops(): Promise<void> {
-    if (!this.#server) return;
-    try {
-      this.#set({ askStops: (await this.#call<AskStopsResponse>('GET', '/api/me/ask-stops')).stops });
-    } catch {
-      // Not reachable: the settings say so by showing nothing new.
-    }
-  }
-
-  /** The user may be asked again. */
-  async unstopAsks(id: string): Promise<void> {
-    this.#set({ askStops: (await this.#call<AskStopsResponse>('DELETE', `/api/me/ask-stops/${encodeURIComponent(id)}`)).stops });
+    await Promise.all([peopleAgain(key), this.refreshBoard(), kept('GET /api/shared').again(), kept('GET /api/me/people').again()]);
   }
 
   // --- runtime errors --------------------------------------------------------------------

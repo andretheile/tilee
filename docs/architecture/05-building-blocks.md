@@ -492,7 +492,7 @@ flowchart LR
 - **It stands between a tile and everything else.** A tile has `window.board`, a small script the hub puts into every tile's document, which talks to the page by `postMessage`. The page reads and writes the tile's data at the hub. The tile never sees the session, nor who is looking.
 - **Every look** is a set of values and one style sheet ([`DESIGN.md`](../../DESIGN.md)); **every text** is there in English and German (`shell/src/i18n/`).
 
-**Its parts** know what lies below them, and an area never knows the area beside it: `shell/test/modules.test.ts` has the parts in their order and holds this. An area is one folder with one door, its `index.ts`. The table below names those that have theirs. The other areas still lie in `shell/src/components` and reach each other and the hub through `client.ts`, which every area that gets its folder makes smaller; the test counts what is left to undo, and the count only goes down.
+**Its parts** know what lies below them, and an area never knows the area beside it: `shell/test/modules.test.ts` has the parts in their order and holds this. An area is one folder with one door, its `index.ts`. The table below names those that have theirs. The pages for visitors without an account (`shell/src/visitors`) are a part of their own, so that they load without the board. The other areas still lie in `shell/src/components` and reach each other and the hub through `client.ts`, which every area that gets its folder makes smaller; the test counts what is left to undo, and the count only goes down.
 
 | Part | Offers | Hides |
 |---|---|---|
@@ -501,6 +501,8 @@ flowchart LR
 | **tile** | What is in a tile, wherever it is drawn: its frame, its data and the marks in it, its earlier contents, what is proposed for it, and its name | The way of a change to the hub, which waits while the hub is away and is never lost without a word; when a frame far out of view is left out; how a file becomes a proposal. What the tiles need of the page, they are given once (`shell/src/page/tile.ts`) |
 | **day** | Today, the panels of the routines and of the rules, and their cards. The bell, for whoever says what each entry means. The panels of the notifications and of the instructions for the assistant | What was hidden or finished a moment ago and can still be taken back, and when the hub learns of it. When something new counts as seen, and how a browser becomes a device that is told |
 | **notes** | The window with what an assistant knows, the tile Memory and its graph, and the notes that people show each other | How the notes of all assistants become one picture, when they are read again, and what is done to one: put right, forgotten, shown or taken back |
+| **sharing** | The dialog of a tile and that of a folder that share them, lists, what others share, tiles from other servers, and the questions about a tile | With whom each tile is shared, how far a question is, and which of the hub's answers a step of the person changes |
+| **visitors** | A public link, the page of an account, and Explore | How such a page stays live without a session, and what it says when there is nothing to show |
 | **page** | The page, put together: it fills the places, and gives an area what it has to know of the others. For each kind of entry behind the bell its words and its buttons, which lead into every area (`shell/src/page/notices`) | |
 
 ## Inside storage

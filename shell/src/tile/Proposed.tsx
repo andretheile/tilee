@@ -18,10 +18,10 @@ import { errorSentence } from '../error-sentence.ts';
 import { useThemeTokens } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { HubError } from '../request.ts';
-import { ask, type ProposedContents, type Unsure, useKept } from '../server/index.ts';
+import { ask, kept, type ProposedContents, type Unsure, useKept } from '../server/index.ts';
 import { parseWidgetRef, tokensForAnotherAccount, type RunProposed } from '../shared/index.ts';
 import { useWindow } from '../windows.ts';
-import { around, useAround, useTitleOf } from './around.ts';
+import { useAround, useTitleOf } from './around.ts';
 import { proposedThings, proposedWords, toldWhole } from './contents-words.ts';
 import { quoted, unsureWords } from './file-reading.ts';
 import { PreviewFrame } from './Preview.tsx';
@@ -222,7 +222,7 @@ export function ProposedLook({ id, onClose }: { id: number; onClose: () => void 
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const board = useAround((page) => page.board());
-  const shared = useAround((page) => page.shared());
+  const shared = useKept(kept('GET /api/shared'));
   const titleOf = useTitleOf();
   const known = useProposed(id);
   const [shown, setShown] = useState<{ made: ProposedContents; data: unknown } | null>(null);
@@ -242,10 +242,10 @@ export function ProposedLook({ id, onClose }: { id: number; onClose: () => void 
   const tile = made?.tile ?? '';
   const ref_ = parseWidgetRef(tile);
   // Somebody else's tile that is not on the board is in the list of what is shared.
-  const url = board?.widgets[tile]?.url || shared?.widgets.find((w) => w.ref === tile)?.url || '';
+  const url = board?.widgets[tile]?.url || shared.value?.widgets.find((w) => w.ref === tile)?.url || '';
   const missing = ref_ !== null && url === '';
   useEffect(() => {
-    if (missing) void around().loadShared();
+    if (missing) void kept('GET /api/shared').load();
   }, [missing]);
   const own = useThemeTokens(board?.theme);
   const tokens = useMemo(() => (ref_ ? tokensForAnotherAccount(own) : own), [own, ref_ !== null]);

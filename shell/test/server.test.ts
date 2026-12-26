@@ -133,6 +133,28 @@ describe('an answer that is kept', () => {
     expect(known()).toEqual(['new']);
   });
 
+  it('is asked for once more when the stream is up the first time, where it may not be older than that', async () => {
+    const shares = kept('GET /api/shares');
+    void shares.load();
+    void rules.load();
+    openStream(HOLDER);
+    Stream.now.onopen();
+    expect(sent.map(({ url }) => url)).toEqual(['/api/shares', '/api/rules', '/api/shares']);
+  });
+
+  it('waits a moment after a gap where every page has it, so that what somebody looks at goes first', async () => {
+    const shares = kept('GET /api/shares');
+    openStream(HOLDER);
+    Stream.now.onopen();
+    void shares.load();
+    void rules.load();
+    vi.useFakeTimers();
+    Stream.now.onopen();
+    const [first, later] = [sent.slice(2).map(({ url }) => url), vi.runAllTimers() && sent.slice(3).map(({ url }) => url)];
+    vi.useRealTimers();
+    expect([first, later]).toEqual([['/api/rules'], ['/api/shares']]);
+  });
+
   it('is forgotten when the person is signed out, and so is what was on its way for them', async () => {
     void rules.load();
     await sent[0]!.answer(answer('theirs'));

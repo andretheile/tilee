@@ -3,8 +3,8 @@
 
 import { useSyncExternalStore } from 'react';
 import type { Told } from '../i18n/said.ts';
-import type { ProposedContents } from '../server/index.ts';
-import { parseWidgetRef, type AccountUser, type BoardResponse, type BoardView, type SharedResponse } from '../shared/index.ts';
+import { kept, useKept, type ProposedContents } from '../server/index.ts';
+import { parseWidgetRef, type AccountUser, type BoardResponse, type BoardView } from '../shared/index.ts';
 import { shownTitle } from './names.ts';
 
 export interface Around {
@@ -13,8 +13,6 @@ export interface Around {
   readonly board: () => BoardResponse | null;
   /** Which of the person's boards the page shows: their draft, or what is published. */
   readonly view: () => BoardView;
-  /** What others share with the person; null until the page has it. */
-  readonly shared: () => SharedResponse | null;
   /** The person who is signed in, by their handle. */
   readonly me: () => string | null;
   /** The person who acts for the account, where several do; null where the account is theirs alone. */
@@ -22,7 +20,6 @@ export interface Around {
   /** The board lives on the hub, without a workspace and so without an assistant. */
   readonly onHub: () => boolean;
 
-  readonly loadShared: () => Promise<void>;
   /** Shows the board so from here on, until the hub's next answer. */
   readonly show: (board: BoardResponse) => void;
   /** Asks the hub for the board. */
@@ -56,8 +53,8 @@ export const useAround = <T>(select: (page: Around) => T): T => useSyncExternalS
 
 /** A tile's title as the page knows it, for one of the person's or one that is shared with them; null where it knows none. */
 export function knownTitle(tile: string): string | null {
-  const { board, shared } = around();
-  return shownTitle(board()?.widgets[tile]?.manifest) ?? shownTitle(shared()?.widgets.find((one) => one.ref === tile)?.manifest) ?? null;
+  const shared = kept('GET /api/shared').get().value?.widgets.find((one) => one.ref === tile);
+  return shownTitle(around().board()?.widgets[tile]?.manifest) ?? shownTitle(shared?.manifest) ?? null;
 }
 
 /** The same, and its name for one without. */
@@ -66,6 +63,6 @@ export const titleOf = (tile: string): string => knownTitle(tile) ?? parseWidget
 /** The same in a component, in the language that the page has now. */
 export function useTitleOf(): (tile: string) => string {
   useAround((page) => page.board());
-  useAround((page) => page.shared());
+  useKept(kept('GET /api/shared'));
   return titleOf;
 }

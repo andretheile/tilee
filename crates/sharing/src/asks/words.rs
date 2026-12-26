@@ -1,5 +1,5 @@
 //! What the hub says of a question on a phone, in the language of whom it is for. The page says the same with its own
-//! catalog (`shell/src/ask-words.ts`).
+//! catalog (`shell/src/sharing/ask-words.ts`).
 
 use serde_json::Value;
 use tilee_kit::Time;

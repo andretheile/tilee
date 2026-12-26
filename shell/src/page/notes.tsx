@@ -1,27 +1,26 @@
 // Puts the notes where the page shows them: the window with what an assistant knows, the tile Memory, the graph in the place
 // of a notebook, "Shared with me", and a card in the gallery. It also gives the notes what other areas know.
 
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
 import { ownCards } from '../components/OwnCards.tsx';
-import { PersonField } from '../components/SharePerson.tsx';
-import { sharedSections } from '../components/Sharing.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
 import { MemoryBody, TileGraph } from '../components/Tile.tsx';
 import { PlaybookBody, usePlaybooks } from '../day/index.ts';
 import { t } from '../i18n/index.ts';
 import { InstructionsOf, KnowsDialog, memoryCard, MemoryTile, NotebookGraph, NotesShared, PersonToShow, SurroundingsProvider, type Surroundings } from '../notes/index.ts';
 import { KnowsWindow } from '../parts/knows-window.ts';
-import { kept } from '../server/index.ts';
+import { kept, useKept } from '../server/index.ts';
 import type { Conversation } from '../shared/index.ts';
 import { ensureData, shownTitle, subscribeData } from '../tile/index.ts';
+import { PersonField, shared, sharedSections } from '../sharing/index.ts';
 
 type State = ReturnType<typeof client.getState>;
 
 KnowsWindow.fill(KnowsDialog);
 MemoryBody.fill(MemoryTile);
 TileGraph.fill(NotebookGraph);
-sharedSections.add(NotesShared);
+sharedSections.add(SharedNotes);
 ownCards.add({ key: 'memory', ...memoryCard });
 
 PersonToShow.fill(({ onChoose, ...field }) => <PersonField {...field} serverName={client.getState().server} disabled={false} only="view" onShare={async (handle) => onChoose(handle)} />);
@@ -46,6 +45,11 @@ InstructionsOf.fill(({ tiles, titled }) => {
   ));
 });
 
+/** Whoever acts for a page account neither shows notes to others nor is shown any. */
+function SharedNotes() {
+  return useSyncExternalStore(client.subscribe, client.getState).actor === null ? <NotesShared /> : null;
+}
+
 /** What does not change with the state. */
 const DOES: Omit<Surroundings, 'board' | 'onHub' | 'acting' | 'tileChats' | 'titleOfShared'> = {
   loadTileChats: () => client.loadTileChats(),
@@ -64,7 +68,8 @@ const DOES: Omit<Surroundings, 'board' | 'onHub' | 'acting' | 'tileChats' | 'tit
 
 /** Everything of a signed-in person's page, with the notes in it. */
 export function WithNotes({ state, children }: { state: State; children: ReactNode }) {
-  const { board, workspaceMode, actor, tileChats, shared } = state;
+  const { board, workspaceMode, actor, tileChats } = state;
+  const theirs = useKept(shared).value;
   const around = useMemo(
     (): Surroundings => ({
       ...DOES,
@@ -72,9 +77,9 @@ export function WithNotes({ state, children }: { state: State; children: ReactNo
       onHub: workspaceMode === 'hub',
       acting: actor !== null,
       tileChats,
-      titleOfShared: (ref) => shownTitle(shared?.widgets.find((widget) => widget.ref === ref)?.manifest),
+      titleOfShared: (ref) => shownTitle(theirs?.widgets.find((widget) => widget.ref === ref)?.manifest),
     }),
-    [board, workspaceMode, actor, tileChats, shared],
+    [board, workspaceMode, actor, tileChats, theirs],
   );
   return <SurroundingsProvider value={around}>{children}</SurroundingsProvider>;
 }

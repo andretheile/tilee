@@ -1,6 +1,5 @@
-// Sharing with one person: the field for a name or a handle with what they may do beside it, and the
-// people a tile is shared with as rows. A tile's Share dialog and a folder's have the same two; showing
-// notes (notes/ShowDialog.tsx) has the field alone, where people can only look.
+// The field for a person by their name or handle, with what they may do beside it. A tile's Share dialog and a folder's
+// have it; showing notes has it too, where people can only look.
 //
 // The field suggests only people the owner knows already: whom they share a tile with, and who is on
 // one of their lists. The page asks the hub about nobody else while the person types, so it cannot
@@ -8,39 +7,16 @@
 // is answered as on the lists page.
 
 import { useId, useState, type RefObject } from 'react';
-import { parsePersonAddress, personAddress, PERSON_ADDRESS_MAX, type AccountUser, type Audience, type ShareAccess } from '../shared/index.ts';
-import { errorSentence, HubError, type ClientState } from '../client.ts';
+import { SpinnerIcon } from '../components/icons.tsx';
+import { initials } from '../components/people.ts';
+import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
-import { CloseIcon, SpinnerIcon } from './icons.tsx';
-import { initials } from './people.ts';
+import { HubError } from '../request.ts';
+import type { ShareAccess } from '../server/index.ts';
+import { parsePersonAddress, personAddress, PERSON_ADDRESS_MAX, type AccountUser } from '../shared/index.ts';
 
 /** How many people the field suggests at once; typing narrows them. */
 const SUGGESTED = 5;
-
-/** To look, or to change what is in it too, for one part of the audience. */
-export function AccessSelect({ value, label, disabled, onChange }: { value: ShareAccess; label: string; disabled: boolean; onChange: (access: ShareAccess) => void }) {
-  return (
-    <select
-      className="input share-access"
-      aria-label={label}
-      value={value}
-      disabled={disabled}
-      data-access={value}
-      onChange={(event) => onChange(event.target.value === 'edit' ? 'edit' : 'view')}
-    >
-      <option value="view">{t('Can look')}</option>
-      <option value="edit">{t('Can tick and add')}</option>
-    </select>
-  );
-}
-
-/** The people the user shares a tile with by name or has on a list, each once, by name. */
-export function knownPeople(state: ClientState): AccountUser[] {
-  const all = new Map<string, AccountUser>();
-  for (const list of state.lists?.owned ?? []) for (const member of list.members) all.set(member.handle, { handle: member.handle, name: member.name });
-  for (const audience of Object.values(state.shares?.widgets ?? {})) for (const person of audience.persons ?? []) all.set(person.handle, { handle: person.handle, name: person.name });
-  return [...all.values()].sort((a, b) => a.name.localeCompare(b.name) || a.handle.localeCompare(b.handle));
-}
 
 /** The handle in what was typed; a full address with this server's name is that person's handle, and any other stays whole. */
 function handleOf(text: string, serverName: string | null): string {
@@ -173,44 +149,20 @@ export function PersonField({ suggest, known, serverName, disabled, onShare, onS
         </p>
       )}
       {suggestions.length > 0 && !disabled && (
-        <div className="share-suggestions" role="group" aria-label={t('People you know here')}>
-          {suggestions.map((person) => (
-            <button
-              key={person.handle}
-              type="button"
-              className="share-suggestion"
-              data-handle={person.handle}
-              onClick={() => {
-                // Nothing is left to choose about somebody who can only look.
-                if (only) return void onShare(person.handle, 'view');
-                type(`@${person.handle}`);
-                // The next thing to choose is what they may do.
-                document.getElementById(`${id}-view`)?.focus();
-              }}
-            >
-              <span className="avatar avatar-sm" aria-hidden="true">
-                {initials(person.name)}
-              </span>
-              <span className="share-suggestion-name">{person.name}</span>
-              <span className="share-suggestion-handle">@{person.handle}</span>
-            </button>
-          ))}
-        </div>
+        <Suggestions
+          people={suggestions}
+          onPick={(handle) => {
+            // Nothing is left to choose about somebody who can only look.
+            if (only) return void onShare(handle, 'view');
+            type(`@${handle}`);
+            // The next thing to choose is what they may do.
+            document.getElementById(`${id}-view`)?.focus();
+          }}
+        />
       )}
       {far && <p className="share-hint">{t('That is somebody on another server. They can only look, and you see everything once more before it is shared.')}</p>}
       <div className="share-person-do">
-        {!only && (
-          <div className="segmented" role="radiogroup" aria-label={t('What they may do')}>
-            <label>
-              <input type="radio" id={`${id}-view`} name={`${id}-access`} checked={far || access === 'view'} disabled={disabled} onChange={() => setAccess('view')} />
-              <span>{t('Can look')}</span>
-            </label>
-            <label>
-              <input type="radio" name={`${id}-access`} checked={!far && access === 'edit'} disabled={disabled || far} onChange={() => setAccess('edit')} />
-              <span>{t('Can tick and add')}</span>
-            </label>
-          </div>
-        )}
+        {!only && <AccessChoice id={id} access={far ? 'view' : access} onlyLook={far} disabled={disabled} onChange={setAccess} />}
         {/* Not switched off while it works: the focus stays, and a second press does nothing (onSubmit). */}
         <button type="submit" className="button button-primary" disabled={disabled || text.trim() === ''} aria-busy={busy || undefined}>
           {busy && <SpinnerIcon size={13} />}
@@ -221,44 +173,34 @@ export function PersonField({ suggest, known, serverName, disabled, onShare, onS
   );
 }
 
-/** The people it is shared with by name, each with what they may do and a way to stop. */
-export function PersonRows({
-  persons,
-  disabled,
-  onAccess,
-  onStop,
-}: {
-  persons: NonNullable<Audience['persons']>;
-  disabled: boolean;
-  onAccess: (handle: string, access: ShareAccess) => void;
-  onStop: (handle: string) => void;
-}) {
-  if (persons.length === 0) return null;
+/** `onlyLook`: more is not possible for whoever is named. The first choice is found by `id`. */
+function AccessChoice({ id, access, onlyLook, disabled, onChange }: { id: string; access: ShareAccess; onlyLook: boolean; disabled: boolean; onChange: (access: ShareAccess) => void }) {
   return (
-    <ul className="share-options share-persons" aria-label={t('Shared with')}>
-      {persons.map((person) => (
-        <li key={person.handle} className="share-row share-person-row" data-handle={person.handle}>
+    <div className="segmented" role="radiogroup" aria-label={t('What they may do')}>
+      <label>
+        <input type="radio" id={`${id}-view`} name={`${id}-access`} checked={access === 'view'} disabled={disabled} onChange={() => onChange('view')} />
+        <span>{t('Can look')}</span>
+      </label>
+      <label>
+        <input type="radio" name={`${id}-access`} checked={access === 'edit'} disabled={disabled || onlyLook} onChange={() => onChange('edit')} />
+        <span>{t('Can tick and add')}</span>
+      </label>
+    </div>
+  );
+}
+
+function Suggestions({ people, onPick }: { people: readonly AccountUser[]; onPick: (handle: string) => void }) {
+  return (
+    <div className="share-suggestions" role="group" aria-label={t('People you know here')}>
+      {people.map((person) => (
+        <button key={person.handle} type="button" className="share-suggestion" data-handle={person.handle} onClick={() => onPick(person.handle)}>
           <span className="avatar avatar-sm" aria-hidden="true">
             {initials(person.name)}
           </span>
-          <span className="member-names" title={`@${person.handle}`}>
-            <span className="member-name">{person.name}</span>
-            {/* Two people may have chosen the same name. */}
-            {persons.some((other) => other !== person && other.name === person.name) && <span className="member-handle">@{person.handle}</span>}
-          </span>
-          <AccessSelect value={person.access} label={t('What {name} may do', { name: person.name })} disabled={disabled} onChange={(access) => onAccess(person.handle, access)} />
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={t('Stop sharing with {name}', { name: person.name })}
-            title={t('Stop sharing')}
-            disabled={disabled}
-            onClick={() => onStop(person.handle)}
-          >
-            <CloseIcon size={13} />
-          </button>
-        </li>
+          <span className="share-suggestion-name">{person.name}</span>
+          <span className="share-suggestion-handle">@{person.handle}</span>
+        </button>
       ))}
-    </ul>
+    </div>
   );
 }

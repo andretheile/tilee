@@ -381,7 +381,7 @@ export function offeredEntries(state: ClientState, asked: ShownEntry | null = nu
     'page-accounts': true,
     lists: true,
     // Once a tile asked, or a person was told not to ask again.
-    people: server && ((state.peopleAnswers?.length ?? 0) > 0 || (state.askStops?.length ?? 0) > 0),
+    people: server && ((kept('GET /api/me/people').get().value?.answers.length ?? 0) > 0 || (kept('GET /api/me/ask-stops').get().value?.stops.length ?? 0) > 0),
     // Administrators only.
     'new-accounts': state.admin,
     // Not while acting for a page account: that session is no administrator's for the hub.

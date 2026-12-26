@@ -1275,6 +1275,12 @@ export type EntryProjectView = {
 /** The lasting id of a fact: `f-3c8q1dzt`. */
 export type FactId = string;
 
+export type FarShareWanted = {
+  widget: TileName;
+  /** By their whole address. */
+  person: string;
+};
+
 /** The person's secret that a repository is read with, and the one host it goes to. */
 export type FetchSecret = {
   name: SecretName;
@@ -1478,6 +1484,26 @@ export type GalleryIdea = {
 
 export type GalleryIdeasResponse = {
   ideas: Array<GalleryIdea>;
+};
+
+/** A tile that somebody here shares with a person on another server, or offers to them. */
+export type GivenAway = {
+  /** `N` bytes that are written in base64url without padding, in exactly one way. */
+  share: string;
+  title: SharedTitle;
+  state: State;
+  /** For one that ended. */
+  why: Reason | null;
+  offeredAt: Time;
+  answeredAt: Time | null;
+  endedAt: Time | null;
+  widget: string;
+  /** By their whole address. */
+  person: string;
+  /** What they call themselves, once they took it. */
+  name: string | null;
+  /** Their server has yet to hear of it, or of its end. */
+  onItsWay: boolean;
 };
 
 export type GivenFile = {
@@ -2917,6 +2943,12 @@ export type OnItsWay = {
   project?: 'there' | 'installing';
 };
 
+/** The newest first, with what ended within the last year. */
+export type OtherServers = {
+  given: Array<GivenAway>;
+  received: Array<TakenIn>;
+};
+
 /** Somebody else's page or fact, as a link names it: `@nora/p-7k2m9xq4`. Whether the person sees it is another question. */
 export type OthersNote = string;
 
@@ -3720,6 +3752,9 @@ export type PutDataResponse = {
 /** What a parameter of a query is. */
 export type QueryParamKind = 'text' | 'number' | 'date' | 'boolean';
 
+/** Why a share ended, as this side keeps it. */
+export type Reason = 'stopped' | 'declined' | 'left' | 'tile' | 'account' | 'expired' | 'blocked' | 'replaced' | 'refused';
+
 /** How often in a row it failed. */
 export type RefreshFailing = {
   times: number;
@@ -4143,12 +4178,29 @@ export type Sha256 = string;
 /** What somebody may do with the data of a tile that is shared with them. */
 export type ShareAccess = 'view' | 'edit';
 
+export type ShareConfirmed = {
+  code: string;
+};
+
 /** A line of the log as the page has it: the code for its reader's language, and the English for whoever has none. */
 export type ShareLogEntry = {
   at: string;
   widget: string;
   change: string;
   changeSaid?: Said;
+};
+
+/** What would be shared, for the person to look at, and the code that confirms exactly this. */
+export type ShareProposal = {
+  /** `N` bytes that are written in base64url without padding, in exactly one way. */
+  code: string;
+  until: Time;
+  widget: string;
+  title: SharedTitle;
+  person: string;
+  /** A server's name: the host of its address in lower-case ASCII, with its port when that is not 443. Two servers are the same if and only if their names are the same text. */
+  server: string;
+  standing: ServerStanding;
 };
 
 export type SharedInfo = {
@@ -4305,6 +4357,9 @@ export type SpokenMessage = 'read' | 'aloud';
 /** What a thing in a tile held, in eight characters. */
 export type Stamp = string;
 
+/** Where a share stands. */
+export type State = 'offered' | 'accepted' | 'ended';
+
 /** For how long an agent stays signed in: always, or so many hours. */
 export type StaySignedIn = 'always' | 1 | 4 | 12 | 24;
 
@@ -4401,6 +4456,22 @@ export type TakeResponse = {
   revision?: string | null;
   /** The tile that came onto the board. */
   widget?: TileName;
+};
+
+/** A tile that somebody on another server shares with a person here, or offers to them. */
+export type TakenIn = {
+  /** `N` bytes that are written in base64url without padding, in exactly one way. */
+  share: string;
+  title: SharedTitle;
+  state: State;
+  /** For one that ended. */
+  why: Reason | null;
+  offeredAt: Time;
+  answeredAt: Time | null;
+  endedAt: Time | null;
+  ref: string;
+  owner: AccountUser;
+  server: TileServer;
 };
 
 /** The idea of the gallery that a playbook came with, and its person's word on it. */
@@ -5380,6 +5451,12 @@ export interface Routes {
   'POST /api/now-lines/undo': { body: Undo; answer: Nothing };
   'DELETE /api/now-note': { answer: Nothing };
   'DELETE /api/now/{tile}': { answer: NowEntries };
+  'GET /api/other-servers': { answer: OtherServers };
+  'POST /api/other-servers/given': { body: FarShareWanted; answer: ShareProposal };
+  'POST /api/other-servers/given/confirm': { body: ShareConfirmed; answer: GivenAway };
+  'DELETE /api/other-servers/given/{share}': { answer: GivenAway };
+  'DELETE /api/other-servers/received/{server}/{share}': { answer: TakenIn };
+  'POST /api/other-servers/received/{server}/{share}/accept': { answer: TakenIn };
   'GET /api/pages/{handle}': { query: {
   as?: string;
 }; answer: AccountPage };

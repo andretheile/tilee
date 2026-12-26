@@ -5,7 +5,6 @@ import { useEffect, useMemo, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
 import { underAnswer, underMessage } from '../components/Chat.tsx';
 import { inBar } from '../components/Chrome.tsx';
-import { givenOf } from '../components/OtherServers.tsx';
 import { settingsSections } from '../components/settings-entries.ts';
 import { audienceSentence } from '../components/Tile.tsx';
 import {
@@ -26,9 +25,10 @@ import {
   type Surroundings,
 } from '../day/index.ts';
 import { useLanguage } from '../i18n/index.ts';
-import { whenLeaving } from '../server/index.ts';
+import { useKept, whenLeaving } from '../server/index.ts';
 import { parseWidgetRef } from '../shared/index.ts';
 import { shownTitle } from '../tile/index.ts';
+import { givenIn, otherServers, shares } from '../sharing/index.ts';
 import { Bell } from './notices/Bell.tsx';
 
 type State = ReturnType<typeof client.getState>;
@@ -69,7 +69,8 @@ const DOES: Pick<Surroundings, 'chooseAgent' | 'askAssistant' | 'loadAgents' | '
 const accountOf = (board: State['board']): string | null => (board?.mode === 'server' ? board.user : null);
 
 function useAround(state: State): Surroundings {
-  const { board, workspaceMode, agents, models, shares, otherServers } = state;
+  const { board, workspaceMode, agents, models } = state;
+  const [shared, away] = [useKept(shares).value, useKept(otherServers).value];
   // A tile's title is in the page's language.
   const language = useLanguage();
   return useMemo(
@@ -85,9 +86,9 @@ function useAround(state: State): Surroundings {
         .filter(([name]) => !parseWidgetRef(name))
         .map(([name, info]) => ({ name, title: shownTitle(info.manifest) }))
         .sort((a, b) => a.title.localeCompare(b.title)),
-      audienceOf: (tile) => audienceSentence(shares?.widgets[tile], givenOf({ otherServers }, tile)),
+      audienceOf: (tile) => audienceSentence(shared?.widgets[tile], givenIn(away, tile)),
     }),
-    [board, workspaceMode, agents, models, shares, otherServers, language],
+    [board, workspaceMode, agents, models, shared, away, language],
   );
 }
 

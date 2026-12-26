@@ -28,11 +28,9 @@ standOn({
   subscribe: (hearer) => (page.hearers.add(hearer), () => page.hearers.delete(hearer)),
   board: () => page.board,
   view: () => 'draft',
-  shared: () => null,
   me: () => 'mira',
   actor: () => null,
   onHub: () => false,
-  loadShared: async () => {},
   show: (board) => {
     page.board = board;
     for (const hearer of [...page.hearers]) hearer();

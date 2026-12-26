@@ -358,7 +358,7 @@ export const de = {
   // --- The time zone (Account.tsx) -----------------------------------------------------------------
   "Use this device's: {zone}": 'Zeitzone dieses Geräts: {zone}',
 
-  // --- Shared with me (Sharing.tsx) ----------------------------------------------------------------
+  // --- Shared with me (sharing/) ----------------------------------------------------------------
   Sharing: 'Teilen',
   Admin: 'Admin',
   'Your lists': 'Deine Listen',
@@ -368,7 +368,7 @@ export const de = {
   'Shared by {name}': 'Geteilt von {name}',
   'This tile is not shared with you, or there is none at this address.': 'Diese Kachel ist nicht mit dir geteilt, oder unter dieser Adresse gibt es keine.',
 
-  // --- Your lists (Sharing.tsx) --------------------------------------------------------------------
+  // --- Your lists (sharing/) --------------------------------------------------------------------
   'A list is a group of people, such as your family. Share a tile with a list and everyone on it sees it. Only you see what a list is called and who is on it.':
     'Eine Liste ist eine Gruppe von Leuten, etwa deine Familie. Teilst du eine Kachel mit einer Liste, sehen sie alle darauf. Nur du siehst, wie eine Liste heißt und wer darauf steht.',
   'Who shares with you by name': 'Wer namentlich mit dir teilt',
@@ -403,7 +403,7 @@ export const de = {
   'You always see your own tiles; add other people.': 'Deine eigenen Kacheln siehst du sowieso; füge andere Leute hinzu.',
   'You already have a list with that name.': 'Du hast schon eine Liste mit diesem Namen.',
 
-  // --- Tiles between servers (OtherServers.tsx) -----------------------------------------------------
+  // --- Tiles between servers (sharing/) -----------------------------------------------------
   '{name} (@{handle})': '{name} (@{handle})',
   '{server} cannot prove that it runs an unchanged Tilee.': '{server} kann nicht nachweisen, dass dort ein unverändertes Tilee läuft.',
   unproven: 'nicht nachgewiesen',
@@ -478,7 +478,7 @@ export const de = {
   'The tile or the other server changed meanwhile, so nothing was shared. Look at it once more.':
     'Die Kachel oder der andere Server hat sich inzwischen geändert, darum wurde nichts geteilt. Schau es dir noch einmal an.',
 
-  // --- The share dialog (ShareDialog.tsx) ----------------------------------------------------------
+  // --- The share dialog (sharing/) ----------------------------------------------------------
   'Can look': 'Nur ansehen',
   'Can tick and add': 'Abhaken und ergänzen',
   'The builder is still working on this tile. You can share it when it is finished.':
@@ -533,7 +533,7 @@ export const de = {
     'Sie können sie nie ändern und sehen nie, wer sie geändert hat. Suchmaschinen werden gebeten, wegzubleiben. Widerrufst du den Link, funktioniert er sofort nicht mehr.',
   'Manage your lists': 'Deine Listen verwalten',
 
-  // --- A page (PageView.tsx) -----------------------------------------------------------------------
+  // --- A page (visitors/) -----------------------------------------------------------------------
   'The server answered {status}.': 'Der Server hat mit {status} geantwortet.',
   'Your page is off': 'Deine Seite ist aus',
   'No page here': 'Keine Seite hier',
@@ -564,14 +564,14 @@ export const de = {
   '{title}, by {name}': '{title}, von {name}',
   '{title}, by {name} (@{handle})': '{title}, von {name} (@{handle})',
 
-  // --- A public link (PublicPage.tsx) --------------------------------------------------------------
+  // --- A public link (visitors/) --------------------------------------------------------------
   'Shared tile': 'Geteilte Kachel',
   'Its owner may have stopped sharing it. Ask them for a new link.':
     'Vielleicht wird es nicht mehr geteilt. Bitte die Person, die es geteilt hat, um einen neuen Link.',
   '{title}, shared by {name}': '{title}, geteilt von {name}',
   'Shared by {name}, a user of {app}': 'Geteilt von {name}, auf {app}',
 
-  // --- Explore (Explore.tsx) -----------------------------------------------------------------------
+  // --- Explore (visitors/) -----------------------------------------------------------------------
   Explore: 'Entdecken',
   'Explore is not on here': 'Entdecken ist hier nicht eingeschaltet',
   'This server does not list its pages.': 'Dieser Server listet seine Seiten nicht auf.',
@@ -4309,7 +4309,7 @@ export const de = {
   'New folder…': 'Neuer Ordner…',
   'Name of the new folder': 'Name des neuen Ordners',
   'Create folder': 'Ordner anlegen',
-  // A folder's Share (FolderShare.tsx): its own tiles shared with the same people in one go.
+  // A folder's Share (sharing/): its own tiles shared with the same people in one go.
   'Share the tiles of “{folder}”': 'Die Kacheln von „{folder}“ teilen',
   'Each of your tiles in it is shared with the people you choose, as if you shared it on its own. The folder itself is not shared.':
     'Jede deiner Kacheln darin wird mit den Leuten geteilt, die du wählst, als hättest du sie einzeln geteilt. Der Ordner selbst wird nicht geteilt.',

@@ -29,13 +29,22 @@ interface Again {
 
 /** The answers that are kept, each with the event that says it is another one now, or with more about that. */
 const AGAIN = {
+  'GET /api/asks': { on: ['asks'], onEveryPage: true },
   'GET /api/channels': 'channels',
+  'GET /api/lists': { on: ['shares'], sinceStream: true },
+  'GET /api/me/ask-stops': { on: [] },
+  'GET /api/me/page': 'page',
+  // Some of the event `people` as well, for this one and the tiles of others (sharing/shares.ts).
+  'GET /api/me/people': { on: [] },
   'GET /api/notices': { on: ['notices'], within: 3000 },
+  'GET /api/other-servers': { on: ['shares', 'shared'], sinceStream: true },
   // They are of the tiles on the board.
   'GET /api/playbooks': { on: ['playbooks', 'board'] },
   'GET /api/proposed': { on: ['proposed'], onEveryPage: true },
   'GET /api/routines': 'routines',
   'GET /api/rules': 'rules',
+  'GET /api/shared': 'shared',
+  'GET /api/shares': { on: ['shares'], sinceStream: true, onEveryPage: true },
 } as const satisfies Partial<Record<Read, string | Again>>;
 
 type Keeps = keyof typeof AGAIN;

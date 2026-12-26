@@ -48,10 +48,10 @@ const PARTS = {
     components/Voice
   `,
   notes: '',
-  sharing: `
-    ask-words asks components/AskOthers components/AskPrepared components/Explore components/FolderShare components/OtherServers components/PageView
-    components/People components/PublicPage components/ShareDialog components/SharePerson components/Sharing components/Visitor
-  `,
+  sharing: '',
+  // What anyone may open without an account. No area, and not behind sharing's door: whatever such a page reaches is in the
+  // page's first script (App.tsx), which must stay without the board.
+  visitors: '',
   gallery: `
     gallery components/Gallery components/GalleryCards components/OwnCards components/Place components/Proposals components/ShareCopies components/StartersToTry components/Take
     components/TileUpdate components/VisitorGallery
@@ -64,29 +64,28 @@ const PARTS = {
   settings: 'components/Settings components/SettingsWindow components/settings-entries',
   help: 'help components/Help components/HelpClip components/HelpSearch',
 
-  page: 'App BoardApp SignedIn board-client board-shown early main components/Notices components/VisitorBoard',
+  page: 'App BoardApp SignedIn board-client board-shown early main components/Notices',
 } as const;
 
 type Part = keyof typeof PARTS;
 const ORDER = Object.keys(PARTS) as Part[];
 /** The areas that do not know each other. */
-const BESIDE: readonly Part[] = ['board', 'day', 'chat', 'notes', 'sharing', 'gallery', 'workbench', 'settings', 'help'];
+const BESIDE: readonly Part[] = ['board', 'day', 'chat', 'notes', 'sharing', 'visitors', 'gallery', 'workbench', 'settings', 'help'];
 
 /** How many imports still go where none may, by direction. Lower a number when some are gone; never raise one. */
 const LEFT: Readonly<Record<string, number>> = {
   'board > chat': 3, 'board > client': 7, 'board > gallery': 2, 'board > page': 1, 'board > settings': 1,
-  'board > sharing': 6, 'board > workbench': 7,
-  'chat > board': 2, 'chat > client': 12, 'chat > gallery': 6, 'chat > settings': 2, 'chat > sharing': 1,
+  'board > sharing': 2, 'board > workbench': 7,
+  'chat > board': 2, 'chat > client': 12, 'chat > gallery': 6, 'chat > settings': 2,
   'chat > workbench': 3,
   'client > board': 3, 'client > chat': 2, 'client > entry': 2, 'client > tile': 1,
   'entry > board': 1, 'entry > chat': 3, 'entry > client': 17, 'entry > gallery': 3, 'entry > workbench': 1,
   'gallery > board': 1, 'gallery > chat': 2, 'gallery > client': 8, 'gallery > sharing': 1, 'gallery > workbench': 4,
   'look > client': 2, 'look > tile': 1,
   'page > client': 2,
-  'parts > client': 5, 'parts > entry': 1,
-  'settings > board': 2, 'settings > chat': 1, 'settings > client': 3, 'settings > gallery': 1, 'settings > sharing': 1,
+  'parts > client': 3, 'parts > entry': 1,
+  'settings > board': 2, 'settings > chat': 1, 'settings > client': 3, 'settings > gallery': 1,
   'settings > workbench': 9,
-  'sharing > board': 6, 'sharing > chat': 1, 'sharing > client': 12, 'sharing > gallery': 2, 'sharing > page': 1,
   'words > help': 2,
   'workbench > chat': 1, 'workbench > client': 15, 'workbench > gallery': 3,
 };

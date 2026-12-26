@@ -47,7 +47,7 @@ import { canReach, chosenTheme, editWaits, errorSentence, HubError, type BoardCl
 import { loadPage, navigate, prefersDark, revealNextLook, useReveal } from '../hooks.ts';
 import { formatNumber, t, tx } from '../i18n/index.ts';
 import { chooseLite, lite } from '../lite.ts';
-import { kept, useKept } from '../server/index.ts';
+import { ask, kept, useKept, type PageChosen } from '../server/index.ts';
 import { isAdjusted, layoutOf, lookStyle, tidyTheme, unadjusted, withLayout, withLook, withoutLook, withStyle, withVariant } from '../theme-file.ts';
 import { canStayAwake, chooseWall, keepNight, readNight, type Night } from '../wall.ts';
 import { LoadingRows } from './Skeleton.tsx';
@@ -788,28 +788,32 @@ const ABOUT_MAX = 160;
 /** What is left of a field is said from here on: before, nobody has to count. */
 const FEW_LEFT = 20;
 
-export function PageSettingsPanel({ state, client }: { state: ClientState; client: BoardClient }) {
+const pageSettings = kept('GET /api/me/page');
+
+export function PageSettingsPanel({ state }: { state: ClientState }) {
   // What the user just chose shows at once, until the hub has answered.
-  const [chosen, setChosen] = useState<Partial<NonNullable<ClientState['pageSettings']>>>({});
-  const settings = state.pageSettings ? { ...state.pageSettings, ...chosen } : null;
+  const [chosen, setChosen] = useState<PageChosen>({});
+  const known = useKept(pageSettings).value;
+  const settings = known ? { ...known, ...chosen } : null;
   const [about, setAbout] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const ids = { about: useId() };
   useEffect(() => {
-    void client.loadPageSettings();
-  }, [client]);
+    void pageSettings.load();
+  }, []);
   useUnsaved(busy !== 'about' && about !== null && about !== settings?.about);
   if (!settings) return <LoadingRows />;
   const shown = about ?? settings.about;
   const left = ABOUT_MAX - [...shown].length;
   const picture = state.board?.theme.background.kind === 'image';
-  const save = async (key: string, patch: Parameters<BoardClient['savePageSettings']>[0]) => {
+  const save = async (key: string, patch: PageChosen) => {
     setBusy(key);
     setError(null);
     if (key !== 'about') setChosen(patch);
     try {
-      await client.savePageSettings(patch);
+      const now = await ask('PUT /api/me/page', { body: patch });
+      pageSettings.change(() => now);
       if (key === 'about') setAbout(null);
     } catch (failure) {
       setError(errorSentence(failure));

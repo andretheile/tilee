@@ -30,7 +30,6 @@ import { AddressPanel } from './Mail.tsx';
 import { PageAccountsPanel } from './PageAccounts.tsx';
 import { PasskeysSettings } from './Passkeys.tsx';
 import { SignInsSettings } from './SignIns.tsx';
-import { PeopleSettings } from './People.tsx';
 import { ProjectsSettings } from './Projects.tsx';
 import { ProposalsSettings } from './Proposals.tsx';
 import { SecretsSettings } from './Secrets.tsx';
@@ -118,11 +117,14 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
   const focusNext = useRef<'content' | SettingsEntry | null>(null);
 
   // Whether "Your name in tiles" has anything to show.
+  const [answers, askStops] = [kept('GET /api/me/people'), kept('GET /api/me/ask-stops')];
+  useKept(answers);
+  useKept(askStops);
   useEffect(() => {
     if (state.board?.mode !== 'server') return;
-    void client.loadPeopleAnswers();
-    void client.loadAskStops();
-  }, [client, state.board?.mode]);
+    void answers.load();
+    void askStops.load();
+  }, [state.board?.mode]);
 
   // The forms with something typed that is not saved, and what was pressed that would leave them.
   const unsaved = useRef(new Set<string>());
@@ -483,11 +485,9 @@ function EntryContent({ entry, state, client, focus, onModels, onOpen, onFirstSt
     case 'connectors':
       return <ConnectorSettings state={state} client={client} />;
     case 'page':
-      return <PageSettingsPanel state={state} client={client} />;
+      return <PageSettingsPanel state={state} />;
     case 'page-accounts':
       return <PageAccountsPanel state={state} client={client} />;
-    case 'people':
-      return <PeopleSettings state={state} client={client} />;
     case 'new-accounts':
       return <NewAccountsSettings state={state} client={client} />;
     case 'accounts':
