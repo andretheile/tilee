@@ -9,7 +9,7 @@ use crate::{Asked, Reply, Web};
 
 const LENGTH: usize = 768;
 
-/// The service that turns texts into vectors, as `embed/server.py` answers without a model (`EMBED_BACKEND=hash`): texts
+/// The service that turns texts into vectors, as `crates/embed` answers without a model (`EMBED_BACKEND=hash`): texts
 /// that have words in common are close to each other.
 pub struct EmbeddingStandIn {
     web: Web,
@@ -106,7 +106,7 @@ fn asked_for(body: &Value) -> (String, Vec<String>) {
     (body["task"].as_str().unwrap().to_owned(), texts.collect())
 }
 
-/// Each word counts for the number that its hash says (`embed/backends.py`).
+/// Each word counts for the number that its hash says (`crates/embed/src/hashed.rs`).
 fn vector(text: &str) -> Vec<f64> {
     let mut vector = vec![0.0_f64; LENGTH];
     for word in text.to_lowercase().split(|c: char| !c.is_alphanumeric() && c != '_').filter(|word| !word.is_empty()) {

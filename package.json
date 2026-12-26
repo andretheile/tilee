@@ -12,7 +12,7 @@
     "dev": "node tools/dev/start.mjs",
     "dev:init": "node tools/dev/workspace.mjs",
     "build": "pnpm --filter @tilee/shell build && cargo build --release --locked -p tilee-hub -p tilee-pictures",
-    "native": "test \"$NATIVE_BUILT\" = 1 || cargo build --release --locked -p tilee-hub -p tilee-pictures -p tilee-provisioner -p tilee-gallery -p tilee-trial -p tilee-runner -p tilee-workspace",
+    "native": "test \"$NATIVE_BUILT\" = 1 || cargo build --release --locked -p tilee-hub -p tilee-pictures -p tilee-provisioner -p tilee-gallery -p tilee-trial -p tilee-runner -p tilee-workspace -p tilee-embed",
     "start": "target/release/tilee-hub",
     "hub:admin": "cargo run --quiet --locked -p tilee-hub -- admin",
     "test": "cargo test --workspace --locked",

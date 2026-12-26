@@ -1,14 +1,14 @@
 // Finding widgets by meaning, end to end: the real hub with EMBED_URL, the
-// real service (embed/server.py with its hash backend, which needs nothing but Python), and the
+// real service (crates/embed with its hash backend, which needs no model), and the
 // fake runner, whose builder run asks POST /api/widgets/search with its run token as
 // `bin/board library search` does through the real runner. The page shows the builder's answer.
 // An assistant run's token is refused; the service's log holds no text of a widget or a request.
 
 import { spawn, type ChildProcess } from 'node:child_process';
-import path from 'node:path';
+import { built } from '../api/support/trial.ts';
 import { expect, test } from '../support/browser.ts';
 import { FakeRunner, type AgentState } from '../support/fake-runner.ts';
-import { ROOT, freePorts, startServerHub } from '../support/hub.ts';
+import { freePorts, startServerHub } from '../support/hub.ts';
 import { skipFirstVisit, boardFiles, PASSWORD } from '../support/server.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
@@ -24,7 +24,7 @@ test.afterEach(() => {
 test('the builder searches the user\'s own widgets by meaning before it builds, and the page shows what it found', async ({ browser }) => {
   test.setTimeout(90_000);
   const [port] = await freePorts(1);
-  service = spawn('python3', ['-I', '-B', '-u', path.join(ROOT, 'embed', 'server.py')], { env: { PATH: process.env.PATH ?? '', EMBED_BACKEND: 'hash', EMBED_PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
+  service = spawn(built('tilee-embed'), { env: { EMBED_BACKEND: 'hash', EMBED_PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
   service.stdout?.on('data', (chunk) => (serviceLog += String(chunk)));
   service.stderr?.on('data', (chunk) => (serviceLog += String(chunk)));
   await expect.poll(async () => (await fetch(`http://127.0.0.1:${port}/healthz`).catch(() => null))?.status ?? 0, { timeout: 15_000 }).toBe(200);
@@ -81,7 +81,7 @@ test('the builder searches the user\'s own widgets by meaning before it builds, 
     expect(searched[1]).toMatchObject({ mode: 'assistant', status: 403, body: { error: { code: 'token_not_allowed' } } });
 
     // The service logged counts and times, never a text.
-    expect(serviceLog).toContain('"event": "embed"');
+    expect(serviceLog).toContain('embed task=query texts=1');
     for (const word of ['forecast', 'Weather', 'rain', 'Build me']) expect(serviceLog).not.toContain(word);
   } finally {
     await runner?.disconnect();
