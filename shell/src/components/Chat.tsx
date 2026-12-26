@@ -9,7 +9,8 @@
 // written with what the agent is doing, stop, new conversation, and a clear state when there is no
 // workspace yet, the workspace is offline, no agent is connected, or the agent's login has expired.
 //
-// Under the answer of a run stand the cards of what it proposed; those of other areas come from there (underAnswer).
+// Under the answer of a run stand the cards of what it proposed; those of other areas come from there (underAnswer,
+// underMessage).
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType } from 'react';
 import { agentOf, agents, atText, availability, canRun, chooseAgent, deadlines, resumeAgent, startLogin, untilText, useSignIn } from '../agents/index.ts';
@@ -66,7 +67,6 @@ import { JobRequestCard } from './Jobs.tsx';
 import { SettingProposalCard } from './ProjectSettings.tsx';
 import { AskedKey, AskedPages, AskedSettingsCard } from './SettingsCards.tsx';
 import { ChatLook } from './TryLook.tsx';
-import { PlaybooksChanged } from './Playbooks.tsx';
 import { ContentsChanged } from './ChatContents.tsx';
 import { ProposedChanges } from './Proposed.tsx';
 import { AT_END, ChatTopics } from './ChatTopics.tsx';
@@ -106,6 +106,9 @@ export const underAnswer = offers<{
   load: () => void;
   Card: ComponentType<{ run: string; titleOf: (tile: string) => string }>;
 }>();
+
+/** What other areas show under a message of the assistant or the builder, from what the message itself tells. */
+export const underMessage = offers<ComponentType<{ message: ChatMessage; titleOf: (tile: string) => string }>>();
 
 /** Under the builder's answers, what it found in the gallery instead of building. `original`: the request it answered, as long as it is in the conversation; `live`: the tiles can be tried. */
 export const FoundTiles = place<{ run: string; offers: readonly OfferCard[]; original: string | null; live: boolean }>();
@@ -1691,7 +1694,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                   {message.offers && message.offers.length > 0 && message.role === 'agent' && !state.noBuilder && (
                     <FoundTiles run={message.run ?? message.id} offers={message.offers} original={message.run ? (requestOf.get(message.run) ?? null) : null} live={message.id === lastOffers} />
                   )}
-                  {message.role === 'agent' && message.playbooks && message.playbooks.length > 0 && <PlaybooksChanged names={message.playbooks} titleOf={titleOf} client={client} />}
+                  {message.role === 'agent' && underMessage.all().map((Card, i) => <Card key={i} message={message} titleOf={titleOf} />)}
                   {looks && looks.length > 0 && (
                     <div className="chat-proposals" data-run={message.run}>
                       {looks.map((look) => (

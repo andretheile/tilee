@@ -15,12 +15,10 @@ import { LANGUAGE_NAMES, t, useLanguage } from '../i18n/index.ts';
 import { kept, useKept } from '../server/index.ts';
 import { entryName, isLeaving, settingsPath, type SettingsEntry, type SettingsFocus, type ShownEntry } from '../settings-place.ts';
 import { account, identities, useAccount, zoneLabel } from '../entry/index.ts';
-import { ChannelsSettings } from './Channels.tsx';
 import { DatabaseSettings } from './Database.tsx';
 import { WithHint } from './Hint.tsx';
 import { BoardHistory } from './History.tsx';
 import { BackIcon, ChevronIcon, CloseIcon, LeaveIcon, SearchIcon } from './icons.tsx';
-import { PlaybooksSettings } from './Playbooks.tsx';
 import { PeopleSettings } from './People.tsx';
 import { ProjectsSettings } from './Projects.tsx';
 import { SecretsSettings } from './Secrets.tsx';
@@ -452,10 +450,6 @@ function EntryContent({ entry, state, client, focus, onOpen, onFirstSteps, onTit
           <BoardHistory state={state} client={client} />
         </div>
       );
-    case 'channels':
-      return <ChannelsSettings state={state} client={client} />;
-    case 'playbooks':
-      return <PlaybooksSettings state={state} client={client} />;
     case 'secrets':
       return <SecretsSettings state={state} client={client} />;
     case 'mailbox':

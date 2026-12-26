@@ -1,7 +1,9 @@
 // Notifications on this device (the channel `device`, crates/channels/src/devices.rs): the browser's part. The
-// page asks for permission only from the person's press on "Allow on this device" in Settings, and
-// registers the small worker (public/sw.js, no fetch handler) only then. The number on the icon is set
-// whenever the page has loaded the notices, where the browser has the Badging API.
+// page asks for permission only from the person's press on "Turn on" in Settings, and registers the small worker
+// (public/sw.js, no fetch handler) only then. The number on the icon follows the bell (notices.ts), where the browser
+// has the Badging API.
+
+import { ask, type DeviceSubscription } from '../server/index.ts';
 
 /** What this browser can do: push, push only once the page is on the home screen (an iPhone's or iPad's tab), or none. */
 export type PushSupport = 'ok' | 'home-screen' | 'none';
@@ -64,7 +66,7 @@ export class PushRefused extends Error {
  * Called from the press itself: asks for permission first (while the press counts), then registers
  * the worker and subscribes with the hub's key. The subscription as the hub takes it.
  */
-export async function subscribeHere(key: string): Promise<{ endpoint: string; keys: { p256dh: string; auth: string } }> {
+export async function subscribeHere(key: string): Promise<DeviceSubscription> {
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') throw new PushRefused('denied');
   try {
@@ -78,6 +80,22 @@ export async function subscribeHere(key: string): Promise<{ endpoint: string; ke
   } catch {
     throw new PushRefused('failed');
   }
+}
+
+/**
+ * This browser gets nothing more of these accounts on its lock screen: it leaves each one's list, while the hub still
+ * knows who asks, and its own subscription ends.
+ */
+export async function forgetThisDevice(accounts: Iterable<string>): Promise<void> {
+  for (const account of new Set(accounts)) {
+    const device = thisDevice(account);
+    if (device === null) continue;
+    // Gone there already, or the hub not reached: the browser's own subscription ends all the same.
+    await ask('DELETE /api/channels/device/{device}', { device }).catch(() => {});
+    await unsubscribeHere();
+    rememberDevice(account, null);
+  }
+  setIconBadge(0);
 }
 
 /** This browser's subscription ends too when the person removes this device. */

@@ -16,10 +16,9 @@ import { SettingsFoot, useUnsaved } from '../components/settings-foot.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
 import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
-import { useKept, type Routine, type Routines } from '../server/index.ts';
+import { useKept, type ChannelName, type Routine, type Routines } from '../server/index.ts';
 import { settingsPlace } from '../settings-place.ts';
-import type { ChannelName } from '../shared/index.ts';
-import { CHANNEL_TEXT, usableChannels } from './channels.ts';
+import { CHANNEL_TEXT, channels, usableChannels } from './channels.ts';
 import { scheduleText } from './routine-words.ts';
 import { createRoutine, routines, updateRoutine } from './routines.ts';
 import { useSurroundings, type Surroundings } from './surroundings.ts';
@@ -45,6 +44,7 @@ function morningPrompt(): string {
 export function ArrangeMorning({ onRoutines }: { onRoutines: () => void }) {
   const around = useSurroundings();
   const { value: data, error: unread } = useKept(routines);
+  const { value: told } = useKept(channels);
   const stateId = useId();
   const switchRef = useRef<HTMLInputElement>(null);
   const [asking, setAsking] = useState(false);
@@ -55,7 +55,7 @@ export function ArrangeMorning({ onRoutines }: { onRoutines: () => void }) {
   useEffect(() => {
     void routines.load();
     around.loadAgents();
-    around.loadChannels();
+    if (around.account !== null) void channels.load();
     // Asked for once, when the entry opens.
   }, []);
 
@@ -145,7 +145,7 @@ export function ArrangeMorning({ onRoutines }: { onRoutines: () => void }) {
       {asking && !marked && (
         <SwitchOn
           data={data}
-          channels={usableChannels(around.channels)}
+          channels={usableChannels(told)}
           onClose={() => {
             setAsking(false);
             switchRef.current?.focus();

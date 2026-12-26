@@ -81,7 +81,10 @@ async fn the_page_knows_what_it_may_ask() {
     fs::write(&providers, r#"{"providers":[{"id":"club","name":"Club","issuer":"https://club.example","clientId":"tilee","clientSecret":"none"}]}"#).unwrap();
     let key = world.folder.path().join("key.pem");
     fs::write(&key, GitHubStandIn::start(&[]).await.key()).unwrap();
+    // With an address at which a browser takes notifications: another hub has no routes for them.
     let switches = [
+        ("PUBLIC_ORIGIN", "https://board.example.org"),
+        ("WIDGET_ORIGIN", "https://tiles.example.org"),
         ("PASSKEYS", "on"),
         ("MCP", "on"),
         ("OIDC_FILE", providers.to_str().unwrap()),

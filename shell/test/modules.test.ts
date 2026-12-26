@@ -42,9 +42,8 @@ const PARTS = {
     components/Chrome components/FolderDialogs components/History components/Proposed components/TakenOff components/Tile
     components/TileMenu components/TileSheet components/Wall components/WidgetHistory
   `,
-  day: `
-    device-push components/Channels components/NoticesPanel components/Playbooks
-  `,
+  // All of it is in its folder.
+  day: '',
   chat: `
     asked-settings asking attachments chat-reports voice/* components/Chat
     components/ChatTopics components/SettingsCards components/Voice
@@ -74,14 +73,13 @@ const BESIDE: readonly Part[] = ['board', 'day', 'chat', 'notes', 'sharing', 'ga
 
 /** How many imports still go where none may, by direction. Lower a number when some are gone; never raise one. */
 const LEFT: Readonly<Record<string, number>> = {
-  'board > chat': 3, 'board > client': 9, 'board > day': 1, 'board > page': 1, 'board > settings': 1, 'board > sharing': 7,
-  'chat > board': 3, 'chat > client': 6, 'chat > day': 1, 'chat > settings': 1, 'chat > sharing': 1, 'chat > workbench': 3,
-  'client > board': 3, 'client > chat': 2, 'client > day': 1, 'client > tile': 4,
-  'day > board': 2, 'day > chat': 2, 'day > client': 3, 'day > notes': 1, 'day > sharing': 4, 'day > workbench': 2,
+  'board > chat': 3, 'board > client': 9, 'board > page': 1, 'board > settings': 1, 'board > sharing': 7,
+  'chat > board': 3, 'chat > client': 6, 'chat > settings': 1, 'chat > sharing': 1, 'chat > workbench': 3,
+  'client > board': 3, 'client > chat': 2, 'client > tile': 4,
   'look > client': 2, 'look > tile': 1,
-  'page > client': 3,
+  'page > client': 2,
   'parts > client': 2,
-  'settings > board': 2, 'settings > client': 3, 'settings > day': 2, 'settings > sharing': 1,
+  'settings > board': 2, 'settings > client': 3, 'settings > sharing': 1,
   'settings > workbench': 8,
   'sharing > board': 6, 'sharing > chat': 1, 'sharing > client': 10, 'sharing > page': 1,
   'tile > board': 3, 'tile > chat': 1, 'tile > client': 7,

@@ -77,7 +77,7 @@ const CHUNKS = [
  * imports a name through it brings the file behind that name, and not all the others. Without this the page that signs
  * in, which shows the first tiles to try, would bring all of the gallery.
  */
-export const DOOR = /[\\/]src[\\/](?:server|tile|entry|board|day|chat|notes|sharing|gallery|workbench|settings|help)[\\/]index\.ts$/;
+export const DOOR = /[\\/]src[\\/](?:server|agents|tile|entry|board|day|chat|notes|sharing|gallery|workbench|settings|help)[\\/]index\.ts$/;
 
 export default defineConfig({
   plugins: [react(), earlyScript(), ...(process.env.HUB ? [behindVite(process.env.HUB)] : [])],

@@ -1,3 +1,6 @@
+import type { NoticeEntry, NoticesResponse as Notices } from '../../../shell/src/server/api.ts';
+import type { NoticeFacts } from '../../../shell/src/shared/types.ts';
+
 // What goes over the wire, as the page has it, and the words and limits it knows.
 import type { LibraryEntry, PreparedOffer as PreparedOfferView } from '../../../shell/src/server/api.ts';
 
@@ -13,8 +16,10 @@ export type {
   Agents as AgentsResponse,
   AppScope,
   AssistantWishes as AssistantWishesResponse,
+  ChannelsResponse,
   CodeStarted,
   ContributionResponse,
+  DeviceAllowedResponse,
   FinishedLine as NowDoneResponse,
   FirstVisit as OnboardingResponse,
   FitRuleInfo,
@@ -33,12 +38,16 @@ export type {
   NoteReader,
   NotesFromOthers as NotesFromOthersResponse,
   NotesList as NotesListResponse,
+  NoticeGroup,
+  PlaybookInfo,
+  PlaybooksResponse,
   ProposalView,
   Routine,
   Routines as RoutinesResponse,
   Sealed as EncryptedCode,
   ShownNotes as ShownNotesResponse,
   SigninOptions,
+  TelegramPairingResponse,
   TileUpdate,
   VisitorGalleryResponse,
   WorkspaceSetup,
@@ -46,6 +55,10 @@ export type {
 
 /** To the session of its person a copy says where its preview is. */
 export type PreparedOffer = PreparedOfferView & { preview: string };
+
+/** An entry behind the bell with the facts of its kind. */
+export type Notice = NoticeEntry & NoticeFacts;
+export type NoticesResponse = Omit<Notices, 'notices'> & { notices: Notice[] };
 
 /** `POST /api/notes/tile`, which the page does not ask: the id under which the workspace's answer comes as a `trigger` event. */
 export interface MemoryTileResponse {

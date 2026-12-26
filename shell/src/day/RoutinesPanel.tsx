@@ -13,6 +13,7 @@ import { canReach } from '../rules/workspace.ts';
 import { useKept, type Agents, type Routine, type Routines } from '../server/index.ts';
 import { settingsPlace } from '../settings-place.ts';
 import { AGENT_SERVICES } from '../shared/index.ts';
+import { channels } from './channels.ts';
 import { RoutineForm } from './RoutineForm.tsx';
 import { RoutineRow } from './RoutineRow.tsx';
 import { createRoutine, routines, updateRoutine } from './routines.ts';
@@ -34,7 +35,7 @@ export function RoutinesPanel({ onTitle }: { onTitle: (title: string | null) => 
     // The person's level for routines, which the form names.
     around.loadLevel();
     // Where a routine's result can be told besides the board.
-    around.loadChannels();
+    if (around.account !== null) void channels.load();
     // Asked for once, when the panel opens.
   }, []);
 

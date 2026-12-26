@@ -1521,54 +1521,6 @@ export interface TileNews {
 }
 
 /**
- * One tile's instructions for the assistant, its playbook (`playbooks/<widget>.md`), as
- * GET /api/playbooks gives them to their owner's page and to nobody else.
- */
-export interface PlaybookInfo {
-  widget: string;
-  /** The tile's title, or its name. */
-  title: string;
-  /** `on`: the assistant follows them; `off`: the person switched them off, and the hub keeps the text. */
-  state: 'on' | 'off';
-  /**
-   * The switch to `state` is under way: on its way to the workspace, or waiting for it to be online.
-   * While a switch off is under way, the assistant starts no run.
-   */
-  pending: boolean;
-  /** The text exactly as the assistant reads it; null when it breaks the form a playbook must have (crates/rules/src/playbook.rs). */
-  text: string | null;
-  /** Its SHA-256: switching it on names it (PUT /api/playbooks/:widget). */
-  sha256: string;
-  /** When the person switched them off; null while they are on. */
-  offSince: string | null;
-  /** Switched off, and the builder wrote them again since: they stay off, this is the new text. */
-  rewritten: boolean;
-  /** They came with the tile, taken or updated from an idea of the product's gallery; null for the builder's own. */
-  taken: TakenPlaybook | null;
-}
-
-/** Where a tile's instructions for the assistant came from, and the person's word on them (PlaybookInfo). */
-export interface TakenPlaybook {
-  /** The idea's id, `gi_product_<name>`. */
-  entry: string;
-  /** The idea's version they came with. */
-  version: number;
-  /** When the person said yes to them; null while they said no and have not switched them on since. */
-  agreedAt: string | null;
-  /** The text is no longer the one the person agreed to: the builder changed it, and it is the person's own now. */
-  edited: boolean;
-  /** The hub switched them off by itself: the gallery no longer lists the idea, or an administrator hid it. */
-  stopped: 'dropped' | 'hidden' | null;
-  /** An administrator hides the idea, its project or its gallery now: they cannot be switched on. */
-  hidden: boolean;
-}
-
-/** `GET /api/playbooks`: every playbook of the owner's tiles, by the tiles' names. */
-export interface PlaybooksResponse {
-  playbooks: PlaybookInfo[];
-}
-
-/**
  * The sandbox of a site in a frame: on the page's frame of it (a tile
  * and the full view, the owner's and everyone else's) and in the policy of the owner's address,
  * which is never a page of its own. Its scripts run, a form's submit handler runs (the policy sends
@@ -3562,15 +3514,6 @@ export interface EmbedHostsResponse {
   hosts: string[];
 }
 
-/**
- * The groups of the notices panel, in its order: what needs a yes or a sign-in, what is broken, what is
- * new, and an administrator's own.
- */
-export const NOTICE_GROUPS = ['waiting', 'problems', 'new', 'admin'] as const;
-export type NoticeGroup = (typeof NOTICE_GROUPS)[number];
-
-/** `POST /api/notices/seen` and `/clear` take at most this many keys, and a key has at most NOTICE_KEY_MAX characters. */
-export const NOTICE_SEEN_MAX = 200;
 /** A tile as an entry names it: its name, and its title while the hub has the board (null otherwise). */
 export interface NoticeTile {
   widget: string;
@@ -3578,9 +3521,9 @@ export interface NoticeTile {
 }
 
 /**
- * What an entry is about, by its kind: the facts the page makes its sentences and its button from. The
- * hub sends no sentence of its own here, only a stored one with its code where the record has one
- * (`message` and `messageSaid`, as on the tile).
+ * What an entry behind the bell is about, by its kind: the facts from which the page makes its sentences and its button
+ * (page/notices/). The hub sends no sentence of its own here, only a stored one with its code where the record has one
+ * (`message` and `messageSaid`, as on the tile). The rest of an entry is `NoticeEntry` in server/api.ts.
  */
 export type NoticeFacts =
   // Waiting for you.
@@ -3650,31 +3593,6 @@ export type NoticeFacts =
   | { kind: 'admin-gallery-account'; failure: ProposalFailure };
 
 export type NoticeKind = NoticeFacts['kind'];
-
-/**
- * One entry of the notices panel. `key` is stable per thing and version (a newer version of the same
- * thing is another key; a problem's key names its occurrence, so that one that happens again is another
- * key). `at` is the entry's time, null where the record keeps none. `unread` is only on New entries;
- * `dismissable` is true for New entries, Problems and the mail-address nudge.
- */
-export type Notice = NoticeFacts & {
-  key: string;
-  group: NoticeGroup;
-  at: string | null;
-  unread?: boolean;
-  dismissable: boolean;
-};
-
-/**
- * `GET /api/notices`, and the answer of marking: the account's entries, by group in the panel's order,
- * newest first within one, and the keys of the page's own problems (`page:`) the account put away.
- */
-export interface NoticesResponse {
-  notices: Notice[];
-  pageDismissed: string[];
-  /** How many entries of the group Waiting there are: the number on the bell and on the icon, and in every notification. */
-  waiting: number;
-}
 
 /**
  * Messages from a widget frame to the shell. `base` is the
@@ -3977,78 +3895,7 @@ export interface MadeSourceResponse {
  * The ways the hub reaches a person outside the board: Telegram (one bot for the server), mail, and
  * notifications on the person's own devices (web push).
  */
-export const CHANNEL_NAMES = ['telegram', 'mail', 'device'] as const;
-export type ChannelName = (typeof CHANNEL_NAMES)[number];
-
-/** A device an account allowed notifications on, as the page sees it: never its address or its keys. */
-export interface DeviceEntry {
-  id: string;
-  /** Its browser and system, as the hub read them when it was allowed ("Safari on iPhone"). */
-  label: string;
-  /** When it was allowed. */
-  since: string;
-}
-
-/** `GET /api/channels`, a session's: what the account has switched on, per channel the server has. */
-export interface ChannelsResponse {
-  /** Null while the server has no bot (TELEGRAM_TOKEN_FILE). */
-  telegram: {
-    /** The bot's user name without "@", once the hub has asked Telegram for it; null before. */
-    bot: string | null;
-    paired: boolean;
-    /** When it was paired. */
-    since: string | null;
-    /** What the assistant sends with bin/board tell goes here too. */
-    assistant: boolean;
-    /** Questions from people about a tile come here too, with a button per answer. */
-    asks: boolean;
-    /** Until when the code made last can still be sent to the bot; null without one. The code itself is shown once, in the answer that made it. */
-    pairingUntil: string | null;
-    sentToday: number;
-    /** The server's bot has topics on: each tile chat has a topic of its own in the paired chat. */
-    topics: boolean;
-  } | null;
-  /** Null while the server has no mail. */
-  mail: {
-    /** The account's confirmed address, or null: then mail cannot be switched on. */
-    address: string | null;
-    on: boolean;
-    assistant: boolean;
-    sentToday: number;
-  } | null;
-  /**
-   * Notifications on the person's devices; null when the server has them off (DEVICE_NOTIFICATIONS)
-   * or its public address is not https, where a browser gives no push.
-   */
-  device: {
-    /** The hub's public key, for the browser's subscription (`applicationServerKey`), base64url. */
-    key: string;
-    devices: DeviceEntry[];
-    assistant: boolean;
-    /** The devices are told when something starts to wait for the person (on with the first device). */
-    waits: boolean;
-    /** The devices are told of questions from people about a tile (on with the first device). */
-    asks: boolean;
-    sentToday: number;
-    max: number;
-  } | null;
-  perDay: number;
-}
-
-/** `POST /api/channels/device`: the device as the hub keeps it, and the channels' state. */
-export interface DeviceAllowedResponse {
-  device: DeviceEntry;
-  channels: ChannelsResponse;
-}
-
-/** `POST /api/channels/telegram/pairing`: the code, shown this once, good for 10 minutes and one use. */
-export interface TelegramPairingResponse {
-  code: string;
-  expiresAt: string;
-  bot: string | null;
-  /** https://t.me/<bot>?start=<code>, which opens the chat with the code ready to send; null before the bot's name is known. */
-  link: string | null;
-}
+export type ChannelName = 'telegram' | 'mail' | 'device';
 
 // --- Files and pictures from a workspace to its person ----------------------------------------
 
