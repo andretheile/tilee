@@ -1,8 +1,9 @@
 // The account of the person signed in: the bar's one menu, and of the settings how much the account's
 // data takes, Sign out and the Time zone. Signing in is in Account.tsx.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { personAddress, type AccountUser, type StorageResponse } from '../shared/index.ts';
+import { useCallback, useRef, useState } from 'react';
+import type { StorageUse } from '../server/index.ts';
+import { personAddress, type AccountUser } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { browserTimeZone, type BoardClient } from '../client.ts';
 import { navigate } from '../hooks.ts';
@@ -150,20 +151,6 @@ export function sizeText(bytes: number): string {
   return `${gb < 10 && !Number.isInteger(gb) ? formatFixed(gb, 1) : whole(gb)} GB`;
 }
 
-/** How much of its limits the account's data takes, read once while `active`; null until known. */
-export function useStorage(client: BoardClient, active = true): StorageResponse | null {
-  const [storage, setStorage] = useState<StorageResponse | null>(null);
-  useEffect(() => {
-    if (!active) return;
-    let current = true;
-    void client.storage().then((answer) => current && setStorage(answer));
-    return () => {
-      current = false;
-    };
-  }, [client, active]);
-  return storage;
-}
-
 /** From this share of its limit, a storage line shows in the settings' list. */
 const NEAR_LIMIT = 0.8;
 
@@ -171,7 +158,7 @@ const NEAR_LIMIT = 0.8;
  * The lines of how much the tiles' data and the workspace take, under the settings' Data: each only
  * near its limit or over it; the Database entry shows the workspace's in full.
  */
-export function StorageNote({ storage }: { storage: StorageResponse }) {
+export function StorageNote({ storage }: { storage: StorageUse }) {
   const data = storage.used >= storage.limit * NEAR_LIMIT;
   const space = storage.workspace;
   const workspace = space !== null && (space.over || space.files + space.database >= space.limit * NEAR_LIMIT);

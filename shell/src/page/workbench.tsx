@@ -1,103 +1,99 @@
-// Puts the workbench where the page shows it: on the person's own tiles, their set-up, their jobs, their script, and what
-// of them runs at home.
+// Puts the workbench where the page shows it: on the person's own tiles, under the answers in the chat, in the settings, in
+// the gallery, and over any page while a tile connects a service. It also gives the workbench what other areas know.
 
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
-import { changesTiles, tileOffers } from '../components/Tile.tsx';
-import { JobStrip, JobsWindow, useHasJobs, useJobRunning } from '../components/Jobs.tsx';
-import { hasSettings } from '../components/ProjectSettings.tsx';
-import { PushAddressDialog } from '../components/PushAddress.tsx';
-import { ScriptBody, scriptCard, ScriptCardActions, ScriptDialog } from '../components/Script.tsx';
-import { tileRunLine, TileRunCard, TileRunDialog, waitsForYes } from '../components/TileRun.tsx';
-import { TileSetupCard, useProject, useTileSetup } from '../components/TileSetup.tsx';
-import { JobIcon, PencilIcon, PlugIcon, SettingsIcon, WrenchIcon } from '../components/icons.tsx';
+import { underAnswer, underMessage } from '../components/Chat.tsx';
+import { settingsSections } from '../components/settings-entries.ts';
+import { usePasswordAgain } from '../components/SignIns.tsx';
+import { tileOffers } from '../components/Tile.tsx';
 import { ownCards } from '../gallery/index.ts';
-import { t } from '../i18n/index.ts';
-import { withFocus, type OwnTile, type TileAddition, type TileCommand } from '../parts/tile-additions.ts';
-import { canReach } from '../rules/workspace.ts';
-import { hasOwnPage, refreshes } from '../shared/index.ts';
-import { shownConnect } from '../tile-names.ts';
+import { offersOwnWorkspace } from '../settings-place.ts';
+import type { AgentName } from '../shared/index.ts';
+import {
+  AskedKeys,
+  ConnectorsSettings,
+  ConnectScript,
+  DatabaseSettings,
+  JobRequestCards,
+  jobs,
+  KeysSettings,
+  loadProjects,
+  lookForConnect,
+  MailboxSettings,
+  ProjectsSettings,
+  scriptCard,
+  SettingProposalsOf,
+  SourcesSettings,
+  SurroundingsProvider,
+  useOnTile,
+  WorkspaceSettings,
+  type Surroundings,
+} from '../workbench/index.ts';
 
-type Window = 'home' | 'push' | 'script' | { jobsUnder: HTMLElement };
+type State = ReturnType<typeof client.getState>;
 
-function useWorkbench({ name, title, board, info, onProjects }: OwnTile): TileAddition {
-  const state = useSyncExternalStore(client.subscribe, client.getState);
-  const [open, setOpen] = useState<Window | null>(null);
-  // A tile that runs at the connector: the person chose to see it before saying yes.
-  const [notNow, setNotNow] = useState(false);
-  const server = board.mode === 'server';
-  const manifest = info?.manifest;
-  const page = manifest !== undefined && hasOwnPage(manifest);
-  // Its scripts run from the working folder, which is what the owner's draft shows: what starts one is offered there only.
-  const own = server && (board.view ?? 'draft') === 'draft';
-  const startable = own && page ? manifest : undefined;
-  const runsAt = own ? info?.runsAt : undefined;
-  // The yes to what runs at the connector is the person's own, never a page account's.
-  const acting = state.actor !== null;
-  const reachable = canReach(board.workspace);
-  const hasJobs = useHasJobs(client, name);
-  const jobRunning = useJobRunning(client, name);
-  const setup = useTileSetup({ client, name, steps: startable?.setup, handle: board.user ?? '', runsAt, project: manifest?.project });
-  const project = useProject(client, acting ? undefined : startable?.project);
-  if (!info || !manifest) return {};
+const onServer = () => client.getState().board?.mode === 'server';
 
-  const runLine = runsAt ? tileRunLine(runsAt) : null;
-  // On a board that lives on the hub, a tile whose script, query or job only a workspace runs stays as
-  // it is and shows what it last had; it says so.
-  const needsWorkspace =
-    server && state.workspaceMode === 'hub' && !reachable && (page || refreshes(manifest)) && Boolean(manifest.refresh ?? manifest.connect ?? manifest.jobs ?? manifest.queries);
-  const job = jobRunning && startable?.jobs !== undefined;
-  const offline = { disabled: !reachable, title: reachable ? undefined : t('Your AI is offline') };
-  const close = () => setOpen(null);
-  const commands: (TileCommand | false | null | undefined | '')[] = [
-    // While a step is open, the set-up card can be brought back.
-    setup?.open && { key: 'setup', label: t('Set-up'), icon: <WrenchIcon size={14} />, run: setup.showCard },
-    manifest.kind === 'script' && changesTiles(board, client) && { key: 'script', label: t('Change the script…'), icon: <PencilIcon size={14} />, dialog: true, ...offline, run: withFocus(() => setOpen('script')) },
-    startable?.jobs && hasJobs && { key: 'jobs', label: t('Jobs'), icon: <JobIcon size={14} />, dialog: true, rare: true, run: (button) => setOpen({ jobsUnder: button }) },
-    startable?.connect && { key: 'connect', label: shownConnect(manifest) ?? startable.connect.title, icon: <PlugIcon size={14} />, dialog: true, rare: true, ...offline, run: withFocus(() => void client.startConnect(name)) },
-    // Its project's settings, where the package declares some: their card under Settings, Projects.
-    project && hasSettings(project.settings) && onProjects && { key: 'project-settings', label: t('Settings of the project'), icon: <SettingsIcon size={14} />, dialog: true, rare: true, run: withFocus(() => onProjects(project.name)) },
-    // What runs at the connector, and the yes to it.
-    runsAt?.connectorId && !acting && runsAt.state !== 'refused' && runsAt.state !== 'no_files' && { key: 'home', label: t('At home'), icon: <PlugIcon size={14} />, dialog: true, rare: true, run: withFocus(() => setOpen('home')) },
-  ];
-  return {
-    strips: (runLine !== null || needsWorkspace || job) && (
-      <>
-        {runLine !== null && (
-          <p className="tile-needs-workspace" role="note" data-testid="tile-run-line">
-            {runLine}
-          </p>
-        )}
-        {needsWorkspace && (
-          <p className="tile-needs-workspace" role="note">
-            {t('This tile needs an AI of your own to stay current. It shows what it last had.')}
-          </p>
-        )}
-        {job && <JobStrip widget={name} client={client} />}
-      </>
-    ),
-    instead:
-      manifest.kind === 'script'
-        ? { card: <ScriptBody status={info.refresh} /> }
-        : runsAt && !acting && waitsForYes(runsAt) && !notNow
-          ? { card: <TileRunCard client={client} runsAt={runsAt} widget={name} title={title} onNotNow={() => setNotNow(true)} /> }
-          : setup && !setup.known
-            ? 'unknown'
-            : setup?.card
-              ? { card: <TileSetupCard setup={setup} name={name} manifest={manifest} client={client} online={reachable} onProjects={onProjects} runsAt={runsAt} /> }
-              : null,
-    commands: commands.filter((command): command is TileCommand => Boolean(command)),
-    windows: (
-      <>
-        {open === 'home' && runsAt?.connectorId && <TileRunDialog client={client} connectorId={runsAt.connectorId} connector={runsAt.connector} widget={name} title={title} onClose={close} />}
-        {open === 'push' && <PushAddressDialog name={name} title={title} client={client} onClose={close} />}
-        {open === 'script' && <ScriptDialog client={client} widget={name} title={title} onClose={close} />}
-        {open !== null && typeof open === 'object' && <JobsWindow anchor={open.jobsUnder} widget={name} title={title} client={client} online={reachable} onClose={close} />}
-      </>
-    ),
-    onPush: page ? () => setOpen('push') : undefined,
-  };
+tileOffers.add(useOnTile);
+ownCards.add({ key: 'script', ...scriptCard });
+
+// What the builder asks to start stands there while it still works, too.
+underAnswer.add({ Card: JobRequestCards, below: true, atOnce: true });
+underAnswer.add({ load: () => void (onServer() && loadProjects()), Card: SettingProposalsOf, below: true });
+underMessage.add({ Card: AskedKeys });
+
+settingsSections.add({ entry: 'secrets', Content: KeysSettings });
+settingsSections.add({ entry: 'mailbox', Content: MailboxSettings });
+settingsSections.add({ entry: 'database', Content: DatabaseSettings });
+settingsSections.add({ entry: 'projects', Content: ({ focus }) => <ProjectsSettings project={focus !== null && typeof focus === 'object' ? focus.project : null} /> });
+settingsSections.add({ entry: 'sources', Content: SourcesSettings });
+settingsSections.add({ entry: 'workspace', Content: ({ focus }) => <WorkspaceSettings leaving={focus === 'leave-workspace'} /> });
+settingsSections.add({ entry: 'connectors', Content: ConnectorsSettings });
+
+/** What does not change with the state. */
+const DOES: Pick<Surroundings, 'untilThere' | 'whenThere' | 'runOnServer' | 'refreshBoard' | 'showTile' | 'tileData' | 'usePasswordAgain'> = {
+  untilThere: () => client.untilThere(),
+  whenThere: (tile, hearer) => client.whenWorkspaceBack(tile, hearer),
+  runOnServer: () => client.requestManagedWorkspace(),
+  refreshBoard: () => client.refreshBoard(),
+  showTile: (tile) => client.showTile(tile),
+  tileData: { hear: (tile, hearer) => client.subscribeData(tile, hearer), load: (tile) => client.ensureData(tile) },
+  usePasswordAgain: (back, remember) => usePasswordAgain(client, back, remember),
+};
+
+function useAround(state: State): Surroundings {
+  const { board, workspaceMode, actor, noBuilder, agents } = state;
+  const offersOwn = offersOwnWorkspace(state);
+  return useMemo(
+    () => ({
+      ...DOES,
+      handle: board?.user ?? '',
+      onHub: workspaceMode === 'hub',
+      acting: actor !== null,
+      noBuilder,
+      offersOwn,
+      workspace: board?.workspace ?? null,
+      signedIn: Object.entries(agents?.agents ?? {}).flatMap(([name, agent]) => (agent.signedIn === true ? [name as AgentName] : [])),
+      widgets: board?.widgets ?? {},
+    }),
+    [board, workspaceMode, actor, noBuilder, agents, offersOwn],
+  );
 }
 
-tileOffers.add(useWorkbench);
-ownCards.add({ key: 'script', ...scriptCard, Actions: (card) => <ScriptCardActions {...card} client={client} /> });
+/** Everything of a signed-in person's page, with the workbench in it. */
+export function WithWorkbench({ state, children }: { state: State; children: ReactNode }) {
+  const { board } = state;
+  const server = board?.mode === 'server';
+  // A script that is under way shows its dialog again after a reload.
+  useEffect(() => {
+    if (server) void lookForConnect();
+  }, [server]);
+  // Every page has the jobs: a tile shows its own, and the notices name them. Tried again with each board until they are there.
+  useEffect(() => {
+    if (server && jobs.get().value === null) void jobs.load();
+  }, [server, board]);
+  return <SurroundingsProvider value={useAround(state)}>{children}</SurroundingsProvider>;
+}
+
+export { ConnectScript };

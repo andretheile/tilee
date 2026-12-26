@@ -3,7 +3,9 @@
 
 export { ChangedHint, ChatCopy } from './ChatCopies.tsx';
 export { GalleryPage } from './GalleryPage.tsx';
+export { hostFailure } from './host-failure.ts';
 export { OfferCards } from './OfferCards.tsx';
+export { openProposal } from './open-proposal.ts';
 export { ownCards, type OwnCard } from './OwnCards.tsx';
 export { ProposalsSettings } from './Proposals.tsx';
 export { ShareCopies } from './ShareCopies.tsx';

@@ -1,6 +1,6 @@
 // Puts the gallery where the page shows it: its page beside the board, the first tiles of a new board, what stands under the
-// builder's answers, a tile's copies for others in its Share window, the window that shares a look, a tile's update in its menu and in the notices, and
-// the proposals in the settings. It also gives the gallery what other areas know.
+// builder's answers, a tile's copies for others in its Share window, the window that shares a look, a tile's update in its
+// menu, and the proposals in the settings. It also gives the gallery what other areas know.
 
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
@@ -18,7 +18,6 @@ import { ChangedHint, ChatCopy, GalleryPage, OfferCards, ProposalsSettings, Shar
 import { navigate } from '../hooks.ts';
 import { LookForOthers } from '../parts/look-for-others.ts';
 import { withFocus, type OwnTile, type TileAddition } from '../parts/tile-additions.ts';
-import { TileUpdateWindow } from '../parts/tile-update-window.ts';
 import { ask } from '../server/index.ts';
 import { offersOwnWorkspace } from '../settings-place.ts';
 import type { BoardResponse, ThemeTokens } from '../shared/index.ts';
@@ -32,7 +31,6 @@ PreparedCopy.fill(ChatCopy);
 ChangedOffer.fill(ChangedHint);
 CopiesForOthers.fill(ShareCopies);
 LookForOthers.fill(ShareLook);
-TileUpdateWindow.fill(TileUpdateDialog);
 settingsSections.add({ entry: 'proposals', Content: ProposalsSettings });
 
 /** The update of a tile whose source has a newer version, in its menu. */

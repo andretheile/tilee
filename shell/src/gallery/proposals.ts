@@ -5,7 +5,7 @@ import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
 import { HubError } from '../request.ts';
 import { ask, askOnce, type AdminProposal, type AdminProposalFull, type AdminProposalsResponse, type ContributionRequest, type ContributionResponse, type ContributionStanding, type ProposalFailure, type ProposalRequest } from '../server/index.ts';
-import { hostFailure } from '../words/gallery-host.ts';
+import { hostFailure } from './host-failure.ts';
 
 /** Before the folder of one's own entry is made: whether its project goes with it, and the gallery's purpose of it. */
 export const contributionStanding = (id: string): Promise<ContributionStanding> => askOnce('GET /api/library/{id}/contribution', { id });

@@ -37,7 +37,9 @@ import {
   UserIcon,
   UsersIcon,
 } from './icons.tsx';
-import { valueNote } from './Secrets.tsx';
+
+/** A part of an entry to show first: the internet levels of Models and internet, giving up a workspace of one's own, or a project's card under Projects. */
+export type SettingsFocus = 'internet' | 'leave-workspace' | { project: string } | null;
 
 /** An entry whose content is another area's: the page puts it here (page/). */
 export interface SettingsSection {
@@ -47,6 +49,8 @@ export interface SettingsSection {
     onOpen: (entry: ShownEntry) => void;
     /** The title over the content, in place of the entry's own; null for that one. */
     onTitle: (title: string | null) => void;
+    /** A part to show first. */
+    focus: SettingsFocus;
   }>;
 }
 
@@ -143,7 +147,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   secrets: {
     heading: 'data',
     icon: KeyIcon,
-    lead: () => `${t('Keys and passwords that your tiles’ scripts need. A script gets only the ones its tile names.')} ${valueNote()}`,
+    lead: () => `${t('Keys and passwords that your tiles’ scripts need. A script gets only the ones its tile names.')} ${t('The value is encrypted on this page. The server passes it on and cannot read it, and nobody can see it here again.')}`,
     words: () => t('key secret token password API credentials#search'),
   },
   // Where the server offers it: the mailbox the assistant reads in the workspace.
@@ -164,7 +168,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   projects: {
     heading: 'advanced',
     icon: FileIcon,
-    lead: (state) => t('A project is a program from a repository or as packages from PyPI, such as your own sync or someone’s open-source tool, that tiles can use. Each runs as a user of its own and reaches only the hosts listed here. Nothing is added or changed without your yes here; at most {n} projects.', { n: String(state.projects?.slots ?? 4) }),
+    lead: () => t('A project is a program from a repository or as packages from PyPI, such as your own sync or someone’s open-source tool, that tiles can use. Each runs as a user of its own and reaches only the hosts listed here. Nothing is added or changed without your yes here; at most {n} projects.', { n: String(kept('GET /api/projects').get().value?.slots ?? 4) }),
     words: () => t('repository packages PyPI Python settings Einstellungen#search'),
   },
   // Sources that publish into the account from outside.

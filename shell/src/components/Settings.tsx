@@ -3,7 +3,7 @@
 // the runner commits it, so it is part of the history. "Models and internet" chooses the model and thinking level
 // for the builder, the assistant and routines, and how much internet the assistant and routines have
 // with the list of sites; those live in the hub. "Secrets" holds the keys and
-// tokens that widgets' scripts need, which live in the workspace only (Secrets.tsx).
+// tokens that widgets' scripts need, which live in the workspace only (workbench/KeysSettings.tsx).
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {

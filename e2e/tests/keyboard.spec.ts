@@ -708,7 +708,7 @@ async function shared(world: World, html: string, bobOptions: UserOptions = {}) 
 }
 
 test('another account\'s widget shows nothing over it, says "Press to use" under the pointer or the keyboard, and is used after that press, with the mouse and with the keyboard', async ({ world }) => {
-  const { bob, tile } = await shared(world, NOTE);
+  const { alice, bob, tile } = await shared(world, NOTE);
   const page = bob.page;
   const inside = tile.frameLocator('iframe');
   const cover = tile.getByRole('button', { name: /^Press to use: / });
@@ -728,7 +728,7 @@ test('another account\'s widget shows nothing over it, says "Press to use" under
   await page.keyboard.type('hi');
   await expect(inside.locator('#v')).toHaveText('typed:hi');
   // A press elsewhere ends it; the widget is not stopped.
-  await page.getByRole('heading', { name: 'Alice' }).click();
+  await page.locator('section').filter({ hasText: `@${alice.handle}` }).getByRole('heading', { name: 'Alice' }).click();
   await expect(cover).toHaveAttribute('aria-pressed', 'false');
   await expect(tile.locator('iframe')).toHaveAttribute('inert', '');
   await page.keyboard.type('xyz');

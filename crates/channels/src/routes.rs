@@ -6,16 +6,17 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::header::USER_AGENT;
 use axum::http::{HeaderMap, StatusCode};
-use axum::routing::{delete, get, patch, post};
-use serde::Deserialize;
-use serde_json::{Value, json};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::{Answer, Caller, Everyone, Refusal, Routes, Sent, Who};
+use tilee_kit::typed::{Body, delete, get, patch, post};
+use tilee_kit::{Answer, Caller, Everyone, Refusal, Routes, Who};
 use tilee_net::{NotSubscribed, Subscription};
 use tilee_rules::text;
 
-use crate::links::{self, Channel, Link};
-use crate::notices::{self, Asker, Marks, NOTICES, Notice, Stays};
+use crate::links::{Channel, Link};
+use crate::notices::{self, Asker, List, Marks, NOTICES, Notice, Stays};
+use crate::shown::Stand;
 use crate::telegram::{self, Telegram};
 use crate::{Channels, OnDevices, devices, waiting};
 
@@ -52,67 +53,22 @@ pub fn routes(channels: &Channels) -> Routes {
 }
 
 impl Channels {
-    /// How the channels of an account stand: `ChannelsResponse` in the page's types.
-    fn state(&self, everyone: &Everyone<'_>, account: &str) -> Answer<Value> {
-        let telegram = if let Some(telegram) = &self.0.telegram {
-            let (link, bot) = (Link::of(everyone, account, Channel::Telegram)?, telegram.itself());
-            json!({
-                "bot": bot.name.as_deref(),
-                "paired": link.is_some(),
-                "since": link.as_ref().map(|link| &link.since),
-                "assistant": link.as_ref().is_some_and(|link| link.assistant),
-                "asks": link.as_ref().is_none_or(|link| link.asks.is_on()),
-                "pairingUntil": telegram::open_until(everyone, account)?,
-                "sentToday": links::sent_today(everyone, account, Channel::Telegram)?,
-                "topics": bot.topics,
-            })
-        } else {
-            Value::Null
-        };
-        let mail = if self.0.post.is_set_up() {
-            let link = Link::of(everyone, account, Channel::Mail)?;
-            json!({
-                "address": everyone.address(account)?.map(|address| address.display),
-                "on": link.is_some(),
-                "assistant": link.is_some_and(|link| link.assistant),
-                "sentToday": links::sent_today(everyone, account, Channel::Mail)?,
-            })
-        } else {
-            Value::Null
-        };
-        let device = if let Some(on) = &self.0.on_devices {
-            let link = Link::of(everyone, account, Channel::Device)?;
-            json!({
-                "key": on.devices.public_key(),
-                "devices": devices::list(everyone, account)?,
-                "assistant": link.as_ref().is_some_and(|link| link.assistant),
-                "waits": link.as_ref().is_none_or(|link| link.waits.is_on()),
-                "asks": link.as_ref().is_none_or(|link| link.asks.is_on()),
-                "sentToday": links::sent_today(everyone, account, Channel::Device)?,
-                "max": devices::MOST,
-            })
-        } else {
-            Value::Null
-        };
-        Ok(json!({ "telegram": telegram, "mail": mail, "device": device, "perDay": links::A_DAY }))
-    }
-
     /// Has a person change something of their channels, and tells their pages. The answer is how they stand then.
-    async fn set(&self, caller: Caller, set: impl FnOnce(&Self, &Everyone<'_>, &str) -> Answer<()> + Send + 'static) -> Answer<Json<Value>> {
+    async fn set(&self, caller: Caller, set: impl FnOnce(&Self, &Everyone<'_>, &str) -> Answer<()> + Send + 'static) -> Answer<Json<Stand>> {
         let this = self.clone();
         let change = self.0.shared.kit.change_all(move |everyone| {
             caller.still(everyone)?;
             set(&this, everyone, &caller.account)?;
             this.0.shared.changed(everyone, &caller.account);
-            this.state(everyone, &caller.account)
+            Stand::of(&this, everyone, &caller.account)
         });
         change.await.map(Json)
     }
 }
 
-async fn channels_of(State(channels): State<Channels>, caller: Caller) -> Answer<Json<Value>> {
+async fn channels_of(State(channels): State<Channels>, caller: Caller) -> Answer<Json<Stand>> {
     let kit = Arc::clone(&channels.0.shared.kit);
-    kit.look_at_all(move |everyone| channels.state(everyone, &caller.account)).await.map(Json)
+    kit.look_at_all(move |everyone| Stand::of(&channels, everyone, &caller.account)).await.map(Json)
 }
 
 impl Channels {
@@ -121,23 +77,23 @@ impl Channels {
     }
 }
 
-async fn pair_telegram(State(channels): State<Channels>, caller: Caller) -> Answer<(StatusCode, Json<Value>)> {
+async fn pair_telegram(State(channels): State<Channels>, caller: Caller) -> Answer<(StatusCode, Json<telegram::Code>)> {
     let telegram = channels.telegram("this server has no Telegram bot; its administrator sets one up")?;
     let change = channels.0.shared.kit.change_all(move |everyone| {
         caller.still(everyone)?;
-        Ok(json!(telegram.show_code(everyone, &caller.account)?))
+        Ok(telegram.show_code(everyone, &caller.account)?)
     });
     Ok((StatusCode::CREATED, Json(change.await?)))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct TelegramSwitches {
     assistant: Option<bool>,
     asks: Option<bool>,
 }
 
-async fn set_telegram(State(channels): State<Channels>, caller: Caller, sent: Sent) -> Answer<Json<Value>> {
+async fn set_telegram(State(channels): State<Channels>, caller: Caller, sent: Body<TelegramSwitches>) -> Answer<Json<Stand>> {
     let TelegramSwitches { assistant, asks } = sent.json(SWITCHES).await?;
     channels.telegram("this server has no Telegram bot")?;
     let set = move |_: &Channels, everyone: &Everyone<'_>, account: &str| {
@@ -155,20 +111,20 @@ async fn set_telegram(State(channels): State<Channels>, caller: Caller, sent: Se
     channels.set(caller, set).await
 }
 
-async fn unpair_telegram(State(channels): State<Channels>, caller: Caller) -> Answer<Json<Value>> {
+async fn unpair_telegram(State(channels): State<Channels>, caller: Caller) -> Answer<Json<Stand>> {
     let telegram = channels.telegram("this server has no Telegram bot")?;
     let set = move |_: &Channels, everyone: &Everyone<'_>, account: &str| Ok(telegram.unpair(everyone, &account.into())?);
     channels.set(caller, set).await
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct MailSwitches {
     on: Option<bool>,
     assistant: Option<bool>,
 }
 
-async fn set_mail(State(channels): State<Channels>, caller: Caller, sent: Sent) -> Answer<Json<Value>> {
+async fn set_mail(State(channels): State<Channels>, caller: Caller, sent: Body<MailSwitches>) -> Answer<Json<Stand>> {
     let MailSwitches { on, assistant } = sent.json(SWITCHES).await?;
     if !channels.0.post.is_set_up() {
         return Err(Refusal::missing("channel_not_set_up", "this server sends no mail"));
@@ -190,21 +146,31 @@ async fn set_mail(State(channels): State<Channels>, caller: Caller, sent: Sent) 
 }
 
 /// A browser's `PushSubscription`.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "DeviceSubscription")]
 struct Subscribed {
     endpoint: String,
     keys: Keys,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "DeviceKeys")]
 struct Keys {
     p256dh: String,
     auth: String,
 }
 
-async fn allow_device(State(channels): State<Channels>, caller: Caller, headers: HeaderMap, sent: Sent) -> Answer<(StatusCode, Json<Value>)> {
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "DeviceAllowedResponse")]
+struct Allowed {
+    channels: Stand,
+    /// The device as the hub keeps it.
+    device: devices::Device,
+}
+
+async fn allow_device(State(channels): State<Channels>, caller: Caller, headers: HeaderMap, sent: Body<Subscribed>) -> Answer<(StatusCode, Json<Allowed>)> {
     let Subscribed { endpoint, keys: Keys { p256dh, auth } } = sent.json(SUBSCRIPTION).await?;
     Subscription::parse(&endpoint, &p256dh, &auth).map_err(|why| match why {
         NotSubscribed::Service(why) => Refusal::invalid("not_push_service", why),
@@ -222,12 +188,12 @@ async fn allow_device(State(channels): State<Channels>, caller: Caller, headers:
         shared.kit.log.info("device.allowed", &[("account", &format_args!("@{account}"))]);
         shared.changed(everyone, account);
         channels.look_soon(everyone, account);
-        Ok(json!({ "device": device, "channels": channels.state(everyone, account)? }))
+        Ok(Allowed { channels: Stand::of(&channels, everyone, account)?, device })
     });
     Ok((StatusCode::CREATED, Json(change.await?)))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct DeviceSwitches {
     assistant: Option<bool>,
@@ -235,7 +201,7 @@ struct DeviceSwitches {
     asks: Option<bool>,
 }
 
-async fn set_devices(State(channels): State<Channels>, caller: Caller, sent: Sent) -> Answer<Json<Value>> {
+async fn set_devices(State(channels): State<Channels>, caller: Caller, sent: Body<DeviceSwitches>) -> Answer<Json<Stand>> {
     let DeviceSwitches { assistant, waits, asks } = sent.json(SWITCHES).await?;
     let set = move |channels: &Channels, everyone: &Everyone<'_>, account: &str| {
         if Link::of(everyone, account, Channel::Device)?.is_none() {
@@ -251,7 +217,7 @@ async fn set_devices(State(channels): State<Channels>, caller: Caller, sent: Sen
     channels.set(caller, set).await
 }
 
-async fn remove_device(State(channels): State<Channels>, caller: Caller, Path(device): Path<String>) -> Answer<Json<Value>> {
+async fn remove_device(State(channels): State<Channels>, caller: Caller, Path(device): Path<String>) -> Answer<Json<Stand>> {
     let set = move |channels: &Channels, everyone: &Everyone<'_>, account: &str| {
         if !devices::remove(&channels.0.shared, everyone, account, &device)? {
             return Err(Refusal::missing("unknown_device", "there is no such device of yours"));
@@ -272,7 +238,7 @@ impl Channels {
 
     /// Everything that is listed for a caller, and then what `mark` makes of it, which says whether something changed. The
     /// answer is the list as it is then.
-    async fn list(&self, caller: Caller, mark: impl FnOnce(&Everyone<'_>, &str, &[Notice]) -> Answer<bool> + Send + 'static) -> Answer<Json<Value>> {
+    async fn list(&self, caller: Caller, mark: impl FnOnce(&Everyone<'_>, &str, &[Notice]) -> Answer<bool> + Send + 'static) -> Answer<Json<List>> {
         let kit = Arc::clone(&self.0.shared.kit);
         let (admins, of) = (kit.settings.admins.clone(), caller.clone());
         let asker = kit.look_at_all(move |everyone| Ok(Asker::of(everyone, &admins, &of)?)).await?;
@@ -290,18 +256,19 @@ impl Channels {
     }
 }
 
-async fn notices_of(State(channels): State<Channels>, caller: Caller) -> Answer<Json<Value>> {
+async fn notices_of(State(channels): State<Channels>, caller: Caller) -> Answer<Json<List>> {
     channels.list(caller, |_, _, _| Ok(false)).await
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "NoticeKeys")]
 struct Entries {
     keys: Vec<String>,
 }
 
 impl Entries {
-    async fn read(sent: Sent) -> Answer<Vec<String>> {
+    async fn read(sent: Body<Self>) -> Answer<Vec<String>> {
         let Self { keys } = sent.json(KEYS).await?;
         if keys.len() > KEYS_MOST {
             return Err(Refusal::invalid("invalid_body", format!("keys has at most {KEYS_MOST} keys")));
@@ -319,23 +286,24 @@ fn is_key(key: &str) -> Answer<()> {
     }
 }
 
-async fn see(State(channels): State<Channels>, caller: Caller, sent: Sent) -> Answer<Json<Value>> {
+async fn see(State(channels): State<Channels>, caller: Caller, sent: Body<Entries>) -> Answer<Json<List>> {
     let keys = Entries::read(sent).await?;
     channels.list(caller, move |everyone, account, listed| Ok(notices::see(everyone, account, listed, &keys)?)).await
 }
 
-async fn clear(State(channels): State<Channels>, caller: Caller, sent: Sent) -> Answer<Json<Value>> {
+async fn clear(State(channels): State<Channels>, caller: Caller, sent: Body<Entries>) -> Answer<Json<List>> {
     let keys = Entries::read(sent).await?;
     channels.list(caller, move |everyone, account, listed| Ok(notices::clear(everyone, account, listed, &keys)?)).await
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "NoticeKey")]
 struct Entry {
     key: String,
 }
 
-async fn put_away(State(channels): State<Channels>, caller: Caller, sent: Sent) -> Answer<Json<Value>> {
+async fn put_away(State(channels): State<Channels>, caller: Caller, sent: Body<Entry>) -> Answer<Json<List>> {
     let Entry { key } = sent.json(KEYS).await?;
     is_key(&key)?;
     let mark = move |everyone: &Everyone<'_>, account: &str, listed: &[Notice]| match notices::put_away(everyone, account, listed, &key)? {
