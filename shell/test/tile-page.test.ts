@@ -282,6 +282,20 @@ describe('what a tile says for Today', () => {
     vi.advanceTimersByTime(1000);
     expect(sent.map(({ body }) => (body as { lines: { text: string }[] }).lines.map(({ text }) => text))).toEqual([['Water the ivy'], ['two']]);
   });
+
+  it('is gone with the person: whoever signs in next gets nothing of it, and what their own tile says goes to the hub', () => {
+    vi.useFakeTimers();
+    const says = (text: string) => setNowLines('shopping', [{ text }] as unknown as NowLineInput[]);
+    says('Buy bread');
+    vi.advanceTimersByTime(0);
+    says('Buy milk');
+    signedOut();
+    vi.advanceTimersByTime(5000);
+    expect(sent).toHaveLength(1);
+    says('Buy bread');
+    vi.advanceTimersByTime(5000);
+    expect(sent).toHaveLength(2);
+  });
 });
 
 describe('what goes wrong in a tile', () => {
