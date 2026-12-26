@@ -14729,7 +14729,7 @@ button.ws-offline:hover {
   }
 
   /* What is said above the tile can be long: the buttons stay at the lower edge, as on a phone. */
-  .proposed-dialog .dialog-foot {
+  :is(.proposed-dialog, .tile-update-dialog) .dialog-foot {
     position: sticky;
     bottom: 0;
     z-index: 2;
