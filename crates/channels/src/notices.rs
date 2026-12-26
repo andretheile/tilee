@@ -6,6 +6,7 @@ use std::pin::Pin;
 use std::sync::{Arc, PoisonError, RwLock};
 
 use futures_util::future::try_join_all;
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Value, json};
 use tilee_kit::{Answer, Caller, Everyone, Kit, Time};
@@ -54,14 +55,55 @@ impl Asker {
     }
 }
 
-/// The parts of the list, in its order.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+/// The parts of the list, in its order: what waits for the person's yes or sign-in, what is broken, what is new, and what
+/// is for those who run the server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "NoticeGroup")]
 enum Group {
     Waiting,
     Problems,
     New,
     Admin,
+}
+
+/// The list as the page gets it.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "NoticesResponse")]
+pub struct List {
+    /// Part by part, and the newest first in each.
+    #[schemars(with = "Vec<Entry>")]
+    notices: Vec<Value>,
+    /// The page's own problems that the person put away.
+    page_dismissed: Vec<String>,
+    /// How much waits for the person.
+    waiting: u32,
+}
+
+/// An entry as the page gets it.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "NoticeEntry")]
+struct Entry<'a> {
+    #[serde(flatten)]
+    #[schemars(with = "Facts")]
+    facts: &'a Value,
+    /// The same thing in another version, or a problem that happens again, has another one.
+    key: &'a str,
+    group: Group,
+    at: Option<Time>,
+    /// Only of what is new.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unread: Option<bool>,
+    /// Whether the person can put it away before what it is about is done.
+    dismissable: bool,
+}
+
+/// What an entry is about. The others of its facts are those of its kind.
+#[derive(JsonSchema)]
+#[expect(dead_code, reason = "it only says what every area's facts have")]
+struct Facts {
+    kind: String,
 }
 
 /// An entry of the list.
@@ -131,17 +173,9 @@ impl Notice {
         matches!(self.group, Group::New | Group::Problems) || self.facts["kind"] == "address"
     }
 
-    /// As the page gets it.
     fn shown(&self, seen: bool) -> Value {
-        let mut shown = self.facts.clone();
-        shown["key"] = json!(self.key);
-        shown["group"] = json!(self.group);
-        shown["at"] = json!(self.at);
-        if self.group == Group::New {
-            shown["unread"] = json!(!seen);
-        }
-        shown["dismissable"] = json!(self.can_go());
-        shown
+        let Self { key, group, at, facts } = self;
+        json!(Entry { facts, key, group: *group, at: *at, unread: (*group == Group::New).then_some(!seen), dismissable: self.can_go() })
     }
 }
 
@@ -207,14 +241,14 @@ impl Marks {
         listed.iter().filter(|notice| !(notice.can_go() && self.is_put_away(&notice.key))).collect()
     }
 
-    /// The list as the page gets it: `NoticesResponse` in its types.
-    pub fn shown(&self, listed: &[Notice]) -> Value {
+    /// The list as the page gets it.
+    pub fn shown(&self, listed: &[Notice]) -> List {
         let mut left = self.left(listed);
         left.sort_by(|a, b| a.group.cmp(&b.group).then(b.at.cmp(&a.at)).then(a.key.cmp(&b.key)));
-        let mut of_page: Vec<&String> = self.0.iter().filter(|(key, mark)| key.starts_with(OF_PAGE) && mark.put_away).map(|(key, _)| key).collect();
-        of_page.sort();
-        let shown: Vec<Value> = left.iter().map(|notice| notice.shown(self.0.get(&notice.key).is_some_and(|mark| mark.seen))).collect();
-        json!({ "notices": shown, "pageDismissed": of_page, "waiting": count(&left) })
+        let mut page_dismissed: Vec<String> = self.0.iter().filter(|(key, mark)| key.starts_with(OF_PAGE) && mark.put_away).map(|(key, _)| key.clone()).collect();
+        page_dismissed.sort();
+        let notices = left.iter().map(|notice| notice.shown(self.0.get(&notice.key).is_some_and(|mark| mark.seen))).collect();
+        List { notices, page_dismissed, waiting: count(&left) }
     }
 }
 

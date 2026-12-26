@@ -76,10 +76,17 @@ fn build(folder: &Path) {
 async fn the_page_knows_what_it_may_ask() {
     let known = concat!(env!("CARGO_MANIFEST_DIR"), "/../../shell/src/server/api.ts");
     let world = World::new().await;
-    // The routes of the proposals are there only with the gallery's app.
+    // With an address at which a browser takes notifications, with mailboxes and with the gallery's app: another hub has no
+    // routes for them.
     let key = world.folder.path().join("key.pem");
     fs::write(&key, GitHubStandIn::start(&[]).await.key()).unwrap();
-    let all = [("GALLERY_APP_ID", APP), ("GALLERY_APP_KEY_FILE", key.to_str().unwrap()), ("MAILBOXES", "on")];
+    let all = [
+        ("PUBLIC_ORIGIN", "https://board.example.org"),
+        ("WIDGET_ORIGIN", "https://tiles.example.org"),
+        ("MAILBOXES", "on"),
+        ("GALLERY_APP_ID", APP),
+        ("GALLERY_APP_KEY_FILE", key.to_str().unwrap()),
+    ];
     let api = api(&world.env(&all), world.parts()).unwrap();
     if std::env::var_os("WRITE_API").is_some() {
         fs::write(known, &api).unwrap();

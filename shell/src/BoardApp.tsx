@@ -3,11 +3,10 @@
 // forgotten password, the gallery for a visitor, and an app's request for access. The board itself is
 // in SignedIn.tsx. Both load on their own (chunks.ts), so that a visitor's page does without them.
 
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { client } from './board-client.ts';
+import { useEffect, useSyncExternalStore } from 'react';
+import { client, useShownState } from './board-client.ts';
 import { keepBoardShown } from './board-shown.ts';
 import { chunk } from './chunks.ts';
-import { boardWithEdits } from './client.ts';
 import { InvitePage, ResetPage, SignInPage } from './components/Account.tsx';
 import { AUTHORIZE_ROUTE, AuthorizePage, keepAuthorization, resumeAuthorization, waitingAuthorization } from './components/Authorize.tsx';
 import { Backdrop, StandardBackdrop } from './components/Backdrop.tsx';
@@ -31,10 +30,7 @@ const FORGOT_ROUTE = /^\/forgot\/?$/;
 const SIGNUP_ROUTE = /^\/signup\/?$/;
 
 export function BoardApp({ path }: { path: string }) {
-  const raw = useSyncExternalStore(client.subscribe, client.getState);
-  // Edits on their way and the Look panel's preview show at once.
-  const edited = useMemo(() => boardWithEdits(raw), [raw]);
-  const state = useMemo(() => (edited === raw.board ? raw : { ...raw, board: edited }), [raw, edited]);
+  const state = useShownState();
   // Signed out, there is no board to wait for: the standard look shows as it is. Until a board's own
   // theme is known, the page shows the standard look's plain page in the system's light or dark, so
   // that a dark board never opens on a light page.

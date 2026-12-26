@@ -45,6 +45,7 @@ mod files;
 mod links;
 mod notices;
 mod routes;
+mod shown;
 mod telegram;
 mod tile_chats;
 mod tile_line;

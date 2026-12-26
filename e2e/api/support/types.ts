@@ -1,3 +1,6 @@
+import type { NoticeEntry, NoticesResponse as Notices } from '../../../shell/src/server/api.ts';
+import type { NoticeFacts } from '../../../shell/src/shared/types.ts';
+
 // What goes over the wire, as the page has it, and the words and limits it knows.
 import type { LibraryEntry, PreparedOffer as PreparedOfferView } from '../../../shell/src/server/api.ts';
 
@@ -8,11 +11,13 @@ export type {
   AdminProposalFull,
   AdminProposalsResponse as ProposalsResponse,
   AssistantWishes as AssistantWishesResponse,
+  ChannelsResponse,
   Connectors as ConnectorsResponse,
   Connects as ConnectsResponse,
   ConnectTold as ConnectEvent,
   ContributionResponse,
   Database as DbResponse,
+  DeviceAllowedResponse,
   FinishedLine as NowDoneResponse,
   FitRuleInfo,
   FitRules as FitRulesResponse,
@@ -27,6 +32,9 @@ export type {
   NoteReader,
   NotesFromOthers as NotesFromOthersResponse,
   NotesList as NotesListResponse,
+  NoticeGroup,
+  PlaybookInfo,
+  PlaybooksResponse,
   Projects as ProjectsResponse,
   ProposalView,
   PublishSource,
@@ -37,6 +45,7 @@ export type {
   ShownNotes as ShownNotesResponse,
   SourcePublish,
   Sources as SourcesResponse,
+  TelegramPairingResponse,
   TileRun as TileRunResponse,
   TileUpdate,
   Trigger as ScriptWrittenResponse,
@@ -45,6 +54,9 @@ export type {
 
 /** To the session of its person a copy says where its preview is. */
 export type PreparedOffer = PreparedOfferView & { preview: string };
+/** An entry behind the bell with the facts of its kind. */
+export type Notice = NoticeEntry & NoticeFacts;
+export type NoticesResponse = Omit<Notices, 'notices'> & { notices: Notice[] };
 
 /** `POST /api/notes/tile`, which the page does not ask: the id under which the workspace's answer comes as a `trigger` event. */
 export interface MemoryTileResponse {

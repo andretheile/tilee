@@ -17,7 +17,6 @@ import { tileOffers } from '../components/Tile.tsx';
 import { ChangedHint, ChatCopy, GalleryPage, OfferCards, ProposalsSettings, ShareCopies, SuggestTiles, SurroundingsProvider, TileUpdateDialog, type Surroundings } from '../gallery/index.ts';
 import { navigate } from '../hooks.ts';
 import { withFocus, type OwnTile, type TileAddition } from '../parts/tile-additions.ts';
-import { TileUpdateWindow } from '../parts/tile-update-window.ts';
 import { ask } from '../server/index.ts';
 import { offersOwnWorkspace } from '../settings-place.ts';
 import type { BoardResponse, ThemeTokens } from '../shared/index.ts';
@@ -30,7 +29,6 @@ FoundTiles.fill(OfferCards);
 PreparedCopy.fill(ChatCopy);
 ChangedOffer.fill(ChangedHint);
 CopiesForOthers.fill(ShareCopies);
-TileUpdateWindow.fill(TileUpdateDialog);
 settingsSections.add({ entry: 'proposals', Content: ProposalsSettings });
 
 /** The update of a tile whose source has a newer version, in its menu. */
