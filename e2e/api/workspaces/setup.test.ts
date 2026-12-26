@@ -62,12 +62,12 @@ test('why it failed is for those who run the server alone, and does nothing to t
   const machine = await making.machine();
   const job = await making.given('pia', machine);
   await machine.steps(job.id);
-  expect((await machine.done(job.id, false, 'memory_budget', '<b>disk</b> \u001b[31mfull\u001b[0m\nline two \u202eevil', null)).status).toBe(200);
+  expect((await machine.done(job.id, false, 'image_missing', '<b>disk</b> \u001b[31mfull\u001b[0m\nline two \u202eevil', null)).status).toBe(200);
   expect(await making.setup('pia')).toMatchObject({ state: 'failed', message: FAILED, messageSaid: { code: 'workspace.failed' } });
   expect((await making.listed('pia')).setup).toMatchObject({ state: 'failed', message: FAILED });
-  for (const [path, as] of [['/api/onboarding', 'pia'], ['/api/admin/accounts', 'ruth']] as const) expect((await making.world.api('GET', path, { as })).text).not.toMatch(/disk|memory_budget/);
+  for (const [path, as] of [['/api/onboarding', 'pia'], ['/api/admin/accounts', 'ruth']] as const) expect((await making.world.api('GET', path, { as })).text).not.toMatch(/disk|image_missing/);
   const jobs = await making.world.admin('jobs');
-  expect(jobs).toMatch(/memory_budget[^]*disk/);
+  expect(jobs).toMatch(/image_missing[^]*disk/);
   // eslint-disable-next-line no-control-regex
   expect(jobs).not.toMatch(/[\u001b\u202e]/);
 });

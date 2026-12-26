@@ -112,7 +112,7 @@ describe('the limits', () => {
 
   it('MAIL_PER_HOUR counts every mail that was asked for, also one that goes nowhere; new passwords have a quarter of it', async () => {
     await start({ env: { MAIL_PER_HOUR: '8' } });
-    const none = [503, 'mail_unavailable'];
+    const none = [429, 'too_many_mails'];
     // For addresses without an account: no mail goes out, and nobody learns it from the count.
     for (let i = 0; i < 2; i++) expect((await forgot(world.browser())).status).toBe(202);
     expect(refusal(await forgot(world.browser()))).toEqual(none);

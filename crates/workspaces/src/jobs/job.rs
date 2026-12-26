@@ -20,6 +20,9 @@ words! {
     pub(crate) enum Step { Accepted = "accepted", Network = "network", Volumes = "volumes", Prepare = "prepare", Start = "start" }
 }
 
+/// What a provisioner says when one more workspace that is awake does not fit into its machine's memory.
+pub(super) const NO_MEMORY: &str = "memory_budget";
+
 #[derive(Clone, Debug)]
 pub(crate) struct Job {
     pub id: String,
@@ -192,6 +195,11 @@ impl Job {
 
     pub fn placed(&self) -> Placed<'_> {
         Placed { handle: &self.handle, machine: self.machine.as_deref(), is_new: self.kind == Kind::Create }
+    }
+
+    /// Whether it makes a workspace that no machine had memory for.
+    pub fn waits_for_room(&self) -> bool {
+        self.kind == Kind::Create && self.state == State::Queued && self.code.as_deref() == Some(NO_MEMORY)
     }
 
     pub fn is_open(&self) -> bool {
