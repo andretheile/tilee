@@ -4,8 +4,8 @@
 // (a folder without a name of its own takes its cover tile's), its title alone. A board's own title, and
 // several names in one sentence, are here too.
 
-import type { BoardResponse, EndedShare, SharedTitle, WidgetManifest } from '../server/index.ts';
-import { folderName, folderOf, manifestConnect, manifestStep, manifestTitle, parseWidgetRef, type WidgetSetupStep } from '../shared/index.ts';
+import type { BoardResponse, EndedShare, SharedTitle, WidgetManifest, WidgetSetupStep } from '../server/index.ts';
+import { folderName, folderOf, manifestConnect, manifestStep, manifestTitle, parseWidgetRef } from '../shared/index.ts';
 import { language, t } from '../i18n/index.ts';
 
 /** The title of a board that names none; the page shows it in the reader's language. */
