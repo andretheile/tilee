@@ -191,6 +191,9 @@ export async function twoPeople(world: MailWorld): Promise<TwoPeople> {
   await does(200, 'PUT', '/api/data/todo', his({ mine: true }));
   await does(200, 'PUT', '/api/shared/rosa/todo/data', his({ written: 'by her friend, at first at much greater length than in the end' }));
   await does(200, 'PUT', '/api/shared/rosa/todo/data', his({ written: 'by her friend' }));
+  // Each wishes for something in the other's.
+  await does(201, 'POST', '/api/wishes', his({ owner: 'rosa', widget: 'todo', text: 'Room for what Quentin brings' }));
+  await does(201, 'POST', '/api/wishes', hers({ owner: 'quentin', widget: 'todo', text: 'Larger letters' }));
   await does(201, 'POST', '/api/shares/todo/public-link', his());
   await does(200, 'PUT', '/api/me/page', his({ enabled: true }));
   await does(200, 'PUT', '/api/me/embed-hosts', his({ hosts: ['quentin.example.net'] }));

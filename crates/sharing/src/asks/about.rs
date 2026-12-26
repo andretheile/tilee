@@ -27,7 +27,7 @@ use crate::{address, handle_of};
 
 /// A tile, as somebody asks about it.
 #[derive(Clone, Copy)]
-pub(super) struct About<'a> {
+pub(crate) struct About<'a> {
     pub everyone: &'a Everyone<'a>,
     pub owner: &'a str,
     /// What the owner has published.
@@ -105,7 +105,7 @@ impl<'a> About<'a> {
     }
 
     /// Whom `asker` could ask, each by their account: the owner first, and then in the order of their names.
-    pub(crate) fn askable_by(&self, asker: &str) -> Answer<Vec<(String, Askable)>> {
+    pub(super) fn askable_by(&self, asker: &str) -> Answer<Vec<(String, Askable)>> {
         let day = self.everyone.now() - Duration::from_secs(24 * 60 * 60);
         let mut askable = Vec::new();
         for (person, id) in self.known_to(asker)? {
