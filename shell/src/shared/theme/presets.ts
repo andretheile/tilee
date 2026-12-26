@@ -1,7 +1,7 @@
 // The values of every style: its colours in light and dark, its accent, corners, font and shadow, the colour plates that
 // stand beside the styles, and the variants a style has.
 
-import type { Palette, ThemeFile, ThemeFont, ThemePalette, ThemeStyle, ThemeVariant } from '../types.ts';
+import type { Palette, ThemeFile, ThemeFont, ThemePalette, ThemeStyle, ThemeVariant } from '../theme-file.ts';
 
 export interface StylePreset {
   light: Palette;

@@ -9,7 +9,12 @@ import { sizeText } from '../i18n/sizes.ts';
 import { uploadFile } from '../parts/upload.ts';
 import { HubError } from '../request.ts';
 import type { Conversation, Uploads } from '../server/index.ts';
-import { UPLOAD_MAX_BYTES, UPLOAD_PREVIEW_MAX_CHARS, UPLOADS_PER_MESSAGE } from '../shared/index.ts';
+
+/** At most this much per file, and this many files per message. */
+const UPLOAD_MAX_BYTES = 25 * 1024 * 1024;
+export const UPLOADS_PER_MESSAGE = 5;
+/** A picture's preview that the page made, at most this many characters as a data URL (64 KB). */
+const UPLOAD_PREVIEW_MAX_CHARS = 64 * 1024;
 
 /** The longest side of a preview, in pixels. */
 const PREVIEW_SIDE = 320;

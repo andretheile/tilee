@@ -2,9 +2,32 @@
 // signed-in person's (server/ask.ts), and those for visitors, which load without that. What an error says
 // to a person is in error-sentence.ts.
 
-import { saidOf, type QueryAnswer, type QueryParam, type Said } from './shared/index.ts';
+import { saidOf, type Said } from './shared/index.ts';
 import { t } from './i18n/index.ts';
 import { hubFetch, hubGet, UnreachableError, whenBack } from './reach.ts';
+
+/** A value a widget passes to its query: checked against the declared kind before anything is sent. */
+export type QueryParam = string | number | boolean | null;
+
+interface QueryColumn {
+  name: string;
+  type: string;
+}
+
+/**
+ * What `board.query` resolves with. `asOf` is when the database answered; `stale` is true when the
+ * workspace could not be reached and this is the last answer the hub kept.
+ * For everyone but the owner, where the owner's workspace sleeps,
+ * `asOf` is given to the quarter of an hour (rounded down) and `stale` is left out, so that the answer
+ * does not tell whether it was stored; a widget reads a missing `stale` as false.
+ */
+export interface QueryAnswer {
+  columns: QueryColumn[];
+  rows: unknown[][];
+  more: boolean;
+  asOf: string;
+  stale?: boolean;
+}
 
 /**
  * An error from the hub, with its code (`bad_credentials`, `workspace_offline`, ...). `own` marks one

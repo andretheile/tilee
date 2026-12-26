@@ -5,7 +5,7 @@
 
 import type { Page } from '@playwright/test';
 import { resolveTheme, themeBase } from '../../shell/src/shared/theme.ts';
-import type { ThemeFile } from '../../shell/src/shared/types.ts';
+import type { ThemeFile } from '../../shell/src/shared/theme-file.ts';
 import { apiCall, boardFiles, expect, frame, test } from '../support/server.ts';
 
 /** A CSS variable as a widget's own document sees it. */

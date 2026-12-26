@@ -326,7 +326,19 @@ fn chromium(showing: &Showing) -> Result<Fenced<'static>> {
         "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
     ];
     let argv = std::iter::once(browser.to_string_lossy().into_owned()).chain(args.map(str::to_owned)).chain([accept]).collect();
-    let env = [("HOME", RUN), ("TMPDIR", RUN), ("USER", USER), ("LOGNAME", USER), ("PATH", "/usr/bin:/bin"), ("LANG", "C.UTF-8"), ("TZ", &showing.time_zone)];
+    let env = [
+        ("HOME", RUN),
+        ("TMPDIR", RUN),
+        ("USER", USER),
+        ("LOGNAME", USER),
+        ("PATH", "/usr/bin:/bin"),
+        ("LANG", "C.UTF-8"),
+        ("TZ", &showing.time_zone),
+        // It sets these two itself as it starts, to the same. If they are not there yet, the C library moves the whole
+        // environment for them, and before version 2.41 that ends a browser that reads it on another thread just then.
+        ("DBUS_SESSION_BUS_ADDRESS", "disabled:"),
+        ("FC_FONTATIONS", "1"),
+    ];
     let env = env.map(|(name, value)| (name.to_owned(), value.to_owned())).into();
     Ok(Fenced { argv, env, folder: RUN, seconds: showing.limit, processes: PROCESSES, reaches: Some(reaches.collect::<Vec<OwnedFd>>()) })
 }

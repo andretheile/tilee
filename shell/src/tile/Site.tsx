@@ -6,13 +6,13 @@
 // public address, the tile offers to open it as a page.
 
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { SiteInfo } from '../server/index.ts';
-import { SITE_FRAME_SANDBOX, type Problem } from '../shared/index.ts';
+import type { Problem, SiteInfo } from '../server/index.ts';
 import { guardFrame } from '../focus-guard.ts';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { ExternalIcon, FrameIcon } from '../components/icons.tsx';
 import { FrameStopped, useInUse } from './in-use.tsx';
+import { SITE_FRAME_SANDBOX } from './site-sandbox.ts';
 
 /** The site's frame. `foreign`: another account's, in use only after a press on its tile. */
 function SiteFrame({ url, title, foreign = false }: { url: string; title: string; foreign?: boolean }) {

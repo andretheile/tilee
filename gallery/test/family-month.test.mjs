@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { nowLinesOf } from '../../shell/src/shared/types.ts';
+import { nowLinesOf } from '../../shell/src/rules/now-lines.ts';
 import { closeBrowser, openBoard, starterExample, starterPage, TODAY, until } from './harness.mjs';
 
 const FILES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'family-month-files');

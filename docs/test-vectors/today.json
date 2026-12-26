@@ -1,5 +1,5 @@
 {
-  "about": "What may be said in Today, as the server takes it (crates/day/src/said.rs) and as the page checks it before it passes it on (nowLinesOf in shell/src/shared/types.ts). `lines`: what a tile says at the moment `now`, and what is kept of that or why it is refused; what ends just after the 30 days is not among them, as the server gives a browser's clock a day. `notes`: the assistant's note, which the server alone reads.",
+  "about": "What may be said in Today, as the server takes it (crates/day/src/said.rs) and as the page checks it before it passes it on (nowLinesOf in shell/src/rules/now-lines.ts). `lines`: what a tile says at the moment `now`, and what is kept of that or why it is refused; what ends just after the 30 days is not among them, as the server gives a browser's clock a day. `notes`: the assistant's note, which the server alone reads.",
   "now": "2026-12-24T12:00:00.000Z",
   "lines": [
     {"said":[],"kept":[]},

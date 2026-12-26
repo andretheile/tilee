@@ -134,7 +134,7 @@ async function observeTile(hub, board, name, { languages = false } = {}) {
 /**
  * The line the page's "Build something new anyway" puts before the original request, under the
  * builder's offer of library entries. It is the product's `LIBRARY_BUILD_NEW_LINE`
- * (shell/src/shared/types.ts); a test compares the two.
+ * (shell/src/gallery/rules.ts); a test compares the two.
  */
 export const BUILD_NEW_LINE = 'Build something new: the user saw what the library has and wants a widget of its own. Do not search the library for this request.';
 

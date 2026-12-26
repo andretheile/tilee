@@ -3,8 +3,8 @@ import { AlertIcon } from '../components/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { ShownText } from '../parts/ShownText.tsx';
 import type { LibraryFile, LibraryProblem } from '../server/index.ts';
-import { PLAYBOOK_FILE } from '../shared/index.ts';
 import { sizeText } from '../i18n/sizes.ts';
+import { PLAYBOOK_FILE } from './rules.ts';
 
 /** The lines of a file as the hub counts them, so that a problem's number finds its line. */
 export function linesOf(text: string): string[] {

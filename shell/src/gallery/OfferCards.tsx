@@ -2,7 +2,7 @@
 // building, each with its preview, the builder's sentence (shown as text, never as markup), "Take it as it is" and "Start
 // from this"; below them "Build something new anyway". Starting from one takes it and then sends the request the person
 // made, after a line that names the copy; building anew sends it after a line that says not to search. Those lines are
-// prompts for the builder and stay English (shared/types.ts).
+// prompts for the builder and stay English (rules.ts).
 
 import { useEffect, useRef, useState } from 'react';
 import { useAction } from '../action.ts';
@@ -17,10 +17,10 @@ import { t, useLanguage } from '../i18n/index.ts';
 import { useAnswer } from '../parts/use-answer.ts';
 import { HubError } from '../request.ts';
 import type { LibraryEntryFull, OfferCard } from '../server/index.ts';
-import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine } from '../shared/index.ts';
 import { changeRequest } from '../words/taken-tiles.ts';
 import { libraryEntry } from './library.ts';
 import { useLibraryNews } from './news.ts';
+import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine } from './rules.ts';
 import { Failed } from './Stage.tsx';
 import { useSurroundings } from './surroundings.ts';
 import { Installing, takeLabel, useTake, type TakeAction } from './use-take.tsx';

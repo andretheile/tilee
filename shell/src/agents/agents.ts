@@ -3,8 +3,8 @@
 
 import { held } from '../parts/held.ts';
 import { HubError } from '../request.ts';
-import { ask, askOnce, hear, kept, outcomeOf, type AgentAccess, type AgentInfo, type Agents, type CheckDetails, type InternetChoice, type RunSettingChoice } from '../server/index.ts';
-import type { AgentName, RunKind, StaySignedIn, TriggerOutcome } from '../shared/index.ts';
+import { ask, askOnce, hear, kept, outcomeOf, type AgentAccess, type AgentInfo, type Agents, type CheckDetails, type InternetChoice, type RunSettingChoice, type TriggerOutcome } from '../server/index.ts';
+import type { AgentName, RunKind, StaySignedIn } from '../shared/index.ts';
 
 export const agents = kept('GET /api/agents');
 export const models = kept('GET /api/agents/models');

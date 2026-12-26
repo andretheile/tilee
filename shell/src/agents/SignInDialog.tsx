@@ -6,12 +6,12 @@ import { WithHint } from '../components/Hint.tsx';
 import { AlertIcon, CheckIcon } from '../components/icons.tsx';
 import { t, useLanguage } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
-import { AGENT_SERVICES, STAY_SIGNED_IN, type AgentName, type StaySignedIn } from '../shared/index.ts';
+import { AGENT_SERVICES, AGENT_VENDORS, STAY_SIGNED_IN, type AgentName, type StaySignedIn } from '../shared/index.ts';
 import { useWindow } from '../windows.ts';
 import { STAY_LABELS } from './availability.ts';
 import { beginLogin, closeLogin, hasEnded, startLogin, type LoginView } from './sign-in.ts';
 import { SignInProgress } from './SignInProgress.tsx';
-import { SIGN_IN_TEXT, VENDORS } from './words.ts';
+import { SIGN_IN_TEXT } from './words.ts';
 
 /** Where the login is kept, beside "Stay signed in"; an element, so that it is in the page's language wherever it is shown. */
 function StayNote() {
@@ -55,7 +55,7 @@ export function SignInDialog({ login, waking }: Shown) {
             hint={
               SIGN_IN_TEXT[login.agent]?.lead ??
               t("You sign in on {vendor}'s own site, in a new tab. This server never sees your password.", {
-                vendor: VENDORS[login.agent],
+                vendor: AGENT_VENDORS[login.agent],
               })
             }
           >

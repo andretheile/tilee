@@ -8,4 +8,4 @@ export { beginAtOnce, beginLogin, chooseForLater, closeLogin, hasEnded, runs, st
 export { atText, availability, canRun, deadlines, STAY_LABELS, untilText, type Availability } from './availability.ts';
 export { SignInDialog, STAY_NOTE } from './SignInDialog.tsx';
 export { SignInProgress } from './SignInProgress.tsx';
-export { SIGN_IN_TEXT, VENDORS } from './words.ts';
+export { SIGN_IN_TEXT } from './words.ts';

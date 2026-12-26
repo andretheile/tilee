@@ -11,7 +11,7 @@ import { errorSentence } from '../../error-sentence.ts';
 import { fullTime, relativeTime, useNow } from '../../hooks.ts';
 import { formatDate, t } from '../../i18n/index.ts';
 import { ask, kept, useLoaded, type AppGrant, type AppScope } from '../../server/index.ts';
-import { APP_SCOPES } from '../../shared/index.ts';
+import { APP_SCOPES } from './scopes.ts';
 
 const grants = kept('GET /api/oauth/grants');
 

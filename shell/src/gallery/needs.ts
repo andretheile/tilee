@@ -2,7 +2,7 @@
 
 import type { LibraryEntry, LibraryFile } from '../server/index.ts';
 import { ask } from '../server/index.ts';
-import { ENTRY_SCRIPT_PATTERN } from '../shared/index.ts';
+import { ENTRY_SCRIPT_PATTERN } from './rules.ts';
 
 /**
  * Whether a card says that it needs an AI of the person's own: a tile with a script or a project, not the person's own,

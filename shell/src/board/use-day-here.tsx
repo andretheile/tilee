@@ -3,12 +3,13 @@
 
 import type { ReactNode } from 'react';
 import type { BoardResponse } from '../server/index.ts';
-import { dayOrder, dueTokens, phoneOrder, type ThemeTokens } from '../shared/index.ts';
+import { dueTokens, phoneOrder, type ThemeTokens } from '../shared/index.ts';
 import { wall } from '../wall.ts';
 import { ArrangedLine } from './ArrangedLine.tsx';
 import type { DayInGrid } from './grid-places.ts';
 import type { LineAway } from './list.ts';
 import { useDueTiles, useOpenInList } from './said-today.ts';
+import { dayOrder } from './stack.ts';
 import type { Here } from './use-here.ts';
 
 /** Where Today stands on the board, and what it is told of it there. */

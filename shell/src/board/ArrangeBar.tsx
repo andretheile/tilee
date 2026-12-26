@@ -4,9 +4,10 @@ import { CheckIcon, PlusIcon } from '../components/icons.tsx';
 import { WaitingForWorkspace } from '../components/Waking.tsx';
 import { t } from '../i18n/index.ts';
 import { Segmented } from '../parts/Segmented.tsx';
-import { closeGaps, hasPinnedWidget, parseWidgetRef, type PinnedEntry } from '../shared/index.ts';
+import { hasPinnedWidget, parseWidgetRef, type PinnedEntry } from '../shared/index.ts';
 import { shownTitle } from '../tile/index.ts';
 import { withFolderTiles, withTile } from './folders.ts';
+import { closeGaps } from './stack.ts';
 import type { Here } from './use-here.ts';
 
 interface ArrangeBarProps {

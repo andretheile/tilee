@@ -3,14 +3,14 @@
 // by itself. A sign-in that runs shows again after a reload.
 
 import { useEffect, useState, type RefObject } from 'react';
-import { agents, beginLogin, closeLogin, hasEnded, SIGN_IN_TEXT, SignInProgress, startLogin, STAY_LABELS, STAY_NOTE, VENDORS, type LoginView } from '../../agents/index.ts';
+import { agents, beginLogin, closeLogin, hasEnded, SIGN_IN_TEXT, SignInProgress, startLogin, STAY_LABELS, STAY_NOTE, type LoginView } from '../../agents/index.ts';
 import { AlertIcon, LockIcon, SpinnerIcon } from '../../components/icons.tsx';
 import { errorSentence } from '../../error-sentence.ts';
 import { t } from '../../i18n/index.ts';
 import { saidText } from '../../i18n/said.ts';
 import { isWaking } from '../../rules/workspace.ts';
 import { useKept } from '../../server/index.ts';
-import { AGENT_SERVICES, STAY_SIGNED_IN, type StaySignedIn } from '../../shared/index.ts';
+import { AGENT_SERVICES, AGENT_VENDORS, STAY_SIGNED_IN, type StaySignedIn } from '../../shared/index.ts';
 import { useWorkspace } from '../../workspace/index.ts';
 import { useSurroundings } from '../surroundings.ts';
 import { firstVisit, skipWelcome } from './visit.ts';
@@ -133,7 +133,7 @@ export function SignInStep({ login, headingRef }: { login: LoginView; headingRef
       <p className="auth-lead">
         {own?.lead ??
           t("You sign in on {vendor}'s own website, in a new tab. {app} never sees your password.", {
-            vendor: VENDORS[login.agent],
+            vendor: AGENT_VENDORS[login.agent],
             app: appName,
           })}
       </p>

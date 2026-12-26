@@ -4,14 +4,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { linesOf } from '../src/day/today-lines.ts';
 import { Today } from '../src/day/today.ts';
-import { sendsBy, signedOut, type BoardResponse } from '../src/server/index.ts';
-import type { NowEntry, NowLine } from '../src/shared/index.ts';
+import { sendsBy, signedOut, type BoardResponse, type NowLine, type NowOnBoard } from '../src/server/index.ts';
 
 const NOW = Date.parse('2026-05-04T09:00:00Z');
 const TODAY = '2026-05-04';
 const line = (widget: string, text: string, more: Partial<NowLine> = {}): NowLine => ({ widget, text, until: '2026-05-04T20:00:00Z', ...more });
 
-const boardOf = (lines: NowLine[], now: NowEntry[] = []) =>
+const boardOf = (lines: NowLine[], now: NowOnBoard[] = []) =>
   ({
     nowLines: lines,
     nowNote: null,
@@ -46,7 +45,7 @@ describe('Today', () => {
   it('says what is overdue, then what is due today, then what was placed, then the rest, the soonest to end first', () => {
     board = boardOf(
       [line('a', 'later'), line('b', 'soon', { until: '2026-05-04T10:00:00Z' }), line('c', 'due', { due: TODAY }), line('d', 'overdue', { due: '2026-05-02' }), line('e', 'longer overdue', { due: '2026-05-01' })],
-      [{ widget: 'f', reason: 'placed' } as NowEntry],
+      [{ widget: 'f', reason: 'placed', until: '2026-05-04T20:00:00Z', by: 'user' }],
     );
     expect(says()).toEqual(['longer overdue', 'overdue', 'due', 'placed', 'soon', 'later']);
   });

@@ -3,12 +3,15 @@
 
 import { t } from '../i18n/index.ts';
 import { ask, type Conversation, type TileChat } from '../server/index.ts';
-import { CONVERSATIONS, TILE_CHATS_MAX } from '../shared/index.ts';
+import { CONVERSATIONS } from '../shared/index.ts';
 import { forgetOthers, loadOnce, viewOf, tileChats, tileChatsNow } from './conversations.ts';
 import * as input from './input.ts';
 import { reports } from './reports.ts';
 import { dropOthers } from './sending.ts';
 import { askToOpen, choose, couldNotOpen, onlyThese, shown } from './shown.ts';
+
+/** At most this many tile chats per account. */
+export const TILE_CHATS_MAX = 32;
 
 /** The chat of a tile, or of a folder by its key. */
 export const tileChatOf = (key: string): TileChat | undefined => tileChatsNow().find((one) => one.widget === key);
@@ -82,4 +85,3 @@ tileChats.subscribe(() => {
   // The chat was opened on this page: a tile chat that is new here is loaded as the others were.
   if (viewOf('assistant')) for (const conversation of now) if (!before.has(conversation)) void loadOnce(conversation);
 });
-

@@ -4,8 +4,8 @@
 //
 // The files are in fonts/ beside this module; the build gives them a name with their hash.
 
-import { STYLE_LOOKS, type FrameFont, type ThemeStyle } from '../shared/index.ts';
-import { fontStore } from './font-store.ts';
+import { STYLE_LOOKS, type ThemeStyle } from '../shared/index.ts';
+import { fontStore, type FrameFont } from './font-store.ts';
 
 const NONE: readonly FrameFont[] = [];
 
