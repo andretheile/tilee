@@ -53,7 +53,7 @@ pub enum Answer {
 }
 
 /// What a reader was not sure of: the first of them by name, and how many there are.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Unsure {
     pub names: Vec<String>,
     pub count: usize,
@@ -61,6 +61,7 @@ pub struct Unsure {
 
 words! {
     /// Why a file was not read, which the page says in the person's words.
+    #[schemars(rename = "IntakeFailure")]
     Failure, "a reason why a file is not read" {
         /// The workspace has no closed place in which a reader could run.
         Fence = "fence",
