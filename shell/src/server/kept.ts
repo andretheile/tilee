@@ -30,10 +30,14 @@ interface Again {
    * random time of up to so many ms, after an event too, and what comes in that time is one more ask, not many.
    */
   within?: number;
+  /** One of the events that brings the new answer itself: then nobody asks for it. */
+  brings?: string;
 }
 
 /** The answers that are kept, each with the event that says it is another one now, or with more about that. */
 const AGAIN = {
+  'GET /api/admin/accounts': 'invitations',
+  'GET /api/admin/new-accounts': 'invitations',
   'GET /api/agents': 'agents',
   'GET /api/agents/models': 'models',
   'GET /api/asks': { on: ['asks'], onEveryPage: true },
@@ -48,7 +52,14 @@ const AGAIN = {
   'GET /api/lists': { on: ['shares'], sinceStream: true },
   // The key it is sealed for comes with the workspace's report of its keys.
   'GET /api/mailbox': { on: ['mailbox', 'secrets'], whileShown: true },
+  // An administrator switched the person's builder.
+  'GET /api/me': { on: ['builder'], onEveryPage: true },
+  // Nobody but the person changes these, in the window that shows them.
   'GET /api/me/ask-stops': { on: [] },
+  'GET /api/me/identities': { on: [] },
+  'GET /api/oauth/grants': { on: [] },
+  'GET /api/page-accounts': { on: [] },
+  'GET /api/passkeys': { on: [] },
   'GET /api/me/page': 'page',
   // Some of the event `people` as well, for this one and the tiles of others (sharing/shares.ts).
   'GET /api/me/people': { on: [] },
@@ -56,6 +67,8 @@ const AGAIN = {
   // Another tab, or the hub, may have changed how the account's workspace runs.
   'GET /api/me/workspace': 'workspace',
   'GET /api/notices': { on: ['notices'], within: 3000 },
+  // The first visit goes on, or the workspace is made: the event says how both are now.
+  'GET /api/onboarding': { on: [], brings: 'onboarding', onEveryPage: true },
   'GET /api/other-servers': { on: ['shares', 'shared'], sinceStream: true },
   // They are of the tiles on the board.
   'GET /api/playbooks': { on: ['playbooks', 'board'] },
@@ -95,6 +108,8 @@ export interface Kept<T> {
   readonly again: () => Promise<void>;
   /** Changes the answer at hand by what the hub said to a change of the person's; nothing while there is none. */
   readonly change: (to: (value: T) => T) => void;
+  /** The answer came with something else that was asked: it counts as the newest one, and what is on its way comes too late. */
+  readonly put: (value: T) => void;
 }
 
 const NOTHING: Seen<never> = { value: null, error: null };
@@ -122,9 +137,10 @@ function keep<R extends Keeps>(route: R): Kept<Answer<R>> {
     set(next);
   };
   const said: string | Again = AGAIN[route];
-  const { on, sinceStream, onEveryPage, whileShown, within }: Again = typeof said === 'string' ? { on: [said] } : said;
+  const { on, sinceStream, onEveryPage, within, whileShown, brings }: Again = typeof said === 'string' ? { on: [said] } : said;
   // One that is still on its way may be older than what happened meanwhile.
-  const now = () => ((whileShown ? hearers.size > 0 : asked > before) ? load() : Promise.resolve());
+  const wanted = () => (whileShown ? hearers.size > 0 : asked > before);
+  const now = () => (wanted() ? load() : Promise.resolve());
   let soon: Promise<void> | null = null;
   let endWait = (): void => {};
   const again = () => {
@@ -144,7 +160,12 @@ function keep<R extends Keeps>(route: R): Kept<Answer<R>> {
     // Nobody wants it any more: this asks for nothing.
     endWait();
   };
+  const put = (value: Answer<R>) => {
+    answered = ++asked;
+    set({ value, error: null });
+  };
   for (const event of on) hear(event, () => void again());
+  if (brings) hear<Answer<R>>(brings, put);
   if (sinceStream) whenFirstUp(() => void again());
   whenMissed(() => void (onEveryPage ? window.setTimeout(again, Math.random() * MOMENT_MS) : again()));
   whenSignedOut(forget);
@@ -162,6 +183,7 @@ function keep<R extends Keeps>(route: R): Kept<Answer<R>> {
     change: (to) => {
       if (seen.value !== null) set({ ...seen, value: to(seen.value) });
     },
+    put,
   };
 }
 

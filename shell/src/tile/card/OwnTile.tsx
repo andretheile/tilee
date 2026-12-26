@@ -28,7 +28,7 @@ import { RefreshProblem, type TileInfo } from './refresh.tsx';
 import type { Standing } from './standing.ts';
 import { ChangesWait, TileCard, type BodyFit } from './TileCard.tsx';
 import { FaultNotice, TileError } from './TileError.tsx';
-import { useUpkeep } from './upkeep.tsx';
+import { useUpkeep, type Upkeep } from './upkeep.tsx';
 import { problemsFor, tileWrong } from './wrong.ts';
 
 interface OwnTileProps {
@@ -110,16 +110,7 @@ export function OwnTile({ name, board, info, tokens, at, folder, onSecrets, onPr
           {upkeep.status}
         </>
       }
-      strips={
-        <>
-          {upkeep.strip && <RefreshProblem title={title} strip={upkeep.strip} onSecrets={onSecrets} />}
-          {added.strips.map((strips, i) => (
-            <Fragment key={i}>{strips}</Fragment>
-          ))}
-          {changesWait && <ChangesWait />}
-          {questions.strip}
-        </>
-      }
+      strips={<Strips title={title} upkeep={upkeep} of={added.strips} question={questions.strip} waits={changesWait} onSecrets={onSecrets} />}
       hasNews
       alert={upkeep.alert}
       fit={fit}
@@ -164,6 +155,20 @@ export function OwnTile({ name, board, info, tokens, at, folder, onSecrets, onPr
       )}
       {graph.drawn}
     </TileCard>
+  );
+}
+
+/** The strips under its bar: its refresh, what other areas have to say (`of`), changes that wait, and a question of its page. */
+function Strips({ title, upkeep, of, question, waits, onSecrets }: { title: string; upkeep: Upkeep; of: Added['strips']; question: ReactNode; waits: boolean; onSecrets: OwnTileProps['onSecrets'] }) {
+  return (
+    <>
+      {upkeep.strip && <RefreshProblem title={title} strip={upkeep.strip} onSecrets={onSecrets} />}
+      {of.map((strips, i) => (
+        <Fragment key={i}>{strips}</Fragment>
+      ))}
+      {waits && <ChangesWait />}
+      {question}
+    </>
   );
 }
 

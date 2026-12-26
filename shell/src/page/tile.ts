@@ -7,6 +7,7 @@ import { boardView, loadBoard, showBoard, takeOffBoard, type Came } from '../boa
 import { holdReload } from '../page-build.ts';
 import { sayOverBoard } from '../parts/board-notice.ts';
 import { toChat } from '../parts/to-chat.ts';
+import { signedOut } from '../server/index.ts';
 import { changesWait, loadProposals, standOn } from '../tile/index.ts';
 
 const now = client.getState;
@@ -23,7 +24,7 @@ standOn({
   refresh: loadBoard,
   takeOff: takeOffBoard,
   say: (message, tone) => sayOverBoard({ about: 'data', message, ...(tone && { tone }) }),
-  signedOut: () => client.sessionOver(),
+  signedOut,
   giveFiles: (tile, chat, files) => toChat.takeFiles(tile, chat, files),
   readAgain: (made) => client.askProposedAgain(made),
 });

@@ -6,13 +6,12 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
 import { loadBoard, SaidOverBoard, showTile, TopBar, ToTop } from '../board/index.ts';
 import { ChangedOffer, FoundTiles, PreparedCopy } from '../chat/index.ts';
-import { FirstTiles } from '../components/FirstSteps.tsx';
-import { PageFoot } from '../components/Foot.tsx';
 import { DownloadIcon } from '../components/icons.tsx';
-import { ActingBanner } from '../components/PageAccounts.tsx';
 import { settingsSections } from '../components/settings-entries.ts';
-import { ChangedHint, ChatCopy, GalleryPage, OfferCards, ProposalsSettings, SuggestTiles, SurroundingsProvider, TileUpdateDialog, type Surroundings } from '../gallery/index.ts';
+import { ChangedHint, ChatCopy, GalleryPage, OfferCards, ProposalsSettings, SuggestTiles, type Surroundings, SurroundingsProvider, TileUpdateDialog } from '../gallery/index.ts';
+import { ActingBanner, FirstTiles, showFirstSteps } from '../entry/index.ts';
 import { navigate } from '../hooks.ts';
+import { PageFoot } from '../parts/Foot.tsx';
 import { withFocus, type OwnTile, type TileAddition } from '../parts/tile-additions.ts';
 import { openSettings } from '../parts/settings-window.ts';
 import { toChat } from '../parts/to-chat.ts';
@@ -43,7 +42,7 @@ tileOffers.add(useTileUpdate);
 
 /** Leads to a part of the First steps card, which is on the board. */
 function toFirstSteps(part: 'tiles' | 'ai'): void {
-  client.showFirstSteps(part);
+  showFirstSteps(part);
   navigate('/');
 }
 
@@ -97,8 +96,8 @@ export function GalleryView({ board, tokens, state }: Props) {
   const chat = toChat.usePageDock({ tokens });
   return (
     <div className="page page-sub gallery-page" data-has-dock={chat.inBar ? undefined : ''} data-chat-open={chat.open ? '' : undefined}>
-      <TopBar bar={bar} board={board} tokens={tokens} state={state} client={client} place="gallery" chat={chat.bar} />
-      <ActingBanner state={state} client={client} />
+      <TopBar bar={bar} board={board} tokens={tokens} connection={state.connection} place="gallery" chat={chat.bar} />
+      <ActingBanner />
       <SaidOverBoard />
       <main className="sub-main">
         <GalleryPage />

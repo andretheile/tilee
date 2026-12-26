@@ -1,12 +1,12 @@
 // What stands over the tiles of somebody's page: whose it is, and for its owner as whom they look at it.
 
 import { ConnectionIndicator, type Connection } from '../components/Connection.tsx';
-import { HelpMark } from '../components/Foot.tsx';
+import { HelpMark } from '../parts/Foot.tsx';
 import { ArrangeIcon, BackIcon, BoardMark, EyeIcon, FlagIcon, PageIcon } from '../components/icons.tsx';
 import { initials } from '../components/people.ts';
 import { loadPage } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
-import { LOGIN_PATH } from '../login-path.ts';
+import { LOGIN_PATH } from '../words/login-path.ts';
 import type { AccountPage } from '../server/index.ts';
 import { settingsPath } from '../settings-place.ts';
 

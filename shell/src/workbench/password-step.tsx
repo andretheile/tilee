@@ -1,15 +1,14 @@
 import { useState } from 'react';
 import { useAction } from '../action.ts';
+import { usePasswordAgain } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
-import type { ConfirmReturn } from '../shared/index.ts';
-import { useSurroundings } from './surroundings.ts';
+import type { ConfirmPlace } from '../server/index.ts';
 
 /**
  * A form of this folder that asks for the person's password before it does something, or for a confirmation by a sign-in
  * where the account has none. `remember`: what the form keeps across that trip.
  */
-export function usePasswordStep(back: ConfirmReturn, remember: () => object) {
-  const { usePasswordAgain } = useSurroundings();
+export function usePasswordStep(back: ConfirmPlace, remember: () => object) {
   const asked = usePasswordAgain(back, remember);
   const [password, setPassword] = useState('');
   const { busy, error, clear, run } = useAction();

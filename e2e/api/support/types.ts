@@ -5,12 +5,15 @@ export * from '../../../shell/src/shared/types.ts';
 // Of what the hub writes itself (`pnpm api:types`), under the names it has here.
 export type {
   AccountPage as PageResponse,
+  AdminAccount,
+  AdminAccounts as AdminAccountsResponse,
   AdminProposal,
   AdminProposalFull,
   AdminProposalsResponse as ProposalsResponse,
   AgentInfo,
   Agents as AgentsResponse,
   AllAskedSettings as AskedSettingsResponse,
+  AppScope,
   Ask,
   AskablePeople as AskPeopleResponse,
   Asks as AsksResponse,
@@ -21,6 +24,7 @@ export type {
   Chat as ChatResponse,
   ChatMessage,
   ChatRun,
+  CodeStarted,
   Connectors as ConnectorsResponse,
   Connects as ConnectsResponse,
   ConnectTold as ConnectEvent,
@@ -29,10 +33,13 @@ export type {
   Database as DbResponse,
   DeviceAllowedResponse,
   FinishedLine as NowDoneResponse,
+  FirstVisit as OnboardingResponse,
   FitRuleInfo,
   FitRules as FitRulesResponse,
   GivenAway,
   GivenFileShown as GivenFileRef,
+  HandleCheck,
+  Invitation,
   Jobs as JobsResponse,
   LibraryEntry,
   LibraryEntryFull,
@@ -41,8 +48,11 @@ export type {
   MadeSource as MadeSourceResponse,
   MailboxAnswer,
   MailboxStands as MailboxResponse,
+  Me as MeResponse,
   Models as ModelsResponse,
   MyAnswers as PeopleAnswersResponse,
+  NewAccounts as NewAccountsResponse,
+  NewInvitation as NewInvitationResponse,
   NoteFactShown,
   NotePage as NotePageResponse,
   NoteReader,
@@ -69,6 +79,7 @@ export type {
   ShareProposal,
   Shares as SharesResponse,
   ShownNotes as ShownNotesResponse,
+  SigninOptions,
   SourcePublish,
   Sources as SourcesResponse,
   TakenIn,
@@ -81,6 +92,7 @@ export type {
   Uploads as UploadsResponse,
   VisitorGalleryResponse,
   WidgetHistoryResponse,
+  WorkspaceSetup,
 } from '../../../shell/src/server/api.ts';
 export type { ChatEvent } from '../../../shell/src/server/chat-event.ts';
 
@@ -96,12 +108,12 @@ export interface WorkspaceSharedResponse {
 /** How it goes with a file that a tile reads, with what any of its states says. */
 export type IntakeReading = Pick<Reading, 'id' | 'tile' | 'name' | 'state'> & { proposal?: number; said?: string };
 
+/** To the session of its person a copy says where its preview is. */
+export type PreparedOffer = PreparedOfferView & { preview: string };
+
 /** An entry behind the bell with the facts of its kind. */
 export type Notice = NoticeEntry & NoticeFacts;
 export type NoticesResponse = Omit<Notices, 'notices'> & { notices: Notice[] };
-
-/** To the session of its person a copy says where its preview is. */
-export type PreparedOffer = PreparedOfferView & { preview: string };
 
 /** `POST /api/notes/tile`, which the page does not ask: the id under which the workspace's answer comes as a `trigger` event. */
 export interface MemoryTileResponse {

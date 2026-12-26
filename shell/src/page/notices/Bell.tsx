@@ -46,9 +46,9 @@ function wordsOf(entry: NoticeEntry, around: Around): NoticeWords | null {
 export function Bell({ board }: { board: BoardResponse }) {
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const { value: jobs } = useKept(ownJobs);
-  const known = { board, state, jobs, troubles: useHeld(troubles), tasks: useHeld(tasks), proposed: useKept(proposals).value?.proposed ?? [], now: useNow() };
   // An AI's entry offers no second sign-in while one shows on the page.
-  useSignIn();
+  const signingIn = useSignIn().login !== null;
+  const known = { board, state, jobs, troubles: useHeld(troubles), tasks: useHeld(tasks), proposed: useKept(proposals).value?.proposed ?? [], now: useNow(), signingIn };
   // The tiles on the open page that ask for their missing key themselves: no notice says it again.
   const asking = useAskingTiles();
   const isSaid = (entry: NoticeEntry): boolean => {

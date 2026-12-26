@@ -3,7 +3,6 @@
 
 import { useEffect, useState } from 'react';
 import { StandardBackdrop } from '../components/Backdrop.tsx';
-import { HelpMark, PageFoot } from '../components/Foot.tsx';
 import { AlertIcon, FlagIcon, LockIcon } from '../components/icons.tsx';
 import { initials } from '../components/people.ts';
 import { LoadingRows } from '../components/Skeleton.tsx';
@@ -11,6 +10,7 @@ import { loadPage, useApplyTheme, useThemeTokens } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { ask, type ListedPages } from '../server/index.ts';
 import { refusalOf, useVisitorSession } from './Visitor.tsx';
+import { HelpMark, PageFoot } from '../parts/Foot.tsx';
 
 type State = { kind: 'loading' } | { kind: 'ready'; pages: ListedPages['pages'] } | { kind: 'off' } | { kind: 'error' };
 

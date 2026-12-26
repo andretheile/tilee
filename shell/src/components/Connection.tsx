@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { t } from '../i18n/index.ts';
 import { pageOutdated, subscribePageBuild } from '../page-build.ts';
 import { hubDown, subscribeReach } from '../reach.ts';
-import { askSigninOptionsOnce, knownSigninOptions, subscribeSigninOptions } from '../signin-options.ts';
+import { askSigninOptionsOnce, knownSigninOptions, subscribeSigninOptions } from '../server/index.ts';
 import { ReloadIcon, SpinnerIcon } from './icons.tsx';
 
 /** How a page's live stream from the hub stands. */

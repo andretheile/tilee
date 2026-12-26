@@ -5,15 +5,15 @@
 import { useEffect, useState } from 'react';
 import { StandardBackdrop } from '../components/Backdrop.tsx';
 import type { Connection } from '../components/Connection.tsx';
-import { HelpMark } from '../components/Foot.tsx';
 import { AlertIcon, ReloadIcon } from '../components/icons.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
 import { useThemeTokens } from '../hooks.ts';
 import { setLanguage, t } from '../i18n/index.ts';
 import { heardPageBuild } from '../page-build.ts';
+import { HelpMark } from '../parts/Foot.tsx';
 import { hubGet, reconnectPause } from '../reach.ts';
 import { HubError } from '../request.ts';
-import type { MeResponse } from '../shared/index.ts';
+import type { Me } from '../server/index.ts';
 
 /** Why there is nothing to show: no such page or link, too many requests, or an error. */
 export type Refusal = { kind: 'gone' } | { kind: 'limited' } | { kind: 'error'; error: unknown };
@@ -136,9 +136,9 @@ export function Stopped({ message, onReload }: { message: string; onReload: () =
 }
 
 /** Who is signed in here; null for a visitor without a session. */
-export async function whoIsHere(): Promise<MeResponse | null> {
+export async function whoIsHere(): Promise<Me | null> {
   const me = await hubGet('/api/me', { headers: { Accept: 'application/json' } });
-  return me.ok ? ((await me.json()) as MeResponse) : null;
+  return me.ok ? ((await me.json()) as Me) : null;
 }
 
 /**

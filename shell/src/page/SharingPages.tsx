@@ -3,13 +3,13 @@
 
 import { useCallback, useEffect, useId, useRef, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
-import { PageFoot } from '../components/Foot.tsx';
-import { ActingBanner } from '../components/PageAccounts.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
 import { PlaceButton, SaidOverBoard, TileSheet, TopBar, ToTop, useHeldSheet } from '../board/index.ts';
+import { ActingBanner } from '../entry/index.ts';
 import { errorSentence } from '../error-sentence.ts';
 import { linkTo, useSearch } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
+import { PageFoot } from '../parts/Foot.tsx';
 import { useHeld } from '../parts/held.ts';
 import { toChat } from '../parts/to-chat.ts';
 import { kept, useKept, type SharedWidget } from '../server/index.ts';
@@ -38,8 +38,8 @@ function SubPage({ board, tokens, state, current, children, sheet = null, sheetO
   const chat = toChat.usePageDock({ tokens });
   return (
     <div className="page page-sub" data-has-dock={chat.inBar ? undefined : ''} data-chat-open={chat.open ? '' : undefined}>
-      <TopBar bar={bar} board={board} tokens={tokens} state={state} client={client} place={current} chat={sheetOpen ? null : chat.bar} />
-      <ActingBanner state={state} client={client} />
+      <TopBar bar={bar} board={board} tokens={tokens} connection={state.connection} place={current} chat={sheetOpen ? null : chat.bar} />
+      <ActingBanner />
       <SaidOverBoard />
       <MarkNotice />
       <nav className="tabs" aria-label={t('Sharing')}>

@@ -21,14 +21,15 @@ use axum::extract::{Path, Query, State};
 use axum::http::header::{CACHE_CONTROL, LOCATION, REFERRER_POLICY, SET_COOKIE};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{AppendHeaders, IntoResponse, Json};
-use axum::routing::{any, delete, get, post};
+use axum::routing::{self, any};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 use tilee_kit::clients::Client;
 use tilee_kit::limits::Rate;
 use tilee_kit::secrets::{hash, is_same, random};
 use tilee_kit::settings::{Env, Wrong};
-use tilee_kit::{Answer, Asks, Everyone, Password, Place, Refusal, Routes, Sent, Who};
+use tilee_kit::typed::{Body, Done, Written, delete, get, post};
+use tilee_kit::{Answer, Asks, Confirmed, Everyone, Place, Refusal, Routes, Who, WithPassword};
 use tilee_net::Net;
 use tilee_rules::email::EmailAddress;
 use tilee_rules::mails::Mail;
@@ -37,7 +38,7 @@ use tilee_storage::{Identity, Refusal as Refused, State as Standing, Time};
 use tokio::sync::Semaphore;
 
 use crate::confirmations::Confirmations;
-use crate::entry::{Entry, FromOutside, Person, Way, too_many};
+use crate::entry::{Entry, FromOutside, Person, Way, WithCookies, too_many};
 use crate::joining::Joining;
 use crate::once::Once;
 use flows::{FLOW_LIFE, Flow, Found, Newcomer, Purpose, Sealed};
@@ -80,18 +81,22 @@ pub(crate) struct Waiting {
 }
 
 /// A provider that the page has a button for.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "IdentityProvider")]
 pub(crate) struct Offered {
     id: String,
     name: String,
 }
 
 /// One of a person's, as the page gets it.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "IdentityInfo")]
 struct Info<'a> {
     id: &'a str,
+    /// The provider's id.
     provider: &'a str,
+    /// What people know it as.
     name: &'a str,
     created_at: &'a str,
     last_used_at: Option<&'a str>,
@@ -99,28 +104,50 @@ struct Info<'a> {
     available: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "Identities")]
+struct Own<'a> {
+    identities: Vec<Info<'a>>,
+}
+
+/// Somebody who comes from a provider and has no account yet.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "IdentityWaiting")]
+struct Known {
+    provider: Offered,
+    /// Only one that the provider proves.
+    address: Option<String>,
+    /// They prove an e-mail address with a code first.
+    code: bool,
+}
+
+/// Where the page goes, for the person to sign in there.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "ProviderPage")]
+struct There {
+    url: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "ProviderSignIn")]
 struct SignIn {
     #[serde(rename = "purpose")]
     _purpose: OnlySignIn,
+    /// The code of the invitation whose page they are on.
     invite: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
+#[schemars(inline)]
 enum OnlySignIn {
     #[serde(rename = "signin")]
     SignIn,
 }
 
-#[derive(Deserialize)]
-struct Proof {
-    #[serde(default)]
-    password: Password,
-}
-
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "ConfirmReturn")]
 struct Return {
     /// Where the page asked for it.
     #[serde(rename = "return")]
@@ -131,6 +158,12 @@ struct Return {
 struct Onward {
     to: String,
     keeps: Option<HeaderValue>,
+}
+
+impl Offered {
+    fn of(provider: &Provider) -> Self {
+        Self { id: provider.id().to_owned(), name: provider.name().to_owned() }
+    }
 }
 
 impl Waiting {
@@ -175,7 +208,7 @@ pub(crate) fn routes(entry: &Arc<Entry>, joining: &Arc<Joining>, confirmations: 
     } else {
         Routes::new()
             .at(START, Who::ANYBODY, post(Identities::sign_in).with_state(state()))
-            .at(COME_BACK, Who::ANYBODY, get(Identities::come_back).with_state(state()))
+            .at(COME_BACK, Who::ANYBODY, routing::get(Identities::come_back).with_state(state()))
             .at(NEWCOMER, Who::ANYBODY, get(Identities::show_newcomer).with_state(state()))
             .at(OWN, Who::PERSON, get(Identities::own).with_state(state()))
             .at(ONE, Who::PERSON, delete(Identities::remove).post(Identities::add).with_state(state()))
@@ -187,7 +220,7 @@ pub(crate) fn routes(entry: &Arc<Entry>, joining: &Arc<Joining>, confirmations: 
 impl Identities {
     /// The providers that one can sign in with, in the order in which the page shows them.
     pub fn offered(&self) -> Vec<Offered> {
-        self.providers.iter().map(|provider| Offered { id: provider.id().to_owned(), name: provider.name().to_owned() }).collect()
+        self.providers.iter().map(|provider| Offered::of(provider)).collect()
     }
 
     /// Whoever waits in this browser for an account; 410 `identity_expired` if they waited too long, or the server does not
@@ -213,17 +246,17 @@ impl Identities {
         (SET_COOKIE, self.newcomers.forget())
     }
 
-    async fn show_newcomer(State(this): State<Arc<Self>>, _: FromOutside, headers: HeaderMap) -> Answer<Json<Value>> {
+    async fn show_newcomer(State(this): State<Arc<Self>>, _: FromOutside, headers: HeaderMap) -> Answer<Json<Known>> {
         let none = || Refusal::missing("no_identity", "no sign-in through another service waits here: it ended after 15 minutes, or none was started");
         let waiting = this.waiting(&headers).and_then(Result::ok).ok_or_else(none)?;
         let provider = this.provider(&waiting.identity.provider)?;
         let needs_code = this.entry.post.is_set_up() && waiting.proven().is_none();
         let address = waiting.address.as_ref().map(ToString::to_string);
-        Ok(Json(json!({ "provider": { "id": provider.id(), "name": provider.name() }, "address": address, "code": needs_code })))
+        Ok(Json(Known { provider: Offered::of(provider), address, code: needs_code }))
     }
 
     /// Sends somebody to a provider to sign in, or, from the page of an invitation, to make an account.
-    async fn sign_in(State(this): State<Arc<Self>>, _: FromOutside, from: Client, Path(provider): Path<String>, sent: Sent) -> Answer<impl IntoResponse> {
+    async fn sign_in(State(this): State<Arc<Self>>, _: FromOutside, from: Client, Path(provider): Path<String>, sent: Body<SignIn>) -> Answer<WithCookies<Json<There>>> {
         let provider = this.provider(&provider)?;
         this.may_start(from)?;
         let SignIn { invite, .. } = sent.json(BODY).await?;
@@ -234,16 +267,22 @@ impl Identities {
         this.start(provider, Purpose::SignIn { invite }).await
     }
 
-    async fn own(State(this): State<Arc<Self>>, _: FromOutside, person: Person) -> Answer<Json<Value>> {
+    async fn own(State(this): State<Arc<Self>>, _: FromOutside, person: Person) -> Answer<Written<Own<'static>>> {
         let own = this.entry.kit.look_at_all(move |everyone| Ok(everyone.identities(&person.id)?)).await?;
-        let own: Vec<_> = own.iter().map(|identity| this.info(identity)).collect();
-        Ok(Json(json!({ "identities": own })))
+        Ok(Written::json(Own { identities: own.iter().map(|identity| this.info(identity)).collect() }))
     }
 
     /// Sends a person to a provider so that they can sign in with it from now on, once they have confirmed that it is them.
-    async fn add(State(this): State<Arc<Self>>, _: FromOutside, person: Person, Path(provider): Path<String>, asks: Asks, sent: Sent) -> Answer<impl IntoResponse> {
+    async fn add(
+        State(this): State<Arc<Self>>,
+        _: FromOutside,
+        person: Person,
+        Path(provider): Path<String>,
+        asks: Asks,
+        sent: Body<WithPassword>,
+    ) -> Answer<(Confirmed, WithCookies<Json<There>>)> {
         let provider = this.provider(&provider)?;
-        let Proof { password } = sent.json(BODY).await?;
+        let WithPassword { password } = sent.json(BODY).await?;
         let (kit, id, wanted) = (&this.entry.kit, Arc::clone(&person.id), Arc::clone(provider));
         let look = kit.look_at_all(move |everyone| {
             let has_one = everyone.identities(&id)?.iter().any(|identity| identity.provider == wanted.id());
@@ -259,7 +298,14 @@ impl Identities {
     }
 
     /// Sends a person who has no password to a provider, to show there that it is them.
-    async fn confirm(State(this): State<Arc<Self>>, _: FromOutside, from: Client, person: Person, Path(provider): Path<String>, sent: Sent) -> Answer<impl IntoResponse> {
+    async fn confirm(
+        State(this): State<Arc<Self>>,
+        _: FromOutside,
+        from: Client,
+        person: Person,
+        Path(provider): Path<String>,
+        sent: Body<Return>,
+    ) -> Answer<WithCookies<Json<There>>> {
         let provider = this.provider(&provider)?;
         let Return { to: back } = sent.json(BODY).await?;
         let (id, wanted) = (Arc::clone(&person.id), Arc::clone(provider));
@@ -275,7 +321,7 @@ impl Identities {
         this.start(provider, Purpose::Confirm { session: person.session.to_string(), person: person.id.to_string(), back }).await
     }
 
-    async fn remove(State(this): State<Arc<Self>>, _: FromOutside, person: Person, Path(id): Path<String>) -> Answer<Json<Value>> {
+    async fn remove(State(this): State<Arc<Self>>, _: FromOutside, person: Person, Path(id): Path<String>) -> Answer<Json<Done>> {
         let that = Arc::clone(&this);
         let remove = this.entry.kit.change_all(move |everyone| {
             person.still(everyone)?;
@@ -289,7 +335,7 @@ impl Identities {
             everyone.remove_identity(&person.id, &one.id)?;
             that.tell(everyone, &person.id, that.name_of(one), |handle, provider| Mail::SignInRemoved { handle, provider })
         });
-        remove.await.map(|()| Json(json!({ "ok": true })))
+        remove.await.map(|()| Json(Done::IT_IS))
     }
 
     /// Somebody comes back from a provider.
@@ -420,13 +466,13 @@ impl Identities {
     }
 
     /// The address at the provider that the page goes to, and the cookie with which the browser comes back.
-    async fn start(&self, provider: &Provider, purpose: Purpose) -> Answer<impl IntoResponse + use<>> {
+    async fn start(&self, provider: &Provider, purpose: Purpose) -> Answer<WithCookies<Json<There>>> {
         let is_anew = matches!(purpose, Purpose::Confirm { .. });
         let flow = Flow::new(provider.id(), purpose);
         let silent = "the sign-in service does not answer right now; try again later, or sign in with your password";
         let page = provider.page(&flow, is_anew).await.map_err(|_| Refusal::new(StatusCode::BAD_GATEWAY, "oidc_unreachable", silent))?;
         let cookie = self.flows.keep(flow, self.entry.kit.clock.now());
-        Ok((AppendHeaders([(SET_COOKIE, cookie)]), Json(json!({ "url": page.as_str() }))))
+        Ok((AppendHeaders(vec![(SET_COOKIE, cookie)]), Json(There { url: page.to_string() })))
     }
 
     /// Tells a person by mail that one was added or removed.

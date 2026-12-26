@@ -2,21 +2,20 @@
 // over them.
 
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
-import type { BoardClient, ClientState } from '../client.ts';
-import { FirstSteps, useFirstSteps } from '../components/FirstSteps.tsx';
-import { PageFoot } from '../components/Foot.tsx';
+import type { Connection } from '../components/Connection.tsx';
 import { EyeIcon } from '../components/icons.tsx';
-import { ActingBanner } from '../components/PageAccounts.tsx';
-import { signinFailureText, useSigninFailure } from '../components/SignIns.tsx';
+import { ActingBanner, FirstSteps, firstVisit, showFirstSteps, signinFailureText, useAccount, useFirstSteps, useFirstStepsAsked, useSigninFailure } from '../entry/index.ts';
 import { withCollapsed, withFolderTiles, withoutOwnersTiles, withTile } from './folders.ts';
 import { useNarrow, usePath } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import type { LineAway } from './list.ts';
 import { useLook } from '../look.ts';
+import { PageFoot, useServerOptions } from '../parts/Foot.tsx';
 import { useHeld } from '../parts/held.ts';
 import { closeSettings, openSettings } from '../parts/settings-window.ts';
 import { toChat } from '../parts/to-chat.ts';
 import { canReach } from '../rules/workspace.ts';
+import { useKept } from '../server/index.ts';
 import { dayOrder, dueTokens, folderName, isFolder, phoneOrder, type BoardResponse, type ThemeTokens } from '../shared/index.ts';
 import { boardSheetOf, closeFolder, folderOfPath, folderPageOf } from '../sheet.ts';
 import { boardTitle, MarkNotice, tasks, troubles } from '../tile/index.ts';
@@ -57,12 +56,13 @@ interface TodayAt {
 interface BoardProps {
   board: BoardResponse;
   tokens: ThemeTokens;
-  client: BoardClient;
-  state: ClientState;
+  connection: Connection;
   /** Draws Today, over the tiles or as the grid's first. */
   today: (at: TodayAt) => ReactNode;
   /** The lines the person put away or finished in Today a moment ago. */
   linesAway: readonly LineAway[];
+  /** Whether the chat opens by itself now, or would if the page had nothing else to show first (`later`). */
+  opensChat: (later: boolean) => boolean;
   /** The settings window lies over the board. */
   covered: boolean;
   /** The windows of other areas over the board. */
@@ -72,11 +72,12 @@ interface BoardProps {
 /** Over the lines of a list the day has one column of lines, as in a narrow tile. */
 const LIST_DAY_COLUMNS = 4;
 
+const showAiOffer = () => showFirstSteps('ai');
 const openSecrets = () => openSettings('secrets');
 /** At a project's card, from a tile's menu ("Settings of the project"). */
 const openProjects = (project?: string) => openSettings('projects', project ? { project } : null);
 
-export function Board({ board: whole, tokens, client, state, today, linesAway, covered, children }: BoardProps) {
+export function Board({ board: whole, tokens, connection, today, linesAway, opensChat, covered, children }: BoardProps) {
   // A wall is read by whoever passes: what the assistant knows is not on it.
   const board = useMemo(() => (wall ? withoutOwnersTiles(whole) : whole), [whole]);
   const { now, pinned } = board.board;
@@ -88,10 +89,12 @@ export function Board({ board: whole, tokens, client, state, today, linesAway, c
   const own = server && !published;
   // Pages exist only when the instance has them (PAGES): otherwise nothing here offers them.
   const pages = server && board.pages === true;
-  const onHub = state.workspaceMode === 'hub';
+  const me = useAccount();
+  const onHub = me?.workspaceMode === 'hub';
   // A change of the board wakes a sleeping workspace, or runs directly on the hub.
   const online = canReach(board.workspace) || onHub;
-  const acting = state.actor !== null;
+  const acting = Boolean(me?.actor);
+  const noBuilder = me?.noBuilder === true;
 
   const path = usePath();
   // The tile opened over the board or a folder, as a sheet, at its own address, and the folder whose page is open.
@@ -114,7 +117,6 @@ export function Board({ board: whole, tokens, client, state, today, linesAway, c
   useFolderFocus(folder?.folder ?? null);
   const placing = usePlacing({ board, onHub, arrangement, can: own && !wall, online, pages, inColumn, folder, titleOf });
 
-  const showAiOffer = useCallback(() => client.showFirstSteps('ai'), [client]);
   const chat = useChatHere({ board, tokens, onHub, tile: sheet, folder: folderKey, titleOf, onFirstSteps: showAiOffer });
   useEscape(arrangement, folder !== null, chat.open);
 
@@ -127,20 +129,20 @@ export function Board({ board: whole, tokens, client, state, today, linesAway, c
     if (folderOfPath(window.location.pathname)) closeFolder();
     if (arranging) stopArranging();
   }, [arranging, stopArranging, closeChat]);
-  const firstSteps = useFirstSteps({ board, state, client, eligible: !wall && own && !acting && !arranging && !folder, onAsked: uncover });
+  const firstSteps = useFirstSteps({ user: board.user, board: board.board, eligible: !wall && own && !acting && !arranging && !folder, onAsked: uncover });
   // The First steps come first, and lead to the builder at their end. Only for a person who put them
   // away, and until the account's first chat message, the chat opens by itself as the page shows the
   // board; not on a narrow screen, where it covers the tiles.
   const stepsFirst = !firstSteps.putAway;
   useEffect(() => {
     if (wall || !server) return;
-    if (client.takeFirstChat(stepsFirst || window.matchMedia('(max-width: 760px)').matches)) showChat();
-  }, [client, server, stepsFirst, showChat]);
+    if (opensChat(stepsFirst || window.matchMedia('(max-width: 760px)').matches)) showChat();
+  }, [opensChat, server, stepsFirst, showChat]);
 
   // While the workspace is not ready, a board without tiles says so in their place, unless the First steps
   // card says it; a board on the hub has no workspace to wait for, also after a request for one that
   // ended without it.
-  const setup = state.onboarding?.workspace;
+  const setup = useKept(firstVisit).value?.workspace;
   const notReady = !wall && server && setup !== undefined && setup.state !== 'ready' && !onHub && !arranging;
   // A workspace that could not be made: the hub's sentence.
   const failure = setup?.message ? { text: setup.message, said: setup.messageSaid } : null;
@@ -168,7 +170,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway, c
     folder: folder?.folder ?? null,
     active: own && !wall && !arranging && !sheet && !covered,
     focusElsewhere: toChat.waits(),
-    shownElsewhere: state.firstStepsAsked !== null,
+    shownElsewhere: useFirstStepsAsked(),
   });
 
   const drawn: Drawn = {
@@ -199,6 +201,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway, c
   };
 
   const [signinFailure, dismissSigninFailure] = useSigninFailure();
+  const options = useServerOptions(server ? undefined : null);
   const bar = useRef<HTMLElement>(null);
   return (
     <div className="page board-page" data-chat-open={chat.open ? '' : undefined} data-has-dock={server && !wall && !chat.inBar ? '' : undefined} data-wall={wall ? '' : undefined}>
@@ -207,8 +210,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway, c
         bar={bar}
         board={board}
         tokens={tokens}
-        state={state}
-        client={client}
+        connection={connection}
         place="board"
         chat={sheet ? null : chat.bar}
         folder={folder !== null}
@@ -222,13 +224,13 @@ export function Board({ board: whole, tokens, client, state, today, linesAway, c
       />
 
       {/* Also on a wall: nobody should use another person's account without seeing it. */}
-      {server && <ActingBanner state={state} client={client} />}
+      {server && <ActingBanner />}
       {!wall && (
         <>
           {published && <PublishedBanner onBack={() => showView('draft')} />}
           <SaidOverBoard />
           {/* Adding a sign-in or confirming through another service that failed there, once. */}
-          {server && signinFailure && <EditNotice message={() => signinFailureText(signinFailure, state.mailOptions?.registration ?? null)} onDismiss={dismissSigninFailure} />}
+          {server && signinFailure && <EditNotice message={() => signinFailureText(signinFailure, options?.registration ?? null)} onDismiss={dismissSigninFailure} />}
           {/* What the user's tiles marked in their name, said outside the tiles. */}
           {server && <MarkNotice />}
         </>
@@ -260,14 +262,11 @@ export function Board({ board: whole, tokens, client, state, today, linesAway, c
       <main data-arranging={arranging ? '' : undefined} data-arranging-page={ofPage ? '' : undefined}>
         {firstSteps.shown && (
           <FirstSteps
-            board={board}
-            state={state}
-            client={client}
             card={firstSteps}
             covered={covered}
             onWorkspaceSettings={(leave = false) => openSettings('workspace', leave ? 'leave-workspace' : undefined)}
             onBuilder={() => {
-              toChat.choose(state.noBuilder ? 'assistant' : 'builder');
+              toChat.choose(noBuilder ? 'assistant' : 'builder');
               showChat();
             }}
           />
@@ -306,7 +305,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway, c
             {wall && empty && <EmptyWall />}
             {/* On an empty board the First steps card stands in place of the text; once its first step was skipped, the text stays below it, for the way back to that step. */}
             {!wall && empty && !arranging && (!firstSteps.shown || (firstSteps.skipped && firstSteps.focus?.part !== 'tiles')) && (
-              <EmptyBoard server={server} noWorkspace={onHub} noBuilder={state.noBuilder} withCard={firstSteps.shown} onConnectAi={showAiOffer} onSuggest={!acting && !published ? () => client.showFirstSteps('tiles') : undefined} />
+              <EmptyBoard server={server} noWorkspace={onHub} noBuilder={noBuilder} withCard={firstSteps.shown} onConnectAi={showAiOffer} onSuggest={!acting && !published ? () => showFirstSteps('tiles') : undefined} />
             )}
           </>
         )}
@@ -317,7 +316,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway, c
         The board's foot, after the tiles and above the dock (the page's end has room for it). A local
         hub has no settings and none of the operator's texts: its language switch is here, kept in this browser.
       */}
-      {!wall && <PageFoot language={!server} options={server ? state.mailOptions : null} />}
+      {!wall && <PageFoot language={!server} options={options} />}
       {!wall && placing.notice}
       {/* What a folder's command did, said where arranging does not say it. */}
       {!arranging && (

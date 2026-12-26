@@ -1,11 +1,9 @@
-// What the workbench looks at that other areas have: the workspace and who works in it, the person's tiles, and the step
-// that asks for a password again. The page gives it (page/workbench.tsx) as long as those areas' answers have no types
-// from the hub.
+// What the workbench looks at that other areas have: the workspace and who works in it, and the person's
+// tiles. The page gives it (page/workbench.tsx) as long as those areas' answers have no types from the hub.
 
 import { createContext, useContext } from 'react';
-import type { PasswordAgain } from '../components/SignIns.tsx';
 import { isWaking } from '../rules/workspace.ts';
-import type { BoardResponse, ConfirmReturn, WorkspaceStatus } from '../shared/index.ts';
+import type { BoardResponse, WorkspaceStatus } from '../shared/index.ts';
 import { shownTitle } from '../tile/index.ts';
 
 export interface Surroundings {
@@ -33,8 +31,6 @@ export interface Surroundings {
   refreshBoard: () => Promise<void>;
   /** Brings a tile of the board into view. */
   showTile: (tile: string) => void;
-  /** The step that asks for the password again (components/SignIns.tsx). */
-  usePasswordAgain: (back: ConfirmReturn, remember: () => object) => PasswordAgain;
 }
 
 const Around = createContext<Surroundings | null>(null);

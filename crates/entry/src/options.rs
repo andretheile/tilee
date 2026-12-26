@@ -1,13 +1,13 @@
 //! What everybody may know of a server before they sign in: which ways in it has, whether anybody can have an account, and
 //! what of all that Tilee can do it has switched on.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::extract::State;
 use axum::response::Json;
-use axum::routing::get;
+use schemars::JsonSchema;
 use serde::Serialize;
+use tilee_kit::typed::get;
 use tilee_kit::{Answer, Routes, Who};
 use tilee_workspaces::{Mode, Workspaces};
 
@@ -22,13 +22,16 @@ struct Server {
     mode: Mode,
 }
 
-#[derive(Serialize)]
+/// The server, as whoever is about to sign in gets to know it.
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "SigninOptions")]
 struct Options {
     /// Somebody here has an e-mail address to sign in with.
     addresses: bool,
     /// The server sends codes by mail.
     codes: bool,
+    /// It has a privacy notice, and an imprint.
     privacy: bool,
     imprint: bool,
     app_name: String,
@@ -36,11 +39,46 @@ struct Options {
     workspace_mode: Mode,
     /// How many more people it takes. Null where nobody can come by themselves, or the server does not say it.
     accounts_left: Option<i64>,
-    /// What it has besides, each only where it does. That is said of the server alone, and never whether anybody uses it.
     #[serde(flatten)]
-    has: BTreeMap<&'static str, bool>,
+    has: Has,
+    /// The identity providers that one can sign in with, in the order in which the page offers them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     providers: Vec<Offered>,
+}
+
+/// Defines what a server may have besides: each is said only where it has it, and never whether anybody uses it.
+macro_rules! has {
+    ($($(#[$about:meta])* $what:ident),+ $(,)?) => {
+        #[derive(Serialize, JsonSchema)]
+        #[serde(rename_all = "camelCase")]
+        struct Has {
+            $($(#[$about])*
+            #[serde(skip_serializing_if = "std::ops::Not::not")]
+            #[schemars(extend("const" = true))]
+            $what: bool,)+
+        }
+    };
+}
+
+has! {
+    /// People let apps of their own in.
+    apps,
+    /// It notifies devices.
+    devices,
+    /// A monitoring program can read what happens on it.
+    events,
+    /// It proposes tiles to the gallery.
+    gallery_proposals,
+    mailboxes,
+    /// Tiles can be shared with people on other servers.
+    other_servers,
+    pages,
+    passkeys,
+    telegram,
+    /// It has terms of use, which whoever makes an account accepts.
+    terms,
+    /// It turns speech into words.
+    voice,
 }
 
 /// `/api/signin/options`
@@ -54,8 +92,21 @@ async fn show(State(this): State<Arc<Server>>) -> Answer<Json<Options>> {
     let joining = Arc::clone(&this.joining);
     let (addresses, accounts_left) = kit.look_at_all(move |everyone| Ok((everyone.any_address()?, joining.left(everyone)?))).await?;
     let set = &kit.settings;
-    let own = [("pages", set.pages), ("mailboxes", set.mailboxes), ("otherServers", set.other_servers), ("events", kit.events().is_some()), ("terms", texts.terms.is_some())];
-    let has = kit.offered().into_iter().chain(own.into_iter().filter_map(|(what, is_on)| is_on.then_some(what)));
+    let offered = kit.offered();
+    let offers = |what| offered.contains(what);
+    let has = Has {
+        apps: offers("apps"),
+        devices: offers("devices"),
+        events: kit.events().is_some(),
+        gallery_proposals: offers("galleryProposals"),
+        mailboxes: set.mailboxes,
+        other_servers: set.other_servers,
+        pages: set.pages,
+        passkeys: offers("passkeys"),
+        telegram: offers("telegram"),
+        terms: texts.terms.is_some(),
+        voice: offers("voice"),
+    };
     Ok(Json(Options {
         addresses,
         codes: post.is_set_up(),
@@ -65,7 +116,7 @@ async fn show(State(this): State<Arc<Server>>) -> Answer<Json<Options>> {
         registration: this.joining.registration,
         workspace_mode: this.mode,
         accounts_left,
-        has: has.map(|what| (what, true)).collect(),
+        has,
         providers: this.identities.offered(),
     }))
 }

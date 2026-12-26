@@ -57,6 +57,7 @@ describe('the problems that only the page knows', () => {
     proposed: [],
     jobs: null,
     now: 0,
+    signingIn: false,
     opens: () => {},
     ...of,
   });

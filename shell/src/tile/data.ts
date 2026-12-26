@@ -6,8 +6,8 @@ import { held } from '../parts/held.ts';
 import { hubDown, hubFetch, hubFetchWatched, hubGet, UnreachableError, whenBack } from '../reach.ts';
 import { askQuery, errorFrom, HubError } from '../request.ts';
 import { errorSentence } from '../error-sentence.ts';
-import { hear, type PutDataResponse, whenFirstUp, whenLeaving, whenMissed, whenSignedOut } from '../server/index.ts';
-import { parseWidgetRef, type ChangedResponse, type DataBy, type DataResponse, type MeResponse, type QueryAnswer, type QueryParam } from '../shared/index.ts';
+import { hear, type Me, type PutDataResponse, whenFirstUp, whenLeaving, whenMissed, whenSignedOut } from '../server/index.ts';
+import { parseWidgetRef, type ChangedResponse, type DataBy, type DataResponse, type QueryAnswer, type QueryParam } from '../shared/index.ts';
 import { around, knownTitle } from './around.ts';
 import { ChangedError, ReplacedError, type DataEntry, type WriteHow } from './data-source.ts';
 import { tellsNews } from './news.ts';
@@ -127,7 +127,7 @@ async function isStill(account: string | null): Promise<boolean | null> {
   if (account === null) return true;
   try {
     const res = await hubFetch('/api/me', { headers: { Accept: 'application/json' } });
-    if (res.ok) return ((await res.json()) as MeResponse).user.handle === account;
+    if (res.ok) return ((await res.json()) as Me).user.handle === account;
     if (res.status === 401) return false;
   } catch {
     // As after any other answer that says nothing about the account.
@@ -225,19 +225,20 @@ whenMissed(readAgain);
 export const changesWait = (): boolean => waitingTiles.get().length > 0;
 
 /** Resolves once every change is with the hub; the moments between let board.update try again on newer data. */
-export async function changesSent(): Promise<void> {
+async function changesSent(): Promise<void> {
   if (!changesWait()) return;
   // That can take as long as the network is away, so the page says what it waits for.
   around().say(() => t('Your last changes still wait for the network. This goes on by itself as soon as they are saved.'), 'info');
   while (changesWait()) await new Promise((resolve) => window.setTimeout(resolve, 100));
 }
-// Signing out lets the changes go first: afterwards they could be sent for nobody.
-whenLeaving(changesSent);
+// Signing out, or going on with another account, lets the changes go first: afterwards they could be sent for nobody.
+whenLeaving(changesSent, { switching: true });
 
 /** A change that still waits is never sent for whoever signs in next. */
 whenSignedOut(() => {
   const lost = writes.wait;
   writes.dropAll();
   entries.clear();
-  if (lost) around().say(() => t('Your last changes in a tile were not saved: this browser was signed out before they could be sent.'));
+  // Said once everybody has forgotten the person: a sentence of before is forgotten with them.
+  if (lost) queueMicrotask(() => around().say(() => t('Your last changes in a tile were not saved: this browser was signed out before they could be sent.')));
 });

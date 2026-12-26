@@ -3,10 +3,10 @@
 
 import { client, useShownState } from '../board-client.ts';
 import { aboutSharing, Board, BoardHistory, ShareFolder, ShareLikeFolder } from '../board/index.ts';
-import { PasskeyNotice } from '../components/Passkeys.tsx';
 import { settingsSections } from '../components/settings-entries.ts';
 import { SettingsWindow } from '../components/SettingsWindow.tsx';
 import { TodayPart, useLinesAway } from '../day/index.ts';
+import { PasskeyNotice, showFirstSteps } from '../entry/index.ts';
 import { usePath } from '../hooks.ts';
 import { closeSettings, openSettings, settingsFocus } from '../parts/settings-window.ts';
 import { settingsOfPath } from '../settings-place.ts';
@@ -31,6 +31,8 @@ settingsSections.add({
   },
 });
 
+const opensChat = (later: boolean) => client.takeFirstChat(later);
+
 interface Props {
   board: BoardResponse;
   tokens: ThemeTokens;
@@ -45,7 +47,7 @@ export function BoardPage({ board, tokens, state }: Props) {
   const focus = settingsFocus.use();
   const linesAway = useLinesAway(today);
   return (
-    <Board board={board} tokens={tokens} client={client} state={state} today={(at) => <TodayPart today={today} place={at} />} linesAway={linesAway} covered={settings !== null}>
+    <Board board={board} tokens={tokens} connection={state.connection} today={(at) => <TodayPart today={today} place={at} />} linesAway={linesAway} opensChat={opensChat} covered={settings !== null}>
       <ShareDialogs onPageSettings={server && board.pages === true ? () => openSettings('page') : undefined} />
       {settings && (
         <SettingsWindow
@@ -56,21 +58,11 @@ export function BoardPage({ board, tokens, state }: Props) {
           focus={focus}
           onChoose={openSettings}
           onClose={closeSettings}
-          onFirstSteps={() => client.showFirstSteps('ai')}
+          onFirstSteps={() => showFirstSteps('ai')}
         />
       )}
       {/* After a sign-in with the password, the passkeys that no longer sign in here. */}
-      {!wall && server && state.passkeyNotice && !settings && (
-        <PasskeyNotice
-          passkeys={state.passkeyNotice}
-          address={state.passkeys?.address ?? ''}
-          onClose={() => client.closePasskeyNotice()}
-          onSettings={() => {
-            client.closePasskeyNotice();
-            openSettings('passkeys');
-          }}
-        />
-      )}
+      {!wall && server && !settings && <PasskeyNotice onSettings={() => openSettings('passkeys')} />}
     </Board>
   );
 }

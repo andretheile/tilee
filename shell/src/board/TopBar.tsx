@@ -1,12 +1,10 @@
 // The bar at the top of the board and of the pages around it, with its one menu and what other areas have in it (inBar).
 
 import type { ComponentType, ReactNode, RefObject } from 'react';
-import type { BoardClient, ClientState } from '../client.ts';
-import { AccountMenu } from '../components/AccountMenu.tsx';
-import { ConnectionIndicator } from '../components/Connection.tsx';
-import { workspaceBeingMade } from '../components/FirstSteps.tsx';
+import { ConnectionIndicator, type Connection } from '../components/Connection.tsx';
 import { BackIcon } from '../components/icons.tsx';
 import { BarOrnament } from '../components/Ornament.tsx';
+import { AccountMenu, showFirstSteps, useAccount, useWorkspaceBeingMade } from '../entry/index.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import type { MenuEntry } from '../parts/MenuPopover.tsx';
@@ -29,8 +27,7 @@ interface TopBarProps {
   bar: RefObject<HTMLElement | null>;
   board: BoardResponse;
   tokens: ThemeTokens;
-  state: ClientState;
-  client: BoardClient;
+  connection: Connection;
   place: BarPlace;
   /** What the board is called; another page has the way back to the board there. */
   heading?: ReactNode;
@@ -55,42 +52,35 @@ interface TopBarProps {
  * holds the page's own entries, the help and First steps, and the person's; a board without accounts has
  * a "…" in its place, and no "+".
  */
-export function TopBar({ bar, board, tokens, state, client, place, heading = <BackToBoard board={board} />, chat = null, folder = false, more = [], makingSaid = false, putBack }: TopBarProps) {
+export function TopBar({ bar, board, tokens, connection, place, heading = <BackToBoard board={board} />, chat = null, folder = false, more = [], makingSaid = false, putBack }: TopBarProps) {
   usePinnedBar(bar);
+  const me = useAccount();
+  const making = useWorkspaceBeingMade(board.workspace ?? null);
   // On a wall (wall.ts) the board has no bar; its name stays for a screen reader.
   if (wall && place === 'board') return <header className={folder ? 'wall-folder' : 'sr-only'}>{heading}</header>;
   const server = board.mode === 'server';
-  const onHub = state.workspaceMode === 'hub';
+  const onHub = me?.workspaceMode === 'hub';
   /** The First steps card is on the board, and only on the person's own. */
   const showSteps = (part?: 'ai') => {
-    client.showFirstSteps(part);
+    showFirstSteps(part);
     if (place !== 'board') navigate('/');
   };
-  const hasSteps = server && state.actor === null && !(place === 'board' && board.view === 'published');
+  const hasSteps = server && !me?.actor && !(place === 'board' && board.view === 'published');
   return (
     <header className="topbar board-bar" ref={bar} data-place={place}>
       <div className="topbar-heading">{heading}</div>
       {/* For the eye only (looks.ts, `mosaic`). */}
       <BarOrnament board={board} tokens={tokens} />
       <div className="topbar-actions">
-        {server && <WorkspaceMark workspace={board.workspace} missing={onHub} making={workspaceBeingMade(board, state)} makingSaid={makingSaid} onConnectAi={() => showSteps('ai')} />}
-        <ConnectionIndicator connection={state.connection} />
+        {server && <WorkspaceMark workspace={board.workspace} missing={onHub} making={making} makingSaid={makingSaid} onConnectAi={() => showSteps('ai')} />}
+        <ConnectionIndicator connection={connection} />
         {chat}
-        {server && <AddMenu board={board} onHub={onHub} hasBuilder={!state.noBuilder} place={place} putBack={putBack} />}
+        {server && <AddMenu board={board} onHub={onHub} hasBuilder={!me?.noBuilder} place={place} putBack={putBack} />}
         {inBar.all().map((Button, i) => (
           <Button key={i} board={board} />
         ))}
         {/* A board without accounts has no person: the same menu behind a "…". */}
-        <AccountMenu
-          user={server ? board.user : null}
-          me={state.me}
-          serverName={state.server}
-          client={client}
-          page={more}
-          onSettings={server ? () => openSettings() : undefined}
-          onFirstSteps={hasSteps ? () => showSteps() : undefined}
-          actor={state.actor}
-        />
+        <AccountMenu user={server ? board.user : null} page={more} onSettings={server ? () => openSettings() : undefined} onFirstSteps={hasSteps ? () => showSteps() : undefined} />
       </div>
     </header>
   );

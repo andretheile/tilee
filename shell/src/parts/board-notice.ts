@@ -2,7 +2,7 @@
 // time, and the newest stands.
 
 import type { Told } from '../i18n/said.ts';
-import { whenSignedOut } from '../server/index.ts';
+import { whenSignedIn, whenSignedOut } from '../server/index.ts';
 import { store } from './store.ts';
 
 export interface BoardNotice {
@@ -14,7 +14,13 @@ export interface BoardNotice {
 }
 
 const said = store<BoardNotice | null>(null);
-whenSignedOut(() => said.set(null));
+/** What is said while nobody is signed in, such as what was not saved before, stays until the person has their board again. */
+let nobody = false;
+whenSignedOut(() => {
+  if (!nobody) said.set(null);
+  nobody = true;
+});
+whenSignedIn(() => (nobody = false));
 
 export const boardNotice = said.get;
 /** The same in a component. */

@@ -6,6 +6,7 @@
 //! No mail has a link that signs anyone in, or anything of the account but what is written here.
 
 use crate::Language::{self, De, En};
+use crate::checked::words;
 use crate::text;
 
 /// A mail as it is sent.
@@ -79,13 +80,15 @@ pub enum Mail<'a> {
     },
 }
 
-/// What a code is for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Purpose {
-    SignUp,
-    NewPassword,
-    /// To confirm an account's new address.
-    Address,
+words! {
+    /// What a code is for.
+    #[schemars(rename = "CodePurpose")]
+    Purpose, "what a code is for" {
+        SignUp = "signup",
+        NewPassword = "reset",
+        /// To confirm an account's new address.
+        Address = "address",
+    }
 }
 
 /// How a new password was set, and which other ways to sign in ended with it.

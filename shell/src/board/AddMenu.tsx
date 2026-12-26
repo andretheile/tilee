@@ -6,7 +6,7 @@ import { useCallback, useRef, useState } from 'react';
 import { GalleryIcon, PencilIcon, PlusIcon, RemoveIcon, UsersIcon } from '../components/icons.tsx';
 import { navigate } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
-import { MenuPopover, type MenuEntry } from '../parts/MenuPopover.tsx';
+import { type MenuEntry, MenuPopover } from '../parts/MenuPopover.tsx';
 import { toChat } from '../parts/to-chat.ts';
 import type { BoardResponse } from '../shared/index.ts';
 import type { BarPlace } from './TopBar.tsx';

@@ -1,4 +1,4 @@
-// The second step of the First steps card (FirstSteps.tsx): the looks as in the Look settings, without
+// The second step of the First steps card (entry/first-visit/): the looks as in the Look settings, without
 // the styles from before them. A press shows a look on the board behind the card at once and stores
 // nothing; "Continue with this look" stores it, "Skip" keeps the one the board has. Who
 // leaves the step without either finds the board as it was.

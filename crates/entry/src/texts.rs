@@ -5,10 +5,11 @@ use std::fs::File;
 use std::io::Read as _;
 
 use axum::response::Json;
-use axum::routing::get;
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
 use tilee_kit::settings::{Env, Wrong};
+use tilee_kit::typed::{Methods, get};
 use tilee_kit::{Answer, Refusal, Routes, Who};
 use tilee_rules::hash::sha256;
 use tilee_storage::Choices;
@@ -19,12 +20,19 @@ use crate::entry::Entry;
 const MOST: u64 = 256 * 1024;
 pub(crate) const NO_TERMS: &str = "this server has no terms of use (TERMS_FILE)";
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, JsonSchema)]
+#[schemars(rename = "OperatorText")]
 struct Text {
+    /// In Markdown.
     text: String,
-    /// Of the terms alone: what somebody who accepts them sends back, so that it is this text that they accept.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    hash: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, JsonSchema)]
+struct Terms {
+    /// In Markdown.
+    text: String,
+    /// What somebody who accepts them sends back, so that it is this text that they accept.
+    hash: String,
 }
 
 /// Which of them there are.
@@ -37,8 +45,9 @@ pub(crate) struct Texts {
 }
 
 /// Why somebody is to be told of the terms of use.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "TermsToAccept")]
 pub(crate) enum ToAccept {
     /// They never accepted any.
     New,
@@ -63,17 +72,17 @@ pub(crate) fn read(env: &Env) -> Result<(Routes, Texts), Wrong> {
     let read = |setting| env.get(setting).map(|file| read_file(setting, file)).transpose();
     let (privacy, imprint, terms) = (read("PRIVACY_FILE")?, read("IMPRINT_FILE")?, read("TERMS_FILE")?);
     let texts = Texts { privacy: privacy.is_some(), imprint: imprint.is_some(), terms: terms.as_ref().map(|(_, hash)| hash.clone()) };
-    let only = |text: Option<(String, String)>| text.map(|(text, _)| Text { text, hash: None });
-    let all = [
-        ("privacy", "this server has no privacy notice (PRIVACY_FILE)", only(privacy)),
-        ("imprint", "this server has no imprint (IMPRINT_FILE)", only(imprint)),
-        ("terms", NO_TERMS, terms.map(|(text, hash)| Text { text, hash: Some(hash) })),
-    ];
-    let routes = all.into_iter().fold(Routes::new(), |routes, (id, none, text)| {
-        let answer = async move || text.map(Json).ok_or_else(|| Refusal::missing(&format!("no_{id}"), none));
-        routes.at(&format!("/api/{id}"), Who::ANYBODY, get(answer))
-    });
+    let only = |text: Option<(String, String)>| text.map(|(text, _)| Text { text });
+    let routes = Routes::new()
+        .at("/api/privacy", Who::ANYBODY, shows(only(privacy), "no_privacy", "this server has no privacy notice (PRIVACY_FILE)"))
+        .at("/api/imprint", Who::ANYBODY, shows(only(imprint), "no_imprint", "this server has no imprint (IMPRINT_FILE)"))
+        .at("/api/terms", Who::ANYBODY, shows(terms.map(|(text, hash)| Terms { text, hash }), "no_terms", NO_TERMS));
     Ok((routes, texts))
+}
+
+/// Shows it to everybody, or says that there is none.
+fn shows<T: Clone + Serialize + JsonSchema + Send + Sync + 'static>(it: Option<T>, none: &'static str, message: &'static str) -> Methods {
+    get(async move || it.map(Json).ok_or_else(|| Refusal::missing(none, message)))
 }
 
 impl Entry {

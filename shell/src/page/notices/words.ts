@@ -28,6 +28,8 @@ export interface Around {
   /** Those of the person's tiles, once loaded. */
   jobs: Jobs | null;
   now: number;
+  /** The sign-in to an AI goes on: there is one at a time. */
+  signingIn: boolean;
   opens: OpensWindow;
 }
 

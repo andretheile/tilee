@@ -8,20 +8,33 @@ import { client, useShownState } from './board-client.ts';
 import { boardFailure, loadBoard } from './board/index.ts';
 import { keepBoardShown } from './board-shown.ts';
 import { chunk } from './chunks.ts';
-import { InvitePage, ResetPage, SignInPage } from './components/Account.tsx';
-import { AUTHORIZE_ROUTE, AuthorizePage, keepAuthorization, resumeAuthorization, waitingAuthorization } from './components/Authorize.tsx';
 import { StandardBackdrop } from './components/Backdrop.tsx';
-import { ForgotPage, SignupPage } from './components/Mail.tsx';
 import { BoardStatus, Part, PartFailed } from './components/Part.tsx';
-import { FrontPage } from './components/FrontPage.tsx';
+import {
+  AUTHORIZE_ROUTE,
+  AuthorizePage,
+  firstVisit,
+  ForgotPage,
+  FrontPage,
+  InvitePage,
+  keepAuthorization,
+  ResetPage,
+  resumeAuthorization,
+  SignInPage,
+  SignupPage,
+  waitingAuthorization,
+  welcome as welcomePage,
+} from './entry/index.ts';
 import { GALLERY_ROUTE, StartersToTry, VisitorGalleryPage } from './gallery/index.ts';
 import { errorSentence } from './error-sentence.ts';
 import { navigate, useApplyTheme, useThemeTokens, WAITING_THEME } from './hooks.ts';
 import { t } from './i18n/index.ts';
 import { BoardBackdrop } from './look/index.ts';
-import { LOGIN_ROUTE } from './login-path.ts';
 import { wall } from './wall.ts';
-import { askSigninOptionsOnce, knownSigninOptions, subscribeSigninOptions } from './signin-options.ts';
+import { useBoardNotice } from './parts/board-notice.ts';
+import { useHeld } from './parts/held.ts';
+import { askSigninOptionsOnce, knownSigninOptions, subscribeSigninOptions, useKept } from './server/index.ts';
+import { LOGIN_ROUTE } from './words/login-path.ts';
 
 const signedInPart = chunk(() => import('./SignedIn.tsx'));
 
@@ -51,7 +64,8 @@ export function BoardApp({ path }: { path: string }) {
   const board = state.board;
   // The first visit: /welcome instead of the board while it is ahead, and the
   // board again at / once it is over.
-  const welcome = state.welcome !== null;
+  const welcome = useHeld(welcomePage) !== null;
+  const visitKnown = useKept(firstVisit).value !== null;
   // An app's request for access (MCP), only where the server lets apps in (its sign-in options say
   // `apps`): its consent page, never turned into the welcome. Elsewhere the address is one the page
   // does not know. Until the answer is there, nothing is kept or resumed, and the welcome waits on
@@ -67,15 +81,15 @@ export function BoardApp({ path }: { path: string }) {
   useEffect(() => {
     if (invite || reset || authorizing || answerAhead) return;
     if (welcome && path !== '/welcome') navigate('/welcome', { replace: true });
-    else if (!welcome && state.onboarding && path === '/welcome') navigate('/', { replace: true });
-  }, [welcome, state.onboarding, path, invite, reset, authorizing, answerAhead]);
+    else if (!welcome && visitKnown && path === '/welcome') navigate('/', { replace: true });
+  }, [welcome, visitKnown, path, invite, reset, authorizing, answerAhead]);
   // The request is kept from the moment the answer is there, also while the sign-in page shows in its place.
   useEffect(() => {
     const query = window.location.search.replace(/^\?/, '');
     if (authorizing && query) keepAuthorization(query);
   }, [authorizing]);
   // A sign-in through another service lands on `/`: an app's request that waits in this browser
-  // comes back once, within ten minutes (Authorize.tsx).
+  // comes back once, within ten minutes (entry/apps/authorization.ts).
   const signedIn = state.auth === 'signed-in';
   useEffect(() => {
     if (!signedIn || !apps || path !== '/' || new URLSearchParams(window.location.search).has('signin')) return;
@@ -108,6 +122,8 @@ export function BoardApp({ path }: { path: string }) {
   // local hub never has accounts, so there these addresses show the board.
   const server = state.auth === 'signed-out' || board?.mode === 'server';
   // Signed out there is no board: the pages show the standard look whole, its background too.
+  // The sign-in page says which changes were not saved.
+  const lost = useBoardNotice()?.message ?? null;
   const standard = state.auth === 'signed-out' ? <StandardBackdrop tokens={tokens} /> : null;
   const withStandard = (page: React.ReactNode) => (
     <>
@@ -115,19 +131,19 @@ export function BoardApp({ path }: { path: string }) {
       {page}
     </>
   );
-  if (invite && server) return withStandard(<InvitePage key={invite} code={invite} client={client} />);
-  if (reset && server) return withStandard(<ResetPage key={reset} code={reset} client={client} />);
+  if (invite && server) return withStandard(<InvitePage key={invite} code={invite} />);
+  if (reset && server) return withStandard(<ResetPage key={reset} code={reset} />);
   // Forgotten password and open sign-up, without a session.
-  if (state.auth === 'signed-out' && FORGOT_ROUTE.test(path)) return withStandard(<ForgotPage client={client} />);
-  if (state.auth === 'signed-out' && SIGNUP_ROUTE.test(path)) return withStandard(<SignupPage client={client} />);
+  if (state.auth === 'signed-out' && FORGOT_ROUTE.test(path)) return withStandard(<ForgotPage />);
+  if (state.auth === 'signed-out' && SIGNUP_ROUTE.test(path)) return withStandard(<SignupPage />);
   // The gallery for a visitor, only where anyone may register; elsewhere the sign-in page.
-  if (state.auth === 'signed-out' && GALLERY_ROUTE.test(path)) return withStandard(<VisitorGalleryPage tokens={tokens} signIn={<SignInPage client={client} />} />);
+  if (state.auth === 'signed-out' && GALLERY_ROUTE.test(path)) return withStandard(<VisitorGalleryPage tokens={tokens} signIn={<SignInPage lost={lost} />} />);
   if (state.auth === 'signed-out') {
     // The front page for someone who came to look: only at `/`. Any other address (the sign-in's own, a
     // tile, a list, an app that asks for access) and an app's request that waits in this browser are a
     // task of the person's, which nothing should stand before; and a screen on a wall is somebody's.
     const looking = path === '/' && !wall && waitingAuthorization() === null;
-    return withStandard(<SignInPage client={client} front={looking ? (options) => <FrontPage options={options} tiles={(id) => <StartersToTry id={id} tokens={tokens} />} /> : undefined} />);
+    return withStandard(<SignInPage lost={lost} front={looking ? (options) => <FrontPage options={options} tiles={(id) => <StartersToTry id={id} tokens={tokens} />} /> : undefined} />);
   }
   // Signed in, the consent page needs nothing of the board but that it is a server's: it shows
   // before the first visit is known, and on the board's own background; its address shows nothing
@@ -137,7 +153,7 @@ export function BoardApp({ path }: { path: string }) {
     return (
       <>
         <BoardBackdrop theme={board.theme} tokens={tokens} />
-        <AuthorizePage state={state} client={client} />
+        <AuthorizePage />
       </>
     );
   }
@@ -159,7 +175,7 @@ export function BoardApp({ path }: { path: string }) {
   }
 
   // Nothing of the board before it is known whether the first visit is ahead.
-  if (board.mode === 'server' && state.onboarding === null) return <BoardStatus />;
+  if (board.mode === 'server' && !visitKnown) return <BoardStatus />;
   return (
     <Part of={signedInPart} waiting={(failed) => <BoardStatus>{failed ? <PartFailed /> : undefined}</BoardStatus>}>
       {({ SignedIn }) => <SignedIn path={path} board={board} tokens={tokens} state={state} />}

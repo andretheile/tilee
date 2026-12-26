@@ -2,23 +2,21 @@
 // on every other hub the address shows the sign-in page. The starters of the product and the ideas of the galleries the hub
 // follows, each with its live preview and its made-up example (one answer of the hub, the same for everyone), the word
 // search and the filter by kind filtered in the page (no request to the hub's search), and one action: register. "Sign up
-// to take it" keeps the chosen card in this browser's session (chosen-tile.ts) and leads to the sign-up; once the person
+// to take it" keeps the chosen card in this browser's session (entry/signing-in/chosen-tile.ts) and leads to the sign-up; once the person
 // reaches their own gallery, that card is shown and marked (GalleryPage.tsx). Nothing is taken for them.
 
 import { useEffect, useId } from 'react';
-import { keepChosenTile } from '../chosen-tile.ts';
-import { HelpMark, PageFoot } from '../components/Foot.tsx';
 import { BoardMark } from '../components/icons.tsx';
-import { noBoardLeft } from '../components/Mail.tsx';
 import { LoadingCards } from '../components/Skeleton.tsx';
+import { keepChosenTile, noBoardLeft } from '../entry/index.ts';
 import { errorSentence } from '../error-sentence.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { t, useLanguage } from '../i18n/index.ts';
-import { LOGIN_PATH } from '../login-path.ts';
+import { HelpMark, PageFoot } from '../parts/Foot.tsx';
 import { useAnswer } from '../parts/use-answer.ts';
-import type { VisitorEntry } from '../server/index.ts';
-import type { SigninOptions, ThemeTokens } from '../shared/index.ts';
-import { askSigninOptions } from '../signin-options.ts';
+import { askSigninOptions, type SigninOptions, type VisitorEntry } from '../server/index.ts';
+import type { ThemeTokens } from '../shared/index.ts';
+import { LOGIN_PATH } from '../words/login-path.ts';
 import { CardFace, type CardsHere } from './CardFace.tsx';
 import { visitorEntries } from './library.ts';
 import { needsWorkspace } from './needs.ts';
