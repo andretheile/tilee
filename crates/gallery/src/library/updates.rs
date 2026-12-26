@@ -257,7 +257,7 @@ impl Library {
         let names = json!({ "widget": tile, "entry": from.entry });
         // Left out, they stay as they are.
         let (playbook, playbook_base) = match comes {
-            Some(Comes::Asked | Comes::Without { is_own: false }) => (Some(whole.instructions().filter(|_| follows == Some(true))), yes.playbook_base.flatten()),
+            Some(Comes::Asked | Comes::Without { is_own: false }) => (Some(whole.instructions().filter(|_| follows == Some(true))), Some(yes.playbook_base.flatten())),
             _ => (None, None),
         };
         let update = LibraryUpdate {

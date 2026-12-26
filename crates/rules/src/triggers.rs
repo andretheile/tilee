@@ -421,9 +421,9 @@ kinds! {
         /// The tile's instructions from now on, or that it has none; left out, they stay as they are.
         #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "or_none")]
         playbook: Option<Option<Instructions>>,
-        /// The hash of those that the person saw, if there were any.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        playbook_base: Option<Sha256>,
+        /// The hash of those that the person saw, or that there were none. It is there whenever `playbook` is.
+        #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "or_none")]
+        playbook_base: Option<Option<Sha256>>,
     }
 
     /// Makes the tile that shows the assistant's notes.
@@ -630,12 +630,12 @@ kinds! {
     /// Asks for a page of the files that the person keeps.
     "kept-list" KeptList { offset: usize, limit: usize }
 
-    "kept-remove" KeptRemove { refs: BTreeSet<KeptFile> }
+    "kept-remove" KeptRemove { refs: Vec<KeptFile> }
 
     /// Checks whether kept files are still what they were: these, or all.
     "kept-verify" KeptVerify {
         #[serde(skip_serializing_if = "Option::is_none")]
-        refs: Option<BTreeSet<KeptFile>>,
+        refs: Option<Vec<KeptFile>>,
     }
 
     /// Asks which notes there are. A set is that of a tile or a folder, or the board's.
@@ -696,4 +696,41 @@ pub struct Grant {
     pub privileges: BTreeSet<TableRight>,
     /// The digest of the columns that the person saw.
     pub shape: Sha256,
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// A workspace of an older version reads what is sent as this says it.
+    #[test]
+    fn what_there_is_none_of_is_said_where_leaving_it_out_says_something_else() {
+        let update = |playbook, playbook_base| {
+            let update = LibraryUpdate {
+                widget: "runs".try_into().unwrap(),
+                entry: "runs".into(),
+                version: 2,
+                base: Sha256::of("the files"),
+                files: Vec::new(),
+                merged: None,
+                project: None,
+                playbook,
+                playbook_base,
+            };
+            let sent = serde_json::to_value(&update).unwrap();
+            let read: LibraryUpdate = serde_json::from_value(sent.clone()).unwrap();
+            assert_eq!(serde_json::to_value(&read).unwrap(), sent);
+            [sent.get("playbook").cloned(), sent.get("playbookBase").cloned()]
+        };
+        assert_eq!(update(None, None), [None, None]);
+        assert_eq!(update(Some(None), Some(None)), [Some(json!(null)), Some(json!(null))]);
+    }
+
+    #[test]
+    fn files_are_named_in_the_order_in_which_the_person_chose_them() {
+        let chosen = json!({ "refs": ["watch/a.fit", "watch/b.fit", "other/c.fit"] });
+        assert_eq!(serde_json::to_value(serde_json::from_value::<KeptRemove>(chosen.clone()).unwrap()).unwrap(), chosen);
+    }
 }

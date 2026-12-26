@@ -152,6 +152,7 @@ impl Board {
                 // Something else than a file has no text, and is not what the person saw.
                 let there = turn.find(Place::Commit(&head), &[&path]).await?;
                 let text = turn.text(Place::Commit(&head), &path, FILE_MAX_BYTES as u64).await?;
+                let playbook_base = playbook_base.flatten();
                 if there.is_empty() != playbook_base.is_none() || text.map(Sha256::of) != playbook_base {
                     return Err(say!("update.playbook_changed", name = &*widget).into());
                 }

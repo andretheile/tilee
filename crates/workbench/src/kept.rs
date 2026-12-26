@@ -205,7 +205,7 @@ async fn remove(State(this): This, caller: Caller, sent: Body<These>) -> Answer<
     if !this.secrets.is_protected(&caller.account).await? {
         return Err(Refusal::conflict("not_protected", "this workspace does not run with separate users"));
     }
-    let removed = match this.ask::<Removed>(&caller, Trigger::new(KeptRemove { refs: refs.into_iter().collect() })).await {
+    let removed = match this.ask::<Removed>(&caller, Trigger::new(KeptRemove { refs })).await {
         Ok(Ok(removed)) => removed,
         Ok(Err(why)) => return Err(Refusal::conflict("not_removed", why.message)),
         Err(why @ (Unanswered::Away | Unanswered::TooSlow)) => return Err(why.into()),
@@ -229,7 +229,7 @@ async fn verify(State(this): This, caller: Caller, sent: Body<Checks>) -> Answer
         return Err(Refusal::invalid("invalid_body", format!("at most {CHECKED} kept files are checked at once, or all")));
     }
     this.counts(&this.checks, &caller)?;
-    let trigger = Trigger::new(KeptVerify { refs: refs.map(|refs| refs.into_iter().collect()) }).wakes(Why::Database);
+    let trigger = Trigger::new(KeptVerify { refs }).wakes(Why::Database);
     let outcome = this.workspaces.ask(&caller.account, trigger).await?.outcome().await;
     if outcome.timed_out {
         return Err(Unanswered::TooSlow.into());

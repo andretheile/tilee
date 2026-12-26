@@ -167,10 +167,10 @@ impl Kept {
         let this = self.clone();
         kinds.add_answering(move |id, KeptRemove { refs }| {
             let this = this.clone();
-            async move { this.tell(id, this.remove(refs).await).await }
+            async move { this.tell(id, this.remove(refs.into_iter().collect()).await).await }
         });
         let this = self.clone();
-        kinds.add(move |KeptVerify { refs }| std::future::ready(this.begin_check(refs)));
+        kinds.add(move |KeptVerify { refs }| std::future::ready(this.begin_check(refs.map(|refs| refs.into_iter().collect()))));
     }
 
     /// Puts in order what was cut off when the workspace last ended. Nothing is to be done for them after that.
