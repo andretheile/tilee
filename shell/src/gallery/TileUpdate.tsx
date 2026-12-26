@@ -191,6 +191,8 @@ interface BodyProps {
 function UpdateBody({ update, changes, keeps, gets }: BodyProps) {
   const { source } = update;
   const { dataVersion } = changes;
+  /** With the person's own changes in the tile, a script that only they changed stays as it is. */
+  const scripts = update.scriptFiles.filter(({ path }) => changes.scripts.some((script) => script.path === path));
   const changesId = useId();
   return (
     <>
@@ -212,13 +214,13 @@ function UpdateBody({ update, changes, keeps, gets }: BodyProps) {
       </section>
       {update.edited && !update.merge && <ChangesGo />}
       {update.project && <TakenProject project={update.project.view} from={source} />}
-      {update.scriptFiles.length > 0 && (
+      {scripts.length > 0 && (
         <>
           <p className="dialog-lead" data-testid="script-sentence">
             {whoseSentence(source)} {scriptSentence(source)}
           </p>
           <ScriptNotes of={source} gets={gets} />
-          <ScriptFiles files={update.scriptFiles} hint={keeps ? t('Read it before you update the tile: this is the code that will run, with what you changed in it.') : t('Read it before you update the tile: this is the code that will run.')} />
+          <ScriptFiles files={scripts} hint={keeps ? t('Read it before you update the tile: this is the code that will run, with what you changed in it.') : t('Read it before you update the tile: this is the code that will run.')} />
         </>
       )}
     </>
