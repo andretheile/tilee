@@ -9,7 +9,6 @@ import { askOnce, type TileUpdate, type TileUpdateRequest } from '../server/inde
 import { useBuilderAsk } from './builder-asks.ts';
 import { askWhatItGets } from './needs.ts';
 import { combineRequest } from './requests.ts';
-import { useSurroundings } from './surroundings.ts';
 import { outcomeText, updateErrorText } from './take-words.ts';
 import { tileUpdateOf, updateTile } from './taking.ts';
 
@@ -40,7 +39,6 @@ export function agreed({ hash, base, merge, project, playbook }: TileUpdate, { f
 }
 
 export function useUpdate(widget: string, onUpdated?: () => void) {
-  const around = useSurroundings();
   const [state, setState] = useState<Phase>({ phase: 'loading' });
   /** The box of the instructions for the assistant: unticked for every update shown. */
   const [follow, setFollow] = useState(false);
@@ -56,7 +54,7 @@ export function useUpdate(widget: string, onUpdated?: () => void) {
     set({ phase: 'loading' });
     try {
       const update = await tileUpdateOf(widget);
-      const gets = update.scriptFiles.length === 0 ? [] : await askWhatItGets(update.source.wantsSecrets, around.secretNames);
+      const gets = update.scriptFiles.length === 0 ? [] : await askWhatItGets(update.source.wantsSecrets);
       if (there.current) {
         setFollow(false);
         setKeeps(update.merge !== null);
@@ -82,7 +80,7 @@ export function useUpdate(widget: string, onUpdated?: () => void) {
   const yes = async (update: TileUpdate, gets: string[] | null) => {
     set({ phase: 'updating', update, gets, installing: false });
     try {
-      const outcome = await updateTile(around, widget, agreed(update, { follow, keeps }), () => set({ phase: 'updating', update, gets, installing: true }));
+      const outcome = await updateTile(widget, agreed(update, { follow, keeps }), () => set({ phase: 'updating', update, gets, installing: true }));
       if (outcome.ok) {
         set({ phase: 'done', update });
         return onUpdated?.();
@@ -99,7 +97,7 @@ export function useUpdate(widget: string, onUpdated?: () => void) {
 
   /** Has the builder make one tile of both, as the window showed them. */
   const combine = ({ hash, base }: TileUpdate) =>
-    builder.begin(async () => {
+    builder.ask(async () => {
       try {
         await askOnce('POST /api/library/updates/{tile}/merge', { tile: widget, query: {}, body: { hash, base } });
       } catch (error) {
@@ -107,7 +105,7 @@ export function useUpdate(widget: string, onUpdated?: () => void) {
         await load(true);
         return null;
       }
-      return around.startBuilder(combineRequest(widget));
+      return combineRequest(widget);
     });
   // What it made is there once it has ended.
   useEffect(() => {

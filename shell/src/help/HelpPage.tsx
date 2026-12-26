@@ -14,7 +14,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { chunk, type Chunk } from '../chunks.ts';
-import { StandardLookUnlessBoard } from '../components/Backdrop.tsx';
+import { StandardLookUnlessBoard } from '../look/index.ts';
 import { PageFoot } from '../parts/Foot.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
 import { useChunk } from '../hooks.ts';

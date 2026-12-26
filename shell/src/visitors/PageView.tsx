@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'react';
 import type { Chunk } from '../chunks.ts';
-import { Backdrop } from '../components/Backdrop.tsx';
+import { Backdrop } from '../look/index.ts';
 import type { Connection } from '../components/Connection.tsx';
 import { PageFoot } from '../parts/Foot.tsx';
 import { LockIcon } from '../components/icons.tsx';

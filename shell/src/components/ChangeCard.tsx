@@ -3,7 +3,7 @@
 // routine that they allowed (day/RoutineProposal.tsx). The values are shown as text, never as markup.
 
 import { useAction } from '../action.ts';
-import { errorSentence } from '../client.ts';
+import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
 import { SpinnerIcon } from './icons.tsx';
 

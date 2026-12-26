@@ -11,7 +11,7 @@ import { aboutHealth } from '../health-words.ts';
 import { useToday } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { isWaking } from '../rules/workspace.ts';
-import type { BoardResponse } from '../shared/index.ts';
+import type { BoardResponse } from '../server/index.ts';
 import { smallAround } from './around.ts';
 import { atRest } from './at-rest.ts';
 import { checksCount, checksIn } from './checks.ts';

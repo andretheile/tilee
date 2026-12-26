@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chunk, whenBuildServed } from '../src/chunks.ts';
+import { circleOf } from '../vite.config.ts';
 import { SHELL_SRC } from './i18n-scan.ts';
 
 /** The names in the braces of a statement that are more than types, as the other file calls them. */
@@ -43,16 +44,16 @@ function brought(from: string): Set<string> {
 }
 
 describe('which code a page loads', () => {
-  it('a visitor of a public link or a page does without the client, the sign-in and the board', () => {
+  it('a visitor of a public link or a page does without the session, the sign-in and the board', () => {
     const main = brought('main.tsx');
     expect([...main]).toEqual(expect.arrayContaining(['App.tsx', 'visitors/PublicPage.tsx', 'visitors/PageView.tsx', 'tile/WidgetFrame.tsx']));
-    for (const file of ['client.ts', 'error-sentence.ts', 'i18n/errors.ts', 'BoardApp.tsx', 'SignedIn.tsx', 'entry/signing-in/SignInPage.tsx', 'components/Chrome.tsx', 'components/Board.tsx', 'help/index.ts']) expect(main).not.toContain(file);
+    for (const file of ['page/session.ts', 'error-sentence.ts', 'i18n/errors.ts', 'BoardApp.tsx', 'SignedIn.tsx', 'entry/signing-in/SignInPage.tsx', 'board/TopBar.tsx', 'board/Board.tsx', 'help/index.ts']) expect(main).not.toContain(file);
   });
 
   it('the sign-in page does without the board, and has the first tiles to try', () => {
     const board = brought('BoardApp.tsx');
-    expect([...board]).toEqual(expect.arrayContaining(['client.ts', 'entry/signing-in/SignInPage.tsx', 'gallery/StartersToTry.tsx']));
-    for (const file of ['SignedIn.tsx', 'components/Board.tsx', 'tile/card/Tile.tsx', 'chat/ChatPanel.tsx', 'components/Chrome.tsx', 'gallery/GalleryPage.tsx', 'gallery/TakeDialog.tsx', 'components/Settings.tsx']) expect(board).not.toContain(file);
+    expect([...board]).toEqual(expect.arrayContaining(['page/session.ts', 'entry/signing-in/SignInPage.tsx', 'gallery/StartersToTry.tsx']));
+    for (const file of ['SignedIn.tsx', 'board/Board.tsx', 'tile/card/Tile.tsx', 'chat/ChatPanel.tsx', 'board/TopBar.tsx', 'gallery/GalleryPage.tsx', 'gallery/TakeDialog.tsx', 'look/LookSettings.tsx']) expect(board).not.toContain(file);
   });
 
   it('the first script is small: it brings the language rule and the note of a board shown before, nothing else', () => {
@@ -82,5 +83,13 @@ describe('a part that loads on its own', () => {
     expect(part.loaded).toBe(loaded);
     expect(await part()).toBe(loaded);
     expect(asked).toBe(2);
+  });
+});
+
+describe('the files of the build', () => {
+  it('may share a file, and are named when they import each other in a circle', () => {
+    expect(circleOf({ page: ['board', 'words'], board: ['words'], words: [] })).toBeNull();
+    expect(circleOf({ page: ['board'], board: ['words'], words: ['stream'], stream: ['board'] })).toEqual(['board', 'words', 'stream']);
+    expect(circleOf({ page: [], board: ['board'] })).toEqual(['board']);
   });
 });

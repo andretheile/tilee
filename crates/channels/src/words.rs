@@ -136,8 +136,8 @@ mod tests {
     #[test]
     fn it_says_what_the_bell_says_and_leads_there() {
         let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shell/src");
-        let tables = fs::read_dir(page.join("page/notices")).unwrap().map(|file| fs::read_to_string(file.unwrap().path()).unwrap());
-        let (bell, german) = (tables.collect::<String>(), fs::read_to_string(page.join("i18n/de.ts")).unwrap());
+        let all_in = |folder| fs::read_dir(page.join(folder)).unwrap().map(|file| fs::read_to_string(file.unwrap().path()).unwrap()).collect::<String>();
+        let (bell, german) = (all_in("page/notices"), all_in("i18n/de"));
         let (routine, tile) = (json!({ "id": "r", "title": "{routine}" }), json!({ "widget": "plants", "title": "{tile}" }));
         let cases = [
             (json!({ "kind": "routine-proposed", "routine": routine, "tile": null }), "{routine} waits for your yes", "/settings/routines"),

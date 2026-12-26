@@ -5,8 +5,7 @@ import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
 import { HubError } from '../request.ts';
 import { useKept, type ShareAccess } from '../server/index.ts';
-import { audienceIn, setAudience, shares } from './shares.ts';
-import { useSurroundings } from './surroundings.ts';
+import { audienceIn, finishedTiles, setAudience, shares } from './shares.ts';
 
 const notFinished = (error: unknown): boolean => error instanceof HubError && error.code === 'not_published';
 
@@ -32,7 +31,6 @@ export interface Steps {
 }
 
 export function useSteps(tile: string): Steps {
-  const { finishedTiles } = useSurroundings();
   const [finished, setFinished] = useState<boolean | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<{ error: unknown } | null>(null);
@@ -45,7 +43,7 @@ export function useSteps(tile: string): Steps {
     return () => {
       here = false;
     };
-  }, [finishedTiles, tile]);
+  }, [tile]);
   const step: Steps['step'] = async (key, act) => {
     setBusy(key);
     setFailed(null);

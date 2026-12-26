@@ -10,6 +10,7 @@ import { levelName, levelText } from '../internet.ts';
 import { canReach, isWaking } from '../rules/workspace.ts';
 import { useKept, type Routine, type RoutineRunEntry, type RoutineWanted } from '../server/index.ts';
 import { ROUTINE_WAIT_MINUTES } from '../shared/index.ts';
+import { useWorkspace } from '../workspace/index.ts';
 import { channels, usableChannels } from './channels.ts';
 import { RoutineAsks, RoutineTell } from './RoutineAsks.tsx';
 import { RoutineChangeCard, RoutineProposal } from './RoutineProposal.tsx';
@@ -37,6 +38,7 @@ interface RoutineRowProps {
 
 export function RoutineRow({ routine, now, limited, busy, onBusy, onEdit }: RoutineRowProps) {
   const around = useSurroundings();
+  const workspace = useWorkspace();
   const { value: told } = useKept(channels);
   const [error, setError] = useState<string | null>(null);
   const waiting = !routine.approved;
@@ -60,7 +62,7 @@ export function RoutineRow({ routine, now, limited, busy, onBusy, onEdit }: Rout
       <div className="routine-main">
         <Title routine={routine} />
         <Schedule routine={routine} now={now} />
-        <LastRun routine={routine} now={now} waking={isWaking(around.workspace)} />
+        <LastRun routine={routine} now={now} waking={isWaking(workspace)} />
         {!waiting && <WillNotStart routine={routine} />}
         {waiting && <RoutineProposal routine={routine} titleOf={titleOf} place="panel" />}
         {!waiting && routine.change && <RoutineChangeCard routine={routine} />}
@@ -74,7 +76,7 @@ export function RoutineRow({ routine, now, limited, busy, onBusy, onEdit }: Rout
             {error}
           </p>
         )}
-        <Foot routine={routine} online={canReach(around.workspace)} limited={limited} onEdit={onEdit} {...doing} />
+        <Foot routine={routine} online={canReach(workspace)} limited={limited} onEdit={onEdit} {...doing} />
       </div>
       <OnSwitch routine={routine} busy={busy !== null} onChange={change('toggle')} />
     </li>

@@ -1,14 +1,14 @@
-// Folders on the page (shell/src/folders.ts): arranging a board with them, a tile put back where it
+// Folders on the page (shell/src/board/folders.ts): arranging a board with them, a tile put back where it
 // was, and what the shared rules do with a board that has them.
 
 import { describe, expect, it } from 'vitest';
-import { addToFolder, dissolved, folderKeyFor, moveIntoFolder, newFolderWith, putBackAt, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames, withoutTile } from '../src/folders.ts';
+import { addToFolder, dissolved, folderKeyFor, moveIntoFolder, newFolderWith, putBackAt, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames, withoutTile } from '../src/board/folders.ts';
 import { allPinnedWidgets, folderTiles, normalizePinnedEntry, type PinnedEntry, type PinnedFolder } from '../src/shared/index.ts';
 
 const tile = (widget: string, x: number, y: number, w = 4, h = 3) => ({ widget, x, y, w, h });
 const folder = (key: string, x: number, y: number, subTiles: ReturnType<typeof tile>[], extra: Partial<PinnedFolder> = {}): PinnedFolder => ({ folder: key, ...extra, x, y, w: 4, h: 3, subTiles });
 
-describe('arranging a board with folders (shell/src/folders.ts)', () => {
+describe('arranging a board with folders (shell/src/board/folders.ts)', () => {
   it("a folder's grid replaced, a tile put into it at its first free spot, and a tile taken off on its own or out of its folder; a folder without a tile goes, and a cover tile that leaves takes the cover with it", () => {
     const layout: PinnedEntry[] = [folder('f', 0, 0, [tile('a', 0, 0), tile('b', 4, 0)], { groupTitle: 'F', cover: 'a' }), tile('other', 4, 0)];
     expect(withFolderTiles(layout, 'f', [tile('b', 0, 0)])).toEqual([{ folder: 'f', groupTitle: 'F', x: 0, y: 0, w: 4, h: 3, subTiles: [tile('b', 0, 0)] }, tile('other', 4, 0)]);
@@ -59,7 +59,7 @@ describe('arranging a board with folders (shell/src/folders.ts)', () => {
   });
 });
 
-describe('a tile taken off, put back where it was (shell/src/folders.ts)', () => {
+describe('a tile taken off, put back where it was (shell/src/board/folders.ts)', () => {
   const board: PinnedEntry[] = [tile('a', 0, 0), folder('f', 4, 0, [tile('b', 0, 0), tile('c', 4, 0)], { groupTitle: 'F', cover: 'b' }), tile('d', 0, 3)];
 
   it('on the board and in a folder: the same place, turn and cover', () => {

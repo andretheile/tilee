@@ -7,8 +7,8 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { errorSentence } from '../error-sentence.ts';
 import type { AccountUser, NotesFromOthers, ShownAnswer, ShownNotePage } from '../server/index.ts';
+import { kept } from '../server/index.ts';
 import { answerShownNotes, loadNotesFromOthers, shownStampNow, useShownStamp } from './hub.ts';
-import { useSurroundings } from './surroundings.ts';
 
 export interface FromOthers {
   /** Null until it was read once. */
@@ -87,18 +87,15 @@ const store = new OthersNotes();
 export function useOthersNotes(active = true): FromOthers & { again: () => void; answer: (owner: string, answer: ShownAnswer) => Promise<void> } {
   const is = useSyncExternalStore(store.subscribe, store.get);
   const stamp = useShownStamp();
-  const { answered } = useSurroundings();
   useEffect(() => {
     if (active) store.want();
   }, [active, stamp]);
   const again = useCallback(() => store.want(true), []);
-  const answer = useCallback(
-    async (owner: string, said: ShownAnswer) => {
-      await store.answer(owner, said);
-      answered();
-    },
-    [answered],
-  );
+  const answer = useCallback(async (owner: string, said: ShownAnswer) => {
+    await store.answer(owner, said);
+    // The bell says so too.
+    void kept('GET /api/notices').load();
+  }, []);
   return { ...is, again, answer };
 }
 

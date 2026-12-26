@@ -3,6 +3,7 @@
 
 import { useState, type RefObject } from 'react';
 import { CheckIcon } from '../components/icons.tsx';
+import { useAccount } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { useKept, type Audience, type ShareAccess, type ShareProposal } from '../server/index.ts';
 import { PersonRows } from './Audience.tsx';
@@ -11,10 +12,9 @@ import { farPerson, givenIn, otherServers, proposeFar } from './other-servers.ts
 import { PersonField } from './PersonField.tsx';
 import type { Steps } from './share-steps.ts';
 import { sharePerson, stopPerson, useKnownPeople } from './shares.ts';
-import { useSurroundings } from './surroundings.ts';
 
 export function ShareWithPeople({ tile, persons, steps, field }: { tile: string; persons: NonNullable<Audience['persons']>; steps: Steps; field: RefObject<HTMLInputElement | null> }) {
-  const { server } = useSurroundings();
+  const server = useAccount()?.server ?? null;
   const known = useKnownPeople();
   const others = useKept(otherServers).value;
   /** What was just done with a person, said to a screen reader and shown under the field. */

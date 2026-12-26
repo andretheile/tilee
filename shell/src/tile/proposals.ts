@@ -3,8 +3,8 @@
 
 import { t } from '../i18n/index.ts';
 import { ask, hear, kept, type ProposedContents, whenSignedOut } from '../server/index.ts';
-import { around } from './around.ts';
-import { readFile } from './file-reading.ts';
+import { toChat } from '../parts/to-chat.ts';
+import { conversationMode } from '../shared/index.ts';
 
 /** How they stand. */
 export const proposals = kept('GET /api/proposed');
@@ -39,17 +39,17 @@ export const undoProposed = (id: number, otherVersion: boolean): Promise<void> =
 export const closeProposed = (id: number, how: 'no' | 'again'): Promise<void> => answer(() => ask('POST /api/proposed/{id}/close', { id: String(id), body: { answer: how } }));
 
 /**
- * Its tile changed since: the person asks for it to be read once more. What the tile's own reader made, it reads again
- * itself, and what comes of that takes the place of this one. Else whoever proposed it reads it again.
+ * Whoever proposed it reads it once more: the routine, else the chat that it came from, or the assistant's when that one is
+ * gone. The chat then shows it. What is asked are fixed words, which quote nothing of what was read.
  */
-export async function readProposedAgain(made: ProposedContents): Promise<void> {
-  if (made.reader) return readFile({ tile: made.tile, name: made.from, given: null, again: made }, () => Promise.resolve({ proposal: made.id }));
-  await around().readAgain(made);
+export async function askForItAgain({ id, tile, conversation, routine }: ProposedContents): Promise<void> {
+  if (routine) await ask('POST /api/routines/{id}/run', { id: routine });
+  const isThere = conversationMode(conversation) === 'assistant' && kept('GET /api/chat/tiles').get().value?.tileChats.some((chat) => chat.conversation === conversation);
+  const at = !routine && isThere ? conversation : 'assistant';
+  if (!routine) await toChat.send(t('The tile {name} changed before I took your change over. Read it from the same source again, and propose it for the tile as it is now.', { name: tile }), at);
+  await closeProposed(id, 'again');
+  toChat.open(at);
 }
-
-/** What the assistant is asked, in fixed words that quote nothing of what was read. */
-export const askedAgain = (tile: string): string =>
-  t('The tile {name} changed before I took your change over. Read it from the same source again, and propose it for the tile as it is now.', { name: tile });
 
 /** What is in a tile changed: what was proposed for it, or taken over in it, may stand otherwise now. */
 const MOVED_MS = 200;

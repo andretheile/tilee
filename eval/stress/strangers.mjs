@@ -21,7 +21,7 @@ const PASSWORD = 'a password of ten and more';
 const TO_TRY = ['st_shopping', 'st_owes', 'st_chores'];
 /** How many tiles of the gallery are in sight before anybody scrolls. */
 const IN_SIGHT = 8;
-/** What a new board asks for beside itself (shell/src/client.ts). */
+/** What a new board asks for beside itself (shell/src/server/kept.ts). */
 const NEW_BOARD = ['connects', 'assets', 'shares', 'agents', 'jobs', 'onboarding', 'proposed', 'me', 'asks', 'notices', 'library?lang=en', 'signin/options', 'me/workspace'];
 
 /** The files that the page loads for a stranger, and those that it loads once they make an account. */

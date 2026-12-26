@@ -1,11 +1,8 @@
-// What the notes look at that other areas have: the board with its tiles, the chats of their assistants, and what a tile
-// holds. The page gives it (page/notes.tsx) as long as those areas' answers have no types from the hub.
+// What the notes look at that other areas have: the board with its tiles, and the chats of their assistants. The page gives
+// it (page/notes.tsx).
 
 import { createContext, useContext, useEffect } from 'react';
-import type { DataEntry } from '../tile/index.ts';
-import { isWaking } from '../rules/workspace.ts';
-import type { Conversation, TileChat } from '../server/index.ts';
-import type { BoardResponse } from '../shared/index.ts';
+import type { Conversation, TileChat, BoardResponse } from '../server/index.ts';
 import type { SetKey } from './pages.ts';
 
 export interface Surroundings {
@@ -23,14 +20,6 @@ export interface Surroundings {
   askAssistant: (set: SetKey, title: string, text: string) => Promise<void>;
   showAnswer: (conversation: string, message: string) => void;
   newConversation: (conversation: Conversation) => Promise<void>;
-  /** What a tile holds: `hear` gets it whenever it is another one, `load` asks for it. */
-  tileData: { hear: (tile: string, hearer: (entry: DataEntry) => void) => () => void; load: (tile: string) => Promise<DataEntry> };
-  /** Puts a tile that was taken off back on the board. */
-  putOnBoard: (tile: string) => Promise<void>;
-  /** Brings a tile of the board into view. */
-  showTile: (tile: string) => void;
-  /** The person answered somebody who wants to show them notes: the bell says so too. */
-  answered: () => void;
 }
 
 const Around = createContext<Surroundings | null>(null);
@@ -43,9 +32,6 @@ export function useSurroundings(): Surroundings {
   if (!around) throw new Error('The page gives the notes their surroundings (page/notes.tsx).');
   return around;
 }
-
-/** Whether the workspace is waking now, so that a request sent for it waits. */
-export const useWaking = (): boolean => isWaking(useSurroundings().board?.workspace);
 
 /** Has the chats of the tiles' assistants loaded, for their names and for which conversation is whose. */
 export function useTileChats(wanted = true): void {

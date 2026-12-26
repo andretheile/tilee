@@ -3,8 +3,9 @@
 // frame, and finds a card by its words as it finds the entries.
 
 import { useId, type ComponentType } from 'react';
+import { session } from '../entry/index.ts';
 import { offers } from '../parts/offers.ts';
-import type { BoardResponse } from '../shared/index.ts';
+import type { BoardResponse } from '../server/index.ts';
 import { useSurroundings } from './surroundings.ts';
 import { firstSentence } from './words.ts';
 
@@ -30,11 +31,12 @@ function fits({ title, text }: OwnCard, query: string): boolean {
 
 /** Those that this board is offered, and that fit the search where there is one. */
 export function useOwnCards(q: string): React.ReactNode[] {
-  const around = useSurroundings();
+  const { board } = useSurroundings();
+  const here = { ...session.use(), board };
   return ownCards
     .all()
-    .filter((card) => card.shown(around) && (!q || fits(card, q)))
-    .map((card) => <OwnCardView key={card.key} card={card} board={around.board} />);
+    .filter((card) => card.shown(here) && (!q || fits(card, q)))
+    .map((card) => <OwnCardView key={card.key} card={card} board={board} />);
 }
 
 function OwnCardView({ card: { key, title, text, Picture, Actions }, board }: { card: OwnCard; board: BoardResponse }) {

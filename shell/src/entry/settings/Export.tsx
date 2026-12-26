@@ -10,8 +10,8 @@ import { errorSentence, notWoken } from '../../error-sentence.ts';
 import { t, tx } from '../../i18n/index.ts';
 import { HubError } from '../../request.ts';
 import { settingsPath } from '../../settings-place.ts';
-import { useAccount } from '../account.ts';
-import { useSurroundings } from '../surroundings.ts';
+import { session } from '../account.ts';
+import { downloadTiles } from './download.ts';
 
 type Reason = 'offline' | 'timeout' | 'failed';
 
@@ -41,14 +41,12 @@ function failureOf(error: unknown): Failure {
 }
 
 export function ExportSettings() {
-  const { downloadTiles } = useSurroundings();
-  const me = useAccount();
   const [busy, setBusy] = useState<'own' | 'hub' | null>(null);
   const [done, setDone] = useState<{ instead: boolean; left: number } | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const headingId = useId();
   // A board in a workspace is read by its runner, which takes a moment; one the hub keeps does not.
-  const fromWorkspace = me?.workspaceMode !== 'hub';
+  const fromWorkspace = !session.use().onHub;
 
   const download = async (from?: 'hub') => {
     setBusy(from === 'hub' ? 'hub' : 'own');

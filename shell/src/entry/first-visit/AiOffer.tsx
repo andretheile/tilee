@@ -22,7 +22,7 @@ import { useAccount } from '../account.ts';
 import { requestWorkspace } from '../own-workspace.ts';
 import { useSurroundings } from '../surroundings.ts';
 import { AgentChoices } from './AgentChoices.tsx';
-import { useBeginRequest } from './first-request.ts';
+import { beginRequest } from './first-request.ts';
 import { firstVisit } from './visit.ts';
 import type { WorkspaceStep } from './workspace-step.ts';
 import { WorkspaceStrip } from './WorkspaceStrip.tsx';
@@ -117,7 +117,6 @@ function Connected({ onWrite }: Props) {
 
 /** The person chose an AI, whose sign-in waits for the workspace. */
 function Chosen({ agent, workspace }: { agent: AgentName; workspace: WorkspaceStep }) {
-  const beginRequest = useBeginRequest();
   if (workspace.kind === 'making') {
     return (
       <>
@@ -211,7 +210,6 @@ function Offer(props: Props & { headingId: string }) {
 
 /** The AIs to choose from, and one press: without a workspace the server is asked for it first, and the choice waits until it is there. */
 function Choose({ workspace, reachable, headingId, onNotNow, onWorkspaceSettings, lead }: Props & { headingId: string; lead: string }) {
-  const beginRequest = useBeginRequest();
   const me = useAccount();
   const [picked, setPicked] = useState<AgentName | null>(firstVisit.get().value?.agent ?? null);
   const { busy, error, run } = useAction();

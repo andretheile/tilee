@@ -6,9 +6,9 @@ import { CheckIcon, CloseIcon, JobIcon, PlayIcon, SpinnerIcon, WarningIcon } fro
 import { waitingWord } from '../components/Waking.tsx';
 import { t, tx } from '../i18n/index.ts';
 import { useKept, type JobRequest } from '../server/index.ts';
+import { useWaking } from '../workspace/index.ts';
 import { JobAskField, JobDefinitionView, limitText, useJobAnswer } from './JobParts.tsx';
 import { declineRequested, jobErrorText, jobs, startRequested } from './jobs.ts';
-import { useWaking } from './surroundings.ts';
 
 /** The requests of a run. */
 export function JobRequestCards({ run, titleOf }: { run: string; titleOf: (tile: string) => string }) {

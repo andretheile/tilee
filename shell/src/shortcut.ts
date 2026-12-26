@@ -3,7 +3,7 @@
 // browser's own key for a search from the address bar (Chrome, Edge, Firefox), and in a text field on
 // an Apple system it deletes to the end of the line. The shortcut never acts while the focus is in
 // anything one types into (a field, the chat's input, an editable area), so a key meant for the text
-// is never taken from it; and the chat keeps what was typed but not sent when it closes (client.ts).
+// is never taken from it; and the chat keeps what was typed but not sent when it closes (parts/held.ts).
 
 import { useEffect, useRef } from 'react';
 
