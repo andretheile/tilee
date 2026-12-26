@@ -34,6 +34,7 @@
 //! assert!(made.contains("export interface Routes {\n  'PUT /api/wishes/{wish}': { body: Wish; answer: Kept };\n}\n"));
 //! ```
 
+mod fits;
 mod typescript;
 
 use std::collections::BTreeSet;
@@ -54,6 +55,7 @@ use serde_json::{Map, Value, json};
 use crate::refusal::{Answer, Refusal};
 use crate::{Asks, Caller, Confirmed, Sent};
 
+pub(crate) use fits::answer;
 pub(crate) use typescript::written;
 
 /// The body of a request, which is to be a `T`, not read yet.
@@ -152,7 +154,7 @@ pub struct Methods<S = ()> {
 /// What one method of a path takes and gives.
 #[derive(Clone)]
 pub(crate) struct Call {
-    method: &'static str,
+    pub(crate) method: &'static str,
     says: Arc<dyn Fn(&mut Form) + Send + Sync>,
 }
 
