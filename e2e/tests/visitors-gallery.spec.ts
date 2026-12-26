@@ -1,16 +1,16 @@
-// The gallery for a visitor without an account, in the browser: on a hub open to anyone, the sign-in
-// page's quiet link, /gallery with the starters and the followed galleries' ideas, each live with its
+// The gallery for a visitor without an account, in the browser: on a hub open to anyone, the front
+// page's link, /gallery with the starters and the followed galleries' ideas, each live with its
 // made-up example, the word search filtered in the page (no request to the hub's search), and "Sign up
 // to take it", which leads through the sign-up to the person's own gallery with that card marked; in
 // German in German. On a hub of invitations /gallery is the sign-in page, without the link. "Try it"
-// opens a tile whole, with its fields. And the three starters to try under the form of the sign-in page:
-// nothing of them is asked for before their place is in sight, they never take the keyboard or stand
-// beside a task, and without their list the page is as it was. On a large screen a small still board
-// stands beside the form of the pages a person arrives on.
+// opens a tile whole, with its fields. And the front page itself, which a stranger sees at `/` of such a
+// hub: the way to a board, to the sign-in and to the three starters to try, of which nothing is asked for before
+// their place is in sight; it never stands before a task, and without their list it is as it was. Its picture
+// stands beside the form of the pages a person arrives on too, on a large screen.
 
 import type { Page } from '@playwright/test';
-import { codeOf, newBrowserContext, nthMail, startMailHub } from '../support/mail.ts';
-import { expect, PASSWORD, test, uniqueHandle } from '../support/server.ts';
+import { codeOf, newBrowserContext, nthMail, opened, startMailHub } from '../support/mail.ts';
+import { expect, PASSWORD, skipFirstVisit, test, uniqueHandle } from '../support/server.ts';
 import { G } from '../support/german.ts';
 import { fitsWidth } from '../support/page.ts';
 
@@ -37,15 +37,15 @@ test('a visitor looks through the gallery of an open hub, searches it, and signs
       if (/\/api\/library\b|\/api\/embed|\/api\/widgets\/search/.test(request.url())) searches.push(request.url());
     });
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Personal apps you can change until they fit.');
     // The browser's title says what this is, for whoever finds the page in a search.
-    await expect(page).toHaveTitle('Example · Small apps for you and the people around you, built by your own AI');
-    await page.getByRole('link', { name: 'See what you can build' }).click();
+    await expect(page).toHaveTitle('Example · Personal apps you can change until they fit');
+    await page.getByRole('link', { name: 'Gallery', exact: true }).click();
     await expect(page).toHaveURL(`${mail.server.url}/gallery`);
     await expect(page).toHaveTitle('Gallery · Example');
     await expect(page.getByRole('heading', { name: 'Gallery', level: 1 })).toBeVisible();
     await expect(page.getByText(LEAD)).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
     await expect(page.getByRole('link', { name: 'Sign up', exact: true })).toBeVisible();
     // The starters and the product gallery's ideas, and no section of people here or ideas in words.
     await expect(page.locator('section.gallery-section h2')).toHaveText(['Starters', 'From galleries']);
@@ -108,7 +108,7 @@ test('the visitor\'s gallery in German, at a phone\'s width', async ({ browser }
   const context = await newBrowserContext(browser, mail.server, { locale: 'de-DE' });
   try {
     const page = await context.newPage();
-    await page.goto('/');
+    await page.goto('/login');
     await page.getByRole('link', { name: G('See what you can build') }).click();
     await expect(page.getByRole('heading', { name: G('Gallery'), level: 1 })).toBeVisible();
     await expect(page.getByText(G(LEAD))).toBeVisible();
@@ -132,9 +132,10 @@ test('on a hub of invitations /gallery is the sign-in page, and the sign-in page
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'See what you can build' })).toHaveCount(0);
   await expect(page.locator('article.gallery-card')).toHaveCount(0);
-  // Nor are there tiles to try under its form, or a request for them.
+  // Nor is there a front page before the form, or a request for tiles to try.
   const asked = tileRequests(page);
   await page.goto('/');
+  await expect(page.getByLabel('Handle')).toBeFocused();
   await expect(page.getByText('There is no sign-up here.')).toBeVisible();
   await page.mouse.wheel(0, 400);
   await page.waitForTimeout(400);
@@ -179,38 +180,40 @@ test('"Try it" in the visitor\'s gallery opens the tile whole: milk is added to 
   }
 });
 
-test('the sign-in page of an open hub has three starters to try under its form, loaded once their place is in sight; one leads to the sign-up', async ({ browser }) => {
+test('a stranger on a phone sees the front page of an open hub: what it is, a picture, and three starters to try, loaded once their place is in sight; one leads to the sign-up', async ({ browser }) => {
   const mail = await startMailHub({ env: { REGISTRATION: 'open', WORKSPACE_MODE: 'byo' } });
   const context = await newBrowserContext(browser, mail.server);
   try {
     const page = await context.newPage();
     const asked = tileRequests(page);
     await page.goto('/');
-    await expect(page.getByRole('link', { name: 'See what you can build' })).toBeAttached();
-    await expect(page.getByText('Small apps for you and the people around you, built by your own AI.')).toBeInViewport();
-    // A phone has the sentence alone, without the small board of a large screen.
-    await expect(page.getByTestId('sample-board')).toBeHidden();
-    await expect(page.getByLabel('Handle')).toBeFocused();
-    // The whole form is on the first screen, and the heading below it says that there is more.
-    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeInViewport({ ratio: 1 });
-    await expect(page.getByRole('heading', { name: 'Try a few tiles' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Personal apps you can change until they fit.');
+    await expect(page.getByText('They run on Example, so there is nothing to host. Share them with your family, team or club, and they just use them.')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('link', { name: 'Create a board' })).toHaveAttribute('href', '/signup');
+    await expect(page.getByRole('link', { name: 'Create a board' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('link', { name: 'Help' })).toBeInViewport({ ratio: 1 });
+    // The picture is one thing for a screen reader, and nothing in it can be reached or loads anything.
+    const picture = page.getByRole('img', { name: /^An example: from Kim’s shifts and Alex’s calendar/ });
+    await expect(picture).toBeInViewport();
+    await expect(picture.getByText('Thursday needs Grandma.')).toBeVisible();
+    await expect(picture.getByText('Can you collect Emil on Thursday at 16:00?')).toBeVisible();
+    await expect(picture.locator('button, a, input, iframe, img')).toHaveCount(0);
+    // No form here, so nothing has the keyboard.
+    await expect(page.getByLabel('Handle')).toHaveCount(0);
+    await fitsWidth(page);
     await page.waitForTimeout(500);
     expect(asked).toEqual([]);
 
-    // Scrolled to: the list, then only the tiles in sight.
-    await page.mouse.move(195, 400);
-    await page.mouse.wheel(0, 300);
+    // "Try the tiles" goes down to them: the list, then only the tiles in sight.
+    await page.getByRole('link', { name: 'Try the tiles' }).click();
+    await expect(page).toHaveURL(`${mail.server.url}/`);
     const part = page.getByRole('region', { name: 'Try a few tiles' });
+    await expect(part.getByRole('heading', { name: 'Try a few tiles' })).toBeInViewport({ ratio: 1 });
     await expect(part.locator('.gallery-card-title')).toHaveText(['Shopping list', 'Shared costs', 'Chores']);
-    await expect(part.getByText('They show example data, and nothing is saved.')).toBeVisible();
     await expect(part.getByText('Using tiles needs no AI. To build your own, you connect an AI of yours; a new board here starts without one.')).toBeVisible();
     await expect(part.getByRole('link', { name: 'See the whole gallery' })).toHaveAttribute('href', '/gallery');
     expect(asked.filter((path) => path === '/api/visitors/gallery')).toHaveLength(1);
     expect(asked.some((path) => path.startsWith('/gallery/s/chores/'))).toBe(false);
-    // The form has the keyboard still: no frame took it.
-    await expect(page.getByLabel('Handle')).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(page.getByLabel('Password')).toBeFocused();
 
     const shopping = part.locator('article[data-entry="st_shopping"]');
     await shopping.getByRole('button', { name: 'Try it: Shopping list' }).click();
@@ -238,84 +241,105 @@ test('the sign-in page of an open hub has three starters to try under its form, 
   }
 });
 
-test('on a large screen the starters arrive in German without moving the form; without their list, and beside a task, there are none', async ({ browser }) => {
+test('somebody with a board signs in from the front page, by the keyboard alone, and lands on the board; signed in, the sign-in page is the board', async ({ browser }) => {
+  const mail = await startMailHub({ env: { REGISTRATION: 'open', WORKSPACE_MODE: 'byo' } });
+  const context = await newBrowserContext(browser, mail.server, { viewport: { width: 1280, height: 800 } });
+  try {
+    const handle = uniqueHandle('front');
+    await opened(browser, mail, handle);
+    skipFirstVisit(mail.server, handle);
+    const page = await context.newPage();
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Personal apps you can change until they fit.');
+    // The bar's links in their order, then the two steps.
+    for (const name of ['Gallery', 'Help', 'Source on GitHub', 'Sign in', 'Create a board', 'Try the tiles']) {
+      await page.keyboard.press('Tab');
+      await expect(page.getByRole('link', { name, exact: true })).toBeFocused();
+    }
+    await page.getByRole('link', { name: 'Sign in' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(`${mail.server.url}/login`);
+    await expect(page).toHaveTitle('Sign in');
+    await expect(page.getByLabel(/^(E-mail address or handle|Handle)$/)).toBeFocused();
+    await page.keyboard.type(handle);
+    await page.keyboard.press('Tab');
+    await page.keyboard.type(PASSWORD);
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: /^Account: / })).toBeVisible();
+    await expect(page).toHaveURL(`${mail.server.url}/`);
+    await page.goto('/login');
+    await expect(page.getByRole('button', { name: /^Account: / })).toBeVisible();
+    await expect(page).toHaveURL(`${mail.server.url}/`);
+  } finally {
+    await context.close();
+    await mail.stop();
+  }
+});
+
+test('on a large screen the front page is there in German without its tiles\' list; beside a task there is the form alone, and the picture where a person arrives', async ({ browser }) => {
   const mail = await startMailHub({ env: { REGISTRATION: 'open', WORKSPACE_MODE: 'byo', MCP: 'on' } });
   const context = await newBrowserContext(browser, mail.server, { locale: 'de-DE', viewport: { width: 1280, height: 800 } });
   try {
     const page = await context.newPage();
-    let answer = () => {};
-    const held = new Promise<void>((resolve) => (answer = resolve));
-    await page.route('**/api/visitors/gallery*', async (route) => {
-      await held;
-      await route.continue();
-    });
-    const button = page.getByRole('button', { name: G('Sign in'), exact: true });
-    const early = tileRequests(page);
+    const asked = tileRequests(page);
     await page.goto('/');
-    const part = page.getByRole('region', { name: G('Try a few tiles') });
-    await expect(part.getByRole('heading', { level: 2 })).toBeInViewport({ ratio: 1 });
-    // The small board beside the form: a picture in the page's language, which a screen reader passes by.
-    const sample = page.getByTestId('sample-board');
-    await expect(sample).toBeInViewport({ ratio: 1 });
-    await expect(sample).toHaveAttribute('aria-hidden', 'true');
-    await expect(sample.locator('.sample-name')).toHaveText([G('To-do'), G('Weather'), G('Trip to Lisbon')]);
-    await expect(sample.locator('button, a, input, iframe')).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(G('Personal apps you can change until they fit.'));
+    const picture = page.getByTestId('family-week');
+    await expect(picture).toBeInViewport({ ratio: 1 });
+    await expect(picture.getByText(G('Thursday needs Grandma.'))).toBeVisible();
+    await expect(picture.locator('.week-days').first()).toHaveText('MoDiMiDoFr');
     await page.waitForTimeout(500);
-    expect(early).toEqual([]);
-    const asking = page.waitForRequest('**/api/visitors/gallery*');
+    expect(asked).toEqual([]);
+    const part = page.getByRole('region', { name: G('Try a few tiles') });
     await page.mouse.move(640, 400);
-    await page.mouse.wheel(0, 200);
-    await asking;
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(200);
-    const before = await button.boundingBox();
-    answer();
+    await page.mouse.wheel(0, 300);
     await expect(part.locator('.gallery-card-title')).toHaveText(['Einkaufsliste', 'Geteilte Kosten', 'Putzplan']);
-    expect(await button.boundingBox()).toEqual(before);
     await fitsWidth(page);
 
-    // A list that fails: the sign-in as it was, and the link to the gallery.
-    await page.unroute('**/api/visitors/gallery*');
+    // A list that fails: the page without the tiles, and "Try the tiles" leads to the gallery.
     await page.route('**/api/visitors/gallery*', (route) => route.fulfill({ status: 429, json: { error: { code: 'too_many_requests', message: 'too many requests' } } }));
     const failed = page.waitForResponse('**/api/visitors/gallery*');
     await page.goto('/');
     await expect(part).toBeVisible();
-    await page.mouse.wheel(0, 200);
+    await page.mouse.wheel(0, 300);
     await failed;
-    await expect(page.getByRole('link', { name: G('See what you can build') })).toBeVisible();
     await expect(page.getByTestId('starters-to-try')).toHaveCount(0);
     await expect(page.getByRole('alert')).toHaveCount(0);
-    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(800);
+    await page.getByRole('link', { name: G('Try the tiles') }).click();
+    await expect(page).toHaveURL(`${mail.server.url}/gallery`);
     await page.unroute('**/api/visitors/gallery*');
 
-    // One that does not answer, the same after eight seconds; the form is there to type into all the while.
+    // One that does not answer, the same after eight seconds.
     await page.route('**/api/visitors/gallery*', () => {});
     await page.goto('/');
     await expect(part).toBeVisible();
-    await page.mouse.wheel(0, 200);
-    await page.keyboard.type('vera');
-    await expect(page.getByLabel(G('Handle'))).toHaveValue('vera');
+    await page.mouse.wheel(0, 300);
     await expect(page.getByTestId('starters-to-try')).toHaveCount(0, { timeout: 12_000 });
-    await expect(page.getByLabel(G('Handle'))).toHaveValue('vera');
+    await expect(page.getByRole('link', { name: G('Create a board') })).toBeVisible();
     await page.unroute('**/api/visitors/gallery*');
 
+    // A hub that does not say what it offers: the form, as ever.
+    await page.route('**/api/signin/options', (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'internal' } } }));
+    await page.goto('/');
+    await expect(page.getByLabel(G('Handle'))).toBeFocused();
+    await page.unroute('**/api/signin/options');
+
     // Addresses that come with a task show the form alone, and ask for nothing.
-    early.length = 0;
-    for (const path of ['/widget/shopping', '/shared', '/oauth/authorize?client_id=x', '/forgot', '/signup', '/invite/none', '/reset/none']) {
+    asked.length = 0;
+    for (const path of ['/login', '/widget/shopping', '/shared', '/oauth/authorize?client_id=x', '/forgot', '/signup', '/invite/none', '/reset/none']) {
       await page.goto(path);
       await expect(page.locator('.auth-card .auth-title')).toBeVisible();
       await page.mouse.wheel(0, 400);
       await page.waitForTimeout(400);
-      await expect(page.getByTestId('starters-to-try')).toHaveCount(0);
-      // The small board stands where a person arrives, at the sign-in and the sign-up, and not beside a new password or a link that does not work.
-      await expect(page.getByTestId('sample-board')).toHaveCount(/^\/(forgot|invite|reset)/.test(path) ? 0 : 1);
+      await expect(page.locator('.front-page')).toHaveCount(0);
+      // The picture stands where a person arrives, at the sign-in and the sign-up, and not beside a new password or a link that does not work.
+      await expect(page.getByTestId('family-week')).toHaveCount(/^\/(forgot|invite|reset)/.test(path) ? 0 : 1);
     }
     // The app's request waits in this browser: a failed sign-in elsewhere comes back to `/`, still on its way there.
     await page.goto('/');
     await expect(page.locator('.auth-card .auth-title')).toBeVisible();
-    await page.mouse.wheel(0, 400);
-    await page.waitForTimeout(400);
-    await expect(page.getByTestId('starters-to-try')).toHaveCount(0);
-    expect(early).toEqual([]);
+    await expect(page.locator('.front-page')).toHaveCount(0);
+    expect(asked).toEqual([]);
   } finally {
     await context.close();
     await mail.stop();

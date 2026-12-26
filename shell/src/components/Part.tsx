@@ -49,7 +49,7 @@ export function PartFailed() {
 const CARDS_ROUTE = /^\/(gallery|shared)(\/|$)/;
 const ROWS_ROUTE = /^\/lists\/?$/;
 /** The pages of one step for a person who has no board yet or cannot sign in: they have no outline. */
-const STEP_ROUTE = /^\/(welcome|invite|reset|forgot|signup|oauth)(\/|$)/;
+const STEP_ROUTE = /^\/(welcome|invite|reset|forgot|login|signup|oauth)(\/|$)/;
 
 /** The page while its board loads, or with what it has to say instead. */
 export function BoardStatus({ connection, children }: { connection?: Connection; children?: React.ReactNode }) {
