@@ -12,7 +12,8 @@ import { t, tx } from '../i18n/index.ts';
 import { ask, askQuery, type BehindLink, type QueryAnswer, type QueryParam } from '../server/index.ts';
 import type { ThemeTokens } from '../shared/index.ts';
 import { type DataEntry, type DataSource, EmbedBody, type FrameExtent, shownTitle, WidgetFrame } from '../tile/index.ts';
-import { type Refusal, refusalOf, Stopped, useVisitorStream, VisitorStatus } from './Visitor.tsx';
+import type { Found } from './follow.ts';
+import { foundNothing, type Refusal, refusalOf, Stopped, useFollowed, VisitorStatus } from './Visitor.tsx';
 import { HelpMark, PageFoot } from '../parts/Foot.tsx';
 
 /** The widget's data, as the page last heard it. */
@@ -57,19 +58,18 @@ function useLinked(token: string) {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [connection, setConnection] = useState<Connection>('connecting');
   const source = useMemo(() => new PublicData(token), [token]);
-  /** Fetches the link's widget. True while the link works. */
-  const load = useCallback(async (): Promise<boolean> => {
+  const load = useCallback(async (): Promise<Found> => {
     try {
       const info = await ask('GET /api/public/{token}', { token });
       source.apply({ data: info.data, updatedAt: info.updatedAt });
       // Keep the address of a running frame unless the document changed; a new address alone
       // would reload it.
       setState((s) => (s.kind === 'ready' && s.info.revision === info.revision ? { kind: 'ready', info: { ...info, url: s.info.url } } : { kind: 'ready', info }));
-      return true;
+      return 'there';
     } catch (error) {
       const refusal = refusalOf(error);
       setState((s) => (s.kind === 'ready' && refusal.kind !== 'gone' ? s : refusal));
-      return false;
+      return foundNothing(refusal);
     }
   }, [token, source]);
   const listen = useCallback(
@@ -82,13 +82,12 @@ function useLinked(token: string) {
     },
     [load, source],
   );
-  const reopened = useCallback(() => void load(), [load]);
-  useVisitorStream(`/api/public/${encodeURIComponent(token)}/events`, load, setConnection, listen, reopened);
-  return { state, connection, source, load };
+  const again = useFollowed({ address: `/api/public/${encodeURIComponent(token)}/events`, load, listen, setConnection });
+  return { state, connection, source, again };
 }
 
 export function PublicPage({ token }: { token: string }) {
-  const { state, connection, source, load } = useLinked(token);
+  const { state, connection, source, again } = useLinked(token);
   const info = state.kind === 'ready' ? state.info : null;
   const tokens = useThemeTokens(info?.theme);
   useApplyTheme(tokens);
@@ -100,7 +99,7 @@ export function PublicPage({ token }: { token: string }) {
   if (!info) {
     return (
       // A public link never has a session; the server's links.
-      <VisitorStatus loading={state.kind === 'loading'} refused={state.kind === 'limited' || state.kind === 'error' ? state : null} retry={() => void load()} foot={<PageFoot language />}>
+      <VisitorStatus loading={state.kind === 'loading'} refused={state.kind === 'limited' || state.kind === 'error' ? state : null} retry={again} foot={<PageFoot language />}>
         {state.kind === 'gone' && (
           <>
             <span className="public-status-icon" aria-hidden="true">

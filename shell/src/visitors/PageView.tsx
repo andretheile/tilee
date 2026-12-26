@@ -21,7 +21,8 @@ import { OwnPageOff, ownPageOff, type OwnPage } from './OwnPageOff.tsx';
 import { PageData } from './page-data.ts';
 import { PageHeader, ViewAsBar } from './PageHeader.tsx';
 import { PageTile } from './PageTile.tsx';
-import { refusalOf, useVisitorSession, useVisitorStream, VisitorStatus, type Refusal } from './Visitor.tsx';
+import type { Found } from './follow.ts';
+import { foundNothing, refusalOf, useFollowed, useVisitorSession, VisitorStatus, type Refusal } from './Visitor.tsx';
 
 /** A signed-in visitor's own board, for "Put on my board". It loads for them only, since it brings all that a board needs. */
 export type VisitorBoard = Chunk<{
@@ -47,15 +48,15 @@ function usePage(handle: string, as: string | null) {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [connection, setConnection] = useState<Connection>('connecting');
   const source = useMemo(() => new PageData(handle, query), [handle, query]);
-  const load = useCallback(async (): Promise<boolean> => {
+  const load = useCallback(async (): Promise<Found> => {
     try {
       const page = await ask('GET /api/pages/{handle}', { handle, query: { as: as ?? undefined } });
       setState((s) => ({ kind: 'ready', page: s.kind === 'ready' ? withFramesKept(s.page, page) : page }));
-      return true;
+      return 'there';
     } catch (error) {
       const refusal = refusalOf(error);
       setState((s) => (s.kind === 'ready' && refusal.kind !== 'gone' ? s : refusal));
-      return false;
+      return foundNothing(refusal);
     }
   }, [handle, as]);
   const listen = useCallback(
@@ -70,12 +71,9 @@ function usePage(handle: string, as: string | null) {
     },
     [load, source],
   );
-  const reopened = useCallback(() => {
-    void load();
-    source.reload();
-  }, [load, source]);
-  useVisitorStream(`/api/pages/${encodeURIComponent(handle)}/events${query}`, load, setConnection, listen, reopened);
-  return { state, connection, source, load };
+  const catchUp = useCallback(() => source.reload(), [source]);
+  const again = useFollowed({ address: `/api/pages/${encodeURIComponent(handle)}/events${query}`, load, catchUp, listen, setConnection });
+  return { state, connection, source, again };
 }
 
 /** The visitor's own board while they are signed in, once it is there. */
@@ -121,7 +119,7 @@ function useOwnPageOff(handle: string, gone: boolean): OwnPage | null | undefine
 
 export function PageView({ handle, board }: { handle: string; board: VisitorBoard }) {
   const as = useMemo(() => new URLSearchParams(window.location.search).get('as'), []);
-  const { state, connection, source, load } = usePage(handle, as);
+  const { state, connection, source, again } = usePage(handle, as);
   const page = state.kind === 'ready' ? state.page : null;
   const tokens = useThemeTokens(page?.theme);
   useApplyTheme(tokens);
@@ -142,7 +140,7 @@ export function PageView({ handle, board }: { handle: string; board: VisitorBoar
 
   if (!page) {
     return (
-      <VisitorStatus loading={state.kind === 'loading' || (gone && off === undefined)} refused={state.kind === 'limited' || state.kind === 'error' ? state : null} retry={() => void load()} foot={foot}>
+      <VisitorStatus loading={state.kind === 'loading' || (gone && off === undefined)} refused={state.kind === 'limited' || state.kind === 'error' ? state : null} retry={again} foot={foot}>
         {gone && off && <OwnPageOff waiting={off.waiting} />}
         {gone && off === null && (
           <>

@@ -12,6 +12,7 @@ export class Stream {
   static last: Stream;
   readyState = 1;
   onopen: (() => void) | null = null;
+  onerror: (() => void) | null = null;
   readonly #hear = new Map<string, ((event: unknown) => void)[]>();
   constructor() {
     Stream.last = this;
