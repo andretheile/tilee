@@ -37,6 +37,19 @@ const notesOpened = () => partWith('knows-wish');
 /** Everything that comes soon after the board: also the windows of sharing, the workbench and the gallery, and a tile's history. */
 const comesSoon = () => [conversation(), settings(), notesOpened(), ...['share-more-body', 'connect-code-form', 'tile-update', 'history-built'].map(partWith)];
 
+/** The scripts of the build that the part called `name` cannot run without: itself, what it imports, and what those import. */
+function neededBy(name: string): Set<string> {
+  const files = fs.readdirSync(ASSETS).filter((file) => file.endsWith('.js'));
+  const needed = new Set<string>();
+  const visit = (file: string) => {
+    if (needed.has(file)) return;
+    needed.add(file);
+    for (const [, next] of fs.readFileSync(path.join(ASSETS, file), 'utf8').matchAll(/(?:from|import)\s*"\.\/([^"]+\.js)"/g)) visit(next!);
+  };
+  visit(files.find((file) => file.startsWith(`${name}-`))!);
+  return needed;
+}
+
 /** The scripts of the build the page asks for, in the order of its requests and the ends of its answers. */
 function watchScripts(page: Page): string[] {
   const events: string[] = [];
@@ -234,6 +247,11 @@ for (const language of ['en', 'de'] as const) {
     }
   });
 }
+
+test('the page of somebody signed in comes in few files, as a phone waits for each of them', () => {
+  const needed = new Set(['index', 'BoardApp', 'SignedIn'].flatMap((part) => [...neededBy(part)]));
+  expect([...needed].length, [...needed].join(', ')).toBeLessThanOrEqual(16);
+});
 
 test('what only an opened chat or window shows comes soon after the board, before anybody opens it, and not to who signs in', async ({ world }) => {
   const visitor = await world.anonymous();

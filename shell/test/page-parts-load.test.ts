@@ -2,49 +2,10 @@
 // code comes in two halves. One `import` in the wrong file would bring a half back into the main script
 // without anything looking different, so this walks the imports as the bundler does.
 
-import fs from 'node:fs';
-import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { brought } from '../parts-of-page.ts';
 import { chunk, loadSoon, whenBuildServed } from '../src/chunks.ts';
 import { circleOf } from '../vite.config.ts';
-import { SHELL_SRC } from './i18n-scan.ts';
-
-/** The names in the braces of a statement that are more than types, as the other file calls them. */
-const named = (braces: string): string[] =>
-  braces
-    .split(',')
-    .map((one) => one.trim())
-    .filter((one) => one && !one.startsWith('type '))
-    .map((one) => one.split(' as ')[0]!);
-
-/**
- * Every file of the shell that `from` brings along: all it imports as a value, and what those import. Of an area's
- * index.ts only what is taken there, as the bundler does (vite.config.ts, `moduleSideEffects`).
- */
-function brought(from: string): Set<string> {
-  const seen = new Set<string>();
-  // Of a door all is brought by `import *`, also after somebody took one name there.
-  const whole = new Set<string>();
-  const taken = new Set<string>();
-  const visit = (file: string, names?: string[]) => {
-    const door = names && /^\w+\/index\.ts$/.test(file);
-    if (!door && whole.has(file)) return;
-    if (!door) whole.add(file);
-    seen.add(file);
-    // `import type` goes away in the build and `import()` is a part of its own; `import { type X }` keeps the import.
-    for (const [, how, braces, spec] of fs.readFileSync(path.join(SHELL_SRC, file), 'utf8').matchAll(/^(import|export)\s+(?!type\b)(?:(?:[^;'{]*(?:\{([^}]*)\})?)\sfrom\s+)?'(\.[^']+\.tsx?)';/gms)) {
-      const wanted = braces === undefined ? undefined : named(braces);
-      if (door && how === 'export' && wanted && !wanted.some((name) => names.includes(name))) continue;
-      const to = path.relative(SHELL_SRC, path.resolve(SHELL_SRC, path.dirname(file), spec!));
-      const key = `${to} ${wanted?.join() ?? ''}`;
-      if (taken.has(key)) continue;
-      taken.add(key);
-      visit(to, wanted);
-    }
-  };
-  visit(from);
-  return seen;
-}
 
 describe('which code a page loads', () => {
   it('a visitor of a public link or a page does without the session, the sign-in and the board', () => {

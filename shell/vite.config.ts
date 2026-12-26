@@ -1,6 +1,8 @@
 import http from 'node:http';
+import path from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
+import { broughtBy } from './parts-of-page.ts';
 
 /**
  * Writes a script tag for the page's first, small script (src/early.ts) into the built index.html,
@@ -93,21 +95,35 @@ function noCircles(): Plugin {
   };
 }
 
+const inSource = (id: string): string => path.relative(path.resolve(import.meta.dirname, 'src'), id.split('?')[0]!);
+
 /**
  * Which of the page's code goes into which file. Left alone, the bundler makes a file of its own for
- * every set of parts (src/chunks.ts) that share some code, more than twenty of them. The first group
+ * every set of parts (src/chunks.ts) that share some code, dozens of them, and a page waits for each. The first group
  * that takes a module has it:
  *
  * - what the first script needs, which must stay small and is all it waits for;
  * - what every page needs, one file: all that the main script imports itself;
- * - what several parts share, a file for each set of them. A small one stays a file of its own: a file then only
- *   imports what at least the same parts need, and with `entriesAwareMergeThreshold` two files can import each other.
+ * - what several parts share, a file for each set of them, the largest sets first: what a file imports is then in one
+ *   that at least the same parts need, and no two files import each other;
+ * - the rest of the page of somebody signed in, one file, also what the parts after it need too: they come when it is there;
+ * - what only those parts share, a file for each set of them.
  */
-const CHUNKS = [
-  { name: 'first', test: /[\\/]src[\\/](?:i18n[\\/]which|board-shown)\.ts$|preload-helper/ },
-  { name: 'base', tags: ['$initial' as const], test: (id: string) => !id.endsWith('early.ts') },
-  { name: 'shared', minShareCount: 2, entriesAware: true },
-];
+function chunks() {
+  const sets = new Map<string, { parts: string[]; files: Set<string> }>();
+  for (const [file, parts] of broughtBy('main.tsx', 'SignedIn.tsx')) {
+    const name = parts.map((part) => path.parse(part).name).join('~');
+    if (!sets.has(name)) sets.set(name, { parts, files: new Set() });
+    sets.get(name)!.files.add(file);
+  }
+  const shared = [...sets].filter(([name, { parts }]) => parts.length > 1 || name === 'SignedIn' || name === 'BoardApp').sort(([, a], [, b]) => b.parts.length - a.parts.length);
+  return [
+    { name: 'first', test: /[\\/]src[\\/](?:i18n[\\/]which|board-shown)\.ts$|preload-helper/ },
+    { name: 'base', tags: ['$initial' as const], test: (id: string) => !id.endsWith('early.ts') },
+    ...shared.map(([name, { parts, files }]) => ({ name: parts.length > 1 ? `shared~${name}` : name, test: (id: string) => files.has(inSource(id)) })),
+    { name: 'shared', minShareCount: 2, entriesAware: true },
+  ];
+}
 
 /**
  * The door of an area (src/<area>/index.ts), or of what asks the hub (src/server/), only passes on what stands behind
@@ -125,7 +141,7 @@ export default defineConfig({
     rolldownOptions: {
       input: { index: 'index.html', early: 'src/early.ts' },
       treeshake: { moduleSideEffects: [{ test: DOOR, sideEffects: false }] },
-      output: { codeSplitting: { groups: CHUNKS } },
+      output: { codeSplitting: { groups: chunks() } },
     },
   },
 });
