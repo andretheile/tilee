@@ -340,7 +340,7 @@ impl Sharing {
         let swept = self.kit.change_all(move |everyone| {
             let (now, mut tells) = (everyone.now(), Tells::default());
             let (settled, open) = (Text(now.days_before(KEPT_DAYS)), Text(now.days_before(OPEN_DAYS)));
-            for wish in Kept::all(everyone, "(state IN ('in', 'declined') AND state_at <= ?) OR (state = 'open' AND state_at <= ?)", params![settled, open])? {
+            for wish in Kept::all(everyone, "state_at <= ?1 AND (state IN ('in', 'declined') OR state = 'open' AND state_at <= ?2)", params![settled, open])? {
                 wish.goes(everyone, &mut tells)?;
             }
             tells.once_kept(everyone, &this, "")

@@ -18,6 +18,7 @@ CREATE TABLE wishes (
 ) STRICT;
 CREATE INDEX wishes_by_tile ON wishes (owner_id, widget);
 CREATE INDEX wishes_by_person ON wishes (person_id, at);
+CREATE INDEX wishes_by_age ON wishes (state_at);
 CREATE TABLE withheld_tiles (
   owner_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
   widget     TEXT NOT NULL,
