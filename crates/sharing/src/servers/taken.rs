@@ -20,6 +20,7 @@ use tilee_storage::{Named, State as Account};
 
 use super::own::TakenIn;
 use super::{OtherServers, travels};
+use crate::notices::{Entry, Facts};
 
 /// One that can be shown.
 pub(crate) struct Taken {
@@ -172,14 +173,14 @@ impl OtherServers {
     }
 
     /// What waits for somebody's answer.
-    pub async fn offers(&self, person: &Arc<str>) -> Answer<Vec<Notice>> {
+    pub async fn offers(&self, person: &Arc<str>) -> Answer<Vec<Entry>> {
         let person = Arc::clone(person);
         let offers = self.records(move |servers| {
             let offers = servers.received(&person)?.into_iter().filter(|share| share.state == State::Offered);
             offers.map(|share| Ok((format!("offer:{}:{}", share.server, share.share), Time(share.offered_at), TakenIn::of(servers, &share)?))).collect()
         });
         let offers: Vec<(String, Time, TakenIn)> = offers.await?;
-        Ok(offers.into_iter().map(|(key, at, offer)| Notice::waiting(key, &json!({ "kind": "tile-offer", "offer": offer })).at(at)).collect())
+        Ok(offers.into_iter().map(|(key, at, offer)| Notice::waiting(key, &Facts::TileOffer { offer: &offer }).at(at)).collect())
     }
 
     /// The addresses of the tiles are for the frames of whoever is signed in, and hold after that. A suspended account has

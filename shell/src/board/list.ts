@@ -2,7 +2,8 @@
 // page says on a line whose tile has no form of one line. A tile is open or a line by CSS alone, so
 // that no frame reloads when that changes (board/Grid.tsx).
 
-import { dueRank, entryKey, isFolder, type NowEntry, type NowLine, type PinnedEntry } from '../shared/index.ts';
+import type { NowLine, NowOnBoard } from '../server/index.ts';
+import { dueRank, entryKey, isFolder, type PinnedEntry } from '../shared/index.ts';
 import { lineShows, sameLine, type LineName } from '../rules/now-lines.ts';
 
 /** At most this many tiles stand open. */
@@ -26,14 +27,14 @@ export interface LineAway {
 }
 
 /** What Today says now, by the tile that says it: how pressing it is (dueRank), and the most pressing words. */
-export function saidNow(lines: readonly NowLine[], away: readonly LineAway[], placed: readonly NowEntry[], now: number, today: string): Map<string, { rank: number; text: string }> {
+export function saidNow(lines: readonly NowLine[], away: readonly LineAway[], placed: readonly NowOnBoard[], now: number, today: string): Map<string, { rank: number; text: string }> {
   const said = new Map<string, { rank: number; text: string }>();
   const say = (widget: string, rank: number, text: string) => {
     const known = said.get(widget);
     if (!known || rank < known.rank) said.set(widget, { rank, text });
   };
   for (const line of lines) if (lineShows(line, now) && !away.some((one) => sameLine(one.line, line))) say(line.widget, dueRank(line.due, today), line.text);
-  for (const entry of placed) if (!entry.until || Date.parse(entry.until) > now) say(entry.widget, 2, entry.reason ?? '');
+  for (const entry of placed) if (Date.parse(entry.until) > now) say(entry.widget, 2, entry.reason ?? '');
   return said;
 }
 

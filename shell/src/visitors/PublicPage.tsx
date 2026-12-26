@@ -9,9 +9,9 @@ import { type Connection, ConnectionIndicator } from '../components/Connection.t
 import { BoardMark, LockIcon } from '../components/icons.tsx';
 import { useApplyTheme, useThemeTokens } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
-import { askQuery } from '../request.ts';
+import { askQuery, type QueryAnswer, type QueryParam } from '../request.ts';
 import { ask, type BehindLink } from '../server/index.ts';
-import type { QueryAnswer, QueryParam, ThemeTokens } from '../shared/index.ts';
+import type { ThemeTokens } from '../shared/index.ts';
 import { type DataEntry, type DataSource, EmbedBody, type FrameExtent, shownTitle, WidgetFrame } from '../tile/index.ts';
 import { type Refusal, refusalOf, Stopped, useVisitorStream, VisitorStatus } from './Visitor.tsx';
 import { HelpMark, PageFoot } from '../parts/Foot.tsx';

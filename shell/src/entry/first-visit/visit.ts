@@ -4,7 +4,7 @@
 import { closeLogin, runs, signIn, whenConnected } from '../../agents/index.ts';
 import { held } from '../../parts/held.ts';
 import { HubError } from '../../request.ts';
-import { ask, kept, type FirstVisitChoice } from '../../server/index.ts';
+import { ask, kept, whenFirstUp, type FirstVisitChoice } from '../../server/index.ts';
 import type { AgentName } from '../../shared/index.ts';
 
 /** The first visit and the account's workspace. */
@@ -53,6 +53,11 @@ export function followFirstVisit(): void {
   });
   whenConnected((agent) => {
     if (welcome.get()) welcome.set({ connected: agent });
+  });
+  // The answer may be older than the stream (early.ts): how the visit and the workspace went on until then went past it.
+  whenFirstUp(() => {
+    const { value } = firstVisit.get();
+    if (value?.state !== 'done' || value.workspace.state !== 'ready') void firstVisit.again();
   });
 }
 

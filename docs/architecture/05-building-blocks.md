@@ -330,7 +330,7 @@ An agent can propose a change of its person's settings, ask for a key by its nam
 |---|---|
 | `Routes::at`: a route, and who may use it | How a cookie or a token becomes a `Caller`, and what is refused before an area hears of it |
 | `change`, `look`; `change_if`: a change of one account that depends on something between accounts | The [three rules of order](08-concepts.md#order) |
-| `typed`: a route that says what it takes and what it answers, by Rust types, and what an area adds to the answer of another, such as to the board's | The page's TypeScript written from them (`pnpm api:types`), and a test that fails while it is not up to date. How the tests of an area hold every answer they get against its type |
+| `typed`: a route that says what it takes and what it answers, by Rust types, and what an area adds to the answer of another, such as to the board's, or its kinds of entries to the list behind the bell | The page's TypeScript written from them (`pnpm api:types`), and a test that fails while it is not up to date. How the tests of an area hold every answer they get against its type |
 | `Refusal`: why something is not done | The form of every error, and that what broke is in the log and not in the answer |
 | `Sent`: the body of a request, up to a size | Bytes counted as they arrive, and slow senders |
 | `live`: telling pages, workspaces and connectors something as it happens, the same to all or to each what is for them alone | Who hears it, slow readers, and that a stream ends with its session or token |

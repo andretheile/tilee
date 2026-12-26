@@ -2,7 +2,7 @@
 // (dayPlaces).
 
 import { describe, expect, it } from 'vitest';
-import { dayOrder, dayPlaces, stackedPlaces } from '../src/shared/index.ts';
+import { dayOrder, dayPlaces, stackedPlaces } from '../src/board/stack.ts';
 
 describe('the column in the day\'s order (dayOrder)', () => {
   const pinned = [

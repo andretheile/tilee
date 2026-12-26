@@ -2,7 +2,8 @@
 // person arranges their board and on the page of theirs that others see.
 
 import { describe, expect, it } from 'vitest';
-import { closeGaps, compactLayout, type PinnedEntry, type PinnedTile } from '../src/shared/index.ts';
+import { closeGaps, compactLayout } from '../src/board/stack.ts';
+import type { PinnedEntry, PinnedTile } from '../src/shared/index.ts';
 
 const tile = (widget: string, x: number, y: number, w: number, h: number): PinnedTile => ({ widget, x, y, w, h });
 

@@ -35,7 +35,7 @@ interface BoardMark {
 }
 
 /** An open question of the tile to its people: numbers, and names only of those who show theirs in it. */
-type BoardAsk = import('../shared/types.ts').TileAsk;
+type BoardAsk = import('../../../../shell/src/rules/ask.ts').TileAsk;
 
 // The base's classes (BASE_CSS): t-figure, t-lead, t-muted, t-label, t-row, t-chip (with t-warn, t-urgent), t-now, t-check, t-meter, t-button,
 // t-primary, t-field, t-fade, t-empty, t-cover, t-detail; the size --t-top, the body's padding-top; on <body>, is-empty (nothing to show) and t-fill (on a phone the board shows the whole cover, not only the band watchExtent measures).

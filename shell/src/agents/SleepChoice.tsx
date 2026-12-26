@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { SwitchRow } from '../components/SwitchRow.tsx';
 import { t } from '../i18n/index.ts';
-import type { WorkspaceStatus } from '../shared/index.ts';
+import type { WorkspaceStatus } from '../server/index.ts';
 
 /**
  * Whether the account's workspace sleeps while nobody uses it, what that

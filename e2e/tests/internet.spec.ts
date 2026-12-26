@@ -8,7 +8,7 @@
 
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { INTERNET_LEVEL_TEXT } from '../../shell/src/shared/types.ts';
+import { INTERNET_LEVEL_TEXT } from '../support/hub-says.ts';
 import { checkSteps, type AgentState, type FakeRunner, type Trigger } from '../support/fake-runner.ts';
 import { apiCall, expect, test, type UserOptions, type World } from '../support/server.ts';
 import { agentChecks, openAgents, openSetting, readHint } from '../support/menu.ts';

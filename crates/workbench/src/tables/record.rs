@@ -7,7 +7,6 @@ use std::collections::BTreeSet;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use tilee_channels::Notice;
 use tilee_kit::{Account, Answer, Own, Refusal, Time};
 use tilee_rules::hash::Sha256;
@@ -16,6 +15,7 @@ use tilee_storage::Record;
 use tilee_workspaces::Trigger;
 
 use super::facts::{Facts, Identity, Right, Rights, Short, TableName};
+use crate::notices::{self, Entry};
 
 /// Of how many tables something is kept for an account.
 const TABLES: usize = 200;
@@ -137,9 +137,9 @@ impl Table {
     }
 
     /// What is asked of it, as an entry of the list behind the bell, and since when.
-    pub fn notice(&self) -> Option<(Time, Notice)> {
+    pub fn notice(&self) -> Option<(Time, Entry)> {
         let at = self.question.as_ref()?.at;
-        Some((at, Notice::waiting(format!("table:{}:{at}", &*self.table), &json!({ "kind": "table-grant", "table": self.table })).at(at)))
+        Some((at, Notice::waiting(format!("table:{}:{at}", &*self.table), &notices::Facts::TableGrant { table: &self.table }).at(at)))
     }
 
     /// Asks the person for these rights on the table that the workspace describes. `true` when they allowed exactly that

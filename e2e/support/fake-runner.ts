@@ -32,7 +32,8 @@ import { createHash, createPublicKey, generateKeyPairSync, type KeyObject } from
 import { FakeNotes } from './fake-notes.ts';
 import { openSealed, readTriggers } from './triggers.ts';
 import { takenHash, tileFacts, type TileFacts } from '../api/support/files.ts';
-import type { ShownScript, TileScript } from '../../shell/src/rules/tile-script.ts';
+import type { TileScript } from '../../shell/src/rules/tile-script.ts';
+import type { ShownScript } from '../../shell/src/server/api.ts';
 import { WIDGET_NAME_PATTERN, type PinnedTile } from '../../shell/src/rules/board-rules.ts';
 import { tileKind } from '../../shell/src/rules/tile-kinds.ts';
 import { MEMORY_TILE, memoryManifest, scriptFiles, scriptOf, TAKE_FILE } from './tiles.ts';

@@ -37,7 +37,7 @@ export function WithSharing({ board, children }: { board: BoardResponse; childre
   // The badges and the questions at the tiles need both from the start; one that did not come is asked for with the next board.
   useEffect(() => {
     if (board.mode !== 'server') return;
-    for (const one of [shares, asks]) if (one.get().value === null) void one.load();
+    for (const one of [shares, asks]) void one.need();
   }, [board]);
   const reachesOthers = useAccount()?.otherServers === true;
   useEffect(() => {

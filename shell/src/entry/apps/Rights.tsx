@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { t } from '../../i18n/index.ts';
 import type { AppScope, AuthorizationView } from '../../server/index.ts';
-import { APP_SCOPES } from '../../shared/index.ts';
 import { confirmationFor } from '../password-again.tsx';
+import { APP_SCOPES } from './scopes.ts';
 
 const SCOPE_TEXT: Record<AppScope, () => string> = {
   'board:read': () => t('Read your tiles and their data, the tiles shared with you, Today and your routines'),

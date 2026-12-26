@@ -10,7 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tilee_boards::{Proposed, Standing, Stands, TileId, WritingRun, Written};
-use tilee_channels::{Asker, Notice};
+use tilee_channels::{Asker, Notice, NoticeTile};
 use tilee_kit::{Answer, Everyone};
 use tilee_rules::board::TileRef;
 use tilee_rules::data_changes::Changes;
@@ -19,6 +19,7 @@ use tilee_storage::tiles::RunChanges;
 
 use crate::Chat;
 use crate::message::{UNDER, Under};
+use crate::notices::{Entry, Facts};
 use crate::run::Underway;
 
 /// A tile whose contents a run changed.
@@ -110,14 +111,14 @@ impl Chat {
     }
 
     /// What was proposed to a person and waits for their yes, for their bell.
-    pub(crate) async fn waiting_proposals(&self, asker: &Asker) -> Answer<Vec<Notice>> {
+    pub(crate) async fn waiting_proposals(&self, asker: &Asker) -> Answer<Vec<Entry>> {
         let mut waiting = Vec::new();
         for proposed in self.boards.proposed(&asker.account).await?.into_iter().filter(|proposed| matches!(proposed.state, Stands::Open | Stands::Changed)) {
             let title = match TileRef::try_from(&*proposed.tile) {
                 Ok(tile) => self.boards.title(&asker.account, &tile, asker.language).await?,
                 Err(_) => None,
             };
-            let facts = json!({ "kind": "proposed-data", "tile": { "widget": proposed.tile, "title": title }, "proposed": proposed });
+            let facts = Facts::ProposedData { tile: NoticeTile { widget: &proposed.tile, title: title.as_deref() }, proposed: &proposed };
             waiting.push(Notice::waiting(format!("proposed:{}", proposed.id), &facts).at(proposed.at));
         }
         Ok(waiting)

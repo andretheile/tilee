@@ -10,7 +10,8 @@ import { TileBar, type BarSays } from './TileBar.tsx';
 /**
  * What a tile's body holds, for its height in the phone's column (tile.css): its page's frame, of
  * which it shows the band its cover draws (fit.ts); a card of the page's own (a set-up, a question, an
- * error), as high as it is; or an embed or a site, at the full height.
+ * error), as high as it is; or what a tile without a page of its own shows (a site, what a script prints),
+ * at the full height.
  */
 export type BodyFit = 'frame' | 'card' | 'full';
 

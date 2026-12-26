@@ -4,7 +4,7 @@ import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
 import { HubError } from '../request.ts';
 import type { CardWords, ContributionRequest, LibraryEntryFull, ProposalCard } from '../server/index.ts';
-import { GALLERY_PROPOSAL_CONSENT_VERSION } from '../shared/index.ts';
+import { GALLERY_PROPOSAL_CONSENT_VERSION } from './rules.ts';
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 

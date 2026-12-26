@@ -2,8 +2,9 @@
 // card is in AskedSettings.tsx. An AI's own words are in none of it: a change is one of the names below with a value that
 // the hub checked.
 
+import type { Language } from '../i18n/index.ts';
 import type { AgentName, AskedChange, ChannelName, Models, RunSetting } from '../server/index.ts';
-import type { Language, RunKind } from '../shared/index.ts';
+import type { RunKind } from '../shared/index.ts';
 
 /** One request of the person's page, as the settings themselves send it. */
 export type AskedStep =

@@ -14,9 +14,8 @@ import { WithHint } from '../components/Hint.tsx';
 import { SpinnerIcon, UsersIcon } from '../components/icons.tsx';
 import { useAccount } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
-import type { PageAuthor, PeopleAnswer, TilePeople } from '../server/index.ts';
+import type { AccountUser, PageAuthor, PeopleAnswer, TilePeople } from '../server/index.ts';
 import { settingsPlace } from '../settings-place.ts';
-import type { AccountUser } from '../shared/index.ts';
 import { answerPeople } from '../tile/index.ts';
 
 /** Who wrote a page that is not the owner's own builder's, in one sentence. */

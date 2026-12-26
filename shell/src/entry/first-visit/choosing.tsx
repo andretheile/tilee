@@ -8,13 +8,13 @@ import { errorSentence } from '../../error-sentence.ts';
 import { t } from '../../i18n/index.ts';
 import type { FirstVisit } from '../../server/index.ts';
 import { settingsPlace } from '../../settings-place.ts';
-import { AGENT_SERVICES, ONBOARDING_AGENTS, type AgentName } from '../../shared/index.ts';
+import { AGENT_SERVICES, type AgentName } from '../../shared/index.ts';
 import { useSurroundings } from '../surroundings.ts';
-import { AgentChoices } from './AgentChoices.tsx';
+import { AgentChoices, ONBOARDING_AGENTS } from './AgentChoices.tsx';
 import { chooseAi, skipWelcome } from './visit.ts';
 import { WorkspaceStrip } from './WorkspaceStrip.tsx';
 
-/** What each AI needs, in the page's words: AGENT_PLANS' `plan` in English, in both languages here. */
+/** The subscription each AI needs. To be checked against each vendor's current plans. */
 const PLAN_NAMES: Record<AgentName, () => string> = {
   claude: () => t('Claude Pro or Max'),
   codex: () => t('a paid ChatGPT plan'),

@@ -2,8 +2,8 @@
 
 import { language, t } from '../i18n/index.ts';
 import type { LibraryEntry, LookAfter, ProposalState, ProposalView } from '../server/index.ts';
-import { PRODUCT_GALLERY } from '../shared/index.ts';
 import { othersPageSentence } from '../words/taken-tiles.ts';
+import { PRODUCT_GALLERY } from './rules.ts';
 
 /**
  * Where an idea of a gallery comes from, as its card says it: the

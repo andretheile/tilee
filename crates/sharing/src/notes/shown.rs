@@ -21,6 +21,7 @@ use super::kept::{self, Reply};
 use super::sight::PageSeen;
 use super::tell;
 use crate::Sharing;
+use crate::notices::{Entry, Facts};
 
 const BODY: usize = 1024;
 
@@ -61,9 +62,9 @@ pub(crate) struct FromOthers {
 
 impl FromOthers {
     /// What waits for the person to say whether they want to look, at most so much.
-    pub fn notices(self, most: usize) -> impl Iterator<Item = Notice> {
+    pub fn notices(self, most: usize) -> impl Iterator<Item = Entry> {
         self.offers.into_iter().take(most).map(|Offer { owner, pages, at }| {
-            let facts = json!({ "kind": "shown-notes", "owner": owner, "pages": pages });
+            let facts = Facts::ShownNotes { owner: &owner, pages };
             Notice::waiting(format!("shown:{}:{at}", owner.handle), &facts).at(at)
         })
     }

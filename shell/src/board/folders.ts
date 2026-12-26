@@ -8,9 +8,38 @@
 // (`collapsed`) is the tile's own: it goes with the tile into a folder and out of one.
 
 import type { BoardResponse } from '../server/index.ts';
-import { collapsedOf, folderByKey, folderName, folderTiles, isFolder, normalizePinnedEntry, tileReach, WIDGET_NAME_PATTERN, type PinnedEntry, type PinnedFolder, type PinnedTile } from '../shared/index.ts';
+import { folderByKey, folderName, folderTiles, isFolder, tileReach, WIDGET_NAME_PATTERN, type PinnedEntry, type PinnedFolder, type PinnedTile } from '../shared/index.ts';
 import { firstFree, place } from './layout.ts';
 import { checkFolderName } from '../rules/board-rules.ts';
+
+/** `phone` of an entry as it is written: kept when it has one. */
+function phoneOf(entry: { phone?: number }): { phone?: number } {
+  return entry.phone !== undefined ? { phone: entry.phone } : {};
+}
+
+/** `collapsed` of a tile as it is written: kept when it has one. */
+function collapsedOf(tile: { collapsed?: boolean }): { collapsed?: boolean } {
+  return tile.collapsed !== undefined ? { collapsed: tile.collapsed } : {};
+}
+
+/** An entry as it is written: a tile's five fields, its `phone` and `collapsed`; a folder's key, name, cover, place, `phone` and tiles. */
+export function normalizePinnedEntry(entry: PinnedEntry): PinnedEntry {
+  if (!isFolder(entry)) return { widget: entry.widget, x: entry.x, y: entry.y, w: entry.w, h: entry.h, ...phoneOf(entry), ...collapsedOf(entry) };
+  const title = entry.groupTitle?.trim();
+  const subTiles = entry.subTiles.map((sub) => ({ widget: sub.widget, x: sub.x, y: sub.y, w: sub.w, h: sub.h, ...phoneOf(sub), ...collapsedOf(sub) }));
+  const cover = entry.cover !== undefined && subTiles.some((t) => t.widget === entry.cover) ? entry.cover : undefined;
+  return {
+    folder: entry.folder,
+    ...(title ? { groupTitle: title } : {}),
+    ...(cover !== undefined ? { cover } : {}),
+    x: entry.x,
+    y: entry.y,
+    w: entry.w,
+    h: entry.h,
+    ...phoneOf(entry),
+    subTiles,
+  };
+}
 
 /** The board without the tiles that are for its owner alone, on the grid or in a folder: for a wall, which anybody reads. */
 export function withoutOwnersTiles(board: BoardResponse): BoardResponse {

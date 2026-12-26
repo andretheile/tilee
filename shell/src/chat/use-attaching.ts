@@ -5,8 +5,7 @@ import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
 import { useHeld } from '../parts/held.ts';
 import { ask, type Conversation } from '../server/index.ts';
-import { UPLOADS_PER_MESSAGE } from '../shared/index.ts';
-import { unavailableText, type AttachedFile, type Attachments } from './attachments.ts';
+import { unavailableText, UPLOADS_PER_MESSAGE, type AttachedFile, type Attachments } from './attachments.ts';
 import { given } from './input.ts';
 import type { Standing } from './use-standing.ts';
 
