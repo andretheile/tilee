@@ -10,7 +10,6 @@ import type { ClientState } from './client.ts';
 import { SignInDialog } from './components/Agents.tsx';
 import { Backdrop } from './components/Backdrop.tsx';
 import { Board } from './components/Board.tsx';
-import { ConnectDialog } from './components/Connect.tsx';
 import { FileReadingWindow } from './components/FileReading.tsx';
 import { ListsView, SharedView } from './components/Sharing.tsx';
 import { TryingLook } from './components/TryLook.tsx';
@@ -21,7 +20,7 @@ import { LookInUse } from './look.ts';
 import { today, WithDay } from './page/day.tsx';
 import { GalleryView, WithGallery } from './page/gallery.tsx';
 import { WithNotes } from './page/notes.tsx';
-import './page/workbench.tsx';
+import { ConnectScript, WithWorkbench } from './page/workbench.tsx';
 import { boardSheetOf, folderOfPath, SHARED_WIDGET_ROUTE } from './sheet.ts';
 import { boardTitle, shownTitle } from './tile-names.ts';
 import { wall } from './wall.ts';
@@ -69,21 +68,23 @@ export function SignedIn({ path, board, tokens, state }: Props) {
   // The guided sign-in shows over whatever page is open, also after a reload, but not on a wall (wall.ts).
   const signIn = !wall && board.mode === 'server' && state.login ? <SignInDialog key={state.login.agent} login={state.login} client={client} /> : null;
   // So does a widget's connect script.
-  const connect = !wall && board.mode === 'server' && state.connect ? <ConnectDialog key={state.connect.widget} connect={state.connect} client={client} /> : null;
+  const connect = !wall && board.mode === 'server' && <ConnectScript />;
   // And a file that a tile's own reader reads.
   const reading = !wall && board.mode === 'server' && state.fileReading ? <FileReadingWindow key={state.fileReading.n} asked={state.fileReading} client={client} state={state} /> : null;
   return (
     <WithDay state={state}>
       <WithNotes state={state}>
         <WithGallery board={board} tokens={tokens} state={state}>
-          {backdrop}
-          {!wall && <TryingLook state={state} client={client} />}
-          <LookInUse value={lookOf(board.theme)}>
-            <Page path={path} sharedWidget={sharedWidget} board={board} tokens={tokens} state={state} />
-          </LookInUse>
-          {signIn}
-          {connect}
-          {reading}
+          <WithWorkbench state={state}>
+            {backdrop}
+            {!wall && <TryingLook state={state} client={client} />}
+            <LookInUse value={lookOf(board.theme)}>
+              <Page path={path} sharedWidget={sharedWidget} board={board} tokens={tokens} state={state} />
+            </LookInUse>
+            {signIn}
+            {connect}
+            {reading}
+          </WithWorkbench>
         </WithGallery>
       </WithNotes>
     </WithDay>

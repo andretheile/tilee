@@ -30,7 +30,6 @@ import {
   type AuthorizationDecision,
   type AuthorizationView,
   type AssetsResponse,
-  type StorageResponse,
   type Audience,
   type ChatCommandResponse,
   type AudienceUpdate,
@@ -59,10 +58,6 @@ import {
   type ChangedResponse,
   type CheckDetails,
   type ChatResponse,
-  type ConnectEvent,
-  type ConnectInfo,
-  type ConnectStep,
-  type ConnectsResponse,
   type ChatMode,
   type Conversation,
   type TileChat,
@@ -83,8 +78,6 @@ import {
   type NewInvitationResponse,
   type OnboardingResponse,
   type UserWorkspaceMode,
-  type WorkspacePairingResponse,
-  type WorkspaceTokenCreatedResponse,
   type ListsResponse,
   type LoginEvent,
   type LoginInfo,
@@ -99,12 +92,6 @@ import {
   type PageAccount,
   type PageAccountsResponse,
   type PageSettings,
-  type ProjectsResponse,
-  type ProjectSettingsBody,
-  type ProjectSettingsResponse,
-  type ScriptWrittenResponse,
-  type ShownScript,
-  type TileScript,
   type PageSettingsResponse,
   type PinnedEntry,
   type PostMessageResponse,
@@ -114,19 +101,11 @@ import {
   type ProposedResponse,
   type UploadsResponse,
   type PublicJwk,
-  type PushAddressesResponse,
-  type SourcesResponse,
-  type GivenFilesResponse,
   type ChannelsResponse,
   type DeviceAllowedResponse,
   type TelegramPairingResponse,
   type ManagerRemoved,
   type ManagerRemovedResponse,
-  type MadeSourceResponse,
-  type JobsResponse,
-  type DbResponse,
-  type AssistantGrantsResponse,
-  type KeptResponse,
   type QueryAnswer,
   type PeopleAnswer,
   type PeopleAnswersResponse,
@@ -138,12 +117,6 @@ import {
   type RefreshStatus,
   type RunKind,
   type RunSetting,
-  type SecretsResponse,
-  type MailboxAnswer,
-  type MailboxResponse,
-  type ConnectorsResponse,
-  type ConnectorTokenResponse,
-  type TileRunResponse,
   type SharedResponse,
   type SharePersonBody,
   type SharesResponse,
@@ -160,7 +133,6 @@ import {
   type AccountSettingsResponse,
   type WakeResponse,
   type PreparedSendRequest,
-  SECRET_VALUE_MAX_BYTES,
   hasPinnedWidget,
   type PinnedTile,
   type OwnLook,
@@ -170,13 +142,13 @@ import type { Connection } from './components/Connection.tsx';
 import { withoutTile } from './folders.ts';
 import { ChangedError, ReplacedError, type DataEntry, type DataSource, type MarkAnswer, type MarkChange, type PeopleChange, type WriteHow } from './data-source.ts';
 import { errorSentence, notThereSentence, notWoken, notWokenSentence, NOT_THERE, NOT_WOKEN, offlineSentence } from './error-sentence.ts';
-import { errorText, secretNameText } from './i18n/errors.ts';
+import { errorText } from './i18n/errors.ts';
 import { languageMeant, rememberLanguage, setLanguage, t, type Language } from './i18n/index.ts';
 import { firstFree } from './layout.ts';
 import { tilesNewOnBoard } from './new-tiles.ts';
-import { saidText, toldText, type Told } from './i18n/said.ts';
+import { toldText, type Told } from './i18n/said.ts';
 import { readingWords, type FileReading } from './file-reading.ts';
-import { EncryptionError, encryptLoginCode, encryptMailbox, encryptSecretValue } from './login-crypto.ts';
+import { EncryptionError, encryptLoginCode } from './login-crypto.ts';
 import { readReports, reportsKey, writeReports, type KeptReports } from './chat-reports.ts';
 import { heardPageBuild } from './page-build.ts';
 import { hubDown, hubFetch, hubFetchWatched, hubGet, UnreachableError, whenBack } from './reach.ts';
@@ -185,7 +157,7 @@ import { canReach, isWaking, wakeFailure } from './rules/workspace.ts';
 import { ask, closeStream, hear, kept, openStream, outcomeOf, outcomeThere, sendsBy, signedOut, streamOpen, type StreamHolder } from './server/index.ts';
 import { askSigninOptions } from './signin-options.ts';
 import { sentTheme, withLook } from './theme-file.ts';
-import { shownConnect, shownTitle } from './tile-names.ts';
+import { shownTitle } from './tile-names.ts';
 import { TileWrites, type WriteAnswer, type WritesClient } from './tile-writes.ts';
 import { wall } from './wall.ts';
 import { rememberDevice, setIconBadge, thisDevice, unsubscribeHere } from './device-push.ts';
@@ -244,34 +216,6 @@ export interface LoginView {
   /** The runner's one-time key, while it waits for the pasted code. */
   publicKey: PublicJwk | null;
   /** Why the last code did not work, shown next to the field; read in the page's language when shown. */
-  codeError: Told | null;
-  ok: boolean | null;
-  message: string;
-  /** The code of `message`. */
-  messageSaid?: Said | null;
-}
-
-/**
- * A widget's connect script as its dialog shows it: the guided sign-in's phases, with what the script
- * said (`note`, `label`) in place of a vendor's code.
- */
-export interface ConnectView {
-  /** Null until the hub has answered the start. */
-  id: string | null;
-  widget: string;
-  /** The button's text from widget.json, such as "Connect Strava". */
-  title: string;
-  /** The widget's own title. */
-  widgetTitle: string;
-  phase: 'starting' | 'waiting' | 'link' | 'need-code' | 'sending-code' | 'checking' | 'done' | 'error';
-  url: string | null;
-  /** What the script said about the link, as it said it. */
-  note: string | null;
-  /** What the script asks the user to paste. */
-  label: string | null;
-  /** The runner's one-time key, while the script waits for the pasted value. */
-  publicKey: PublicJwk | null;
-  /** Why the last pasted value did not work; read in the page's language when shown. */
   codeError: Told | null;
   ok: boolean | null;
   message: string;
@@ -416,32 +360,10 @@ export interface ClientState {
   outbox: PerConversation<Outgoing | null>;
   /** The last message the outbox delivered by itself, so that the chat can clear its input. */
   delivered: { conversation: Conversation; text: string; at: number } | null;
-  /** Server mode: the secrets' names, what widgets want, and the runner's key, once loaded. */
-  secrets: SecretsResponse | null;
-  /** Server mode, MAILBOXES: the mailbox as the hub keeps it and the runner's key, while the Mailbox settings are open. */
-  mailbox: MailboxResponse | null;
-  /** Server mode: the person's connectors, their tiles and secrets, while a part of the page keeps them. */
-  connectors: ConnectorsResponse | null;
-  /** Server mode: counts the `connectors` events, so that an open yes card loads its tile again. */
-  connectorsStamp: number;
   /** Server mode, MCP: the apps the person let in and the board's address for them, once Apps with access was opened. */
   apps: AppGrantsResponse | null;
-  /** Server mode: a widget's connect script the dialog shows, if any. */
-  connect: ConnectView | null;
-  /** Server mode: the user's push addresses, once loaded. */
-  pushAddresses: PushAddressesResponse | null;
-  /** Server mode: the sources that may publish into the account, once loaded. */
-  sources: SourcesResponse | null;
-  /** Server mode: external repository projects and pending updates, once loaded. */
-  projects: ProjectsResponse | null;
-  /** Server mode: the files given to the person from the workspace, once loaded. */
-  givenFiles: GivenFilesResponse | null;
   /** Server mode: where the account is told outside the board, once loaded. */
   channels: ChannelsResponse | null;
-  /** Server mode: the widgets' jobs, the one that runs, and the builder's requests. */
-  jobs: JobsResponse | null;
-  /** Server mode: stored widget data and the workspace's file space and database. */
-  storage: StorageResponse | null;
   /**
    * Server mode: the account's first visit and where its workspace is, loaded
    * with the board. The page shows nothing of the board before it is known.
@@ -476,8 +398,6 @@ export interface ClientState {
   terms: TermsToAccept | null;
   /** Server mode: how this account's workspace runs (`hub`, `provisioned`, or `byo`). */
   workspaceMode: UserWorkspaceMode | null;
-  /** Server mode: workspace pairing and managed-slot status, loaded in Settings → Workspace. */
-  workspacePairing: WorkspacePairingResponse | null;
   /** Server mode: whether mail is set up and what the sign-in page offers, once loaded. */
   mailOptions: SigninOptions | null;
   /** Server mode: the person's passkeys, loaded with the Passkeys tab. */
@@ -499,8 +419,6 @@ export interface ClientState {
    * notice that says why; null when there are none, or once it is closed.
    */
   passkeyNotice: PasskeyInfo[] | null;
-  /** Server mode: counts the `assistant-grants` and `kept` events, so that an open Database view loads them again. */
-  tablesAndKeptStamp: number;
   /** A tile's Share dialog was asked for at its copies for others (a notice): the board, or the gallery, opens it. */
   shareAsked: { widget: string; n: number } | null;
   /**
@@ -767,107 +685,6 @@ function loginErrorText(error: unknown): string {
   return t("Can't reach the server. Check your connection.");
 }
 
-/** What to tell the user when starting a connect script, or a step of it, failed. */
-function connectErrorText(error: unknown): string {
-  if (error instanceof UnreachableError) return error.message;
-  if (notWoken(error)) return notWokenSentence();
-  if (error instanceof HubError) {
-    switch (error.code) {
-      case 'workspace_offline':
-        return offlineSentence(error);
-      case 'workspace_not_protected':
-        return t('This server needs an update before a tile can connect a service. Ask your administrator.');
-      case 'too_many_connects':
-        return t('Too many connections were started. Wait 10 minutes, then try again.');
-      case 'no_connect_script':
-        return t('This tile has no connect script now. Ask the builder to add one.');
-      case 'not_waiting_for_code':
-        return t('The connection is not waiting for anything to be pasted right now.');
-      case 'code_too_large':
-        return t('That is too long. Paste only what the site showed.');
-      case 'unknown_connect':
-      case 'connect_ended':
-        return t('This connection has ended. Start it again.');
-      default:
-        return errorSentence(error);
-    }
-  }
-  if (error instanceof EncryptionError) return error.message;
-  return t("Can't reach the server. Check your connection.");
-}
-
-/**
- * What to tell the user when a secret was not set, or with `deleting` not deleted. The workspace's
- * reason for refusing is its own sentence, shown in the page's language.
- */
-export function secretErrorText(error: unknown, deleting = false): string {
-  if (error instanceof RefusedError) {
-    // The workspace's reason in the page's language.
-    const reason = saidText(error.message, error.said);
-    return deleting ? t('Not deleted: {reason}', { reason }) : t('Not stored: {reason}', { reason });
-  }
-  if (error instanceof UnreachableError) return error.message;
-  if (notWoken(error)) return notWokenSentence();
-  if (error instanceof HubError) {
-    switch (error.code) {
-      case 'workspace_offline':
-        return t('Your AI is offline. Enter the value again once it is back.');
-      case 'workspace_starting':
-        return t('Your AI is starting. Try again in a moment.');
-      case 'workspace_not_protected':
-        return t('This server needs an update before it can keep keys. Nothing was sent.');
-      case 'too_many_secrets':
-        return t('You can keep at most 50 keys. Delete one first.');
-      case 'secret_too_large':
-        return t('That value is larger than 8 KB, which is the most a key may have.');
-      default:
-        return errorSentence(error);
-    }
-  }
-  if (error instanceof Error) return error.message;
-  return t("Can't reach the server. Check your connection.");
-}
-
-/** What to tell the person when the hub did not relay a mailbox's sign-in, its test or its removal. */
-export function mailboxErrorText(error: unknown): string {
-  if (error instanceof UnreachableError) return error.message;
-  if (notWoken(error)) return notWokenSentence();
-  if (error instanceof HubError) {
-    switch (error.code) {
-      case 'workspace_offline':
-        return offlineSentence(error);
-      case 'workspace_starting':
-        return t('Your AI is starting. Try again in a moment.');
-      case 'workspace_not_protected':
-        return t('This server needs an update before it can keep a mailbox. Nothing was sent.');
-      case 'no_workspace':
-        return t('Your board has no AI of its own yet, and only your own AI reads a mailbox.');
-      case 'mailbox_not_for_page_account':
-        return t('A mailbox is for your own account only. Switch back to your own account first.');
-      case 'no_mailbox':
-        return t('No mailbox is connected.');
-      case 'invalid_server':
-        return t('The mail server is a host name, such as imap.example.org.');
-      case 'mailbox_too_large':
-        return t('The user name and the password may have at most 4 KB together.');
-      default:
-        return errorSentence(error);
-    }
-  }
-  if (error instanceof EncryptionError) return error.message;
-  if (error instanceof Error) return error.message;
-  return t("Can't reach the server. Check your connection.");
-}
-
-/** As secretErrorText, for a secret of the connector `name`: its own words where they differ. */
-export function connectorSecretErrorText(error: unknown, name: string, deleting = false): string {
-  if (error instanceof HubError && error.code === 'connector_offline') {
-    return deleting ? t('Your connector “{name}” is not connected. Start it, then delete the key again.', { name }) : t('Your connector “{name}” is not connected. Start it, then enter the value again.', { name });
-  }
-  if (error instanceof HubError && error.code === 'too_many_secrets') return t('A connector keeps at most 50 keys. Delete one first.');
-  return secretErrorText(error, deleting);
-}
-
 /** An error kept in the state for a panel: the page's own sentence for its code, else its message as it is. */
 function errorWords(error: unknown): string {
   if (error instanceof HubError && !error.own) return errorText(error.code, error.message) ?? error.message;
@@ -906,6 +723,9 @@ let deletedAccount: string | null = null;
 export function justDeleted(): string | null {
   return deletedAccount;
 }
+
+/** How the account's workspace runs, and whether it may have one of the server's. */
+const pairing = kept('GET /api/me/workspace');
 
 /** When a view loads again: always, in server mode only, or only where the page holds it already. */
 type Reload = 'always' | 'server' | 'loaded';
@@ -947,21 +767,11 @@ const LOADS = {
   widgetContents: { load: 'loadWidgetContents', resync: 'loaded' },
   // The model settings, changed in the settings or with a chat command.
   models: { path: '/api/agents/models', event: 'models', on: 'loaded', resync: 'loaded' },
-  storage: { path: '/api/me/storage', event: 'storage', on: 'loaded', resync: 'loaded' },
-  // Jobs and the allowance.
-  jobs: { path: '/api/jobs', event: 'jobs', on: 'always', resync: 'server' },
   // The page's settings, changed in this or another tab.
   pageSettings: { path: '/api/me/page', event: 'page', on: 'loaded', resync: 'loaded' },
   pageAccounts: { path: '/api/page-accounts' },
-  pushAddresses: { path: '/api/push-addresses', event: 'push-addresses', on: 'loaded', resync: 'loaded' },
   // Notifications: paired, unpaired or switched, also by the bot.
   channels: { path: '/api/channels', event: 'channels', on: 'loaded', resync: 'loaded' },
-  // Files given to the person: given, removed, or gone with their widget.
-  givenFiles: { path: '/api/files', event: 'given-files', on: 'loaded', resync: 'loaded' },
-  // Publishing: a source made or ended, or one that published.
-  sources: { path: '/api/sources', event: 'sources', on: 'loaded', resync: 'loaded' },
-  // External repository projects and update proposals.
-  projects: { path: '/api/projects', event: 'projects', on: 'loaded', resync: 'loaded' },
 } satisfies { [K in keyof ClientState]?: Load };
 
 type LoadKey = keyof typeof LOADS;
@@ -1023,19 +833,8 @@ function firstState(): ClientState {
     pendingPage: null,
     outbox: { assistant: null, builder: null },
     delivered: null,
-    secrets: null,
-    mailbox: null,
-    connectors: null,
-    connectorsStamp: 0,
     apps: null,
-    connect: null,
-    pushAddresses: null,
-    sources: null,
-    projects: null,
-    givenFiles: null,
     channels: null,
-    jobs: null,
-    storage: null,
     onboarding: null,
     welcome: null,
     admin: false,
@@ -1046,7 +845,6 @@ function firstState(): ClientState {
     server: null,
     terms: null,
     workspaceMode: null,
-    workspacePairing: null,
     mailOptions: null,
     passkeys: null,
     identities: null,
@@ -1054,7 +852,6 @@ function firstState(): ClientState {
     noBuilder: false,
     passkeyNotice: null,
     shareAsked: null,
-    tablesAndKeptStamp: 0,
     chatDraft: null,
     chatFiles: null,
     chatShow: null,
@@ -1122,15 +919,6 @@ export class BoardClient implements DataSource {
   /** Loads of a widget's history started. */
   #widgetHistoryLoads = 0;
   #widgetContentsLoads = 0;
-  /** Steps of a connection that arrived before the hub's answer to starting it. */
-  readonly #earlyConnect = new Map<string, ConnectEvent[]>();
-  #cancelConnectStart = false;
-  /** How many parts of the page keep the secrets' list (the Secrets settings, a tile's set-up card). */
-  #secretsHolders = 0;
-  /** Whether the Mailbox settings are open. */
-  #mailboxOpen = false;
-  /** How many parts of the page keep the connectors' list (their settings, the Secrets settings, a tile's set-up card). */
-  #connectorsHolders = 0;
   /** The wait before the second half of a resync (#resyncRest). */
   #restSoon: number | undefined;
   #urlTimer: number | undefined;
@@ -1173,6 +961,11 @@ export class BoardClient implements DataSource {
   constructor() {
     sendsBy((method, url, body, again) => this.#call(method, url, body, again));
     this.#hears();
+    // It says how the workspace runs as soon as that is another way.
+    pairing.subscribe(() => {
+      const mode = pairing.get().value?.mode;
+      if (mode && mode !== this.#state.workspaceMode) this.#set({ workspaceMode: mode });
+    });
   }
 
   // --- store protocol for useSyncExternalStore -------------------------------------------
@@ -1296,8 +1089,7 @@ export class BoardClient implements DataSource {
     hear<{ id: string }>('build', ({ id }) => heardPageBuild(id));
     hear('board', () => {
       this.#boardMoved();
-      // What the widgets want follows the draft, and so do their instructions for the assistant.
-      void this.loadSecrets();
+      // The tiles' instructions for the assistant follow the draft.
       if (this.#state.playbooks) void this.loadPlaybooks().catch(() => {});
     });
     hear<{ name: string; revision: string; view?: BoardView }>('widget', ({ name, revision, view }) => {
@@ -1315,12 +1107,7 @@ export class BoardClient implements DataSource {
     });
     hear<WorkspaceStatus>('workspace', (workspace) => {
       this.#setWorkspace(workspace);
-      // Another tab, or the hub, may have changed how this account's workspace
-      // runs (a token made or ended, a request that ended): the Workspace tab asks again.
-      if (this.#state.workspacePairing !== null) void this.loadWorkspacePairing().catch(() => {});
       if (workspace.online) this.#flushOutbox();
-      // The runner's key belongs to the runner that is connected: ask for the current one.
-      void this.loadSecrets();
     });
     hear<{ widgets: Record<string, RefreshStatus> }>('refresh', ({ widgets: statuses }) => {
       Object.assign(this.#refreshedSince, statuses);
@@ -1381,21 +1168,11 @@ export class BoardClient implements DataSource {
 
     // The Now zone, as data: the board carries it.
     hear('now', () => this.#boardMoved());
-    // Secrets and connect scripts.
-    hear('secrets', () => {
-      void this.loadSecrets();
-      // The runner's key comes with its report of the secrets.
-      void this.loadMailbox();
-    });
-    hear('mailbox', () => void this.loadMailbox());
     // A connector was made, removed, connected or went away, or its tiles, their yes or its secrets
-    // changed: its list, and the board's word on the tiles that run there.
+    // changed, and with it the board's word on the tiles that run there.
     hear('connectors', () => {
-      this.#set({ connectorsStamp: this.#state.connectorsStamp + 1 });
-      void this.loadConnectors();
       if (Object.values(this.#state.board?.widgets ?? {}).some((w) => w.runsAt)) this.#boardMoved();
     });
-    hear<ConnectEvent>('connect', (event) => this.#connectEvent(event));
     // The first visit and the workspace; for administrators, new accounts and the accounts.
     hear<OnboardingResponse>('onboarding', (view) => {
       this.#onboardingHeard++;
@@ -1406,9 +1183,6 @@ export class BoardClient implements DataSource {
     hear('builder', () => void this.#builderChanged());
     // The library and the gallery: an entry was offered or withdrawn, or one of the account's
     // prepared copies changed.
-    // The assistant's tables, or the kept originals, changed.
-    hear('assistant-grants', () => this.#set({ tablesAndKeptStamp: this.#state.tablesAndKeptStamp + 1 }));
-    hear('kept', () => this.#set({ tablesAndKeptStamp: this.#state.tablesAndKeptStamp + 1 }));
     // The account's notices may have changed: the page asks for them again.
     hear('notices', () => this.#loadNoticesSoon());
     // The views that an event only loads again.
@@ -1458,14 +1232,7 @@ export class BoardClient implements DataSource {
     for (const key of LOAD_KEYS) if (LOAD[key].resync === 'loaded' && this.#due(key, 'loaded')) void this.#load(key);
     if (this.#state.playbooks) void this.loadPlaybooks().catch(() => {});
     void this.#askReading();
-    void this.loadSecrets();
-    void this.loadMailbox();
-    void this.loadConnectors();
-    if (this.#state.workspacePairing !== null) void this.loadWorkspacePairing().catch(() => {});
     this.#reloadAdmin();
-    // Whatever shows the library, a connector's tiles, or the assistant's tables and the kept originals loads them again.
-    const { connectorsStamp, tablesAndKeptStamp } = this.#state;
-    this.#set({ connectorsStamp: connectorsStamp + 1, tablesAndKeptStamp: tablesAndKeptStamp + 1 });
     window.clearTimeout(this.#restSoon);
     this.#restSoon = window.setTimeout(() => this.#resyncRest(), Math.random() * RESYNC_REST_MS);
   }
@@ -1475,7 +1242,6 @@ export class BoardClient implements DataSource {
     for (const key of LOAD_KEYS) if (LOAD[key].resync !== 'loaded' && this.#due(key, LOAD[key].resync)) void this.#load(key);
     this.#reloadSharing();
     if (this.#server) void this.#builderChanged();
-    if (this.#server) void this.loadConnect();
     if (this.#server) void this.loadOnboarding();
     this.#loadNoticesSoon();
   }
@@ -1500,8 +1266,7 @@ export class BoardClient implements DataSource {
     window.clearTimeout(this.#proposedSoon);
     this.#data.clear();
     this.#people.clear();
-    // The first state; the two stamps go on counting, so that an open view still sees the next change.
-    this.#set({ ...firstState(), auth: 'signed-out', tablesAndKeptStamp: this.#state.tablesAndKeptStamp });
+    this.#set({ ...firstState(), auth: 'signed-out' });
     signedOut();
     if (lost) this.#set({ editNotice: { edit: 'data', message: () => t('Your last changes in a tile were not saved: this browser was signed out before they could be sent.') } });
     this.#visitDue = !wall;
@@ -1558,8 +1323,6 @@ export class BoardClient implements DataSource {
         if (!this.#state.me) void this.#loadMe();
         if (firstLoad || !this.#state.shares) void this.loadShares();
         if (firstLoad || !this.#state.agents) void this.loadAgents();
-        if (firstLoad) void this.loadConnect();
-        if (firstLoad || !this.#state.jobs) void this.loadJobs();
         if (firstLoad || !this.#state.onboarding) void this.loadOnboarding();
         if (firstLoad) void this.loadNotices();
         if (firstLoad || !this.#state.proposed) void this.#load('proposed');
@@ -1727,7 +1490,7 @@ export class BoardClient implements DataSource {
     this.#welcomeDecided = false;
     this.#firstChatTaken = false;
     this.#keptChatText = {};
-    this.#set({ me: user, auth: 'unknown', view: 'draft', onboarding: null, welcome: null, admin: false, noBuilder: false, newAccounts: null, adminAccounts: null, justSignedIn: null, terms: null, workspaceMode: null, workspacePairing: null, aiChosen: null });
+    this.#set({ me: user, auth: 'unknown', view: 'draft', onboarding: null, welcome: null, admin: false, noBuilder: false, newAccounts: null, adminAccounts: null, justSignedIn: null, terms: null, workspaceMode: null, aiChosen: null });
     await this.refreshBoard();
     void this.#loadMe();
   }
@@ -1913,32 +1676,12 @@ export class BoardClient implements DataSource {
   }
 
 
-  // --- self-service workspace pairing ----------------------------------------------------
-
-  async loadWorkspacePairing(): Promise<WorkspacePairingResponse> {
-    const workspacePairing = await this.#call<WorkspacePairingResponse>('GET', '/api/me/workspace');
-    this.#set({ workspacePairing, workspaceMode: workspacePairing.mode });
-    return workspacePairing;
-  }
-
-  /** Every token, the first one too, asks for the password. */
-  async createWorkspaceToken(password: string): Promise<WorkspaceTokenCreatedResponse> {
-    const created = await this.#call<WorkspaceTokenCreatedResponse>('POST', '/api/me/workspace/token', { password }, false);
-    this.#set({ workspaceMode: created.mode });
-    void this.loadWorkspacePairing().catch(() => {});
-    return created;
-  }
-
-  async revokeWorkspaceToken(password: string): Promise<void> {
-    const answer = await this.#call<{ ok: true; mode: UserWorkspaceMode }>('DELETE', '/api/me/workspace/token', { password }, false);
-    this.#set({ workspaceMode: answer.mode });
-    void this.loadWorkspacePairing().catch(() => {});
-  }
+  // --- a workspace on the server ---------------------------------------------------------
 
   async requestManagedWorkspace(): Promise<void> {
     await this.#call<{ ok: true; mode: UserWorkspaceMode }>('POST', '/api/me/workspace/request-managed', {}, false);
     this.#set({ workspaceMode: 'provisioned' });
-    void this.loadWorkspacePairing().catch(() => {});
+    void pairing.load();
     void this.loadOnboarding().catch(() => {});
   }
 
@@ -2105,6 +1848,14 @@ export class BoardClient implements DataSource {
     const { trigger } = await this.#call<{ trigger: string }>('POST', '/api/history/restore', { sha });
     this.#addTrigger({ id: trigger, type: 'restore', sha, status: 'pending', message: '' });
     return trigger;
+  }
+
+  /**
+   * Resolves with the runner's answer to trigger `id`, as the `trigger` event brings it; after
+   * `timeoutMs` without one, with `fallback` (the hub ends a trigger itself before that).
+   */
+  async #outcomeOf(id: string, timeoutMs?: number, fallback?: () => TriggerOutcome): Promise<TriggerOutcome> {
+    return (await outcomeOf(id, timeoutMs)) ?? fallback?.() ?? { id, type: 'secret-set', ok: false, message: t('There was no answer. Look at the list: it shows what is stored.') };
   }
 
   // --- a widget's own history ------------------------------------------------------------
@@ -2425,19 +2176,6 @@ export class BoardClient implements DataSource {
   }
 
   #settleTrigger(outcome: TriggerOutcome): void {
-    // The answer to a pasted value for a connect script, as for a sign-in code below.
-    if (outcome.type === 'connect-code') {
-      const connect = this.#state.connect;
-      if (!connect || connect.id !== outcome.connect) return;
-      if (!outcome.ok) {
-        const codeError: Told = outcome.message ? { text: outcome.message, said: outcome.messageSaid } : () => t('What you pasted could not be used.');
-        const phase = connect.phase === 'sending-code' || connect.phase === 'checking' ? 'waiting' : connect.phase;
-        this.#set({ connect: { ...connect, phase, codeError } });
-      } else if (connect.phase === 'sending-code') {
-        this.#set({ connect: { ...connect, phase: 'checking', codeError: null } });
-      }
-      return;
-    }
     // The answer to a pasted code: the runner could not use it (it then asks again with a fresh
     // key, or ends the sign-in), or it typed the code into the CLI.
     if (outcome.type === 'login-code') {
@@ -2685,8 +2423,7 @@ export class BoardClient implements DataSource {
    * `workspace_unreachable` with its `reason` in `details`).
    */
   async downloadTiles(from?: 'hub'): Promise<{ from: 'workspace' | 'hub'; left: number }> {
-    const sleeping = this.#sleeping() || wakeFailure(this.#state.board?.workspace) !== null;
-    if (from !== 'hub' && this.#state.workspaceMode !== 'hub' && sleeping) await this.#untilAwake();
+    if (from !== 'hub' && this.#state.workspaceMode !== 'hub') await this.untilThere();
     const res = await hubFetch('/api/me/export', {
       method: 'POST',
       headers: { Accept: 'application/zip, application/json', 'Content-Type': 'application/json' },
@@ -2727,6 +2464,16 @@ export class BoardClient implements DataSource {
       }
       throw error;
     }
+  }
+
+  /**
+   * Waits for the workspace where it sleeps or its wake failed; says whether it had to. What is encrypted on this page is
+   * encrypted for the runner that is there, so it waits here and not at the hub.
+   */
+  async untilThere(): Promise<boolean> {
+    const woke = this.#sleeping() || wakeFailure(this.#state.board?.workspace) !== null;
+    if (woke) await this.#untilAwake();
+    return woke;
   }
 
   /** The workspace sleeps or wakes: what needs its runner waits for the wake. */
@@ -3847,81 +3594,7 @@ export class BoardClient implements DataSource {
     }
   }
 
-  // --- the page --------------------------------------------------------------------------
-
-  /**
-   * How much of the limit the account's widget data takes, with the workspace's file space and
-   * database; null when it cannot be read.
-   */
-  async storage(): Promise<StorageResponse | null> {
-    await this.loadStorage();
-    return this.#state.storage;
-  }
-
-  loadStorage(): Promise<void> {
-    return this.#load('storage');
-  }
-
-  // --- the database and jobs -------------------------------------------------------------
-
-  /** What is in the workspace's database, asked of the runner; the hub says why when it cannot. */
-  async loadDatabase(): Promise<DbResponse> {
-    return this.#call<DbResponse>('GET', '/api/db');
-  }
-
-  /** The tables the assistant may write, the questions, and what the workspace confirmed. */
-  async loadAssistantGrants(): Promise<AssistantGrantsResponse> {
-    return this.#call<AssistantGrantsResponse>('GET', '/api/db/assistant-grants');
-  }
-
-  /** The person's yes, to exactly what the question showed: its rights and the table's identity. */
-  async approveAssistantGrant(table: string, shown: { privileges: string[]; oid: number; digest: string }): Promise<{ synced: boolean }> {
-    return this.#call('POST', `/api/db/assistant-grants/${encodeURIComponent(table)}/approve`, shown);
-  }
-
-  async declineAssistantGrant(table: string): Promise<void> {
-    await this.#call('POST', `/api/db/assistant-grants/${encodeURIComponent(table)}/decline`);
-  }
-
-  async revokeAssistantGrant(table: string): Promise<{ synced: boolean }> {
-    return this.#call('DELETE', `/api/db/assistant-grants/${encodeURIComponent(table)}`);
-  }
-
-  /** A page of the kept originals, whether or not the workspace has a database. */
-  async loadKept(offset: number, limit: number): Promise<KeptResponse> {
-    return this.#call<KeptResponse>('GET', `/api/kept?offset=${offset}&limit=${limit}`);
-  }
-
-  async removeKept(refs: string[]): Promise<{ removed: string[]; failed: Array<{ ref: string; message: string }> }> {
-    return this.#call('POST', '/api/kept/remove', { refs });
-  }
-
-  async verifyKept(): Promise<void> {
-    await this.#call('POST', '/api/kept/verify', {});
-  }
-
-  /** Puts a script of the person's own on the board: the name of its tile, once the workspace wrote it. */
-  addScript(script: TileScript): Promise<string> {
-    return this.#writeScript('POST', '/api/scripts', { script });
-  }
-
-  /** The script of a tile as it is in the workspace now, to change it. */
-  readScript(widget: string): Promise<ShownScript> {
-    return this.#call<ShownScript>('GET', `/api/scripts/${encodeURIComponent(widget)}`);
-  }
-
-  /** `script` in place of the one that came with `base`; refused when that changed meanwhile. */
-  async changeScript(widget: string, script: TileScript, base: string): Promise<void> {
-    await this.#writeScript('PUT', `/api/scripts/${encodeURIComponent(widget)}`, { script, base });
-  }
-
-  async #writeScript(method: 'POST' | 'PUT', path: string, body: { script: TileScript; base?: string }): Promise<string> {
-    const { trigger } = await this.#call<ScriptWrittenResponse>(method, path, body);
-    const outcome = await this.#outcomeOf(trigger, 75_000, () => ({ id: trigger, type: 'script-write', ok: false, message: t('There was no answer. Copy what you wrote, and look at the board: the script may be there in a moment.') }));
-    if (!outcome.ok || !outcome.widget) throw new RefusedError(outcome.message || t('The script could not be saved.'), outcome.message ? (outcome.messageSaid ?? null) : null);
-    await this.refreshBoard();
-    return outcome.widget;
-  }
+  // --- the chat, opened at a place -------------------------------------------------------
 
   /** Opens the chat on one conversation. */
   showConversation(conversation: Conversation): void {
@@ -4023,45 +3696,6 @@ export class BoardClient implements DataSource {
     this.#set({ tileTrouble: next });
   }
 
-  loadJobs(): Promise<void> {
-    return this.#load('jobs');
-  }
-
-  /**
-   * Starts a widget's job as it was shown: `digest` is the one the list gave with the command,
-   * secrets and limit the user saw. When the job changed since, the hub refuses (job_changed) and the
-   * list is loaded again, so that the page shows it again.
-   */
-  /** Starts a job as it was shown (`digest`), with the person's answer to its question (`input`) when it asks one. */
-  async startJob(widget: string, job: string, digest?: string, input?: string): Promise<void> {
-    try {
-      const body = { ...(digest ? { digest } : {}), ...(input !== undefined ? { input } : {}) };
-      await this.#call('POST', `/api/widgets/${encodeURIComponent(widget)}/jobs/${encodeURIComponent(job)}/start`, Object.keys(body).length > 0 ? body : undefined);
-    } finally {
-      await this.loadJobs();
-    }
-  }
-
-  async stopJob(id: string): Promise<void> {
-    await this.#call('POST', `/api/jobs/${encodeURIComponent(id)}/stop`);
-    await this.loadJobs();
-  }
-
-  /** Puts an ended run's result away on its tile, for every page of the account. */
-  async putAwayJob(id: string): Promise<void> {
-    await this.#call('POST', `/api/jobs/${encodeURIComponent(id)}/put-away`);
-    await this.loadJobs();
-  }
-
-  /** The user answers the builder's request: start the job (with their answer to its question, when it asks one), or not now. */
-  async answerJobRequest(id: string, start: boolean, input?: string): Promise<void> {
-    try {
-      await this.#call('POST', `/api/jobs/requests/${encodeURIComponent(id)}/${start ? 'start' : 'decline'}`, start && input !== undefined ? { input } : undefined);
-    } finally {
-      await this.loadJobs();
-    }
-  }
-
   loadPageSettings(): Promise<void> {
     return this.#load('pageSettings');
   }
@@ -4121,382 +3755,6 @@ export class BoardClient implements DataSource {
     window.location.reload();
   }
 
-  // --- secrets ---------------------------------------------------------------------------
-
-  /**
-   * The Secrets panel, or a set-up card with a secret's step, opened: loads the list, and keeps it
-   * current until each of them called dropSecrets.
-   */
-  openSecrets(): Promise<void> {
-    this.#secretsHolders += 1;
-    return this.loadSecrets();
-  }
-
-  /** Loads the list again while the Secrets panel is open. */
-  async loadSecrets(): Promise<void> {
-    if (this.#secretsHolders === 0) return;
-    try {
-      const secrets = await this.#call<SecretsResponse>('GET', '/api/secrets');
-      if (this.#secretsHolders > 0) this.#set({ secrets });
-    } catch {
-      // The settings show "Loading…" until this works; the next event tries again.
-    }
-  }
-
-  /** The Secrets panel, or a set-up card, closed: once nothing needs the list, events no longer load it. */
-  dropSecrets(): void {
-    this.#secretsHolders = Math.max(0, this.#secretsHolders - 1);
-    if (this.#secretsHolders === 0) this.#set({ secrets: null });
-  }
-
-  /**
-   * Resolves with the runner's answer to trigger `id`, as the `trigger` event brings it; after
-   * `timeoutMs` without one, with `fallback` (the hub ends a trigger itself before that).
-   */
-  async #outcomeOf(id: string, timeoutMs?: number, fallback?: () => TriggerOutcome): Promise<TriggerOutcome> {
-    return (await outcomeOf(id, timeoutMs)) ?? fallback?.() ?? { id, type: 'secret-set', ok: false, message: t('There was no answer. Look at the list: it shows what is stored.') };
-  }
-
-  /**
-   * Sets a secret: the value is encrypted here for the key of the runner that is connected now, as
-   * the latest GET /api/secrets names it, and goes nowhere else. Resolves once the workspace stored
-   * it; throws a RefusedError with the workspace's reason when it did not.
-   */
-  async setSecret(name: string, value: string): Promise<void> {
-    const problem = secretNameText(name);
-    if (problem) throw new Error(problem);
-    const trimmed = value.trim();
-    if (!trimmed) throw new Error(t('Enter the value first.'));
-    // The messages of these are never shown: secretErrorText has a sentence for each code.
-    if (new TextEncoder().encode(trimmed).length > SECRET_VALUE_MAX_BYTES) throw new HubError('too large', 'secret_too_large', 413); // i18n-ignore
-    // The value is encrypted for the runner that will take it, so while the workspace wakes it waits
-    // here for that runner and its key, not at the hub.
-    const woke = this.#sleeping() || wakeFailure(this.#state.board?.workspace) !== null;
-    if (woke) await this.#untilAwake();
-    let current = await this.#call<SecretsResponse>('GET', '/api/secrets');
-    // A runner that has just woken reports its key a moment after it connected.
-    for (let tries = 0; woke && current.available && current.workspace.online && !current.publicKey && tries < 20; tries++) {
-      await new Promise((resolve) => window.setTimeout(resolve, 500));
-      current = await this.#call<SecretsResponse>('GET', '/api/secrets');
-    }
-    if (this.#secretsHolders > 0) this.#set({ secrets: current });
-    if (!current.available) {
-      // i18n-ignore
-      throw new HubError('not available', current.reason === 'not_reported' && !current.workspace.online ? 'workspace_offline' : 'workspace_not_protected', 409);
-    }
-    if (!current.workspace.online) throw new HubError('offline', 'workspace_offline', 409);
-    if (!current.publicKey) throw new HubError('starting', 'workspace_starting', 409);
-    const encrypted = await encryptSecretValue(trimmed, name, current.publicKey);
-    // Never sent again by itself: after a restart the runner has a new key (reach.ts).
-    const { trigger } = await this.#call<{ trigger: string }>('PUT', `/api/secrets/${encodeURIComponent(name)}`, encrypted, false);
-    const outcome = await this.#outcomeOf(trigger);
-    if (!outcome.ok) throw new RefusedError(outcome.message || t('It could not be stored.'), outcome.message ? (outcome.messageSaid ?? null) : null);
-    void this.loadSecrets();
-  }
-
-  /** Deletes a secret in the workspace; resolves once it is gone. */
-  async deleteSecret(name: string): Promise<void> {
-    const { trigger } = await this.#call<{ trigger: string }>('DELETE', `/api/secrets/${encodeURIComponent(name)}`, undefined, false);
-    const outcome = await this.#outcomeOf(trigger);
-    if (!outcome.ok) throw new RefusedError(outcome.message || t('It could not be deleted.'), outcome.message ? (outcome.messageSaid ?? null) : null);
-    void this.loadSecrets();
-  }
-
-  // --- the mailbox -----------------------------------------------------------------------
-
-  /** The Mailbox settings opened: loads what is connected, and keeps it current until dropMailbox. */
-  openMailbox(): Promise<void> {
-    this.#mailboxOpen = true;
-    return this.loadMailbox();
-  }
-
-  async loadMailbox(): Promise<void> {
-    if (!this.#mailboxOpen) return;
-    try {
-      const mailbox = await this.#call<MailboxResponse>('GET', '/api/mailbox');
-      if (this.#mailboxOpen) this.#set({ mailbox });
-    } catch {
-      // The settings show "Loading…" until this works; the next event tries again.
-    }
-  }
-
-  dropMailbox(): void {
-    this.#mailboxOpen = false;
-    this.#set({ mailbox: null });
-  }
-
-  /** The runner's answer, and what the hub keeps now, into the page's state. */
-  #mailboxAnswered(answer: MailboxAnswer): MailboxAnswer {
-    const current = this.#state.mailbox;
-    if (current && this.#mailboxOpen) this.#set({ mailbox: { ...current, mailbox: answer.mailbox } });
-    return answer;
-  }
-
-  /**
-   * Connects a mailbox, or replaces the one there: the user name and password are sealed here for the
-   * key of the runner that is connected now, with the server's name, and go nowhere else. Resolves
-   * with the runner's answer; throws a HubError when the hub did not relay it.
-   */
-  async connectMailbox(server: string, user: string, password: string): Promise<MailboxAnswer> {
-    // As for a secret: while the workspace wakes, the page waits here for its runner and its key.
-    const woke = this.#sleeping() || wakeFailure(this.#state.board?.workspace) !== null;
-    if (woke) await this.#untilAwake();
-    let current = await this.#call<MailboxResponse>('GET', '/api/mailbox');
-    for (let tries = 0; woke && current.available && current.workspace.online && !current.publicKey && tries < 20; tries++) {
-      await new Promise((resolve) => window.setTimeout(resolve, 500));
-      current = await this.#call<MailboxResponse>('GET', '/api/mailbox');
-    }
-    if (this.#mailboxOpen) this.#set({ mailbox: current });
-    // The messages of these are never shown: mailboxErrorText has a sentence for each code.
-    if (!current.available) {
-      // i18n-ignore
-      throw new HubError('not available', current.reason === 'not_reported' && !current.workspace.online ? 'workspace_offline' : 'workspace_not_protected', 409);
-    }
-    if (!current.workspace.online) throw new HubError('offline', 'workspace_offline', 409); // i18n-ignore
-    if (!current.publicKey) throw new HubError('starting', 'workspace_starting', 409); // i18n-ignore
-    const sealed = await encryptMailbox(server, user, password, current.publicKey);
-    // Never sent again by itself: after a restart the runner has a new key.
-    return this.#mailboxAnswered(await this.#call<MailboxAnswer>('PUT', '/api/mailbox', { server, ...sealed }, false));
-  }
-
-  /** One try of the mailbox in the workspace; resolves with the runner's answer. */
-  async testMailbox(): Promise<MailboxAnswer> {
-    return this.#mailboxAnswered(await this.#call<MailboxAnswer>('POST', '/api/mailbox/test', undefined, false));
-  }
-
-  /** Forgets the mailbox in the workspace; resolves with the runner's answer. */
-  async removeMailbox(): Promise<MailboxAnswer> {
-    return this.#mailboxAnswered(await this.#call<MailboxAnswer>('DELETE', '/api/mailbox', undefined, false));
-  }
-
-  // --- connectors ------------------------------------------------------------------------
-
-  /** Their settings, the Secrets settings or a tile's set-up card opened: loads the list, and keeps it current until each called dropConnectors. */
-  openConnectors(): Promise<void> {
-    this.#connectorsHolders += 1;
-    return this.loadConnectors();
-  }
-
-  async loadConnectors(): Promise<void> {
-    if (this.#connectorsHolders === 0) return;
-    try {
-      const connectors = await this.#call<ConnectorsResponse>('GET', '/api/connectors');
-      if (this.#connectorsHolders > 0) this.#set({ connectors });
-    } catch {
-      // Shown as loading until this works; the next event tries again.
-    }
-  }
-
-  dropConnectors(): void {
-    this.#connectorsHolders = Math.max(0, this.#connectorsHolders - 1);
-    if (this.#connectorsHolders === 0) this.#set({ connectors: null });
-  }
-
-  /** A new connector and its token, which is shown once. */
-  async createConnector(name: string, password: string): Promise<ConnectorTokenResponse> {
-    const made = await this.#call<ConnectorTokenResponse>('POST', '/api/connectors', { name, password }, false);
-    void this.loadConnectors();
-    return made;
-  }
-
-  /** A new token for the connector; the old one ends at once. */
-  async newConnectorToken(id: string, password: string): Promise<ConnectorTokenResponse> {
-    const made = await this.#call<ConnectorTokenResponse>('POST', `/api/connectors/${encodeURIComponent(id)}/token`, { password }, false);
-    void this.loadConnectors();
-    return made;
-  }
-
-  /** Removes the connector, with the yes of each of its tiles. */
-  async removeConnector(id: string, password: string): Promise<void> {
-    await this.#call<{ ok: true }>('DELETE', `/api/connectors/${encodeURIComponent(id)}`, { password }, false);
-    void this.loadConnectors();
-  }
-
-  /** What the person says yes to for a tile that runs at the connector: its files, command, secrets and places. */
-  connectorTile(id: string, widget: string): Promise<TileRunResponse> {
-    return this.#call<TileRunResponse>('GET', `/api/connectors/${encodeURIComponent(id)}/tiles/${encodeURIComponent(widget)}`);
-  }
-
-  /** The yes to exactly the files of `digest`, with an address for each place; again with the same digest, new addresses. */
-  async approveTile(id: string, widget: string, digest: string, reaches: Record<string, string>): Promise<void> {
-    await this.#call<{ ok: true }>('POST', `/api/connectors/${encodeURIComponent(id)}/tiles/${encodeURIComponent(widget)}/approval`, { digest, reaches }, false);
-    void this.loadConnectors();
-  }
-
-  /** The yes taken back: nothing of the tile runs at the connector any more. */
-  async withdrawTile(id: string, widget: string): Promise<void> {
-    await this.#call<{ ok: true }>('DELETE', `/api/connectors/${encodeURIComponent(id)}/tiles/${encodeURIComponent(widget)}/approval`, undefined, false);
-    void this.loadConnectors();
-  }
-
-  /**
-   * Sets a secret at a connector: the value is encrypted here for the key the connector reported, as
-   * a workspace's secret is for its runner's, and goes nowhere else. Resolves once the connector
-   * stored it; throws a RefusedError with its reason when it did not.
-   */
-  async setConnectorSecret(id: string, name: string, value: string): Promise<void> {
-    const problem = secretNameText(name);
-    if (problem) throw new Error(problem);
-    const trimmed = value.trim();
-    if (!trimmed) throw new Error(t('Enter the value first.'));
-    if (new TextEncoder().encode(trimmed).length > SECRET_VALUE_MAX_BYTES) throw new HubError('too large', 'secret_too_large', 413); // i18n-ignore
-    const current = await this.#call<ConnectorsResponse>('GET', '/api/connectors');
-    if (this.#connectorsHolders > 0) this.#set({ connectors: current });
-    const connector = current.connectors.find((c) => c.id === id);
-    if (!connector) throw new HubError('no such connector', 'unknown_connector', 404); // i18n-ignore
-    if (!connector.online || !connector.publicKey) throw new HubError('offline', 'connector_offline', 409); // i18n-ignore
-    const encrypted = await encryptSecretValue(trimmed, name, connector.publicKey);
-    const { trigger } = await this.#call<{ trigger: string }>('PUT', `/api/connectors/${encodeURIComponent(id)}/secrets/${encodeURIComponent(name)}`, encrypted, false);
-    const outcome = await this.#outcomeOf(trigger, 75_000, () => ({ id: trigger, type: 'secret-set', ok: false, message: t('The connector did not answer. Look at the list: it shows what is stored.') }));
-    if (!outcome.ok) throw new RefusedError(outcome.message || t('The connector did not store it.'), outcome.message ? (outcome.messageSaid ?? null) : null);
-    void this.loadConnectors();
-  }
-
-  /** Deletes a secret at a connector; resolves once it is gone. */
-  async deleteConnectorSecret(id: string, name: string): Promise<void> {
-    const { trigger } = await this.#call<{ trigger: string }>('DELETE', `/api/connectors/${encodeURIComponent(id)}/secrets/${encodeURIComponent(name)}`, undefined, false);
-    const outcome = await this.#outcomeOf(trigger, 75_000, () => ({ id: trigger, type: 'secret-delete', ok: false, message: t('The connector did not answer. Look at the list: it shows what is stored.') }));
-    if (!outcome.ok) throw new RefusedError(outcome.message || t('The connector did not delete it.'), outcome.message ? (outcome.messageSaid ?? null) : null);
-    void this.loadConnectors();
-  }
-
-  // --- connecting a service --------------------------------------------------------------
-
-  /** The connection in progress, shown again after a reload, and what the page did not hear of the one it shows while its stream was down. */
-  async loadConnect(): Promise<void> {
-    try {
-      const { connect, ended } = await this.#call<ConnectsResponse>('GET', '/api/connects');
-      const shown = this.#state.connect;
-      if (connect && !shown) this.#set({ connect: this.#connectViewOf(connect) });
-      if (!shown?.id) return;
-      const step = connect?.id === shown.id ? connect.step : null;
-      const news = step?.step === 'need-code' ? JSON.stringify(shown.publicKey) !== JSON.stringify(step.publicKey) : step?.step === 'link' && shown.url !== step.url;
-      if (connect && step && news) this.#connectEvent({ connect: connect.id, widget: connect.widget, ...step });
-      if (ended) this.#connectEvent(ended);
-    } catch {
-      // Nothing to show.
-    }
-  }
-
-  #connectBase(widget: string): Omit<ConnectView, 'id' | 'phase'> {
-    const manifest = this.#state.board?.widgets[widget]?.manifest;
-    return {
-      widget,
-      title: shownConnect(manifest) ?? t('Connect {widget}', { widget: shownTitle(manifest) ?? widget }),
-      widgetTitle: shownTitle(manifest) ?? widget,
-      url: null,
-      note: null,
-      label: null,
-      publicKey: null,
-      codeError: null,
-      ok: null,
-      message: '',
-    };
-  }
-
-  #connectViewOf(info: ConnectInfo): ConnectView {
-    const view: ConnectView = { ...this.#connectBase(info.widget), id: info.id, phase: 'waiting' };
-    return info.step ? this.#withConnectStep(view, info.step) : view;
-  }
-
-  #withConnectStep(view: ConnectView, step: ConnectStep): ConnectView {
-    switch (step.step) {
-      case 'link':
-        return { ...view, phase: view.phase === 'need-code' ? 'need-code' : 'link', url: step.url, note: step.note };
-      case 'need-code': {
-        const codeError: Told | null = view.phase === 'checking' ? () => t('That did not work. Copy it again from the site and paste it here.') : view.codeError;
-        return { ...view, phase: 'need-code', publicKey: step.publicKey, label: step.label, codeError };
-      }
-      case 'done':
-        return { ...view, phase: 'done', ok: step.ok, message: step.message, messageSaid: step.messageSaid ?? null, publicKey: null };
-    }
-  }
-
-  #connectEvent(event: ConnectEvent): void {
-    const connect = this.#state.connect;
-    if (!connect) return;
-    if (connect.id === null) {
-      if (connect.widget === event.widget) this.#earlyConnect.set(event.connect, [...(this.#earlyConnect.get(event.connect) ?? []), event]);
-      return;
-    }
-    if (connect.id !== event.connect || connect.phase === 'done' || connect.phase === 'error') return;
-    this.#set({ connect: this.#withConnectStep(connect, event) });
-    // A script that stored secrets: the runner reports them, and the list follows (`secrets`).
-  }
-
-  /** Starts a widget's connect script; the dialog follows `state.connect`. */
-  async startConnect(widget: string): Promise<void> {
-    this.#cancelConnectStart = false;
-    this.#earlyConnect.clear();
-    const starting: ConnectView = { ...this.#connectBase(widget), id: null, phase: 'starting' };
-    this.#set({ connect: starting });
-    try {
-      const { connect: id } = await this.#call<{ connect: string }>('POST', `/api/widgets/${encodeURIComponent(widget)}/connect`);
-      if (this.#cancelConnectStart || this.#state.connect !== starting) {
-        void this.#call('POST', `/api/connects/${encodeURIComponent(id)}/cancel`).catch(() => {});
-        return;
-      }
-      let view: ConnectView = { ...starting, id, phase: 'waiting' };
-      for (const event of this.#earlyConnect.get(id) ?? []) view = this.#withConnectStep(view, event);
-      this.#earlyConnect.clear();
-      this.#set({ connect: view });
-    } catch (error) {
-      if (this.#state.connect !== starting) return;
-      if (error instanceof HubError && error.code === 'connect_in_progress') {
-        // Another tab or an earlier visit started one: show that one.
-        this.#set({ connect: null });
-        await this.loadConnect();
-        if (this.#state.connect) return;
-      }
-      this.#set({ connect: { ...starting, phase: 'error', ok: false, message: connectErrorText(error) } });
-    }
-  }
-
-  /** Encrypts what the user pasted for the runner's one-time key (as a sign-in code is) and sends it. */
-  async submitConnectCode(text: string): Promise<void> {
-    const connect = this.#state.connect;
-    if (!connect?.id || !connect.publicKey || connect.phase !== 'need-code') return;
-    this.#set({ connect: { ...connect, phase: 'sending-code', codeError: null } });
-    try {
-      const encrypted = await encryptLoginCode(text, connect.id, connect.publicKey);
-      await this.#call('POST', `/api/connects/${encodeURIComponent(connect.id)}/code`, encrypted);
-    } catch (error) {
-      const current = this.#state.connect;
-      if (current?.id !== connect.id || current.phase !== 'sending-code') return;
-      this.#set({ connect: { ...current, phase: 'need-code', codeError: () => connectErrorText(error) } });
-    }
-  }
-
-  /** Cancels the connection in progress, or closes the dialog of one that ended. */
-  closeConnect(): void {
-    const connect = this.#state.connect;
-    this.#set({ connect: null });
-    if (!connect || connect.phase === 'done' || connect.phase === 'error') return;
-    if (!connect.id) {
-      this.#cancelConnectStart = true;
-      return;
-    }
-    void this.#call('POST', `/api/connects/${encodeURIComponent(connect.id)}/cancel`).catch(() => {});
-  }
-
-  // --- push addresses --------------------------------------------------------------------
-
-  loadPushAddresses(): Promise<void> {
-    return this.#load('pushAddresses');
-  }
-
-  /** Makes the widget's push address, replacing one it had; resolves with the address. */
-  async createPushAddress(widget: string): Promise<string> {
-    const { url } = await this.#call<{ url: string }>('POST', `/api/widgets/${encodeURIComponent(widget)}/push-address`);
-    await this.loadPushAddresses();
-    return url;
-  }
-
-  async revokePushAddress(widget: string): Promise<void> {
-    await this.#call('DELETE', `/api/widgets/${encodeURIComponent(widget)}/push-address`);
-    await this.loadPushAddresses();
-  }
-
   // --- where I am told -------------------------------------------------------------------
 
   loadChannels(): Promise<void> {
@@ -4529,94 +3787,6 @@ export class BoardClient implements DataSource {
     this.#set({ channels: await this.#call<ChannelsResponse>('DELETE', `/api/channels/device/${encodeURIComponent(id)}`) });
   }
 
-  // --- files given to the person ---------------------------------------------------------
-
-  loadGivenFiles(): Promise<void> {
-    return this.#load('givenFiles');
-  }
-
-  /** Deletes one given file: its bytes and its place in the chat or the widget. */
-  async deleteGivenFile(id: string): Promise<void> {
-    await this.#call('DELETE', `/api/files/${encodeURIComponent(id)}`);
-    await this.loadGivenFiles();
-  }
-
-  // --- what may publish here -------------------------------------------------------------
-
-  loadSources(): Promise<void> {
-    return this.#load('sources');
-  }
-
-  // --- external repository projects ------------------------------------------------------
-
-  loadProjects(): Promise<void> {
-    return this.#load('projects');
-  }
-
-  /** The person's yes to a project's request. */
-  async approveProjectRequest(id: string): Promise<void> {
-    await this.#call('POST', `/api/projects/requests/${encodeURIComponent(id)}/approve`);
-    await this.loadProjects();
-  }
-
-  async declineProjectRequest(id: string): Promise<void> {
-    await this.#call('POST', `/api/projects/requests/${encodeURIComponent(id)}/decline`);
-    await this.loadProjects();
-  }
-
-  async removeProject(name: string): Promise<void> {
-    await this.#call('DELETE', `/api/projects/${encodeURIComponent(name)}`);
-    await this.loadProjects();
-  }
-
-  /** A project's settings, with each value and where it comes from (the page's session only). */
-  async loadProjectSettings(name: string): Promise<ProjectSettingsResponse> {
-    return this.#call<ProjectSettingsResponse>('GET', `/api/projects/${encodeURIComponent(name)}/settings`);
-  }
-
-  /**
-   * The person's values for a project's settings, all or none: the hub answers with the settings as
-   * they are now, or refuses with a sentence under each value that does not fit (`fields` of the
-   * error's details). The list of projects follows through the hub's event.
-   */
-  async saveProjectSettings(name: string, values: ProjectSettingsBody['values']): Promise<ProjectSettingsResponse> {
-    return this.#call<ProjectSettingsResponse>('PUT', `/api/projects/${encodeURIComponent(name)}/settings`, { values } satisfies ProjectSettingsBody);
-  }
-
-  /** The person sets what a run proposed for a project's setting (checked again by the hub); the list follows. */
-  async setSettingProposal(project: string, id: string): Promise<void> {
-    try {
-      await this.#call('POST', `/api/projects/${encodeURIComponent(project)}/settings/proposals/${encodeURIComponent(id)}/set`);
-    } finally {
-      // Set, or refused and gone: the list says which proposals still wait.
-      await this.loadProjects();
-    }
-  }
-
-  /** "Not now": the proposal goes. */
-  async dropSettingProposal(project: string, id: string): Promise<void> {
-    try {
-      await this.#call('DELETE', `/api/projects/${encodeURIComponent(project)}/settings/proposals/${encodeURIComponent(id)}`);
-    } finally {
-      await this.loadProjects();
-    }
-  }
-
-  /** Makes a source; resolves with its token, which the hub shows this once and the page keeps nowhere. */
-  async makeSource(source: { name: string; widgets: string[]; sites: string[]; place: boolean; ends: string | null }): Promise<MadeSourceResponse> {
-    const made = await this.#call<MadeSourceResponse>('POST', '/api/sources', source);
-    await this.loadSources();
-    return made;
-  }
-
-  async endSource(id: string): Promise<void> {
-    await this.#call('DELETE', `/api/sources/${encodeURIComponent(id)}`);
-    await this.loadSources();
-  }
-
-  // --- data ------------------------------------------------------------------------------
-
-  /** The widget's data, fetched once and then kept current by the event stream. */
   // --- what another part of the page puts into the chat ------------------------------------
 
   /**
