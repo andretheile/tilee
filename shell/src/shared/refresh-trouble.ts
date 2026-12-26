@@ -1,7 +1,7 @@
 // A tile whose refresh script fails run after run: what it probably takes to help it, and when the
 // page offers to have it repaired. The cause is a guess from the script's own words, which every
 // script writes as it likes, so it decides only the sentence and the first button of the notice
-// (NoticesPanel.tsx); having it repaired is offered beside every cause. The page works it out when it
+// (page/notices/refresh.tsx); having it repaired is offered beside every cause. The page works it out when it
 // shows the notices, and nothing is kept of it.
 
 import { cleanEventNote, type RefreshFailing } from './types.ts';

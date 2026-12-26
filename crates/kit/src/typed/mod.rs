@@ -42,6 +42,7 @@ use axum::Json;
 use axum::extract::{FromRequest, Path, Query, Request, State};
 use axum::handler::Handler;
 use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
 use axum::routing::MethodRouter;
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::Serialize;
@@ -79,6 +80,31 @@ impl<S: Send + Sync, T> FromRequest<S> for Body<T> {
 
     async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
         Ok(Self { sent: Sent::from_request(request, state).await?, is_to_be: PhantomData })
+    }
+}
+
+/// An answer whose JSON is written already, as it borrows from what the handler had or is kept for whoever asks next.
+pub struct Written<T> {
+    answer: Response,
+    is: PhantomData<fn() -> T>,
+}
+
+impl<T: JsonSchema> Written<T> {
+    /// What is `said` is a `T`, only that it lives shorter: `Written::<Listed<'static>>::json(listed)`.
+    pub fn json<Said: Serialize + JsonSchema>(said: Said) -> Self {
+        debug_assert_eq!(Said::schema_id(), T::schema_id(), "a route says something else than it is written to say");
+        Self::kept(Json(said).into_response())
+    }
+
+    /// An answer that holds a `T`, whoever wrote it.
+    pub fn kept(answer: Response) -> Self {
+        Self { answer, is: PhantomData }
+    }
+}
+
+impl<T> IntoResponse for Written<T> {
+    fn into_response(self) -> Response {
+        self.answer
     }
 }
 
@@ -160,6 +186,12 @@ impl<T: JsonSchema> Gives for Json<T> {
     }
 }
 
+impl<T: JsonSchema> Gives for Written<T> {
+    fn says(form: &mut Form) {
+        Json::<T>::says(form);
+    }
+}
+
 impl<G: Gives> Gives for (StatusCode, G) {
     fn says(form: &mut Form) {
         G::says(form);
@@ -209,6 +241,11 @@ impl<S: Clone + Send + Sync + 'static> Methods<S> {
     pub fn with_state(self, state: S) -> Methods {
         Methods { router: self.router.with_state(state), calls: self.calls }
     }
+
+    /// As `MethodRouter::fallback`: what answers every other method.
+    pub fn fallback<H: Handler<M, S>, M: 'static>(self, handler: H) -> Self {
+        Self { router: self.router.fallback(handler), calls: self.calls }
+    }
 }
 
 macro_rules! methods {
@@ -228,3 +265,37 @@ macro_rules! methods {
 }
 
 methods!(get post put patch delete);
+
+#[cfg(test)]
+mod tests {
+    use axum::extract::Query;
+    use serde::Deserialize;
+
+    use super::*;
+    use crate::{Routes, Who};
+
+    #[derive(Deserialize, JsonSchema)]
+    struct Asked {
+        q: Option<String>,
+    }
+
+    #[derive(Serialize, JsonSchema)]
+    struct Found<'a> {
+        names: Vec<&'a str>,
+    }
+
+    #[tokio::test]
+    async fn an_answer_that_borrows_is_said_as_any_other() {
+        async fn find(Query(asked): Query<Asked>) -> Answer<Written<Found<'static>>> {
+            let all = asked.q.unwrap_or_default();
+            Ok(Written::json(Found { names: all.split(' ').collect() }))
+        }
+        let said = Routes::new().at("/api/names", Who::PERSON, get(find)).as_typescript();
+        assert!(said.contains("'GET /api/names': { query: Asked; answer: Found };"), "{said}");
+        assert!(said.contains("export type Found = {\n  names: Array<string>;\n};"), "{said}");
+
+        let found = find(Query(Asked { q: Some("ann ben".into()) })).await.unwrap_or_else(|_| unreachable!()).into_response();
+        let body = axum::body::to_bytes(found.into_body(), 100).await.unwrap();
+        assert_eq!(&*body, br#"{"names":["ann","ben"]}"#);
+    }
+}

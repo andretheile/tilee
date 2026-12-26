@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rusqlite::{OptionalExtension as _, Row, params};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tilee_kit::secrets::{self, Key};
 use tilee_kit::{Answer, Everyone, Round, Time};
@@ -23,11 +24,13 @@ const PLACES: usize = 20;
 const BODY: usize = 240;
 
 /// A device as the page sees it: neither its address nor its keys.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "DeviceEntry")]
 pub struct Device {
     id: String,
     /// Its browser and system.
     label: String,
+    /// When it was allowed.
     since: String,
 }
 
