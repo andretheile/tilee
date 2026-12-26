@@ -47,7 +47,7 @@ Tilee is a board of **tiles**. A tile is a small app made for one situation in y
 - **What it knows about you** is yours to read, correct and delete, as pages or as a picture, linked with your own notes in the tile Notebook. You can show single notes to other people.
 - **Away from the board** it reaches you by notification, Telegram or mail, and you can let your own AI app, such as Claude, use the board over MCP. Each server decides which of these it offers.
 
-![A clip with made-up data. The tile Memory shows Emil, linked with swimming, school, a sister and a grandmother. Pressing one of them brings its page to the middle with the notes about it. Then all pages show at once, and each note can be changed or deleted.](docs/media/memory.gif)
+![A clip with made-up data. The tile Notebook opens, and someone writes a note, “Emil’s birthday”, with two names in brackets, which become links. The graph shows it among the other notes and what the assistant noted. Pressing Emil, then Swimming, brings each to the middle with what is known about it, and from there the note about swimming opens.](docs/media/notebook.gif)
 
 ### Together
 
@@ -56,7 +56,7 @@ Tilee is a board of **tiles**. A tile is a small app made for one situation in y
 - **See what changed.** A tile says "Mira added 3 things" since you last looked.
 - **What must fit.** Give your assistant a rule, such as "every match has four cars". From then on the server checks it without AI and tells you in Today what does not fit.
 
-![A clip with made-up people. Mira shares the tile “Rides” with Theo, who opens it on a phone. One car is missing for Saturday, so she asks who can drive. Theo presses Yes, and his name stands in the tile on both screens.](docs/media/together.gif)
+![A clip with made-up people. Kim shares the tile “Daycare” with Grandma, who opens it on a phone. Nobody can collect Emil on Thursday, so Kim asks her. Grandma presses Yes, and her name stands in the tile on both screens.](docs/media/together.gif)
 
 ### Your look
 
@@ -164,6 +164,8 @@ In the page, `board.onData(fn)` reads the tile's data, `board.update(fn)` change
 ## Help build it
 
 Tilee needs people who work on its code: the server and the workspaces in Rust, the page in TypeScript. The [good first issues](https://github.com/andretheile/tilee/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) name the files to start in and the tests to run, and [`CONTRIBUTING.md`](CONTRIBUTING.md#your-first-change-to-the-code) takes you from there to a pull request.
+
+![A clip of a change that Tilee has had. Today shows what is due today above what is overdue. Two lines of `today-lines.ts` change that, and the board beside the code follows as soon as the file is saved. The test passes, then the checks of the pull request, and two other boards show what is overdue first. At the end stands a list of issues to begin with.](docs/media/contribute.gif)
 
 ## Documentation
 

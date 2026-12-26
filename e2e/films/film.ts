@@ -32,15 +32,23 @@ export interface Screen {
 }
 
 type Point = { x: number; y: number };
-/** One picture of the film: what each screen shows, what stands under them, and where the pointer is. */
-interface Cut {
+/** What stands still: the screens of a scene, what each of them shows, and what stands under them. */
+interface Stand {
+  screens: readonly Screen[];
   shots: string[];
   caption: string;
+}
+/** One picture of the film: what stands, and where the pointer is. */
+interface Cut extends Stand {
   pointer: (Point & { down: boolean; phone: boolean; carries?: string }) | null;
   /** The cut this one is still coming from, and how far it has come. */
-  from?: { shots: string[]; caption: string; done: number };
+  from?: Stand & { done: number };
 }
-type Plate = { key: string; pixels: Buffer };
+type Plate = { stand: Stand; pixels: Buffer };
+type Grounds = Map<readonly Screen[], Map<string, Buffer>>;
+
+const same = (a: Stand | undefined, b: Stand | undefined): boolean =>
+  a !== undefined && b !== undefined && a.screens === b.screens && a.caption === b.caption && a.shots.join() === b.shots.join();
 
 const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 const escape = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -48,17 +56,23 @@ const escape = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeA
 export class Film {
   readonly #name: string;
   readonly #browser: Browser;
-  readonly #screens: Screen[];
+  #screens: readonly Screen[];
   readonly #cuts: Cut[] = [];
   readonly #pictures = new Map<string, Buffer>();
   #shots: string[] = [];
   #caption = '';
   #pointer: Cut['pointer'] = null;
 
-  constructor(browser: Browser, name: string, screens: Screen[]) {
+  constructor(browser: Browser, name: string, screens: readonly Screen[]) {
     this.#browser = browser;
     this.#name = name;
     this.#screens = screens;
+  }
+
+  /** Another scene: these screens from here on, which come softly in place of those before. */
+  scene(screens: readonly Screen[]): void {
+    this.#screens = screens;
+    this.#pointer = null;
   }
 
   /** The line under the screens, from here on. */
@@ -70,11 +84,11 @@ export class Film {
   async show(ms: number, soft = 240): Promise<void> {
     const before = this.#cuts.at(-1);
     this.#shots = await Promise.all(this.#screens.map((screen) => (ms < 200 ? this.#shoot(screen.page) : this.#settled(screen.page))));
-    const changed = before && (before.caption !== this.#caption || before.shots.some((shot, n) => shot !== this.#shots[n]));
+    const changed = before && !same(before, { screens: this.#screens, shots: this.#shots, caption: this.#caption });
     let left = ms;
     if (changed && soft > 0) {
       const steps = Math.round(soft / FRAME);
-      for (let n = 1; n < steps; n++) this.#cut({ shots: before.shots, caption: before.caption, done: n / steps });
+      for (let n = 1; n < steps; n++) this.#cut({ screens: before.screens, shots: before.shots, caption: before.caption, done: n / steps });
       left -= soft;
     }
     for (let at = 0; at < left; at += FRAME) this.#cut();
@@ -88,7 +102,8 @@ export class Film {
     for (let n = 0; n < 4; n++) this.#cut();
     // On a phone too: a tap would leave the browser's own blue mark in the picture.
     await target.click({ position: at });
-    this.#pointer = { ...this.#pointer!, down: false };
+    // A finger leaves the glass again, and hides nothing of what comes; a pointer stays.
+    this.#pointer = this.#pointer!.phone ? null : { ...this.#pointer!, down: false };
     await this.show(hold, soft);
   }
 
@@ -188,7 +203,7 @@ export class Film {
   }
 
   #cut(from?: Cut['from']): void {
-    this.#cuts.push({ shots: this.#shots, caption: this.#caption, pointer: this.#pointer, from });
+    this.#cuts.push({ screens: this.#screens, shots: this.#shots, caption: this.#caption, pointer: this.#pointer, from });
   }
 
   /** The page once it is at rest: two pictures in a row that are the same. What stands longer is seen well. */
@@ -213,13 +228,12 @@ export class Film {
 
   /** Every stand of the film on one small sheet, to look a story through, also one that broke off. */
   async strip(): Promise<void> {
-    const same = (a?: Cut, b?: Cut) => a !== undefined && b !== undefined && a.caption === b.caption && a.shots.join() === b.shots.join();
     // What stood for a third of a second or more: not every letter that was typed.
     const stands = this.#cuts.filter((cut, n) => !same(cut, this.#cuts[n + 1]) && same(cut, this.#cuts[n - 8]));
     const grounds = await this.#grounds();
     const [w, h] = [640, 360];
     const small = await Promise.all(stands.map(async (cut, n) => {
-      const pixels = await this.#draw(grounds, cut.shots, cut.caption);
+      const pixels = await this.#draw(grounds, cut);
       return { input: await sharp(pixels, { raw: { width: WIDTH, height: HEIGHT, channels: 3 } }).resize(w, h).jpeg().toBuffer(), left: (n % 3) * (w + 8), top: Math.floor(n / 3) * (h + 8) };
     }));
     fs.mkdirSync(OUT, { recursive: true });
@@ -227,9 +241,9 @@ export class Film {
     await sharp({ create: { width: 3 * w + 16, height, channels: 3, background: '#fff' } }).composite(small).jpeg({ quality: 85 }).toFile(path.join(OUT, `${this.#name}.jpg`));
   }
 
-  async #draw(grounds: Map<string, Buffer>, shots: string[], caption: string): Promise<Buffer> {
-    const layers = await Promise.all(this.#screens.map(async (screen, n) => ({ input: await this.#screenPicture(screen, shots[n]!), left: screen.x, top: screen.y })));
-    return sharp(grounds.get(caption)!).composite(layers).removeAlpha().raw().toBuffer();
+  async #draw(grounds: Grounds, { screens, shots, caption }: Stand): Promise<Buffer> {
+    const layers = await Promise.all(screens.map(async (screen, n) => ({ input: await this.#screenPicture(screen, shots[n]!), left: screen.x, top: screen.y })));
+    return sharp(grounds.get(screens)!.get(caption)!).composite(layers).removeAlpha().raw().toBuffer();
   }
 
   /** Draws every picture and writes the film. */
@@ -246,20 +260,19 @@ export class Film {
     const ended = new Promise<number | null>((resolve) => ffmpeg.on('close', resolve));
 
     const plates: Plate[] = [];
-    const plate = async (shots: string[], caption: string): Promise<Buffer> => {
-      const key = [caption, ...shots].join('|');
-      const known = plates.find((one) => one.key === key);
+    const plate = async (stand: Stand): Promise<Buffer> => {
+      const known = plates.find((one) => same(one.stand, stand));
       if (known) return known.pixels;
-      const pixels = await this.#draw(grounds, shots, caption);
-      plates.push({ key, pixels });
+      const pixels = await this.#draw(grounds, stand);
+      plates.push({ stand, pixels });
       if (plates.length > 4) plates.shift();
       return pixels;
     };
 
     for (const cut of this.#cuts) {
-      const now = await plate(cut.shots, cut.caption);
+      const now = await plate(cut);
       let pixels = now;
-      if (cut.from) pixels = mix(await plate(cut.from.shots, cut.from.caption), now, ease(cut.from.done));
+      if (cut.from) pixels = mix(await plate(cut.from), now, ease(cut.from.done));
       if (cut.pointer) {
         if (pixels === now) pixels = Buffer.from(now);
         const { phone, down, carries } = cut.pointer;
@@ -274,7 +287,7 @@ export class Film {
     // The documentation's own: small enough for a phone, with its first picture to stand there until it is played.
     run('ffmpeg', ['-v', 'error', '-y', '-i', whole, '-vf', `scale=${SMALL_WIDTH}:-2:flags=lanczos`, '-c:v', 'libx264', '-preset', 'veryslow', '-crf', '28', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file('.small.mp4')]);
     const first = this.#cuts[0]!;
-    await sharp(await this.#draw(grounds, first.shots, first.caption), { raw: { width: WIDTH, height: HEIGHT, channels: 3 } }).resize(SMALL_WIDTH).jpeg({ quality: 72, mozjpeg: true }).toFile(file('.small.jpg'));
+    await sharp(await this.#draw(grounds, first), { raw: { width: WIDTH, height: HEIGHT, channels: 3 } }).resize(SMALL_WIDTH).jpeg({ quality: 72, mozjpeg: true }).toFile(file('.small.jpg'));
     run('ffmpeg', ['-v', 'error', '-y', '-i', whole, '-filter_complex',
       `fps=${GIF_FPS},scale=${GIF_WIDTH}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=192:stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle`,
       '-loop', '0', file('.gif')]);
@@ -284,7 +297,7 @@ export class Film {
 
   readonly #drawn = new Map<string, Buffer>();
   async #screenPicture(screen: Screen, shot: string): Promise<Buffer> {
-    const key = `${this.#screens.indexOf(screen)} ${shot}`;
+    const key = `${screen.w} ${screen.phone === true} ${shot}`;
     let picture = this.#drawn.get(key);
     if (!picture) {
       const { w, h, r } = placed(screen);
@@ -295,23 +308,26 @@ export class Film {
     return picture;
   }
 
-  /** What stands behind and under the screens, once for every caption. */
-  async #grounds(): Promise<Map<string, Buffer>> {
+  /** What stands behind and under the screens, once for every caption of a scene. */
+  async #grounds(): Promise<Grounds> {
     const page = await this.#browser.newPage({ viewport: { width: WIDTH, height: HEIGHT } });
-    const lower = Math.max(...this.#screens.map((screen) => screen.y + placed(screen).h));
-    const boxes = this.#screens.map((screen) => {
-      const { w, h, r } = placed(screen);
-      const edge = screen.phone ? 'box-shadow:0 0 0 12px #0b0d11,0 0 0 14px #4a5364' : '';
-      return `<i style="left:${screen.x}px;top:${screen.y}px;width:${w}px;height:${h}px;border-radius:${r}px;${edge}"></i>`;
-    });
-    const grounds = new Map<string, Buffer>();
-    for (const caption of new Set(this.#cuts.flatMap((cut) => [cut.caption, cut.from?.caption ?? cut.caption]))) {
+    const grounds: Grounds = new Map();
+    for (const { screens, caption } of this.#cuts.flatMap((cut) => (cut.from ? [cut, cut.from] : [cut]))) {
+      const known = grounds.get(screens) ?? new Map<string, Buffer>();
+      grounds.set(screens, known);
+      if (known.has(caption)) continue;
+      const lower = Math.max(...screens.map((screen) => screen.y + placed(screen).h));
+      const boxes = screens.map((screen) => {
+        const { w, h, r } = placed(screen);
+        const edge = screen.phone ? 'box-shadow:0 0 0 12px #0b0d11,0 0 0 14px #4a5364' : '';
+        return `<i style="left:${screen.x}px;top:${screen.y}px;width:${w}px;height:${h}px;border-radius:${r}px;${edge}"></i>`;
+      });
       await page.setContent(`<style>
         body{margin:0;background:#26303d;color:#fff;font:600 44px/1.2 system-ui,sans-serif;letter-spacing:-.01em}
         i{position:absolute}
         p{position:absolute;left:0;right:0;top:${lower}px;bottom:0;margin:0;display:grid;place-items:center;text-align:center}
       </style>${boxes.join('')}<p><span>${escape(caption)}</span></p>`);
-      grounds.set(caption, await page.screenshot());
+      known.set(caption, await page.screenshot());
     }
     await page.close();
     return grounds;
