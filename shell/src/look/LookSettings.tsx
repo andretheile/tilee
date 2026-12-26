@@ -29,6 +29,7 @@ const SIZES: { value: ThemeFontSize; label: string; shown: string; name: () => s
 ];
 
 interface LookSettingsProps {
+  /** As the hub has it, without a look that the person only tries. */
   board: HasLook & Pick<BoardResponse, 'workspace'>;
   /** What the person sees the board called, for the name of a look they save as a file. */
   boardName: string;

@@ -1,7 +1,7 @@
 // The settings' Look: the board's own look, and below it what belongs to this browser and works while the board cannot be
 // changed, how much it draws and the wall mode.
 
-import { shownBoard, WallChoice } from '../board/index.ts';
+import { board as ownBoard, WallChoice } from '../board/index.ts';
 import { settingsSections } from '../settings/index.ts';
 import { session } from '../entry/index.ts';
 import { navigate } from '../hooks.ts';
@@ -20,7 +20,8 @@ function askBuilder(text: string): void {
 settingsSections.add({
   entry: 'look',
   Content: () => {
-    const board = shownBoard.use();
+    // As the hub has it: a look that the person only tries is no choice of theirs yet.
+    const board = ownBoard.use();
     const { onHub, noBuilder } = session.use();
     const online = canReach(useWorkspace()) || onHub;
     return (
