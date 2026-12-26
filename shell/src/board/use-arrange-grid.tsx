@@ -31,6 +31,18 @@ interface ArrangeOptions {
 /** What each arrow key adds to the place, or with Shift to the size. */
 const STEPS: Readonly<Record<string, readonly [number, number]>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
+/** The place of an entry after this key, or with Shift its size; null for a key that is no arrow. */
+function stepped(entry: Rect, { key, shiftKey }: KeyboardEvent): Rect | null {
+  const step = STEPS[key];
+  if (!step) return null;
+  const [dx, dy] = step;
+  if (shiftKey) return fit({ ...entry, w: Math.min(entry.w + dx, GRID_COLUMNS - entry.x), h: entry.h + dy });
+  return fit({ ...entry, x: entry.x + dx, y: entry.y + dy });
+}
+
+/** What a folder's cover does with an entry that is let go over it: it takes a tile, and refuses a folder. */
+const dropped = (entry: PinnedEntry | undefined): 'takes' | 'refuses' => (entry && isFolder(entry) ? 'refuses' : 'takes');
+
 const isSame = (a: Rect, b: Rect): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 const at = ({ x, y, w, h }: Rect) => ({ '--x': x + 1, '--y': y + 1, '--w': w, '--h': h });
 
@@ -83,13 +95,9 @@ export function useArrangeGrid({ enabled, removes, layout, titleOf, onChange, on
       remove(index);
       return;
     }
-    const step = STEPS[event.key];
-    if (!step) return;
+    const rect = stepped(entry, event);
+    if (!rect) return;
     event.preventDefault();
-    const [dx, dy] = step;
-    const rect = event.shiftKey
-      ? fit({ ...entry, w: Math.min(entry.w + dx, GRID_COLUMNS - entry.x), h: entry.h + dy })
-      : fit({ ...entry, x: entry.x + dx, y: entry.y + dy });
     if (isSame(rect, entry)) return;
     setSized(event.shiftKey ? index : null);
     put(index, rect);
@@ -100,19 +108,6 @@ export function useArrangeGrid({ enabled, removes, layout, titleOf, onChange, on
     if (!enabled || focus === null || drag) return;
     if (document.activeElement?.closest('.arrange-layer')) layers.current.get(focus)?.focus({ preventScroll: true });
   }, [enabled, layout, focus, drag]);
-
-  /** Where a cell is drawn: the dragged one stays at its place and follows the pointer. */
-  const cellStyle = (index: number, entry: Rect): Record<string, string | number | undefined> => {
-    const moved = drag?.index === index && drag.mode === 'move' ? drag : null;
-    return { ...at(moved?.origin ?? entry), transform: moved ? `translate(${moved.dx}px, ${moved.dy}px)` : undefined };
-  };
-
-  /** A folder's cover under a dragged entry: it takes a tile, and refuses a folder. */
-  const dropOn = (index: number): 'takes' | 'refuses' | undefined => {
-    if (!drag || drag.over !== index) return undefined;
-    const dragged = layout[drag.index];
-    return dragged && isFolder(dragged) ? 'refuses' : 'takes';
-  };
 
   const layer = (index: number, entry: PinnedEntry) =>
     enabled && (
@@ -141,9 +136,13 @@ export function useArrangeGrid({ enabled, removes, layout, titleOf, onChange, on
     gridRef,
     // Over a folder's cover nothing makes room: the cover stays under the pointer, which may let go there.
     shown: drag && drag.over === null ? place(layout, drag.index, drag.target) : layout,
-    cellStyle,
+    /** Where a cell is drawn: the dragged one stays at its place and follows the pointer. */
+    cellStyle: (index: number, entry: Rect): Record<string, string | number | undefined> => {
+      const moved = drag?.index === index && drag.mode === 'move' ? drag : null;
+      return { ...at(moved?.origin ?? entry), transform: moved ? `translate(${moved.dx}px, ${moved.dy}px)` : undefined };
+    },
     isMoving: (index: number) => drag?.index === index,
-    dropOn,
+    dropOn: (index: number) => (drag?.over === index ? dropped(layout[drag.index]) : undefined),
     /** The layer over a cell that takes the pointer and the keyboard. */
     layer,
     /** The dashed outline where a dragged tile will land. */

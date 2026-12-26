@@ -3,7 +3,7 @@
 // hub makes the policy per page); otherwise the tile says why, and what to do.
 
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { EmbedInfo } from '../shared/index.ts';
+import type { EmbedInfo } from '../server/index.ts';
 import { guardFrame } from '../focus-guard.ts';
 import { t, tx } from '../i18n/index.ts';
 import { FrameIcon, ReloadIcon } from '../components/icons.tsx';

@@ -5,8 +5,7 @@ import { CloseButton } from '../components/CloseButton.tsx';
 import { FrameIcon, SpinnerIcon } from '../components/icons.tsx';
 import { errorSentence } from '../error-sentence.ts';
 import { t, tx } from '../i18n/index.ts';
-import { ask } from '../server/index.ts';
-import type { EmbedInfo } from '../shared/index.ts';
+import { ask, type EmbedInfo } from '../server/index.ts';
 import { useWindow } from '../windows.ts';
 
 /** Allows embeds from `host` for this account. The page then loads again, so that its policy lets the frame in. */

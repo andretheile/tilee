@@ -7,8 +7,7 @@
 // change with its count, "adds 2, changes 1", then the names of each kind, and in words whatever these
 // facts have no word for.
 
-import type { DataChanges } from '../server/index.ts';
-import type { ChangedThings, ContentsWriter } from '../shared/index.ts';
+import type { ChangedThings, ContentsWriter, DataChanges } from '../server/index.ts';
 import { language, t } from '../i18n/index.ts';
 import { joinAnd } from './names.ts';
 

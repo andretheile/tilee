@@ -8,7 +8,8 @@ import { t } from '../../i18n/index.ts';
 import { saidText } from '../../i18n/said.ts';
 import type { NoticeAction, NoticeWords } from '../../parts/notice.ts';
 import { canReach } from '../../rules/workspace.ts';
-import { failureWords, hasOwnPage, refreshCause, repairOffered, type RefreshStatus } from '../../shared/index.ts';
+import type { RefreshStatus } from '../../server/index.ts';
+import { failureWords, hasOwnPage, refreshCause, repairOffered } from '../../shared/index.ts';
 import { useWorkspace } from '../../workspace/index.ts';
 import { askBuilder, openSettings, showTile, tileTitle, type Around, type Notice, type WordsOf } from './words.ts';
 

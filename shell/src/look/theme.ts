@@ -6,8 +6,8 @@ import { t } from '../i18n/index.ts';
 import { holdReload } from '../page-build.ts';
 import { boardAgain, edits, type Pending } from '../parts/edits.ts';
 import { madeOf, store, type Read } from '../parts/store.ts';
-import { askOnce, outcomeOf, whenSignedOut, type BoardResponse } from '../server/index.ts';
-import type { OwnLook, ThemeFile } from '../shared/index.ts';
+import { askOnce, outcomeOf, whenSignedOut, type BoardResponse, type OwnLook } from '../server/index.ts';
+import type { ThemeFile } from '../shared/index.ts';
 import { sentTheme, withLook } from './theme-file.ts';
 
 /** What the board has of it: its theme, and the looks of the person's own. */

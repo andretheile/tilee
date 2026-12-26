@@ -1,6 +1,6 @@
 // What goes over the wire, as the page has it, and the words and limits it knows.
-import type { ChatMessage, ChatRun, IntakeReading as Reading, LibraryEntry, MessageTaken, NoticeEntry, NoticesResponse as Notices, NowNote, PreparedOffer as PreparedOfferView, SharedWidget } from '../../../shell/src/server/api.ts';
-import { AGENT_NAMES, type ArrangedShown, type NoticeFacts, type NowBy, type NowLine } from '../../../shell/src/shared/types.ts';
+import type { ArrangedShown, ChatMessage, ChatRun, IntakeReading as Reading, LibraryEntry, MessageTaken, NoticeEntry, NoticesResponse as Notices, NowNote, PreparedOffer as PreparedOfferView, SharedWidget } from '../../../shell/src/server/api.ts';
+import { AGENT_NAMES, type NoticeFacts, type NowBy, type NowLine } from '../../../shell/src/shared/types.ts';
 export * from '../../../shell/src/shared/types.ts';
 // Of what the hub writes itself (`pnpm api:types`), under the names it has here.
 export type {
@@ -22,6 +22,7 @@ export type {
   Audience,
   BehindLink as PublicResponse,
   BoardResponse,
+  BoardView,
   ChannelsResponse,
   Chat as ChatResponse,
   ChatMessage,
@@ -35,6 +36,7 @@ export type {
   Conversation,
   Database as DbResponse,
   DeviceAllowedResponse,
+  EarlierContentsResponse,
   FinishedLine as NowDoneResponse,
   FirstVisit as OnboardingResponse,
   FitRuleInfo,
@@ -73,10 +75,12 @@ export type {
   PublishSource,
   PushAddresses as PushAddressesResponse,
   PutDataResponse,
+  RefreshStatus,
   Routine,
   Routines as RoutinesResponse,
   Sealed as EncryptedCode,
   Secrets as SecretsResponse,
+  ShareAccess,
   SharedWidget,
   SharedWidgets as SharedResponse,
   ShareLogEntry,

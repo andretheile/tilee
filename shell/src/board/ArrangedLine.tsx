@@ -1,5 +1,5 @@
 import { t } from '../i18n/index.ts';
-import type { ArrangedShown } from '../shared/index.ts';
+import type { ArrangedShown } from '../server/index.ts';
 import { backToOwnOrder } from './arrangement.ts';
 
 /**
