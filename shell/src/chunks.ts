@@ -1,6 +1,6 @@
 // The parts of the page that load on their own: the board and what a session needs (App.tsx, BoardApp.tsx),
-// the help, the operator's texts, the German catalog (i18n/de.ts) and the help's
-// texts (i18n/help/). Their files are named by their contents' hashes, so a page that stays open
+// an open chat's conversation (chat/ChatPanel.tsx), the help, the operator's texts, the German catalog
+// (i18n/de.ts) and the help's texts (i18n/help/). Their files are named by their contents' hashes, so a page that stays open
 // while the hub is updated asks for a name that is gone. The hub answers that with a plain 404
 // (crates/web/src/build.rs), never with the page's HTML, and the import fails.
 //
@@ -56,4 +56,16 @@ export function chunk<T>(load: () => Promise<T>): Chunk<T> {
     { loaded: null as T | null },
   );
   return part;
+}
+
+/** So long after the page asks for it a part loads that nobody has opened yet: what shows at once has come by then. */
+const SOON_MS = 2000;
+
+/**
+ * Loads a part that the page needs only once somebody opens it, soon but after what shows at once, so that the first press
+ * finds it there. One that does not come is asked for again when it is opened. The answer calls it off.
+ */
+export function loadSoon(part: Chunk<unknown>): () => void {
+  const timer = setTimeout(() => void part().catch(() => {}), SOON_MS);
+  return () => clearTimeout(timer);
 }

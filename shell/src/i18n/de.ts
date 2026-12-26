@@ -357,6 +357,7 @@ export const de = {
   'Nothing in the help has these words.': 'Nichts in der Hilfe enthält diese Wörter.',
   'See also: {parts}': 'Siehe auch: {parts}',
   'The help could not be loaded. Check your connection, or reload the page.': 'Die Hilfe konnte nicht geladen werden. Prüf deine Verbindung oder lade die Seite neu.',
+  'The chat could not be loaded. Check your connection, or reload the page.': 'Der Chat konnte nicht geladen werden. Prüf deine Verbindung oder lade die Seite neu.',
 
   // --- The time zone (Timezone.tsx) -----------------------------------------------------------------
   "Use this device's: {zone}": 'Zeitzone dieses Geräts: {zone}',

@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { chunk, whenBuildServed } from '../src/chunks.ts';
+import { chunk, loadSoon, whenBuildServed } from '../src/chunks.ts';
 import { SHELL_SRC } from './i18n-scan.ts';
 
 /** The names in the braces of a statement that are more than types, as the other file calls them. */
@@ -55,13 +55,22 @@ describe('which code a page loads', () => {
     for (const file of ['SignedIn.tsx', 'components/Board.tsx', 'tile/card/Tile.tsx', 'chat/ChatPanel.tsx', 'components/Chrome.tsx', 'gallery/GalleryPage.tsx', 'gallery/TakeDialog.tsx', 'components/Settings.tsx']) expect(board).not.toContain(file);
   });
 
+  it('a signed-in page has the button and the head of its chat, and what an open chat needs comes after it', () => {
+    const page = brought('SignedIn.tsx');
+    expect([...page]).toEqual(expect.arrayContaining(['chat/ChatDock.tsx', 'chat/ChatHead.tsx', 'chat/conversations.ts', 'chat/sending.ts']));
+    for (const file of ['chat/OpenConversation.tsx', 'chat/ConversationView.tsx', 'chat/Composer.tsx', 'chat/attachments.ts', 'chat/voice/use-voice.ts']) expect(page).not.toContain(file);
+  });
+
   it('the first script is small: it brings the language rule and the note of a board shown before, nothing else', () => {
     expect([...brought('early.ts')].sort()).toEqual(['board-shown.ts', 'early.ts', 'i18n/which.ts']);
   });
 });
 
 describe('a part that loads on its own', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
 
   it('is loaded once, there at once from then on, and asked for again after a failure, which tells of a newer build', async () => {
     vi.stubGlobal('fetch', async () => new Response('<meta name="page-build" content="newer">'));
@@ -82,5 +91,26 @@ describe('a part that loads on its own', () => {
     expect(part.loaded).toBe(loaded);
     expect(await part()).toBe(loaded);
     expect(asked).toBe(2);
+  });
+
+  it('comes soon after the page without being opened, unless the page goes before, and quietly when it does not come', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', async () => new Response(''));
+    let asked = 0;
+    const part = chunk(async () => {
+      asked++;
+      if (asked === 1) throw new Error('gone');
+      return asked;
+    });
+    loadSoon(part)();
+    await vi.runAllTimersAsync();
+    expect(asked).toBe(0);
+    loadSoon(part);
+    expect(asked).toBe(0);
+    await vi.runAllTimersAsync();
+    expect([asked, part.loaded]).toEqual([1, null]);
+    loadSoon(part);
+    await vi.runAllTimersAsync();
+    expect(part.loaded).toBe(2);
   });
 });

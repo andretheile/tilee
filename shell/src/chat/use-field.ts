@@ -23,12 +23,14 @@ export interface Field {
 /**
  * The cursor goes into the field at once, or, the first time, when the field takes text once the chat has loaded. Then only
  * on a desk (a phone's keyboard would come up over what the person reads), and only while they have not gone elsewhere: no
- * press outside the chat, no Tab, the focus where it was.
+ * press outside the chat, no Tab, the focus where it was. `isLate`: the chat was open before the field was there, so the
+ * person may be elsewhere already.
  */
-function useFirstFocus(field: RefObject<HTMLTextAreaElement | null>, { status, blocked }: Standing): void {
+function useFirstFocus(field: RefObject<HTMLTextAreaElement | null>, { status, blocked }: Standing, isLate: boolean): void {
   const awaits = useRef<Element | null | undefined>(undefined);
   useEffect(() => {
-    if (!blocked) {
+    if (isLate && document.activeElement !== document.body) return;
+    if (!blocked && !isLate) {
       field.current?.focus();
       return;
     }
@@ -55,10 +57,10 @@ function useFirstFocus(field: RefObject<HTMLTextAreaElement | null>, { status, b
   }, [field, status, blocked]);
 }
 
-export function useField(conversation: Conversation, standing: Standing): Field {
+export function useField(conversation: Conversation, standing: Standing, isLate: boolean): Field {
   const { blocked } = standing;
   const ref = useRef<HTMLTextAreaElement>(null);
-  useFirstFocus(ref, standing);
+  useFirstFocus(ref, standing, isLate);
   // Text put in from elsewhere: the cursor at its end, and the field as tall as it needs, once the field takes the focus
   // (it waits while the chat is loading).
   const put = useHeld(putInto);
