@@ -6,6 +6,7 @@
 
 mod edits;
 mod look;
+mod merge;
 mod new_tile;
 mod own_scripts;
 mod playbook;
@@ -70,12 +71,15 @@ impl Board {
         self.on(kinds, "library-take", Self::take);
         self.on(kinds, "library-update-check", Self::check_update);
         self.on(kinds, "library-update", Self::update);
+        self.on(kinds, "library-update-merge", Self::lay_out);
         self.on(kinds, "memory-tile", Self::add_memory);
         self.on(kinds, "script-write", Self::write_script);
         self.on(kinds, "script-read", Self::read_script);
         self.on(kinds, "playbook-set", Self::set_playbook);
         let board = self.clone();
         kinds.add_answering("publish", move |id, publish| board.clone().publish(id, publish));
+        let board = self.clone();
+        kinds.add_answering("library-update-page", move |id, merged| board.clone().show_merged(id, merged));
         let board = self.clone();
         kinds.add_answering("export", move |id, _: serde::de::IgnoredAny| board.clone().export(id));
     }
@@ -120,14 +124,18 @@ impl Board {
 
 /// The files of a tile that a take writes; `None` where there is no such tile.
 async fn tile_at(turn: &Turn<'_>, place: Place<'_>, name: &TileName) -> Result<Option<Tile>> {
-    let folder = format!("widgets/{name}");
-    let found = turn.find(place, &[&folder, &format!("{folder}/*")]).await?;
+    files_in(turn, place, &format!("widgets/{name}")).await
+}
+
+/// The same of another folder that has a tile's files.
+async fn files_in(turn: &Turn<'_>, place: Place<'_>, folder: &str) -> Result<Option<Tile>> {
+    let found = turn.find(place, &[folder, &format!("{folder}/*")]).await?;
     if !found.iter().any(|found| found.path == folder && found.is_folder()) {
         return Ok(None);
     }
     let contents = turn.read(place, &found, FILE_MAX_BYTES as u64).await?;
     let files = contents.into_iter().filter_map(|(path, content)| {
-        let path = path.strip_prefix(&folder)?.strip_prefix('/')?.to_owned();
+        let path = path.strip_prefix(folder)?.strip_prefix('/')?.to_owned();
         Some(File { path, content: String::from_utf8_lossy(&content).into_owned() })
     });
     Ok(Some(Tile::of_folder(files)))

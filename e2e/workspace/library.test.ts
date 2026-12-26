@@ -86,6 +86,40 @@ describe('a tile of the library', () => {
     expect(await bob.workspace.sh('ls widgets/clock-2; cat widgets/clock-2/notes.txt')).toBe('index.html\nnotes.txt\nwidget.json\nmy own words\n');
   });
 
+  test('keeps what its person changed when it is brought up to date, and has the builder combine what both changed', async () => {
+    const page = (top: string, bottom: string) => `<!doctype html>\n<h1>${top}</h1>\n<p>\n<p>\n<p>\n<footer>${bottom}</footer>\n`;
+    const offers = async (title: string, html: string) => offer(await prepared(title, `cat > offers/clock/index.html <<'END'\n${html}END`));
+    const { id } = await offers('Clock', page('Now', 'one'));
+    expect(await bob.page.asks('POST', `/api/library/${id}/take`, { version: 1, place: true, script: 'seen' })).toMatchObject({ ok: true, widget: 'clock' });
+    await bob.workspace.sh(`sed -i 's/Now/My time/' widgets/clock/index.html; sed -i 's/"title": *"Clock"/"title": "My clock"/' widgets/clock/widget.json; git commit --quiet --all -m Mine`);
+    const files = () => bob.workspace.sh(`cat widgets/clock/index.html; grep -o '"title": *"[^"]*"' widgets/clock/widget.json`);
+
+    // Each changed another place: the page shows both together, and the person takes that.
+    await offers('Better clock', page('Now', 'two'));
+    const shown = await bob.page.get('/api/library/updates/clock');
+    expect(shown).toMatchObject({ to: 2, edited: true, merge: { byBuilder: false, both: [], tile: { changes: { page: true, scripts: [] } } } });
+    const preview = await world.widget(shown.merge.tile.preview, { headers: { 'sec-fetch-dest': 'iframe' } });
+    expect(await preview.text()).toContain(page('My time', 'two').slice(16));
+    expect(await bob.page.asks('POST', '/api/library/updates/clock', { hash: shown.hash, base: shown.base, script: 'seen', merged: shown.merge.tile.hash })).toMatchObject({ ok: true, widget: 'clock' });
+    expect(await files()).toBe(`${page('My time', 'two')}"title": "My clock"\n`);
+    expect(await bob.workspace.sh('git log -3 --format=%s')).toBe('Keep what was changed in widgets/clock/ in version 2\nUpdate widgets/clock/ from the library to version 2\nMine\n');
+
+    // Both changed the same line.
+    await offers('Best clock', page('Now and here', 'three'));
+    const open = await bob.page.get('/api/library/updates/clock');
+    expect(open.merge).toEqual({ tile: null, byBuilder: false, both: ['index.html'], unknown: false, laidOut: false });
+    const both = { hash: open.hash, base: open.base };
+    expect((await world.api('POST', '/api/library/updates/clock/merge', { as: 'bob', body: both })).status).toBe(200);
+    expect(await bob.workspace.sh('ls updates/clock; cat updates/clock/merged/index.html')).toMatch(/^merged\nnew\nopen\.md\ntaken\nupdate\.json\n[^]*My time[^]*Now and here[^]*three/);
+    // As a builder does it.
+    await bob.workspace.sh(`cat > updates/clock/merged/index.html <<'END'\n${page('My time and here', 'three')}END\nrm updates/clock/open.md; git add --all; git commit --quiet -m Combine`);
+    const { merge } = await bob.page.get('/api/library/updates/clock');
+    expect(merge).toMatchObject({ byBuilder: true, laidOut: true, tile: { changes: { page: true } } });
+    expect(await bob.page.asks('POST', '/api/library/updates/clock', { ...both, script: 'seen', merged: merge.tile.hash })).toMatchObject({ ok: true });
+    expect(await files()).toBe(`${page('My time and here', 'three')}"title": "My clock"\n`);
+    expect(await bob.workspace.sh('ls updates 2> /dev/null || true; git status --porcelain')).toBe('');
+  });
+
   test('is offered without what may not go along, and says what that is', async () => {
     const copy = await prepared('Clock', `echo no > offers/clock/notes.txt; ln -s /etc/passwd offers/clock/connect.sh; mkdir -p "offers/Not a tile"; echo no > "offers/Not a tile/index.html"`);
     expect(copy.files.map(({ path }: { path: string }) => path).sort()).toEqual(['example.json', 'index.html', 'refresh.sh', 'widget.json']);

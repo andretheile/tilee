@@ -47,6 +47,9 @@ pub(crate) struct End {
     /// The tiles whose copy for others the builder changed.
     #[serde(default)]
     offers: UpTo<TileName, 50>,
+    /// The tiles that it merged with their newer version.
+    #[serde(default)]
+    updates: UpTo<TileName, 50>,
     /// The tiles whose instructions for the assistant it changed.
     #[serde(default)]
     playbooks: UpTo<TileName, 50>,
@@ -230,6 +233,7 @@ fn answer(kept: &Kept, end: &End) -> Option<(Sentence, Under)> {
     let mut under = Under {
         prepared: some(&end.offers, built && is_done),
         changed_offered: some(&end.widgets, built && is_done),
+        merged: some(&end.updates, built && is_done),
         playbooks: some(&end.playbooks, built),
         looks: some(&end.looks, built),
         is_long: built && end.context_tokens.is_some_and(|tokens| tokens >= LONG),
@@ -245,6 +249,8 @@ fn answer(kept: &Kept, end: &End) -> Option<(Sentence, Under)> {
         say!("chat.offers_only")
     } else if !under.prepared.is_empty() {
         say!("chat.copy_only")
+    } else if !under.merged.is_empty() {
+        say!("chat.merged_only")
     } else if !under.looks.is_empty() {
         say!("chat.looks_only")
     } else if !under.playbooks.is_empty() {

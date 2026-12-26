@@ -117,9 +117,9 @@ export const settings = {
   // --- Projects: repositories and packages from PyPI ---
   'A project is a program from a repository or as packages from PyPI, such as your own sync or someone’s open-source tool, that tiles can use. Each runs as a user of its own and reaches only the hosts listed here. Nothing is added or changed without your yes here; at most {n} projects.':
     'Ein Projekt ist ein Programm aus einem Repository oder als Pakete von PyPI, etwa deine eigene Synchronisierung oder das Open-Source-Werkzeug von jemandem, das Kacheln nutzen können. Jedes läuft als eigener Benutzer und erreicht nur die hier genannten Hosts. Ohne dein Ja hier wird nichts hinzugefügt oder geändert; höchstens {n} Projekte.',
+  'Tiles and looks that people of this server propose for the gallery shared with everyone. Look at each before you send it: it is proposed publicly there, named as proposed by its person’s handle.':
+    'Kacheln und Looks, die Leute dieses Servers für die Galerie vorschlagen, die mit allen geteilt wird. Sieh dir alles an, bevor du es schickst: Es wird dort öffentlich vorgeschlagen, mit dem Benutzernamen der Person, die es vorgeschlagen hat.',
   // --- Proposals for everyone, through the server's App at the gallery's host ----------------------------
-  'Tiles people of this server propose for the gallery shared with everyone. Look at each before you send it: it is proposed publicly there, named as proposed by its person’s handle.':
-    'Kacheln, die Leute dieses Servers für die Galerie vorschlagen, die mit allen geteilt wird. Sieh dir jede an, bevor du sie schickst: Sie wird dort öffentlich vorgeschlagen, mit dem Benutzernamen ihrer Person als der, die sie vorgeschlagen hat.',
   // --- connectors: their settings, the yes on a tile, their secrets ---------------------------------
   'home network smart home plug Raspberry Pi local device#search': 'Connector Heimnetz Smart Home smarte Steckdose Raspberry Pi lokal Gerät',
   'A connector is a small program on a computer in your home, such as a Raspberry Pi, that runs the scripts of the tiles you allow there. Only it reaches your home network, a smart plug for example, and it runs nothing of a tile before you allow that tile on your board.':

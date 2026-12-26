@@ -4,7 +4,7 @@
 import { vi } from 'vitest';
 
 vi.stubGlobal('window', Object.assign(globalThis, { location: { search: '', pathname: '/' } }));
-vi.stubGlobal('document', { querySelector: () => null, addEventListener: () => {}, removeEventListener: () => {}, visibilityState: 'visible' });
+vi.stubGlobal('document', { documentElement: {}, querySelector: () => null, addEventListener: () => {}, removeEventListener: () => {}, visibilityState: 'visible' });
 
 /** The browser's stream of live news: the newest one opened, and what is said on it. */
 export class Stream {

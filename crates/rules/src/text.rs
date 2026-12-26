@@ -94,11 +94,20 @@ pub fn line(text: &str, max: usize) -> String {
 
 /// What draws nothing, changes the direction of text or cannot be shown. The braille blank is a letter for Unicode.
 pub(crate) static INVISIBLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u{2800}]").unwrap());
+/// One emoji of several characters. Two that draw nothing by themselves hold it together, U+FE0F and U+200D.
+static EMOJI: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"[0-9#*]\u{fe0f}\u{20e3}|\p{Extended_Pictographic}[\u{fe0f}\p{Emoji_Modifier}]?(?:\u{200d}\p{Extended_Pictographic}[\u{fe0f}\p{Emoji_Modifier}]?)*").unwrap()
+});
 static QUOTATION_MARK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\p{Quotation_Mark}").unwrap());
 
 /// Whether something in a text does not show, so that two that look the same are not.
 pub fn hides_something(text: &str) -> bool {
     INVISIBLE.is_match(text)
+}
+
+/// The same for words that people write for others, in which an emoji may be of several characters.
+pub fn hides_beside_emoji(text: &str) -> bool {
+    hides_something(&EMOJI.replace_all(text, |emoji: &Captures<'_>| emoji[0].replace(['\u{fe0f}', '\u{200d}'], "")))
 }
 
 /// A text by somebody else as it is quoted: on one line, with nothing in it that does not show, and without a quotation
@@ -316,6 +325,30 @@ mod tests {
         assert_eq!(ranges(is_control_or_bidi), with(&[(0x61c, 0x61c), (0x200e, 0x200f), (0x2028, 0x202e), (0x2066, 0x2069)]));
         assert_eq!(ranges(is_hidden_in_name), with(&[(0xad, 0xad), (0x61c, 0x61c), (0x180e, 0x180e), (0x200b, 0x200f), (0x2028, 0x202e), (0x2060, 0x2069), (0xfeff, 0xfeff)]));
         assert_eq!(ranges(is_control_or_invisible), with(&[(0x200b, 0x200f), (0x2028, 0x202e), (0x2066, 0x2069)]));
+    }
+
+    #[test]
+    fn an_emoji_hides_nothing() {
+        for shows in ["Rosé, sehr hell", "❤\u{fe0f} Rose", "👩\u{1f3fd}\u{200d}🚀", "🏳\u{fe0f}\u{200d}🌈!", "3\u{fe0f}\u{20e3} colours", "🌅🌅"] {
+            assert!(!hides_beside_emoji(shows), "{shows:?}");
+        }
+        for hidden in [
+            "\u{3164}\u{3164}",
+            "\u{2800}",
+            "a\u{e0041}b",
+            "a\u{200b}b",
+            "a\u{ad}b",
+            "a\nb",
+            "a\u{fe0f}",
+            "3\u{fe0f}",
+            "a\u{200d}b",
+            "🌅\u{200d}",
+            "🌅\u{fe0f}\u{fe0f}",
+            "\u{200d}🌅",
+            "🏴\u{e0067}\u{e007f}",
+        ] {
+            assert!(hides_beside_emoji(hidden), "{hidden:?}");
+        }
     }
 
     #[test]

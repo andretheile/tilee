@@ -1,5 +1,5 @@
 // The board that the page draws (src/board/shown.ts): with what the person changed a moment ago, and in a look of their own
-// while they try it, which is this page's alone.
+// or of the gallery while they try it, which is this page's alone.
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import './as-page.ts';
@@ -45,6 +45,16 @@ describe('a look that is being tried', () => {
     expect(shownBoard.get()).toBe(first);
     board.set(boardOf([look('cookbook', '#e6d6b8')]));
     expect(shownBoard.get()!.theme.wears?.light.bg).toBe('#e6d6b8');
+  });
+
+  it('is one of the gallery, whatever looks the board has and wears', () => {
+    const wearing = boardOf([cookbook], { theme: withLook(DEFAULT_THEME, cookbook) });
+    board.set(wearing);
+    tryLook({ look: look('lk_product_cookbook', '#cfe6e6'), take: () => Promise.resolve() });
+    expect(shownBoard.get()!.theme.wears?.light.bg).toBe('#cfe6e6');
+    expect(chosenTheme(wearing)?.wears?.light.bg).toBe('#f3e9d7');
+    board.set(boardOf([]));
+    expect(shownBoard.get()!.theme.look).toBe('lk_product_cookbook');
   });
 
   it('is nothing on the published board, and nothing once the board has no such look', () => {

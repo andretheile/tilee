@@ -12,7 +12,7 @@ use tilee_kit::Answer;
 
 use super::Proposals;
 use super::app::App;
-use super::stored::{Failure, Proposal, State};
+use super::stored::{Failure, Proposal, State, Thing};
 use crate::On;
 
 /// So many of a kind are told of.
@@ -33,6 +33,7 @@ pub fn begin(proposals: &Arc<Proposals>, On { channels, boards, .. }: &On<'_>) {
 enum Facts<'a> {
     /// One of the person's own has ended.
     Proposal {
+        of: Thing,
         proposal: &'a str,
         title: &'a str,
         version: u32,
@@ -40,15 +41,17 @@ enum Facts<'a> {
         /// What the administrator who did not send it wrote.
         reason: Option<&'a str>,
     },
-    /// One of the person's own could not be sent: the gallery has this version of the idea already.
+    /// One of the person's own could not be sent: the gallery has this version of it already.
     ProposalFailed {
+        of: Thing,
         proposal: &'a str,
         title: &'a str,
         has: u32,
-        /// `null` when it is no longer on the board.
+        /// `null` when it is no longer on the board, and for a look.
         tile: Option<NoticeTile<'a>>,
     },
     AdminProposal {
+        of: Thing,
         proposal: &'a str,
         title: &'a str,
         handle: &'a str,
@@ -121,7 +124,7 @@ impl Proposals {
         let mut all: Vec<_> = news
             .take(TOLD)
             .map(|(Proposal { told, title, .. }, state, at)| {
-                let facts = Facts::Proposal { proposal: &told.id, title, version: told.version, state, reason: told.reason.as_deref() };
+                let facts = Facts::Proposal { of: told.of, proposal: &told.id, title, version: told.version, state, reason: told.reason.as_deref() };
                 Notice::news(format!("proposal:{}:{}", told.id, told.state.as_str()), &facts).at(at)
             })
             .collect();
@@ -131,13 +134,13 @@ impl Proposals {
             let board = boards.board(&asker.account, View::Draft).await?;
             for (Proposal { told, title, tile, .. }, has, at) in failed {
                 let shown = tile.as_deref().and_then(|tile| Some(NoticeTile { widget: tile, title: Some(board.tiles.get(tile)?.manifest.title_in(asker.language)) }));
-                let facts = Facts::ProposalFailed { proposal: &told.id, title, has, tile: shown };
+                let facts = Facts::ProposalFailed { of: told.of, proposal: &told.id, title, has, tile: shown };
                 all.push(Notice::problem(format!("proposal-failed:{}:{at}", told.id), &facts).at(at));
             }
         }
         if asker.is_admin {
             for Proposal { told, title, handle, .. } in self.look(|stored| Ok(stored.waiting()?)).await?.into_iter().take(TOLD) {
-                let facts = Facts::AdminProposal { proposal: &told.id, title: &title, handle: &handle };
+                let facts = Facts::AdminProposal { of: told.of, proposal: &told.id, title: &title, handle: &handle };
                 all.push(Notice::for_admins(format!("admin-proposal:{}", told.id), &facts).at(told.made_at));
             }
             if let App { failure: Some(failure), .. } = self.kit.look_at_all(App::of).await? {

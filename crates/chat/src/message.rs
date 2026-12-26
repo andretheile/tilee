@@ -129,6 +129,9 @@ pub(crate) struct Under {
     /// The tiles that the builder changed while they were in the gallery, without those of `prepared`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub changed_offered: Vec<TileName>,
+    /// The tiles that it made one of with their newer version, for the person to see.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub merged: Vec<TileName>,
     /// The tiles whose instructions for the assistant the builder changed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub playbooks: Vec<TileName>,
@@ -273,7 +276,7 @@ impl Message {
     /// here, or that a page could not show safely.
     pub fn is_right(&self) -> Result<(), &'static str> {
         let Self { text, text_said, routine, app, attachments, model, suggestions, suggestions_said, under, .. } = self;
-        let Under { suggestion, offers, prepared, changed_offered, playbooks, looks, contents: _, proposed: _, settings: _, keys: _, pages: _, next, is_long: _ } = under;
+        let Under { suggestion, offers, prepared, changed_offered, merged, playbooks, looks, contents: _, proposed: _, settings: _, keys: _, pages: _, next, is_long: _ } = under;
         let is_short = |text: &Option<String>| text.as_deref().is_none_or(|text| units(text) <= NAME);
         let is_said = |said: &Said| Said::from_outside(&json!(said)).is_some();
         let is_file = |file: &Attachment| [&file.id, &file.name, &file.kind].into_iter().all(|text| units(text) <= NAME);
@@ -288,7 +291,7 @@ impl Message {
             (suggestions.len().max(suggestions_said.len()) <= UNDER && suggestions.iter().all(|text| no_next_step(text).is_none()), "it suggests what nobody could write"),
             (suggestion.as_ref().is_none_or(|suggestion| code_points(&suggestion.request) <= REQUEST), "its suggestion for the builder is too long"),
             (offers.len() <= UNDER && offers.iter().all(OfferCard::is_right), "it offers what is not an entry of a library"),
-            ([prepared, changed_offered, playbooks, looks].iter().all(|names| names.len() <= UNDER), "it names too many tiles or looks"),
+            ([prepared, changed_offered, merged, playbooks, looks].iter().all(|names| names.len() <= UNDER), "it names too many tiles or looks"),
             (next.len() <= UNDER && next.iter().all(|text| no_next_step(text).is_none()), "it has what is not a next step"),
         ]
         .into_iter()

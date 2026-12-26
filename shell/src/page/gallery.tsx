@@ -1,15 +1,17 @@
 // Puts the gallery where the page shows it: its page beside the board, the first tiles of a new board, what stands under the
-// builder's answers, a tile's update in its menu, and the proposals in the
-// settings. It also gives the gallery what other areas know.
+// builder's answers, the window that shares a look, a tile's update in its menu, and the proposals in the settings. It
+// also gives the gallery what other areas know.
 
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { SaidOverBoard, TopBar, ToTop } from '../board/index.ts';
-import { ChangedOffer, FoundTiles, PreparedCopy } from '../chat/index.ts';
+import { board as ownBoard, SaidOverBoard, TopBar, ToTop } from '../board/index.ts';
+import { ChangedOffer, FoundTiles, MergedTile, PreparedCopy } from '../chat/index.ts';
 import { DownloadIcon } from '../components/icons.tsx';
 import { settingsSections } from '../settings/index.ts';
-import { ChangedHint, ChatCopy, GalleryPage, OfferCards, ProposalsSettings, SuggestTiles, type Surroundings, SurroundingsProvider, TileUpdateDialog } from '../gallery/index.ts';
+import { ChangedHint, ChatCopy, GalleryPage, MergedHint, OfferCards, ProposalsSettings, ShareLook, SuggestTiles, type Surroundings, SurroundingsProvider, TileUpdateDialog } from '../gallery/index.ts';
 import { ActingBanner, FirstTiles } from '../entry/index.ts';
+import { useChosenTheme } from '../look/index.ts';
 import { PageFoot } from '../parts/Foot.tsx';
+import { LookForOthers } from '../parts/look-for-others.ts';
 import { withFocus, type OwnTile, type TileAddition } from '../parts/tile-additions.ts';
 import { toChat } from '../parts/to-chat.ts';
 import { useSigninOptions, type BoardResponse } from '../server/index.ts';
@@ -23,6 +25,8 @@ FirstTiles.fill(SuggestTiles);
 FoundTiles.fill(OfferCards);
 PreparedCopy.fill(ChatCopy);
 ChangedOffer.fill(ChangedHint);
+MergedTile.fill(MergedHint);
+LookForOthers.fill(ShareLook);
 settingsSections.add({ entry: 'proposals', Content: ProposalsSettings });
 
 /** The update of a tile whose source has a newer version, in its menu. */
@@ -43,7 +47,9 @@ interface Props {
 
 /** Everything of a signed-in person's page, with the gallery in it. */
 export function WithGallery({ board, tokens, children }: Props & { children: ReactNode }) {
-  const around = useMemo((): Surroundings => ({ board, tokens, showCopies: (tile) => askShare(tile, true) }), [board, tokens]);
+  // As the hub has it: a look that the person only tries is not the board's.
+  const theme = useChosenTheme(ownBoard.use()) ?? board.theme;
+  const around = useMemo((): Surroundings => ({ board, tokens, theme, showCopies: (tile) => askShare(tile, true) }), [board, tokens, theme]);
   return <SurroundingsProvider value={around}>{children}</SurroundingsProvider>;
 }
 

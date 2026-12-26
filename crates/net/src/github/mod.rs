@@ -51,7 +51,7 @@ pub struct Main<'a> {
     commit: String,
 }
 
-/// A change to be proposed: some folders, each as it is to be from then on.
+/// A change to be proposed: some folders and some files, each as it is to be from then on.
 pub struct Change<'a> {
     /// The branch that is made for it. It names this change and no other.
     pub branch: &'a str,
@@ -60,6 +60,8 @@ pub struct Change<'a> {
     /// What the pull request says.
     pub text: &'a str,
     pub folders: Vec<Folder<'a>>,
+    /// Files by their paths, with their texts. Nothing beside them is changed.
+    pub files: Vec<(String, &'a str)>,
 }
 
 /// A folder with all its files, by their names in it. What else is there goes.
@@ -210,9 +212,10 @@ impl Main<'_> {
     async fn commit(&self, change: &Change<'_>) -> Result<String> {
         let api = self.api;
         let base = sha(&api.commit(&self.commit).await?["tree"])?;
-        let mut tree = Vec::new();
+        let file = |path: &str, text: &str| json!({ "path": path, "mode": "100644", "type": "blob", "content": text });
+        let mut tree: Vec<_> = change.files.iter().map(|(path, text)| file(path, text)).collect();
         for Folder { path, files } in &change.folders {
-            tree.extend(files.iter().map(|(name, text)| json!({ "path": format!("{path}/{name}"), "mode": "100644", "type": "blob", "content": text })));
+            tree.extend(files.iter().map(|(name, text)| file(&format!("{path}/{name}"), text)));
             for (name, is_folder) in self.within(path).await? {
                 if !files.iter().any(|(file, _)| *file == name) {
                     let (mode, kind) = if is_folder { ("040000", "tree") } else { ("100644", "blob") };

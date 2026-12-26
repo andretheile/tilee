@@ -180,7 +180,18 @@ impl<'a> Offers<'a> {
             }
             None => {}
         }
+        self.may_offer_now(account)
+    }
+
+    /// Whether the account did not offer too much in the last hour.
+    fn may_offer_now(&self, account: &str) -> Answer<()> {
         if self.in_an_hour(account, OFFER)? < OFFERS_AN_HOUR { Ok(()) } else { Err(too_many("too_many_offers", format!("at most {OFFERS_AN_HOUR} offers an hour"))) }
+    }
+
+    /// Counts that an account offers something that is stored elsewhere.
+    pub fn offers(&self, account: &str) -> Answer<()> {
+        self.may_offer_now(account)?;
+        Ok(self.log(account, OFFER)?)
     }
 
     /// Whether the account may take something now; why not otherwise.
@@ -211,7 +222,7 @@ impl<'a> Offers<'a> {
             Id::Starter(name) => {
                 self.change("INSERT INTO library_starters (name, hidden_at, taken) VALUES (?, NULL, 1) ON CONFLICT (name) DO UPDATE SET taken = taken + 1", [&**name])
             }
-            Id::Idea(..) | Id::Project(..) => Ok(0),
+            Id::Idea(..) | Id::Project(..) | Id::Look(..) | Id::LookOffer(_) => Ok(0),
         }
         .map(drop)
     }

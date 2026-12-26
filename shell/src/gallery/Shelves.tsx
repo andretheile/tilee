@@ -55,6 +55,7 @@ function GalleryFilters({ filter, values, onFilter }: { filter: GalleryFilter; v
     starters: () => t('Starters'),
     people: () => t('From people here'),
     galleries: () => t('From galleries'),
+    looks: () => t('Looks'),
     ideas: () => t('Ideas'),
   };
   return (

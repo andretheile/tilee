@@ -15,7 +15,7 @@ use tilee_rules::projects::{Hosts, Name};
 use tilee_rules::taken::File;
 use tilee_rules::text::trim;
 
-use super::stored::AboutProject;
+use super::stored::{AboutProject, New, StoredProject, Thing};
 use crate::library::Offer;
 
 /// Which text a person says yes to when they propose a tile, and the text.
@@ -207,6 +207,13 @@ impl Folder {
         });
         let all: Vec<_> = self.files.iter().map(|file| (file.path.clone(), &file.content)).chain(project).collect();
         sha256(stringify(&json!(all)))
+    }
+
+    /// The same as a proposal keeps it, with the version of the text that its person said yes to.
+    pub fn kept<'a>(&'a self, consent: &'a str) -> New<'a> {
+        let project = self.project.as_ref().map(|project| StoredProject { about: project.about(), files: project.files.clone() });
+        let Card { version, words, .. } = &self.card;
+        New { of: Thing::Tile, name: &self.name, version: *version, title: &words.en.title, files: &self.files, project, hash: self.hash(), consent }
     }
 
     /// What is wrong with it by the rules of the gallery.
