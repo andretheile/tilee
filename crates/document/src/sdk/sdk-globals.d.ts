@@ -38,7 +38,7 @@ interface BoardMark {
 type BoardAsk = import('../../../../shell/src/rules/ask.ts').TileAsk;
 
 // The base's classes (BASE_CSS): t-figure, t-lead, t-muted, t-label, t-row, t-chip (with t-warn, t-urgent), t-now, t-check, t-meter, t-button,
-// t-primary, t-field, t-fade, t-empty, t-cover, t-detail; the size --t-top, the body's padding-top; on <body>, is-empty (nothing to show) and t-fill (on a phone the board shows the whole cover, not only the band watchExtent measures).
+// t-primary, t-field, t-fade, t-empty, t-cover, t-detail; for an opened tile with pages t-app, t-menu, t-tabs, t-switch, t-popup (with t-danger), t-dialog, t-actions; the size --t-top, the body's padding-top; on <body>, is-empty (nothing to show) and t-fill (on a phone the board shows the whole cover, not only the band watchExtent measures).
 interface BoardSdk {
   readonly name: string;
   /** The language of the page the tile is on; fixed for the frame's life. */
@@ -95,6 +95,15 @@ interface BoardSdk {
   onOpenNote(fn: (id: string) => void): () => void;
   /** The tile's lines for Now: at most 3, each shown while its window is open. Replaces the earlier ones. */
   setNow(lines: readonly BoardNowLine[]): Promise<void>;
+  // From here to `notice`: only in a document that names a part for pages, menus or windows (PARTS in sdk.rs).
+  /** Where the person is in the opened tile: a path such as `body/trends`, as `data-page` says it. Null at rest, and in a tile without a menu or tabs until it goes somewhere. */
+  readonly page: string | null;
+  /** Goes to a page; one with others below it in the menu or the tabs leads to the one last seen there, else to the first. */
+  go(page: string): void;
+  /** Calls `fn` with the page now and after every change, once its parts are shown: a chart can measure its box then. */
+  onPage(fn: (page: string) => void): () => void;
+  /** A short word at the foot of the opened tile for a few seconds, with one thing to do about it. */
+  notice(text: string, action?: { label: string; run: () => void }): void;
 }
 
 /**

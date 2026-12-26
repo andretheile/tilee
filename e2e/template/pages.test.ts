@@ -65,7 +65,7 @@ const phoneLines = (pages: Record<string, string>): Promise<string[]> => Reposit
 
 /** The pages of the template's examples and of every starter. */
 function ours(): Record<string, string> {
-  const examples = ['todo', 'weather', 'package-tile'].map((name) => [`example-${name}`, ofTemplate(`examples/${name}/index.html`)]);
+  const examples = ['todo', 'weather', 'package-tile', 'bookshelf'].map((name) => [`example-${name}`, ofTemplate(`examples/${name}/index.html`)]);
   return Object.fromEntries([...examples, ...Object.entries(starters()).map(([name, starter]) => [`starter-${name}`, starter.pages.en])]);
 }
 

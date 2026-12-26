@@ -92,7 +92,7 @@ impl Leave {
             ),
             "/gallery" => (
                 format!("Gallery · {name}"),
-                Some("Small apps to try without an account: shopping list, chores, budget, calendar, birthdays, shared costs and more. Each one shows made-up data.".to_owned()),
+                Some("Apps to try without an account: shopping list, chores, budget, calendar, birthdays, shared costs and more. Each one shows made-up data.".to_owned()),
             ),
             "/help" => (format!("Help · {name}"), Some(format!("How {name} works: tiles and the gallery, your day and the chats, sharing with others, and your account."))),
             _ if path.strip_prefix("/help/").is_some_and(|part| HELP.contains(&part)) => (format!("Help · {name}"), None),
