@@ -11,6 +11,9 @@ use super::{escaped, replace};
 /// Where a search engine learns which pages there are.
 pub(super) const SITEMAP: &str = "/sitemap.xml";
 
+/// What `/link-picture.png` shows (`e2e/films/link-picture.ts` draws it), for whoever does not see it.
+const PICTURE: &str = "Personal apps you can change until they fit. Below, a tile named Daycare says who collects a child on each day of a week, and that Thursday needs Grandma.";
+
 /// The parts of the help, each at `/help/<part>`. Any other address below the help shows the short help, and is not found.
 /// `docs/test-vectors/help-pages.json` has them too, by which the page is held to the same.
 const HELP: [&str; 16] = [
@@ -119,9 +122,19 @@ impl OwnPage<'_> {
             format!(r#"<meta property="og:site_name" content="{}" />"#, escaped(&hub.name)),
             format!(r#"<meta property="og:title" content="{title}" />"#),
             format!(r#"<meta property="og:url" content="{origin}{path}" />"#),
-            format!(r#"<meta property="og:image" content="{origin}/icon-512.png" />"#),
-            r#"<meta name="twitter:card" content="summary" />"#.to_owned(),
         ]);
+        // The picture has Tilee's name in it, so a server with a name of its own shows the icon.
+        head.extend(if hub.name == "Tilee" {
+            vec![
+                format!(r#"<meta property="og:image" content="{origin}/link-picture.png" />"#),
+                r#"<meta property="og:image:width" content="1200" />"#.to_owned(),
+                r#"<meta property="og:image:height" content="630" />"#.to_owned(),
+                format!(r#"<meta property="og:image:alt" content="{PICTURE}" />"#),
+                r#"<meta name="twitter:card" content="summary_large_image" />"#.to_owned(),
+            ]
+        } else {
+            vec![format!(r#"<meta property="og:image" content="{origin}/icon-512.png" />"#), r#"<meta name="twitter:card" content="summary" />"#.to_owned()]
+        });
         let about = description.map(|description| format!("<p>{description}</p>")).unwrap_or_default();
         let words = format!(r#"<noscript><h1>{title}</h1>{about}<p><a href="/gallery">Gallery</a> · <a href="/help">Help</a></p></noscript>"#);
         let html = replace(html, "<title>", "</title>", &head.join("\n    "));
