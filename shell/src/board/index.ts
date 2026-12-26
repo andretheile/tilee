@@ -1,0 +1,7 @@
+// The board of the person: loaded and kept current, arranged, and shown.
+
+export { putOnBoard, saveLayout, savePageLayout, takeOffBoard, useLayoutOnItsWay, usePageLayoutOnItsWay } from './arrangement.ts';
+export { beginVisit, board, boardFailure, boardTold, boardView, leaveBoard, loadBoard, showBoard, showView, whenBoardCame, type Came } from './loaded.ts';
+export { showTile, useNewTiles } from './new-tiles.ts';
+export { shownBoard } from './shown.ts';
+export { countVisits } from './visits.ts';

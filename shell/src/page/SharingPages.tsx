@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useId, useRef, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
-import { BackToBoard, EditNotice, firstSteps, ToTop, TopBar } from '../components/Chrome.tsx';
+import { BackToBoard, SaidOverBoard, firstSteps, ToTop, TopBar } from '../components/Chrome.tsx';
 import { PageFoot } from '../components/Foot.tsx';
 import { BarOrnament } from '../components/Ornament.tsx';
 import { ActingBanner } from '../components/PageAccounts.tsx';
@@ -44,7 +44,7 @@ function SubPage({ board, tokens, state, current, children, sheet = null, sheetO
     <div className="page page-sub" data-has-dock={chat.inBar ? undefined : ''} data-chat-open={chat.open ? '' : undefined}>
       <TopBar bar={bar} board={board} state={state} client={client} place={current} heading={<BackToBoard board={board} />} ornament={<BarOrnament board={board} tokens={tokens} />} chat={sheetOpen ? null : chat.bar} onFirstSteps={firstSteps(state, client)} />
       <ActingBanner state={state} client={client} />
-      {state.editNotice && <EditNotice message={state.editNotice.message} tone={state.editNotice.tone} onDismiss={() => client.dismissEditNotice()} />}
+      <SaidOverBoard />
       <MarkNotice />
       <nav className="tabs" aria-label={t('Sharing')}>
         <a className="tab" href="/shared" aria-current={current === 'shared' ? 'page' : undefined} onClick={linkTo('/shared')}>

@@ -4,7 +4,9 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { hasPinnedWidget, parseWidgetRef, type PinnedEntry } from '../shared/index.ts';
-import { boardWithEdits, canReach, errorSentence, type BoardClient, type ClientState } from '../client.ts';
+import { canReach, errorSentence, type ClientState } from '../client.ts';
+import { putOnBoard, removeTile } from '../board/arrangement.ts';
+import { showTile } from '../board/new-tiles.ts';
 import { cameByKey } from '../focus.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
@@ -67,12 +69,12 @@ export function TakenOffNotice({ taken, onUndo, onEnd }: { taken: TakenOff | nul
  * while its page is open). On a board that lives on the hub, which has no builder to do it, a tile can
  * also be removed for good from here, after a question.
  */
-export function TakenOffDialog({ state, client, putBack, onClose }: { state: ClientState; client: BoardClient; putBack?: PutBack; onClose: () => void }) {
+export function TakenOffDialog({ state, putBack, onClose }: { state: ClientState; putBack?: PutBack; onClose: () => void }) {
   const modal = useModal(onClose);
   const titleId = useId();
   /** The tile whose removal is being asked about, and what went wrong with one. */
   const [removing, setRemoving] = useState<{ name: string; busy: boolean; error: string | null } | null>(null);
-  const board = boardWithEdits(state);
+  const { board } = state;
   if (!board) return null;
   // An edit of the layout wakes a sleeping workspace, or runs directly on the hub.
   const onHub = state.workspaceMode === 'hub';
@@ -86,8 +88,8 @@ export function TakenOffDialog({ state, client, putBack, onClose }: { state: Cli
     onClose();
     if (putBack) return putBack.run(name);
     // From a page beside the board: it goes there with the tile.
-    void client.putOnBoard(name, size);
-    client.showTile(name);
+    void putOnBoard(name, size);
+    showTile(name);
     navigate('/');
   };
   const word = putBack?.folder ? t('Put into this folder') : t('Put back#tile');
@@ -116,7 +118,7 @@ export function TakenOffDialog({ state, client, putBack, onClose }: { state: Cli
                       disabled={removing.busy}
                       onClick={() => {
                         setRemoving({ name, busy: true, error: null });
-                        client.removeWidget(name).then(
+                        removeTile(name).then(
                           () => setRemoving(null),
                           (error: unknown) => setRemoving({ name, busy: false, error: errorSentence(error) }),
                         );

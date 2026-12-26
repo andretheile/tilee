@@ -5,6 +5,7 @@
 
 import { useEffect, useSyncExternalStore } from 'react';
 import { client, useShownState } from './board-client.ts';
+import { boardFailure } from './board/index.ts';
 import { keepBoardShown } from './board-shown.ts';
 import { chunk } from './chunks.ts';
 import { InvitePage, ResetPage, SignInPage } from './components/Account.tsx';
@@ -15,11 +16,11 @@ import { BoardStatus, Part, PartFailed } from './components/Part.tsx';
 import { FrontPage } from './components/FrontPage.tsx';
 import { VisitorGalleryPage } from './components/VisitorGallery.tsx';
 import { GALLERY_ROUTE } from './gallery.ts';
+import { errorSentence } from './error-sentence.ts';
 import { navigate, useApplyTheme, useThemeTokens, WAITING_THEME } from './hooks.ts';
 import { t } from './i18n/index.ts';
 import { LOGIN_ROUTE } from './login-path.ts';
 import { wall } from './wall.ts';
-import { holdReload } from './page-build.ts';
 import { askSigninOptionsOnce, knownSigninOptions, subscribeSigninOptions } from './signin-options.ts';
 
 const signedInPart = chunk(() => import('./SignedIn.tsx'));
@@ -32,6 +33,7 @@ const SIGNUP_ROUTE = /^\/signup\/?$/;
 
 export function BoardApp({ path }: { path: string }) {
   const state = useShownState();
+  const failure = boardFailure.use();
   // Signed out, there is no board to wait for: the standard look shows as it is. Until a board's own
   // theme is known, the page shows the standard look's plain page in the system's light or dark, so
   // that a dark board never opens on a light page.
@@ -45,8 +47,6 @@ export function BoardApp({ path }: { path: string }) {
     client.start();
     return () => client.stop();
   }, []);
-  // A page with something unsent waits for the person's reload (page-build.ts).
-  useEffect(() => holdReload(client.waitsUnsent), []);
 
   const board = state.board;
   // The first visit: /welcome instead of the board while it is ahead, and the
@@ -145,10 +145,10 @@ export function BoardApp({ path }: { path: string }) {
   if (!board) {
     return (
       <BoardStatus connection={state.connection}>
-        {state.loadError ? (
+        {failure !== null ? (
           <>
             <p className="status-title">{t("Can't reach the server")}</p>
-            <p className="status-text">{state.loadError}</p>
+            <p className="status-text">{errorSentence(failure)}</p>
             <button type="button" className="button" onClick={() => void client.refreshBoard()}>
               {t('Try again')}
             </button>

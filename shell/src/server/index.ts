@@ -12,7 +12,6 @@ export { kept, useKept, useLoaded, type Kept, type Seen } from './kept.ts';
 export { outcomeOf, outcomeThere } from './outcomes.ts';
 export { hear, useHeard, whenFirstUp, whenMissed } from './stream.ts';
 export { whenLeaving, whenSignedOut } from './session.ts';
-export { hear, whenFirstUp, whenMissed } from './stream.ts';
 
 // For client.ts alone, which has the session until the last area has left it.
 export { leaving, sendsBy, signedOut } from './session.ts';

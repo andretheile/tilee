@@ -33,8 +33,11 @@ import {
 import { addToFolder, dissolved, withCollapsed, folderKeyFor, moveIntoFolder, newFolderWith, putBackAt, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames, withoutOwnersTiles, withoutTile } from '../folders.ts';
 import { besideDay, movedOnPhone, openPlaces, wholeRows, type Rect } from '../layout.ts';
 import { lastEmpty, useQuiet } from '../collapse.ts';
-import { useNewTiles } from '../show-new-tiles.ts';
-import { canReach, editWaits, type BoardClient, type ClientState } from '../client.ts';
+import { backToOwnOrder, saveLayout, savePageLayout, useLayoutOnItsWay, usePageLayoutOnItsWay } from '../board/arrangement.ts';
+import { showView } from '../board/loaded.ts';
+import { showTile, useNewTiles } from '../board/new-tiles.ts';
+import { waitsForWake } from '../parts/edits.ts';
+import { canReach, type BoardClient, type ClientState } from '../client.ts';
 import { dayText, linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNarrow, useNowUntil, usePath, useSearch, useToday } from '../hooks.ts';
 import { kept, useKept, type Shares } from '../server/index.ts';
 import { useHeld } from '../parts/held.ts';
@@ -51,7 +54,7 @@ import { t, tx } from '../i18n/index.ts';
 import { PageFoot } from './Foot.tsx';
 import { BarOrnament, Ornament } from './Ornament.tsx';
 import { ArrangeBar, useArrangeGrid, useStagedLayout, withWidget, type ArrangeTarget } from './Arrange.tsx';
-import { EditNotice, PublishedBanner, ToTop, TopBar } from './Chrome.tsx';
+import { EditNotice, PublishedBanner, SaidOverBoard, ToTop, TopBar } from './Chrome.tsx';
 import { FirstSteps, useFirstSteps } from './FirstSteps.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { settingsOfPath, settingsPath, type SettingsFocus, type ShownEntry } from '../settings-place.ts';
@@ -308,7 +311,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
   const pageOrder = board.board.page?.pinned ?? defaultPageOrder(pinned, audiences);
   const arrangingPage = arranging && target === 'page';
   const staged = useStagedLayout(arrangingPage ? pageOrder : pinned, (next) =>
-    target === 'page' ? client.savePageLayout(next.filter((entry): entry is PinnedTile => !isFolder(entry))) : client.saveLayout(next),
+    target === 'page' ? savePageLayout(next.filter((entry): entry is PinnedTile => !isFolder(entry))) : saveLayout(next),
   );
   const layout = arranging ? staged.layout : pinned;
   // A look whose board is a list has the phone's order on every screen, also to arrange it; the person's
@@ -348,7 +351,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
   const stopArranging = useCallback(() => {
     staged.flush();
     setArranging(false);
-    if (arrangedChanged.current && arrangedToday.current) void client.dropArranged().catch(() => {});
+    if (arrangedChanged.current && arrangedToday.current) void backToOwnOrder().catch(() => {});
     arrangedChanged.current = false;
   }, [staged, client]);
   // The First steps card: on the person's own board, not while acting for a page account, arranging
@@ -428,13 +431,13 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
   const place = (next: PinnedEntry[] | null, said: string) => {
     if (!next) return;
     if (arranging) return arrange(next, said);
-    void client.saveLayout(withNames(layout, next, titleOf));
+    void saveLayout(withNames(layout, next, titleOf));
     setAnnouncement(said);
   };
   // Collapsing a tile to its bar, on the board and in a folder: the person's choice, kept with the
   // board where its arrangement can be saved; greyed while the workspace is offline, as arranging is.
   // A choice that is what the tile is by itself (null) takes the field away: it follows its page again.
-  const collapse = server && !published && !arrangingPage ? { online, onChange: (widget: string, collapsed: boolean | null) => void client.saveLayout(withCollapsed(layout, widget, collapsed)) } : null;
+  const collapse = server && !published && !arrangingPage ? { online, onChange: (widget: string, collapsed: boolean | null) => void saveLayout(withCollapsed(layout, widget, collapsed)) } : null;
   const intoFolder = (widget: string, key: string) => {
     const target = folderByKey(layout, key);
     if (!target) return;
@@ -461,7 +464,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
     if (!taken) return;
     setTaken(null);
     place(putBackAt(layout, taken.before, taken.widget), '');
-    client.showTile(taken.widget);
+    showTile(taken.widget);
   };
   /** Back from the list of the "+", at a free place: of the folder that is open, else of the board. */
   const putBack = (widget: string) => {
@@ -469,7 +472,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
       place(addToFolder(layout, openedFolder.folder, widget, board.widgets[widget]?.manifest.size ?? DEFAULT_SIZE), t('{title} is in the folder “{folder}”.', { title: titleOf(widget), folder: openedName ?? '' }));
       askShareLike(widget, openedFolder.folder);
     } else place(withWidget(board, layout, widget), t('{title} is on the board.', { title: titleOf(widget) }));
-    client.showTile(widget);
+    showTile(widget);
   };
   /** What a tile's menu offers about where it stands: into a folder on the board; out of it, and its cover, in its folder. */
   const placesOf = (widget: string, folderKey: string | null): TileMenuEntry[] => {
@@ -519,7 +522,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
   // Today's order of the board, sent by the routine that arranges it: on the owner's own board (the
   // hub gives it to no other view), in the phone's column and on the wide grid, never while arranging.
   const todayOrder = board.arranged && server && !published && !arranging ? board.arranged : null;
-  const arrangedLine = !wall && todayOrder ? <ArrangedLine arranged={todayOrder} onOwn={() => void client.dropArranged().catch(() => {})} /> : null;
+  const arrangedLine = !wall && todayOrder ? <ArrangedLine arranged={todayOrder} onOwn={() => void backToOwnOrder().catch(() => {})} /> : null;
   /** Where Today stands without a tile's card, its note the board's headline (looks.ts). */
   const headline = look.today;
   // Today: on the board itself, never while arranging nor in the published view.
@@ -582,8 +585,16 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
     );
   };
 
-  const newOf = useNewTiles({ client, state, layout, folder: openedFolder?.folder ?? null, active: server && !published && !wall && !arranging && !sheet && !settings });
+  const newOf = useNewTiles({
+    layout,
+    folder: openedFolder?.folder ?? null,
+    active: server && !published && !wall && !arranging && !sheet && !settings,
+    focusElsewhere: toChat.waits(),
+    shownElsewhere: state.firstStepsAsked !== null,
+  });
 
+  const layoutOnItsWay = useLayoutOnItsWay();
+  const pageOnItsWay = usePageLayoutOnItsWay();
   const bar = useRef<HTMLElement>(null);
   const sheetTitleId = useId();
 
@@ -633,7 +644,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
         }
         more={[
           ...arrangeEntries.map(({ run, ...entry }) => ({ ...entry, onSelect: run })),
-          ...(server && !published && board.hasUnpublishedChanges ? [{ key: 'published', label: t('See it as others do'), icon: <EyeIcon size={14} />, onSelect: () => client.setView('published') }] : []),
+          ...(server && !published && board.hasUnpublishedChanges ? [{ key: 'published', label: t('See it as others do'), icon: <EyeIcon size={14} />, onSelect: () => showView('published') }] : []),
         ]}
         onSettings={() => openSettings()}
         makingSaid={firstSteps.shown || waitShown}
@@ -645,8 +656,8 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
       {server && <ActingBanner state={state} client={client} />}
       {!wall && (
         <>
-          {published && <PublishedBanner onBack={() => client.setView('draft')} />}
-          {state.editNotice && <EditNotice message={state.editNotice.message} tone={state.editNotice.tone} onDismiss={() => client.dismissEditNotice()} />}
+          {published && <PublishedBanner onBack={() => showView('draft')} />}
+          <SaidOverBoard />
           {server && signinFailure && <EditNotice message={() => signinFailureText(signinFailure, state.mailOptions?.registration ?? null)} onDismiss={dismissSigninFailure} />}
           {/* What the user's tiles marked in their name, said outside the tiles. */}
           {server && <MarkNotice />}
@@ -659,7 +670,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
           layout={openedFolder ? openedFolder.subTiles : layout}
           folderName={openedName}
           online={online}
-          waiting={editWaits(state, arrangingPage ? 'page' : 'layout')}
+          waiting={waitsForWake(arrangingPage ? pageOnItsWay : layoutOnItsWay, board.workspace)}
           announcement={announcement}
           onAdd={(name) => arrange(withWidget(board, layout, name), t('{title} is on the page.', { title: titleOf(name) }))}
           onDone={stopArranging}
@@ -676,7 +687,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
               ? () => {
                   // What waits goes first, so that the page's own arrangement ends last.
                   staged.flush();
-                  void client.savePageLayout(null);
+                  void savePageLayout(null);
                 }
               : undefined
           }

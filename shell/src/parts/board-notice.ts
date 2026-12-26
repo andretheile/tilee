@@ -16,6 +16,8 @@ export interface BoardNotice {
 const said = store<BoardNotice | null>(null);
 whenSignedOut(() => said.set(null));
 
+export const boardNotice = said.get;
+/** The same in a component. */
 export const useBoardNotice = said.use;
 
 export const sayOverBoard = (notice: BoardNotice): void => said.set(notice);

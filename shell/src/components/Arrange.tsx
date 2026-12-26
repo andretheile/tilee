@@ -3,7 +3,7 @@
 // (AddTile.tsx); only the page's own arrangement, whose tiles have neither, is filled and emptied here. A layer over each tile takes the pointer, so
 // a widget's frame never sees it; moves and sizes snap to the grid; a tile placed onto others pushes
 // them down; tiles are at least 2 by 1. Each finished change is sent as the whole pinned list, a
-// moment after the last one, and shows at once (client.saveLayout). On a narrow screen the tiles stand
+// moment after the last one, and shows at once (board/arrangement.ts). On a narrow screen the tiles stand
 // in one column, in the phone's own order (phoneOrder): there arranging moves them up and down in it
 // (Board.tsx, PhoneMoves), and the grid's places stay as they are.
 
@@ -24,7 +24,7 @@ const SEND_AFTER_MS = 450;
  * The layout while arranging: changes show at once and are sent a moment after the last one, so
  * that a run of arrow keys becomes one edit. Leaving arrange mode sends what is waiting.
  */
-export function useStagedLayout(pinned: PinnedEntry[], save: (layout: PinnedEntry[]) => Promise<void>) {
+export function useStagedLayout(pinned: PinnedEntry[], save: (layout: PinnedEntry[]) => Promise<unknown>) {
   const [staged, setStaged] = useState<PinnedEntry[] | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const waiting = useRef<PinnedEntry[] | null>(null);

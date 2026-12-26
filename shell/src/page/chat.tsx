@@ -3,9 +3,10 @@
 
 import { useSyncExternalStore } from 'react';
 import { client } from '../board-client.ts';
+import { shownBoard } from '../board/index.ts';
 import * as chat from '../chat/index.ts';
 import { ChangedOffer, FoundTiles, PreparedCopy, underAnswer, type OfRun } from '../chat/index.ts';
-import { boardWithEdits, whyNotThere } from '../client.ts';
+import { whyNotThere } from '../client.ts';
 import { AskedKeys } from '../components/AskedKeys.tsx';
 import { ChangedHint, ChatCopy } from '../components/ChatCopies.tsx';
 import { openSettingsFrom } from '../components/Chrome.tsx';
@@ -14,8 +15,10 @@ import { OfferCards } from '../components/OfferCards.tsx';
 import { SettingProposalCard } from '../components/ProjectSettings.tsx';
 import { offeredEntries } from '../components/settings-entries.ts';
 import { navigate, useThemeTokens } from '../hooks.ts';
+import { triedLook, tryLook } from '../look/index.ts';
 import { toChat } from '../parts/to-chat.ts';
 import { canReach } from '../rules/workspace.ts';
+import type { BoardResponse } from '../shared/index.ts';
 import { entryName, settingsOfPath } from '../settings-place.ts';
 import { ContentsChanged, ProposedChanges } from '../tile/index.ts';
 
@@ -26,21 +29,21 @@ const useClient = () => useSyncExternalStore(client.subscribe, client.getState);
 function tellAround(): void {
   const state = client.getState();
   const now: chat.Around = {
-    board: boardWithEdits(state),
+    board: shownBoard.get() as BoardResponse | null,
     onHub: state.workspaceMode === 'hub',
     noBuilder: state.noBuilder,
     hears: state.mailOptions?.voice === true,
     notThere: whyNotThere(state),
-    tryingLook: state.tryingLook,
+    tryingLook: triedLook.get(),
   };
   const before = chat.around.get();
   if ((Object.keys(now) as (keyof chat.Around)[]).some((key) => now[key] !== before[key])) chat.around.set(now);
 }
-client.subscribe(tellAround);
+for (const told of [client, shownBoard, triedLook]) told.subscribe(tellAround);
 tellAround();
 
 chat.page.fill({
-  tryLook: (name) => client.tryLook(name),
+  tryLook,
   spokenWords: (sound) => client.spokenWords(sound),
   settingsPage: (name) => {
     const state = client.getState();
@@ -123,7 +126,7 @@ function SettingProposals({ run }: OfRun) {
 underAnswer.add({ at: 'project-settings', load: () => void (client.getState().projects ?? client.loadProjects()), OfRun: SettingProposals });
 
 /** The board's look, for the previews of tiles. */
-const useTokens = () => useThemeTokens(boardWithEdits(useClient())?.theme);
+const useTokens = () => useThemeTokens(shownBoard.use()?.theme);
 FoundTiles.fill((found) => <OfferCards {...found} client={client} tokens={useTokens()} libraryStamp={useClient().libraryStamp} />);
 PreparedCopy.fill((copy) => <ChatCopy {...copy} client={client} state={useClient()} tokens={useTokens()} />);
 ChangedOffer.fill((tile) => <ChangedHint {...tile} client={client} state={useClient()} />);

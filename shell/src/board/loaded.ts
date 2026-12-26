@@ -2,7 +2,7 @@
 // it reads it here.
 
 import { store } from '../parts/store.ts';
-import { ask, hear, whenFirstUp, whenSignedOut, type BoardResponse, type BoardView } from '../server/index.ts';
+import { ask, hear, whenFirstUp, whenSignedOut, type BoardResponse, type BoardView, type RefreshStatus } from '../server/index.ts';
 
 /**
  * The board is asked for once more after news that an answer may not have; one such follow-up starts at most this often. So
@@ -167,6 +167,12 @@ hear<{ ref: string; revision: string }>('shared-widget', ({ ref, revision }) => 
 });
 // What the hub said between the page's first request and the stream went past it.
 whenFirstUp(() => void loadBoard());
+hear<{ widgets: Record<string, RefreshStatus> }>('refresh', ({ widgets }) =>
+  boardTold((now) => {
+    const known = Object.entries(widgets).filter(([tile]) => now.widgets[tile]?.refresh);
+    return { ...now, widgets: { ...now.widgets, ...Object.fromEntries(known.map(([tile, refresh]) => [tile, { ...now.widgets[tile]!, refresh }])) } };
+  }, true),
+);
 
 /** The page needs the board no more: nothing of it is asked for by itself. */
 export function leaveBoard(): void {

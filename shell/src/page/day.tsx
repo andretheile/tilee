@@ -5,6 +5,7 @@ import { useEffect, useMemo, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
 import { underAnswer } from '../chat/index.ts';
 import { inBar } from '../components/Chrome.tsx';
+import { showBoard, type Came } from '../board/index.ts';
 import { settingsSections } from '../components/settings-entries.ts';
 import { audienceSentence } from '../components/Tile.tsx';
 import {
@@ -35,7 +36,7 @@ type State = ReturnType<typeof client.getState>;
 
 export const today = new Today({
   get: () => client.getState().board,
-  show: (board) => client.showBoard(board),
+  show: (now) => showBoard(() => now as Came['board']),
   refresh: () => client.refreshBoard(),
 });
 

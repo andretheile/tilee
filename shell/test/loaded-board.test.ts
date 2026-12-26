@@ -2,32 +2,10 @@
 // more often than once a second.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Stream } from './as-page.ts';
+import { beginVisit, board, boardFailure, boardTold, boardView, loadBoard, showBoard, showView, whenBoardCame } from '../src/board/loaded.ts';
 import type { BoardResponse } from '../src/server/index.ts';
-
-/** The browser's stream of live news: the newest one opened, and what is said on it. */
-class Stream {
-  static readonly CLOSED = 2;
-  static last: Stream;
-  readyState = 1;
-  onopen: (() => void) | null = null;
-  readonly #hear = new Map<string, ((event: unknown) => void)[]>();
-  constructor() {
-    Stream.last = this;
-  }
-  addEventListener(name: string, hear: (event: unknown) => void) {
-    this.#hear.set(name, [...(this.#hear.get(name) ?? []), hear]);
-  }
-  say(name: string, data: object = {}) {
-    for (const hear of this.#hear.get(name) ?? []) hear({ data: JSON.stringify(data) });
-  }
-  close() {}
-}
-
-vi.stubGlobal('window', globalThis);
-vi.stubGlobal('EventSource', Stream);
-
-const { openStream, sendsBy, signedOut } = await import('../src/server/index.ts');
-const { beginVisit, board, boardFailure, boardTold, boardView, loadBoard, showBoard, showView, whenBoardCame } = await import('../src/board/loaded.ts');
+import { openStream, sendsBy, signedOut } from '../src/server/index.ts';
 
 const widget = (revision: string, more: object = {}) => ({ revision, manifest: { title: 'A' }, ...more });
 const boardOf = (title: string, widgets: object = {}) => ({ mode: 'server', user: 'ada', view: 'draft', board: { title, pinned: [] }, widgets }) as unknown as BoardResponse;

@@ -84,7 +84,7 @@ export function SignedIn({ path, board, tokens, state }: Props) {
       <WithDay state={state}>
         <WithNotes state={state}>
           {backdrop}
-          {!wall && <TryingLook state={state} client={client} />}
+          {!wall && <TryingLook board={board} />}
           <LookInUse value={lookOf(board.theme)}>
             <Page path={path} sharedWidget={sharedWidget} board={board} tokens={tokens} state={state} />
           </LookInUse>

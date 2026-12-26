@@ -5,12 +5,13 @@
 import { errorSentence, notWoken } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
 import { toldText, type Told } from '../i18n/said.ts';
+import { holdReload } from '../page-build.ts';
 import { UnreachableError, whenBack } from '../reach.ts';
 import { HubError } from '../request.ts';
-import { outcomeOf, outcomeThere, whenSignedOut, type BoardChanged } from '../server/index.ts';
-import type { BoardResponse } from '../shared/index.ts';
+import { isWaking } from '../rules/workspace.ts';
+import { outcomeOf, outcomeThere, whenSignedOut, type BoardChanged, type BoardResponse } from '../server/index.ts';
 import { dropBoardNotice, sayOverBoard } from './board-notice.ts';
-import { store } from './store.ts';
+import { store, type Read } from './store.ts';
 
 /** How long the page waits for the board to show a change that was made. */
 const SETTLE_MS = 15_000;
@@ -28,6 +29,9 @@ let behind: BoardBehind = { refresh: () => Promise.resolve() };
 /** Who has the board; the page says so before anything is drawn. */
 export const editsAreOf = (board: BoardBehind): void => void (behind = board);
 
+/** The board may be another one, by something that is no edit: it is asked for once more. */
+export const boardAgain = (): Promise<void> => behind.refresh();
+
 export interface Pending<T> {
   readonly value: T;
   /** The hub has not taken it yet: it is on its way there, or the hub holds it while the workspace wakes. */
@@ -36,10 +40,11 @@ export interface Pending<T> {
   readonly isMade: boolean;
 }
 
-export interface Edit<T> {
-  readonly get: () => Pending<T> | null;
-  /** The change that is on its way, in a component; null while there is none. */
-  readonly use: () => Pending<T> | null;
+/** Whether a change waits for the workspace to wake: the hub holds it until the workspace is there. */
+export const waitsForWake = (pending: Pending<unknown> | null, workspace: Parameters<typeof isWaking>[0]): boolean => pending !== null && !pending.isTaken && isWaking(workspace);
+
+/** What it reads is the change that is on its way; null while there is none. */
+export interface Edit<T> extends Read<Pending<T> | null> {
   /**
    * Shows the change and sends it; a newer one takes the place of one that is on its way. The answer comes once the hub
    * has taken it, and is false when it is known by then that it was not made.
@@ -70,6 +75,7 @@ function canonical(value: unknown): string {
 export function edits<T>({ name, put, of, notMade }: Kind<T>): Edit<T> {
   const pending = store<Pending<T> | null>(null);
   whenSignedOut(() => pending.set(null));
+  holdReload(() => pending.get() !== null);
 
   /** Tries until the server is there, which may restart just now; null when a newer change took its place meanwhile. */
   const taken = async (mine: Pending<T>): Promise<BoardChanged | null> => {
@@ -116,6 +122,7 @@ export function edits<T>({ name, put, of, notMade }: Kind<T>): Edit<T> {
 
   return {
     get: pending.get,
+    subscribe: pending.subscribe,
     use: pending.use,
     send: async (value) => {
       const sent: Pending<T> = { value, isTaken: false, isMade: false };

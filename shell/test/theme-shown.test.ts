@@ -1,13 +1,11 @@
 // Which theme the page shows (src/look/theme.ts): the board's, one on its way, one the settings show, and a look that the
 // person only tries.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_THEME, type BoardResponse, type OwnLook, type ThemeFile } from '../src/shared/index.ts';
-
-vi.stubGlobal('window', globalThis);
-
-const { sendsBy, signedOut } = await import('../src/server/index.ts');
-const { chosenTheme, previewTheme, removeLook, saveTheme, themeSeen, tryLook } = await import('../src/look/theme.ts');
+import { beforeEach, describe, expect, it } from 'vitest';
+import './as-page.ts';
+import { chosenTheme, previewTheme, removeLook, saveTheme, themeSeen, tryLook } from '../src/look/theme.ts';
+import { sendsBy, signedOut, type BoardResponse } from '../src/server/index.ts';
+import { DEFAULT_THEME, type OwnLook, type ThemeFile } from '../src/shared/index.ts';
 
 const cookbook: OwnLook = { name: 'cookbook', title: { en: 'Cookbook', de: 'Kochbuch' }, base: 'tilee', wears: {} } as unknown as OwnLook;
 const boardOf = (theme: ThemeFile, looks: OwnLook[] = [cookbook]) => ({ theme, looks }) as unknown as BoardResponse;

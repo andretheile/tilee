@@ -85,7 +85,7 @@ export function AddMenu({ board, state, client, place, putBack }: { board: Board
           </div>
         </MenuPopover>
       )}
-      {listing && <TakenOffDialog state={state} client={client} putBack={putBack} onClose={() => setListing(false)} />}
+      {listing && <TakenOffDialog state={state} putBack={putBack} onClose={() => setListing(false)} />}
     </div>
   );
 }

@@ -6,8 +6,9 @@
 
 import { useId, useRef, useState } from 'react';
 import { hasPinnedWidget } from '../shared/index.ts';
-import { boardWithEdits, canReach, isWaking, type BoardClient, type ClientState } from '../client.ts';
 import { othersPageSentence } from '../gallery.ts';
+import { canReach, isWaking } from '../rules/workspace.ts';
+import { type BoardClient, type ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { useWindow } from '../windows.ts';
 import { CloseButton } from './CloseButton.tsx';
@@ -29,7 +30,7 @@ export function PlaceButton({ widgetRef, title, ownerName, size, state, client }
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  const board = boardWithEdits(state);
+  const { board } = state;
   if (!board || board.mode !== 'server' || board.user === widgetRef.slice(1).split('/')[0]) return null;
   const on = hasPinnedWidget(board.board.pinned, widgetRef);
   // An edit of the board wakes a sleeping workspace, or runs directly on the hub.

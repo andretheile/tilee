@@ -17,7 +17,7 @@ import { saidText } from '../i18n/said.ts';
 import { showWhenThere } from '../show-place.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { language, t, useLanguage, type Language } from '../i18n/index.ts';
-import { BackToBoard, EditNotice, firstSteps, openSettingsFrom, ToTop, TopBar } from './Chrome.tsx';
+import { BackToBoard, SaidOverBoard, firstSteps, openSettingsFrom, ToTop, TopBar } from './Chrome.tsx';
 import { toChat } from '../parts/to-chat.ts';
 import { PageFoot } from './Foot.tsx';
 import { CardFace, GalleryFilters, GallerySection, SEARCH_MAX, useGalleryView, useLivePreviews } from './GalleryCards.tsx';
@@ -177,7 +177,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
     <div className="page page-sub gallery-page" data-has-dock={chat.inBar ? undefined : ''} data-chat-open={chat.open ? '' : undefined}>
       <TopBar bar={bar} board={board} state={state} client={client} place="gallery" heading={<BackToBoard board={board} />} ornament={<BarOrnament board={board} tokens={tokens} />} chat={chat.bar} onFirstSteps={firstSteps(state, client)} />
       <ActingBanner state={state} client={client} />
-      {state.editNotice && <EditNotice message={state.editNotice.message} tone={state.editNotice.tone} onDismiss={() => client.dismissEditNotice()} />}
+      <SaidOverBoard />
       <main className="sub-main">
         <div className="sub-intro">
           <h1 className="sub-title">{t('Gallery')}</h1>

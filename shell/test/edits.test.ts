@@ -1,14 +1,12 @@
 // A change of the person's board on its way (src/parts/edits.ts): what the page shows meanwhile, and when that ends.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import './as-page.ts';
 import { toldText } from '../src/i18n/said.ts';
 import { dropBoardNotice, sayOverBoard, type BoardNotice } from '../src/parts/board-notice.ts';
 import { editsAreOf, edits } from '../src/parts/edits.ts';
 import { HubError } from '../src/request.ts';
-import type { BoardChanged } from '../src/server/index.ts';
-import type { BoardResponse } from '../src/shared/index.ts';
-
-vi.stubGlobal('window', globalThis);
+import type { BoardChanged, BoardResponse } from '../src/server/index.ts';
 
 /** What stands over the board, as the last one said it. */
 let over: BoardNotice | null;

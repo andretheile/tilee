@@ -3,25 +3,30 @@
 
 import { useEffect } from 'react';
 import { client } from '../board-client.ts';
+import { boardView, loadBoard, showBoard, type Came } from '../board/index.ts';
+import { holdReload } from '../page-build.ts';
+import { sayOverBoard } from '../parts/board-notice.ts';
 import { toChat } from '../parts/to-chat.ts';
-import { loadProposals, standOn } from '../tile/index.ts';
+import { changesWait, loadProposals, standOn } from '../tile/index.ts';
 
 const now = client.getState;
 
 standOn({
   subscribe: client.subscribe,
   board: () => now().board,
-  view: () => now().view,
+  view: boardView.get,
   me: () => now().me?.handle ?? null,
   actor: () => now().actor,
   onHub: () => now().workspaceMode === 'hub',
-  show: (board) => client.showBoard(board),
-  refresh: () => client.refreshBoard(),
-  say: (message, tone) => client.say(message, tone),
+  show: (board) => showBoard(() => board as Came['board']),
+  refresh: loadBoard,
+  say: (message, tone) => sayOverBoard({ about: 'data', message, ...(tone && { tone }) }),
   signedOut: () => client.sessionOver(),
   giveFiles: (tile, chat, files) => toChat.takeFiles(tile, chat, files),
   readAgain: (made) => client.askProposedAgain(made),
 });
+
+holdReload(changesWait);
 
 /** What was proposed for the tiles of `account`, from the first moment that its board shows. */
 export function useProposals(account: string | null): void {

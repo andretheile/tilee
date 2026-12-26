@@ -9,6 +9,7 @@ import { still } from '../lite.ts';
 import { offers } from '../parts/offers.ts';
 import { t, tx } from '../i18n/index.ts';
 import type { MenuEntry } from '../parts/MenuPopover.tsx';
+import { dropBoardNotice, useBoardNotice } from '../parts/board-notice.ts';
 import { settingsPath, type ShownEntry } from '../settings-place.ts';
 import { boardTitle } from '../tile/index.ts';
 import { wall } from '../wall.ts';
@@ -293,6 +294,12 @@ export function PublishedBanner({ onBack }: { onBack: () => void }) {
       </button>
     </div>
   );
+}
+
+/** What is said over the board: something of the person's that was not saved, or that still waits. */
+export function SaidOverBoard() {
+  const said = useBoardNotice();
+  return said && <EditNotice message={said.message} tone={said.tone} onDismiss={() => dropBoardNotice()} />;
 }
 
 /** An edit from the page that did not happen: the board went back. */

@@ -1,7 +1,8 @@
-// Which tiles the board marks as new (shell/src/new-tiles.ts).
+// Which tiles the board marks as new (shell/src/board/new-tiles.ts).
 
 import { describe, expect, it } from 'vitest';
-import { tilesNewOnBoard } from '../src/new-tiles.ts';
+import './as-page.ts';
+import { tilesNewOnBoard } from '../src/board/new-tiles.ts';
 import type { BoardResponse, PinnedEntry } from '../src/shared/index.ts';
 
 const tile = (widget: string): PinnedEntry => ({ widget, x: 0, y: 0, w: 4, h: 2 });

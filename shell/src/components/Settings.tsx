@@ -31,11 +31,13 @@ import {
   variantsOf,
 } from '../shared/index.ts';
 import { useAction } from '../action.ts';
-import { canReach, chosenTheme, editWaits, errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
+import { canReach, errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { loadPage, navigate, prefersDark, revealNextLook } from '../hooks.ts';
 import { formatNumber, t, tx } from '../i18n/index.ts';
 import { chooseLite, lite } from '../lite.ts';
 import { ask, kept, type PageChosen, useKept } from '../server/index.ts';
+import { chosenTheme, previewTheme, removeLook, saveTheme, tryLook, useThemeOnItsWay } from '../look/index.ts';
+import { waitsForWake } from '../parts/edits.ts';
 import { isAdjusted, layoutOf, lookStyle, tidyTheme, unadjusted, withLayout, withLook, withoutLook, withStyle, withVariant } from '../theme-file.ts';
 import { canStayAwake, chooseWall, keepNight, readNight, type Night } from '../wall.ts';
 import { LoadingRows } from './Skeleton.tsx';
@@ -190,16 +192,17 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
   const online = canReach(board?.workspace) || state.workspaceMode === 'hub';
   // A look is chosen here, so one that the person is only trying (TryLook.tsx) goes back as the settings
   // open, and what they show and send is the look the board has.
-  const [draft, setDraft] = useState<ThemeFile>(() => tidyTheme(chosenTheme(client.getState()) ?? DEFAULT_THEME));
-  useEffect(() => client.tryLook(null), [client]);
+  const [draft, setDraft] = useState<ThemeFile>(() => tidyTheme(chosenTheme(client.getState().board) ?? DEFAULT_THEME));
+  useEffect(() => tryLook(null), []);
+  const onItsWay = useThemeOnItsWay();
   const latest = useRef(draft);
   const timer = useRef<number | undefined>(undefined);
   const dirty = useRef(false);
 
-  const save = (theme: ThemeFile): Promise<void> => {
+  const save = (theme: ThemeFile): Promise<boolean> => {
     window.clearTimeout(timer.current);
     dirty.current = false;
-    return client.saveTheme(theme);
+    return saveTheme(theme);
   };
 
   /** Shows the change at once (the person's own: the only one that plays the reveal); sends it a moment after the last one. */
@@ -208,7 +211,7 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
     latest.current = theme;
     setDraft(theme);
     revealNextLook();
-    client.previewTheme(theme);
+    previewTheme(theme);
     dirty.current = true;
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => void save(theme), SEND_AFTER_MS);
@@ -219,7 +222,7 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
   const remove = async ({ name }: OwnLook) => {
     // A change that still waits goes first: it may name this look.
     if (dirty.current) await save(latest.current);
-    await client.removeLook(name);
+    await removeLook(name);
     if (latest.current.look !== name) return;
     latest.current = withoutLook(latest.current);
     setDraft(latest.current);
@@ -235,7 +238,7 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
   useEffect(
     () => () => {
       if (dirty.current) void save(latest.current);
-      else client.previewTheme(null);
+      else previewTheme(null);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -262,7 +265,7 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
           <PlugIcon size={13} /> {t('Your AI is offline, so the look cannot be changed now. Try again once it is back.')}
         </p>
       )}
-      {online && editWaits(state, 'theme') && <WaitingForWorkspace />}
+      {online && waitsForWake(onItsWay, board?.workspace) && <WaitingForWorkspace />}
 
       <section className="settings-section">
         <WithHint about={t('Light or dark')} hint={draft.mode === 'auto' && preset.darkFirst && t('Neon is made for the dark, so Automatic shows it dark.')}>
