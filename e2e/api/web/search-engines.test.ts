@@ -76,6 +76,24 @@ it('gives them a title, a description and words that need no script', async () =
   expect((await load('/help/tiles')).html).not.toContain('name="description"');
 });
 
+it('shows a large picture beside a link, and the icon where the server has a name of its own', async () => {
+  const picture = fs.readFileSync(new URL('../../../shell/public/link-picture.png', import.meta.url));
+  const page = await builtPage({ 'index.html': file('shell/index.html'), 'link-picture.png': picture });
+  await start({ SHELL_DIST_DIR: page, APP_NAME: 'Tilee' });
+  const { html } = await load('/');
+  const said = (name: string) => new RegExp(`<meta (?:property|name)="${name}" content="([^"]*)" />`).exec(html)?.[1];
+  expect([said('og:image'), said('twitter:card')]).toEqual([`${world.origin}/link-picture.png`, 'summary_large_image']);
+  const { status, headers } = await world.api('GET', '/link-picture.png');
+  expect([status, headers.get('content-type')]).toEqual([200, 'image/png']);
+  // A PNG says its size at the bytes 16 and 20.
+  expect([picture.readUInt32BE(16), picture.readUInt32BE(20)].map(String)).toEqual([said('og:image:width'), said('og:image:height')]);
+  // WhatsApp shows none from 600 KB on.
+  expect(picture.length).toBeLessThan(600_000);
+
+  await world.restart(undefined, { APP_NAME: 'Example' });
+  expect((await load('/')).html).toContain(`<meta property="og:image" content="${world.origin}/icon-512.png" />\n    <meta name="twitter:card" content="summary" />`);
+});
+
 it('keeps them away from everything else, and from all that somebody signed in sees', async () => {
   await start({ PAGES: 'on' });
   await world.addUser('alice');
