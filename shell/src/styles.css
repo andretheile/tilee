@@ -14386,6 +14386,20 @@ button.ws-offline:hover {
   overflow-wrap: anywhere;
 }
 
+/* The tile with the person's changes and the new version, to be tried before the yes, which stays in sight. */
+.tile.tile-update-preview {
+  border: 1px solid var(--board-border);
+  border-radius: var(--board-radius);
+}
+
+.tile.gallery-preview.tile-update-preview:has(> .preview[data-open]) {
+  height: clamp(220px, 38vh, 340px);
+}
+
+.tile-update-dialog .share-section > .link-button {
+  place-self: start;
+}
+
 /* Where the person's proposal for everyone stands, on their own card. */
 .gallery-proposal {
   display: flex;
@@ -14813,6 +14827,10 @@ button.ws-offline:hover {
   gap: 8px;
   color: var(--board-muted);
   font-size: var(--fs-m);
+}
+
+.copy-working > svg {
+  flex: none;
 }
 
 .copy-links {

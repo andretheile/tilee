@@ -17,6 +17,8 @@ export interface Surroundings {
   /** The person's own name. */
   myName: string;
   refreshBoard: () => Promise<void>;
+  /** What a tile of the person's holds now. */
+  contentsOf: (tile: string) => Promise<unknown>;
   /** The board goes to the tile, as soon as it shows. */
   showTile: (tile: string) => void;
   /** Leads to the tile's copies for others, where it is shared. */

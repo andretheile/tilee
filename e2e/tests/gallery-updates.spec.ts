@@ -3,14 +3,16 @@
 // is on the board and, when there is a newer version, offers the update; the tile's menu does too;
 // the board at rest says nothing of it. The dialog says what changes before the yes, with another
 // person's script to read and a notice for changes made on the board; a tile changed after the dialog
-// showed it is shown again, never updated by itself. In English and German, on a phone too.
+// showed it is shown again, never updated by itself. A changed tile is shown with the changes and the
+// new version in it, and where they do not go together, the builder combines them first. In English
+// and German, on a phone too.
 //
 // With SHOTS_DIR set, the tests also leave pictures there, at 1440 and 390 wide.
 
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { de } from '../../shell/src/i18n/de.ts';
-import type { AgentState, FakeRunner } from '../support/fake-runner.ts';
+import type { AgentState, FakeRunner, Merge, Trigger } from '../support/fake-runner.ts';
 import { expect, pinned, test, type UserOptions, type World } from '../support/server.ts';
 import { api } from '../support/page.ts';
 
@@ -196,4 +198,120 @@ test('a tile changed on the board is said so; changed again after the dialog, it
   // The card says what is on the board now.
   await dialog.locator('.dialog-foot').getByRole('button', { name: 'Close' }).click();
   await expect(card(page, tally).getByTestId('gallery-on-board')).toHaveText('On your board: version 2');
+});
+
+/** The viewer took the tally of somebody else and changed its page, and there is version 2. */
+async function changedTally(world: World, prefix: string, lang: Lang): Promise<{ viewer: Person; tally: string; both: Merge['files'] }> {
+  const owner = await person(world, `${prefix}-owner-`, lang, { name: 'Ottilie Owner' });
+  const tally = await offered(owner, 'tally', V1);
+  const viewer = await person(world, `${prefix}-`, lang);
+  await taken(viewer, tally);
+  await viewer.runner.putData('tally', { count: 41 });
+  const mine = (n: number) => PAGE(n).replace('<p>version', '<p id="mine">my own line</p><p>version');
+  await viewer.runner.commit('Change the tally', { ...viewer.runner.draft, 'widgets/tally/index.html': mine(1) });
+  await offered(owner, 'tally', { ...V1, 'index.html': PAGE(2) });
+  // As the workspace makes it: the record in widget.json is the new version's.
+  const manifest = JSON.parse(viewer.runner.draft['widgets/tally/widget.json']!) as { from: { version: number } };
+  manifest.from.version = 2;
+  return { viewer, tally, both: [{ path: 'index.html', content: mine(2) }, { path: 'widget.json', content: `${JSON.stringify(manifest, null, 2)}\n` }] };
+}
+
+for (const lang of ['en', 'de'] as const) {
+  test(`[${lang}] the person's own changes stay: the dialog begins with the tile that has both, and the yes takes that one`, async ({ world }) => {
+    const { viewer, tally, both } = await changedTally(world, `update-both-${lang}`, lang);
+    const { runner, page } = viewer;
+    runner.merges.set('tally', { files: both, byBuilder: false, both: [], unknown: false, laidOut: false });
+
+    await page.goto('/gallery');
+    await card(page, tally).getByRole('button', { name: say(lang, 'Update to version {n}…', { n: 2 }) }).click();
+    const dialog = page.getByTestId('tile-update');
+    const own = dialog.getByTestId('update-own');
+    await expect(own).toContainText(say(lang, 'You changed this tile, and your changes stay. This is how it looks with the new version.'));
+    // Somebody else's page, which is not on the board yet, does not get what the tile holds.
+    const shown = own.frameLocator('iframe');
+    await expect(shown.locator('body')).toContainText('my own line');
+    await expect(shown.locator('body')).toContainText('version 2');
+    await expect(shown.locator('#v')).toHaveText('count 7');
+    await expect(own).toContainText(say(lang, 'It shows made-up data here. Nothing you press in it here is kept.'));
+    await expect(dialog.getByTestId('update-edited')).toHaveCount(0);
+    await shots(page, `dialog-both-${lang}`);
+
+    // The new version alone is there as well, and says what it takes away.
+    await own.getByRole('button', { name: say(lang, 'Take the new version without my changes') }).click();
+    await expect(dialog.getByTestId('update-edited')).toBeVisible();
+    await expect(own.locator('iframe')).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: say(lang, 'Update without my changes') })).toBeEnabled();
+    await shots(page, `dialog-without-${lang}`);
+    await own.getByRole('button', { name: say(lang, 'Keep my changes') }).click();
+
+    await dialog.getByRole('button', { name: say(lang, 'Update'), exact: true }).click();
+    await expect(dialog.getByTestId('update-done')).toHaveText(say(lang, 'Updated to version {n}.', { n: 2 }));
+    await expect(dialog.getByTestId('update-way-back')).toContainText(say(lang, 'Your changes are still in it. The tile’s history has it as it was before, if you want it back.'));
+    await shots(page, `dialog-both-done-${lang}`);
+    expect(runner.updates).toEqual([{ widget: 'tally', version: 2 }]);
+    expect(runner.head?.files['widgets/tally/index.html']).toBe(both![0]!.content);
+    await dialog.locator('.dialog-foot').getByRole('button', { name: say(lang, 'Close') }).click();
+    await expect(card(page, tally).getByTestId('gallery-on-board')).toHaveText(say(lang, 'On your board: version {n}', { n: 2 }));
+  });
+}
+
+test('where the changes and the new version do not go together, the builder combines them, and its answer leads back to the update', async ({ world }) => {
+  const { viewer, both } = await changedTally(world, 'update-combine', 'en');
+  const { runner, page } = viewer;
+  runner.merges.set('tally', { files: null, byBuilder: false, both: ['index.html'], unknown: false, laidOut: false });
+
+  await page.goto('/');
+  await page.locator(pinned('tally')).getByRole('button', { name: 'More for Tally' }).click();
+  await page.getByRole('menuitem', { name: 'Update to version 2…' }).click();
+  const dialog = page.getByTestId('tile-update');
+  const own = dialog.getByTestId('update-own');
+  await expect(own).toContainText('Your changes to this tile and the new version do not go together by themselves. Your builder can combine them.');
+  // There is nothing to say yes to yet.
+  await expect(dialog.getByRole('button', { name: 'Update', exact: true })).toHaveCount(0);
+  await expect(dialog.getByTestId('update-changes')).toHaveCount(0);
+  await shots(page, 'dialog-combine-en');
+
+  const asked = runner.waitForTrigger('agent-run', (t) => (t.prompt ?? '').includes('Combine my changes to widgets/tally/ with its newer version: updates/tally/open.md says how.'));
+  await dialog.getByRole('button', { name: 'Have the builder combine them' }).click();
+  const { run } = (await asked) as Trigger & { run: string };
+  // The builder has both versions before it is asked.
+  expect(runner.merges.get('tally')?.laidOut).toBe(true);
+  await expect(own).toContainText('The builder is combining them.');
+  await shots(page, 'dialog-combining-en');
+  await dialog.locator('.dialog-foot').getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  runner.merges.set('tally', { files: both, byBuilder: true, both: ['index.html'], unknown: false, laidOut: true });
+  await runner.runEvents(run, [{ type: 'end', ok: true, text: 'Your line stands above the new version’s now.', error: null, commit: null, updates: ['tally'] }]);
+  await page.getByRole('button', { name: 'Chat' }).click();
+  await page.getByRole('tab', { name: 'Builder' }).click();
+  const hint = page.getByRole('complementary', { name: 'Chat' }).getByTestId('merged-hint');
+  await expect(hint).toContainText('“Tally” has your changes and the new version in it now. It goes on your board when you say so.');
+  await shots(page, 'chat-combined-en');
+  await hint.getByRole('button', { name: 'Look at it' }).click();
+  await expect(own).toContainText('Your builder combined your changes with the new version. This is how it looks.');
+  await expect(own.frameLocator('iframe').locator('body')).toContainText('my own line');
+  await dialog.getByRole('button', { name: 'Update', exact: true }).click();
+  await expect(dialog.getByTestId('update-done')).toHaveText('Updated to version 2.');
+  await dialog.locator('.dialog-foot').getByRole('button', { name: 'Close' }).click();
+  // On the board: nothing is left to look at, and the tile has what it held.
+  await expect(hint).toHaveCount(0);
+  await expect(page.frameLocator(`${pinned('tally')} iframe`).locator('body')).toContainText('my own line');
+  await expect(page.frameLocator(`${pinned('tally')} iframe`).locator('#v')).toHaveText('count 41');
+});
+
+test('a tile whose newer version has the same script of somebody else as before is updated', async ({ world }) => {
+  const owner = await person(world, 'update-script-owner-', 'en', { name: 'Ottilie Owner' });
+  const tally = await offered(owner, 'tally', V2);
+  const viewer = await person(world, 'update-script-', 'en');
+  const took = await api(viewer.page, viewer.origin, 'POST', `/api/library/${tally}/take`, { version: 1, place: true, script: 'seen' });
+  await expect.poll(() => viewer.runner.answered.find((a) => a.id === took.body.trigger)?.ok).toBe(true);
+  await offered(owner, 'tally', { ...V2, 'index.html': PAGE(2) });
+
+  await viewer.page.goto('/gallery');
+  await card(viewer.page, tally).getByRole('button', { name: 'Update to version 2…' }).click();
+  const dialog = viewer.page.getByTestId('tile-update');
+  await expect(dialog.getByTestId('script-sentence')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Update' }).click();
+  await expect(dialog.getByTestId('update-done')).toHaveText('Updated to version 2.');
 });

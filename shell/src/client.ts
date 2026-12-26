@@ -4745,6 +4745,11 @@ export class BoardClient implements DataSource {
     }
   }
 
+  /** What a tile holds now, for a picture of it beside the board. */
+  async contentsOf(name: string): Promise<unknown> {
+    return (this.#data.get(name) ?? (await this.#fetchData(name))).data;
+  }
+
   #fetchData(name: string): Promise<DataEntry> {
     const running = this.#inflight.get(name);
     if (running) return running;

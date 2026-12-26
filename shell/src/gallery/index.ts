@@ -1,7 +1,7 @@
 // The gallery: tiles to take, one's own to give to others, and what the administrators decide of it. The page puts it
 // where it shows (page/gallery.tsx); no other area knows it.
 
-export { ChangedHint, ChatCopy } from './ChatCopies.tsx';
+export { ChangedHint, ChatCopy, MergedHint } from './ChatCopies.tsx';
 export { GalleryPage } from './GalleryPage.tsx';
 export { OfferCards } from './OfferCards.tsx';
 export { ownCards, type OwnCard } from './OwnCards.tsx';

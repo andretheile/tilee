@@ -1242,6 +1242,7 @@ export const de = {
   'It is on your board now, and the builder starts from it.': 'Es ist jetzt auf deinem Board, und der Builder fängt damit an.',
   // Offering a widget (Offer).
   'Prepare my tile widgets/{name}/ for the gallery.': 'Bereite meine Kachel widgets/{name}/ für die Galerie vor.',
+  'Combine my changes to widgets/{name}/ with its newer version: updates/{name}/open.md says how.': 'Verbinde meine Änderungen an widgets/{name}/ mit der neueren Version: Wie, steht in updates/{name}/open.md.',
   'Your copies were checked many times in the last minute. Wait a moment, then try again.': 'Deine Kopien wurden in der letzten Minute oft geprüft. Warte einen Moment und versuch es dann noch einmal.',
   'The copy changed since it was shown. This is the copy as it is now: look at it again before you offer it.':
     'Die Kopie hat sich geändert, seit sie gezeigt wurde. So ist sie jetzt: Sieh sie dir noch einmal an, bevor du sie anbietest.',
@@ -5078,6 +5079,25 @@ export const de = {
     'Sie behält ihren Namen, ihren Platz auf dem Board, ihre Daten, ihre Schlüssel und Passwörter und mit wem sie geteilt ist.',
   'This tile was changed on your board since you took it. The update replaces those changes; the tile’s history keeps them.': 'Diese Kachel wurde auf deinem Board geändert, seit du sie übernommen hast. Die Aktualisierung ersetzt diese Änderungen; der Verlauf der Kachel behält sie.',
   'Read it before you update the tile: this is the code that will run.': 'Lies es, bevor du die Kachel aktualisierst: Das ist der Code, der laufen wird.',
+  'Read it before you update the tile: this is the code that will run, with what you changed in it.': 'Lies es, bevor du die Kachel aktualisierst: Das ist der Code, der laufen wird, mit dem, was du darin geändert hast.',
+  // What becomes of the person's own changes (gallery/OwnChanges.tsx).
+  'Your changes': 'Deine Änderungen',
+  'Keep my changes': 'Meine Änderungen behalten',
+  'Take the new version without my changes': 'Die neue Version ohne meine Änderungen nehmen',
+  'Update without my changes': 'Ohne meine Änderungen aktualisieren',
+  'You changed this tile, and your changes stay. This is how it looks with the new version.': 'Du hast diese Kachel geändert, und deine Änderungen bleiben. So sieht sie mit der neuen Version aus.',
+  'Your builder combined your changes with the new version. This is how it looks.': 'Dein Builder hat deine Änderungen mit der neuen Version verbunden. So sieht sie aus.',
+  'It shows made-up data here. Nothing you press in it here is kept.': 'Hier zeigt sie erfundene Daten. Nichts, was du hier darin drückst, wird behalten.',
+  'Nothing you press in it here is kept.': 'Nichts, was du hier darin drückst, wird behalten.',
+  'Your changes to this tile and the new version do not go together by themselves. Your builder can combine them. You see the result here before anything changes on your board.': 'Deine Änderungen an dieser Kachel und die neue Version passen nicht von selbst zusammen. Dein Builder kann sie verbinden. Du siehst das Ergebnis hier, bevor sich auf deinem Board etwas ändert.',
+  'Your changes to this tile and the new version do not go together by themselves. You can stay with yours, or take the new version without your changes.': 'Deine Änderungen an dieser Kachel und die neue Version passen nicht von selbst zusammen. Du kannst bei deiner bleiben oder die neue Version ohne deine Änderungen nehmen.',
+  'Have the builder combine them': 'Vom Builder verbinden lassen',
+  'Ask the builder again': 'Den Builder noch einmal fragen',
+  'The builder is combining them. This can take a few minutes. You can close this window: its answer in the chat leads back here.': 'Der Builder verbindet sie. Das kann ein paar Minuten dauern. Du kannst dieses Fenster schließen: Seine Antwort im Chat führt hierher zurück.',
+  'The builder has not combined them yet. Its answer in the chat may say why.': 'Der Builder hat sie noch nicht verbunden. Vielleicht steht in seiner Antwort im Chat, warum.',
+  'Your changes are still in it. The tile’s history has it as it was before, if you want it back.': 'Deine Änderungen sind noch darin. Im Verlauf der Kachel steht sie, wie sie vorher war, falls du sie zurückhaben willst.',
+  'The tile’s history has it as it was before, if you want it back.': 'Im Verlauf der Kachel steht sie, wie sie vorher war, falls du sie zurückhaben willst.',
+  '“{title}” has your changes and the new version in it now. It goes on your board when you say so.': 'In „{title}“ sind jetzt deine Änderungen und die neue Version. Sie kommt auf dein Board, wenn du es sagst.',
   'The tile {name} no longer exists, so nothing was updated.': 'Die Kachel {name} gibt es nicht mehr, deshalb wurde nichts aktualisiert.',
   'The tile {name} no longer says that it was taken from this source, so nothing was updated.':
     'Die Kachel {name} weiß nicht mehr, dass sie aus dieser Quelle übernommen wurde, deshalb wurde nichts aktualisiert.',
