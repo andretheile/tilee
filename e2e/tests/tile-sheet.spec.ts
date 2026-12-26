@@ -28,6 +28,15 @@ const MARKED = `<!doctype html><html lang="en"><head><meta charset="utf-8">${STY
 
 const PLAIN = `<!doctype html><html lang="en"><head><meta charset="utf-8">${STYLE}</head><body><p id="all">all of it</p><button id="press" type="button">Press</button></body></html>`;
 
+// A tile that moves inside its own page, with a link to a part of it and with its script: both are entries of its frame
+// in the browser's history.
+const PAGED = `<!doctype html><html lang="en"><head><meta charset="utf-8">${STYLE}</head><body>
+<a href="#part">Part</a> <button id="next" type="button">Next</button><p id="part">first</p>
+<script>
+  document.getElementById('next').addEventListener('click', function () { history.pushState(null, ''); document.getElementById('part').textContent = 'second'; });
+</script>
+</body></html>`;
+
 function files(): Record<string, string> {
   return {
     'board.json': JSON.stringify({
@@ -750,3 +759,30 @@ test("a press on a free spot of a folder's cover tile opens the folder", async (
   await expect(page.locator('h1.board-title')).toHaveText('Shelf');
   await expect(sheet(page)).toHaveCount(0);
 });
+
+for (const phone of [false, true]) {
+  test(`a tile that moved inside its own page closes at one press${phone ? ', on a phone' : ''}`, async ({ world }) => {
+    const { page, runner } = await world.user('tspaged', {
+      files: () => ({ ...files(), 'widgets/plain/index.html': PAGED }),
+      ...(phone ? { viewport: { width: 390, height: 844 }, touch: true } : { viewport: { width: 1280, height: 860 } }),
+    });
+    await runner.connect();
+    await page.goto('/');
+    const tile = opened(page, 'plain');
+    const move = async () => {
+      await titleButton(page, 'plain', 'Plain').click();
+      await tile.getByRole('link', { name: 'Part' }).click();
+      await tile.getByRole('button', { name: 'Next' }).click();
+      await expect(tile.locator('#part')).toHaveText('second');
+    };
+
+    await move();
+    await page.locator(phone ? '.tile-sheet-back' : '.tile-sheet-close').click();
+    await expect(sheet(page, 'Plain')).toBeHidden();
+    expect(new URL(page.url()).pathname).toBe('/');
+
+    await move();
+    await page.keyboard.press('Escape');
+    await expect(sheet(page, 'Plain')).toBeHidden();
+  });
+}
