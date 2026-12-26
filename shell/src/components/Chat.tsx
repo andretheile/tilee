@@ -1118,7 +1118,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
   const noWorkspace = state.workspaceMode === 'hub';
   let status: ChatStatus = 'ready';
   if (noWorkspace) status = 'no-workspace';
-  else if (!chat || !agents) status = 'loading';
+  else if (!chat || !ais) status = 'loading';
   else if (!reachable) status = 'offline';
   else if (gettingReady) status = 'getting-ready';
   else if (!active || !activeState?.installed) status = 'no-agent';

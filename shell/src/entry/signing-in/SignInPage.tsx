@@ -121,35 +121,35 @@ export function SignInPage({ lost, front }: { lost: Told | null; front?: (option
 /** What the page says to whoever has no board yet. */
 const Joining = ({ options }: { options: SigninOptions | null }) => (
   <>
-      {options?.registration === 'open' && options.codes ? (
-        // How many boards are left, under "Create a board", when few are; with none left, only that.
-        options.accountsLeft === 0 ? (
-          <p className="auth-note" data-testid="accounts-left">
-            {noBoardLeft()}
-          </p>
-        ) : (
-          <div className="auth-join">
-            <p className="auth-note">{t('New here? Your board starts with ready-made tiles, which need no AI.')}</p>
-            <a className="button button-block" href="/signup" onClick={linkTo('/signup')}>
-              {t('Create a board')}
-            </a>
-            {boardsLeft(options.accountsLeft) && (
-              <p className="auth-note" data-testid="accounts-left">
-                {boardsLeft(options.accountsLeft)}
-              </p>
-            )}
-          </div>
-        )
-      ) : (
-        <p className="auth-note">{t('There is no sign-up here. To join, ask the person who runs this board for an invite.')}</p>
-      )}
-      {/* Where anyone may register, the gallery shows a visitor what they can build. */}
-      {options?.registration === 'open' && (
-        <p className="auth-note">
-          <a className="auth-link" href="/gallery" onClick={linkTo('/gallery')}>
-            {t('See what you can build')}
-          </a>
+    {options?.registration === 'open' && options.codes ? (
+      // How many boards are left, under "Create a board", when few are; with none left, only that.
+      options.accountsLeft === 0 ? (
+        <p className="auth-note" data-testid="accounts-left">
+          {noBoardLeft()}
         </p>
-      )}
+      ) : (
+        <div className="auth-join">
+          <p className="auth-note">{t('New here? Your board starts with ready-made tiles, which need no AI.')}</p>
+          <a className="button button-block" href="/signup" onClick={linkTo('/signup')}>
+            {t('Create a board')}
+          </a>
+          {boardsLeft(options.accountsLeft) && (
+            <p className="auth-note" data-testid="accounts-left">
+              {boardsLeft(options.accountsLeft)}
+            </p>
+          )}
+        </div>
+      )
+    ) : (
+      <p className="auth-note">{t('There is no sign-up here. To join, ask the person who runs this board for an invite.')}</p>
+    )}
+    {/* Where anyone may register, the gallery shows a visitor what they can build. */}
+    {options?.registration === 'open' && (
+      <p className="auth-note">
+        <a className="auth-link" href="/gallery" onClick={linkTo('/gallery')}>
+          {t('See what you can build')}
+        </a>
+      </p>
+    )}
   </>
 );
