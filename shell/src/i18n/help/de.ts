@@ -4,7 +4,7 @@
 // die Seite selbst benutzt: Die Hilfe nennt sie so, wie die Seite sie zeigt. Was vom Server abhängt,
 // wählt `by(Tatsache, ja, unbekannt, nein)`.
 
-import { by, label as b, plain, type HelpFacts, type HelpWriter } from '../../help.ts';
+import { by, label as b, plain, type HelpFacts, type HelpWriter } from './writing.ts';
 import { t } from '../index.ts';
 import { settingsPlace as at } from '../../settings-place.ts';
 

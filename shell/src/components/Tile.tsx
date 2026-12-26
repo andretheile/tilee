@@ -173,7 +173,7 @@ function useSelfCollapse(handle: string, widget: string, collapse: TileCollapse 
 }
 
 /**
- * What a tile's body holds, for its height in the phone's column (styles.css): its page's frame, of
+ * What a tile's body holds, for its height in the phone's column (tile.css): its page's frame, of
  * which it shows the band its cover draws (fit.ts); a card of the page's own (a set-up, a question, an
  * error), as high as it is; or an embed or a site, at the full height.
  */
@@ -181,7 +181,7 @@ type BodyFit = 'frame' | 'card' | 'full';
 
 /**
  * Under a cover in the phone's column whose drawn content runs below its frame: a fade over the last of
- * it, and More, which opens the tile, on a line of its own, so that it never lies over a row's date. Shown only there (styles.css, `data-more` from fit.ts).
+ * it, and More, which opens the tile, on a line of its own, so that it never lies over a row's date. Shown only there (board.css, `data-more` from fit.ts).
  */
 function TileMore({ title, onOpen }: { title: string; onOpen: () => void }) {
   return (
@@ -1245,7 +1245,7 @@ function TileBar({
       {children}
       {/* On a wall (wall.ts) only the way out of an opened tile: the rest is for the board's owner, not for passers-by. */}
       {(onClose || (!wall && (onFull || menu || full))) && (
-        // The buttons that show under the pointer and on keyboard focus; at rest they take no room (styles.css).
+        // The buttons that show under the pointer and on keyboard focus; at rest they take no room (board.css).
         <span className="tile-actions">
           {!wall && onFull && (
             <button type="button" className="tile-action tile-full-open" aria-label={t('Open {title} in full screen', { title })} title={t('Full screen')} onClick={onFull}>
@@ -1300,7 +1300,7 @@ function ownerSentence(owner: AccountUser, editable: boolean): string {
 /**
  * Someone else's tile: their initials at rest, drawn by the shell outside the frame, so that the tile
  * can neither hide nor imitate them. Display names are not unique, so on hover and on focus within the
- * tile the name and the whole handle show beside them (styles.css); the tooltip and the tile's name for
+ * tile the name and the whole handle show beside them (board.css); the tooltip and the tile's name for
  * screen readers say both all the time.
  */
 function OwnerMark({ owner, editable = false }: { owner: AccountUser; editable?: boolean }) {
@@ -1484,7 +1484,7 @@ function windowLine(window: RefreshWindow, ended: string | undefined, atConnecto
 
 /**
  * "Updated 5 minutes ago" or "Refresh failed": the words show on hover and on focus within the tile;
- * at rest only a refresh that runs shows, as its spinner (styles.css). A failure is the tile's one mark;
+ * at rest only a refresh that runs shows, as its spinner (board.css). A failure is the tile's one mark;
  * running it now is in the tile's menu.
  */
 function RefreshStatus({ view }: { view: RefreshView }) {
@@ -1566,7 +1566,7 @@ function routineView(routine: WidgetRoutine, sending: boolean, waking: boolean, 
 
 /**
  * "Kept current by Morning, 5 minutes ago": the words show on hover and on focus within the tile; at
- * rest only a run that goes shows, as its spinner (styles.css). A run that failed is the tile's one
+ * rest only a run that goes shows, as its spinner (board.css). A run that failed is the tile's one
  * mark; running it now is in the tile's menu. A routine that waits for the person's yes keeps nothing
  * current yet and shows nothing: the notices say it waits.
  */
@@ -1589,7 +1589,7 @@ function RoutineStatus({ view }: { view: RoutineView }) {
  * run missed (its name in the tooltip) and Enter it, else that it failed or did not run and Details,
  * which opens the notices, where the script's or the runner's own words are (the tile's menu has the
  * script's too). While a run goes on because the person entered a key, only "Trying again…". In a narrow
- * tile the sentence wraps; in the narrowest the strip is its mark and its button (styles.css). On a wall
+ * tile the sentence wraps; in the narrowest the strip is its mark and its button (board.css). On a wall
  * (wall.ts) it says so without the button: neither the settings nor the notices are there.
  */
 function RefreshProblem({ title, strip, onSecrets }: { title: string; strip: RefreshStrip; onSecrets?: () => void }) {

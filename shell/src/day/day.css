@@ -1,0 +1,1157 @@
+/*
+ * The day: the bell and its notices, Today, routines, channels and playbooks.
+ */
+
+/* ---------------------------------------------------------------- the bell */
+
+.notices {
+  position: relative;
+}
+
+/* The bell's dot: something waits or is new and unread, in the accent; a problem, in the look's colour for one. Its name says which. */
+.bar-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--board-accent);
+  box-shadow: 0 0 0 2px var(--board-surface);
+}
+
+.bar-dot[data-dot='problem'] {
+  background: var(--board-danger);
+}
+
+/* The number of what waits for the person, in the dot's place while it is above zero. */
+.bar-count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--board-accent);
+  color: var(--board-accent-fg);
+  box-shadow: 0 0 0 2px var(--board-surface);
+  font-size: 10px;
+  font-weight: var(--fw-strong);
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.bar-count[data-dot='problem'] {
+  background: var(--board-danger);
+}
+
+/* ---------------------------------------------------------------- the notices */
+
+/* Under the bell on a wide screen; the whole screen on a phone (below). */
+.notices-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  width: min(400px, calc(100vw - 2 * var(--pad)));
+  max-height: calc(100vh - 96px);
+  max-height: calc(100dvh - 96px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-xl);
+  background: var(--board-surface);
+  box-shadow: var(--shadow-raised);
+  color: var(--board-fg);
+  text-align: left;
+  outline: none;
+}
+
+.notices-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--board-border);
+  background: var(--board-surface);
+}
+
+.notices-head h2 {
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
+}
+
+/* Clear all: quiet, at the head's end, a text and no accent. */
+.notices-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: -6px -6px -6px auto;
+  padding: 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--board-muted);
+  font: inherit;
+  font-size: var(--fs-s);
+  cursor: pointer;
+}
+
+.notices-clear:hover:not(:disabled) {
+  color: var(--board-fg);
+}
+
+.notices-clear:focus-visible {
+  outline: 2px solid var(--board-accent);
+  outline-offset: 0;
+}
+
+.notices-clear:disabled {
+  cursor: default;
+}
+
+/* The way back, on a phone only. */
+.notices-back {
+  display: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -10px 0 -10px -12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--board-fg);
+  cursor: pointer;
+}
+
+.notices-empty {
+  padding: 22px 16px;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
+.notices-group + .notices-group {
+  border-top: 1px solid var(--board-border);
+}
+
+.notices-group-title {
+  padding: 14px 16px 4px;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+}
+
+.notices-list {
+  margin: 0;
+  padding: 0 0 8px;
+  list-style: none;
+}
+
+.notice {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+  padding: 8px 16px;
+}
+
+.notice-dot {
+  width: 7px;
+  height: 7px;
+  margin-top: 7px;
+  border-radius: 50%;
+}
+
+.notice-dot[data-dot='waits'] {
+  background: var(--board-accent);
+}
+
+.notice-dot[data-dot='problem'] {
+  background: var(--board-danger);
+}
+
+/* Two lines at most, cut after the second. */
+.notice-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* A New entry that was seen: its title in the text's own weight. */
+.notices-group[data-group='new'] .notice:not([data-unread]) .notice-title {
+  font-weight: var(--fw-regular);
+}
+
+.notice-sentence {
+  display: -webkit-box;
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+/* A tile that fails run after run says since when and what is probably the matter. */
+.notice-sentence:has(+ .notice-quote) {
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+
+/* A script's own words: its one line, cut after the second. */
+.notice-quote {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* What somebody says yes to right here is never cut (Proposed.tsx). */
+.notice-sentence.notice-whole {
+  display: block;
+  overflow: visible;
+}
+
+.notice-proposed {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: var(--fs-s);
+  line-height: 1.4;
+}
+
+.notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.notice-error {
+  margin-top: 6px;
+}
+
+.notice-side {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 22px;
+}
+
+.notice-time {
+  color: var(--board-muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.notice-dismiss {
+  width: 24px;
+  height: 24px;
+}
+
+@media (pointer: coarse) {
+  .notice .link-button.notice-action {
+    min-height: 44px;
+  }
+
+  .notice .link-button.notice-action {
+    margin: 0;
+  }
+}
+
+/* ---------------------------------------------------------------- Today */
+
+/*
+ * Today: the board's first row, a part in a tile's card (the classes tile, tile-bar and tile-title
+ * give it the tile's look in every style), as wide as the board. Its lines stand side by side in
+ * columns on a desk, one under the other on a phone: the tile's name small over its text. With
+ * nothing to say it is the bar alone. What puts a line away stands on the row of its name, under the
+ * pointer and the keyboard's focus, so that no text moves for it; where there is no hover it is
+ * always there, beside the text. A line that can be done has a round tick before it.
+ */
+.tile.today {
+  height: auto;
+  margin-bottom: var(--board-gap);
+}
+
+/* Its bar holds no buttons: the gap and the room at the end stay on a touch screen too. */
+.tile-bar.today-bar {
+  gap: 12px;
+  padding-right: 14px;
+}
+
+.tile-title.today-title {
+  flex: none;
+  margin: 0;
+}
+
+.today-quiet {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.today-lines {
+  display: grid;
+  grid-template-columns: repeat(var(--today-columns, 1), minmax(0, 1fr));
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0 8px 10px;
+  list-style: none;
+}
+
+.today-line {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.today-line-open {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--board-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.today-line-open:hover {
+  background: var(--hover);
+}
+
+/* The assistant's note: across the row, first, and plain text. */
+.today-note {
+  grid-column: 1 / -1;
+}
+
+.today-note .today-line-open {
+  cursor: default;
+}
+
+.today-note .today-line-open:hover {
+  background: transparent;
+}
+
+.today-line-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--board-muted);
+  font-size: var(--fs-xs);
+}
+
+.today-line-title,
+.today-line-by {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The line opens its tile. */
+.today-line-name > svg {
+  flex: none;
+  margin-left: -4px;
+  rotate: -90deg;
+}
+
+.today-line-text {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--fs-m);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.today-tick {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: color-mix(in srgb, var(--board-accent) 75%, var(--board-fg));
+  cursor: pointer;
+}
+
+.today-tick-ring {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--board-muted);
+  border-radius: 50%;
+}
+
+.today-tick:hover .today-tick-ring,
+.today-tick[aria-checked='true'] .today-tick-ring {
+  border-color: currentcolor;
+}
+
+/* Finished here a moment ago: it keeps its place and its height while it can be undone. */
+.today-line[data-finished] .today-line-text {
+  color: var(--board-muted);
+  text-decoration: line-through;
+}
+
+.today-line-away,
+.today-line-undo {
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  height: 24px;
+}
+
+.today-line-away {
+  display: none;
+  align-items: center;
+}
+
+.today-line:hover .today-line-away,
+.today-line:focus-within .today-line-away {
+  display: flex;
+}
+
+/* The name ends before what stands on its row. */
+.today-line:hover .today-line-name,
+.today-line:focus-within .today-line-name {
+  padding-right: 22px;
+}
+
+.today-line[data-finished] .today-line-name,
+.today-line:hover:has(.today-line-later) .today-line-name,
+.today-line:focus-within:has(.today-line-later) .today-line-name {
+  padding-right: calc(22px + 6em);
+}
+
+.link-button.today-line-later,
+.link-button.today-line-undo {
+  padding: 0 6px;
+  font-size: var(--fs-xs);
+}
+
+.today-line-dismiss {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--board-muted);
+  cursor: pointer;
+}
+
+.today-line-dismiss:hover {
+  background: var(--hover);
+  color: var(--board-fg);
+}
+
+/* "Show all (n)": under the lines, where they start, as small as the names. */
+.link-button.today-more {
+  align-self: flex-start;
+  margin: -4px 0 12px 14px;
+  font-size: var(--fs-s);
+}
+
+/* What stands for some seconds after a line was hidden, with its way back. */
+.today-undo {
+  display: none;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 0 14px 10px;
+  color: var(--board-fg);
+  font-size: var(--fs-s);
+}
+
+.today-undo[data-shown] {
+  display: flex;
+}
+
+.today-undo .link-button {
+  padding: 4px 2px;
+  font-size: inherit;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .today-undo .link-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  /* Its words stay where they are; the press reaches further. */
+  .link-button.today-more {
+    position: relative;
+  }
+
+  .link-button.today-more::after {
+    content: '';
+    position: absolute;
+    top: calc(50% - 22px);
+    right: -8px;
+    left: -8px;
+    height: 44px;
+  }
+}
+
+@media (hover: none) {
+  .today-tick,
+  .today-line-dismiss {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* The ring stands under the heading's first letter; the press reaches 6 px further on both sides. */
+  .today-tick {
+    position: relative;
+    margin: 0 -6px;
+  }
+
+  .today-line-away {
+    position: static;
+    display: flex;
+    height: auto;
+  }
+
+  .today-line .today-line-name {
+    padding-right: 0;
+  }
+
+  .today-line-open {
+    min-height: 44px;
+  }
+
+  /* "Undo" stands at the end of the name's row; the text keeps its width, and the press its 44 px. */
+  .today-line[data-finished] {
+    padding-right: 44px;
+  }
+
+  .today-line[data-finished] .today-line-name {
+    padding-right: 3em;
+  }
+
+  .link-button.today-line-undo {
+    top: 0;
+    right: 0;
+    display: flex;
+    justify-content: flex-end;
+    min-width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 5px 6px 0;
+  }
+}
+
+/* ---------------------------------------------------------------- routines */
+
+.routine-usage {
+  display: grid;
+  gap: 6px;
+}
+
+.routine-usage-text {
+  display: flex;
+  justify-content: space-between;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
+.routine-usage-note {
+  color: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
+  font-size: var(--fs-m);
+}
+
+.routine-list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-xl);
+  list-style: none;
+}
+
+.routine-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 10px 12px 14px;
+}
+
+.routine-row + .routine-row {
+  border-top: 1px solid var(--board-border);
+}
+
+.routine-row:not([data-enabled]) .routine-title,
+.routine-row:not([data-enabled]) .routine-schedule {
+  color: var(--board-muted);
+}
+
+.routine-main {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+}
+
+.routine-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
+}
+
+.routine-title > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.routine-quiet {
+  flex: none;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-regular);
+}
+
+.routine-internet {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.routine-schedule,
+.routine-last {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+/* On a phone the next run stands under the times, not beside them. */
+.routine-schedule {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.routine-schedule > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.routine-schedule svg,
+.routine-last svg {
+  flex: none;
+}
+
+.routine-next {
+  white-space: nowrap;
+}
+
+/* What the last run was given of the internet; more than chosen is a warning. */
+.routine-given {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 2px 0 0;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  overflow-wrap: anywhere;
+}
+
+.routine-given svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.routine-given[data-more] {
+  color: var(--board-warning);
+}
+
+.routine-last span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.routine-last[data-state='ok'] svg {
+  color: var(--board-success);
+}
+
+.routine-last[data-state='running'] {
+  color: var(--board-accent);
+}
+
+.routine-last[data-state='failed'] {
+  color: color-mix(in srgb, var(--board-danger) 80%, var(--board-fg));
+}
+
+.routine-last[data-state='skipped'] {
+  color: color-mix(in srgb, var(--board-warning) 75%, var(--board-fg));
+}
+
+.routine-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+/* The card's foot: run now, edit, delete, each with its word. */
+.routine-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+@media (pointer: coarse) {
+  .routine-foot .button {
+    min-height: 44px;
+  }
+}
+
+.routine-form {
+  display: grid;
+  gap: 16px;
+}
+
+.routine-when {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.routine-when legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.routine-daily,
+.routine-every {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.routine-daily .field-hint {
+  flex-basis: 100%;
+}
+
+.routine-every {
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
+.routine-times {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-basis: 100%;
+}
+
+.routine-time-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.routine-minutes {
+  width: 90px;
+}
+
+.day-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.day-chip {
+  position: relative;
+  cursor: pointer;
+}
+
+.day-chip input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.day-chip span {
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-m);
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+  transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.day-chip:hover span {
+  background: var(--hover);
+}
+
+.day-chip input:checked + span {
+  border-color: color-mix(in srgb, var(--board-accent) 50%, var(--board-border));
+  background: color-mix(in srgb, var(--board-accent) 12%, var(--board-surface));
+  color: color-mix(in srgb, var(--board-accent) 80%, var(--board-fg));
+}
+
+.day-chip input:focus-visible + span {
+  outline: 2px solid var(--board-accent);
+  outline-offset: 1px;
+}
+
+.routine-prompt {
+  height: auto;
+  min-height: 104px;
+  padding-top: 9px;
+  padding-bottom: 9px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.routine-tell-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+}
+
+/* ---------------------------------------------------------------- channels */
+
+.channel-pairing {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.channel-pairing p {
+  margin: 0;
+}
+
+.channel-code code {
+  font-size: 1.6em;
+  letter-spacing: 0.12em;
+  font-weight: var(--fw-strong);
+  user-select: all;
+}
+
+/* ---------------------------------------------------------------- playbooks */
+
+/* A tile's instructions for the assistant, exactly as written: long lines wrap, nothing is drawn. */
+.playbook-body {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* ---------------------------------------------------------------- arrange each morning */
+
+.arrange-morning-state {
+  margin: 10px 0 0;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.arrange-morning-fields {
+  display: grid;
+  gap: 16px;
+}
+
+.arrange-morning-fields fieldset {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.arrange-morning-fields legend {
+  padding: 0;
+}
+
+.arrange-morning-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.arrange-morning-choice input {
+  flex: none;
+  margin: 3px 0 0;
+  accent-color: var(--board-accent);
+}
+
+.routine-arranges-option .field-hint {
+  white-space: normal;
+}
+
+/* ---------------------------------------------------------------- arrange mode */
+
+.routine-widget,
+.routine-writes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.routine-widget strong,
+.routine-writes strong {
+  color: var(--board-fg);
+  font-weight: var(--fw-strong);
+}
+
+/* Started by its widget too; its last runs with what asked for each. */
+.routine-on-event svg,
+.routine-waits svg {
+  flex: none;
+}
+
+/* The stop that no run can undo, said beside it. */
+/* A routine that waits for its turn behind another routine's run. */
+.routine-waits {
+  color: var(--board-fg);
+}
+
+.routine-runs {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.routine-run {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  min-width: 0;
+}
+
+.routine-run svg {
+  flex: none;
+  align-self: center;
+}
+
+.routine-run[data-state='failed'] svg {
+  color: var(--board-warning);
+}
+
+.routine-run-when {
+  white-space: nowrap;
+}
+
+.routine-run-note {
+  color: var(--board-fg);
+  overflow-wrap: anywhere;
+}
+
+.routine-ask,
+.routine-orphan {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--board-warning) 35%, var(--board-border));
+  border-radius: var(--radius-l);
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 7%, var(--board-surface)));
+  font-size: var(--fs-m);
+}
+
+.routine-orphan {
+  border-color: var(--board-border);
+  background: var(--subtle);
+}
+
+.routine-ask-text {
+  display: flex;
+  gap: 8px;
+}
+
+.routine-ask-text svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--board-warning);
+}
+
+.routine-ask-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.routine-orphan .button {
+  justify-self: start;
+}
+
+/* A routine an agent made or changed: a proposal, shown in full. */
+.routine-waiting {
+  color: var(--board-warning);
+  font-weight: var(--fw-strong);
+}
+
+.routine-row[data-waiting] .routine-title > span:first-child::after {
+  content: ' · proposal';
+  color: var(--board-warning);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+}
+
+/* A routine that will not start: its agent cannot keep to its level of internet. */
+.routine-will-not-start {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin: 4px 0 0;
+  padding: 7px 9px;
+  border-radius: var(--radius-m);
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 11%, transparent));
+  color: color-mix(in srgb, var(--board-warning) 65%, var(--board-fg));
+  font-size: var(--fs-s);
+  line-height: 1.45;
+}
+
+.routine-will-not-start svg {
+  flex: none;
+  transform: translateY(2px);
+}
+
+.routine-internet-fit[data-fit='stricter'] {
+  background: var(--hover);
+}
+
+.routine-internet-fit[data-fit='stricter'] svg {
+  color: var(--board-muted);
+}
+
+/* What an agent changed since the user allowed it: before, then now. */
+.routine-proposal-changes {
+  padding: 6px 8px;
+  border-radius: var(--radius-s);
+  background: var(--board-surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--board-warning) 45%, var(--board-border));
+}
+
+.routine-change {
+  display: contents;
+}
+
+/* ---------------------------------------------------------------- narrow screens */
+
+@media (max-width: 720px) {
+  /* The notices are the whole screen, with the way back at their start; an entry is at least 44 pixels tall. */
+  :root:has(.notices-panel) {
+    overflow: hidden;
+  }
+
+  .notices-panel {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    animation: sheet-in 0.2s ease-out;
+  }
+
+  .notices-back {
+    display: grid;
+  }
+
+  .notices-head h2 {
+    font-size: var(--fs-xl);
+  }
+
+  .notices-clear {
+    min-height: 44px;
+    margin: -10px -6px -10px auto;
+    font-size: var(--fs-m);
+  }
+
+  .notice {
+    min-height: 44px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  .notice-title {
+    font-size: var(--fs-l);
+  }
+
+  .notice-sentence {
+    font-size: var(--fs-m);
+  }
+
+  .notice-dismiss {
+    width: 44px;
+    height: 44px;
+    margin: -10px -12px -10px 0;
+  }
+}
+
+/* ---------------------------------------------------------------- touch screens */
+
+@media (pointer: coarse) {
+  .day-chip span {
+    min-width: 44px;
+    height: 44px;
+    font-size: var(--fs-m);
+  }
+}

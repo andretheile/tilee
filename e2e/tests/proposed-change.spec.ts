@@ -271,7 +271,7 @@ for (const width of [360, 390]) {
     const fingers = async (at: typeof card) => {
       for (const button of await at.getByRole('button').all()) {
         const box = (await button.boundingBox())!;
-        // A small button takes the tap on a transparent area around it (styles.css, touch screens).
+        // A small button takes the tap on a transparent area around it (small-screens.css).
         const around = await button.evaluate((el) => {
           const after = getComputedStyle(el, '::after');
           return after.content === 'none' ? 0 : -(parseFloat(after.top) + parseFloat(after.bottom));

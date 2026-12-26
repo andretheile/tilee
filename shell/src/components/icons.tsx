@@ -326,7 +326,7 @@ export const ArrowIcon = (p: IconProps) => (
   </Svg>
 );
 
-/** A chevron down: a tile collapsed to its bar or opened again (turned by styles.css while collapsed). */
+/** A chevron down: a tile collapsed to its bar or opened again (turned by board.css while collapsed). */
 export const ChevronIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M4 6.25 8 10.25l4-4" />

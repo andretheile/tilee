@@ -13,7 +13,7 @@ import { loadFull } from './Gallery.tsx';
 import { useLivePreviews } from './GalleryCards.tsx';
 import { PreviewFrame } from './Preview.tsx';
 
-/** The narrowest window with room for them; styles.css shows them by the card's own width. */
+/** The narrowest window with room for them; entry.css shows them by the card's own width. */
 const ROOM = '(min-width: 1000px)';
 /** A frame whose address went stale asks for the gallery's list again, at most this often. */
 const STALE_MS = 20_000;
