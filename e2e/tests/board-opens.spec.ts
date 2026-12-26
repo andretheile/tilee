@@ -38,9 +38,10 @@ test('a board that showed last is asked for before the code that draws it is the
   await expect.poll(() => asked).toEqual(expect.arrayContaining([BOARD, '/api/onboarding']));
   release();
   await expect(page.locator(pinned('echo'))).toBeVisible();
-  // The live stream has the page ask for more afterwards, and never again for these.
-  await expect.poll(() => asked).toContain('/api/data/echo');
-  for (const once of [BOARD, '/api/onboarding', '/api/me', '/api/jobs', '/api/asks', '/api/agents', '/api/data/echo']) expect(asked.filter((one) => one === once), once).toHaveLength(1);
+  // The live stream has the page ask for more afterwards, and never again for these. They go out one after another.
+  const once = [BOARD, '/api/onboarding', '/api/me', '/api/jobs', '/api/asks', '/api/agents', '/api/data/echo'];
+  await expect.poll(() => asked).toEqual(expect.arrayContaining(once));
+  for (const address of once) expect(asked.filter((one) => one === address), address).toHaveLength(1);
 });
 
 test('a wall begins no visit, also at the address that makes one of this browser', async ({ world }) => {
