@@ -11,8 +11,8 @@ import { prefersDark } from '../hooks.ts';
 import { formatDate, language, t } from '../i18n/index.ts';
 import { drawnTheme } from '../lite.ts';
 import { lookFonts } from '../looks/fonts.ts';
-import { chosenVariant, lookStyle } from '../theme-file.ts';
-import { CheckIcon } from './icons.tsx';
+import { chosenVariant, lookStyle } from './theme-file.ts';
+import { CheckIcon } from '../components/icons.tsx';
 import { Ornament } from './Ornament.tsx';
 
 interface LookText {

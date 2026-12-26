@@ -1,9 +1,9 @@
-// What the Look settings write into theme.json (shell/src/theme-file.ts): a look, one of its variants,
+// What the Look settings write into theme.json (shell/src/look/theme-file.ts): a look, one of its variants,
 // where Today and the chat are, and the way back. A board with a style from before the looks shows as
 // a variant of Calm there and keeps its style until the person changes something.
 
 import { describe, expect, it } from 'vitest';
-import { chosenVariant, isAdjusted, isStandardLook, layoutOf, lookStyle, sentTheme, tidyTheme, unadjusted, withLayout, withLook, withoutLook, withStyle, withVariant } from '../src/theme-file.ts';
+import { chosenVariant, isAdjusted, isStandardLook, layoutOf, lookStyle, sentTheme, tidyTheme, unadjusted, withLayout, withLook, withoutLook, withStyle, withVariant } from '../src/look/theme-file.ts';
 import { DEFAULT_THEME, lookOf, presetOf, resolveTheme, STYLE_LOOKS, THEME_PATTERNS, THEME_STYLES, themeBase, variantsOf, type OwnLook, type ThemeFile } from '../src/shared/index.ts';
 
 const day: ThemeFile = { ...DEFAULT_THEME, mode: 'auto', fontSize: 'large' };

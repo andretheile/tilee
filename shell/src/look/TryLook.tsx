@@ -4,9 +4,9 @@
 
 import { revealNextLook } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
-import { saveTheme, tryLook, useTriedLook, type HasLook } from '../look/theme.ts';
+import { saveTheme, tryLook, useTriedLook, type HasLook } from './theme.ts';
 import type { OwnLook, ThemeFile } from '../shared/index.ts';
-import { CheckIcon, EyeIcon } from './icons.tsx';
+import { CheckIcon, EyeIcon } from '../components/icons.tsx';
 import { ownLookTitle, StyleSample } from './StylePicker.tsx';
 
 /** The look in light and in dark, whichever of the two the board is in now. */

@@ -1,11 +1,11 @@
 // What the glazed look adds to a board besides its CSS: tones made of the accent (shared/looks/tones.ts),
 // the day as a rectangle of the grid and the free places around the tiles (shell/src/board/layout.ts), the
-// patterns, the one from the board's name first (shell/src/looks/ornament.ts), and which tiles are about today
+// patterns, the one from the board's name first (shell/src/look/pattern.ts), and which tiles are about today
 // (shell/src/board/list.ts).
 
 import { describe, expect, it } from 'vitest';
 import { besideDay, openPlaces, wholeRows, type Rect } from '../src/board/layout.ts';
-import { MOTIFS, ornament, patternOf, type OrnamentTile } from '../src/looks/ornament.ts';
+import { MOTIFS, ornament, patternOf, type OrnamentTile } from '../src/look/pattern.ts';
 import { tilesDueToday } from '../src/board/list.ts';
 import { stackedPlaces, THEME_PATTERNS, dueTokens, folderTokens, lookTones, contrastRatio, resolveTheme, themeBase, type NowLine, type PinnedEntry } from '../src/shared/index.ts';
 

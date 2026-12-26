@@ -3,7 +3,7 @@
 import type { ComponentType, ReactNode, RefObject } from 'react';
 import { ConnectionIndicator, type Connection } from '../components/Connection.tsx';
 import { BackIcon } from '../components/icons.tsx';
-import { BarOrnament } from '../components/Ornament.tsx';
+import { BarOrnament } from '../look/index.ts';
 import { AccountMenu, showFirstSteps, useAccount, useWorkspaceBeingMade } from '../entry/index.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { t } from '../i18n/index.ts';

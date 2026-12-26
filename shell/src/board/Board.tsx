@@ -9,7 +9,7 @@ import { withCollapsed, withFolderTiles, withoutOwnersTiles, withTile } from './
 import { useNarrow, usePath } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import type { LineAway } from './list.ts';
-import { useLook } from '../look.ts';
+import { useLook } from '../look/index.ts';
 import { PageFoot, useServerOptions } from '../parts/Foot.tsx';
 import { useHeld } from '../parts/held.ts';
 import { closeSettings, openSettings } from '../parts/settings-window.ts';

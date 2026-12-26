@@ -8,11 +8,9 @@ import { folderByKey, folderName, lookOf, type ThemeTokens } from './shared/inde
 import { SignInDialog, useSignIn } from './agents/index.ts';
 import { client } from './board-client.ts';
 import { boardTitle, FileReadingWindow, shownTitle } from './tile/index.ts';
-import { TryingLook } from './components/TryLook.tsx';
+import { BoardBackdrop, LookInUse, TryingLook } from './look/index.ts';
 import { firstVisit, welcome, WelcomePage } from './entry/index.ts';
 import { GALLERY_ROUTE } from './gallery/index.ts';
-import { LookInUse } from './look.ts';
-import { BoardBackdrop } from './look/index.ts';
 import { useAgentsLoaded } from './page/agents.tsx';
 import { BoardPage } from './page/board.tsx';
 import './page/chat.tsx';

@@ -1,10 +1,10 @@
-// A piece of the pattern of a board (looks/ornament.ts), in a look with `mosaic`: in the middle of the
+// A piece of the pattern of a board (pattern.ts), in a look with `mosaic`: in the middle of the
 // top bar, and in the grid's free places. For the eye only; the look's own file colours and spaces it.
 
 import type { StyleLook, ThemeTokens } from '../shared/index.ts';
 import { memo, useMemo } from 'react';
-import { useLook } from '../look.ts';
-import { MOTIFS, patternOf } from '../looks/ornament.ts';
+import { useLook } from './in-use.ts';
+import { MOTIFS, patternOf } from './pattern.ts';
 
 const SPREAD = 1.03;
 

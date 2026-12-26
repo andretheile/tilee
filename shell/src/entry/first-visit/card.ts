@@ -16,7 +16,7 @@ import { held, useHeld } from '../../parts/held.ts';
 import { canReach } from '../../rules/workspace.ts';
 import { useKept, whenSignedOut, type Agents } from '../../server/index.ts';
 import { AGENT_NAMES, type AgentName, type BoardFile, type ThemeFile } from '../../shared/index.ts';
-import { isStandardLook } from '../../theme-file.ts';
+import { isStandardLook } from '../../look/index.ts';
 import { useAccount } from '../account.ts';
 import { ownWorkspace } from '../own-workspace.ts';
 import { useSurroundings } from '../surroundings.ts';

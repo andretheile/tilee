@@ -8,7 +8,7 @@ import { boardAgain, edits, type Pending } from '../parts/edits.ts';
 import { madeOf, store, type Read } from '../parts/store.ts';
 import { askOnce, outcomeOf, whenSignedOut, type BoardResponse } from '../server/index.ts';
 import type { OwnLook, ThemeFile } from '../shared/index.ts';
-import { sentTheme, withLook } from '../theme-file.ts';
+import { sentTheme, withLook } from './theme-file.ts';
 
 /** What the board has of it: its theme, and the looks of the person's own. */
 export interface HasLook {

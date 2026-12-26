@@ -4,7 +4,7 @@
 import { useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { client, useShownState } from '../board-client.ts';
 import { board as ownBoard } from '../board/index.ts';
-import { ChooseLook } from '../components/ChooseLook.tsx';
+import { ChooseLook, useThemeOnItsWay } from '../look/index.ts';
 import { settingsSections } from '../components/settings-entries.ts';
 import {
   AccountEntry,
@@ -22,7 +22,6 @@ import {
   TimezonePanel,
   type Surroundings,
 } from '../entry/index.ts';
-import { useThemeOnItsWay } from '../look/index.ts';
 import { waitsForWake } from '../parts/edits.ts';
 import type { ThemeFile } from '../shared/index.ts';
 

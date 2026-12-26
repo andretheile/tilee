@@ -6,7 +6,7 @@
 
 import { isReservedHandle, OPERATOR_TEXT_ADDRESSES, OPERATOR_TEXTS } from './shared/index.ts';
 import { chunk } from './chunks.ts';
-import { StandardLookUnlessBoard } from './components/Backdrop.tsx';
+import { StandardLookUnlessBoard } from './look/index.ts';
 import { PageBuildNotice, ReachBanner } from './components/Connection.tsx';
 import { BoardStatus, Part, PartFailed } from './components/Part.tsx';
 import { useApplyTheme, usePath, useThemeTokens, WAITING_THEME } from './hooks.ts';

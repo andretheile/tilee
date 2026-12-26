@@ -21,9 +21,7 @@ const PARTS = {
     components/Markdown components/Part components/Skeleton components/Steps components/SwitchRow components/Waking
     components/icons components/people components/settings-foot
   `,
-  look: `
-    look looks/* theme-file components/Backdrop components/ChooseLook components/Ornament components/StylePicker components/TryLook
-  `,
+  look: 'looks/*',
   // Which AI a person has, and what it can do now: every area may ask that.
   agents: '',
   // What every area still shares: it goes, piece by piece, to the areas.
@@ -58,7 +56,6 @@ const BESIDE: readonly Part[] = ['board', 'day', 'chat', 'notes', 'sharing', 'vi
 /** How many imports still go where none may, by direction. Lower a number when some are gone; never raise one. */
 const LEFT: Readonly<Record<string, number>> = {
   'client > board': 1, 'client > tile': 1,
-  'look > tile': 1,
   'page > client': 2,
   'parts > client': 2,
   'settings > client': 3,

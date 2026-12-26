@@ -31,7 +31,7 @@ export interface LookFont {
 export interface StyleLook {
   /**
    * A style from before the looks. In the settings it is the variant of this name of the look given
-   * here, with Today on a card and the chat floating (shell/src/theme-file.ts); a board that names it
+   * here, with Today on a card and the chat floating (shell/src/look/theme-file.ts); a board that names it
    * is drawn as it always was.
    */
   variantOf?: ThemeStyle;

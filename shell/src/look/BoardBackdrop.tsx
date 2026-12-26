@@ -1,4 +1,4 @@
-import { Backdrop } from '../components/Backdrop.tsx';
+import { Backdrop } from './Backdrop.tsx';
 import type { ThemeFile, ThemeTokens } from '../shared/index.ts';
 import { usePicture } from './picture.ts';
 

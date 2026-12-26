@@ -1,7 +1,7 @@
 // What stands under an answer besides the cards that other areas bring (cards.ts): the settings that a run asked for, looks
 // that it made, and tiles of the gallery that it found, or made ready for others.
 
-import { ChatLook } from '../components/TryLook.tsx';
+import { ChatLook } from '../look/index.ts';
 import { page, useAround } from './around.ts';
 import { isLastWith, requestOf } from './answers.ts';
 import { AskedPages, AskedSettings } from './AskedSettings.tsx';

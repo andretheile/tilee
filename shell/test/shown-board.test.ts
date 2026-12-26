@@ -8,7 +8,7 @@ import { chosenTheme, saveTheme, tryLook, triedLook } from '../src/look/index.ts
 import type { BoardResponse } from '../src/server/index.ts';
 import { sendsBy, signedOut } from '../src/server/index.ts';
 import { DEFAULT_THEME, type OwnLook, type PinnedTile, type ThemeFile } from '../src/shared/index.ts';
-import { withLook } from '../src/theme-file.ts';
+import { withLook } from '../src/look/theme-file.ts';
 
 /** A look with this page colour; the others do not matter here. */
 const look = (name: string, bg = '#f3e9d7'): OwnLook => ({ name, title: name, base: 'day', wears: { light: { bg }, dark: { bg } } as unknown as OwnLook['wears'] });

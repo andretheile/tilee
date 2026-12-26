@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type Ref } from 'react';
 import { AlertIcon, ChatIcon, CheckIcon } from '../components/icons.tsx';
 import { t } from '../i18n/index.ts';
-import { useLook } from '../look.ts';
+import { useLook } from '../look/index.ts';
 import { useHeld } from '../parts/held.ts';
 import type { ChatDock, ChatDockOptions } from '../parts/to-chat.ts';
 import { chatShortcutLabel, useChatShortcut } from '../shortcut.ts';

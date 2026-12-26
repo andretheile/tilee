@@ -2,12 +2,12 @@
 // and corners, each only where the look leaves it open.
 
 import { useId } from 'react';
-import { PatternCards, lookText, VariantCards } from '../components/StylePicker.tsx';
+import { PatternCards, lookText, VariantCards } from './StylePicker.tsx';
 import { WithHint } from '../components/Hint.tsx';
 import { prefersDark } from '../hooks.ts';
 import { formatNumber, t } from '../i18n/index.ts';
 import { COLOR_PLATES, FONT_STACKS, presetAccent, presetOf, STYLE_LOOKS, THEME_PALETTES, themeScheme, variantsOf, type ThemeFile, type ThemeFont, type ThemePalette } from '../shared/index.ts';
-import { isAdjusted, layoutOf, leavesOpen, lookStyle, unadjusted, withLayout, withVariant } from '../theme-file.ts';
+import { isAdjusted, layoutOf, leavesOpen, lookStyle, unadjusted, withLayout, withVariant } from './theme-file.ts';
 
 const PALETTE_NAMES: Record<ThemePalette, () => string> = {
   travertine: () => t('Travertine'),

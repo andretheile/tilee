@@ -3,7 +3,7 @@
 // to its client, so that a visitor's page loads without them.
 
 import { useEffect, useState } from 'react';
-import { StandardBackdrop } from '../components/Backdrop.tsx';
+import { StandardBackdrop } from '../look/index.ts';
 import type { Connection } from '../components/Connection.tsx';
 import { AlertIcon, ReloadIcon } from '../components/icons.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';

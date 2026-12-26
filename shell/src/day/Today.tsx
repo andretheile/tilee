@@ -13,7 +13,7 @@ import { errorSentence } from '../error-sentence.ts';
 import { cameByKey, focusByPage } from '../focus.ts';
 import { dayText, useNarrow, useNowUntil, useToday } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
-import { useLook } from '../look.ts';
+import { useLook } from '../look/index.ts';
 import { lookFonts } from '../looks/fonts.ts';
 import { openFromToday } from '../sheet.ts';
 import { GRID_COLUMNS, GRID_ROW_HEIGHT, type BoardResponse, type ThemeStyle, type ThemeTokens } from '../shared/index.ts';

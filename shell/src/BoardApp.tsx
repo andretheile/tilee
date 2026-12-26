@@ -8,7 +8,7 @@ import { client, useShownState } from './board-client.ts';
 import { boardFailure, loadBoard } from './board/index.ts';
 import { keepBoardShown } from './board-shown.ts';
 import { chunk } from './chunks.ts';
-import { StandardBackdrop } from './components/Backdrop.tsx';
+import { BoardBackdrop, StandardBackdrop } from './look/index.ts';
 import { BoardStatus, Part, PartFailed } from './components/Part.tsx';
 import {
   AUTHORIZE_ROUTE,
@@ -29,7 +29,6 @@ import { GALLERY_ROUTE, StartersToTry, VisitorGalleryPage } from './gallery/inde
 import { errorSentence } from './error-sentence.ts';
 import { navigate, useApplyTheme, useThemeTokens, WAITING_THEME } from './hooks.ts';
 import { t } from './i18n/index.ts';
-import { BoardBackdrop } from './look/index.ts';
 import { wall } from './wall.ts';
 import { useBoardNotice } from './parts/board-notice.ts';
 import { useHeld } from './parts/held.ts';

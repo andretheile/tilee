@@ -3,14 +3,14 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { DEFAULT_THEME, presetOf, themeScheme, type BoardResponse, type OwnLook, type ThemeFile, type ThemeFontSize } from '../shared/index.ts';
-import { LookCards, lookText, ownLookTitle } from '../components/StylePicker.tsx';
+import { LookCards, lookText, ownLookTitle } from './StylePicker.tsx';
 import { WithHint } from '../components/Hint.tsx';
 import { PlugIcon } from '../components/icons.tsx';
 import { WaitingForWorkspace } from '../components/Waking.tsx';
 import { prefersDark, revealNextLook } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { waitsForWake } from '../parts/edits.ts';
-import { leavesOpen, tidyTheme, withLook, withoutLook, withStyle } from '../theme-file.ts';
+import { leavesOpen, tidyTheme, withLook, withoutLook, withStyle } from './theme-file.ts';
 import { Adjustments } from './Adjustments.tsx';
 import { Background } from './Background.tsx';
 import { OwnLooks } from './OwnLooks.tsx';
