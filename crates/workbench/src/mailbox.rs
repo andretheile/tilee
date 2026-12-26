@@ -17,12 +17,13 @@ use tilee_kit::typed::{self, Body};
 use tilee_kit::{Answer, Caller, Kit, Own, Refusal, Routes, Sent, Who};
 use tilee_rules::addresses::MailServer;
 use tilee_rules::said::Said;
+use tilee_rules::triggers::{MailDelete, MailSet, MailTest};
 use tilee_storage::{Record, Time};
 use tilee_workspaces::{Outcome, Status, Trigger, Why, Workspaces};
 use tokio::sync::oneshot;
 
 use crate::is_on_hub;
-use crate::sealed::{Limit, PublicKey, Sealed};
+use crate::sealed::{self, Limit, PublicKey, Sealed};
 use crate::secrets::{Secrets, WhyNot};
 
 pub(crate) struct Mailboxes {
@@ -213,7 +214,7 @@ struct SignIn {
 
 impl SignIn {
     async fn read(sent: Body<Self>) -> Answer<Self> {
-        let (sealed, server) = Sealed::read_beside(sent, Some("server"), &SIGN_IN).await?;
+        let (sealed, server) = sealed::read_beside(sent, Some("server"), &SIGN_IN).await?;
         let server = serde_json::from_value(server).map_err(|_| Refusal::invalid("invalid_server", "the server is a host name in lower case, such as imap.example.org"))?;
         Ok(Self { sealed, server })
     }
@@ -223,7 +224,7 @@ async fn set(State(this): This, caller: Caller, sent: Body<SignIn>) -> Answer<Js
     let SignIn { sealed, server } = SignIn::read(sent).await?;
     this.is_for(&caller).await?;
     this.secrets.held(&caller.account).await?;
-    let trigger = sealed.on(Trigger::new("mail-set")).with("server", &server);
+    let trigger = Trigger::new(MailSet { server: server.clone(), sign_in: sealed });
     this.asks(&caller.account, Wish::Set(server), trigger).await
 }
 
@@ -233,13 +234,13 @@ async fn test(State(this): This, caller: Caller) -> Answer<Json<Answered>> {
     if this.kept(&caller.account).await?.is_none() {
         return Err(Refusal::conflict("no_mailbox", "no mailbox is connected"));
     }
-    this.asks(&caller.account, Wish::Test, Trigger::new("mail-test")).await
+    this.asks(&caller.account, Wish::Test, Trigger::new(MailTest {})).await
 }
 
 async fn delete(State(this): This, caller: Caller) -> Answer<Json<Answered>> {
     this.is_for(&caller).await?;
     this.secrets.held(&caller.account).await?;
-    this.asks(&caller.account, Wish::Delete, Trigger::new("mail-delete")).await
+    this.asks(&caller.account, Wish::Delete, Trigger::new(MailDelete {})).await
 }
 
 #[derive(Deserialize)]

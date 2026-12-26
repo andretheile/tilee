@@ -10,8 +10,8 @@ use scrypt::{Params, scrypt};
 use serde::Deserialize;
 use serde_json::json;
 use tilee_kit::secrets::{hash, random_secret};
-use tilee_kit::{Everyone, Kit, Refusal};
-use tilee_storage::joining::{NewAddress, NewInvitation, NewPerson as Joining, NewWorkspace};
+use tilee_kit::{Everyone, Refusal};
+use tilee_rules::email::EmailAddress;
 use tilee_storage::{Profile, WorkspaceMode};
 use tokio::task::spawn_blocking;
 
@@ -40,43 +40,21 @@ pub struct Moves {
 
 pub async fn person(State(trial): State<Arc<Trial>>, Path(id): Path<u64>, Json(new): Json<NewPerson>) -> Told {
     let kit = Arc::clone(trial.hub(id)?.0.kit());
-    let drawn = Arc::clone(&kit);
     // Not on the thread of what is between the accounts, as it takes a while.
     let password = match new.password.clone() {
         Some(password) => spawn_blocking(move || kept(&password)).await.expect("hashing does not panic"),
         None => "nobody knows it".to_owned(),
     };
-    let session = kit.change_all(move |everyone| Ok(make(&drawn, everyone, &new, &password)));
+    let address = match new.address.as_deref() {
+        Some(typed) => Some(EmailAddress::read(typed).ok_or_else(|| Refused::wrong("this is no address"))?),
+        None => None,
+    };
+    let of = Arc::clone(&kit);
+    let session = kit.change_all(move |everyone| {
+        let made = tilee_entry::add_person(&of, everyone, &new.handle, &new.name, &password, address.as_ref());
+        Ok(made.map_err(Refused::from).and_then(|account| begin_session(everyone, &account.id)))
+    });
     Ok(Json(json!({ "session": session.await?? })))
-}
-
-fn make(kit: &Kit, everyone: &Everyone<'_>, NewPerson { handle, name, address, .. }: &NewPerson, password: &str) -> Result<String, Refused> {
-    let code = hash(&random_secret());
-    let invitation = NewInvitation { id: hash(&code), code, handle: None, note: None, made_by: None, places: 1_000_000, listed: false };
-    everyone.invite(&invitation).map_err(Refusal::from)?.map_err(refused)?;
-    let mut person = Joining {
-        id: String::new(),
-        handle: handle.clone(),
-        name: name.clone(),
-        password: password.to_owned(),
-        language: None,
-        timezone: None,
-        terms: None,
-        address: address.as_ref().map(|address| NewAddress { lookup: address.to_lowercase(), display: address.clone() }),
-        identity: None,
-    };
-    // Its workspace is one that the server makes, as an invitation's always is, and nobody leads it through the first steps.
-    let workspace = NewWorkspace { places: None, onboarding: false, job: None };
-    let mut drawn = 0;
-    let account = loop {
-        person.id = kit.tuning.account_number(handle, drawn);
-        match everyone.accept(&invitation.code, &person, Some(&workspace)).map_err(Refusal::from)? {
-            // The number is another account's still.
-            Err(tilee_storage::Refusal::IdTaken) => drawn += 1,
-            made => break made.map_err(refused)?.id,
-        }
-    };
-    begin_session(everyone, &account)
 }
 
 pub async fn session(State(trial): State<Arc<Trial>>, Path(id): Path<u64>, Json(Of { handle }): Json<Of>) -> Told {
@@ -122,8 +100,4 @@ fn begin_session(everyone: &Everyone<'_>, account: &str) -> Result<String, Refus
 
 fn known(everyone: &Everyone<'_>, handle: &str) -> Result<Profile, Refused> {
     everyone.called(handle).map_err(Refusal::from)?.ok_or_else(|| Refused::wrong(format!("there is no account {handle}")))
-}
-
-fn refused(why: tilee_storage::Refusal) -> Refused {
-    Refused::wrong(format!("{why:?}"))
 }

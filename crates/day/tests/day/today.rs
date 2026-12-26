@@ -1,7 +1,6 @@
 //! The entries and the assistant's note.
 
 use serde_json::{Value, json};
-use tilee_storage::Json;
 
 use crate::hub::{Hub, NOON, hears};
 
@@ -42,8 +41,8 @@ async fn a_workspace_is_its_builder_while_that_is_at_work() {
         "id": "r9", "conversation": "builder", "origin": "chat", "status": "running", "agent": "claude", "startedAt": NOON, "endedAt": null, "error": null,
         "message": null, "session": "s", "startsSession": true, "takenAt": NOON, "raw": false, "under": {}, "told": 0,
     });
-    let keep = hub.kit.change("anna", move |own| Ok(own.keep_run(Some(&Json::of(&run)?), &[])?));
-    keep.await.unwrap();
+    let keep = "INSERT INTO runs (id, conversation, status, run) VALUES ('r9', 'builder', 'running', ?)";
+    hub.kit.change("anna", move |own| Ok(own.db().execute(keep, [run.to_string()])?)).await.unwrap();
     let set = hub.does("bw_anna", "PUT", "/api/now", entries(json!([{ "widget": "todo", "until": "2026-12-24T14:00:00Z" }]))).await;
     assert_eq!(set["entries"][0]["by"], "builder");
 }

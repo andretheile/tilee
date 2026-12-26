@@ -47,13 +47,13 @@ export const helpDe: HelpWriter = (f) => {
       tiles: {
         title: 'Kacheln',
         short: list(
-          'Eine Kachel ist eine kleine App auf deinem Board, etwa eine Liste, ein Kalender oder das Wetter.',
+          'Eine Kachel ist eine App auf deinem Board, etwa eine Liste, ein Kalender oder das Wetter.',
           `${b('+')} oben auf dem Board fügt eine hinzu.`,
           `Ihr Titel öffnet sie. Mit ${b(t('More'))} (…) änderst du sie, teilst sie oder nimmst sie vom Board.`,
           `${b(t('Undo'))} und ${b(t('History'))} holen zurück, was vorher da war.`,
         ),
         body: p(
-          'Dein Board besteht aus Kacheln. Eine Kachel ist eine kleine eigene App auf dem Board: eine Liste, ein Kalender, das Wetter, was du eben brauchst. Ihre Daten liegen auf dem Server, darum ist sie auf jedem Gerät da, auf dem du dich anmeldest.',
+          'Dein Board besteht aus Kacheln. Eine Kachel ist eine eigene App auf dem Board: eine Liste, ein Kalender, das Wetter oder eine große mit Menü und Seiten. Ihre Daten liegen auf dem Server, darum ist sie auf jedem Gerät da, auf dem du dich anmeldest.',
           h('adding', 'Eine Kachel hinzufügen'),
           `${b('+')} oben auf deinem Board, neben der Glocke, fügt eine Kachel hinzu. Darunter steht jeder Weg zu einer:`,
           list(

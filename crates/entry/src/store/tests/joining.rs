@@ -1,7 +1,8 @@
-use tilee_storage::joining::{HeldBack, InvitationState, Limit, Limits, NewAddress, NewIdentity, NewInvitation, NewPerson, NewWorkspace};
-use tilee_storage::{Kind, Named, Outcome, Places, Profile, Refusal, State, Time, WorkspaceMode};
+use tilee_storage::{Kind, Named, Places, Profile, State, Time, WorkspaceMode};
 
 use super::{DAY, HOUR, NOW, Server, later};
+use crate::store::joining::{self, HeldBack, InvitationState, Limit, Limits, NewAddress, NewIdentity, NewInvitation, NewPerson, NewWorkspace};
+use crate::store::{Outcome, Refusal, ways_in};
 
 /// A person who signs in with a password alone.
 pub fn person(id: &str, handle: &str) -> NewPerson {
@@ -35,16 +36,16 @@ impl Server {
 
     pub fn invites(&self, id: &str, handle: Option<&str>) {
         let invitation = Self::invitation(id, handle);
-        self.now(move |everyone| everyone.invite(&invitation)).unwrap();
+        self.now(move |everyone| joining::invite(everyone, &invitation)).unwrap();
     }
 
     fn accept(&self, id: &str, person: NewPerson, workspace: Option<NewWorkspace>) -> Outcome<Profile> {
         let code = format!("code of {id}");
-        self.now(move |everyone| everyone.accept(&code, &person, workspace.as_ref()))
+        self.now(move |everyone| joining::accept(everyone, &code, &person, workspace.as_ref()))
     }
 
     fn register(&self, person: NewPerson, accounts: i64, persons: Option<i64>) -> Outcome<Profile> {
-        self.now(move |everyone| everyone.register(&person, accounts, persons))
+        self.now(move |everyone| joining::register(everyone, &person, accounts, persons))
     }
 
     /// Somebody comes by themselves.
@@ -54,7 +55,7 @@ impl Server {
 
     fn opens(&self, now: Time, id: &str) -> bool {
         let code = format!("code of {id}");
-        self.at(now, move |everyone| everyone.open_invitation(&code)).is_some()
+        self.at(now, move |everyone| joining::open_invitation(everyone, &code)).is_some()
     }
 }
 
@@ -62,7 +63,7 @@ impl Server {
 fn an_invitation_makes_one_account() {
     let server = Server::with_people();
     server.invites("i", None);
-    let invitation = || server.now(|everyone| everyone.invitations()).remove(0);
+    let invitation = || server.now(joining::invitations).remove(0);
     let made = invitation();
     assert_eq!((&*made.id, made.state, made.made_by.as_deref()), ("i", InvitationState::Open, Some("anna")));
     assert_eq!((made.created_at, made.expires_at), ("2026-12-24T08:00:00.000Z".into(), "2026-12-31T08:00:00.000Z".into()));
@@ -84,7 +85,7 @@ fn an_invitation_makes_one_account() {
     assert!(chose.has_password && chose.builder);
     let address = server.now(|everyone| everyone.address("5")).unwrap();
     assert_eq!((address.lookup, address.display), ("carla@example.org".into(), "CARLA@EXAMPLE.ORG".into()));
-    assert_eq!(server.now(|everyone| everyone.identity("issuer", "carla")).unwrap().user_id, "5");
+    assert_eq!(server.now(|everyone| ways_in::find_identity(everyone, "issuer", "carla")).unwrap().user_id, "5");
 
     let used = invitation();
     assert_eq!((used.state, used.account), (InvitationState::Used, Some(Named { handle: "carla".into(), name: "CARLA".into() })));
@@ -128,7 +129,7 @@ fn an_invitation_holds_a_place_and_its_workspace_uses_it() {
     let places = || server.now(|everyone| everyone.places(2));
     let invite = |id: &str| {
         let invitation = NewInvitation { note: Some("a note".into()), made_by: None, places: 2, ..Server::invitation(id, None) };
-        server.now(move |everyone| everyone.invite(&invitation)).map(|made| (made.note, made.made_by))
+        server.now(move |everyone| joining::invite(everyone, &invitation)).map(|made| (made.note, made.made_by))
     };
     assert_eq!((invite("i"), invite("j")), (Ok((Some("a note".into()), None)), Ok((Some("a note".into()), None))));
     assert_eq!((places(), invite("k")), (Places { total: 2, used: 0, held: 2, left: 0 }, Err(Refusal::NoPlacesLeft)));
@@ -151,16 +152,16 @@ fn an_invitation_ends_after_a_week_or_when_it_is_withdrawn() {
     let server = Server::with_people();
     server.invites("i", None);
     server.invites("j", None);
-    let withdraw = |id: &'static str| server.at(later(HOUR), move |everyone| everyone.withdraw(id)).map(|withdrawn| withdrawn.state);
+    let withdraw = |id: &'static str| server.at(later(HOUR), move |everyone| joining::withdraw(everyone, id)).map(|withdrawn| withdrawn.state);
     assert_eq!((withdraw("j"), withdraw("j"), withdraw("k")), (Ok(Withdrawn), Err(Refusal::Ended), Err(Refusal::NotFound)));
     let end = later(7 * DAY);
     assert_eq!((server.opens(later(HOUR), "j"), server.opens(Time(end.0 - 1), "i"), server.opens(end, "i")), (false, true, false));
 
-    let ran_out = |now, since| server.at(now, move |everyone| everyone.any_ran_out(since));
+    let ran_out = |now, since| server.at(now, move |everyone| joining::any_ran_out(everyone, since));
     assert_eq!((ran_out(Time(end.0 - 1), NOW), ran_out(end, NOW), ran_out(later(8 * DAY), end)), (false, true, false));
 
     let states = |now| -> Vec<(String, InvitationState)> {
-        let all = server.at(now, |everyone| everyone.invitations());
+        let all = server.at(now, joining::invitations);
         all.into_iter().map(|invitation| (invitation.id, invitation.state)).collect()
     };
     assert_eq!(states(later(HOUR)), [("i".into(), Open), ("j".into(), Withdrawn)]);
@@ -187,10 +188,10 @@ fn a_server_takes_so_many_accounts_and_so_many_persons() {
 #[test]
 fn sign_ups_without_an_invitation_wait_for_each_other() {
     let server = Server::with_people();
-    let sign_up = |ms, client: &'static str, address: &'static str| server.at(later(ms), move |everyone| everyone.sign_up(client, address));
+    let sign_up = |ms, client: &'static str, address: &'static str| server.at(later(ms), move |everyone| joining::sign_up(everyone, client, address));
     let held_back = |ms, client: &'static str, address: &'static str| {
         let limits = Limits { per_day: 4, per_client: 2, again_after_ms: 10 * HOUR };
-        let held = server.at(later(ms), move |everyone| everyone.held_back(client, address, limits));
+        let held = server.at(later(ms), move |everyone| joining::held_back(everyone, client, address, limits));
         held.map(|HeldBack { limit, retry_after_ms }| (limit, retry_after_ms))
     };
     assert_eq!(held_back(0, "a", "x"), None);
@@ -205,4 +206,16 @@ fn sign_ups_without_an_invitation_wait_for_each_other() {
     assert_eq!((held_back(DAY, "d", "v"), held_back(DAY, "a", "z")), (None, None));
     // Nobody can say from the file who signed up more than a day ago.
     assert_eq!(server.finds::<i64>("SELECT COUNT(*) FROM open_signups"), 3);
+}
+
+#[test]
+fn whether_a_new_person_may_use_the_builder_is_set_for_the_server() {
+    let server = Server::with_people();
+    let for_new = || server.now(joining::builder_for_new);
+    assert!(for_new());
+    server.now(|everyone| joining::set_builder_for_new(everyone, false));
+    assert!(!for_new());
+    server.joins("5", "carla");
+    let builds = |person: &'static str| server.choices(person).unwrap().builder;
+    assert_eq!((builds("5"), builds("1")), (false, true));
 }

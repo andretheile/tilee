@@ -153,7 +153,7 @@ export function ShowDialog(props: ShowDialogProps) {
           </>
         ) : (
           <>
-            <section className="share-section" aria-labelledby={`${titleId}-notes`}>
+            <section className="dialog-part" aria-labelledby={`${titleId}-notes`}>
               <div className="show-who">
                 <h3 id={`${titleId}-notes`} ref={heading} tabIndex={-1} dir="auto">
                   {t('What {name} sees', { name: person.name })}
@@ -206,13 +206,13 @@ export function ShowDialog(props: ShowDialogProps) {
 /** Who sees notes of the page already, each with the way to change that. */
 function WhoSees({ titleId, readers, facts, onChoose }: { titleId: string; readers: readonly NoteReader[]; facts: readonly NoteFactShown[]; onChoose: (handle: string) => void }) {
   return (
-    <section className="share-section" aria-labelledby={titleId}>
-      <h3 className="share-heading" id={titleId}>
+    <section className="dialog-part" aria-labelledby={titleId}>
+      <h3 className="dialog-part-title" id={titleId}>
         {t('Who sees notes on this page')}
       </h3>
       <ul className="share-options share-persons">
         {readers.map((one) => (
-          <li key={one.handle} className="share-row share-person-row" data-handle={one.handle}>
+          <li key={one.handle} className="who-row share-person-row" data-handle={one.handle}>
             <span className="avatar avatar-sm" aria-hidden="true">
               {initials(one.name)}
             </span>
@@ -233,8 +233,8 @@ function WhoSees({ titleId, readers, facts, onChoose }: { titleId: string; reade
 /** How the notes that are ticked look to the person. */
 function Preview({ titleId, name, page, facts }: { titleId: string; name: string; page: NotePageShown; facts: readonly NoteFactShown[] }) {
   return (
-    <section className="share-section" aria-labelledby={titleId}>
-      <h3 className="share-heading" id={titleId}>
+    <section className="dialog-part" aria-labelledby={titleId}>
+      <h3 className="dialog-part-title" id={titleId}>
         {t('This is how it looks to {name}', { name })}
       </h3>
       <div className="show-preview" data-testid="show-preview">

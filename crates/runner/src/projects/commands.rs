@@ -18,10 +18,10 @@ use tilee_workspace::fenced::{Ended, Request};
 use tilee_workspace::projects::Kind;
 use tokio::sync::{Mutex, Semaphore};
 
-use super::agreed::Project;
 use super::place::SEARCH_PATH;
 use super::slots::Held;
 use crate::users::{Command, Slot, User, Users};
+use tilee_rules::projects::agreed::Project;
 
 const FOLDERS: &str = "/var/lib/board/project-commands";
 const HELPER: &str = "/opt/board/runner/exec/board-command";

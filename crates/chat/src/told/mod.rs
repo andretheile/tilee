@@ -8,13 +8,14 @@ mod said;
 use tilee_boards::Board;
 use tilee_channels::TileChat;
 use tilee_kit::{Account, Answer, Own, Time};
+use tilee_rules::triggers::RunNotes;
 use tilee_workbench::Wish;
 
 use crate::conversation::Conversation;
 use crate::message::{Message, Voice};
 use crate::run::Kept;
 use crate::{Chat, Standing};
-use notes::{Notes, set_of};
+use notes::set_of;
 use quoted::quoted;
 
 pub(crate) use said::since;
@@ -47,7 +48,7 @@ pub(crate) struct Around<'a> {
     /// What came of questions since the agent was last told of any, the newest first.
     pub settled: &'a [Settled],
     /// Whose notes it uses; the builder's uses none.
-    pub notes: Option<&'a Notes>,
+    pub notes: Option<&'a RunNotes>,
 }
 
 impl Chat {
@@ -97,11 +98,17 @@ pub(crate) struct Prompt {
     pub introduces: bool,
 }
 
+/// The session of an agent that hears what a run is told. Each agent has one of its own for a chat's session, so another
+/// agent that goes on with the chat knows nothing of what the first was told.
+pub(crate) fn listener(kept: &Kept) -> String {
+    format!("{} {}", kept.run.agent, kept.session)
+}
+
 /// Which tile or folder the chat is about, for an agent session that was not told yet. Nothing while that is off the board:
 /// the first run after it is back says it.
 fn introduction(own: &Own<'_>, kept: &Kept, board: &Board) -> Answer<Option<String>> {
     let Conversation::Tile(tile) = &kept.run.conversation else { return Ok(None) };
-    let Some(chat) = own.get::<TileChat>(tile)?.filter(|chat| chat.introduced_session.as_ref() != Some(&kept.session)) else { return Ok(None) };
+    let Some(chat) = own.get::<TileChat>(tile)?.filter(|chat| chat.introduced_session != Some(listener(kept))) else { return Ok(None) };
     let folder = board.layout.folder(tile);
     let tiles: Vec<&str> = match folder {
         Some(folder) => folder.tiles.iter().filter(|tile| tile.name.is_own()).map(|tile| &*tile.name).collect(),

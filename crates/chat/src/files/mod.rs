@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use tilee_disk::{below, names, remove};
 use tilee_kit::{Account, Answer, Deleted, Kit, Own, Record, Refusal, Time, secrets};
 use tilee_rules::passed_files::ATTACHED_MAX_BYTES;
+use tilee_rules::triggers::{self, Id};
 use tilee_storage::State;
 use tilee_workbench::Workbench;
 use tokio::fs::{DirBuilder, File, OpenOptions};
@@ -183,8 +184,9 @@ impl Files {
     }
 
     /// Those that still wait, as the workspace is told of them.
-    pub fn waiting(&self, own: &Account<'_>, attached: &[Attachment]) -> Answer<Vec<Attachment>> {
-        attached.iter().filter_map(|file| self.get(own, &file.id).transpose()).map(|upload| Ok(upload?.file)).collect()
+    pub fn waiting(&self, own: &Account<'_>, attached: &[Attachment]) -> Answer<Vec<triggers::Upload>> {
+        let told = |Attachment { id, name, size, kind, .. }| triggers::Upload { id: Id::made(id), name, size, kind: Some(kind) };
+        attached.iter().filter_map(|file| self.get(own, &file.id).transpose()).map(|upload| Ok(told(upload?.file))).collect()
     }
 
     fn get(&self, own: &Account<'_>, id: &str) -> Answer<Option<Upload>> {

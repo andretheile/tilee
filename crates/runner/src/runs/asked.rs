@@ -1,6 +1,5 @@
 //! What the hub asks of a run.
 
-use serde::{Deserialize, Deserializer};
 use tilee_net::Url;
 use tilee_rules::Language;
 use tilee_rules::agents::{Agent, Effort, ModelName, RunToken};
@@ -8,11 +7,10 @@ use tilee_rules::internet::{Level, Site};
 use tilee_rules::passed_files::ATTACHED_PER_MESSAGE;
 use tilee_rules::run_paths::RunKind;
 use tilee_rules::text::{trim, units};
-use tilee_workspace::memory::RunNotes;
+use tilee_rules::triggers::{self, AgentRun, RunNotes, Upload};
 
 use crate::agents::Trial;
 use crate::hub::Id;
-use crate::uploads::Upload;
 
 /// In UTF-16 units.
 const PROMPT_MAX: usize = 32_000;
@@ -80,94 +78,35 @@ impl Asked {
 }
 
 /// How much of the internet the hub gives, and which sites it is for.
-#[derive(Clone, Deserialize)]
-#[serde(from = "Given")]
-pub struct Internet(pub (Level, Vec<Site>));
-
-#[derive(Deserialize)]
-struct Given {
-    internet: Option<String>,
-    #[serde(default)]
-    sites: Vec<String>,
-}
-
-impl From<Given> for Internet {
-    fn from(given: Given) -> Self {
-        // A level that nobody here knows is none.
-        let level = given.internet.and_then(|level| level.parse().ok()).unwrap_or(Level::Off);
-        let mut sites: Vec<Site> = Vec::new();
-        for site in given.sites.iter().filter_map(|site| Site::try_from(site.as_str()).ok()) {
-            if level == Level::Sites && sites.len() < Site::MAX && !sites.contains(&site) {
-                sites.push(site);
-            }
+pub fn internet(triggers::Internet { level, sites: named }: triggers::Internet) -> (Level, Vec<Site>) {
+    // A level that nobody here knows is none.
+    let level = level.unwrap_or(Level::Off);
+    let mut sites: Vec<Site> = Vec::new();
+    for site in named.unwrap_or_default() {
+        if level == Level::Sites && sites.len() < Site::MAX && !sites.contains(&site) {
+            sites.push(site);
         }
-        Self((level, sites))
     }
+    (level, sites)
 }
 
-#[derive(Clone, Copy, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum Mode {
-    Assistant,
-    Builder,
-}
+impl TryFrom<AgentRun> for Asked {
+    type Error = String;
 
-#[derive(Clone, Copy, Default, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum Origin {
-    #[default]
-    Chat,
-    Routine,
-}
-
-impl<'de> Deserialize<'de> for Asked {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        #[derive(Deserialize)]
-        #[serde(rename_all = "camelCase")]
-        struct Form {
-            run: Id,
-            agent: Agent,
-            #[serde(default)]
-            prompt: String,
-            conversation: Id,
-            #[serde(default)]
-            new_conversation: bool,
-            mode: Mode,
-            #[serde(default)]
-            origin: Origin,
-            #[serde(deserialize_with = "Option::deserialize")]
-            model: Option<String>,
-            #[serde(deserialize_with = "Option::deserialize")]
-            effort: Option<Effort>,
-            run_token: RunToken,
-            #[serde(flatten)]
-            internet: Internet,
-            #[serde(default)]
-            raw: bool,
-            attachments: Option<Vec<Upload>>,
-            language: Option<String>,
-            notes: Option<RunNotes>,
-            own_mcp: Option<String>,
-        }
-        let form = Form::deserialize(deserializer)?;
-        let no = |why: &str| Err(serde::de::Error::custom(why));
-        let kind = match (form.mode, form.origin) {
-            (Mode::Assistant, Origin::Chat) => RunKind::Assistant,
-            (Mode::Assistant, Origin::Routine) => RunKind::Routine,
-            (Mode::Builder, Origin::Chat) => RunKind::Builder,
-            (Mode::Builder, Origin::Routine) => return no("a routine runs as the assistant"),
-        };
+    fn try_from(form: AgentRun) -> Result<Self, String> {
+        let kind = form.kind;
         let files = form.attachments.unwrap_or_default();
         if units(&form.prompt) > PROMPT_MAX || trim(&form.prompt).is_empty() && files.is_empty() {
-            return no("a run needs a prompt, or files");
+            return Err("a run needs a prompt, or files".to_owned());
         }
         if files.len() > ATTACHED_PER_MESSAGE {
-            return no("too many files at once");
+            return Err("too many files at once".to_owned());
         }
         if kind != RunKind::Builder && form.notes.is_none() {
-            return no("a run of the assistant needs to know its notes");
+            return Err("a run of the assistant needs to know its notes".to_owned());
         }
-        let model = form.model.map(|model| form.agent.model(&model)).transpose().map_err(serde::de::Error::custom)?;
+        let model = form.model.map(|model| form.agent.model(&model)).transpose().map_err(|why| why.to_string())?;
+        let effort = form.effort.map(Effort::try_from).transpose().map_err(|why| why.to_string())?;
         let own_mcp = form.own_mcp.filter(|url| url.len() <= OWN_MCP_MAX).and_then(|url| Url::parse(&url).ok()).filter(|url| matches!(url.scheme(), "http" | "https"));
         Ok(Self {
             run: form.run,
@@ -184,11 +123,11 @@ impl<'de> Deserialize<'de> for Asked {
             },
             is_new: form.new_conversation,
             model,
-            effort: form.effort,
+            effort,
             token: form.run_token,
-            internet: form.internet.0,
+            internet: internet(form.internet),
             files,
-            language: form.language.and_then(|language| language.parse().ok()),
+            language: form.language,
             notes: form.notes.filter(|_| kind != RunKind::Builder),
             own_mcp,
             check: None,
@@ -215,7 +154,7 @@ pub mod tests {
         for (name, value) in more.as_object().unwrap() {
             form[name] = value.clone();
         }
-        serde_json::from_value(form).map_err(|error| error.to_string())
+        serde_json::from_value::<AgentRun>(form).map_err(|error| error.to_string())?.try_into()
     }
 
     #[test]
@@ -231,7 +170,7 @@ pub mod tests {
             (json!({ "notes": null }), "needs to know its notes"),
             (json!({ "notes": { "own": "../board", "read": "all" } }), "name"),
             (json!({ "notes": { "own": null, "read": "some" } }), "did not match"),
-            (json!({ "run": "a/b" }), "not an id"),
+            (json!({ "run": "a/b" }), "an id of the hub's"),
         ] {
             let refused = asked(more.clone()).err().unwrap();
             assert!(refused.contains(why), "{more}: {refused}");

@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use tilee_rules::agents::TableRight;
 use tilee_rules::hash::Sha256;
 use tilee_rules::projects::List;
 use tilee_rules::text::units;
@@ -30,31 +31,21 @@ impl std::ops::Deref for TableName {
     }
 }
 
-/// What an assistant may do to the rows of a table.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-#[schemars(rename = "TableRight")]
-pub(super) enum Right {
-    Insert,
-    Update,
-    Delete,
-}
-
 /// One of them at least, always in the same order.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(try_from = "BTreeSet<Right>")]
+#[serde(try_from = "BTreeSet<TableRight>")]
 #[schemars(inline)]
-pub(super) struct Rights(BTreeSet<Right>);
+pub(super) struct Rights(BTreeSet<TableRight>);
 
-impl TryFrom<BTreeSet<Right>> for Rights {
+impl TryFrom<BTreeSet<TableRight>> for Rights {
     type Error = &'static str;
 
-    fn try_from(rights: BTreeSet<Right>) -> Result<Self, Self::Error> {
+    fn try_from(rights: BTreeSet<TableRight>) -> Result<Self, Self::Error> {
         if rights.is_empty() { Err("name at least one right: insert, update or delete") } else { Ok(Self(rights)) }
     }
 }
 
-impl From<Rights> for BTreeSet<Right> {
+impl From<Rights> for BTreeSet<TableRight> {
     fn from(Rights(rights): Rights) -> Self {
         rights
     }

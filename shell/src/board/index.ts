@@ -1,10 +1,10 @@
 // The board of the person: loaded and kept current, arranged, and shown.
 
-export { putOnBoard, saveLayout, savePageLayout, takeOffBoard, useLayoutOnItsWay, usePageLayoutOnItsWay } from './arrangement.ts';
+export { putOnBoard, saveLayout, savePageLayout, takeOffBoard } from './arrangement.ts';
 export { Board } from './Board.tsx';
 export { BoardHistory } from './BoardHistory.tsx';
 export { newFolderOf } from './folders.ts';
-export { beginVisit, board, boardFailure, boardTold, boardView, leaveBoard, loadBoard, showBoard, showView, useWithEachBoard, whenBoardCame, type Came } from './loaded.ts';
+export { beginVisit, board, boardFailure, boardView, leaveBoard, loadBoard, showBoard, useWithEachBoard, whenBoardCame, type Came } from './loaded.ts';
 export { aboutSharing, ShareFolder, ShareLikeFolder } from './neighbours.ts';
 export { showTile } from './new-tiles.ts';
 export { SaidOverBoard } from './OverBoard.tsx';

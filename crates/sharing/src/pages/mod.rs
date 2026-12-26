@@ -146,14 +146,14 @@ impl Sharing {
 
     /// `None` when there is no page any more.
     async fn sight(self: &Arc<Self>, owner: &Arc<str>, visitor: &Visitor) -> Answer<Option<Sight>> {
-        let board = self.published(owner).await?;
-        let (this, account, visitor) = (Arc::clone(self), Arc::clone(owner), visitor.clone());
+        let board = self.boards.current(owner, View::Published).await?;
+        let (account, visitor) = (Arc::clone(owner), visitor.clone());
         let seen = self.kit.look_at_all(move |everyone| {
             if !everyone.page_is_shown(&account)? {
                 return Ok(None);
             }
             let Some(whose) = everyone.account(&account)? else { return Ok(None) };
-            let board = this.boards.here(&account, View::Published).unwrap_or(board);
+            let board = board.now();
             let mut tiles = BTreeMap::new();
             for name in board.tiles.keys() {
                 if let Some(seen) = board.seen(everyone, &visitor, &account, name)? {

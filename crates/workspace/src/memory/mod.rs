@@ -11,8 +11,8 @@ mod pages;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use tilee_rules::triggers::RunNotes;
 
-use serde::Deserialize;
 use serde_json::Value;
 use tilee_rules::names::TileName;
 use tilee_rules::notes::{Found, MARKS_FILE, OtherSet, Step};
@@ -37,47 +37,6 @@ const PAGE: u32 = 0o664;
 /// The folder of a set in the repository: a tile's or folder's, by its name, or the board's.
 pub fn folder_of(set: Option<&str>) -> String {
     set.map_or_else(|| format!("{MEMORY}/{BOARD}"), |tile| format!("{MEMORY}/{TILES}/{tile}"))
-}
-
-/// The notes of one run.
-#[derive(Clone, Debug, Deserialize)]
-pub struct RunNotes {
-    /// The set of its own chat: a tile's or folder's, or the board's.
-    #[serde(deserialize_with = "Option::deserialize")]
-    pub own: Option<TileName>,
-    /// Those it may use besides.
-    pub read: Read,
-    /// Those that are made when they are missing, for the board's chat to pass something on.
-    #[serde(default)]
-    pub make: Vec<TileName>,
-    /// It is to look through them and to change none.
-    #[serde(default, rename = "look")]
-    pub only_looks: bool,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(untagged)]
-pub enum Read {
-    All(All),
-    Of(Vec<TileName>),
-}
-
-#[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum All {
-    All,
-}
-
-impl RunNotes {
-    /// Those of a run in the board's own chat, which may use all of them.
-    pub const BOARD: Self = Self { own: None, read: Read::All(All::All), make: Vec::new(), only_looks: false };
-
-    fn opens(&self, set: Option<&TileName>) -> bool {
-        match &self.read {
-            Read::All(_) => true,
-            Read::Of(names) => set == self.own.as_ref() || set.is_some_and(|set| names.contains(set)),
-        }
-    }
 }
 
 /// The notes in a repository, for the runner, whose they are. It takes the disk's time.

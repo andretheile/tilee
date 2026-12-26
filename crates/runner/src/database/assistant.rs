@@ -8,13 +8,13 @@
 
 use std::convert::Infallible;
 use std::sync::{Arc, Mutex, PoisonError};
+use tilee_rules::triggers::{AssistantGrants, AssistantTable};
 
-use serde::Deserialize;
 use serde_json::{Value, json};
 use tilee_log::Log;
 use tilee_rules::db_answer::KIND_MAX;
 use tilee_rules::text::first_units;
-use tilee_workspace::database::{Ask, Grant, State};
+use tilee_workspace::database::{Ask, State};
 use tokio::sync::watch;
 
 use super::{CALL, Database, Now, failed};
@@ -32,19 +32,12 @@ pub struct Tables(Arc<Inner>);
 struct Inner {
     database: Database,
     allowance: Allowance,
-    /// Nothing before the hub has said it.
-    allowed: watch::Sender<Option<Allowed>>,
+    /// What the person allowed, and nothing before the hub has said it.
+    allowed: watch::Sender<Option<AssistantGrants>>,
     /// What held the last time, as the hub reads it.
     holds: Mutex<Option<Value>>,
     reports: Reports,
     log: Log,
-}
-
-/// What the person allowed.
-#[derive(Clone, Deserialize)]
-struct Allowed {
-    version: u64,
-    grants: Vec<Grant>,
 }
 
 impl Tables {
@@ -54,13 +47,9 @@ impl Tables {
 
     /// What the hub asks of them.
     pub fn answer(&self, kinds: &mut Kinds) {
-        #[derive(Deserialize)]
-        struct Asked {
-            table: String,
-        }
         let this = self.clone();
         // What holds is said each time that it is applied.
-        kinds.add_answering("db-assistant-grants", move |_, allowed: Allowed| {
+        kinds.add_answering(move |_, allowed: AssistantGrants| {
             this.0.allowed.send_if_modified(|now| {
                 // One that was sent before the one that is here says nothing any more.
                 let is_newer = now.as_ref().is_none_or(|now| now.version <= allowed.version);
@@ -72,7 +61,7 @@ impl Tables {
             std::future::ready(Answer::yes())
         });
         let this = self.clone();
-        kinds.add_answering("db-assistant-table", move |id, Asked { table }| {
+        kinds.add_answering(move |id, AssistantTable { table }| {
             let this = this.clone();
             async move {
                 let Now { state, message, .. } = this.0.database.now();
@@ -108,7 +97,7 @@ impl Tables {
         }
     }
 
-    async fn apply(&self, Allowed { version, grants }: Allowed, state: State, is_over: bool) {
+    async fn apply(&self, AssistantGrants { version, grants }: AssistantGrants, state: State, is_over: bool) {
         let Inner { database, holds, reports, log, .. } = &*self.0;
         let none = |reason: &str, detail: Option<&str>| -> Vec<Value> {
             grants.iter().map(|grant| json!({ "table": grant.table, "oid": grant.oid, "held": false, "reason": reason, "detail": detail })).collect()

@@ -734,7 +734,7 @@ test('a folder’s Share: one choice shares each of the owner’s own tiles in i
   expect(await readHint(dialog, 'Share the tiles of “Family”')).toContain('To stop sharing a tile, open its own Share.');
   const button = dialog.getByRole('button', { name: 'Share 2 tiles' });
   await expect(button).toBeDisabled();
-  await dialog.locator('.share-row[data-list="Family"]').getByRole('checkbox').check();
+  await dialog.locator('.who-row[data-list="Family"]').getByRole('checkbox').check();
   await button.click();
   await expect(dialog.getByRole('status')).toHaveText('2 tiles are shared with them now.');
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
@@ -786,7 +786,7 @@ test('a folder’s Share in German at a phone’s width: the dialog fits, and sh
   await expect(dialog.getByRole('heading', { level: 2 })).toHaveText(G('Share the tiles of “{folder}”', { folder: 'Family' }));
   await expect(dialog.getByTestId('folder-share-left')).toContainText(G('{name} shares this one themself.', { name: 'Bob Example' }));
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await dialog.locator('.share-row[data-list="Family"]').getByRole('checkbox').check();
+  await dialog.locator('.who-row[data-list="Family"]').getByRole('checkbox').check();
   await dialog.getByRole('button', { name: G('Share {n} tile|Share {n} tiles', { n: 2 }) }).click();
   await expect(dialog.getByRole('status')).toHaveText(G('{n} tile is shared with them now.|{n} tiles are shared with them now.', { n: 2 }));
 });

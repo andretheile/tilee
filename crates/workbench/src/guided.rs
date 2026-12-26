@@ -25,19 +25,18 @@ use tilee_kit::typed::{self, Body};
 use tilee_kit::{Answer, Caller, Deleting, Kit, Own, Refusal, Routes, Sent, Time, Who, moment, secrets};
 use tilee_rules::said::{Said, Sentence};
 use tilee_rules::text::one_line;
+use tilee_rules::triggers::Id;
 use tilee_workspaces::{Left, Need, Outcome, Trigger, When, Why, Workspaces};
 use tokio::sync::oneshot;
 use tokio::time::sleep;
 
 use crate::Told;
-use crate::sealed::{Limit, PublicKey, Sealed};
+use crate::sealed::{self, Limit, PublicKey, Sealed};
 
 /// Something of this kind, and what it is called.
 pub trait Guide: Send + Sync + 'static {
     /// `connect`: the pages hear of it by this name, and its id has this name.
     const NAME: &'static str;
-    /// What a runner is told to begin one, to hand it what the person gave, and to stop it.
-    const TRIGGERS: Triggers;
     /// What a workspace that sleeps is woken for.
     const WAKES: Why;
     /// What its ids begin with.
@@ -62,6 +61,11 @@ pub trait Guide: Send + Sync + 'static {
     /// What is said beside the question for what they got there.
     type Question: Clone + Serialize + DeserializeOwned + Send + Sync;
 
+    /// What a runner is asked to begin one, to hand it what the person gave, and to stop it.
+    fn start(id: Id, of: Self::Of) -> Trigger;
+    fn code(id: Id, given: Sealed) -> Trigger;
+    fn cancel(id: Id) -> Trigger;
+
     /// What an operator reads of whose program it is.
     fn whose(of: &Self::Of) -> String {
         of.to_string()
@@ -72,12 +76,6 @@ pub trait Guide: Send + Sync + 'static {
 
     /// What the person is told of one that did not come to its own end.
     fn says(why: Stopped, of: &Self::Of) -> Sentence;
-}
-
-pub struct Triggers {
-    pub start: &'static str,
-    pub code: &'static str,
-    pub cancel: &'static str,
 }
 
 /// Why one is over before its program said how it went.
@@ -258,7 +256,7 @@ impl<G: Guide> Guided<G> {
         let (says, begun) = oneshot::channel();
         self.kit.work.stay(async move {
             let names = json!({ G::NAME: its, G::OF: of });
-            let trigger = Trigger::new(G::TRIGGERS.start).with(G::NAME, &its).with(G::OF, &of).for_pages(names);
+            let trigger = G::start(Id::made(&its), of.clone()).for_pages(names);
             match this.workspaces.ask(&account, trigger).await {
                 Ok(asked) => {
                     this.kit.log.info(G::CALLED, &[("id", &its), ("account", &format_args!("@{account}")), (G::OF, &of), ("how", &"started")]);
@@ -362,7 +360,7 @@ impl<G: Guide> Guided<G> {
         if !std::mem::take(&mut self.table().get(account, id, self.kit.clock.now())?.waits_for_code) {
             return Err(Refusal::conflict("not_waiting_for_code", format!("this {} is not waiting for anything to be pasted right now", G::CALLED)));
         }
-        let asked = self.workspaces.ask(account, given.on(about::<G>(G::TRIGGERS.code, id))).await;
+        let asked = self.workspaces.ask(account, G::code(Id::made(id), given).for_pages(json!({ G::NAME: id }))).await;
         let asked = asked.inspect_err(|_| drop(self.table().get(account, id, self.kit.clock.now()).map(|going| going.waits_for_code = true)))?;
         Ok(asked.id)
     }
@@ -379,7 +377,7 @@ impl<G: Guide> Guided<G> {
     }
 
     async fn runner_stops(&self, account: &str, id: &str) -> Option<String> {
-        self.workspaces.ask(account, about::<G>(G::TRIGGERS.cancel, id)).await.ok().map(|asked| asked.id)
+        self.workspaces.ask(account, G::cancel(Id::made(id)).for_pages(json!({ G::NAME: id }))).await.ok().map(|asked| asked.id)
     }
 
     /// It is over without its program having said so; `how` is for the log. Whether it went until now.
@@ -459,10 +457,6 @@ fn told<G: Guide>(going: &Going<G>, step: &StepOf<G>) -> Value {
     told
 }
 
-fn about<G: Guide>(kind: &'static str, id: &str) -> Trigger {
-    Trigger::new(kind).with(G::NAME, id).for_pages(json!({ G::NAME: id }))
-}
-
 type This<G> = State<Arc<Guided<G>>>;
 
 /// What came of a cancel: what the runner was asked, if it is there, or that it was over already.
@@ -474,7 +468,7 @@ enum Cancelled {
 }
 
 async fn give<G: Guide>(State(this): This<G>, caller: Caller, Path(id): Path<String>, sent: Body<Sealed>) -> Answer<(StatusCode, Json<Told>)> {
-    let given = Sealed::read(sent, &GIVEN).await?;
+    let given = sealed::read(sent, &GIVEN).await?;
     let trigger = this.hands(&caller.account, &id, given).await?;
     Ok((StatusCode::ACCEPTED, Json(Told { trigger })))
 }

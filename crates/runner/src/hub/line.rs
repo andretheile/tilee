@@ -4,16 +4,16 @@
 //! the hub takes it again.
 
 use std::collections::VecDeque;
-use std::fmt;
 use std::time::Duration;
 
+use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tilee_log::Log;
 use tilee_net::header::{ACCEPT, HeaderValue};
 use tilee_net::{HeaderMap, Method, StatusCode};
 use tilee_rules::abilities::Abilities;
+use tilee_rules::triggers::Id;
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 use tokio::time::timeout;
@@ -29,26 +29,6 @@ const AGAIN: Patience = Patience { least: Duration::from_secs(1), most: Duration
 const MOST: usize = 64 << 20;
 /// So many events wait for whoever takes them.
 const WAITING: usize = 64;
-
-/// An id that the hub gave to something: a trigger, a run, a job. It can stand in a path as it is.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(try_from = "String")]
-pub struct Id(String);
-
-impl TryFrom<String> for Id {
-    type Error = &'static str;
-
-    fn try_from(text: String) -> Result<Self, &'static str> {
-        let is_id = (1..=128).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"_.:-".contains(&byte)) && !text.bytes().all(|byte| byte == b'.');
-        if is_id { Ok(Self(text)) } else { Err("not an id of the hub's") }
-    }
-}
-
-impl fmt::Display for Id {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
 
 /// Something that the hub asks for.
 #[derive(Clone, Debug, Deserialize)]

@@ -574,23 +574,6 @@
 
 /* ---------------------------------------------------------------- routines */
 
-.routine-usage {
-  display: grid;
-  gap: 6px;
-}
-
-.routine-usage-text {
-  display: flex;
-  justify-content: space-between;
-  color: var(--board-muted);
-  font-size: var(--fs-m);
-}
-
-.routine-usage-note {
-  color: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
-  font-size: var(--fs-m);
-}
-
 .routine-list {
   margin: 0;
   padding: 0;
@@ -926,10 +909,6 @@
   flex: none;
   margin: 3px 0 0;
   accent-color: var(--board-accent);
-}
-
-.routine-arranges-option .field-hint {
-  white-space: normal;
 }
 
 /* ---------------------------------------------------------------- arrange mode */

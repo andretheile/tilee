@@ -23,13 +23,13 @@ use std::time::Duration;
 
 use futures_util::future::join_all;
 use serde::Deserialize;
-use serde::de::IgnoredAny;
 use serde_json::Value;
 use tilee_disk::{Place, names, remove};
 use tilee_log::Log;
 use tilee_rules::abilities::Abilities;
 use tilee_rules::manifest::Refreshing;
 use tilee_rules::names::TileName;
+use tilee_rules::triggers::Tiles;
 use tilee_workspace::start::{HomeRules, HomeTile, HomeUser, Places, RULES_FILE};
 use tokio::sync::mpsc::unbounded_channel;
 use tokio::sync::{Mutex, Notify};
@@ -147,7 +147,7 @@ pub async fn run(settings: &Settings, hub: Hub, users: Users, front: UnixListene
     secrets.answer(&mut kinds);
     refreshes.answer(&mut kinds, || std::future::ready(()));
     let told = Arc::clone(&connector);
-    kinds.add("tiles", move |_: IgnoredAny| {
+    kinds.add(move |Tiles {}| {
         told.news.notify_one();
         std::future::ready(Answer::yes())
     });

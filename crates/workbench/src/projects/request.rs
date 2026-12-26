@@ -6,8 +6,10 @@ use serde::{Deserialize, Serialize};
 use tilee_channels::Notice;
 use tilee_kit::{Account, Answer, Own, Refusal, Time, secrets};
 use tilee_rules::hash::Sha256;
-use tilee_rules::projects::{self, Changes, Hosts, Locked, Name, Repository};
+use tilee_rules::projects::agreed::{self, with_hash};
+use tilee_rules::projects::{self, Changes, Hosts, Kind, Locked, Name, Repository};
 use tilee_rules::text;
+use tilee_rules::triggers::{ProjectApply, Step};
 use tilee_storage::Record;
 use tilee_workspaces::Trigger;
 
@@ -50,14 +52,6 @@ pub(super) struct Card {
     /// It took the place of one that waited, so that its person reads it again instead of answering what they read before.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     replaced: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-#[schemars(rename = "ProjectRequestKind")]
-pub(crate) enum Kind {
-    Add,
-    Update,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
@@ -103,7 +97,7 @@ pub(super) struct Take {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Kept {
-    #[serde(flatten, serialize_with = "record::whole")]
+    #[serde(flatten, serialize_with = "with_hash")]
     whole: projects::Packages,
     #[serde(skip_deserializing)]
     version: String,
@@ -296,33 +290,31 @@ impl Request {
     /// What the workspace is told when its person says yes, unless the project is another one than when it was asked.
     pub fn trigger(&self, own: &Account<'_>) -> Answer<Trigger> {
         let Card { id, kind, name, hosts, purpose, .. } = &self.card;
-        let trigger = Trigger::new("project-apply").with("id", id).with("kind", kind).with("name", name).with("hosts", hosts).with("purpose", purpose);
         let moved = |what: &str| Refusal::conflict("project_moved", format!("The project is not at the {what} this request starts from any more."));
         let project = own.get::<Project>(name)?;
         if *kind == Kind::Add && project.is_some() {
             return Err(Refusal::conflict("project_exists", "A project of this name exists."));
         }
-        match &self.of {
+        let step = match &self.of {
             Of::Repository(asked) => {
                 let is = project.and_then(|project| if let record::Of::Repository(is) = project.of { Some(is) } else { None });
                 if is.as_ref().map(|is| &is.commit) != asked.from.as_ref() {
                     return Err(moved("commit"));
                 }
                 // A project keeps the secret that was agreed to with it.
-                let secret = is.map_or_else(|| asked.fetch_secret.clone(), |is| is.fetch_secret);
-                let trigger = trigger.with("source", "repository").with("url", &asked.address).with("commit", &asked.commit).with("fromCommit", &asked.from);
-                Ok(trigger.with("fetchSecret", secret))
+                let fetch_secret = is.map_or_else(|| asked.fetch_secret.clone(), |is| is.fetch_secret);
+                Step::Repository { to: agreed::Repository { address: asked.address.clone(), commit: asked.commit.clone(), fetch_secret }, from: asked.from.clone() }
             }
             Of::Packages(asked) => {
                 let is = project.and_then(|project| if let record::Of::Packages(is) = project.of { Some(is.packages.lock().sha256()) } else { None });
                 if is != asked.from {
                     return Err(moved("lock"));
                 }
-                let (main, lock) = (asked.packages.main(), asked.packages.lock());
-                let trigger = trigger.with("source", "packages").with("package", &main.name).with("lock", lock).with("lockSha256", lock.sha256());
-                Ok(trigger.with("fromLockSha256", &asked.from))
+                Step::Packages { to: asked.packages.clone(), from: asked.from.clone() }
             }
-        }
+        };
+        let apply = ProjectApply { kind: *kind, name: name.clone(), hosts: hosts.clone(), purpose: purpose.clone(), step };
+        Ok(Trigger::new(apply).known_as(id))
     }
 }
 

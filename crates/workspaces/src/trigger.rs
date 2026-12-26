@@ -10,27 +10,30 @@ use tilee_kit::live::Event;
 use tilee_kit::{Going, Refusal, Work};
 use tilee_rules::names::TileName;
 use tilee_rules::said::{Said, Sentence};
+use tilee_rules::triggers::Carried;
 use tilee_rules::{say, text};
 use tokio::sync::oneshot;
 
 use crate::Why;
 
-/// Something for a runner, of a kind that it knows (`refresh`), with what goes with it (`widget`).
+/// Something for a runner: what one of the kinds of [`tilee_rules::triggers`] carries, and how it is asked.
 ///
 /// It may carry what the hub must not keep: a prompt, a run's token, a code that is encrypted for the runner. It goes out
 /// once and is forgotten, unless it [only asks](Self::only_asks).
 ///
 /// ```
 /// use serde_json::json;
+/// use tilee_rules::triggers::Refresh;
 /// use tilee_workspaces::Trigger;
 ///
-/// let refresh = Trigger::new("refresh").with("widget", "mail").for_pages(json!({ "widget": "mail" }));
+/// let refresh = Trigger::new(Refresh { widget: "mail".try_into()? }).for_pages(json!({ "widget": "mail" }));
+/// # Ok::<(), tilee_rules::Not>(())
 /// ```
 #[derive(Clone)]
 pub struct Trigger {
     pub(crate) kind: &'static str,
     pub(crate) known_as: Option<String>,
-    carries: Map<String, Value>,
+    carries: Value,
     pub(crate) pages: Option<Map<String, Value>>,
     pub(crate) only_asks: bool,
     pub(crate) within: Option<Duration>,
@@ -39,21 +42,14 @@ pub struct Trigger {
 
 impl Trigger {
     #[must_use]
-    pub fn new(kind: &'static str) -> Self {
-        Self { kind, known_as: None, carries: Map::new(), pages: None, only_asks: false, within: None, wakes: None }
+    pub fn new<T: Carried>(carries: T) -> Self {
+        Self { kind: T::KIND, known_as: None, carries: json!(carries), pages: None, only_asks: false, within: None, wakes: None }
     }
 
     /// What the runner is asked to do.
     #[must_use]
     pub fn kind(&self) -> &'static str {
         self.kind
-    }
-
-    /// Adds something it carries. `what` is something that can always be written as JSON.
-    #[must_use]
-    pub fn with(mut self, name: &str, what: impl Serialize) -> Self {
-        self.carries.insert(name.to_owned(), json!(what));
-        self
     }
 
     /// The account's pages hear how it went, as the event `trigger`. `names` is what it is about, for the page to know what
@@ -63,7 +59,8 @@ impl Trigger {
         Self { pages: Some(if let Value::Object(names) = names { names } else { Map::new() }), ..self }
     }
 
-    /// It goes out under this id, as whoever waits for the outcome was told it before. Otherwise it gets one as it goes out.
+    /// It goes out under this id: that of what it is about, or one that whoever waits for the outcome was told before.
+    /// Otherwise it gets one as it goes out.
     #[must_use]
     pub fn known_as(self, id: &str) -> Self {
         Self { known_as: Some(id.to_owned()), ..self }
@@ -89,21 +86,15 @@ impl Trigger {
         Self { wakes: Some(why), ..self }
     }
 
-    /// Whether it carries an id of its own, which is that of what it is about (`job-stop`).
-    pub(crate) fn names_itself(&self) -> bool {
-        self.carries.contains_key("id")
-    }
-
-    /// As it goes out. `id` is there when it has none of its own.
-    pub(crate) fn event(&self, id: Option<&str>) -> Event {
+    /// As it goes out.
+    pub(crate) fn event(&self, id: &str) -> Event {
         #[derive(Serialize)]
         struct Out<'a> {
-            #[serde(skip_serializing_if = "Option::is_none")]
-            id: Option<&'a str>,
+            id: &'a str,
             #[serde(rename = "type")]
             kind: &'a str,
             #[serde(flatten)]
-            carries: &'a Map<String, Value>,
+            carries: &'a Value,
         }
         Event::new("trigger", &Out { id, kind: self.kind, carries: &self.carries })
     }

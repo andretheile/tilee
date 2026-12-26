@@ -21,7 +21,7 @@ A source replaces only what it published itself. A name that holds a widget or s
 
 ## A widget
 
-A widget is the small app shown in a tile of the board: a web page in a sandboxed frame. It is two files: `index.html` and `widget.json`. Nothing else is published with it: no script that runs on the server, no other file.
+A widget is the app shown in a tile of the board: a web page in a sandboxed frame. It is two files: `index.html` and `widget.json`. Nothing else is published with it: no script that runs on the server, no other file.
 
 ### `index.html`
 
@@ -51,7 +51,11 @@ The board puts `window.board` into the page before any of its scripts run:
 | `board.lang`, `board.locale` | The language of the page the widget is on (`"en"` or `"de"`) and its locale, such as `"de-AT"`: write numbers and dates with `Intl.*(board.locale)`. Fixed while the widget is shown; the page loads its widgets again when the person switches |
 | `board.people`, `board.me`, `board.marks`, `board.onPeople(fn)`, `board.onMarks(fn)`, `board.setMark(key, value)`, `board.clearMark(key)`, `board.clearMarks(key)` | For a widget whose `widget.json` says `"people": true` (below), where the account's person shared it with people by name and let it know them: the people who agreed to show their names, the one looking when they are one of them, and marks that only each person sets for themself, right after their own press in the widget. Everywhere else `board.people` and `board.marks` are `null`, and the widget must work without them. A name told to a tile is for showing; whoever may write a tile's data can write anything into it, so nothing in the data proves who did what: use marks for that |
 | `board.canAsk`, `board.ask({ text, answers, need, until, change })`, `board.asks`, `board.onAsks(fn)` | Asking the people the widget is shared with by name: while `board.canAsk` is true, `board.ask` opens the board's own window with the question filled in, right after the person's own press in the widget; their press there asks, never the widget. `change` is one small change of the data that the first yes enters (`{ "list": "rides", "id": "r1", "set": { "who": "$name" } }`). `board.asks` holds the open questions that concern the person looking, with a number for each answer. On a page, a public link and in a preview `board.canAsk` is false and `board.asks` is `null` |
+| `board.page`, `board.go(page)`, `board.onPage(fn)` | For an opened widget with pages of its own, parts of a `t-app` marked with `data-page`: the page it is on (`"body/trends"`), going to one, and `fn(page)` at once and after every change. At rest `board.page` is `null` |
+| `board.notice(text, { label, run })` | Says a short sentence at the foot of the opened widget for six seconds, with a button if you give one, such as "Undo" |
 | `board.canOpenGraph`, `board.openGraph(id)`, `board.onOpenNote(fn)` | For a widget whose data has `notes`, a list of `{ id, title, text }`: while `board.canOpenGraph` is true, `board.openGraph` shows them, right after the person's own press in the widget, as a graph in the widget's place, together with what their assistants noted; `id` is the note to begin with. The widget is told nothing of the assistants' notes. `board.onOpenNote` calls `fn(id)` when the person opens one of the widget's notes there. Everywhere but in the opened widget on its owner's board it is false: draw a graph of your own then, or none |
+
+The page also has a sheet of base styles below its own, whose classes follow the person's look: text (`t-lead`, `t-muted`, `t-label`, `t-figure`), lists (`t-row`, `t-check`), `t-chip`, `t-meter`, `t-button` with `t-primary`, `t-field`, and `t-detail` for what shows only once the tile is opened. For a widget with pages of its own there are a side menu with submenus (`t-app`, `t-menu`), tabs and switches (`t-tabs`, `t-switch`), a menu at a button (`t-popup`), a window (`t-dialog` with `t-actions`) and the notice above. A page has these when its `index.html` names one of them. [The chapter that the account's own agent reads](../workspace-template/manual/deep.md) has their HTML, and [`bookshelf`](../workspace-template/examples/bookshelf/index.html) is a widget with all of them.
 
 The data is the person's: the widget's own writes and yours (below) both change it, and everyone who sees the widget sees it live. Write it as `textContent`, never as `innerHTML`.
 
@@ -67,6 +71,7 @@ The data is the person's: the widget's own writes and yours (below) both change 
 | `version` | `1`, or left out |
 | `description` | At most 500 characters, as `title` |
 | `size` | The tile's size the first time it is placed, in grid units: `w` 1 to 12 (columns), `h` 1 to 48 (rows of 88 pixels). 3 by 2 for a single number, 4 by 3 for a list or a small chart, 6 by 4 for a large chart, 12 wide for a whole page |
+| `opens` | `"wide"`, or left out: the opened tile gets a window of up to 1180 pixels in place of 760, for a menu or a list beside what it opens |
 | `dataVersion` | A whole number from 1, for the shape of the data; raise it when the shape changes |
 | `people` | `true`, or left out: the widget is made to know the people it is shared with. It switches nothing on: only the account's person does, when sharing it, and each of those people agrees or not |
 | `en`, `de` | Each `{ "title", "description" }`, as `title` and `description`, either left out: the widget's title and description in English and in German. The page names the tile in its own language where one is given, else by `title` |

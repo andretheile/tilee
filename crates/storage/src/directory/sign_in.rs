@@ -115,8 +115,25 @@ impl Everyone<'_> {
         Ok(self.db.prepare_cached("DELETE FROM sessions WHERE hash = ?")?.execute([session])? > 0)
     }
 
+    /// Ends every session of an account, to lock out whoever has one, and with them the notifications on the devices
+    /// that a session allowed: a browser that somebody allowed with a stolen session gets nothing more. Suspending
+    /// an account leaves the devices as they are, as nothing is sent to them meanwhile.
+    pub fn end_sessions(&self, account: &str) -> Result<()> {
+        self.db.execute("DELETE FROM sessions WHERE user_id = ?", [account])?;
+        self.db.execute("DELETE FROM devices WHERE user_id = ?", [account])?;
+        self.db.execute("DELETE FROM channel_links WHERE user_id = ? AND channel = 'device'", [account])?;
+        self.db.execute("DELETE FROM device_waits WHERE user_id = ?", [account])?;
+        Ok(())
+    }
+
+    /// Has nobody act for an account any longer.
+    pub fn nobody_acts_for(&self, account: &str) -> Result<()> {
+        self.db.execute("UPDATE sessions SET acting_as = NULL WHERE acting_as = ?", [account])?;
+        Ok(())
+    }
+
     /// Deletes the sessions that ended by themselves.
-    pub(super) fn forget_sessions(&self) -> Result<()> {
+    pub fn forget_sessions(&self) -> Result<()> {
         self.db.execute("DELETE FROM sessions WHERE last_used_at <= ?", [Text(self.now - SESSION)])?;
         Ok(())
     }

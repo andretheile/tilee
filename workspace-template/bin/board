@@ -799,6 +799,7 @@ function validateExtras(name, problems) {
   // Only the word that the tile is made to know its people; its owner switches that on.
   if (m.people !== undefined && m.people !== true) bad('"people" is true (the tile is made to know the people it is shared with: manual/library.md, "A widget that knows its people") or left out');
   else if (m.people === true && !hasOwnPage(m)) bad('only a widget with a page of its own can know its people: remove "people"');
+  if (m.opens !== undefined && m.opens !== 'wide') bad('"opens" is "wide" (the tile opens in a wider window) or left out');
   if (m.kind === 'site') {
     // The tile of a site, sites/<site>/; it has no index.html and no data.
     if (typeof m.site !== 'string' || !NAME_RE.test(m.site)) bad('a site needs "site": the name of its folder under sites/, such as "simulator"');

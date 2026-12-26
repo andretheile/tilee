@@ -94,12 +94,6 @@ impl Repository {
         format!("https://github.com/{}", self.path())
     }
 
-    /// Where people see a pull request of it.
-    #[must_use]
-    pub fn address_of(&self, pull: u32) -> String {
-        format!("{}/pull/{pull}", self.address())
-    }
-
     pub async fn standing(&self) -> Result<AppStanding> {
         let login = format!("{}[bot]", self.0.slug().await?);
         // After a request with the token: one that GitHub ended is another one then, and may do other things.

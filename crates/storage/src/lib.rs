@@ -3,7 +3,6 @@
 //! ([`Directory`]).
 
 mod account;
-mod chat;
 mod directory;
 mod error;
 mod file;
@@ -18,18 +17,17 @@ mod time;
 mod worker;
 
 pub use account::{Account, Own};
-pub use chat::{ArchivedChat, ArchivedSession, Placed, Posted, Session, Taken, Underway};
 pub use directory::{
-    Access, Acts, Address, Admission, Back, Choices, Count, Directory, Everyone, Identity, Kind, Known, LOCAL, Listed, ListedWorkspace, Moved, Moving, Named, NewAddress, Outcome,
-    PasswordSet, Places, Profile, Refusal, Removal, RetiredKey, SESSION, Settings, SignedIn, SignedOut, State, Tables, Terms, TokenOf, Visitor, Way, WithoutPassword,
-    WorkspaceMode, WorkspaceRequest, WorkspaceToken, deleting, is_account, joining, managers, open as open_directory, overview, pages, sharing,
+    Access, Acts, Address, Admission, Back, Choices, Count, Directory, Everyone, Kind, Known, LOCAL, Listed, ListedWorkspace, Moved, Moving, Named, Outcome, Places, Profile,
+    Refusal, Removal, Retired, RetiredKey, SESSION, Settings, SignedIn, State, Tables, Terms, TokenOf, Visitor, Way, WorkspaceMode, WorkspaceRequest, WorkspaceToken, is_account,
+    open as open_directory, pages, sharing,
 };
 pub use error::{Error, Result};
 pub use file::Scrubbed;
 pub use json::Json;
 pub use pending::Pending;
 pub use records::Record;
-pub use store::{AccountRuns, Budgets, DueRecord, Forgotten, LargeFile, Options, Person, Store, Swept};
+pub use store::{Budgets, DueRecord, Forgotten, LargeFile, Options, Person, Store, Swept};
 pub use tilee_clock::{Clock, Time};
 pub use time::Text;
 pub use worker::Watch;

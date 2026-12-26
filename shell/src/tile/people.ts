@@ -15,6 +15,9 @@ const GATHER_MS = 10_000;
 
 /** By data key; null for a refusal. */
 const known = new Map<string, PeopleState | null>();
+/** Counts the marks that came by themselves, and who signed out here: an answer that was asked for before may be without them, or somebody else's. */
+let told = 0;
+let turn = 0;
 const hearers = new Map<string, Set<Hearer>>();
 
 /** What the person's frames marked in their name lately. Gathered: one line per tile, counted. */
@@ -51,8 +54,11 @@ export function ensurePeople(key: string): Promise<PeopleState | null> {
 
 async function read(key: string): Promise<PeopleState | null> {
   const tile = tileOf(key);
+  const [asked, before] = [turn, told];
   // Refused (the tile does not know its people, or the person is not one of them), or not reachable.
   const people = tile && (await ask('GET /api/people/{owner}/{tile}', tile).catch(() => null));
+  if (asked !== turn) return null;
+  if (people && before !== told) return read(key);
   known.set(key, people);
   return people;
 }
@@ -75,6 +81,7 @@ export function subscribePeople(key: string, hearer: Hearer): () => void {
 }
 
 function apply(key: string, markKey: string, marks: TileMark[]): void {
+  told++;
   const people = known.get(key);
   if (people) {
     const next = { ...people.marks };
@@ -131,4 +138,7 @@ hear('shared', () => {
 whenMissed(() => {
   for (const key of [...known.keys()]) void peopleAgain(key);
 });
-whenSignedOut(() => known.clear());
+whenSignedOut(() => {
+  turn++;
+  known.clear();
+});

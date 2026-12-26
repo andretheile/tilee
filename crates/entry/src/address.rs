@@ -16,10 +16,11 @@ use tilee_kit::{Answer, Asks, Confirmed, Password, Place, Refusal, Routes, Time,
 use tilee_rules::Language;
 use tilee_rules::email::EmailAddress;
 use tilee_rules::mails::Mail;
-use tilee_storage::{NewAddress, Refusal as Refused};
 
 use crate::codes::{Claim, Codes, Holder, Resent, Shown, Typed, Wants, Whose, no_challenge};
 use crate::entry::{Entry, FromOutside, Person, address_of, language_of, not_signed_in};
+use crate::store::joining::NewAddress;
+use crate::store::{Refusal as Refused, ways_in};
 
 const BODY: usize = 16 * 1024;
 
@@ -105,7 +106,7 @@ impl Addresses {
         let entry = Arc::clone(&this.entry);
         let change = this.entry.kit.change_all(move |everyone| {
             person.still(everyone)?;
-            let earlier = everyone.set_address(&person.id, &NewAddress::from(&address))?.map_err(|refused| match refused {
+            let earlier = ways_in::set_address(everyone, &person.id, &NewAddress::from(&address))?.map_err(|refused| match refused {
                 Refused::AddressTaken => Refusal::conflict("address_taken", "this address belongs to another account"),
                 _ => Refusal::forbidden("not_a_person", "only a person has an address"),
             })?;

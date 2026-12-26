@@ -31,8 +31,8 @@ What holds in every part, so that no part has to decide it again.
 
 | Data | Where | Who opens it |
 |---|---|---|
-| Accounts, sessions and tokens (as hashes), lists and shares, questions about tiles, the library, what waits to be sent | `hub.sqlite` | storage, `Directory` |
-| What an account's tiles hold and held before, proposals, the texts of Today, copies of notes shown to others; its chat and runs; its small things, such as routines, rules, projects, and what its workspace last reported | `users/<number>/data.sqlite` | storage, `Store` |
+| Accounts, sessions and tokens (as hashes), lists and shares, questions about tiles, the library, what waits to be sent | `hub.sqlite` | storage, `Directory`; what only one area keeps there, that area asks for |
+| What an account's tiles hold and held before, proposals, the texts of Today, copies of notes shown to others; its chat and runs; its small things, such as routines, rules, projects, and what its workspace last reported | `users/<number>/data.sqlite` | storage, `Store`; the chat and runs are asked for by the chat |
 | A board's files as the hub serves them: the draft, and what is published | `users/<number>/snapshots/`; what boards have in common once in `snapshots/blobs/` | views |
 | Published sites | `users/<number>/sites/` | sites |
 | The last states of a board without a workspace | `users/<number>/hub-history/` | history |
@@ -49,6 +49,8 @@ What holds in every part, so that no part has to decide it again.
 **A board lives in one of three places:** on the hub alone; in a workspace the server made; or in one on its person's own computer. Only in the first case does the hub change the board itself. Otherwise every change goes through the runner and becomes a commit.
 
 **A form changes forwards.** A database is taken step by step to the form the program knows, and a program refuses a file from a newer one. Going back after such a step means restoring a backup ([deployments](../deployments.md#migrations-and-going-back)).
+
+**What two programs of ours say to each other is described once,** in `crates/rules`: `triggers.rs` for the hub and a workspace's runner, `provisioning.rs` for the hub and a provisioner. Both sides are built from it, though one may run an older or a newer version than the other. So a form that was released stays as it is, what is new in one may be missing, and a runner passes over what it does not know.
 
 ## Order
 

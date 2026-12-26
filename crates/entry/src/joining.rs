@@ -12,20 +12,24 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_kit::clients::{Client, Network};
 use tilee_kit::limits::{Failures, Wait};
-use tilee_kit::secrets::Key;
+use tilee_kit::secrets::{Key, hash, random_secret};
 use tilee_kit::settings::{Env, Wrong};
-use tilee_kit::{Answer, Everyone, Refusal, moment};
+use tilee_kit::{Answer, Everyone, Kit, Refusal, moment};
 use tilee_rules::addresses::Handle;
 use tilee_rules::email::EmailAddress;
-use tilee_storage::Refusal as Refused;
-use tilee_storage::joining::{HeldBack, Limit, Limits, NewPerson, NewWorkspace};
+use tilee_storage::Profile;
 use tilee_workspaces::{Making, Mode, Workspaces};
 
 use crate::entry::{Entry, SignedIn, Way, too_many, too_many_codes};
 use crate::invitations::tell_operators;
+use crate::store::joining::{self, HeldBack, Limit, Limits, NewAddress, NewInvitation, NewPerson, NewWorkspace};
+use crate::store::{self, Outcome, Refusal as Refused};
 
-/// How many a client may ask for in a day without an invitation, and how long after one for the same address.
+/// How many a client may ask for in a day without an invitation: one of so many of the day's, and these in any case. Behind
+/// one client there may be a whole office, or many customers of a mobile network, and a day for many brings many of them.
+const CLIENT_SHARE: i64 = 25;
 const PER_CLIENT: i64 = 5;
+/// How long after one for the same address.
 const AGAIN_AFTER: Duration = Duration::from_secs(10 * 60);
 /// One of so many of a day's sign-ups may come from one IPv6 network. A client is a /64, and an ordinary line at home has
 /// hundreds of them: whoever has one could otherwise use up the day for everybody.
@@ -114,7 +118,7 @@ impl Joining {
         let closed = |what: &str| Refusal::conflict("registration_closed", format!("{what} switched off on this server: no new account can be made now"));
         match (code, self.registration) {
             (Some(code), registration) => {
-                let invitation = everyone.open_invitation(code)?.ok_or_else(invalid_invite)?;
+                let invitation = joining::open_invitation(everyone, code)?.ok_or_else(invalid_invite)?;
                 if registration == Registration::Closed {
                     return Err(closed("invitations are"));
                 }
@@ -144,13 +148,13 @@ impl Joining {
         let now = self.entry.kit.clock.now();
         let (client, address) = (self.counted.sign_hex(&format!("client\n{from}")), self.counted.sign_hex(&address.mailbox()));
         let again_after_ms = i64::try_from(AGAIN_AFTER.as_millis()).unwrap_or(i64::MAX);
-        let limits = Limits { per_day: self.a_day, per_client: PER_CLIENT, again_after_ms };
-        let Some(HeldBack { limit, retry_after_ms }) = everyone.held_back(&client, &address, limits)? else {
+        let limits = Limits { per_day: self.a_day, per_client: (self.a_day / CLIENT_SHARE).max(PER_CLIENT), again_after_ms };
+        let Some(HeldBack { limit, retry_after_ms }) = joining::held_back(everyone, &client, &address, limits)? else {
             if let Some(network) = network {
                 self.of_network.check(&network, None, now).map_err(too_many_today)?;
                 self.of_network.fail(network, None, now);
             }
-            return Ok(everyone.sign_up(&client, &address)?);
+            return Ok(joining::sign_up(everyone, &client, &address)?);
         };
         let wait = Wait(Duration::from_millis(retry_after_ms.unsigned_abs()));
         Err(match limit {
@@ -187,31 +191,13 @@ impl Joining {
     /// Makes the account of somebody who showed who they are, uses up their invitation, and signs them in. Whoever calls it
     /// has made sure of the address and the identity of `person`, whose `id` is given here. `provider` is the name of the one
     /// that says who they are.
-    pub fn join(&self, everyone: &Everyone<'_>, mut person: NewPerson, code: Option<&str>, provider: Option<&str>) -> Answer<SignedIn> {
+    pub fn join(&self, everyone: &Everyone<'_>, person: NewPerson, code: Option<&str>, provider: Option<&str>) -> Answer<SignedIn> {
         let invite = self.may_join(everyone, &person.handle, code)?;
         let workspace = (invite.is_some() && self.gives_workspaces()).then_some(NewWorkspace { places: None, onboarding: true, job: None });
-        let mut drawn = 0;
-        let account = loop {
-            person.id = self.entry.kit.tuning.account_number(&person.handle, drawn);
-            let made = match &invite {
-                Some(invite) => everyone.accept(&invite.code, &person, workspace.as_ref())?,
-                None => everyone.register(&person, self.accounts, self.persons)?,
-            };
-            match made {
-                Ok(account) => break account,
-                Err(Refused::IdTaken) => drawn += 1,
-                Err(Refused::IdentityTaken) => {
-                    let with = provider.unwrap_or("another service");
-                    return Err(Refusal::conflict("identity_taken", format!("this sign-in with {with} belongs to another account already: sign in with it")));
-                }
-                Err(Refused::AddressTaken) => {
-                    let instead = provider.map(|name| format!("to it with its password, and add sign-in with {name} in Settings"));
-                    let instead = instead.as_deref().unwrap_or("with it instead");
-                    return Err(Refusal::conflict("address_taken", format!("this address belongs to another account already: sign in {instead}")));
-                }
-                Err(_) => return Err(Refusal::impossible("an account that could be made was refused")),
-            }
-        };
+        let account = with_a_number(&self.entry.kit, person, provider, |person| match &invite {
+            Some(invite) => joining::accept(everyone, &invite.code, person, workspace.as_ref()),
+            None => joining::register(everyone, person, self.accounts, self.persons),
+        })?;
         if workspace.is_some() {
             self.workspaces.make(everyone, &account)?;
         }
@@ -225,6 +211,56 @@ impl Joining {
     /// Whether the server makes a workspace for those who are invited.
     fn gives_workspaces(&self) -> bool {
         self.workspaces.making().mode != Mode::Byo
+    }
+}
+
+/// Makes a person's account in one step, for a server that a test runs. It is as an invitation makes one, with a workspace
+/// that is the server's to run, and as it is long after: past the first visit. `password` is a hash.
+pub fn add_person(kit: &Kit, everyone: &Everyone<'_>, handle: &str, name: &str, password: &str, address: Option<&EmailAddress>) -> Answer<Profile> {
+    if let Some(problem) = Problem::of(everyone, handle, None)? {
+        return Err(problem.into());
+    }
+    let code = hash(&random_secret());
+    let invitation = NewInvitation { id: hash(&code), code, handle: None, note: None, made_by: None, places: 1_000_000, listed: false };
+    joining::invite(everyone, &invitation)?.map_err(|_| Refusal::impossible("a server for tests has room for everybody"))?;
+    let person = NewPerson {
+        id: String::new(),
+        handle: handle.to_owned(),
+        name: name.to_owned(),
+        password: password.to_owned(),
+        language: None,
+        timezone: None,
+        terms: None,
+        address: address.map(NewAddress::from),
+        identity: None,
+    };
+    let workspace = NewWorkspace { places: None, onboarding: false, job: None };
+    with_a_number(kit, person, None, |person| joining::accept(everyone, &invitation.code, person, Some(&workspace)))
+}
+
+/// Makes the account of a person, whose handle is free, with a number that is no other account's. `provider` is the name of
+/// the one that says who they are.
+fn with_a_number(kit: &Kit, mut person: NewPerson, provider: Option<&str>, make: impl Fn(&NewPerson) -> tilee_storage::Result<Outcome<Profile>>) -> Answer<Profile> {
+    let mut drawn = 0;
+    loop {
+        person.id = kit.tuning.account_number(&person.handle, drawn);
+        return Err(match make(&person)? {
+            Ok(account) => return Ok(account),
+            Err(Refused::IdTaken) => {
+                drawn += 1;
+                continue;
+            }
+            Err(Refused::IdentityTaken) => {
+                let with = provider.unwrap_or("another service");
+                Refusal::conflict("identity_taken", format!("this sign-in with {with} belongs to another account already: sign in with it"))
+            }
+            Err(Refused::AddressTaken) => {
+                let instead = provider.map(|name| format!("to it with its password, and add sign-in with {name} in Settings"));
+                let instead = instead.as_deref().unwrap_or("with it instead");
+                Refusal::conflict("address_taken", format!("this address belongs to another account already: sign in {instead}"))
+            }
+            Err(_) => Refusal::impossible("an account that could be made was refused"),
+        });
     }
 }
 
@@ -249,7 +285,7 @@ pub(crate) enum Unfit {
 impl Problem {
     /// Why somebody cannot have this handle, with the invitation of this code or without one.
     pub fn of(everyone: &Everyone<'_>, handle: &str, code: Option<&str>) -> Answer<Option<Self>> {
-        Ok(everyone.handle_problem(handle, code, false)?.map(|refused| Self::new(handle, &refused)))
+        Ok(store::handle_problem(everyone, handle, code, false)?.map(|refused| Self::new(handle, &refused)))
     }
 
     /// The same as far as the word itself tells.
@@ -263,7 +299,7 @@ impl Problem {
     /// The same for whoever runs the server, who can do something about a workspace that nothing but a machine's report
     /// names.
     pub(crate) fn for_operator(everyone: &Everyone<'_>, handle: &str, refused: &Refused) -> Answer<Refusal> {
-        let is_listed_only = everyone.handle_problem(handle, None, true)?.is_none();
+        let is_listed_only = store::handle_problem(everyone, handle, None, true)?.is_none();
         Ok(match everyone.listed_workspace(handle)?.filter(|_| is_listed_only) {
             Some(listed) => Refusal::conflict(
                 "handle_taken",

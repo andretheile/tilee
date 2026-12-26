@@ -13,7 +13,6 @@ use tilee_channels::{Channel, FILES_MOST, FileRef, Message as Text, Remark, Said
 use tilee_kit::{Account, Answer, Caller, Own, Refusal, Routes, Sent, Who};
 use tilee_rules::said::Sentence;
 use tilee_rules::text::{code_points, trim};
-use tilee_storage::Json as Stored;
 use tilee_workspaces::Why;
 
 use crate::coming::{Brought, Coming, Post, Through, Took};
@@ -22,7 +21,7 @@ use crate::conversation::Conversation;
 use crate::message::{Message, Notice};
 use crate::routes::{gone, is_its_own};
 use crate::run::{Kept, RoutineRef, Run, Underway};
-use crate::{Chat, Standing};
+use crate::{Chat, Standing, store};
 
 /// How many times a run may tell its person something.
 const TELLS: u32 = 5;
@@ -55,7 +54,7 @@ impl Chat {
             });
         };
         let named = key.clone();
-        if self.kit.look(&account, move |own| Ok(own.taken(&named)?.is_some())).await? {
+        if self.kit.look(&account, move |own| Ok(store::taken(own, &named)?.is_some())).await? {
             return Ok(None);
         }
         // What cannot be taken anyway is not fetched.
@@ -115,7 +114,7 @@ impl Chat {
                 (tells, tile.into_iter().fold(text, |text, tile| text.map(|text| text.of_tile(&*tile))))
             }
             None => {
-                let message = own.report(&run.id)?.and_then(|report| report.message).map(|message| message.read::<Message>()).transpose()?;
+                let message = store::report(own, &run.id)?.and_then(|report| report.message);
                 let text = answer.map(|answer| Text::new(answer).with_named_files()).or_else(|| failure.map(Text::new));
                 (message.and_then(|message| message.channel).into_iter().collect(), text)
             }
@@ -154,7 +153,7 @@ impl Chat {
                 return Err(Refusal::new(StatusCode::TOO_MANY_REQUESTS, "tell_limit", format!("a run may tell at most {TELLS} times; nothing more was sent")));
             }
             kept.told += 1;
-            own.keep_run(Some(&Stored::of(&kept)?), &[])?;
+            store::keep_run(own, &kept)?;
             Ok(match &kept.run.conversation {
                 Conversation::Tile(tile) => own.get::<TileChat>(tile)?,
                 _ => None,
@@ -184,7 +183,7 @@ impl Chat {
     fn shows_told(&self, account: &Arc<str>, run: String, went: Vec<Went>) {
         let chat = self.clone();
         let shows = self.kit.change(account, move |own| {
-            let Some(mut kept) = own.run(&run)?.map(|run| run.read::<Kept>()).transpose()? else { return Ok(()) };
+            let Some(mut kept) = store::run(own, &run)?.map(|run| run.read::<Kept>()).transpose()? else { return Ok(()) };
             let tile = if let Conversation::Tile(tile) = &kept.run.conversation { Some(&**tile) } else { None };
             let conversation = place(own, tile)?;
             let shown = |Went { channel, text, .. }: Went| Message::notice(conversation.clone(), Notice::Told, Sentence::plain(text), own.now()).on(channel, Some(run.clone()));

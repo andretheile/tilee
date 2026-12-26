@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "title": "Bookshelf",
+  "description": "Books to read, in hand and read, with the year in numbers. Data: { books: [{ id, title, author, pages, shelf, read }] }",
+  "size": { "w": 4, "h": 3 },
+  "opens": "wide",
+  "dataVersion": 1
+}

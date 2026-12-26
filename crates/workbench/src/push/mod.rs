@@ -166,16 +166,15 @@ struct Made {
 /// A new address, in the place of the one that the tile had, which works no longer.
 async fn make(State(this): This, caller: Caller, Path(tile): Path<String>) -> Answer<(StatusCode, Json<Made>)> {
     let tile = crate::tile_name(&tile)?;
-    let account = &caller.account;
-    let published = this.boards.board(account, View::Published).await?;
-    may_have(&published, &tile)?;
+    let published = this.boards.current(&caller.account, View::Published).await?;
+    may_have(&published.now(), &tile)?;
     let secret = random_secret();
     let url = this.url(&secret);
-    let (kit, boards) = (Arc::clone(&this.kit), this.boards.clone());
+    let kit = Arc::clone(&this.kit);
     let makes = this.kit.change_all(move |everyone| {
         caller.still(everyone)?;
         // It may have gone meanwhile, and what follows the board would have been here already.
-        may_have(&boards.here(&caller.account, View::Published).unwrap_or(published), &tile)?;
+        may_have(&published.now(), &tile)?;
         let mut make = everyone.db().prepare_cached(
             "INSERT INTO push_addresses (owner_id, widget, token, hash, created_at, last_used) VALUES (?, ?, ?, ?, ?, NULL)
              ON CONFLICT (owner_id, widget) DO UPDATE SET token = excluded.token, hash = excluded.hash, created_at = excluded.created_at, last_used = NULL",
@@ -223,8 +222,8 @@ async fn push(State(this): This, Path(secret): Path<String>, sent: Sent) -> Answ
     let hash = hash(&secret);
     let of = hash.clone();
     let tile = this.kit.look_at_all(move |everyone| tile_of(everyone, &of)).await?.ok_or_else(gone)?;
-    let published = this.boards.board(&tile.owner, View::Published).await?;
-    if !takes(&published, &tile.name) {
+    let published = this.boards.current(&tile.owner, View::Published).await?;
+    if !takes(&published.now(), &tile.name) {
         return Err(gone());
     }
     let too_often = |wait| {
@@ -240,10 +239,9 @@ async fn push(State(this): This, Path(secret): Path<String>, sent: Sent) -> Answ
     })?;
     // While it arrived, the address may have become another one, or none.
     let writer = {
-        let (hash, tile, boards) = (hash.clone(), tile.clone(), this.boards.clone());
+        let (hash, tile) = (hash.clone(), tile.clone());
         Writer::push(move |everyone| {
-            let published = boards.here(&tile.owner, View::Published).unwrap_or_else(|| Arc::clone(&published));
-            let is_good = tile_of(everyone, &hash)?.as_ref() == Some(&tile) && takes(&published, &tile.name);
+            let is_good = tile_of(everyone, &hash)?.as_ref() == Some(&tile) && takes(&published.now(), &tile.name);
             if is_good { Ok(()) } else { Err(gone()) }
         })
     };

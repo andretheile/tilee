@@ -18,6 +18,7 @@ use tilee_rules::playbook;
 use tilee_rules::problems::Problems;
 use tilee_rules::taken::{File, Tile};
 use tilee_rules::theme::{Looks, Theme};
+use tilee_rules::triggers::{Carried as _, NotesChange, NotesEntries, NotesList, NotesPage};
 use tilee_workspace::memory::{Asked, Memory, OwnersNotes};
 
 #[derive(Deserialize)]
@@ -34,7 +35,7 @@ pub enum Question {
     /// What an update of a tile with these files is told of it.
     Tile { files: Vec<File> },
     /// What the workspace with these files answers its owner's page on that day, and the files that it has then.
-    Notes { files: BTreeMap<String, String>, is_working: bool, asked: Asked, today: String },
+    Notes { files: BTreeMap<String, String>, is_working: bool, asked: Value, today: String },
 }
 
 /// Answers one question after another, those about notes as one workspace.
@@ -63,6 +64,7 @@ impl Answers {
             }
             Question::Tile { files } => json!(Tile::of_folder(files).facts()),
             Question::Notes { files, is_working, asked, today } => {
+                let asked = of_notes(asked)?;
                 let today = clock::day(&today).ok_or_else(|| io::Error::other("today is no day"))?;
                 let (folder, notes) = match &mut self.0 {
                     Some(workspace) => workspace,
@@ -93,6 +95,18 @@ impl Answers {
             }
         })
     }
+}
+
+/// What the hub's trigger asks of the notes.
+fn of_notes(trigger: Value) -> io::Result<Asked> {
+    let kind = trigger["type"].as_str().unwrap_or_default().to_owned();
+    Ok(match &*kind {
+        NotesList::KIND => Asked::List(serde_json::from_value(trigger)?),
+        NotesPage::KIND => Asked::Page(serde_json::from_value(trigger)?),
+        NotesEntries::KIND => Asked::Entries(serde_json::from_value(trigger)?),
+        NotesChange::KIND => Asked::Change(serde_json::from_value(trigger)?),
+        _ => return Err(io::Error::other(format!("{kind:?} asks nothing of the notes"))),
+    })
 }
 
 /// Every file below a folder, by its path from `root`.

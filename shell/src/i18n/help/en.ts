@@ -45,13 +45,13 @@ export const helpEn: HelpWriter = (f) => {
       tiles: {
         title: 'Tiles',
         short: list(
-          'A tile is a small app on your board, such as a list, a calendar or the weather.',
+          'A tile is an app on your board, such as a list, a calendar or the weather.',
           `${b('+')} at the top of the board adds one.`,
           `Its title opens it. ${b(t('More'))} (…) changes it, shares it or takes it off the board.`,
           `${b(t('Undo'))} and ${b(t('History'))} bring back what was there before.`,
         ),
         body: p(
-          'Your board is made of tiles. A tile is a small app of its own on the board: a list, a calendar, the weather, whatever you need. It keeps its data on the server, so it is there on every device you sign in on.',
+          'Your board is made of tiles. A tile is an app of its own on the board: a list, a calendar, the weather, or a large one with a menu and pages. It keeps its data on the server, so it is there on every device you sign in on.',
           h('adding', 'Adding a tile'),
           `${b('+')} at the top of your board, beside the bell, adds a tile. It has every way to one:`,
           list(

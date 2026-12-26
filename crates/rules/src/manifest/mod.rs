@@ -59,6 +59,9 @@ pub struct Manifest {
     version: Version,
     pub title: String,
     pub size: Size,
+    /// How it opens over the board. One that does not say opens at the usual size.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opens: Option<Opens>,
     /// The version of the form of its contents, counted by the tile itself.
     pub data_version: u32,
     /// Its words in English and in German, for a tile that has both.
@@ -123,6 +126,15 @@ impl Default for Size {
     fn default() -> Self {
         Self { w: 4, h: 3 }
     }
+}
+
+/// The size of an opened tile, where it is not the usual one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(rename = "WidgetOpens")]
+pub enum Opens {
+    /// Room for a menu, or a list, beside what it opens.
+    Wide,
 }
 
 /// Another site in a frame.
@@ -215,6 +227,7 @@ impl Manifest {
             kind: if matches!(self.kind, Kind::Embed | Kind::Site) { self.kind } else { Kind::Widget },
             embed: self.embed.clone(),
             site: self.site.clone(),
+            opens: self.opens,
             ..Self::new(self.title.clone(), self.size, self.data_version)
         }
     }
@@ -231,6 +244,7 @@ impl Manifest {
             version: Version,
             title,
             size,
+            opens: None,
             data_version,
             en: None,
             de: None,
@@ -334,6 +348,7 @@ impl Reading<'_> {
                 "takes",
                 "intake",
                 "size",
+                "opens",
                 "dataVersion",
                 "refresh",
                 "kind",
@@ -362,6 +377,10 @@ impl Reading<'_> {
         if head.site.is_some() && head.kind != Kind::Site {
             self.remark(say!("problem.site_not_read"));
         }
+        let opens = object.get("opens").map(Opens::deserialize);
+        if matches!(opens, Some(Err(_))) {
+            self.remark(say!("problem.opens"));
+        }
         let usual = match head.kind {
             Kind::Site => Size { w: COLUMNS, h: 8 },
             Kind::Memory => Size { w: 4, h: 4 },
@@ -369,7 +388,14 @@ impl Reading<'_> {
         };
         // Only what has contents has a version of their form.
         let data_version = head.data_version.filter(|_| matches!(head.kind, Kind::Widget | Kind::Embed)).unwrap_or(1);
-        let manifest = Manifest { description: head.description.clone(), kind: head.kind, en, de, ..Manifest::new(head.title.clone(), head.size.unwrap_or(usual), data_version) };
+        let manifest = Manifest {
+            description: head.description.clone(),
+            kind: head.kind,
+            opens: opens.and_then(Result::ok),
+            en,
+            de,
+            ..Manifest::new(head.title.clone(), head.size.unwrap_or(usual), data_version)
+        };
         match head.kind {
             Kind::Widget => Some(self.widget(object, head, manifest)),
             Kind::Embed => self.embed(object, head, manifest),
@@ -832,6 +858,21 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn a_tile_of_any_kind_may_open_wide() {
+        for kind in ["widget", "embed", "site", "script"] {
+            let tile = json!({
+                "kind": kind, "opens": "wide", "embed": { "url": "https://example.org/" }, "site": "club", "refresh": { "command": "./a.mjs", "every": "1h" },
+            });
+            assert_eq!(read(tile).0.unwrap().opens, Some(Opens::Wide), "{kind}");
+        }
+        assert_eq!(right(json!({})).opens, None);
+        for opens in [json!("full"), json!(true), json!(null)] {
+            let (tile, problems) = read(json!({ "opens": opens }));
+            assert_eq!((tile.unwrap().opens, problems.len()), (None, 1), "{opens}");
+        }
+    }
+
+    #[test]
     fn a_tile_comes_from_a_source_or_from_an_entry() {
         let hash = "0a".repeat(32);
         for entry in ["le_abcdefABC_-1", "st_shopping", "gi_product_plan", "gi_g0123abcdef_club-page"] {
@@ -858,11 +899,11 @@ pub(super) mod tests {
     #[test]
     fn others_learn_what_a_tile_shows_and_not_how_it_is_made() {
         let tile = right(json!({
-            "description": "Of the meter", "dataVersion": 2, "people": true, "project": "home", "takes": "A number", "refresh": { "command": "./a.mjs --as anna", "every": "1h", "secrets": ["KEY"] },
+            "description": "Of the meter", "opens": "wide", "dataVersion": 2, "people": true, "project": "home", "takes": "A number", "refresh": { "command": "./a.mjs --as anna", "every": "1h", "secrets": ["KEY"] },
             "connect": { "command": "./c.mjs" }, "setup": [{ "id": "a", "title": "Sign in", "does": "connect" }], "jobs": { "all": { "command": "./j", "title": "All" } },
             "from": { "source": "ci", "version": "1" }, "de": { "title": "Zähler", "connect": "Verbinden" }, "en": { "steps": { "a": "Sign in" } },
         }));
-        let told = json!({ "version": 1, "title": "Meter readings", "size": { "w": 4, "h": 3 }, "dataVersion": 2, "description": "Of the meter", "de": { "title": "Zähler" } });
+        let told = json!({ "version": 1, "title": "Meter readings", "size": { "w": 4, "h": 3 }, "opens": "wide", "dataVersion": 2, "description": "Of the meter", "de": { "title": "Zähler" } });
         assert_eq!(serde_json::to_value(tile.for_others()).unwrap(), told);
         let site = right(json!({ "kind": "site", "site": "club" }));
         assert_eq!(site.for_others(), site);

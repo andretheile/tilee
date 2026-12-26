@@ -7,6 +7,7 @@ import { lookLessAtRest } from './parts/focus-guard.ts';
 import { keepFocus } from './parts/focus-keep.ts';
 import { languageReady } from './i18n/index.ts';
 import { heardPageBuild } from './parts/page-build.ts';
+import { bearTranslation } from './parts/translation.ts';
 import { wall } from './parts/wall.ts';
 import './fonts.css';
 import './styles.css';
@@ -21,6 +22,7 @@ import './lite.css';
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
 
+bearTranslation();
 keepFocus();
 // An old tablet, and a screen that shows the board all day, are left alone while nobody touches them.
 if (lite || wall) lookLessAtRest({ wall });

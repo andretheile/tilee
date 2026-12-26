@@ -1,6 +1,8 @@
 // @ts-check
 // Widget SDK. The hub inlines this file into every widget document,
 // before any other script, with the placeholder in the last line replaced by a JSON object.
+// What stands between a line `/* <pages> */` and one `/* </pages> */` goes only into a document that names one of its
+// parts (PARTS in crates/document/src/sdk.rs): nothing outside may lean on it.
 // Keep it dependency-free, and never write the closing script tag or an HTML comment opener here.
 (function (config) {
   'use strict';
@@ -147,6 +149,69 @@
   /* Opened, an empty tile says so in the upper third of its sheet, not in the middle of it. */
   :root[data-view='open'] .t-empty { flex: none; margin: 15vh auto 0; max-width: 32em; gap: 8px; }
   :root[data-view='open'] .t-empty svg { width: 48px; height: 48px; }
+  /* <pages> */
+  /* An opened tile with pages of its own: its menu, and beside it the page. On a phone the menu is a list behind
+     the page's name (.t-where, which the SDK adds). */
+  .t-app { position: fixed; inset: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); background: var(--board-surface); }
+  .t-app:has(> .t-menu) { grid-template-columns: 196px minmax(0, 1fr); }
+  .t-app > main { box-sizing: border-box; min-width: 0; padding: var(--board-gap, 16px); overflow-y: auto; }
+  .t-app :is(.t-menu, .t-popup, .t-tabs, .t-where) svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .t-menu { display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; overflow-y: auto; border-right: 1px solid var(--board-border); background: color-mix(in srgb, var(--board-muted) 7%, var(--board-surface)); }
+  :is(.t-menu, .t-popup) > :is(button, a), .t-where {
+    box-sizing: border-box; flex: none; display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px; cursor: pointer;
+    border: 0; border-radius: var(--t-radius); background: none; color: var(--board-fg); font-weight: 600; text-align: start; text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .t-menu > [data-page*='/'] { padding-inline-start: 22px; font-weight: 400; }
+  .t-menu:has(svg) > [data-page*='/'] { padding-inline-start: 36px; }
+  :is(.t-menu, .t-popup) > :is(button, a):is(:hover, :focus-visible), .t-popup > :has(+ :popover-open) { background: color-mix(in srgb, var(--board-muted) 12%, transparent); }
+  .t-menu > [aria-current='page'] { background: color-mix(in srgb, var(--board-muted) 16%, transparent); font-weight: 600; }
+  /* A count, or a word about the item, stands at its end. */
+  :is(.t-menu, .t-popup) > :is(button, a) > .t-muted:last-child { margin-inline-start: auto; font-size: var(--t-s); font-weight: 400; }
+  /* What follows a line in the menu stands at its foot. */
+  .t-menu > hr { flex: 1 0 8px; margin: 0; border: 0; }
+  .t-where { display: none; border-radius: 0; padding: 12px var(--board-gap, 16px); font-size: var(--t-l); font-weight: 650; }
+  .t-where::after, .t-popup > [popovertarget]::after { content: ''; flex: none; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.7px 1.7px 0; transform: rotate(45deg) translate(-2px, -2px); }
+  .t-popup > [popovertarget]::after { margin-inline-start: auto; transform: rotate(-45deg); }
+  /* Rows of tabs: the first under the page's name, the second a switch in its content. */
+  .t-tabs { display: flex; gap: 18px; overflow-x: auto; scrollbar-width: none; box-shadow: inset 0 -1px var(--board-border); }
+  .t-tabs > :is(button, a) { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 0; cursor: pointer; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--board-muted); text-decoration: none; white-space: nowrap; }
+  .t-tabs > :is([aria-current='page'], [aria-selected='true']) { border-color: var(--board-fg); color: var(--board-fg); font-weight: 600; }
+  .t-switch { display: inline-flex; max-width: 100%; box-sizing: border-box; padding: 3px; overflow-x: auto; scrollbar-width: none; border-radius: var(--t-pill); background: color-mix(in srgb, var(--board-muted) 16%, var(--board-surface)); }
+  .t-switch > :is(button, a) { flex: none; display: flex; align-items: center; padding: 4px 12px; cursor: pointer; border: 0; border-radius: var(--t-pill); background: none; color: var(--board-fg); text-decoration: none; white-space: nowrap; }
+  .t-switch > :is([aria-current='page'], [aria-selected='true'], [aria-pressed='true'], [aria-checked='true']) { background: var(--t-raised); font-weight: 600; box-shadow: 0 0 0 1px var(--board-border); }
+  .t-app :is(.t-menu, .t-tabs, .t-switch, .t-popup, .t-where) :focus-visible, .t-where:focus-visible { outline-offset: -2px; }
+  /* What lies over the page: a menu at its button, one in it beside its item, a window with a form, and a short word. */
+  .t-popup, .t-dialog, .t-notice { box-sizing: border-box; border: 1px solid var(--board-border); border-radius: calc(var(--t-radius) + 4px); background: var(--t-raised); color: var(--board-fg); box-shadow: var(--board-shadow); }
+  .t-popup { min-width: 180px; max-width: min(300px, calc(100vw - 16px)); max-height: calc(100vh - 16px); padding: 5px; overflow-y: auto; }
+  .t-popup > hr { margin: 5px 10px; border: 0; border-top: 1px solid var(--board-border); }
+  .t-popup > .t-danger { color: var(--board-danger); }
+  @supports (position-area: block-end) {
+    .t-popup { inset: auto; margin: 4px 0; position-area: block-end span-inline-end; position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline; }
+    .t-popup .t-popup { margin: 0 4px; position-area: inline-end span-block-end; position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline, block-end span-inline-end, block-start span-inline-end; }
+  }
+  .t-dialog { width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 18px; overflow-y: auto; }
+  .t-dialog[open], .t-dialog > form { display: grid; gap: 14px; }
+  .t-dialog::backdrop { background: rgb(0 0 0 / 0.35); }
+  .t-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .t-notice { position: fixed; inset: auto 0 16px; width: fit-content; max-width: calc(100vw - 32px); margin: 0 auto; padding: 8px 14px; }
+  .t-notice:popover-open { display: flex; align-items: center; gap: 12px; }
+  @media (min-width: 561px) { .t-menu > [data-page*='/']:not([data-near]) { display: none; } }
+  @media (max-width: 560px) {
+    .t-app:has(> .t-menu) { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+    .t-where { display: flex; border-bottom: 1px solid var(--board-border); }
+    .t-app > :is(main, .t-menu) { grid-area: 2 / 1; }
+    .t-menu { border: 0; background: none; }
+    .t-app:not([data-menu]) > .t-menu { display: none; }
+    .t-app[data-menu] > main { visibility: hidden; }
+    .t-app[data-menu] > .t-where::after { transform: rotate(-135deg) translate(-2px, -2px); }
+    .t-dialog { width: 100vw; max-width: none; margin: auto 0 0; border-width: 1px 0 0; border-radius: calc(var(--t-radius) + 8px) calc(var(--t-radius) + 8px) 0 0; }
+  }
+  @media (pointer: coarse) {
+    .t-where, :is(.t-menu, .t-popup, .t-tabs) > :is(button, a) { min-height: 44px; }
+    .t-switch > :is(button, a) { min-height: 38px; }
+  }
+  /* </pages> */
   /* A finger: 44 pixels to touch, and 16 pixels of text in a field, below which a phone zooms in. */
   @media (pointer: coarse) {
     .t-button, .t-field { min-height: 44px; }
@@ -317,6 +382,10 @@
     // Translucent tiles: the tile paints the translucent colour itself, so a
     // widget that paints its surface would paint it twice. board.theme.surface stays the solid colour.
     if (typeof theme.tileOpacity === 'number' && theme.tileOpacity < 1) root.style.setProperty('--board-surface', 'transparent');
+    /* <pages> */
+    // What lies over the page is never seen through.
+    root.style.setProperty('--t-raised', theme.surface);
+    /* </pages> */
     root.style.colorScheme = theme.mode === 'dark' ? 'dark' : 'light';
     // fontSize: widgets written with fixed pixel sizes scale too.
     var zoom = typeof theme.zoom === 'number' && theme.zoom >= 0.5 && theme.zoom <= 2 ? theme.zoom : 1;
@@ -1135,6 +1204,321 @@
     return tellBoard('board.openGraph', { type: 'board:graph', note: typeof id === 'string' ? id : null });
   }
 
+  /* <pages> */
+  // ---- pages of an opened tile
+  //
+  // One word joins them all: `data-page`, a path such as `body/trends/sleep`. On a button or a link it says where a press
+  // goes, on anything else for which page it is shown: that one and every one below it. The menu, the tabs and the switch
+  // are such buttons in a `.t-menu`, `.t-tabs` or `.t-switch`, and which of them is the current one is said here. The page
+  // is kept for the frame's life. At rest a tile has none, and without a `.t-app` a tile's `data-page` is its own.
+
+  var NAVS = ['.t-app > .t-menu', '.t-app .t-tabs', '.t-app .t-switch'];
+  /** @type {string | null} */
+  var page = null;
+  /** The page last seen below each path, and how far down each page was. @type {Record<string, string>} */
+  var lastBelow = Object.create(null);
+  /** @type {Record<string, number>} */
+  var scrolled = Object.create(null);
+  /** @type {Array<(page: string) => void>} */
+  var pageListeners = [];
+
+  /** @param {Element} element */
+  var pathOf = function (element) {
+    return element.getAttribute('data-page') || '';
+  };
+  /** @param {string} path @param {string} above */
+  var isIn = function (path, above) {
+    return path === above || path.indexOf(above + '/') === 0;
+  };
+  /** @param {Element} element */
+  var isPress = function (element) {
+    return element.matches('button, a');
+  };
+  /** The buttons of the menu, the tabs and the switches. @returns {Element[]} */
+  var navButtons = function () {
+    return Array.from(document.querySelectorAll(NAVS.map(function (nav) { return nav + ' > [data-page]'; }).join(', ')));
+  };
+
+  /** The page that a path leads to: an item with others below it leads to the one last seen there, else to the first. @param {string} path */
+  function leadsTo(path) {
+    var paths = navButtons().map(pathOf);
+    for (;;) {
+      var below = paths.filter(function (other) { return other !== path && isIn(other, path); });
+      if (!below.length) return path;
+      var last = lastBelow[path];
+      path = last && isIn(last, path) && last !== path ? last : /** @type {string} */ (below[0]);
+      if (path === last) return path;
+    }
+  }
+
+  /** Shows what belongs to the page, and marks its buttons. */
+  function drawPage() {
+    if (page === null) return;
+    var here = page;
+    /** Whether that changed anything. @param {Element} element @param {string} name @param {string | null} value */
+    var set = function (element, name, value) {
+      if (element.getAttribute(name) === value) return false;
+      if (value === null) element.removeAttribute(name);
+      else element.setAttribute(name, value);
+      return true;
+    };
+    document.querySelectorAll('.t-app [data-page]').forEach(function (element) {
+      if (!isPress(element)) set(element, 'hidden', isIn(here, pathOf(element)) ? null : '');
+    });
+    document.querySelectorAll(NAVS.join(', ')).forEach(function (nav) {
+      /** @type {Element | null} */
+      var current = null;
+      Array.from(nav.children).forEach(function (button) {
+        if (!button.hasAttribute('data-page')) return;
+        var path = pathOf(button);
+        if (isIn(here, path) && (!current || path.length > pathOf(current).length)) current = button;
+        set(button, 'data-near', path.split('/')[0] === here.split('/')[0] ? '' : null);
+      });
+      var isNew = false;
+      Array.from(nav.children).forEach(function (button) {
+        if (button.hasAttribute('data-page') && set(button, 'aria-current', button === current ? 'page' : null) && button === current) isNew = true;
+      });
+      if (!current) return;
+      if (nav.matches('.t-menu')) return nameWhere(nav, current);
+      // A row of tabs that is wider than the page shows the current one. Only the row moves, never the page.
+      var row = nav.getBoundingClientRect();
+      var tab = /** @type {Element} */ (current).getBoundingClientRect();
+      if (isNew && (tab.left < row.left || tab.right > row.right)) nav.scrollLeft += tab.left - row.left - (row.width - tab.width) / 2;
+    });
+  }
+
+  /** On a phone the menu is a list behind the name of where one is. @param {Element} menu @param {Element} current */
+  function nameWhere(menu, current) {
+    var app = menu.parentElement;
+    if (!app || !app.matches('.t-app')) return;
+    var where = app.querySelector(':scope > .t-where');
+    if (!where) {
+      where = document.createElement('button');
+      where.className = 't-where';
+      where.setAttribute('type', 'button');
+      where.setAttribute('aria-expanded', 'false');
+      app.prepend(where);
+    }
+    var words = Array.from(current.childNodes)
+      .filter(function (node) { return !(node instanceof Element) || !node.matches('svg, .t-muted'); })
+      .map(function (node) { return node.textContent; })
+      .join('')
+      .trim();
+    if (where.textContent !== words) where.textContent = words;
+  }
+
+  /** @param {Element | null} app @param {boolean} [open] */
+  function openMenu(app, open) {
+    var where = app && app.querySelector(':scope > .t-where');
+    if (!app || !where) return;
+    app.toggleAttribute('data-menu', open);
+    where.setAttribute('aria-expanded', String(app.hasAttribute('data-menu')));
+  }
+
+  /** @param {string} path */
+  function go(path) {
+    if (VIEW === 'cover') return;
+    var next = leadsTo(String(path));
+    var main = document.querySelector('.t-app > main');
+    if (main && page !== null) scrolled[page] = main.scrollTop;
+    var isNew = next !== page;
+    page = next;
+    for (var at = next.lastIndexOf('/'); at > 0; at = next.lastIndexOf('/', at - 1)) lastBelow[next.slice(0, at)] = next;
+    document.querySelectorAll('.t-app[data-menu]').forEach(function (app) { openMenu(app, false); });
+    drawPage();
+    if (!isNew) return;
+    notify(pageListeners, next);
+    if (main) main.scrollTop = scrolled[next] || 0;
+  }
+
+  /** The first item is where a tile begins: of its menu, which it may draw only once it has its data, or of its tabs. */
+  function startPages() {
+    if (VIEW === 'cover') return;
+    if (page !== null) return drawPage();
+    var first = document.querySelector('.t-app > .t-menu') ? document.querySelector('.t-app > .t-menu > [data-page]') : navButtons()[0];
+    if (first) go(pathOf(first));
+  }
+
+  if (VIEW !== 'cover') {
+    var drawing = false;
+    var watchPages = function () {
+      startPages();
+      new MutationObserver(function (records) {
+        if (drawing || !document.querySelector('.t-app') || !records.some(function (record) { return Array.from(record.addedNodes).some(function (node) { return node instanceof Element; }); })) return;
+        drawing = true;
+        // Before the browser draws, so that what a tile adds is never seen on the wrong page.
+        Promise.resolve().then(function () {
+          drawing = false;
+          startPages();
+        });
+      }).observe(document.body, { childList: true, subtree: true });
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchPages, { once: true });
+    else watchPages();
+    document.addEventListener('click', function (event) {
+      var target = event.target instanceof Element ? event.target.closest('button, a') : null;
+      if (!target || event.defaultPrevented) return;
+      if (target.matches('.t-where')) return openMenu(target.parentElement);
+      if (target.hasAttribute('data-page') && document.querySelector('.t-app')) {
+        event.preventDefault();
+        go(pathOf(target));
+      }
+    });
+    document.addEventListener('keydown', function (event) {
+      var app = event.key === 'Escape' && !event.defaultPrevented ? document.querySelector('.t-app[data-menu]') : null;
+      if (app) openMenu(app, false);
+    });
+  }
+
+  // ---- menus at a button
+  //
+  // `<button popovertarget="more">` and `<div popover id="more" class="t-popup">` are the browser's: it opens the menu,
+  // places it and closes it. Here a choice closes it, the arrow keys go through it, and a mouse opens a menu in it.
+
+  /** @param {Element | null} item @returns {HTMLElement | null} */
+  var menuOf = function (item) {
+    var id = item && item.getAttribute('popovertarget');
+    var menu = id ? document.getElementById(id) : null;
+    return menu && menu.matches('.t-popup') ? menu : null;
+  };
+  /** @param {EventTarget | null} target */
+  var itemAt = function (target) {
+    var item = target instanceof Element ? target.closest('button, a') : null;
+    return item && item.parentElement && item.parentElement.matches('.t-popup') ? item : null;
+  };
+  /** @param {Element} popup @returns {HTMLElement[]} */
+  var itemsOf = function (popup) {
+    return /** @type {HTMLElement[]} */ (Array.from(popup.children)).filter(function (item) {
+      return item.matches('button:not(:disabled), a') && item.getClientRects().length > 0;
+    });
+  };
+  /** @param {Element} popup @param {Element | null} [but] */
+  var closeIn = function (popup, but) {
+    popup.querySelectorAll('.t-popup:popover-open').forEach(function (open) {
+      if (open !== but && !(but && open.contains(but))) /** @type {HTMLElement} */ (open).hidePopover();
+    });
+  };
+  /** @type {HTMLElement | null} */
+  var openedByMouse = null;
+  var hovering = 0;
+
+  document.addEventListener('click', function (event) {
+    var item = itemAt(event.target);
+    var menu = menuOf(item);
+    // The mouse on it opened it already: the browser would close it again.
+    if (menu && menu === openedByMouse && menu.matches(':popover-open')) event.preventDefault();
+  }, true);
+  document.addEventListener('click', function (event) {
+    var item = itemAt(event.target);
+    if (!item || menuOf(item)) return;
+    for (var popup = item.closest('.t-popup'); popup; popup = popup.parentElement && popup.parentElement.closest('.t-popup')) {
+      if (popup.matches(':popover-open')) /** @type {HTMLElement} */ (popup).hidePopover();
+    }
+  });
+  document.addEventListener('pointerover', function (event) {
+    var item = event.pointerType === 'mouse' ? itemAt(event.target) : null;
+    if (!item) return;
+    clearTimeout(hovering);
+    // A moment, in which a mouse on its way into the open menu may cross the next item.
+    hovering = window.setTimeout(function () {
+      var popup = /** @type {Element} */ (item).parentElement;
+      var menu = menuOf(item);
+      if (!popup || !popup.matches(':popover-open')) return;
+      closeIn(popup, menu);
+      if (!menu || menu.matches(':popover-open')) return;
+      openedByMouse = menu;
+      /** @type {{ showPopover(options?: { source: Element }): void }} */ (/** @type {unknown} */ (menu)).showPopover({ source: /** @type {Element} */ (item) });
+    }, 140);
+  });
+  // The browser gives the keyboard back to the button of the first menu, not to the item of one in it.
+  document.addEventListener('beforetoggle', function (event) {
+    var popup = event.target;
+    if (!(popup instanceof HTMLElement) || !popup.matches('.t-popup .t-popup:popover-open') || !popup.contains(document.activeElement)) return;
+    var item = Array.from(document.querySelectorAll('.t-popup > [popovertarget]')).find(function (one) { return menuOf(one) === popup; });
+    if (item) /** @type {HTMLElement} */ (item).focus();
+  }, true);
+  document.addEventListener('toggle', function (event) {
+    var popup = event.target;
+    if (!(popup instanceof HTMLElement) || !popup.matches('.t-popup')) return;
+    if (!popup.matches(':popover-open')) {
+      if (popup === openedByMouse) openedByMouse = null;
+    } else if (popup !== openedByMouse && !popup.contains(document.activeElement)) {
+      var first = itemsOf(popup)[0];
+      if (first) first.focus({ preventScroll: true });
+    }
+  }, true);
+  document.addEventListener('keydown', function (event) {
+    var item = itemAt(event.target);
+    var popup = item && item.parentElement;
+    if (!item || !popup || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    var items = itemsOf(popup);
+    var at = items.indexOf(/** @type {HTMLElement} */ (item));
+    var key = event.key;
+    var next =
+      key === 'ArrowDown' ? items[(at + 1) % items.length] : key === 'ArrowUp' ? items[(at + items.length - 1) % items.length] : key === 'Home' ? items[0] : key === 'End' ? items[items.length - 1] : null;
+    if (next) {
+      closeIn(popup);
+      next.focus();
+    } else if (key === 'ArrowRight' && menuOf(item)) {
+      openedByMouse = null;
+      var beside = /** @type {HTMLElement} */ (menuOf(item));
+      if (!beside.matches(':popover-open')) /** @type {HTMLElement} */ (item).click();
+      // At once, not when the browser says that it is open: the next key may be there before.
+      (itemsOf(beside)[0] || /** @type {HTMLElement} */ (item)).focus({ preventScroll: true });
+    } else if (key === 'ArrowLeft' && popup.parentElement && popup.parentElement.closest('.t-popup')) {
+      popup.hidePopover();
+    } else return;
+    event.preventDefault();
+  });
+
+  // ---- a short word at the foot of the tile
+
+  var NOTICE_MS = 6000;
+  /** @type {HTMLElement | null} */
+  var notice = null;
+  var noticeTimer = 0;
+
+  /**
+   * Says something for a few seconds, over everything else; another one takes its place.
+   * @param {string} text
+   * @param {{ label: string, run: () => void }} [action] what a person may do about it, such as undo it
+   */
+  function say(text, action) {
+    if (!notice) {
+      notice = document.createElement('div');
+      notice.className = 't-notice';
+      notice.setAttribute('role', 'status');
+      notice.setAttribute('popover', 'manual');
+      notice.addEventListener('pointerenter', function () { clearTimeout(noticeTimer); });
+      notice.addEventListener('pointerleave', hideSoon);
+    }
+    var said = notice;
+    if (!said.isConnected) document.body.append(said);
+    // Over a dialog that opened since: what is shown last lies on top.
+    if (said.matches(':popover-open')) said.hidePopover();
+    said.showPopover();
+    said.textContent = String(text);
+    if (action && typeof action.run === 'function') {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 't-button';
+      button.textContent = String(action.label);
+      button.addEventListener('click', function () {
+        said.hidePopover();
+        action.run();
+      });
+      said.append(button);
+    }
+    hideSoon();
+  }
+  function hideSoon() {
+    clearTimeout(noticeTimer);
+    noticeTimer = window.setTimeout(function () {
+      if (notice && notice.matches(':popover-open')) notice.hidePopover();
+    }, NOTICE_MS);
+  }
+  /* </pages> */
+
   /** @type {BoardSdk} */
   var board = Object.freeze({
     get name() {
@@ -1227,6 +1611,19 @@
       return hear('board.onOpenNote', openNoteListeners, fn);
     },
     setNow: setNow,
+    /* <pages> */
+    get page() {
+      return page;
+    },
+    go: go,
+    /** @param {(page: string) => void} fn */
+    onPage: function (fn) {
+      var off = hear('board.onPage', pageListeners, fn);
+      if (page !== null) notify([fn], page);
+      return off;
+    },
+    notice: say,
+    /* </pages> */
     /** @param {(theme: BoardThemeTokens) => void} fn */
     onTheme: function (fn) {
       var off = hear('board.onTheme', themeListeners, fn);

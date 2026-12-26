@@ -14,11 +14,13 @@ use tilee_kit::typed::{get, post};
 use tilee_kit::{Answer, Caller, Kit, Refusal, Routes, Time, Who};
 use tilee_rules::names::TileName;
 use tilee_rules::said::Sentence;
+use tilee_rules::sealed::Sealed;
+use tilee_rules::triggers::{ConnectCancel, ConnectCode, ConnectStart, Id};
 use tilee_rules::{say, text};
-use tilee_workspaces::{Why, Workspaces};
+use tilee_workspaces::{Trigger, Why, Workspaces};
 use url::Url;
 
-use crate::guided::{Guide, Guided, Line, Step, Stopped, Triggers};
+use crate::guided::{Guide, Guided, Line, Step, Stopped};
 use crate::secrets::Secrets;
 
 struct Connect;
@@ -42,7 +44,6 @@ const URL: usize = 4096;
 
 impl Guide for Connect {
     const NAME: &'static str = "connect";
-    const TRIGGERS: Triggers = Triggers { start: "connect-start", code: "connect-code", cancel: "connect-cancel" };
     const WAKES: Why = Why::Connect;
     const ID: &'static str = "cn_";
     const CALLED: &'static str = "connection";
@@ -55,6 +56,18 @@ impl Guide for Connect {
     type Of = TileName;
     type Link = Link;
     type Question = Question;
+
+    fn start(connect: Id, widget: TileName) -> Trigger {
+        Trigger::new(ConnectStart { connect, widget })
+    }
+
+    fn code(connect: Id, code: Sealed) -> Trigger {
+        Trigger::new(ConnectCode { connect, code })
+    }
+
+    fn cancel(connect: Id) -> Trigger {
+        Trigger::new(ConnectCancel { connect })
+    }
 
     fn whose(tile: &TileName) -> String {
         format!("widget {tile}")

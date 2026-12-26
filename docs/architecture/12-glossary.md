@@ -40,7 +40,7 @@ What words mean here. In the page, some have a German name beside them.
 | **Site** | A static website that an account publishes |
 | **Stage** | A server that follows a branch: `dev.tilee.app`, `tilee.app` |
 | **Starter** | A ready-made tile that comes with Tilee |
-| **Tile** | A small app on a board. `widget` in files, code and the API |
+| **Tile** | An app on a board: a card at rest, and the whole of it opened. `widget` in files, code and the API |
 | **Today** | The strip on top of a board with what matters today. `Now` in older code |
 | **Trigger** | A request of the hub's to a runner, on the stream the runner holds open |
 | **View** | One of a board's two states on the hub: draft or published |

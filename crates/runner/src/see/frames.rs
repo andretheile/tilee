@@ -2,7 +2,7 @@
 //! of 360 by 720. The page's own CSS says it (`shell/src/tile/tile.css`, `shell/src/looks/`); `frames.json` has what a real
 //! board gives, which e2e/tests/tile-frames.spec.ts measures.
 
-use tilee_rules::manifest::Size;
+use tilee_rules::manifest::{Opens, Size};
 use tilee_workspace::fenced::{Shows, View};
 
 /// Of a grid, in pixels. A tile of so many columns and rows has the frame `columns * width - sides` by `rows * height - above`.
@@ -58,6 +58,8 @@ const TERMINAL: Grid = Grid {
 const LIST_ROW: f64 = 54.0;
 const LIST_BAR: u32 = 48;
 const LINE: u32 = 52;
+/// By how much a tile that opens wide is wider, opened on a computer: 1180 pixels in place of 760. Beside a list it is not.
+const WIDER: u32 = 420;
 /// A tile's line on the cover of its folder.
 const IN_A_FOLDER: (u32, u32) = (300, 32);
 
@@ -86,7 +88,7 @@ fn plain(style: &str, compact: bool) -> Grid {
 }
 
 /// The frames in which a person meets a tile of this size.
-pub fn views(style: &str, compact: bool, Size { w, h }: Size) -> Vec<View> {
+pub fn views(style: &str, compact: bool, Size { w, h }: Size, opens: Option<Opens>) -> Vec<View> {
     let view = |caption: &str, (width, height), is_open, by_finger, shows| View {
         caption: caption.to_owned(),
         width,
@@ -117,11 +119,12 @@ pub fn views(style: &str, compact: bool, Size { w, h }: Size) -> Vec<View> {
         _ => plain(style, compact),
     };
     let height = |row: f64, above: f64| whole(f64::from(h) * row - above);
+    let wider = if opens == Some(Opens::Wide) { WIDER } else { 0 };
     vec![
         view("Phone, on the board", (grid.phone, height(grid.row_on_a_phone, grid.above_on_a_phone)), false, true, Shows::Band),
         view("Phone, opened", grid.opened_on_a_phone, true, true, Shows::Whole),
         view("Computer, on the board", (whole(f64::from(w.min(12)) * grid.column - grid.sides), height(grid.row, grid.above)), false, false, Shows::Whole),
-        view("Computer, opened", grid.opened, true, false, Shows::Whole),
+        view("Computer, opened", (grid.opened.0 + wider, grid.opened.1), true, false, Shows::Whole),
         // The picture has no room for it, and one line is soon measured.
         View { is_pictured: false, ..view("One line on a folder's cover", IN_A_FOLDER, false, true, Shows::Whole) },
     ]
@@ -145,6 +148,7 @@ mod tests {
     struct Measured {
         w: u32,
         h: u32,
+        opens: Option<Opens>,
         frames: BTreeMap<String, (f64, f64)>,
     }
 
@@ -154,8 +158,9 @@ mod tests {
         assert!(board.len() >= 12);
         for (look, tiles) in board {
             let (style, spacing) = look.split_once(", ").unwrap_or((&look, ""));
-            for Measured { w, h, frames } in tiles {
-                let drawn: BTreeMap<String, _> = views(style, spacing == "compact", Size { w, h }).into_iter().map(|view| (view.caption, (view.width, view.height))).collect();
+            for Measured { w, h, opens, frames } in tiles {
+                let drawn: BTreeMap<String, _> =
+                    views(style, spacing == "compact", Size { w, h }, opens).into_iter().map(|view| (view.caption, (view.width, view.height))).collect();
                 for (caption, (width, height)) in frames {
                     let (own_width, own_height) = drawn[&caption];
                     let is_as_large = (f64::from(own_width) - width).abs() < 1.0 && (f64::from(own_height) - height).abs() < 1.0;

@@ -6,11 +6,10 @@ use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
 
 use rusqlite::OptionalExtension as _;
-use serde::Deserialize;
 use serde_json::Value;
 use tilee_kit::live::Line;
 use tilee_kit::{Answer, Everyone, Refusal, Time, moment, secrets};
-use tilee_rules::addresses::Handle;
+use tilee_rules::provisioning::{Inventory, Workspace};
 use tilee_storage::Text;
 
 use crate::jobs::LEFT_SOMETHING;
@@ -22,92 +21,22 @@ const WORKSPACES_MAX: usize = 1000;
 /// gone for whoever cannot see its line.
 const SILENT: Duration = Duration::from_secs(15 * 60);
 
-/// What a machine's provisioner says of it, now and then and whenever something changed.
-#[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct Inventory {
-    pub machine: String,
-    pub workspaces: Vec<Workspace>,
-    capacity: Capacity,
+/// What a machine says that it has, if it is that.
+pub(crate) fn read(json: &[u8]) -> Option<Inventory> {
+    serde_json::from_slice(json).ok().filter(|inventory: &Inventory| inventory.workspaces.len() <= WORKSPACES_MAX)
 }
 
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct Workspace {
-    pub handle: Handle,
-    #[serde(rename = "running")]
-    pub is_running: bool,
-    #[serde(rename = "managed")]
-    _is_managed: bool,
-    memory: Option<Size>,
-    /// When its files go, for one that is removed.
-    delete_at: Option<Time>,
-    /// Whether the provisioner starts and stops it.
-    #[serde(default, rename = "sleep")]
-    pub can_sleep: bool,
+fn lists(inventory: &Inventory, handle: &str) -> bool {
+    inventory.workspaces.iter().any(|workspace| *workspace.handle == *handle)
 }
 
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Capacity {
-    max_workspaces: u32,
-    workspaces: u32,
-    memory_budget: Size,
-    memory_committed: Size,
-}
-
-/// So many bytes, said as a number or as Docker writes them (`1536m`, `12g`).
-#[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(try_from = "Said")]
-struct Size(u64);
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Said {
-    Bytes(u64),
-    Text(String),
-}
-
-impl TryFrom<Said> for Size {
-    type Error = &'static str;
-
-    fn try_from(said: Said) -> Result<Self, Self::Error> {
-        const WRONG: &str = "not a size such as 1536m";
-        let text = match said {
-            Said::Bytes(bytes) => return Ok(Self(bytes)),
-            Said::Text(text) => text,
-        };
-        let (number, shift) = match text.bytes().last().map(|last| b"bkmgt".iter().position(|unit| *unit == last.to_ascii_lowercase())) {
-            Some(Some(unit)) => (&text[..text.len() - 1], 10 * unit),
-            _ => (&*text, 0),
-        };
-        let (whole, part) = number.split_once('.').unwrap_or((number, "0"));
-        let is_number = |digits: &str, most| (1..=most).contains(&digits.len()) && digits.bytes().all(|b| b.is_ascii_digit());
-        if !is_number(whole, 15) || !is_number(part, 3) {
-            return Err(WRONG);
-        }
-        let thousandths = format!("{whole}{part:0<3}").parse::<u128>().map_err(|_| WRONG)? << shift;
-        u64::try_from(thousandths / 1000).map(Self).map_err(|_| WRONG)
-    }
-}
-
-impl Inventory {
-    pub fn read(json: &[u8]) -> Option<Self> {
-        serde_json::from_slice(json).ok().filter(|inventory: &Self| inventory.workspaces.len() <= WORKSPACES_MAX)
-    }
-
-    fn lists(&self, handle: &str) -> bool {
-        self.workspaces.iter().any(|workspace| *workspace.handle == *handle)
-    }
-
-    /// How many more workspaces fit, by its places and by its memory.
-    fn room(&self) -> i64 {
-        let signed = |size: u64| i64::try_from(size).unwrap_or(i64::MAX);
-        let Capacity { max_workspaces, workspaces, memory_budget: Size(budget), memory_committed: Size(committed) } = self.capacity;
-        let each = self.workspaces.iter().filter_map(|workspace| workspace.memory.map(|Size(bytes)| bytes)).max().filter(|most| *most > 0);
-        let by_memory = (signed(budget) - signed(committed)).div_euclid(signed(each.unwrap_or(WORKSPACE)));
-        by_memory.min(i64::from(max_workspaces) - i64::from(workspaces))
-    }
+/// How many more workspaces fit, by the places of a machine and by its memory.
+fn room(Inventory { workspaces: there, capacity, .. }: &Inventory) -> i64 {
+    let signed = |size: u64| i64::try_from(size).unwrap_or(i64::MAX);
+    let places = |many: usize| i64::try_from(many).unwrap_or(i64::MAX);
+    let each = there.iter().map(|workspace| workspace.memory).max().filter(|most| *most > 0).unwrap_or(WORKSPACE);
+    let by_memory = (signed(capacity.memory_budget) - signed(capacity.memory_committed)).div_euclid(signed(each));
+    by_memory.min(places(capacity.max_workspaces) - places(capacity.workspaces))
 }
 
 /// What finding the machine of a job needs to know of it.
@@ -158,7 +87,7 @@ impl Machines {
             if machine.said_at != said_at {
                 let mut said = everyone.db().prepare_cached("SELECT inventory FROM provisioners WHERE machine = ?")?;
                 let said: Option<String> = said.query_one([&name], |row| row.get(0))?;
-                machine.inventory = said.and_then(|said| Inventory::read(said.as_bytes()));
+                machine.inventory = said.and_then(|said| read(said.as_bytes()));
                 machine.said_at = said_at;
             }
         }
@@ -212,8 +141,8 @@ impl Machines {
     /// Takes what a machine says it has; `said` is that as it was sent.
     pub fn has(&mut self, everyone: &Everyone<'_>, inventory: Inventory, said: &str) -> Answer<()> {
         let now = everyone.now().to_string();
-        everyone.db().prepare_cached("UPDATE provisioners SET inventory = ?, reported_at = ? WHERE machine = ?")?.execute((said, &now, &inventory.machine))?;
-        let machine = self.0.entry(inventory.machine.clone()).or_default();
+        everyone.db().prepare_cached("UPDATE provisioners SET inventory = ?, reported_at = ? WHERE machine = ?")?.execute((said, &now, &*inventory.machine))?;
+        let machine = self.0.entry(inventory.machine.to_string()).or_default();
         (machine.inventory, machine.said_at) = (Some(inventory), Some(now));
         Ok(())
     }
@@ -239,7 +168,7 @@ impl Machines {
     /// has, or whose word was forgotten, has none.
     fn home(&self, everyone: &Everyone<'_>, job: Placed<'_>) -> Answer<Option<&str>> {
         let there = |name: &str| self.0.get_key_value(name).filter(|(_, machine)| machine.open.is_some() || machine.inventory.is_some());
-        let lists = |machine: &Machine| machine.inventory.as_ref().is_some_and(|inventory| inventory.lists(job.handle));
+        let lists = |machine: &Machine| machine.inventory.as_ref().is_some_and(|inventory| lists(inventory, job.handle));
         let last = job.machine.and_then(there);
         let listing = last.filter(|(_, machine)| lists(machine)).or_else(|| self.0.iter().find(|(_, machine)| lists(machine)));
         if let Some((name, _)) = listing.or(last) {
@@ -261,8 +190,8 @@ impl Machines {
         let mut coming = everyone.db().prepare_cached("SELECT handle FROM workspace_jobs WHERE machine = ? AND type = 'create' AND state IN ('sent', 'accepted', 'held')")?;
         let coming = coming.query_map([name], |row| row.get(0))?.collect::<Result<Vec<String>, _>>()?;
         let inventory = self.0.get(name).and_then(|machine| machine.inventory.as_ref());
-        let coming = coming.iter().filter(|handle| !inventory.is_some_and(|inventory| inventory.lists(handle))).count();
-        Ok(inventory.map_or(0, Inventory::room) - i64::try_from(coming).unwrap_or(i64::MAX))
+        let coming = coming.iter().filter(|handle| !inventory.is_some_and(|inventory| lists(inventory, handle))).count();
+        Ok(inventory.map_or(0, room) - i64::try_from(coming).unwrap_or(i64::MAX))
     }
 }
 
@@ -332,11 +261,6 @@ pub(crate) fn is_recent(everyone: &Everyone<'_>, said_at: Option<&str>) -> bool 
     said_at.and_then(|at| at.parse::<Time>().ok()).is_some_and(|at| everyone.now() < at + SILENT)
 }
 
-pub(crate) fn is_name(name: &str) -> bool {
-    let is_first = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
-    name.len() <= 40 && name.bytes().next().is_some_and(is_first) && name.bytes().all(|byte| is_first(byte) || matches!(byte, b'_' | b'-'))
-}
-
 /// Whether the hub had the workspace of `handle` made on this machine, by what the hub itself knows. A machine's own word
 /// does not count, as with that it could ask for anybody's workspace.
 pub(crate) fn made(everyone: &Everyone<'_>, name: &str, handle: &str) -> Answer<bool> {
@@ -352,25 +276,10 @@ mod tests {
 
     use super::*;
 
-    fn size(said: Value) -> Option<u64> {
-        serde_json::from_value(said).ok().map(|Size(bytes)| bytes)
-    }
-
-    #[test]
-    fn sizes_are_numbers_or_as_docker_writes_them() {
-        for (said, bytes) in [(json!(5), 5), (json!("7"), 7), (json!("7b"), 7), (json!("1536m"), 1536 << 20), (json!("1.5G"), 3 << 29), (json!("0"), 0)] {
-            assert_eq!(size(said), Some(bytes));
-        }
-        for wrong in [json!(-1), json!(1.5), json!(""), json!("m"), json!("1.5000g"), json!("1.g"), json!("5x"), json!(" 5"), json!("999999999999999t"), json!(null)] {
-            assert_eq!(size(wrong.clone()), None, "{wrong}");
-        }
-    }
-
     #[test]
     fn room_is_what_places_and_memory_leave() {
-        let room = |capacity: Value, workspaces: Value| {
-            Inventory::read(json!({ "machine": "main", "workspaces": workspaces, "capacity": capacity }).to_string().as_bytes()).unwrap().room()
-        };
+        let room =
+            |capacity: Value, workspaces: Value| super::room(&read(json!({ "machine": "main", "workspaces": workspaces, "capacity": capacity }).to_string().as_bytes()).unwrap());
         let capacity = |max: u32, memory: &str| json!({ "maxWorkspaces": max, "workspaces": 1, "memoryBudget": memory, "memoryCommitted": "1g" });
         let one = |memory: Value| json!([{ "handle": "anna", "running": true, "managed": true, "memory": memory, "deleteAt": null }]);
         assert_eq!(room(capacity(8, "1t"), json!([])), 7);

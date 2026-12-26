@@ -117,7 +117,7 @@ interface SwitchProps {
 export function PeopleSwitch({ people, listed, everyone, author, on, disabled, onChange }: SwitchProps) {
   const tooMany = people + 1 > 30;
   return (
-    <section className="share-section people-switch" aria-labelledby="share-tile-people" data-testid="people-switch">
+    <section className="dialog-part people-switch" aria-labelledby="share-tile-people" data-testid="people-switch">
       <WithHint
         about={t('Its people')}
         hint={
@@ -131,7 +131,7 @@ export function PeopleSwitch({ people, listed, everyone, author, on, disabled, o
           </>
         }
       >
-        <h3 id="share-tile-people" className="share-heading">
+        <h3 id="share-tile-people" className="dialog-part-title">
           {t('Its people')}
         </h3>
       </WithHint>

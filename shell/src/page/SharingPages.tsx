@@ -125,7 +125,7 @@ function OpenedTile({ tileRef, tile, open, children, ...page }: PageProps & { ti
   const close = useCallback(() => closeSheet('/shared'), []);
   const full = isFullSearch(useSearch());
   return (
-    <TileSheet name={tileRef} open={open} labelledBy={titleId} full={full} onLeaveFull={() => setSheetFull(false)} onClose={close}>
+    <TileSheet name={tileRef} open={open} labelledBy={titleId} full={full} wide={tile?.manifest.opens === 'wide'} onLeaveFull={() => setSheetFull(false)} onClose={close}>
       {tile ? (
         <SharedTile tile={tileOf(tile)} tokens={page.tokens} at={{ zone: 'full', onClose: close, titleId, full: { on: full, toggle: () => setSheetFull(!full) } }} />
       ) : (

@@ -152,7 +152,7 @@ async fn hold(mut order: Order) -> Result<(), Failed> {
     });
     let no = match taken.await? {
         Err(job) => {
-            let (kind, state) = (job.kind.word(), job.state.word());
+            let (kind, state) = (job.kind, job.state.word());
             return Err(Failed::because(format!("a {kind} of the provisioner is under way for \"{handle}\" ({state}); try again when it has ended")));
         }
         Ok(Ok(hold)) => {

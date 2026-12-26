@@ -12,7 +12,6 @@ heard = ["rusqlite/trace"]
 
 [dependencies]
 aws-lc-rs.workspace = true
-indexmap.workspace = true
 rusqlite.workspace = true
 rustix = { workspace = true, features = ["process"] }
 schemars.workspace = true

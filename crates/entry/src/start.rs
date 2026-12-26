@@ -9,6 +9,7 @@ use tilee_storage::Kind;
 
 use crate::entry::Entry;
 use crate::joining::Registration;
+use crate::store;
 use crate::texts::Texts;
 
 /// The addresses at which the page shows a text, in the languages that it has. An account may be older than that.
@@ -20,7 +21,7 @@ const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 pub(crate) fn begin(entry: &Arc<Entry>, registration: Registration) {
     let kit = Arc::clone(&entry.kit);
-    entry.kit.work.every("ended", DAY, move || kit.change_all(|everyone| Ok(everyone.forget_ended()?))).soon();
+    entry.kit.work.every("ended", DAY, move || kit.change_all(|everyone| Ok(store::forget_ended(everyone)?))).soon();
     note(entry, registration);
 }
 
