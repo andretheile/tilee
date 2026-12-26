@@ -2,7 +2,8 @@
 // texts in each language (shell/src/i18n/help/). An English page asks for neither; a German page asks
 // for its catalog beside the main script and draws nothing in English first; switching to German loads
 // the catalog, and a file that does not come leaves the page as it was, usable and in one language,
-// until the next try; the help opens in both languages, also when its first request fails.
+// until the next try; the help opens in both languages, also when its first request fails. What an open
+// chat needs comes soon after the board; a chat opened before that has its head, and says when it did not come.
 //
 // The files are found by what they contain, since their names change with every build.
 
@@ -10,13 +11,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { ROOT, type ServerHub } from '../support/hub.ts';
-import { expect, test } from '../support/server.ts';
+import { claudeReady, expect, test } from '../support/server.ts';
 import { G } from '../support/german.ts';
 import { HELP_PARTS } from '../../shell/src/i18n/help/parts.ts';
 
 const ASSETS = path.join(ROOT, 'shell', 'dist', 'assets');
 
-/** The one script of the build that contains `marker`: a sentence only that part has. */
+/** The one script of the build that contains `marker`: something only that part has. */
 function partWith(marker: string): string {
   const hits = fs.readdirSync(ASSETS).filter((name) => name.endsWith('.js') && fs.readFileSync(path.join(ASSETS, name), 'utf8').includes(marker));
   expect(hits, marker).toHaveLength(1);
@@ -25,6 +26,8 @@ function partWith(marker: string): string {
 const catalog = () => partWith('Die Hilfe konnte nicht geladen werden');
 const helpEnglish = () => partWith('Each topic has a page of its own');
 const helpGerman = () => partWith('Jedes Thema hat eine eigene Seite');
+/** A class, as every sentence is in the German catalog too. */
+const conversation = () => partWith('chat-topics-when');
 
 /** The scripts of the build the page asks for, in the order of its requests and the ends of its answers. */
 function watchScripts(page: Page): string[] {
@@ -223,3 +226,75 @@ for (const language of ['en', 'de'] as const) {
     }
   });
 }
+
+test('what an open chat needs comes soon after the board, before anybody opens the chat, and not to who signs in', async ({ world }) => {
+  const visitor = await world.anonymous();
+  const events = watchScripts(visitor);
+  await visitor.goto('/');
+  await expect(visitor.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await visitor.waitForLoadState('load');
+  expect(events).not.toContain(`ask ${conversation()}`);
+
+  const { page } = await claudeReady(world, 'soon');
+  const own = watchScripts(page);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Chat' })).toBeVisible();
+  await expect.poll(() => own).toContain(`done ${conversation()}`);
+  // It is there: the chat opens whole, also without the server's files.
+  await page.route('**/assets/*.js', (route) => route.abort());
+  await page.getByRole('button', { name: 'Chat' }).click();
+  await expect(page.getByLabel('Message to the assistant')).toBeFocused();
+});
+
+test('a chat opened before what it needs has come shows its head at once, then says that it did not come, and the next try brings it', async ({ world }) => {
+  const { page } = await claudeReady(world, 'late');
+  let blocked = true;
+  await page.route(`**/assets/${conversation()}`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    return blocked ? route.abort() : route.continue();
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Chat' }).click();
+  const panel = page.getByRole('complementary', { name: 'Chat' });
+  await expect(panel.getByRole('tab', { name: 'Assistant' })).toBeVisible();
+  await expect(panel.getByRole('alert')).toHaveText('The chat could not be loaded. Check your connection, or reload the page.Try again');
+  // The page is as it was: the chat closes, and opens again.
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await page.getByRole('button', { name: 'Chat' }).click();
+  await expect(panel.getByRole('alert')).toBeVisible();
+  await expect(page.getByTestId('page-outdated'), 'the build is the same: no notice').toHaveCount(0);
+
+  blocked = false;
+  await panel.getByRole('button', { name: 'Try again' }).click();
+  const field = panel.getByLabel('Message to the assistant');
+  await expect(field).toBeEnabled();
+  // As in a chat that opens whole, the next conversation has the cursor at once.
+  await panel.getByRole('tab', { name: 'Builder' }).click();
+  await expect(panel.getByLabel('Message to the builder')).toBeFocused();
+});
+
+test('a chat that comes late takes the cursor only from whoever has gone nowhere else', async ({ world }) => {
+  const { page } = await claudeReady(world, 'cursor');
+  const waiting: (() => void)[] = [];
+  await page.route(`**/assets/${conversation()}`, async (route) => {
+    await new Promise<void>((resolve) => waiting.push(resolve));
+    await route.continue();
+  });
+  const field = page.getByLabel('Message to the assistant');
+  await page.reload();
+  await page.getByRole('button', { name: 'Chat' }).click();
+  await expect.poll(() => waiting.length).toBe(1);
+  waiting.shift()!();
+  await expect(field).toBeFocused();
+
+  await page.getByRole('button', { name: 'Close the chat' }).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'Chat' }).click();
+  await expect.poll(() => waiting.length).toBe(1);
+  const elsewhere = page.getByRole('tab', { name: 'Assistant' });
+  await elsewhere.focus();
+  waiting.shift()!();
+  await expect(field).toBeEnabled();
+  await expect(elsewhere).toBeFocused();
+});

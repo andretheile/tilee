@@ -39,11 +39,13 @@ import { useStanding, type Standing } from './use-standing.ts';
 
 const NO_MESSAGES: readonly ChatMessage[] = [];
 
-interface Props extends Pick<ChatDockOptions, 'onAgents' | 'onInternet' | 'onFirstSteps'> {
+export interface ConversationProps extends Pick<ChatDockOptions, 'onAgents' | 'onInternet' | 'onFirstSteps'> {
   conversation: Conversation;
   /** The tile's title when this is the chat of a tile. */
   tileTitle: string | null;
   attachments: Attachments;
+  /** The chat was open already when this part of it came. */
+  isLate: boolean;
   onClose: () => void;
 }
 
@@ -139,7 +141,7 @@ function Said({ conversation, view, standing: { blocked }, asking, follow, field
   });
 }
 
-export function ConversationView({ conversation, tileTitle, attachments, onAgents, onInternet, onFirstSteps, onClose }: Props) {
+export function ConversationView({ conversation, tileTitle, attachments, isLate, onAgents, onInternet, onFirstSteps, onClose }: ConversationProps) {
   const mode = conversationMode(conversation);
   const { views, error: notLoaded } = useHeld(conversations);
   const view = views[conversation] ?? null;
@@ -149,7 +151,7 @@ export function ConversationView({ conversation, tileTitle, attachments, onAgent
   const { status, blocked, named, label } = standing;
 
   const follow = useFollow([view?.messages.length, run?.text, run?.activity.length, run?.id]);
-  const field = useField(conversation, standing);
+  const field = useField(conversation, standing, isLate);
   const attaching = useAttaching(conversation, attachments, standing);
   const asking = useAsking(conversation, named);
   const composing = useComposing({ conversation, view, standing, attaching, asking, field, follow });

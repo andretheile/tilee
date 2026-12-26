@@ -10,7 +10,7 @@ import type { ChatDock, ChatDockOptions } from '../parts/to-chat.ts';
 import { chatShortcutLabel, useChatShortcut } from '../shortcut.ts';
 import { wall } from '../wall.ts';
 import { useShownBoard } from './around.ts';
-import { ChatPanel } from './ChatPanel.tsx';
+import { ChatPanel, useChatSoon } from './ChatPanel.tsx';
 import { conversations } from './conversations.ts';
 import { useBarStays, useDockGivesWay, useDockStepsAside } from './dock-place.ts';
 import { putInto } from './input.ts';
@@ -70,6 +70,7 @@ const useCanChat = (): boolean => useShownBoard()?.mode === 'server' && !wall;
 export function useChatDock({ onShow, tokens, ...options }: ChatDockOptions): ChatDock {
   const board = useShownBoard();
   const there = useCanChat();
+  useChatSoon(there);
   const button = useRef<HTMLButtonElement>(null);
   const { open, show, close } = useOpening(there, button);
   // The panel came in once since the chat opened: when it moves (into an opened tile's sheet, and out

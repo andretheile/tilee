@@ -10,6 +10,7 @@ export const chat = {
   // --- The gallery and the library (Gallery, Offer, OfferCards, Take) --
   'Next steps': 'Nächste Schritte',
   // --- Chat: the button, the panel and its tabs ----------------------------------------------------
+  'The chat could not be loaded. Check your connection, or reload the page.': 'Der Chat konnte nicht geladen werden. Prüf deine Verbindung oder lade die Seite neu.',
   'Chat: {state}': 'Chat: {state}',
   'Answer ready': 'Antwort da',
   'Did not work': 'Hat nicht geklappt',
