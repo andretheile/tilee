@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use tilee_chat::{Routine, Settled, Standing};
 use tilee_kit::Time;
 
-use crate::hub::{Hub, NOW, Page, TileChat, Wish, keep_message, keep_run, kept_messages, kept_run, routine, tile_chat};
+use crate::hub::{Agents, Chosen, Hub, NOW, Page, TileChat, Wish, keep_message, keep_run, kept_messages, kept_run, routine, tile_chat};
 
 const MINUTE: i64 = 60_000;
 
@@ -151,6 +151,18 @@ async fn an_agent_hears_once_which_tile_its_chat_is_about() {
     hub.has_board(json!([at("todo", 0)]), &["todo"]).await;
     assert_eq!(prompt(&talks(&hub, &mut runner, "assistant:todo", "What is due?").await), format!("{about}\n\nWhat is due?"));
     assert_eq!(prompt(&talks(&hub, &mut runner, "assistant:todo", "And then?").await), "And then?");
+
+    // Another agent that goes on with the chat has a session of its own, in which nobody said it.
+    let is_ready = json!({ "installed": true, "signedIn": true });
+    hub.has("anna", Agents(json!({ "agents": { "claude": is_ready, "codex": is_ready }, "at": NOW }))).await;
+    hub.has("anna", Chosen(json!({ "agent": "codex", "by": "user" }))).await;
+    assert_eq!(prompt(&talks(&hub, &mut runner, "assistant:todo", "And now?").await), format!("{about}\n\nAnd now?"));
+    assert_eq!(prompt(&talks(&hub, &mut runner, "assistant:todo", "Go on.").await), "Go on.");
+    // The agent of a run that failed may not have heard anything.
+    let run = hub.run("assistant:todo", "Break.").await;
+    runner.hears().await;
+    hub.says(&run, json!([{ "type": "end", "ok": false, "text": "", "error": { "kind": "crash", "message": "The agent broke." } }])).await;
+    assert_eq!(prompt(&talks(&hub, &mut runner, "assistant:todo", "Again?").await), format!("{about}\n\nAgain?"));
 
     let folder = json!({ "folder": "all", "groupTitle": "All", "x": 0, "y": 0, "w": 4, "h": 3, "subTiles": [at("todo", 0), at("@ben/sleep", 4), at("notes", 8)] });
     hub.has_board(json!([folder]), &["todo"]).await;

@@ -21,7 +21,7 @@ use crate::going::Its;
 use crate::message::{Message, Notice, one_of};
 use crate::run::{ErrorKind, Internet, Kept, Origin, Run, RunError, Status, Underway};
 use crate::settings::{Kind, internet, setting};
-use crate::told::{self, Around, Prompt};
+use crate::told::{self, Around, Prompt, listener};
 use crate::{Chat, Settled, SettledSince, store};
 
 /// The run whose turn it is, and what has to be asked elsewhere before it goes.
@@ -176,7 +176,7 @@ impl Chat {
         let around = Around { board, has_builder: between.has_builder, settled: &between.settled, notes: notes.as_ref() };
         let Prompt { text, introduces } = self.tells(own, &kept, message.as_ref(), words, &around)?;
         if introduces {
-            introduced(own, &kept.run.conversation, Some(&kept.session))?;
+            introduced(own, &kept.run.conversation, Some(listener(&kept)))?;
         }
         let brought = message.map(|message| message.attachments).unwrap_or_default();
         let files = self.files.waiting(own, &brought)?;
@@ -308,12 +308,13 @@ fn its_agent(own: &Own<'_>, kept: &Kept, message: Option<&Message>, between: &Be
     })
 }
 
-/// Keeps which agent session was told what a chat about a tile is about.
-fn introduced(own: &Own<'_>, conversation: &Conversation, session: Option<&str>) -> Answer<()> {
+/// Keeps who was told what a chat about a tile is about, if anybody was.
+pub(crate) fn introduced(own: &Own<'_>, conversation: &Conversation, listener: Option<String>) -> Answer<()> {
     if let Conversation::Tile(tile) = conversation
         && let Some(mut chat) = own.get::<TileChat>(tile)?
+        && chat.introduced_session != listener
     {
-        chat.introduced_session = session.map(str::to_owned);
+        chat.introduced_session = listener;
         own.put(&chat)?;
     }
     Ok(())
