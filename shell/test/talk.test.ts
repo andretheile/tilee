@@ -1,4 +1,4 @@
-// The order of things in a conversation by voice (shell/src/voice/talk.ts), without a microphone or a voice.
+// The order of things in a conversation by voice (shell/src/chat/voice/talk.ts), without a microphone or a voice.
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Heard } from '../src/chat/voice/phrases.ts';

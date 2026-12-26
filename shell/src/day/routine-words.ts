@@ -10,7 +10,7 @@ import { HubError } from '../request.ts';
 import type { Routine, RoutineAllowed, RoutineAsker, RoutineLastRun, RoutineSchedule, Weekday } from '../server/index.ts';
 import { settingsPlace } from '../settings-place.ts';
 import { AGENT_SERVICES, INTERNET_LEVELS, internetFit, type InternetFit, type InternetLevel } from '../shared/index.ts';
-import type { Surroundings } from './surroundings.ts';
+import type { Runner } from './runner.ts';
 
 export const WEEK: readonly Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 
@@ -168,7 +168,7 @@ export function routineChanges(routine: Routine, titleOf: (name: string) => stri
  * the routine's own level, else the user's level for routines. Null when the agent gives that level,
  * or its runner has not reported it.
  */
-export function routineInternet({ agents, level: forAll }: Pick<Surroundings, 'agents' | 'level'>, routine: Routine): { fit: InternetFit; text: string; own: boolean } | null {
+export function routineInternet({ agents, level: forAll }: Runner, routine: Routine): { fit: InternetFit; text: string; own: boolean } | null {
   const active = agents?.active ?? null;
   const levels = active ? agents?.agents[active]?.internetLevels : undefined;
   const level = routine.internet ?? forAll;

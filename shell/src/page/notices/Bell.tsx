@@ -1,0 +1,61 @@
+// The bell with everything the page knows: each area's words for the hub's entries, and the page's own problems.
+
+import { useSyncExternalStore } from 'react';
+import { useSignIn } from '../../agents/index.ts';
+import { client } from '../../board-client.ts';
+import { NoticesBell } from '../../day/index.ts';
+import { useNow } from '../../hooks.ts';
+import { useAskingTiles } from '../../parts/asking.ts';
+import type { NoticeWords } from '../../parts/notice.ts';
+import type { NoticeEntry } from '../../server/index.ts';
+import type { BoardResponse, NoticeKind } from '../../shared/index.ts';
+import { administratorNotices } from './administrator.ts';
+import { chatNotices } from './chat.tsx';
+import { dayNotices } from './day.tsx';
+import { entryNotices } from './entry.tsx';
+import { galleryNotices } from './gallery.tsx';
+import { jobNotices } from './jobs.ts';
+import { pageProblems } from './problems.ts';
+import { refreshNotices } from './refresh.tsx';
+import { sharingNotices } from './sharing.tsx';
+import { workbenchNotices } from './workbench.tsx';
+import type { Around, Notice, WordsOf } from './words.ts';
+
+const WORDS: WordsOf<NoticeKind> = {
+  ...dayNotices,
+  ...chatNotices,
+  ...entryNotices,
+  ...jobNotices,
+  ...workbenchNotices,
+  ...refreshNotices,
+  ...sharingNotices,
+  ...galleryNotices,
+  ...administratorNotices,
+};
+
+function wordsOf(entry: NoticeEntry, around: Around): NoticeWords | null {
+  // Its facts are those of its kind.
+  const words = WORDS[entry.kind as NoticeKind] as ((notice: NoticeEntry, around: Around) => NoticeWords) | undefined;
+  // A kind that a newer hub has and this page does not know yet is left out.
+  return words?.(entry, around) ?? null;
+}
+
+export function Bell({ board }: { board: BoardResponse }) {
+  const state = useSyncExternalStore(client.subscribe, client.getState);
+  const now = useNow();
+  // An AI's entry offers no second sign-in while one shows on the page.
+  useSignIn();
+  // The tiles on the open page that ask for their missing key themselves: no notice says it again.
+  const asking = useAskingTiles();
+  const isSaid = (entry: NoticeEntry): boolean => {
+    if (entry.kind !== 'refresh-failed') return false;
+    const { missingSecrets, tile } = entry as Notice<'refresh-failed'>;
+    return missingSecrets.length > 0 && asking.has(tile.widget);
+  };
+  return (
+    <NoticesBell
+      wordsOf={(entry, opens) => (isSaid(entry) ? null : wordsOf(entry, { board, state, now, opens }))}
+      problems={(opens) => pageProblems({ board, state, now, opens })}
+    />
+  );
+}

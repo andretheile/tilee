@@ -13,7 +13,6 @@ import { ContentsChanged } from '../components/ChatContents.tsx';
 import { openSettingsFrom } from '../components/Chrome.tsx';
 import { JobRequestCard } from '../components/Jobs.tsx';
 import { OfferCards } from '../components/OfferCards.tsx';
-import { PlaybooksChanged } from '../components/Playbooks.tsx';
 import { SettingProposalCard } from '../components/ProjectSettings.tsx';
 import { ProposedChanges } from '../components/Proposed.tsx';
 import { offeredEntries } from '../components/settings-entries.ts';
@@ -52,9 +51,7 @@ chat.page.fill({
   },
   setTimezone: (timezone) => client.setTimezone(timezone),
   setSleep: (on) => client.setSleep(on),
-  setChannel: (channel, to) => client.setChannel(channel, to),
   setLanguage: (language) => client.chooseLanguage(language),
-  answered: () => void client.loadNotices(),
 });
 
 // --- what other areas ask of it ---
@@ -143,7 +140,6 @@ function SettingProposals({ run }: OfRun) {
   );
 }
 underAnswer.add({ at: 'project-settings', load: () => void (client.getState().projects ?? client.loadProjects()), OfRun: SettingProposals });
-underAnswer.add({ at: 'playbooks', OfAnswer: ({ message: { playbooks }, titleOf }) => (playbooks?.length ? <PlaybooksChanged names={playbooks} titleOf={titleOf} client={client} /> : null) });
 
 /** The board's look, for the previews of tiles. */
 const useTokens = () => useThemeTokens(boardWithEdits(useClient())?.theme);

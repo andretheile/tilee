@@ -17,7 +17,6 @@ import { kept, useKept } from '../server/index.ts';
 import { entryName, isLeaving, offersAccountSettings, settingsPath, type SettingsEntry, type SettingsFocus, type ShownEntry } from '../settings-place.ts';
 import { SignOutPanel, StorageNote, TimezonePanel, useStorage } from './AccountMenu.tsx';
 import { AppsSettings } from './Apps.tsx';
-import { ChannelsSettings } from './Channels.tsx';
 import { DatabaseSettings } from './Database.tsx';
 import { AccountSettings } from './DeleteAccount.tsx';
 import { ExportSettings } from './Export.tsx';
@@ -30,7 +29,6 @@ import { NewAccountsSettings } from './NewAccounts.tsx';
 import { AddressPanel } from './Mail.tsx';
 import { PageAccountsPanel } from './PageAccounts.tsx';
 import { PasskeysSettings } from './Passkeys.tsx';
-import { PlaybooksSettings } from './Playbooks.tsx';
 import { SignInsSettings } from './SignIns.tsx';
 import { PeopleSettings } from './People.tsx';
 import { ProjectsSettings } from './Projects.tsx';
@@ -461,10 +459,6 @@ function EntryContent({ entry, state, client, focus, onOpen, onFirstSteps, onTit
           <BoardHistory state={state} client={client} />
         </div>
       );
-    case 'channels':
-      return <ChannelsSettings state={state} client={client} />;
-    case 'playbooks':
-      return <PlaybooksSettings state={state} client={client} />;
     case 'secrets':
       return <SecretsSettings state={state} client={client} />;
     case 'mailbox':
@@ -518,8 +512,10 @@ function EntryContent({ entry, state, client, focus, onOpen, onFirstSteps, onTit
       return <SignOutPanel client={client} />;
     // Another area's, which the page puts here (settingsSections).
     case 'arrange':
-    case 'routines':
+    case 'channels':
     case 'fits':
+    case 'playbooks':
+    case 'routines':
       return null;
   }
 }

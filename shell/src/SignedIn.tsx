@@ -7,7 +7,6 @@ import { useEffect } from 'react';
 import { folderByKey, folderName, lookOf, type ThemeTokens } from './shared/index.ts';
 import { SignInDialog, useSignIn } from './agents/index.ts';
 import { client } from './board-client.ts';
-import type { ClientState } from './client.ts';
 import { Backdrop } from './components/Backdrop.tsx';
 import { Board } from './components/Board.tsx';
 import { ConnectDialog } from './components/Connect.tsx';
@@ -32,12 +31,14 @@ import { wall } from './wall.ts';
 const SHARED_ROUTE = /^\/shared\/?$/;
 const LISTS_ROUTE = /^\/lists\/?$/;
 
+type State = ReturnType<typeof client.getState>;
+
 interface Props {
   path: string;
   /** The board as the page shows it, the same as `state.board`. */
-  board: NonNullable<ClientState['board']>;
+  board: NonNullable<State['board']>;
   tokens: ThemeTokens;
-  state: ClientState;
+  state: State;
 }
 
 export function SignedIn({ path, board, tokens, state }: Props) {

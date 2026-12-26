@@ -27,6 +27,48 @@ function problemText(problem: NonNullable<ReturnType<typeof modelNameProblem>>, 
   }
 }
 
+/** How much it thinks: one of the agent's own levels, or empty for the default. */
+function EffortField({ label, efforts, fallback, value, onChange }: { label: string; efforts: readonly string[]; fallback: string | null; value: string; onChange: (value: string) => void }) {
+  return (
+    <label className="model-field">
+      <span className="field-label">{t('Thinking')}</span>
+      <select className="input" aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
+        <option value="">{fallback ? t('Default: {effort}', { effort: fallback }) : t('Default')}</option>
+        {efforts.map((level) => (
+          <option key={level} value={level}>
+            {level}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Saves a model and its thinking level, one field at a time, and knows how that went. */
+function useSaving(agent: AgentName, kind: RunKind, { model, effort }: RunSetting) {
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  // What was last asked for: a change to one field must not send the other as it was before the
+  // previous change came back.
+  const wanted = useRef<RunSetting>({ model, effort });
+  useEffect(() => {
+    wanted.current = { model, effort };
+  }, [model, effort]);
+  const save = async (patch: Partial<RunSetting>) => {
+    const next = { ...wanted.current, ...patch };
+    wanted.current = next;
+    setError(null);
+    setSaved(false);
+    try {
+      await setModel(agent, kind, next);
+      setSaved(true);
+    } catch (failure) {
+      setError(errorSentence(failure));
+    }
+  };
+  return { error, setError, saved, setSaved, wanted, save };
+}
+
 export function ModelRow({
   agent,
   kind,
@@ -47,16 +89,11 @@ export function ModelRow({
   const efforts = runs.choices[agent].efforts;
   const [model, setTyped] = useState(setting.model ?? '');
   const [effort, setEffort] = useState(setting.effort ?? '');
-  const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
-  // What was last asked for: a change to one field must not send the other as it was before the
-  // previous change came back.
-  const wanted = useRef<RunSetting>({ model: setting.model, effort: setting.effort });
+  const { error, setError, saved, setSaved, wanted, save } = useSaving(agent, kind, setting);
   const label = AGENT_SERVICES[agent];
   useEffect(() => {
     setTyped(setting.model ?? '');
     setEffort(setting.effort ?? '');
-    wanted.current = { model: setting.model, effort: setting.effort };
   }, [setting.model, setting.effort]);
   const typed = (model.trim() || null) !== setting.model;
   useEffect(() => {
@@ -65,18 +102,6 @@ export function ModelRow({
     return () => onTyping(agent, kind, false);
   }, [typed, agent, kind, onTyping]);
 
-  const save = async (patch: Partial<RunSetting>) => {
-    const next = { ...wanted.current, ...patch };
-    wanted.current = next;
-    setError(null);
-    setSaved(false);
-    try {
-      await setModel(agent, kind, next);
-      setSaved(true);
-    } catch (failure) {
-      setError(errorSentence(failure));
-    }
-  };
   const commitModel = () => {
     const value = model.trim();
     if ((value || null) === wanted.current.model) return;
@@ -119,25 +144,16 @@ export function ModelRow({
         />
       </label>
       {efforts.length > 0 && (
-        <label className="model-field">
-          <span className="field-label">{t('Thinking')}</span>
-          <select
-            className="input"
-            aria-label={t('Thinking level for {kind}', { kind: kindName })}
-            value={effort}
-            onChange={(event) => {
-              setEffort(event.target.value);
-              void save({ effort: event.target.value || null });
-            }}
-          >
-            <option value="">{fallback.effort ? t('Default: {effort}', { effort: fallback.effort }) : t('Default')}</option>
-            {efforts.map((level) => (
-              <option key={level} value={level}>
-                {level}
-              </option>
-            ))}
-          </select>
-        </label>
+        <EffortField
+          label={t('Thinking level for {kind}', { kind: kindName })}
+          efforts={efforts}
+          fallback={fallback.effort}
+          value={effort}
+          onChange={(value) => {
+            setEffort(value);
+            void save({ effort: value || null });
+          }}
+        />
       )}
       <p className="model-status" role={error ? 'alert' : 'status'} data-error={error ? '' : undefined}>
         {error ?? (saved ? t('Saved.') : '')}

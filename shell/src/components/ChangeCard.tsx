@@ -1,5 +1,5 @@
 // The card of a change that waits for the person's yes: what each thing is now and what it would be, with
-// "Change" and "No". A run's change of the settings shows as one (SettingsCards.tsx), and a change of a
+// "Change" and "No". A run's change of the settings shows as one (chat/AskedSettings.tsx), and a change of a
 // routine that they allowed (day/RoutineProposal.tsx). The values are shown as text, never as markup.
 
 import { useAction } from '../action.ts';

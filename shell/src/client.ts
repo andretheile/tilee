@@ -52,8 +52,6 @@ import {
   type ConnectInfo,
   type ConnectStep,
   type ConnectsResponse,
-  type PlaybookInfo,
-  type PlaybooksResponse,
   type DataBy,
   type DataResponse,
   type EmbedHostsResponse,
@@ -70,9 +68,6 @@ import {
   type WorkspaceTokenCreatedResponse,
   type ListsResponse,
   type MeResponse,
-  type Notice,
-  type NoticesResponse,
-  NOTICE_SEEN_MAX,
   type TermsToAccept,
   type OwnedList,
   type PageAccount,
@@ -94,9 +89,6 @@ import {
   type PushAddressesResponse,
   type SourcesResponse,
   type GivenFilesResponse,
-  type ChannelsResponse,
-  type DeviceAllowedResponse,
-  type TelegramPairingResponse,
   type ManagerRemoved,
   type ManagerRemovedResponse,
   type MadeSourceResponse,
@@ -173,13 +165,12 @@ import { heardPageBuild } from './page-build.ts';
 import { hubDown, hubFetch, hubFetchWatched, hubGet, UnreachableError, whenBack } from './reach.ts';
 import { askQuery, errorFrom, HubError, RefusedError, send } from './request.ts';
 import { canReach, isWaking, wakeFailure } from './rules/workspace.ts';
-import { ask, closeStream, endedRun, hear, kept, openStream, outcomeOf, outcomeThere, sendsBy, signedOut, streamOpen, type ChatEvent, type StreamHolder } from './server/index.ts';
+import { ask, closeStream, endedRun, hear, kept, leaving, openStream, outcomeOf, outcomeThere, sendsBy, signedOut, streamOpen, type ChatEvent, type StreamHolder } from './server/index.ts';
 import { askSigninOptions } from './signin-options.ts';
 import { sentTheme, withLook } from './theme-file.ts';
 import { shownConnect, shownTitle } from './tile-names.ts';
 import { TileWrites, type WriteAnswer, type WritesClient } from './tile-writes.ts';
 import { wall } from './wall.ts';
-import { rememberDevice, setIconBadge, thisDevice, unsubscribeHere } from './device-push.ts';
 import { loadPage } from './hooks.ts';
 
 // What an error of the client's calls is and says: whoever calls the client gets it here too.
@@ -195,7 +186,7 @@ type Auth = 'unknown' | 'signed-in' | 'signed-out';
 /** A restore or refresh the owner asked for, until the runner answers or it times out. */
 export interface TriggerState {
   id: string;
-  type: 'restore' | 'refresh' | 'playbook-set';
+  type: 'restore' | 'refresh';
   widget?: string;
   sha?: string;
   status: 'pending' | 'ok' | 'failed';
@@ -294,8 +285,6 @@ export interface ClientState {
   /** What the user's frames marked in their name lately. */
   markNotice: MarkNoticeState | null;
   sharedError: string | null;
-  /** The tiles' instructions for the assistant, once asked for (loadPlaybooks): read again whenever they or the board change. */
-  playbooks: PlaybookInfo[] | null;
   /** Server mode: the account's time zone; null until it is known or set. */
   timezone: string | null;
   /** Server mode: the user's background picture. */
@@ -346,8 +335,6 @@ export interface ClientState {
   projects: ProjectsResponse | null;
   /** Server mode: the files given to the person from the workspace, once loaded. */
   givenFiles: GivenFilesResponse | null;
-  /** Server mode: where the account is told outside the board, once loaded. */
-  channels: ChannelsResponse | null;
   /** Server mode: the widgets' jobs, the one that runs, and the builder's requests. */
   jobs: JobsResponse | null;
   /** Server mode: stored widget data and the workspace's file space and database. */
@@ -434,14 +421,6 @@ export interface ClientState {
    * button that takes waits meanwhile.
    */
   taking: string | null;
-  /** Server mode: the account's notices as the hub lists them, once loaded (NoticesPanel.tsx). */
-  notices: Notice[] | null;
-  /** Server mode: the keys of the page's own problems the account put away, as the hub keeps them. */
-  noticesPageDismissed: readonly string[];
-  /** Server mode: how many entries wait for the person, as the hub counts them: the number on the bell and on the icon. */
-  noticesWaiting: number;
-  /** Counts the asks of a part of the page (a tile's mark) to open the notices. */
-  noticesAsked: number;
   /** The tiles of this page that stopped or ran into an error, with why: the notices list them among the problems. */
   tileTrouble: Readonly<Record<string, TileTrouble>>;
 }
@@ -599,15 +578,8 @@ const URL_REFRESH_MS = 60 * 60 * 1000;
  * of them (an agent that writes a tile's file again and again) not a steady stream of requests.
  */
 const BOARD_AGAIN_MS = 1000;
-/** The page asks for its notices again this often while it is open, besides the `notices` events. */
-const NOTICES_EVERY_MS = 60 * 60 * 1000;
 /** Out of sight for this long, the page begins a new visit when it shows again: what others changed meanwhile is news. */
 const NEW_VISIT_MS = 10 * 60 * 1000;
-/**
- * After a `notices` event the page waits a random time of up to this long before it asks: a change in
- * the library reaches every open page at once, and their requests spread over this time.
- */
-const NOTICES_SPREAD_MS = 3000;
 /** After the event stream was down, what the page holds beside what the person sees loads again within this time. */
 const RESYNC_REST_MS = 2000;
 
@@ -793,8 +765,6 @@ const LOADS = {
   pageSettings: { path: '/api/me/page', event: 'page', on: 'loaded', resync: 'loaded' },
   pageAccounts: { path: '/api/page-accounts' },
   pushAddresses: { path: '/api/push-addresses', event: 'push-addresses', on: 'loaded', resync: 'loaded' },
-  // Notifications: paired, unpaired or switched, also by the bot.
-  channels: { path: '/api/channels', event: 'channels', on: 'loaded', resync: 'loaded' },
   // Files given to the person: given, removed, or gone with their widget.
   givenFiles: { path: '/api/files', event: 'given-files', on: 'loaded', resync: 'loaded' },
   // Publishing: a source made or ended, or one that published.
@@ -832,7 +802,6 @@ function firstState(): ClientState {
     markNotice: null,
     otherServers: null,
     sharedError: null,
-    playbooks: null,
     timezone: null,
     assets: null,
     themePreview: null,
@@ -856,7 +825,6 @@ function firstState(): ClientState {
     sources: null,
     projects: null,
     givenFiles: null,
-    channels: null,
     jobs: null,
     storage: null,
     onboarding: null,
@@ -884,10 +852,6 @@ function firstState(): ClientState {
     tileToShow: null,
     firstStepsAsked: null,
     taking: null,
-    notices: null,
-    noticesPageDismissed: [],
-    noticesWaiting: 0,
-    noticesAsked: 0,
     tileTrouble: {},
   };
 }
@@ -973,12 +937,6 @@ export class BoardClient implements DataSource {
   /** When the last follow-up began. */
   #boardAgainAt = 0;
   #running = false;
-  /** A request for the notices is on its way; `#noticesAgain`: one more is asked for after it. */
-  #noticesLoading = false;
-  #noticesAgain = false;
-  /** The wait after a `notices` event, and the hourly ask. */
-  #noticesSoon: number | undefined;
-  #noticesHourly: number | undefined;
 
   constructor() {
     sendsBy((method, url, body, again) => this.#call(method, url, body, again));
@@ -1010,7 +968,6 @@ export class BoardClient implements DataSource {
     this.#running = true;
     // The event stream opens once the board has loaded: before that the user may not be signed in.
     void this.refreshBoard();
-    this.#noticesHourly = window.setInterval(() => void this.loadNotices(), NOTICES_EVERY_MS);
     this.#ranAt = Date.now();
     this.#ranLook = window.setInterval(() => {
       if (this.#sleptLong() && this.#state.auth === 'signed-in') void this.refreshBoard();
@@ -1023,16 +980,13 @@ export class BoardClient implements DataSource {
     this.#running = false;
     window.clearTimeout(this.#urlTimer);
     window.clearTimeout(this.#boardAgain);
-    window.clearTimeout(this.#noticesSoon);
-    this.#noticesSoon = undefined;
-    window.clearInterval(this.#noticesHourly);
     window.clearInterval(this.#ranLook);
     document.removeEventListener('visibilitychange', this.#onVisibility);
     window.clearTimeout(this.#restSoon);
     closeStream();
   }
 
-  /** The tab shows again: what changed while it was hidden may have changed the notices, and after a while it is news. */
+  /** The tab shows again: after a while out of sight, what others changed meanwhile is news. */
   readonly #onVisibility = (): void => {
     if (document.visibilityState !== 'visible') {
       this.#hiddenSince ??= Date.now();
@@ -1044,7 +998,6 @@ export class BoardClient implements DataSource {
       this.#visitDue = true;
       if (this.#state.auth === 'signed-in') void this.refreshBoard();
     }
-    void this.loadNotices();
   };
 
   /** Whether the computer slept for long since the last look; what others changed meanwhile is news, as after a while out of sight. */
@@ -1099,9 +1052,8 @@ export class BoardClient implements DataSource {
     hear<{ id: string }>('build', ({ id }) => heardPageBuild(id));
     hear('board', () => {
       this.#boardMoved();
-      // What the widgets want follows the draft, and so do their instructions for the assistant.
+      // What the widgets want follows the draft.
       void this.loadSecrets();
-      if (this.#state.playbooks) void this.loadPlaybooks().catch(() => {});
     });
     hear<{ name: string; revision: string; view?: BoardView }>('widget', ({ name, revision, view }) => {
       const board = this.#state.board;
@@ -1172,12 +1124,8 @@ export class BoardClient implements DataSource {
       const run = endedRun(event);
       if (run) this.#runOver(run.id);
     });
-    // The tiles' instructions for the assistant: switched, under way, written again or gone; the
-    // board says which tiles have them.
-    hear('playbooks', () => {
-      this.#boardMoved();
-      if (this.#state.playbooks) void this.loadPlaybooks().catch(() => {});
-    });
+    // The board says which tiles have instructions for the assistant.
+    hear('playbooks', () => this.#boardMoved());
 
     hear<IntakeReading>('intake', (reading) => this.#readingMoved(reading));
 
@@ -1213,8 +1161,6 @@ export class BoardClient implements DataSource {
     // The assistant's tables, or the kept originals, changed.
     hear('assistant-grants', () => this.#set({ tablesAndKeptStamp: this.#state.tablesAndKeptStamp + 1 }));
     hear('kept', () => this.#set({ tablesAndKeptStamp: this.#state.tablesAndKeptStamp + 1 }));
-    // The account's notices may have changed: the page asks for them again.
-    hear('notices', () => this.#loadNoticesSoon());
     // The views that an event only loads again.
     for (const key of LOAD_KEYS) {
       const { event, on: when } = LOAD[key];
@@ -1246,7 +1192,7 @@ export class BoardClient implements DataSource {
    * Loads again what may have changed while the stream was down. At once what the person may have
    * before them: the board, what its tiles read, the chats, and the views they opened. What every page
    * holds besides follows after a moment (#resyncRest): many pages come back together after a restart,
-   * and each one's board should not wait behind the others' notices.
+   * and each one's board should not wait behind what the others hold.
    */
   #resync(): void {
     // The stream is back before the next look, and the board that is loaded now begins the visit.
@@ -1256,7 +1202,6 @@ export class BoardClient implements DataSource {
     for (const key of [...this.#people.keys()]) void this.#reloadPeople(key);
     if (this.#state.peopleAnswers) void this.loadPeopleAnswers();
     for (const key of LOAD_KEYS) if (LOAD[key].resync === 'loaded' && this.#due(key, 'loaded')) void this.#load(key);
-    if (this.#state.playbooks) void this.loadPlaybooks().catch(() => {});
     void this.#askReading();
     void this.loadSecrets();
     void this.loadMailbox();
@@ -1277,7 +1222,6 @@ export class BoardClient implements DataSource {
     if (this.#server) void this.#builderChanged();
     if (this.#server) void this.loadConnect();
     if (this.#server) void this.loadOnboarding();
-    this.#loadNoticesSoon();
   }
 
   #reloadSharing(): void {
@@ -1295,8 +1239,6 @@ export class BoardClient implements DataSource {
     this.#writes.dropAll();
     window.clearTimeout(this.#urlTimer);
     window.clearTimeout(this.#boardAgain);
-    window.clearTimeout(this.#noticesSoon);
-    this.#noticesSoon = undefined;
     window.clearTimeout(this.#proposedSoon);
     this.#data.clear();
     this.#people.clear();
@@ -1357,7 +1299,6 @@ export class BoardClient implements DataSource {
         if (firstLoad) void this.loadConnect();
         if (firstLoad || !this.#state.jobs) void this.loadJobs();
         if (firstLoad || !this.#state.onboarding) void this.loadOnboarding();
-        if (firstLoad) void this.loadNotices();
         if (firstLoad || !this.#state.proposed) void this.#load('proposed');
         if (firstLoad || !this.#state.asks) void this.#load('asks');
         window.clearTimeout(this.#urlTimer);
@@ -1826,35 +1767,12 @@ export class BoardClient implements DataSource {
   async signOut(): Promise<void> {
     // What a tile still has to send goes first: afterwards it could be sent for nobody.
     await this.#changesSent();
-    // A browser no longer signed in gets nothing more of the account on its lock screen: this device
-    // leaves the account's list first, while the session still may say so. Nothing of it keeps the
-    // person from signing out.
-    await this.#forgetThisDevice();
+    await leaving();
     try {
       await send('DELETE', '/api/session');
     } finally {
       this.#signedOut();
     }
-  }
-
-  /** This browser's device of the signed-in account, removed at the hub and in the browser; the icon's number cleared. Never throws. */
-  async #forgetThisDevice(): Promise<void> {
-    try {
-      for (const account of new Set([this.#state.board?.user, this.#state.me?.handle].filter((a): a is string => Boolean(a)))) {
-        const id = thisDevice(account);
-        if (id === null) continue;
-        try {
-          await send('DELETE', `/api/channels/device/${encodeURIComponent(id)}`);
-        } catch {
-          // Gone already, or the hub not reached: the browser's own subscription still ends below.
-        }
-        await unsubscribeHere();
-        rememberDevice(account, null);
-      }
-    } catch {
-      // Signing out goes on.
-    }
-    setIconBadge(0);
   }
 
   inviteInfo(code: string): Promise<LinkInfo> {
@@ -2029,7 +1947,7 @@ export class BoardClient implements DataSource {
       await this.#load('proposed');
       throw failure;
     } finally {
-      this.#loadNoticesSoon();
+      kept('GET /api/notices').again();
     }
   }
 
@@ -2121,25 +2039,6 @@ export class BoardClient implements DataSource {
     const { trigger } = await this.#call<{ trigger: string }>('POST', `/api/widgets/${encodeURIComponent(name)}/history/restore`, { sha });
     this.#addTrigger({ id: trigger, type: 'restore', widget: name, sha, status: 'pending', message: '' });
     return trigger;
-  }
-
-  // --- the tiles' instructions for the assistant -------------------------------------------
-
-  /** Every tile's instructions for the assistant, as the hub gives them to their owner only. */
-  async loadPlaybooks(): Promise<void> {
-    const { playbooks } = await this.#call<PlaybooksResponse>('GET', '/api/playbooks');
-    this.#set({ playbooks });
-  }
-
-  /**
-   * Switches a tile's instructions off, or on again by the SHA-256 of the text shown. The hub's
-   * refusal is thrown; the runner's answer comes as a trigger of the tile.
-   */
-  async setPlaybook(widget: string, on: boolean, sha?: string): Promise<void> {
-    const { playbook, trigger } = await this.#call<{ playbook: PlaybookInfo; trigger: string | null }>('PUT', `/api/playbooks/${encodeURIComponent(widget)}`, on ? { on, sha } : { on });
-    const list = this.#state.playbooks ?? [];
-    this.#set({ playbooks: list.some((p) => p.widget === widget) ? list.map((p) => (p.widget === widget ? playbook : p)) : [...list, playbook] });
-    if (trigger) this.#addTrigger({ id: trigger, type: 'playbook-set', widget, status: 'pending', message: '' });
   }
 
   /** Asks the runner to run a widget's refresh script now. */
@@ -2791,7 +2690,7 @@ export class BoardClient implements DataSource {
     if (asked) this.#set({ copyAsks: { ...this.#state.copyAsks, [asked[0]]: { run, ended: true } } });
   }
 
-  /** The words of something the person said (voice/); empty when there are none in the sound. */
+  /** The words of something the person said (chat/voice/); empty when there are none in the sound. */
   async spokenWords(sound: Int16Array<ArrayBuffer>): Promise<string> {
     const { text } = await this.#call<{ text: string }>('POST', '/api/speech/words', sound);
     return text;
@@ -2993,71 +2892,6 @@ export class BoardClient implements DataSource {
     if (!outcome.ok || !outcome.widget) throw new RefusedError(outcome.message || t('The script could not be saved.'), outcome.message ? (outcome.messageSaid ?? null) : null);
     await this.refreshBoard();
     return outcome.widget;
-  }
-
-  // --- notices -----------------------------------------------------------------------------
-
-  /**
-   * Asks for the account's notices: when the page opens, when the bell opens, when the tab shows
-   * again and every hour. One request at a time: an ask while one is on its way asks once more after it.
-   */
-  async loadNotices(): Promise<void> {
-    if (!this.#server || this.#state.auth !== 'signed-in') return;
-    if (this.#noticesLoading) {
-      this.#noticesAgain = true;
-      return;
-    }
-    this.#noticesLoading = true;
-    try {
-      do {
-        this.#noticesAgain = false;
-        try {
-          this.#setNotices(await this.#call<NoticesResponse>('GET', '/api/notices'));
-        } catch {
-          // The bell keeps what it showed; the next ask tries again.
-        }
-      } while (this.#noticesAgain && this.#running);
-    } finally {
-      this.#noticesLoading = false;
-    }
-  }
-
-  /** After a `notices` event: once, after a random wait of up to NOTICES_SPREAD_MS. */
-  #loadNoticesSoon(): void {
-    if (this.#noticesSoon !== undefined) return;
-    this.#noticesSoon = window.setTimeout(() => {
-      this.#noticesSoon = undefined;
-      void this.loadNotices();
-    }, Math.random() * NOTICES_SPREAD_MS);
-  }
-
-  /** New entries the person had in view in the panel are seen; the hub answers the list. */
-  async markNoticesSeen(keys: readonly string[]): Promise<void> {
-    if (keys.length === 0) return;
-    this.#setNotices(await this.#call<NoticesResponse>('POST', '/api/notices/seen', { keys }));
-  }
-
-  /** Puts one entry away: a New entry, a problem (until it happens again), one of the page's own problems, or the nudge to add an address. */
-  async dismissNotice(key: string): Promise<void> {
-    this.#setNotices(await this.#call<NoticesResponse>('POST', '/api/notices/dismiss', { key }));
-  }
-
-  /** Clear all: puts away those of the keys the panel shows that can go; the hub leaves out the others. */
-  async clearNotices(keys: readonly string[]): Promise<void> {
-    if (keys.length === 0) return;
-    this.#setNotices(await this.#call<NoticesResponse>('POST', '/api/notices/clear', { keys: keys.slice(0, NOTICE_SEEN_MAX) }));
-  }
-
-  #setNotices(response: NoticesResponse): void {
-    const waiting = response.waiting ?? 0;
-    this.#set({ notices: response.notices, noticesPageDismissed: response.pageDismissed ?? [], noticesWaiting: waiting });
-    // The icon on the home screen shows the same number, where the browser has a badge.
-    setIconBadge(waiting);
-  }
-
-  /** A part of the page asks for the notices to open (a tile's mark). */
-  openNotices(): void {
-    this.#set({ noticesAsked: this.#state.noticesAsked + 1 });
   }
 
   /** A tile of this page stopped or ran into an error, or is well again (null). */
@@ -3542,38 +3376,6 @@ export class BoardClient implements DataSource {
   async revokePushAddress(widget: string): Promise<void> {
     await this.#call('DELETE', `/api/widgets/${encodeURIComponent(widget)}/push-address`);
     await this.loadPushAddresses();
-  }
-
-  // --- where I am told -------------------------------------------------------------------
-
-  loadChannels(): Promise<void> {
-    return this.#load('channels');
-  }
-
-  /** A pairing code for the bot: shown this once, and kept nowhere but in the part of the page that shows it. */
-  async pairTelegram(): Promise<TelegramPairingResponse> {
-    const made = await this.#call<TelegramPairingResponse>('POST', '/api/channels/telegram/pairing');
-    await this.loadChannels();
-    return made;
-  }
-
-  async unpairTelegram(): Promise<void> {
-    this.#set({ channels: await this.#call<ChannelsResponse>('DELETE', '/api/channels/telegram') });
-  }
-
-  async setChannel(channel: 'telegram' | 'mail' | 'device', patch: { on?: boolean; assistant?: boolean; waits?: boolean; asks?: boolean }): Promise<void> {
-    this.#set({ channels: await this.#call<ChannelsResponse>('PATCH', `/api/channels/${channel}`, patch) });
-  }
-
-  /** Notifications on this device: the browser's subscription to the hub, which keeps it as one of the account's devices. */
-  async allowDevice(subscription: { endpoint: string; keys: { p256dh: string; auth: string } }): Promise<DeviceAllowedResponse> {
-    const allowed = await this.#call<DeviceAllowedResponse>('POST', '/api/channels/device', subscription);
-    this.#set({ channels: allowed.channels });
-    return allowed;
-  }
-
-  async removeDevice(id: string): Promise<void> {
-    this.#set({ channels: await this.#call<ChannelsResponse>('DELETE', `/api/channels/device/${encodeURIComponent(id)}`) });
   }
 
   // --- files given to the person ---------------------------------------------------------
@@ -4225,7 +4027,7 @@ export class BoardClient implements DataSource {
     try {
       await act();
     } finally {
-      await Promise.all([this.#load('asks'), this.loadNotices()]);
+      await Promise.all([this.#load('asks'), kept('GET /api/notices').load()]);
     }
   }
 

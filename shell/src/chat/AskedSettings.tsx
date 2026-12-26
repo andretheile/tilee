@@ -12,7 +12,7 @@ import { LANGUAGE_NAMES, t } from '../i18n/index.ts';
 import { zoneLabel } from '../i18n/zones.ts';
 import { askedLabel } from '../parts/asked-settings.ts';
 import { HubError } from '../request.ts';
-import { ask, kept, useKept, type AgentName, type AskedChange, type AskedSetting, type AskedSettings as Asked } from '../server/index.ts';
+import { ask, kept, useKept, type AgentName, type AskedChange, type AskedSetting, type AskedSettings as Asked, type ChannelName } from '../server/index.ts';
 import { AGENT_SERVICES, type Language } from '../shared/index.ts';
 import { joinAnd } from '../tile-names.ts';
 import { page } from './around.ts';
@@ -46,6 +46,13 @@ function askedError(failure: unknown): string {
   return errorSentence(failure);
 }
 
+/** Each way to the person has a request of its own. */
+const SET_CHANNEL: Record<ChannelName, (body: Record<string, boolean>) => Promise<unknown>> = {
+  telegram: (body) => ask('PATCH /api/channels/telegram', { body }),
+  mail: (body) => ask('PATCH /api/channels/mail', { body }),
+  device: (body) => ask('PATCH /api/channels/device', { body }),
+};
+
 function make(step: AskedStep): Promise<unknown> {
   switch (step.set) {
     case 'timezone':
@@ -55,7 +62,7 @@ function make(step: AskedStep): Promise<unknown> {
     case 'sleep':
       return page.setSleep(step.to);
     case 'channel':
-      return page.setChannel(step.channel, step.to);
+      return SET_CHANNEL[step.channel](step.to);
     case 'language':
       return page.setLanguage(step.to);
   }
@@ -71,7 +78,8 @@ async function answer({ run, changes }: Asked, yes: boolean): Promise<void> {
     await ask('POST /api/chat/settings/{run}', { run, body: { set: yes } });
   } finally {
     await askedSettings.load();
-    page.answered();
+    // It waited there too.
+    void kept('GET /api/notices').load();
   }
 }
 

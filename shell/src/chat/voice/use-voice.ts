@@ -79,6 +79,26 @@ interface Of {
   trouble(sentence: string | null): void;
 }
 
+/** The screen stays on while they talk: a phone that locks itself would end it. */
+function useAwake(isTalking: boolean): void {
+  useEffect(() => {
+    if (!isTalking) return;
+    let over = false;
+    let lock: WakeLockSentinel | null = null;
+    void navigator.wakeLock?.request('screen').then(
+      (held) => {
+        lock = held;
+        if (over) void held.release();
+      },
+      () => {},
+    );
+    return () => {
+      over = true;
+      void lock?.release();
+    };
+  }, [isTalking]);
+}
+
 export function useVoice(of: Of): VoiceInChat {
   const latest = useRef(of);
   latest.current = of;
@@ -133,24 +153,7 @@ export function useVoice(of: Of): VoiceInChat {
     };
   }, [talk, isOn]);
 
-  // The screen stays on while they talk: a phone that locks itself would end it.
-  const isTalking = isOn && now.state !== 'paused';
-  useEffect(() => {
-    if (!isTalking) return;
-    let over = false;
-    let lock: WakeLockSentinel | null = null;
-    void navigator.wakeLock?.request('screen').then(
-      (held) => {
-        lock = held;
-        if (over) void held.release();
-      },
-      () => {},
-    );
-    return () => {
-      over = true;
-      void lock?.release();
-    };
-  }, [isTalking]);
+  useAwake(isOn && now.state !== 'paused');
 
   const answer = now.state === 'waiting' && now.run !== null && of.chat ? answerTo(now.run, of.chat) : null;
   useEffect(() => {

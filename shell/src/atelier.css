@@ -376,7 +376,7 @@
  * moves up while it shows, and where its tile has no room, the dock fades while the pointer is not on
  * it; it keeps taking the pointer, so that a press in its area is never a tile's (float-clear.ts).
  * At rest it gives way in the same way to a tile it lies over while the pointer or the focus is in
- * that tile, and shows again when the pointer comes onto it (Chat.tsx). It is not there while the chat is open, whose
+ * that tile, and shows again when the pointer comes onto it (chat/dock-place.ts). It is not there while the chat is open, whose
  * panel has its own close, nor, with "Back to the top", while the board is arranged, where it would lie
  * over the arrows of the tile under it.
  */
@@ -428,12 +428,12 @@
   opacity: 0;
 }
 
-/* Giving way to the tile the person is in (Chat.tsx), the same: it fades and keeps its area. */
+/* Giving way to the tile the person is in (chat/dock-place.ts), the same: it fades and keeps its area. */
 .board-dock-wrap[data-give-way] .board-dock {
   opacity: 0;
 }
 
-/* Over the First steps card's button that goes on (Chat.tsx) it is not there, except for the keyboard. */
+/* Over the First steps card's button that goes on (chat/dock-place.ts) it is not there, except for the keyboard. */
 .board-dock-wrap[data-onward]:not(:focus-within) .board-dock {
   opacity: 0;
   pointer-events: none;

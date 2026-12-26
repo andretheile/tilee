@@ -3,7 +3,7 @@
 // - On the owner's tile, a "Jobs" button lists the widget's jobs, each with how long it may run, its
 //   last result and "Start" (or why it cannot start now).
 // - Below the tile's title, the job that is going shows its progress and note, with "Stop". How it
-//   ended is in the notices (NoticesPanel.tsx): one that finished is New, one that failed a problem
+//   ended is in the notices (page/notices/jobs.ts): one that finished is New, one that failed a problem
 //   with "Start again", until the user puts it away (the hub keeps that, for every page of the
 //   account).
 // - In the chat, a builder's request shows under the run's answer with "Start" and "Not now", like a
@@ -365,7 +365,7 @@ function JobsItem({ job: j, now, busy, waiting, blocked, title, onStart }: JobsI
 
 /**
  * The job of a tile while it runs, under the tile's title, with "Stop". How a run ended is in the
- * notices (NoticesPanel.tsx).
+ * notices (page/notices/jobs.ts).
  */
 export function JobStrip({ widget, client }: { widget: string; client: BoardClient }) {
   const jobs = useJobs(client);

@@ -76,7 +76,7 @@ let heldBy = 0;
 
 /**
  * How far this page has moved itself so far to hold the eye's place while tiles above it changed their
- * height: what asks which way the person scrolls takes it off (Chat.tsx, the dock that steps aside).
+ * height: what asks which way the person scrolls takes it off (chat/dock-place.ts, the dock that steps aside).
  */
 export function movedByItself(): number {
   return heldBy;

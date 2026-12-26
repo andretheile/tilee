@@ -1,4 +1,4 @@
-// What the page makes of a microphone's sound (shell/src/voice/phrases.ts, resample.ts): phrases cut at the
+// What the page makes of a microphone's sound (shell/src/chat/voice/phrases.ts, resample.ts): phrases cut at the
 // pauses, whatever the room is like, and samples at the speech service's rate.
 
 import { describe, expect, it } from 'vitest';

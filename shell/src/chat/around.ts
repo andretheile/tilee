@@ -35,8 +35,5 @@ export const page = doneElsewhere<{
   settingsPage: (name: string) => { entry: ShownEntry; title: string; open: () => void } | null;
   setTimezone: (timezone: string) => Promise<void>;
   setSleep: (on: boolean) => Promise<void>;
-  setChannel: (channel: 'telegram' | 'mail' | 'device', to: Record<string, boolean>) => Promise<void>;
   setLanguage: (language: Language) => Promise<void>;
-  /** The person's notices are read again, as something that they said is dealt with. */
-  answered: () => void;
 }>();

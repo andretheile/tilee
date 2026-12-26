@@ -1,15 +1,15 @@
 // Puts the notes where the page shows them: the window with what an assistant knows, the tile Memory, the graph in the place
 // of a notebook, "Shared with me", and a card in the gallery. It also gives the notes what other areas know.
 
-import { useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
 import { beginAnew, openOn, openOnMessage, openTileChat, send } from '../chat/index.ts';
 import { ownCards } from '../components/OwnCards.tsx';
-import { PlaybookBody, usePlaybooks } from '../components/Playbooks.tsx';
 import { PersonField } from '../components/SharePerson.tsx';
 import { sharedSections } from '../components/Sharing.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
 import { MemoryBody, TileGraph } from '../components/Tile.tsx';
+import { PlaybookBody, usePlaybooks } from '../day/index.ts';
 import { t } from '../i18n/index.ts';
 import { InstructionsOf, KnowsDialog, memoryCard, MemoryTile, NotebookGraph, NotesShared, PersonToShow, SurroundingsProvider, type Surroundings } from '../notes/index.ts';
 import { KnowsWindow } from '../parts/knows-window.ts';
@@ -27,8 +27,7 @@ ownCards.add({ key: 'memory', ...memoryCard });
 PersonToShow.fill(({ onChoose, ...field }) => <PersonField {...field} serverName={client.getState().server} disabled={false} only="view" onShare={async (handle) => onChoose(handle)} />);
 
 InstructionsOf.fill(({ tiles, titled }) => {
-  const state = useSyncExternalStore(client.subscribe, client.getState);
-  const { playbooks, error } = usePlaybooks(client, state);
+  const { playbooks, error } = usePlaybooks();
   const theirs = playbooks?.filter((playbook) => tiles.includes(playbook.widget)) ?? [];
   if (error) {
     return (
@@ -42,7 +41,7 @@ InstructionsOf.fill(({ tiles, titled }) => {
   return theirs.map((playbook) => (
     <div key={playbook.widget} className="knows-instructions">
       {titled && <h4>{playbook.title}</h4>}
-      <PlaybookBody playbook={playbook} state={state} client={client} />
+      <PlaybookBody playbook={playbook} />
     </div>
   ));
 });
@@ -62,7 +61,7 @@ const DOES: Omit<Surroundings, 'board' | 'onHub' | 'acting' | 'tileChats' | 'tit
   tileData: { hear: (tile, hearer) => client.subscribeData(tile, hearer), load: (tile) => client.ensureData(tile) },
   putOnBoard: (tile) => client.putOnBoard(tile, client.getState().board!.widgets[tile]!.manifest.size),
   showTile: (tile) => client.showTile(tile),
-  answered: () => void client.loadNotices(),
+  answered: () => void kept('GET /api/notices').load(),
 };
 
 /** Everything of a signed-in person's page, with the notes in it. */

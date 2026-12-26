@@ -8,12 +8,14 @@ import { fullTime, relativeTime } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { levelName, levelText } from '../internet.ts';
 import { canReach, isWaking } from '../rules/workspace.ts';
-import type { Routine, RoutineRunEntry, RoutineWanted } from '../server/index.ts';
+import { useKept, type Routine, type RoutineRunEntry, type RoutineWanted } from '../server/index.ts';
 import { ROUTINE_WAIT_MINUTES } from '../shared/index.ts';
+import { channels, usableChannels } from './channels.ts';
 import { RoutineAsks, RoutineTell } from './RoutineAsks.tsx';
 import { RoutineChangeCard, RoutineProposal } from './RoutineProposal.tsx';
 import { askerText, clockTime, errorText, givenText, lastState, lastText, routineInternet, scheduleText, whereToChange } from './routine-words.ts';
 import { deleteRoutine, runRoutine, updateRoutine } from './routines.ts';
+import { useRunner } from './runner.ts';
 import { useSurroundings } from './surroundings.ts';
 
 /** What a row does with its routine: one thing at a time in the whole list. */
@@ -35,6 +37,7 @@ interface RoutineRowProps {
 
 export function RoutineRow({ routine, now, limited, busy, onBusy, onEdit }: RoutineRowProps) {
   const around = useSurroundings();
+  const { value: told } = useKept(channels);
   const [error, setError] = useState<string | null>(null);
   const waiting = !routine.approved;
   const titleOf = (name: string) => around.tiles.find((tile) => tile.name === name)?.title ?? name;
@@ -65,7 +68,7 @@ export function RoutineRow({ routine, now, limited, busy, onBusy, onEdit }: Rout
         <TilesWritten routine={routine} titleOf={titleOf} {...doing} />
         {/* What a builder asked beyond that comes once the routine itself is allowed. */}
         {!waiting && <RoutineAsks routine={routine} busy={busy !== null} titleOf={titleOf} audienceOf={around.audienceOf} onChange={change('ask')} />}
-        {!waiting && <RoutineTell routine={routine} channels={around.channels} busy={busy !== null} onChange={change('tell')} />}
+        {!waiting && <RoutineTell routine={routine} usable={usableChannels(told)} busy={busy !== null} onChange={change('tell')} />}
         {error && (
           <p className="form-error routine-error" role="alert">
             {error}
@@ -143,7 +146,7 @@ function LastRun({ routine, now, waking }: { routine: Routine; now: number; waki
 
 /** A routine whose level its agent cannot keep to does not start; said before its time. */
 function WillNotStart({ routine }: { routine: Routine }) {
-  const internet = routineInternet(useSurroundings(), routine);
+  const internet = routineInternet(useRunner(), routine);
   if (internet?.fit.kind !== 'refuses') return null;
   return (
     <p className="routine-will-not-start" role="status" data-testid="routine-will-not-start">

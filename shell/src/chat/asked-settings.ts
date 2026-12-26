@@ -2,17 +2,15 @@
 // card is in AskedSettings.tsx. An AI's own words are in none of it: a change is one of the names below with a value that
 // the hub checked.
 
-import type { AgentName, AskedChange, Models, RunSetting } from '../server/index.ts';
+import type { AgentName, AskedChange, ChannelName, Models, RunSetting } from '../server/index.ts';
 import type { Language, RunKind } from '../shared/index.ts';
-
-type Channel = 'telegram' | 'mail' | 'device';
 
 /** One request of the person's page, as the settings themselves send it. */
 export type AskedStep =
   | { set: 'timezone'; to: string }
   | { set: 'model'; agent: AgentName; kind: RunKind; to: RunSetting }
   | { set: 'sleep'; to: boolean }
-  | { set: 'channel'; channel: Channel; to: Record<string, boolean> }
+  | { set: 'channel'; channel: ChannelName; to: Record<string, boolean> }
   | { set: 'language'; to: Language };
 
 /** Whether a change is of an AI's model or of how much it thinks. */
@@ -43,7 +41,7 @@ export function stepsOf(changes: readonly AskedChange[], models: Models['setting
       }
       step.to[part === 'model' ? 'model' : 'effort'] = value === 'default' ? null : value;
     } else {
-      const [channel, part] = name.split('.') as [Channel, string];
+      const [channel, part] = name.split('.') as [ChannelName, string];
       let step = steps.find((one) => one.set === 'channel' && one.channel === channel);
       if (step?.set !== 'channel') {
         step = { set: 'channel', channel, to: {} };
