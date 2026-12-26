@@ -2,7 +2,7 @@
 // its tile starting it, its result told outside the board. Each comes with Allow and Decline.
 
 import type { ReactNode } from 'react';
-import { LockIcon, SendIcon } from '../components/icons.tsx';
+import { LockIcon, SendIcon } from '../parts/icons.tsx';
 import { t, tx } from '../i18n/index.ts';
 import type { ChannelName, Routine, RoutineWanted } from '../server/index.ts';
 import { EVENT_GAP_MINUTES } from '../shared/index.ts';

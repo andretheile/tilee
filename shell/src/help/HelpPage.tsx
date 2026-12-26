@@ -16,8 +16,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { chunk, type Chunk } from '../chunks.ts';
 import { StandardLookUnlessBoard } from '../look/index.ts';
 import { PageFoot } from '../parts/Foot.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { useChunk } from '../hooks.ts';
+import { LoadingRows } from '../parts/Skeleton.tsx';
+import { useChunk } from '../parts/hooks.ts';
 import type { HelpPartId } from '../i18n/help/parts.ts';
 import type { HelpWriter } from '../i18n/help/writing.ts';
 import { t, useLanguage, type Language } from '../i18n/index.ts';

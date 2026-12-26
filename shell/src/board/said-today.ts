@@ -2,8 +2,8 @@
 // board that is a list.
 
 import { useEffect, useMemo, useState } from 'react';
-import { dayOf } from '../calendar.ts';
-import { useNowUntil, useToday } from '../hooks.ts';
+import { dayOf } from '../parts/calendar.ts';
+import { useNowUntil, useToday } from '../parts/hooks.ts';
 import { openEntries, saidNow, tilesDueToday, type LineAway } from './list.ts';
 import type { BoardResponse } from '../server/index.ts';
 import { entryKey, isFolder, parseWidgetRef, type PinnedEntry } from '../shared/index.ts';

@@ -1,6 +1,6 @@
 // Everything under one message: the cards about what its run did, and under the newest answer the next steps.
 
-import { PlusIcon } from '../components/icons.tsx';
+import { PlusIcon } from '../parts/icons.tsx';
 import { session } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import type { ChatMessage } from '../server/index.ts';

@@ -7,7 +7,7 @@ import { offeredEntries, useHereWith } from '../settings/index.ts';
 import { goToFirstSteps } from '../entry/index.ts';
 import { openSettings } from '../parts/settings-window.ts';
 import { toChat } from '../parts/to-chat.ts';
-import { entryName, settingsOfPath } from '../settings-place.ts';
+import { entryName, settingsOfPath } from '../words/settings-place.ts';
 
 // --- what the chat has of the areas beside it ---
 

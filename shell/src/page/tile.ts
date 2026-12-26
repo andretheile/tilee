@@ -4,7 +4,7 @@
 import { useEffect } from 'react';
 import { board, boardView, loadBoard, showBoard, takeOffBoard, type Came } from '../board/index.ts';
 import { account, session } from '../entry/index.ts';
-import { holdReload } from '../page-build.ts';
+import { holdReload } from '../parts/page-build.ts';
 import { sayOverBoard } from '../parts/board-notice.ts';
 import { changesWait, loadProposals, standOn } from '../tile/index.ts';
 

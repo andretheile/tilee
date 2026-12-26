@@ -3,8 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { t, tx } from '../../i18n/index.ts';
-import { HubError } from '../../request.ts';
-import { ask, type SigninOptions } from '../../server/index.ts';
+import { ask, HubError, type SigninOptions } from '../../server/index.ts';
 
 /** The words "terms of use" as the link to them, opening apart from the page, so that nothing typed in it is lost. */
 function TermsLink({ testId }: { testId: string }) {

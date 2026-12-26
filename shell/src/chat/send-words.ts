@@ -1,10 +1,8 @@
 // What the chat says of a message that did not go, or that waits.
 
-import { errorSentence, notWoken } from '../error-sentence.ts';
+import { errorSentence, HubError, notWoken, UnreachableError } from '../server/index.ts';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
-import { UnreachableError } from '../reach.ts';
-import { HubError } from '../request.ts';
 
 /** The most characters of a message. */
 export const TEXT_MAX = 8000;

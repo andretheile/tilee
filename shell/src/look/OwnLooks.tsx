@@ -1,9 +1,9 @@
 // The looks of the person's own, in the settings: to wear one, to remove one for good, and to have the builder make another.
 
 import { useState } from 'react';
-import { useAction } from '../action.ts';
+import { useAction } from '../parts/action.ts';
 import { lookText, OwnLookCards, ownLookTitle } from './StylePicker.tsx';
-import { SpinnerIcon, WrenchIcon } from '../components/icons.tsx';
+import { SpinnerIcon, WrenchIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { LookForOthers } from '../parts/look-for-others.ts';
 import type { OwnLook } from '../server/index.ts';

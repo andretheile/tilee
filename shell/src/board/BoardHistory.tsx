@@ -4,16 +4,15 @@
 // "Bring back".
 
 import { useState } from 'react';
-import { useAction } from '../action.ts';
-import { SpinnerIcon } from '../components/icons.tsx';
-import { waitingWord } from '../components/Waking.tsx';
-import { errorSentence } from '../error-sentence.ts';
-import { fullTime, relativeTime, useNow } from '../hooks.ts';
+import { useAction } from '../parts/action.ts';
+import { SpinnerIcon } from '../parts/icons.tsx';
+import { waitingWord } from '../parts/Waking.tsx';
+import { fullTime, relativeTime, useNow } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { useHeld } from '../parts/held.ts';
-import { versionLines } from '../restored.ts';
+import { versionLines } from '../parts/restored.ts';
 import { canReach, isWaking } from '../rules/workspace.ts';
-import { kept, useLoaded, type HistoryCommit, type HistoryResponse, type BoardResponse } from '../server/index.ts';
+import { errorSentence, kept, useLoaded, type BoardResponse, type HistoryCommit, type HistoryResponse } from '../server/index.ts';
 import { joinAnd, restoreBoard, RestoreNotice, shownTitle, tasks } from '../tile/index.ts';
 import { RemovedTiles } from './RemovedTiles.tsx';
 import { restoreFailure } from './restore-failure.ts';

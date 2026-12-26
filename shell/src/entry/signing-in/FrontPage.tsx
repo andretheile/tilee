@@ -5,10 +5,10 @@
 
 import { useEffect } from 'react';
 import { SOURCE_REPOSITORY_URL } from '../../shared/index.ts';
-import { linkTo } from '../../hooks.ts';
+import { linkTo } from '../../parts/hooks.ts';
 import { t } from '../../i18n/index.ts';
 import { LOGIN_PATH } from '../../words/login-path.ts';
-import { BoardMark } from '../../components/icons.tsx';
+import { BoardMark } from '../../parts/icons.tsx';
 import { HELP_PATH, PageFoot } from '../../parts/Foot.tsx';
 import type { SigninOptions } from '../../server/index.ts';
 import { boardsLeft, noBoardLeft } from '../mail-words.ts';

@@ -3,7 +3,7 @@
 import { useSignIn } from '../../agents/index.ts';
 import { NoticesBell } from '../../day/index.ts';
 import { firstVisit, session } from '../../entry/index.ts';
-import { useNow } from '../../hooks.ts';
+import { useNow } from '../../parts/hooks.ts';
 import { useHeld } from '../../parts/held.ts';
 import { useAskingTiles } from '../../parts/asking.ts';
 import type { NoticeWords } from '../../parts/notice.ts';

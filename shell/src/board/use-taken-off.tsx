@@ -3,7 +3,7 @@
 // (TakenOffDialog.tsx).
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { cameByKey } from '../focus.ts';
+import { cameByKey } from '../parts/focus.ts';
 import { putBackAt, withoutTile } from './folders.ts';
 import { t } from '../i18n/index.ts';
 import { hasPinnedWidget, type PinnedEntry } from '../shared/index.ts';

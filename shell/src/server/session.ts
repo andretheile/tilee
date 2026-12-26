@@ -1,6 +1,6 @@
 // What every call of the hub and every answer of it have in common: the person they are for.
 
-import { send } from '../request.ts';
+import { send } from './request.ts';
 
 /** `again`: whether it waits while the hub is away, as `send` says it (request.ts). */
 type Sender = <T>(method: string, url: string, body?: unknown, again?: boolean) => Promise<T>;

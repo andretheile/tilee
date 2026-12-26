@@ -3,10 +3,10 @@
 // (not in its state, not in the browser's storage), lists each source with when it last published and what, and ends one.
 
 import { useId, useState } from 'react';
-import { useAction } from '../action.ts';
-import { CheckIcon, CopyIcon, SpinnerIcon, TrashIcon } from '../components/icons.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { fullTime, relativeTime, useNow } from '../hooks.ts';
+import { useAction } from '../parts/action.ts';
+import { CheckIcon, CopyIcon, SpinnerIcon, TrashIcon } from '../parts/icons.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
+import { fullTime, relativeTime, useNow } from '../parts/hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { useLoaded, type MadeSource, type PublishSource } from '../server/index.ts';
 import { MakeSource } from './MakeSource.tsx';

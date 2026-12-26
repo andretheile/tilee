@@ -2,11 +2,9 @@
 // its sign-ins.
 
 import { useEffect, useState } from 'react';
-import { CheckIcon, SpinnerIcon } from '../components/icons.tsx';
-import { errorSentence } from '../error-sentence.ts';
+import { CheckIcon, SpinnerIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
-import { HubError } from '../request.ts';
-import { askOnce, useKept, type ConfirmPlace, type IdentityInfo } from '../server/index.ts';
+import { askOnce, errorSentence, HubError, useKept, type ConfirmPlace, type IdentityInfo } from '../server/index.ts';
 import { identities, useAccount } from './account.ts';
 import { leaveFor, useLeaving } from './leaving-for.ts';
 

@@ -7,10 +7,10 @@
 
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Problem, SiteInfo } from '../server/index.ts';
-import { guardFrame } from '../focus-guard.ts';
+import { guardFrame } from '../parts/focus-guard.ts';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
-import { ExternalIcon, FrameIcon } from '../components/icons.tsx';
+import { ExternalIcon, FrameIcon } from '../parts/icons.tsx';
 import { FrameStopped, useInUse } from './in-use.tsx';
 import { SITE_FRAME_SANDBOX } from './site-sandbox.ts';
 

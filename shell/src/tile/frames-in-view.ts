@@ -14,8 +14,8 @@
 // used stays, on a wall until they have surely gone (`held`).
 
 import { useLayoutEffect, useState, type RefObject } from 'react';
-import { lite } from '../lite.ts';
-import { wall } from '../wall.ts';
+import { lite } from '../parts/lite.ts';
+import { wall } from '../parts/wall.ts';
 
 /** Whether this browser runs only the tiles in view. */
 const sparing = (lite || wall) && typeof IntersectionObserver !== 'undefined';

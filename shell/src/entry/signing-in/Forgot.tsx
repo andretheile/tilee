@@ -1,10 +1,9 @@
 // A forgotten password: the address, the code, a new password.
 
 import { useState } from 'react';
-import { navigate } from '../../hooks.ts';
+import { navigate } from '../../parts/hooks.ts';
 import { t, tx } from '../../i18n/index.ts';
-import { HubError } from '../../request.ts';
-import type { CodeVerified } from '../../server/index.ts';
+import { HubError, type CodeVerified } from '../../server/index.ts';
 import { FormError, PASSWORD_MIN, PasswordField, SubmitButton, useSigninOptions } from '../forms.tsx';
 import { mailMessage } from '../mail-words.ts';
 import { setNewPassword } from '../session.ts';

@@ -1,12 +1,11 @@
 // The window that a script of the person's own is written and changed in (Script.tsx).
 
 import { useEffect, useId, useState } from 'react';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { errorSentence } from '../error-sentence.ts';
+import { LoadingRows } from '../parts/Skeleton.tsx';
 import { t } from '../i18n/index.ts';
 import { Head, useModal } from '../parts/Dialog.tsx';
 import { boardAgain } from '../parts/edits.ts';
-import type { OwnScript, ShownScript } from '../server/index.ts';
+import { errorSentence, type OwnScript, type ShownScript } from '../server/index.ts';
 import { whenWorkspaceBack } from '../tile/index.ts';
 import { ScriptForm } from './ScriptForm.tsx';
 import { addScript, changeScript, readScript } from './scripts.ts';

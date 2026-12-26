@@ -2,13 +2,12 @@
 // that could not be made, and "Delete".
 
 import { useState } from 'react';
-import { initials } from '../../components/people.ts';
-import { SpinnerIcon, TrashIcon } from '../../components/icons.tsx';
-import { SwitchRow } from '../../components/SwitchRow.tsx';
-import { errorSentence } from '../../error-sentence.ts';
-import { fullTime, relativeTime } from '../../hooks.ts';
+import { initials } from '../../parts/people.ts';
+import { SpinnerIcon, TrashIcon } from '../../parts/icons.tsx';
+import { SwitchRow } from '../../parts/SwitchRow.tsx';
+import { fullTime, relativeTime } from '../../parts/hooks.ts';
 import { t } from '../../i18n/index.ts';
-import { ask, kept, type AdminAccount } from '../../server/index.ts';
+import { ask, errorSentence, kept, type AdminAccount } from '../../server/index.ts';
 import { DeletePanel } from './DeletePanel.tsx';
 import { actionText, cameText, dayText, setupChip, workspaceText } from './words.ts';
 

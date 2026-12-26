@@ -2,12 +2,11 @@
 
 import { useEffect, useState, type RefObject } from 'react';
 import { startLogin } from '../../agents/index.ts';
-import { WithHint } from '../../components/Hint.tsx';
-import { SpinnerIcon } from '../../components/icons.tsx';
-import { errorSentence } from '../../error-sentence.ts';
+import { WithHint } from '../../parts/Hint.tsx';
+import { SpinnerIcon } from '../../parts/icons.tsx';
 import { t } from '../../i18n/index.ts';
-import type { FirstVisit } from '../../server/index.ts';
-import { settingsPlace } from '../../settings-place.ts';
+import { errorSentence, type FirstVisit } from '../../server/index.ts';
+import { settingsPlace } from '../../words/settings-place.ts';
 import { AGENT_SERVICES, type AgentName } from '../../shared/index.ts';
 import { useSurroundings } from '../surroundings.ts';
 import { AgentChoices, ONBOARDING_AGENTS } from './AgentChoices.tsx';

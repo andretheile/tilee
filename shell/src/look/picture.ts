@@ -1,8 +1,6 @@
 // The person's own picture for behind the tiles. Whether it shows is the theme's to say.
 
-import { errorFrom } from '../request.ts';
-import { hubFetch } from '../reach.ts';
-import { ask, kept, useKept, type AssetsResponse } from '../server/index.ts';
+import { ask, errorFrom, hubFetch, kept, useKept, type AssetsResponse } from '../server/index.ts';
 
 const pictures = kept('GET /api/assets');
 

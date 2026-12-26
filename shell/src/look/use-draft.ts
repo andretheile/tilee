@@ -2,7 +2,7 @@
 // last one, where it is part of the history. A change that still waits as the settings close is sent then.
 
 import { useEffect, useRef, useState } from 'react';
-import { revealNextLook } from '../hooks.ts';
+import { revealNextLook } from '../parts/hooks.ts';
 import type { OwnLook } from '../server/index.ts';
 import { DEFAULT_THEME, type ThemeFile } from '../shared/index.ts';
 import { tidyTheme, withoutLook } from './theme-file.ts';

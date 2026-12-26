@@ -4,8 +4,8 @@
 
 import { useLayoutEffect, useState } from 'react';
 import { DEFAULT_THEME, STYLE_LOOKS, type GradientPreset, type ThemeBackground, type ThemeTokens } from '../shared/index.ts';
-import { useApplyTheme, useThemeTokens } from '../hooks.ts';
-import { lite } from '../lite.ts';
+import { useApplyTheme, useThemeTokens } from '../parts/hooks.ts';
+import { lite } from '../parts/lite.ts';
 
 type Scheme = 'light' | 'dark';
 

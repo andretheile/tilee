@@ -1,8 +1,7 @@
 // What the person asks of a conversation, one thing after the other, and why the last one did not work.
 
 import { useCallback, useState } from 'react';
-import { UnreachableError } from '../reach.ts';
-import type { Conversation } from '../server/index.ts';
+import { UnreachableError, type Conversation } from '../server/index.ts';
 import { sendErrorText } from './send-words.ts';
 import { outbox } from './sending.ts';
 

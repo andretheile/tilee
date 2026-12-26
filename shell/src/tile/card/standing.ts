@@ -3,7 +3,7 @@
 
 import type { ReactNode } from 'react';
 import type { TileMenuEntry } from '../../parts/TileMenuPopover.tsx';
-import { openTile } from '../../sheet.ts';
+import { openTile } from '../../parts/sheet.ts';
 
 /** On the board or in a folder (`pinned`), on Shared with me (`shared`), each as its cover, whose title opens it; or opened, in its sheet (`full`). */
 export type Zone = 'pinned' | 'full' | 'shared';

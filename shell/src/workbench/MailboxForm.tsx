@@ -3,11 +3,11 @@
 // again: no field is ever filled with it.
 
 import { useId, useState } from 'react';
-import { useAction } from '../action.ts';
-import { WithHint } from '../components/Hint.tsx';
-import { MailIcon, SpinnerIcon } from '../components/icons.tsx';
-import { useUnsaved } from '../components/settings-foot.tsx';
-import { waitingWord } from '../components/Waking.tsx';
+import { useAction } from '../parts/action.ts';
+import { WithHint } from '../parts/Hint.tsx';
+import { MailIcon, SpinnerIcon } from '../parts/icons.tsx';
+import { useUnsaved } from '../parts/settings-foot.tsx';
+import { waitingWord } from '../parts/Waking.tsx';
 import { t } from '../i18n/index.ts';
 import type { Told } from '../i18n/said.ts';
 import type { MailboxHeld } from '../server/index.ts';

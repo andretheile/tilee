@@ -4,8 +4,8 @@
 
 import { createElement, useEffect, useId, useState, type ComponentType } from 'react';
 import type { Chunk } from '../chunks.ts';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { useChunk } from '../hooks.ts';
+import { LoadingRows } from './Skeleton.tsx';
+import { useChunk } from './hooks.ts';
 import { t } from '../i18n/index.ts';
 import { Head, useModal } from './Dialog.tsx';
 

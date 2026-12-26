@@ -2,7 +2,7 @@
 // it. Only a workspace whose users are apart keeps secrets, so these tests are for the runner in its container.
 
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { encryptLoginCode, encryptSecretValue } from '../../shell/src/login-crypto.ts';
+import { encryptLoginCode, encryptSecretValue } from '../../shell/src/server/login-crypto.ts';
 import type { ConnectEvent, SecretsResponse } from '../api/support/types.ts';
 import { waitFor } from './support/wait.ts';
 import { closeWorlds, createWorld, type World } from '../api/support/world.ts';

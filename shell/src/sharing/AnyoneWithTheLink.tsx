@@ -1,8 +1,8 @@
 // The part of a tile's Share dialog about its public link.
 
 import { useEffect, useRef, useState } from 'react';
-import { WithHint } from '../components/Hint.tsx';
-import { CheckIcon, CopyIcon, LinkIcon, SpinnerIcon } from '../components/icons.tsx';
+import { WithHint } from '../parts/Hint.tsx';
+import { CheckIcon, CopyIcon, LinkIcon, SpinnerIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import type { PublicLink } from '../server/index.ts';
 import type { Steps } from './share-steps.ts';

@@ -1,7 +1,7 @@
 // One note of a page (NotePage.tsx). What an assistant noted is text and shown as text, never as markup.
 
 import type { ReactNode } from 'react';
-import { PencilIcon, TrashIcon } from '../components/icons.tsx';
+import { PencilIcon, TrashIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { tileIn } from '../rules/note-tiles.ts';
 import type { NoteFactShown, NoteLinkShown, NoteRun } from '../server/index.ts';

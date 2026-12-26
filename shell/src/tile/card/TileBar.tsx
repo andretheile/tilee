@@ -2,12 +2,12 @@
 // show under the pointer and on keyboard focus.
 
 import type { ReactNode } from 'react';
-import { AlertIcon, BackIcon, ChevronIcon, CloseIcon, ExpandIcon, FolderIcon, ShrinkIcon } from '../../components/icons.tsx';
-import { initials } from '../../components/people.ts';
+import { AlertIcon, BackIcon, ChevronIcon, CloseIcon, ExpandIcon, FolderIcon, ShrinkIcon } from '../../parts/icons.tsx';
+import { initials } from '../../parts/people.ts';
 import { t } from '../../i18n/index.ts';
 import type { AccountUser } from '../../server/index.ts';
 import { isFarOwner } from '../../shared/index.ts';
-import { wall } from '../../wall.ts';
+import { wall } from '../../parts/wall.ts';
 import type { Standing } from './standing.ts';
 
 /** What a tile's bar says of it besides its title. */

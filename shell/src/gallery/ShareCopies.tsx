@@ -20,10 +20,10 @@
 // says so and the builder makes a new copy on one button.
 
 import { useState } from 'react';
-import { AlertIcon, WrenchIcon } from '../components/icons.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { errorSentence } from '../error-sentence.ts';
-import { relativeTime, useNow } from '../hooks.ts';
+import { AlertIcon, WrenchIcon } from '../parts/icons.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
+import { errorSentence } from '../server/index.ts';
+import { relativeTime, useNow } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { useAnswer } from '../parts/use-answer.ts';
 import type { BuilderAsk } from './builder-asks.ts';

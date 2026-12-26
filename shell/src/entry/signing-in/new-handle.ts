@@ -1,7 +1,7 @@
 // The handle of a new account while it is chosen: suggested from the name, and looked up at the hub.
 
 import { useEffect, useState } from 'react';
-import { handlesFromName } from '../../handle-from-name.ts';
+import { handlesFromName } from '../../rules/handle-from-name.ts';
 import { t } from '../../i18n/index.ts';
 import { ask } from '../../server/index.ts';
 

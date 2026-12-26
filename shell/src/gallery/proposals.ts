@@ -1,10 +1,8 @@
 // The calls about the gallery for everyone: the person's own entry proposed for it, and the proposals of all for the
 // administrators, who send them. Only a hub with the gallery's App has them.
 
-import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
-import { HubError } from '../request.ts';
-import { ask, askOnce, type AdminProposal, type AdminProposalFull, type AdminProposalsResponse, type ContributionRequest, type ContributionResponse, type ContributionStanding, type ProposalFailure, type ProposalRequest } from '../server/index.ts';
+import { ask, askOnce, errorSentence, HubError, type AdminProposal, type AdminProposalFull, type AdminProposalsResponse, type ContributionRequest, type ContributionResponse, type ContributionStanding, type ProposalFailure, type ProposalRequest } from '../server/index.ts';
 import { hostFailure } from './host-failure.ts';
 
 /** Before the folder of one's own entry is made: whether its project goes with it, and the gallery's purpose of it. */

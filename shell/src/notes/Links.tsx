@@ -1,7 +1,7 @@
 // The list beside the picture: every page the one in the middle is linked with.
 
 import { useId } from 'react';
-import { Facts } from '../components/Facts.tsx';
+import { Facts } from '../parts/Facts.tsx';
 import { t } from '../i18n/index.ts';
 import { Mark } from './Mark.tsx';
 import { linksByGraph, type KnownPage, type PageLink, type Pages } from './pages.ts';

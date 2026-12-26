@@ -4,22 +4,22 @@
 // texts, and the board's own addresses (BoardApp.tsx). The first script (early.ts) asks for the part an
 // address needs while this one is still on its way.
 
-import { isReservedHandle, OPERATOR_TEXT_ADDRESSES, OPERATOR_TEXTS } from './shared/index.ts';
-import { chunk } from './chunks.ts';
-import { StandardLookUnlessBoard } from './look/index.ts';
-import { PageBuildNotice, ReachBanner } from './components/Connection.tsx';
-import { BoardStatus, Part, PartFailed } from './components/Part.tsx';
-import { useApplyTheme, usePath, useThemeTokens, WAITING_THEME } from './hooks.ts';
-import { useLanguage } from './i18n/index.ts';
-import { wall } from './wall.ts';
-import { LoadingRows } from './components/Skeleton.tsx';
-import { ExploreView, PageView, PublicPage } from './visitors/index.ts';
+import { isReservedHandle, OPERATOR_TEXT_ADDRESSES, OPERATOR_TEXTS } from '../shared/index.ts';
+import { chunk } from '../chunks.ts';
+import { StandardLookUnlessBoard } from '../look/index.ts';
+import { PageBuildNotice, ReachBanner } from '../parts/Connection.tsx';
+import { BoardStatus, Part, PartFailed } from '../parts/Part.tsx';
+import { useApplyTheme, usePath, useThemeTokens, WAITING_THEME } from '../parts/hooks.ts';
+import { useLanguage } from '../i18n/index.ts';
+import { wall } from '../parts/wall.ts';
+import { LoadingRows } from '../parts/Skeleton.tsx';
+import { ExploreView, PageView, PublicPage } from '../visitors/index.ts';
 
 const boardPart = chunk(() => import('./BoardApp.tsx'));
-const helpPart = chunk(() => import('./help/index.ts'));
-const noticePart = chunk(() => import('./components/Notices.tsx'));
-const wallPart = chunk(() => import('./page/Wall.tsx'));
-const visitorBoard = chunk(() => import('./page/VisitorBoard.tsx'));
+const helpPart = chunk(() => import('../help/index.ts'));
+const noticePart = chunk(() => import('./NoticePage.tsx'));
+const wallPart = chunk(() => import('./Wall.tsx'));
+const visitorBoard = chunk(() => import('./VisitorBoard.tsx'));
 
 const PUBLIC_ROUTE = /^\/p\/([A-Za-z0-9_-]{1,100})\/?$/;
 const EXPLORE_ROUTE = /^\/explore\/?$/;

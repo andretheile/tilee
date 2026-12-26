@@ -7,9 +7,9 @@
 // in any case, which wakes one that sleeps.
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { dayOf } from '../calendar.ts';
-import { aboutHealth } from '../health-words.ts';
-import { useToday } from '../hooks.ts';
+import { dayOf } from '../parts/calendar.ts';
+import { aboutHealth } from '../words/health-words.ts';
+import { useToday } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { isWaking } from '../rules/workspace.ts';
 import type { BoardResponse } from '../server/index.ts';

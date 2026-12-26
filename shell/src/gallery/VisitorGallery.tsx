@@ -6,15 +6,14 @@
 // reaches their own gallery, that card is shown and marked (GalleryPage.tsx). Nothing is taken for them.
 
 import { useEffect, useId } from 'react';
-import { BoardMark } from '../components/icons.tsx';
-import { LoadingCards } from '../components/Skeleton.tsx';
+import { BoardMark } from '../parts/icons.tsx';
+import { LoadingCards } from '../parts/Skeleton.tsx';
 import { keepChosenTile, noBoardLeft } from '../entry/index.ts';
-import { errorSentence } from '../error-sentence.ts';
-import { linkTo, navigate } from '../hooks.ts';
+import { linkTo, navigate } from '../parts/hooks.ts';
 import { t, useLanguage } from '../i18n/index.ts';
 import { HelpMark, PageFoot } from '../parts/Foot.tsx';
 import { useAnswer } from '../parts/use-answer.ts';
-import { askSigninOptions, type SigninOptions, type VisitorEntry } from '../server/index.ts';
+import { askSigninOptions, errorSentence, type SigninOptions, type VisitorEntry } from '../server/index.ts';
 import type { ThemeTokens } from '../shared/index.ts';
 import { LOGIN_PATH } from '../words/login-path.ts';
 import { CardFace, type CardsHere } from './CardFace.tsx';

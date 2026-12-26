@@ -7,9 +7,9 @@
 // A question's text and answers are somebody else's words, or a tile's: shown as text and nothing else.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { useAction } from '../action.ts';
-import { Facts } from '../components/Facts.tsx';
-import { CloseIcon, PlusIcon, SpinnerIcon } from '../components/icons.tsx';
+import { useAction } from '../parts/action.ts';
+import { Facts } from '../parts/Facts.tsx';
+import { CloseIcon, PlusIcon, SpinnerIcon } from '../parts/icons.tsx';
 import { useAccount } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { Head, useModal } from '../parts/Dialog.tsx';

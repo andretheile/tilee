@@ -3,7 +3,7 @@
 import { showFirstSteps, type FirstStepsCard } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { isFolder, type PinnedEntry } from '../shared/index.ts';
-import { wall } from '../wall.ts';
+import { wall } from '../parts/wall.ts';
 import { saveLayout } from './arrangement.ts';
 import type { Drawn } from './drawn.ts';
 import { EmptyBoard, EmptyWall } from './EmptyBoard.tsx';

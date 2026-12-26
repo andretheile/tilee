@@ -3,7 +3,7 @@
 // from 2026-12-21 22:22 UTC (614f532)", and under the workspace's own name. The page reads the
 // message and says it in its language, with the time in the person's own zone.
 
-import { formatDate, t } from './i18n/index.ts';
+import { formatDate, t } from '../i18n/index.ts';
 
 const RESTORED = /^Restore (.+) from (\d{4}-\d\d-\d\d) (\d\d:\d\d) UTC([+-]\d\d:\d\d)? \(([0-9a-f]{7})\)$/;
 

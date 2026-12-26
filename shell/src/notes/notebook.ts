@@ -10,7 +10,7 @@
 //   nothing is written by this, and the tile is never told what the assistants know.
 // It knows nothing of the page, so the tests can ask it.
 
-import { dayOf } from '../calendar.ts';
+import { dayOf } from '../parts/calendar.ts';
 import { inOrder, link, pageKey, type KnownPage, type OwnNote, type Pages } from './pages.ts';
 
 /** How much of a note's text says what it is about, where only a line is shown. */

@@ -4,16 +4,14 @@
 
 import { useEffect, useState } from 'react';
 import { StandardBackdrop } from '../look/index.ts';
-import type { Connection } from '../components/Connection.tsx';
-import { AlertIcon, ReloadIcon } from '../components/icons.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { useThemeTokens } from '../hooks.ts';
+import type { Connection } from '../parts/Connection.tsx';
+import { AlertIcon, ReloadIcon } from '../parts/icons.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
+import { useThemeTokens } from '../parts/hooks.ts';
 import { setLanguage, t } from '../i18n/index.ts';
-import { heardPageBuild } from '../page-build.ts';
+import { heardPageBuild } from '../parts/page-build.ts';
 import { HelpMark } from '../parts/Foot.tsx';
-import { hubGet, reconnectPause } from '../reach.ts';
-import { HubError } from '../request.ts';
-import type { Me } from '../server/index.ts';
+import { HubError, hubGet, reconnectPause, type Me } from '../server/index.ts';
 
 /** Why there is nothing to show: no such page or link, too many requests, or an error. */
 export type Refusal = { kind: 'gone' } | { kind: 'limited' } | { kind: 'error'; error: unknown };

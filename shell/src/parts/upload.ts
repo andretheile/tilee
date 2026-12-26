@@ -2,7 +2,7 @@
 // tells how far it is.
 
 import { t } from '../i18n/index.ts';
-import { HubError } from '../request.ts';
+import { HubError } from '../server/index.ts';
 
 /** The file as the hub keeps it until the workspace has it. */
 export interface Uploaded {

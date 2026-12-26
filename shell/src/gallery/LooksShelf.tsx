@@ -3,14 +3,13 @@
 // (look/TryLook.tsx).
 
 import { useId, useState } from 'react';
-import { useAction } from '../action.ts';
-import { CheckIcon, SpinnerIcon } from '../components/icons.tsx';
-import { LoadingCards } from '../components/Skeleton.tsx';
-import { errorSentence } from '../error-sentence.ts';
-import { revealNextLook } from '../hooks.ts';
+import { useAction } from '../parts/action.ts';
+import { CheckIcon, SpinnerIcon } from '../parts/icons.tsx';
+import { LoadingCards } from '../parts/Skeleton.tsx';
+import { revealNextLook } from '../parts/hooks.ts';
 import { formatNumber, t } from '../i18n/index.ts';
 import { LookSamples, ownLookTitle, tryLook, useTriedLook } from '../look/index.ts';
-import type { GalleryLook, LookOnBoard, SharedLook } from '../server/index.ts';
+import { errorSentence, type GalleryLook, type LookOnBoard, type SharedLook } from '../server/index.ts';
 import { asItIs, drawn, lookError, offered, renewLook, useLooks, withdrawLook, withdrawLookProposal } from './looks.ts';
 import { ProposalStanding, TakeBack } from './ProposalStanding.tsx';
 import { looksFor, type GalleryFilter } from './search.ts';

@@ -1,6 +1,6 @@
 // The steps of the last check of an agent, each with what was expected and what came back.
 
-import { AlertIcon, CheckIcon } from '../components/icons.tsx';
+import { AlertIcon, CheckIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import type { CheckStep } from '../server/index.ts';

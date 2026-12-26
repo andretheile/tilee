@@ -2,9 +2,8 @@
 // told when the person looked.
 
 import { held } from '../parts/held.ts';
-import { hubFetch } from '../reach.ts';
-import { ask, type TileNews, type BoardResponse } from '../server/index.ts';
-import { wall } from '../wall.ts';
+import { ask, hubFetch, type BoardResponse, type TileNews } from '../server/index.ts';
+import { wall } from '../parts/wall.ts';
 import { around } from './around.ts';
 
 /** What the tiles' lines say, by data key. A line stays for the whole visit unless the person opens its tile or puts it away. */

@@ -6,9 +6,9 @@
 // and nothing else.
 
 import { useState } from 'react';
-import { useAction } from '../action.ts';
-import { CheckIcon, CloseIcon, HelpIcon, PencilIcon, SpinnerIcon, WarningIcon } from '../components/icons.tsx';
-import { useNowUntil } from '../hooks.ts';
+import { useAction } from '../parts/action.ts';
+import { CheckIcon, CloseIcon, HelpIcon, PencilIcon, SpinnerIcon, WarningIcon } from '../parts/icons.tsx';
+import { useNowUntil } from '../parts/hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { useKept, type PreparedAsk } from '../server/index.ts';
 import { ASK_DAYS } from '../shared/index.ts';

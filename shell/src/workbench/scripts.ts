@@ -2,8 +2,7 @@
 // asks for one when its form opens, and sends it when it is saved (crates/workbench).
 
 import { t } from '../i18n/index.ts';
-import { RefusedError } from '../request.ts';
-import { ask, outcomeOf, type OwnScript, type ShownScript, type Trigger } from '../server/index.ts';
+import { ask, outcomeOf, RefusedError, type OwnScript, type ShownScript, type Trigger } from '../server/index.ts';
 
 /** The name of the tile, once the workspace wrote its script. */
 async function written({ trigger }: Trigger): Promise<string> {

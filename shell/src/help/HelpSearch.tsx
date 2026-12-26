@@ -4,8 +4,8 @@
 // opens the first, and Escape empties the field.
 
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { SearchIcon } from '../components/icons.tsx';
-import { linkTo } from '../hooks.ts';
+import { SearchIcon } from '../parts/icons.tsx';
+import { linkTo } from '../parts/hooks.ts';
 import type { HelpPartId } from '../i18n/help/parts.ts';
 import type { HelpText } from '../i18n/help/writing.ts';
 import { t } from '../i18n/index.ts';

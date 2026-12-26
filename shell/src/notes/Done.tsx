@@ -1,7 +1,7 @@
 // What was done to the notes last: how a page is changed so that it can be undone, and what is said of it.
 
 import { useEffect } from 'react';
-import { useAction } from '../action.ts';
+import { useAction } from '../parts/action.ts';
 import { t } from '../i18n/index.ts';
 import type { NoteChange, NotePage } from '../server/index.ts';
 import { changeNotes, loadNotePage } from './hub.ts';

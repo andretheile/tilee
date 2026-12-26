@@ -7,16 +7,14 @@
 
 import { useCallback, useEffect, useId, useState } from 'react';
 import { chosenTile, forgetChosenTile, goToFirstSteps, session } from '../entry/index.ts';
-import { PlugIcon } from '../components/icons.tsx';
-import { LoadingCards } from '../components/Skeleton.tsx';
-import { errorSentence } from '../error-sentence.ts';
-import { navigate } from '../hooks.ts';
+import { PlugIcon } from '../parts/icons.tsx';
+import { LoadingCards } from '../parts/Skeleton.tsx';
+import { navigate } from '../parts/hooks.ts';
 import { t, useLanguage } from '../i18n/index.ts';
 import { toChat } from '../parts/to-chat.ts';
 import { useAnswer } from '../parts/use-answer.ts';
-import { HubError } from '../request.ts';
-import type { GalleryIdea, LibraryEntry } from '../server/index.ts';
-import { showWhenThere } from '../show-place.ts';
+import { errorSentence, HubError, type GalleryIdea, type LibraryEntry } from '../server/index.ts';
+import { showWhenThere } from '../parts/show-place.ts';
 import type { CardsHere } from './CardFace.tsx';
 import { EntryCard } from './EntryCard.tsx';
 import { galleryIdeas, libraryEntries } from './library.ts';

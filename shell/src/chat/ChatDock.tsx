@@ -2,14 +2,14 @@
 // Apple systems opens and closes it too.
 
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
-import { AlertIcon, ChatIcon, CheckIcon } from '../components/icons.tsx';
+import { AlertIcon, ChatIcon, CheckIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { useLook } from '../look/index.ts';
 import { useHeld } from '../parts/held.ts';
 import type { ChatDock, ChatDockOptions } from '../parts/to-chat.ts';
 import type { StyleLook } from '../shared/index.ts';
-import { chatShortcutLabel, useChatShortcut } from '../shortcut.ts';
-import { wall } from '../wall.ts';
+import { chatShortcutLabel, useChatShortcut } from '../parts/shortcut.ts';
+import { wall } from '../parts/wall.ts';
 import { useShownBoard } from './around.ts';
 import { ChatPanel, useChatSoon } from './ChatPanel.tsx';
 import { conversations } from './conversations.ts';

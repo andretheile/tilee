@@ -1,13 +1,9 @@
 // The keys that the person's workspace keeps: their names, when each was set and which tiles use it. A value is typed on the
 // page, sealed there for the runner that is connected now, and never comes back.
 
-import { errorSentence, notWoken, notWokenSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
-import { encryptSecretValue } from '../login-crypto.ts';
-import { UnreachableError } from '../reach.ts';
-import { HubError, RefusedError } from '../request.ts';
-import { ask, askOnce, kept, type Secrets } from '../server/index.ts';
+import { ask, askOnce, encryptSecretValue, errorSentence, HubError, kept, notWoken, notWokenSentence, RefusedError, UnreachableError, type Secrets } from '../server/index.ts';
 import { done, runnerKey, valueToStore } from './runner.ts';
 
 export const secrets = kept('GET /api/secrets');

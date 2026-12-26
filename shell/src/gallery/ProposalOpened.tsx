@@ -3,14 +3,13 @@
 // and the link and "Merge" once it is sent.
 
 import { useState } from 'react';
-import { BackIcon, SpinnerIcon } from '../components/icons.tsx';
+import { BackIcon, SpinnerIcon } from '../parts/icons.tsx';
 import { PreviewFrame } from '../tile/index.ts';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { fullTime } from '../hooks.ts';
+import { LoadingRows } from '../parts/Skeleton.tsx';
+import { fullTime } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { useAnswer } from '../parts/use-answer.ts';
-import { HubError } from '../request.ts';
-import type { AdminProposal, AdminProposalFull } from '../server/index.ts';
+import { HubError, type AdminProposal, type AdminProposalFull } from '../server/index.ts';
 import { hostFailure } from './host-failure.ts';
 import { useLibraryNews } from './news.ts';
 import { OfferFile } from './OfferFile.tsx';

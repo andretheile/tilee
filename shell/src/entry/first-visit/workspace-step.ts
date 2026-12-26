@@ -2,7 +2,7 @@
 
 import { useServerOptions } from '../../parts/Foot.tsx';
 import { useKept, type FirstVisit, type Me, type SigninOptions, type WorkspacePairing, type WorkspaceSetup, type WorkspaceStatus } from '../../server/index.ts';
-import { offersOwnWorkspace } from '../../settings-place.ts';
+import { offersOwnWorkspace } from '../../words/settings-place.ts';
 import { useWorkspace } from '../../workspace/index.ts';
 import { account } from '../account.ts';
 import { ownWorkspace } from '../own-workspace.ts';

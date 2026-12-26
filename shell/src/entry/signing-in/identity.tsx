@@ -2,10 +2,8 @@
 // (`?with=<provider>`), and what the pages say of it.
 
 import { useEffect, useState } from 'react';
-import { errorSentence } from '../../error-sentence.ts';
 import { tx } from '../../i18n/index.ts';
-import { HubError } from '../../request.ts';
-import { ask, type IdentityWaiting } from '../../server/index.ts';
+import { ask, errorSentence, HubError, type IdentityWaiting } from '../../server/index.ts';
 
 export type SignupIdentity =
   | { kind: 'none' }

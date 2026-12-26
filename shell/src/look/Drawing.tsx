@@ -1,6 +1,6 @@
-import { WithHint } from '../components/Hint.tsx';
+import { WithHint } from '../parts/Hint.tsx';
 import { t } from '../i18n/index.ts';
-import { chooseLite, lite } from '../lite.ts';
+import { chooseLite, lite } from '../parts/lite.ts';
 import { Segmented } from '../parts/Segmented.tsx';
 
 /** "Drawing": full, or lite for slow devices (lite.ts), in this browser only. Choosing loads the page again. */

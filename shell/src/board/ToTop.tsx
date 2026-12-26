@@ -1,7 +1,7 @@
 import { useEffect, useState, type RefObject } from 'react';
-import { ToTopIcon } from '../components/icons.tsx';
+import { ToTopIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
-import { still } from '../lite.ts';
+import { still } from '../parts/lite.ts';
 
 /**
  * "Back to the top", in the lower right corner, at every width. It shows once the top bar is out of

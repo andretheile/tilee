@@ -1,7 +1,7 @@
 // What a window of the gallery asked the builder for, and whether it is still at it: every part of the page that shows the
 // same thing says the same of it, also when the window was closed meanwhile.
 
-import { useAction } from '../action.ts';
+import { useAction } from '../parts/action.ts';
 import { held, useHeld } from '../parts/held.ts';
 import { toChat } from '../parts/to-chat.ts';
 import { endedRun, hear, type ChatEvent } from '../server/index.ts';

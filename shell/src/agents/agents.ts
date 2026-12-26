@@ -2,8 +2,7 @@
 // own sign-in, and with which model and how much internet it runs. The hub's answers, and what the person changes in them.
 
 import { held } from '../parts/held.ts';
-import { HubError } from '../request.ts';
-import { ask, askOnce, hear, kept, outcomeOf, type AgentAccess, type AgentInfo, type Agents, type CheckDetails, type InternetChoice, type RunSettingChoice, type StaySignedIn, type TriggerOutcome } from '../server/index.ts';
+import { ask, askOnce, hear, HubError, kept, outcomeOf, type AgentAccess, type AgentInfo, type Agents, type CheckDetails, type InternetChoice, type RunSettingChoice, type StaySignedIn, type TriggerOutcome } from '../server/index.ts';
 import type { AgentName, RunKind } from '../shared/index.ts';
 
 export const agents = kept('GET /api/agents');

@@ -18,7 +18,7 @@
 // It imports nothing but the page's sentences (i18n, which runs in Node too), so that the hub's tests
 // can run it in Node as it is.
 
-import { t } from './i18n/index.ts';
+import { t } from '../i18n/index.ts';
 
 /** A P-256 public key as a JWK, and nothing else. */
 export interface LoginPublicJwk {

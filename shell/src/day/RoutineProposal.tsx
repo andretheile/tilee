@@ -2,12 +2,12 @@
 // in the settings and under the answer of the run that proposed it.
 
 import { useEffect, type ReactNode } from 'react';
-import { useAction } from '../action.ts';
+import { useAction } from '../parts/action.ts';
 import { models } from '../agents/index.ts';
-import { ChangeCard } from '../components/ChangeCard.tsx';
-import { CheckIcon, GlobeIcon, SpinnerIcon, TrashIcon, WarningIcon } from '../components/icons.tsx';
+import { ChangeCard } from '../parts/ChangeCard.tsx';
+import { CheckIcon, GlobeIcon, SpinnerIcon, TrashIcon, WarningIcon } from '../parts/icons.tsx';
 import { t, tx } from '../i18n/index.ts';
-import { levelText, ROUTINE_WANTS } from '../internet.ts';
+import { levelText, ROUTINE_WANTS } from '../words/internet.ts';
 import { useKept, type Routine } from '../server/index.ts';
 import { APP_PROPOSED } from '../shared/index.ts';
 import { differences, errorText, proposalWhen, routineChanges, routineInternet, scheduleText, whereToChange } from './routine-words.ts';

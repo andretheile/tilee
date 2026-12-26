@@ -3,7 +3,7 @@
 // one tile of them first. The new version alone is there as well, and says what it takes away.
 
 import { useId } from 'react';
-import { AlertIcon } from '../components/icons.tsx';
+import { AlertIcon } from '../parts/icons.tsx';
 import { session } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { useAnswer } from '../parts/use-answer.ts';

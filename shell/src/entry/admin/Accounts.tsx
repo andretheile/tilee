@@ -4,12 +4,11 @@
 // event, which the hub sends to administrators when any of this changes.
 
 import { useId, useState } from 'react';
-import { littleLeft } from '../../components/Hint.tsx';
-import { LoadingRows } from '../../components/Skeleton.tsx';
-import { errorSentence } from '../../error-sentence.ts';
-import { useNow } from '../../hooks.ts';
+import { littleLeft } from '../../parts/Hint.tsx';
+import { LoadingRows } from '../../parts/Skeleton.tsx';
+import { useNow } from '../../parts/hooks.ts';
 import { t } from '../../i18n/index.ts';
-import { kept, useLoaded, type AdminAccount, type AdminAccounts } from '../../server/index.ts';
+import { errorSentence, kept, useLoaded, type AdminAccount, type AdminAccounts } from '../../server/index.ts';
 import { useAccount } from '../account.ts';
 import type { DeletionKept } from '../Confirm.tsx';
 import { confirmationFor } from '../password-again.tsx';

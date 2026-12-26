@@ -5,14 +5,14 @@
 // address. What the person pastes back is encrypted here for the runner's one-time key, as a sign-in code is.
 
 import { useEffect, useRef, useState } from 'react';
-import { CloseButton } from '../components/CloseButton.tsx';
-import { AlertIcon, CheckIcon, ExternalIcon, LockIcon, PlugIcon, SpinnerIcon } from '../components/icons.tsx';
-import { waitingWord } from '../components/Waking.tsx';
+import { CloseButton } from '../parts/CloseButton.tsx';
+import { AlertIcon, CheckIcon, ExternalIcon, LockIcon, PlugIcon, SpinnerIcon } from '../parts/icons.tsx';
+import { waitingWord } from '../parts/Waking.tsx';
 import { t } from '../i18n/index.ts';
 import { saidText, toldText } from '../i18n/said.ts';
-import { settingsPlace } from '../settings-place.ts';
+import { settingsPlace } from '../words/settings-place.ts';
 import { shownConnect, shownTitle, useBoard } from '../tile/index.ts';
-import { useWindow } from '../windows.ts';
+import { useWindow } from '../parts/windows.ts';
 import { useWaking } from '../workspace/index.ts';
 import { sendPasted, startConnect, type Connecting } from './connect.ts';
 

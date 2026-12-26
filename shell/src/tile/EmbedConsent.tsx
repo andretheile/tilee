@@ -1,12 +1,11 @@
 // The owner's consent to a site shown in a tile (Embed.tsx), asked on the board only.
 
 import { useRef, useState } from 'react';
-import { CloseButton } from '../components/CloseButton.tsx';
-import { FrameIcon, SpinnerIcon } from '../components/icons.tsx';
-import { errorSentence } from '../error-sentence.ts';
+import { CloseButton } from '../parts/CloseButton.tsx';
+import { FrameIcon, SpinnerIcon } from '../parts/icons.tsx';
 import { t, tx } from '../i18n/index.ts';
-import { ask, type EmbedInfo } from '../server/index.ts';
-import { useWindow } from '../windows.ts';
+import { ask, errorSentence, type EmbedInfo } from '../server/index.ts';
+import { useWindow } from '../parts/windows.ts';
 
 /** Allows embeds from `host` for this account. The page then loads again, so that its policy lets the frame in. */
 async function allowHost(host: string): Promise<void> {

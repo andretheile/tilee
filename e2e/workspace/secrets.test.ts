@@ -2,7 +2,7 @@
 // users are apart keeps any, so these tests are for the runner in its container (support/workspace.ts).
 
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { encryptSecretValue } from '../../shell/src/login-crypto.ts';
+import { encryptSecretValue } from '../../shell/src/server/login-crypto.ts';
 import type { SecretsResponse } from '../api/support/types.ts';
 import { waitFor } from './support/wait.ts';
 import { closeWorlds, createWorld, type World } from '../api/support/world.ts';

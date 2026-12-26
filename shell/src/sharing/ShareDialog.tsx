@@ -6,11 +6,11 @@
 // here: sharing needs a session, never the workspace token.
 
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { CloseButton } from '../components/CloseButton.tsx';
-import { WithHint } from '../components/Hint.tsx';
+import { CloseButton } from '../parts/CloseButton.tsx';
+import { WithHint } from '../parts/Hint.tsx';
 import { t } from '../i18n/index.ts';
 import { useKept, type PageAuthor, type SiteInfo } from '../server/index.ts';
-import { useWindow } from '../windows.ts';
+import { useWindow } from '../parts/windows.ts';
 import { AnyoneWithTheLink } from './AnyoneWithTheLink.tsx';
 import { OnYourPage, pageSettings } from './OnYourPage.tsx';
 import { PeopleSwitch } from './PeopleStep.tsx';

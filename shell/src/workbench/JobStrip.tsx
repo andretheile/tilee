@@ -1,8 +1,8 @@
 // The job of a tile while it runs, under the tile's title: its progress and its own note, with "Stop". How a run ended is in
 // the notices.
 
-import { useAction } from '../action.ts';
-import { SpinnerIcon, StopIcon } from '../components/icons.tsx';
+import { useAction } from '../parts/action.ts';
+import { SpinnerIcon, StopIcon } from '../parts/icons.tsx';
 import { formatNumber, t } from '../i18n/index.ts';
 import { titleWith } from './JobParts.tsx';
 import { jobErrorText, running, stopJob, useJobsOf } from './jobs.ts';

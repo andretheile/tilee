@@ -1,8 +1,8 @@
 // Above the picture of the opened tile: the field that finds a page, and whose notes are shown.
 
 import { useId, useState } from 'react';
-import { Facts } from '../components/Facts.tsx';
-import { SearchIcon } from '../components/icons.tsx';
+import { Facts } from '../parts/Facts.tsx';
+import { SearchIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { byWeight, type KnownPage, type Pages, type SetKey } from './pages.ts';
 import { useSurroundings } from './surroundings.ts';

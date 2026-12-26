@@ -2,8 +2,8 @@
 // entries. Which commands there are is for whoever opens it.
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { BackIcon, CheckIcon, MoreIcon } from '../components/icons.tsx';
-import { useDismiss, useOnScreen } from '../hooks.ts';
+import { BackIcon, CheckIcon, MoreIcon } from './icons.tsx';
+import { useDismiss, useOnScreen } from './hooks.ts';
 import { t } from '../i18n/index.ts';
 import type { PublishedFrom } from '../server/index.ts';
 

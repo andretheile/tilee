@@ -2,7 +2,7 @@
 //!
 //! The page makes a key for this one thing, agrees with the runner's key on a secret (ECDH, P-256), and encrypts with what
 //! HKDF-SHA-256 makes of that (AES-256-GCM). What it is for, and about, go in too: what was sealed as one thing does not
-//! open as another. The page's side is `shell/src/login-crypto.ts`; `docs/test-vectors/` has examples that a browser made.
+//! open as another. The page's side is `shell/src/server/login-crypto.ts`; `docs/test-vectors/` has examples that a browser made.
 
 use aws_lc_rs::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
 use aws_lc_rs::agreement::{ECDH_P256, PrivateKey, UnparsedPublicKey, agree};

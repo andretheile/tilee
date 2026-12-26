@@ -1,14 +1,12 @@
 // What the page says of a routine: when it runs, how its last run went, what a change of it would change, and why
 // something with it could not be done.
 
-import { errorSentence, notWoken, offlineSentence } from '../error-sentence.ts';
-import { relativeTime } from '../hooks.ts';
+import { relativeTime } from '../parts/hooks.ts';
 import { formatDate, language, t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
-import { cannotText, levelName } from '../internet.ts';
-import { HubError } from '../request.ts';
-import type { Routine, RoutineAllowed, RoutineAsker, RoutineLastRun, RoutineSchedule, Weekday } from '../server/index.ts';
-import { settingsPlace } from '../settings-place.ts';
+import { cannotText, levelName } from '../words/internet.ts';
+import { errorSentence, HubError, notWoken, offlineSentence, type Routine, type RoutineAllowed, type RoutineAsker, type RoutineLastRun, type RoutineSchedule, type Weekday } from '../server/index.ts';
+import { settingsPlace } from '../words/settings-place.ts';
 import { AGENT_SERVICES, INTERNET_LEVELS, internetFit, type InternetFit, type InternetLevel } from '../shared/index.ts';
 import type { Runner } from './runner.ts';
 

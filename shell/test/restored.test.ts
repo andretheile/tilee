@@ -1,9 +1,9 @@
-// A restored version in the page's words (shell/src/restored.ts): the message the workspace or the
+// A restored version in the page's words (shell/src/parts/restored.ts): the message the workspace or the
 // hub saved it under, read back, with its time in the person's own zone and their language.
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadGerman, setLanguage } from '../src/i18n/index.ts';
-import { restoredOf, versionLines } from '../src/restored.ts';
+import { restoredOf, versionLines } from '../src/parts/restored.ts';
 
 const NOW = Date.parse('2026-12-22T08:00:00Z');
 const old = { sha: '614f532aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', message: 'Change the budget', at: '2026-12-21T22:22:31.000Z', author: 'Ada' };

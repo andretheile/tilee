@@ -4,8 +4,8 @@
 // it (ArriveExamples.tsx).
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { Onward } from '../components/Steps.tsx';
-import { linkTo } from '../hooks.ts';
+import { Onward } from '../parts/Steps.tsx';
+import { linkTo } from '../parts/hooks.ts';
 import { language, t } from '../i18n/index.ts';
 import type { LibraryEntry } from '../server/index.ts';
 import { ArriveExamples } from './ArriveExamples.tsx';

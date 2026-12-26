@@ -1,8 +1,7 @@
 import { useId, useState } from 'react';
-import { SpinnerIcon } from '../components/icons.tsx';
-import { errorSentence } from '../error-sentence.ts';
+import { SpinnerIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
-import type { AssistantWish } from '../server/index.ts';
+import { errorSentence, type AssistantWish } from '../server/index.ts';
 import { setWish } from './hub.ts';
 import type { SetKey } from './pages.ts';
 

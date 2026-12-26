@@ -4,12 +4,12 @@
 // deletes it; any manager leaves.
 
 import { useState } from 'react';
-import { useAction, type Action } from '../../action.ts';
-import { Field, WithHint } from '../../components/Hint.tsx';
-import { PlusIcon, SpinnerIcon, SwitchIcon, TrashIcon } from '../../components/icons.tsx';
-import { initials } from '../../components/people.ts';
-import { useUnsaved } from '../../components/settings-foot.tsx';
-import { LoadingRows } from '../../components/Skeleton.tsx';
+import { useAction, type Action } from '../../parts/action.ts';
+import { Field, WithHint } from '../../parts/Hint.tsx';
+import { PlusIcon, SpinnerIcon, SwitchIcon, TrashIcon } from '../../parts/icons.tsx';
+import { initials } from '../../parts/people.ts';
+import { useUnsaved } from '../../parts/settings-foot.tsx';
+import { LoadingRows } from '../../parts/Skeleton.tsx';
 import { t } from '../../i18n/index.ts';
 import { ask, kept, useLoaded, type AccountUser, type PageAccount } from '../../server/index.ts';
 import { useAccount } from '../account.ts';

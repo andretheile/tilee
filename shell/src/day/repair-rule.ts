@@ -1,6 +1,6 @@
 // A rule of what must fit that the hub cannot check any more: from the settings (Fits.tsx) and from the bell.
 
-import { navigate } from '../hooks.ts';
+import { navigate } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { toChat } from '../parts/to-chat.ts';
 

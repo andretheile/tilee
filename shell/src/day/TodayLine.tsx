@@ -2,8 +2,8 @@
 
 import { useCallback, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { CheckIcon, ChevronIcon, ClockIcon, CloseIcon, MoreIcon } from '../components/icons.tsx';
-import { focusByPage } from '../focus.ts';
+import { CheckIcon, ChevronIcon, ClockIcon, CloseIcon, MoreIcon } from '../parts/icons.tsx';
+import { focusByPage } from '../parts/focus.ts';
 import { t } from '../i18n/index.ts';
 import { TileMenuPopover, type TileMenuEntry } from '../parts/TileMenuPopover.tsx';
 import type { TodayLine } from './today-lines.ts';

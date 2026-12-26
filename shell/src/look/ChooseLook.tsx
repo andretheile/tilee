@@ -5,13 +5,13 @@
 
 import { useEffect, useState } from 'react';
 import type { ThemeFile, ThemeStyle } from '../shared/index.ts';
-import { revealNextLook } from '../hooks.ts';
+import { revealNextLook } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { previewTheme, saveTheme } from './theme.ts';
 import { tidyTheme, withStyle } from './theme-file.ts';
 import { LookCards, lookText } from './StylePicker.tsx';
-import { Onward } from '../components/Steps.tsx';
-import { WaitingForWorkspace } from '../components/Waking.tsx';
+import { Onward } from '../parts/Steps.tsx';
+import { WaitingForWorkspace } from '../parts/Waking.tsx';
 
 interface Props {
   /** The board's own theme. */

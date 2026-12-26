@@ -1,9 +1,7 @@
 // The card of an idea in the gallery for everyone, as the person types it, and what is proposed with it.
 
-import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
-import { HubError } from '../request.ts';
-import type { CardWords, ContributionRequest, LibraryEntryFull, ProposalCard } from '../server/index.ts';
+import { errorSentence, HubError, type CardWords, type ContributionRequest, type LibraryEntryFull, type ProposalCard } from '../server/index.ts';
 import { GALLERY_PROPOSAL_CONSENT_VERSION } from './rules.ts';
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;

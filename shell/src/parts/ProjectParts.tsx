@@ -5,7 +5,7 @@
 
 import type { PackageVersion } from '../server/index.ts';
 import { t } from '../i18n/index.ts';
-import { Facts } from '../components/Facts.tsx';
+import { Facts } from './Facts.tsx';
 
 export function Hosts({ hosts, before }: { hosts: string[]; before?: string[] }) {
   const added = before ? hosts.filter((h) => !before.includes(h)) : [];

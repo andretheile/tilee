@@ -1,10 +1,10 @@
 import { useId, type ReactNode } from 'react';
 import { TileSheet, useHeldSheet } from './TileSheet.tsx';
-import { useSearch } from '../hooks.ts';
+import { useSearch } from '../parts/hooks.ts';
 import { useHeld } from '../parts/held.ts';
 import type { TileMenuEntry } from '../parts/TileMenuPopover.tsx';
 import { isFolder, type PinnedEntry } from '../shared/index.ts';
-import { closeSheet, graphShown, isFullSearch, openInstead, setSheetFull } from '../sheet.ts';
+import { closeSheet, graphShown, isFullSearch, openInstead, setSheetFull } from '../parts/sheet.ts';
 import { Tile, waitingTiles } from '../tile/index.ts';
 import { tileProps, type Drawn } from './drawn.ts';
 

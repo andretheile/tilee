@@ -2,8 +2,8 @@
 // "Change" and "No". A run's change of the settings shows as one (chat/AskedSettings.tsx), and a change of a
 // routine that they allowed (day/RoutineProposal.tsx). The values are shown as text, never as markup.
 
-import { useAction } from '../action.ts';
-import { errorSentence } from '../error-sentence.ts';
+import { useAction } from './action.ts';
+import { errorSentence } from '../server/index.ts';
 import { t } from '../i18n/index.ts';
 import { SpinnerIcon } from './icons.tsx';
 

@@ -1,9 +1,9 @@
 // A tile's page in its frame: one sandboxed document, which the page answers through frame-answers.ts.
 
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { guardFrame, usedAt } from '../focus-guard.ts';
+import { guardFrame, usedAt } from '../parts/focus-guard.ts';
 import { t, useLanguage } from '../i18n/index.ts';
-import { lite } from '../lite.ts';
+import { lite } from '../parts/lite.ts';
 import { frameAddress } from './frame-address.ts';
 import { frameAnswers } from './frame-answers.ts';
 import type { FrameProps } from './frame-talk.ts';

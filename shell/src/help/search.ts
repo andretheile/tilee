@@ -1,6 +1,6 @@
 // A part's page in its sections, and the search over all of them.
 
-import { fold, searchWords } from '../fold.ts';
+import { fold, searchWords } from '../rules/fold.ts';
 import { HELP_PARTS, type HelpPartId } from '../i18n/help/parts.ts';
 import type { HelpText } from '../i18n/help/writing.ts';
 

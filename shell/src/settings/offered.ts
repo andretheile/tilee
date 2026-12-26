@@ -3,7 +3,7 @@
 
 import { identities, useAccount } from '../entry/index.ts';
 import { kept, useSigninOptions, type BoardResponse, type Me, type SigninOptions } from '../server/index.ts';
-import { offersOwnWorkspace, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
+import { offersOwnWorkspace, type SettingsEntry, type ShownEntry } from '../words/settings-place.ts';
 
 /** What decides which entries there are, and what some of them say: null where it is not known yet. */
 export interface Here {

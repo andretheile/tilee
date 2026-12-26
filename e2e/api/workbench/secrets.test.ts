@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { encryptSecretValue } from '../../../shell/src/login-crypto.ts';
+import { encryptSecretValue } from '../../../shell/src/server/login-crypto.ts';
 import { boardFiles } from '../support/board.ts';
 import { triggers } from '../support/connector-world.ts';
 import { fakeEncrypted, runnerKey, type RunnerKey } from '../support/runner-key.ts';

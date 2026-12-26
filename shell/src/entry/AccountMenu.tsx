@@ -1,8 +1,8 @@
 // The bar's one menu, behind the person's initials.
 
 import { useCallback, useRef, useState } from 'react';
-import { HelpIcon, MoreIcon, PlayIcon, SettingsIcon, SignOutIcon, SwitchIcon } from '../components/icons.tsx';
-import { initials } from '../components/people.ts';
+import { HelpIcon, MoreIcon, PlayIcon, SettingsIcon, SignOutIcon, SwitchIcon } from '../parts/icons.tsx';
+import { initials } from '../parts/people.ts';
 import { t, tx } from '../i18n/index.ts';
 import { HELP_PATH } from '../parts/Foot.tsx';
 import { MenuPopover, type MenuEntry } from '../parts/MenuPopover.tsx';

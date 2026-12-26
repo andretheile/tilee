@@ -5,7 +5,7 @@ import './as-page.ts';
 import { toldText } from '../src/i18n/said.ts';
 import { dropBoardNotice, sayOverBoard, type BoardNotice } from '../src/parts/board-notice.ts';
 import { editsAreOf, edits } from '../src/parts/edits.ts';
-import { HubError } from '../src/request.ts';
+import { HubError } from '../src/server/request.ts';
 import type { BoardChanged, BoardResponse } from '../src/server/index.ts';
 
 /** What stands over the board, as the last one said it. */

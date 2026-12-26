@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { WithHint } from '../components/Hint.tsx';
-import { CheckIcon, PlusIcon } from '../components/icons.tsx';
-import { WaitingForWorkspace } from '../components/Waking.tsx';
+import { WithHint } from '../parts/Hint.tsx';
+import { CheckIcon, PlusIcon } from '../parts/icons.tsx';
+import { WaitingForWorkspace } from '../parts/Waking.tsx';
 import { t } from '../i18n/index.ts';
 import { Segmented } from '../parts/Segmented.tsx';
 import { hasPinnedWidget, parseWidgetRef, type PinnedEntry } from '../shared/index.ts';

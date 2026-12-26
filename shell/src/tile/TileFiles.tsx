@@ -9,7 +9,7 @@
 // the file leaves, or when nothing is dragged over it any more.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { PaperclipIcon } from '../components/icons.tsx';
+import { PaperclipIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { toChat } from '../parts/to-chat.ts';
 import { uploadFile } from '../parts/upload.ts';

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { KeyIcon, PlugIcon } from '../components/icons.tsx';
+import { KeyIcon, PlugIcon } from '../parts/icons.tsx';
 import { joinAnd, PreviewFrame } from '../tile/index.ts';
 import { t } from '../i18n/index.ts';
 import type { LibraryEntry, VisitorEntry } from '../server/index.ts';

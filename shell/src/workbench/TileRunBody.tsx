@@ -3,15 +3,14 @@
 // without technical knowledge: plain sentences, and "tile" for a widget.
 
 import { useId, useState } from 'react';
-import { useAction } from '../action.ts';
-import { CheckIcon, LockIcon, SpinnerIcon, TrashIcon } from '../components/icons.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { fullTime, relativeTime, useNow } from '../hooks.ts';
+import { useAction } from '../parts/action.ts';
+import { CheckIcon, LockIcon, SpinnerIcon, TrashIcon } from '../parts/icons.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
+import { fullTime, relativeTime, useNow } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { sizeText } from '../i18n/sizes.ts';
 import { ShownText } from '../parts/ShownText.tsx';
-import { HubError } from '../request.ts';
-import type { TileRun } from '../server/index.ts';
+import { HubError, type TileRun } from '../server/index.ts';
 import { allowTile, takeBackTile } from './connectors.ts';
 import { everyText, reasonText, useAsked } from './tile-run.ts';
 

@@ -14,14 +14,12 @@
 // comes with its code and is shown in the page's language.
 
 import { useState } from 'react';
-import { AlertIcon, CheckIcon, GlobeIcon, LockIcon, SpinnerIcon } from '../components/icons.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { waitingWord } from '../components/Waking.tsx';
-import { errorSentence, notWoken, offlineSentence } from '../error-sentence.ts';
+import { AlertIcon, CheckIcon, GlobeIcon, LockIcon, SpinnerIcon } from '../parts/icons.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
+import { waitingWord } from '../parts/Waking.tsx';
 import { formatDate, t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
-import { HubError } from '../request.ts';
-import type { AgentInfo, AgentSeparation, CheckDetails, SeparationState } from '../server/index.ts';
+import { errorSentence, HubError, notWoken, offlineSentence, type AgentInfo, type AgentSeparation, type CheckDetails, type SeparationState } from '../server/index.ts';
 import { AGENT_SERVICES, SEPARATION_POINTS, type AgentName } from '../shared/index.ts';
 import { checkDetails, startCheck } from './agents.ts';
 import { CheckSteps } from './CheckSteps.tsx';

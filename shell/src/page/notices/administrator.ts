@@ -2,7 +2,7 @@
 
 import { hostFailure, openProposal } from '../../gallery/index.ts';
 import { retryWorkspace } from '../../entry/index.ts';
-import { relativeTime } from '../../hooks.ts';
+import { relativeTime } from '../../parts/hooks.ts';
 import { t } from '../../i18n/index.ts';
 import { openSettings, type WordsOf } from './words.ts';
 

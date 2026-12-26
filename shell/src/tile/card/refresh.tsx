@@ -1,17 +1,15 @@
 // A tile's refresh script, as the tile shows it: how current it keeps the tile, what is wrong with it, and running it now.
 
 import { useState } from 'react';
-import { AlertIcon, KeyIcon, SpinnerIcon } from '../../components/icons.tsx';
-import { waitingWord } from '../../components/Waking.tsx';
-import { errorSentence, notWoken } from '../../error-sentence.ts';
-import { fullTime, relativeTime } from '../../hooks.ts';
+import { AlertIcon, KeyIcon, SpinnerIcon } from '../../parts/icons.tsx';
+import { waitingWord } from '../../parts/Waking.tsx';
+import { fullTime, relativeTime } from '../../parts/hooks.ts';
 import { formatDate, t } from '../../i18n/index.ts';
 import { saidText } from '../../i18n/said.ts';
-import { HubError } from '../../request.ts';
 import { canReach } from '../../rules/workspace.ts';
-import type { BoardResponse, RefreshStatus, RefreshWindow } from '../../server/index.ts';
-import { openNotices } from '../../show-place.ts';
-import { wall } from '../../wall.ts';
+import { errorSentence, HubError, notWoken, type BoardResponse, type RefreshStatus, type RefreshWindow } from '../../server/index.ts';
+import { openNotices } from '../../parts/show-place.ts';
+import { wall } from '../../parts/wall.ts';
 import { joinAnd } from '../names.ts';
 import { refreshRefused, refreshTile, type Task } from '../tasks.ts';
 

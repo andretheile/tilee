@@ -6,7 +6,7 @@
 // their authors'.
 
 import { useEffect } from 'react';
-import { linkTo } from '../hooks.ts';
+import { linkTo } from './hooks.ts';
 import { askSigninOptionsOnce, useSigninOptions, type SigninOptions } from '../server/index.ts';
 import { t } from '../i18n/index.ts';
 import { LanguageButton } from './LanguageButton.tsx';

@@ -8,11 +8,11 @@ import {
   withAlpha,
   type ThemeFile,
   type ThemeTokens,
-} from './shared/index.ts';
-import { loadSoon, type Chunk } from './chunks.ts';
-import { formatDate, formatRelative, t } from './i18n/index.ts';
+} from '../shared/index.ts';
+import { loadSoon, type Chunk } from '../chunks.ts';
+import { formatDate, formatRelative, t } from '../i18n/index.ts';
 import { drawnTheme, still } from './lite.ts';
-import { lookFonts } from './looks/fonts.ts';
+import { lookFonts } from './fonts.ts';
 
 // --- theme --------------------------------------------------------------------------------
 

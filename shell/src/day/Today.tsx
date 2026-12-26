@@ -7,17 +7,16 @@
 // one row. A line hidden or finished can be brought back for some seconds ("Undo", today.ts).
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react';
-import { dayOf } from '../calendar.ts';
-import { CalendarLeaf } from '../components/CalendarLeaf.tsx';
-import { CloseIcon } from '../components/icons.tsx';
-import { errorSentence } from '../error-sentence.ts';
-import { cameByKey, focusByPage } from '../focus.ts';
-import { dayText, useNarrow, useNowUntil, useToday } from '../hooks.ts';
+import { dayOf } from '../parts/calendar.ts';
+import { CalendarLeaf } from '../parts/CalendarLeaf.tsx';
+import { CloseIcon } from '../parts/icons.tsx';
+import { cameByKey, focusByPage } from '../parts/focus.ts';
+import { dayText, useNarrow, useNowUntil, useToday } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { useLook } from '../look/index.ts';
-import { lookFonts } from '../looks/fonts.ts';
-import { openFromToday } from '../sheet.ts';
-import type { BoardResponse } from '../server/index.ts';
+import { lookFonts } from '../parts/fonts.ts';
+import { openFromToday } from '../parts/sheet.ts';
+import { errorSentence, type BoardResponse } from '../server/index.ts';
 import { GRID_COLUMNS, GRID_ROW_HEIGHT, type ThemeStyle, type ThemeTokens } from '../shared/index.ts';
 import { shownTitle, tileNameOutside } from '../tile/index.ts';
 import { linesOf, timesOf, type LinesNow } from './today-lines.ts';

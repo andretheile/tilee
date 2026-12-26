@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import type { Action } from '../action.ts';
-import { SpinnerIcon } from '../components/icons.tsx';
+import type { Action } from '../parts/action.ts';
+import { SpinnerIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import type { AgentInfo, StaySignedIn } from '../server/index.ts';
 import { AGENT_SERVICES, STAY_SIGNED_IN, type AgentName } from '../shared/index.ts';

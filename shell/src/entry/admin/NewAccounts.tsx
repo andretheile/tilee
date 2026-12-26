@@ -4,13 +4,13 @@
 // list follows the `invitations` event.
 
 import { useId, useState } from 'react';
-import { useAction, type Action } from '../../action.ts';
-import { littleLeft, WithHint } from '../../components/Hint.tsx';
-import { SpinnerIcon } from '../../components/icons.tsx';
-import { useUnsaved } from '../../components/settings-foot.tsx';
-import { LoadingRows } from '../../components/Skeleton.tsx';
-import { SwitchRow } from '../../components/SwitchRow.tsx';
-import { useNow } from '../../hooks.ts';
+import { useAction, type Action } from '../../parts/action.ts';
+import { littleLeft, WithHint } from '../../parts/Hint.tsx';
+import { SpinnerIcon } from '../../parts/icons.tsx';
+import { useUnsaved } from '../../parts/settings-foot.tsx';
+import { LoadingRows } from '../../parts/Skeleton.tsx';
+import { SwitchRow } from '../../parts/SwitchRow.tsx';
+import { useNow } from '../../parts/hooks.ts';
 import { t } from '../../i18n/index.ts';
 import { ask, askOnce, kept, useLoaded, type NewInvitation, type Places, type Registration } from '../../server/index.ts';
 import { NOTE_MAX } from '../../shared/index.ts';

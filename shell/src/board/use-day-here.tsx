@@ -4,7 +4,7 @@
 import type { ReactNode } from 'react';
 import type { BoardResponse } from '../server/index.ts';
 import { dueTokens, phoneOrder, type ThemeTokens } from '../shared/index.ts';
-import { wall } from '../wall.ts';
+import { wall } from '../parts/wall.ts';
 import { ArrangedLine } from './ArrangedLine.tsx';
 import type { DayInGrid } from './grid-places.ts';
 import type { LineAway } from './list.ts';

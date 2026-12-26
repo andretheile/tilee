@@ -12,7 +12,7 @@ vi.stubGlobal('location', { search: '' });
 vi.stubGlobal('document', { querySelector: () => null, addEventListener: () => {}, visibilityState: 'visible' });
 vi.stubGlobal('addEventListener', () => {});
 const { leaving, openStream, signedOut } = await import('../src/server/index.ts');
-const { HubError } = await import('../src/request.ts');
+const { HubError } = await import('../src/server/request.ts');
 const { standOn } = await import('../src/tile/around.ts');
 const { changesWait, ensureData, expectData, putData, subscribeData, whenWorkspaceBack } = await import('../src/tile/data.ts');
 const { news, setTileNews, tileOpened, visitBegins } = await import('../src/tile/news.ts');

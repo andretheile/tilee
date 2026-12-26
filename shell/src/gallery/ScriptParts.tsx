@@ -3,7 +3,7 @@
 
 import { useId } from 'react';
 import { t } from '../i18n/index.ts';
-import { KeyIcon } from '../components/icons.tsx';
+import { KeyIcon } from '../parts/icons.tsx';
 import { ShownText } from '../parts/ShownText.tsx';
 import type { LibraryEntry, LibraryFile } from '../server/index.ts';
 import { joinAnd } from '../tile/index.ts';

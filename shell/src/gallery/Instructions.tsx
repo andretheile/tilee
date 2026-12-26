@@ -3,8 +3,8 @@
 
 import { useId } from 'react';
 import { formatNumber, t } from '../i18n/index.ts';
-import { AlertIcon } from '../components/icons.tsx';
-import { lineDiff } from '../line-diff.ts';
+import { AlertIcon } from '../parts/icons.tsx';
+import { lineDiff } from '../rules/line-diff.ts';
 import { ShownText } from '../parts/ShownText.tsx';
 import type { TileUpdatePlaybook } from '../server/index.ts';
 

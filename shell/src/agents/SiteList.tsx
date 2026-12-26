@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { useAction } from '../action.ts';
-import { WithHint } from '../components/Hint.tsx';
-import { PlusIcon, SpinnerIcon, TrashIcon } from '../components/icons.tsx';
+import { useAction } from '../parts/action.ts';
+import { WithHint } from '../parts/Hint.tsx';
+import { PlusIcon, SpinnerIcon, TrashIcon } from '../parts/icons.tsx';
 import { t, tx } from '../i18n/index.ts';
-import { levelName } from '../internet.ts';
+import { levelName } from '../words/internet.ts';
 import { setInternet } from './agents.ts';
 
 /** At most this many sites in the list. */

@@ -6,8 +6,8 @@
 // the gallery stay the way there.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { LoadingCards } from '../components/Skeleton.tsx';
-import { linkTo } from '../hooks.ts';
+import { LoadingCards } from '../parts/Skeleton.tsx';
+import { linkTo } from '../parts/hooks.ts';
 import { t, useLanguage } from '../i18n/index.ts';
 import { useServerOptions } from '../parts/Foot.tsx';
 import type { VisitorEntry } from '../server/index.ts';

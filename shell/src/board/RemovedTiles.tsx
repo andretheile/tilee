@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { useAction } from '../action.ts';
-import { AlertIcon, CheckIcon, CloseIcon, SpinnerIcon } from '../components/icons.tsx';
-import { waitingWord } from '../components/Waking.tsx';
-import { relativeTime } from '../hooks.ts';
+import { useAction } from '../parts/action.ts';
+import { AlertIcon, CheckIcon, CloseIcon, SpinnerIcon } from '../parts/icons.tsx';
+import { waitingWord } from '../parts/Waking.tsx';
+import { relativeTime } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { useHeld } from '../parts/held.ts';

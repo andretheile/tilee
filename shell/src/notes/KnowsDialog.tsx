@@ -10,16 +10,15 @@
 //   offers a new conversation beside it (Done.tsx).
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { CloseButton } from '../components/CloseButton.tsx';
-import { BackIcon } from '../components/icons.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { errorSentence } from '../error-sentence.ts';
+import { CloseButton } from '../parts/CloseButton.tsx';
+import { BackIcon } from '../parts/icons.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
 import { t } from '../i18n/index.ts';
 import { place } from '../parts/offers.ts';
-import type { AssistantWish, NotesOutline } from '../server/index.ts';
+import { errorSentence, type AssistantWish, type NotesOutline } from '../server/index.ts';
 import { folderByKey } from '../shared/index.ts';
-import { openFromTile } from '../sheet.ts';
-import { useWindow } from '../windows.ts';
+import { openFromTile } from '../parts/sheet.ts';
+import { useWindow } from '../parts/windows.ts';
 import { DoneNotice, type Done } from './Done.tsx';
 import { loadWishes } from './hub.ts';
 import { Noted } from './Noted.tsx';

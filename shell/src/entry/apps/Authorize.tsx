@@ -13,13 +13,12 @@
 // computer) at the host it showed.
 
 import { useEffect, useState } from 'react';
-import { LoadingRows } from '../../components/Skeleton.tsx';
-import { SpinnerIcon } from '../../components/icons.tsx';
-import { errorSentence } from '../../error-sentence.ts';
-import { navigate } from '../../hooks.ts';
+import { LoadingRows } from '../../parts/Skeleton.tsx';
+import { SpinnerIcon } from '../../parts/icons.tsx';
+import { navigate } from '../../parts/hooks.ts';
 import { errorText } from '../../i18n/errors.ts';
 import { t } from '../../i18n/index.ts';
-import { ask, type AuthorizationView } from '../../server/index.ts';
+import { ask, errorSentence, type AuthorizationView } from '../../server/index.ts';
 import { useAccount } from '../account.ts';
 import { AuthLayout } from '../signing-in/AuthLayout.tsx';
 import { forgetAuthorization, requestQuery } from './authorization.ts';

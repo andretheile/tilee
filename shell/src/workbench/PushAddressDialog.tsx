@@ -3,17 +3,15 @@
 // is shared with see; the dialog says so before it makes one.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { useAction, type Action } from '../action.ts';
-import { CloseButton } from '../components/CloseButton.tsx';
-import { WithHint } from '../components/Hint.tsx';
-import { CheckIcon, CopyIcon, PushIcon, RefreshIcon, SpinnerIcon } from '../components/icons.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { errorSentence } from '../error-sentence.ts';
-import { fullTime, relativeTime, useNow } from '../hooks.ts';
+import { useAction, type Action } from '../parts/action.ts';
+import { CloseButton } from '../parts/CloseButton.tsx';
+import { WithHint } from '../parts/Hint.tsx';
+import { CheckIcon, CopyIcon, PushIcon, RefreshIcon, SpinnerIcon } from '../parts/icons.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
+import { fullTime, relativeTime, useNow } from '../parts/hooks.ts';
 import { t, tx } from '../i18n/index.ts';
-import { HubError } from '../request.ts';
-import { ask, kept, useLoaded, type PushAddress } from '../server/index.ts';
-import { useWindow } from '../windows.ts';
+import { ask, errorSentence, HubError, kept, useLoaded, type PushAddress } from '../server/index.ts';
+import { useWindow } from '../parts/windows.ts';
 
 const addresses = kept('GET /api/push-addresses');
 

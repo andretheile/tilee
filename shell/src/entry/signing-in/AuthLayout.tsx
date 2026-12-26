@@ -7,7 +7,7 @@ import { t } from '../../i18n/index.ts';
 import { useAppName } from '../../server/index.ts';
 import { FamilyWeek } from './FamilyWeek.tsx';
 import { HelpMark, PageFoot } from '../../parts/Foot.tsx';
-import { BoardMark } from '../../components/icons.tsx';
+import { BoardMark } from '../../parts/icons.tsx';
 
 /**
  * `picture`: a page a person arrives on, whose panel shows what a tile can do for them (FamilyWeek.tsx).

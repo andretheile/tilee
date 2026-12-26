@@ -3,11 +3,10 @@
 // has no "Delete": the hub refuses it.
 
 import { useEffect, useState } from 'react';
-import { LoadingRows } from '../../components/Skeleton.tsx';
+import { LoadingRows } from '../../parts/Skeleton.tsx';
 import { t } from '../../i18n/index.ts';
-import { HubError } from '../../request.ts';
-import { ask, askOnce, type AccountDeletion, type AdminAccount } from '../../server/index.ts';
-import { settingsPlace } from '../../settings-place.ts';
+import { ask, askOnce, HubError, type AccountDeletion, type AdminAccount } from '../../server/index.ts';
+import { settingsPlace } from '../../words/settings-place.ts';
 import { Confirm, type DeletionKept } from '../Confirm.tsx';
 import { confirmationFor } from '../password-again.tsx';
 import { refusalText } from './words.ts';

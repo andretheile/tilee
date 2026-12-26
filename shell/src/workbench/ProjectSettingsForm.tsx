@@ -6,16 +6,14 @@
 // words where the shared rules (rules/project-settings.ts) name the fault.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { useAction } from '../action.ts';
-import { WithHint } from '../components/Hint.tsx';
-import { SpinnerIcon } from '../components/icons.tsx';
-import { useUnsaved } from '../components/settings-foot.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { errorSentence } from '../error-sentence.ts';
+import { useAction } from '../parts/action.ts';
+import { WithHint } from '../parts/Hint.tsx';
+import { SpinnerIcon } from '../parts/icons.tsx';
+import { useUnsaved } from '../parts/settings-foot.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
 import { t, tx } from '../i18n/index.ts';
 import { accountMark } from '../parts/account-mark.ts';
-import { HubError } from '../request.ts';
-import type { ProjectSetting, ProjectSettings, ProjectSettingsSummary } from '../server/index.ts';
+import { errorSentence, HubError, type ProjectSetting, type ProjectSettings, type ProjectSettingsSummary } from '../server/index.ts';
 import { useBoard } from '../tile/index.ts';
 import { loadProjectSettings, saveProjectSettings } from './projects.ts';
 import { nothingToSet, problemOf, settingName } from './setting-words.ts';

@@ -2,11 +2,11 @@
 // It changes none of them itself.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { useAction } from '../action.ts';
-import { SpinnerIcon } from '../components/icons.tsx';
+import { useAction } from '../parts/action.ts';
+import { SpinnerIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { ask, kept, useKept, type RoutineInput } from '../server/index.ts';
-import { settingsPlace } from '../settings-place.ts';
+import { settingsPlace } from '../words/settings-place.ts';
 import { ROUTINE_DAY_MAX } from '../shared/index.ts';
 import { changeNotes } from './hub.ts';
 

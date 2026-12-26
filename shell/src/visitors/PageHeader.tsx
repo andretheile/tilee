@@ -1,14 +1,14 @@
 // What stands over the tiles of somebody's page: whose it is, and for its owner as whom they look at it.
 
-import { ConnectionIndicator, type Connection } from '../components/Connection.tsx';
+import { ConnectionIndicator, type Connection } from '../parts/Connection.tsx';
 import { HelpMark } from '../parts/Foot.tsx';
-import { ArrangeIcon, BackIcon, BoardMark, EyeIcon, FlagIcon, PageIcon } from '../components/icons.tsx';
-import { initials } from '../components/people.ts';
-import { loadPage } from '../hooks.ts';
+import { ArrangeIcon, BackIcon, BoardMark, EyeIcon, FlagIcon, PageIcon } from '../parts/icons.tsx';
+import { initials } from '../parts/people.ts';
+import { loadPage } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { LOGIN_PATH } from '../words/login-path.ts';
 import type { AccountPage } from '../server/index.ts';
-import { settingsPath } from '../settings-place.ts';
+import { settingsPath } from '../words/settings-place.ts';
 
 export function PageHeader({ page, full, connection }: { page: AccountPage; full: boolean; connection: Connection }) {
   const { owner, viewer } = page;

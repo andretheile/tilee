@@ -1,7 +1,7 @@
 // What shows of the notes only once somebody opens it, with what it needs of other areas. It comes later than the board
 // (page/notes.tsx): what a page needs before that does not belong here.
 
-import { LoadingRows } from '../components/Skeleton.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
 import { PlaybookBody, usePlaybooks } from '../day/index.ts';
 import { account } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';

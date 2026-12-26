@@ -1,9 +1,9 @@
 // Whom a question goes to: the people of the tile, each to be ticked or left out.
 
 import { useEffect, useState } from 'react';
-import { useAction } from '../action.ts';
-import { initials } from '../components/people.ts';
-import { LoadingRows } from '../components/Skeleton.tsx';
+import { useAction } from '../parts/action.ts';
+import { initials } from '../parts/people.ts';
+import { LoadingRows } from '../parts/Skeleton.tsx';
 import { t } from '../i18n/index.ts';
 import type { AskablePeople, PreparedAsk } from '../server/index.ts';
 import { ASK_PEOPLE_MAX } from '../shared/index.ts';

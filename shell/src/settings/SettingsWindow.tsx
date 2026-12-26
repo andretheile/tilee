@@ -8,15 +8,15 @@
 // for its own button: whatever would leave it, asks first, at the window's foot (unsaved.tsx).
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type RefObject } from 'react';
-import { WithHint } from '../components/Hint.tsx';
-import { BackIcon, CloseIcon } from '../components/icons.tsx';
-import { SettingsShellContext } from '../components/settings-foot.tsx';
+import { WithHint } from '../parts/Hint.tsx';
+import { BackIcon, CloseIcon } from '../parts/icons.tsx';
+import { SettingsShellContext } from '../parts/settings-foot.tsx';
 import { identities } from '../entry/index.ts';
-import { focusByPage } from '../focus.ts';
-import { loadPage, navigate } from '../hooks.ts';
+import { focusByPage } from '../parts/focus.ts';
+import { loadPage, navigate } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { kept, useKept, type BoardResponse } from '../server/index.ts';
-import { entryName, isLeaving, type LeavingEntry, type SettingsEntry, type SettingsFocus, type ShownEntry } from '../settings-place.ts';
+import { entryName, isLeaving, type LeavingEntry, type SettingsEntry, type SettingsFocus, type ShownEntry } from '../words/settings-place.ts';
 import { entryLead } from './entries.ts';
 import { EntryList, useEntryList, type EntriesListed } from './EntryList.tsx';
 import { useHereWith, type Here } from './offered.ts';
@@ -211,7 +211,7 @@ export function SettingsWindow({ frame, contents, board, asked, focus, onChoose,
       </div>
       <SettingsShellContext value={typed.shell}>
         <Entry Content={entry && contents[entry]} entry={entry} here={here} focus={focus} contentRef={contentRef} titleId={titleId} onBack={phone ? back : undefined} onClose={close} onOpen={(each) => open(each, false)} onFirstSteps={onFirstSteps}>
-          {/* A form's own buttons (components/settings-foot.tsx); empty, it takes no room. */}
+          {/* A form's own buttons (parts/settings-foot.tsx); empty, it takes no room. */}
           <footer className="dialog-foot" ref={typed.setFoot} hidden={typed.asked !== null} />
           {typed.asked && <UnsavedQuestion onKeep={typed.asked.keep} onDiscard={typed.asked.discard} />}
         </Entry>

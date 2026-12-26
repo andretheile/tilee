@@ -9,12 +9,12 @@
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { session } from '../entry/index.ts';
-import { pushedEntry, replaceSearch, searchWith, usePath, useSearch } from '../hooks.ts';
+import { pushedEntry, replaceSearch, searchWith, usePath, useSearch } from '../parts/hooks.ts';
 import { useHeld } from '../parts/held.ts';
 import type { Conversation } from '../server/index.ts';
-import { settingsOfPath } from '../settings-place.ts';
+import { settingsOfPath } from '../words/settings-place.ts';
 import { isConversation } from '../shared/index.ts';
-import { underSheet } from '../sheet.ts';
+import { underSheet } from '../parts/sheet.ts';
 import { choose, openedOrClosed, shown } from './shown.ts';
 
 /** The marker of the history entry pushed while the chat is the whole screen (a phone). */

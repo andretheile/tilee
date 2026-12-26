@@ -1,9 +1,7 @@
 // The data of the tiles on somebody's page, as the visitor who looks may read it.
 
 import type { DataEntry, DataSource } from '../tile/index.ts';
-import { hubGet } from '../reach.ts';
-import type { TileHolds } from '../server/index.ts';
-import { askQuery, type QueryAnswer, type QueryParam } from '../request.ts';
+import { askQuery, hubGet, type QueryAnswer, type QueryParam, type TileHolds } from '../server/index.ts';
 
 export class PageData implements DataSource {
   readonly #base: string;

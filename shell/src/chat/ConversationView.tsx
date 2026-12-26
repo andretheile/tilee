@@ -2,14 +2,13 @@
 // written; with no workspace, no AI or no sign-in the chat says why and what to do.
 
 import { Fragment, useState, type DragEvent } from 'react';
-import { PaperclipIcon } from '../components/icons.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
+import { PaperclipIcon } from '../parts/icons.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
 import { session } from '../entry/index.ts';
-import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
 import { useHeld } from '../parts/held.ts';
 import type { ChatDockOptions } from '../parts/to-chat.ts';
-import type { ChatMessage, Conversation } from '../server/index.ts';
+import { errorSentence, type ChatMessage, type Conversation } from '../server/index.ts';
 import { conversationMode } from '../shared/index.ts';
 import { shownTitle } from '../tile/index.ts';
 import { lastOfRuns, newestAnswer, passedRequest, passedText, waitingIn } from './answers.ts';

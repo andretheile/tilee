@@ -12,8 +12,8 @@
 // another line opens that tile in its place (`onBeside`).
 
 import { useLayoutEffect, useRef } from 'react';
-import { focusByPage } from '../focus.ts';
-import { useWindow } from '../windows.ts';
+import { focusByPage } from '../parts/focus.ts';
+import { useWindow } from '../parts/windows.ts';
 
 /** The tile's title on the page under the sheet, where the focus goes when nothing else opened it. */
 function titleOf(name: string): HTMLElement | null {

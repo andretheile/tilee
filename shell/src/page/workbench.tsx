@@ -2,11 +2,11 @@
 
 import { useEffect } from 'react';
 import { useWithEachBoard } from '../board/index.ts';
-import { useSoon } from '../hooks.ts';
+import { useSoon } from '../parts/hooks.ts';
 import type { BoardResponse } from '../server/index.ts';
 import { ownCards } from '../gallery/index.ts';
 import { tileOffers } from '../tile/index.ts';
-import { wall } from '../wall.ts';
+import { wall } from '../parts/wall.ts';
 import {
   ConnectScript,
   jobs,

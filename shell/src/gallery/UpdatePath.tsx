@@ -4,8 +4,8 @@
 // version of the idea rises by itself, and a proposal that has not ended is replaced by this one.
 
 import { useEffect, useState } from 'react';
-import { SpinnerIcon } from '../components/icons.tsx';
-import { relativeTime } from '../hooks.ts';
+import { SpinnerIcon } from '../parts/icons.tsx';
+import { relativeTime } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import type { ContributionRequest, LibraryEntryFull, OwnEntryState, PreparedOffer, ProposalCard, ProposalView } from '../server/index.ts';
 import { EveryoneConsent, ServerConsent } from './Consents.tsx';

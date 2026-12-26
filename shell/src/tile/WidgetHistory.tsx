@@ -6,20 +6,18 @@
 // have one, the way to its push address: a developer's thing, kept out of the tile's menu.
 
 import { useEffect, useRef, useState } from 'react';
-import { CloseButton } from '../components/CloseButton.tsx';
-import { WithHint } from '../components/Hint.tsx';
-import { AlertIcon, SpinnerIcon } from '../components/icons.tsx';
-import { waitingWord } from '../components/Waking.tsx';
-import { errorSentence, notWoken } from '../error-sentence.ts';
-import { fullTime, relativeTime, useNow } from '../hooks.ts';
+import { CloseButton } from '../parts/CloseButton.tsx';
+import { WithHint } from '../parts/Hint.tsx';
+import { AlertIcon, SpinnerIcon } from '../parts/icons.tsx';
+import { waitingWord } from '../parts/Waking.tsx';
+import { fullTime, relativeTime, useNow } from '../parts/hooks.ts';
 import { formatNumber, t } from '../i18n/index.ts';
 import { useHeld } from '../parts/held.ts';
 import { useAnswer } from '../parts/use-answer.ts';
-import { HubError } from '../request.ts';
-import { versionLines } from '../restored.ts';
+import { versionLines } from '../parts/restored.ts';
 import { isWaking } from '../rules/workspace.ts';
-import { ask, useHeard, type AccountUser, type WidgetHistoryCommit, type WidgetHistoryResponse } from '../server/index.ts';
-import { useWindow } from '../windows.ts';
+import { ask, errorSentence, HubError, notWoken, useHeard, type AccountUser, type WidgetHistoryCommit, type WidgetHistoryResponse } from '../server/index.ts';
+import { useWindow } from '../parts/windows.ts';
 import { useAround } from './around.ts';
 import { RestoreNotice } from './RestoreNotice.tsx';
 import { restoreTile, tasks } from './tasks.ts';

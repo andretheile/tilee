@@ -1,7 +1,7 @@
 // What every deletion of an account asks: the password and the handle typed again.
 
 import { useId, useState } from 'react';
-import { SpinnerIcon, TrashIcon } from '../components/icons.tsx';
+import { SpinnerIcon, TrashIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import type { ConfirmPlace } from '../server/index.ts';
 import { confirmationFor, usePasswordAgain } from './password-again.tsx';

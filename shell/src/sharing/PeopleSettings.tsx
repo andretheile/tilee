@@ -2,14 +2,13 @@
 // want no more questions; each to change at any time.
 
 import { useEffect, useId, useState } from 'react';
-import { useAction } from '../action.ts';
-import { WithHint } from '../components/Hint.tsx';
-import { SpinnerIcon } from '../components/icons.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { errorSentence } from '../error-sentence.ts';
-import { fullTime } from '../hooks.ts';
+import { useAction } from '../parts/action.ts';
+import { WithHint } from '../parts/Hint.tsx';
+import { SpinnerIcon } from '../parts/icons.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
+import { fullTime } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
-import { useKept, type AskStop, type MyAnswer } from '../server/index.ts';
+import { errorSentence, useKept, type AskStop, type MyAnswer } from '../server/index.ts';
 import { widgetRef } from '../shared/index.ts';
 import { answerPeople } from '../tile/index.ts';
 import { askStops, unstopAsks } from './asks.ts';

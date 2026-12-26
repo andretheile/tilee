@@ -1,8 +1,7 @@
 // The sentences for what the hub refuses when somebody deletes an account of their own.
 
-import { errorSentence } from '../../error-sentence.ts';
+import { errorSentence, HubError } from '../../server/index.ts';
 import { t } from '../../i18n/index.ts';
-import { HubError } from '../../request.ts';
 
 /** The form's sentence for what the hub refused. */
 export function refusalText(error: unknown, handle: string): string {

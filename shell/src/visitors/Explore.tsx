@@ -3,10 +3,10 @@
 
 import { useEffect, useState } from 'react';
 import { StandardBackdrop } from '../look/index.ts';
-import { AlertIcon, FlagIcon, LockIcon } from '../components/icons.tsx';
-import { initials } from '../components/people.ts';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { loadPage, useApplyTheme, useThemeTokens } from '../hooks.ts';
+import { AlertIcon, FlagIcon, LockIcon } from '../parts/icons.tsx';
+import { initials } from '../parts/people.ts';
+import { LoadingRows } from '../parts/Skeleton.tsx';
+import { loadPage, useApplyTheme, useThemeTokens } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { ask, type ListedPages } from '../server/index.ts';
 import { refusalOf, useVisitorSession } from './Visitor.tsx';

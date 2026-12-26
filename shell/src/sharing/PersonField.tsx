@@ -7,12 +7,10 @@
 // is answered as on the lists page.
 
 import { useId, useState, type RefObject } from 'react';
-import { SpinnerIcon } from '../components/icons.tsx';
-import { initials } from '../components/people.ts';
-import { errorSentence } from '../error-sentence.ts';
+import { SpinnerIcon } from '../parts/icons.tsx';
+import { initials } from '../parts/people.ts';
 import { t } from '../i18n/index.ts';
-import { HubError } from '../request.ts';
-import type { AccountUser, ShareAccess } from '../server/index.ts';
+import { errorSentence, HubError, type AccountUser, type ShareAccess } from '../server/index.ts';
 import { parsePersonAddress, personAddress, PERSON_ADDRESS_MAX } from '../shared/index.ts';
 
 /** How many people the field suggests at once; typing narrows them. */

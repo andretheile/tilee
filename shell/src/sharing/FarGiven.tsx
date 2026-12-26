@@ -2,13 +2,11 @@
 // exactly what would be shared, with whom and on which server (FarConfirm), and only the press under it shares that.
 
 import { useEffect, useRef, useState } from 'react';
-import { useAction } from '../action.ts';
-import { CloseIcon, SpinnerIcon } from '../components/icons.tsx';
-import { initials } from '../components/people.ts';
-import { errorSentence } from '../error-sentence.ts';
+import { useAction } from '../parts/action.ts';
+import { CloseIcon, SpinnerIcon } from '../parts/icons.tsx';
+import { initials } from '../parts/people.ts';
 import { t } from '../i18n/index.ts';
-import { HubError } from '../request.ts';
-import type { GivenAway, ShareProposal } from '../server/index.ts';
+import { errorSentence, HubError, type GivenAway, type ShareProposal } from '../server/index.ts';
 import { sharedTitle } from '../tile/index.ts';
 import { confirmFar, farPerson, proposeFar, stopFar } from './other-servers.ts';
 import { UnprovenMark } from '../parts/UnprovenMark.tsx';

@@ -6,10 +6,10 @@
 // What is on a page is the person's own until they show it.
 
 import { useMemo, useState, type ComponentProps, type ReactNode } from 'react';
-import { Facts } from '../components/Facts.tsx';
-import { BackIcon, PencilIcon, TrashIcon } from '../components/icons.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { WaitingForWorkspace } from '../components/Waking.tsx';
+import { Facts } from '../parts/Facts.tsx';
+import { BackIcon, PencilIcon, TrashIcon } from '../parts/icons.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
+import { WaitingForWorkspace } from '../parts/Waking.tsx';
 import { t } from '../i18n/index.ts';
 import type { NoteFactShown, NoteLinkFrom, NoteLinkShown, NotePage as Page, NotePageShown, NotePart, NoteRun, PageKind } from '../server/index.ts';
 import { useWaking } from '../workspace/index.ts';

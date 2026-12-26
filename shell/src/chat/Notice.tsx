@@ -1,9 +1,9 @@
 // What the hub says in a conversation, and what can be done about it.
 
 import type { ReactNode } from 'react';
-import { AgentIcon, AlertIcon, CheckIcon, GlobeIcon, SendIcon, StopIcon, WarningIcon } from '../components/icons.tsx';
-import { Markdown } from '../components/Markdown.tsx';
-import { fullTime } from '../hooks.ts';
+import { AgentIcon, AlertIcon, CheckIcon, GlobeIcon, SendIcon, StopIcon, WarningIcon } from '../parts/icons.tsx';
+import { Markdown } from '../parts/Markdown.tsx';
+import { fullTime } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import type { ChatMessage } from '../server/index.ts';

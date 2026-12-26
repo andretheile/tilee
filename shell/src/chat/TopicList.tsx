@@ -1,8 +1,8 @@
 // The same places to jump to as a list behind a button: with a finger, on a phone, or where the marks do not fit.
 
 import { useEffect, useId, useRef, type KeyboardEvent } from 'react';
-import { Facts } from '../components/Facts.tsx';
-import { CloseIcon, ListIcon } from '../components/icons.tsx';
+import { Facts } from '../parts/Facts.tsx';
+import { CloseIcon, ListIcon } from '../parts/icons.tsx';
 import { formatDate, t } from '../i18n/index.ts';
 import { dayText, headingsOf, type Topic } from './topics.ts';
 

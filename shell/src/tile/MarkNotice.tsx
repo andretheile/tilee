@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
-import { CloseIcon } from '../components/icons.tsx';
-import { linkTo } from '../hooks.ts';
+import { CloseIcon } from '../parts/icons.tsx';
+import { linkTo } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { useHeld } from '../parts/held.ts';
-import { settingsPath } from '../settings-place.ts';
+import { settingsPath } from '../words/settings-place.ts';
 import { marked } from './people.ts';
 
 /** How long the notice of marks stays after the last mark it tells of. */

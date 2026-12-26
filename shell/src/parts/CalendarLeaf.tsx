@@ -1,7 +1,7 @@
 // Today's leaf of a tear-off calendar, in a look that has one (looks.ts, `calendar`): the date large,
 // the week, the moon and how much of the year is left. A screen reader gets it as one sentence.
 
-import { daysLeft, moonAt, moonOn, weekNumber, weekRule, type MoonPhase } from '../calendar.ts';
+import { daysLeft, moonAt, moonOn, weekNumber, weekRule, type MoonPhase } from './calendar.ts';
 import { formatDate, locale, t } from '../i18n/index.ts';
 
 const MOON_TEXT: Record<MoonPhase, () => string> = {

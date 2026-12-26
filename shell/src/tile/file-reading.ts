@@ -5,12 +5,10 @@
 // The file's name and the reader's own sentence are a stranger's text: shown as text, in quotation marks
 // that nothing in them can close.
 
-import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
 import { held } from '../parts/held.ts';
 import { toChat } from '../parts/to-chat.ts';
-import { HubError } from '../request.ts';
-import { ask, askOnce, hear, type IntakeFailure, type IntakeReading, type ProposedContents, type Unsure, whenMissed, whenSignedOut } from '../server/index.ts';
+import { ask, askOnce, errorSentence, hear, HubError, whenMissed, whenSignedOut, type IntakeFailure, type IntakeReading, type ProposedContents, type Unsure } from '../server/index.ts';
 import { around } from './around.ts';
 import { askForItAgain, closeProposed, loadProposals } from './proposals.ts';
 

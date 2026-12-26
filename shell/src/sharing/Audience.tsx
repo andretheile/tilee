@@ -1,8 +1,8 @@
 // Who sees a tile, as rows to choose from: people one by one, each with what they may do, and the person's lists with
 // everyone on this server. A tile's Share dialog and a folder's have the same.
 
-import { CloseIcon } from '../components/icons.tsx';
-import { initials } from '../components/people.ts';
+import { CloseIcon } from '../parts/icons.tsx';
+import { initials } from '../parts/people.ts';
 import { t } from '../i18n/index.ts';
 import type { Audience, OwnedList, ShareAccess } from '../server/index.ts';
 

@@ -10,31 +10,31 @@ import { circleOf } from '../vite.config.ts';
 describe('which code a page loads', () => {
   it('a visitor of a public link or a page does without the session, the sign-in and the board', () => {
     const main = brought('main.tsx');
-    expect([...main]).toEqual(expect.arrayContaining(['App.tsx', 'visitors/PublicPage.tsx', 'visitors/PageView.tsx', 'tile/WidgetFrame.tsx']));
-    for (const file of ['page/session.ts', 'error-sentence.ts', 'i18n/errors.ts', 'BoardApp.tsx', 'SignedIn.tsx', 'entry/signing-in/SignInPage.tsx', 'board/TopBar.tsx', 'board/Board.tsx', 'help/index.ts']) expect(main).not.toContain(file);
+    expect([...main]).toEqual(expect.arrayContaining(['page/App.tsx', 'visitors/PublicPage.tsx', 'visitors/PageView.tsx', 'tile/WidgetFrame.tsx']));
+    for (const file of ['page/session.ts', 'server/error-sentence.ts', 'i18n/errors.ts', 'page/BoardApp.tsx', 'page/SignedIn.tsx', 'entry/signing-in/SignInPage.tsx', 'board/TopBar.tsx', 'board/Board.tsx', 'help/index.ts']) expect(main).not.toContain(file);
   });
 
   it('the sign-in page does without the board, and has the first tiles to try', () => {
-    const board = brought('BoardApp.tsx');
+    const board = brought('page/BoardApp.tsx');
     expect([...board]).toEqual(expect.arrayContaining(['page/session.ts', 'entry/signing-in/SignInPage.tsx', 'gallery/StartersToTry.tsx']));
-    for (const file of ['SignedIn.tsx', 'board/Board.tsx', 'tile/card/Tile.tsx', 'chat/ChatPanel.tsx', 'board/TopBar.tsx', 'gallery/GalleryPage.tsx', 'gallery/TakeDialog.tsx', 'look/LookSettings.tsx']) expect(board).not.toContain(file);
+    for (const file of ['page/SignedIn.tsx', 'board/Board.tsx', 'tile/card/Tile.tsx', 'chat/ChatPanel.tsx', 'board/TopBar.tsx', 'gallery/GalleryPage.tsx', 'gallery/TakeDialog.tsx', 'look/LookSettings.tsx']) expect(board).not.toContain(file);
   });
 
   it('a signed-in page has the button and the head of its chat, and what an open chat needs comes after it', () => {
-    const page = brought('SignedIn.tsx');
+    const page = brought('page/SignedIn.tsx');
     expect([...page]).toEqual(expect.arrayContaining(['chat/ChatDock.tsx', 'chat/ChatHead.tsx', 'chat/conversations.ts', 'chat/sending.ts']));
     for (const file of ['chat/OpenConversation.tsx', 'chat/ConversationView.tsx', 'chat/Composer.tsx', 'chat/attachments.ts', 'chat/voice/use-voice.ts']) expect(page).not.toContain(file);
   });
 
   it('what a settings window shows comes after the page too, but not who is offered which entry', () => {
-    const page = brought('SignedIn.tsx');
+    const page = brought('page/SignedIn.tsx');
     expect([...page]).toEqual(expect.arrayContaining(['settings/SettingsFrame.tsx', 'settings/offered.ts']));
     for (const file of ['page/settings.tsx', 'settings/SettingsWindow.tsx', 'settings/entries.ts', 'look/LookSettings.tsx', 'day/RoutinesPanel.tsx', 'entry/admin/Accounts.tsx']) expect(page).not.toContain(file);
     expect([...brought('page/settings.tsx')]).toEqual(expect.arrayContaining(['settings/SettingsWindow.tsx', 'look/LookSettings.tsx', 'day/RoutinesPanel.tsx']));
   });
 
   it('of the notes a page has the tile at rest, and what shows only once somebody opens it comes after it', () => {
-    const page = brought('SignedIn.tsx');
+    const page = brought('page/SignedIn.tsx');
     expect([...page]).toEqual(expect.arrayContaining(['notes/MemoryTile.tsx', 'notes/hub.ts', 'parts/Late.tsx']));
     const opened = ['notes/KnowsDialog.tsx', 'notes/MemoryOpen.tsx', 'notes/NotebookGraph.tsx', 'notes/NotesOfDialog.tsx', 'notes/NotesShared.tsx', 'notes/ShowDialog.tsx'];
     for (const file of ['page/notes-opened.tsx', ...opened]) expect(page).not.toContain(file);
@@ -42,7 +42,7 @@ describe('which code a page loads', () => {
   });
 
   it('the windows of sharing come after the page, and what a tile shows of it at once is there', () => {
-    const page = brought('SignedIn.tsx');
+    const page = brought('page/SignedIn.tsx');
     expect([...page]).toEqual(expect.arrayContaining(['sharing/windows.ts', 'sharing/TileAsks.tsx', 'sharing/who-sees.tsx', 'sharing/like-folder.ts']));
     const windows = ['sharing/ShareDialog.tsx', 'sharing/FolderShareDialog.tsx', 'sharing/AskWindow.tsx', 'sharing/AsksDialog.tsx', 'sharing/ShareLikeFolder.tsx', 'sharing/Lists.tsx'];
     for (const file of ['sharing/opened.ts', ...windows]) expect(page).not.toContain(file);
@@ -50,14 +50,14 @@ describe('which code a page loads', () => {
   });
 
   it('what stands under an answer comes with the conversation', () => {
-    const page = brought('SignedIn.tsx');
+    const page = brought('page/SignedIn.tsx');
     const cards = ['day/RoutineProposal.tsx', 'day/Fits.tsx', 'sharing/PreparedAsk.tsx', 'workbench/JobRequests.tsx', 'workbench/AskedKeys.tsx', 'gallery/OfferCards.tsx', 'gallery/ChatCopies.tsx'];
     for (const file of ['page/answers.tsx', ...cards]) expect(page).not.toContain(file);
     expect([...brought('page/answers.tsx')]).toEqual(expect.arrayContaining(cards));
   });
 
   it('the windows of the workbench, the page of the gallery with what opens from it, and the history of a tile come after the page', () => {
-    const page = brought('SignedIn.tsx');
+    const page = brought('page/SignedIn.tsx');
     expect([...page]).toEqual(expect.arrayContaining(['workbench/windows.tsx', 'workbench/connect.ts', 'gallery/windows.ts', 'gallery/SuggestTiles.tsx', 'tile/windows.ts']));
     const windows = {
       'workbench/opened.ts': ['workbench/ConnectDialog.tsx', 'workbench/PushAddressDialog.tsx', 'workbench/ScriptDialog.tsx'],
@@ -71,7 +71,7 @@ describe('which code a page loads', () => {
   });
 
   it('the first script is small: it brings the language rule and the note of a board shown before, nothing else', () => {
-    expect([...brought('early.ts')].sort()).toEqual(['board-shown.ts', 'early.ts', 'i18n/which.ts']);
+    expect([...brought('early.ts')].sort()).toEqual(['page/board-shown.ts', 'early.ts', 'i18n/which.ts']);
   });
 });
 

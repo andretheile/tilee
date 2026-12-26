@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChatIcon, ExternalIcon, HelpIcon, HistoryIcon, MoreIcon, PaperclipIcon, PencilIcon, PhoneIcon, RefreshIcon, ShareIcon, TermsIcon, UsersIcon } from '../../components/icons.tsx';
+import { ChatIcon, ExternalIcon, HelpIcon, HistoryIcon, MoreIcon, PaperclipIcon, PencilIcon, PhoneIcon, RefreshIcon, ShareIcon, TermsIcon, UsersIcon } from '../../parts/icons.tsx';
 import { t } from '../../i18n/index.ts';
 import { TILE_COMMANDS, withFocus, type TileCommand } from '../../parts/tile-additions.ts';
 import { toChat } from '../../parts/to-chat.ts';

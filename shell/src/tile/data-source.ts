@@ -1,10 +1,9 @@
 // What a tile's frame (WidgetFrame.tsx) reads and writes through: data.ts on a signed-in person's
 // pages, a class of a few lines on those for visitors.
 
-import type { PeopleState, TileMark, TileWriter } from '../server/index.ts';
+import type { PeopleState, QueryAnswer, QueryParam, TileMark, TileWriter } from '../server/index.ts';
 import type { NowLineInput } from '../shared/index.ts';
 import { t } from '../i18n/index.ts';
-import type { QueryAnswer, QueryParam } from '../request.ts';
 
 export interface DataEntry {
   data: unknown;

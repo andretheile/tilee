@@ -2,7 +2,7 @@
 // browser opens a stream again by itself after a short gap; one that it gave up is opened anew here.
 
 import { useCallback, useSyncExternalStore } from 'react';
-import { reconnectPause } from '../reach.ts';
+import { reconnectPause } from './reach.ts';
 import { whenSignedOut } from './session.ts';
 
 /** Whoever has the session: opens the stream, and is told how it is. */

@@ -3,8 +3,7 @@
 
 import { closeLogin, runs, signIn, whenConnected } from '../../agents/index.ts';
 import { held } from '../../parts/held.ts';
-import { HubError } from '../../request.ts';
-import { ask, kept, whenFirstUp, type FirstVisitChoice } from '../../server/index.ts';
+import { ask, HubError, kept, whenFirstUp, type FirstVisitChoice } from '../../server/index.ts';
 import type { AgentName } from '../../shared/index.ts';
 
 /** The first visit and the account's workspace. */

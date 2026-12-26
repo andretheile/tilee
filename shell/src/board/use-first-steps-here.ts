@@ -7,8 +7,8 @@ import { closeSettings } from '../parts/settings-window.ts';
 import type { ChatDock } from '../parts/to-chat.ts';
 import { useKept } from '../server/index.ts';
 import type { Said } from '../shared/index.ts';
-import { closeFolder, folderOfPath } from '../sheet.ts';
-import { wall } from '../wall.ts';
+import { closeFolder, folderOfPath } from '../parts/sheet.ts';
+import { wall } from '../parts/wall.ts';
 import type { Here } from './use-here.ts';
 
 /** The First steps card: on the person's own board, not while acting for a page account, arranging or in a folder. Asked for, it closes what covers it. */

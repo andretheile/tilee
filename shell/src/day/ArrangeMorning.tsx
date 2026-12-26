@@ -11,15 +11,14 @@
 
 import { useEffect, useId, useRef, useState, type Ref } from 'react';
 import { agents } from '../agents/index.ts';
-import { WithHint } from '../components/Hint.tsx';
-import { SpinnerIcon } from '../components/icons.tsx';
-import { SettingsFoot, useUnsaved } from '../components/settings-foot.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
+import { WithHint } from '../parts/Hint.tsx';
+import { SpinnerIcon } from '../parts/icons.tsx';
+import { SettingsFoot, useUnsaved } from '../parts/settings-foot.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
 import { session } from '../entry/index.ts';
-import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
-import { useKept, type Agents, type ChannelName, type Routine, type Routines } from '../server/index.ts';
-import { settingsPlace } from '../settings-place.ts';
+import { errorSentence, useKept, type Agents, type ChannelName, type Routine, type Routines } from '../server/index.ts';
+import { settingsPlace } from '../words/settings-place.ts';
 import { CHANNEL_TEXT, channels, usableChannels } from './channels.ts';
 import { scheduleText } from './routine-words.ts';
 import { createRoutine, routines, updateRoutine } from './routines.ts';

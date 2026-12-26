@@ -2,14 +2,12 @@
 
 import { useState } from 'react';
 import { startRegistration, type PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser';
-import { Field } from '../../components/Hint.tsx';
-import { CheckIcon, CloseIcon, PencilIcon, PlusIcon, SpinnerIcon, TrashIcon, WarningIcon } from '../../components/icons.tsx';
-import { useUnsaved } from '../../components/settings-foot.tsx';
-import { LoadingRows } from '../../components/Skeleton.tsx';
-import { errorSentence } from '../../error-sentence.ts';
+import { Field } from '../../parts/Hint.tsx';
+import { CheckIcon, CloseIcon, PencilIcon, PlusIcon, SpinnerIcon, TrashIcon, WarningIcon } from '../../parts/icons.tsx';
+import { useUnsaved } from '../../parts/settings-foot.tsx';
+import { LoadingRows } from '../../parts/Skeleton.tsx';
 import { formatDate, t, tx } from '../../i18n/index.ts';
-import { HubError } from '../../request.ts';
-import { ask, askOnce, kept, useLoaded, type PasskeyInfo } from '../../server/index.ts';
+import { ask, askOnce, errorSentence, HubError, kept, useLoaded, type PasskeyInfo } from '../../server/index.ts';
 import { checkPasskeyName, PASSKEY_NAME_MAX } from '../../shared/index.ts';
 import { passkeyErrorText, passkeyProblemText, passkeysSupported } from '../passkeys.ts';
 import { confirmationFor, usePasswordAgain } from '../password-again.tsx';

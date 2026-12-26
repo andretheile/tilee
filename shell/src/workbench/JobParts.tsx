@@ -2,7 +2,7 @@
 // labels are the tile author's text, shown as text only, and only an answer that the question takes starts the job.
 
 import { useId, useState } from 'react';
-import { dayOf } from '../calendar.ts';
+import { dayOf } from '../parts/calendar.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import type { JobAsk, JobDefinition, JobRun } from '../server/index.ts';
 import { askDays, checkAnswer } from '../shared/index.ts';

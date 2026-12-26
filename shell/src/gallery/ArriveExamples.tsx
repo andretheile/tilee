@@ -5,7 +5,7 @@
 
 import { useEffect, useId, useState } from 'react';
 import { PreviewFrame } from '../tile/index.ts';
-import { useMedia } from '../hooks.ts';
+import { useMedia } from '../parts/hooks.ts';
 import { t, useLanguage } from '../i18n/index.ts';
 import { useAnswer } from '../parts/use-answer.ts';
 import type { LibraryEntry, LibraryEntryFull } from '../server/index.ts';

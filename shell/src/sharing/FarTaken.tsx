@@ -2,8 +2,8 @@
 // it with one press.
 
 import { useState } from 'react';
-import { useAction } from '../action.ts';
-import { SpinnerIcon, UsersIcon } from '../components/icons.tsx';
+import { useAction } from '../parts/action.ts';
+import { SpinnerIcon, UsersIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { useKept, type TakenIn } from '../server/index.ts';
 import { sharedTitle } from '../tile/index.ts';

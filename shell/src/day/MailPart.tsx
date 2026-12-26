@@ -1,10 +1,10 @@
 // Mail in Settings, Notifications: it needs an address that the person confirmed.
 
-import { useAction } from '../action.ts';
-import { SwitchRow } from '../components/SwitchRow.tsx';
+import { useAction } from '../parts/action.ts';
+import { SwitchRow } from '../parts/SwitchRow.tsx';
 import { t } from '../i18n/index.ts';
 import type { MailChannel, MailSwitches } from '../server/index.ts';
-import { settingsPlace } from '../settings-place.ts';
+import { settingsPlace } from '../words/settings-place.ts';
 import { AssistantSwitch, Way } from './ChannelParts.tsx';
 import { setMail } from './channels.ts';
 

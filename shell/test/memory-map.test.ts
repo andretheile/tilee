@@ -4,7 +4,7 @@
 // somebody's health nor what somebody else wrote.
 
 import { describe, expect, it } from 'vitest';
-import { aboutHealth } from '../src/health-words.ts';
+import { aboutHealth } from '../src/words/health-words.ts';
 import { around, ring, smallAround } from '../src/notes/around.ts';
 import { atRest, lineOf, showsAtRest } from '../src/notes/at-rest.ts';
 import { EMPTY_OUTLINE, knownPages, linksByGraph, newestPage, othersKey, pageKey, tileKey, withOthers, withTiles } from '../src/notes/pages.ts';

@@ -9,13 +9,13 @@
 // shown with what it keeps, and, for a page someone else wrote, who wrote it by the hub's own record.
 
 import { useId } from 'react';
-import { useAction } from '../action.ts';
-import { WithHint } from '../components/Hint.tsx';
-import { SpinnerIcon, UsersIcon } from '../components/icons.tsx';
+import { useAction } from '../parts/action.ts';
+import { WithHint } from '../parts/Hint.tsx';
+import { SpinnerIcon, UsersIcon } from '../parts/icons.tsx';
 import { useAccount } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import type { AccountUser, PageAuthor, PeopleAnswer, TilePeople } from '../server/index.ts';
-import { settingsPlace } from '../settings-place.ts';
+import { settingsPlace } from '../words/settings-place.ts';
 import { answerPeople } from '../tile/index.ts';
 
 /** Who wrote a page that is not the owner's own builder's, in one sentence. */

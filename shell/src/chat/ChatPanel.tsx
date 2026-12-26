@@ -6,8 +6,8 @@
 import { useEffect, useState } from 'react';
 import { agentOf, agents, availability, canRun, deadlines } from '../agents/index.ts';
 import { chunk } from '../chunks.ts';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { useChunk, useNow, useNowUntil, useSoon } from '../hooks.ts';
+import { LoadingRows } from '../parts/Skeleton.tsx';
+import { useChunk, useNow, useNowUntil, useSoon } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { useHeld } from '../parts/held.ts';
 import { KnowsWindow } from '../parts/knows-window.ts';

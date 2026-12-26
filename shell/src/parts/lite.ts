@@ -5,7 +5,7 @@
 // nothing here needs to follow it while the page runs. A browser that refuses storage follows the
 // address for that load. lite.css holds its rules, under `:root[data-lite]`.
 
-import { resolveTheme, type ThemeFile, type ThemeTokens } from './shared/index.ts';
+import { resolveTheme, type ThemeFile, type ThemeTokens } from '../shared/index.ts';
 
 const STORAGE_KEY = 'board-lite';
 

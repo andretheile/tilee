@@ -2,12 +2,11 @@
 // again only when asked.
 
 import { useEffect, useState } from 'react';
-import { useAction } from '../action.ts';
-import { WithHint } from '../components/Hint.tsx';
-import { ReloadIcon, SpinnerIcon, WarningIcon } from '../components/icons.tsx';
+import { useAction } from '../parts/action.ts';
+import { WithHint } from '../parts/Hint.tsx';
+import { ReloadIcon, SpinnerIcon, WarningIcon } from '../parts/icons.tsx';
 import { formatDate, t } from '../i18n/index.ts';
-import { RefusedError } from '../request.ts';
-import type { KeptFileInfo, NoKeptFiles } from '../server/index.ts';
+import { RefusedError, type KeptFileInfo, type NoKeptFiles } from '../server/index.ts';
 import { sizeText } from '../words/storage.ts';
 import { useWorkspace } from '../workspace/index.ts';
 import { databaseError, KEPT_PAGE, loadKept, removeKept, useLookedUp, useTablesAndKeptStamp, verifyKept, type KeptPage } from './database.ts';

@@ -3,11 +3,8 @@
 // handed the hub's options, and what it returns is sent back.
 
 import { browserSupportsWebAuthn, WebAuthnError } from '@simplewebauthn/browser';
-import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
-import { UnreachableError } from '../reach.ts';
-import { HubError } from '../request.ts';
-import type { PasskeyInfo } from '../server/index.ts';
+import { errorSentence, HubError, UnreachableError, type PasskeyInfo } from '../server/index.ts';
 import { PASSKEY_NAME_MAX } from '../shared/index.ts';
 
 /**

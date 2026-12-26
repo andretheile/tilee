@@ -3,15 +3,15 @@
 // and from a builder's answer that changed them.
 
 import { useId, useRef, type ReactNode } from 'react';
-import { useAction } from '../action.ts';
-import { CloseButton } from '../components/CloseButton.tsx';
-import { WithHint } from '../components/Hint.tsx';
-import { SpinnerIcon } from '../components/icons.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
+import { useAction } from '../parts/action.ts';
+import { CloseButton } from '../parts/CloseButton.tsx';
+import { WithHint } from '../parts/Hint.tsx';
+import { SpinnerIcon } from '../parts/icons.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
 import { t } from '../i18n/index.ts';
 import { canReach } from '../rules/workspace.ts';
 import type { PlaybookInfo } from '../server/index.ts';
-import { useWindow } from '../windows.ts';
+import { useWindow } from '../parts/windows.ts';
 import { useWorkspace } from '../workspace/index.ts';
 import { cannotSwitchOn, stateSentence, stateWord, takenSentence } from './playbook-words.ts';
 import { switchPlaybook, usePlaybooks, useRefusal } from './playbooks.ts';

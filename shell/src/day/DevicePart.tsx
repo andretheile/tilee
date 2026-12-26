@@ -2,13 +2,12 @@
 // joins the list; each stands there by its browser and system, the one in use as this one, and Remove ends it.
 
 import { useState } from 'react';
-import { useAction } from '../action.ts';
-import { SpinnerIcon, TrashIcon } from '../components/icons.tsx';
-import { SwitchRow } from '../components/SwitchRow.tsx';
-import { errorSentence } from '../error-sentence.ts';
-import { fullTime } from '../hooks.ts';
+import { useAction } from '../parts/action.ts';
+import { SpinnerIcon, TrashIcon } from '../parts/icons.tsx';
+import { SwitchRow } from '../parts/SwitchRow.tsx';
+import { fullTime } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
-import type { DeviceChannel, DeviceSwitches } from '../server/index.ts';
+import { errorSentence, type DeviceChannel, type DeviceSwitches } from '../server/index.ts';
 import { AsksSwitch, AssistantSwitch, Way } from './ChannelParts.tsx';
 import { allowThisDevice, removeDevice, setDevices } from './channels.ts';
 import { pushBlocked, PushRefused, pushSupport, thisDevice } from './this-device.ts';

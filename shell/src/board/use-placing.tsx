@@ -2,7 +2,7 @@
 // also on a phone, where nothing is dragged.
 
 import type { ReactNode } from 'react';
-import { ArrangeIcon, FolderIcon, FrameIcon, ImageIcon, LeaveIcon, PencilIcon, RemoveIcon } from '../components/icons.tsx';
+import { ArrangeIcon, FolderIcon, FrameIcon, ImageIcon, LeaveIcon, PencilIcon, RemoveIcon } from '../parts/icons.tsx';
 import { addToFolder, takeOutOfFolder, withCover, withTile } from './folders.ts';
 import { t } from '../i18n/index.ts';
 import type { TileMenuEntry } from '../parts/TileMenuPopover.tsx';
@@ -10,7 +10,7 @@ import { hasAssistantHere } from '../rules/assistants.ts';
 import type { BoardResponse } from '../server/index.ts';
 import { folderByKey, folderName, folderOf, hasPinnedWidget, type PinnedFolder } from '../shared/index.ts';
 import { TileMenu } from '../tile/index.ts';
-import { wall } from '../wall.ts';
+import { wall } from '../parts/wall.ts';
 import { showTile } from './new-tiles.ts';
 import type { Arrangement } from './use-arrangement.ts';
 import { useFolderAsks } from './use-folder-asks.tsx';

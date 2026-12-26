@@ -1,9 +1,9 @@
 // What the builder asks to start, under the answer of the run that asked: the job with what it would run, and "Start" and
 // "Not now". Starting is always the person's press, and starts only what the card shows.
 
-import { useAction } from '../action.ts';
-import { CheckIcon, CloseIcon, JobIcon, PlayIcon, SpinnerIcon, WarningIcon } from '../components/icons.tsx';
-import { waitingWord } from '../components/Waking.tsx';
+import { useAction } from '../parts/action.ts';
+import { CheckIcon, CloseIcon, JobIcon, PlayIcon, SpinnerIcon, WarningIcon } from '../parts/icons.tsx';
+import { waitingWord } from '../parts/Waking.tsx';
 import { t, tx } from '../i18n/index.ts';
 import { useKept, type JobRequest } from '../server/index.ts';
 import { useWaking } from '../workspace/index.ts';

@@ -1,8 +1,7 @@
 // An error that came because the workspace is not there says why, which is the page's to know: the hub answers only that it
 // is offline. The sentences are in error-sentence.ts.
 
-import { NOT_THERE, NOT_WOKEN } from '../error-sentence.ts';
-import { HubError } from '../request.ts';
+import { HubError, NOT_THERE, NOT_WOKEN } from '../server/index.ts';
 import { sleeps, wakeFailure } from '../rules/workspace.ts';
 import { whyNotThere, workspace } from './state.ts';
 

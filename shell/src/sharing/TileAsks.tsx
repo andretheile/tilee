@@ -2,9 +2,9 @@
 // asked or answered, which opens all of the tile's, and one for a question that is prepared for them and not sent.
 
 import { useCallback, useState } from 'react';
-import { useAction } from '../action.ts';
-import { Facts } from '../components/Facts.tsx';
-import { ChevronIcon } from '../components/icons.tsx';
+import { useAction } from '../parts/action.ts';
+import { Facts } from '../parts/Facts.tsx';
+import { ChevronIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import type { Ask } from '../server/index.ts';
 import { AskAnswers, askedNote } from './AskAnswers.tsx';

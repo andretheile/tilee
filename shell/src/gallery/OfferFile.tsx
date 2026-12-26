@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertIcon } from '../components/icons.tsx';
+import { AlertIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { ShownText } from '../parts/ShownText.tsx';
 import type { LibraryFile, LibraryProblem } from '../server/index.ts';

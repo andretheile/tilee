@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { errorSentence } from '../error-sentence.ts';
+import { errorSentence } from '../server/index.ts';
 
 /** The step after which its window goes: the button stays busy until then, and is free again only when it was refused (action.ts frees it always). */
 export function useLastStep(onDone: () => void) {

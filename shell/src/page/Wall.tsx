@@ -7,13 +7,13 @@
 // browser without it knows only the presses on the page itself.
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { ReachBanner } from '../components/Connection.tsx';
-import { ExpandIcon, MoreIcon, ShrinkIcon, WarningIcon } from '../components/icons.tsx';
+import { ReachBanner } from '../parts/Connection.tsx';
+import { ExpandIcon, MoreIcon, ShrinkIcon, WarningIcon } from '../parts/icons.tsx';
 import { formatDate, t } from '../i18n/index.ts';
-import { reloadWall } from '../page-build.ts';
+import { reloadWall } from '../parts/page-build.ts';
 import { Head, useModal } from '../parts/Dialog.tsx';
-import { hubFetch } from '../reach.ts';
-import { canStayAwake, chooseWall, isNight, readNight, screenHint } from '../wall.ts';
+import { hubFetch } from '../server/index.ts';
+import { canStayAwake, chooseWall, isNight, readNight, screenHint } from '../parts/wall.ts';
 import { auth, connection, reconnect } from './session.ts';
 
 /** How long the way out shows after a touch. */

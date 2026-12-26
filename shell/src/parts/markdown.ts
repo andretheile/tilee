@@ -9,7 +9,7 @@
 // It is linear in the length of the text: closing markers and brackets are found through indexes
 // made once per paragraph, and nesting is capped, so a hostile answer cannot make it slow.
 
-import { t } from './i18n/index.ts';
+import { t } from '../i18n/index.ts';
 
 export type Inline =
   | { kind: 'text'; text: string }

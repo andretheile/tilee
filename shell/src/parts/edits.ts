@@ -2,14 +2,11 @@
 // the workspace makes it, or the hub itself on a board that lives there, and it is over once the board shows it. When it
 // was not made, the board goes back to what it has, and a sentence over it says why.
 
-import { errorSentence, notWoken } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
 import { toldText, type Told } from '../i18n/said.ts';
-import { holdReload } from '../page-build.ts';
-import { UnreachableError, whenBack } from '../reach.ts';
-import { HubError } from '../request.ts';
+import { holdReload } from './page-build.ts';
 import { isWaking } from '../rules/workspace.ts';
-import { outcomeOf, outcomeThere, whenSignedOut, type BoardChanged, type BoardResponse } from '../server/index.ts';
+import { errorSentence, HubError, notWoken, outcomeOf, outcomeThere, UnreachableError, whenBack, whenSignedOut, type BoardChanged, type BoardResponse } from '../server/index.ts';
 import { dropBoardNotice, sayOverBoard } from './board-notice.ts';
 import { store, type Read } from './store.ts';
 

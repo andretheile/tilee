@@ -1,12 +1,12 @@
 // Stage 2 of a copy's way to others: offering it to this server's gallery, or what is there of it.
 
 import { useState } from 'react';
-import { useAction } from '../action.ts';
-import { AlertIcon, SpinnerIcon } from '../components/icons.tsx';
-import { navigate, relativeTime } from '../hooks.ts';
+import { useAction } from '../parts/action.ts';
+import { AlertIcon, SpinnerIcon } from '../parts/icons.tsx';
+import { navigate, relativeTime } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import type { OwnEntryState, PreparedOffer } from '../server/index.ts';
-import { showWhenThere } from '../show-place.ts';
+import { showWhenThere } from '../parts/show-place.ts';
 import { ServerConsent } from './Consents.tsx';
 import { withdrawEntry } from './library.ts';
 import { Failed, Stage } from './Stage.tsx';

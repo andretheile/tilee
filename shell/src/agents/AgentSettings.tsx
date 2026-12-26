@@ -2,8 +2,8 @@
 // much internet the assistant and routines have (Internet.tsx). The hub keeps them.
 
 import { useCallback, useRef, useState } from 'react';
-import { WithHint } from '../components/Hint.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
+import { WithHint } from '../parts/Hint.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
 import { t, tx } from '../i18n/index.ts';
 import { useKept, useLoaded } from '../server/index.ts';
 import { AGENT_NAMES, AGENT_SERVICES, RUN_KINDS, type AgentName, type RunKind } from '../shared/index.ts';

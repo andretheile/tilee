@@ -1,8 +1,8 @@
 // What keeps a tile of the person's own current, its refresh script or a routine of theirs, as every part of the tile shows it.
 
 import type { ReactNode } from 'react';
-import { CloseIcon } from '../../components/icons.tsx';
-import { useNow } from '../../hooks.ts';
+import { CloseIcon } from '../../parts/icons.tsx';
+import { useNow } from '../../parts/hooks.ts';
 import { t } from '../../i18n/index.ts';
 import { useHeld } from '../../parts/held.ts';
 import type { TileRefresh } from '../../parts/TileMenuPopover.tsx';

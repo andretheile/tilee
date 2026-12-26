@@ -5,12 +5,11 @@
 
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { StandardBackdrop } from '../look/index.ts';
-import { type Connection, ConnectionIndicator } from '../components/Connection.tsx';
-import { BoardMark, LockIcon } from '../components/icons.tsx';
-import { useApplyTheme, useThemeTokens } from '../hooks.ts';
+import { type Connection, ConnectionIndicator } from '../parts/Connection.tsx';
+import { BoardMark, LockIcon } from '../parts/icons.tsx';
+import { useApplyTheme, useThemeTokens } from '../parts/hooks.ts';
 import { t, tx } from '../i18n/index.ts';
-import { askQuery, type QueryAnswer, type QueryParam } from '../request.ts';
-import { ask, type BehindLink } from '../server/index.ts';
+import { ask, askQuery, type BehindLink, type QueryAnswer, type QueryParam } from '../server/index.ts';
 import type { ThemeTokens } from '../shared/index.ts';
 import { type DataEntry, type DataSource, EmbedBody, type FrameExtent, shownTitle, WidgetFrame } from '../tile/index.ts';
 import { type Refusal, refusalOf, Stopped, useVisitorStream, VisitorStatus } from './Visitor.tsx';

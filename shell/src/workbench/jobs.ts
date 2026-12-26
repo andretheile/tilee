@@ -1,10 +1,8 @@
 // The jobs of the person's tiles, long scripts that only the person starts: the list with the one that runs and what the
 // builder asks to start, and what the person does with them.
 
-import { errorSentence, notWoken, offlineSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
-import { HubError } from '../request.ts';
-import { ask, kept, useOf, type Job, type Jobs } from '../server/index.ts';
+import { ask, errorSentence, HubError, kept, notWoken, offlineSentence, useOf, type Job, type Jobs } from '../server/index.ts';
 
 export const jobs = kept('GET /api/jobs');
 

@@ -1,6 +1,6 @@
 // Which app asks, and where the person goes afterwards: what they can check before they say yes.
 
-import { CheckIcon, WarningIcon } from '../../components/icons.tsx';
+import { CheckIcon, WarningIcon } from '../../parts/icons.tsx';
 import { t, tx } from '../../i18n/index.ts';
 import type { AuthorizationView } from '../../server/index.ts';
 

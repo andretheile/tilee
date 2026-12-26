@@ -2,11 +2,10 @@
 // question shows what the workspace said of the table, and the yes sends exactly that back (the hub refuses it when the
 // question changed meanwhile). What the workspace has not confirmed yet is said so.
 
-import { useAction } from '../action.ts';
-import { WarningIcon } from '../components/icons.tsx';
+import { useAction } from '../parts/action.ts';
+import { WarningIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
-import { HubError } from '../request.ts';
-import type { AssistantGrant, TableFacts } from '../server/index.ts';
+import { HubError, type AssistantGrant, type TableFacts } from '../server/index.ts';
 import { useWorkspace } from '../workspace/index.ts';
 import { allowAssistant, databaseError, declineAssistant, loadGrants, takeBackFromAssistant, useLookedUp, useTablesAndKeptStamp } from './database.ts';
 

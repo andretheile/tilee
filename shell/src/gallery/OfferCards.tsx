@@ -5,18 +5,16 @@
 // prompts for the builder and stay English (rules.ts).
 
 import { useEffect, useRef, useState } from 'react';
-import { useAction } from '../action.ts';
-import { CheckIcon, KeyIcon, PlugIcon, SpinnerIcon, WrenchIcon } from '../components/icons.tsx';
+import { useAction } from '../parts/action.ts';
+import { CheckIcon, KeyIcon, PlugIcon, SpinnerIcon, WrenchIcon } from '../parts/icons.tsx';
 import { session } from '../entry/index.ts';
 import { toChat } from '../parts/to-chat.ts';
 import { joinAnd, PreviewFrame } from '../tile/index.ts';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { waitingWord } from '../components/Waking.tsx';
-import { errorSentence } from '../error-sentence.ts';
+import { LoadingRows } from '../parts/Skeleton.tsx';
+import { waitingWord } from '../parts/Waking.tsx';
 import { t, useLanguage } from '../i18n/index.ts';
 import { useAnswer } from '../parts/use-answer.ts';
-import { HubError } from '../request.ts';
-import type { LibraryEntryFull, OfferCard } from '../server/index.ts';
+import { errorSentence, HubError, type LibraryEntryFull, type OfferCard } from '../server/index.ts';
 import { changeRequest } from '../words/taken-tiles.ts';
 import { libraryEntry } from './library.ts';
 import { useLibraryNews } from './news.ts';

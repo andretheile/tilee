@@ -3,9 +3,9 @@
 // person's own board (OnTile.tsx).
 
 import { useId, useRef, useState } from 'react';
-import { CloseButton } from '../components/CloseButton.tsx';
+import { CloseButton } from '../parts/CloseButton.tsx';
 import { t } from '../i18n/index.ts';
-import { useWindow } from '../windows.ts';
+import { useWindow } from '../parts/windows.ts';
 import { useCompact } from './compact.ts';
 import { TileRunBody, type AtHome } from './TileRunBody.tsx';
 

@@ -2,12 +2,11 @@
 // account is made with.
 
 import { useState } from 'react';
-import { CheckIcon } from '../../components/icons.tsx';
-import { navigate } from '../../hooks.ts';
+import { CheckIcon } from '../../parts/icons.tsx';
+import { navigate } from '../../parts/hooks.ts';
 import { t, tx } from '../../i18n/index.ts';
-import { HubError } from '../../request.ts';
-import type { IdentityWaiting, SigninOptions } from '../../server/index.ts';
-import { settingsPlace } from '../../settings-place.ts';
+import { HubError, type IdentityWaiting, type SigninOptions } from '../../server/index.ts';
+import { settingsPlace } from '../../words/settings-place.ts';
 import { LOGIN_PATH } from '../../words/login-path.ts';
 import { FormError, PASSWORD_MIN, PasswordField, SubmitButton } from '../forms.tsx';
 import { mailMessage } from '../mail-words.ts';

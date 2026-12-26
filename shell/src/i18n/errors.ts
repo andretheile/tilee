@@ -26,7 +26,7 @@ import {
   SECRET_RESERVED_PREFIXES,
 } from '../shared/index.ts';
 import { formatNumber, t } from './index.ts';
-import { settingsPlace } from '../settings-place.ts';
+import { settingsPlace } from '../words/settings-place.ts';
 
 /**
  * For a person whose builder an administrator switched off: the chat's and the empty board's one

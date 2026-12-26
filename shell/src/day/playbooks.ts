@@ -2,9 +2,8 @@
 // switching them on and off. Only their owner's page ever gets them.
 
 import { useEffect, useSyncExternalStore } from 'react';
-import { errorSentence } from '../error-sentence.ts';
 import { saidText } from '../i18n/said.ts';
-import { ask, kept, outcomeOf, useKept, whenSignedOut, type PlaybookInfo, type TriggerOutcome } from '../server/index.ts';
+import { ask, errorSentence, kept, outcomeOf, useKept, whenSignedOut, type PlaybookInfo, type TriggerOutcome } from '../server/index.ts';
 
 const playbooks = kept('GET /api/playbooks');
 

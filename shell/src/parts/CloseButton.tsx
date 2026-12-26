@@ -3,7 +3,7 @@
 
 import { useLayoutEffect, useRef, useState } from 'react';
 import { t } from '../i18n/index.ts';
-import { subscribeWindows } from '../windows.ts';
+import { subscribeWindows } from './windows.ts';
 import { BackIcon, CloseIcon } from './icons.tsx';
 
 export function CloseButton({ onClick, label }: { onClick: () => void; /** What it does, where closing does more than that. */ label?: string }) {

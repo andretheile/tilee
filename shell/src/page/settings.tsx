@@ -20,7 +20,7 @@ import {
   useAccount,
 } from '../entry/index.ts';
 import { ProposalsSettings, ShareLook } from '../gallery/index.ts';
-import { navigate } from '../hooks.ts';
+import { navigate } from '../parts/hooks.ts';
 import { DrawingChoice, LookSettings } from '../look/index.ts';
 import { LookForOthers } from '../parts/look-for-others.ts';
 import { toChat } from '../parts/to-chat.ts';

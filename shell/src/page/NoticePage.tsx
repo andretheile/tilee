@@ -8,15 +8,14 @@
 // entry in WORDS.
 
 import { useEffect, useState } from 'react';
-import { linkTo } from '../hooks.ts';
+import { linkTo } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
-import { send } from '../request.ts';
 import { AuthLayout } from '../entry/index.ts';
 import { StandardLookUnlessBoard } from '../look/index.ts';
-import type { OperatorText } from '../server/index.ts';
+import { send, type OperatorText } from '../server/index.ts';
 import type { OperatorTextName } from '../shared/index.ts';
 import { useServerOptions } from '../parts/Foot.tsx';
-import { Markdown } from './Markdown.tsx';
+import { Markdown } from '../parts/Markdown.tsx';
 
 /** What the page says around each text, in the page's language when it is called. */
 const WORDS: Record<OperatorTextName, () => { title: string; lead: (app: string, host: string) => string; none: string }> = {

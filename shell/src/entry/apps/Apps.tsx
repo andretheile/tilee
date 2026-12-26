@@ -4,13 +4,12 @@
 // last used), and removes an app's access, which ends it at once; removing asks no password.
 
 import { useId, useState } from 'react';
-import { WithHint } from '../../components/Hint.tsx';
-import { CheckIcon, CopyIcon, SpinnerIcon, TrashIcon } from '../../components/icons.tsx';
-import { LoadingRows } from '../../components/Skeleton.tsx';
-import { errorSentence } from '../../error-sentence.ts';
-import { fullTime, relativeTime, useNow } from '../../hooks.ts';
+import { WithHint } from '../../parts/Hint.tsx';
+import { CheckIcon, CopyIcon, SpinnerIcon, TrashIcon } from '../../parts/icons.tsx';
+import { LoadingRows } from '../../parts/Skeleton.tsx';
+import { fullTime, relativeTime, useNow } from '../../parts/hooks.ts';
 import { formatDate, t } from '../../i18n/index.ts';
-import { ask, kept, useLoaded, type AppGrant, type AppScope } from '../../server/index.ts';
+import { ask, errorSentence, kept, useLoaded, type AppGrant, type AppScope } from '../../server/index.ts';
 import { APP_SCOPES } from './scopes.ts';
 
 const grants = kept('GET /api/oauth/grants');

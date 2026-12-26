@@ -2,19 +2,18 @@
 // stands in them; the bar, the chat and the tiles are other areas'.
 
 import { useCallback, useEffect, useId, useRef, type ReactNode } from 'react';
-import { LoadingRows } from '../components/Skeleton.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
 import { PlaceButton, SaidOverBoard, TileSheet, TopBar, ToTop, useHeldSheet } from '../board/index.ts';
 import { ActingBanner, session } from '../entry/index.ts';
-import { errorSentence } from '../error-sentence.ts';
-import { linkTo, useSearch } from '../hooks.ts';
+import { linkTo, useSearch } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { PageFoot } from '../parts/Foot.tsx';
 import { useHeld } from '../parts/held.ts';
 import { toChat } from '../parts/to-chat.ts';
-import { kept, useKept, useSigninOptions, type SharedWidget, type BoardResponse } from '../server/index.ts';
+import { errorSentence, kept, useKept, useSigninOptions, type BoardResponse, type SharedWidget } from '../server/index.ts';
 import { type ThemeTokens } from '../shared/index.ts';
 import { Lists, SharedTiles } from '../sharing/index.ts';
-import { closeSheet, isFullSearch, openTile, setSheetFull } from '../sheet.ts';
+import { closeSheet, isFullSearch, openTile, setSheetFull } from '../parts/sheet.ts';
 import { endedSentence, endedText, MarkNotice, SharedTile, shownTitle, waitingTiles, type TileOfAnother } from '../tile/index.ts';
 import { connection } from './session.ts';
 

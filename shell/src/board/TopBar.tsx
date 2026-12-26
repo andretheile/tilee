@@ -1,11 +1,11 @@
 // The bar at the top of the board and of the pages around it, with its one menu and what other areas have in it (inBar).
 
 import type { ComponentType, ReactNode, RefObject } from 'react';
-import { ConnectionIndicator, type Connection } from '../components/Connection.tsx';
-import { BackIcon } from '../components/icons.tsx';
+import { ConnectionIndicator, type Connection } from '../parts/Connection.tsx';
+import { BackIcon } from '../parts/icons.tsx';
 import { BarOrnament } from '../look/index.ts';
 import { AccountMenu, showFirstSteps, useAccount, useWorkspaceBeingMade } from '../entry/index.ts';
-import { linkTo, navigate } from '../hooks.ts';
+import { linkTo, navigate } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import type { MenuEntry } from '../parts/MenuPopover.tsx';
 import { offers } from '../parts/offers.ts';
@@ -14,7 +14,7 @@ import type { Read } from '../parts/store.ts';
 import type { BoardResponse } from '../server/index.ts';
 import type { ThemeTokens } from '../shared/index.ts';
 import { boardTitle } from '../tile/index.ts';
-import { wall } from '../wall.ts';
+import { wall } from '../parts/wall.ts';
 import { AddMenu, type PutBack } from './AddMenu.tsx';
 import { usePinnedBar } from './use-pinned-bar.ts';
 import { WorkspaceMark } from './WorkspaceMark.tsx';

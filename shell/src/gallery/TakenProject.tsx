@@ -1,7 +1,7 @@
 import { t } from '../i18n/index.ts';
 import { FromPyPI, Hosts, MainPackage, PackagesList, Reach } from '../parts/ProjectParts.tsx';
 import type { EntryProjectView, LibraryEntry } from '../server/index.ts';
-import { settingsPlace } from '../settings-place.ts';
+import { settingsPlace } from '../words/settings-place.ts';
 
 /**
  * The project of packages an entry goes with, as the hub copied it from the record of the person who

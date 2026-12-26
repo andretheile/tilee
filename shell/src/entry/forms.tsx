@@ -2,12 +2,9 @@
 // refuses.
 
 import { useCallback, useEffect, useState } from 'react';
-import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
-import { SpinnerIcon } from '../components/icons.tsx';
-import { UnreachableError } from '../reach.ts';
-import { HubError } from '../request.ts';
-import { askSigninOptions, type SigninOptions } from '../server/index.ts';
+import { SpinnerIcon } from '../parts/icons.tsx';
+import { askSigninOptions, errorSentence, HubError, UnreachableError, type SigninOptions } from '../server/index.ts';
 
 /** The fewest characters of a password. */
 export const PASSWORD_MIN = 10;

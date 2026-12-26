@@ -10,10 +10,10 @@
 import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'react';
 import type { Chunk } from '../chunks.ts';
 import { Backdrop } from '../look/index.ts';
-import type { Connection } from '../components/Connection.tsx';
+import type { Connection } from '../parts/Connection.tsx';
 import { PageFoot } from '../parts/Foot.tsx';
-import { LockIcon } from '../components/icons.tsx';
-import { useApplyTheme, useThemeTokens } from '../hooks.ts';
+import { LockIcon } from '../parts/icons.tsx';
+import { useApplyTheme, useThemeTokens } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { ask, type AccountPage, type PageWidget } from '../server/index.ts';
 import { type DataEntry, shownTitle } from '../tile/index.ts';

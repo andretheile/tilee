@@ -3,13 +3,12 @@
 // which asks first.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useAction, type Action } from '../action.ts';
-import { CheckIcon, ChevronIcon, ExternalIcon, PlusIcon, SpinnerIcon, TrashIcon } from '../components/icons.tsx';
-import { errorSentence } from '../error-sentence.ts';
+import { useAction, type Action } from '../parts/action.ts';
+import { CheckIcon, ChevronIcon, ExternalIcon, PlusIcon, SpinnerIcon, TrashIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { useHeld } from '../parts/held.ts';
 import { MenuPopover, type MenuEntry } from '../parts/MenuPopover.tsx';
-import { useKept, type Conversation, type TileChat, type BoardResponse } from '../server/index.ts';
+import { errorSentence, useKept, type BoardResponse, type Conversation, type TileChat } from '../server/index.ts';
 import { folderByKey, folderName, hasPinnedWidget, isFolder, parseWidgetRef } from '../shared/index.ts';
 import { shownTitle } from '../tile/index.ts';
 import { useShownBoard } from './around.ts';

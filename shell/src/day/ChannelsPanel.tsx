@@ -3,7 +3,7 @@
 // service, what the board sends there, and how to switch it off.
 
 import { useEffect } from 'react';
-import { LoadingRows } from '../components/Skeleton.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
 import { t } from '../i18n/index.ts';
 import { useKept } from '../server/index.ts';
 import { channels } from './channels.ts';

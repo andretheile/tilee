@@ -6,14 +6,14 @@
 // or hybrid. A managed account is offered nothing of the kind.
 
 import { useId, useState } from 'react';
-import { useAction } from '../action.ts';
-import { SpinnerIcon } from '../components/icons.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
+import { useAction } from '../parts/action.ts';
+import { SpinnerIcon } from '../parts/icons.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
 import { confirmationFor, requestWorkspace, useAccount } from '../entry/index.ts';
-import { fullTime, relativeTime, useNow } from '../hooks.ts';
+import { fullTime, relativeTime, useNow } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { useLoaded, useSigninOptions, type WorkspacePairing, type WorkspaceToken } from '../server/index.ts';
-import { offersOwnWorkspace } from '../settings-place.ts';
+import { offersOwnWorkspace } from '../words/settings-place.ts';
 import { HandoverLeft, HandoverWaits } from './Handover.tsx';
 import { OwnComputer, PairedToken, type TokenAction } from './OwnComputer.tsx';
 import { usePasswordStep } from './password-step.tsx';

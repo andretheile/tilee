@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { browserSupportsWebAuthnAutofill, startAuthentication, WebAuthnAbortService, type AuthenticationResponseJSON, type PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
-import { LockIcon, SpinnerIcon } from '../../components/icons.tsx';
+import { LockIcon, SpinnerIcon } from '../../parts/icons.tsx';
 import { t } from '../../i18n/index.ts';
 import { askOnce } from '../../server/index.ts';
 import { cancelled, passkeyErrorText, passkeysSupported } from '../passkeys.ts';

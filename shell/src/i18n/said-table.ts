@@ -7,7 +7,7 @@
 // runner has a heading of its own here, as there; the German is in de/said.ts under the same heading.
 
 import { CHAT_COMMANDS } from '../shared/index.ts';
-import { levelText, levelWord } from '../internet.ts';
+import { levelText, levelWord } from '../words/internet.ts';
 import { t as translate, type Phrase } from './index.ts';
 import { COMMAND_TEXT } from './said.ts';
 

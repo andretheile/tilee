@@ -1,6 +1,6 @@
 // The part of a tile's Share dialog about the person's page.
 
-import { SpinnerIcon } from '../components/icons.tsx';
+import { SpinnerIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { kept, useKept } from '../server/index.ts';
 import type { Steps } from './share-steps.ts';

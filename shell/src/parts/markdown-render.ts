@@ -8,7 +8,7 @@
 // caller gives, which adds the copy button.
 
 import { createElement, Fragment, type ComponentType, type ReactNode } from 'react';
-import { t } from './i18n/index.ts';
+import { t } from '../i18n/index.ts';
 import { parseMarkdown, type Block, type Inline } from './markdown.ts';
 
 export interface CodeBlockProps {

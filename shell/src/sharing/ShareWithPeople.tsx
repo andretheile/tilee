@@ -2,7 +2,7 @@
 // address, which takes a second step.
 
 import { useState, type RefObject } from 'react';
-import { CheckIcon } from '../components/icons.tsx';
+import { CheckIcon } from '../parts/icons.tsx';
 import { useAccount } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { useKept, type Audience, type ShareAccess, type ShareProposal } from '../server/index.ts';

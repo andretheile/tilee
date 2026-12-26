@@ -1,13 +1,9 @@
 // The mailbox that the assistant reads: which one is connected, and what the person does with it. Its user name and app
 // password are sealed on this page for the runner that is connected now, with the server's name, and go nowhere else.
 
-import { errorSentence, notWoken, notWokenSentence, offlineSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
 import { saidText, type Told } from '../i18n/said.ts';
-import { EncryptionError, encryptMailbox } from '../login-crypto.ts';
-import { UnreachableError } from '../reach.ts';
-import { HubError, RefusedError } from '../request.ts';
-import { ask, askOnce, kept, type MailboxAnswer, type MailboxStands } from '../server/index.ts';
+import { ask, askOnce, EncryptionError, encryptMailbox, errorSentence, HubError, kept, notWoken, notWokenSentence, offlineSentence, RefusedError, UnreachableError, type MailboxAnswer, type MailboxStands } from '../server/index.ts';
 import { runnerKey } from './runner.ts';
 
 export const mailbox = kept('GET /api/mailbox');

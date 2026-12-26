@@ -1,12 +1,12 @@
 // After a sign-in with the password: the passkeys that no longer sign in here, and why.
 
 import { useRef } from 'react';
-import { WarningIcon } from '../components/icons.tsx';
+import { WarningIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { useHeld } from '../parts/held.ts';
 import { kept, useKept, type PasskeyInfo } from '../server/index.ts';
-import { settingsPlace } from '../settings-place.ts';
-import { useWindow } from '../windows.ts';
+import { settingsPlace } from '../words/settings-place.ts';
+import { useWindow } from '../parts/windows.ts';
 import { passkeyProblemText } from './passkeys.ts';
 import { passkeyNotice } from './session.ts';
 

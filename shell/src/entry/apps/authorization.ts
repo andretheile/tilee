@@ -3,7 +3,7 @@
 // confirmation through a sign-in, which comes back to the page without its query, finds it again. BoardApp.tsx keeps the
 // request and brings it back only where the server lets apps in (`apps` of the sign-in options).
 
-import { replaceSearch } from '../../hooks.ts';
+import { replaceSearch } from '../../parts/hooks.ts';
 
 /** The page's address; BoardApp.tsx routes it. */
 export const AUTHORIZE_ROUTE = /^\/oauth\/authorize\/?$/;

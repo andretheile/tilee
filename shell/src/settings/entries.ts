@@ -4,10 +4,10 @@
 
 import type { ReactNode } from 'react';
 import { account } from '../entry/index.ts';
-import { fold } from '../fold.ts';
+import { fold } from '../rules/fold.ts';
 import { t } from '../i18n/index.ts';
 import { kept } from '../server/index.ts';
-import { entryName, offersAccountSettings, settingsPlace, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
+import { entryName, offersAccountSettings, settingsPlace, type SettingsEntry, type ShownEntry } from '../words/settings-place.ts';
 import {
   AgentIcon,
   ArrangeIcon,
@@ -35,7 +35,7 @@ import {
   TermsIcon,
   UserIcon,
   UsersIcon,
-} from '../components/icons.tsx';
+} from '../parts/icons.tsx';
 import type { Here } from './offered.ts';
 
 /**

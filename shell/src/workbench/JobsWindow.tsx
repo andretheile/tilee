@@ -2,10 +2,10 @@
 
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useAction } from '../action.ts';
-import { PlayIcon, SpinnerIcon } from '../components/icons.tsx';
-import { waitingWord } from '../components/Waking.tsx';
-import { relativeTime, useDismiss, useNow, useOnScreen } from '../hooks.ts';
+import { useAction } from '../parts/action.ts';
+import { PlayIcon, SpinnerIcon } from '../parts/icons.tsx';
+import { waitingWord } from '../parts/Waking.tsx';
+import { relativeTime, useDismiss, useNow, useOnScreen } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { canReach } from '../rules/workspace.ts';
 import { useKept, type Job, type JobRun, type Jobs } from '../server/index.ts';

@@ -8,7 +8,7 @@
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useSignIn } from '../../agents/index.ts';
-import { CheckIcon } from '../../components/icons.tsx';
+import { CheckIcon } from '../../parts/icons.tsx';
 import { t } from '../../i18n/index.ts';
 import { HelpMark, PageFoot } from '../../parts/Foot.tsx';
 import { useHeld } from '../../parts/held.ts';

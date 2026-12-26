@@ -1,6 +1,6 @@
 // What stands in the window that asks before it is sent: what it begins with, and what still keeps it from going.
 
-import { dayOf } from '../calendar.ts';
+import { dayOf } from '../parts/calendar.ts';
 import { t } from '../i18n/index.ts';
 import { ASK_ANSWER_MAX, ASK_ANSWERS_MIN, ASK_NEED_ALL, ASK_TEXT_MAX, askText, itemChangeOf, type ItemChange } from '../shared/index.ts';
 import type { AskStart } from './asks.ts';

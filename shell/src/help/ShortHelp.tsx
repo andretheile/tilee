@@ -2,9 +2,9 @@
 // to its own page (Documentation.tsx).
 
 import type { ReactNode } from 'react';
-import { BackIcon, BoardMark } from '../components/icons.tsx';
-import { Markdown } from '../components/Markdown.tsx';
-import { linkTo } from '../hooks.ts';
+import { BackIcon, BoardMark } from '../parts/icons.tsx';
+import { Markdown } from '../parts/Markdown.tsx';
+import { linkTo } from '../parts/hooks.ts';
 import { HELP_GROUPS } from '../i18n/help/parts.ts';
 import type { HelpFacts, HelpText } from '../i18n/help/writing.ts';
 import { t } from '../i18n/index.ts';

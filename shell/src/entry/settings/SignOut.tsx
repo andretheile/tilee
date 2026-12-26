@@ -1,7 +1,7 @@
 // Settings, "Sign out": the same act as the account menu's, where a search for "log out" finds it.
 
 import { useState } from 'react';
-import { SpinnerIcon } from '../../components/icons.tsx';
+import { SpinnerIcon } from '../../parts/icons.tsx';
 import { t } from '../../i18n/index.ts';
 import { signOut } from '../session.ts';
 

@@ -2,11 +2,10 @@
 // it has a board or not, so the page says the same too.
 
 import { useEffect, useState } from 'react';
-import { linkTo } from '../../hooks.ts';
+import { linkTo } from '../../parts/hooks.ts';
 import { t } from '../../i18n/index.ts';
 import { LOGIN_PATH } from '../../words/login-path.ts';
-import { HubError } from '../../request.ts';
-import { ask, type CodeCurrent, type CodeStarted, type CodeVerified, type SigninOptions } from '../../server/index.ts';
+import { ask, HubError, type CodeCurrent, type CodeStarted, type CodeVerified, type SigninOptions } from '../../server/index.ts';
 import { languageMeant } from '../../i18n/index.ts';
 import { CodeForm } from '../CodeForm.tsx';
 import { FormError, SubmitButton } from '../forms.tsx';
