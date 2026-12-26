@@ -33,7 +33,7 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    # About 0.8 GB at work (docker/README.md); the limit leaves room for a batch of long texts.
+    # Up to 1 GB at work (docker/README.md); the limit leaves room for a batch of long texts.
     mem_limit: ${EMBED_MEMORY:-3g}
     memswap_limit: ${EMBED_MEMORY:-3g}
     cpus: ${EMBED_CPUS:-2}

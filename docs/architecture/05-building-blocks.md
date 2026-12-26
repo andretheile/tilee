@@ -44,7 +44,7 @@ flowchart LR
 | **Provisioner** | Makes, stops and starts workspaces for the hub. The only part that holds Docker's socket | `crates/provisioner` |
 | **Link** | Lets a further machine's provisioner and workspaces reach the hub as if they stood beside it | `crates/link` |
 | **Picture** | Draws one picture from a stranger anew and ends, so that a file made to harm a decoder meets nothing of the hub's | `crates/pictures` |
-| **Embedding service** | Turns texts into vectors, for search by meaning. Python, with a small model | `embed/` |
+| **Embedding service** | Turns texts into vectors, for search by meaning, with a small model | `crates/embed`; the model is named in `embed/` |
 | **Speech service** | Turns what somebody said into words, for speaking to the assistant and the builder. Python, with a small model | `speech/` |
 
 Beside the programs:
