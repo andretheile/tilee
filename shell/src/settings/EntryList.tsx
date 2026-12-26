@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState } from 'react';
 import { ChevronIcon, LeaveIcon, SearchIcon } from '../parts/icons.tsx';
+import { isOfInputMethod } from '../parts/shortcut.ts';
 import { useAccount } from '../entry/index.ts';
 import { searchWords } from '../rules/fold.ts';
 import { LANGUAGE_NAMES, t, useLanguage } from '../i18n/index.ts';
@@ -113,7 +114,7 @@ function Search({ list, controls, onFirst, onDown }: { list: EntriesListed; cont
         onChange={(event) => list.search(event.target.value)}
         onKeyDown={(event) => {
           const does = event.key === 'Enter' ? onFirst : event.key === 'ArrowDown' ? onDown : null;
-          if (!does) return;
+          if (!does || isOfInputMethod(event.nativeEvent)) return;
           event.preventDefault();
           does();
         }}

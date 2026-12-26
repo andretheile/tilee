@@ -1,5 +1,6 @@
 // The chat's button says in words how a request goes while the chat is closed; a request that failed
-// can be sent again, also to another AI; and the cursor is in the field once the chat has loaded.
+// can be sent again, also to another AI; the cursor is in the field once the chat has loaded, and what is
+// typed there with an input method goes only when its person sends it.
 
 import type { Page } from '@playwright/test';
 import type { AgentState, FakeRunner } from '../support/fake-runner.ts';
@@ -119,4 +120,24 @@ test('the first time the chat opens on a desk, the cursor is in its field once i
   await expect(field(page)).toBeEnabled();
   await page.waitForTimeout(300);
   await expect(field(page)).not.toBeFocused();
+});
+
+test('the Enter that takes a Japanese word does not send the message yet, and the next one does', async ({ world }) => {
+  const asked: string[] = [];
+  const { page } = await claudeReady(world, 'cbwordtaken', {
+    onRun: async (run, r) => {
+      asked.push(run.prompt ?? '');
+      await answer(r, run.run, 'It rains.');
+    },
+  });
+  const panel = await openChat(page);
+  await field(page).fill('天気');
+  // Most browsers say that a word is being written; Safari has ended it by then, and gives the key its old number.
+  for (const says of [{ isComposing: true }, { keyCode: 229 }]) await field(page).dispatchEvent('keydown', { key: 'Enter', ...says });
+  await expect(field(page)).toHaveValue('天気');
+  await field(page).pressSequentially('は?');
+  await field(page).press('Enter');
+  await expect(panel.getByText('It rains.')).toBeVisible();
+  expect(asked).toHaveLength(1);
+  expect(asked[0]).toContain('天気は?');
 });
