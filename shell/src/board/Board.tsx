@@ -5,11 +5,9 @@ import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import type { BoardClient, ClientState } from '../client.ts';
 import { withCollapsed, withFolderTiles, withoutOwnersTiles } from '../folders.ts';
 import { ArrangeBar, withWidget } from '../components/Arrange.tsx';
-import { EditNotice, PublishedBanner, SaidOverBoard, ToTop, TopBar } from '../components/Chrome.tsx';
 import { FirstSteps, useFirstSteps } from '../components/FirstSteps.tsx';
 import { PageFoot } from '../components/Foot.tsx';
 import { EyeIcon } from '../components/icons.tsx';
-import { BarOrnament } from '../components/Ornament.tsx';
 import { ActingBanner } from '../components/PageAccounts.tsx';
 import { signinFailureText, useSigninFailure } from '../components/SignIns.tsx';
 import { useNarrow, usePath } from '../hooks.ts';
@@ -34,8 +32,11 @@ import type { DayInGrid } from './grid-places.ts';
 import { showView } from './loaded.ts';
 import { useNewTiles } from './new-tiles.ts';
 import { OpenedTile } from './OpenedTile.tsx';
+import { EditNotice, PublishedBanner, SaidOverBoard } from './OverBoard.tsx';
 import { useDueTiles, useOpenInList } from './said-today.ts';
 import { useTitleOf } from './titles.ts';
+import { ToTop } from './ToTop.tsx';
+import { TopBar } from './TopBar.tsx';
 import { useArrangement, type Arrangement } from './use-arrangement.ts';
 import { useChatHere } from './use-chat-here.ts';
 import { useFolderFocus, useOpenFolder } from './use-open-folder.ts';
@@ -205,12 +206,12 @@ export function Board({ board: whole, tokens, client, state, today, linesAway, s
       <TopBar
         bar={bar}
         board={board}
+        tokens={tokens}
         state={state}
         client={client}
         place="board"
         chat={sheet ? null : chat.bar}
         folder={folder !== null}
-        ornament={<BarOrnament board={board} tokens={tokens} />}
         heading={folder ? <FolderHeading board={title} name={name ?? ''} menu={placing.folderMenu(folder, true)} /> : <BoardHeading title={title} />}
         more={[
           ...placing.arrange.map(({ run, ...entry }) => ({ ...entry, onSelect: run })),
@@ -218,7 +219,6 @@ export function Board({ board: whole, tokens, client, state, today, linesAway, s
         ]}
         makingSaid={firstSteps.shown || waitShown}
         putBack={{ folder: name, run: placing.putBack }}
-        onFirstSteps={!acting && !published ? () => client.showFirstSteps() : undefined}
       />
 
       {/* Also on a wall: nobody should use another person's account without seeing it. */}

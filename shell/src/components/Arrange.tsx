@@ -1,6 +1,6 @@
 // Arrange mode: the owner moves and resizes the tiles of the pinned grid by hand, with the pointer or the
 // keyboard. Taking a tile off the board is in the tile's own menu, and adding one under the bar's "+"
-// (AddTile.tsx); only the page's own arrangement, whose tiles have neither, is filled and emptied here. A layer over each tile takes the pointer, so
+// (board/AddMenu.tsx); only the page's own arrangement, whose tiles have neither, is filled and emptied here. A layer over each tile takes the pointer, so
 // a widget's frame never sees it; moves and sizes snap to the grid; a tile placed onto others pushes
 // them down; tiles are at least 2 by 1. Each finished change is sent as the whole pinned list, a
 // moment after the last one, and shows at once (board/arrangement.ts). On a narrow screen the tiles stand

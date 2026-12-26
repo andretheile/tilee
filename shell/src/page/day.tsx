@@ -4,8 +4,7 @@
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
 import { underAnswer } from '../chat/index.ts';
-import { inBar } from '../components/Chrome.tsx';
-import { showBoard, type Came } from '../board/index.ts';
+import { inBar, showBoard, type Came } from '../board/index.ts';
 import { settingsSections } from '../components/settings-entries.ts';
 import { audienceSentence } from '../components/Tile.tsx';
 import {

@@ -21,7 +21,6 @@ import { DatabaseSettings } from './Database.tsx';
 import { AccountSettings } from './DeleteAccount.tsx';
 import { ExportSettings } from './Export.tsx';
 import { WithHint } from './Hint.tsx';
-import { BoardHistory } from './History.tsx';
 import { BackIcon, ChevronIcon, CloseIcon, LeaveIcon, SearchIcon } from './icons.tsx';
 import { AccountsSettings } from './Accounts.tsx';
 import { LanguageChoice } from './LanguageSwitch.tsx';
@@ -453,12 +452,6 @@ function EntryContent({ entry, state, client, focus, onOpen, onFirstSteps, onTit
   const section = settingsSections.all().find((one) => one.entry === entry);
   if (section) return <section.Content focus={focus} onOpen={onOpen} onTitle={onTitle} onFirstSteps={onFirstSteps} />;
   switch (entry) {
-    case 'history':
-      return (
-        <div className="settings-body">
-          <BoardHistory state={state} client={client} />
-        </div>
-      );
     case 'secrets':
       return <SecretsSettings state={state} client={client} />;
     case 'mailbox':

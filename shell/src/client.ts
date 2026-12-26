@@ -1,5 +1,5 @@
 // The shell's connection to the hub: the board, the live event stream and a cache of widget data.
-// In server mode also the account (sign-in state), the two views of the board, the history, the
+// In server mode also the account (sign-in state), the two views of the board, the
 // triggers the owner started (restore, refresh). Data of someone else's widget is cached under its
 // reference (`@owner/name`), which can never clash with a widget name of the user's own. Also the two
 // conversations of the chat and the time zone.
@@ -40,7 +40,6 @@ import {
   type ConnectStep,
   type ConnectsResponse,
   type EmbedHostsResponse,
-  type HistoryResponse,
   type NewAccountsResponse,
   type AdminAccountsResponse,
   type AdminDeletionPreview,
@@ -106,7 +105,7 @@ import {
 import { beginVisit, board, boardTold, boardView, countVisits, leaveBoard, loadBoard, putOnBoard, saveLayout, showTile, takeOffBoard, whenBoardCame, type Came } from './board/index.ts';
 import { askedAgain, changesSent, closeProposed, peopleAgain, shownConnect, shownTitle, visitBegins } from './tile/index.ts';
 import { errorSentence, notThereSentence, notWoken, notWokenSentence, NOT_THERE, NOT_WOKEN, offlineSentence } from './error-sentence.ts';
-import { errorText, secretNameText } from './i18n/errors.ts';
+import { secretNameText } from './i18n/errors.ts';
 import { languageMeant, rememberLanguage, setLanguage, t, type Language } from './i18n/index.ts';
 import { saidText, type Told } from './i18n/said.ts';
 import { EncryptionError, encryptLoginCode, encryptMailbox, encryptSecretValue } from './login-crypto.ts';
@@ -172,9 +171,6 @@ export interface ClientState {
   /** The view asked for: the owner's own draft, or the published board. */
   view: BoardView;
   me: AccountUser | null;
-  /** Loaded when the history panel is first opened, then kept current. */
-  history: HistoryResponse | null;
-  historyError: string | null;
   /** Server mode: the account's time zone; null until it is known or set. */
   timezone: string | null;
   /** Server mode: while the session acts for a page account, the person signed in. */
@@ -413,12 +409,6 @@ export function connectorSecretErrorText(error: unknown, name: string, deleting 
   return secretErrorText(error, deleting);
 }
 
-/** An error kept in the state for a panel: the page's own sentence for its code, else its message as it is. */
-function errorWords(error: unknown): string {
-  if (error instanceof HubError && !error.own) return errorText(error.code, error.message) ?? error.message;
-  return error instanceof Error ? error.message : String(error);
-}
-
 /** Hands `file` to the browser as a download named `name`; its address is let go a minute later. */
 function saveFile(file: Blob, name: string): void {
   const url = URL.createObjectURL(file);
@@ -449,11 +439,12 @@ export function justDeleted(): string | null {
 type Reload = 'always' | 'server' | 'loaded';
 
 /**
- * How a view loads: a GET of the hub's `path` whose answer is the state's value; or the client's own loader.
+ * How a view loads: a GET of the hub's `path` whose answer is the state's value.
  * `event` is the event after which it loads again, `on` when; `resync` when a resync loads it again,
  * after the event stream was down (none: never).
  */
-type Load = ({ path: string } | { load: 'loadHistory' }) & {
+type Load = {
+  path: string;
   event?: string;
   on?: Reload;
   resync?: Reload;
@@ -461,11 +452,6 @@ type Load = ({ path: string } | { load: 'loadHistory' }) & {
 
 /** What the page loads, by its key in the state. A resync loads again what an event would have. */
 const LOADS = {
-  // The background picture, changed in this or another tab.
-  // Changes of tiles proposed, taken over or answered, here or in another tab; a tile that changed since moves them too (#proposedMoved).
-  history: { load: 'loadHistory', event: 'history', on: 'loaded', resync: 'loaded' },
-  // Its earlier contents: a `data` event of that tile loads them again.
-  // The model settings, changed in the settings or with a chat command.
   storage: { path: '/api/me/storage', event: 'storage', on: 'loaded', resync: 'loaded' },
   // Jobs and the allowance.
   jobs: { path: '/api/jobs', event: 'jobs', on: 'always', resync: 'server' },
@@ -491,8 +477,6 @@ function firstState(): ClientState {
     auth: 'unknown',
     view: 'draft',
     me: null,
-    history: null,
-    historyError: null,
     timezone: null,
     actor: null,
     pageAccounts: null,
@@ -696,10 +680,8 @@ export class BoardClient {
 
   /** Loads a view of LOADS. Until a GET works the view shows "Loading…" or what it had; the next event or resync tries again. */
   async #load(key: LoadKey): Promise<void> {
-    const load = LOAD[key];
-    if ('load' in load) return this[load.load]();
     try {
-      this.#set({ [key]: await this.#call<unknown>('GET', load.path) } as Partial<ClientState>);
+      this.#set({ [key]: await this.#call<unknown>('GET', LOAD[key].path) } as Partial<ClientState>);
     } catch {
       // The view says so by showing nothing new.
     }
@@ -826,9 +808,7 @@ export class BoardClient {
 
   /** The workspace as the hub says it is now, wherever the page keeps it. */
   #setWorkspace(workspace: WorkspaceStatus): void {
-    const { history } = this.#state;
     boardTold((board) => ({ ...board, workspace }));
-    if (history) this.#set({ history: { ...history, workspace } });
   }
 
   /**
@@ -1204,18 +1184,6 @@ export class BoardClient {
   async resetPassword(code: string, password: string): Promise<void> {
     const { user } = await send<MeResponse>('POST', `/api/password-resets/${encodeURIComponent(code)}`, { password });
     await this.#signedIn(user);
-  }
-
-  // --- the board's history ---------------------------------------------------------------
-
-  async loadHistory(): Promise<void> {
-    try {
-      const history = await send<HistoryResponse>('GET', '/api/history');
-      this.#set({ history, historyError: null });
-    } catch (error) {
-      if (error instanceof HubError && error.status === 401) this.#signedOut();
-      else this.#set({ historyError: errorWords(error) });
-    }
   }
 
   // --- changes of tiles that the assistant proposed ----------------------------------------

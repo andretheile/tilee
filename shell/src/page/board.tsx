@@ -1,9 +1,10 @@
 // The board with everything of the other areas that stands on it or opens over it: Today, what sharing gives the tiles and
 // the folders, and the settings window.
 
-import { client } from '../board-client.ts';
-import { aboutSharing, Board, ShareFolder, ShareLikeFolder } from '../board/index.ts';
+import { client, useShownState } from '../board-client.ts';
+import { aboutSharing, Board, BoardHistory, ShareFolder, ShareLikeFolder } from '../board/index.ts';
 import { PasskeyNotice } from '../components/Passkeys.tsx';
+import { settingsSections } from '../components/settings-entries.ts';
 import { SettingsWindow } from '../components/SettingsWindow.tsx';
 import { TodayPart, useLinesAway } from '../day/index.ts';
 import { usePath } from '../hooks.ts';
@@ -17,6 +18,18 @@ import { today } from './day.tsx';
 ShareFolder.fill(FolderShareDialog);
 ShareLikeFolder.fill(({ tile, name, ...asked }) => <ShareLikeFolderDialog widget={tile} folderName={name} {...asked} />);
 aboutSharing.fill({ unlikeFolder: sharedUnlikeFolder });
+
+settingsSections.add({
+  entry: 'history',
+  Content: () => {
+    const { board, workspaceMode, actor } = useShownState();
+    return (
+      <div className="settings-body">
+        <BoardHistory board={board} onHub={workspaceMode === 'hub'} actor={actor} />
+      </div>
+    );
+  },
+});
 
 interface Props {
   board: BoardResponse;

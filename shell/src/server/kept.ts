@@ -43,6 +43,7 @@ const AGAIN = {
   'GET /api/assets': { on: ['assets'], onEveryPage: true },
   'GET /api/connectors': { on: ['connectors'], whileShown: true },
   'GET /api/files': 'given-files',
+  'GET /api/history': 'history',
   'GET /api/jobs': { on: ['jobs'], onEveryPage: true },
   'GET /api/lists': { on: ['shares'], sinceStream: true },
   // The key it is sealed for comes with the workspace's report of its keys.
