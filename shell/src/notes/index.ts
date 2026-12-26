@@ -4,6 +4,7 @@
 export { answerShownNotes } from './hub.ts';
 export { InstructionsOf, KnowsDialog } from './KnowsDialog.tsx';
 export { memoryCard } from './MemoryCard.tsx';
+export { MemoryOpen } from './MemoryOpen.tsx';
 export { MemoryTile } from './MemoryTile.tsx';
 export { NotebookGraph } from './NotebookGraph.tsx';
 export { NoNotesDialog, NotesOfDialog } from './NotesOfDialog.tsx';

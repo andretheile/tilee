@@ -72,6 +72,14 @@ describe('which code a page loads', () => {
     expect([...brought('page/settings.tsx')]).toEqual(expect.arrayContaining(['settings/SettingsWindow.tsx', 'look/LookSettings.tsx', 'day/RoutinesPanel.tsx']));
   });
 
+  it('of the notes a page has the tile at rest, and what shows only once somebody opens it comes after it', () => {
+    const page = brought('SignedIn.tsx');
+    expect([...page]).toEqual(expect.arrayContaining(['notes/MemoryTile.tsx', 'notes/hub.ts', 'parts/Late.tsx']));
+    const opened = ['notes/KnowsDialog.tsx', 'notes/MemoryOpen.tsx', 'notes/NotebookGraph.tsx', 'notes/NotesOfDialog.tsx', 'notes/NotesShared.tsx', 'notes/ShowDialog.tsx'];
+    for (const file of ['page/notes-opened.tsx', ...opened]) expect(page).not.toContain(file);
+    expect([...brought('page/notes-opened.tsx')]).toEqual(expect.arrayContaining(opened));
+  });
+
   it('the first script is small: it brings the language rule and the note of a board shown before, nothing else', () => {
     expect([...brought('early.ts')].sort()).toEqual(['board-shown.ts', 'early.ts', 'i18n/which.ts']);
   });

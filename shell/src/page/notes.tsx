@@ -1,46 +1,32 @@
 // Puts the notes where the page shows them: the window with what an assistant knows, the tile Memory, the graph in the place
-// of a notebook, "Shared with me", and a card in the gallery. It also gives the notes what other areas know.
+// of a notebook, "Shared with me", and a card in the gallery. It also gives the notes what other areas know. What shows only
+// once somebody opens it comes after the board (notes-opened.tsx).
 
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import { beginAnew, openOn, openOnMessage, openTileChat, send } from '../chat/index.ts';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { PlaybookBody, usePlaybooks } from '../day/index.ts';
-import { account, session } from '../entry/index.ts';
+import { chunk, loadSoon } from '../chunks.ts';
+import { session } from '../entry/index.ts';
 import { ownCards } from '../gallery/index.ts';
-import { t } from '../i18n/index.ts';
-import { InstructionsOf, KnowsDialog, memoryCard, MemoryTile, NotebookGraph, NotesShared, PersonToShow, SurroundingsProvider, type Surroundings } from '../notes/index.ts';
+import { memoryCard, MemoryTile, SurroundingsProvider, type Surroundings } from '../notes/index.ts';
 import { KnowsWindow } from '../parts/knows-window.ts';
+import { latePart, lateWindow } from '../parts/Late.tsx';
 import { kept, useKept, type BoardResponse } from '../server/index.ts';
 import { MemoryBody, shownTitle, TileGraph } from '../tile/index.ts';
-import { PersonField, shared, sharedSections } from '../sharing/index.ts';
+import { shared, sharedSections } from '../sharing/index.ts';
+import { wall } from '../wall.ts';
 
-KnowsWindow.fill(KnowsDialog);
-MemoryBody.fill(MemoryTile);
-TileGraph.fill(NotebookGraph);
+const loadOpened = chunk(() => import('./notes-opened.tsx'));
+
+KnowsWindow.fill(lateWindow(loadOpened, (notes) => notes.KnowsDialog));
+const MemoryOpen = latePart(loadOpened, (notes) => notes.MemoryOpen, { className: 'memory' });
+MemoryBody.fill(({ as, onOpen }) => (as === 'opened' ? <MemoryOpen /> : <MemoryTile as={as} onOpen={onOpen} />));
+TileGraph.fill(latePart(loadOpened, (notes) => notes.NotebookGraph, { className: 'notebook-graph' }));
 sharedSections.add(SharedNotes);
 ownCards.add({ key: 'memory', ...memoryCard });
 
-PersonToShow.fill(({ onChoose, ...field }) => <PersonField {...field} serverName={account.get().value?.server ?? null} disabled={false} only="view" onShare={async (handle) => onChoose(handle)} />);
-
-InstructionsOf.fill(({ tiles, titled }) => {
-  const { playbooks, error } = usePlaybooks();
-  const theirs = playbooks?.filter((playbook) => tiles.includes(playbook.widget)) ?? [];
-  if (error) {
-    return (
-      <p className="form-error" role="alert">
-        {error}
-      </p>
-    );
-  }
-  if (playbooks === null) return <LoadingRows />;
-  if (theirs.length === 0) return <p className="field-hint">{t('None. Your builder writes them when a tile needs them.')}</p>;
-  return theirs.map((playbook) => (
-    <div key={playbook.widget} className="knows-instructions">
-      {titled && <h4>{playbook.title}</h4>}
-      <PlaybookBody playbook={playbook} />
-    </div>
-  ));
-});
+const NotesShared = latePart(loadOpened, (notes) => notes.NotesShared, { quiet: true });
+export const NotesOfDialog = lateWindow(loadOpened, (notes) => notes.NotesOfDialog);
+export const NoNotesDialog = lateWindow(loadOpened, (notes) => notes.NoNotesDialog);
 
 /** Whoever acts for a page account neither shows notes to others nor is shown any. */
 function SharedNotes() {
@@ -77,5 +63,7 @@ export function WithNotes({ board, children }: { board: BoardResponse; children:
     }),
     [board, onHub, acting, chats, theirs],
   );
+  // There for the first press. A wall opens none of it.
+  useEffect(() => (board.mode === 'server' && !wall ? loadSoon(loadOpened) : undefined), [board.mode]);
   return <SurroundingsProvider value={around}>{children}</SurroundingsProvider>;
 }
