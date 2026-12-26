@@ -193,7 +193,7 @@ function ShareForm({ look, mine, label, onShared }: { look: OwnLook; mine: Share
         <WordsFields value={text} onChange={(change) => setText({ ...text, ...change })} titleMax={TITLE_MAX} />
       </div>
       <small className="field-hint">{t('Write the title and the description in English. People whose page is in German see the German ones, if there are any.')}</small>
-      {problems.length > 0 && <ProblemList problems={problems} />}
+      {problems.length > 0 && <ProblemList problems={problems} noFile />}
       <Consent which="server" consent={consent} />
       <button type="button" className="button button-primary copy-commit" disabled={!wordsReady(text) || !consent.agreed || busy !== null} onClick={() => void run(share)}>
         {busy && <SpinnerIcon size={13} />}
@@ -231,7 +231,7 @@ function ProposeForm({ entry }: { entry: GalleryLook }) {
         <input className="input" value={credit} maxLength={CREDIT_MAX} placeholder={t('Your name, or leave it empty')} onChange={(event) => setCredit(event.target.value)} />
         <small className="field-hint">{t('Exactly as you type it, or no name at all.')}</small>
       </label>
-      {problems.length > 0 && <ProblemList problems={problems} />}
+      {problems.length > 0 && <ProblemList problems={problems} noFile />}
       <Consent which="everyone" consent={consent} />
       <button type="button" className="button button-primary copy-commit" disabled={!consent.agreed || busy !== null} onClick={() => void run(propose)}>
         {busy && <SpinnerIcon size={13} />}

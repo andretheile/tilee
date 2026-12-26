@@ -1046,6 +1046,24 @@
   line-height: 1;
 }
 
+/* Light beside dark in a card of the chat or of the gallery: the list keeps the room that the longest day needs. */
+@container (max-width: 440px) {
+  .look-samples .style-sample[data-sample='lines'] {
+    grid-template-columns: 1.7fr 1fr;
+    gap: 6px 12px;
+    padding: 10px 8px;
+    background: linear-gradient(90deg, var(--board-bg) 60%, var(--board-surface) 60%);
+  }
+
+  .look-samples .style-sample[data-sample='lines'] .style-day {
+    font-size: 11px;
+  }
+
+  .look-samples .style-sample[data-sample='lines'] .style-figure {
+    font-size: 26px;
+  }
+}
+
 /* The cards of its variants are narrower. */
 .style-cards-small .style-sample[data-sample='lines'] .style-figure {
   font-size: 28px;

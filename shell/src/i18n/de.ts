@@ -1347,13 +1347,13 @@ export const de = {
   'Withdraw it?': 'Zurückziehen?',
   'Withdraw it from this server’s gallery? Copies others took stay with them.':
     'Aus der Galerie dieses Servers zurückziehen? Kopien, die andere genommen haben, bleiben bei ihnen.',
-  'Show its card': 'Ihre Karte zeigen',
+  'Show its card': 'Karte in der Galerie zeigen',
   'Offer it here': 'Hier anbieten',
   'The proposal is being sent right now. Try again in a moment.': 'Der Vorschlag wird gerade gesendet. Versuch es gleich noch einmal.',
   'The gallery’s side of this idea changed meanwhile. The card says how it is now: try again.':
     'Bei der Galerie hat sich diese Idee inzwischen geändert. Die Karte zeigt, wie es jetzt ist: Versuch es noch einmal.',
   'It could not be sent: the gallery has version {version} of it already. Propose it again as the next version.':
-    'Er konnte nicht gesendet werden: Die Galerie hat schon ihre Version {version}. Schlag sie noch einmal als nächste Version vor.',
+    'Er konnte nicht gesendet werden: Die Galerie hat Version {version} davon schon. Schlag die nächste Version vor.',
   'The gallery has the idea under this name, so it stays.': 'Die Galerie hat die Idee unter diesem Namen, deshalb bleibt er.',
   // A new version of a tile offered before, as one step.
   'Your tile changed since you offered version {version}.': 'Deine Kachel hat sich geändert, seit du Version {version} angeboten hast.',
@@ -1391,7 +1391,7 @@ export const de = {
   'Offer version {version} and propose it': 'Version {version} anbieten und vorschlagen',
   'Offer version {version}': 'Version {version} anbieten',
   'In the gallery for everyone': 'In der Galerie für alle',
-  'Public, under an open licence. Possible once it is in this server’s gallery.': 'Öffentlich, unter einer offenen Lizenz. Möglich, sobald sie in der Galerie dieses Servers ist.',
+  'Public, under an open licence. Possible once it is in this server’s gallery.': 'Öffentlich, unter einer offenen Lizenz. Zuerst kommt die Galerie dieses Servers.',
   'The copy in this server’s gallery goes, with the card below. This server’s administrator looks at it first.':
     'Die Kopie in der Galerie dieses Servers geht mit der Karte unten. Der Admin dieses Servers sieht sie sich zuerst an.',
   'Title in German (optional)': 'Titel auf Deutsch (freiwillig)',

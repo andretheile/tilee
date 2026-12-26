@@ -15,8 +15,11 @@
   font-size: var(--fs-s);
 }
 
-.look-share {
-  width: min(600px, calc(100vw - 24px));
+/* As wide as the window that shares a tile; on a phone it stays the sheet at the bottom. */
+@media (min-width: 721px) {
+  .look-share {
+    width: min(600px, calc(100vw - 24px));
+  }
 }
 
 .look-share .copy-links {

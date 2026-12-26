@@ -14556,6 +14556,7 @@ button.ws-offline:hover {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   width: 100%;
+  container-type: inline-size;
 }
 
 .chat-look-worn {
@@ -14826,6 +14827,17 @@ button.ws-offline:hover {
   gap: 4px 16px;
 }
 
+/* Two rows of them never lie over each other: each has its whole height for a finger. */
+@media (pointer: coarse) {
+  .copy-links {
+    row-gap: 0;
+  }
+
+  .copy-links > .link-button {
+    margin: 0;
+  }
+}
+
 .copy-view,
 .copy-everyone,
 .offer-problems,
@@ -14888,8 +14900,11 @@ button.ws-offline:hover {
 }
 
 .copy-fields textarea.input {
+  height: auto;
+  min-height: 62px;
+  padding: 9px 11px;
+  line-height: 1.4;
   resize: vertical;
-  min-height: 3.5em;
 }
 
 .copy-proposal {
