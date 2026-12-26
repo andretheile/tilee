@@ -34,7 +34,8 @@ export { useWorkspaceBeingMade } from './first-visit/workspace-step.ts';
 
 // The settings' entries.
 export { AccountEntry } from './settings/Account.tsx';
-export { AccountsSettings, retryWorkspace } from './admin/Accounts.tsx';
+export { AccountsSettings } from './admin/Accounts.tsx';
+export { retryWorkspace } from './admin/all-accounts.ts';
 export { AddressPanel } from './settings/Address.tsx';
 export { AppsSettings } from './apps/Apps.tsx';
 export { LanguageChoice } from './settings/Language.tsx';

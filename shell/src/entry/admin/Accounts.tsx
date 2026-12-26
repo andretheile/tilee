@@ -9,20 +9,13 @@ import { LoadingRows } from '../../components/Skeleton.tsx';
 import { errorSentence } from '../../error-sentence.ts';
 import { useNow } from '../../hooks.ts';
 import { t } from '../../i18n/index.ts';
-import { askOnce, kept, useLoaded, type AdminAccount, type AdminAccounts } from '../../server/index.ts';
+import { useLoaded, type AdminAccount, type AdminAccounts } from '../../server/index.ts';
 import { useAccount } from '../account.ts';
 import type { DeletionKept } from '../Confirm.tsx';
 import { confirmationFor } from '../password-again.tsx';
 import { AccountRow } from './AccountRow.tsx';
+import { accounts, retryWorkspace } from './all-accounts.ts';
 import { Removals } from './Removals.tsx';
-
-const accounts = kept('GET /api/admin/accounts');
-
-/** "Try again" for a workspace that could not be made: in the account's row, and in the bell. */
-export async function retryWorkspace(handle: string): Promise<void> {
-  await askOnce('POST /api/admin/workspaces/{handle}/retry', { handle });
-  await accounts.again();
-}
 
 /** How many rows are shown at a time. */
 const PAGE = 50;
