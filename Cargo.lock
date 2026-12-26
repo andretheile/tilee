@@ -164,12 +164,6 @@ dependencies = [
 
 [[package]]
 name = "base64"
-version = "0.22.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
-
-[[package]]
-name = "base64"
 version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
@@ -1256,7 +1250,7 @@ version = "4.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2562f7914a879222f3cd7641f89ed8f7f0d9784cd17252fb6ca092e7eab03560"
 dependencies = [
- "base64 0.23.1",
+ "base64",
  "serde_core",
 ]
 
@@ -1832,7 +1826,7 @@ version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
  "axum",
- "base64 0.22.1",
+ "base64",
  "futures-util",
  "regex",
  "rusqlite",
@@ -1907,7 +1901,7 @@ name = "tilee-chat"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64",
  "futures-util",
  "http-body-util",
  "percent-encoding",
@@ -1963,7 +1957,7 @@ version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
  "axum",
- "base64 0.22.1",
+ "base64",
  "futures-util",
  "http-body-util",
  "jiff",
@@ -2030,7 +2024,7 @@ version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
  "axum",
- "base64 0.22.1",
+ "base64",
  "futures-util",
  "http-body-util",
  "minicbor",
@@ -2063,7 +2057,7 @@ name = "tilee-events"
 version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
- "base64 0.22.1",
+ "base64",
  "rusqlite",
  "serde",
  "serde_json",
@@ -2162,7 +2156,7 @@ version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
  "axum",
- "base64 0.22.1",
+ "base64",
  "futures-util",
  "http-body",
  "http-body-util",
@@ -2188,7 +2182,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
- "base64 0.22.1",
+ "base64",
  "socket2",
  "tempfile",
  "tilee-clock",
@@ -2251,7 +2245,7 @@ name = "tilee-net"
 version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
- "base64 0.22.1",
+ "base64",
  "bytes",
  "http-body-util",
  "hyper",
@@ -2319,7 +2313,7 @@ name = "tilee-rules"
 version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
- "base64 0.22.1",
+ "base64",
  "icu_normalizer",
  "icu_properties",
  "indexmap",
@@ -2341,7 +2335,7 @@ version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
  "axum",
- "base64 0.22.1",
+ "base64",
  "futures-util",
  "indexmap",
  "regex",
@@ -2394,7 +2388,7 @@ name = "tilee-servers"
 version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
- "base64 0.22.1",
+ "base64",
  "rusqlite",
  "serde",
  "serde_json",
@@ -2444,7 +2438,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
- "base64 0.22.1",
+ "base64",
  "serde",
  "serde_json",
  "tempfile",
@@ -2481,7 +2475,7 @@ name = "tilee-stand-ins"
 version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
- "base64 0.22.1",
+ "base64",
  "rcgen",
  "serde_json",
  "tilee-clock",
@@ -2552,7 +2546,7 @@ name = "tilee-trial"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64",
  "scrypt",
  "serde",
  "serde_json",
@@ -2583,7 +2577,7 @@ version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
  "axum",
- "base64 0.22.1",
+ "base64",
  "brotli",
  "bytes",
  "flate2",
@@ -2607,7 +2601,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
- "base64 0.22.1",
+ "base64",
  "futures-util",
  "http-body-util",
  "rusqlite",
@@ -2639,7 +2633,7 @@ dependencies = [
 name = "tilee-workspace"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64",
  "command-fds",
  "fork",
  "image",
