@@ -33,6 +33,11 @@
   overflow: hidden;
 }
 
+/* The window took the place of its own frame (SettingsWaits.tsx), which came in already. */
+.settings-dialog[data-still] {
+  animation: none;
+}
+
 .settings-shell {
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr);
@@ -212,6 +217,20 @@
   padding: 4px 22px 16px;
   color: var(--board-muted);
   font-size: var(--fs-m);
+}
+
+/* In the list's place while the window loads, and when it did not come. */
+.settings-waits {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 4px 22px 16px;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
+.settings-waits > .skeleton {
+  justify-self: stretch;
 }
 
 .settings-main {

@@ -1,18 +1,15 @@
-// Puts sharing where the page shows it: at the tiles, in the settings, and under the answers in the chat. It also gives sharing what
+// Puts sharing where the page shows it: at the tiles, and under the answers in the chat. It also gives sharing what
 // other areas know. Its pages are in SharingPages.tsx.
 
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { underAnswer } from '../chat/index.ts';
-import { settingsSections } from '../settings/index.ts';
-import { newFolderOf, saveLayout, shownBoard } from '../board/index.ts';
+import { newFolderOf, saveLayout } from '../board/index.ts';
 import { useAccount } from '../entry/index.ts';
 import { ShareCopies } from '../gallery/index.ts';
 import { kept, type BoardResponse } from '../server/index.ts';
-import { asks, movesWithAsks, otherServers, PageSettingsPanel, PeopleSettings, PeopleStep, PreparedAskCards, shares, SurroundingsProvider, useQuestions, useWhoSees, type Surroundings } from '../sharing/index.ts';
+import { asks, movesWithAsks, otherServers, PeopleStep, PreparedAskCards, shares, SurroundingsProvider, useQuestions, useWhoSees, type Surroundings } from '../sharing/index.ts';
 import { PeopleStep as PlaceOfPeopleStep, tileOffers, tileQuestions } from '../tile/index.ts';
 
-settingsSections.add({ entry: 'page', Content: () => <PageSettingsPanel picture={shownBoard.use()?.theme.background.kind === 'image'} /> });
-settingsSections.add({ entry: 'people', Content: PeopleSettings });
 underAnswer.add({ at: 'asks', OfRun: PreparedAskCards });
 tileOffers.add(useWhoSees);
 tileQuestions.fill({ useQuestions });

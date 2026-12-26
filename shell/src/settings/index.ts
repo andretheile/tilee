@@ -1,5 +1,6 @@
 // The settings window: the list of the entries with its search, and the frame around the one that is open. What stands in
-// an entry is another area's, which the page puts here (page/).
+// an entry is another area's, which the page puts here (page/settings.tsx).
 
-export { hereNow, offeredEntries, settingsSections, type Here, type SettingsSection } from './entries.ts';
-export { SettingsWindow } from './SettingsWindow.tsx';
+export { hereNow, offeredEntries, type Here } from './offered.ts';
+export { SettingsWaits } from './SettingsWaits.tsx';
+export { SettingsWindow, type SettingsContents, type SettingsWindowProps } from './SettingsWindow.tsx';

@@ -1,23 +1,17 @@
-// Puts the day where the page shows it: Today over the board, the bell in the bar, its cards under the answers in the
-// chat, and its entries in the settings. It also gives the day what other areas know.
+// Puts the day where the page shows it: Today over the board, the bell in the bar, and its cards under the answers in
+// the chat. It also gives the day what other areas know.
 
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { underAnswer } from '../chat/index.ts';
 import { board, inBar, loadBoard, showBoard, type Came } from '../board/index.ts';
-import { settingsSections } from '../settings/index.ts';
 import {
-  ArrangeMorning,
-  ChannelsPanel,
   FitCards,
   fits,
-  FitsPanel,
   forgetThisDevice,
   keepNotices,
   PlaybooksChanged,
-  PlaybooksPanel,
   RoutineCards,
   routines,
-  RoutinesPanel,
   SurroundingsProvider,
   Today,
   type Surroundings,
@@ -42,11 +36,6 @@ underAnswer.add({ at: 'playbooks', OfAnswer: ({ message: { playbooks }, titleOf 
 
 inBar.add(Bell);
 
-settingsSections.add({ entry: 'arrange', Content: ({ onOpen }) => <ArrangeMorning onRoutines={() => onOpen('routines')} /> });
-settingsSections.add({ entry: 'channels', Content: ChannelsPanel });
-settingsSections.add({ entry: 'playbooks', Content: PlaybooksPanel });
-settingsSections.add({ entry: 'routines', Content: RoutinesPanel });
-settingsSections.add({ entry: 'fits', Content: FitsPanel });
 
 // While the session still may say so: a browser that is no longer signed in gets nothing more on its lock screen.
 whenLeaving(() => {

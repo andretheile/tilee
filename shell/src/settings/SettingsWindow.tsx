@@ -7,7 +7,7 @@
 // What is switched or chosen is saved at once, so nothing here says "Done". Only something typed waits
 // for its own button: whatever would leave it, asks first, at the window's foot (unsaved.tsx).
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type RefObject } from 'react';
 import { WithHint } from '../components/Hint.tsx';
 import { BackIcon, CloseIcon } from '../components/icons.tsx';
 import { SettingsShellContext } from '../components/settings-foot.tsx';
@@ -18,8 +18,9 @@ import { t } from '../i18n/index.ts';
 import { kept, useKept, useSigninOptions, type BoardResponse } from '../server/index.ts';
 import { entryName, isLeaving, type LeavingEntry, type SettingsEntry, type SettingsFocus, type ShownEntry } from '../settings-place.ts';
 import { useWindow } from '../windows.ts';
-import { entryLead, hereWith, settingsSections, type Here } from './entries.ts';
+import { entryLead } from './entries.ts';
 import { EntryList, useEntryList, type EntriesListed } from './EntryList.tsx';
+import { hereWith, type Here } from './offered.ts';
 import { UnsavedQuestion, useUnsavedForms } from './unsaved.tsx';
 
 /** The width at which the window fills the screen and shows the list or an entry, not both. */
@@ -109,7 +110,22 @@ function useOpened({ dialog, content, list, entry, waiting, atContent }: OpenedP
   return (next) => void (then.current = next);
 }
 
-interface SettingsWindowProps {
+interface ContentProps {
+  /** What of the entry to show first. */
+  focus: SettingsFocus;
+  /** Goes on to another entry. */
+  onOpen: (entry: ShownEntry) => void;
+  /** The title over the content, in place of the entry's own; null for that one. */
+  onTitle: (title: string | null) => void;
+  /** Closes the settings, over the First steps card. */
+  onFirstSteps: () => void;
+}
+
+/** What stands in each entry: another area's, which the page puts here (page/settings.tsx). */
+export type SettingsContents = Readonly<Record<ShownEntry, ComponentType<ContentProps>>>;
+
+export interface SettingsWindowProps {
+  contents: SettingsContents;
   board: BoardResponse;
   /** The entry the address names, or null for none in particular. */
   asked: ShownEntry | null;
@@ -119,9 +135,11 @@ interface SettingsWindowProps {
   onClose: () => void;
   /** Shows the First steps card, from Your AI without a workspace. */
   onFirstSteps: () => void;
+  /** It takes the place of its own frame (SettingsWaits.tsx), and stands there without coming in again. */
+  still: boolean;
 }
 
-export function SettingsWindow({ board, asked, focus, onChoose, onClose, onFirstSteps }: SettingsWindowProps) {
+export function SettingsWindow({ contents, board, asked, focus, onChoose, onClose, onFirstSteps, still }: SettingsWindowProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const ids = { side: useId(), title: useId() };
@@ -168,6 +186,7 @@ export function SettingsWindow({ board, asked, focus, onChoose, onClose, onFirst
       className="dialog settings-dialog"
       aria-labelledby={view === 'entry' && entry ? ids.title : ids.side}
       data-view={view}
+      data-still={still ? '' : undefined}
       onClose={onClose}
       onCancel={(event) => {
         // Escape: a search with text in it is cleared first; at a phone's width an entry goes back to the list.
@@ -198,7 +217,7 @@ export function SettingsWindow({ board, asked, focus, onChoose, onClose, onFirst
           <EntryList list={list} here={here} user={user} chosen={entry} marked={view === 'entry'} onOpen={open} />
         </div>
         <SettingsShellContext value={typed.shell}>
-          <Entry entry={entry} here={here} focus={focus} contentRef={contentRef} titleId={ids.title} onBack={phone ? back : undefined} onClose={close} onOpen={(each) => open(each, false)} onFirstSteps={onFirstSteps}>
+          <Entry Content={entry && contents[entry]} entry={entry} here={here} focus={focus} contentRef={contentRef} titleId={ids.title} onBack={phone ? back : undefined} onClose={close} onOpen={(each) => open(each, false)} onFirstSteps={onFirstSteps}>
             {/* A form's own buttons (components/settings-foot.tsx); empty, it takes no room. */}
             <footer className="dialog-foot" ref={typed.setFoot} hidden={typed.asked !== null} />
             {typed.asked && <UnsavedQuestion onKeep={typed.asked.keep} onDiscard={typed.asked.discard} />}
@@ -210,6 +229,7 @@ export function SettingsWindow({ board, asked, focus, onChoose, onClose, onFirst
 }
 
 interface EntryProps {
+  Content: ComponentType<ContentProps> | null;
   entry: ShownEntry | null;
   here: Here;
   focus: SettingsFocus;
@@ -225,12 +245,11 @@ interface EntryProps {
 }
 
 /** The chosen entry on the right: its title, and what the area it is of shows there. */
-function Entry({ entry, here, focus, contentRef, titleId, onBack, onClose, onOpen, onFirstSteps, children }: EntryProps) {
+function Entry({ Content, entry, here, focus, contentRef, titleId, onBack, onClose, onOpen, onFirstSteps, children }: EntryProps) {
   // The title of Routines while a routine is made or changed.
   const [override, setOverride] = useState<string | null>(null);
   const shown = entry === 'routines' ? override : null;
   const title = entry === null ? '' : (shown ?? entryName(entry, here));
-  const Content = settingsSections.all().find((one) => one.entry === entry)?.Content;
   return (
     <div className="settings-main">
       <header className="dialog-head">
