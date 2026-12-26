@@ -386,7 +386,7 @@ test('notes opened when their part did not come say so, in the tile and in a win
   blocked = false;
   await waits.getByRole('button', { name: 'Try again' }).click();
   const window = page.getByRole('dialog', { name: 'What your assistant knows' });
-  await expect(window.getByRole('button', { name: /Emil/ })).toBeVisible();
+  await expect(window.locator('[data-path="emil.md"]')).toBeVisible();
   await expect(page.locator('dialog[open]')).toHaveCount(1);
   await window.getByRole('button', { name: 'Close' }).click();
   // From then on the tile opens whole.
