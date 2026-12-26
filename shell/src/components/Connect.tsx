@@ -1,5 +1,5 @@
 // Server mode: "Connect" in the menu of a tile whose widget has a connect script, and its dialog. It follows the
-// sign-in dialog (Agents.tsx), with one difference that the page
+// sign-in dialog (agents/SignInDialog.tsx), with one difference that the page
 // must say plainly: the link comes from a script of the user's own widget, which an agent wrote, and
 // not from the board or a vendor the board knows. So the dialog shows the link's host in large type
 // before anything else, says where the link comes from, opens it only in a new tab without an

@@ -2,7 +2,7 @@
 // goes through `t` or `tx`, and every text that looks like words and does not. Used by
 // i18n.test.ts; run it by hand to see what is left in some files:
 //
-//   node shell/test/i18n-scan.ts Chat.tsx Agents.tsx
+//   node shell/test/i18n-scan.ts Chat.tsx SettingsWindow.tsx
 //
 // A text that is rightly not translated (a product's name, an example of code, a value for a
 // machine) is marked with a comment `i18n-ignore` on its line or the line before it, in JSX as

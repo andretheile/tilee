@@ -110,7 +110,7 @@ describe('compose.workspace.yaml', () => {
     const commands = [...read('docker/README.md').matchAll(/docker compose -f compose\.workspace\.yaml exec [^`]*/g)].map(([command]) => command);
     expect(commands.length).toBeGreaterThan(1);
     for (const command of commands) expect(command).toMatch(/--workdir \/home\/(opencode|<the CLI's user>) /);
-    expect(read('shell/src/components/Agents.tsx')).toContain("exec --user <the AI\\'s user> --workdir /home/<the AI\\'s user> workspace <its command>");
+    expect(read('shell/src/agents/AgentsDetails.tsx')).toContain("exec --user <the AI\\'s user> --workdir /home/<the AI\\'s user> workspace <its command>");
   });
 });
 

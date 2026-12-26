@@ -66,6 +66,10 @@ impl Types<'_> {
                         knows(Some([name.clone()].into()));
                     }
                 }
+                // It says of itself that there may be more.
+                if schema["additionalProperties"] == true {
+                    knows(None);
+                }
             }
             Value::Array(list) => {
                 let each = schema["prefixItems"].as_array().map(|each| each.iter().collect::<Vec<_>>());
@@ -112,6 +116,24 @@ mod tests {
     }
 
     #[derive(Serialize, JsonSchema)]
+    struct Event {
+        #[serde(flatten)]
+        facts: Facts,
+        at: u32,
+    }
+
+    /// The others are not said.
+    #[derive(Serialize, JsonSchema)]
+    #[schemars(extend("additionalProperties" = true))]
+    struct Facts {
+        kind: String,
+    }
+
+    async fn event() -> Json<Event> {
+        Json(Event { facts: Facts { kind: "told".to_owned() }, at: 1 })
+    }
+
+    #[derive(Serialize, JsonSchema)]
     struct Task {
         id: u32,
         note: Option<String>,
@@ -143,6 +165,10 @@ mod tests {
         ] {
             assert!(is(wrong.clone()).is_err(), "{wrong}");
         }
+        // One may say that there is more than it says.
+        let routes = Routes::new().at("/api/event", Who::PERSON, get(event));
+        assert_eq!(routes.gives("GET", "/api/event", &json!({ "kind": "gone", "at": 1, "by": "anna" })), Ok(()));
+        assert!(routes.gives("GET", "/api/event", &json!({ "kind": "gone", "by": "anna" })).is_err());
         // Of these nobody says anything.
         for (method, path) in [("POST", "/api/tasks/1"), ("GET", "/api/tasks"), ("GET", "/api/tasks/1/2")] {
             assert_eq!(routes.gives(method, path, &json!(null)), Ok(()));
