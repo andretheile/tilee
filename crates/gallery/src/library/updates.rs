@@ -22,6 +22,7 @@ use tilee_rules::manifest::TakenFrom;
 use tilee_rules::names::TileName;
 use tilee_rules::said::Sentence;
 use tilee_rules::taken::{FILE_MAX_BYTES, Facts, File, Tile, merged};
+use tilee_rules::triggers::{LibraryUpdate, LibraryUpdateCheck, LibraryUpdateMerge, LibraryUpdatePage, Newer};
 use tilee_workbench::projects::{Standing, standing};
 use tilee_workspaces::{Outcome, Trigger, Why};
 
@@ -197,6 +198,11 @@ enum Comes {
     },
 }
 
+/// A tile and the version that it can get, as a workspace compares them.
+fn newer(tile: &TileName, from: &TakenFrom, copy: &Tile) -> Newer {
+    Newer { widget: tile.clone(), entry: from.entry.clone(), files: copy.files().to_vec() }
+}
+
 impl Library {
     /// What the newest version changes in a tile, before its person says yes.
     pub async fn update(&self, reader: &Reader, tile: &TileName) -> Answer<Update> {
@@ -248,19 +254,26 @@ impl Library {
         let Next { from, whole, copy, comes, .. } = next;
         let version = whole.entry.facts.version;
         let id = random_id();
-        let known = Trigger::new("library-update").known_as(&id).for_pages(json!({ "widget": tile, "entry": from.entry }));
-        let trigger = known.clone().with("widget", tile).with("entry", &from.entry).with("version", version).with("base", &yes.base).with("files", copy.files());
-        let trigger = yes.merged.iter().fold(trigger, |trigger, merged| trigger.with("merged", merged));
-        let trigger = whole.runs().into_iter().fold(trigger, |trigger, project| trigger.with("project", project));
-        let trigger = match comes {
-            Some(Comes::Asked | Comes::Without { is_own: false }) => {
-                let playbook = whole.instructions().filter(|_| follows == Some(true));
-                trigger.with("playbook", playbook).with("playbookBase", yes.playbook_base.flatten())
-            }
-            _ => trigger,
+        let names = json!({ "widget": tile, "entry": from.entry });
+        // Left out, they stay as they are.
+        let (playbook, playbook_base) = match comes {
+            Some(Comes::Asked | Comes::Without { is_own: false }) => (Some(whole.instructions().filter(|_| follows == Some(true))), yes.playbook_base.flatten()),
+            _ => (None, None),
         };
+        let update = LibraryUpdate {
+            widget: tile.clone(),
+            entry: from.entry,
+            version,
+            base: yes.base,
+            files: copy.files().to_vec(),
+            merged: yes.merged,
+            project: whole.runs(),
+            playbook,
+            playbook_base,
+        };
+        let trigger = Trigger::new(update).known_as(&id).for_pages(names.clone());
         let whole = Arc::new(whole);
-        let coming = Coming { id, whole: &whole, language: reader.language, is_newer: true };
+        let coming = Coming { id: id.clone(), whole: &whole, language: reader.language, is_newer: true };
         let (workspaces, tile, of) = (self.workspaces.clone(), tile.clone(), Arc::clone(&whole));
         let sends = async move {
             let asked = workspaces.ask(turn.account(), trigger).await?;
@@ -274,7 +287,7 @@ impl Library {
             })
         };
         let (workspaces, account) = (self.workspaces.clone(), Arc::clone(&caller.account));
-        self.arrives(caller, coming, sends, move |why| workspaces.gives_up(&account, known, why)).await
+        self.arrives(caller, coming, sends, move |why| workspaces.gives_up::<LibraryUpdate>(&account, &id, names, why)).await
     }
 
     /// Gives the builder of a tile's person what it needs to merge the tile with its new version, as they were shown both.
@@ -283,7 +296,7 @@ impl Library {
         if next.facts.hash != **hash {
             return Err(changed("what this tile was taken from changed since the update was shown; show it again".into()));
         }
-        let ask = Trigger::new("library-update-merge").with("widget", tile).with("entry", &next.from.entry).with("base", base).with("files", next.copy.files());
+        let ask = Trigger::new(LibraryUpdateMerge { newer: newer(tile, &next.from, &next.copy), base: base.clone() });
         self.is_done(&reader.account, ask).await.map(drop)
     }
 
@@ -300,7 +313,7 @@ impl Library {
         }
         // What cannot be updated any more has no such page either.
         let Ok(Newest { from, copy, .. }) = self.newest(account, tile).await else { return Ok(None) };
-        let ask = Trigger::new("library-update-page").with("widget", tile).with("entry", &from.entry).with("files", copy.files()).only_asks().wakes(Why::Take);
+        let ask = Trigger::new(LibraryUpdatePage { newer: newer(tile, &from, &copy) }).only_asks().wakes(Why::Take);
         let Shows { merged } = self.workspaces.ask_for(account, ask).await?;
         Ok(merged.filter(|merged| merged.hash.starts_with(hash) && merged.page.len() <= FILE_MAX_BYTES).map(|merged| merged.page))
     }
@@ -379,7 +392,7 @@ impl Library {
         let change = match (&before, &after) {
             (None, Some(_)) => Some(Change::Added),
             (Some(_), None) => Some(Change::Removed),
-            (Some((_, before)), Some(after)) if *before != after.sha256 => Some(Change::Changed),
+            (Some((_, before)), Some(after)) if **before != *after.sha256 => Some(Change::Changed),
             _ => None,
         };
         let reask = change.is_none() && after.is_some() && is_other_project && !is_off;
@@ -399,7 +412,7 @@ impl Library {
             edited_by_builder: is_edited,
             reask,
             asked,
-            sha: after.map(|after| after.sha256),
+            sha: after.map(|after| after.sha256.to_string()),
             base,
         });
         Ok((shown, comes))
@@ -408,7 +421,7 @@ impl Library {
     /// What a tile is made of at this moment, which its workspace says, and how far it and the new version are one when
     /// somebody changed it.
     async fn as_it_is(&self, account: &Arc<str>, tile: &TileName, Next { from, copy, .. }: &Next) -> Answer<(Facts, Option<merged::Told>)> {
-        let ask = Trigger::new("library-update-check").with("widget", tile).with("entry", &from.entry).with("files", copy.files()).only_asks().wakes(Why::Take);
+        let ask = Trigger::new(LibraryUpdateCheck { newer: newer(tile, from, copy) }).only_asks().wakes(Why::Take);
         let outcome = self.is_done(account, ask).await?;
         let (now, both) = (outcome.said("tile"), outcome.said("merged"));
         Ok((now.ok_or_else(|| refused(outcome.message))?, both))

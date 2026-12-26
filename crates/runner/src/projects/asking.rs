@@ -11,13 +11,14 @@ use tilee_rules::secrets::SecretName;
 use tilee_rules::text::{first, is_space, spaced, trim};
 use tilee_workspace::projects::{Ask, Difference, Holds, Source};
 
-use super::agreed::{self, Of, Project, short};
+use super::agreed::{is_in, short};
 use super::follow::{FETCHED, New, host_of};
 use super::named::{Named, name_from};
 use super::shown::{many, of_the_build, of_the_repository};
 use super::{How, MAX, Projects, UNREADABLE, proxy};
 use crate::hub::HubFailure;
 use crate::scripts::declared_secrets;
+use tilee_rules::projects::agreed::{self, Of, Project};
 
 /// A project that is to be there: a repository by its address, or packages by their lock.
 #[derive(Default, Deserialize)]
@@ -293,7 +294,7 @@ impl Projects {
                 // The one in force stays, when there is one.
                 let holds = step.ask_inside::<Holds>(&Ask::Holds).await.unwrap_or_default();
                 let wanted = self.state().slots.get(&project.name).and_then(|held| held.env);
-                if wanted.is_some() && holds.env == wanted && project.is_in(&holds) {
+                if wanted.is_some() && holds.env == wanted && is_in(&project, &holds) {
                     self.stands(&project.name, How::Ready, Some(holds), None);
                 } else {
                     self.fails(&project.name, failure.clone(), "its environment could not be built: ");

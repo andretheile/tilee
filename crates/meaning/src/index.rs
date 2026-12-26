@@ -337,10 +337,10 @@ impl Index {
             }
             match self.vector(model, &text).await? {
                 Ok(vector) => {
-                    let (boards, account, before) = (self.boards.clone(), Arc::clone(account), Arc::clone(&board));
-                    let now = boards.board(&account, View::Published).await?;
+                    let (account, before) = (Arc::clone(account), Arc::clone(&board));
+                    let published = self.boards.current(&account, View::Published).await?;
                     let keep = self.kit.change_all(move |all| {
-                        let now = boards.here(&account, View::Published).unwrap_or(now);
+                        let now = published.now();
                         // Another text waits already, and one that is gone needs no vector.
                         if before.tiles.get(&name).zip(now.tiles.get(&name)).is_some_and(|(before, now)| is_same(before, now)) {
                             Kept::of(all).keep_own(&account, &name, &of, &vector)?;

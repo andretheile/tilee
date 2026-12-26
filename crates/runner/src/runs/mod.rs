@@ -22,8 +22,8 @@ use std::io;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
+use tilee_rules::triggers::{AgentRun, RunCancel};
 
-use serde::Deserialize;
 use tilee_log::Log;
 use tilee_rules::agents::{ErrorKind, RunError};
 use tilee_rules::internet::{Level, Site};
@@ -36,7 +36,7 @@ use tilee_workspace::refusal::Result as Done;
 use tokio::sync::{OwnedRwLockReadGuard, RwLock};
 use tokio::time::timeout;
 
-pub use self::asked::{Asked, Internet, name_in_the_hub};
+pub use self::asked::{Asked, internet, name_in_the_hub};
 use self::notes::Keeper;
 use self::telling::{Built, End, Left, PutBack, Telling, Told};
 use crate::agents::{Agents, Event, Outcome, Stop, Task, Use};
@@ -173,14 +173,13 @@ impl Runs {
 
     /// What the hub asks for: a run, and an end of one.
     pub fn answer(&self, kinds: &mut Kinds) {
-        #[derive(Deserialize)]
-        struct Cancel {
-            run: Id,
-        }
         let this = self.clone();
-        kinds.add("agent-run", move |asked: Asked| std::future::ready(this.start(asked)));
+        kinds.add(move |asked: AgentRun| {
+            let answer = asked.try_into().map_or_else(Answer::unreadable::<AgentRun>, |asked| this.start(asked));
+            std::future::ready(answer)
+        });
         let this = self.clone();
-        kinds.add("run-cancel", move |Cancel { run }| std::future::ready(this.cancel(&run)));
+        kinds.add(move |RunCancel { run }| std::future::ready(this.cancel(&run)));
     }
 
     /// Why the workspace is not to be stopped now.

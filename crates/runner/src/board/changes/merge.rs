@@ -247,7 +247,7 @@ mod tests {
         /// Takes the first version, and changes the tile as its person has it changed.
         async fn has_changed_clock(&self, manifest: &Value, page: &str) {
             self.goes_up();
-            let taken = self.does("library-take", json!({ "title": "Clock", "name": "clock", "files": version(1, &self::manifest("Clock", 1), PAGES[0]) })).await;
+            let taken = self.does("library-take", json!({ "title": "Clock", "name": "clock", "version": 1, "files": version(1, &self::manifest("Clock", 1), PAGES[0]) })).await;
             assert_eq!(taken["widget"], "clock");
             self.changes(manifest, page);
         }

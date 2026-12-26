@@ -7,13 +7,13 @@
 use std::time::Duration;
 
 use futures_util::FutureExt as _;
-use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tilee_net::Url;
 use tilee_rules::manifest::Script;
 use tilee_rules::names::TileName;
 use tilee_rules::said::Sentence;
 use tilee_rules::text::{first_units, trim};
+use tilee_rules::triggers::{ConnectCancel, ConnectCode, ConnectStart};
 use tokio::net::unix::pipe::Sender;
 use tokio::time::timeout;
 
@@ -22,7 +22,6 @@ use super::runs::{NotStarted, Started, errors_of, last_lines, rest};
 use super::{Scripts, declared};
 use crate::callers::Does;
 use crate::guided::{Guide, Moment, Over, Way};
-use crate::hub::Id;
 use crate::projects::NoPlace;
 use crate::reports::Kind;
 use crate::said::say;
@@ -32,8 +31,6 @@ use crate::users::{Running, signal};
 
 pub static CONNECTING: Way = Way {
     name: "connect",
-    code: "connect-code",
-    cancel: "connect-cancel",
     says: |moment| match moment {
         Moment::Busy => say!("connect.busy"),
         Moment::Ending => say!("connect.workspace_restarting"),
@@ -56,14 +53,9 @@ const LAST_LINES: Duration = Duration::from_secs(1);
 
 impl Scripts {
     pub(super) fn answer_connecting(&self, kinds: &mut Kinds) {
-        #[derive(Deserialize)]
-        struct Start {
-            connect: Id,
-            widget: TileName,
-        }
-        self.0.connecting.answer(kinds);
+        self.0.connecting.answer(kinds, |ConnectCode { connect, code }| (connect, code), |ConnectCancel { connect }| connect);
         let this = self.clone();
-        kinds.add("connect-start", move |Start { connect, widget }: Start| {
+        kinds.add(move |ConnectStart { connect, widget }| {
             let scripts = this.clone();
             this.0.connecting.begin(connect, ("widget", widget.to_string()), move |guide| scripts.connect(widget, guide).boxed());
             std::future::ready(Answer::yes())
@@ -224,8 +216,8 @@ impl Talk<'_> {
 mod tests {
     use super::super::tests::{Stand, write};
     use super::*;
-    use crate::sealed::PublicKey;
     use crate::sealed::tests::seal;
+    use tilee_rules::sealed::PublicKey;
 
     const STEPS: &str = "/api/workspace/connects/cn_1/steps";
 

@@ -17,12 +17,13 @@ use tilee_check::{Refused, Site, Why, published_site, published_tile};
 use tilee_kit::limits::Wait;
 use tilee_kit::{Answer, Parts, Refusal, Sent, aside};
 use tilee_rules::names::SourceVersion;
+use tilee_rules::triggers::PublishKind;
 use tilee_rules::{json, site};
 use tokio::fs::File;
 use tokio::io::AsyncWriteExt as _;
 
 use super::counts::Counted;
-use super::source::{Kind, Source};
+use super::source::Source;
 
 /// How much of one account may arrive at once.
 const OF_ONE: usize = 2;
@@ -32,10 +33,10 @@ const HEADER_MOST: usize = 256 * 1024;
 const SITE_MOST: usize = site::MAX_BYTES as usize + HEADER_MOST + 1;
 
 /// The most that somebody can publish at once of this.
-pub(super) fn most(kind: Kind) -> usize {
+pub(super) fn most(kind: PublishKind) -> usize {
     match kind {
-        Kind::Tile => TILE_MOST,
-        Kind::Site => SITE_MOST,
+        PublishKind::Tile => TILE_MOST,
+        PublishKind::Site => SITE_MOST,
     }
 }
 
@@ -124,7 +125,7 @@ impl Shelf {
 
 /// What a source sends, while it comes.
 pub(super) struct Arrival {
-    kind: Kind,
+    kind: PublishKind,
     parts: Parts,
     counted: Counted,
     /// Which it has until it is checked.
@@ -133,7 +134,7 @@ pub(super) struct Arrival {
 
 impl Arrival {
     /// Refuses at once what says that it is too large.
-    pub fn begin(sent: Sent, kind: Kind, within: Duration, counted: Counted, place: Place) -> Answer<Self> {
+    pub fn begin(sent: Sent, kind: PublishKind, within: Duration, counted: Counted, place: Place) -> Answer<Self> {
         let parts = sent.within(within).parts(most(kind)).map_err(|refusal| too_large(refusal, kind))?;
         Ok(Self { kind, parts, counted, _place: place })
     }
@@ -200,13 +201,13 @@ impl Arrival {
 }
 
 /// Says of what is too large what it is.
-fn too_large(refusal: Refusal, kind: Kind) -> Refusal {
+fn too_large(refusal: Refusal, kind: PublishKind) -> Refusal {
     if refusal.status() != StatusCode::PAYLOAD_TOO_LARGE {
         return refusal;
     }
     let (code, message) = match kind {
-        Kind::Tile => ("too_large", "the body of a widget's publish has at most 8 MB"),
-        Kind::Site => ("site_too_large", "a site has at most 16 MB"),
+        PublishKind::Tile => ("too_large", "the body of a widget's publish has at most 8 MB"),
+        PublishKind::Site => ("site_too_large", "a site has at most 16 MB"),
     };
     Refusal::new(StatusCode::PAYLOAD_TOO_LARGE, code, message)
 }

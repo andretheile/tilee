@@ -7,10 +7,13 @@
 //! ```
 //! use serde_json::json;
 //! use tilee_kit::Answer;
+//! use tilee_rules::names::TileName;
+//! use tilee_rules::triggers::Refresh;
 //! use tilee_workspaces::{Trigger, Workspaces};
 //!
-//! async fn refresh(workspaces: &Workspaces, account: &str, tile: &str) -> Answer<String> {
-//!     let trigger = Trigger::new("refresh").with("widget", tile).for_pages(json!({ "widget": tile }));
+//! async fn refresh(workspaces: &Workspaces, account: &str, tile: TileName) -> Answer<String> {
+//!     let names = json!({ "widget": tile });
+//!     let trigger = Trigger::new(Refresh { widget: tile }).for_pages(names);
 //!     let asked = workspaces.ask(account, trigger).await?;
 //!     Ok(asked.outcome().await.message.text)
 //! }
@@ -47,7 +50,7 @@ use axum::{Json, Router};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use tilee_kit::limits::{Rate, Wait};
 use tilee_kit::live::{Stream, Topic};
 use tilee_kit::settings::{Env, Wrong};
@@ -56,6 +59,7 @@ use tilee_kit::{Answer, By, Caller, Deleted, Everyone, Kit, Refusal, Routes, Sen
 use tilee_mail::Post;
 use tilee_rules::abilities::{Abilities, Ability};
 use tilee_rules::said::Sentence;
+use tilee_rules::triggers::Carried;
 use tilee_storage::{Back, Profile, WorkspaceMode};
 use tokio::net::UnixListener;
 
@@ -279,11 +283,11 @@ impl Workspaces {
         self.lines.ask(account, trigger).ok_or_else(Refusal::workspace_offline)
     }
 
-    /// What the account's pages [know](Trigger::known_as) and wait for is not asked after all, as what comes before it did
-    /// not go well. They hear why, as if the workspace had said it.
-    pub fn gives_up(&self, account: &Arc<str>, trigger: Trigger, why: Sentence) {
-        let Trigger { kind, known_as: Some(id), pages: Some(names), .. } = trigger else { return };
-        self.kit.live.tell(&Topic::Account(Arc::clone(account)), &Outcome::without(why).event(&id, kind, names));
+    /// What the account's pages know by this id, and wait for, is not asked after all, as what comes before it did not go
+    /// well. They hear why, as if the workspace had said it. `names` are what they hear [with it](Trigger::for_pages).
+    pub fn gives_up<T: Carried>(&self, account: &Arc<str>, id: &str, names: Value, why: Sentence) {
+        let names = if let Value::Object(names) = names { names } else { Map::new() };
+        self.kit.live.tell(&Topic::Account(Arc::clone(account)), &Outcome::without(why).event(id, T::KIND, names));
     }
 
     /// Asks the workspace something that it answers in a form of its own, `T`, which is what the kind of trigger says. An

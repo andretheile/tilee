@@ -10,11 +10,12 @@ use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_perc
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tilee_boards::{Attached, Reading, Source};
+use tilee_boards::{Reading, Source};
 use tilee_kit::typed::{Body, get, post};
 use tilee_kit::{Answer, Caller, Refusal, Routes, Sent, Who};
 use tilee_rules::passed_files::ATTACHED_PER_MESSAGE;
 use tilee_rules::text::{code_points, spaced, trim};
+use tilee_rules::triggers::{Id, Upload};
 use tilee_workspaces::Why;
 
 use crate::Chat;
@@ -166,7 +167,7 @@ async fn has_read(State(chat): State<Chat>, caller: Caller, Path(tile): Path<Str
         let unsent = chat.kit.look(&caller.account, move |own| Ok(files.get(own, &id)?.filter(|upload| upload.message.is_none()))).await?;
         let gone = || Refusal::missing("unknown_upload", "this file is no longer here; choose it again");
         let Attachment { id, name, size, kind, .. } = unsent.ok_or_else(gone)?.file;
-        Ok(Source::Attached(Attached { id, name, size, kind }))
+        Ok(Source::Attached(Upload { id: Id::made(id), name, size, kind: Some(kind) }))
     };
     let reading = chat.boards.read_file(&caller.account, &tile, source).await?;
     Ok((StatusCode::ACCEPTED, Json(reading)))

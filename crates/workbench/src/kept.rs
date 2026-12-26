@@ -16,6 +16,7 @@ use tilee_kit::typed::{Body, Done, get, post};
 use tilee_kit::{Answer, Caller, Kit, Refusal, Routes, Who};
 use tilee_rules::hash::Sha256;
 use tilee_rules::names::{KeptFile, KeptName, TileName};
+use tilee_rules::triggers::{KeptList, KeptRemove, KeptVerify};
 use tilee_workspaces::{Trigger, Unanswered, Why, Workspaces};
 
 use crate::reply::{Failure, Reply};
@@ -152,14 +153,14 @@ struct Shown {
 }
 
 async fn look(State(this): This, caller: Caller, Query(Part { offset, limit }): Query<Part>) -> Answer<Json<Shown>> {
-    let number = |given: Option<String>, else_is| given.map_or(Some(else_is), |given| given.parse::<u32>().ok());
-    let (offset, limit) = number(offset, 0).zip(number(limit, 50).filter(|limit| (1..=PAGE as u32).contains(limit))).ok_or_else(|| {
+    let number = |given: Option<String>, else_is| given.map_or(Some(else_is), |given| given.parse::<u32>().ok().map(|number| number as usize));
+    let (offset, limit) = number(offset, 0).zip(number(limit, 50).filter(|limit| (1..=PAGE).contains(limit))).ok_or_else(|| {
         let message = format!("offset is a whole number, limit 1 to {PAGE}");
         Refusal::invalid("invalid_page", message)
     })?;
     this.counts(&this.looks, &caller)?;
     let found = if this.secrets.is_protected(&caller.account).await? {
-        match this.ask::<Files>(&caller, Trigger::new("kept-list").with("offset", offset).with("limit", limit)).await {
+        match this.ask::<Files>(&caller, Trigger::new(KeptList { offset, limit })).await {
             Ok(Ok(files)) if files.files.len() <= PAGE => Ok(files),
             Ok(Err(why)) if why.code == "no_file_space" => Err(NoList::NoFileSpace),
             Err(Unanswered::Away) => Err(NoList::WorkspaceOffline),
@@ -204,7 +205,7 @@ async fn remove(State(this): This, caller: Caller, sent: Body<These>) -> Answer<
     if !this.secrets.is_protected(&caller.account).await? {
         return Err(Refusal::conflict("not_protected", "this workspace does not run with separate users"));
     }
-    let removed = match this.ask::<Removed>(&caller, Trigger::new("kept-remove").with("refs", refs)).await {
+    let removed = match this.ask::<Removed>(&caller, Trigger::new(KeptRemove { refs: refs.into_iter().collect() })).await {
         Ok(Ok(removed)) => removed,
         Ok(Err(why)) => return Err(Refusal::conflict("not_removed", why.message)),
         Err(why @ (Unanswered::Away | Unanswered::TooSlow)) => return Err(why.into()),
@@ -228,8 +229,7 @@ async fn verify(State(this): This, caller: Caller, sent: Body<Checks>) -> Answer
         return Err(Refusal::invalid("invalid_body", format!("at most {CHECKED} kept files are checked at once, or all")));
     }
     this.counts(&this.checks, &caller)?;
-    let trigger = Trigger::new("kept-verify").wakes(Why::Database);
-    let trigger = if let Some(refs) = refs { trigger.with("refs", refs) } else { trigger };
+    let trigger = Trigger::new(KeptVerify { refs: refs.map(|refs| refs.into_iter().collect()) }).wakes(Why::Database);
     let outcome = this.workspaces.ask(&caller.account, trigger).await?.outcome().await;
     if outcome.timed_out {
         return Err(Unanswered::TooSlow.into());

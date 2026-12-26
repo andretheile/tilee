@@ -245,7 +245,7 @@ A conversation by voice is the page's. It opens the microphone in the person's t
 | Offers | Hides |
 |---|---|
 | `ask`: has a workspace do something, and hears how it went; `ask_for`: a question with an answer of its own form | Which connection it is, that a runner connects anew in the middle of it, how long an answer may take, and what a runner may say |
-| `Trigger`: what is asked, of a kind that the asking area knows | That nothing a trigger carries is kept |
+| `Trigger`: what is asked, in the form that the [rules](#parts-that-know-one-thing) have for its kind and that the runner reads | That nothing a trigger carries is kept |
 | `Trigger::known_as`, `gives_up`: the page is told of something before the workspace is asked, or though it never is | That the page hears how it went under the same id in any case |
 | `is_there`, `can`, `status`; `takes_what_waits`: whether what waits for a workspace is done some time | What is remembered of a workspace, and since when |
 | `keeps_awake`: an area says what an account needs its workspace for, now or soon | Whether a workspace sleeps, and when it is stopped or started for that. No area is asked by its name |

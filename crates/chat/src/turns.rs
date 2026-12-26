@@ -3,12 +3,14 @@
 
 use std::sync::Arc;
 
-use serde_json::json;
 use tilee_boards::{Board, View};
 use tilee_channels::TileChat;
-use tilee_kit::{Account, Answer, Everyone, Own, secrets};
+use tilee_kit::{Account, Answer, Everyone, Own, Refusal, secrets};
+use tilee_rules::Language;
 use tilee_rules::agents::{Agent, RunToken, label};
+use tilee_rules::run_paths::RunKind;
 use tilee_rules::say;
+use tilee_rules::triggers::{self, AgentRun, Id, RunCancel, RunNotes};
 use tilee_storage::{Json, State};
 use tilee_workspaces::{Outcome, Trigger};
 
@@ -19,7 +21,6 @@ use crate::going::Its;
 use crate::message::{Message, Notice, one_of};
 use crate::run::{ErrorKind, Internet, Kept, Origin, Run, RunError, Status, Underway};
 use crate::settings::{Kind, internet, setting};
-use crate::told::notes::Notes;
 use crate::told::{self, Around, Prompt};
 use crate::{Chat, Settled, SettledSince};
 
@@ -36,7 +37,7 @@ struct Ahead {
 struct Between {
     run: String,
     has_builder: bool,
-    language: Option<String>,
+    language: Option<Language>,
     settled: Vec<Settled>,
 }
 
@@ -125,20 +126,20 @@ impl Chat {
     fn ahead(&self, own: &Account<'_>, mode: Mode, board: &Board) -> Answer<Option<Ahead>> {
         let Some((kept, _)) = self.turn(own, mode)? else { return Ok(None) };
         let settled = match self.notes(own, &kept, board)?.filter(|_| !kept.raw) {
-            Some(notes) => Some(SettledSince { since: told::since(own, &kept)?, tiles: notes.tiles(), most: told::SETTLED }),
+            Some(notes) => Some(SettledSince { since: told::since(own, &kept)?, tiles: told::notes::tiles(&notes), most: told::SETTLED }),
             None => None,
         };
         Ok(Some(Ahead { person: kept.person(own.id()), run: kept.run.id, settled }))
     }
 
     /// Whose notes a run uses, by the board as it is now: a folder may have got or lost a tile. The builder's uses none.
-    fn notes(&self, own: &Account<'_>, kept: &Kept, board: &Board) -> Answer<Option<Notes>> {
+    fn notes(&self, own: &Account<'_>, kept: &Kept, board: &Board) -> Answer<Option<RunNotes>> {
         let Run { conversation, routine, .. } = &kept.run;
         if *conversation == Conversation::Builder {
             return Ok(None);
         }
         let routine = routine.as_ref().map(|routine| self.standing(own, &routine.id)).transpose()?.flatten();
-        Notes::of(own, board, conversation, routine.as_ref()).map(Some)
+        told::notes::of(own, board, conversation, routine.as_ref()).map(Some)
     }
 
     /// Takes the run whose turn it is. It is stored as one that goes before it does, so that it is never sent twice.
@@ -177,51 +178,37 @@ impl Chat {
         if introduces {
             introduced(own, &kept.run.conversation, Some(&kept.session))?;
         }
-        let mut agent_run = Trigger::new("agent-run")
-            .with("run", &kept.run.id)
-            .with("agent", agent)
-            .with("prompt", text)
-            .with("conversation", &kept.session)
-            .with("newConversation", kept.starts_session)
-            .with("mode", if mode == Mode::Builder { "builder" } else { "assistant" })
-            .with("origin", kept.run.origin)
-            .with("model", &kept.setting.model)
-            .with("effort", &kept.setting.effort)
-            .with("runToken", token);
-        if let Some((level, sites)) = internet {
-            agent_run = agent_run.with("internet", level);
-            if let Some(sites) = sites {
-                agent_run = agent_run.with("sites", sites);
-            }
-        }
-        if kept.raw {
-            agent_run = agent_run.with("raw", true);
-        }
-        if let Some(tools) = self.asks.apps_tools.get() {
-            agent_run = agent_run.with("ownMcp", tools);
-        }
         let brought = message.map(|message| message.attachments).unwrap_or_default();
         let files = self.files.waiting(own, &brought)?;
-        let left_out = brought.into_iter().filter(|file| files.iter().all(|there| there.id != file.id)).map(|file| file.name).collect();
-        if !files.is_empty() {
-            agent_run = agent_run.with("attachments", files);
-        }
-        if let Some(language) = &between.language {
-            agent_run = agent_run.with("language", language);
-        }
-        if let Some(notes) = notes {
-            agent_run = agent_run.with("notes", notes);
-        }
-        if let Some(routine) = &kept.run.routine {
-            agent_run = agent_run.with("routine", json!({ "id": routine.id, "title": routine.title, "quiet": kept.quiet }));
-        }
-
+        let left_out = brought.into_iter().filter(|file| files.iter().all(|there| *there.id != *file.id)).map(|file| file.name).collect();
+        let agent_run = AgentRun {
+            run: Id::made(&kept.run.id),
+            agent,
+            prompt: text,
+            conversation: Id::made(&kept.session),
+            new_conversation: kept.starts_session,
+            kind: match kind {
+                Kind::Builder => RunKind::Builder,
+                Kind::Assistant => RunKind::Assistant,
+                Kind::Routine => RunKind::Routine,
+            },
+            model: kept.setting.model.clone(),
+            effort: kept.setting.effort.clone(),
+            run_token: token.try_into().map_err(|_| Refusal::impossible("a token that no run would take"))?,
+            internet: internet.map_or_else(Default::default, |(level, sites)| triggers::Internet { level: Some(level), sites }),
+            raw: kept.raw,
+            own_mcp: self.asks.apps_tools.get().cloned(),
+            attachments: Some(files).filter(|files| !files.is_empty()),
+            language: between.language,
+            notes,
+            routine: kept.run.routine.as_ref().map(|routine| triggers::Routine { id: routine.id.clone(), title: routine.title.clone(), quiet: kept.quiet }),
+        };
         own.keep_run(Some(&Json::of(&kept)?), &[])?;
         let its = Its { account: own.id().into(), run: kept.run.id.as_str().into(), kind: kept.kind() };
         let going = Arc::clone(&self.going);
         own.after(move || going.begins(its, hash, now));
         self.show_run(own, &kept.run)?;
-        Ok(Begun::Goes(Box::new(Goes { waited: now.0 - kept.taken_at.0, run: kept.run, prompt, introduces, left_out, agent_run })))
+        Ok(Begun::Goes(Box::new(Goes { waited: now.0 - kept.taken_at.0, run: kept.run, prompt, introduces, left_out, agent_run: Trigger::new(agent_run) })))
     }
 
     async fn send(&self, account: &Arc<str>, Goes { run, prompt, introduces, left_out, agent_run, waited }: Goes) -> Answer<()> {
@@ -298,7 +285,7 @@ impl Chat {
 
 /// Has the workspace end a run.
 pub(crate) fn stop(run: &str) -> Trigger {
-    Trigger::new("run-cancel").with("run", run)
+    Trigger::new(RunCancel { run: Id::made(run) })
 }
 
 /// The agent that does the run, or why it never begins. All that may have changed while it waited is asked again.
@@ -338,7 +325,7 @@ impl Between {
         if everyone.state(account)? != State::Served {
             return Ok(None);
         }
-        let language = everyone.choices(account)?.and_then(|choices| choices.language);
+        let language = everyone.choices(account)?.and_then(|choices| choices.language?.parse().ok());
         let has_builder = everyone.choices(&person)?.is_some_and(|choices| choices.builder);
         Ok(Some(Self { run, has_builder, language, settled }))
     }

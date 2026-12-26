@@ -19,9 +19,8 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
+use tilee_rules::triggers::{MailDelete, MailSet, MailTest};
 
-use serde::Deserialize;
-use serde::de::IgnoredAny;
 use serde_json::{Map, Value, json};
 use tilee_clock::Time;
 use tilee_log::Log;
@@ -36,7 +35,7 @@ use crate::hub::Id;
 use crate::own_file::{OwnFile, VersionOne};
 use crate::reports::{Kind as Reported, Report, Reports, Whole};
 use crate::said::say;
-use crate::sealed::{Purpose, Sealed};
+use crate::sealed::Purpose;
 use crate::secrets::Secrets;
 use crate::settings::StandIns;
 use crate::triggers::{Answer, Kinds, aside};
@@ -45,6 +44,7 @@ use crate::users::{Command, User, Users};
 use connection::{Connection, Kept};
 use failed::Failed;
 use kind::Kind;
+use tilee_rules::sealed::Sealed;
 
 const HELPER: &str = "/opt/board/runner/exec/board-mail";
 /// Always with TLS from the first byte on. The helper's user reaches no other port.
@@ -133,24 +133,18 @@ impl Mail {
 
     /// What the hub asks of it for the person.
     pub fn answer(&self, kinds: &mut Kinds) {
-        #[derive(Deserialize)]
-        struct Set {
-            server: String,
-            #[serde(flatten)]
-            sign_in: Sealed,
-        }
         let this = self.clone();
-        kinds.add("mail-set", move |Set { server, sign_in }: Set| {
+        kinds.add(move |MailSet { server, sign_in }| {
             let this = this.clone();
             aside(move || this.set(server, &sign_in).map_or_else(Answer::no, |()| Answer::yes()))
         });
         let this = self.clone();
-        kinds.add("mail-delete", move |_: IgnoredAny| {
+        kinds.add(move |MailDelete {}| {
             let this = this.clone();
             aside(move || this.change(&mut lock(&this.0.connection), None).map_or_else(Answer::no, |()| Answer::yes()))
         });
         let this = self.clone();
-        kinds.add("mail-test", move |_: IgnoredAny| {
+        kinds.add(move |MailTest {}| {
             let this = this.clone();
             async move { this.test().await.map_or_else(Answer::no, |server| Answer::yes_with(say!("mail.test_ok", server = &*server))) }
         });
@@ -177,8 +171,7 @@ impl Mail {
         Some(shown.into_iter().map(|(name, value)| (name.to_owned(), value)).collect())
     }
 
-    fn set(&self, server: String, sign_in: &Sealed) -> Result<(), Sentence> {
-        let server = MailServer::try_from(server).map_err(|_| say!("mail.server_name"))?;
+    fn set(&self, server: MailServer, sign_in: &Sealed) -> Result<(), Sentence> {
         let sign_in = self.0.parts.secrets.unsealed(sign_in, Purpose::Mailbox(&server)).ok_or_else(|| say!("mail.not_decrypted"))?;
         let connection = Connection::entered(server, &sign_in, SystemTime::now().into())?;
         self.change(&mut lock(&self.0.connection), Some(connection))

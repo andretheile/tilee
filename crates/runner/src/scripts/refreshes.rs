@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
+use tilee_rules::triggers::Refresh;
 
 use futures_util::FutureExt as _;
 use futures_util::future::BoxFuture;
@@ -123,12 +124,8 @@ impl Refreshes {
     /// The hub asks for a tile's script to run at once, and waits for it. `look` is done before, for whoever may not know of
     /// its latest change.
     pub fn answer<F: Future<Output = ()> + Send + 'static>(&self, kinds: &mut Kinds, look: impl Fn() -> F + Send + Sync + 'static) {
-        #[derive(Deserialize)]
-        struct Refresh {
-            widget: TileName,
-        }
         let this = self.clone();
-        kinds.add("refresh", move |Refresh { widget }: Refresh| this.clone().run_now(widget, look()));
+        kinds.add(move |Refresh { widget }| this.clone().run_now(widget, look()));
     }
 
     async fn run_now(self, tile: TileName, look: impl Future<Output = ()>) -> Answer {

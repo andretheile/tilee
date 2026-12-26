@@ -9,9 +9,10 @@ use std::path::Path;
 use rustix::io::Errno;
 use tilee_rules::names::TileName;
 
-use super::{BOARD, MEMORY, Read, RunNotes, TILES};
+use super::{BOARD, MEMORY, TILES};
 use crate::folder::{Entry, Folder};
 use crate::refusal::{Refusal, Result};
+use tilee_rules::triggers::{Read, RunNotes};
 
 /// `memory/` and `memory/tiles/`: who reads notes passes through and looks, and only the runner makes,
 /// renames or removes anything there, so that no run can put one tile's notes in another's place.
@@ -44,6 +45,14 @@ pub(crate) enum Opens<'a> {
     AsBefore,
     None,
     For(&'a RunNotes),
+}
+
+/// Whether a run may use this set.
+fn opens_set(RunNotes { own, read, .. }: &RunNotes, set: Option<&TileName>) -> bool {
+    match read {
+        Read::All(_) => true,
+        Read::Of(names) => set == own.as_ref() || set.is_some_and(|set| names.contains(set)),
+    }
 }
 
 /// What [`keep`] did.
@@ -208,13 +217,13 @@ pub(crate) fn settle(memory: &Folder, owners: Owners, opens: Opens) -> Result<Se
     let is_to_open = |set: Option<&TileName>, now: u32| match opens {
         Opens::AsBefore => now == OPEN,
         Opens::None => false,
-        Opens::For(run) => run.opens(set),
+        Opens::For(run) => opens_set(run, set),
     };
 
     let board = runners_or_new(memory, BOARD, owners)?;
     let tiles = runners_or_new(memory, TILES, owners)?;
     give(&tiles, owners.group, PASSAGE)?;
-    for key in run.into_iter().flat_map(|run| run.own.iter().chain(&run.make)) {
+    for key in run.into_iter().flat_map(|run| run.own.iter().chain(run.make.iter().flatten())) {
         runners_or_new(&tiles, key, owners)?;
     }
 

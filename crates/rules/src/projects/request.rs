@@ -185,6 +185,8 @@ pub struct List<T, const MAX: usize>(Vec<T>);
 pub struct TooMany(usize);
 
 words! {
+    /// Whether a project is new, or goes to another version.
+    #[schemars(rename = "ProjectRequestKind")]
     Kind, "a kind of request" { Add = "add", Update = "update" }
 }
 

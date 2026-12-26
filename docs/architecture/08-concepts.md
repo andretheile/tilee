@@ -50,6 +50,8 @@ What holds in every part, so that no part has to decide it again.
 
 **A form changes forwards.** A database is taken step by step to the form the program knows, and a program refuses a file from a newer one. Going back after such a step means restoring a backup ([deployments](../deployments.md#migrations-and-going-back)).
 
+**What two programs of ours say to each other is described once,** in `crates/rules`: `triggers.rs` for the hub and a workspace's runner, `provisioning.rs` for the hub and a provisioner. Both sides are built from it, though one may run an older or a newer version than the other. So a form that was released stays as it is, what is new in one may be missing, and a runner passes over what it does not know.
+
 ## Order
 
 The hub works on many threads. Three rules say what comes before what. No lock is held while something is waited for.

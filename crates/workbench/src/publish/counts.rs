@@ -10,9 +10,10 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_kit::limits::Wait;
 use tilee_kit::{Answer, Everyone, Kit, Refusal, Time};
+use tilee_rules::triggers::PublishKind;
 use tilee_storage::Text;
 
-use super::source::{self, Kind, Source};
+use super::source::{self, Source};
 
 const HOUR: Duration = Duration::from_secs(60 * 60);
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -38,23 +39,23 @@ pub(super) const LIMITS: Limits =
     Limits { sources_per_account: source::MOST, widgets_per_source: 20, sites_per_source: 5, widgets_per_hour: 30, widgets_per_day: 200, sites_per_hour: 6, sites_per_day: 30 };
 
 /// Counts that the source publishes once more, or refuses it.
-pub(super) fn count(everyone: &Everyone<'_>, source: &Source, kind: Kind) -> Answer<()> {
+pub(super) fn count(everyone: &Everyone<'_>, source: &Source, kind: PublishKind) -> Answer<()> {
     let now = everyone.now();
     everyone.db().prepare_cached("DELETE FROM publish_log WHERE at <= ?")?.execute([Text(now - DAY)])?;
     let (an_hour, a_day, what) = match kind {
-        Kind::Tile => (LIMITS.widgets_per_hour, LIMITS.widgets_per_day, "widgets and their data"),
-        Kind::Site => (LIMITS.sites_per_hour, LIMITS.sites_per_day, "sites"),
+        PublishKind::Tile => (LIMITS.widgets_per_hour, LIMITS.widgets_per_day, "widgets and their data"),
+        PublishKind::Site => (LIMITS.sites_per_hour, LIMITS.sites_per_day, "sites"),
     };
     for (whose, id, window, most) in [("source_id", &source.id, HOUR, an_hour), ("user_id", &source.account, DAY, a_day)] {
         // There is room again when the one so many before the next is as old as that.
         let mut last = everyone.db().prepare_cached(&format!("SELECT at FROM publish_log WHERE {whose} = ? AND kind = ? AND at > ? ORDER BY at DESC LIMIT 1 OFFSET ?"))?;
-        let last: Option<Text> = last.query_one(params![id, kind.name(), Text(now - window), most - 1], |row| row.get(0)).optional()?;
+        let last: Option<Text> = last.query_one(params![id, kind.as_str(), Text(now - window), most - 1], |row| row.get(0)).optional()?;
         if let Some(Text(at)) = last {
             let message = format!("at most {an_hour} publishes of {what} an hour for a source and {a_day} a day for an account; try again later (Retry-After)");
             return Err(full("too_many_publishes", message).retry_after(at_least_a_second(at + window, now)));
         }
     }
-    add(everyone, source, kind.name(), 0)
+    add(everyone, source, kind.as_str(), 0)
 }
 
 fn add(everyone: &Everyone<'_>, source: &Source, kind: &str, bytes: i64) -> Answer<()> {

@@ -3,8 +3,8 @@
 
 use std::time::Duration;
 
-use serde::de::IgnoredAny;
 use tilee_log::Log;
+use tilee_rules::triggers;
 use tokio::time::timeout;
 
 use crate::agents::Agents;
@@ -42,7 +42,7 @@ struct Sleep {
 /// What the hub asks before it has the workspace stopped.
 pub fn answer(kinds: &mut Kinds, parts: Parts, log: Log) {
     let sleep = Sleep { parts, working: kinds.working(), log };
-    kinds.add("sleep", move |_: IgnoredAny| sleep.clone().get_ready());
+    kinds.add(move |triggers::Sleep {}| sleep.clone().get_ready());
 }
 
 impl Sleep {

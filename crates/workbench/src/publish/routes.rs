@@ -15,9 +15,10 @@ use tilee_kit::typed::{self, Body};
 use tilee_kit::{Answer, Caller, Refusal, Routes, Sent, Who, bearer};
 use tilee_rules::names::TileName;
 use tilee_rules::text;
+use tilee_rules::triggers::PublishKind;
 
 use super::counts::{LIMITS, Limits};
-use super::source::{self, Kind, NewSource, Shown, Source};
+use super::source::{self, NewSource, Shown, Source};
 use super::underway::{End, Why};
 use super::{Publishing, Went, changes, invalid_token};
 
@@ -141,12 +142,12 @@ async fn end(State(this): This, caller: Caller, Path(id): Path<String>) -> Answe
 
 impl Publishing {
     /// The source that sends this, and the name under which it publishes. It learns nothing of a name that it was not given.
-    async fn who(&self, headers: &HeaderMap, kind: Kind, name: &str) -> Answer<(Source, TileName)> {
+    async fn who(&self, headers: &HeaderMap, kind: PublishKind, name: &str) -> Answer<(Source, TileName)> {
         let token = headers.get(header::AUTHORIZATION).and_then(|sent| bearer(sent.to_str().ok()?));
         let token = token.filter(|token| token.starts_with(source::TOKEN)).ok_or_else(invalid_token)?.to_owned();
         let source = self.kit.look_at_all(move |everyone| Source::with(everyone, &token)).await?.ok_or_else(invalid_token)?;
         let name = TileName::try_from(name.to_owned()).ok().filter(|name| source.may_publish(kind, name)).ok_or_else(|| {
-            let message = format!("this source may not publish a {} of that name; the account's person names what it may publish in Settings, Publishing", kind.name());
+            let message = format!("this source may not publish a {} of that name; the account's person names what it may publish in Settings, Publishing", kind.as_str());
             Refusal::forbidden("name_not_allowed", message)
         })?;
         Ok((source, name))
@@ -154,27 +155,27 @@ impl Publishing {
 }
 
 async fn tile(this: This, name: Path<String>, headers: HeaderMap, sent: Sent) -> Answer<Response> {
-    publish(this, Kind::Tile, name, &headers, sent).await
+    publish(this, PublishKind::Tile, name, &headers, sent).await
 }
 
 async fn site(this: This, name: Path<String>, headers: HeaderMap, sent: Sent) -> Answer<Response> {
-    publish(this, Kind::Site, name, &headers, sent).await
+    publish(this, PublishKind::Site, name, &headers, sent).await
 }
 
-async fn publish(State(this): This, kind: Kind, Path(name): Path<String>, headers: &HeaderMap, sent: Sent) -> Answer<Response> {
+async fn publish(State(this): This, kind: PublishKind, Path(name): Path<String>, headers: &HeaderMap, sent: Sent) -> Answer<Response> {
     let (source, name) = this.who(headers, kind, &name).await?;
-    let later = |status| (StatusCode::ACCEPTED, json!({ kind.name(): name, "status": status }));
+    let later = |status| (StatusCode::ACCEPTED, json!({ kind.as_str(): name, "status": status }));
     let (status, said) = match this.publish(source, kind, name.clone(), sent).await? {
         Went::Taking => later("taking"),
         Went::Waking => later("waking"),
-        Went::Taken { commit, data: None } => (StatusCode::OK, json!({ kind.name(): name, "commit": commit })),
-        Went::Taken { commit, data } => (StatusCode::OK, json!({ kind.name(): name, "commit": commit, "data": data })),
+        Went::Taken { commit, data: None } => (StatusCode::OK, json!({ kind.as_str(): name, "commit": commit })),
+        Went::Taken { commit, data } => (StatusCode::OK, json!({ kind.as_str(): name, "commit": commit, "data": data })),
     };
     Ok((status, Json(said)).into_response())
 }
 
 async fn data(State(this): This, Path(name): Path<String>, headers: HeaderMap, sent: Sent) -> Answer<impl IntoResponse> {
-    let (source, name) = this.who(&headers, Kind::Tile, &name).await?;
+    let (source, name) = this.who(&headers, PublishKind::Tile, &name).await?;
     this.store(source, name, sent).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -203,8 +204,8 @@ async fn fetch(State(this): This, caller: Caller, Path(id): Path<String>, asked:
     this.ends_if_gone(source).await?;
     let (kind, file, _) = sent()?;
     let content = match kind {
-        Kind::Tile => "application/json",
-        Kind::Site => "application/octet-stream",
+        PublishKind::Tile => "application/json",
+        PublishKind::Site => "application/octet-stream",
     };
     tilee_web::send(&asked, &file, HeaderMap::from_iter([(header::CONTENT_TYPE, HeaderValue::from_static(content))])).await
 }

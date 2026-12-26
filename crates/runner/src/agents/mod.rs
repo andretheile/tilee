@@ -34,12 +34,12 @@ use std::time::Duration;
 use futures_util::FutureExt as _;
 use futures_util::future::join_all;
 use serde::Deserialize;
-use serde::de::IgnoredAny;
 use serde_json::{Value, json};
 use tilee_clock::Clock;
 use tilee_log::Log;
 use tilee_rules::agents::Agent;
 use tilee_rules::text::one_line;
+use tilee_rules::triggers::{AccessSet, Carried, LoginCancel, LoginCode, LoginStart, Logout, Pause, Resume};
 use tokio::sync::{Notify, RwLock};
 use tokio::time::timeout;
 
@@ -48,7 +48,7 @@ use self::looks::{Looked, State};
 use self::sessions::Sessions;
 use self::times::{NotNow, Times};
 use crate::guided::{Guided, Over};
-use crate::hub::{Hub, Id, Patience};
+use crate::hub::{Hub, Patience};
 use crate::repo::Repository;
 use crate::reports::{Kind, Report, Reports, Whole};
 use crate::said::say;
@@ -140,19 +140,9 @@ impl Agents {
 
     /// What the hub asks of them.
     pub fn answer(&self, kinds: &mut Kinds) {
-        #[derive(Deserialize)]
-        struct Start {
-            login: Id,
-            /// A newer hub may know one that is unknown here.
-            agent: String,
-        }
-        #[derive(Deserialize)]
-        struct Which {
-            agent: Agent,
-        }
-        self.0.signing_in.answer(kinds);
+        self.0.signing_in.answer(kinds, |LoginCode { login, code }| (login, code), |LoginCancel { login }| login);
         let this = self.clone();
-        kinds.add("login-start", move |Start { login, agent }: Start| {
+        kinds.add(move |LoginStart { login, agent }| {
             let agents = this.clone();
             this.0.signing_in.begin(login, ("agent", one_line(&agent, 40)), move |guide| {
                 async move {
@@ -166,19 +156,23 @@ impl Agents {
             std::future::ready(Answer::yes())
         });
         let this = self.clone();
-        kinds.add("logout", move |Which { agent }: Which| this.clone().sign_out_as_asked(agent));
-        // Each of them says that the hub has another choice of the person's now. All of it is asked for, so that there is one
-        // way by which it comes.
-        for kind in ["access-set", "pause", "resume"] {
-            let this = self.clone();
-            kinds.add(kind, move |_: IgnoredAny| {
-                let this = this.clone();
-                async move {
-                    this.hear_times().await;
-                    Answer::yes()
-                }
-            });
-        }
+        kinds.add(move |Logout { agent }| this.clone().sign_out_as_asked(agent));
+        self.hear_again::<AccessSet>(kinds);
+        self.hear_again::<Pause>(kinds);
+        self.hear_again::<Resume>(kinds);
+    }
+
+    /// A trigger of this kind says that the hub has another choice of the person's now. All of it is asked for, so that
+    /// there is one way by which it comes.
+    fn hear_again<T: Carried>(&self, kinds: &mut Kinds) {
+        let this = self.clone();
+        kinds.add(move |_: T| {
+            let this = this.clone();
+            async move {
+                this.hear_times().await;
+                Answer::yes()
+            }
+        });
     }
 
     /// How they are.

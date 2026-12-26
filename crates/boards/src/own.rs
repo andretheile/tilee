@@ -16,6 +16,7 @@ use tilee_rules::Language;
 use tilee_rules::names::TileName;
 use tilee_rules::said::Sentence;
 use tilee_rules::say;
+use tilee_rules::triggers::LibraryTake;
 use tilee_storage::{Back, WorkspaceMode};
 use tokio::task::JoinHandle;
 
@@ -173,7 +174,7 @@ impl Boards {
 
     /// A copy that the account's pages wait for does not come after all: what comes before it did not go well. They hear why.
     pub fn gives_up(&self, account: &Arc<str>, take: &Take, why: Sentence) {
-        self.0.workspaces.gives_up(account, take.known(), why);
+        self.0.workspaces.gives_up::<LibraryTake>(account, &take.id, take.names(), why);
     }
 
     /// Makes the first board of a new account, with nothing on it yet. Whoever made the account goes on in any case: without

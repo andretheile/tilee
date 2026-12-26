@@ -32,7 +32,7 @@ use super::runs::{Files, Yes};
 use super::stands::{self, Stand, State as Standing, TILES};
 use super::store::{self, Connector, MOST, Made};
 use super::{Connectors, Now, TOKENS_A_DAY, runs};
-use crate::sealed::{PublicKey, Sealed};
+use crate::sealed::{self, PublicKey, Sealed};
 use crate::secrets::{self, Report};
 use crate::{Told, is_on_hub};
 
@@ -525,7 +525,7 @@ async fn set_secret(State(this): This, caller: Caller, Path((id, name)): Path<(S
     let account = own(&caller)?.to_owned();
     let connector = this.connector(&account, &id).await?;
     let name = secrets::name(&name)?;
-    let value = Sealed::read(sent, &secrets::VALUE).await?;
+    let value = sealed::read(sent, &secrets::VALUE).await?;
     this.here.get(&id).and_then(|now| now.key).ok_or_else(|| offline(&connector))?;
     let held = this.kit.look_at_all(move |everyone| Ok(store::held(everyone, &id)?)).await?;
     if secrets::is_full(&held, &name) {

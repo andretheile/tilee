@@ -9,7 +9,8 @@ use std::io;
 use std::path::Path;
 
 use tilee_log::Log;
-use tilee_workspace::memory::{Kept, Memory, Pages, RunNotes, Settled, folder_of};
+use tilee_rules::triggers::RunNotes;
+use tilee_workspace::memory::{Kept, Memory, Pages, Settled, folder_of};
 use tilee_workspace::refusal::{Refusal, Result};
 use tokio::sync::Mutex;
 

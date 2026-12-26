@@ -8,9 +8,11 @@ use tilee_kit::{Answer, Own, Time};
 use tilee_rules::agents::Agent;
 use tilee_rules::said::Sentence;
 use tilee_rules::say;
+use tilee_rules::sealed::Sealed;
 use tilee_rules::text::units;
-use tilee_workbench::guided::{Guide, Guided, Step, Stopped, Triggers};
-use tilee_workspaces::Why;
+use tilee_rules::triggers::{Id, LoginCancel, LoginCode, LoginStart};
+use tilee_workbench::guided::{Guide, Guided, Step, Stopped};
+use tilee_workspaces::{Trigger, Why};
 
 use super::{Access, Notice, Report, conversations};
 use crate::{Chat, SignedIn};
@@ -106,7 +108,6 @@ pub(super) struct Told {
 
 impl Guide for SignIn {
     const NAME: &'static str = "login";
-    const TRIGGERS: Triggers = Triggers { start: "login-start", code: "login-code", cancel: "login-cancel" };
     const WAKES: Why = Why::SignIn;
     const ID: &'static str = "lg_";
     const CALLED: &'static str = "sign-in";
@@ -120,6 +121,18 @@ impl Guide for SignIn {
     type Of = Agent;
     type Link = Link;
     type Question = Question;
+
+    fn start(login: Id, agent: Agent) -> Trigger {
+        Trigger::new(LoginStart { login, agent: agent.to_string() })
+    }
+
+    fn code(login: Id, code: Sealed) -> Trigger {
+        Trigger::new(LoginCode { login, code })
+    }
+
+    fn cancel(login: Id) -> Trigger {
+        Trigger::new(LoginCancel { login })
+    }
 
     fn shows(agent: &Agent, link: &Link) -> bool {
         agent.signs_in_at(&link.url.0)

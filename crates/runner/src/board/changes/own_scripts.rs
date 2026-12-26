@@ -1,13 +1,10 @@
 //! A person's own scripts, each a tile: they are written on the page, and are in the repository and nowhere else.
 
-use std::collections::BTreeSet;
-
-use serde::Deserialize;
-use serde_json::Value;
 use tilee_rules::hash::Sha256;
 use tilee_rules::names::TileName;
 use tilee_rules::own_script::{OwnScript, Shown};
 use tilee_rules::said::Sentence;
+use tilee_rules::triggers::{ScriptRead, ScriptWrite};
 
 use super::new_tile::NewTile;
 use super::take::{SAVE, replace};
@@ -17,24 +14,8 @@ use crate::repo::{Place, Turn};
 use crate::said::say;
 use crate::triggers::Answer;
 
-#[derive(Deserialize)]
-pub struct WriteScript {
-    script: Value,
-    #[serde(default)]
-    avoid: BTreeSet<String>,
-    /// The tile that has it, or none for a new one.
-    widget: Option<TileName>,
-    /// The hash of the files that the person saw in it.
-    base: Option<Sha256>,
-}
-
-#[derive(Deserialize)]
-pub struct ReadScript {
-    widget: TileName,
-}
-
 impl Board {
-    pub(super) async fn write_script(self, WriteScript { script, avoid, widget, base }: WriteScript) -> Answer {
+    pub(super) async fn write_script(self, ScriptWrite { script, avoid, widget, base }: ScriptWrite) -> Answer {
         let script = match OwnScript::read(&script) {
             Ok(script) => script,
             Err(fault) => return Answer::failed(fault.to_string()),
@@ -51,7 +32,7 @@ impl Board {
         self.finish(turn, made, |error| say!("script.failed", error = error)).await
     }
 
-    pub(super) async fn read_script(self, ReadScript { widget }: ReadScript) -> Answer {
+    pub(super) async fn read_script(self, ScriptRead { widget }: ScriptRead) -> Answer {
         match shown(&self.repository.turn().await, &widget).await {
             Ok(shown) => Answer::yes().with("script", shown),
             Err(why) => why.answer(Sentence::plain),

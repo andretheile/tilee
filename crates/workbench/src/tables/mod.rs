@@ -15,6 +15,7 @@ use std::time::Duration;
 use serde::Deserialize;
 use tilee_kit::limits::Rate;
 use tilee_kit::{Account, Answer, Caller, Kit, Own, Refusal};
+use tilee_rules::triggers::AssistantTable;
 use tilee_workspaces::{Trigger, Unanswered, Why, Workspaces};
 use tokio::sync::broadcast;
 
@@ -75,7 +76,7 @@ impl Tables {
             table: Facts,
         }
         let unavailable = |why: String| Refusal::conflict("unavailable", why);
-        let trigger = Trigger::new("db-assistant-table").with("table", name).only_asks().within(DESCRIBES);
+        let trigger = Trigger::new(AssistantTable { table: name.to_string() }).only_asks().within(DESCRIBES);
         let facts = match self.workspaces.ask_for::<Reply<Described, Failure>>(account, trigger).await {
             Ok(Reply(Ok(Described { table }))) => table,
             Ok(Reply(Err(Failure { code, message }))) if matches!(&*code, "no_database" | "database_starting") => {

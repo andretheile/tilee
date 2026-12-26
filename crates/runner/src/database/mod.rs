@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use tilee_rules::triggers::{DbInfo, DbQuery};
 
 use serde::Serialize;
 use serde::de::{DeserializeOwned, IgnoredAny};
@@ -30,7 +31,7 @@ use crate::hub::{Hub, Id, Patience, Standing};
 use crate::triggers::{Answer, Kinds};
 use crate::users::{Slot, User};
 pub use assistant::Tables;
-use query::{Contents, Found, Query};
+use query::{Contents, Found};
 
 /// How long the first start may take, or one after a crash with much to read again.
 const MAKING: Duration = Duration::from_secs(5 * 60);
@@ -115,12 +116,12 @@ impl Database {
     pub fn answer(&self, kinds: &mut Kinds) {
         const PATH: &str = "/api/workspace/db-answers";
         let this = self.clone();
-        kinds.add_answering("db-query", move |id, query| {
+        kinds.add_answering(move |id, query| {
             let this = this.clone();
             async move { this.tell(PATH, id, this.find(query).await).await }
         });
         let this = self.clone();
-        kinds.add_answering("db-info", move |id, _: IgnoredAny| {
+        kinds.add_answering(move |id, DbInfo {}| {
             let this = this.clone();
             async move { this.tell(PATH, id, this.contents().await).await }
         });
@@ -237,13 +238,13 @@ impl Database {
         }
     }
 
-    async fn find(&self, query: Query) -> Result<Found, Failed> {
+    async fn find(&self, query: DbQuery) -> Result<Found, Failed> {
         self.is_ready()?;
         // Without a database the query is one of a tile that has nothing in it yet.
         if !self.now().is_there {
             return Ok(Found::default());
         }
-        self.reads(query.within(), move |end| query.run(end)).await
+        self.reads(query::within(&query), move |end| query::run(&query, end)).await
     }
 
     async fn contents(&self) -> Result<Contents, Failed> {

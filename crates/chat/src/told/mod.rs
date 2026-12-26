@@ -8,13 +8,14 @@ mod said;
 use tilee_boards::Board;
 use tilee_channels::TileChat;
 use tilee_kit::{Account, Answer, Own, Time};
+use tilee_rules::triggers::RunNotes;
 use tilee_workbench::Wish;
 
 use crate::conversation::Conversation;
 use crate::message::{Message, Voice};
 use crate::run::Kept;
 use crate::{Chat, Standing};
-use notes::{Notes, set_of};
+use notes::set_of;
 use quoted::quoted;
 
 pub(crate) use said::since;
@@ -47,7 +48,7 @@ pub(crate) struct Around<'a> {
     /// What came of questions since the agent was last told of any, the newest first.
     pub settled: &'a [Settled],
     /// Whose notes it uses; the builder's uses none.
-    pub notes: Option<&'a Notes>,
+    pub notes: Option<&'a RunNotes>,
 }
 
 impl Chat {

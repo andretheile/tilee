@@ -5,8 +5,8 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, PoisonError};
+use tilee_rules::triggers::{NotesChange, NotesEntries, NotesList, NotesPage};
 
-use serde::Deserialize;
 use tilee_rules::clock::Date;
 use tilee_rules::names::TileName;
 use tilee_rules::notes::{Answer, Change, EntryId, Gone, Notes, Refusal, Refused};
@@ -18,51 +18,11 @@ use crate::refusal::Result;
 type Set = Option<TileName>;
 
 /// What the page asks.
-#[derive(Deserialize)]
-#[serde(tag = "type")]
 pub enum Asked {
-    #[serde(rename = "notes-list")]
-    List(List),
-    #[serde(rename = "notes-page")]
-    Page(Page),
-    #[serde(rename = "notes-entries")]
-    Entries(Entries),
-    #[serde(rename = "notes-change")]
-    Change(Changed),
-}
-
-#[derive(Deserialize)]
-pub struct List {
-    #[serde(deserialize_with = "Option::deserialize")]
-    set: Set,
-    /// The tiles that others may change too.
-    #[serde(default)]
-    theirs: HashSet<String>,
-}
-
-#[derive(Deserialize)]
-pub struct Page {
-    #[serde(deserialize_with = "Option::deserialize")]
-    set: Set,
-    path: String,
-}
-
-/// The page in this file, or whatever holds any of these.
-#[derive(Deserialize)]
-pub struct Entries {
-    #[serde(deserialize_with = "Option::deserialize")]
-    set: Set,
-    path: Option<String>,
-    entries: Option<HashSet<EntryId>>,
-}
-
-#[derive(Deserialize)]
-pub struct Changed {
-    #[serde(deserialize_with = "Option::deserialize")]
-    set: Set,
-    change: Change,
-    /// What somebody else sees of the set.
-    shown: Option<HashSet<EntryId>>,
+    List(NotesList),
+    Page(NotesPage),
+    Entries(NotesEntries),
+    Change(NotesChange),
 }
 
 impl Asked {
@@ -87,18 +47,18 @@ impl OwnersNotes {
     /// It takes the disk's time.
     pub fn answer(&self, asked: Asked, today: Date) -> Result<Answer> {
         match asked {
-            Asked::List(List { set, theirs }) => {
+            Asked::List(NotesList { set, theirs }) => {
                 let mut outline = self.read(&set)?.outline(&theirs);
                 outline.sets = if set.is_none() { Some(self.memory.others()?) } else { None };
                 Ok(Answer::Outline { outline })
             }
-            Asked::Page(Page { set, path }) => Ok(self.read(&set)?.page(&path).map_or_else(Answer::from, |page| Answer::Page { page: Some(page), was: None, now: None })),
-            Asked::Entries(Entries { set, path, entries }) => {
+            Asked::Page(NotesPage { set, path }) => Ok(self.read(&set)?.page(&path).map_or_else(Answer::from, |page| Answer::Page { page: Some(page), was: None, now: None })),
+            Asked::Entries(NotesEntries { set, path, entries }) => {
                 let notes = self.read(&set)?;
                 let of_path = || path.and_then(|path| notes.entries_of(&path)).into_iter().collect();
                 Ok(Answer::Entries { pages: entries.as_ref().map_or_else(of_path, |entries| notes.entries(entries)) })
             }
-            Asked::Change(Changed { set, change, shown }) => {
+            Asked::Change(NotesChange { set, change, shown }) => {
                 let mut gone = self.gone.lock().unwrap_or_else(PoisonError::into_inner);
                 self.change(&set, &change, shown.as_ref(), gone.entry(set.clone()).or_default(), today)
             }

@@ -4,6 +4,7 @@
 
 use std::path::Path;
 use std::time::Duration;
+use tilee_rules::triggers::Grant;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -149,18 +150,6 @@ pub fn bind(slot: u8, schema: Option<&str>) -> Result<Bound> {
 pub fn put_slot_right(slot: usize) -> Result<()> {
     Reach::Workspace.session("board", CALL)?.query(&format!("select board.slot_settings({slot})"))?;
     Ok(())
-}
-
-/// A table that the person lets the assistant change.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Grant {
-    pub table: String,
-    /// The server's number of it, by which another one of that name is told from it.
-    pub oid: u32,
-    /// `insert`, `update`, `delete`.
-    pub privileges: Vec<String>,
-    /// The digest of the columns that the person saw.
-    pub shape: String,
 }
 
 #[derive(Deserialize)]

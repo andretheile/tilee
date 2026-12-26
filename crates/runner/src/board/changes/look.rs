@@ -1,11 +1,11 @@
 //! A look of the person's own, which the page has written or taken away.
 
-use serde::Deserialize;
 use serde_json::{Map, Value};
 use tilee_rules::json;
 use tilee_rules::names::TileName;
 use tilee_rules::snapshot::Path;
 use tilee_rules::theme::take_off;
+use tilee_rules::triggers::Look;
 
 use super::NotMade;
 use super::edits::text_to_change;
@@ -15,16 +15,6 @@ use crate::said::say;
 use crate::triggers::Answer;
 
 const THEME: &str = "theme.json";
-
-#[derive(Deserialize)]
-pub struct Look {
-    name: TileName,
-    /// What its file is to say; nothing when the look goes.
-    text: Option<String>,
-    /// The board's theme from now on, if that is to be another one as well.
-    #[serde(default)]
-    wear: Option<Map<String, Value>>,
-}
 
 impl Board {
     pub(super) async fn put_look(self, Look { name, text, wear }: Look) -> Answer {
