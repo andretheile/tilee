@@ -1,5 +1,5 @@
 // What the page answers a preview of the library, without a
-// browser: shell/src/preview.ts takes one message as it came and gives what goes back. A preview gets
+// browser: shell/src/tile/preview.ts takes one message as it came and gives what goes back. A preview gets
 // its init once, with the example and the viewer's theme and nothing of the viewer; its writes stay
 // in its own copy, answered as the board answers them; a query is refused; a link and an error get
 // nothing. The module and the frame around it import nothing that could talk to the hub.

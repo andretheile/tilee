@@ -1,5 +1,5 @@
 // When the page takes a write of another account's tile that the person may edit, without a
-// browser: shell/src/frames.ts (actedIn) with what shell/src/focus-guard.ts saw of the keyboard. Only
+// browser: shell/src/tile/frames.ts (actedIn) with what shell/src/focus-guard.ts saw of the keyboard. Only
 // the person's own action in that very frame counts: a press, tap or key in it while it has the
 // keyboard, or a field of it that saves on being left, within a second of the keyboard leaving it. A
 // press on the page around it or in another tile, which the browser counts as the person's action for

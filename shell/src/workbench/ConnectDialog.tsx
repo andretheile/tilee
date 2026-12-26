@@ -1,4 +1,4 @@
-// The dialog of a tile's connect script (connect.ts). It follows the sign-in dialog (components/Agents.tsx), with one
+// The dialog of a tile's connect script (connect.ts). It follows the sign-in dialog (agents/SignInDialog.tsx), with one
 // difference that the page must say plainly: the link comes from a script of the person's own tile, which an agent wrote,
 // and not from the board or a vendor the board knows. So the dialog shows the link's host in large type before anything
 // else, says where the link comes from, opens it only in a new tab without an opener, and shows nothing but an https

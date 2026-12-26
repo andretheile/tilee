@@ -166,7 +166,7 @@
 
 /*
  * A tile that has just come onto the board, or the cover of the folder it is in, for some seconds
- * (show-new-tiles.ts). Also while it has the focus the page gave it, which shows no ring of its own.
+ * (board/new-tiles.ts). Also while it has the focus the page gave it, which shows no ring of its own.
  */
 :root .zone-pinned .cell[data-new] > .tile {
   outline: 2px solid var(--board-accent);
