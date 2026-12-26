@@ -258,6 +258,36 @@ test('at 390 with a finger: the "Questions" button and its list, a tap jumps and
   await expect(questions).toBeFocused();
 });
 
+test('the log stays at its end when it grows again before the browser tells of the scroll there, and leaves it with the person', async ({ world, server }) => {
+  const page = await chatPage(world, server.url, { viewport: { width: 390, height: 844 }, touch: true });
+  await page.getByRole('button', { name: 'Chat', exact: true }).tap();
+  const log = page.getByRole('log');
+  const fromEnd = () => log.evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
+  await expect(message(page, 'm1')).toBeAttached();
+  await expect.poll(fromEnd).toBe(0);
+  // Something comes under the last answer, and with the news of the scroll that follows it something more, as two cards do.
+  const grown = (by: number) => log.evaluate((el, height) => ((el.lastElementChild as HTMLElement).style.minHeight = `${height}px`), by);
+  const height = await log.evaluate((el) => (el.lastElementChild as HTMLElement).offsetHeight);
+  await log.evaluate((el, more) => {
+    const again = (event: Event) => {
+      if (event.target !== el) return;
+      document.removeEventListener('scroll', again, true);
+      (el.lastElementChild as HTMLElement).style.minHeight = `${more}px`;
+    };
+    document.addEventListener('scroll', again, true);
+  }, height + 400);
+  await grown(height + 100);
+  await expect(log.locator('> :last-child')).toHaveCSS('min-height', `${height + 400}px`);
+  await expect.poll(fromEnd).toBe(0);
+
+  // Scrolled up by the person it stays where they are.
+  await log.evaluate((el) => el.scrollBy(0, -120));
+  await expect(page.getByRole('button', { name: 'Jump to the newest message' })).toBeVisible();
+  await grown(height + 500);
+  await page.waitForTimeout(300);
+  expect(await fromEnd()).toBe(220);
+});
+
 test('in German: the marks, their titles and the buttons speak German', async ({ world, server }) => {
   const page = await chatPage(world, server.url, { viewport: { width: 1440, height: 900 }, german: true });
   await page.getByRole('button', { name: G('Chat') }).click();

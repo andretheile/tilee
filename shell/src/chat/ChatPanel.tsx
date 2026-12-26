@@ -5,20 +5,26 @@
 
 import { useEffect, useState } from 'react';
 import { agentOf, agents, availability, canRun, deadlines } from '../agents/index.ts';
-import { useNow, useNowUntil } from '../hooks.ts';
+import { chunk, loadSoon } from '../chunks.ts';
+import { LoadingRows } from '../components/Skeleton.tsx';
+import { useChunk, useNow, useNowUntil } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { useHeld } from '../parts/held.ts';
 import { KnowsWindow } from '../parts/knows-window.ts';
 import type { ChatDockOptions } from '../parts/to-chat.ts';
 import { useKept } from '../server/index.ts';
 import { AGENT_SERVICES, conversationMode } from '../shared/index.ts';
-import { useAttachments } from './attachments.ts';
 import { underAnswer } from './cards.ts';
 import { ChatHead } from './ChatHead.tsx';
 import { ChatScope } from './ChatScope.tsx';
-import { ConversationView } from './ConversationView.tsx';
 import { loadAll, tileChats } from './conversations.ts';
+import type { ConversationProps } from './ConversationView.tsx';
 import { shown } from './shown.ts';
+
+const loadConversation = chunk(() => import('./OpenConversation.tsx'));
+
+/** The page can open its chat: what an open chat needs comes soon, and is there for the first press. */
+export const useChatSoon = (canOpen: boolean): void => useEffect(() => (canOpen ? loadSoon(loadConversation) : undefined), [canOpen]);
 
 export interface ChatPanelProps extends Omit<ChatDockOptions, 'onShow'> {
   onClose: () => void;
@@ -65,6 +71,30 @@ function WhoAnswers({ onAgents }: { onAgents: () => void }) {
   );
 }
 
+/** The conversation, or in its place that it loads, or that it did not come. */
+function Conversation(props: Omit<ConversationProps, 'attachments' | 'isLate'>) {
+  const { part, failed, retry } = useChunk(loadConversation);
+  const [isLate] = useState(part === null);
+  if (part) return <part.OpenConversation {...props} isLate={isLate} />;
+  const mode = conversationMode(props.conversation);
+  return (
+    <div className="chat-view" id={`chat-view-${mode}`} role="tabpanel" aria-labelledby={`chat-tab-${mode}`}>
+      <div className="chat-log">
+        {failed ? (
+          <div className="chat-empty" role="alert">
+            <p>{t('The chat could not be loaded. Check your connection, or reload the page.')}</p>
+            <button type="button" className="button" onClick={retry}>
+              {t('Try again')}
+            </button>
+          </div>
+        ) : (
+          <LoadingRows />
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function ChatPanel({ onClose, still, onIn, under, ...options }: ChatPanelProps) {
   // Read once, as the panel is drawn in its place.
   const [stands] = useState(still);
@@ -81,7 +111,6 @@ export function ChatPanel({ onClose, still, onIn, under, ...options }: ChatPanel
   const { tab } = useHeld(shown);
   const { value } = useKept(tileChats);
   const tileChat = value?.tileChats.find((one) => one.conversation === tab) ?? null;
-  const attachments = useAttachments();
   const [knowsOpen, setKnowsOpen] = useState(false);
 
   return (
@@ -91,7 +120,7 @@ export function ChatPanel({ onClose, still, onIn, under, ...options }: ChatPanel
         {conversationMode(tab) === 'assistant' && <ChatScope tileChat={tileChat} />}
         <WhoAnswers onAgents={options.onAgents} />
       </div>
-      <ConversationView key={tab} {...options} conversation={tab} tileTitle={tileChat?.title ?? null} attachments={attachments} onClose={onClose} />
+      <Conversation {...options} conversation={tab} tileTitle={tileChat?.title ?? null} onClose={onClose} />
       {knowsOpen && <KnowsWindow set={tileChat?.widget ?? null} onClose={() => setKnowsOpen(false)} />}
     </aside>
   );
