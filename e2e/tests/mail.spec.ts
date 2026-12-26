@@ -214,6 +214,21 @@ test('sending the code again: after 30 seconds, the same code', async ({ browser
   }
 });
 
+test('on a computer whose clock is an hour slow the code can be sent again after 30 seconds too', async ({ browser, mail }) => {
+  const context = await newBrowserContext(browser, mail.server);
+  try {
+    await context.addInitScript(() => {
+      const now = Date.now;
+      Date.now = () => now() - 60 * 60_000;
+    });
+    const page = await context.newPage();
+    await invitedWithCode(page, mail, fresh('slow'));
+    await expect(page.getByRole('button', { name: /^Send the code again/ })).toHaveText(/^Send the code again in (29|30) seconds$/);
+  } finally {
+    await context.close();
+  }
+});
+
 test('signing in with the address, and the sentence for a wrong one', async ({ browser, mail }) => {
   const handle = uniqueHandle('sina');
   const address = fresh('sina');
