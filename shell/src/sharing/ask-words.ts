@@ -3,7 +3,7 @@
 // docs/test-vectors/ask-words.json has the words both are held to.
 
 import { formatDate, t } from '../i18n/index.ts';
-import type { Ask, AskChange, AskEntered } from '../server/index.ts';
+import type { Ask, AskablePerson, AskChange, AskEntered } from '../server/index.ts';
 import { ASK_NEED_ALL, isPlainNo, isPlainYes } from '../shared/index.ts';
 
 /** "2 said yes, 1 has not answered". */
@@ -98,4 +98,11 @@ function valueText(value: AskChange['values'][number][1]): string {
 export function changeText(change: Pick<AskChange, 'item' | 'values'>, yes: string): string {
   const what = [readable(change.item), ...change.values.map(([key, value]) => `${key} = ${valueText(value)}`)].filter((part) => part !== '').join(', ');
   return isPlainYes(yes) || yes === '' ? t('The first yes is entered: {what}.', { what }) : t('The first “{answer}” is entered: {what}.', { answer: yes, what });
+}
+
+/** Why somebody cannot be asked, or what else there is to know of them; null for nothing. */
+export function personNote(person: AskablePerson): string | null {
+  if (person.not === 'no') return t('Cannot be asked');
+  if (person.not === 'today') return t('Was asked often enough by you today');
+  return person.owner ? t('The tile’s owner') : null;
 }

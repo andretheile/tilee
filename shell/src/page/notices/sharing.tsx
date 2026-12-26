@@ -1,10 +1,11 @@
 // Tiles and notes that others show the person, and questions between people.
 
 import { t } from '../../i18n/index.ts';
-import { answerShownNotes, NoNotesDialog, NotesOfDialog } from '../../notes/index.ts';
+import { answerShownNotes } from '../../notes/index.ts';
 import { kept } from '../../server/index.ts';
 import { joinAnd, sharedTitle, shownTitle } from '../../tile/index.ts';
 import { answerAsk, AskAnswers, askedNote, AsksDialog, dropPrepared, outcomeText, PreparedAskWindow, SharedFolderDialog, StopAsksDialog } from '../../sharing/index.ts';
+import { NoNotesDialog, NotesOfDialog } from '../notes.tsx';
 import { goTo, onTheTile, tileTitle, type WordsOf } from './words.ts';
 
 type Kind = 'share' | 'shares' | 'ask' | 'ask-prepared' | 'ask-ended' | 'shown-notes' | 'tile-offer';

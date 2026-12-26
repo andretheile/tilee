@@ -14,13 +14,13 @@ import { running, useJobsOf } from './jobs.ts';
 import { JobStrip } from './JobStrip.tsx';
 import { JobsWindow } from './JobsWindow.tsx';
 import { hasSettings, useProject } from './projects.ts';
-import { PushAddressDialog } from './PushAddressDialog.tsx';
-import { ScriptBody, ScriptDialog } from './Script.tsx';
+import { ScriptBody } from './Script.tsx';
 import { useTileSetup } from './setup.ts';
 import { SetupCard } from './SetupCard.tsx';
 import { tileRunLine, waitsForYes } from './tile-run.ts';
 import type { AtHome } from './TileRunBody.tsx';
 import { TileRunCard, TileRunDialog } from './TileRunCard.tsx';
+import { PushAddressDialog, ScriptDialog } from './windows.tsx';
 
 type Open = 'home' | 'push' | 'script' | { jobsUnder: HTMLElement };
 

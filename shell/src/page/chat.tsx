@@ -1,17 +1,13 @@
-// Puts the chat where the page shows it, with what the tiles have under its answers. It tells the chat what other areas know,
-// does for it what is theirs, and does for them what they ask of the chat (parts/to-chat.ts).
+// Puts the chat where the page shows it. It tells the chat what other areas know, does for it what is theirs, and does for
+// them what they ask of the chat (parts/to-chat.ts). What they have under its answers is in answers.tsx.
 
 import { shownBoard } from '../board/index.ts';
 import * as chat from '../chat/index.ts';
-import { underAnswer } from '../chat/index.ts';
 import { hereNow, offeredEntries } from '../settings/index.ts';
 import { goToFirstSteps } from '../entry/index.ts';
 import { openSettings } from '../parts/settings-window.ts';
 import { toChat } from '../parts/to-chat.ts';
-import { canReach } from '../rules/workspace.ts';
 import { entryName, settingsOfPath } from '../settings-place.ts';
-import { ContentsChanged, ProposedChanges } from '../tile/index.ts';
-import { useWorkspace } from '../workspace/index.ts';
 
 // --- what the chat has of the areas beside it ---
 
@@ -52,16 +48,4 @@ toChat.fill({
   send: chat.sendAside,
 });
 
-// --- what the tiles have under its answers ---
-
-underAnswer.add({
-  at: 'contents',
-  OfAnswer: ({ message: { run, contents } }) => {
-    const online = canReach(useWorkspace());
-    return run && contents?.length ? <ContentsChanged run={run} contents={contents} online={online} /> : null;
-  },
-});
-underAnswer.add({
-  at: 'proposed',
-  OfAnswer: ({ message: { run, proposed } }) => (run && proposed?.length ? <ProposedChanges run={run} proposed={proposed} /> : null),
-});
+chat.withConversation.add(() => import('./answers.tsx'));

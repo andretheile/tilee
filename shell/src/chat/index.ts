@@ -6,7 +6,7 @@
 // comes from there (`underAnswer` and the places beside it). Areas that hand something to the chat do so by parts/to-chat.ts.
 
 export { page, shownBoard } from './around.ts';
-export { ChangedOffer, FoundTiles, MergedTile, PreparedCopy, underAnswer, type OfAnswer, type OfRun } from './cards.ts';
+export { ChangedOffer, FoundTiles, MergedTile, PreparedCopy, underAnswer, withConversation, type OfAnswer, type OfRun } from './cards.ts';
 export { useBoardChat, useChatDock } from './ChatDock.tsx';
 export { beginAnew, useHasWritten } from './conversations.ts';
 export { askAssistant, askBuilder, putInto, tellBuilder } from './input.ts';

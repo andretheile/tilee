@@ -14,7 +14,7 @@ import { settingsPlace } from '../settings-place.ts';
 import { shownConnect, shownTitle, useBoard } from '../tile/index.ts';
 import { useWindow } from '../windows.ts';
 import { useWaking } from '../workspace/index.ts';
-import { closeConnect, sendPasted, startConnect, useConnecting, type Connecting } from './connect.ts';
+import { sendPasted, startConnect, type Connecting } from './connect.ts';
 
 /** The host of an https link without a user name, or null: anything else is never shown or opened. */
 function connectHost(url: string): string | null {
@@ -26,13 +26,8 @@ function connectHost(url: string): string | null {
   }
 }
 
-/** The script that is under way, over whatever page is open. */
-export function ConnectScript() {
-  const connect = useConnecting();
-  return connect && <ConnectDialog key={connect.tile} connect={connect} />;
-}
-
-function ConnectDialog({ connect }: { connect: Connecting }) {
+/** `onClose`: it is over, or the person cancelled it. */
+export function ConnectDialog({ connect, onClose }: { connect: Connecting; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const board = useBoard();
   // A start sent while the workspace wakes waits for it at the hub, and says so.
@@ -57,7 +52,7 @@ function ConnectDialog({ connect }: { connect: Connecting }) {
       aria-labelledby="connect-title"
       data-phase={phase}
       // Escape and the close buttons cancel a connection in progress; the backdrop does nothing.
-      onClose={closeConnect}
+      onClose={onClose}
     >
       <div className="dialog-body">
         <header className="dialog-head">
