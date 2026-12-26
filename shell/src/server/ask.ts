@@ -19,11 +19,12 @@ export type Sends<R extends Route> = keyof Sent<R> extends never ? [] : [sent: S
 export type Answer<R extends Route> = Routes[R] extends { answer: infer Said } ? Said : undefined;
 
 function requestOf<R extends Route>(route: R, [sent]: Sends<R>): { method: string; url: string; body: unknown } {
-  const { query, body, ...named } = (sent ?? {}) as { query?: Record<string, unknown>; body?: unknown } & Record<string, string>;
+  const { query, body, ...named } = (sent ?? {}) as { query?: Record<string, unknown> | string; body?: unknown } & Record<string, string>;
   const [method, address] = route.split(' ') as [string, string];
-  const asked = Object.entries(query ?? {}).flatMap(([name, value]) => (value === undefined ? [] : [`${name}=${encodeURIComponent(String(value))}`]));
+  // One that is passed on as it came to the page is a string.
+  const asked = typeof query === 'string' ? query : Object.entries(query ?? {}).flatMap(([name, value]) => (value === undefined ? [] : [`${name}=${encodeURIComponent(String(value))}`])).join('&');
   const url = address.replace(/\{(\w+)\}/g, (_, name: string) => encodeURIComponent(named[name]!));
-  return { method, url: asked.length === 0 ? url : `${url}?${asked.join('&')}`, body };
+  return { method, url: asked === '' ? url : `${url}?${asked}`, body };
 }
 
 /**

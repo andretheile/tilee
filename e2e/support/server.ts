@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
-import { firstStepsKey } from '../../shell/src/first-steps.ts';
+import { firstStepsKey } from '../../shell/src/entry/first-visit/marks.ts';
 import { test as base } from './browser.ts';
 import { FakeRunner, type AgentState, type FakeRunnerOptions, type Files } from './fake-runner.ts';
 import { FIXTURE_WORKSPACE, startServerHub, type ServerHub } from './hub.ts';

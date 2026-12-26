@@ -1,12 +1,12 @@
 // What an area adds to one of the person's own tiles: strips under its bar, a card in the place of its page, commands in its
-// menu, and the windows they open. The board draws them (components/Tile.tsx, `tileOffers`); who adds what, the page says
-// (page/).
+// menu, the windows they open, and who else sees it. The tile draws them (tile/card/places.ts, `tileOffers`); who adds what,
+// the page says (page/).
 
 import type { ReactNode } from 'react';
 import type { BoardResponse } from '../shared/index.ts';
 import type { TileMenuEntry } from './TileMenuPopover.tsx';
 
-/** The commands about what is in a tile, in the order in which its menu has them: the board's own, and those that areas add. */
+/** The commands about what is in a tile, in the order in which its menu has them: the tile's own, and those that areas add. */
 export const TILE_COMMANDS = [
   'site', 'refresh', 'update', 'setup', 'chat', 'file', 'change', 'script', 'jobs', 'connect', 'project-settings', 'home', 'knows', 'history',
 ] as const;
@@ -42,4 +42,8 @@ export interface TileAddition {
   windows?: ReactNode;
   /** Opens the window with the tile's push address: the tile's history leads there. */
   onPush?: () => void;
+  /** Opens the window that shares it. */
+  onShare?: () => void;
+  /** Somebody else sees it: who, for the tooltip of its title and its menu, and the mark in its bar. */
+  seenBy?: { note: string; mark: ReactNode };
 }

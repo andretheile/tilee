@@ -12,6 +12,7 @@ import { Head, useModal } from '../parts/Dialog.tsx';
 import { canReach } from '../rules/workspace.ts';
 import type { OwnScript, ShownScript } from '../server/index.ts';
 import type { RefreshStatus } from '../shared/index.ts';
+import { whenWorkspaceBack } from '../tile/index.ts';
 import { ScriptForm } from './ScriptForm.tsx';
 import { addScript, changeScript, readScript } from './scripts.ts';
 import { useSurroundings } from './surroundings.ts';
@@ -34,7 +35,6 @@ const NEW: OwnScript = { title: '', language: 'python', code: '', every: '1h', w
 
 /** The script of a tile, as the workspace has it now; null while it is not known, and why it could not be read. */
 function useShown(tile: string | undefined): { shown: ShownScript | null; unread: { error: unknown } | null } {
-  const { whenThere } = useSurroundings();
   const [shown, setShown] = useState<ShownScript | null>(null);
   const [unread, setUnread] = useState<{ error: unknown } | null>(null);
   useEffect(() => {
@@ -52,12 +52,12 @@ function useShown(tile: string | undefined): { shown: ShownScript | null; unread
       );
     read();
     // Opened in a moment in which the workspace was not reached: read once it is back.
-    const stop = whenThere(tile, (there) => there && wanted && read());
+    const stop = whenWorkspaceBack(tile, (there) => there && wanted && read());
     return () => {
       wanted = false;
       stop?.();
     };
-  }, [whenThere, tile]);
+  }, [tile]);
   return { shown, unread };
 }
 

@@ -56,6 +56,7 @@ pub struct Hub {
 #[derive(Clone)]
 pub struct Asks {
     pub router: Router,
+    routes: Routes,
     /// The name of the server.
     at: String,
 }
@@ -182,9 +183,9 @@ impl Hub {
         };
         let sharing = Sharing::new(&env, on).unwrap();
         let areas = [sharing.routes(), gallery.routes(), tiles.routes(), day.routes(), workbench.routes(), channels.routes(), boards.routes(), workspaces.routes(), runs(&chat)];
-        let router = areas.into_iter().fold(Routes::new(), Routes::and).serve(&kit);
-        let hub =
-            Self { kit, clock, sharing, channels, phones: None, asks: Asks { router, at: at.to_owned() }, pages: Mutex::default(), told: Mutex::default(), warned, env, data };
+        let routes = areas.into_iter().fold(Routes::new(), Routes::and);
+        let asks = Asks { router: routes.clone().serve(&kit), routes, at: at.to_owned() };
+        let hub = Self { kit, clock, sharing, channels, phones: None, asks, pages: Mutex::default(), told: Mutex::default(), warned, env, data };
         for (handle, name) in [("anna", "Anna"), ("ben", "Ben"), ("carl", "Carl"), ("dora", "Dora")] {
             hub.has_person(handle, name).await;
             hub.opens(handle, Topic::Account(handle.into()));
@@ -249,13 +250,20 @@ impl Hub {
         self.kit.look_at_all(move |everyone| Ok(everyone.db().query_row(&sql, [], |row| row.get(0))?)).await.unwrap()
     }
 
-    /// The status, and the answer. `who` is a session, or a token, or nobody (``).
+    /// The status, and the answer, which is what its route says that it gives. `who` is a session, or a token, or nobody (``).
     pub async fn asks(&self, who: &str, method: &str, path: &str, body: Value) -> (u16, Value) {
         let response = self.asks.sent(who, method, path, body).await;
-        let status = response.status().as_u16();
+        let status = response.status();
         let body = to_bytes(response.into_body(), 1_000_000).await.unwrap();
         self.settles().await;
-        (status, if body.is_empty() { Value::Null } else { serde_json::from_slice(&body).unwrap() })
+        if body.is_empty() {
+            return (status.as_u16(), Value::Null);
+        }
+        let body = serde_json::from_slice(&body).unwrap();
+        if status.is_success() {
+            self.asks.routes.gives(method, path, &body).unwrap_or_else(|why| panic!("{method} {path}: {why}"));
+        }
+        (status.as_u16(), body)
     }
 
     /// Somebody gives the hub a file.

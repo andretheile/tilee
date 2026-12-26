@@ -3,13 +3,12 @@
 
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
-import { underAnswer, underMessage } from '../components/Chat.tsx';
+import { underAnswer } from '../chat/index.ts';
 import { settingsSections } from '../components/settings-entries.ts';
-import { usePasswordAgain } from '../components/SignIns.tsx';
-import { tileOffers } from '../components/Tile.tsx';
+import { requestWorkspace } from '../entry/index.ts';
 import { ownCards } from '../gallery/index.ts';
 import { offersOwnWorkspace } from '../settings-place.ts';
-import type { AgentName } from '../shared/index.ts';
+import { tileOffers } from '../tile/index.ts';
 import {
   AskedKeys,
   ConnectorsSettings,
@@ -39,9 +38,9 @@ tileOffers.add(useOnTile);
 ownCards.add({ key: 'script', ...scriptCard });
 
 // What the builder asks to start stands there while it still works, too.
-underAnswer.add({ Card: JobRequestCards, below: true, atOnce: true });
-underAnswer.add({ load: () => void (onServer() && loadProjects()), Card: SettingProposalsOf, below: true });
-underMessage.add({ Card: AskedKeys });
+underAnswer.add({ at: 'jobs', OfRun: JobRequestCards, atOnce: true });
+underAnswer.add({ at: 'project-settings', load: () => void (onServer() && loadProjects()), OfRun: SettingProposalsOf });
+underAnswer.add({ at: 'keys', OfAnswer: AskedKeys });
 
 settingsSections.add({ entry: 'secrets', Content: KeysSettings });
 settingsSections.add({ entry: 'mailbox', Content: MailboxSettings });
@@ -52,18 +51,15 @@ settingsSections.add({ entry: 'workspace', Content: ({ focus }) => <WorkspaceSet
 settingsSections.add({ entry: 'connectors', Content: ConnectorsSettings });
 
 /** What does not change with the state. */
-const DOES: Pick<Surroundings, 'untilThere' | 'whenThere' | 'runOnServer' | 'refreshBoard' | 'showTile' | 'tileData' | 'usePasswordAgain'> = {
+const DOES: Pick<Surroundings, 'untilThere' | 'runOnServer' | 'refreshBoard' | 'showTile'> = {
   untilThere: () => client.untilThere(),
-  whenThere: (tile, hearer) => client.whenWorkspaceBack(tile, hearer),
-  runOnServer: () => client.requestManagedWorkspace(),
+  runOnServer: () => requestWorkspace(),
   refreshBoard: () => client.refreshBoard(),
   showTile: (tile) => client.showTile(tile),
-  tileData: { hear: (tile, hearer) => client.subscribeData(tile, hearer), load: (tile) => client.ensureData(tile) },
-  usePasswordAgain: (back, remember) => usePasswordAgain(client, back, remember),
 };
 
 function useAround(state: State): Surroundings {
-  const { board, workspaceMode, actor, noBuilder, agents } = state;
+  const { board, workspaceMode, actor, noBuilder } = state;
   const offersOwn = offersOwnWorkspace(state);
   return useMemo(
     () => ({
@@ -74,10 +70,9 @@ function useAround(state: State): Surroundings {
       noBuilder,
       offersOwn,
       workspace: board?.workspace ?? null,
-      signedIn: Object.entries(agents?.agents ?? {}).flatMap(([name, agent]) => (agent.signedIn === true ? [name as AgentName] : [])),
       widgets: board?.widgets ?? {},
     }),
-    [board, workspaceMode, actor, noBuilder, agents, offersOwn],
+    [board, workspaceMode, actor, noBuilder, offersOwn],
   );
 }
 

@@ -1,4 +1,4 @@
-//! The service that turns texts into vectors (`embed/server.py`).
+//! The service that turns texts into vectors (`crates/embed`).
 
 use std::ops::Deref;
 use std::time::Duration;

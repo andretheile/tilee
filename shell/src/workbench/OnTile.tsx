@@ -7,7 +7,7 @@ import { t } from '../i18n/index.ts';
 import { withFocus, type OwnTile, type TileAddition, type TileCommand } from '../parts/tile-additions.ts';
 import { canReach } from '../rules/workspace.ts';
 import { hasOwnPage, refreshes } from '../shared/index.ts';
-import { shownConnect } from '../tile-names.ts';
+import { shownConnect } from '../tile/index.ts';
 import { startConnect } from './connect.ts';
 import { running, useJobsOf } from './jobs.ts';
 import { JobStrip } from './JobStrip.tsx';

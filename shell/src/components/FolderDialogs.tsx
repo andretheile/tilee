@@ -3,25 +3,11 @@
 // one and Cancel change nothing; the focus goes back to what opened it.
 
 import { useId, useState } from 'react';
-import { GROUP_TITLE_MAX } from '../shared/index.ts';
 import { t } from '../i18n/index.ts';
-import { checkFolderName } from '../folders.ts';
 import { Head, useModal } from '../parts/Dialog.tsx';
+import { FolderNameField } from '../parts/FolderNameField.tsx';
+import { checkFolderName } from '../rules/board-rules.ts';
 import { FolderIcon, PlusIcon } from './icons.tsx';
-
-/** A folder's name in a field: 1 to 60 characters, said under the field when it is none. */
-export function NameField({ value, onChange, label, optional = false }: { value: string; onChange: (value: string) => void; label: string; optional?: boolean }) {
-  const hint = useId();
-  return (
-    <label className="field">
-      <span className="field-label">{label}</span>
-      <input className="input" name="folder-name" autoFocus required={!optional} maxLength={GROUP_TITLE_MAX * 2} aria-describedby={hint} value={value} onChange={(event) => onChange(event.target.value)} />
-      <span className="field-hint" id={hint}>
-        {optional ? t('At most {max} characters. Left empty, the folder has its cover tile’s name.', { max: GROUP_TITLE_MAX }) : t('1 to {max} characters.', { max: GROUP_TITLE_MAX })}
-      </span>
-    </label>
-  );
-}
 
 /**
  * "Put into folder…": the board's folders but the one the tile is in, each a button, and "New
@@ -71,7 +57,7 @@ export function PutIntoFolderDialog({
               if (checked !== null) onNew(checked);
             }}
           >
-            <NameField label={t('Name of the new folder')} value={name} onChange={setName} />
+            <FolderNameField label={t('Name of the new folder')} value={name} onChange={setName} />
             <footer className="dialog-foot">
               <button type="button" className="button" onClick={onClose}>
                 {t('Cancel')}
@@ -114,7 +100,7 @@ export function RenameFolderDialog({ name, hasCover, onSave, onClose }: { name: 
         }}
       >
         <Head id={titleId} title={t('Rename the folder “{folder}”', { folder: name })} onClose={onClose} />
-        <NameField label={t('Name')} value={value} onChange={setValue} optional={hasCover} />
+        <FolderNameField label={t('Name')} value={value} onChange={setValue} optional={hasCover} />
         <footer className="dialog-foot">
           <button type="button" className="button" onClick={onClose}>
             {t('Cancel')}

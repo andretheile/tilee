@@ -96,7 +96,9 @@ These are not part of this repository. Each comes under its own licence:
   them. Compiled in with them are the C sources of libwebp (`libwebp-sys`, Copyright 2010 Google Inc.,
   BSD-3-Clause) and of SQLite (`libsqlite3-sys`), which is in the public domain. This software is based in
   part on the work of the Independent JPEG Group (`jpeg-encoder`).
-- **The Python packages** of the embedding service (`embed/requirements.txt`).
+- **The ONNX Runtime** by Microsoft (MIT licence), with which the embedding service computes its model,
+  taken from its Python package (`embed/requirements.txt`) while `docker/embed.Dockerfile` is built. Its
+  licence and those of what is in it are beside it in the image, in `/opt/embed/lib`.
 - **The embedding model's files**, downloaded while `docker/embed.Dockerfile` is built:
   - Google's EmbeddingGemma 2 (Apache License 2.0)
   - onnx-community's ONNX build of it

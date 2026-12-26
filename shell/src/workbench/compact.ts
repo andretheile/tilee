@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { bodyRoom } from '../fit.ts';
+import { bodyRoom } from '../tile/index.ts';
 
 /** Below this the body of a tile is too small for a card: one line is there, and the card opens in a dialog. */
 const WIDTH = 260;

@@ -11,7 +11,7 @@ import { waitingWord } from '../components/Waking.tsx';
 import { t } from '../i18n/index.ts';
 import { saidText, toldText } from '../i18n/said.ts';
 import { settingsPlace } from '../settings-place.ts';
-import { shownConnect, shownTitle } from '../tile-names.ts';
+import { shownConnect, shownTitle } from '../tile/index.ts';
 import { useWindow } from '../windows.ts';
 import { closeConnect, sendPasted, startConnect, useConnecting, type Connecting } from './connect.ts';
 import { useSurroundings, useWaking } from './surroundings.ts';

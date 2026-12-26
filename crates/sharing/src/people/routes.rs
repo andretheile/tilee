@@ -10,16 +10,17 @@ use std::time::Duration;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::Json;
-use axum::routing::{get, post, put};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use tilee_kit::limits::Rate;
-use tilee_kit::{Answer, Caller, Everyone, Refusal, Routes, Sent, Who};
+use tilee_kit::typed::{Body, get, post, put};
+use tilee_kit::{Answer, Caller, Everyone, Refusal, Routes, Who};
 use tilee_rules::json::stringify;
 use tilee_rules::text::code_points;
 use tilee_storage::Named;
 
-use super::kept::{Kept, Marks, OwnMark, Said, said_by};
+use super::kept::{Kept, Mark, Marks, OwnMark, Said, said_by};
 use super::{People, Reply, Shown};
 use crate::Sharing;
 use crate::tells::Tells;
@@ -68,8 +69,9 @@ fn not_found() -> Refusal {
 }
 
 /// The key that a tile chose for what is marked, such as the id of a to-do.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(try_from = "String")]
+#[schemars(inline)]
 struct Key(String);
 
 impl TryFrom<String> for Key {
@@ -87,7 +89,8 @@ impl TryFrom<String> for Key {
 }
 
 /// What a tile is given for one of its people.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "PeopleState")]
 struct Given {
     people: Vec<Shown>,
     /// The person themself, if they said yes. Whether they said no or nothing yet is not told.
@@ -108,15 +111,17 @@ async fn people(State(this): State<Arc<Sharing>>, caller: Caller, Path((owner, t
     Ok(Json(given.await?))
 }
 
-#[derive(Deserialize)]
+/// Whether the tile may show who they are.
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "SaysToTile")]
 struct Says {
     answer: Reply,
 }
 
 /// The person's answer, which they may change also while the tile does not know its people for a time, when there are more
 /// of them than it may know.
-async fn reply(State(this): State<Arc<Sharing>>, caller: Caller, Path((owner, tile)): Path<(String, String)>, sent: Sent) -> Answer<Json<Value>> {
+async fn reply(State(this): State<Arc<Sharing>>, caller: Caller, Path((owner, tile)): Path<(String, String)>, sent: Body<Says>) -> Answer<Json<Says>> {
     let Says { answer } = sent.json(BODY).await?;
     let owner = this.account_called(&owner).await?.ok_or_else(not_found)?;
     let (account, person) = (owner.clone(), caller.account.to_string());
@@ -135,11 +140,12 @@ async fn reply(State(this): State<Arc<Sharing>>, caller: Caller, Path((owner, ti
         Ok(())
     });
     said.await?;
-    Ok(Json(json!({ "answer": answer })))
+    Ok(Json(Says { answer }))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "SetsMark")]
 struct Sets {
     key: Key,
     #[serde(default = "is_set")]
@@ -150,7 +156,14 @@ fn is_set() -> Value {
     Value::Bool(true)
 }
 
-async fn mark(State(this): State<Arc<Sharing>>, caller: Caller, Path((owner, tile)): Path<(String, String)>, sent: Sent) -> Answer<Json<Value>> {
+/// The marks under a key as they are now.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "MarksOfKey")]
+struct OfKey {
+    marks: Vec<Mark>,
+}
+
+async fn mark(State(this): State<Arc<Sharing>>, caller: Caller, Path((owner, tile)): Path<(String, String)>, sent: Body<Sets>) -> Answer<Json<OfKey>> {
     let Sets { key: Key(key), value } = sent.refused_as("invalid_mark").json(BODY).await?;
     let value = stringify(&value);
     let marked = this.mark_there(&caller, &owner, move |this, everyone, person, account, board, tells| {
@@ -166,36 +179,48 @@ async fn mark(State(this): State<Arc<Sharing>>, caller: Caller, Path((owner, til
         people.kept.mark(person, &key, &value)?;
         let marks = people.kept.marks(&people.shown()?, Some(&key))?;
         people.tell_marks(tells, &key, &marks);
-        Ok(json!({ "marks": marks.under(&key) }))
+        Ok(OfKey { marks: marks.into_under(&key) })
     });
     Ok(Json(marked.await?))
 }
 
 /// The marks to clear: under one key, or under several as one change. One's own, or everybody's, which is for the owner.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(untagged)]
+#[schemars(rename = "ClearsMarks")]
 enum Clears {
     One(ClearsOne),
     Many(ClearsMany),
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(inline)]
 struct ClearsOne {
     key: Key,
     #[serde(default)]
     all: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(inline)]
 struct ClearsMany {
     keys: Vec<Key>,
     #[serde(default)]
     all: bool,
 }
 
-async fn clear(State(this): State<Arc<Sharing>>, caller: Caller, Path((owner, tile)): Path<(String, String)>, sent: Sent) -> Answer<Json<Value>> {
+/// What is left: under the one key, or under each of several.
+#[derive(Serialize, JsonSchema)]
+#[serde(untagged)]
+#[schemars(rename = "MarksLeft")]
+enum Left {
+    One(OfKey),
+    Many { keys: BTreeMap<String, Vec<Mark>> },
+}
+
+async fn clear(State(this): State<Arc<Sharing>>, caller: Caller, Path((owner, tile)): Path<(String, String)>, sent: Body<Clears>) -> Answer<Json<Left>> {
     let (keys, all, is_one) = match sent.refused_as("invalid_mark").json(BODY).await? {
         Clears::One(ClearsOne { key, all }) => (vec![key], all, true),
         Clears::Many(ClearsMany { keys, all }) => (keys, all, false),
@@ -228,13 +253,13 @@ async fn clear(State(this): State<Arc<Sharing>>, caller: Caller, Path((owner, ti
             if cleared && let Some(known) = &known {
                 known.tell_marks(tells, key, &marks);
             }
-            return Ok(json!({ "marks": marks.under(key) }));
+            return Ok(Left::One(OfKey { marks: marks.into_under(key) }));
         }
         if cleared {
             people.tell(tells, people.accounts.clone());
         }
-        let left = keys.iter().map(|key| Ok((key, json!(under(key)?.under(key))))).collect::<Answer<BTreeMap<_, _>>>()?;
-        Ok(json!({ "keys": left }))
+        let left = keys.iter().map(|key| Ok((key.clone(), under(key)?.into_under(key)))).collect::<Answer<_>>()?;
+        Ok(Left::Many { keys: left })
     });
     Ok(Json(cleared.await?))
 }
@@ -254,7 +279,7 @@ impl Sharing {
 }
 
 /// What a person said to a tile, as their settings show it.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct MyAnswer {
     owner: Named,
     widget: String,
@@ -264,7 +289,12 @@ struct MyAnswer {
     marks: Vec<OwnMark>,
 }
 
-async fn mine(State(this): State<Arc<Sharing>>, caller: Caller) -> Answer<Json<Value>> {
+#[derive(Serialize, JsonSchema)]
+struct MyAnswers {
+    answers: Vec<MyAnswer>,
+}
+
+async fn mine(State(this): State<Arc<Sharing>>, caller: Caller) -> Answer<Json<MyAnswers>> {
     let person = Arc::clone(&caller.account);
     let said = this.kit.look_at_all(move |everyone| said_by(everyone, &person)).await?;
     let boards = this.all_published(said.iter().map(|said| said.owner.clone())).await?;
@@ -280,7 +310,7 @@ async fn mine(State(this): State<Arc<Sharing>>, caller: Caller) -> Answer<Json<V
         }
         Ok(answers)
     });
-    Ok(Json(json!({ "answers": answers.await? })))
+    Ok(Json(MyAnswers { answers: answers.await? }))
 }
 
 fn served(everyone: &Everyone<'_>, account: &str) -> Answer<Option<Named>> {

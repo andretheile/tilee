@@ -1,5 +1,5 @@
 // What the assistant's chat is about: one menu under the two sides, with the whole board, the tiles and
-// folders that have a chat of their own, and those that can get one (Chat.tsx, ChatScope).
+// folders that have a chat of their own, and those that can get one (chat/ChatScope.tsx).
 
 import type { Locator } from '@playwright/test';
 import { expect } from '@playwright/test';

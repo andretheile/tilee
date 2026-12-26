@@ -148,6 +148,9 @@ export function entryName(entry: SettingsEntry, state: NameState | null = null):
   return NAMES[entry](state);
 }
 
+/** A part of an entry to show first: the internet levels of Models and internet, or a project's card under Projects. */
+export type SettingsFocus = 'internet' | 'leave-workspace' | { project: string } | null;
+
 /** Where an entry is, in the page's words: "Settings, Secrets". The one way the page says it. */
 export function settingsPlace(entry: SettingsEntry, state: NameState | null = null): string {
   return t('Settings, {entry}', { entry: entryName(entry, state) });

@@ -3,13 +3,13 @@
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::Json;
-use axum::routing::{delete, get};
-use serde::Deserialize;
-use serde_json::{Value, json};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use tilee_boards::{Board, View};
 use tilee_channels::TileChat;
 use tilee_kit::live::Event;
-use tilee_kit::{Account, Answer, Caller, Own, Refusal, Routes, Sent, Who};
+use tilee_kit::typed::{Body, Done, delete, get};
+use tilee_kit::{Account, Answer, Caller, Own, Refusal, Routes, Who};
 use tilee_rules::Language;
 use tilee_rules::names::TileName;
 use tilee_rules::say;
@@ -48,9 +48,9 @@ impl Chat {
         }
     }
 
-    /// One as a page gets it.
-    fn shown(&self, one: &TileChat) -> Value {
-        json!({ "conversation": Conversation::Tile(one.tile.clone()), "widget": one.tile, "title": one.title, "telegramLink": self.channels.address_of_topic(one) })
+    fn shown(&self, one: TileChat) -> Shown {
+        let telegram_link = self.channels.address_of_topic(&one);
+        Shown { conversation: Conversation::Tile(one.tile.clone()), telegram_link, title: one.title, widget: one.tile }
     }
 
     /// What was to be said on the phone in one that is removed goes nowhere.
@@ -90,13 +90,41 @@ pub(crate) fn routes(chat: &Chat) -> Routes {
     )
 }
 
-async fn list(State(chat): State<Chat>, caller: Caller) -> Answer<Json<Value>> {
-    let open = chat.kit.look(&caller.account, |own| Ok(own.all::<TileChat>()?)).await?;
-    Ok(Json(json!({ "tileChats": open.iter().map(|one| chat.shown(one)).collect::<Vec<_>>() })))
+/// One as a page gets it.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "TileChat")]
+struct Shown {
+    conversation: Conversation,
+    /// Where its topic opens in the person's chat in Telegram; null where there is none.
+    telegram_link: Option<String>,
+    title: String,
+    /// The tile, or the folder.
+    widget: TileName,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "TileChats")]
+struct All {
+    tile_chats: Vec<Shown>,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "TileChatOpened")]
+struct Opened {
+    tile_chat: Shown,
+}
+
+async fn list(State(chat): State<Chat>, caller: Caller) -> Answer<Json<All>> {
+    let open = chat.kit.look(&caller.account, |own| Ok(own.all::<TileChat>()?)).await?;
+    Ok(Json(All { tile_chats: open.into_iter().map(|one| chat.shown(one)).collect() }))
+}
+
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "TileChatWanted")]
 struct Asked {
     #[serde(rename = "widget")]
     tile: TileName,
@@ -104,8 +132,9 @@ struct Asked {
     title: Option<Title>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(try_from = "String")]
+#[schemars(inline)]
 struct Title(String);
 
 impl TryFrom<String> for Title {
@@ -121,7 +150,7 @@ impl TryFrom<String> for Title {
 }
 
 /// Opens the chat about a tile or a folder of the board, or finds it open. A tile in a folder has the folder's.
-async fn open(State(chat): State<Chat>, caller: Caller, sent: Sent) -> Answer<(StatusCode, Json<Value>)> {
+async fn open(State(chat): State<Chat>, caller: Caller, sent: Body<Asked>) -> Answer<(StatusCode, Json<Opened>)> {
     let Asked { tile, title } = sent.json(4 * 1024).await?;
     let board = chat.boards.board(&caller.account, View::Draft).await?;
     let layout = &board.layout;
@@ -158,11 +187,11 @@ async fn open(State(chat): State<Chat>, caller: Caller, sent: Sent) -> Answer<(S
         Ok((StatusCode::CREATED, new))
     });
     let (status, opened) = change.await?;
-    Ok((status, Json(json!({ "tileChat": chat.shown(&opened) }))))
+    Ok((status, Json(Opened { tile_chat: chat.shown(opened) })))
 }
 
 /// Removes one with everything that was said in it. One that is opened later for the tile begins anew.
-async fn remove(State(chat): State<Chat>, caller: Caller, Path(tile): Path<String>) -> Answer<Json<Value>> {
+async fn remove(State(chat): State<Chat>, caller: Caller, Path(tile): Path<String>) -> Answer<Json<Done>> {
     chat.take_up().await?;
     let tile = TileName::try_from(tile).map_err(|_| unknown())?;
     let kit = chat.kit.clone();
@@ -173,7 +202,7 @@ async fn remove(State(chat): State<Chat>, caller: Caller, Path(tile): Path<Strin
         chat.tell(own, Event::changed("tile-chats"));
         let account = own.id().to_owned();
         own.after(move || chat.loses_topic(account, one));
-        Ok(Json(json!({ "ok": true })))
+        Ok(Json(Done::IT_IS))
     });
     change.await
 }

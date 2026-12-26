@@ -3,7 +3,7 @@
 import { useId, useState } from 'react';
 import { littleLeft } from '../components/Hint.tsx';
 import { KeyIcon, SpinnerIcon, TrashIcon } from '../components/icons.tsx';
-import { confirmationFor } from '../components/SignIns.tsx';
+import { confirmationFor } from '../entry/index.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import type { Connector, ConnectorToken } from '../server/index.ts';

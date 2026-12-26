@@ -2,11 +2,11 @@
 // each one is, and deleting one.
 
 import { useAction } from '../action.ts';
-import { sizeText } from '../components/AccountMenu.tsx';
 import { littleLeft, WithHint } from '../components/Hint.tsx';
 import { FileIcon, ImageIcon, SpinnerIcon, TrashIcon } from '../components/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { ask, kept, useLoaded, type GivenFile } from '../server/index.ts';
+import { sizeText } from '../words/storage.ts';
 
 const givenFiles = kept('GET /api/files');
 

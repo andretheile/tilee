@@ -4,10 +4,10 @@
 
 import { useId } from 'react';
 import { AlertIcon } from '../components/icons.tsx';
-import { PreviewFrame } from '../components/Preview.tsx';
 import { t } from '../i18n/index.ts';
 import { useAnswer } from '../parts/use-answer.ts';
 import type { TileUpdate, TileUpdateMerge, TileUpdateMerged } from '../server/index.ts';
+import { PreviewFrame } from '../tile/index.ts';
 import type { BuilderAsk } from './builder-asks.ts';
 import { loadFull } from './library.ts';
 import { BuilderWorks, Failed } from './Stage.tsx';

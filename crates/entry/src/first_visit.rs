@@ -6,13 +6,14 @@ use std::sync::Arc;
 
 use axum::extract::State;
 use axum::response::Json;
-use axum::routing::get;
 use rusqlite::{OptionalExtension as _, params};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use tilee_chat::{Chat, SignedIn, Wrote};
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes, Sent, Who};
+use tilee_kit::typed::{Body, get};
+use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes, Who};
 use tilee_rules::agents::Agent;
 use tilee_workspaces::{Setup, SetupChanged, Workspaces};
 
@@ -24,9 +25,10 @@ const BODY: usize = 1024;
 /// The agents that somebody can sign in to from the page, which is what the first visit leads to.
 const OFFERED: [Agent; 5] = [Agent::Claude, Agent::Codex, Agent::Copilot, Agent::Antigravity, Agent::Grok];
 
-/// Where an account is with it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+/// Where an account is with its first visit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "FirstVisitState")]
 pub(crate) enum Stage {
     /// Its person has not signed in to an agent yet, nor said that they go on without.
     Agent,
@@ -34,10 +36,13 @@ pub(crate) enum Stage {
 }
 
 /// The first visit as the page shows it.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "FirstVisit")]
 struct Visit {
     state: Stage,
+    /// The one that its person chose.
     agent: Option<Agent>,
+    /// They went on without one.
     skipped: bool,
     /// Its person has said nothing in the chat yet.
     first: bool,
@@ -51,11 +56,24 @@ struct FirstVisits {
 }
 
 /// What somebody chose.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(untagged, deny_unknown_fields)]
+#[schemars(rename = "FirstVisitChoice")]
 enum Choice {
-    Agent { agent: Value },
-    Without { skip: bool },
+    Agent {
+        #[schemars(with = "Agent")]
+        agent: Value,
+    },
+    Without {
+        #[schemars(extend("const" = true))]
+        skip: bool,
+    },
+}
+
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "FirstVisitChosen")]
+struct Chosen {
+    onboarding: Visit,
 }
 
 /// `/api/onboarding`
@@ -79,8 +97,8 @@ impl FirstVisits {
         Arc::clone(&this.kit).look_at_all(move |everyone| this.of(everyone, &caller.account)).await.map(Json)
     }
 
-    async fn choose(State(this): State<Arc<Self>>, caller: Caller, sent: Sent) -> Answer<Json<Value>> {
-        let sent: Value = sent.json(BODY).await?;
+    async fn choose(State(this): State<Arc<Self>>, caller: Caller, sent: Body<Choice>) -> Answer<Json<Chosen>> {
+        let sent = sent.any_json(BODY).await?;
         let wrong = || Refusal::invalid("invalid_body", "the body is { \"agent\": \"<name>\" } or { \"skip\": true }");
         let agent = match serde_json::from_value(sent).map_err(|_| wrong())? {
             Choice::Agent { agent } => Some(offered(&agent)?),
@@ -94,7 +112,7 @@ impl FirstVisits {
             if choose.execute(params![account, agent.map(Agent::as_str), state])? == 0 {
                 return Err(Refusal::conflict("onboarding_done", "the first visit is over already"));
             }
-            Ok(json!({ "onboarding": this.tells(everyone, &caller.account)? }))
+            Ok(Chosen { onboarding: this.tells(everyone, &caller.account)? })
         });
         choose.await.map(Json)
     }

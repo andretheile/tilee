@@ -107,7 +107,7 @@ const GIVEN: Limit = Limit { most: 2048, too_large: ("code_too_large", "the encr
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "step", rename_all = "kebab-case", rename_all_fields = "camelCase")]
 #[schemars(inline)]
-pub(crate) enum Step<L, Q> {
+pub enum Step<L, Q> {
     Link(L),
     /// The person pastes something, which the page encrypts for this key. Each key is for one.
     NeedCode {
@@ -130,7 +130,7 @@ type StepOf<G> = Step<<G as Guide>::Link, <G as Guide>::Question>;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(from = "String")]
 #[schemars(inline)]
-pub(crate) struct Line<const MOST: usize>(String);
+pub struct Line<const MOST: usize>(String);
 
 impl<const MOST: usize> From<String> for Line<MOST> {
     fn from(text: String) -> Self {
@@ -445,8 +445,8 @@ fn stands<G: Guide>(Going { id, of, started_at, step, link, .. }: &Going<G>) -> 
 }
 
 /// Both that a page gets of one that has come to this step, for a test of what an area says that they are.
-#[cfg(test)]
-pub(crate) fn written<G: Guide>(of: G::Of, step: StepOf<G>) -> [Value; 2] {
+#[doc(hidden)]
+pub fn written<G: Guide>(of: G::Of, step: StepOf<G>) -> [Value; 2] {
     let going = Going::<G> { id: "id".into(), of, started_at: Time(0), step: Some(step.clone()), link: None, waits_for_code: false, follows: Arc::new(|_| Ok(())) };
     [stands(&going), told(&going, &step)]
 }

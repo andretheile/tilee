@@ -6,7 +6,7 @@ import { t } from '../i18n/index.ts';
 import { KeyIcon } from '../components/icons.tsx';
 import { ShownText } from '../parts/ShownText.tsx';
 import type { LibraryEntry, LibraryFile } from '../server/index.ts';
-import { joinAnd } from '../tile-names.ts';
+import { joinAnd } from '../tile/index.ts';
 
 type Source = Pick<LibraryEntry, 'by' | 'gallery' | 'contacts' | 'wantsSecrets'>;
 

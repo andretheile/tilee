@@ -1,4 +1,5 @@
-import type { BoardResponse, ChatMessage, WidgetManifest } from '../shared/index.ts';
+import type { ChatMessage } from '../server/index.ts';
+import type { BoardResponse, WidgetManifest } from '../shared/index.ts';
 
 /** The names of the keys that a tile's scripts get. */
 const keysOf = ({ refresh, connect, jobs }: WidgetManifest): string[] => [refresh, connect, ...Object.values(jobs ?? {})].flatMap((script) => script?.secrets ?? []);

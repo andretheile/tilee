@@ -1,5 +1,5 @@
 // The person's own notes in the picture of what their assistants know (pages.ts): the notes in the
-// data of a tile that asks for the page's graph (`board.openGraph`, components/WidgetFrame.tsx), such as
+// data of a tile that asks for the page's graph (`board.openGraph`, tile/WidgetFrame.tsx), such as
 // the starter Notebook.
 //
 // - The page reads `notes` (`[{ id, title, text }]`) of the tile's data and knows nothing else of the tile.

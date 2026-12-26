@@ -5,36 +5,24 @@
 // with the list of sites; those live in the hub. "Secrets" holds the keys and
 // tokens that widgets' scripts need, which live in the workspace only (workbench/KeysSettings.tsx).
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { toChat } from '../parts/to-chat.ts';
 import {
-  AGENT_SERVICES,
-  AGENT_NAMES,
   BACKGROUND_BLUR_MAX,
   BACKGROUND_DIM_MAX,
   COLOR_PLATES,
   DEFAULT_THEME,
   FONT_STACKS,
   GRADIENT_PRESETS,
-  INTERNET_KINDS,
-  INTERNET_LEVELS,
-  INTERNET_SITES_MAX,
-  internetFit,
-  MODEL_NAME_MAX,
-  modelNameProblem,
-  RUN_KINDS,
   STYLE_LOOKS,
   presetAccent,
   presetOf,
   THEME_PALETTES,
   themeScheme,
   TILE_OPACITY_MIN,
-  type AgentName,
   type GradientPreset,
-  type InternetKind,
-  type InternetLevel,
   type LookSetting,
   type OwnLook,
-  type RunKind,
   type ThemeBackground,
   type ThemeFile,
   type ThemeFont,
@@ -44,19 +32,18 @@ import {
 } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { canReach, chosenTheme, editWaits, errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
-import { loadPage, navigate, prefersDark, revealNextLook, useReveal } from '../hooks.ts';
+import { loadPage, navigate, prefersDark, revealNextLook } from '../hooks.ts';
 import { formatNumber, t, tx } from '../i18n/index.ts';
 import { chooseLite, lite } from '../lite.ts';
-import { kept, useKept } from '../server/index.ts';
+import { ask, kept, type PageChosen, useKept } from '../server/index.ts';
 import { isAdjusted, layoutOf, lookStyle, tidyTheme, unadjusted, withLayout, withLook, withoutLook, withStyle, withVariant } from '../theme-file.ts';
 import { canStayAwake, chooseWall, keepNight, readNight, type Night } from '../wall.ts';
 import { LoadingRows } from './Skeleton.tsx';
 import { screenHint } from './Wall.tsx';
-import { cannotText, levelName } from '../internet.ts';
-import { boardTitle } from '../tile-names.ts';
+import { boardTitle } from '../tile/index.ts';
 import { GRADIENTS } from './Backdrop.tsx';
 import { Hint, WithHint } from './Hint.tsx';
-import { CheckIcon, ExternalIcon, ImageIcon, PlugIcon, PlusIcon, SpinnerIcon, TrashIcon, WrenchIcon } from './icons.tsx';
+import { CheckIcon, ExternalIcon, ImageIcon, PlugIcon, SpinnerIcon, TrashIcon, WrenchIcon } from './icons.tsx';
 import { LookCards, lookText, OwnLookCards, ownLookTitle, PatternCards, VariantCards } from './StylePicker.tsx';
 import { SwitchRow } from './SwitchRow.tsx';
 import { WaitingForWorkspace } from './Waking.tsx';
@@ -195,51 +182,6 @@ function WallChoice() {
   );
 }
 
-/**
- * Whether the account's workspace sleeps while nobody uses it, what that
- * means, and the account's own switch (PATCH /api/account). Shown only where the server can put this
- * workspace to sleep (`sleep.possible`); elsewhere, and on a server without sleeping, nothing. In the
- * Agents view, the workspace's entry, where it works while the workspace is away: the hub keeps it.
- */
-export function SleepChoice({ state, client, className }: { state: ClientState; client: BoardClient; className?: string }) {
-  const sleep = state.board?.workspace?.sleep;
-  // The choice on its way to the hub shows at once; a choice the hub did not keep goes back.
-  const [saving, setSaving] = useState<boolean | null>(null);
-  const [failed, setFailed] = useState(false);
-  if (!sleep?.possible) return null;
-  const on = saving ?? sleep.on;
-  const change = async (next: boolean) => {
-    setSaving(next);
-    setFailed(false);
-    try {
-      await client.setSleep(next);
-    } catch {
-      setFailed(true);
-    } finally {
-      setSaving(null);
-    }
-  };
-  return (
-    <section className={className ? `settings-section ${className}` : 'settings-section'} aria-label={t('Sleeping')} data-testid="sleep-choice" data-on={on ? '' : undefined}>
-      {/* Not disabled while it saves, which would take the focus from a keyboard; a change meanwhile waits for the answer. */}
-      <SwitchRow
-        label={t('Let your AI sleep')}
-        hint={t('Your AI sleeps while nobody uses it, and wakes when you open your board or something is due, such as a routine. Waking takes a few seconds.')}
-        checked={on}
-        busy={saving !== null}
-        onChange={(next) => {
-          if (saving === null) void change(next);
-        }}
-      />
-      {failed && (
-        <p className="field-hint" role="alert">
-          {t('Your choice could not be saved. Try again in a moment.')}
-        </p>
-      )}
-    </section>
-  );
-}
-
 // --- Look ---------------------------------------------------------------------------------
 
 function LookSettings({ state, client }: { state: ClientState; client: BoardClient }) {
@@ -285,7 +227,7 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
 
   /** The builder's chat on the board, with the beginning of the request in its input. */
   const askForLook = () => {
-    client.tellBuilder(t('Make me a look for my board: '));
+    toChat.tellBuilder(t('Make me a look for my board: '));
     navigate('/');
   };
 
@@ -788,28 +730,32 @@ const ABOUT_MAX = 160;
 /** What is left of a field is said from here on: before, nobody has to count. */
 const FEW_LEFT = 20;
 
-export function PageSettingsPanel({ state, client }: { state: ClientState; client: BoardClient }) {
+const pageSettings = kept('GET /api/me/page');
+
+export function PageSettingsPanel({ state }: { state: ClientState }) {
   // What the user just chose shows at once, until the hub has answered.
-  const [chosen, setChosen] = useState<Partial<NonNullable<ClientState['pageSettings']>>>({});
-  const settings = state.pageSettings ? { ...state.pageSettings, ...chosen } : null;
+  const [chosen, setChosen] = useState<PageChosen>({});
+  const known = useKept(pageSettings).value;
+  const settings = known ? { ...known, ...chosen } : null;
   const [about, setAbout] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const ids = { about: useId() };
   useEffect(() => {
-    void client.loadPageSettings();
-  }, [client]);
+    void pageSettings.load();
+  }, []);
   useUnsaved(busy !== 'about' && about !== null && about !== settings?.about);
   if (!settings) return <LoadingRows />;
   const shown = about ?? settings.about;
   const left = ABOUT_MAX - [...shown].length;
   const picture = state.board?.theme.background.kind === 'image';
-  const save = async (key: string, patch: Parameters<BoardClient['savePageSettings']>[0]) => {
+  const save = async (key: string, patch: PageChosen) => {
     setBusy(key);
     setError(null);
     if (key !== 'about') setChosen(patch);
     try {
-      await client.savePageSettings(patch);
+      const now = await ask('PUT /api/me/page', { body: patch });
+      pageSettings.change(() => now);
       if (key === 'about') setAbout(null);
     } catch (failure) {
       setError(errorSentence(failure));
@@ -907,408 +853,5 @@ export function PageSettingsPanel({ state, client }: { state: ClientState; clien
         </p>
       )}
     </div>
-  );
-}
-
-// --- Agent --------------------------------------------------------------------------------
-
-const KIND_NAMES: Record<RunKind, () => string> = {
-  builder: () => t('Builder'),
-  assistant: () => t('Assistant'),
-  routine: () => t('Routines'),
-};
-
-export function AgentSettings({ state, client, focus = null }: { state: ClientState; client: BoardClient; focus?: 'internet' | null }) {
-  const agents = state.agents;
-  const installed = AGENT_NAMES.filter((name) => agents?.agents[name]?.installed);
-  // The form shows the agent that answers the chat, also when that becomes known or changes, until
-  // the person picks one here. While a model name typed in a row is not stored, the form stays on
-  // that row's agent, so a change of the active agent elsewhere does not take the typing away.
-  const [picked, setPicked] = useState<AgentName | null>(null);
-  const [held, setHeld] = useState<AgentName | null>(null);
-  const typing = useRef(new Set<RunKind>());
-  const onTyping = useCallback((rowAgent: AgentName, kind: RunKind, typed: boolean) => {
-    if (typed) typing.current.add(kind);
-    else typing.current.delete(kind);
-    setHeld(typing.current.size > 0 ? rowAgent : null);
-  }, []);
-  const agent = picked ?? held ?? agents?.active ?? installed[0] ?? 'claude';
-  const models = state.models;
-
-  useEffect(() => {
-    void client.loadModels();
-  }, [client]);
-
-  if (!models) return <LoadingRows />;
-  const choices = models.choices[agent];
-  const listId = `models-${agent}`;
-  return (
-    <div className="settings-body">
-      <WithHint
-        about={t('Models')}
-        hint={
-          <>
-            <p>{t("A larger model and a higher thinking level use more of your plan's allowance. Routines run often and by themselves: they are the place to save.")}</p>
-            <p>
-              {tx('In a chat, {model} and {effort} change the setting of that conversation, and {help} lists the commands.', {
-                model: <code>{'/model'}</code>,
-                effort: <code>{'/effort'}</code>,
-                help: <code>{'/help'}</code>,
-              })}
-            </p>
-          </>
-        }
-      >
-        <h3 className="settings-heading">{t('Models')}</h3>
-      </WithHint>
-      {(installed.length > 1 || (agents?.active && !installed.includes(agents.active))) && (
-        <label className="field settings-agent">
-          <span className="field-label">{t('For')}</span>
-          <select className="input" value={agent} onChange={(event) => setPicked(event.target.value as AgentName)}>
-            {(installed.length > 0 ? installed : AGENT_NAMES).map((name) => (
-              <option key={name} value={name}>
-                {agents?.active === name ? t('{agent} (answers the chat)', { agent: AGENT_SERVICES[name] }) : AGENT_SERVICES[name]}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      <datalist id={listId}>
-        {choices.models.map((model) => (
-          <option key={model} value={model} />
-        ))}
-      </datalist>
-      <ul className="model-rows" aria-label={t('Models of {agent}', { agent: AGENT_SERVICES[agent] })}>
-        {/* Without the builder (switched off by an administrator), no row for it. */}
-        {RUN_KINDS.filter((kind) => !(state.noBuilder && kind === 'builder')).map((kind) => (
-          <ModelRow key={`${agent}:${kind}`} agent={agent} kind={kind} models={models} listId={listId} client={client} onTyping={onTyping} />
-        ))}
-      </ul>
-      <InternetChoice state={state} client={client} focus={focus === 'internet'} />
-    </div>
-  );
-}
-
-// --- How much internet a run has ----------------------------------------------------------
-
-const INTERNET_KIND_NAMES: Record<InternetKind, () => string> = { assistant: () => t('Assistant'), routine: () => t('Routines') };
-
-/** What the levels mean for one agent in particular, when the agent answering the chat is it. */
-const INTERNET_AGENT_NOTES: Partial<Record<AgentName, () => string>> = {
-  copilot: () => t('GitHub Copilot searches with GitHub’s own search, which GitHub offers it only while it is signed in with a GitHub account.'),
-};
-
-
-/**
- * The level for the assistant and for routines, and the list of sites when a level uses it or it has
- * names. What stays true at every level stands behind the title's "?".
- */
-function InternetChoice({ state, client, focus = false }: { state: ClientState; client: BoardClient; focus?: boolean }) {
-  const models = state.models;
-  const sectionRef = useRef<HTMLElement>(null);
-  const shown = models !== null;
-  // Opened from a run that did not start for its level of internet: the choice is what to look at,
-  // once the dialog is open and while what is above it still grows.
-  useReveal(sectionRef, focus && shown);
-  const [status, setStatus] = useState<{ kind: InternetKind; text: string; error: boolean } | null>(null);
-  // The level just chosen shows at once, before the hub has answered; a refusal puts it back.
-  const [chosen, setChosen] = useState<Partial<Record<InternetKind, InternetLevel>>>({});
-  const { value: routines } = useKept(kept('GET /api/routines'));
-  if (!models) return null;
-  const internet = { ...models.internet, ...chosen };
-  // What the workspace really does: the active agent's runner says which levels it can give.
-  const active = state.agents?.active ?? null;
-  const info = active ? state.agents?.agents[active] : undefined;
-  const given = info ? info.internetLevels : undefined;
-  const cannot = (level: InternetLevel) => (active && given ? cannotText(AGENT_SERVICES[active], level, given) : null);
-  // A level the agent gives less of is a note; one at which its runs do not start, a warning.
-  const fit = (level: InternetLevel) => (given ? internetFit(level, given)?.kind : undefined);
-  // A routine of its own at `sites` uses the list too.
-  const routineSites = (routines?.routines ?? []).some((r) => r.internet === 'sites');
-  const showSites = internet.assistant === 'sites' || internet.routine === 'sites' || routineSites || internet.sites.length > 0;
-
-  const choose = async (kind: InternetKind, level: InternetLevel) => {
-    setChosen((c) => ({ ...c, [kind]: level }));
-    setStatus(null);
-    try {
-      await client.setInternet({ [kind]: level });
-      setStatus({ kind, text: t('Saved.'), error: false });
-    } catch (failure) {
-      setStatus({ kind, text: errorSentence(failure), error: true });
-    } finally {
-      setChosen(({ [kind]: _, ...rest }) => rest);
-    }
-  };
-
-  return (
-    <section ref={sectionRef} className="settings-section internet" aria-labelledby="internet-title" data-testid="internet-settings">
-      <WithHint
-        about={t('Internet')}
-        hint={
-          <>
-            <p>{t('Text from the web is text from strangers, and a run that reads it can be steered by it. The level decides what such a run could send out, not whether it can be steered.')}</p>
-            <p>{state.noBuilder ? t('The commands of a run have no network at any level.') : t('The builder always has the internet. The commands of an assistant or routine run have no network at any level.')}</p>
-            {active && INTERNET_AGENT_NOTES[active] && <p>{INTERNET_AGENT_NOTES[active]()}</p>}
-          </>
-        }
-      >
-        <h3 className="settings-heading" id="internet-title">
-          {t('Internet')}
-        </h3>
-      </WithHint>
-      <div className="internet-kinds">
-        {INTERNET_KINDS.map((kind) => (
-          <fieldset key={kind} className="internet-kind" data-kind={kind}>
-            <legend className="model-name">
-              {INTERNET_KIND_NAMES[kind]()}
-            </legend>
-            <div className="internet-levels" role="radiogroup" aria-label={t('Internet for {kind}', { kind: INTERNET_KIND_NAMES[kind]() })}>
-              {INTERNET_LEVELS.map((level) => (
-                <label
-                  key={level}
-                  className="internet-level"
-                  data-level={level}
-                  data-checked={internet[kind] === level ? '' : undefined}
-                  data-cannot={cannot(level) ? '' : undefined}
-                  data-fit={fit(level)}
-                >
-                  <input type="radio" name={`internet-${kind}`} value={level} checked={internet[kind] === level} onChange={() => void choose(kind, level)} />
-                  <span className="internet-level-text">
-                    {levelName(level)}
-                    {/* Still a choice: the user may switch to an agent that can give it. */}
-                    {cannot(level) && (
-                      <span className="internet-level-cannot" data-fit={fit(level)}>
-                        {cannot(level)}
-                      </span>
-                    )}
-                  </span>
-                </label>
-              ))}
-            </div>
-            {status?.kind === kind && (
-              <p className="model-status" role={status.error ? 'alert' : 'status'} data-error={status.error ? '' : undefined}>
-                {status.text}
-              </p>
-            )}
-          </fieldset>
-        ))}
-      </div>
-      {showSites && <SiteList sites={internet.sites} client={client} used={internet.assistant === 'sites' || internet.routine === 'sites' || routineSites} />}
-    </section>
-  );
-}
-
-/** The sites of the level `sites`: host names, a leading `*.` for a host and its subdomains. */
-function SiteList({ sites, client, used }: { sites: string[]; client: BoardClient; used: boolean }) {
-  const [draft, setDraft] = useState('');
-  const { busy, error, clear, run } = useAction();
-  const full = sites.length >= INTERNET_SITES_MAX;
-
-  const save = (next: string[]) => run(() => client.setInternet({ sites: next }));
-  const add = async () => {
-    // The hub checks the name strictly; the page only takes away what a name never has.
-    const site = draft.trim().toLowerCase();
-    if (!site) return;
-    if (sites.includes(site)) {
-      setDraft('');
-      return;
-    }
-    if (await save([...sites, site])) setDraft('');
-  };
-
-  return (
-    <div className="internet-sites" data-testid="internet-sites">
-      <WithHint
-        about={t('Your sites')}
-        hint={
-          <>
-            {tx('For “{level}”. A name such as {host} is that host only; {wildcard} is the host and its subdomains. At most {max}.', {
-              level: levelName('sites'),
-              host: <code>{'example.org'}</code>,
-              wildcard: <code>{'*.example.org'}</code>,
-              max: INTERNET_SITES_MAX,
-            })}
-          </>
-        }
-      >
-        <h4 className="settings-heading">{t('Your sites')}</h4>
-      </WithHint>
-      {used && sites.length === 0 && <p className="field-hint">{t('The list is empty: until you add a site, a run at this level can only search.')}</p>}
-      {!used && <p className="field-hint">{t('No level uses the list now.')}</p>}
-      {sites.length > 0 && (
-        <ul className="internet-site-list" aria-label={t('Your sites')}>
-          {sites.map((site) => (
-            <li key={site} className="internet-site">
-              <code>{site}</code>
-              <button type="button" className="icon-button" aria-label={t('Remove {site}', { site })} disabled={busy !== null} onClick={() => void save(sites.filter((s) => s !== site))}>
-                <TrashIcon size={12} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <form
-        className="internet-site-add"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void add();
-        }}
-      >
-        <input
-          className="input"
-          aria-label={t('Add a site')}
-          // i18n-ignore: an example of a host name.
-          placeholder="example.org"
-          spellCheck={false}
-          autoCapitalize="none"
-          autoComplete="off"
-          inputMode="url"
-          maxLength={253}
-          disabled={full}
-          value={draft}
-          onChange={(event) => {
-            setDraft(event.target.value);
-            clear();
-          }}
-        />
-        <button type="submit" className="button" disabled={busy !== null || full || !draft.trim()}>
-          {busy ? <SpinnerIcon size={13} /> : <PlusIcon size={13} />}
-          {t('Add')}
-        </button>
-      </form>
-      {error && (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function ModelRow({
-  agent,
-  kind,
-  models,
-  listId,
-  client,
-  onTyping,
-}: {
-  agent: AgentName;
-  kind: RunKind;
-  models: NonNullable<ClientState['models']>;
-  listId: string;
-  client: BoardClient;
-  /** Told while the field holds a name that is not the stored one, and when it no longer does. */
-  onTyping: (agent: AgentName, kind: RunKind, typed: boolean) => void;
-}) {
-  const setting = models.settings[agent][kind];
-  const fallback = models.defaults[agent][kind];
-  const efforts = models.choices[agent].efforts;
-  const [model, setModel] = useState(setting.model ?? '');
-  const [effort, setEffort] = useState(setting.effort ?? '');
-  const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
-  // What was last asked for: a change to one field must not send the other as it was before the
-  // previous change came back.
-  const wanted = useRef<{ model: string | null; effort: string | null }>({ model: setting.model, effort: setting.effort });
-  const label = AGENT_SERVICES[agent];
-  useEffect(() => {
-    setModel(setting.model ?? '');
-    setEffort(setting.effort ?? '');
-    wanted.current = { model: setting.model, effort: setting.effort };
-  }, [setting.model, setting.effort]);
-  const typed = (model.trim() || null) !== setting.model;
-  useEffect(() => {
-    if (!typed) return;
-    onTyping(agent, kind, true);
-    return () => onTyping(agent, kind, false);
-  }, [typed, agent, kind, onTyping]);
-
-  const save = async (patch: Partial<{ model: string | null; effort: string | null }>) => {
-    const next = { ...wanted.current, ...patch };
-    wanted.current = next;
-    setError(null);
-    setSaved(false);
-    try {
-      await client.setModel(agent, kind, next);
-      setSaved(true);
-    } catch (failure) {
-      setError(errorSentence(failure));
-    }
-  };
-  const commitModel = () => {
-    const value = model.trim();
-    if ((value || null) === wanted.current.model) return;
-    // The same rule for a model's name as the hub and the runner keep.
-    const problem = value ? modelNameProblem(agent, value) : null;
-    if (problem) {
-      setError(
-        problem === 'slash'
-          ? agent === 'codex'
-            ? t('ChatGPT takes a "/" only for its local models: ollama/<model> or lmstudio/<model>.')
-            : t('{agent} takes a model name without "/".', { agent: label })
-          : problem === 'provider'
-            ? t('OpenCode takes a model as provider/model, such as openrouter/anthropic/claude-sonnet-4.')
-            : t('A model name has letters, digits, ".", "_", ":", "-", "[" and "]", at most {max}, and "/" only between a provider and its model.', { max: MODEL_NAME_MAX }),
-      );
-      return;
-    }
-    void save({ model: value || null });
-  };
-
-  const defaultModel = fallback.model ? t('default: {model}', { model: fallback.model }) : t("default: {agent}'s own", { agent: label });
-  const kindName = KIND_NAMES[kind]();
-  return (
-    <li className="model-row" data-kind={kind}>
-      <p className="model-name">{kindName}</p>
-      <label className="model-field">
-        <span className="field-label">{t('Model')}</span>
-        <input
-          className="input"
-          list={listId}
-          aria-label={t('Model for {kind}', { kind: kindName })}
-          placeholder={defaultModel}
-          spellCheck={false}
-          autoCapitalize="none"
-          maxLength={MODEL_NAME_MAX}
-          value={model}
-          onChange={(event) => {
-            setModel(event.target.value);
-            setSaved(false);
-          }}
-          onBlur={commitModel}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              commitModel();
-            }
-          }}
-        />
-      </label>
-      {efforts.length > 0 && (
-        <label className="model-field">
-          <span className="field-label">{t('Thinking')}</span>
-          <select
-            className="input"
-            aria-label={t('Thinking level for {kind}', { kind: kindName })}
-            value={effort}
-            onChange={(event) => {
-              setEffort(event.target.value);
-              void save({ effort: event.target.value || null });
-            }}
-          >
-            <option value="">{fallback.effort ? t('Default: {effort}', { effort: fallback.effort }) : t('Default')}</option>
-            {efforts.map((level) => (
-              <option key={level} value={level}>
-                {level}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      <p className="model-status" role={error ? 'alert' : 'status'} data-error={error ? '' : undefined}>
-        {error ?? (saved ? t('Saved.') : '')}
-      </p>
-    </li>
   );
 }

@@ -13,7 +13,7 @@ import { t } from '../i18n/index.ts';
 import { canReach } from '../rules/workspace.ts';
 import { useKept, type Connector, type Project } from '../server/index.ts';
 import { setupAction, SETUP_TITLE_MAX, type TileRunInfo, type WidgetManifest, type WidgetSetupStep } from '../shared/index.ts';
-import { shownStep } from '../tile-names.ts';
+import { shownStep } from '../tile/index.ts';
 import { startConnect } from './connect.ts';
 import { connectors, connectorSecretsNotice } from './connectors.ts';
 import { JobAskField, JobDefinitionView, useJobAnswer } from './JobParts.tsx';

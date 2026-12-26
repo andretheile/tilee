@@ -8,7 +8,7 @@
 // one it shows the person's notes.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { DataEntry } from '../data-source.ts';
+import type { DataEntry } from '../tile/index.ts';
 import { focusByPage } from '../focus.ts';
 import { t } from '../i18n/index.ts';
 import { MemoryOpen } from './MemoryOpen.tsx';

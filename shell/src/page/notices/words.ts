@@ -5,12 +5,14 @@ import { client } from '../../board-client.ts';
 import { navigate, SETTINGS_ENTRY } from '../../hooks.ts';
 import { t } from '../../i18n/index.ts';
 import type { NoticeAction, NoticeWords, OpensWindow } from '../../parts/notice.ts';
-import type { Jobs, NoticeEntry } from '../../server/index.ts';
+import type { Jobs, NoticeEntry, ProposedContents } from '../../server/index.ts';
+import { toChat } from '../../parts/to-chat.ts';
 import { settingsPath, type ShownEntry } from '../../settings-place.ts';
 import { folderOf, type BoardResponse, type NoticeFacts, type NoticeKind } from '../../shared/index.ts';
+import { askShare } from '../../sharing/index.ts';
 import { openOnBoard } from '../../sheet.ts';
 import { showWhenThere } from '../../show-place.ts';
-import { shownTitle, tileNameOutside } from '../../tile-names.ts';
+import { shownTitle, tileNameOutside, type Task, type TileTrouble } from '../../tile/index.ts';
 
 export type State = ReturnType<typeof client.getState>;
 
@@ -18,9 +20,15 @@ export type State = ReturnType<typeof client.getState>;
 export interface Around {
   board: BoardResponse;
   state: State;
+  /** What went wrong in the tiles' pages, what the workspace was asked to do with a tile, and what was proposed for one. */
+  troubles: Readonly<Record<string, TileTrouble>>;
+  tasks: readonly Task[];
+  proposed: readonly ProposedContents[];
   /** Those of the person's tiles, once loaded. */
   jobs: Jobs | null;
   now: number;
+  /** The sign-in to an AI goes on: there is one at a time. */
+  signingIn: boolean;
   opens: OpensWindow;
 }
 
@@ -50,7 +58,7 @@ export function showTile(board: BoardResponse, widget: string): void {
 /** The tile's Share dialog at its copies for others, over the board, or over the gallery that has it too. */
 export function showCopies(widget: string): void {
   if (window.location.pathname !== '/gallery') navigate('/');
-  client.askShare(widget);
+  askShare(widget, true);
 }
 
 /** A tile's title as an entry says it: the hub's, the board's, else its name; with its folder's name for a tile in one. */
@@ -66,7 +74,7 @@ export function askBuilder({ state }: Around, label: string, request: string): N
   return {
     label,
     run: () => {
-      client.askBuilder(request);
+      toChat.askBuilder(request);
       navigate('/');
     },
   };

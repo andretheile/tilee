@@ -1,11 +1,11 @@
-// The answer that is read aloud (shell/src/voice/answer.ts), as the device reads it (spoken-text.ts), and the
+// The answer that is read aloud (shell/src/chat/voice/answer.ts), as the device reads it (spoken-text.ts), and the
 // voice for it (voices.ts).
 
 import { describe, expect, it } from 'vitest';
-import type { ChatMessage } from '../src/shared/index.ts';
-import { answerTo } from '../src/voice/answer.ts';
-import { spokenText } from '../src/voice/spoken-text.ts';
-import { languageOf, voiceFor } from '../src/voice/voices.ts';
+import type { ChatMessage } from '../src/server/index.ts';
+import { answerTo } from '../src/chat/voice/answer.ts';
+import { spokenText } from '../src/chat/voice/spoken-text.ts';
+import { languageOf, voiceFor } from '../src/chat/voice/voices.ts';
 
 describe('spokenText', () => {
   it('reads sentences, without their marks', () => {

@@ -13,7 +13,7 @@ import { useUnsaved } from '../components/settings-foot.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
 import { errorSentence } from '../error-sentence.ts';
 import { t, tx } from '../i18n/index.ts';
-import { accountMark } from '../marks.ts';
+import { accountMark } from '../parts/account-mark.ts';
 import { HubError } from '../request.ts';
 import type { ProjectSetting, ProjectSettings, ProjectSettingsSummary } from '../server/index.ts';
 import { loadProjectSettings, saveProjectSettings } from './projects.ts';

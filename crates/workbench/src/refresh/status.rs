@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tilee_kit::{Answer, Own, Refusal, Sent};
@@ -16,8 +17,9 @@ use tilee_rules::secrets::{MAX, SecretName};
 use tilee_rules::{json, say, text};
 use tilee_storage::{Account, Record, Time};
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "RefreshStatus")]
 pub(super) struct Status {
     /// Whether it went well; `None` while it has not run.
     pub ok: Option<bool>,
@@ -46,7 +48,8 @@ pub(super) struct Status {
 }
 
 /// How often in a row it failed.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "RefreshFailing")]
 pub(super) struct Failing {
     times: NonZeroU32,
     since: Time,

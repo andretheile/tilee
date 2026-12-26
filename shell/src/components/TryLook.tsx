@@ -1,5 +1,5 @@
 // Trying a look of the person's own before they take it: its card under the builder's answer that made
-// it (Chat.tsx), and the line that stays in sight on every page of the board while they try it
+// it (chat/OwnCards.tsx), and the line that stays in sight on every page of the board while they try it
 // (SignedIn.tsx). Trying is this page's alone: nothing is sent before "Use this look" (client.tryLook).
 
 import { triedLook, type BoardClient, type ClientState } from '../client.ts';

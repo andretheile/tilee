@@ -1,13 +1,10 @@
-// What the workbench looks at that other areas have: the workspace and who works in it, the person's tiles, and the step
-// that asks for a password again. The page gives it (page/workbench.tsx) as long as those areas' answers have no types
-// from the hub.
+// What the workbench looks at that other areas have: the workspace and who works in it, and the person's
+// tiles. The page gives it (page/workbench.tsx) as long as those areas' answers have no types from the hub.
 
 import { createContext, useContext } from 'react';
-import type { PasswordAgain } from '../components/SignIns.tsx';
-import type { DataEntry } from '../data-source.ts';
 import { isWaking } from '../rules/workspace.ts';
-import type { AgentName, BoardResponse, ConfirmReturn, WorkspaceStatus } from '../shared/index.ts';
-import { shownTitle } from '../tile-names.ts';
+import type { BoardResponse, WorkspaceStatus } from '../shared/index.ts';
+import { shownTitle } from '../tile/index.ts';
 
 export interface Surroundings {
   /** The account's handle, for what this browser keeps. */
@@ -21,8 +18,6 @@ export interface Surroundings {
   /** The settings offer a workspace of one's own. */
   offersOwn: boolean;
   workspace: WorkspaceStatus | null;
-  /** The AIs that are signed in there. */
-  signedIn: readonly AgentName[];
   /** The tiles of the board by their names, the person's own and others'. */
   widgets: BoardResponse['widgets'];
   /**
@@ -30,18 +25,12 @@ export interface Surroundings {
    * that is there. Says whether it had to.
    */
   untilThere: () => Promise<boolean>;
-  /** Tells whenever the workspace is there again, or away. */
-  whenThere: (tile: string, hearer: (there: boolean) => void) => (() => void) | null;
   /** Has the server run the workspace. */
   runOnServer: () => Promise<void>;
   /** Has the board loaded, as what was done changed it. */
   refreshBoard: () => Promise<void>;
   /** Brings a tile of the board into view. */
   showTile: (tile: string) => void;
-  /** What a tile holds: `hear` gets it whenever it is another one, `load` asks for it. */
-  tileData: { hear: (tile: string, hearer: (entry: DataEntry) => void) => () => void; load: (tile: string) => Promise<DataEntry> };
-  /** The step that asks for the password again (components/SignIns.tsx). */
-  usePasswordAgain: (back: ConfirmReturn, remember: () => object) => PasswordAgain;
 }
 
 const Around = createContext<Surroundings | null>(null);

@@ -1,7 +1,7 @@
 // The person's account and the place of their AI.
 
 import { client } from '../../board-client.ts';
-import { TermsDialog } from '../../components/Terms.tsx';
+import { showFirstSteps, TermsDialog } from '../../entry/index.ts';
 import { navigate } from '../../hooks.ts';
 import { t } from '../../i18n/index.ts';
 import { saidText } from '../../i18n/said.ts';
@@ -11,7 +11,7 @@ export const entryNotices: WordsOf<'terms' | 'address' | 'workspace-failed' | 'w
   terms: (notice, { opens }) => ({
     title: notice.state === 'changed' ? t('The terms of use of this server have changed') : t('This server has terms of use'),
     sentence: t('Read them, then accept them.'),
-    action: { label: t('Read the terms'), run: () => opens((close) => <TermsDialog client={client} onClose={close} />) },
+    action: { label: t('Read the terms'), run: () => opens((close) => <TermsDialog onClose={close} />) },
   }),
   address: () => ({
     title: t('Add e-mail address'),
@@ -26,7 +26,7 @@ export const entryNotices: WordsOf<'terms' | 'address' | 'workspace-failed' | 'w
       action: {
         label: t('Open First steps'),
         run: () => {
-          client.showFirstSteps('ai');
+          showFirstSteps('ai');
           navigate('/');
         },
       },

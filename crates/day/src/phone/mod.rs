@@ -45,7 +45,8 @@ pub(crate) struct Phones {
 }
 
 /// What a person's page is told: the tiles whose lines they have on their phone.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "PhoneState")]
 pub(crate) struct Switched {
     on: Vec<TileRef>,
     /// Those of which the day's limit held a line back.

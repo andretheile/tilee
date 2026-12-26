@@ -18,13 +18,11 @@ export const SETUP_ID_PATTERN = /^[a-z][a-z0-9-]{0,23}$/;
 /** The most characters of a step's title. */
 export const SETUP_TITLE_MAX = 80;
 
-/** What a step does, as widget.json writes it. */
-export type SetupDoes = 'connect' | `job:${string}` | `secret:${string}` | 'settings';
-
 export interface WidgetSetupStep {
   id: string;
   title: string;
-  does: SetupDoes;
+  /** What it does, as widget.json writes it: `connect`, `job:<name>`, `secret:<NAME>` or `settings` (setupAction reads it). */
+  does: string;
 }
 
 /** What a step starts: the tile's connect script, one of its jobs, the field of one of its secrets, or its project's settings. */

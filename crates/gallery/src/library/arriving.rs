@@ -6,6 +6,7 @@ use std::time::Duration;
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Value, json};
+use tilee_boards::Applied;
 use tilee_kit::{Answer, Caller};
 use tilee_rules::Language;
 use tilee_rules::names::TileName;
@@ -59,6 +60,8 @@ pub struct Taken {
     on_its_way: OnItsWay,
     #[schemars(skip_serializing_if = "Option::is_none")]
     outcome: Option<Outcome>,
+    #[schemars(flatten)]
+    applied: Option<Applied<'static>>,
 }
 
 /// How a take went on a board that the hub keeps.

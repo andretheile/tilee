@@ -4,6 +4,7 @@
 
 import { useState } from 'react';
 import { useAction } from '../action.ts';
+import { agentOf, agents } from '../agents/index.ts';
 import { CheckIcon, MailIcon, SpinnerIcon, TrashIcon } from '../components/icons.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
 import { waitingWord } from '../components/Waking.tsx';
@@ -11,8 +12,8 @@ import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { toldText, type Told } from '../i18n/said.ts';
 import { canReach } from '../rules/workspace.ts';
-import { useLoaded, type MailboxHeld, type MailboxStands } from '../server/index.ts';
-import { AGENT_SERVICES, type AgentName } from '../shared/index.ts';
+import { useKept, useLoaded, type MailboxHeld, type MailboxStands } from '../server/index.ts';
+import { AGENT_NAMES, AGENT_SERVICES, type AgentName } from '../shared/index.ts';
 import { mailbox, mailboxErrorText, removeMailbox, testMailbox } from './mailbox.ts';
 import { MailboxForm } from './MailboxForm.tsx';
 import { useSurroundings, useWaking } from './surroundings.ts';
@@ -44,12 +45,14 @@ function mailboxNotice({ available, reason, publicKey, workspace: { online } }: 
 
 export function MailboxSettings() {
   const { value } = useLoaded(mailbox);
-  const { signedIn, workspace } = useSurroundings();
+  const { workspace } = useSurroundings();
+  const { value: reported } = useKept(agents);
   const [unfolded, setUnfolded] = useState(false);
   const [replacing, setReplacing] = useState(false);
   /** What came of the last thing done here. */
   const [done, setDone] = useState<Told | null>(null);
   if (!value) return <LoadingRows />;
+  const signedIn = AGENT_NAMES.filter((name) => agentOf(name, reported)?.signedIn === true);
   const { available, workspace: where, mailbox: held } = value;
   // With only agents whose vendor brings mail, the form waits behind "Connect here anyway".
   const folded = !held && !unfolded && signedIn.length > 0 && signedIn.every((agent) => VENDOR_MAIL[agent]);

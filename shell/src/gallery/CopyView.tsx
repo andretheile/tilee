@@ -3,12 +3,11 @@
 
 import { useState } from 'react';
 import { AlertIcon, KeyIcon, PlugIcon, WrenchIcon } from '../components/icons.tsx';
-import { PreviewFrame } from '../components/Preview.tsx';
+import { joinAnd, PreviewFrame } from '../tile/index.ts';
 import { t } from '../i18n/index.ts';
 import { Hosts, MainPackage, PackagesList } from '../parts/ProjectParts.tsx';
 import type { CopyChanges, EntryProjectView, LibraryProblem, PreparedOffer } from '../server/index.ts';
 import { PLAYBOOK_FILE } from '../shared/index.ts';
-import { joinAnd } from '../tile-names.ts';
 import { OfferFile } from './OfferFile.tsx';
 import { ProblemList } from './ProblemList.tsx';
 import { BuilderWorks } from './Stage.tsx';

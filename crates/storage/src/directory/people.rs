@@ -95,6 +95,12 @@ pub struct Named {
     pub name: String,
 }
 
+impl From<Profile> for Named {
+    fn from(Profile { handle, name, .. }: Profile) -> Self {
+        Self { handle, name }
+    }
+}
+
 /// The same with its id, for the hub alone.
 #[derive(Debug, Serialize)]
 pub struct Known {
