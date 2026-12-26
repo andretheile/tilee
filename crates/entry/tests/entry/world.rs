@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::io;
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::PathBuf;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -336,6 +336,11 @@ impl Browser {
     /// The same, at another address of the internet.
     pub fn from(self, last: u8) -> Self {
         Self { from: Ipv4Addr::new(192, 0, 2, last).into(), ..self }
+    }
+
+    /// The same, at this address.
+    pub fn at(self, address: &str) -> Self {
+        Self { from: address.parse::<IpAddr>().unwrap().into(), ..self }
     }
 
     pub async fn asks(&self, method: &str, path: &str, body: Value) -> Answered {

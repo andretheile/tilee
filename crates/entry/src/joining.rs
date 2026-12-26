@@ -10,8 +10,8 @@ use std::time::Duration;
 use axum::http::StatusCode;
 use schemars::JsonSchema;
 use serde::Serialize;
-use tilee_kit::clients::Client;
-use tilee_kit::limits::Wait;
+use tilee_kit::clients::{Client, Network};
+use tilee_kit::limits::{Failures, Wait};
 use tilee_kit::secrets::Key;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, Everyone, Refusal, moment};
@@ -27,6 +27,10 @@ use crate::invitations::tell_operators;
 /// How many a client may ask for in a day without an invitation, and how long after one for the same address.
 const PER_CLIENT: i64 = 5;
 const AGAIN_AFTER: Duration = Duration::from_secs(10 * 60);
+/// One of so many of a day's sign-ups may come from one IPv6 network. A client is a /64, and an ordinary line at home has
+/// hundreds of them: whoever has one could otherwise use up the day for everybody.
+const NETWORK_SHARE: i64 = 5;
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Who may have an account: `REGISTRATION`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -66,6 +70,8 @@ pub(crate) struct Joining {
     /// Everybody may know how many more people it takes.
     says_what_is_left: bool,
     a_day: i64,
+    /// The sign-ups of each IPv6 network.
+    of_network: Failures<Network>,
     /// Whoever asks for an account without an invitation is counted by an HMAC of who they are.
     counted: Key,
 }
@@ -88,7 +94,8 @@ impl Joining {
         let counted = entry.kit.secret.key("mail address references v1");
         let (accounts, persons) = (accounts.cast_signed(), persons.map(u64::cast_signed));
         let says_what_is_left = env.switch("ACCOUNTS_LEFT_SHOWN", true)? && registration == Registration::Open;
-        Ok(Arc::new(Self { entry: Arc::clone(entry), workspaces: workspaces.clone(), registration, accounts, persons, says_what_is_left, a_day, counted }))
+        let of_network = Failures::new(usize::try_from((a_day / NETWORK_SHARE).max(PER_CLIENT)).unwrap_or(usize::MAX), DAY);
+        Ok(Arc::new(Self { entry: Arc::clone(entry), workspaces: workspaces.clone(), registration, accounts, persons, says_what_is_left, a_day, of_network, counted }))
     }
 
     /// How many more people can have an account, where anybody can and the server says so.
@@ -131,16 +138,24 @@ impl Joining {
     /// Counts somebody who asks for an account without an invitation, and refuses when it is one too many for a while. The
     /// answer is the same for an address that has an account already.
     pub fn count(&self, everyone: &Everyone<'_>, address: &EmailAddress, from: Client) -> Answer<()> {
+        let too_many_today = |wait| too_many(wait, "too many sign-ups were asked for from your address today; try again tomorrow");
+        // Behind one IPv4 network there may be the customers of a whole provider.
+        let network = from.networks().map(|[narrow, _]| narrow).filter(|network| matches!(network, Network::V6(..)));
+        let now = self.entry.kit.clock.now();
         let (client, address) = (self.counted.sign_hex(&format!("client\n{from}")), self.counted.sign_hex(&address.mailbox()));
         let again_after_ms = i64::try_from(AGAIN_AFTER.as_millis()).unwrap_or(i64::MAX);
         let limits = Limits { per_day: self.a_day, per_client: PER_CLIENT, again_after_ms };
         let Some(HeldBack { limit, retry_after_ms }) = everyone.held_back(&client, &address, limits)? else {
+            if let Some(network) = network {
+                self.of_network.check(&network, None, now).map_err(too_many_today)?;
+                self.of_network.fail(network, None, now);
+            }
             return Ok(everyone.sign_up(&client, &address)?);
         };
         let wait = Wait(Duration::from_millis(retry_after_ms.unsigned_abs()));
         Err(match limit {
             Limit::Address => too_many_codes("address").retry_after(wait),
-            Limit::Client => too_many(wait, "too many sign-ups were asked for from your address today; try again tomorrow"),
+            Limit::Client => too_many_today(wait),
             Limit::Day => {
                 self.entry.kit.log.seldom("codes.signups-full", &[("MAX_SIGNUPS_PER_DAY", &self.a_day), ("minutes", &wait.minutes())]);
                 let message = "as many people signed up today as this server takes in a day; try again tomorrow";
