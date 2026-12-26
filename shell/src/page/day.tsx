@@ -43,8 +43,12 @@ whenLeaving(() => {
 
 const accountOf = ({ mode, user }: BoardResponse): string | null => (mode === 'server' ? user : null);
 
-function useAround(board: BoardResponse): Surroundings {
+function useAudienceOf(): (tile: string) => string {
   const [shared, away] = [useKept(shares).value, useKept(otherServers).value];
+  return (tile) => audienceSentence({ audience: audienceIn(shared, tile), away: givenIn(away, tile) });
+}
+
+function useAround(board: BoardResponse): Surroundings {
   // A tile's title is in the page's language.
   const language = useLanguage();
   return useMemo(
@@ -56,9 +60,9 @@ function useAround(board: BoardResponse): Surroundings {
           .filter(([name]) => !parseWidgetRef(name))
           .map(([name, info]) => ({ name, title: shownTitle(info.manifest) }))
           .sort((a, b) => a.title.localeCompare(b.title)),
-      audienceOf: (tile) => audienceSentence({ audience: audienceIn(shared, tile), away: givenIn(away, tile) }),
+      useAudienceOf,
     }),
-    [board, shared, away, language],
+    [board, language],
   );
 }
 

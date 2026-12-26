@@ -32,7 +32,7 @@ import { wall } from './wall.ts';
 import { auth, connection, followSession } from './page/session.ts';
 import { useBoardNotice } from './parts/board-notice.ts';
 import { useHeld } from './parts/held.ts';
-import { askSigninOptionsOnce, useKept, useSigninOptions } from './server/index.ts';
+import { askSigninOptionsOnce, useKept, useOfSigninOptions } from './server/index.ts';
 import type { ThemeTokens } from './shared/index.ts';
 import { LOGIN_ROUTE } from './words/login-path.ts';
 
@@ -50,23 +50,24 @@ const SIGNUP_ROUTE = /^\/signup\/?$/;
  * kept or resumed, and the welcome waits on that address, and at `/` while a request waits in this browser (`isUnknown`).
  */
 function useAccessAsked(path: string): { here: boolean; isUnknown: boolean; consents: boolean } {
-  const options = useSigninOptions();
   const here = AUTHORIZE_ROUTE.test(path);
   useEffect(() => {
     if (here) askSigninOptionsOnce();
   }, [here]);
-  const consents = here && options?.apps === true;
+  const waits = here || (path === '/' && waitingAuthorization() !== null);
+  const isUnknown = useOfSigninOptions((options) => options === null && waits);
+  const consents = useOfSigninOptions((options) => here && options?.apps === true);
   // The request is kept from the moment the answer is there, also while the sign-in page shows in its place.
   useEffect(() => {
     const query = window.location.search.replace(/^\?/, '');
     if (consents && query) keepAuthorization(query);
   }, [consents]);
-  return { here, isUnknown: options === null && (here || (path === '/' && waitingAuthorization() !== null)), consents };
+  return { here, isUnknown, consents };
 }
 
 /** A sign-in through another service lands on `/`: an app's request that waits in this browser comes back once, within ten minutes (entry/apps/authorization.ts). */
 function useAccessResumed(path: string, signedIn: boolean): void {
-  const apps = useSigninOptions()?.apps === true;
+  const apps = useOfSigninOptions((options) => options?.apps === true);
   useEffect(() => {
     if (!signedIn || !apps || path !== '/' || new URLSearchParams(window.location.search).has('signin')) return;
     const resumed = resumeAuthorization();

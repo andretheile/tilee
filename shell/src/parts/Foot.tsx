@@ -53,8 +53,8 @@ function serverLinks(options: SigninOptions | null): ServerLink[] {
  * else asked once in the page's life and shared with whatever else of the page asks at the same time.
  */
 export function useServerOptions(given?: SigninOptions | null): SigninOptions | null {
-  const asked = useSigninOptions();
   const ask = given === undefined;
+  const asked = useSigninOptions(ask);
   useEffect(() => {
     if (ask) askSigninOptionsOnce();
   }, [ask]);

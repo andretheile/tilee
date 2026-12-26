@@ -2,7 +2,7 @@
 // its entries stand.
 
 import { useMemo } from 'react';
-import { useAccount } from '../entry/index.ts';
+import { session } from '../entry/index.ts';
 import { useNarrow, usePath } from '../hooks.ts';
 import { useLook } from '../look/index.ts';
 import { canReach } from '../rules/workspace.ts';
@@ -63,10 +63,9 @@ export function useHere(whole: BoardResponse, tokens: ThemeTokens) {
 
 /** Whose board it is, and what the person may do with it. */
 function useRights(board: BoardResponse) {
-  const me = useAccount();
+  const { onHub, acting, noBuilder } = session.use();
   const server = board.mode === 'server';
   const published = server && board.view === 'published';
-  const onHub = me?.workspaceMode === 'hub';
   return {
     server,
     /** The person's own board, as others see it, or as they change it. */
@@ -77,7 +76,7 @@ function useRights(board: BoardResponse) {
     onHub,
     /** A change of the board wakes a sleeping workspace, or runs directly on the hub. */
     online: canReach(board.workspace) || onHub,
-    acting: Boolean(me?.actor),
-    noBuilder: me?.noBuilder === true,
+    acting,
+    noBuilder,
   };
 }

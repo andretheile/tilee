@@ -69,7 +69,7 @@ export function RoutineRow({ routine, now, limited, busy, onBusy, onEdit }: Rout
         {!waiting && <TileKept routine={routine} now={now} titleOf={titleOf} {...doing} />}
         <TilesWritten routine={routine} titleOf={titleOf} {...doing} />
         {/* What a builder asked beyond that comes once the routine itself is allowed. */}
-        {!waiting && <RoutineAsks routine={routine} busy={busy !== null} titleOf={titleOf} audienceOf={around.audienceOf} onChange={change('ask')} />}
+        {!waiting && <RoutineAsks routine={routine} busy={busy !== null} titleOf={titleOf} onChange={change('ask')} />}
         {!waiting && <RoutineTell routine={routine} usable={usableChannels(told)} busy={busy !== null} onChange={change('tell')} />}
         {error && (
           <p className="form-error routine-error" role="alert">

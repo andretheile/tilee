@@ -20,7 +20,7 @@ import { offersOwnWorkspace } from '../../settings-place.ts';
 import { AGENT_NAMES, type AgentName, type ThemeFile } from '../../shared/index.ts';
 import { isStandardLook } from '../../look/index.ts';
 import { useWorkspace } from '../../workspace/index.ts';
-import { useAccount } from '../account.ts';
+import { account } from '../account.ts';
 import { ownWorkspace } from '../own-workspace.ts';
 import { useSurroundings } from '../surroundings.ts';
 import { useHasAsked } from './first-request.ts';
@@ -127,14 +127,16 @@ export function useFirstSteps({ user, board, eligible, onAsked }: Options): Firs
   const [focus, setFocus] = useState<FirstStepsCard['focus']>(null);
   const [skipped, setSkipped] = useState(() => (handle ? firstTilesSkipped(handle) : false));
   const [look, setLook] = useState(() => (handle ? firstLookMark(handle) : null));
-  const { value: ais } = useKept(agents);
+  const wanted = eligible && (mark === null || opened);
+  // Most people are past them: then the board is not drawn again for what only the card shows.
+  const looks = wanted || (eligible && shownOnce);
+  const { value: ais } = useKept(agents, looks);
   const { ownTheme } = useSurroundings();
   const runner = useWorkspace();
-  const me = useAccount();
-  const options = useServerOptions();
-  const pairing = useKept(ownWorkspace);
-  const workspace = useWorkspaceStep();
-  const wanted = eligible && (mark === null || opened);
+  const { value: me } = useKept(account, looks);
+  const options = useServerOptions(looks ? undefined : null);
+  const pairing = useKept(ownWorkspace, looks);
+  const workspace = useWorkspaceStep(looks);
   // Whether the first request was made is asked once the workspace is ready.
   const hasWritten = useHasAsked(wanted && workspace.kind === 'ready');
   const steps = stepsOf({

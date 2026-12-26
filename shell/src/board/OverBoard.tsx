@@ -5,7 +5,7 @@ import { ActingBanner, signinFailureText, useSigninFailure } from '../entry/inde
 import { t, tx } from '../i18n/index.ts';
 import { toldText, type Told } from '../i18n/said.ts';
 import { dropBoardNotice, useBoardNotice } from '../parts/board-notice.ts';
-import type { SigninOptions } from '../server/index.ts';
+import { useServerOptions } from '../parts/Foot.tsx';
 import { MarkNotice } from '../tile/index.ts';
 import { wall } from '../wall.ts';
 import { showView } from './loaded.ts';
@@ -14,10 +14,10 @@ interface Props {
   server: boolean;
   /** The board as others see it. */
   published: boolean;
-  options: SigninOptions | null;
 }
 
-export function OverBoard({ server, published, options }: Props) {
+export function OverBoard({ server, published }: Props) {
+  const options = useServerOptions(server ? undefined : null);
   const [failure, dismiss] = useSigninFailure();
   return (
     <>

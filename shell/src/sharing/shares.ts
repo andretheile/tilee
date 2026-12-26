@@ -1,6 +1,6 @@
 // With whom the person shares: their tiles, their lists of people, and what others share with them.
 
-import { ask, hear, kept, useKept, type AccountUser, type Audience, type AudienceUpdate, type ManyShares, type ShareAccess, type Shares } from '../server/index.ts';
+import { ask, hear, kept, useKept, useOf, type AccountUser, type Audience, type AudienceUpdate, type ManyShares, type ShareAccess, type Shares } from '../server/index.ts';
 
 /** Every tile of theirs that is shared, with whom. */
 export const shares = kept('GET /api/shares');
@@ -26,6 +26,8 @@ hear<{ ref: string; revision: string }>('shared-widget', ({ ref, revision }) =>
 const NOBODY: Audience = { lists: [], instance: false, public: null, page: false };
 
 export const audienceIn = (shares: Shares | null, tile: string): Audience => shares?.widgets[tile] ?? NOBODY;
+/** With whom one tile is shared, in a component that shows nothing of the others. */
+export const useAudience = (tile: string): Audience => useOf(shares, ({ value }) => audienceIn(value, tile));
 
 /** The people that the person shares a tile with by name or has on a list, each once, by name. */
 export function useKnownPeople(): AccountUser[] {

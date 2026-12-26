@@ -10,8 +10,8 @@ export interface Surroundings {
   account: string | null;
   /** The person's own tiles, by their titles. Worked out only for whoever asks: the page gives this with every board. */
   tiles: () => readonly { name: string; title: string }[];
-  /** Who sees a tile of theirs, in a sentence. */
-  audienceOf: (tile: string) => string;
+  /** Who sees a tile of theirs, in a sentence. A hook, for what shows it: with whom it is shared may change. */
+  useAudienceOf: () => (tile: string) => string;
 }
 
 const Around = createContext<Surroundings | null>(null);

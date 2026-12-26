@@ -59,6 +59,16 @@ let visitDue = false;
 /** The next answer for the person's own board begins a visit. */
 export const beginVisit = (): void => void (visitDue = true);
 
+/**
+ * An answer that says what the one before did is that one, so that nothing on the page is drawn again for it: the page asks
+ * once more than it has to (after a gap, or as the stream begins), and mostly nothing happened. When a workspace that can be
+ * reached was last heard is another time in each answer, and shows nowhere until it is offline, which the hub says.
+ */
+function theSame(before: BoardResponse | null, now: BoardResponse): BoardResponse {
+  const said = (board: BoardResponse) => JSON.stringify(board.workspace?.online ? { ...board, workspace: { ...board.workspace, lastSeen: null } } : board);
+  return before && said(before) === said(now) ? before : now;
+}
+
 /** Asks for the board now, as something changed that the hub's news does not say, or not soon enough. It never rejects: a failure is in `boardFailure`. */
 export async function loadBoard(): Promise<void> {
   const request = ++requests;
@@ -75,7 +85,7 @@ export async function loadBoard(): Promise<void> {
     const answer = await ask('GET /api/board', { query: { ...(view === 'published' ? { view } : visit && { visit: '1' }) } });
     if (request !== requests) return;
     const before = board.get();
-    const now = sinceAsked.reduce<BoardResponse>((changed, change) => change(changed), answer);
+    const now = theSame(before, sinceAsked.reduce<BoardResponse>((changed, change) => change(changed), answer));
     board.set(now);
     boardCame(before, now);
     workspace.set(now.workspace ?? null);

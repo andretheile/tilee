@@ -7,6 +7,7 @@ import { t, tx } from '../i18n/index.ts';
 import type { ChannelName, Routine, RoutineWanted } from '../server/index.ts';
 import { EVENT_GAP_MINUTES } from '../shared/index.ts';
 import { CHANNEL_NAMES, CHANNEL_TEXT } from './channels.ts';
+import { useSurroundings } from './surroundings.ts';
 
 interface AskProps {
   /** The question in short, as its group is read out. */
@@ -41,14 +42,13 @@ interface RoutineAsksProps {
   routine: Routine;
   busy: boolean;
   titleOf: (tile: string) => string;
-  /** Who sees a tile, in a sentence. */
-  audienceOf: (tile: string) => string;
   onChange: (change: RoutineWanted) => void;
 }
 
 /** The questions about its tiles: which shared one it may write into, and whether its own may start it. */
-export function RoutineAsks({ routine, busy, titleOf, audienceOf, onChange }: RoutineAsksProps) {
+export function RoutineAsks({ routine, busy, titleOf, onChange }: RoutineAsksProps) {
   const { title, widget, writes, wantsWrites } = routine;
+  const audienceOf = useSurroundings().useAudienceOf();
   return (
     <>
       {wantsWrites.map((name) => (
