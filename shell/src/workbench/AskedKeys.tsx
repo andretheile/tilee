@@ -5,20 +5,21 @@
 
 import { useId, useState } from 'react';
 import { CheckIcon, KeyIcon } from '../components/icons.tsx';
+import { session } from '../entry/index.ts';
 import { tx } from '../i18n/index.ts';
 import { canReach } from '../rules/workspace.ts';
 import { useLoaded, type ChatMessage } from '../server/index.ts';
-import { joinAnd } from '../tile/index.ts';
+import { joinAnd, useBoard } from '../tile/index.ts';
+import { useWorkspace } from '../workspace/index.ts';
 import { asksLast, keyPlaces, type AskedAt } from './asked-keys.ts';
 import { connectors, connectorSecretsNotice } from './connectors.ts';
 import { useKeyPlace } from './key-place.ts';
 import { ValueForm } from './KeyRows.tsx';
 import { secrets, secretsNotice } from './secrets.ts';
-import { useSurroundings } from './surroundings.ts';
 
 /** `messages`: the conversation. Only the last one that asks for a key has its field; the older ones say that it was stored since. */
 export function AskedKeys({ message, messages, titleOf }: { message: ChatMessage; messages: readonly ChatMessage[]; titleOf: (tile: string) => string }) {
-  const { widgets } = useSurroundings();
+  const widgets = useBoard()?.widgets ?? {};
   if (message.role !== 'agent' || !message.keys || message.keys.length === 0) return null;
   return (
     <div className="chat-proposals" data-run={message.run}>
@@ -41,7 +42,8 @@ interface CardProps extends Pick<AskedAt, 'connector'> {
 
 /** What is known of the place of a key: the keys stored there, and why none can be now. Null while it is not known. */
 function useStored(at: string | null) {
-  const { onHub, workspace } = useSurroundings();
+  const { onHub } = session.use();
+  const workspace = useWorkspace();
   const own = useLoaded(secrets, at === null).value;
   const theirs = useLoaded(connectors, at !== null).value;
   if (at !== null) {

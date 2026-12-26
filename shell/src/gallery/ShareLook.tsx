@@ -6,14 +6,14 @@ import { useId, useState } from 'react';
 import { useAction } from '../action.ts';
 import { SpinnerIcon } from '../components/icons.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
-import { LookSamples, ownLookTitle } from '../components/StylePicker.tsx';
+import { useAccount } from '../entry/index.ts';
 import { errorSentence } from '../error-sentence.ts';
 import { relativeTime, useNow } from '../hooks.ts';
 import { formatNumber, t } from '../i18n/index.ts';
+import { LookSamples, ownLookTitle } from '../look/index.ts';
 import { Head, useModal } from '../parts/Dialog.tsx';
 import { HubError } from '../request.ts';
-import type { GalleryLook, LibraryProblem, SharedLook } from '../server/index.ts';
-import type { OwnLook } from '../shared/index.ts';
+import type { GalleryLook, LibraryProblem, OwnLook, SharedLook } from '../server/index.ts';
 import { ConsentChoice, consentHint, NewerConsent } from './Consents.tsx';
 import { LOOK_CONSENTS } from './consents.ts';
 import { ForEveryone } from './EveryoneStage.tsx';
@@ -211,7 +211,7 @@ function ShareForm({ look, mine, label, onShared }: { look: OwnLook; mine: Share
 
 /** Proposing it for everyone as it is shared here, with a name to be credited by. */
 function ProposeForm({ entry }: { entry: GalleryLook }) {
-  const { myName } = useSurroundings();
+  const myName = useAccount()?.user.name ?? '';
   const before = entry.mine?.proposed?.proposalCard;
   const [credit, setCredit] = useState(before ? (before.credit ?? '') : myName);
   const consent = useConsent(LOOK_CONSENTS.everyone);

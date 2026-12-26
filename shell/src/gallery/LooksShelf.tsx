@@ -1,15 +1,15 @@
 // The looks on the gallery's page: colours, corners and a font for the whole board, each drawn in light and in dark.
 // "Try it" shows the page in one; the line that the page has while a look is tried says how to keep it
-// (components/TryLook.tsx).
+// (look/TryLook.tsx).
 
 import { useId, useState } from 'react';
 import { useAction } from '../action.ts';
 import { CheckIcon, SpinnerIcon } from '../components/icons.tsx';
 import { LoadingCards } from '../components/Skeleton.tsx';
-import { LookSamples, ownLookTitle } from '../components/StylePicker.tsx';
 import { errorSentence } from '../error-sentence.ts';
 import { revealNextLook } from '../hooks.ts';
 import { formatNumber, t } from '../i18n/index.ts';
+import { LookSamples, ownLookTitle, tryLook, useTriedLook } from '../look/index.ts';
 import type { GalleryLook, LookOnBoard, SharedLook } from '../server/index.ts';
 import { asItIs, drawn, lookError, offered, renewLook, useLooks, withdrawLook, withdrawLookProposal } from './looks.ts';
 import { ProposalStanding, TakeBack } from './ProposalStanding.tsx';
@@ -77,10 +77,10 @@ function Origin({ look: { by, gallery, after } }: { look: GalleryLook }) {
 
 /** One that the board has already as it is now is tried by its name there: it is not taken a second time. */
 function TryIt({ look, titleId }: { look: GalleryLook; titleId: string }) {
-  const around = useSurroundings();
+  const { board, theme } = useSurroundings();
   const has = asItIs(look);
-  const trying = around.triedLook === (has?.name ?? look.id);
-  if (has && around.theme.look === has.name) {
+  const trying = useTriedLook(board)?.name === (has?.name ?? look.id);
+  if (has && theme.look === has.name) {
     return (
       <p className="look-worn">
         <CheckIcon size={13} /> {t('Your board has this look.')}
@@ -95,7 +95,7 @@ function TryIt({ look, titleId }: { look: GalleryLook; titleId: string }) {
         aria-describedby={titleId}
         onClick={() => {
           revealNextLook();
-          around.tryLook(trying ? null : (has?.name ?? offered(around, look)));
+          tryLook(trying ? null : (has?.name ?? offered(look)));
         }}
       >
         {trying ? t('Back') : t('Try it')}
@@ -119,12 +119,12 @@ function OnBoard({ look, titleId }: { look: GalleryLook; titleId: string }) {
 }
 
 function Older({ look, one, titleId }: { look: GalleryLook; one: LookOnBoard; titleId: string }) {
-  const around = useSurroundings();
+  const { board, theme } = useSurroundings();
   const { busy, error, clear, run } = useAction(lookError);
   const [asking, setAsking] = useState(false);
-  const own = around.board.looks?.find(({ name }) => name === one.name);
+  const own = board.looks?.find(({ name }) => name === one.name);
   const version = formatNumber(look.version);
-  const renew = () => void run(() => renewLook(around, look, one.name, around.theme));
+  const renew = () => void run(() => renewLook(look, one.name, theme));
   return (
     <>
       {asking ? (

@@ -1,8 +1,8 @@
 // A look that somebody proposed for everyone, as the administrator who decides it sees it: drawn in light and in dark, the
 // words of its card, how well it reads, and the colours that are shown otherwise than they were chosen.
 
-import { LookSamples } from '../components/StylePicker.tsx';
 import { formatNumber, t } from '../i18n/index.ts';
+import { LookSamples } from '../look/index.ts';
 import type { ProposedLook as Proposed } from '../server/index.ts';
 import { useSurroundings } from './surroundings.ts';
 import { madeFrom } from './words.ts';

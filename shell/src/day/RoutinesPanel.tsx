@@ -5,6 +5,7 @@ import { availability, chooseAgent, models, untilText } from '../agents/index.ts
 import { littleLeft } from '../components/Hint.tsx';
 import { PlusIcon } from '../components/icons.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
+import { session } from '../entry/index.ts';
 import { errorSentence } from '../error-sentence.ts';
 import { useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
@@ -13,6 +14,7 @@ import { canReach } from '../rules/workspace.ts';
 import { useKept, type Agents, type Routine, type Routines } from '../server/index.ts';
 import { settingsPlace } from '../settings-place.ts';
 import { AGENT_SERVICES } from '../shared/index.ts';
+import { useWorkspace } from '../workspace/index.ts';
 import { channels } from './channels.ts';
 import { RoutineForm } from './RoutineForm.tsx';
 import { RoutineRow } from './RoutineRow.tsx';
@@ -122,10 +124,10 @@ function unavailableText(agents: Agents | null, now: number): string | null {
 
 /** Above the list: how many runs are left today, and why routines do not run now. */
 function Notices({ data, now }: { data: Routines; now: number }) {
-  const around = useSurroundings();
+  const { onHub } = session.use();
   // A run started now wakes a sleeping workspace and waits for it in its queue,
   // and a routine that comes due wakes it too: nothing is skipped for sleeping.
-  const online = canReach(around.workspace);
+  const online = canReach(useWorkspace());
   const { agents } = useRunner();
   const unavailable = unavailableText(agents, now);
   // After a takeover, routines wait until the person chooses an agent by hand.
@@ -139,7 +141,7 @@ function Notices({ data, now }: { data: Routines; now: number }) {
       )}
       {!online && (
         <p className="dialog-notice" role="status">
-          {around.onHub ? t("Routines run with your own AI, which you don't have here yet.") : t('Your AI is offline: routines that come due now are skipped.')}
+          {onHub ? t("Routines run with your own AI, which you don't have here yet.") : t('Your AI is offline: routines that come due now are skipped.')}
         </p>
       )}
       {online && unavailable && (

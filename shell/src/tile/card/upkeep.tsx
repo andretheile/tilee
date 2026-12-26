@@ -7,7 +7,7 @@ import { t } from '../../i18n/index.ts';
 import { useHeld } from '../../parts/held.ts';
 import type { TileRefresh } from '../../parts/TileMenuPopover.tsx';
 import { canReach, isWaking } from '../../rules/workspace.ts';
-import type { BoardResponse } from '../../shared/index.ts';
+import type { BoardResponse } from '../../server/index.ts';
 import { tasks } from '../tasks.ts';
 import { lastRefresh, RefreshLine, refreshState, refreshStrip, refreshView, refreshWords, useRefreshRun, windowLine, type RefreshState, type RefreshStrip, type TileInfo } from './refresh.tsx';
 import { RoutineLine, routineView, useRoutineRun } from './routine.tsx';

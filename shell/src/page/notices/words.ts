@@ -1,25 +1,26 @@
 // What the tables beside this file have in common. Each has the words and the buttons for the kinds of one area's entries
 // behind the bell; Bell.tsx puts them together, and the compiler says when a kind has none.
 
-import { client } from '../../board-client.ts';
-import { navigate, SETTINGS_ENTRY } from '../../hooks.ts';
+import type { Session } from '../../entry/index.ts';
+import { navigate } from '../../hooks.ts';
 import { t } from '../../i18n/index.ts';
 import type { NoticeAction, NoticeWords, OpensWindow } from '../../parts/notice.ts';
-import type { Jobs, NoticeEntry, ProposedContents } from '../../server/index.ts';
+import type { Jobs, NoticeEntry, ProposedContents, WorkspaceSetup, BoardResponse } from '../../server/index.ts';
+import { openSettings as openWindow } from '../../parts/settings-window.ts';
 import { toChat } from '../../parts/to-chat.ts';
-import { settingsPath, type ShownEntry } from '../../settings-place.ts';
-import { folderOf, type BoardResponse, type NoticeFacts, type NoticeKind } from '../../shared/index.ts';
+import type { ShownEntry } from '../../settings-place.ts';
+import { folderOf, type NoticeFacts, type NoticeKind } from '../../shared/index.ts';
 import { askShare } from '../../sharing/index.ts';
 import { openOnBoard } from '../../sheet.ts';
 import { showWhenThere } from '../../show-place.ts';
 import { shownTitle, tileNameOutside, type Task, type TileTrouble } from '../../tile/index.ts';
 
-export type State = ReturnType<typeof client.getState>;
-
 /** What words and buttons are made of, besides the entry's own facts. */
 export interface Around {
   board: BoardResponse;
-  state: State;
+  session: Session;
+  /** How far the server is with making the person's workspace; null until that is known. */
+  making: WorkspaceSetup | null;
   /** What went wrong in the tiles' pages, what the workspace was asked to do with a tile, and what was proposed for one. */
   troubles: Readonly<Record<string, TileTrouble>>;
   tasks: readonly Task[];
@@ -39,7 +40,7 @@ export type WordsOf<K extends NoticeKind> = { [kind in K]: (notice: Notice<kind>
 
 /** Opens the settings at an entry, over the board, and shows a part of it when one is named. */
 export function openSettings(entry: ShownEntry, part?: string): void {
-  navigate(settingsPath(entry), { state: { [SETTINGS_ENTRY]: true }, scroll: false });
+  openWindow(entry);
   if (part) showWhenThere(part);
 }
 
@@ -69,8 +70,8 @@ export function tileTitle(board: BoardResponse, { widget, title }: { widget: str
 export const onTheTile = (board: BoardResponse, tile: { widget: string; title: string | null }): string => t('On the tile “{tile}”.', { tile: tileTitle(board, tile) });
 
 /** The builder's chat on the board, with `request` in its input for the person to send; null for a person without a builder. */
-export function askBuilder({ state }: Around, label: string, request: string): NoticeAction | null {
-  if (state.noBuilder) return null;
+export function askBuilder({ session }: Around, label: string, request: string): NoticeAction | null {
+  if (session.noBuilder) return null;
   return {
     label,
     run: () => {

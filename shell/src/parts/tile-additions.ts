@@ -3,7 +3,7 @@
 // the page says (page/).
 
 import type { ReactNode } from 'react';
-import type { BoardResponse } from '../shared/index.ts';
+import type { BoardResponse } from '../server/index.ts';
 import type { TileMenuEntry } from './TileMenuPopover.tsx';
 
 /** The commands about what is in a tile, in the order in which its menu has them: the tile's own, and those that areas add. */

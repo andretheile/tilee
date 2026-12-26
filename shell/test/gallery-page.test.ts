@@ -5,6 +5,7 @@
 
 import fs from 'node:fs';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import './as-page.ts';
 import { linesOf } from '../src/gallery/OfferFile.tsx';
 import { consentText, galleryProjectConsentText, galleryProposalConsentText, LOOK_CONSENTS } from '../src/gallery/consents.ts';
 import { wordsOf, wordsReady } from '../src/gallery/idea-card.ts';

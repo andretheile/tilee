@@ -12,11 +12,12 @@ import { useId } from 'react';
 import { useAction } from '../action.ts';
 import { WithHint } from '../components/Hint.tsx';
 import { SpinnerIcon, UsersIcon } from '../components/icons.tsx';
+import { useAccount } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import type { PageAuthor, PeopleAnswer, TilePeople } from '../server/index.ts';
 import { settingsPlace } from '../settings-place.ts';
 import type { AccountUser } from '../shared/index.ts';
-import { useSurroundings } from './surroundings.ts';
+import { answerPeople } from '../tile/index.ts';
 
 /** Who wrote a page that is not the owner's own builder's, in one sentence. */
 function authorSentence(author: PageAuthor): string {
@@ -42,11 +43,11 @@ interface StepProps {
 /** The step before a tile that knows its people, in the tile's place, until the person answers. */
 export function PeopleStep({ tile, title, owner, info }: StepProps) {
   // The name the person chose, which the tile would be given.
-  const { name: myName, answerTile } = useSurroundings();
+  const myName = useAccount()?.user.name ?? null;
   const headId = useId();
   const textId = useId();
   const { busy, error, run } = useAction();
-  const answer = (value: PeopleAnswer) => run(() => answerTile(tile, value), value);
+  const answer = (value: PeopleAnswer) => run(() => answerPeople(tile, value), value);
   // Besides the owner, for anyone else; everyone it is shared with, for the owner.
   const rest = owner ? info.others - 1 : info.others;
   // The two answers stand at the step's foot, always in the tile; what they answer takes the room left

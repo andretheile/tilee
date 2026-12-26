@@ -4,10 +4,11 @@
 
 import { useId } from 'react';
 import { AlertIcon } from '../components/icons.tsx';
+import { session } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { useAnswer } from '../parts/use-answer.ts';
 import type { TileUpdate, TileUpdateMerge, TileUpdateMerged } from '../server/index.ts';
-import { PreviewFrame } from '../tile/index.ts';
+import { ensureData, PreviewFrame } from '../tile/index.ts';
 import type { BuilderAsk } from './builder-asks.ts';
 import { loadFull } from './library.ts';
 import { BuilderWorks, Failed } from './Stage.tsx';
@@ -71,7 +72,7 @@ export function OwnChanges({ update, merge, keeps, onKeeps, builder, busy, onEsc
 
 /** Both changed the same: what the builder can do, or that it is at it. */
 function Open({ laidOut, working }: { laidOut: boolean; working: boolean }) {
-  const { noBuilder } = useSurroundings();
+  const { noBuilder } = session.use();
   if (working) return <BuilderWorks>{t('The builder is combining them. This can take a few minutes. You can close this window: its answer in the chat leads back here.')}</BuilderWorks>;
   return (
     <p className="share-hint">
@@ -89,9 +90,9 @@ function Open({ laidOut, working }: { laidOut: boolean; working: boolean }) {
  * the made-up example, as that page is not on their board yet.
  */
 function Both({ update: { widget, title, source }, tile: { hash, preview }, onEscape }: { update: TileUpdate; tile: TileUpdateMerged; onEscape: () => void }) {
-  const { tokens, contentsOf } = useSurroundings();
+  const { tokens } = useSurroundings();
   const isTheirs = !source.starter && !source.mine;
-  const { value: holds, error } = useAnswer(async () => ({ data: isTheirs ? (await loadFull(source)).example : await contentsOf(widget) }), [hash]);
+  const { value: holds, error } = useAnswer(async () => ({ data: isTheirs ? (await loadFull(source)).example : (await ensureData(widget)).data }), [hash]);
   if (preview === null) return null;
   return (
     <>

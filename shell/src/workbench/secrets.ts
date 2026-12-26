@@ -21,9 +21,9 @@ const read = async (): Promise<Secrets> => {
 };
 
 /** Resolves once the workspace stored it. Never sent again by itself: after a restart the runner has a new key. */
-export async function setSecret(name: string, value: string, untilThere: () => Promise<boolean>): Promise<void> {
+export async function setSecret(name: string, value: string): Promise<void> {
   const stored = valueToStore(name, value);
-  const body = await encryptSecretValue(stored, name, await runnerKey(read, untilThere));
+  const body = await encryptSecretValue(stored, name, await runnerKey(read));
   await done(await askOnce('PUT /api/secrets/{name}', { name, body }), () => t('It could not be stored.'), noAnswer);
   void secrets.again();
 }

@@ -4,18 +4,11 @@
 // dialog that starts something), or this line where it has none. A request whose wake failed says so
 // with notWokenSentence (error-sentence.ts). Without sleeping (no `workspace.sleep`) none of it shows.
 
-import { useSyncExternalStore } from 'react';
-import { isWaking, type BoardClient } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { SpinnerIcon } from './icons.tsx';
 
 /** The one word of everything that waits for the workspace's wake. */
 export const waitingWord = () => t('Waiting for your AI…');
-
-/** Whether the workspace is waking now, so that a request sent for it waits (isWaking). */
-export function useWaking(client: BoardClient): boolean {
-  return useSyncExternalStore(client.subscribe, () => isWaking(client.getState().board?.workspace));
-}
 
 /** The word as a line of its own, with the spinner, where a control has no words to put it in. */
 export function WaitingForWorkspace({ className }: { className?: string }) {

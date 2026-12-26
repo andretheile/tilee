@@ -6,12 +6,13 @@
 // field asks the hub for tiles; looks and ideas are filtered by their words here.
 
 import { useCallback, useEffect, useId, useState } from 'react';
-import { chosenTile, forgetChosenTile } from '../entry/index.ts';
+import { chosenTile, forgetChosenTile, goToFirstSteps, session } from '../entry/index.ts';
 import { PlugIcon } from '../components/icons.tsx';
 import { LoadingCards } from '../components/Skeleton.tsx';
 import { errorSentence } from '../error-sentence.ts';
 import { navigate } from '../hooks.ts';
 import { t, useLanguage } from '../i18n/index.ts';
+import { toChat } from '../parts/to-chat.ts';
 import { useAnswer } from '../parts/use-answer.ts';
 import { HubError } from '../request.ts';
 import type { GalleryIdea, LibraryEntry } from '../server/index.ts';
@@ -33,7 +34,8 @@ const SEARCH_DELAY_MS = 350;
 const KINDS: readonly GalleryFilter[] = ['all', 'starters', 'people', 'galleries', 'looks', 'ideas'];
 
 export function GalleryPage() {
-  const { board, tokens, noBuilder, askWhatFits } = useSurroundings();
+  const { board, tokens } = useSurroundings();
+  const { acting, noBuilder } = session.use();
   const title = t('Gallery');
   useEffect(() => {
     document.title = [title, board.appName].join(' · ');
@@ -59,10 +61,10 @@ export function GalleryPage() {
       <div className="sub-intro">
         <h1 className="sub-title">{t('Gallery')}</h1>
         <p className="sub-lead">{t('All tiles here show example data.')}</p>
-        {askWhatFits && (
+        {!acting && (
           // The first step of First steps, on the board: two questions and tiles suggested from them. The gallery stays the full list.
           <p className="sub-lead">
-            <button type="button" className="link-button gallery-arrive" onClick={askWhatFits}>
+            <button type="button" className="link-button gallery-arrive" onClick={() => goToFirstSteps('tiles')}>
               {t('Not sure where to start? Answer two questions')}
             </button>
           </p>
@@ -195,7 +197,6 @@ function Ideas({ filter, q }: { filter: GalleryFilter; q: string }) {
 }
 
 function IdeaCard({ idea }: { idea: GalleryIdea }) {
-  const { askBuilder } = useSurroundings();
   const titleId = useId();
   return (
     <article className="gallery-card gallery-idea" aria-labelledby={titleId} data-idea={idea.id}>
@@ -215,7 +216,7 @@ function IdeaCard({ idea }: { idea: GalleryIdea }) {
           aria-describedby={titleId}
           onClick={() => {
             // Into the builder's input, as it is; nothing is sent by itself.
-            askBuilder(idea.ask);
+            toChat.askBuilder(idea.ask);
             navigate('/');
           }}
         >

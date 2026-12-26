@@ -5,9 +5,8 @@ import { useEffect, useState } from 'react';
 import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
-import type { TileRun } from '../server/index.ts';
+import type { TileRun, TileRunInfo, TileRunReason } from '../server/index.ts';
 import { settingsPlace } from '../settings-place.ts';
-import type { TileRunInfo, TileRunReason } from '../shared/index.ts';
 import { tileRun, useConnectorsStamp } from './connectors.ts';
 
 /** Why a tile cannot run at the connector, as the hub says it, in the page's language. */

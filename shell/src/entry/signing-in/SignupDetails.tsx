@@ -17,7 +17,7 @@ import { chosenTile } from './chosen-tile.ts';
 import { PrivacyLink } from './code-flow.tsx';
 import { IdentityLine } from './identity.tsx';
 import { HandleHint, NameField } from './fields.tsx';
-import { useNewHandle } from './new-handle.ts';
+import { useNewHandle, type Checked } from './new-handle.ts';
 import { TermsBox, useConsent } from './terms.tsx';
 
 interface SignupDetailsProps {
@@ -30,6 +30,50 @@ interface SignupDetailsProps {
   /** Takes an answer that ends the waiting sign-in (useSignupIdentity). */
   over: (error: unknown) => boolean;
   onExpired: (message: string) => void;
+}
+
+interface HandleFieldProps {
+  handle: string;
+  onChange: (typed: string) => void;
+  /** What the hub said of a handle that was looked up; of the one that stands there only when it is the same. */
+  checked: Checked | null;
+  /** The invitation says which. */
+  fixed: boolean;
+}
+
+function HandleField({ handle, onChange, checked, fixed }: HandleFieldProps) {
+  return (
+    <label className="field">
+      <span className="field-label">{t('Your handle')}</span>
+      <input
+        className="input"
+        name="handle"
+        autoCapitalize="none"
+        spellCheck={false}
+        maxLength={40}
+        required
+        readOnly={fixed}
+        value={handle}
+        onChange={(e) => onChange(e.target.value.toLowerCase().trim())}
+        aria-describedby="handle-check"
+      />
+      <span id="handle-check" className={checked ? (checked.ok ? 'field-hint field-ok' : 'field-hint field-bad') : 'field-hint'} aria-live="polite">
+        {checked && checked.handle === handle ? (
+          <>
+            {checked.ok && <CheckIcon size={11} />} {checked.text}
+          </>
+        ) : null}
+      </span>
+      <HandleHint fixed={fixed} />
+    </label>
+  );
+}
+
+function leadOf(address: string, identity: IdentityWaiting | null) {
+  // The line of the sign-in names the address the service proved.
+  if (identity?.address) return t('Choose how you appear.');
+  const shown = { address: <strong>{address}</strong> };
+  return identity ? tx('Your address {address} is confirmed. Now choose how you appear.', shown) : tx('Your address {address} is confirmed. Now choose how you appear and how you sign in.', shown);
 }
 
 /** Name, handle and password (or the sign-in it is made with), after the right code. */
@@ -74,44 +118,12 @@ export function SignupDetails({ address, fixed, app, options, identity, over, on
         : null;
 
   return (
-    <AuthLayout
-      title={t('Create your board')}
-      lead={
-        // The line of the sign-in names the address the service proved.
-        identity?.address
-          ? t('Choose how you appear.')
-          : identity
-            ? tx('Your address {address} is confirmed. Now choose how you appear.', { address: <strong>{address}</strong> })
-            : tx('Your address {address} is confirmed. Now choose how you appear and how you sign in.', { address: <strong>{address}</strong> })
-      }
-    >
+    <AuthLayout title={t('Create your board')} lead={leadOf(address, identity)}>
       {identity && <IdentityLine identity={identity} />}
       <form className="auth-form" onSubmit={(e) => void submit(e)} noValidate>
         <input type="email" name="email" autoComplete="username" value={address} readOnly hidden />
         <NameField value={name} onChange={setName} autoFocus />
-        <label className="field">
-          <span className="field-label">{t('Your handle')}</span>
-          <input
-            className="input"
-            name="handle"
-            autoCapitalize="none"
-            spellCheck={false}
-            maxLength={40}
-            required
-            readOnly={fixed !== null}
-            value={handle}
-            onChange={(e) => setHandle(e.target.value.toLowerCase().trim())}
-            aria-describedby="handle-check"
-          />
-          <span id="handle-check" className={checked ? (checked.ok ? 'field-hint field-ok' : 'field-hint field-bad') : 'field-hint'} aria-live="polite">
-            {checked && checked.handle === handle ? (
-              <>
-                {checked.ok && <CheckIcon size={11} />} {checked.text}
-              </>
-            ) : null}
-          </span>
-          <HandleHint fixed={fixed !== null} />
-        </label>
+        <HandleField handle={handle} onChange={setHandle} checked={checked} fixed={fixed !== null} />
         {!identity && <PasswordField value={password} onChange={setPassword} label={t('Choose a password')} hint={t("At least 10 characters. You'll sign in with your e-mail address or your handle, and this password.")} />}
         {consent.asked && (
           <TermsBox

@@ -5,10 +5,16 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useAction } from '../action.ts';
 import { CheckIcon, SpinnerIcon } from '../components/icons.tsx';
 import { waitingWord } from '../components/Waking.tsx';
+import { goToFirstSteps, session, useAccount } from '../entry/index.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
+import { openSettings } from '../parts/settings-window.ts';
+import { toBoard } from '../parts/to-board.ts';
+import { toChat } from '../parts/to-chat.ts';
 import { HubError } from '../request.ts';
 import type { LibraryEntry, LibraryEntryFull, TakenTile } from '../server/index.ts';
+import { useSigninOptions } from '../server/index.ts';
+import { offersOwnWorkspace } from '../settings-place.ts';
 import { changeRequest, updateLabel } from '../words/taken-tiles.ts';
 import { CardFace, type CardsHere } from './CardFace.tsx';
 import { loadFull, withdrawEntry } from './library.ts';
@@ -30,7 +36,7 @@ interface Props {
 }
 
 export function EntryCard({ entry, cards, chosen, onGone }: Props) {
-  const { onHub, noBuilder, askBuilder } = useSurroundings();
+  const { onHub, noBuilder } = session.use();
   // Said before the press, so that a take can no longer fail after it for want of a workspace.
   const needs = needsWorkspace(entry, onHub);
   const full = useFull(entry, cards.live.ids.has(entry.id), onGone);
@@ -47,7 +53,7 @@ export function EntryCard({ entry, cards, chosen, onGone }: Props) {
       if (action !== 'start') return;
       // The builder's chat on the board, with the request begun and nothing sent; the copy named by the name the take
       // gave it, never by a text of the entry.
-      askBuilder(changeRequest(widget));
+      toChat.askBuilder(changeRequest(widget));
       navigate('/');
     },
   });
@@ -115,7 +121,6 @@ function useFull(entry: LibraryEntry, live: boolean, onGone: () => void): Librar
 
 /** The tile is on the board now: the way there takes the focus that the card's button had. */
 function Added({ widget, card }: { widget: string; card: React.RefObject<HTMLElement | null> }) {
-  const { showTile } = useSurroundings();
   const boardLink = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
     const focused = document.activeElement;
@@ -132,7 +137,7 @@ function Added({ widget, card }: { widget: string; card: React.RefObject<HTMLEle
         onClick={(event) => {
           linkTo('/')(event);
           // Opened here and not in a tab of its own: the board goes to the tile.
-          if (event.defaultPrevented) showTile(widget);
+          if (event.defaultPrevented) toBoard.showTile(widget);
         }}
       >
         {t('Open my board')}
@@ -141,10 +146,11 @@ function Added({ widget, card }: { widget: string; card: React.RefObject<HTMLEle
   );
 }
 
+/** Leads to where the person gets an AI of their own: the settings have every way to one; a server that offers none has no such entry there, and the First steps card says so. */
 function ConnectFirst({ titleId }: { titleId: string }) {
-  const { connectAi } = useSurroundings();
+  const own = offersOwnWorkspace({ me: useAccount(), options: useSigninOptions() });
   return (
-    <button type="button" className="button" aria-describedby={titleId} onClick={connectAi}>
+    <button type="button" className="button" aria-describedby={titleId} onClick={() => (own ? openSettings('workspace') : goToFirstSteps('ai'))}>
       {t('Connect your AI first')}
     </button>
   );
@@ -186,7 +192,8 @@ function TakeStanding({ take, title }: { take: Take; title: string }) {
  * person has no builder), it is here.
  */
 function OwnEntry({ entry, titleId, onGone }: { entry: LibraryEntry; titleId: string; onGone: () => void }) {
-  const { board, noBuilder, showCopies } = useSurroundings();
+  const { board, showCopies } = useSurroundings();
+  const { noBuilder } = session.use();
   const [confirming, setConfirming] = useState(false);
   const { busy, error, run } = useAction();
   const leadsToCopies = board.widgets[entry.widget] !== undefined && !entry.widget.startsWith('@') && !noBuilder;

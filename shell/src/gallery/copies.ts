@@ -2,9 +2,9 @@
 // offer to this server's gallery.
 
 import { language } from '../i18n/index.ts';
+import { toChat } from '../parts/to-chat.ts';
 import { ask, askOnce, type CopyStanding, type LibraryEntryFull, type PreparedOffer } from '../server/index.ts';
 import { useBuilderAsk, type BuilderAsk } from './builder-asks.ts';
-import { useSurroundings } from './surroundings.ts';
 
 /** The copy as it is now, judged by the hub; 404 `not_prepared` when there is none. */
 export const preparedCopy = (tile: string): Promise<PreparedOffer> => ask('GET /api/library/prepared/{tile}', { tile, query: { lang: language() } });
@@ -28,7 +28,6 @@ export interface CopyAsk extends Omit<BuilderAsk, 'begin'> {
 
 /** The builder's work on a tile's copy, as every part of the page that shows the copy sees it. */
 export function useCopyAsk(tile: string): CopyAsk {
-  const { startBuilder } = useSurroundings();
   const { begin, ...asked } = useBuilderAsk(`offers/${tile}`);
-  return { ...asked, ask: (request) => begin(() => startBuilder(request)) };
+  return { ...asked, ask: (request) => begin(async () => (await toChat.send(request, 'builder')).run?.id ?? null) };
 }

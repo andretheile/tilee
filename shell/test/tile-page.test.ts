@@ -2,7 +2,8 @@
 // what others changed, what is proposed for them, and what the workspace is asked to do with them.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BoardResponse, NowLineInput, ProposedContents } from '../src/shared/index.ts';
+import type { BoardResponse } from '../src/server/index.ts';
+import type { NowLineInput, ProposedContents } from '../src/shared/index.ts';
 import { HOLDER, hubFromNow, settled, Stream, type Sent } from './hub-stand-in.ts';
 
 // The page's address and what it listens to, as the page's modules read them once.
@@ -39,9 +40,6 @@ standOn({
   refresh: async () => void page.refreshed++,
   takeOff: async () => {},
   say: (message) => void page.said.push(typeof message === 'function' ? message() : (message as { text: string }).text),
-  signedOut,
-  giveFiles: async () => {},
-  readAgain: async () => {},
 });
 
 let sent: Sent[];

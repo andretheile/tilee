@@ -3,14 +3,15 @@
 
 import { useMemo } from 'react';
 import { language, t, useLanguage } from '../i18n/index.ts';
+import { sentTheme, withLook, type OfferedLook } from '../look/index.ts';
+import { boardAgain } from '../parts/edits.ts';
 import { useAnswer, type Answered } from '../parts/use-answer.ts';
 import { HubError, RefusedError } from '../request.ts';
-import { ask, askOnce, outcomeOf, type GalleryLook, type LookOnBoard, type LookProposalRequest, type ShareLookRequest, type TakeLookRequest } from '../server/index.ts';
-import type { OwnLook, ThemeFile } from '../shared/index.ts';
-import { sentTheme, withLook, type OfferedLook } from '../theme-file.ts';
+import { ask, askOnce, outcomeOf, type GalleryLook, type LookOnBoard, type LookProposalRequest, type OwnLook, type ShareLookRequest, type TakeLookRequest } from '../server/index.ts';
+import type { ThemeFile } from '../shared/index.ts';
 import { proposalError } from './idea-card.ts';
 import { useLooksNews } from './news.ts';
-import { useSurroundings, type Surroundings } from './surroundings.ts';
+import { useSurroundings } from './surroundings.ts';
 
 const galleryLooks = async (): Promise<GalleryLook[]> => (await ask('GET /api/gallery/looks', { query: { lang: language() } })).looks;
 
@@ -33,30 +34,28 @@ export const proposeLook = (id: string, body: LookProposalRequest) => askOnce('P
 /** Takes that back while it waits. */
 export const withdrawLookProposal = (id: string) => askOnce('DELETE /api/gallery/looks/{id}/proposal', { id });
 
-type Board = Pick<Surroundings, 'refreshBoard'>;
-
 /** Puts a look among the person's own, in the version that they saw; with a `theme` the board wears it from now on. Rejects with the reason when it did not come. */
-async function take({ refreshBoard }: Board, { id, version }: GalleryLook, body: Omit<TakeLookRequest, 'version'>): Promise<void> {
+async function take({ id, version }: GalleryLook, body: Omit<TakeLookRequest, 'version'>): Promise<void> {
   const answer = await askOnce('POST /api/gallery/looks/{id}/take', { id, body: { version, ...body } });
   const outcome = answer.outcome ?? (await outcomeOf(answer.trigger));
   if (!outcome?.ok) throw new RefusedError(outcome?.message || t('The look could not be put on your board. Try again.'), outcome?.message ? (outcome.messageSaid ?? null) : null);
-  await refreshBoard();
+  await boardAgain();
 }
 
 /** The look as the page draws it, by its id until it has a name on the board. */
 export const drawn = ({ id, look }: Pick<GalleryLook, 'id' | 'look'>): OwnLook => ({ ...look, name: id });
 
 /** To be tried on the board, and taken by "Use this look". */
-export const offered = (board: Board, look: GalleryLook): OfferedLook => ({ look: drawn(look), take: (theme) => take(board, look, { theme: sentTheme(theme) }) });
+export const offered = (look: GalleryLook): OfferedLook => ({ look: drawn(look), take: (theme) => take(look, { theme: sentTheme(theme) }) });
 
 /**
  * Replaces a look of the board by the newer version of what it was taken from. A board that wears it does so on; its
  * theme changes only where the newer one is laid over another of Tilee's looks.
  */
-export function renewLook(board: Board, look: GalleryLook, name: string, worn: ThemeFile | null): Promise<void> {
+export function renewLook(look: GalleryLook, name: string, worn: ThemeFile | null): Promise<void> {
   const before = worn?.look === name ? worn : null;
   const theme = before && before.style !== look.look.base ? sentTheme(withLook(before, drawn(look))) : undefined;
-  return take(board, look, { replaces: name, overwrite: true, ...(theme ? { theme } : {}) });
+  return take(look, { replaces: name, overwrite: true, ...(theme ? { theme } : {}) });
 }
 
 /** The look of the board that is this one as it is now: it is put on without being taken a second time. */

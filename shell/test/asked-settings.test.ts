@@ -7,8 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { stepsOf } from '../src/chat/asked-settings.ts';
 import { parseMarkdown } from '../src/markdown.ts';
 import { settingsOfPath, settingsPath } from '../src/settings-place.ts';
-import type { AgentName, AskedChange, Models } from '../src/server/index.ts';
-import type { BoardResponse } from '../src/shared/index.ts';
+import type { AgentName, AskedChange, Models, BoardResponse } from '../src/server/index.ts';
 import { keyPlaces } from '../src/workbench/asked-keys.ts';
 
 const change = (name: AskedChange['name'], value: string, agent?: AgentName): AskedChange => ({ name, value, now: null, ...(agent && { agent }) });

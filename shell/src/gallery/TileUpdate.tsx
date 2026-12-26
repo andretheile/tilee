@@ -8,6 +8,7 @@
 import { useId, useRef } from 'react';
 import { CloseButton } from '../components/CloseButton.tsx';
 import { AlertIcon, CheckIcon, SpinnerIcon, WrenchIcon } from '../components/icons.tsx';
+import { session } from '../entry/index.ts';
 import { formatNumber, t } from '../i18n/index.ts';
 import type { Changes, TileUpdate } from '../server/index.ts';
 import { joinAnd } from '../tile/index.ts';
@@ -15,7 +16,6 @@ import { useWindow } from '../windows.ts';
 import { UpdateInstructions } from './Instructions.tsx';
 import { ChangesGo, OwnChanges } from './OwnChanges.tsx';
 import { ScriptFiles, ScriptNotes, scriptSentence } from './ScriptParts.tsx';
-import { useSurroundings } from './surroundings.ts';
 import { scriptLine } from './take-words.ts';
 import { TakenProject } from './TakenProject.tsx';
 import { useTaking } from './taking.ts';
@@ -35,7 +35,7 @@ export function TileUpdateDialog({ widget, title, onClose, onUpdated }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const { state, follow, setFollow, keeps, setKeeps, yes, builder, combine } = useUpdate(widget, onUpdated);
-  const { noBuilder } = useSurroundings();
+  const { noBuilder } = session.use();
   const waiting = useTaking();
   useWindow(ref);
   const close = () => ref.current?.close();

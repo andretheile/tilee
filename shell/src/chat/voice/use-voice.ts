@@ -4,8 +4,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { errorSentence } from '../../error-sentence.ts';
 import { language, t } from '../../i18n/index.ts';
 import { still } from '../../lite.ts';
-import type { ChatMessage, SpokenMessage } from '../../server/index.ts';
-import { page } from '../around.ts';
+import { askWithBytes, type ChatMessage, type SpokenMessage } from '../../server/index.ts';
 import type { ChatView } from '../conversations.ts';
 import { canSpeak, onVoices, primeSpeech, readAloud } from './aloud.ts';
 import { answerTo } from './answer.ts';
@@ -99,6 +98,9 @@ function useAwake(isTalking: boolean): void {
   }, [isTalking]);
 }
 
+/** The words of a phrase that somebody said; empty when there are none in it. */
+const spokenWords = async (sound: Int16Array<ArrayBuffer>): Promise<string> => (await askWithBytes<{ text: string }>('/api/speech/words', sound)).text;
+
 export function useVoice(of: Of): VoiceInChat {
   const latest = useRef(of);
   latest.current = of;
@@ -114,7 +116,7 @@ export function useVoice(of: Of): VoiceInChat {
       new Talk(
         {
           open: openMicrophone,
-          words: (sound) => page.spokenWords(sound),
+          words: spokenWords,
           read: (answer) => readAloud(answer, language()),
           isElsewhere,
         },

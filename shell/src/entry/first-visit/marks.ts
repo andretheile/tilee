@@ -58,7 +58,7 @@ export function keepFirstTilesSkipped(handle: string): void {
 }
 
 /**
- * The question about the look (components/ChooseLook.tsx) in this browser: `open` from the moment the
+ * The question about the look (look/ChooseLook.tsx) in this browser: `open` from the moment the
  * card has shown a new board's first step here, `answered` once the person took a look or skipped it.
  * Without a mark nobody asks: a board from before the question, or one begun in another browser.
  */

@@ -11,24 +11,23 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DataEntry } from '../tile/index.ts';
 import { focusByPage } from '../focus.ts';
 import { t } from '../i18n/index.ts';
+import { ensureData, subscribeData } from '../tile/index.ts';
 import { MemoryOpen } from './MemoryOpen.tsx';
 import { notesIn } from './notebook.ts';
-import { useSurroundings } from './surroundings.ts';
 import { forgetPlace, type Notebook } from './way.ts';
 
 export function NotebookGraph({ tile, at, onClose, onOpen }: Omit<Notebook, 'notes'>) {
-  const { tileData } = useSurroundings();
   const [entry, setEntry] = useState<DataEntry | null>(null);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let here = true;
-    const off = tileData.hear(tile, setEntry);
-    tileData.load(tile).then((first) => here && setEntry(first), () => {});
+    const off = subscribeData(tile, setEntry);
+    ensureData(tile).then((first) => here && setEntry(first), () => {});
     return () => {
       here = false;
       off();
     };
-  }, [tileData, tile]);
+  }, [tile]);
   // The keyboard was in the tile's page, which is out of reach now.
   useEffect(() => {
     if (root.current) focusByPage(root.current, { preventScroll: true });

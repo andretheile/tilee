@@ -13,7 +13,7 @@ Tilee needs people who work on the program itself: the server and the workspaces
 | What you want to change | Where it is | Tests while you work |
 |---|---|---|
 | What people see and press | `shell/src/components/`, one file for each part of the page | `pnpm shell:test`, and the browser test of that part in `e2e/tests/` |
-| A sentence on the page | In `t('…')` where it is shown, in English; its German in `shell/src/i18n/de.ts` | `pnpm shell:test`, which also finds a sentence without its German |
+| A sentence on the page | In `t('…')` where it is shown, in English; its German in its area's file in `shell/src/i18n/de/` | `pnpm shell:test`, which also finds a sentence without its German |
 | What the server does, keeps or answers | The crate of that area in `crates/`, such as `entry` for signing in or `day` for routines | `cargo test -p tilee-<crate>`, then `pnpm api:test <file>` |
 | How agents, scripts and jobs run | `crates/runner` and `crates/workspace` | `cargo test -p tilee-runner`; `pnpm workspace:test <file>` needs Linux |
 | What the agents are told, and `bin/board` | `workspace-template/` | `pnpm template:test` |

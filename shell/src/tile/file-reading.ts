@@ -8,10 +8,11 @@
 import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
 import { held } from '../parts/held.ts';
+import { toChat } from '../parts/to-chat.ts';
 import { HubError } from '../request.ts';
 import { ask, askOnce, hear, type IntakeFailure, type IntakeReading, type ProposedContents, type Unsure, whenMissed, whenSignedOut } from '../server/index.ts';
 import { around } from './around.ts';
-import { closeProposed, loadProposals } from './proposals.ts';
+import { askForItAgain, closeProposed, loadProposals } from './proposals.ts';
 
 export interface FileReading {
   /** Counts the page's own. */
@@ -103,14 +104,23 @@ export async function readFile(what: Pick<FileReading, 'tile' | 'name' | 'given'
   }
 }
 
+/**
+ * Its tile changed since: the person asks for it to be read once more. What the tile's own reader made, it reads again
+ * itself, and what comes of that takes the place of this one. Else whoever proposed it reads it again.
+ */
+export async function readProposedAgain(made: ProposedContents): Promise<void> {
+  if (made.reader) return readFile({ tile: made.tile, name: made.from, given: null, again: made }, () => Promise.resolve({ proposal: made.id }));
+  await askForItAgain(made);
+}
+
 /** Closes the window. What is still read goes on: its proposal then waits in the notices, and anything else is said on the board. */
 export const closeReading = (): void => fileReading.set(null);
 
 /** The person's way on when the reader did not take the file: the assistant looks at it, in the tile's chat. */
 export async function askAboutReading({ tile, given, again }: FileReading): Promise<void> {
   closeReading();
-  if (given) await around().giveFiles(tile, given.chat, [given.file]);
-  else if (again) await around().readAgain(again);
+  if (given) await toChat.takeFiles(tile, given.chat, [given.file]);
+  else if (again) await askForItAgain(again);
 }
 
 function moved(reading: IntakeReading): void {
