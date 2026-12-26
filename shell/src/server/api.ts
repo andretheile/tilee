@@ -10,8 +10,10 @@ export type AccountUser = {
 /** A proposal with what an administrator sees besides. */
 export type AdminProposal = {
   id: string;
+  /** What it is of. */
+  of: ProposalOf;
   state: ProposalState;
-  /** What the idea is called in the gallery, and its version there. */
+  /** What it is called in the gallery, and its version there. */
   name: string;
   version: number;
   madeAt: Time;
@@ -47,8 +49,10 @@ export type AdminProposal = {
 /** A proposal with its files. */
 export type AdminProposalFull = {
   id: string;
+  /** What it is of. */
+  of: ProposalOf;
   state: ProposalState;
-  /** What the idea is called in the gallery, and its version there. */
+  /** What it is called in the gallery, and its version there. */
   name: string;
   version: number;
   madeAt: Time;
@@ -85,6 +89,8 @@ export type AdminProposalFull = {
   example: unknown;
   /** Where its preview is, for this administrator. */
   preview?: string;
+  /** What a proposal of a look is drawn from, while its file is there. */
+  look: ProposedLook | null;
 };
 
 /** All proposals, and how this server stands at the gallery. */
@@ -692,6 +698,36 @@ export type GalleryIdeasResponse = {
   ideas: Array<GalleryIdea>;
 };
 
+/** A look that everybody on this server may take. */
+export type GalleryLook = {
+  id: string;
+  version: number;
+  title: string;
+  description: string;
+  /** What it is drawn from. */
+  look: OwnLook;
+  /** Who it is said to be from; empty when nobody is named. */
+  by: string;
+  /** The gallery that has it; none for a look that somebody shares here. */
+  gallery: {
+    id: string;
+    /** Where it is, unless it is the product's own. */
+    host: string | null;
+  } | null;
+  /** The look that it was made from, if that was another one of the gallery. */
+  after: LookAfter | null;
+  /** How often somebody took it. */
+  taken: number;
+  /** The looks on the reader's board that were taken from it. */
+  onBoard: Array<LookOnBoard>;
+  /** For whoever shares it. */
+  mine: SharedLook | null;
+};
+
+export type GalleryLooksResponse = {
+  looks: Array<GalleryLook>;
+};
+
 export type GivenFile = {
   id: string;
   /** How an assistant names it in the chat; none for a tile's picture. */
@@ -1098,7 +1134,7 @@ export type LibraryEntryFull = {
 };
 
 /** What kind of problem it is, for a program that reads it. */
-export type LibraryFault = 'missing' | 'not_allowed' | 'too_large' | 'too_large_total' | 'not_text' | 'link' | 'invalid_json' | 'widget_json' | 'control_characters' | 'script_missing' | 'embed' | 'site' | 'memory' | 'script_tile' | 'script' | 'queries' | 'jobs' | 'project' | 'from' | 'name' | 'index' | 'version' | 'hash' | 'idea_json' | 'licence' | 'project_json' | 'lock' | 'email' | 'looks_like_key' | 'owner_data' | 'secret_value' | 'playbook' | 'page' | 'cover_field' | 'cover_size';
+export type LibraryFault = 'missing' | 'not_allowed' | 'too_large' | 'too_large_total' | 'not_text' | 'link' | 'invalid_json' | 'widget_json' | 'control_characters' | 'script_missing' | 'embed' | 'site' | 'memory' | 'script_tile' | 'script' | 'queries' | 'jobs' | 'project' | 'from' | 'name' | 'index' | 'version' | 'hash' | 'idea_json' | 'licence' | 'project_json' | 'lock' | 'look_json' | 'email' | 'looks_like_key' | 'owner_data' | 'secret_value' | 'playbook' | 'page' | 'cover_field' | 'cover_size';
 
 /** A file of a tile: its name in the tile's folder, and its text. */
 export type LibraryFile = {
@@ -1197,6 +1233,49 @@ export type LineForLater = {
 /** A file by which a repository says exactly what is installed for it. */
 export type LockFile = 'requirements.lock' | 'requirements.txt' | 'uv.lock' | 'package-lock.json' | 'yarn.lock' | 'pnpm-lock.yaml';
 
+/** Another look, by what it is called, and whoever is credited for it. */
+export type LookAfter = {
+  title: string;
+  credit?: string;
+};
+
+/** A look on the reader's board that was taken from the gallery. */
+export type LookOnBoard = {
+  name: TileName;
+  version: number;
+  /** Whether the reader changed it since. */
+  changed: boolean;
+};
+
+/** A proposal, as its person is told of it. */
+export type LookProposalMade = {
+  proposal: ProposalView;
+};
+
+/** What a person says yes to when they give a look to everyone. */
+export type LookProposalRequest = {
+  /** The version of the text that they said yes to. */
+  consent: string;
+  /** The version of what they share here that they saw. */
+  version: number;
+  credit?: string;
+};
+
+/** Where a look was taken from. */
+export type LookTaken = {
+  /** Its id in the gallery. */
+  entry: string;
+  version: number;
+  /** Whether it has other values by now than it was taken with. */
+  changed: boolean;
+};
+
+/** What stands behind the `?` of a request. */
+export type LooksAsked = {
+  /** The language to answer in; the person's own when none is named. */
+  lang?: string;
+};
+
 /** A source with its token, which is shown this once. */
 export type MadeSource = {
   source: PublishSource;
@@ -1239,6 +1318,16 @@ export type MailboxStands = {
 
 /** The id of a suggestion: `c-3c8q1dzt`. */
 export type MarkId = string;
+
+/** A colour that is shown in another shade, because nobody could read this one. */
+export type MovedColour = {
+  /** `accent.light` */
+  field: string;
+  /** A colour, written `#4f7cff`. */
+  from: string;
+  /** A colour, written `#4f7cff`. */
+  to: string;
+};
 
 export type NewPushAddress = {
   url: string;
@@ -1618,6 +1707,37 @@ export type OwnEntryState = {
   removed: boolean;
 };
 
+/** A look of a person's own that can be worn. */
+export type OwnLook = {
+  title: string;
+  /** The title in a language, where it has another one there. */
+  titles?: {
+    de?: string;
+    en?: string;
+  };
+  /** Which of Tilee's looks it is laid over. */
+  base: ThemeStyle;
+  /** What it is drawn from. */
+  wears: OwnLookValues;
+  from?: LookTaken;
+};
+
+/** What a look is drawn from. As JSON it is what the page is given of a look of a person's own, which it has no table for. */
+export type OwnLookValues = {
+  light: Palette;
+  dark: Palette;
+  /** Something there is once for light and once for dark. */
+  accent: {
+    /** A colour, written `#4f7cff`. */
+    light: string;
+    /** A colour, written `#4f7cff`. */
+    dark: string;
+  };
+  /** Pixels. */
+  radius: number;
+  font: ThemeFont;
+};
+
 /** A script in which everything is right, as the page's form has it. */
 export type OwnScript = {
   title: string;
@@ -1657,6 +1777,27 @@ export type PageId = string;
 
 /** What a page is about. */
 export type PageKind = 'person' | 'place' | 'plan' | 'habit' | 'topic';
+
+export type Palette = {
+  /** A colour, written `#4f7cff`. */
+  bg: string;
+  /** A colour, written `#4f7cff`. */
+  surface: string;
+  /** A colour, written `#4f7cff`. */
+  fg: string;
+  /** A colour, written `#4f7cff`. */
+  muted: string;
+  /** A colour, written `#4f7cff`. */
+  border: string;
+  /** A colour, written `#4f7cff`. */
+  danger: string;
+  /** A colour, written `#4f7cff`. */
+  warning: string;
+  /** A colour, written `#4f7cff`. */
+  success: string;
+  /** The shadow of a tile, or `none`. */
+  shadow: string;
+};
 
 /** A value that `where` can compare with: no list and no object. */
 export type PlainValue = string | number | boolean | null;
@@ -1922,7 +2063,7 @@ export type Projects = {
 /** What the next proposal of an entry starts from. */
 export type ProposalCard = {
   name: string;
-  /** The gallery took the idea by this name. */
+  /** The gallery took it by this name. */
   nameFixed: boolean;
   version: number;
   credit: string | null;
@@ -1952,6 +2093,9 @@ export type ProposalFailure = {
 export type ProposalMade = {
   proposal: ProposalView;
 };
+
+/** What a proposal is of. */
+export type ProposalOf = 'tile' | 'look';
 
 /** The project that a proposed tile runs, and how that stood beside the gallery's. */
 export type ProposalProject = {
@@ -1996,8 +2140,10 @@ export type ProposalState = 'sending' | 'waiting' | 'sent' | 'merged' | 'closed'
 /** A proposal as its person sees it. */
 export type ProposalView = {
   id: string;
+  /** What it is of. */
+  of: ProposalOf;
   state: ProposalState;
-  /** What the idea is called in the gallery, and its version there. */
+  /** What it is called in the gallery, and its version there. */
   name: string;
   version: number;
   madeAt: Time;
@@ -2011,6 +2157,30 @@ export type ProposalView = {
   entryVersion: number;
   /** The gallery has this version already, and so it could not be sent. */
   galleryHas: number | null;
+};
+
+/** What became of proposing an entry, and what the next proposal of it starts from. */
+export type Proposed = {
+  /** The last proposal of it, for whoever offers it. Null for none. */
+  proposal: ProposalView | null;
+  /** What the next one starts from. Null before the first. */
+  proposalCard: ProposalCard | null;
+};
+
+/** What an administrator looks at before a look goes to the gallery. */
+export type ProposedLook = {
+  look: OwnLook;
+  en: CardWords;
+  de: CardWords | null;
+  credit: string | null;
+  after: LookAfter | null;
+  /** The colours that are shown otherwise than they were chosen, because nobody could read them. */
+  moved: Array<MovedColour>;
+  /** The lowest contrast of any text of a look. */
+  contrast: {
+    light: number;
+    dark: number;
+  };
 };
 
 /** The key for which a page encrypts, of an exchange over the curve P-256. */
@@ -2362,6 +2532,35 @@ export type SettingWords = Record<string, string>;
 /** The SHA-256 of a text or a file, in lower-case hex. */
 export type Sha256 = string;
 
+/** What a person says yes to when they share a look of theirs with the others here. */
+export type ShareLookRequest = {
+  /** The look of their board, by its name there. */
+  look: TileName;
+  /** Which version of the text the person said yes to. */
+  consent: string;
+  en: CardWords;
+  de?: CardWords;
+};
+
+export type ShareLookResponse = {
+  id: string;
+};
+
+/** What whoever shares a look is told of it besides. */
+export type SharedLook = {
+  /** The look of their board that it was made of. */
+  name: TileName;
+  en: CardWords;
+  de: CardWords | null;
+  sharedAt: string;
+  /** Whether that look of their board is as it was then. False when it is gone. */
+  isCurrent: boolean;
+  /** An administrator took it down, and nobody else is shown it. */
+  isRemoved: boolean;
+  /** What became of proposing it to the product's gallery. None where nothing can be proposed. */
+  proposed: Proposed | null;
+};
+
 /** What a person says to being shown notes by somebody. */
 export type ShownAnswer = 'look' | 'stop' | 'never' | 'again';
 
@@ -2500,6 +2699,26 @@ export type TableName = string;
 /** What an assistant may do to the rows of a table. */
 export type TableRight = 'insert' | 'update' | 'delete';
 
+/** A take, by the version of the look that the person was shown. */
+export type TakeLookRequest = {
+  version: number;
+  /** The look of their board that a newer version is to replace. */
+  replaces?: TileName;
+  /** Also when they changed that one. */
+  overwrite?: boolean;
+  /** The board's theme from now on, if the board is to wear the look: the page's own, whatever it says for the look's name. */
+  theme?: unknown;
+};
+
+export type TakeLookResponse = {
+  /** What the look is called on the board. */
+  look: TileName;
+  /** By this the page hears how it went. */
+  trigger: string;
+  /** How it went, where the hub keeps the board. */
+  outcome?: unknown;
+};
+
 /** How a take went on a board that the hub keeps. */
 export type TakeOutcome = {
   id: string;
@@ -2546,6 +2765,10 @@ export type TakenTile = {
   /** There is a newer version that it can be updated to. */
   newer: boolean;
 };
+
+export type ThemeFont = 'atelier' | 'system' | 'serif' | 'mono' | 'rounded';
+
+export type ThemeStyle = 'day' | 'glaze' | 'leaf' | 'lines' | 'terminal' | 'calm' | 'atelier' | 'clean' | 'paper' | 'contrast' | 'soft' | 'neon';
 
 /** A tile's name, `widgets/<name>/` in a workspace. A folder of a board, a site and a source that publishes are named by the same rule. */
 export type TileName = string;
@@ -2887,6 +3110,12 @@ export interface Routes {
   'GET /api/files': { answer: GivenFiles };
   'DELETE /api/files/{id}': { answer: Done };
   'GET /api/gallery/ideas': { query: LibraryAsked; answer: GalleryIdeasResponse };
+  'GET /api/gallery/looks': { query: LooksAsked; answer: GalleryLooksResponse };
+  'POST /api/gallery/looks': { body: ShareLookRequest; answer: ShareLookResponse };
+  'DELETE /api/gallery/looks/{id}': { answer: Done };
+  'DELETE /api/gallery/looks/{id}/proposal': {  };
+  'POST /api/gallery/looks/{id}/proposal': { body: LookProposalRequest; answer: LookProposalMade };
+  'POST /api/gallery/looks/{id}/take': { body: TakeLookRequest; answer: TakeLookResponse };
   'GET /api/jobs': { answer: Jobs };
   'POST /api/jobs/requests/{request}/decline': { answer: Done };
   'POST /api/jobs/requests/{request}/start': { body: RequestedJobStart; answer: JobStarted };
