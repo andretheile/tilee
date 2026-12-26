@@ -202,7 +202,7 @@ Each of these goes in `.env`, is optional, and reaches the hub through `compose.
 | `MAX_WORKSPACES` | How many workspaces this server runs. A workspace on the server, an account made by an invitation and an open invitation each take a place; with none left, no invitation and no such workspace can be made | `8` |
 | `MAX_ACCOUNTS` | How many accounts the server holds, persons and page accounts together (1 to 100000) | `1000` |
 | `MAX_PEOPLE` | How many people the server holds: persons' accounts, page accounts not counted (1 to 100000, at most `MAX_ACCOUNTS`, which still counts every account). A new person needs room under both | no such limit: `MAX_ACCOUNTS` alone |
-| `MAX_SIGNUPS_PER_DAY` | How many codes open sign-ups may ask for in 24 hours, from everyone together (0 to 1000); besides, at most 5 a day from one client address (an IPv6 /64), and no second code to one address within 10 minutes. `MAIL_PER_HOUR` ([Mail](#mail)) limits them by the hour too | `100` |
+| `MAX_SIGNUPS_PER_DAY` | How many codes open sign-ups may ask for in 24 hours, from everyone together (0 to 1000); besides, at most 5 a day from one client address (an IPv6 /64), at most a fifth of them from one IPv6 /48, and no second code to one address within 10 minutes. `MAIL_PER_HOUR` ([Mail](#mail)) limits them by the hour too | `100` |
 | `ACCOUNTS_LEFT_SHOWN` | `on`: with `REGISTRATION=open`, the sign-in page and the first screen of the sign-up say how many people's accounts are left (of `MAX_PEOPLE`, and of `MAX_ACCOUNTS`; "99 boards are left on this server"), and with none left, that none is. This tells anyone how many accounts the server has. `off`: no number. Without open registration it does nothing | `on` |
 | `MAX_PAGE_ACCOUNTS` | How many page accounts (an account for a thing, such as a club) one person may manage | `5` |
 | `PAGES` | `on`: every account may switch on a public page of its own at `https://BOARD_HOST/<handle>` and choose per tile what is on it. Nothing becomes public by this switch alone. `off` again: no page exists, and what accounts chose is kept for when it comes back | `off` |
@@ -1153,7 +1153,7 @@ A workspace brings its tooling (`bin/board`, `AGENTS.md` with `manual/`, `ASSIST
 `scripts/up` builds the hub on your server from this folder. Instead, you can run the image the project published for a release. Then you, and later other servers, can see that it is the project's own build:
 
 ```sh
-git fetch --tags && git checkout v0.6.0    # the release's own scripts and compose files
+git fetch --tags && git checkout v0.7.0    # the release's own scripts and compose files
 scripts/official-build get                 # fetches its hub, checks the signature, names it board-hub:latest
 scripts/up --no-build                      # starts it; without --no-build, scripts/up would build again
 scripts/official-build show                # which build the hub runs
@@ -1161,13 +1161,13 @@ scripts/official-build show                # which build the hub runs
 
 Every release has signed images. Back up first, as before every update. With `--no-build` nothing else is built either: when you use the provisioner, search by meaning or speaking to Tilee, build their images first (`docker build -f docker/provisioner.Dockerfile -t board-provisioner .`, `docker build -f docker/embed.Dockerfile -t board-embed:latest .`, `docker build -f docker/speech.Dockerfile -t board-speech:latest .`).
 
-**What is published.** `ghcr.io/andretheile/tilee-hub` and `ghcr.io/andretheile/tilee-workspace`, for x86-64 and arm64, under the version (`0.6.0`). The workspace image holds no agent programs, because it passes on no vendor's program: `scripts/official-build get hub workspace` suits a server whose workspaces run scripts only. For workspaces with an agent, build the image here as before.
+**What is published.** `ghcr.io/andretheile/tilee-hub` and `ghcr.io/andretheile/tilee-workspace`, for x86-64 and arm64, under the version (`0.7.0`). The workspace image holds no agent programs, because it passes on no vendor's program: `scripts/official-build get hub workspace` suits a server whose workspaces run scripts only. For workspaces with an agent, build the image here as before.
 
 **What is checked.** GitHub's release workflow (`.github/workflows/release.yml`) signs each image with a certificate made for that one run, which names the repository, the workflow and the version's tag; no signing key exists that could be stolen. The signature gets an entry in the public log of [Sigstore](https://www.sigstore.dev/), where anyone can see it and nobody can take it back. `scripts/official-build` asks for exactly that signer and that version, and names no image otherwise. Sigstore's own program does the check, in a container without rights; the server needs to reach `ghcr.io`, `pkg-containers.githubusercontent.com` and `tuf-repo-cdn.sigstore.dev`. With GitHub's command-line program you can check the same by hand:
 
 ```sh
-gh attestation verify oci://ghcr.io/andretheile/tilee-hub:0.6.0 --repo andretheile/tilee \
-  --signer-workflow andretheile/tilee/.github/workflows/release.yml --source-ref refs/tags/v0.6.0
+gh attestation verify oci://ghcr.io/andretheile/tilee-hub:0.7.0 --repo andretheile/tilee \
+  --signer-workflow andretheile/tilee/.github/workflows/release.yml --source-ref refs/tags/v0.7.0
 ```
 
 **What it does not prove.** The signature proves where an image comes from, not what a server runs. A hub started from an official build knows its release and the image's checksum and can name them to another server, and one built with `BUILD_SOURCE` says that it is changed; but a changed hub could name the official checksum just as well. Whoever controls the repository or GitHub itself can also publish an official build.
