@@ -21,7 +21,6 @@ import { BackToBoard, EditNotice, firstSteps, openSettingsFrom, ToTop, TopBar } 
 import { usePageChat } from './Chat.tsx';
 import { PageFoot } from './Foot.tsx';
 import { CardFace, GalleryFilters, GallerySection, SEARCH_MAX, useGalleryView, useLivePreviews } from './GalleryCards.tsx';
-import { ScriptCard, scriptFits } from './Script.tsx';
 import { CheckIcon, PlugIcon, SearchIcon, SpinnerIcon } from './icons.tsx';
 import { BarOrnament } from './Ornament.tsx';
 import { fitsOwnCard, ownCards, OwnCardView } from './OwnCards.tsx';
@@ -162,16 +161,11 @@ export function GalleryView({ board, tokens, state, client }: Props) {
   const loading = source === null && !(q ? searchError : allError);
   const chat = usePageChat({ board, state, client, tokens });
   const ideaFilter = !noBuilder && (filter === 'all' || filter === 'ideas');
-  // Ready-made too, but no entries anybody else could take: the page's own cards. A script is written
-  // where there is a workspace that runs it, by whoever may have their board changed.
-  const onHub = state.workspaceMode === 'hub';
-  const own = [
-    ...ownCards
-      .all()
-      .filter((card) => card.shown({ board, onHub, noBuilder }) && (!q || fitsOwnCard(card, q)))
-      .map((card) => <OwnCardView key={card.key} card={card} board={board} />),
-    !onHub && !noBuilder && (!q || scriptFits(q)) && <ScriptCard key="script" board={board} client={client} />,
-  ].filter((card) => card !== false);
+  // Ready-made too, but no entries anybody else could take: the page's own cards.
+  const own = ownCards
+    .all()
+    .filter((card) => card.shown({ board, onHub: state.workspaceMode === 'hub', noBuilder }) && (!q || fitsOwnCard(card, q)))
+    .map((card) => <OwnCardView key={card.key} card={card} board={board} />);
 
   return (
     <div className="page page-sub gallery-page" data-has-dock={chat.inBar ? undefined : ''} data-chat-open={chat.open ? '' : undefined}>

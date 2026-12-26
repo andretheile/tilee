@@ -29,14 +29,14 @@ import { AskAnswers, askedNote, AsksDialog, StopAsksDialog } from './AskOthers.t
 import { PreparedAskWindow } from './AskPrepared.tsx';
 import { BackIcon, BellIcon, CloseIcon, SpinnerIcon } from './icons.tsx';
 import { SharedFolderDialog } from './FolderShare.tsx';
-import { jobErrorText } from './Jobs.tsx';
 import { askProposal, failureText } from './Proposals.tsx';
 import { ProposedAnswers, proposedLine, ProposedLook, ProposedThings } from './Proposed.tsx';
 import { answerShownNotes, NoNotesDialog, NotesOfDialog } from '../notes/index.ts';
+import { kept, useKept, type Jobs } from '../server/index.ts';
+import { jobErrorText, putAwayJob, startJob, startRequested, TileRunDialog } from '../workbench/index.ts';
 import { LoadingRows } from './Skeleton.tsx';
 import { askedLabel } from './SettingsCards.tsx';
 import { TermsDialog } from './Terms.tsx';
-import { TileRunDialog } from './TileRun.tsx';
 import { PlaybookDialog } from './Playbooks.tsx';
 import { TileUpdateDialog } from './TileUpdate.tsx';
 import { WidgetHistoryDialog } from './WidgetHistory.tsx';
@@ -94,6 +94,7 @@ interface Context {
   board: BoardResponse;
   state: ClientState;
   client: BoardClient;
+  jobs: Jobs | null;
   now: number;
   openDialog: (dialog: PanelDialog) => void;
   /** The tiles on the open page that ask for their missing key themselves: no notice says it again. */
@@ -222,7 +223,7 @@ function describeFailing(notice: RefreshFailed, ctx: Context): Pick<Entry, 'sent
 
 /** The words and the buttons of one of the hub's entries. */
 function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence' | 'action' | 'ask' | 'proposed'> & { quote?: string | null; also?: Action | null; dismiss?: Entry['dismiss']; quiet?: boolean } {
-  const { board, state, client, now } = ctx;
+  const { board, state, client, jobs, now } = ctx;
   switch (notice.kind) {
     case 'routine-proposed': {
       const tile = notice.tile ? tileTitle(board, notice.tile) : null;
@@ -269,12 +270,12 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
         },
       };
     case 'job-request': {
-      const request = state.jobs?.requests.find((r) => r.id === notice.request);
-      const job = request?.title || state.jobs?.jobs.find((j) => j.widget === notice.tile.widget && j.job === notice.job)?.title || notice.job;
+      const request = jobs?.requests.find((r) => r.id === notice.request);
+      const job = request?.title || jobs?.jobs.find((j) => j.widget === notice.tile.widget && j.job === notice.job)?.title || notice.job;
       return {
         title: t('The builder asks to start {job}', { job }),
         sentence: t('On the tile “{tile}”. Nothing runs until you start it.', { tile: tileTitle(board, notice.tile) }),
-        action: { label: t('Start'), stays: true, run: () => client.answerJobRequest(notice.request, true, request?.input ?? undefined) },
+        action: { label: t('Start'), stays: true, run: () => startRequested(notice.request, request?.input ?? undefined) },
       };
     }
     case 'project-request':
@@ -401,7 +402,7 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
       };
     }
     case 'job-failed': {
-      const job = state.jobs?.jobs.find((j) => j.widget === notice.tile.widget && j.job === notice.job);
+      const job = jobs?.jobs.find((j) => j.widget === notice.tile.widget && j.job === notice.job);
       const ended = job?.run?.id === notice.run ? job.run : null;
       const input = ended?.input ?? undefined;
       // A job changed since it was shown starts only from its tile's list of jobs, which shows what it runs now.
@@ -414,12 +415,12 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
           ? null
           : changed
             ? { label: t('Look at it'), run: () => goTo(boardPathOf(board.board.pinned, notice.tile.widget), `article.tile[data-widget="${CSS.escape(notice.tile.widget)}"] .tile-menu-button`) }
-            : { label: t('Start again'), stays: true, run: () => client.startJob(notice.tile.widget, notice.job, job.digest, input) },
+            : { label: t('Start again'), stays: true, run: () => startJob(job, input) },
         dismiss: {
           label: t('Put this result away'),
           name: t('Put the result of {job} away', { job: job?.title || notice.job }),
           run: async () => {
-            await client.putAwayJob(notice.run);
+            await putAwayJob(notice.run);
             await client.loadNotices();
           },
         },
@@ -592,7 +593,7 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
         action: null,
       };
     case 'job-done': {
-      const job = state.jobs?.jobs.find((j) => j.widget === notice.tile.widget && j.job === notice.job);
+      const job = jobs?.jobs.find((j) => j.widget === notice.tile.widget && j.job === notice.job);
       const run = job?.run?.id === notice.run ? job.run : null;
       return {
         title: t('{job} is done', { job: job?.title || notice.job }),
@@ -856,7 +857,8 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
   const [dialog, setDialog] = useState<PanelDialog | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const now = useNow();
-  const ctx: Context = { board, state, client, now, openDialog: setDialog, asking: useAskingTiles() };
+  const { value: jobs } = useKept(kept('GET /api/jobs'));
+  const ctx: Context = { board, state, client, jobs, now, openDialog: setDialog, asking: useAskingTiles() };
   const entries = entriesOf(ctx);
   const dot = dotOf(entries);
   // A tile's mark asks for the panel; the count it had when this bar came is no ask.
@@ -918,7 +920,7 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
       </button>
       {open && <NoticesPanel entries={entries} loaded={board.mode !== 'server' || state.notices !== null} now={now} client={client} onClose={close} />}
       {dialog?.kind === 'tile-run' && (
-        <TileRunDialog client={client} connectorId={dialog.connectorId} connector={dialog.connector} widget={dialog.widget} title={dialog.title} onClose={() => setDialog(null)} />
+        <TileRunDialog connectorId={dialog.connectorId} connector={dialog.connector} tile={dialog.widget} title={dialog.title} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'update' && <TileUpdateDialog client={client} widget={dialog.widget} title={dialog.title} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'playbook' && <PlaybookDialog widget={dialog.widget} title={dialog.title} client={client} onClose={() => setDialog(null)} />}

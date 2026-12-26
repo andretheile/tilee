@@ -8,12 +8,14 @@ export const pairing = kept('GET /api/me/workspace');
 /** A new token for a computer of the person's; every one, the first too, asks for the password. */
 export async function createWorkspaceToken(password: string): Promise<WorkspaceToken> {
   const made = await askOnce('POST /api/me/workspace/token', { body: { password } });
+  pairing.change((now) => ({ ...now, mode: made.mode, hasToken: true }));
   void pairing.load();
   return made;
 }
 
 /** Ends the token: the computer is no longer it. */
 export async function revokeWorkspaceToken(password: string): Promise<void> {
-  await askOnce('DELETE /api/me/workspace/token', { body: { password } });
+  const { mode } = await askOnce('DELETE /api/me/workspace/token', { body: { password } });
+  pairing.change((now) => ({ ...now, mode, hasToken: false }));
   void pairing.load();
 }

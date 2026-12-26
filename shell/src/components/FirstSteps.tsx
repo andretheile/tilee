@@ -32,6 +32,7 @@ import { canReach, editWaits, type BoardClient, type ClientState, type FirstStep
 import { firstLookMark, firstStepsMark, firstTilesSkipped, keepFirstLookMark, keepFirstStepsMark, keepFirstTilesSkipped, type FirstStepsMark } from '../first-steps.ts';
 import { linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
+import { kept, useKept } from '../server/index.ts';
 import { AiOffer } from './AiOffer.tsx';
 import { ChooseLook } from './ChooseLook.tsx';
 import { HELP_PATH } from './Foot.tsx';
@@ -39,6 +40,9 @@ import { SuggestTiles } from './SuggestTiles.tsx';
 import { Step } from './Steps.tsx';
 import { offersOwnWorkspace } from '../settings-place.ts';
 import { isStandardLook } from '../theme-file.ts';
+
+/** Whether the account's workspace is on the server or its own computer, and what of the two it may still have. */
+const pairing = kept('GET /api/me/workspace');
 
 /** What the card shows: one of its two steps, the offer to connect an AI, or that everything is done. */
 type View = 'tiles' | 'look' | 'ai' | 'end';
@@ -94,7 +98,7 @@ function workspaceStep(board: BoardResponse, state: ClientState): WorkspaceStep 
     // that has just asked for a workspace, before its first visit's view is asked again.
     if (setup.state === 'ready' && (seen || setup.requestedAt !== null)) return { kind: 'ready', own: false };
     if (setup.state === 'ready' || setup.state === 'none') {
-      return { kind: 'making', setup: { ...setup, state: 'queued', requestedAt: state.workspacePairing?.request?.requestedAt ?? setup.requestedAt } };
+      return { kind: 'making', setup: { ...setup, state: 'queued', requestedAt: pairing.get().value?.request?.requestedAt ?? setup.requestedAt } };
     }
     return { kind: 'making', setup };
   }
@@ -102,10 +106,10 @@ function workspaceStep(board: BoardResponse, state: ClientState): WorkspaceStep 
   const serverMode = state.mailOptions?.workspaceMode;
   if (!serverMode) return { kind: 'loading' };
   if (!offersOwnWorkspace(state)) return { kind: 'none' };
-  const pairing = state.workspacePairing;
-  if (!pairing) return { kind: 'loading' };
+  const { value: offered } = pairing.get();
+  if (!offered) return { kind: 'loading' };
   const failed = setup?.state === 'failed';
-  if (pairing.managedAvailable) return { kind: pairing.managedSlotsLeft > 0 ? 'ask' : 'full', failed };
+  if (offered.managedAvailable) return { kind: offered.managedSlotsLeft > 0 ? 'ask' : 'full', failed };
   return { kind: 'own-only' };
 }
 
@@ -186,6 +190,8 @@ export function useFirstSteps({ board, state, client, eligible, onAsked }: UseFi
   const [skipped, setSkipped] = useState(() => (handle ? firstTilesSkipped(handle) : false));
   const [look, setLook] = useState(() => (handle ? firstLookMark(handle) : null));
   const ownTheme = useSyncExternalStore(client.subscribe, () => client.getState().board?.theme ?? null);
+  // workspaceStep reads it.
+  const { value: offered } = useKept(pairing);
   const steps = firstSteps(board, state, skipped, look === 'open', ownTheme);
   const wanted = eligible && (mark === null || opened);
   const shown = eligible && (opened || shownOnce || (mark === null && steps.known && !steps.past));
@@ -211,10 +217,10 @@ export function useFirstSteps({ board, state, client, eligible, onAsked }: UseFi
   }, [eligible, handle, mark, steps.past]);
 
   // What the offer needs: the pairing, on a server that offers a workspace to a board on the hub.
-  const needsPairing = wanted && state.workspaceMode === 'hub' && offersOwnWorkspace(state) && state.workspacePairing === null;
+  const needsPairing = wanted && state.workspaceMode === 'hub' && offersOwnWorkspace(state) && offered === null;
   useEffect(() => {
-    if (needsPairing) void client.loadWorkspacePairing().catch(() => {});
-  }, [client, needsPairing]);
+    if (needsPairing) void pairing.load();
+  }, [needsPairing]);
   // What says whether the first request was made: the builder's conversation (the assistant's without the builder), once the workspace is ready.
   const conversation = firstConversation(state);
   const needsChat = wanted && steps.workspace.kind === 'ready' && state.chats[conversation] == null;
