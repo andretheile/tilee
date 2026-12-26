@@ -83,8 +83,8 @@ whenBoardCame(({ board, visit }) => {
   if (visit) visitBegins(board);
   if (isFirst || !streamOpen()) connect();
   if (board.mode !== 'server') return;
-  if (account.get().value === null) void account.load();
-  if (isFirst || firstVisit.get().value === null) void firstVisit.load();
+  void account.need();
+  void (isFirst ? firstVisit.load() : firstVisit.need());
 });
 
 whenSignedOut(() => {

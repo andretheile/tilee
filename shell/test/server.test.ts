@@ -95,6 +95,21 @@ describe('an answer that is kept', () => {
     expect(known()).toEqual(['new']);
   });
 
+  it('is asked for by whoever only makes sure of it where it is neither here nor on its way', async () => {
+    void rules.need();
+    void rules.need();
+    expect(sent).toHaveLength(1);
+    await sent[0]!.refuse(new Error('away'));
+    void rules.need();
+    expect(sent).toHaveLength(2);
+    await sent[1]!.answer(answer('one'));
+    void rules.need();
+    expect(sent).toHaveLength(2);
+    signedOut();
+    void rules.need();
+    expect(sent).toHaveLength(3);
+  });
+
   it('stays while asking again fails, and says why', async () => {
     void rules.load();
     await sent[0]!.answer(answer('one'));

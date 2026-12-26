@@ -104,6 +104,8 @@ export interface Kept<T> {
    * another one, and after a gap in the stream.
    */
   readonly load: () => Promise<void>;
+  /** The same, unless it is here or on its way: for whoever makes sure of it again and again, such as with every board. */
+  readonly need: () => Promise<void>;
   /** Asks for it once more where somebody did already, as something changed that the hub's events do not say; else nothing. */
   readonly again: () => Promise<void>;
   /** Changes the answer at hand by what the hub said to a change of the person's; nothing while there is none. */
@@ -136,6 +138,7 @@ function keep<R extends Keeps>(route: R): Kept<Answer<R>> {
     answered = turn;
     set(next);
   };
+  const need = () => (seen.value !== null || asked > answered ? Promise.resolve() : load());
   const said: string | Again = AGAIN[route];
   const { on, sinceStream, onEveryPage, within, whileShown, brings }: Again = typeof said === 'string' ? { on: [said] } : said;
   // One that is still on its way may be older than what happened meanwhile.
@@ -179,6 +182,7 @@ function keep<R extends Keeps>(route: R): Kept<Answer<R>> {
       };
     },
     load,
+    need,
     again,
     change: (to) => {
       if (seen.value !== null) set({ ...seen, value: to(seen.value) });

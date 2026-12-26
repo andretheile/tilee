@@ -53,7 +53,7 @@ export function Workbench({ board }: { board: BoardResponse }) {
   }, [server]);
   // Every page has the jobs: a tile shows its own, and the notices name them. Tried again with each board until they are there.
   useEffect(() => {
-    if (server && jobs.get().value === null) void jobs.load();
+    if (server) void jobs.need();
   }, [server, board]);
   return !wall && server && <ConnectScript />;
 }
