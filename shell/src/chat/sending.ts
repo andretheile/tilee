@@ -91,13 +91,16 @@ const hearers: ((conversation: Conversation, text: string) => void)[] = [];
 export const whenDelivered = (then: (conversation: Conversation, text: string) => void): void => void hearers.push(then);
 
 let flushing = false;
+/** Another one began to wait meanwhile, or the workspace came back. */
+let onceMore = false;
 
 /** Sends the messages that wait for the workspace, while it is there. */
 function flush(): void {
-  if (flushing || !workspace.get()?.online) return;
+  if (flushing) return void (onceMore = true);
+  if (!workspace.get()?.online) return;
   const waiting = Object.keys(outbox.get()).filter((conversation) => outbox.get()[conversation]?.waiting === 'workspace');
   if (waiting.length === 0) return;
-  flushing = true;
+  [flushing, onceMore] = [true, false];
   void (async () => {
     for (const conversation of waiting) {
       const outgoing = outbox.get()[conversation];
@@ -111,6 +114,7 @@ function flush(): void {
     }
   })().finally(() => {
     flushing = false;
+    if (onceMore) flush();
   });
 }
 whenWorkspaceSaid(flush);

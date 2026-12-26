@@ -113,6 +113,44 @@ describe('what is in a tile', () => {
     expect(asked).toEqual([]);
   });
 
+  it('that comes for somebody who signed out meanwhile is not kept for whoever signs in next', async () => {
+    const answers: ((data: unknown) => void)[] = [];
+    vi.stubGlobal('fetch', () => new Promise((resolve) => answers.push((data) => resolve(Response.json(data)))));
+    const before = ensureData('shopping');
+    await settled();
+    signedOut();
+    const next = ensureData('shopping');
+    await settled();
+    expect(answers).toHaveLength(2);
+    answers[1]!({ data: ['theirs'], updatedAt: at(1) });
+    expect((await next).data).toEqual(['theirs']);
+    answers[0]!({ data: ['not theirs'], updatedAt: at(9) });
+    expect((await before).data).toBeNull();
+    expect((await ensureData('shopping')).data).toEqual(['theirs']);
+  });
+
+  it.each([
+    ['the id that it has for the person', 'p1', { id: 'p1', name: 'Mira' }],
+    ['nobody, as the person has not said yes to it', null, null],
+  ])('is changed once when the answer to a change is lost, in a tile that names as its writer %s', async (_, me, by) => {
+    vi.useFakeTimers();
+    let holds: { data: unknown; updatedAt: string | null; by: unknown } = { data: ['milk'], updatedAt: at(1), by: null };
+    let isLost = true;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (init?.method !== 'PUT') return Response.json(url === '/api/me' ? { user: { handle: 'mira' } } : { ok: true });
+      if (new URL(url, 'http://hub').searchParams.get('base') !== holds.updatedAt) return Response.json({ ...holds, error: { code: 'changed', message: 'changed' } }, { status: 409 });
+      holds = { data: JSON.parse(init.body as string), updatedAt: at(2), by };
+      if (!isLost) return Response.json(holds);
+      isLost = false;
+      throw new TypeError('the answer is lost');
+    });
+    const stored = putData('shopping', ['milk', 'bread'], at(1));
+    await vi.advanceTimersByTimeAsync(20_000);
+    void sent.find(({ url }) => url === '/api/people/mira/shopping')!.answer({ people: [], me, marks: {} });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await stored).toBe(at(2));
+  });
+
   it('waits while the hub is away, and the person signs out once it is there', async () => {
     vi.useFakeTimers();
     let away = true;
@@ -164,6 +202,23 @@ describe('the marks of a tile that knows its people', () => {
     Stream.now.says('people', { ref: 'shopping' });
     await sent[1]!.answer({ marks: { monday: [{ id: 'p1' }] } });
     expect([sent[1]!.url, heard.length]).toEqual([PEOPLE, 1]);
+  });
+
+  it('that come while its people are read are not lost to an answer that was made before', async () => {
+    const reading = ensurePeople('shopping');
+    Stream.now.says('people', { ref: 'shopping', key: 'monday', marks: [{ id: 'p1' }] });
+    await sent[0]!.answer({ marks: {} });
+    await sent[1]!.answer({ marks: { monday: [{ id: 'p1' }] } });
+    expect(await reading).toEqual({ marks: { monday: [{ id: 'p1' }] } });
+  });
+
+  it('are not kept for whoever signs in next', async () => {
+    void ensurePeople('shopping');
+    signedOut();
+    await sent[0]!.answer({ marks: { monday: [{ id: 'p1' }] } });
+    const next = ensurePeople('shopping');
+    await sent[1]!.answer({ marks: {} });
+    expect(await next).toEqual({ marks: {} });
   });
 
   it('that a frame sets in the person’s name are counted for one notice', async () => {
