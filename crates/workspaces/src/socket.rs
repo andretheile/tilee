@@ -17,40 +17,24 @@ use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse as _, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tilee_kit::live::Stream;
 use tilee_kit::settings::{Env, Wrong};
-use tilee_kit::{Answer, Broke, Kit, Log, Refusal, Sent, Time, secrets};
-use tilee_rules::text;
+use tilee_kit::{Answer, Broke, Kit, Log, Refusal, Sent, secrets};
+use tilee_rules::provisioning::{self, Command, Inventory, Printed, Report};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::time::timeout;
 
-use crate::jobs::{Jobs, Said, Step};
-use crate::machines::{self, Inventory};
+use crate::jobs::Jobs;
+use crate::machines;
 
 /// The longest path that every system takes.
 const PATH_MAX: usize = 100;
-/// The most of what a provisioner says of a job: a message of 500 characters, each of them escaped, and an image.
+/// The most of a report: a message of 500 characters, each of them escaped, and an image.
 const REPORT: usize = 8 * 1024;
 const INVENTORY: usize = 256 * 1024;
 const COMMAND: usize = 4 * 1024;
-const MESSAGE: usize = 500;
-
-/// Why a job did not end well, as a provisioner says it. The hub's own words for it are others.
-const CODES: [&str; 11] =
-    ["invalid_job", "busy", "exists_unmanaged", "not_managed", "full", "memory_budget", "image_missing", "hub_missing", "prepare_failed", "start_failed", "docker_error"];
-
-const WRONG_REPORT: &str = r#"the body is { "step": "accepted" | "network" | "volumes" | "prepare" | "start" } (accepted of a create also with "token": the first 16 hexadecimal characters of its SHA-256), { "held": true, "until" }, or { "done": true, "ok", "code", "message" (at most 500 characters), "image" }"#;
-const WRONG_INVENTORY: &str = r#"the body is { "machine", "workspaces": [{ "handle", "running", "managed", "memory", "deleteAt" }], "capacity": { "maxWorkspaces", "workspaces", "memoryBudget", "memoryCommitted" } }"#;
-
-/// What an administrator's command said.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
-pub struct Printed {
-    pub code: u8,
-    pub out: Vec<String>,
-    pub err: Vec<String>,
-}
 
 type Commands = dyn Fn(Vec<String>) -> Pin<Box<dyn Future<Output = Printed> + Send>> + Send + Sync;
 
@@ -106,10 +90,10 @@ impl Drop for Place {
 
 fn router(socket: Socket) -> Router {
     Router::new()
-        .route("/api/provisioner/jobs", get(line))
-        .route("/api/provisioner/jobs/{job}/events", post(report))
-        .route("/api/provisioner/inventory", put(inventory))
-        .route("/api/provisioner/admin", post(command))
+        .route(provisioning::JOBS, get(line))
+        .route(&provisioning::reports("{job}"), post(report))
+        .route(provisioning::INVENTORY, put(inventory))
+        .route(provisioning::COMMANDS, post(command))
         .method_not_allowed_fallback(nothing)
         .route_layer(from_fn_with_state(socket.clone(), enter))
         .fallback(nothing)
@@ -154,8 +138,7 @@ async fn line(State(socket): State<Socket>, Extension(machine): Extension<Machin
 }
 
 async fn report(State(socket): State<Socket>, Extension(machine): Extension<Machine>, Named(job): Named<String>, sent: Sent) -> Answer<Json<Value>> {
-    let said: Report = read(sent, REPORT, WRONG_REPORT).await?;
-    let said = said.checked().ok_or_else(|| Refusal::invalid("invalid_body", WRONG_REPORT))?;
+    let said = read(sent, REPORT, Report::FORM).await?;
     socket.kit.change_all(move |everyone| socket.jobs.take(everyone, &machine.name, &job, said)).await?;
     Ok(done())
 }
@@ -163,7 +146,7 @@ async fn report(State(socket): State<Socket>, Extension(machine): Extension<Mach
 async fn inventory(State(socket): State<Socket>, Extension(machine): Extension<Machine>, sent: Sent) -> Answer<Json<Value>> {
     let sent = sent.bytes(INVENTORY).await?;
     let wrong = |why: String| Refusal::invalid("invalid_body", why);
-    let inventory = Inventory::read(&sent).ok_or_else(|| wrong(WRONG_INVENTORY.to_owned()))?;
+    let inventory = machines::read(&sent).ok_or_else(|| wrong(Inventory::FORM.to_owned()))?;
     if *inventory.machine != *machine.name {
         return Err(wrong(format!("this token is the machine \"{}\"'s", machine.name)));
     }
@@ -175,13 +158,8 @@ async fn inventory(State(socket): State<Socket>, Extension(machine): Extension<M
 /// Has a machine's scripts ask what they would ask the hub's commands for on its own machine: some of these, and only about
 /// workspaces that the hub had made on theirs.
 async fn command(State(socket): State<Socket>, Extension(machine): Extension<Machine>, sent: Sent) -> Answer<Json<Printed>> {
-    #[derive(Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Asked {
-        args: Vec<String>,
-    }
     const WRONG: &str = r#"the body is { "args": ["<command>", "<handle>", ...] }"#;
-    let Asked { args } = read(sent, COMMAND, WRONG).await?;
+    let Command { args } = read(sent, COMMAND, WRONG).await?;
     if !(1..=12).contains(&args.len()) || args.iter().any(|arg| arg.len() > 200) {
         return Err(Refusal::invalid("invalid_body", WRONG));
     }
@@ -219,73 +197,6 @@ fn done() -> Json<Value> {
 
 async fn read<T: DeserializeOwned>(sent: Sent, most: usize, otherwise: &'static str) -> Answer<T> {
     serde_json::from_slice(&sent.bytes(most).await?).map_err(|_| Refusal::invalid("invalid_body", otherwise))
-}
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Report {
-    Step(StepSaid),
-    Held(HeldSaid),
-    Done(DoneSaid),
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct StepSaid {
-    step: String,
-    #[serde(default, deserialize_with = "no_null")]
-    token: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct HeldSaid {
-    held: bool,
-    until: Option<Time>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct DoneSaid {
-    done: bool,
-    ok: bool,
-    code: Option<String>,
-    #[serde(default)]
-    message: String,
-    image: Option<String>,
-}
-
-/// Where it stands, it says something.
-fn no_null<'de, D: Deserializer<'de>>(from: D) -> Result<Option<String>, D::Error> {
-    String::deserialize(from).map(Some)
-}
-
-impl Report {
-    fn checked(self) -> Option<Said> {
-        match self {
-            Self::Step(StepSaid { step, token }) => match Step::of(&step)? {
-                Step::Accepted => token.as_deref().is_none_or(is_token).then_some(Said::Accepts { token }),
-                step => token.is_none().then_some(Said::Is { step }),
-            },
-            Self::Held(HeldSaid { held, until }) => held.then_some(Said::Holds { until }),
-            Self::Done(DoneSaid { done, ok, code, message, image }) => {
-                let is_code = code.as_deref().map_or(ok, |code| !ok && CODES.contains(&code));
-                let is = done && is_code && message.chars().count() <= MESSAGE && image.as_deref().is_none_or(is_image);
-                is.then(|| Said::Ended { failed: code, message: text::trim(&text::spaced(&message, text::is_hidden)).to_owned(), image })
-            }
-        }
-    }
-}
-
-/// The first characters of a token's hash.
-fn is_token(text: &str) -> bool {
-    text.len() == 16 && text.bytes().all(|byte| byte.is_ascii_hexdigit())
-}
-
-/// The name of an image, as Docker writes it.
-fn is_image(text: &str) -> bool {
-    let is_first = |byte: u8| byte.is_ascii_alphanumeric();
-    text.len() <= 255 && text.bytes().next().is_some_and(is_first) && text.bytes().all(|byte| is_first(byte) || b"._/:@-".contains(&byte))
 }
 
 /// The socket at this place, for the group that its folder belongs to. One that an earlier run left is taken away, and

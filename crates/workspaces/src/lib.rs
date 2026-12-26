@@ -73,8 +73,8 @@ pub use needs::{Need, When};
 pub use own::Pairing;
 pub use places::{Making, Mode};
 pub use sleep::{PageOpen, SleepState, Sleeping, Trouble, Why};
-pub use socket::Printed;
 pub use stand::Status;
+pub use tilee_rules::provisioning::Printed;
 pub use tokens::Trusted;
 pub use trigger::{Asked, Outcome, Trigger, Unanswered};
 
