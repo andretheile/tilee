@@ -21,10 +21,10 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { checkValue, settingRequired, type DeclaredSetting, type ProjectSettingsResponse, type ProjectSettingProposal, type ProjectSettingsSummary, type ProjectSettingView, type SettingWords } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
-import { navigate, SETTINGS_ENTRY } from '../hooks.ts';
 import { formatDate, language, t, tx } from '../i18n/index.ts';
 import { accountMark } from '../parts/account-mark.ts';
-import { settingsOfPath, settingsPath, settingsPlace, type ShownEntry } from '../settings-place.ts';
+import { openSettings } from '../parts/settings-window.ts';
+import { settingsPath, settingsPlace, type ShownEntry } from '../settings-place.ts';
 import { WithHint } from './Hint.tsx';
 import { SpinnerIcon } from './icons.tsx';
 import { useUnsaved } from './settings-foot.tsx';
@@ -37,12 +37,6 @@ function words(text: SettingWords | undefined): string | null {
 }
 
 const labelOf = (s: DeclaredSetting) => words(s.label) ?? s.env;
-
-/** Opens the settings at an entry: in place where the window is open, else as the window. */
-function openSettingsAt(entry: ShownEntry): void {
-  if (settingsOfPath(window.location.pathname) !== null) navigate(settingsPath(entry), { replace: true, state: window.history.state, scroll: false });
-  else navigate(settingsPath(entry), { state: { [SETTINGS_ENTRY]: true }, scroll: false });
-}
 
 /** Whether a project has settings the person can set (the tile's menu offers them then). */
 export function hasSettings(summary: ProjectSettingsSummary | undefined): boolean {
@@ -101,7 +95,7 @@ function AccountLine({ s }: { s: ProjectSettingView }) {
         onClick={(event) => {
           if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           event.preventDefault();
-          openSettingsAt(entry);
+          openSettings(entry);
         }}
       >
         {zone ? t('Change it in {place}', { place: settingsPlace('timezone') }) : t('Change it in {place}', { place: settingsPlace('language') })}

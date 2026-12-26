@@ -17,7 +17,8 @@ import { saidText } from '../i18n/said.ts';
 import { showWhenThere } from '../show-place.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { language, t, useLanguage, type Language } from '../i18n/index.ts';
-import { BackToBoard, SaidOverBoard, firstSteps, openSettingsFrom, ToTop, TopBar } from './Chrome.tsx';
+import { BackToBoard, SaidOverBoard, firstSteps, ToTop, TopBar } from './Chrome.tsx';
+import { openSettings } from '../parts/settings-window.ts';
 import { toChat } from '../parts/to-chat.ts';
 import { PageFoot } from './Foot.tsx';
 import { CardFace, GalleryFilters, GallerySection, SEARCH_MAX, useGalleryView, useLivePreviews } from './GalleryCards.tsx';
@@ -497,7 +498,7 @@ function EntryCard({ entry, client, chosen, tokens, live, observe, onGone, onSta
             aria-describedby={titleId}
             onClick={() => {
               // The settings have every way to one; a server that offers none has no such entry, and the card says so.
-              if (offersOwnWorkspace(client.getState())) return openSettingsFrom('workspace');
+              if (offersOwnWorkspace(client.getState())) return openSettings('workspace');
               client.showFirstSteps('ai');
               navigate('/');
             }}

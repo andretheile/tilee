@@ -1,4 +1,4 @@
-// A tile collapsed to its bar (components/Tile.tsx, the grid in components/Board.tsx). The person's
+// A tile collapsed to its bar (components/Tile.tsx, the grid in board/Grid.tsx). The person's
 // choice is kept with the board (`collapsed` on the tile's entry of board.json); without one, a tile is
 // collapsed exactly while its page says it has nothing to show (`board:empty`, from `is-empty` on its
 // body). Those reports live here: what the tiles on the screen say now, for the grid that lays them out,

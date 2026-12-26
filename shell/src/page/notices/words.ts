@@ -2,12 +2,13 @@
 // behind the bell; Bell.tsx puts them together, and the compiler says when a kind has none.
 
 import { client } from '../../board-client.ts';
-import { navigate, SETTINGS_ENTRY } from '../../hooks.ts';
+import { navigate } from '../../hooks.ts';
 import { t } from '../../i18n/index.ts';
 import type { NoticeAction, NoticeWords, OpensWindow } from '../../parts/notice.ts';
 import type { NoticeEntry, ProposedContents } from '../../server/index.ts';
+import { openSettings as openWindow } from '../../parts/settings-window.ts';
 import { toChat } from '../../parts/to-chat.ts';
-import { settingsPath, type ShownEntry } from '../../settings-place.ts';
+import type { ShownEntry } from '../../settings-place.ts';
 import { folderOf, type BoardResponse, type NoticeFacts, type NoticeKind } from '../../shared/index.ts';
 import { askShare } from '../../sharing/index.ts';
 import { openOnBoard } from '../../sheet.ts';
@@ -35,7 +36,7 @@ export type WordsOf<K extends NoticeKind> = { [kind in K]: (notice: Notice<kind>
 
 /** Opens the settings at an entry, over the board, and shows a part of it when one is named. */
 export function openSettings(entry: ShownEntry, part?: string): void {
-  navigate(settingsPath(entry), { state: { [SETTINGS_ENTRY]: true }, scroll: false });
+  openWindow(entry);
   if (part) showWhenThere(part);
 }
 

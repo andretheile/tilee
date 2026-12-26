@@ -9,13 +9,13 @@ import { ChangedOffer, FoundTiles, PreparedCopy, underAnswer, type OfRun } from 
 import { whyNotThere } from '../client.ts';
 import { AskedKeys } from '../components/AskedKeys.tsx';
 import { ChangedHint, ChatCopy } from '../components/ChatCopies.tsx';
-import { openSettingsFrom } from '../components/Chrome.tsx';
 import { JobRequestCard } from '../components/Jobs.tsx';
 import { OfferCards } from '../components/OfferCards.tsx';
 import { SettingProposalCard } from '../components/ProjectSettings.tsx';
 import { offeredEntries } from '../components/settings-entries.ts';
 import { navigate, useThemeTokens } from '../hooks.ts';
 import { triedLook, tryLook } from '../look/index.ts';
+import { openSettings } from '../parts/settings-window.ts';
 import { toChat } from '../parts/to-chat.ts';
 import { canReach } from '../rules/workspace.ts';
 import type { BoardResponse } from '../shared/index.ts';
@@ -48,7 +48,7 @@ chat.page.fill({
   settingsPage: (name) => {
     const state = client.getState();
     const entry = settingsOfPath(`/settings/${name}`)?.entry;
-    return entry && offeredEntries(state, entry).includes(entry) ? { entry, title: entryName(entry, state), open: () => openSettingsFrom(entry) } : null;
+    return entry && offeredEntries(state, entry).includes(entry) ? { entry, title: entryName(entry, state), open: () => openSettings(entry) } : null;
   },
   setTimezone: (timezone) => client.setTimezone(timezone),
   setSleep: (on) => client.setSleep(on),
@@ -62,8 +62,8 @@ toChat.fill({
   usePageDock: (options) =>
     chat.useChatDock({
       ...options,
-      onAgents: () => openSettingsFrom('agents'),
-      onInternet: () => openSettingsFrom('agent'),
+      onAgents: () => openSettings('agents'),
+      onInternet: () => openSettings('agent'),
       onFirstSteps: () => {
         client.showFirstSteps('ai');
         navigate('/');

@@ -5,7 +5,7 @@
 // them down; tiles are at least 2 by 1. Each finished change is sent as the whole pinned list, a
 // moment after the last one, and shows at once (board/arrangement.ts). On a narrow screen the tiles stand
 // in one column, in the phone's own order (phoneOrder): there arranging moves them up and down in it
-// (Board.tsx, PhoneMoves), and the grid's places stay as they are.
+// (board/PhoneMoves.tsx), and the grid's places stay as they are.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { closeGaps, GRID_COLUMNS, GRID_ROW_HEIGHT, hasPinnedWidget, isFolder, parseWidgetRef, type BoardResponse, type PinnedEntry } from '../shared/index.ts';
@@ -431,7 +431,7 @@ export function useArrangeGrid({ enabled, removes, layout, titleOf, onChange, on
   }, [enabled]);
 
   /** Where a cell is drawn: the dragged one stays at its place and follows the pointer. */
-  const cellStyle = (index: number, entry: PinnedEntry): Record<string, string | number | undefined> => {
+  const cellStyle = (index: number, entry: Rect): Record<string, string | number | undefined> => {
     const dragging = active?.index === index && active.mode === 'move';
     const at = dragging ? active.origin : entry;
     return {

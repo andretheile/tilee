@@ -1,6 +1,6 @@
 // The board as a list (looks.ts, `list`): which of its tiles stand open beside the lines, and what the
 // page says on a line whose tile has no form of one line. A tile is open or a line by CSS alone, so
-// that no frame reloads when that changes (Board.tsx, PinnedGrid).
+// that no frame reloads when that changes (board/Grid.tsx).
 
 import { dueRank, entryKey, isFolder, type NowEntry, type NowLine, type PinnedEntry } from './shared/index.ts';
 import { lineShows, sameLine, type LineName } from './rules/now-lines.ts';

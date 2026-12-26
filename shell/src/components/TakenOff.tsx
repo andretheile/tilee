@@ -1,4 +1,4 @@
-// Tiles off the board. Taking one off (a tile's own menu, Board.tsx) deletes nothing: a line at the foot
+// Tiles off the board. Taking one off (a tile's own menu, board/use-taken-off.tsx) deletes nothing: a line at the foot
 // of the screen offers "Undo" for some seconds, which puts it where it was, and after that it waits in
 // the list "Taken off the board" of the bar's "+" (AddTile.tsx), from which it goes to a free place.
 

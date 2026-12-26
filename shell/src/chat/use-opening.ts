@@ -1,6 +1,6 @@
 // Whether the chat of a page is open, and what goes with that. On a phone, where the chat is the whole screen, opening it
 // pushes a history entry, so that the back gesture closes the chat and leaves the page where it was; closing it in the page
-// goes back over that entry, as the settings window does (Board.tsx). A second close before the browser went back does not
+// goes back over that entry, as the settings window does (parts/settings-window.ts). A second close before the browser went back does not
 // go back again. On a wide screen the chat is a panel beside the page and makes no entry. When the chat closes, the focus
 // returns to what had it before, else to the chat button.
 //

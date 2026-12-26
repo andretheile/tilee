@@ -4,13 +4,13 @@
 import { useEffect, useState, type ComponentType } from 'react';
 import type { BoardResponse, WorkspaceStatus } from '../shared/index.ts';
 import { isWaking, type BoardClient, type ClientState } from '../client.ts';
-import { linkTo, navigate, SETTINGS_ENTRY } from '../hooks.ts';
+import { linkTo, navigate } from '../hooks.ts';
 import { still } from '../lite.ts';
 import { offers } from '../parts/offers.ts';
 import { t, tx } from '../i18n/index.ts';
 import type { MenuEntry } from '../parts/MenuPopover.tsx';
 import { dropBoardNotice, useBoardNotice } from '../parts/board-notice.ts';
-import { settingsPath, type ShownEntry } from '../settings-place.ts';
+import { openSettings } from '../parts/settings-window.ts';
 import { boardTitle } from '../tile/index.ts';
 import { wall } from '../wall.ts';
 import { AccountMenu } from './AccountMenu.tsx';
@@ -22,14 +22,6 @@ import { toldText, type Told } from '../i18n/said.ts';
 
 /** What other areas have in the bar, between the "+" and the person's menu: the page puts it here (page/). */
 export const inBar = offers<ComponentType<{ board: BoardResponse }>>();
-
-/**
- * Opens the settings window from a page other than the board: the board shows it, and closing it
- * goes back to the page (Board.tsx, `closeSettings`).
- */
-export function openSettingsFrom(entry: ShownEntry | null = null): void {
-  navigate(settingsPath(entry), { state: { [SETTINGS_ENTRY]: true }, scroll: false });
-}
 
 /** The page the bar stands on: its own entry in the menu of the "+" is marked as the current page. */
 export type BarPlace = 'board' | 'shared' | 'lists' | 'gallery' | 'tile';
@@ -50,8 +42,6 @@ interface TopBarProps {
   folder?: boolean;
   /** The page's own entries, first in the bar's menu. */
   more?: readonly MenuEntry[];
-  /** Opens the settings window; on another page than the board, it opens over the board. */
-  onSettings?: () => void;
   /** Shows the First steps card; null where it is not offered. */
   onFirstSteps?: () => void;
   /** The page itself says that the workspace is being set up (the First steps card): the bar does not. */
@@ -69,7 +59,7 @@ interface TopBarProps {
  * holds the page's own entries, the help and First steps, and the person's; a board without accounts has
  * a "…" in its place, and no "+".
  */
-export function TopBar({ bar, board, state, client, place, heading, ornament = null, chat = null, folder = false, more = [], onSettings = () => openSettingsFrom(), onFirstSteps, makingSaid = false, putBack }: TopBarProps) {
+export function TopBar({ bar, board, state, client, place, heading, ornament = null, chat = null, folder = false, more = [], onFirstSteps, makingSaid = false, putBack }: TopBarProps) {
   const server = board.mode === 'server';
   usePinnedBar(bar);
   const connectAi = () => {
@@ -98,7 +88,7 @@ export function TopBar({ bar, board, state, client, place, heading, ornament = n
           serverName={state.server}
           client={client}
           page={more}
-          onSettings={server ? onSettings : undefined}
+          onSettings={server ? () => openSettings() : undefined}
           onFirstSteps={server ? onFirstSteps : undefined}
           actor={state.actor}
         />
