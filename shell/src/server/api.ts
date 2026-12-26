@@ -3002,6 +3002,14 @@ export type RefreshFailing = {
   since: Time;
 };
 
+/** A refresh that was asked for. */
+export type RefreshResponse = {
+  /** By this the page hears how it went. */
+  trigger: string;
+  ok?: boolean;
+  message?: string;
+};
+
 export type RefreshStatus = {
   /** Whether it went well; `None` while it has not run. */
   ok: boolean | null;
@@ -3761,6 +3769,16 @@ export type TileNews = {
   n: number | null;
 };
 
+export type TileNewsSwitch = {
+  /** A tile as a board names it. */
+  tile: string;
+  on: boolean;
+};
+
+export type TileNewsSwitched = {
+  on: boolean;
+};
+
 /** Whether a tile's lines go to the person's phone. */
 export type TileOnPhone = {
   on: boolean;
@@ -3945,6 +3963,10 @@ export type TileWriter = {
   name: string;
 };
 
+export type TilesLooked = {
+  tiles: Array<string>;
+};
+
 /** A moment, in milliseconds since 1970. As text, in JSON too, it is what JavaScript makes of a date, `2026-12-24T08:00:00.000Z`. */
 export type Time = string;
 
@@ -3977,9 +3999,11 @@ export type UndoProposed = {
   otherVersion?: boolean;
 };
 
+/** The person undoes what their assistant did. */
 export type UndoRun = {
   /** Whose change of the tile is undone. */
   run: string;
+  /** They want it although the tile may not show it correctly. */
   otherVersion?: boolean;
 };
 
@@ -4501,6 +4525,14 @@ export interface Routes {
   'PUT /api/secrets/{name}': { body: Sealed; answer: Trigger };
   'GET /api/shared': { answer: SharedWidgets };
   'DELETE /api/shared/{owner}': { answer: Done };
+  'POST /api/shared/{owner}/{tile}/contents/undo': { body: UndoRun; answer: PutDataResponse };
+  'GET /api/shared/{owner}/{tile}/data': { answer: TileHolds };
+  'PUT /api/shared/{owner}/{tile}/data': { query: {
+  /** The `updatedAt` that the change was made from; empty where nothing was stored. Left out, it replaces whatever is there. */
+  base?: string;
+  /** `1` when the person looked at the tile as it was then. */
+  looked?: string;
+}; body: unknown; answer: PutDataResponse };
   'GET /api/shares': { answer: Shares };
   'POST /api/shares': { body: ManyShares; answer: Shares };
   'GET /api/shares/log': { answer: Array<ShareLogEntry> };
@@ -4515,6 +4547,8 @@ export interface Routes {
   'POST /api/sources': { body: NewSource; answer: MadeSource };
   'DELETE /api/sources/{id}': { answer: Done };
   'PUT /api/theme': { body: Theme; answer: BoardChanged };
+  'POST /api/tile-news/looked': { body: TilesLooked };
+  'PUT /api/tile-news/switch': { body: TileNewsSwitch; answer: TileNewsSwitched };
   'DELETE /api/tile-phone/{tile}': { answer: TileOnPhone };
   'PUT /api/tile-phone/{tile}': { answer: TileOnPhone };
   'GET /api/visitors/gallery': { query: VisitorsAsked; answer: VisitorGalleryResponse };
@@ -4531,4 +4565,8 @@ export interface Routes {
   'POST /api/widgets/{tile}/jobs/{job}/start': { body: JobStart; answer: JobStarted };
   'DELETE /api/widgets/{widget}/push-address': { answer: Done };
   'POST /api/widgets/{widget}/push-address': { answer: NewPushAddress };
+  'POST /api/workspace/refresh/{tile}': { query: {
+  /** `1`: the answer comes when the script is over, and says how it went. So whoever writes a script can try it without ever holding a secret. */
+  wait?: string;
+}; answer: RefreshResponse };
 }

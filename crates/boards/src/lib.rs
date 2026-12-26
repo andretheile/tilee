@@ -67,6 +67,7 @@ pub use elsewhere::{Elsewhere, Far, FarPage};
 pub use own::{Answered, Applied, Changed};
 pub use proposed::{Proposal, Proposed, Proposer, Read, Stands, Waiting};
 pub use reading::{Attached, Made, Reading, Source};
+pub use routes::{MadeFrom, UndoRun, Wrote};
 pub use seen::Seen;
 pub use shown::{Fields, Part, Shown, To, Types};
 pub use space::{Notice, Space};

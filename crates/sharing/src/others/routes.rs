@@ -1,22 +1,20 @@
 //! `/api/shared`: the tiles that others share with whoever asks, and what they hold.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use axum::response::{IntoResponse as _, Response};
-use axum::routing::{MethodRouter, post, put};
+use axum::response::IntoResponse as _;
+use axum::routing::{MethodRouter, put};
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
-use tilee_boards::{Base, TileId, Writer, Written};
-use tilee_kit::typed::{Done, delete, get};
-use tilee_kit::{Answer, Caller, Refusal, Routes, Sent, Time, Who};
+use tilee_boards::{Held, MadeFrom, TileId, UndoRun, Writer, Wrote};
+use tilee_kit::typed::{Body, Done, Written, delete, get, post};
+use tilee_kit::{Answer, Caller, Refusal, Routes, Who};
 use tilee_rules::manifest::Manifest;
 use tilee_rules::names::TileName;
-use tilee_storage::sharing::Told;
 use tilee_storage::{Access, Named, Visitor};
 
 use super::{Theirs, Via};
@@ -36,7 +34,7 @@ pub(crate) fn routes(sharing: &Arc<Sharing>) -> Routes {
         .at("/api/shared", Who::PERSON, get(all).with_state(this()))
         .at("/api/shared", Who::PERSON, read_only())
         .at("/api/shared/{owner}", Who::PERSON, delete(leave).with_state(this()))
-        .at("/api/shared/{owner}/{tile}/data", Who::PERSON | Who::READING_APP | Who::WRITING_APP, axum::routing::get(data).put(put_data).with_state(this()))
+        .at("/api/shared/{owner}/{tile}/data", Who::PERSON | Who::READING_APP | Who::WRITING_APP, get(data).put(put_data).with_state(this()))
         .at("/api/shared/{owner}/{tile}/data", Who::PERSON, MethodRouter::new().post(nothing_else).patch(nothing_else).delete(nothing_else))
         .at("/api/shared/{owner}/{tile}/contents/undo", Who::PERSON, post(undo).with_state(this()))
         .at("/api/shared/{owner}", Who::PERSON, put(nothing_else).post(nothing_else).patch(nothing_else))
@@ -132,26 +130,14 @@ async fn tile_to_change(this: &Sharing, caller: &Caller, owner: &str, tile: &str
     Some(this.tile_of(owner, tile).await?).filter(|tile| tile.owner != caller.account).ok_or_else(not_shared)
 }
 
-async fn data(State(this): State<Arc<Sharing>>, caller: Caller, Path((owner, tile)): Path<(String, String)>) -> Answer<Response> {
+async fn data(State(this): State<Arc<Sharing>>, caller: Caller, Path((owner, tile)): Path<(String, String)>) -> Answer<Written<Held>> {
     if let Some((servers, tile)) = this.far(&format!("@{owner}/{tile}")) {
-        return Ok(Json(servers.holds(&caller.account, tile).await?.ok_or_else(not_shared)?).into_response());
+        let holds = servers.holds(&caller.account, tile).await?.ok_or_else(not_shared)?;
+        return Ok(Written::kept(Json(holds).into_response()));
     }
     let tile = this.tile_of(&owner, &tile).await?;
     let seen = this.boards.seen(Visitor::User { id: caller.account.to_string() }, &tile).await?.ok_or_else(not_shared)?;
-    Ok(Json(this.boards.contents(&tile, seen.named).await?).into_response())
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Stored {
-    updated_at: Time,
-    by: Option<Told>,
-}
-
-impl Stored {
-    fn of(written: &Written) -> Self {
-        Self { updated_at: written.updated_at, by: written.writer.told.clone() }
-    }
+    Ok(Written::<Held>::json(this.boards.contents(&tile, seen.named).await?))
 }
 
 /// Somebody who may change the tile does, as its owner does in their own; or their assistant in a chat, or an app of theirs.
@@ -160,29 +146,20 @@ async fn put_data(
     State(this): State<Arc<Sharing>>,
     caller: Caller,
     Path((owner, tile)): Path<(String, String)>,
-    Query(asked): Query<HashMap<String, String>>,
-    sent: Sent,
-) -> Answer<Json<Stored>> {
+    Query(made): Query<MadeFrom>,
+    sent: Body<Value>,
+) -> Answer<Json<Wrote>> {
     let tile = tile_to_change(&this, &caller, &owner, &tile).await?;
-    let base = Base::asked(asked.get("base").map(String::as_str))?;
-    let data = this.boards.sent(&caller, sent).await?;
-    let writer = Writer::of(&caller);
-    let writer = if asked.get("looked").is_some_and(|looked| looked == "1") { writer.looking() } else { writer };
-    Ok(Json(Stored::of(&*this.boards.write(&writer, &tile, base, data).await?)))
+    let (writer, base) = made.read(&caller)?;
+    let data = this.boards.sent(&caller, sent.sent()).await?;
+    Ok(Json(Wrote::of(&*this.boards.write(&writer, &tile, base, data).await?)))
 }
 
 /// They undo what their own assistant changed there: only that one change. What the tile held before is not said.
-async fn undo(State(this): State<Arc<Sharing>>, caller: Caller, Path((owner, tile)): Path<(String, String)>, sent: Sent) -> Answer<Json<Stored>> {
-    #[derive(Deserialize)]
-    #[serde(rename_all = "camelCase", deny_unknown_fields)]
-    struct Asked {
-        run: String,
-        #[serde(default)]
-        other_version: bool,
-    }
+async fn undo(State(this): State<Arc<Sharing>>, caller: Caller, Path((owner, tile)): Path<(String, String)>, sent: Body<UndoRun>) -> Answer<Json<Wrote>> {
     let tile = tile_to_change(&this, &caller, &owner, &tile).await?;
-    let Asked { run, other_version } = sent.json(UNDO_MOST).await?;
-    Ok(Json(Stored::of(&*this.boards.undo(&Writer::of(&caller), &tile, &run, other_version).await?)))
+    let UndoRun { run, other_version } = sent.json(UNDO_MOST).await?;
+    Ok(Json(Wrote::of(&*this.boards.undo(&Writer::of(&caller), &tile, &run, other_version).await?)))
 }
 
 /// The person no longer wants what somebody shares with them alone; a list is left where the lists are. The answer is the
