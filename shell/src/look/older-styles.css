@@ -1,0 +1,200 @@
+/*
+ * The older styles: soft, neon, paper, calm and contrast. Each changes single things of the areas, so
+ * this file stands after them. The newer looks have a file each in src/looks. Where an
+ * area's own rule counts in every style, the style's rule leaves its element out.
+ */
+
+/*
+ * The palette of every style comes in through the --board-* variables (useApplyTheme). What follows
+ * is the rest of a style: how tiles sit on the page, titles, lines and shadows. `clean` is the look
+ * without them and has no rules here. Colours of text are always token colours or mixes of two of them,
+ * so the contrast the tokens keep (shell/test/theme.test.ts) holds here too.
+ */
+
+/* soft: tiles float on soft shadows without a line, generous corners, gentle buttons. */
+:root[data-style='soft'] {
+  --tile-border: transparent;
+  --tile-shadow: var(--board-shadow);
+  --shadow-raised: 0 28px 64px -20px rgb(60 48 110 / 0.32), 0 2px 8px rgb(60 48 110 / 0.06);
+}
+
+:root[data-style='soft'][data-mode='dark'] {
+  --shadow-raised: 0 28px 64px -16px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.05);
+}
+
+:root[data-style='soft'] .tile-bar {
+  padding-left: 18px;
+}
+
+/* The dock's Chat keeps its accent ground (atelier.css). */
+:root[data-style='soft'] .button:not(.button-primary, .button-danger, .board-dock .chat-button, .memory-views > [aria-pressed='true']) {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--board-accent) 9%, var(--board-surface));
+}
+
+:root[data-style='soft'] .button:not(.button-primary, .button-danger, .board-dock .chat-button):hover {
+  background: color-mix(in srgb, var(--board-accent) 15%, var(--board-surface));
+}
+
+:root[data-style='soft'] :is(.dialog, .menu, .notices-panel, .chat-panel) {
+  border-color: transparent;
+  border-radius: 22px;
+}
+
+/* neon: thin lines in the accent, a glow around every tile, a heads-up title bar. */
+:root[data-style='neon'] {
+  --tile-border: color-mix(in srgb, var(--board-accent) 30%, var(--board-border));
+  --tile-shadow: var(--board-glow);
+}
+
+:root[data-style='neon'][data-mode='dark']:not([data-backdrop]) body {
+  background:
+    radial-gradient(1100px 520px at 50% -12%, color-mix(in srgb, var(--board-accent) 13%, transparent), transparent 70%),
+    var(--board-bg);
+  background-attachment: fixed;
+}
+
+:root[data-style='neon'] .tile-title {
+  color: color-mix(in srgb, var(--board-accent) 60%, var(--board-muted));
+  font-size: var(--fs-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+:root[data-style='neon'] .tile:hover {
+  --tile-border: color-mix(in srgb, var(--board-accent) 55%, var(--board-border));
+}
+
+:root[data-style='neon'] .button-primary {
+  box-shadow: 0 0 20px -4px color-mix(in srgb, var(--board-accent) 75%, transparent);
+}
+
+:root[data-style='neon'] :is(.dialog, .menu, .notices-panel, .chat-panel) {
+  border-color: color-mix(in srgb, var(--board-accent) 28%, var(--board-border));
+}
+
+/* paper: warm sheets with a ruled title bar, the title in the text face, small corners. */
+:root[data-style='paper'] {
+  --tile-shadow: var(--board-shadow);
+}
+
+:root[data-style='paper'] .tile-bar {
+  margin: 0 10px;
+  padding-left: 4px;
+  padding-right: 0;
+  border-bottom: 1px solid var(--board-border);
+}
+
+:root[data-style='paper'] .tile-title {
+  color: var(--board-fg);
+  font-size: var(--fs-l);
+  font-style: italic;
+  font-weight: var(--fw-strong);
+  letter-spacing: 0;
+}
+
+:root[data-style='paper'] .board-title {
+  font-weight: var(--fw-strong);
+  letter-spacing: -0.005em;
+}
+
+/*
+ * calm, the standard before day: hairlines and one soft shadow, titles in the text colour, a tile's actions under
+ * the pointer or with keyboard focus, one focus ring. A field's line keeps 3:1 against its ground.
+ */
+:root[data-style='calm'] {
+  --tile-shadow: var(--board-shadow);
+  --tile-shadow-hover: 0 2px 4px rgb(0 0 0 / 0.08), 0 8px 24px rgb(0 0 0 / 0.1);
+  --line-control: color-mix(in srgb, var(--board-fg) 28%, transparent);
+  --line-field: color-mix(in srgb, var(--board-fg) 50%, var(--board-surface));
+}
+
+:root[data-style='calm'][data-mode='dark'] {
+  --tile-shadow-hover: 0 2px 4px rgb(0 0 0 / 0.6), 0 8px 24px rgb(0 0 0 / 0.55);
+}
+
+:root[data-style='calm'] .tile:not(.gallery-preview):hover {
+  border-color: color-mix(in srgb, var(--board-fg) 36%, var(--tile-border));
+  box-shadow: var(--tile-shadow-hover);
+}
+
+:root[data-style='calm'] .tile-title {
+  color: var(--board-fg);
+  font-size: var(--fs-m);
+  letter-spacing: 0;
+}
+
+/* The heading's plate fits its words and starts where the tiles start; so does the way back on the pages around the board. */
+:root[data-style='calm'][data-backdrop] .topbar-heading {
+  flex: 0 1 auto;
+  margin: -8px auto -8px 0;
+  padding: 8px 20px 10px 16px;
+}
+
+:root[data-style='calm'][data-backdrop] .back-link {
+  margin-left: 0;
+}
+
+:root[data-style='calm'] .button:not(.button-primary, .button-danger, .board-dock .chat-button, .memory-views > [aria-pressed='true']) {
+  border-color: var(--line-control);
+}
+
+:root[data-style='calm'] .button:not(.button-primary, .button-danger, .board-dock .chat-button):hover {
+  border-color: color-mix(in srgb, var(--board-fg) 60%, transparent);
+}
+
+:root[data-style='calm'] .topbar-actions .button:not(.button-primary, .button-danger, [aria-pressed='true']) {
+  background: color-mix(in srgb, var(--board-surface) 72%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+:root[data-style='calm'] :is(.input:where(:not(.tile-run-places [aria-invalid='true'])), .chat-composer) {
+  border-color: var(--line-field);
+}
+
+:root[data-style='calm'] :focus-visible:where(:not([data-drop] > .tile)) {
+  outline: 2px solid var(--board-fg);
+  outline-offset: 2px;
+}
+
+/* A focused field draws its own line in the text colour, twice as strong, and no ring besides. */
+:root[data-style='calm'] :is(.input:focus, .chat-composer:focus-within) {
+  border-color: var(--board-fg);
+  outline: none;
+  box-shadow: 0 0 0 1px var(--board-fg);
+}
+
+/* contrast: strong lines, full-strength titles, actions always visible, a thick focus ring. */
+:root[data-style='contrast'] {
+  --hover: color-mix(in srgb, var(--board-fg) 12%, transparent);
+  --tile-edge: 2px;
+}
+
+:root[data-style='contrast'] .tile-title {
+  color: var(--board-fg);
+  font-size: var(--fs-l);
+  font-weight: var(--fw-bold);
+}
+
+:root[data-style='contrast'] .tile-action {
+  opacity: 1;
+}
+
+:root[data-style='contrast'] :is(.button, .input) {
+  border-width: 2px;
+}
+
+:root[data-style='contrast'] :is(.button, .input:where(:not(.tile-run-places [aria-invalid='true']))) {
+  border-color: var(--board-fg);
+}
+
+:root[data-style='contrast'] :focus-visible:where(:not([data-drop] > .tile)) {
+  outline: 3px solid var(--board-fg);
+  outline-offset: 2px;
+}
+
+/* The ring of an entry of the settings stays inside its list, as settings/settings.css has it. */
+:root:is([data-style='calm'], [data-style='contrast']) .settings-nav .settings-entry:focus-visible {
+  outline-offset: -3px;
+}

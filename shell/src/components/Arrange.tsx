@@ -90,7 +90,7 @@ interface ArrangeBarProps {
 /** What arrange mode is, Close gaps and Done; for the page, the tray of the widgets that are not on it. */
 export function ArrangeBar({ board, layout, folderName = null, online, waiting = false, announcement, onAdd, onDone, target, onTarget, pageWidgets = [], onFollowBoard, onCloseGaps, narrow = false, list = false, dayOrderEnds = false, dayCovers = false }: ArrangeBarProps) {
   const onPage = target === 'page';
-  // The height of what stays in view, for what the keyboard's focus scrolls to (styles.css): the whole
+  // The height of what stays in view, for what the keyboard's focus scrolls to (board.css): the whole
   // bar under the board's own, or on a narrow screen its first row, which holds Done.
   const section = useRef<HTMLElement>(null);
   const head = useRef<HTMLDivElement>(null);
@@ -137,7 +137,7 @@ export function ArrangeBar({ board, layout, folderName = null, online, waiting =
       <span className="arrange-hint-pointer">
         {t('Drag a tile to move it, its corner to resize it. With the keyboard: arrow keys move the focused tile, Shift and the arrow keys resize it.')}
       </span>
-      {/* On a touch screen (styles.css): a swipe scrolls, so a tile is held first. */}
+      {/* On a touch screen (board.css): a swipe scrolls, so a tile is held first. */}
       <span className="arrange-hint-touch">{t('Hold a tile a moment, then drag it to move it; drag its corner to resize it.')}</span>
       {dayCovers && <> {t('In this look the day stands at the top left. What it covers moves down.')}</>}
     </>
@@ -173,7 +173,7 @@ export function ArrangeBar({ board, layout, folderName = null, online, waiting =
           {t('Done')}
         </button>
       </div>
-      {/* On a narrow screen only the row above stays in view (styles.css). */}
+      {/* On a narrow screen only the row above stays in view (board.css). */}
       {narrow && (choice || follow || dayOrderEnds) && (
         <div className="arrange-how">
           {choice}

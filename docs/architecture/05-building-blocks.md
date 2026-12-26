@@ -491,6 +491,7 @@ flowchart LR
 - **It hears of changes on one stream** (`GET /api/events`) and never talks to a workspace.
 - **It stands between a tile and everything else.** A tile has `window.board`, a small script the hub puts into every tile's document, which talks to the page by `postMessage`. The page reads and writes the tile's data at the hub. The tile never sees the session, nor who is looking.
 - **Every look** is a set of values and one style sheet ([`DESIGN.md`](../../DESIGN.md)); **every text** is there in English and German (`shell/src/i18n/`).
+- **Its styles** are a file for each part, in the part's folder. `shell/src/styles.css` lists them in the order of the parts, because of two equally strong rules the later one wins; what changes the parts afterwards (the older styles, narrow and touch screens, the looks) comes after them.
 
 **Its parts** know what lies below them, and an area never knows the area beside it: `shell/test/modules.test.ts` has the parts in their order and holds this. An area is one folder with one door, its `index.ts`. The table below names those that have theirs. The other areas still lie in `shell/src/components` and reach each other and the hub through `client.ts`, which every area that gets its folder makes smaller; the test counts what is left to undo, and the count only goes down.
 
@@ -502,6 +503,7 @@ flowchart LR
 | **entry** | Who is signed in. The pages without a session, the menu of the account, its entries in the settings, the First steps card, and `usePasswordAgain`: a form that has the person show again that it is them | Codes, passkeys, sign-ins through other services and the way there and back; what a new session loads and an ended one forgets; where a first visit is, also on another device |
 | **day** | Today, the panels of the routines and of the rules, and their cards. The bell, for whoever says what each entry means. The panels of the notifications and of the instructions for the assistant | What was hidden or finished a moment ago and can still be taken back, and when the hub learns of it. When something new counts as seen, and how a browser becomes a device that is told |
 | **notes** | The window with what an assistant knows, the tile Memory and its graph, and the notes that people show each other | How the notes of all assistants become one picture, when they are read again, and what is done to one: put right, forgotten, shown or taken back |
+| **help** | The help at `/help` and the documentation below it, loaded only there | What this server offers and so what the text says, the search, and going to a place in a text that is still on its way |
 | **page** | The page, put together: it fills the places, and gives an area what it has to know of the others. For each kind of entry behind the bell its words and its buttons, which lead into every area (`shell/src/page/notices`) | |
 
 ## Inside storage

@@ -7,7 +7,7 @@ import fileClip from '../clips/file.mp4';
 import filePicture from '../clips/file.jpg';
 import startClip from '../clips/start.mp4';
 import startPicture from '../clips/start.jpg';
-import type { HelpClip as Clip, HelpClipName } from '../help.ts';
+import type { HelpClip as Clip, HelpClipName } from '../i18n/help/writing.ts';
 
 const CLIPS: Record<HelpClipName, { film: string; picture: string }> = {
   file: { film: fileClip, picture: filePicture },

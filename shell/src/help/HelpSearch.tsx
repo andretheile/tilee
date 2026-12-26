@@ -1,13 +1,15 @@
-// The help's search: over the whole text of every part's page, in the page itself (help.ts), since that
+// The help's search: over the whole text of every part's page, in the page itself (search.ts), since that
 // text is there already. What it finds stands under the field, each hit with its part, its heading and
 // the words around it, and leads to that place. The arrow keys go through the hits, Enter in the field
 // opens the first, and Escape empties the field.
 
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { helpPlaces, searchHelp, type HelpPartId, type HelpPlace, type HelpText } from '../help.ts';
+import { SearchIcon } from '../components/icons.tsx';
 import { linkTo } from '../hooks.ts';
+import type { HelpPartId } from '../i18n/help/parts.ts';
+import type { HelpText } from '../i18n/help/writing.ts';
 import { t } from '../i18n/index.ts';
-import { SearchIcon } from './icons.tsx';
+import { helpPlaces, searchHelp, type HelpPlace } from './search.ts';
 
 /** `base` and `part`: where the page stands (`helpAddress`). `onTop`: goes to the top of the page shown now. */
 export function HelpSearch({ text, base, part, onTop }: { text: HelpText; base: string; part: HelpPartId | null; onTop: () => void }) {

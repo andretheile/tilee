@@ -61,7 +61,7 @@ const PARTS = {
     components/TablesAndKept components/TileRun components/TileSetup components/WorkspaceSettings
   `,
   settings: 'components/Settings components/SettingsWindow components/StorageNote components/settings-entries',
-  help: 'help components/Help components/HelpClip components/HelpSearch',
+  help: '',
 
   page: 'App BoardApp SignedIn board-client board-shown early main components/Notices',
 } as const;
@@ -83,7 +83,6 @@ const LEFT: Readonly<Record<string, number>> = {
   'settings > workbench': 8,
   'sharing > board': 6, 'sharing > chat': 1, 'sharing > client': 10, 'sharing > page': 1,
   'tile > board': 3, 'tile > chat': 1, 'tile > client': 7,
-  'words > help': 2,
   'workbench > client': 15,
 };
 
@@ -134,5 +133,16 @@ describe('the parts of the page', () => {
     const inside = imports.filter(({ from, to }) => partOf(from) !== partOf(to) && fs.existsSync(path.join(SHELL_SRC, to.split('/')[0]!, 'index.ts')) && to !== `${to.split('/')[0]}/index.ts`);
     const doors = inside.filter(({ to }) => ORDER.includes(to.split('/')[0] as Part));
     expect(doors.map(({ from, to }) => `${from} > ${to}`)).toEqual([]);
+  });
+
+  it("the parts' styles stand in styles.css, in the order of the parts, and are brought by nothing else", () => {
+    const listed = [...fs.readFileSync(path.join(SHELL_SRC, 'styles.css'), 'utf8').matchAll(/^@import '\.\/([^']+)';$/gm)].map(([, file]) => file!);
+    const own = ORDER.flatMap((part) => (fs.existsSync(path.join(SHELL_SRC, part)) ? fs.readdirSync(path.join(SHELL_SRC, part)) : []).filter((file) => file.endsWith('.css')).map((file) => `${part}/${file}`));
+    expect(listed.toSorted()).toEqual(own.toSorted());
+    // These two change what the areas say.
+    expect(listed.slice(-2)).toEqual(['look/older-styles.css', 'parts/small-screens.css']);
+    const order = listed.slice(0, -2).map((file) => ORDER.indexOf(file.split('/')[0] as Part));
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+    expect(files.filter((file) => /^import .*\.css';$/m.test(fs.readFileSync(path.join(SHELL_SRC, file), 'utf8')))).toEqual(['main.tsx']);
   });
 });

@@ -2,7 +2,7 @@
 
 A board belongs to one person. Its richness is in that person's tiles and what they hold; the page around them stays calm and out of the way.
 
-`shell/src/shared/theme.ts` holds the values, `shell/src/shared/looks.ts` what a style changes besides them, `shell/src/styles.css` and `shell/src/atelier.css` the page's styles, and `shell/test/theme.test.ts` checks what this file promises.
+`shell/src/shared/theme.ts` holds the values, `shell/src/shared/looks.ts` what a style changes besides them, `shell/src/styles.css` (the list of a file for each area) and `shell/src/atelier.css` the page's styles, and `shell/test/theme.test.ts` checks what this file promises.
 
 ## For every style
 - **Calm chrome.** When the board is healthy and connected, its status stays quiet: a small dot and small text that keeps its contrast. No glowing status dots, rows of pills or pulsing badges. Alerts (unpublished changes, problems, a workspace offline) show only while there is one.

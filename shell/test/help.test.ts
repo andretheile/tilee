@@ -9,10 +9,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { SigninOptions } from '../src/server/index.ts';
-import { HELP_DEPENDS, HELP_GROUPS, HELP_PARTS, helpAddress, helpFacts, helpPlaces, searchHelp, sections, UNKNOWN_FACTS, type HelpFacts, type HelpText, type HelpWriter } from '../src/help.ts';
+import { helpAddress } from '../src/help/address.ts';
+import { HELP_DEPENDS, helpFacts, UNKNOWN_FACTS } from '../src/help/facts.ts';
+import { helpPlaces, searchHelp, sections } from '../src/help/search.ts';
 import { de } from '../src/i18n/de.ts';
 import { helpDe } from '../src/i18n/help/de.ts';
 import { helpEn } from '../src/i18n/help/en.ts';
+import { HELP_GROUPS, HELP_PARTS } from '../src/i18n/help/parts.ts';
+import type { HelpFacts, HelpText, HelpWriter } from '../src/i18n/help/writing.ts';
 import { loadGerman, setLanguage } from '../src/i18n/index.ts';
 import { scanFile, scanShell, SHELL_SRC, type Scan } from './i18n-scan.ts';
 
