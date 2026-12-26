@@ -399,7 +399,7 @@ export type BoardResponse = {
   appName: string;
   mode: HubMode;
   /** The handle of the account. */
-  user: string | null;
+  user: string;
   widgetOrigin: string;
   board: BoardLayout;
   theme: ThemeFile;
@@ -1266,8 +1266,8 @@ export type InternetLevel = 'search' | 'off' | 'sites' | 'open';
 export type ItemChange = {
   list: string;
   id: string;
-  set?: Record<string, unknown>;
-  add?: Record<string, Record<string, unknown>>;
+  set?: Record<string, PlainValue>;
+  add?: Record<string, Record<string, PlainValue>>;
   once?: string;
 };
 
@@ -2490,7 +2490,7 @@ export type PinnedTile = {
   collapsed?: boolean;
 };
 
-/** A value that `where` can compare with: no list and no object. */
+/** A value that is no list and no object, such as what `where` can compare with. */
 export type PlainValue = string | number | boolean | null;
 
 /** A question that was prepared, as its person sees it. */
