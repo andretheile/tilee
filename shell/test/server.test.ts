@@ -113,6 +113,18 @@ describe('an answer that is kept', () => {
     expect(sent).toHaveLength(2);
   });
 
+  it('is asked for again while it is on its way, as that answer may be older than the news', async () => {
+    openStream(HOLDER);
+    Stream.now.says('rules', {});
+    expect(sent).toHaveLength(0);
+    void rules.load();
+    Stream.now.says('rules', {});
+    expect(sent).toHaveLength(2);
+    await sent[1]!.answer(answer('new'));
+    await sent[0]!.answer(answer('old'));
+    expect(known()).toEqual(['new']);
+  });
+
   it('is forgotten when the person is signed out, and so is what was on its way for them', async () => {
     void rules.load();
     await sent[0]!.answer(answer('theirs'));
