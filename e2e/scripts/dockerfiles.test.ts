@@ -3,11 +3,14 @@
 // ("the --network option requires BuildKit") or misreads it (a heredoc becomes instructions of its
 // own; a `# syntax=` line is ignored). Docker Desktop builds with BuildKit, so a build on a
 // developer's machine does not show it (a `RUN --network=none`, for one, builds there). This
-// test reads the Dockerfiles and fails on anything BuildKit-only; no Docker is needed.
+// test reads the Dockerfiles and fails on anything BuildKit-only; no Docker is needed. It also holds
+// them to how they compile what is in Rust (docker/rust.sh).
 
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { ROOT } from '../support/hub.ts';
 
 const DOCKER_DIR = path.join(ROOT, 'docker');
@@ -72,6 +75,36 @@ describe('the Dockerfiles build with the classic builder (the server has no Buil
       expect(buildKitOnly(fs.readFileSync(path.join(DOCKER_DIR, file), 'utf8'))).toEqual([]);
     });
   }
+
+  it('every image with a program in Rust compiles the libraries of others in a layer that a change of ours leaves alone', () => {
+    const inRust = files.filter((file) => fs.readFileSync(path.join(DOCKER_DIR, file), 'utf8').includes('${RUST_IMAGE}'));
+    expect(inRust.sort()).toEqual(['embed.Dockerfile', 'hub.Dockerfile', 'link.Dockerfile', 'provisioner.Dockerfile', 'workspace.Dockerfile']);
+    for (const file of inRust) {
+      const steps = instructions(fs.readFileSync(path.join(DOCKER_DIR, file), 'utf8'));
+      const packages = steps.map((step) => /^RUN sh rust\.sh programs (.+)$/.exec(step)?.[1]).find(Boolean);
+      const from = steps.findIndex((step) => /^FROM \$\{RUST_IMAGE\} AS (?!outline$)/.test(step));
+      // Nothing of our crates is there before the libraries are, and they are those of the same packages.
+      expect(steps.slice(from + 1, from + 5), file).toEqual(['WORKDIR /src', 'COPY --from=outline /outline/ ./', `RUN sh rust.sh libraries ${packages}`, 'COPY crates/ crates/']);
+    }
+  });
+
+  it('the outline of the workspace has every crate with its programs and nothing of what they do', () => {
+    const src = fs.mkdtempSync(path.join(os.tmpdir(), 'rust-outline-'));
+    onTestFinished(() => fs.rmSync(src, { recursive: true }));
+    const outline = path.join(src, 'outline');
+    for (const name of ['Cargo.toml', 'Cargo.lock']) fs.copyFileSync(path.join(ROOT, name), path.join(src, name));
+    fs.copyFileSync(path.join(DOCKER_DIR, 'rust.sh'), path.join(src, 'rust.sh'));
+    fs.cpSync(path.join(ROOT, 'crates'), path.join(src, 'crates'), { recursive: true });
+    execFileSync('sh', ['rust.sh', 'outline', outline], { cwd: src });
+    const targets = (folder: string) => {
+      const said = execFileSync('cargo', ['metadata', '--locked', '--no-deps', '--format-version', '1'], { cwd: folder, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+      const packages = JSON.parse(said).packages as { name: string; dependencies: unknown[]; targets: { name: string; kind: string[] }[] }[];
+      return packages.map((one) => [one.name, one.dependencies.length, one.targets.filter(({ kind }) => ['lib', 'bin'].includes(kind[0]!)).map(({ name, kind }) => `${kind[0]} ${name}`)]);
+    };
+    expect(targets(outline)).toEqual(targets(ROOT));
+    const sources = fs.readdirSync(outline, { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.rs'));
+    expect(new Set(sources.map((file) => fs.readFileSync(path.join(outline, file), 'utf8')))).toEqual(new Set(['', 'fn main() {}\n']));
+  });
 
   it('the check sees each kind of BuildKit-only syntax, and lets the classic one pass', () => {
     const bad = [

@@ -23,12 +23,19 @@ ARG RUST_IMAGE=rust:1.97.0-slim-trixie@sha256:686a437ead83701e8f871e66e838c3ec55
 FROM ${DOCKER_CLI_IMAGE} AS docker-cli
 
 # ---------------------------------------------------------------- build the provisioner
-# Without rust-toolchain.toml, which would have rustup fetch the tools for development too.
+# As in hub.Dockerfile, the libraries of others first (docker/rust.sh).
+FROM ${RUST_IMAGE} AS outline
+WORKDIR /src
+COPY Cargo.toml Cargo.lock docker/rust.sh ./
+COPY crates/ crates/
+RUN sh rust.sh outline /outline
+
 FROM ${RUST_IMAGE} AS build
 WORKDIR /src
-COPY Cargo.toml Cargo.lock ./
+COPY --from=outline /outline/ ./
+RUN sh rust.sh libraries tilee-provisioner
 COPY crates/ crates/
-RUN cargo build --release --locked --package tilee-provisioner
+RUN sh rust.sh programs tilee-provisioner
 
 # ---------------------------------------------------------------- the provisioner
 FROM ${DEBIAN_IMAGE}
