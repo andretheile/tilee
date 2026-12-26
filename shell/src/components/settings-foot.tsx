@@ -1,4 +1,4 @@
-// The foot of the settings window (SettingsWindow.tsx). An entry saves what is switched or chosen in it
+// The foot of the settings window (settings/SettingsWindow.tsx). An entry saves what is switched or chosen in it
 // at once, so the window has no button that ends it. A form with a button of its own says so: a long
 // one puts its buttons at the window's foot, where they stay in view (`SettingsFoot`), and each says
 // while something typed in it is not saved (`useUnsaved`). The window then asks before it leaves it.

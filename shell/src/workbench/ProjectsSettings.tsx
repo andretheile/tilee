@@ -3,6 +3,7 @@
 
 import { useEffect, useRef } from 'react';
 import { useAction } from '../action.ts';
+import { session } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { Hosts, MainPackage, PackagesList } from '../parts/ProjectParts.tsx';
 import { useLoaded, type Project } from '../server/index.ts';
@@ -10,7 +11,6 @@ import { LicenceLine, projectName, ProjectRequestCard, purposeWords, readWith } 
 import { answerProject, projects, removeProject } from './projects.ts';
 import { ProjectSettingsForm } from './ProjectSettingsForm.tsx';
 import { SettingProposals } from './SettingProposals.tsx';
-import { useSurroundings } from './surroundings.ts';
 
 const STATE: Record<Project['state'], () => string> = {
   ready: () => t('ready'),
@@ -26,7 +26,7 @@ const STATE: Record<Project['state'], () => string> = {
  */
 export function ProjectsSettings({ project }: { project: string | null }) {
   const { value } = useLoaded(projects);
-  const { noBuilder } = useSurroundings();
+  const { noBuilder } = session.use();
   const { busy, error, run } = useAction();
   const ref = useRef<HTMLDivElement>(null);
   const shown = useRef<string | null>(null);

@@ -1,21 +1,15 @@
 // What signing in and the account need of the rest of the page, which the page gives them (page/entry.tsx).
 
 import { createContext, useContext } from 'react';
-import type { ThemeFile, WorkspaceStatus } from '../shared/index.ts';
+import type { ThemeFile } from '../shared/index.ts';
 
 export interface Surroundings {
   /** The server's name (APP_NAME). */
   appName: string;
   /** The board belongs to an account of a server. */
   accounts: boolean;
-  /** Where the person's AI runs, as the hub says it is now; null on a board without one. */
-  workspace: WorkspaceStatus | null;
   /** The board's own theme, also while another look is tried on it. */
   ownTheme: ThemeFile | null;
-  /** The zip file of the person's tiles, handed to the browser; `left`: how many files are missing in it. */
-  downloadTiles: (from?: 'hub') => Promise<{ left: number }>;
-  /** The person has no builder: the assistant answers their first request. */
-  noBuilder: boolean;
 }
 
 const Around = createContext<Surroundings | null>(null);

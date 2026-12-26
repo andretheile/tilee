@@ -32,7 +32,7 @@ use super::entry::{Reader, Shown};
 use super::offers::Prepared;
 use super::search::{self, What};
 use super::takes::{Agreed, Wanted, unknown_entry};
-use super::updates::{Update, Yes};
+use super::updates::{ToMerge, Update, Yes};
 use super::{ShownWhole, visitors};
 use crate::proposals;
 use crate::starters::IdeaWords;
@@ -65,6 +65,7 @@ pub fn routes(library: &Arc<Library>) -> Routes {
         .at("/api/library/prepared/{tile}", Who::PERSON, get(prepared).with_state(on()))
         .at("/api/library/standing/{tile}", Who::PERSON, get(standing).with_state(on()))
         .at("/api/library/updates/{tile}", Who::PERSON, get(update).post(renew).with_state(on()))
+        .at("/api/library/updates/{tile}/merge", Who::PERSON, post(lay_out).with_state(on()))
         .at("/api/library/{id}/take", Who::PERSON, post(take).with_state(on()))
         .at("/api/library/{id}", Who::PERSON, get(one).delete(withdraw).with_state(on()))
         .at("/api/widgets/search", Who::PERSON, routing::post(search).with_state(on()))
@@ -327,6 +328,15 @@ async fn renew(State(library): On, caller: Caller, Path(tile): Path<String>, Que
     let yes = sent.json(A_YES).await?;
     let reader = asked.reader(&library, &caller).await?;
     Ok((StatusCode::ACCEPTED, Json(library.renew(&caller, &reader, &tile, yes).await?)))
+}
+
+async fn lay_out(State(library): On, caller: Caller, Path(tile): Path<String>, Query(asked): Query<Asked>, sent: Body<ToMerge>) -> Answer<Json<Done>> {
+    only_a_person(&caller, UPDATES)?;
+    let tile = named(&tile)?;
+    let shown = sent.json(A_YES).await?;
+    let reader = asked.reader(&library, &caller).await?;
+    library.lay_out(&reader, &tile, &shown).await?;
+    Ok(Json(Done::IT_IS))
 }
 
 /// What a builder offers its person instead of building something.

@@ -10,7 +10,7 @@ use tilee_rules::manifest::Size;
 use tilee_rules::taken::{File, MANIFEST, PAGE};
 use tilee_rules::{say, text};
 
-use super::{Files, Kind, Listed, Texts, VERSION, Worded, Words, Wrong, other_field, version};
+use super::{Files, Kind, Listed, Texts, VERSION, Worded, Words, Wrong, is_licence, other_field, version};
 use crate::copy::Copy;
 use crate::page::page_faults;
 use crate::private::private_lines;
@@ -154,8 +154,8 @@ impl Card {
         static ADDRESS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[@/:<>\\]|[\p{L}\p{N}-]\.\p{L}{2}").expect("the expression is one"));
         if text::trim(name).is_empty() || text::units(name) > 60 {
             Err("\"credit\" must be 1 to 60 characters, or left out")
-        } else if name.contains(text::is_control_or_bidi) {
-            Err("\"credit\" has a control character or one that changes the direction of text")
+        } else if text::hides_beside_emoji(name) {
+            Err("\"credit\" has a control character, one that changes the direction of text, or another that does not show")
         } else if ADDRESS.is_match(name) {
             Err("\"credit\" is a name as its maker wants to be credited, never a handle, a mail address or an address of a site")
         } else {
@@ -191,7 +191,7 @@ impl Card {
         if licence.is_none() {
             wrong.push("\"licence\" must name the licence by its SPDX identifier, such as Apache-2.0".into());
         }
-        let words = Worded::read(fields, &mut wrong);
+        let words = Worded::read(fields, Words::TITLE_MAX, &mut wrong);
         match (version, size, tags, licence, words) {
             (Some(version), Some(size), Some(tags), Some(licence), Some(words)) if wrong.is_empty() => {
                 Ok(Self { version, size, tags, credit: credit.and_then(Result::ok), licence: licence.to_owned(), words })
@@ -218,8 +218,4 @@ fn read_tags(value: &Value) -> Option<Vec<String>> {
         tags.push(tag.to_owned());
     }
     Some(tags)
-}
-
-fn is_licence(name: &str) -> bool {
-    (1..=40).contains(&name.len()) && name.starts_with(|c: char| c.is_ascii_alphanumeric()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'+' | b'-'))
 }

@@ -57,6 +57,42 @@ function behindVite(hub: string): Plugin {
   };
 }
 
+/** The names of files that import each other in a circle, in the order they do, or null: `files` says what each of them imports. */
+export function circleOf(files: Record<string, string[]>): string[] | null {
+  const through = new Set<string>();
+  const follow = (file: string, path: string[]): string[] | null => {
+    if (path.includes(file)) return path.slice(path.indexOf(file));
+    if (through.has(file)) return null;
+    for (const next of files[file] ?? []) {
+      const circle = follow(next, [...path, file]);
+      if (circle) return circle;
+    }
+    through.add(file);
+    return null;
+  };
+  for (const file of Object.keys(files)) {
+    const circle = follow(file, []);
+    if (circle) return circle;
+  }
+  return null;
+}
+
+/**
+ * Ends the build when files of the page import each other in a circle. One of them then runs before what it needs
+ * is there, and the page may not start at all, while its types and its tests know nothing of files.
+ */
+function noCircles(): Plugin {
+  return {
+    name: 'tilee-no-circles',
+    apply: 'build',
+    generateBundle(_, bundle) {
+      const files = Object.values(bundle).flatMap((file) => (file.type === 'chunk' ? [[file.fileName, file.imports] as const] : []));
+      const circle = circleOf(Object.fromEntries(files));
+      if (circle) this.error(`These files of the page import each other: ${circle.join(', ')}`);
+    },
+  };
+}
+
 /**
  * Which of the page's code goes into which file. Left alone, the bundler makes a file of its own for
  * every set of parts (src/chunks.ts) that share some code, more than twenty of them. The first group
@@ -64,12 +100,13 @@ function behindVite(hub: string): Plugin {
  *
  * - what the first script needs, which must stay small and is all it waits for;
  * - what every page needs, one file: all that the main script imports itself;
- * - what several parts share, a file for each set of them, but a small one goes into its neighbour's.
+ * - what several parts share, a file for each set of them. A small one stays a file of its own: a file then only
+ *   imports what at least the same parts need, and with `entriesAwareMergeThreshold` two files can import each other.
  */
 const CHUNKS = [
   { name: 'first', test: /[\\/]src[\\/](?:i18n[\\/]which|board-shown)\.ts$|preload-helper/ },
   { name: 'base', tags: ['$initial' as const], test: (id: string) => !id.endsWith('early.ts') },
-  { name: 'shared', minShareCount: 2, entriesAware: true, entriesAwareMergeThreshold: 10_000 },
+  { name: 'shared', minShareCount: 2, entriesAware: true },
 ];
 
 /**
@@ -80,7 +117,7 @@ const CHUNKS = [
 export const DOOR = /[\\/]src[\\/]\w+[\\/]index\.ts$/;
 
 export default defineConfig({
-  plugins: [react(), earlyScript(), ...(process.env.HUB ? [behindVite(process.env.HUB)] : [])],
+  plugins: [react(), earlyScript(), noCircles(), ...(process.env.HUB ? [behindVite(process.env.HUB)] : [])],
   build: {
     outDir: 'dist',
     emptyOutDir: true,

@@ -3,6 +3,7 @@
 
 import { useState } from 'react';
 import { JobIcon, PencilIcon, PlugIcon, SettingsIcon, WrenchIcon } from '../components/icons.tsx';
+import { session } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { withFocus, type OwnTile, type TileAddition, type TileCommand } from '../parts/tile-additions.ts';
 import { canReach } from '../rules/workspace.ts';
@@ -17,7 +18,6 @@ import { PushAddressDialog } from './PushAddressDialog.tsx';
 import { ScriptBody, ScriptDialog } from './Script.tsx';
 import { useTileSetup } from './setup.ts';
 import { SetupCard } from './SetupCard.tsx';
-import { useSurroundings } from './surroundings.ts';
 import { tileRunLine, waitsForYes } from './tile-run.ts';
 import type { AtHome } from './TileRunBody.tsx';
 import { TileRunCard, TileRunDialog } from './TileRunCard.tsx';
@@ -25,7 +25,7 @@ import { TileRunCard, TileRunDialog } from './TileRunCard.tsx';
 type Open = 'home' | 'push' | 'script' | { jobsUnder: HTMLElement };
 
 export function useOnTile({ name, title, board, info, onProjects }: OwnTile): TileAddition {
-  const { onHub, acting, noBuilder } = useSurroundings();
+  const { onHub, acting, noBuilder } = session.use();
   const [open, setOpen] = useState<Open | null>(null);
   // A tile that runs at the connector: the person chose to see it before saying yes.
   const [notNow, setNotNow] = useState(false);

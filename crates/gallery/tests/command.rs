@@ -65,6 +65,15 @@ impl Folder {
         self.write(&format!("projects/{name}/lock.txt"), &format!("example-sync==1.2.0 --hash=sha256:{}\n", "a".repeat(64)));
     }
 
+    fn look(&self, name: &str, change: impl FnOnce(&mut Value)) {
+        let light = json!({ "bg": "#cfe6e6", "surface": "#f7fdfc", "fg": "#06282b", "muted": "#1e4447", "border": "#a9cfce" });
+        let dark = json!({ "bg": "#04181c", "surface": "#0c2b31", "fg": "#e3fbf8", "muted": "#a4d0cd", "border": "#1d474e" });
+        let words = |title: &str| json!({ "title": title, "description": title });
+        let mut look = json!({ "version": 1, "licence": "Apache-2.0", "en": words("Harbour"), "de": words("Hafen"), "look": { "base": "day", "light": light, "dark": dark } });
+        change(&mut look);
+        self.write(&format!("looks/{name}.json"), &look.to_string());
+    }
+
     fn write(&self, file: &str, text: &str) {
         let path = self.0.path().join(file);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -173,7 +182,7 @@ fn what_does_not_belong_into_a_gallery_is_named_with_the_place_where_it_belongs(
         &folder.faults(),
         &[
             "packing-list/ is at the top of the gallery: the folder of an idea belongs into tiles/ (tiles/packing-list/)",
-            "source.json is at the top of the gallery, which has only tiles/, projects/, README.md, LICENSE and what begins with a dot",
+            "source.json is at the top of the gallery, which has only tiles/, projects/, looks/, README.md, LICENSE and what begins with a dot",
             "projects/lock.txt: projects/ has only folders",
             "tiles/playbook.md: tiles/ has only folders",
         ],
@@ -213,6 +222,65 @@ fn a_gallery_has_every_project_that_its_ideas_run_and_no_other() {
 
     fs::remove_dir_all(folder.0.path().join("projects")).unwrap();
     begin(&folder.faults(), &["tiles/sync-runs/widget.json: widget.json names the project example_sync, which the gallery does not have"]);
+}
+
+#[test]
+fn looks_are_published_in_a_list_of_their_own_and_the_index_stays_as_it_was() {
+    let folder = Folder::with_both();
+    let index = |out: &Folder| out.read("site/index.json");
+    let publish = |out: &Folder| tilee_gallery(&["index", folder.path(), "--out", &format!("{}/site", out.path())]);
+    let (without, with) = (Folder::empty(), Folder::empty());
+    assert_eq!(publish(&without).code, 0);
+    folder.look("harbour", |_| ());
+    folder.look("cookbook", |look| look["credit"] = "Mira".into());
+    let said = publish(&with);
+    assert_eq!((said.code, said.err, said.out.trim_end().ends_with(": 1 idea, 1 project and 2 looks, no faults")), (0, vec![], true));
+    // A hub from before there were looks reads an index that knows nothing of them.
+    assert_eq!(index(&with), index(&without));
+    assert_eq!(
+        (without.names("site"), with.names("site/looks")),
+        (vec!["index.json".into(), "projects".into(), "tiles".into()], vec!["cookbook.json".into(), "harbour.json".into()])
+    );
+    let looks: Value = serde_json::from_str(&with.read("site/looks.json")).unwrap();
+    assert_eq!(
+        (&looks["format"], &looks["looks"][0]["name"], &looks["looks"][0]["credit"], &looks["looks"][1]["name"]),
+        (&json!(1), &json!("cookbook"), &json!("Mira"), &json!("harbour"))
+    );
+
+    let check = || tilee_gallery(&["check", "--dir", &format!("{}/site", with.path()), "--published"]);
+    assert_eq!(check().code, 0);
+    fs::remove_file(with.0.path().join("site/looks/harbour.json")).unwrap();
+    begin(&check().err, &["looks.json is not the one of this gallery"]);
+    fs::remove_file(with.0.path().join("site/looks.json")).unwrap();
+    begin(&check().err, &["looks.json is missing"]);
+
+    folder.write("looks.json", "{}");
+    begin(&folder.faults(), &["looks.json is in the folder: it is made when the gallery is published"]);
+}
+
+#[test]
+fn a_look_is_one_file_of_a_name_and_what_is_wrong_with_it_is_said() {
+    let folder = Folder::empty();
+    folder.look("harbour", |look| look["look"]["light"]["muted"] = "#7f9a9c".into());
+    folder.look("quay", |look| _ = look.as_object_mut().unwrap().remove("de"));
+    let said = tilee_gallery(&["check", "--dir", folder.path()]);
+    assert_eq!(said.code, 0);
+    begin(&said.err, &["note: looks/harbour.json: light.muted is shown as #", "note: looks/quay.json: it has no German title and description"]);
+
+    folder.look("css", |look| look["look"]["css"] = "body {}".into());
+    folder.look("mail", |look| look["licence"] = "MIT".into());
+    folder.write("looks/Big Look.json", "{}");
+    folder.write("looks/more/a.json", "{}");
+    symlink(folder.0.path().join("looks/harbour.json"), folder.0.path().join("looks/link.json")).unwrap();
+    let faults = [
+        "looks/Big Look.json: Big Look.json is not a look's file",
+        "looks/css.json: The look is not accepted as it is: \"look\": css is not a field of a look",
+        "looks/link.json: looks/ has only files",
+        "looks/mail.json: The product's gallery takes looks under Apache-2.0 only; this one says MIT.",
+        "looks/more: looks/ has only files",
+    ];
+    begin(&tilee_gallery(&["index", folder.path()]).err.into_iter().filter(|line| !line.starts_with("note: ")).collect::<Vec<_>>(), &faults);
+    assert_eq!(folder.names(""), ["looks"]);
 }
 
 #[test]
@@ -261,12 +329,21 @@ fn a_copy_is_made_anew_from_a_commit_and_says_which_one_it_is() {
         assert_eq!(commit.len(), digits);
         copy.idea("gone", &json!({}));
         copy.project("gone_sync");
+        copy.look("gone", |_| ());
+        copy.write("looks.json", "{}");
         copy.write("source.json", "{ \"repository\": \"https://ideas.example.org/gallery.git\", \"commit\": \"\" }");
 
         let said = tilee_gallery(&["pull", checkout.path(), "--into", copy.path()]);
         assert_eq!((said.code, said.err), (0, vec![]));
         assert_eq!(copy.names(""), ["index.json", "projects", "source.json", "tiles"]);
         assert_eq!((copy.names("tiles"), copy.names("projects")), (vec!["sync-runs".into()], vec!["example_sync".into()]));
+        checkout.look("harbour", |_| ());
+        checkout.commit();
+        assert_eq!(tilee_gallery(&["pull", checkout.path(), "--into", copy.path()]).code, 0);
+        assert_eq!((copy.names("looks"), copy.read("looks.json").contains("\"name\": \"harbour\"")), (vec!["harbour.json".into()], true));
+        checkout.git(&["reset", "-q", "--hard", "HEAD~1"]);
+        assert_eq!(tilee_gallery(&["pull", checkout.path(), "--into", copy.path()]).code, 0);
+        assert_eq!(copy.names(""), ["index.json", "projects", "source.json", "tiles"]);
         assert_eq!(copy.read("source.json"), format!("{{\n  \"repository\": \"https://ideas.example.org/gallery.git\",\n  \"commit\": \"{commit}\"\n}}\n"));
         assert_eq!(fs::metadata(copy.0.path().join(script)).unwrap().permissions().mode() & 0o111, 0o111);
     }

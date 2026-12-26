@@ -9,14 +9,15 @@ import { CheckIcon, SpinnerIcon } from '../components/icons.tsx';
 import { waitingWord } from '../components/Waking.tsx';
 import { linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
+import { toBoard } from '../parts/to-board.ts';
 import { hasAssistantHere } from '../rules/assistants.ts';
 import { canReach } from '../rules/workspace.ts';
-import type { PageKind } from '../server/index.ts';
-import { hasPinnedWidget, type BoardResponse } from '../shared/index.ts';
+import type { PageKind, BoardResponse } from '../server/index.ts';
+import { hasPinnedWidget } from '../shared/index.ts';
+import { useWaking } from '../workspace/index.ts';
 import { around } from './around.ts';
 import { SmallPicture } from './Mark.tsx';
 import { EMPTY_OUTLINE, knownPages } from './pages.ts';
-import { useSurroundings, useWaking } from './surroundings.ts';
 
 /** Made-up pages, as on every card of the gallery. */
 function example() {
@@ -34,14 +35,13 @@ const memoryTile = (board: BoardResponse): string | undefined => Object.keys(boa
 
 /** The card's button, which puts the tile back on the board. */
 function PutBack({ board, titleId }: { board: BoardResponse; titleId: string }) {
-  const { putOnBoard, showTile } = useSurroundings();
   const [added, setAdded] = useState(false);
   const { busy, error, run } = useAction();
   const waking = useWaking();
   const there = memoryTile(board)!;
   const reachable = canReach(board.workspace);
   const add = async () => {
-    await putOnBoard(there);
+    await toBoard.putOnBoard(there, board.widgets[there]!.manifest.size);
     setAdded(true);
   };
   return (
@@ -56,7 +56,7 @@ function PutBack({ board, titleId }: { board: BoardResponse; titleId: string }) 
               href="/"
               onClick={(event) => {
                 linkTo('/')(event);
-                if (event.defaultPrevented) showTile(there);
+                if (event.defaultPrevented) toBoard.showTile(there);
               }}
             >
               {t('Open my board')}

@@ -4,8 +4,8 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useHeld } from '../parts/held.ts';
 import type { ChatMessage, Conversation } from '../server/index.ts';
+import { useSigninOptions } from '../server/index.ts';
 import { conversationMode } from '../shared/index.ts';
-import { useAround } from './around.ts';
 import type { ChatView } from './conversations.ts';
 import { texts, textIn, write } from './input.ts';
 import { TEXT_MAX } from './send-words.ts';
@@ -44,7 +44,8 @@ interface Of {
 
 export function useComposing({ conversation, view, standing: { blocked }, attaching, asking, field, follow }: Of): Composing {
   const text = useHeld(texts)[conversation] ?? '';
-  const { hears } = useAround();
+  // This server writes down what somebody says.
+  const hears = useSigninOptions()?.voice === true;
   const files = useRef(attaching.files);
   files.current = attaching.files;
   const [isSending, setSending] = useState(false);

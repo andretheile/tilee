@@ -11,7 +11,7 @@ type Kind = 'admin-proposal' | 'admin-workspace-failed' | 'admin-removal' | 'adm
 export const administratorNotices: WordsOf<Kind> = {
   'admin-proposal': (notice) => ({
     title: t('“{title}” is proposed for everyone', { title: notice.title }),
-    sentence: t('By @{handle}.', { handle: notice.handle }),
+    sentence: notice.of === 'look' ? t('A look by @{handle}.', { handle: notice.handle }) : t('By @{handle}.', { handle: notice.handle }),
     action: {
       label: t('Open Proposals'),
       run: () => {

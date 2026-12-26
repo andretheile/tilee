@@ -21,23 +21,18 @@ const PARTS = {
     components/Markdown components/Part components/Skeleton components/Steps components/SwitchRow components/Waking
     components/icons components/people components/settings-foot
   `,
-  look: `
-    look looks/* theme-file components/Backdrop components/ChooseLook components/Ornament components/StylePicker components/TryLook
-  `,
+  // Where the person's own programs run, and whether they can be reached now.
+  workspace: '',
+  look: 'looks/*',
   // Which AI a person has, and what it can do now: every area may ask that.
   agents: '',
-  // What every area still shares: it goes, piece by piece, to the areas.
-  client: 'client',
 
   // All of it is in its folder.
   tile: '',
   // Signing in and the account: every area may know who is there.
   entry: '',
 
-  board: `
-    folders layout list new-tiles show-new-tiles components/AddTile components/Arrange components/Board
-    components/Chrome components/FolderDialogs components/History components/TakenOff components/TileSheet components/Wall
-  `,
+  board: '',
   day: '',
   chat: '',
   notes: '',
@@ -47,10 +42,10 @@ const PARTS = {
   visitors: '',
   gallery: '',
   workbench: '',
-  settings: 'components/Settings components/SettingsWindow components/StorageNote components/settings-entries',
+  settings: '',
   help: '',
 
-  page: 'App BoardApp SignedIn board-client board-shown early main components/Notices components/Place',
+  page: 'App BoardApp SignedIn board-shown early main components/Notices',
 } as const;
 
 type Part = keyof typeof PARTS;
@@ -59,16 +54,9 @@ const ORDER = Object.keys(PARTS) as Part[];
 const BESIDE: readonly Part[] = ['board', 'day', 'chat', 'notes', 'sharing', 'visitors', 'gallery', 'workbench', 'settings', 'help'];
 
 /** How many imports still go where none may, by direction. Lower a number when some are gone; never raise one. */
-const LEFT: Readonly<Record<string, number>> = {
-  'board > client': 6, 'board > page': 1, 'board > settings': 1, 'board > sharing': 1,
-  'client > board': 3, 'client > tile': 1,
-  'look > client': 2, 'look > tile': 1,
-  'page > client': 3,
-  'parts > client': 2,
-  'settings > board': 2, 'settings > client': 3,
-};
+const LEFT: Readonly<Record<string, number>> = {};
 
-const may = (from: Part, to: Part): boolean => to !== 'client' && ORDER.indexOf(to) < ORDER.indexOf(from) && !(BESIDE.includes(from) && BESIDE.includes(to));
+const may = (from: Part, to: Part): boolean => ORDER.indexOf(to) < ORDER.indexOf(from) && !(BESIDE.includes(from) && BESIDE.includes(to));
 
 const files = fs
   .readdirSync(SHELL_SRC, { recursive: true, encoding: 'utf8' })
@@ -84,6 +72,16 @@ function partOf(file: string): Part | null {
   const name = file.replace(/\.tsx?$/, '');
   return placed.find((one) => one.name === name || (one.name.endsWith('/*') && name.startsWith(one.name.slice(0, -1))))?.part ?? null;
 }
+
+/** What each file brings along when it loads: neither types nor what loads later. */
+const brings = new Map(
+  files.map((from) => [
+    from,
+    [...fs.readFileSync(path.join(SHELL_SRC, from), 'utf8').matchAll(/^(?:import|export)\s+(?!type\b)(?:[^;'{]*(?:\{([^}]*)\})?\sfrom\s+)?'(\.[^']+\.tsx?)';/gm)]
+      .filter(([, names]) => names === undefined || names.split(',').some((name) => name.trim() && !name.trim().startsWith('type ')))
+      .map(([, , spec]) => path.posix.join(path.posix.dirname(from), spec!)),
+  ]),
+);
 
 /** Every import in the page's code, of types too, and of what loads later. */
 const imports = files.flatMap((from) =>
@@ -115,6 +113,18 @@ describe('the parts of the page', () => {
     const inside = imports.filter(({ from, to }) => partOf(from) !== partOf(to) && fs.existsSync(path.join(SHELL_SRC, to.split('/')[0]!, 'index.ts')) && to !== `${to.split('/')[0]}/index.ts`);
     const doors = inside.filter(({ to }) => ORDER.includes(to.split('/')[0] as Part));
     expect(doors.map(({ from, to }) => `${from} > ${to}`)).toEqual([]);
+  });
+
+  it('no file brings itself along: of two that need each other, one would find the other half made', () => {
+    const [done, circles] = [new Set<string>(), [] as string[]];
+    const visit = (file: string, way: readonly string[]): void => {
+      if (way.includes(file)) return void circles.push([...way.slice(way.indexOf(file)), file].join(' > '));
+      if (done.has(file)) return;
+      for (const next of brings.get(file) ?? []) visit(next, [...way, file]);
+      done.add(file);
+    };
+    for (const file of files) visit(file, []);
+    expect(circles).toEqual([]);
   });
 
   it("the parts' styles stand in styles.css, in the order of the parts, and are brought by nothing else", () => {

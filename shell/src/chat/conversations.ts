@@ -2,11 +2,12 @@
 // when the chat opens and stay current from then on, whether it is open or not. A run says what it does as it goes.
 
 import { useEffect } from 'react';
+import { account, session } from '../entry/index.ts';
 import { held, useHeld } from '../parts/held.ts';
 import { HubError } from '../request.ts';
 import { ask, hear, kept, whenMissed, type ChatEvent, type ChatMessage, type Conversation, type CurrentRun, type TileChat } from '../server/index.ts';
 import { CONVERSATIONS, conversationMode, type ChatMode } from '../shared/index.ts';
-import { around } from './around.ts';
+import { shownBoard } from './around.ts';
 import { noteReport } from './reports.ts';
 import { isNewIn, runBegan, runEnded, runsThere, shown } from './shown.ts';
 
@@ -116,7 +117,7 @@ export async function beginAnew(conversation: Conversation): Promise<void> {
 /** A routine's answer is a report for the person, unless the routine keeps a tile current: that tile shows what it brought. */
 function heardMessage(message: ChatMessage): void {
   const { conversation, role, routine, at } = message;
-  if (role === 'agent' && routine && !Object.values(around.get().board?.widgets ?? {}).some((tile) => tile.routine?.id === routine.id)) noteReport(conversation, at);
+  if (role === 'agent' && routine && !Object.values(shownBoard.get()?.widgets ?? {}).some((tile) => tile.routine?.id === routine.id)) noteReport(conversation, at);
   if (add(message)) return isNewIn(conversation);
   // A tile chat this page has not loaded yet (opened in another tab, say).
   if (viewOf(conversation) || conversation === shown.get().tab || !wasOpened()) return;
@@ -165,10 +166,10 @@ whenMissed(() => {
 });
 
 // The person has the builder again: what was said there meanwhile.
-let hadNone = false;
-around.subscribe(() => {
-  const { board, noBuilder } = around.get();
-  if (board && hadNone && !noBuilder && wasOpened()) void load('builder');
+let hadNone = session.get().noBuilder;
+session.subscribe(() => {
+  const { noBuilder } = session.get();
+  if (account.get().value && hadNone && !noBuilder && wasOpened()) void load('builder');
   hadNone = noBuilder;
 });
 

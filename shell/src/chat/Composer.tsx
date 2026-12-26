@@ -9,7 +9,7 @@ import { sizeText } from '../i18n/sizes.ts';
 import { useHeld } from '../parts/held.ts';
 import type { Conversation } from '../server/index.ts';
 import { AGENT_SERVICES, CHAT_COMMANDS, conversationMode } from '../shared/index.ts';
-import { useAround } from './around.ts';
+import { whyNotThere } from '../workspace/index.ts';
 import type { AttachedFile } from './attachments.ts';
 import { conversations } from './conversations.ts';
 import { TEXT_MAX, waitingFor } from './send-words.ts';
@@ -79,7 +79,7 @@ function OneFile({ file: { name, size, state, progress, preview, error }, onRemo
 
 /** What the empty field says: whom it asks, or why it takes nothing. */
 function usePlaceholder(mode: 'assistant' | 'builder', tileTitle: string | null, { status, blocked, online, fresh }: Standing): string {
-  const { notThere } = useAround();
+  const notThere = whyNotThere.use();
   if (status === 'getting-ready' && fresh) return t('Getting {agent} ready…', { agent: AGENT_SERVICES[fresh] });
   if (status === 'no-workspace') return t('No AI yet');
   if (blocked) return online ? t('Connect your AI') : notThere ? t('No AI yet') : t('AI offline');

@@ -1,8 +1,9 @@
 //! What is stored of the galleries, as one question about all accounts sees it.
 //!
-//! `gallery_ideas` and `gallery_projects` have what is listed, `gallery_refusals` and `gallery_project_refusals` what was
-//! not taken, with what is wrong with it. Something can be in both: a version that is listed, and a newer one that was
-//! not taken. What an administrator hid is in `gallery_marks` and `gallery_project_marks`, which no gallery changes.
+//! `gallery_ideas`, `gallery_projects` and `gallery_looks` have what is listed, `gallery_refusals`, `gallery_project_refusals`
+//! and `gallery_look_refusals` what was not taken, with what is wrong with it. Something can be in both: a version that is
+//! listed, and a newer one that was not taken. What an administrator hid is in `gallery_marks`, `gallery_project_marks` and
+//! `gallery_look_marks`, which no gallery changes.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -26,7 +27,7 @@ type Result<T> = rusqlite::Result<T>;
 
 pub struct Kept<'a> {
     db: &'a Connection,
-    now: Time,
+    pub(super) now: Time,
 }
 
 /// A gallery as it comes with the product, or as it is at its address.
@@ -47,6 +48,8 @@ pub enum Source {
 pub enum Kind {
     Idea,
     Project,
+    /// It is in no index, and one file is all of it (`super::looks`).
+    Look,
 }
 
 /// Something of a gallery that is as it should be.
@@ -180,6 +183,8 @@ pub struct State {
     pub hidden: bool,
     pub listed: u32,
     pub failed: u32,
+    /// The same of its looks.
+    pub looks: (u32, u32),
     /// None when it has no address.
     pub asked: Option<Asked>,
 }
@@ -207,7 +212,7 @@ pub struct Asked {
 }
 
 impl Source {
-    const fn as_str(self) -> &'static str {
+    pub(super) const fn as_str(self) -> &'static str {
         match self {
             Self::Build => "build",
             Self::Fetch => "fetch",
@@ -221,6 +226,7 @@ impl Kind {
         match self {
             Self::Idea => format!("gi_{gallery}_{name}"),
             Self::Project => format!("gj_{gallery}_{name}"),
+            Self::Look => format!("gl_{gallery}_{name}"),
         }
     }
 
@@ -228,6 +234,7 @@ impl Kind {
         match self {
             Self::Idea => "gallery_ideas",
             Self::Project => "gallery_projects",
+            Self::Look => "gallery_looks",
         }
     }
 
@@ -235,6 +242,7 @@ impl Kind {
         match self {
             Self::Idea => "gallery_refusals",
             Self::Project => "gallery_project_refusals",
+            Self::Look => "gallery_look_refusals",
         }
     }
 
@@ -243,6 +251,7 @@ impl Kind {
         match self {
             Self::Idea => "gallery_marks",
             Self::Project => "gallery_project_marks",
+            Self::Look => "gallery_look_marks",
         }
     }
 }
@@ -401,15 +410,19 @@ impl<'a> Kept<'a> {
                 )?;
             }
         }
-        let sql = format!("DELETE FROM {} WHERE gallery = ? AND name = ? AND source = ?", sound.kind().refused());
-        self.change(&sql, params![gallery.as_str(), listed.name, source.as_str()])?;
-        Ok(())
+        Ok(self.allow(sound.kind(), place, &listed.name)?)
+    }
+
+    /// Forgets that something was not taken.
+    pub(super) fn allow(&self, kind: Kind, place: &Place, name: &str) -> Result<()> {
+        let sql = format!("DELETE FROM {} WHERE gallery = ? AND name = ? AND source = ?", kind.refused());
+        self.change(&sql, params![place.gallery.as_str(), name, place.source.as_str()]).map(drop)
     }
 
     /// Keeps what was wrong with something that was not taken.
     pub fn refuse(&self, kind: Kind, place: &Place, refused: &Refused<'_>) -> Answer<()> {
         let title = match kind {
-            Kind::Idea => Some(text::first_units(refused.title, 200)),
+            Kind::Idea | Kind::Look => Some(text::first_units(refused.title, 200)),
             Kind::Project => None,
         };
         let sql = format!(
@@ -478,7 +491,7 @@ impl<'a> Kept<'a> {
     /// An idea is here also when its project is not. Nobody may be shown it then.
     pub fn shown(&self, kind: Kind, followed: &[Followed], only: Option<(&GalleryId, &str)>) -> Answer<Vec<Shown>> {
         let taken = match kind {
-            Kind::Idea => "COALESCE(mark.taken, 0)",
+            Kind::Idea | Kind::Look => "COALESCE(mark.taken, 0)",
             Kind::Project => "0",
         };
         let sql = format!(
@@ -532,12 +545,14 @@ impl<'a> Kept<'a> {
         let files = match kind {
             Kind::Idea => "files, NULL",
             Kind::Project => "project_json, lock",
+            // It is judged again whenever it is read.
+            Kind::Look => return Ok(None),
         };
         let sql = format!("SELECT entry, {files} FROM {} WHERE gallery = ? AND name = ? AND source = ? AND digest = ?", kind.listed());
         self.one(&sql, shown, |row| {
-            let files = match kind {
-                Kind::Idea => json::<Vec<File>>(row, 1)?.into_iter().map(|file| (file.path, file.content.into_bytes())).collect(),
-                Kind::Project => [(Project::FILE.to_owned(), row.get::<_, String>(1)?.into_bytes()), (Project::LOCK.to_owned(), row.get::<_, String>(2)?.into_bytes())].into(),
+            let files = match row.get::<_, Option<String>>(2)? {
+                None => json::<Vec<File>>(row, 1)?.into_iter().map(|file| (file.path, file.content.into_bytes())).collect(),
+                Some(lock) => [(Project::FILE.to_owned(), row.get::<_, String>(1)?.into_bytes()), (Project::LOCK.to_owned(), lock.into_bytes())].into(),
             };
             Ok((json(row, 0)?, files))
         })
@@ -574,7 +589,7 @@ impl<'a> Kept<'a> {
         let addresses: Vec<_> = followed.iter().filter_map(|one| Some([one.id.as_str(), one.address.as_deref()?])).collect();
         let addresses = to_string(&addresses)?;
         self.change("DELETE FROM gallery_sources WHERE (gallery, url) NOT IN (SELECT value ->> 0, value ->> 1 FROM json_each(?))", [&addresses])?;
-        for table in [Kind::Idea, Kind::Project].iter().flat_map(|kind| [kind.listed(), kind.refused()]) {
+        for table in [Kind::Idea, Kind::Project, Kind::Look].iter().flat_map(|kind| [kind.listed(), kind.refused()]) {
             let sql =
                 format!("DELETE FROM {table} WHERE gallery NOT IN (SELECT value FROM json_each(?)) OR (source = 'fetch' AND gallery NOT IN (SELECT gallery FROM gallery_sources))");
             self.change(&sql, [&ids])?;
@@ -619,14 +634,16 @@ impl<'a> Kept<'a> {
 
     pub fn state(&self, gallery: &GalleryId) -> Result<State> {
         let sql = "SELECT EXISTS (SELECT 1 FROM gallery_marks WHERE gallery = ?1 AND name = '' AND hidden_at IS NOT NULL),
-                     (SELECT COUNT(DISTINCT name) FROM gallery_ideas WHERE gallery = ?1), (SELECT COUNT(*) FROM gallery_refusals WHERE gallery = ?1)";
-        let (hidden, listed, failed) = self.db.prepare_cached(sql)?.query_row([gallery.as_str()], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+                     (SELECT COUNT(DISTINCT name) FROM gallery_ideas WHERE gallery = ?1), (SELECT COUNT(*) FROM gallery_refusals WHERE gallery = ?1),
+                     (SELECT COUNT(DISTINCT name) FROM gallery_looks WHERE gallery = ?1), (SELECT COUNT(*) FROM gallery_look_refusals WHERE gallery = ?1)";
+        let counted = |row: &Row<'_>| Ok((row.get(0)?, row.get(1)?, row.get(2)?, (row.get(3)?, row.get(4)?)));
+        let (hidden, listed, failed, looks) = self.db.prepare_cached(sql)?.query_row([gallery.as_str()], counted)?;
         let sql = "SELECT asked_at, answered_at, failed_at, failure, requested_at FROM gallery_sources WHERE gallery = ?";
         let asked = self
             .db
             .prepare_cached(sql)?
             .query_row([gallery.as_str()], |row| Ok(Asked { at: row.get(0)?, answered: row.get(1)?, failed: row.get(2)?, why: row.get(3)?, wanted: row.get(4)? }));
-        Ok(State { hidden, listed, failed, asked: asked.optional()? })
+        Ok(State { hidden, listed, failed, looks, asked: asked.optional()? })
     }
 
     /// All ideas that are listed, from both places, those that nobody is shown as well.
@@ -684,7 +701,7 @@ impl<'a> Kept<'a> {
     /// All that was not taken.
     pub fn not_taken(&self, kind: Kind, followed: &[Followed]) -> Answer<Vec<NotTaken>> {
         let title = match kind {
-            Kind::Idea => "title",
+            Kind::Idea | Kind::Look => "title",
             Kind::Project => "name",
         };
         let marks = kind.marks();
@@ -714,17 +731,17 @@ impl<'a> Kept<'a> {
         Ok(refused)
     }
 
-    fn all<T>(&self, sql: &str, values: impl Params, read: impl FnMut(&Row<'_>) -> Result<T>) -> Result<Vec<T>> {
+    pub(super) fn all<T>(&self, sql: &str, values: impl Params, read: impl FnMut(&Row<'_>) -> Result<T>) -> Result<Vec<T>> {
         self.db.prepare_cached(sql)?.query_map(values, read)?.collect()
     }
 
-    fn change(&self, sql: &str, values: impl Params) -> Result<usize> {
+    pub(super) fn change(&self, sql: &str, values: impl Params) -> Result<usize> {
         self.db.prepare_cached(sql)?.execute(values)
     }
 }
 
 /// Their ids, in their order.
-fn ids(followed: &[Followed]) -> serde_json::Result<String> {
+pub(super) fn ids(followed: &[Followed]) -> serde_json::Result<String> {
     to_string(&followed.iter().map(|one| one.id.as_str()).collect::<Vec<_>>())
 }
 

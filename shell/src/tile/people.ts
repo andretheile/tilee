@@ -4,7 +4,7 @@
 import { t } from '../i18n/index.ts';
 import { held } from '../parts/held.ts';
 import { HubError } from '../request.ts';
-import { ask, hear, type PeopleState, type TileMark, whenMissed, whenSignedOut } from '../server/index.ts';
+import { ask, hear, kept, type PeopleAnswer, type PeopleState, type TileMark, whenMissed, whenSignedOut } from '../server/index.ts';
 import { parseWidgetRef } from '../shared/index.ts';
 import { around, titleOf } from './around.ts';
 import type { MarkAnswer, MarkChange, PeopleChange } from './data-source.ts';
@@ -35,6 +35,17 @@ function tileOf(key: string): { owner: string; tile: string } | null {
   return owner && board?.mode === 'server' ? { owner, tile: ref ? ref.name : key } : null;
 }
 
+/**
+ * The person's answer for a tile that wants to know its people, whether it may show their name. The tile's open frames, the
+ * board, what others share and the settings' list follow.
+ */
+export async function answerPeople(key: string, answer: PeopleAnswer): Promise<void> {
+  const tile = tileOf(key);
+  if (!tile) return;
+  await ask('PUT /api/people/{owner}/{tile}/answer', { ...tile, body: { answer } });
+  await Promise.all([peopleAgain(key), around().refresh(), kept('GET /api/shared').again(), kept('GET /api/me/people').again()]);
+}
+
 export function ensurePeople(key: string): Promise<PeopleState | null> {
   return known.has(key) ? Promise.resolve(known.get(key) ?? null) : read(key);
 }
@@ -48,7 +59,7 @@ async function read(key: string): Promise<PeopleState | null> {
 }
 
 /** Asks again, and tells the open frames of the tile. */
-export async function peopleAgain(key: string): Promise<void> {
+async function peopleAgain(key: string): Promise<void> {
   const open = hearers.get(key);
   if (!open || open.size === 0) return void known.delete(key);
   const before = JSON.stringify(known.get(key) ?? null);

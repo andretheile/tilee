@@ -4,11 +4,13 @@
 //! kept as data and shown as text, and whoever takes an idea has it judged once more.
 
 mod kept;
+mod looks;
 mod round;
 mod settings;
 #[cfg(test)]
 mod tests;
 
 pub use kept::{Kept, Kind, LeftOut, NotTaken, Shown, Stands, StoredIdea};
-pub use round::{IdeasChanged, begin, judge_again};
+pub use looks::StoredLook;
+pub use round::{IdeasChanged, LooksChanged, begin, judge_again};
 pub use settings::Followed;

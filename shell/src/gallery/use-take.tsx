@@ -9,9 +9,9 @@ import { t } from '../i18n/index.ts';
 import { HubError } from '../request.ts';
 import { isWaking } from '../rules/workspace.ts';
 import type { LibraryEntry, LibraryEntryFull, TakeRequest } from '../server/index.ts';
+import { useWorkspace } from '../workspace/index.ts';
 import { libraryEntry } from './library.ts';
 import { askWhatItGets, needsScriptStep, needsTakeStep } from './needs.ts';
-import { useSurroundings } from './surroundings.ts';
 import { outcomeText, takeErrorText } from './take-words.ts';
 import { TakeDialog } from './TakeDialog.tsx';
 import { takeEntry, useTaking } from './taking.ts';
@@ -98,7 +98,7 @@ export interface Take {
 }
 
 export function useTake({ entry, where, full, onTaken, onGone }: Options): Take {
-  const around = useSurroundings();
+  const workspace = useWorkspace();
   const waiting = useTaking();
   const [state, setState] = useState<TakeState>({ phase: 'idle' });
   const openedHere = useFocusBack(state.phase === 'step');
@@ -114,7 +114,7 @@ export function useTake({ entry, where, full, onTaken, onGone }: Options): Take 
   };
 
   const step = async (action: TakeAction, shown: LibraryEntryFull, changed: boolean) =>
-    set({ phase: 'step', action, entry: shown, gets: await askWhatItGets(shown.wantsSecrets, around.secretNames), changed });
+    set({ phase: 'step', action, entry: shown, gets: await askWhatItGets(shown.wantsSecrets), changed });
 
   const failed = (action: TakeAction, error: unknown) => {
     if (error instanceof HubError && (error.code === 'unknown_entry' || error.code === 'changed')) onGone();
@@ -124,7 +124,7 @@ export function useTake({ entry, where, full, onTaken, onGone }: Options): Take 
   const take = async (action: TakeAction, body: TakeRequest) => {
     set({ phase: 'taking', action, installing: false });
     try {
-      const outcome = await takeEntry(around, entry.id, { ...body, place: true }, () => set({ phase: 'taking', action, installing: true }));
+      const outcome = await takeEntry(entry.id, { ...body, place: true }, () => set({ phase: 'taking', action, installing: true }));
       if (!outcome.ok || !outcome.widget) return set({ phase: 'failed', action, error: outcomeText(outcome) });
       set({ phase: 'done', action, widget: outcome.widget });
       onTaken(action, outcome.widget);
@@ -169,7 +169,7 @@ export function useTake({ entry, where, full, onTaken, onGone }: Options): Take 
     start,
     dialog,
     waiting,
-    wakes: state.phase === 'taking' && isWaking(around.board.workspace),
+    wakes: state.phase === 'taking' && isWaking(workspace),
     installing: state.phase === 'taking' && state.installing,
   };
 }

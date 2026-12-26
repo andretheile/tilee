@@ -3,7 +3,7 @@
 // its token once, sees whether it is connected and which tiles run there with where each stands, makes a new token, and
 // removes it.
 //
-// Only for a person's own account, never while acting for a page account (components/settings-entries.ts). An account whose
+// Only for a person's own account, never while acting for a page account (settings/entries.ts). An account whose
 // board lives on the hub is told that it has no connector, and why.
 
 import { useId, useState } from 'react';

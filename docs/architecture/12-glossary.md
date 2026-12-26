@@ -17,7 +17,7 @@ What words mean here. In the page, some have a German name beside them.
 | **Directory** | The part of storage with the accounts and what is between them |
 | **Draft** | The board as its owner's agent has it now. Others see what is published |
 | **Event** | On a live connection: that something is new. For a monitoring program: one of [a public list](../events.md) |
-| **Gallery** | Ready-made tiles and ideas to take: starters, what people here offer, and galleries elsewhere |
+| **Gallery** | Ready-made tiles, ideas and looks to take: starters, what people here offer, and galleries elsewhere |
 | **Handle** | A person's short name on their server, `anna` |
 | **Hub** | The server program. Once, in talk, also a large server that very many people use |
 | **Journey** | A test of a whole Tilee, told as a story |

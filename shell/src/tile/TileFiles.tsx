@@ -1,7 +1,7 @@
 // A file for a tile: "Add from a file…" in its menu, or a file dropped on it. One of a kind that the tile
 // reads by itself (`intake` in its widget.json) is read by its own script in the workspace, without the
 // assistant (file-reading.ts). Any other opens the tile's chat with the file attached and a request in the
-// field (giveFiles in around.ts): the person sends it, and the assistant reads it. Either way what was read is
+// field (`toChat.takeFiles`): the person sends it, and the assistant reads it. Either way what was read is
 // proposed (Proposed.tsx). Nothing here reads the file.
 //
 // A drag over the tile's own frame is the frame's, so the tile base says when a file is over a tile that
@@ -11,9 +11,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PaperclipIcon } from '../components/icons.tsx';
 import { t } from '../i18n/index.ts';
+import { toChat } from '../parts/to-chat.ts';
 import { uploadFile } from '../parts/upload.ts';
-import { folderByKey, folderName, intakeTakes, type BoardResponse } from '../shared/index.ts';
-import { around, useAround } from './around.ts';
+import type { BoardResponse } from '../server/index.ts';
+import { folderByKey, folderName, intakeTakes } from '../shared/index.ts';
+import { useAround } from './around.ts';
 import { readFile } from './file-reading.ts';
 import { shownTitle } from './names.ts';
 
@@ -61,7 +63,7 @@ export function useTileFiles(board: BoardResponse, name: string, folder: string 
     if (!file) return;
     if (files.length === 1 && intake && intakeTakes(intake, file.name)) {
       void readFile({ tile: name, name: file.name, given: { file, chat }, again: null }, async () => ({ upload: (await uploadFile(file).done).id }));
-    } else void around().giveFiles(name, chat, files);
+    } else void toChat.takeFiles(name, chat, files);
   };
   return {
     choose: () => input.current?.click(),

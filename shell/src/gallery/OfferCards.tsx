@@ -7,6 +7,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAction } from '../action.ts';
 import { CheckIcon, KeyIcon, PlugIcon, SpinnerIcon, WrenchIcon } from '../components/icons.tsx';
+import { session } from '../entry/index.ts';
+import { toChat } from '../parts/to-chat.ts';
 import { joinAnd, PreviewFrame } from '../tile/index.ts';
 import { LoadingRows } from '../components/Skeleton.tsx';
 import { waitingWord } from '../components/Waking.tsx';
@@ -34,19 +36,18 @@ interface Props {
 }
 
 export function OfferCards({ run, offers, original, live }: Props) {
-  const { askBuilder, tellBuilder } = useSurroundings();
   const [sent, setSent] = useState<'new' | 'start' | null>(null);
   /** The card a take was made from: the other cards of this answer send nothing more. */
   const [chosen, setChosen] = useState<string | null>(null);
   const sending = useAction();
   const send = async (text: string, what: 'new' | 'start') => {
-    if (await sending.run(() => tellBuilder(text))) setSent(what);
+    if (await sending.run(() => toChat.send(text, 'builder'))) setSent(what);
   };
   const startFrom = (tile: string) => {
     // The copy by the name the take gave it, never by a text of the entry.
     if (original) void send(`${libraryStartFromLine(tile)}\n\n${original}`, 'start');
     // Without the request that started it: the builder's input, as the gallery does it.
-    else askBuilder(changeRequest(tile));
+    else toChat.askBuilder(changeRequest(tile));
   };
   return (
     <div className="chat-offers" data-run={run} role="group" aria-label={t('What the builder found in the gallery')}>
@@ -182,7 +183,7 @@ function ReadyCard({ entry, sentence, live, locked, onChoose, onStart, onGone }:
 }
 
 function OfferFacts({ entry }: { entry: LibraryEntryFull }) {
-  const { onHub } = useSurroundings();
+  const { onHub } = session.use();
   if (entry.contacts.length === 0 && entry.wantsSecrets.length === 0 && !entry.playbook) return null;
   return (
     <ul className="gallery-facts">

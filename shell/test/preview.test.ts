@@ -1,5 +1,5 @@
 // What the page answers a preview of the library, without a
-// browser: shell/src/preview.ts takes one message as it came and gives what goes back. A preview gets
+// browser: shell/src/tile/preview.ts takes one message as it came and gives what goes back. A preview gets
 // its init once, with the example and the viewer's theme and nothing of the viewer; its writes stay
 // in its own copy, answered as the board answers them; a query is refused; a link and an error get
 // nothing. The module and the frame around it import nothing that could talk to the hub.
@@ -121,7 +121,7 @@ describe('the code that answers previews stays apart from the code that answers 
     }
   });
 
-  it('the preview\'s frame uses preview.ts and a listener of its own, never the client, frames.ts or WidgetFrame', () => {
+  it('the preview\'s frame uses preview.ts and a listener of its own, never what the board reads its data with, frames.ts or WidgetFrame', () => {
     const used = imports('tile/Preview.tsx');
     expect(used).toContain('./preview.ts');
     expect(used.filter((m) => m?.startsWith('.')).sort()).toEqual(['../components/icons.tsx', '../focus-guard.ts', '../i18n/index.ts', '../looks/fonts.ts', '../shared/index.ts', './frame-address.ts', './preview.ts']);
@@ -132,7 +132,7 @@ describe('the code that answers previews stays apart from the code that answers 
     expect(imports('tile/frame-address.ts')).toEqual(['../shared/index.ts', '../i18n/index.ts']);
     // The watch of the keyboard talks to nobody either.
     expect(imports('focus-guard.ts')).toEqual([]);
-    for (const forbidden of ['../client.ts', './frames.ts', './frame-answers.ts', './WidgetFrame.tsx', '../reach.ts']) expect(used).not.toContain(forbidden);
+    for (const forbidden of ['./data.ts', './frames.ts', './frame-answers.ts', './WidgetFrame.tsx', '../reach.ts']) expect(used).not.toContain(forbidden);
     // And the code that answers the person's widgets knows nothing of previews.
     for (const file of ['frames.ts', 'frame-answers.ts', 'frame-presses.ts', 'frame-writes.ts', 'WidgetFrame.tsx']) expect(imports(`tile/${file}`)).not.toContain('./preview.ts');
   });

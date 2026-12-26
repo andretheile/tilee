@@ -3,8 +3,8 @@
 
 import { useSyncExternalStore } from 'react';
 import type { Told } from '../i18n/said.ts';
-import { kept, useKept, type ProposedContents } from '../server/index.ts';
-import { parseWidgetRef, type AccountUser, type BoardResponse, type BoardView } from '../shared/index.ts';
+import { kept, useKept, type BoardResponse, type BoardView } from '../server/index.ts';
+import { parseWidgetRef, type AccountUser } from '../shared/index.ts';
 import { shownTitle } from './names.ts';
 
 export interface Around {
@@ -30,12 +30,6 @@ export interface Around {
   readonly takeOff: (tile: string) => Promise<void>;
   /** Says something on the board, outside every tile. */
   readonly say: (message: Told, tone?: 'info') => void;
-  /** The hub knows this browser no more. */
-  readonly signedOut: () => void;
-  /** Opens a tile's chat with files for the assistant, for the person to send. */
-  readonly giveFiles: (tile: string, chat: { key: string; title: string }, files: readonly File[]) => Promise<void>;
-  /** Has the assistant, or the routine, read once more what it proposed for a tile that changed since. */
-  readonly readAgain: (made: ProposedContents) => Promise<void>;
 }
 
 let page: Around | null = null;
@@ -53,6 +47,9 @@ export function around(): Around {
 /** Something of the board or of the page around it, in a component: drawn again when it is another one. */
 export const useAround = <T>(select: (page: Around) => T): T => useSyncExternalStore(around().subscribe, () => select(around()));
 
+/** The person's board; null until it is there. */
+export const useBoard = (): BoardResponse | null => useAround((page) => page.board());
+
 /** A tile's title as the page knows it, for one of the person's or one that is shared with them; null where it knows none. */
 export function knownTitle(tile: string): string | null {
   const shared = kept('GET /api/shared').get().value?.widgets.find((one) => one.ref === tile);
@@ -64,7 +61,7 @@ export const titleOf = (tile: string): string => knownTitle(tile) ?? parseWidget
 
 /** The same in a component, in the language that the page has now. */
 export function useTitleOf(): (tile: string) => string {
-  useAround((page) => page.board());
+  useBoard();
   useKept(kept('GET /api/shared'));
   return titleOf;
 }

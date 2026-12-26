@@ -5,6 +5,7 @@
 //! person did not set for it.
 
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
@@ -15,18 +16,23 @@ use tilee_rules::names::TileName;
 use tilee_rules::projects::Name;
 use tilee_rules::said::Sentence;
 use tilee_rules::snapshot::FILE_MAX_BYTES;
-use tilee_rules::taken::{File, MANIFEST, Tile};
+use tilee_rules::taken::{File, MANIFEST, PAGE, Tile};
 
+use super::merge::{self, Merged, Merging};
 use super::new_tile::{NewTile, write};
 use super::playbook::{Instructions, path as playbook_of};
 use super::{NotMade, tile_at};
 use crate::board::Board;
+use crate::hub::{Id, Patience};
 use crate::repo::{Edit, Place, Turn};
 use crate::said::say;
 use crate::triggers::Answer;
 
 /// The message of the commit with what was changed in the folder before a tile's files are replaced.
 pub const SAVE: &str = "Save changes before update";
+
+/// The page waits for what it shows.
+const ANSWERING: Patience = Patience { least: Duration::from_secs(1), most: Duration::from_secs(4), tries: 3 };
 
 /// The project of packages that a tile runs in, as the hub has it on record.
 #[derive(Deserialize)]
@@ -60,11 +66,24 @@ pub struct AddMemory {
     avoid: BTreeSet<String>,
 }
 
+/// A tile, and the version that it can get.
 #[derive(Deserialize)]
-pub struct CheckUpdate {
+pub struct Newer {
     widget: TileName,
     /// What it was taken from.
     entry: String,
+    /// Those of the new version. A hub from before changes were merged sends none.
+    #[serde(default)]
+    files: Vec<File>,
+}
+
+/// The same as the person was shown both.
+#[derive(Deserialize)]
+pub struct LayOut {
+    #[serde(flatten)]
+    newer: Newer,
+    /// The hash of the tile's own files then.
+    base: Sha256,
 }
 
 #[derive(Deserialize)]
@@ -76,6 +95,8 @@ pub struct Update {
     /// The hash of the files that the person saw, which are to be replaced.
     base: Sha256,
     files: Vec<File>,
+    /// The hash of the merged tile that they saw, when their own changes are to stay.
+    merged: Option<Sha256>,
     project: Option<Project>,
     /// Its instructions for the assistant from now on, or none; left out, they stay as they are.
     #[serde(default, deserialize_with = "or_none")]
@@ -131,15 +152,64 @@ impl Board {
         Ok(manifests.iter().any(|(_, manifest)| is_memory(manifest)))
     }
 
-    /// What there is to know of a taken tile, before the person decides on a newer version of it.
-    pub(super) async fn check_update(self, CheckUpdate { widget, entry }: CheckUpdate) -> Answer {
-        match taken_from(&self.repository.turn().await, Place::Folder, &widget, &entry).await {
-            Ok(tile) => Answer::yes().with("tile", tile.facts()),
-            Err(why) => why.answer(Sentence::plain),
-        }
+    /// What there is to know of a taken tile, before the person decides on a newer version of it, and of both together when
+    /// they changed it.
+    pub(super) async fn check_update(self, newer: Newer) -> Answer {
+        let look = async {
+            let turn = self.repository.turn().await;
+            let now = taken_from(&turn, Place::Folder, &newer.widget, &newer.entry).await?;
+            let answer = Answer::yes().with("tile", now.facts());
+            let is_changed = now.from_hash().is_none_or(|hash| hash != *now.hash());
+            // What is wrong with the new version is said when it is to be written.
+            let Some(new) = newer.tile().ok().filter(|_| is_changed) else { return Ok(answer) };
+            let merged = Merging { turn: &turn, name: &newer.widget, now: &now, new: &new }.look(Place::Folder).await?;
+            Ok::<_, NotMade>(answer.with("merged", merged.told))
+        };
+        look.await.unwrap_or_else(|why| why.answer(Sentence::plain))
     }
 
-    pub(super) async fn update(self, Update { widget, entry, version, base, files, project, playbook, playbook_base }: Update) -> Answer {
+    /// Shows the hub the page of the merged tile.
+    pub(super) async fn show_merged(self, id: Id, newer: Newer) -> Answer {
+        let look = async {
+            let turn = self.repository.turn().await;
+            let now = taken_from(&turn, Place::Folder, &newer.widget, &newer.entry).await?;
+            let new = newer.tile()?;
+            Ok::<_, NotMade>(Merging { turn: &turn, name: &newer.widget, now: &now, new: &new }.look(Place::Folder).await?)
+        };
+        let (merged, answer) = match look.await {
+            Ok(Merged { tile, told }) => (told.tile.map(|facts| (facts.hash, tile)), Answer::yes()),
+            Err(why) => (None, why.answer(Sentence::plain)),
+        };
+        let page = merged.and_then(|(hash, tile)| {
+            let page = tile.files().iter().find(|file| file.path == PAGE)?;
+            Some(json!({ "hash": hash, "page": self.secrets.values().taken_out_of(&page.content) }))
+        });
+        let (path, said) = (format!("/api/workspace/merged-answers/{id}"), json!({ "merged": page }));
+        if let Err(failure) = ANSWERING.with(|| self.hub.post(&path, &said), |_, _| {}).await {
+            self.log.warn("update.page-not-sent", &[("widget", &newer.widget), ("error", &failure)]);
+        }
+        answer
+    }
+
+    /// Lays a tile and its new version out for the builder, who is to make one of them.
+    pub(super) async fn lay_out(self, LayOut { newer, base }: LayOut) -> Answer {
+        let turn = self.turn().await;
+        let name = &newer.widget;
+        let made = async {
+            let now = taken_from(&turn, Place::Folder, name, &newer.entry).await?;
+            if now.hash() != base {
+                return Err(say!("update.changed", name = &**name).into());
+            }
+            let new = newer.tile()?;
+            let edits = Merging { turn: &turn, name, now: &now, new: &new }.lay_out(Place::Folder).await?;
+            turn.commit(&edits, "library", &format!("Lay out the new version of widgets/{name}/ for the builder")).await?;
+            Ok::<_, NotMade>(Answer::yes().with("widget", &**name))
+        };
+        let made = made.await;
+        self.finish(turn, made, |error| say!("update.failed", error = error)).await
+    }
+
+    pub(super) async fn update(self, Update { widget, entry, version, base, files, merged, project, playbook, playbook_base }: Update) -> Answer {
         let tile = match self.read_tile(files, project) {
             Ok(tile) => tile,
             Err(why) => return Answer::failed(why),
@@ -163,11 +233,32 @@ impl Board {
                 }
                 edits.push(playbook.map_or(Edit::Remove(path), |playbook| Edit::Write(playbook.write_for(&widget))));
             }
-            turn.commit(&edits, "library", &format!("Update widgets/{widget}/ from the library to version {version}")).await?;
+            let message = format!("Update widgets/{widget}/ from the library to version {version}");
+            let laid_out = Edit::Remove(merge::folder(&widget));
+            if let Some(merged) = merged {
+                let both = Merging { turn: &turn, name: &widget, now: &now, new: &tile }.look(Place::Commit(&head)).await?;
+                if both.told.tile.is_none_or(|facts| facts.hash != *merged) {
+                    return Err(say!("update.changed", name = &*widget).into());
+                }
+                // The new version is in the history as it came, for the next one to be compared with, and to go back to.
+                let mut kept = replace(&widget, &tile, both.tile.files());
+                kept.push(laid_out);
+                turn.commit_each(&[(&edits, &message), (&kept, &format!("Keep what was changed in widgets/{widget}/ in version {version}"))], "library").await?;
+            } else {
+                edits.push(laid_out);
+                turn.commit(&edits, "library", &message).await?;
+            }
             Ok::<_, NotMade>(Answer::yes().with("widget", &*widget))
         };
         let made = made.await;
         self.finish(turn, made, |error| say!("update.failed", error = error)).await
+    }
+}
+
+impl Newer {
+    /// The new version. Whether the project that it names is there is for the update itself to see.
+    fn tile(&self) -> Result<Tile, Sentence> {
+        Tile::read(self.files.clone(), |_| true).map_err(Sentence::plain)
     }
 }
 

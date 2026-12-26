@@ -18,7 +18,7 @@ const LIBRARIES: &str = include_str!("tile_libraries.sql");
 
 impl Tables {
     /// `hub.sqlite`.
-    pub const HUB: Self = Self { oldest: 77, first: &[include_str!("hub.sql"), LIBRARIES], steps: &[] };
+    pub const HUB: Self = Self { oldest: 77, first: &[include_str!("hub.sql"), LIBRARIES], steps: &[include_str!("looks.sql")] };
 
     /// `tile-libraries.sqlite`, for a hub without accounts, on a person's own computer.
     pub const TILE_LIBRARIES: Self = Self { oldest: 2, first: &["CREATE TABLE users (id TEXT PRIMARY KEY) STRICT;", LIBRARIES], steps: &[] };

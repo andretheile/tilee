@@ -42,6 +42,9 @@ export function askOnce<R extends Route>(route: R, ...sends: Sends<R>): Promise<
   return through(method, url, body, false);
 }
 
+/** Sends bytes, such as sound: a body that no route in api.ts has. */
+export const askWithBytes = <T>(address: string, bytes: ArrayBufferView): Promise<T> => through('POST', address, bytes);
+
 /** The same while the page goes away: the request outlives it, and nobody learns what came of it. */
 export async function askLeaving<R extends Route>(route: R, ...sends: Sends<R>): Promise<unknown> {
   const { method, url, body } = requestOf(route, sends);

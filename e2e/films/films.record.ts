@@ -129,7 +129,7 @@ test('build', async ({ world, server, browser }) => {
 });
 
 test('together', async ({ world, server, browser }) => {
-  // The week of the front page (shell/src/components/FamilyWeek.tsx), as a tile.
+  // The week of the front page (shell/src/entry/signing-in/FamilyWeek.tsx), as a tile.
   const week = {
     child: 'Emil',
     days: [

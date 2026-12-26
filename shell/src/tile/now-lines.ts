@@ -2,8 +2,8 @@
 // person's phone too.
 
 import type { TilePhone } from '../parts/TileMenuPopover.tsx';
-import { ask, whenSignedOut } from '../server/index.ts';
-import type { BoardResponse, NowLineInput } from '../shared/index.ts';
+import { ask, whenSignedOut, type BoardResponse } from '../server/index.ts';
+import type { NowLineInput } from '../shared/index.ts';
 import { wall } from '../wall.ts';
 import { around } from './around.ts';
 

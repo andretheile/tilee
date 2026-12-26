@@ -3,8 +3,7 @@
 
 import { held } from '../parts/held.ts';
 import { hubFetch } from '../reach.ts';
-import { ask, type TileNews } from '../server/index.ts';
-import type { BoardResponse } from '../shared/index.ts';
+import { ask, type TileNews, type BoardResponse } from '../server/index.ts';
 import { wall } from '../wall.ts';
 import { around } from './around.ts';
 

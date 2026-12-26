@@ -2,7 +2,7 @@
 // exists only when the instance switches it on (EXPLORE=on); otherwise the hub answers 404.
 
 import { useEffect, useState } from 'react';
-import { StandardBackdrop } from '../components/Backdrop.tsx';
+import { StandardBackdrop } from '../look/index.ts';
 import { AlertIcon, FlagIcon, LockIcon } from '../components/icons.tsx';
 import { initials } from '../components/people.ts';
 import { LoadingRows } from '../components/Skeleton.tsx';

@@ -1,11 +1,11 @@
 // Everything under one message: the cards about what its run did, and under the newest answer the next steps.
 
 import { PlusIcon } from '../components/icons.tsx';
+import { session } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import type { ChatMessage } from '../server/index.ts';
 import { isLastWith } from './answers.ts';
-import { useAround } from './around.ts';
-import { cardsInOrder, ChangedOffer, type OfAnswer } from './cards.ts';
+import { cardsInOrder, ChangedOffer, MergedTile, type OfAnswer } from './cards.ts';
 
 interface CardsProps extends OfAnswer {
   /** It is the last message of its run. */
@@ -34,15 +34,19 @@ interface NextProps {
 
 /** The next steps: the page's own first, then what the AI suggests; last, a new conversation. */
 export function NextSteps({ message, messages, titleOf, isNewest, isLong, blocked, onSend, onBeginAnew }: NextProps) {
-  const { noBuilder } = useAround();
+  const { noBuilder } = session.use();
   const changed = noBuilder ? [] : (message.changedOffered ?? []).filter((name) => isLastWith(messages, message, (of) => of.changedOffered, name));
+  const merged = noBuilder ? [] : (message.merged ?? []).filter((name) => isLastWith(messages, message, (of) => of.merged, name));
   const next = (isNewest && message.next) || [];
   const saysLong = isNewest && isLong;
-  if (changed.length === 0 && next.length === 0 && !saysLong) return null;
+  if (changed.length === 0 && merged.length === 0 && next.length === 0 && !saysLong) return null;
   return (
     <div className="chat-next" role="group" aria-label={t('Next steps')} data-run={message.run}>
       {changed.map((name) => (
         <ChangedOffer key={name} name={name} title={titleOf(name)} at={message.at} />
+      ))}
+      {merged.map((name) => (
+        <MergedTile key={name} name={name} title={titleOf(name)} />
       ))}
       {next.map((text) => (
         // Exactly this text goes as the person's message: shown as text, never as markup.
