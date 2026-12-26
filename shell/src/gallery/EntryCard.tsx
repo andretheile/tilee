@@ -14,6 +14,7 @@ import { CardFace, type CardsHere } from './CardFace.tsx';
 import { loadFull, withdrawEntry } from './library.ts';
 import { canShareWithEveryone, needsWorkspace } from './needs.ts';
 import { ProposalStanding, TakeBack } from './ProposalStanding.tsx';
+import { withdrawProposal } from './proposals.ts';
 import { useSurroundings } from './surroundings.ts';
 import { onBoardLine } from './take-words.ts';
 import { TileUpdateDialog } from './TileUpdate.tsx';
@@ -220,7 +221,7 @@ function OwnEntry({ entry, titleId, onGone }: { entry: LibraryEntry; titleId: st
       </div>
       {entry.proposal && (
         <ProposalStanding proposal={entry.proposal} className="gallery-proposal">
-          <TakeBack entry={entry.id} waits={!leadsToCopies && entry.proposal.state === 'waiting'} describedBy={titleId} />
+          <TakeBack takeBack={() => withdrawProposal(entry.id)} waits={!leadsToCopies && entry.proposal.state === 'waiting'} describedBy={titleId} />
         </ProposalStanding>
       )}
       {error && (

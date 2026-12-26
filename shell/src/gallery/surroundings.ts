@@ -2,7 +2,8 @@
 // and where the person is led. The page gives it (page/gallery.tsx).
 
 import { createContext, useContext } from 'react';
-import type { BoardResponse, ThemeTokens } from '../shared/index.ts';
+import type { BoardResponse, ThemeFile, ThemeTokens } from '../shared/index.ts';
+import type { OfferedLook } from '../theme-file.ts';
 
 export interface Surroundings {
   board: BoardResponse;
@@ -17,6 +18,12 @@ export interface Surroundings {
   /** The person's own name. */
   myName: string;
   refreshBoard: () => Promise<void>;
+  /** The theme that the board has, also while the person tries a look and the page is drawn in that. */
+  theme: ThemeFile;
+  /** The look that they try: one of their own by its name, one of the gallery by its id. */
+  triedLook: string | null;
+  /** Shows the page in a look, one of their own by its name; null goes back. The page says how to keep it. */
+  tryLook: (look: string | OfferedLook | null) => void;
   /** The board goes to the tile, as soon as it shows. */
   showTile: (tile: string) => void;
   /** Leads to the tile's copies for others, where it is shared. */

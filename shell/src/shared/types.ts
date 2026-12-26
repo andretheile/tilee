@@ -700,6 +700,8 @@ export interface OwnLook {
   /** The look it is laid over. */
   base: ThemeStyle;
   wears: OwnLookValues;
+  /** Where in the gallery it was taken from; `changed`: it has other values by now. */
+  from?: { entry: string; version: number; changed: boolean };
 }
 
 /**
@@ -4417,9 +4419,10 @@ export type NoticeFacts =
   | { kind: 'share'; ref: string; owner: { handle: string; name: string }; tile: NoticeTile }
   /** Several tiles shared with the account in one go by one person; `folder` names the owner's folder that holds them all, null when none does. */
   | { kind: 'shares'; owner: { handle: string; name: string }; tiles: { ref: string; widget: string; title: string }[]; folder: string | null }
-  | { kind: 'proposal'; proposal: string; title: string; version: number; state: 'merged' | 'closed' | 'declined' | 'refused'; reason: string | null }
-  /** A send of the person's proposal failed: the gallery has version `has` of the idea already. `tile` is the entry's tile on the board, null when it is not there. */
-  | { kind: 'proposal-failed'; proposal: string; title: string; has: number; tile: NoticeTile | null }
+  /** `of`: what was proposed for everyone. */
+  | { kind: 'proposal'; of: 'tile' | 'look'; proposal: string; title: string; version: number; state: 'merged' | 'closed' | 'declined' | 'refused'; reason: string | null }
+  /** A send of the person's proposal failed: the gallery has version `has` of it already. `tile` is the entry's tile on the board, null when it is not there, and for a look. */
+  | { kind: 'proposal-failed'; of: 'tile' | 'look'; proposal: string; title: string; has: number; tile: NoticeTile | null }
   | { kind: 'update'; tile: NoticeTile; to: number | null }
   /** The hub switched off the instructions for the assistant that came with a taken tile: the gallery no longer lists its idea, or an administrator hid it. */
   | { kind: 'playbook-stopped'; tile: NoticeTile; why: 'dropped' | 'hidden' }
@@ -4432,7 +4435,7 @@ export type NoticeFacts =
   /** A question the account asked has ended, other than by closing it. */
   | { kind: 'ask-ended'; ask: Ask; tile: NoticeTile }
   // For the administrator.
-  | { kind: 'admin-proposal'; proposal: string; title: string; handle: string }
+  | { kind: 'admin-proposal'; of: 'tile' | 'look'; proposal: string; title: string; handle: string }
   | { kind: 'admin-workspace-failed'; handle: string }
   | { kind: 'admin-removal'; handle: string; deletedAt: string }
   | { kind: 'admin-terms'; count: number }

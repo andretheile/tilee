@@ -1,5 +1,5 @@
 // Puts the gallery where the page shows it: its page beside the board, the first tiles of a new board, what stands under the
-// builder's answers, a tile's copies for others in its Share window, a tile's update in its menu and in the notices, and
+// builder's answers, a tile's copies for others in its Share window, the window that shares a look, a tile's update in its menu and in the notices, and
 // the proposals in the settings. It also gives the gallery what other areas know.
 
 import { useMemo, useRef, useState, type ReactNode } from 'react';
@@ -14,8 +14,9 @@ import { ActingBanner } from '../components/PageAccounts.tsx';
 import { settingsSections } from '../components/settings-entries.ts';
 import { CopiesForOthers, useSharing } from '../components/ShareDialog.tsx';
 import { tileOffers } from '../components/Tile.tsx';
-import { ChangedHint, ChatCopy, GalleryPage, OfferCards, ProposalsSettings, ShareCopies, SuggestTiles, SurroundingsProvider, TileUpdateDialog, type Surroundings } from '../gallery/index.ts';
+import { ChangedHint, ChatCopy, GalleryPage, OfferCards, ProposalsSettings, ShareCopies, ShareLook, SuggestTiles, SurroundingsProvider, TileUpdateDialog, type Surroundings } from '../gallery/index.ts';
 import { navigate } from '../hooks.ts';
+import { LookForOthers } from '../parts/look-for-others.ts';
 import { withFocus, type OwnTile, type TileAddition } from '../parts/tile-additions.ts';
 import { TileUpdateWindow } from '../parts/tile-update-window.ts';
 import { ask } from '../server/index.ts';
@@ -30,6 +31,7 @@ FoundTiles.fill(OfferCards);
 PreparedCopy.fill(ChatCopy);
 ChangedOffer.fill(ChangedHint);
 CopiesForOthers.fill(ShareCopies);
+LookForOthers.fill(ShareLook);
 TileUpdateWindow.fill(TileUpdateDialog);
 settingsSections.add({ entry: 'proposals', Content: ProposalsSettings });
 
@@ -50,8 +52,9 @@ function toFirstSteps(part: 'tiles' | 'ai'): void {
 }
 
 /** What does not change with the state. */
-const DOES: Omit<Surroundings, 'board' | 'tokens' | 'onHub' | 'noBuilder' | 'admin' | 'myName' | 'askWhatFits'> = {
+const DOES: Omit<Surroundings, 'board' | 'tokens' | 'theme' | 'triedLook' | 'onHub' | 'noBuilder' | 'admin' | 'myName' | 'askWhatFits'> = {
   refreshBoard: () => client.refreshBoard(),
+  tryLook: (look) => client.tryLook(look),
   showTile: (tile) => client.showTile(tile),
   showCopies: (tile) => client.askShare(tile),
   // The settings have every way to one; a server that offers none has no such entry, and the card says so.
@@ -77,18 +80,21 @@ interface Props {
 /** Everything of a signed-in person's page, with the gallery in it. */
 export function WithGallery({ board, tokens, state, children }: Props & { children: ReactNode }) {
   const { workspaceMode, noBuilder, admin, me, actor } = state;
+  const { theme = board.theme, tried: triedLook } = client.lookNow();
   const around = useMemo(
     (): Surroundings => ({
       ...DOES,
       board,
       tokens,
+      theme,
+      triedLook,
       onHub: workspaceMode === 'hub',
       noBuilder,
       admin,
       myName: me?.name ?? '',
       askWhatFits: actor === null ? () => toFirstSteps('tiles') : null,
     }),
-    [board, tokens, workspaceMode, noBuilder, admin, me, actor],
+    [board, tokens, theme, triedLook, workspaceMode, noBuilder, admin, me, actor],
   );
   return <SurroundingsProvider value={around}>{children}</SurroundingsProvider>;
 }

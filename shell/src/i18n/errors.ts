@@ -306,6 +306,12 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   not_prepared: () => t('Nothing is prepared for the gallery yet: the builder makes the copy first.'),
   consent_outdated: () => t('The text of the consent changed. Read it again before you offer.'),
   changed: () => t('This changed since it was shown. Look at it again.'),
+  // Looks of the gallery and one's own.
+  unknown_look: () => t('This look is no longer there.'),
+  too_many_looks: () => t('Your board has as many looks of its own as it can have. Remove one in the settings, under Look, then try again.'),
+  look_changed: () => t('You changed this look since you took it, so it was not replaced.'),
+  look_taken: () => t('This look is still as you took it. Once you have changed its colours, its corners or its font, you can share yours.'),
+  look_known: () => t('The gallery has a look with exactly these colours, corners and font already.'),
   // A tile's instructions for the assistant.
   no_playbook: () => t('This tile has no instructions for the assistant.'),
   playbook_broken: () => t('These instructions do not have the form instructions for the assistant must have, so they cannot be switched on. Ask your builder to write them again.'),

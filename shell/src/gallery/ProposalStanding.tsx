@@ -7,7 +7,6 @@ import { t } from '../i18n/index.ts';
 import { HubError } from '../request.ts';
 import type { ProposalView } from '../server/index.ts';
 import { ProblemList } from './ProblemList.tsx';
-import { withdrawProposal } from './proposals.ts';
 import { useSurroundings } from './surroundings.ts';
 import { proposalStateText } from './words.ts';
 
@@ -37,13 +36,13 @@ export function ProposalStanding({ proposal, className, children }: { proposal: 
 const takeBackError = (failure: unknown): string =>
   failure instanceof HubError && failure.code === 'not_waiting' ? t('It is being sent or was sent already, so it can no longer be taken back here.') : errorSentence(failure);
 
-/** The button that takes the proposal of `entry` back while it waits, and why it could not be. */
-export function TakeBack({ entry, waits, describedBy }: { entry: string; waits: boolean; describedBy?: string }) {
+/** The button that takes a proposal back while it waits, and why it could not be. */
+export function TakeBack({ takeBack, waits, describedBy }: { takeBack: () => Promise<unknown>; waits: boolean; describedBy?: string }) {
   const { busy, error, run } = useAction(takeBackError);
   return (
     <>
       {waits && (
-        <button type="button" className="button button-small" aria-describedby={describedBy} disabled={busy !== null} onClick={() => void run(() => withdrawProposal(entry))}>
+        <button type="button" className="button button-small" aria-describedby={describedBy} disabled={busy !== null} onClick={() => void run(takeBack)}>
           {busy && <SpinnerIcon size={12} />} {t('Take it back')}
         </button>
       )}

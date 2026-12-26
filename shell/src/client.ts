@@ -184,7 +184,7 @@ import { askQuery, errorFrom, HubError, RefusedError, send } from './request.ts'
 import { canReach, isWaking, wakeFailure } from './rules/workspace.ts';
 import { ask, closeStream, hear, kept, openStream, outcomeOf, outcomeThere, sendsBy, signedOut, streamOpen, type StreamHolder } from './server/index.ts';
 import { askSigninOptions } from './signin-options.ts';
-import { sentTheme, withLook } from './theme-file.ts';
+import { sentTheme, withLook, type OfferedLook } from './theme-file.ts';
 import { shownConnect, shownTitle } from './tile-names.ts';
 import { TileWrites, type WriteAnswer, type WritesClient } from './tile-writes.ts';
 import { wall } from './wall.ts';
@@ -384,11 +384,11 @@ export interface ClientState {
   /** A theme the Look panel shows before anything is sent. */
   themePreview: ThemeFile | null;
   /**
-   * The look of the person's own (its name) that this page shows on their board to try it, until they
-   * take it or go back; null while they try none. Nothing of it is stored: the page opened again shows
-   * the board's own look.
+   * The look that this page shows on the person's board to try it, until they take it or go back: one of
+   * their own by its name, or one that the gallery offers; null while they try none. Nothing of it is
+   * stored: the page opened again shows the board's own look.
    */
-  tryingLook: string | null;
+  tryingLook: string | OfferedLook | null;
   /** A theme or layout sent from the page, shown until the board has it, or taken back if it fails. */
   pendingTheme: PendingEdit<ThemeFile> | null;
   pendingLayout: PendingEdit<PinnedEntry[]> | null;
@@ -586,8 +586,11 @@ function sameValue(a: unknown, b: unknown): boolean {
   return canonical(a) === canonical(b);
 }
 
-/** The look of the person's own that they are trying; null while they try none. */
-export const triedLook = ({ board, tryingLook }: Pick<ClientState, 'board' | 'tryingLook'>): OwnLook | null => board?.looks?.find(({ name }) => name === tryingLook) ?? null;
+/** The look that the person is trying; null while they try none. */
+export function triedLook({ board, tryingLook }: Pick<ClientState, 'board' | 'tryingLook'>): OwnLook | null {
+  if (tryingLook !== null && typeof tryingLook === 'object') return tryingLook.look;
+  return board?.looks?.find(({ name }) => name === tryingLook) ?? null;
+}
 
 /** The theme the board has or is about to have, as the person chose it: without a look they are only trying. */
 export const chosenTheme = (state: ClientState): ThemeFile | undefined => state.themePreview ?? state.pendingTheme?.value ?? state.board?.theme;
@@ -1541,8 +1544,9 @@ export class BoardClient implements DataSource {
       const firstLoad = this.#state.auth !== 'signed-in';
       const newTiles = tilesNewOnBoard(this.#state.board, board, this.#state.newTiles);
       // A look that the board wears by now, or no longer has, is not being tried any more.
-      const tried = triedLook({ board, tryingLook: this.#state.tryingLook });
-      const tryingLook = tried && tried.name !== board.theme.look ? tried.name : null;
+      const trying = this.#state.tryingLook;
+      const tried = triedLook({ board, tryingLook: trying });
+      const tryingLook = tried && tried.name !== board.theme.look ? trying : null;
       this.#set({ board, tryingLook, loadError: null, auth: 'signed-in', newTiles, ...(visit && { tileNews: newsOf(board) }) });
       if (visit) this.#visitDue = false;
       this.#boardHas = heard;
@@ -2472,12 +2476,26 @@ export class BoardClient implements DataSource {
   }
 
   /**
-   * Shows a look of the person's own on their board, on this page only: nothing is sent, and the board
-   * keeps the look it has. Null goes back to that one; `saveTheme` with the theme that shows takes it.
+   * Shows a look of the person's own, by its name, or one of the gallery on their board, on this page
+   * only: nothing is sent, and the board keeps the look it has. Null goes back to that one; `keepLook`
+   * takes the one that shows.
    */
-  tryLook(name: string | null): void {
-    if (name !== null) this.setView('draft');
-    if (name !== this.#state.tryingLook) this.#set({ tryingLook: name });
+  tryLook(look: string | OfferedLook | null): void {
+    if (look !== null) this.setView('draft');
+    if (look !== this.#state.tryingLook) this.#set({ tryingLook: look });
+  }
+
+  /** The theme that the board has, or is about to have, and the look that is tried instead of it, by its name; one of the gallery by its id. */
+  lookNow(): { theme: ThemeFile | undefined; tried: string | null } {
+    return { theme: chosenTheme(this.#state), tried: triedLook(this.#state)?.name ?? null };
+  }
+
+  /** The look that is being tried is the board's from now on; `theme` is the one that shows. Rejects when a look of the gallery did not come. */
+  async keepLook(theme: ThemeFile): Promise<void> {
+    const trying = this.#state.tryingLook;
+    if (trying === null || typeof trying === 'string') return this.saveTheme(theme);
+    await trying.take(theme);
+    if (this.#state.tryingLook === trying) this.tryLook(null);
   }
 
   /** Sends a theme; the board shows it until the runner has written it, or goes back if it fails. */

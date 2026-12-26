@@ -1,16 +1,15 @@
-// Trying a look of the person's own before they take it: its card under the builder's answer that made
-// it (Chat.tsx), and the line that stays in sight on every page of the board while they try it
-// (SignedIn.tsx). Trying is this page's alone: nothing is sent before "Use this look" (client.tryLook).
+// Trying a look before it is taken: the card of one that the builder made, under its answer
+// (Chat.tsx), and the line that stays in sight on every page of the board while the person tries that
+// one or one of the gallery (SignedIn.tsx). Trying is this page's alone: nothing is sent before "Use
+// this look" (client.tryLook).
 
+import { useAction } from '../action.ts';
 import { triedLook, type BoardClient, type ClientState } from '../client.ts';
 import { revealNextLook } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import type { OwnLook, ThemeFile } from '../shared/index.ts';
-import { CheckIcon, EyeIcon } from './icons.tsx';
-import { ownLookTitle, StyleSample } from './StylePicker.tsx';
-
-/** The look in light and in dark, whichever of the two the board is in now. */
-const MODES = ['light', 'dark'] as const;
+import { CheckIcon, EyeIcon, SpinnerIcon } from './icons.tsx';
+import { LookSamples, ownLookTitle } from './StylePicker.tsx';
 
 interface ChatLookProps {
   look: OwnLook;
@@ -26,11 +25,7 @@ export function ChatLook({ look, theme, trying, onTry }: ChatLookProps) {
   return (
     <div className="chat-look" data-look={look.name} role="group" aria-label={title}>
       <p className="chat-copy-title">{title}</p>
-      <div className="chat-look-samples">
-        {MODES.map((mode) => (
-          <StyleSample key={mode} drawn={{ style: look.base, wears: look.wears }} theme={{ ...theme, mode }} />
-        ))}
-      </div>
+      <LookSamples look={look} theme={theme} />
       {theme.look === look.name && !trying ? (
         <p className="chat-look-worn">
           <CheckIcon size={13} /> {t('Your board has this look.')}
@@ -56,19 +51,28 @@ export function ChatLook({ look, theme, trying, onTry }: ChatLookProps) {
 export function TryingLook({ state, client }: { state: ClientState; client: BoardClient }) {
   const look = triedLook(state);
   const theme = state.board?.theme;
-  if (!look || !theme) return null;
+  // What shows is the board's theme in this look (client.ts, boardWithEdits).
+  return look && theme ? <Trying key={look.name} look={look} theme={theme} client={client} /> : null;
+}
+
+function Trying({ look, theme, client }: { look: OwnLook; theme: ThemeFile; client: BoardClient }) {
+  const { busy, error, run } = useAction();
   return (
     <div className="view-banner trying-look" role="status">
       <EyeIcon size={15} />
-      <p>{t('You are trying “{title}”.', { title: ownLookTitle(look) })}</p>
+      <p>
+        {t('You are trying “{title}”.', { title: ownLookTitle(look) })}
+        {error && <span className="form-error"> {error}</span>}
+      </p>
       <div className="trying-look-actions">
-        {/* What shows is the board's theme in this look (client.ts, boardWithEdits). */}
-        <button type="button" className="button button-small button-primary" onClick={() => void client.saveTheme(theme)}>
+        <button type="button" className="button button-small button-primary" disabled={busy !== null} onClick={() => void run(() => client.keepLook(theme))}>
+          {busy && <SpinnerIcon size={12} />}
           {t('Use this look#own')}
         </button>
         <button
           type="button"
           className="button button-small"
+          disabled={busy !== null}
           onClick={() => {
             revealNextLook();
             client.tryLook(null);

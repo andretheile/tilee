@@ -1,0 +1,70 @@
+/* Looks to take and to give: their shelf on the gallery's page (LooksShelf.tsx), the window that shares one of the person's
+   own (ShareLook.tsx), and one that is proposed for everyone (ProposedLook.tsx). */
+
+/* The samples are as wide as the card, one beside the other, and keep their height beside a card with more to say. */
+.look-card > .look-samples {
+  margin: 2px 0;
+}
+
+.look-worn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: auto 2px 0;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.look-share {
+  width: min(600px, calc(100vw - 24px));
+}
+
+.look-share .copy-links {
+  align-items: center;
+}
+
+/* What an administrator reads of a look before it goes to the gallery. */
+.look-words {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.look-words dt {
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+
+.look-words dd {
+  margin: 0;
+  color: var(--board-muted);
+  overflow-wrap: anywhere;
+}
+
+.look-words dd + dt {
+  margin-top: 8px;
+}
+
+.look-moved {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-s);
+}
+
+.look-moved > li,
+.look-colour {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.look-swatch {
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--board-border);
+  border-radius: 5px;
+}

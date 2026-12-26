@@ -3,25 +3,30 @@
 import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
 import { HubError } from '../request.ts';
-import type { ContributionRequest, LibraryEntryFull, ProposalCard } from '../server/index.ts';
+import type { CardWords, ContributionRequest, LibraryEntryFull, ProposalCard } from '../server/index.ts';
 import { GALLERY_PROPOSAL_CONSENT_VERSION } from '../shared/index.ts';
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
-/** The card as its fields hold it. */
-export interface CardText {
-  name: string;
-  credit: string;
+/** What a card says in English and, if it does, in German, as its fields hold it. */
+export interface WordsText {
   enTitle: string;
   enDescription: string;
   deTitle: string;
   deDescription: string;
 }
 
-/** Last time's card, in the fields. */
-export function cardText({ name, credit, en, de }: ProposalCard): CardText {
-  return { name, credit: credit ?? '', enTitle: en.title, enDescription: en.description, deTitle: de?.title ?? '', deDescription: de?.description ?? '' };
+/** The card as its fields hold it. */
+export interface CardText extends WordsText {
+  name: string;
+  credit: string;
 }
+
+/** Words that were given before, in the fields. */
+export const wordsText = ({ en, de }: { en: CardWords; de: CardWords | null }): WordsText => ({ enTitle: en.title, enDescription: en.description, deTitle: de?.title ?? '', deDescription: de?.description ?? '' });
+
+/** Last time's card, in the fields. */
+export const cardText = (card: ProposalCard): CardText => ({ name: card.name, credit: card.credit ?? '', ...wordsText(card) });
 
 /** The first card of an entry: the tile's own texts, and the person's name to be credited by. */
 export function firstCard({ widget, title, description }: LibraryEntryFull, credit: string): CardText {
@@ -30,11 +35,22 @@ export function firstCard({ widget, title, description }: LibraryEntryFull, cred
 
 export const nameFits = (name: string): boolean => NAME.test(name);
 
-const inGerman = ({ deTitle, deDescription }: CardText) => deTitle.trim() !== '' || deDescription.trim() !== '';
+const inGerman = ({ deTitle, deDescription }: WordsText) => deTitle.trim() !== '' || deDescription.trim() !== '';
 
-export function cardReady(text: CardText): boolean {
-  const { name, enTitle, enDescription, deTitle, deDescription } = text;
-  return nameFits(name) && enTitle.trim() !== '' && enDescription.trim() !== '' && (!inGerman(text) || (deTitle.trim() !== '' && deDescription.trim() !== ''));
+/** Whether each language that has a word has both its title and its description, and English has. */
+export function wordsReady(text: WordsText): boolean {
+  const { enTitle, enDescription, deTitle, deDescription } = text;
+  return enTitle.trim() !== '' && enDescription.trim() !== '' && (!inGerman(text) || (deTitle.trim() !== '' && deDescription.trim() !== ''));
+}
+
+export const cardReady = (text: CardText): boolean => nameFits(text.name) && wordsReady(text);
+
+/** The words as they are sent. */
+export function wordsOf(text: WordsText): { en: CardWords; de?: CardWords } {
+  return {
+    en: { title: text.enTitle.trim(), description: text.enDescription.trim() },
+    ...(inGerman(text) ? { de: { title: text.deTitle.trim(), description: text.deDescription.trim() } } : {}),
+  };
 }
 
 /** What the person proposes: the card, the idea's version (never typed), the entry's version, its tags, and the project that the consent named. */
@@ -46,8 +62,7 @@ export function ideaOf(text: CardText, version: number, entry: LibraryEntryFull)
     ...(credit ? { credit } : {}),
     version,
     entryVersion: entry.version,
-    en: { title: text.enTitle.trim(), description: text.enDescription.trim() },
-    ...(inGerman(text) ? { de: { title: text.deTitle.trim(), description: text.deDescription.trim() } } : {}),
+    ...wordsOf(text),
     tags: entry.tags,
     ...(entry.project ? { project: entry.project.digest } : {}),
   };
@@ -65,7 +80,7 @@ export function proposalError(error: unknown): string {
     case 'changed':
       return t('You offered a new version of this tile meanwhile. Close this and open it again to share the version that is offered now.');
     case 'proposal_sending':
-      return t('This tile’s proposal is being sent right now. Try again in a moment.');
+      return t('The proposal is being sent right now. Try again in a moment.');
     case 'name_fixed':
     case 'version':
       return t('The gallery’s side of this idea changed meanwhile. The card says how it is now: try again.');

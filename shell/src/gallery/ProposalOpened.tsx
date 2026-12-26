@@ -1,5 +1,5 @@
-// One proposal, for the administrator who decides it: its preview where every preview runs and its files file by file, as
-// the person saw them, with "Send to the gallery" and "Decline" (with an optional sentence for the person) while it waits,
+// One proposal, for the administrator who decides it: a tile's preview where every preview runs, or a look drawn and its
+// colours (ProposedLook.tsx), and the files that go, file by file, as the person saw them, with "Send to the gallery" and "Decline" (with an optional sentence for the person) while it waits,
 // and the link and "Merge" once it is sent.
 
 import { useState } from 'react';
@@ -16,6 +16,7 @@ import { useLibraryNews } from './news.ts';
 import { OfferFile } from './OfferFile.tsx';
 import { adminProposal, decide, decisionError, type Decision } from './proposals.ts';
 import { Failed } from './Stage.tsx';
+import { ProposedLook } from './ProposedLook.tsx';
 import { useSurroundings } from './surroundings.ts';
 import { proposalStateText } from './words.ts';
 
@@ -52,6 +53,7 @@ export function ProposalOpened({ id, onBack, onChanged }: { id: string; onBack: 
               </div>
             </section>
           )}
+          {full.look && <ProposedLook proposed={full.look} />}
           <Files full={full} />
         </>
       )}
@@ -59,15 +61,19 @@ export function ProposalOpened({ id, onBack, onChanged }: { id: string; onBack: 
   );
 }
 
+/** Where it is in the gallery: a tile has a folder there, a look one file. */
+const pathOf = ({ of, name }: Pick<AdminProposalFull, 'of' | 'name'>): string => (of === 'look' ? `looks/${name}.json` : `tiles/${name}/`);
+
 /** What it is, where it stands, and what goes with it. */
 function Standing({ full }: { full: AdminProposalFull }) {
-  const { title, name, version, handle, state, replaces, checkFailedAt, reason, failure, link } = full;
+  const { title, version, handle, state, replaces, checkFailedAt, reason, failure, link } = full;
+  const path = pathOf(full);
   const when = fullTime(full.madeAt);
   return (
     <>
       <h3 className="settings-heading">{title}</h3>
       <p className="field-hint">
-        {handle ? t('tiles/{name}/, version {version}, proposed by {handle} {when}.', { name, version, handle, when }) : t('tiles/{name}/, version {version}, proposed by an account deleted since, {when}.', { name, version, when })}
+        {handle ? t('{path}, version {version}, proposed by {handle} {when}.', { path, version, handle, when }) : t('{path}, version {version}, proposed by an account deleted since, {when}.', { path, version, when })}
       </p>
       <p role="status" data-testid="proposal-state" data-state={state}>
         {proposalStateText(state, true)}
@@ -180,7 +186,17 @@ function DeclineForm({ busy, onDecline, onCancel }: { busy: Decision | null; onD
   );
 }
 
-function Files({ full: { name, files, project, projectFiles, problems } }: { full: AdminProposalFull }) {
+function Files({ full: { of, name, files, project, projectFiles, problems } }: { full: AdminProposalFull }) {
+  if (of === 'look') {
+    return (
+      <section className="settings-section">
+        <h3 className="settings-heading">{t('The file that goes')}</h3>
+        {files.map(({ path, content }) => (
+          <OfferFile key={path} file={{ path: `looks/${path}`, content }} problems={problems} />
+        ))}
+      </section>
+    );
+  }
   return (
     <>
       {files.length > 0 && (

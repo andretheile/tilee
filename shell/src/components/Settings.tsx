@@ -47,6 +47,7 @@ import { canReach, chosenTheme, editWaits, errorSentence, HubError, type BoardCl
 import { loadPage, navigate, prefersDark, revealNextLook, useReveal } from '../hooks.ts';
 import { formatNumber, t, tx } from '../i18n/index.ts';
 import { chooseLite, lite } from '../lite.ts';
+import { LookForOthers } from '../parts/look-for-others.ts';
 import { kept, useKept } from '../server/index.ts';
 import { isAdjusted, layoutOf, lookStyle, tidyTheme, unadjusted, withLayout, withLook, withoutLook, withStyle, withVariant } from '../theme-file.ts';
 import { canStayAwake, chooseWall, keepNight, readNight, type Night } from '../wall.ts';
@@ -342,7 +343,7 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
       </section>
 
       {(looks.length > 0 || !state.noBuilder) && (
-        <OwnLooks looks={looks} theme={draft} onPick={(look) => change(withLook(latest.current, look))} onRemove={remove} onBuilder={state.noBuilder ? undefined : askForLook} />
+        <OwnLooks looks={looks} theme={draft} onPick={(look) => change(withLook(latest.current, look))} onRemove={remove} shares={board?.mode === 'server'} onBuilder={state.noBuilder ? undefined : askForLook} />
       )}
 
       {offers('background') && (
@@ -629,12 +630,16 @@ interface OwnLooksProps {
   theme: ThemeFile;
   onPick: (look: OwnLook) => void;
   onRemove: (look: OwnLook) => Promise<void>;
+  /** They can be given to others here. */
+  shares: boolean;
   /** Asks the builder for one; left out where there is no builder. */
   onBuilder?: () => void;
 }
 
 /** The looks of the person's own. Removing one asks first: the builder made it, and only the board's history has it then. */
-function OwnLooks({ looks, theme, onPick, onRemove, onBuilder }: OwnLooksProps) {
+function OwnLooks({ looks, theme, onPick, onRemove, shares, onBuilder }: OwnLooksProps) {
+  const [shared, setShared] = useState<string | null>(null);
+  const sharing = looks.find(({ name }) => name === shared);
   const [asked, setAsked] = useState<string | null>(null);
   const { busy, error, clear, run } = useAction();
   const look = looks.find(({ name }) => name === asked);
@@ -647,7 +652,7 @@ function OwnLooks({ looks, theme, onPick, onRemove, onBuilder }: OwnLooksProps) 
     <section className="settings-section">
       <h3 className="settings-heading">{t('Your looks')}</h3>
       {looks.length > 0 ? (
-        <OwnLookCards looks={looks} theme={theme} asked={look?.name} onPick={onPick} onRemove={({ name }) => ask(name)} />
+        <OwnLookCards looks={looks} theme={theme} asked={look?.name} onPick={onPick} onShare={shares ? ({ name }) => setShared(name) : undefined} onRemove={({ name }) => ask(name)} />
       ) : (
         <p className="field-hint">{t('Say what your board should feel like, and the builder makes a look from it.')}</p>
       )}
@@ -677,6 +682,7 @@ function OwnLooks({ looks, theme, onPick, onRemove, onBuilder }: OwnLooksProps) 
           <WrenchIcon size={13} /> {t('Make a look with the builder')}
         </button>
       )}
+      {sharing && <LookForOthers look={sharing} onClose={() => setShared(null)} />}
     </section>
   );
 }

@@ -27,7 +27,7 @@ export function AddMenu({ board, state, client, place, putBack }: { board: Board
   // What opens after the menu gives the focus back to the "+", not to the menu that is gone.
   const back = useCallback(() => button.current?.focus(), []);
   const entries: MoreEntry[] = [
-    { key: 'gallery', label: t('Ready-made'), icon: <GalleryIcon size={14} />, href: '/gallery', current: place === 'gallery', title: t('Tiles to take, and ideas to ask for') },
+    { key: 'gallery', label: t('Ready-made'), icon: <GalleryIcon size={14} />, href: '/gallery', current: place === 'gallery', title: t('Tiles and looks to take, and ideas to ask for') },
     ...(state.noBuilder
       ? []
       : [

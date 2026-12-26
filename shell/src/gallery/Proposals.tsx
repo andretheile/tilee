@@ -44,14 +44,20 @@ export function ProposalsSettings() {
   );
 }
 
-function ProposalRow({ proposal: { id, state, title, handle, madeAt, checkFailedAt } }: { proposal: AdminProposal }) {
+function ProposalRow({ proposal: { id, of, state, title, handle, madeAt, checkFailedAt } }: { proposal: AdminProposal }) {
   const when = relativeTime(madeAt, useNow(60_000));
   return (
     <li className="inv proposal-row" data-state={state} data-proposal={id}>
       <span className="inv-text">
         <span className="inv-name">{title}</span>
         <span className="inv-sub" title={fullTime(madeAt)}>
-          {handle ? t('by {handle}, {when}', { handle, when }) : t('by a deleted account, {when}', { when })}
+          {of === 'look'
+            ? handle
+              ? t('A look by {handle}, {when}', { handle, when })
+              : t('A look by a deleted account, {when}', { when })
+            : handle
+              ? t('by {handle}, {when}', { handle, when })
+              : t('by a deleted account, {when}', { when })}
         </span>
         <span className="inv-sub">
           {proposalStateText(state, true)}

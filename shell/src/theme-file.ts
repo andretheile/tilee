@@ -75,6 +75,15 @@ export function withLook(theme: ThemeFile, { name, base, wears }: OwnLook): Them
   return written({ ...theme, ...OWN, style: base, variant: undefined, pattern: undefined, look: name, wears, background }, layout);
 }
 
+/**
+ * A look to try that the board does not have, one of the gallery: `take` puts it among the person's own and has the
+ * board wear it, with this as its theme.
+ */
+export interface OfferedLook {
+  look: OwnLook;
+  take: (theme: ThemeFile) => Promise<void>;
+}
+
 /** The theme once its look of one's own is gone: the look below it, with what the person adjusted. */
 export const withoutLook = (theme: ThemeFile): ThemeFile => tidyTheme({ ...theme, ...NO_LOOK });
 

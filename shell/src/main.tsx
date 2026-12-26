@@ -10,6 +10,7 @@ import { heardPageBuild } from './page-build.ts';
 import { wall } from './wall.ts';
 import './fonts.css';
 import './styles.css';
+import './gallery/looks-shelf.css';
 import './atelier.css';
 import './looks/day.css';
 import './looks/glaze.css';

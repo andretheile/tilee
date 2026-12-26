@@ -605,7 +605,7 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
     case 'admin-proposal':
       return {
         title: t('“{title}” is proposed for everyone', { title: notice.title }),
-        sentence: t('By @{handle}.', { handle: notice.handle }),
+        sentence: notice.of === 'look' ? t('A look by @{handle}.', { handle: notice.handle }) : t('By @{handle}.', { handle: notice.handle }),
         action: {
           label: t('Open Proposals'),
           run: () => {
