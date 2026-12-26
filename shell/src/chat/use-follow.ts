@@ -73,7 +73,11 @@ export function useFollow(grows: readonly unknown[]): Follow {
       onScroll: () => {
         const el = log.current;
         if (!el) return;
-        atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < AT_END;
+        // The browser tells of the page's own scroll to the end with the next frame, when the conversation may have grown
+        // again: the end is then further away, and nobody went from it. Whoever leaves the end scrolls up.
+        const isFurtherUp = stood.current === null || el.scrollTop < stood.current.top - 1;
+        const isNear = el.scrollHeight - el.scrollTop - el.clientHeight < AT_END;
+        atEnd.current = isNear || (atEnd.current && !isFurtherUp);
         remember(el);
       },
     }),
