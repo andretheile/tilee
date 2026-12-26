@@ -2,8 +2,8 @@ import { useState } from 'react';
 import type { Action } from '../action.ts';
 import { SpinnerIcon } from '../components/icons.tsx';
 import { t } from '../i18n/index.ts';
-import type { AgentInfo } from '../server/index.ts';
-import { AGENT_SERVICES, STAY_SIGNED_IN, type AgentName, type StaySignedIn } from '../shared/index.ts';
+import type { AgentInfo, StaySignedIn } from '../server/index.ts';
+import { AGENT_SERVICES, STAY_SIGNED_IN, type AgentName } from '../shared/index.ts';
 import { pauseAgent, resumeAgent, staySignedIn } from './agents.ts';
 import { PAUSE_CHOICES, STAY_LABELS, type Availability } from './availability.ts';
 

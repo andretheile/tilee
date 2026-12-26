@@ -2,14 +2,14 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use tilee_channels::Notice;
 use tilee_kit::{Answer, Own, Refusal, Sent, Time, read_json, secrets};
 use tilee_rules::said::{Said, Sentence};
 use tilee_rules::{say, text};
 use tilee_storage::Record;
 
-use crate::notices::List;
+use crate::notices::{Entry, Facts, List};
 
 /// A runner that says nothing any more, because its workspace went away, has so much longer than the job's limit.
 const GRACE: i64 = 5 * 60 * 1000;
@@ -122,18 +122,14 @@ impl Run {
     }
 
     /// As an entry of the list behind the bell, and when it ended. One that was stopped is none: somebody did that.
-    pub fn notice(&self, list: &List, now: Time) -> Option<(Time, Notice)> {
+    pub fn notice(&self, list: &List, now: Time) -> Option<(Time, Entry)> {
         let at = self.ended_at.filter(|_| !self.put_away)?;
-        let mut facts = json!({ "kind": "job-done", "run": self.id, "tile": list.tile(&self.widget), "job": self.job });
+        let (run, tile, job) = (&*self.id, list.tile(&self.widget), &*self.job);
         let notice = match self.state {
-            State::Done if at >= Notice::new_since(now) => Notice::news(format!("job:{}", self.id), &facts),
+            State::Done if at >= Notice::new_since(now) => Notice::news(format!("job:{run}"), &Facts::JobDone { run, tile, job }),
             State::Failed if at >= now.days_before(PROBLEM) => {
-                facts["kind"] = "job-failed".into();
-                facts["message"] = json!(self.message);
-                if let Some(said) = &self.message_said {
-                    facts["messageSaid"] = json!(said);
-                }
-                Notice::problem(format!("job-failed:{}", self.id), &facts)
+                let facts = Facts::JobFailed { run, tile, job, message: self.message.as_deref(), message_said: self.message_said.as_ref() };
+                Notice::problem(format!("job-failed:{run}"), &facts)
             }
             _ => return None,
         };

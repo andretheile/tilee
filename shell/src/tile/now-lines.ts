@@ -2,8 +2,8 @@
 // person's phone too.
 
 import type { TilePhone } from '../parts/TileMenuPopover.tsx';
-import { ask } from '../server/index.ts';
-import type { BoardResponse, NowLineInput } from '../shared/index.ts';
+import { ask, whenSignedOut, type BoardResponse } from '../server/index.ts';
+import type { NowLineInput } from '../shared/index.ts';
 import { wall } from '../wall.ts';
 import { around } from './around.ts';
 
@@ -19,6 +19,11 @@ interface Said {
 }
 
 const said = new Map<string, Said>();
+// What waits is the person's who was here, and what the hub has of it is not what it has of the next one's.
+whenSignedOut(() => {
+  for (const one of said.values()) window.clearTimeout(one.timer);
+  said.clear();
+});
 
 /** A tile's lines as text to compare, without whether the person dismissed one. */
 const linesJson = (lines: readonly NowLineInput[]) => JSON.stringify(lines.map(({ text, from, until, due, done }) => ({ text, from, until, due, done })));

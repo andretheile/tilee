@@ -5,9 +5,9 @@
 // page without that menu, at a "?" (HelpMark). Tiles' frames and sites get nothing from here: they are
 // their authors'.
 
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect } from 'react';
 import { linkTo } from '../hooks.ts';
-import { askSigninOptionsOnce, knownSigninOptions, subscribeSigninOptions, type SigninOptions } from '../server/index.ts';
+import { askSigninOptionsOnce, useSigninOptions, type SigninOptions } from '../server/index.ts';
 import { t } from '../i18n/index.ts';
 import { LanguageButton } from './LanguageButton.tsx';
 
@@ -53,7 +53,7 @@ function serverLinks(options: SigninOptions | null): ServerLink[] {
  * else asked once in the page's life and shared with whatever else of the page asks at the same time.
  */
 export function useServerOptions(given?: SigninOptions | null): SigninOptions | null {
-  const asked = useSyncExternalStore(subscribeSigninOptions, knownSigninOptions);
+  const asked = useSigninOptions();
   const ask = given === undefined;
   useEffect(() => {
     if (ask) askSigninOptionsOnce();

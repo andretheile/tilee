@@ -1,7 +1,8 @@
 // What stands before a take: whether the person is shown something first, and what of the entry's files that is.
 
 import type { LibraryEntry, LibraryFile } from '../server/index.ts';
-import { ENTRY_SCRIPT_PATTERN } from '../shared/index.ts';
+import { ask } from '../server/index.ts';
+import { ENTRY_SCRIPT_PATTERN } from './rules.ts';
 
 /**
  * Whether a card says that it needs an AI of the person's own: a tile with a script or a project, not the person's own,
@@ -62,8 +63,8 @@ export function secretsItGets(wanted: readonly string[], set: readonly string[])
 }
 
 /** The same, asked now; null when it cannot be known, and then every one it declares is named. */
-export async function askWhatItGets(wanted: readonly string[], secretNames: () => Promise<string[] | null>): Promise<string[] | null> {
+export async function askWhatItGets(wanted: readonly string[]): Promise<string[] | null> {
   if (wanted.length === 0) return [];
-  const set = await secretNames().catch(() => null);
-  return set && secretsItGets(wanted, set);
+  const now = await ask('GET /api/secrets').catch(() => null);
+  return now?.available ? secretsItGets(wanted, now.secrets.map(({ name }) => name)) : null;
 }

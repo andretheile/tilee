@@ -27,6 +27,8 @@ const content = () => {
   const tables = ask<{ name: string }>("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name");
   return JSON.stringify([ask('SELECT type, name, sql FROM sqlite_schema ORDER BY name'), tables.map(({ name }) => [name, ask(`SELECT * FROM "${name}"`)])]);
 };
+/** The oldest version that the hub reads: it brings the database to its own, step by step (crates/storage/src/directory/tables.rs). */
+const OLDEST = 77;
 const version = () => ask<{ user_version: number }>('PRAGMA user_version')[0]!.user_version;
 
 describe('the database of the server', () => {
@@ -42,7 +44,7 @@ describe('the database of the server', () => {
     await world.close();
     const own = version();
     for (const [other, says] of [
-      [own - 1, `hub.sqlite has schema version ${own - 1}, older than this hub reads (${own} and later); nothing in it was changed. Move it out of the data folder, and the hub starts with a new one`],
+      [OLDEST - 1, `hub.sqlite has schema version ${OLDEST - 1}, older than this hub reads (${OLDEST} and later); nothing in it was changed. Move it out of the data folder, and the hub starts with a new one`],
       [own + 1, `hub.sqlite has schema version ${own + 1}, newer than this hub (${own}); update the hub`],
     ] as const) {
       ask(`PRAGMA user_version = ${other}`);

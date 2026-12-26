@@ -4,13 +4,13 @@
 import { useEffect, useRef, useState, type Ref } from 'react';
 import { AlertIcon, ChatIcon, CheckIcon } from '../components/icons.tsx';
 import { t } from '../i18n/index.ts';
-import { useLook } from '../look.ts';
+import { useLook } from '../look/index.ts';
 import { useHeld } from '../parts/held.ts';
 import type { ChatDock, ChatDockOptions } from '../parts/to-chat.ts';
 import { chatShortcutLabel, useChatShortcut } from '../shortcut.ts';
 import { wall } from '../wall.ts';
-import { useAround } from './around.ts';
-import { ChatPanel } from './ChatPanel.tsx';
+import { useShownBoard } from './around.ts';
+import { ChatPanel, useChatSoon } from './ChatPanel.tsx';
 import { conversations } from './conversations.ts';
 import { useBarStays, useDockGivesWay, useDockStepsAside } from './dock-place.ts';
 import { putInto } from './input.ts';
@@ -65,11 +65,12 @@ function ChatButton({ ref, news, prompt, onOpen }: { ref?: Ref<HTMLButtonElement
 }
 
 /** Whether the page can have a chat: not a board without accounts, nor a wall (wall.ts), which has no chat to show. */
-const useCanChat = (): boolean => useAround().board?.mode === 'server' && !wall;
+const useCanChat = (): boolean => useShownBoard()?.mode === 'server' && !wall;
 
 export function useChatDock({ onShow, tokens, ...options }: ChatDockOptions): ChatDock {
-  const { board } = useAround();
+  const board = useShownBoard();
   const there = useCanChat();
+  useChatSoon(there);
   const button = useRef<HTMLButtonElement>(null);
   const { open, show, close } = useOpening(there, button);
   // The panel came in once since the chat opened: when it moves (into an opened tile's sheet, and out

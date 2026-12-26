@@ -2,6 +2,8 @@
 
 use serde_json::{Value, json};
 use tilee_boards::{Edit, View};
+use tilee_rules::names::TileName;
+use tilee_rules::theme::{Looks, OwnLook, Theme};
 
 use crate::hub::{Hub, code, hears, session};
 
@@ -16,7 +18,7 @@ fn cookbook() -> Value {
 }
 
 async fn writes(hub: &Hub, name: &str, text: Option<&str>) -> (u16, String) {
-    let look = Edit::Look { name: name.try_into().unwrap(), text: text.map(str::to_owned) };
+    let look = Edit::Look { name: name.try_into().unwrap(), text: text.map(str::to_owned), wear: None };
     match hub.boards.change(&session("cara"), look).await {
         Ok(changed) => (changed.answer().0.as_u16(), String::new()),
         Err(refusal) => (refusal.status().as_u16(), refusal.code().to_owned()),
@@ -116,6 +118,30 @@ async fn a_board_has_no_more_than_twelve_looks() {
     }
     assert_eq!(writes(&hub, "one-more", Some(&look)).await, (413, "too_many_looks".into()));
     assert_eq!(writes(&hub, "l3", Some(&look.replace("cookbook", "book"))).await.0, 202, "in the place of itself");
+}
+
+/// A look that is taken from the gallery is worn at once, which is one step back in the history.
+#[tokio::test]
+async fn a_look_comes_and_is_worn_in_one_change() {
+    let hub = Hub::with_people().await;
+    let name = TileName::try_from("cookbook").unwrap();
+    let own = OwnLook::read(&cookbook().to_string()).unwrap();
+    let theme = Theme::from_page(&serde_json::from_str(WORN).unwrap(), &Looks::default().with(name.clone(), own)).unwrap();
+    let look = Edit::Look { name, text: Some(cookbook().to_string()), wear: Some(theme.into()) };
+
+    hub.boards.begin("cara").await;
+    hub.boards.change(&session("cara"), look.clone()).await.unwrap();
+    let worn = board(&hub, "cara").await;
+    assert_eq!((&worn["theme"]["look"], &worn["theme"]["mode"], &worn["looks"][0]["name"]), (&json!("cookbook"), &json!("dark"), &json!("cookbook")));
+    let history = hub.asks("cara", "GET", "/api/history", "").await.1;
+    let messages: Vec<_> = history["commits"].as_array().unwrap().iter().map(|commit| commit["message"].clone()).collect();
+    assert_eq!(messages, ["Write looks/cookbook.json", "Initial board"]);
+
+    let mut runner = hub.answers("bw_1", "GET", "/api/workspace/triggers", "").await;
+    hears(&mut runner, ": connected").await;
+    hub.boards.change(&session("anna"), look).await.unwrap();
+    let asked: Value = serde_json::from_str(hears(&mut runner, "event: trigger").await.split_once("data: ").unwrap().1.trim()).unwrap();
+    assert_eq!((&asked["look"]["text"], &asked["look"]["wear"]["look"]), (&json!(cookbook().to_string()), &json!("cookbook")));
 }
 
 /// A workspace takes the look away itself, and the hub says of which.

@@ -8,6 +8,8 @@
 // `xn--` form, with `:port` unless it is 443. docs/test-vectors/addresses.json holds the cases that every
 // program reading an address is held to. Nothing here is an e-mail address, though one looks alike.
 
+import { OPERATOR_TEXT_ADDRESSES } from './operator-texts.ts';
+
 /** A handle: the part before the server, and the owner in WIDGET_REF_PATTERN. */
 export const HANDLE_PATTERN = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 /** What a host is typed with: nothing that a URL would read as something else than a part of its name. */
@@ -73,4 +75,34 @@ export function parsePersonAddress(raw: string, own: string): PersonAddress | nu
 /** `anna@tilee.example`; without a server the handle alone. */
 export function personAddress(handle: string, server: string | null): string {
   return server === null ? handle : `${handle}@${server}`;
+}
+
+/**
+ * Handles that would collide with a path of the shell, refused at sign-up,
+ * and every handle shorter than 3 characters. An account that already has such a handle keeps it;
+ * it cannot switch its page on, because `/<handle>` belongs to the shell.
+ */
+const RESERVED_HANDLES: readonly string[] = [
+  'api', 'p', 's', 'w', 'a', 'assets', 'invite', 'reset', 'shared', 'lists', 'widget', 'settings', 'library', 'explore',
+  'admin', 'login', 'logout', 'about', 'help', 'static', 'favicon.ico', 'robots.txt', 'local',
+  // The first visit's page, and the page for a forgotten password.
+  'welcome', 'forgot',
+  // The privacy notice.
+  'privacy',
+  // Names of the system's own containers and
+  // services, so that no account's name can be mistaken for one of them.
+  'hub', 'embed', 'provisioner', 'workspace', 'board', 'traefik',
+  // The gallery's page.
+  'gallery',
+  // Open registration page.
+  'signup',
+  // The help's German address (`help` is above).
+  'hilfe',
+  // The addresses of the operator's other texts.
+  ...OPERATOR_TEXT_ADDRESSES.imprint,
+  ...OPERATOR_TEXT_ADDRESSES.terms,
+];
+
+export function isReservedHandle(handle: string): boolean {
+  return handle.length < 3 || RESERVED_HANDLES.includes(handle);
 }

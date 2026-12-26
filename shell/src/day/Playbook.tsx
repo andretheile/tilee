@@ -12,14 +12,14 @@ import { t } from '../i18n/index.ts';
 import { canReach } from '../rules/workspace.ts';
 import type { PlaybookInfo } from '../server/index.ts';
 import { useWindow } from '../windows.ts';
+import { useWorkspace } from '../workspace/index.ts';
 import { cannotSwitchOn, stateSentence, stateWord, takenSentence } from './playbook-words.ts';
 import { switchPlaybook, usePlaybooks, useRefusal } from './playbooks.ts';
-import { useSurroundings } from './surroundings.ts';
 
 /** The switch of one tile's instructions, and what went wrong with the last switch (null: nothing). */
 export function usePlaybookSwitch(playbook: PlaybookInfo): { control: ReactNode; problem: ReactNode } {
   const { busy, error, run } = useAction();
-  const reachable = canReach(useSurroundings().workspace);
+  const reachable = canReach(useWorkspace());
   const on = playbook.state === 'on';
   const blocked = on ? null : cannotSwitchOn(playbook, reachable);
   const refusal = useRefusal(playbook.widget);
@@ -48,7 +48,7 @@ export function usePlaybookSwitch(playbook: PlaybookInfo): { control: ReactNode;
 
 /** One tile's instructions: their state, the switch, and the text exactly as written. */
 export function PlaybookBody({ playbook }: { playbook: PlaybookInfo }) {
-  const reachable = canReach(useSurroundings().workspace);
+  const reachable = canReach(useWorkspace());
   const blocked = playbook.state === 'off' && !playbook.pending ? cannotSwitchOn(playbook, reachable) : null;
   const { control, problem } = usePlaybookSwitch(playbook);
   const taken = takenSentence(playbook);

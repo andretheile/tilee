@@ -7,7 +7,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { AccountFile } from '../api/support/account-file.ts';
-import type { AgentName } from '../../shell/src/shared/types.ts';
+import type { AgentName } from '../../shell/src/rules/agent-words.ts';
 import type { AgentState, FakeRunner } from '../support/fake-runner.ts';
 import type { ServerHub } from '../support/hub.ts';
 import { apiCall, expect, test, type World } from '../support/server.ts';

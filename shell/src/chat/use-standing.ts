@@ -1,12 +1,13 @@
 // Whether a conversation takes a message now, and why not.
 
 import { agentOf, agents, availability, canRun, deadlines, useSignIn, type Availability } from '../agents/index.ts';
+import { session } from '../entry/index.ts';
 import { useNow, useNowUntil } from '../hooks.ts';
 import { canReach, isWaking } from '../rules/workspace.ts';
 import { useKept, type AgentName, type Agents } from '../server/index.ts';
 import { AGENT_NAMES, AGENT_SERVICES } from '../shared/index.ts';
 import { t } from '../i18n/index.ts';
-import { useAround } from './around.ts';
+import { useWorkspace } from '../workspace/index.ts';
 import type { ChatView } from './conversations.ts';
 
 /**
@@ -55,11 +56,11 @@ function useFresh(ais: Agents | null): AgentName | null {
 
 export function useStanding(view: ChatView | null): Standing {
   const { value: ais } = useKept(agents);
-  const { board, onHub } = useAround();
+  const { onHub } = session.use();
   const fresh = useFresh(ais);
   const active = ais?.active ?? null;
   const agent = active ? agentOf(active, ais) : undefined;
-  const workspace = board?.workspace ?? ais?.workspace;
+  const workspace = useWorkspace() ?? ais?.workspace;
   const online = workspace?.online ?? false;
   const reachable = online || canReach(workspace);
   // Paused, or the time the person chose is up; a pause or a limit ends by itself.

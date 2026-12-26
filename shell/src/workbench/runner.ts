@@ -6,6 +6,7 @@ import { secretNameText } from '../i18n/errors.ts';
 import { t } from '../i18n/index.ts';
 import { HubError, RefusedError } from '../request.ts';
 import { outcomeOf, type PublicKey, type Trigger } from '../server/index.ts';
+import { untilThere } from '../workspace/index.ts';
 
 /** What the hub knows of the workspace's runner, with what it keeps. */
 interface RunnerSays {
@@ -23,7 +24,7 @@ const KEY_PAUSE_MS = 500;
  * The key of the workspace's runner that is connected now. While the workspace wakes, the page waits here for that runner and
  * its key, and not at the hub. The messages of its errors are never shown: whoever asks has a sentence for each code.
  */
-export async function runnerKey(read: () => Promise<RunnerSays>, untilThere: () => Promise<boolean>): Promise<PublicKey> {
+export async function runnerKey(read: () => Promise<RunnerSays>): Promise<PublicKey> {
   const woke = await untilThere();
   let now = await read();
   for (let tries = 0; woke && now.available && now.workspace.online && !now.publicKey && tries < KEY_TRIES; tries++) {

@@ -6,7 +6,7 @@ import { ask, kept, useKept, type Project, type ProjectSettings, type ProjectSet
 export const projects = kept('GET /api/projects');
 
 /** Has the projects loaded where they are not yet: they stay current from then on. */
-export const loadProjects = (): void => void (projects.get().value === null && projects.load());
+export const loadProjects = (): void => void projects.need();
 
 /** The project a tile names; undefined while it is not known, null when the workspace has none of that name. */
 export function useProject(name: string | undefined): Project | null | undefined {

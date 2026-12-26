@@ -6,7 +6,7 @@ import { AgentIcon, ClockIcon, KeyIcon, PlugIcon, SpinnerIcon } from '../compone
 import { notThereSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
 import { AGENT_SERVICES } from '../shared/index.ts';
-import { useAround } from './around.ts';
+import { whyNotThere } from '../workspace/index.ts';
 import type { Resume } from './use-resume.ts';
 import type { Standing } from './use-standing.ts';
 
@@ -56,7 +56,7 @@ export function StandingLine(props: Props) {
 }
 
 function Why({ standing: { status, active, label: agent, available, now }, resume, onAgents, onFirstSteps }: Props) {
-  const { notThere } = useAround();
+  const notThere = whyNotThere.use();
   const { login } = useSignIn();
   const again = { label: t('Sign in again'), disabled: login !== null, run: () => void (active && startLogin(active)) };
   const connect = (run: () => void) => ({ label: t('Connect your AI'), run });

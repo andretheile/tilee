@@ -1,10 +1,11 @@
 // With whom the person shares: their tiles, their lists of people, and what others share with them.
 
-import { ask, hear, kept, useKept, type Audience, type AudienceUpdate, type ManyShares, type ShareAccess, type Shares } from '../server/index.ts';
-import type { AccountUser } from '../shared/index.ts';
+import { ask, hear, kept, useKept, type AccountUser, type Audience, type AudienceUpdate, type ManyShares, type ShareAccess, type Shares } from '../server/index.ts';
 
 /** Every tile of theirs that is shared, with whom. */
 export const shares = kept('GET /api/shares');
+/** The tiles that the builder finished, which are those that can be shared. */
+export const finishedTiles = async (): Promise<ReadonlySet<string>> => new Set(Object.keys((await ask('GET /api/board', { query: { view: 'published' } })).widgets));
 /** Their lists of people, and those of others that they are on. */
 export const lists = kept('GET /api/lists');
 /** The tiles that others share with them. */

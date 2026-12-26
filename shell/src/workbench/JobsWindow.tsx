@@ -9,9 +9,9 @@ import { relativeTime, useDismiss, useNow, useOnScreen } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { canReach } from '../rules/workspace.ts';
 import { useKept, type Job, type JobRun, type Jobs } from '../server/index.ts';
+import { useWorkspace, useWaking } from '../workspace/index.ts';
 import { JobAskField, JobDefinitionView, useJobAnswer } from './JobParts.tsx';
 import { jobErrorText, jobs, jobsBlocked, startJob } from './jobs.ts';
-import { useSurroundings, useWaking } from './surroundings.ts';
 
 /** "Last finished 2 hours ago": how a job's last run ended, and when. */
 function lastText(run: JobRun, now: number): string {
@@ -56,7 +56,7 @@ interface PopoverProps {
 
 function JobsPopover({ ref, at, title, tile, all, onClose, onEscape }: PopoverProps) {
   const now = useNow(30_000);
-  const { workspace } = useSurroundings();
+  const workspace = useWorkspace();
   const { busy, error, run } = useAction(jobErrorText);
   // A start on its way while the workspace wakes is shown as started, and waiting for it.
   const waking = useWaking();

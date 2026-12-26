@@ -1,7 +1,14 @@
 // Loads the font files of the looks for fonts.ts, each once; apart from the browser's own parts, so
 // that shell/test/looks.test.ts can run it.
 
-import type { FrameFont, LookFont } from '../shared/index.ts';
+import type { LookFont } from '../shared/index.ts';
+
+/** One font file of a look, on its way to a frame. */
+export interface FrameFont {
+  family: string;
+  weight: string;
+  data: ArrayBuffer;
+}
 
 /**
  * A store of font files: `load` gets a file's bytes, `made` hears of each font once, when its bytes

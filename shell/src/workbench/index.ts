@@ -17,6 +17,5 @@ export { ProjectsSettings } from './ProjectsSettings.tsx';
 export { scriptCard } from './Script.tsx';
 export { SettingProposalsOf } from './SettingProposals.tsx';
 export { SourcesSettings } from './SourcesSettings.tsx';
-export { SurroundingsProvider, type Surroundings } from './surroundings.ts';
 export { TileRunDialog } from './TileRunCard.tsx';
 export { WorkspaceSettings } from './WorkspaceSettings.tsx';

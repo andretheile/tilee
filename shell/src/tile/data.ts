@@ -4,14 +4,14 @@
 import { t } from '../i18n/index.ts';
 import { held } from '../parts/held.ts';
 import { hubDown, hubFetch, hubFetchWatched, hubGet, UnreachableError, whenBack } from '../reach.ts';
-import { askQuery, errorFrom, HubError } from '../request.ts';
+import { askQuery, errorFrom, HubError, type QueryAnswer, type QueryParam } from '../request.ts';
 import { errorSentence } from '../error-sentence.ts';
-import { hear, onceForgotten, whenFirstUp, whenLeaving, whenMissed, whenSignedOut, type Me, type PutDataResponse } from '../server/index.ts';
-import { parseWidgetRef, type ChangedResponse, type DataBy, type DataResponse, type QueryAnswer, type QueryParam } from '../shared/index.ts';
+import { hear, onceForgotten, onceUp, signedOut, whenFirstUp, whenLeaving, whenMissed, whenSignedOut, type Me, type PutDataResponse, type TileHolds, type TileWriter } from '../server/index.ts';
+import { parseWidgetRef } from '../shared/index.ts';
 import { around, knownTitle } from './around.ts';
 import { ChangedError, ReplacedError, type DataEntry, type WriteHow } from './data-source.ts';
 import { tellsNews } from './news.ts';
-import { TileWrites, type WriteAnswer, type WritesClient } from './writes.ts';
+import { TileWrites, type WriteAnswer, type WritesAround } from './writes.ts';
 
 type Hearer = (entry: DataEntry) => void;
 
@@ -52,9 +52,9 @@ function read(name: string): Promise<DataEntry> {
     try {
       const res = await hubGet(dataPath(name));
       if (res.ok) {
-        const { data, updatedAt, by } = (await res.json()) as DataResponse;
+        const { data, updatedAt, by } = (await res.json()) as TileHolds;
         apply(name, { data, updatedAt, by: by ?? null });
-      } else if (res.status === 401) around().signedOut();
+      } else if (res.status === 401) signedOut();
     } catch {
       // Offline: the tile starts with null and catches up after reconnecting.
     }
@@ -70,6 +70,9 @@ export function ensureData(name: string): Promise<DataEntry> {
   const there = entries.get(name);
   return there ? Promise.resolve(there) : read(name);
 }
+
+/** The same for a frame that still loads. What is read before the stream is up is read again (readAgain), so this waits for it. */
+export const expectData = (name: string): void => onceUp(() => void ensureData(name));
 
 export function subscribeData(name: string, hearer: Hearer): () => void {
   const all = hearers.get(name) ?? new Set();
@@ -100,7 +103,7 @@ const writes = new TileWrites({
   waiting: waitingTiles.set,
   refused,
   notTheirs: () => {
-    around().signedOut();
+    signedOut();
     void around().refresh();
   },
 });
@@ -135,8 +138,8 @@ async function isStill(account: string | null): Promise<boolean | null> {
   return null;
 }
 
-/** Sends a tile's data once (WritesClient, `send`). */
-async function send({ name, data, base, now }: Parameters<WritesClient['send']>[0]): Promise<WriteAnswer | null> {
+/** Sends a tile's data once (WritesAround, `send`). */
+async function send({ name, data, base, now }: Parameters<WritesAround['send']>[0]): Promise<WriteAnswer | null> {
   // Whoever changes something in a tile has looked at it; a change that waited for the network was made earlier.
   const looked = now && tellsNews(around().board(), name);
   const params = [...(base === undefined ? [] : [`base=${base === null ? '' : encodeURIComponent(base)}`]), ...(looked ? ['looked=1'] : [])];
@@ -151,7 +154,7 @@ async function send({ name, data, base, now }: Parameters<WritesClient['send']>[
       return { as: 'stored', entry: { data, updatedAt, by: by ?? null } };
     }
     if (res.status === 409) {
-      const body = (await res.json().catch(() => null)) as ChangedResponse | null;
+      const body = (await res.json().catch(() => null)) as (TileHolds & { error?: { code: string; message: string } }) | null;
       if (body?.error?.code === 'changed') return { as: 'changed', error: new ChangedError(body.error.message, { data: body.data, updatedAt: body.updatedAt, by: body.by ?? null }) };
     }
     const error = await errorFrom(res);
@@ -169,7 +172,7 @@ function refused(name: string, error: unknown, waited: boolean): void {
   if (!(error instanceof HubError)) return;
   // Refused while the frame still thought it could edit: the access changed, so the board is asked for again.
   if (parseWidgetRef(name) && (error.code === 'read_only' || error.status === 404)) void around().refresh();
-  if (error.status === 401) around().signedOut();
+  if (error.status === 401) signedOut();
 }
 
 /** A write of a frame that is gone by now was refused: the person is told outside the tile. */
@@ -211,7 +214,7 @@ export function whenWorkspaceBack(key: string, fn: (online: boolean) => void): (
   });
 }
 
-type Said = { data: unknown; updatedAt: string; by?: DataBy };
+type Said = { data: unknown; updatedAt: string; by?: TileWriter | null };
 hear<Said & { name: string }>('data', ({ name, data, updatedAt, by }) => apply(name, { data, updatedAt, by: by ?? null }));
 hear<Said & { ref: string }>('shared-data', ({ ref, data, updatedAt, by }) => apply(ref, { data, updatedAt, by: by ?? null }));
 // Something was shared, or is no longer: a tile that is shared again starts from what the hub says then.

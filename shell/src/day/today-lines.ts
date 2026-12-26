@@ -3,7 +3,8 @@
 
 import { t } from '../i18n/index.ts';
 import { lineShows } from '../rules/now-lines.ts';
-import { dueRank, type BoardResponse, type NowBy, type NowLine } from '../shared/index.ts';
+import type { BoardResponse, NowActor, NowLine } from '../server/index.ts';
+import { dueRank } from '../shared/index.ts';
 import { isHidden, withFinished, type TodayDone, type TodayHidden } from './today.ts';
 
 /** One line of Today: where it comes from and what it says, as shown. */
@@ -36,7 +37,7 @@ export interface LinesNow {
 }
 
 /** Who put an entry into Today, when it was not the person. */
-function byLabel(by: Exclude<NowBy, 'user'>): string {
+function byLabel(by: Exclude<NowActor, 'user'>): string {
   switch (by) {
     case 'assistant':
       return t('by the assistant');

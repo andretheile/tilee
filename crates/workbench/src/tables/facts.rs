@@ -11,7 +11,7 @@ use tilee_rules::text::units;
 /// The name of a table that can be asked for.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String")]
-pub(super) struct TableName(String);
+pub(crate) struct TableName(String);
 
 impl TryFrom<String> for TableName {
     type Error = &'static str;

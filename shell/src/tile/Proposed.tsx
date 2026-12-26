@@ -23,9 +23,9 @@ import { parseWidgetRef, tokensForAnotherAccount } from '../shared/index.ts';
 import { useWindow } from '../windows.ts';
 import { useAround, useTitleOf } from './around.ts';
 import { proposedThings, proposedWords, toldWhole } from './contents-words.ts';
-import { quoted, unsureWords } from './file-reading.ts';
+import { quoted, readProposedAgain, unsureWords } from './file-reading.ts';
 import { PreviewFrame } from './Preview.tsx';
-import { closeProposed, loadProposals, proposals, readProposedAgain, takeProposed, undoProposed } from './proposals.ts';
+import { closeProposed, loadProposals, proposals, takeProposed, undoProposed } from './proposals.ts';
 
 const source = (from: string): string => t('from “{source}”', { source: quoted(from) });
 

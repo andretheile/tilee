@@ -12,7 +12,6 @@ import { ArriveExamples } from './ArriveExamples.tsx';
 import { suggest, TICKED, TOPICS, WHO, type Answers, type Topic, type Who } from './arriving.ts';
 import { libraryEntries } from './library.ts';
 import { Failed } from './Stage.tsx';
-import { useSurroundings } from './surroundings.ts';
 import { outcomeText, takeErrorText } from './take-words.ts';
 import { takeEntry } from './taking.ts';
 import { firstSentence } from './words.ts';
@@ -153,12 +152,11 @@ function NothingFits({ onChange }: { onChange: () => void }) {
 
 /** Takes the tiles one after another, and stops at the first that does not come. */
 function useAdding(entries: readonly LibraryEntry[], onLeft: (entries: LibraryEntry[]) => void, onAdded: (titles: string[]) => void) {
-  const around = useSurroundings();
   const [adding, setAdding] = useState<{ title: string; i: number; n: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const take = async (entry: LibraryEntry): Promise<string | null> => {
     try {
-      const outcome = await takeEntry(around, entry.id, { version: entry.version, place: true });
+      const outcome = await takeEntry(entry.id, { version: entry.version, place: true });
       return outcome.ok && outcome.widget ? null : outcomeText(outcome);
     } catch (failure) {
       return takeErrorText(failure);

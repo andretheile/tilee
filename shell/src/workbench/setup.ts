@@ -5,13 +5,12 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { accountMark } from '../parts/account-mark.ts';
-import { useLoaded } from '../server/index.ts';
-import { settingsStepDone, setupAction, setupDone, type TileRunInfo, type WidgetSetupStep } from '../shared/index.ts';
-import { ensureData, subscribeData } from '../tile/index.ts';
+import { useLoaded, type TileRunInfo, type WidgetSetupStep } from '../server/index.ts';
+import { settingsStepDone, setupAction, setupDone } from '../shared/index.ts';
+import { ensureData, subscribeData, useBoard } from '../tile/index.ts';
 import { connectors } from './connectors.ts';
 import { useProject } from './projects.ts';
 import { secrets } from './secrets.ts';
-import { useSurroundings } from './surroundings.ts';
 
 export interface TileSetup {
   steps: readonly WidgetSetupStep[];
@@ -68,7 +67,7 @@ function useStoredKeys(runsAt: TileRunInfo | undefined, wanted: boolean): Readon
 
 /** Whether a tile shows its set-up card, and what it knows of its steps; null for a tile without steps. */
 export function useTileSetup({ tile, steps = [], runsAt, project }: Setting): TileSetup | null {
-  const { handle } = useSurroundings();
+  const handle = useBoard()?.user ?? '';
   const has = steps.length > 0;
   const does = (kind: string) => steps.some((step) => setupAction(step.does)?.kind === kind);
   const [chosen, setChosen] = useState(() => has && pageChosen(handle, tile));

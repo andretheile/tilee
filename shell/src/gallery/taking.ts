@@ -2,11 +2,10 @@
 // lives there. One at a time.
 
 import { language } from '../i18n/index.ts';
+import { boardAgain } from '../parts/edits.ts';
 import { held, useHeld } from '../parts/held.ts';
 import { HubError } from '../request.ts';
-import { askOnce, outcomeOf, type TakeRequest, type TakeResponse, type TileUpdateRequest } from '../server/index.ts';
-import type { TriggerOutcome } from '../shared/index.ts';
-import type { Surroundings } from './surroundings.ts';
+import { askOnce, outcomeOf, type TakeRequest, type TakeResponse, type TileUpdateRequest, type TriggerOutcome } from '../server/index.ts';
 
 /** The packages of a project are installed before the tile comes, for up to the hub's twenty minutes. */
 const INSTALLING_MS = 22 * 60_000;
@@ -35,17 +34,15 @@ async function ended({ trigger, project }: Pick<TakeResponse, 'trigger' | 'proje
   return (await outcomeOf(trigger, installs ? INSTALLING_MS : undefined)) ?? { id: trigger, ok: false, message: '', ...without };
 }
 
-type Board = Pick<Surroundings, 'refreshBoard'>;
-
 /**
  * Takes the entry in the version that the person saw, in the page's language as it was shown. The answer is how it
  * went, with the name of the copy as `widget`. `onInstalling`: the packages of its project are installed first.
  */
-export const takeEntry = ({ refreshBoard }: Board, id: string, body: TakeRequest, onInstalling?: () => void): Promise<TriggerOutcome> =>
+export const takeEntry = (id: string, body: TakeRequest, onInstalling?: () => void): Promise<TriggerOutcome> =>
   alone(async () => {
     const answer = await askOnce('POST /api/library/{id}/take', { id, query: { lang: language() }, body });
     if (!answer.outcome) return ended(answer, onInstalling, { type: 'library-take', entry: id });
-    void refreshBoard();
+    void boardAgain();
     return answer.outcome;
   });
 
@@ -53,9 +50,9 @@ export const takeEntry = ({ refreshBoard }: Board, id: string, body: TakeRequest
 export const tileUpdateOf = (widget: string) => askOnce('GET /api/library/updates/{tile}', { tile: widget, query: { lang: language() } });
 
 /** The person's yes to that update, naming what they were shown. */
-export const updateTile = ({ refreshBoard }: Board, widget: string, body: TileUpdateRequest, onInstalling?: () => void): Promise<TriggerOutcome> =>
+export const updateTile = (widget: string, body: TileUpdateRequest, onInstalling?: () => void): Promise<TriggerOutcome> =>
   alone(async () => {
     const outcome = await ended(await askOnce('POST /api/library/updates/{tile}', { tile: widget, query: { lang: language() }, body }), onInstalling, { type: 'library-update', widget });
-    if (outcome.ok) void refreshBoard();
+    if (outcome.ok) void boardAgain();
     return outcome;
   });

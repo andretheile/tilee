@@ -1,11 +1,9 @@
 // A tile's copy for others: a copy with made-up data in place of the person's, which their builder makes and which they
 // offer to this server's gallery.
 
-import { useAction } from '../action.ts';
 import { language } from '../i18n/index.ts';
-import { held, useHeld } from '../parts/held.ts';
-import { ask, askOnce, endedRun, hear, type ChatEvent, type CopyStanding, type LibraryEntryFull, type PreparedOffer } from '../server/index.ts';
-import { useSurroundings } from './surroundings.ts';
+import { ask, askOnce, type CopyStanding, type LibraryEntryFull, type PreparedOffer } from '../server/index.ts';
+import { useBuilderAsk, type BuilderAsk } from './builder-asks.ts';
 
 /** The copy as it is now, judged by the hub; 404 `not_prepared` when there is none. */
 export const preparedCopy = (tile: string): Promise<PreparedOffer> => ask('GET /api/library/prepared/{tile}', { tile, query: { lang: language() } });
@@ -22,38 +20,5 @@ export function copyOutdated(changedAt: string | null, preparedAt: string | null
   return changedAt !== null && since !== null && Date.parse(changedAt) > Date.parse(since);
 }
 
-/** The last run that the builder was asked for a tile's copy with, by the tile. */
-const asks = held<Readonly<Record<string, { run: string; ended: boolean }>>>({});
-hear<ChatEvent>('chat', (event) => {
-  const over = endedRun(event);
-  const asked = over && Object.entries(asks.get()).find(([, { run, ended }]) => run === over.id && !ended);
-  if (asked) asks.set({ ...asks.get(), [asked[0]]: { ...asked[1], ended: true } });
-});
-
-export interface CopyAsk {
-  /** The builder was asked and has not ended. */
-  working: boolean;
-  /** The last run that was asked for ended, with a copy or without. */
-  ended: boolean;
-  /** Why the builder could not be asked. */
-  error: string | null;
-  /** Asks the builder for the copy, or for a change of it, in a message of the person's. */
-  ask: (request: string) => void;
-}
-
 /** The builder's work on a tile's copy, as every part of the page that shows the copy sees it. */
-export function useCopyAsk(tile: string): CopyAsk {
-  const { startBuilder } = useSurroundings();
-  const { busy, error, run } = useAction();
-  const asked = useHeld(asks)[tile];
-  const start = async (request: string) => {
-    const id = await startBuilder(request);
-    if (id) asks.set({ ...asks.get(), [tile]: { run: id, ended: false } });
-  };
-  return {
-    working: busy !== null || asked?.ended === false,
-    ended: asked?.ended === true,
-    error,
-    ask: (request) => void run(() => start(request)),
-  };
-}
+export const useCopyAsk = (tile: string): BuilderAsk => useBuilderAsk(`offers/${tile}`);

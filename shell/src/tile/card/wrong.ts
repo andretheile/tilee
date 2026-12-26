@@ -1,6 +1,7 @@
 // Whether something is wrong with a tile of the person's own, as its one mark says.
 
-import { parseWidgetRef, type BoardResponse, type Problem } from '../../shared/index.ts';
+import type { BoardResponse, Problem } from '../../server/index.ts';
+import { parseWidgetRef } from '../../shared/index.ts';
 import type { Task } from '../tasks.ts';
 import { lastRefresh, refreshTrouble } from './refresh.tsx';
 

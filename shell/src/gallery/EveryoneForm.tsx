@@ -5,6 +5,7 @@
 
 import { useState } from 'react';
 import { SpinnerIcon } from '../components/icons.tsx';
+import { useAccount } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { HubError } from '../request.ts';
 import type { ContributionProject, LibraryEntryFull, LibraryFile, LibraryProblem } from '../server/index.ts';
@@ -18,7 +19,6 @@ import { PurposeFields, usePurpose } from './ProjectPurpose.tsx';
 import { propose } from './proposals.ts';
 import { isPinFault } from './requests.ts';
 import { Failed } from './Stage.tsx';
-import { useSurroundings } from './surroundings.ts';
 
 interface Props {
   entry: LibraryEntryFull;
@@ -47,7 +47,7 @@ function refusedIdea(failure: unknown): Refused | null {
 }
 
 export function EveryoneForm({ entry, carried, working, onPin, onStale }: Props) {
-  const { myName } = useSurroundings();
+  const myName = useAccount()?.user.name ?? '';
   const card = entry.proposalCard ?? null;
   const [text, setText] = useState(() => (card ? cardText(card) : firstCard(entry, myName)));
   const purpose = usePurpose(entry);

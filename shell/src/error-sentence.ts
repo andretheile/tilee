@@ -21,7 +21,7 @@ export function notWoken(error: unknown): boolean {
 /** The mark of a request to a workspace that has never connected, among a HubError's details (#call): why it is not there. */
 export const NOT_THERE = 'pageNotThere';
 
-/** The sentence for a reason why there is no workspace (`whyNotThere` in client.ts); null for none. */
+/** The sentence for a reason why there is no workspace (`whyNotThere` in workspace/why.ts); null for none. */
 export function notThereSentence(why: unknown): string | null {
   switch (why) {
     case 'making':

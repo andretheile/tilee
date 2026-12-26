@@ -5,7 +5,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { BackIcon, CheckIcon, MoreIcon } from '../components/icons.tsx';
 import { useDismiss, useOnScreen } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
-import type { PublishedFrom } from '../shared/index.ts';
+import type { PublishedFrom } from '../server/index.ts';
 
 /** A command of the tile's menu: its words, its sign, and what it does. */
 export interface TileMenuEntry {

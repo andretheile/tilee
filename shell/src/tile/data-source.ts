@@ -1,15 +1,16 @@
-// What a tile's frame (WidgetFrame.tsx) reads and writes through: the signed-in client on the board
-// (client.ts), a class of a few lines on the pages for visitors.
+// What a tile's frame (WidgetFrame.tsx) reads and writes through: data.ts on a signed-in person's
+// pages, a class of a few lines on those for visitors.
 
-import type { PeopleState, TileMark } from '../server/index.ts';
-import type { DataBy, NowLineInput, QueryAnswer, QueryParam } from '../shared/index.ts';
+import type { PeopleState, TileMark, TileWriter } from '../server/index.ts';
+import type { NowLineInput } from '../shared/index.ts';
 import { t } from '../i18n/index.ts';
+import type { QueryAnswer, QueryParam } from '../request.ts';
 
 export interface DataEntry {
   data: unknown;
   updatedAt: string | null;
   /** Who changed it last; null for a script, an agent, or nobody this viewer may be told. */
-  by?: DataBy;
+  by?: TileWriter | null;
 }
 
 /**
@@ -58,6 +59,8 @@ export interface MarkAnswer {
 /** Where a widget frame gets its data from: the board client, or a public page. */
 export interface DataSource {
   ensureData(key: string): Promise<DataEntry>;
+  /** A frame of the tile loads, and will ask for its data: the source may read it meanwhile. */
+  expectData?(key: string): void;
   subscribeData(key: string, listener: (entry: DataEntry) => void): () => void;
   /**
    * One of the widget's named queries, asked on the hub's path for where the widget is shown. Rejects

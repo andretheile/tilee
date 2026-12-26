@@ -35,11 +35,23 @@ const THERE: &str = r#"
        '2026-01-05T00:00:00.000Z');
     INSERT INTO gallery_project_refusals (gallery, name, source, version, digest, judged_by, problems, judged_at) VALUES
       ('g494e1cf282', 'sync', 'fetch', 0, '', 5, '[{"file":"lock.txt","line":1,"message":"It has no hash."}]', '2026-01-05T00:00:00.000Z');
+    INSERT INTO gallery_looks (gallery, name, source, version, look, judged_at) VALUES ('g494e1cf282', 'harbour', 'fetch', 2, '{LOOK}', '2026-01-04T00:00:00.000Z');
+    INSERT INTO gallery_look_marks (gallery, name, hidden_at, taken) VALUES ('g494e1cf282', 'harbour', NULL, 6);
+    INSERT INTO gallery_look_refusals (gallery, name, source, version, digest, judged_by, title, problems, judged_at) VALUES
+      ('g494e1cf282', 'harbour', 'fetch', 1, '', 5, 'Harbour', '[{"file":"looks/harbour.json","line":null,"message":"It is older."}]', '2026-01-05T00:00:00.000Z');
+    INSERT INTO look_offers (id, user_id, name, version, look, consent, offered_by, offered_at, taken) VALUES
+      ('lo_aaaaaaaaaaaa', '1', 'dusk', 2, '{LOOK}', '1', '1', '2026-01-03T00:00:00.000Z', 3),
+      ('lo_bbbbbbbbbbbb', '2', 'old', 1, '{"version":1}', '1', '2', '2026-01-02T00:00:00.000Z', 0);
     UPDATE gallery_sources SET asked_at = '2026-01-05T00:00:00.000Z', failed_at = '2026-01-05T00:00:00.000Z', failure = 'unreachable: nobody answers';
     INSERT INTO tile_library_files (path, state, bytes, sha256, reason, at, retry_at) VALUES
       ('/npm/a@1.0.0/a.js', 'kept', 3145728, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', '', 0, 0),
       ('/npm/a@1.0.0/b.js', 'kept', 3145728, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', '', 0, 0);
 "#;
+
+/// The file of a look, which `{LOOK}` stands for.
+const LOOK: &str = r##"{"version":2,"licence":"MIT","credit":"Cleo","en":{"title":"Harbour","description":"Cool water."},"look":{"base":"day",
+    "light":{"bg":"#cfe6e6","surface":"#f7fdfc","fg":"#06282b","muted":"#2f5558","border":"#a9cfce"},
+    "dark":{"bg":"#04181c","surface":"#0c2b31","fg":"#e3fbf8","muted":"#9fcac8","border":"#1d474e"}}}"##;
 
 #[derive(Default)]
 struct Said(Mutex<Vec<String>>);
@@ -83,7 +95,7 @@ impl Hub {
         let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench);
         Gallery::new(&hub.env, &On { kit: &kit, net: &net, channels: &channels, workspaces: &workspaces, boards: &boards, workbench: &workbench, chat: &chat }).unwrap();
         kit.work.settled().await;
-        kit.change_all(|all| Ok(all.db().execute_batch(THERE)?)).await.unwrap();
+        kit.change_all(|all| Ok(all.db().execute_batch(&THERE.replace("{LOOK}", LOOK))?)).await.unwrap();
         kit.close().await;
         hub
     }
@@ -128,6 +140,11 @@ async fn the_library_is_listed_with_what_nobody_else_is_shown() {
         r#"  gi_g494e1cf282_sleep  v3  "Sleep" by "Cleo" (gallery g494e1cf282, fetch), taken 0  [LEFT OUT: its project sync failed its check; project sync; script, contacts nothing it names]"#,
         r#"  gi_g494e1cf282_sleep  v4  "Sleep" (gallery g494e1cf282, fetch)  [FAILED, an earlier version stays listed]"#,
         "  gj_g494e1cf282_sync  v0  (gallery g494e1cf282, fetch)  [FAILED]",
+        "2 looks of people, 1 of galleries:",
+        r#"  lo_aaaaaaaaaaaa  v2  "Harbour" by Ann (ann), shared 2026-01-03 00:00:00Z, taken 3"#,
+        r#"  lo_bbbbbbbbbbbb  "old" by Ben (ben), shared 2026-01-02 00:00:00Z, taken 0  [NOT SHOWN: against the rules of this version]"#,
+        r#"  gl_g494e1cf282_harbour  v2  "Harbour" by "Cleo" (gallery g494e1cf282, fetch), taken 6"#,
+        r#"  gl_g494e1cf282_harbour  v1  "Harbour" (gallery g494e1cf282, fetch)  [FAILED, an earlier version stays listed]"#,
     ] {
         assert!(list.lines().any(|is| is == line), "{line}\n{list}");
     }
@@ -145,6 +162,8 @@ async fn whatever_is_in_the_library_can_go_and_come_back() {
             "Hid gj_g494e1cf282_sync: it and every idea of its gallery that names it",
             "every account sees the ideas that name it again while its gallery lists them.",
         ),
+        ("lo_aaaaaaaaaaaa", "Removed lo_aaaaaaaaaaaa: it is gone from the gallery", "every account sees it in the gallery again."),
+        ("gl_g494e1cf282_harbour", "Hid gl_g494e1cf282_harbour: it is gone from the gallery", "every account sees it again while its gallery lists it."),
     ] {
         let before = hub.says("library list").await;
         assert!(hub.says(&format!("library remove {id}")).await.starts_with(gone));
@@ -158,6 +177,8 @@ async fn whatever_is_in_the_library_can_go_and_come_back() {
     assert_eq!(hub.fails("library remove st_none").await, "there is no starter \"st_none\"");
     assert_eq!(hub.fails("library restore gi_product_none").await, "this hub has no idea \"gi_product_none\"");
     assert_eq!(hub.fails("library restore gj_product_none").await, "this hub has no project \"gj_product_none\" of a gallery");
+    assert_eq!(hub.fails("library remove gl_product_none").await, "this hub has no look \"gl_product_none\" of a gallery");
+    assert_eq!(hub.fails("library remove lo_cccccccccccc").await, "nobody shares a look \"lo_cccccccccccc\"");
     assert!(hub.fails("library remove runs").await.starts_with("\"runs\" is no id of the library: an entry is le_ and 12 characters"));
 }
 
@@ -168,6 +189,7 @@ async fn an_operator_sees_how_it_goes_with_the_galleries() {
     let (_, other) = list.split_once("\ng494e1cf282").unwrap();
     let expected = r#"  https://ideas.example.org/gallery
   ideas: 1 listed, 1 failed
+  looks: 1 listed, 1 failed
   asked 2026-01-05 00:00:00Z, last answered never
   failed 2026-01-05 00:00:00Z: unreachable: nobody answers
 
@@ -180,6 +202,10 @@ async fn an_operator_sees_how_it_goes_with_the_galleries() {
   gj_g494e1cf282_sync (fetch), judged 2026-01-05 00:00:00Z:
     projects/sync/lock.txt:1: It has no hash.
 
+1 look was not taken:
+  gl_g494e1cf282_harbour (fetch, v1), judged 2026-01-05 00:00:00Z; an earlier version stays listed:
+    looks/harbour.json: It is older.
+
 1 idea is left out for their project:
   gi_g494e1cf282_sleep (fetch, v3): its project sync failed its check"#;
     assert_eq!(other, expected);
@@ -189,7 +215,7 @@ product  the product's own gallery, from the build only (PRODUCT_GALLERY_URL is 
 
     assert_eq!(hub.says("galleries fetch").await, "Asked for a round of 1 gallery: the hub fetches within 30 seconds; `galleries` shows how it went.");
     assert!(hub.says("galleries").await.contains("last answered never, a round asked for 20"));
-    assert_eq!(hub.says("galleries hide g494e1cf282").await, "Hid the gallery g494e1cf282: none of its ideas is shown to anyone now, across fetches and updates.");
+    assert_eq!(hub.says("galleries hide g494e1cf282").await, "Hid the gallery g494e1cf282: none of its ideas and looks is shown to anyone now, across fetches and updates.");
     assert!(hub.says("galleries").await.contains("\ng494e1cf282  https://ideas.example.org/gallery  [HIDDEN]\n"));
     assert_eq!(hub.says("galleries show g494e1cf282").await, "Showed the gallery g494e1cf282 again.");
     assert!(!hub.says("galleries").await.contains("HIDDEN"));
@@ -251,11 +277,12 @@ async fn nothing_names_an_account_that_is_deleted() {
         }
         // Somebody else's entry, which this account offered for them.
         all.db().execute("UPDATE library_versions SET offered_by = '1' WHERE entry_id = 'le_bbbbbbbbbbbb'", [])?;
+        all.db().execute("UPDATE look_offers SET offered_by = '1' WHERE user_id = '2'", [])?;
         forget(all, "1")?;
         all.db().execute("DELETE FROM users WHERE id = '1'", [])?;
         let read = |sql: &str| -> rusqlite::Result<Vec<String>> { all.db().prepare(sql)?.query_map([], |row| row.get(0))?.collect() };
         let proposals = read("SELECT json_array(id, user_id, handle, entry_id, made_by, files, project, hash) FROM gallery_proposals ORDER BY id")?;
-        Ok((proposals, read("SELECT entry_id || ' ' || offered_by FROM library_versions")?))
+        Ok((proposals, read("SELECT entry_id || ' ' || offered_by FROM library_versions UNION ALL SELECT id || ' ' || offered_by FROM look_offers")?))
     });
     let (proposals, offered) = left.await.unwrap();
     assert_eq!(
@@ -265,6 +292,6 @@ async fn nothing_names_an_account_that_is_deleted() {
             r#"["sent",null,"",null,"","[]","{\"name\":\"sync\",\"files\":[]}","hash"]"#
         ]
     );
-    assert_eq!(offered, ["le_bbbbbbbbbbbb 2"]);
+    assert_eq!(offered, ["le_bbbbbbbbbbbb 2", "lo_bbbbbbbbbbbb 2"]);
     kit.close().await;
 }

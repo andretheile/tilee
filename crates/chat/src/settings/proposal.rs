@@ -37,8 +37,9 @@ use tilee_storage::Json as Stored;
 use super::{Kind, Setting, chosen, efforts, models};
 use crate::Chat;
 use crate::agents::chosen_agent;
-use crate::conversation::{Conversation, Mode};
+use crate::conversation::Conversation;
 use crate::message::{Message, UNDER};
+use crate::notices::{Entry, Facts};
 use crate::routes::{gone, is_its_own};
 use crate::run::{Kept, Underway};
 
@@ -52,7 +53,7 @@ const CHANGED: &str = "asked-settings";
 /// A setting that can be proposed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "&'static str")]
-enum Name {
+pub(crate) enum Name {
     Language,
     Timezone,
     Model(Kind),
@@ -522,7 +523,7 @@ impl Chat {
     }
 
     /// What was proposed to a person and waits for their yes, for their bell.
-    pub(crate) async fn waiting_settings(&self, asker: &Asker) -> Answer<Vec<channels::Notice>> {
+    pub(crate) async fn waiting_settings(&self, asker: &Asker) -> Answer<Vec<Entry>> {
         let all = self.kit.look(&asker.account, |own| Ok(own.all::<Proposal>()?.into_iter().filter(|one| one.became.is_none()).collect::<Vec<_>>())).await?;
         if all.is_empty() {
             return Ok(Vec::new());
@@ -533,8 +534,7 @@ impl Chat {
             for one in all {
                 if one.stands(own, &around)?.is_none() {
                     let names: Vec<_> = one.changes.iter().map(|change| change.name).collect();
-                    let by = if one.conversation.mode() == Mode::Builder { Kind::Builder } else { Kind::Assistant };
-                    let facts = json!({ "kind": "settings-proposal", "run": one.run, "conversation": one.conversation, "by": by, "settings": names });
+                    let facts = Facts::SettingsProposal { run: &one.run, conversation: &one.conversation, by: one.conversation.mode(), settings: names };
                     waiting.push(channels::Notice::waiting(format!("settings:{}", one.run), &facts).at(one.at));
                 }
             }

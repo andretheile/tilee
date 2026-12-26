@@ -16,6 +16,7 @@ pub const HUB: Table = crate::table! {
     "chat.suggestion_only": "I have a suggestion for the builder.",
     "chat.offers_only": "I found something in the gallery that may fit.",
     "chat.copy_only": "The copy for others is ready.",
+    "chat.merged_only": "Your changes and the new version are one tile now.",
     "chat.looks_only": "The look is ready to try.",
     "chat.playbooks_only": "I changed the instructions for the assistant.",
     "chat.contents_only": "I changed what is in a tile.",
@@ -416,6 +417,12 @@ pub const HUB: Table = crate::table! {
     "gallery.problem.lock": "lock.txt is not a lock that is accepted here: {problem}",
     "gallery.problem.project_version_lower": "The gallery offers version {version} of this project, lower than version {listed}, which this server lists; it keeps that one.",
     "gallery.problem.project_gone": "The gallery does not have the project {name} any more as this tile was proposed with it, so it is not sent; propose the tile again.",
+    "gallery.problem.look_name": "{name} is not a look's file: lowercase letters, digits and hyphens, at most 40 characters, and .json.",
+    "gallery.problem.look_json": "The look is not accepted as it is: {problem}",
+    "gallery.problem.look_licence": "The product's gallery takes looks under Apache-2.0 only; this one says {licence}.",
+    "gallery.problem.look_version_lower": "The gallery offers version {version} of this look, lower than version {listed}, which this server lists; it keeps that one.",
+    "gallery.problem.look_email": "An email address is in what the look says of itself.",
+    "gallery.problem.look_key": "Something in what the look says of itself looks like a key or a password.",
     "gallery.problem.project_too_large": "This file is larger than {kb} KB, the most a project's {file} may be.",
 
     // --- A board that lives on the hub: what an edit of it says ------------------------------------

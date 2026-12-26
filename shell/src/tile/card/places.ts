@@ -3,7 +3,8 @@
 import type { ReactNode } from 'react';
 import { doneElsewhere, offers, place } from '../../parts/offers.ts';
 import type { OwnTile, TileAddition, TileCommand } from '../../parts/tile-additions.ts';
-import type { AccountUser, FrameAsks, ShareAccess, TileAskRequest, TilePeople } from '../../shared/index.ts';
+import type { AccountUser, ShareAccess, TilePeople } from '../../server/index.ts';
+import type { FrameAsks, TileAskRequest } from '../../shared/index.ts';
 
 /**
  * What other areas add to the person's own tiles. Each is a hook, so the list is complete before the first tile is drawn:

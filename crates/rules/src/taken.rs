@@ -6,6 +6,8 @@
 //! What came from somebody else is never run or shown to be judged. It is judged by its form, and what an update
 //! would change is told in hashes, names and numbers ([`Facts`]).
 
+pub mod merged;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 

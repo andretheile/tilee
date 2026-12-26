@@ -1,0 +1,162 @@
+// The page of the board: its bar, Today, the tiles and the folders, or a folder's page in their place, and the opened tile
+// over them.
+
+import { useEffect, useRef, type ReactNode } from 'react';
+import type { Connection } from '../components/Connection.tsx';
+import { EyeIcon } from '../components/icons.tsx';
+import { FirstSteps, showFirstSteps, useFirstStepsAsked } from '../entry/index.ts';
+import { t } from '../i18n/index.ts';
+import { PageFoot, useServerOptions } from '../parts/Foot.tsx';
+import type { MenuEntry } from '../parts/MenuPopover.tsx';
+import { openSettings } from '../parts/settings-window.ts';
+import { toChat } from '../parts/to-chat.ts';
+import type { BoardResponse } from '../server/index.ts';
+import type { ThemeTokens } from '../shared/index.ts';
+import { closeFolder } from '../sheet.ts';
+import { boardTitle } from '../tile/index.ts';
+import { wall } from '../wall.ts';
+import { ArrangeBar } from './ArrangeBar.tsx';
+import { BoardHeading, FolderHeading } from './BoardHeading.tsx';
+import { useDrawn } from './drawn.ts';
+import { WorkspaceWait } from './EmptyBoard.tsx';
+import type { LineAway } from './list.ts';
+import { showView } from './loaded.ts';
+import { useNewTiles } from './new-tiles.ts';
+import { OpenedTile } from './OpenedTile.tsx';
+import { OverBoard } from './OverBoard.tsx';
+import { Tiles } from './Tiles.tsx';
+import { ToTop } from './ToTop.tsx';
+import { TopBar } from './TopBar.tsx';
+import type { Arrangement } from './use-arrangement.ts';
+import { useChatHere } from './use-chat-here.ts';
+import { useDayHere, type DrawToday } from './use-day-here.tsx';
+import { useFirstStepsHere, useOpeningChat, useWorkspaceWait } from './use-first-steps-here.ts';
+import { useHere, type Here } from './use-here.ts';
+
+interface BoardProps {
+  board: BoardResponse;
+  tokens: ThemeTokens;
+  connection: Connection;
+  today: DrawToday;
+  /** The lines the person put away or finished in Today a moment ago. */
+  linesAway: readonly LineAway[];
+  /** Whether the chat opens by itself now, or would if the page had nothing else to show first (`later`). */
+  opensChat: (later: boolean) => boolean;
+  /** The settings window lies over the board. */
+  covered: boolean;
+  /** The windows of other areas over the board. */
+  children: ReactNode;
+}
+
+const showAiOffer = () => showFirstSteps('ai');
+
+export function Board({ board: whole, tokens, connection, today, linesAway, opensChat, covered, children }: BoardProps) {
+  const here = useHere(whole, tokens);
+  const { board, server, own, onHub, titleOf, arrangement, placing, folder, folderKey, name, sheet } = here;
+  const chat = useChatHere({ board, tokens, onHub, tile: sheet, folder: folderKey, titleOf, onFirstSteps: showAiOffer });
+  useEscape(arrangement, folder !== null, chat.open);
+  const firstSteps = useFirstStepsHere(here, chat);
+  useOpeningChat(server, firstSteps, chat, opensChat);
+  const wait = useWorkspaceWait(here, firstSteps);
+  const day = useDayHere(here, today, linesAway);
+  const newOf = useNewTiles({
+    layout: arrangement.layout,
+    folder: folder?.folder ?? null,
+    active: own && !wall && !arrangement.on && !sheet && !covered,
+    focusElsewhere: toChat.waits(),
+    shownElsewhere: useFirstStepsAsked(),
+  });
+  const drawn = useDrawn(here);
+  const options = useServerOptions(server ? undefined : null);
+  const bar = useRef<HTMLElement>(null);
+  const title = boardTitle(board.board.title);
+  return (
+    <div className="page board-page" data-chat-open={chat.open ? '' : undefined} data-has-dock={server && !wall && !chat.inBar ? '' : undefined} data-wall={wall ? '' : undefined}>
+      {/* On a wall (wall.ts) the tiles have the screen: no chat or foot, hardly a notice, and no bar but a folder's name and the way back. */}
+      <TopBar
+        bar={bar}
+        board={board}
+        tokens={tokens}
+        connection={connection}
+        place="board"
+        chat={sheet ? null : chat.bar}
+        folder={folder !== null}
+        heading={folder ? <FolderHeading board={title} name={name ?? ''} menu={placing.folderMenu(folder, true)} /> : <BoardHeading title={title} />}
+        more={inMenu(here)}
+        makingSaid={firstSteps.shown || wait.shown}
+        putBack={{ folder: name, run: placing.putBack }}
+      />
+      <OverBoard server={server} published={here.published} options={options} />
+      {arrangement.on && <ArrangeBar here={here} />}
+
+      <main data-arranging={arrangement.on ? '' : undefined} data-arranging-page={arrangement.ofPage ? '' : undefined}>
+        {firstSteps.shown && (
+          <FirstSteps
+            card={firstSteps}
+            covered={covered}
+            onWorkspaceSettings={(leave = false) => openSettings('workspace', leave ? 'leave-workspace' : undefined)}
+            onBuilder={() => {
+              toChat.choose(here.noBuilder ? 'assistant' : 'builder');
+              chat.show();
+            }}
+          />
+        )}
+        {wait.shown ? <WorkspaceWait message={wait.failure} /> : !wait.inCard && <Tiles here={here} day={day} drawn={drawn} newOf={newOf} firstSteps={firstSteps} />}
+      </main>
+      {!wall && !sheet && !chat.inBar && chat.dock}
+      {!wall && <ToTop bar={bar} />}
+      {/*
+        The board's foot, after the tiles and above the dock (the page's end has room for it). A local
+        hub has no settings and none of the operator's texts: its language switch is here, kept in this browser.
+      */}
+      {!wall && <PageFoot language={!server} options={options} />}
+      {!wall && placing.notice}
+      {/* What a folder's command did, said where arranging does not say it. */}
+      {!arrangement.on && (
+        <p className="sr-only" aria-live="polite">
+          {arrangement.said}
+        </p>
+      )}
+      {placing.window}
+      {!wall && !sheet && chat.panel}
+      <OpenedTile
+        tile={sheet}
+        folder={folderKey}
+        list={day.list && day.inOrder}
+        drawn={drawn}
+        acting={here.acting}
+        placesOf={(tile) => placing.ofOpened(tile, day.list ? { folder: folder?.folder ?? null } : null)}
+        chat={
+          !wall && (
+            <>
+              {chat.dock}
+              {chat.panel}
+            </>
+          )
+        }
+      />
+      {children}
+    </div>
+  );
+}
+
+/** What the board adds to the bar's menu: arranging it, and how others see it. */
+function inMenu({ board, own, placing }: Here): MenuEntry[] {
+  const arrange = placing.arrange.map(({ run, ...entry }) => ({ ...entry, onSelect: run }));
+  if (!own || !board.hasUnpublishedChanges) return arrange;
+  return [...arrange, { key: 'published', label: t('See it as others do'), icon: <EyeIcon size={14} />, onSelect: () => showView('published') }];
+}
+
+/** Escape ends arranging, else closes the folder's page; an open dialog (a tile's sheet), the open chat and the notices take it first. */
+function useEscape({ on: arranging, stop }: Arrangement, inFolder: boolean, chatOpen: boolean): void {
+  useEffect(() => {
+    if (!arranging && !inFolder) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) return;
+      if (arranging) stop();
+      else if (!chatOpen) closeFolder();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [arranging, inFolder, chatOpen, stop]);
+}

@@ -28,7 +28,7 @@ export function ServerStage({ tile, state, prepared, entry, shown, now }: Props)
     return (
       <Stage n={2} stage="server" state="done" title={title} at={relativeTime(entry.offeredAt ?? '', now)}>
         <p className="share-hint">{t('Version {version}. People here can take it.', { version: entry.version })}</p>
-        <OfferedEntry entry={entry} onWithdrawn={shown.reload} />
+        <Offered card={`.gallery-card[data-entry="${CSS.escape(entry.id)}"]`} withdraw={() => withdrawEntry(entry.id)} onWithdrawn={shown.reload} />
       </Stage>
     );
   }
@@ -46,12 +46,21 @@ export function ServerStage({ tile, state, prepared, entry, shown, now }: Props)
   );
 }
 
+interface OfferedProps {
+  /** Its card on the gallery's page. */
+  card: string;
+  withdraw: () => Promise<unknown>;
+  onWithdrawn: () => void;
+  /** What else the person can do with it. */
+  children?: React.ReactNode;
+}
+
 /** The way to its card, and to withdraw it. */
-function OfferedEntry({ entry, onWithdrawn }: { entry: OwnEntryState; onWithdrawn: () => void }) {
+export function Offered({ card, withdraw, onWithdrawn, children }: OfferedProps) {
   const { busy, error, run } = useAction();
   const [asking, setAsking] = useState(false);
-  const withdraw = async () => {
-    if (!(await run(() => withdrawEntry(entry.id)))) return;
+  const yes = async () => {
+    if (!(await run(withdraw))) return;
     setAsking(false);
     onWithdrawn();
   };
@@ -60,7 +69,7 @@ function OfferedEntry({ entry, onWithdrawn }: { entry: OwnEntryState; onWithdraw
       {asking ? (
         <div className="secret-confirm" role="group" aria-label={t('Withdraw it?')}>
           <p>{t('Withdraw it from this server’s gallery? Copies others took stay with them.')}</p>
-          <button type="button" className="button button-small button-danger" disabled={busy !== null} autoFocus onClick={() => void withdraw()}>
+          <button type="button" className="button button-small button-danger" disabled={busy !== null} autoFocus onClick={() => void yes()}>
             {busy && <SpinnerIcon size={12} />} {t('Withdraw')}
           </button>
           <button type="button" className="button button-small" disabled={busy !== null} onClick={() => setAsking(false)}>
@@ -75,11 +84,12 @@ function OfferedEntry({ entry, onWithdrawn }: { entry: OwnEntryState; onWithdraw
             onClick={(event) => {
               event.currentTarget.closest('dialog')?.close();
               navigate('/gallery');
-              showWhenThere(`.gallery-card[data-entry="${CSS.escape(entry.id)}"]`);
+              showWhenThere(card);
             }}
           >
             {t('Show its card')}
           </button>
+          {children}
           <button type="button" className="link-button" onClick={() => setAsking(true)}>
             {t('Withdraw')}
           </button>

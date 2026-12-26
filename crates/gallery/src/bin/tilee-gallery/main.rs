@@ -5,9 +5,10 @@
 //!                               shared gallery in gallery/shared
 //! check --dir <folder>          a checkout of a gallery's repository, also with a change that somebody proposes to it
 //! check --dir <folder> --published
-//!                               a gallery as it is served, with its index.json
+//!                               a gallery as it is served, with its index.json, and its looks.json if it has looks
 //! index <folder> [--out <folder>]
-//!                               writes the index.json of a gallery; with --out, all that is served goes there
+//!                               writes the index.json and the looks.json of a gallery; with --out, all that is served
+//!                               goes there
 //! pull <checkout> [--into <folder>] [--repository <address>]
 //!                               makes the copy in gallery/shared anew from a commit of the gallery's repository
 //! starters [--at <moment>] [--zone <name>]
@@ -33,7 +34,7 @@ use std::process::ExitCode;
 
 use jiff::Timestamp;
 use tilee_check::Copy;
-use tilee_check::gallery::Index;
+use tilee_check::gallery::{Index, Looks};
 use tilee_gallery::Starters;
 use tilee_rules::clock::{self, Zone};
 use tilee_rules::text;
@@ -170,16 +171,23 @@ enum Kind {
 
 /// The gallery of a folder, if nothing is wrong with it.
 fn check(folder: &Path, kind: Kind) -> Result<Gallery, Stopped> {
-    let gallery = read(folder, if kind == Kind::Copy { &[Index::FILE, Source::FILE] } else { &[Index::FILE] })?;
-    let index = folder.join(Index::FILE);
-    let fault = match (kind, fs::read_to_string(&index)) {
-        (Kind::Repository, _) if index.exists() => "is in the folder: it is made when the gallery is published, and never kept in its repository",
-        (Kind::Repository, _) => return Ok(gallery),
-        (_, Ok(text)) if text == gallery.index() => return Ok(gallery),
-        (_, Ok(_)) => "is not the one of this gallery: it names every idea and project with the hash of each file (pnpm gallery:index makes it)",
-        (_, Err(_)) => "is missing (pnpm gallery:index makes it)",
-    };
-    Err(Stopped::because(format!("{} {fault}", Index::FILE)))
+    let gallery = read(folder, if kind == Kind::Copy { &[Index::FILE, Looks::FILE, Source::FILE] } else { &[Index::FILE, Looks::FILE] })?;
+    let mut faults = Vec::new();
+    for (name, list, holds) in [
+        (Index::FILE, Some(gallery.index()), "it names every idea and project with the hash of each file"),
+        (Looks::FILE, gallery.look_list(), "it has every look, and a gallery without looks has none"),
+    ] {
+        let file = folder.join(name);
+        let fault = match (kind, fs::read_to_string(&file).ok()) {
+            (Kind::Repository, _) if file.exists() => "is in the folder: it is made when the gallery is published, and never kept in its repository".into(),
+            (Kind::Repository, _) => continue,
+            (_, written) if written == list => continue,
+            (_, Some(_)) => format!("is not the one of this gallery: {holds} (pnpm gallery:index makes it)"),
+            (_, None) => "is missing (pnpm gallery:index makes it)".into(),
+        };
+        faults.push(format!("{name} {fault}"));
+    }
+    if faults.is_empty() { Ok(gallery) } else { Err(Stopped::Faults(faults)) }
 }
 
 /// Reads a folder, and says what there is to say of it besides its faults.
@@ -211,7 +219,7 @@ fn check_product() -> Result<String, Stopped> {
 }
 
 fn index(folder: &Path, out: Option<PathBuf>) -> Result<String, Stopped> {
-    let gallery = read(folder, &[Index::FILE, Source::FILE])?;
+    let gallery = read(folder, &[Index::FILE, Looks::FILE, Source::FILE])?;
     let written = match out {
         Some(out) => {
             let has_files = fs::read_dir(&out).is_ok_and(|mut files| files.any(|file| file.is_ok_and(|file| !file.file_name().to_string_lossy().starts_with('.'))));
@@ -222,8 +230,7 @@ fn index(folder: &Path, out: Option<PathBuf>) -> Result<String, Stopped> {
             out
         }
         None => {
-            let file = folder.join(Index::FILE);
-            fs::write(&file, gallery.index()).map_err(Stopped::at(&file))?;
+            gallery.write_lists_to(folder)?;
             folder.to_owned()
         }
     };

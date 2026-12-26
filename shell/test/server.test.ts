@@ -2,7 +2,7 @@
 // live stream behind it.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ask, askOnce, closeStream, hear, kept, leaving, openStream, outcomeOf, outcomeThere, signedOut, whenLeaving, type FitRules, type StreamHolder } from '../src/server/index.ts';
+import { ask, askOnce, closeStream, hear, kept, leaving, onceUp, openStream, outcomeOf, outcomeThere, signedOut, whenLeaving, type FitRules, type StreamHolder } from '../src/server/index.ts';
 import { HOLDER, hubFromNow, settled, Stream, type Sent } from './hub-stand-in.ts';
 
 vi.stubGlobal('window', globalThis);
@@ -93,6 +93,21 @@ describe('an answer that is kept', () => {
     await sent[1]!.answer(answer('new'));
     await sent[0]!.answer(answer('old'));
     expect(known()).toEqual(['new']);
+  });
+
+  it('is asked for by whoever only makes sure of it where it is neither here nor on its way', async () => {
+    void rules.need();
+    void rules.need();
+    expect(sent).toHaveLength(1);
+    await sent[0]!.refuse(new Error('away'));
+    void rules.need();
+    expect(sent).toHaveLength(2);
+    await sent[1]!.answer(answer('one'));
+    void rules.need();
+    expect(sent).toHaveLength(2);
+    signedOut();
+    void rules.need();
+    expect(sent).toHaveLength(3);
   });
 
   it('stays while asking again fails, and says why', async () => {
@@ -277,6 +292,22 @@ describe('the live stream', () => {
     Stream.now.onerror();
     await settled();
     expect(was).toEqual(['up', 'reconnecting', 'up again', 'offline']);
+  });
+
+  it('has what would else be asked for twice wait until it is up, and forgets it for whoever signs in next', () => {
+    const asked: string[] = [];
+    onceUp(() => asked.push('for nobody'));
+    signedOut();
+    openStream(HOLDER);
+    onceUp(() => asked.push('waits'));
+    expect(asked).toEqual([]);
+    Stream.now.onopen();
+    onceUp(() => asked.push('at once'));
+    expect(asked).toEqual(['waits', 'at once']);
+    Stream.now.onerror();
+    onceUp(() => asked.push('after a gap'));
+    Stream.now.onopen();
+    expect(asked).toEqual(['waits', 'at once', 'after a gap']);
   });
 
   it('missed something also where the very first try failed', () => {

@@ -3,7 +3,7 @@
 
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parsePersonAddress, parseServerName, personAddress, type PersonAddress } from '../src/rules/addresses.ts';
+import { isReservedHandle, parsePersonAddress, parseServerName, personAddress, type PersonAddress } from '../src/rules/addresses.ts';
 
 const cases = JSON.parse(fs.readFileSync(new URL('../../docs/test-vectors/addresses.json', import.meta.url), 'utf8')) as {
   own: string;
@@ -29,4 +29,10 @@ describe('full addresses', () => {
     for (const [, person] of cases.persons) if (person) expect(parsePersonAddress(personAddress(person.handle, person.server), cases.own)).toEqual(person);
     expect(personAddress('anna', 'tilee.example')).toBe('anna@tilee.example');
   });
+});
+
+it('the handles that belong to the server have no page of a person (docs/test-vectors/handles.json)', () => {
+  const { reserved } = JSON.parse(fs.readFileSync(new URL('../../docs/test-vectors/handles.json', import.meta.url), 'utf8')) as { reserved: string[] };
+  expect(reserved.filter((handle) => !isReservedHandle(handle))).toEqual([]);
+  expect([isReservedHandle('al'), isReservedHandle('anna')]).toEqual([true, false]);
 });

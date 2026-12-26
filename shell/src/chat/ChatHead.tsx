@@ -3,12 +3,13 @@
 
 import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { BackIcon, ChatIcon, CloseIcon, PlusIcon, SpinnerIcon, TermsIcon, WrenchIcon } from '../components/icons.tsx';
+import { session } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { useHeld } from '../parts/held.ts';
 import { hasAssistantHere } from '../rules/assistants.ts';
 import { useKept, type Conversation, type TileChat } from '../server/index.ts';
 import { CONVERSATIONS, conversationMode, type ChatMode } from '../shared/index.ts';
-import { useAround } from './around.ts';
+import { useShownBoard } from './around.ts';
 import { beginAnew, conversations, tileChats } from './conversations.ts';
 import { reports } from './reports.ts';
 import { choose, shown } from './shown.ts';
@@ -54,7 +55,7 @@ function Tabs() {
   const { tab } = useHeld(shown);
   const { views } = useHeld(conversations);
   const isNew = useIsNew();
-  const { noBuilder } = useAround();
+  const { noBuilder } = session.use();
   const ofTiles = useKept(tileChats).value?.tileChats.map(({ conversation }) => conversation) ?? [];
   const mode = conversationMode(tab);
   // The assistant's tab goes back to the chat it showed last, the board's or a tile's.
@@ -122,7 +123,8 @@ interface Props {
 export function ChatHead({ tileChat, under, onKnows, onClose }: Props) {
   const { tab } = useHeld(shown);
   const isLoaded = useHeld(conversations).views[tab] !== undefined;
-  const { board, onHub } = useAround();
+  const board = useShownBoard();
+  const { onHub } = session.use();
   const mode = conversationMode(tab);
   // Whose chat this is, for a screen reader; the switch and the menu under it show it.
   const heading = tileChat?.title ?? (mode === 'builder' ? t('Builder') : t('Assistant'));

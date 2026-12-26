@@ -7,15 +7,16 @@
 import { useId } from 'react';
 import { littleLeft, WithHint } from '../components/Hint.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
+import { session } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { canReach } from '../rules/workspace.ts';
 import { useLoaded, type Connector, type Secrets } from '../server/index.ts';
 import { MAX_SECRETS } from '../shared/index.ts';
+import { useWorkspace } from '../workspace/index.ts';
 import { connectors, connectorSecretsNotice } from './connectors.ts';
 import { useKeyPlace } from './key-place.ts';
 import { AddKey, StoredKey, WantedKey } from './KeyRows.tsx';
 import { secrets, secretsNotice } from './secrets.ts';
-import { useSurroundings } from './surroundings.ts';
 
 const names = ({ secrets: stored, wanted }: Pick<Secrets, 'secrets' | 'wanted'>) => new Set([...stored, ...wanted].map(({ name }) => name));
 
@@ -31,7 +32,8 @@ function KeysHeading({ id, words, stored }: { id: string; words: string; stored:
 
 export function KeysSettings() {
   const { value: keys } = useLoaded(secrets);
-  const { onHub, acting, workspace } = useSurroundings();
+  const { onHub, acting } = session.use();
+  const workspace = useWorkspace();
   // A page account has no connector.
   const own = useLoaded(connectors, !acting).value?.connectors ?? [];
   const place = useKeyPlace(null);

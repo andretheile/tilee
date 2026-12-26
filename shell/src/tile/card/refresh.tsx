@@ -9,7 +9,7 @@ import { formatDate, t } from '../../i18n/index.ts';
 import { saidText } from '../../i18n/said.ts';
 import { HubError } from '../../request.ts';
 import { canReach } from '../../rules/workspace.ts';
-import type { BoardResponse, RefreshStatus, RefreshWindow } from '../../shared/index.ts';
+import type { BoardResponse, RefreshStatus, RefreshWindow } from '../../server/index.ts';
 import { openNotices } from '../../show-place.ts';
 import { wall } from '../../wall.ts';
 import { joinAnd } from '../names.ts';

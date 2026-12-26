@@ -17,6 +17,7 @@
 @import './notes/notes.css';
 @import './sharing/sharing.css';
 @import './gallery/gallery.css';
+@import './gallery/looks-shelf.css';
 @import './workbench/workbench.css';
 @import './settings/settings.css';
 @import './help/help.css';

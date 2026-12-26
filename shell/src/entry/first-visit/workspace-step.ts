@@ -1,9 +1,9 @@
 // Where the account's workspace is, for the offer of the First steps card and the mark in the page's head.
 
 import { useServerOptions } from '../../parts/Foot.tsx';
-import { useKept, type FirstVisit, type Me, type SigninOptions, type WorkspacePairing, type WorkspaceSetup } from '../../server/index.ts';
+import { useKept, type FirstVisit, type Me, type SigninOptions, type WorkspacePairing, type WorkspaceSetup, type WorkspaceStatus } from '../../server/index.ts';
 import { offersOwnWorkspace } from '../../settings-place.ts';
-import type { WorkspaceStatus } from '../../shared/index.ts';
+import { useWorkspace } from '../../workspace/index.ts';
 import { useAccount } from '../account.ts';
 import { ownWorkspace } from '../own-workspace.ts';
 import { firstVisit } from './visit.ts';
@@ -33,10 +33,6 @@ interface Known {
   options: SigninOptions | null;
 }
 
-/** Whether the server offers this account a workspace of its own. */
-export const offersWorkspace = ({ me, options }: Pick<Known, 'me' | 'options'>): boolean =>
-  offersOwnWorkspace({ actor: me?.actor ?? null, mailOptions: options, workspaceMode: me?.workspaceMode ?? null });
-
 /** Where the workspace is, from the account's mode, the first visit's view and the pairing. */
 function workspaceStep(runner: WorkspaceStatus | null, known: Known): WorkspaceStep {
   const { me, visit, pairing, options } = known;
@@ -59,7 +55,7 @@ function workspaceStep(runner: WorkspaceStatus | null, known: Known): WorkspaceS
   // The board is on the hub.
   const serverMode = options?.workspaceMode;
   if (!serverMode) return { kind: 'loading' };
-  if (!offersWorkspace(known)) return { kind: 'none' };
+  if (!offersOwnWorkspace(known)) return { kind: 'none' };
   if (!pairing) return { kind: 'loading' };
   const failed = setup?.state === 'failed';
   if (pairing.managedAvailable) return { kind: pairing.managedSlotsLeft > 0 ? 'ask' : 'full', failed };
@@ -69,10 +65,9 @@ function workspaceStep(runner: WorkspaceStatus | null, known: Known): WorkspaceS
 /** The server is making the account's workspace: asked for, and its create has not failed. */
 export const beingMade = (step: WorkspaceStep): boolean => step.kind === 'making' && step.setup.state !== 'failed';
 
-/** `runner`: where the workspace is, as the hub says it is now. */
-export function useWorkspaceStep(runner: WorkspaceStatus | null): WorkspaceStep {
-  return workspaceStep(runner, { me: useAccount(), visit: useKept(firstVisit).value, pairing: useKept(ownWorkspace).value, options: useServerOptions() });
+export function useWorkspaceStep(): WorkspaceStep {
+  return workspaceStep(useWorkspace(), { me: useAccount(), visit: useKept(firstVisit).value, pairing: useKept(ownWorkspace).value, options: useServerOptions() });
 }
 
 /** For the page's head: its mark then says that the workspace is being set up. */
-export const useWorkspaceBeingMade = (runner: WorkspaceStatus | null): boolean => beingMade(useWorkspaceStep(runner));
+export const useWorkspaceBeingMade = (): boolean => beingMade(useWorkspaceStep());

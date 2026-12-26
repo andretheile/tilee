@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { FrameLocator, Page } from '@playwright/test';
 import { starters } from '../../gallery/starters.mjs';
-import type { EarlierContentsResponse } from '../../shell/src/shared/types.ts';
+import type { EarlierContentsResponse } from '../../shell/src/server/api.ts';
 import { TEMPLATE_WORKSPACE, type ServerHub } from '../support/hub.ts';
 import { putToUse } from '../support/press.ts';
 import { apiCall, boardFiles, expect, pinned, test, type World } from '../support/server.ts';

@@ -4,7 +4,7 @@
 //
 // The English here is exactly the hub's or the runner's (crates/rules/src/said/hub.rs, crates/runner/src/said.rs);
 // shell/test/said.test.ts checks every code of both against this table. A part of the hub or the
-// runner has a heading of its own here, as there; the German is in de.ts under the same heading.
+// runner has a heading of its own here, as there; the German is in de/said.ts under the same heading.
 
 import { CHAT_COMMANDS } from '../shared/index.ts';
 import { levelText, levelWord } from '../internet.ts';
@@ -67,6 +67,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'chat.suggestion_only': () => t('I have a suggestion for the builder.'),
   'chat.offers_only': () => t('I found something in the gallery that may fit.'),
   'chat.copy_only': () => t('The copy for others is ready.'),
+  'chat.merged_only': () => t('Your changes and the new version are one tile now.'),
   'chat.looks_only': () => t('The look is ready to try.'),
   'chat.playbooks_only': () => t('I changed the instructions for the assistant.'),
   'chat.contents_only': () => t('I changed what is in a tile.'),
@@ -834,6 +835,12 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'gallery.problem.page.imports': () => t('A script of the page imports a module from elsewhere. A tile shared with everyone loads code from elsewhere only with <script src>, at an exact version and with integrity.'),
   'gallery.problem.page.unpinned': (v) => t('The page loads {address} without an exact version. A tile shared with everyone names one, such as …@1.2.3/…, never a range, latest or a branch (from GitHub: a full commit).', vals(v)),
   'gallery.problem.page.unhashed': (v) => t("The page loads {address} without its hash. A tile shared with everyone adds integrity=\"sha384-…\" and crossorigin=\"anonymous\" to that <script>: the value is the file's SHA-384, written in base64.", vals(v)),
+  'gallery.problem.look_name': (v) => t("{name} is not a look's file: lowercase letters, digits and hyphens, at most 40 characters, and .json.", vals(v)),
+  'gallery.problem.look_json': (v) => t('The look is not accepted as it is: {problem}', vals(v)),
+  'gallery.problem.look_licence': (v) => t("The product's gallery takes looks under Apache-2.0 only; this one says {licence}.", vals(v)),
+  'gallery.problem.look_version_lower': (v) => t('The gallery offers version {version} of this look, lower than version {listed}, which this server lists; it keeps that one.', vals(v)),
+  'gallery.problem.look_email': () => t('An email address is in what the look says of itself.'),
+  'gallery.problem.look_key': () => t('Something in what the look says of itself looks like a key or a password.'),
   'gallery.problem.project_missing': (v) => t("widget.json names the project {name}, which the gallery does not have in projects/{name}/.", vals(v)),
   'gallery.problem.project_failed': (v) => t("widget.json names the project {name} of the gallery, which does not pass its check.", vals(v)),
   'gallery.problem.project_name': (v) => t("{name} is not a project's name: lowercase letters, digits and _, starting with a letter, at most 32 characters, and none of public, board, information_schema and pg_….", vals(v)),

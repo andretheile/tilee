@@ -8,8 +8,7 @@ import { fullTime, relativeTime } from '../../hooks.ts';
 import { t } from '../../i18n/index.ts';
 import { saidText } from '../../i18n/said.ts';
 import { HubError } from '../../request.ts';
-import { ask } from '../../server/index.ts';
-import type { WidgetRoutine } from '../../shared/index.ts';
+import { ask, type WidgetRoutine } from '../../server/index.ts';
 
 /** A run of a tile's routine the person starts, from the tile's menu; `error`: why it could not be, until they put that away. */
 export function useRoutineRun() {

@@ -84,11 +84,20 @@ impl Hub {
 
     /// The same with the gallery's app at GitHub, and with Ruth, who runs the server.
     pub async fn proposing(github: &GitHubStandIn) -> Self {
-        Self::proposing_within(github, Duration::from_mins(3)).await
+        Self::proposing_from(github, &product()).await
+    }
+
+    /// The same with another gallery of the product.
+    pub async fn proposing_from(github: &GitHubStandIn, gallery: &Path) -> Self {
+        Self::proposing_with(github, gallery, Duration::from_mins(3)).await
     }
 
     /// The same, where a send may take only so long.
     pub async fn proposing_within(github: &GitHubStandIn, send: Duration) -> Self {
+        Self::proposing_with(github, &product(), send).await
+    }
+
+    async fn proposing_with(github: &GitHubStandIn, gallery: &Path, send: Duration) -> Self {
         let folder = TempDir::new().unwrap();
         let key = folder.path().join("key.pem");
         fs::write(&key, github.key()).unwrap();
@@ -96,7 +105,7 @@ impl Hub {
         let settings = [("GALLERY_APP_ID", APP), ("GALLERY_APP_KEY_FILE", key), ("GALLERY_PROPOSE_REPOSITORY", "owner/ideas"), ("GALLERY_API_URL", &url), ("ADMINS", "ruth")];
         // The hub asks at its start already.
         github.goes_by(&noon());
-        let mut hub = Self::first(&product(), &settings, HashMap::from([("gallery-send".into(), send)])).await;
+        let mut hub = Self::first(gallery, &settings, HashMap::from([("gallery-send".into(), send)])).await;
         github.goes_by(&hub.clock);
         hub.key = Some(folder);
         hub.sql(&format!(
@@ -404,7 +413,7 @@ impl Runner<'_> {
 }
 
 /// The product's own gallery.
-fn product() -> PathBuf {
+pub fn product() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gallery")
 }
 

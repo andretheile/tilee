@@ -9,8 +9,11 @@ import { useUnsaved } from '../components/settings-foot.tsx';
 import { SwitchRow } from '../components/SwitchRow.tsx';
 import { t } from '../i18n/index.ts';
 import type { MadeSource } from '../server/index.ts';
-import { PUBLISH_LIMITS, WIDGET_NAME_PATTERN } from '../shared/index.ts';
+import { WIDGET_NAME_PATTERN } from '../shared/index.ts';
 import { makeSource } from './sources.ts';
+
+/** A source may publish so many tiles and so many sites. */
+const PUBLISH_LIMITS = { widgetsPerSource: 20, sitesPerSource: 5 } as const;
 
 /** Names typed with commas or spaces between them. */
 const namesOf = (text: string): string[] => [...new Set(text.split(/[\s,]+/).filter(Boolean))];

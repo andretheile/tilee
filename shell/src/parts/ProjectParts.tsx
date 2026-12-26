@@ -3,7 +3,7 @@
 // offer of such a tile. Everything in them is what the hub read itself (the lock's packages and
 // versions, the record's hosts) or text of someone else's, shown as text.
 
-import type { PackageVersion } from '../shared/index.ts';
+import type { PackageVersion } from '../server/index.ts';
 import { t } from '../i18n/index.ts';
 import { Facts } from '../components/Facts.tsx';
 

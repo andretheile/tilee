@@ -4,9 +4,10 @@
 
 import { LoadingRows } from '../components/Skeleton.tsx';
 import { t } from '../i18n/index.ts';
-import type { LibraryEntryFull } from '../server/index.ts';
+import type { LibraryEntryFull, ProposalView } from '../server/index.ts';
 import { EveryoneForm } from './EveryoneForm.tsx';
 import { ProposalStanding, TakeBack } from './ProposalStanding.tsx';
+import { withdrawProposal } from './proposals.ts';
 import { Failed, Stage, type StageState } from './Stage.tsx';
 import { proposalOpen } from './words.ts';
 
@@ -23,16 +24,41 @@ interface Props {
 }
 
 export function EveryoneStage({ offered, entry, loadError, ...form }: Props) {
+  if (offered && !entry) {
+    return (
+      <Stage n={3} stage="everyone" state="open" title={everyoneTitle()}>
+        {loadError ? <Failed>{loadError}</Failed> : <LoadingRows />}
+      </Stage>
+    );
+  }
+  return (
+    <ForEveryone n={3} offered={offered && entry} proposal={entry?.proposal ?? null} takeBack={withdrawProposal}>
+      {entry && <EveryoneForm key={`${entry.id}@${entry.version}`} entry={entry} {...form} />}
+    </ForEveryone>
+  );
+}
+
+const everyoneTitle = () => t('In the gallery for everyone');
+
+interface ForEveryoneProps {
+  n: number;
+  /** What is in this server's gallery as it is now; nothing: it cannot be proposed yet. */
+  offered: { id: string; version: number } | false | null;
+  /** The last proposal of it. */
+  proposal: ProposalView | null;
+  takeBack: (id: string) => Promise<unknown>;
+  /** The form that proposes it, where it can be. */
+  children: React.ReactNode;
+}
+
+/** The last stage of what is offered here, a tile's copy or a look: the form that proposes it, or where that stands. */
+export function ForEveryone({ n, offered, proposal, takeBack, children: propose }: ForEveryoneProps) {
   const stage = (state: StageState, children: React.ReactNode) => (
-    <Stage n={3} stage="everyone" state={state} title={t('In the gallery for everyone')}>
+    <Stage n={n} stage="everyone" state={state} title={everyoneTitle()}>
       {children}
     </Stage>
   );
   if (!offered) return stage('later', <p className="share-hint">{t('Public, under an open licence. Possible once it is in this server’s gallery.')}</p>);
-  if (!entry) return stage('open', loadError ? <Failed>{loadError}</Failed> : <LoadingRows />);
-
-  const propose = <EveryoneForm key={`${entry.id}@${entry.version}`} entry={entry} {...form} />;
-  const proposal = entry.proposal ?? null;
   const standing = proposal && <ProposalStanding proposal={proposal} className="copy-proposal" />;
   if (proposal && proposalOpen(proposal)) {
     const again = proposal.state === 'waiting' && proposal.galleryHas !== null;
@@ -40,12 +66,12 @@ export function EveryoneStage({ offered, entry, loadError, ...form }: Props) {
       again ? 'open' : 'waits',
       <>
         {standing}
-        <TakeBack entry={entry.id} waits={proposal.state === 'waiting'} />
+        <TakeBack takeBack={() => takeBack(offered.id)} waits={proposal.state === 'waiting'} />
         {again && propose}
       </>,
     );
   }
-  if (proposal?.state === 'merged' && proposal.entryVersion === entry.version) return stage('done', standing);
+  if (proposal?.state === 'merged' && proposal.entryVersion === offered.version) return stage('done', standing);
   return stage(
     'open',
     <>

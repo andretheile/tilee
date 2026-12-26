@@ -5,7 +5,7 @@
 import { accountMark } from '../parts/account-mark.ts';
 import { held } from '../parts/held.ts';
 import type { Conversation } from '../server/index.ts';
-import { around } from './around.ts';
+import { shownBoard } from './around.ts';
 import { shown } from './shown.ts';
 
 type Times = Readonly<Record<Conversation, string>>;
@@ -87,8 +87,8 @@ shown.subscribe(() => {
 // The board is there: the account's reports as this browser keeps them. A day's order that the arranging routine sent
 // after the board's conversation was last shown here came with its report there: that report is unread too, also when it
 // came while no page was open.
-around.subscribe(() => {
-  const { board } = around.get();
+shownBoard.subscribe(() => {
+  const board = shownBoard.get();
   if (board?.mode !== 'server' || !board.user) return;
   if (reader.get() !== board.user) take(board.user);
   const arranged = board.arranged?.at;

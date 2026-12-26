@@ -2,13 +2,18 @@
 // `pnpm api:types` writes it anew, and a test of the hub fails while it is not as its routes are.
 
 /** How an account came to be here. */
-export type AccountCame = {
+export type AccountCame =
+/** A person made it as a page account. */
+| {
   how: 'page';
-} | {
+}
+/** By an invitation: `by` is the administrator, while they have an account, and `recorded` whether the invitation is still kept. */
+| {
   how: 'invitation';
   by: string | null;
   recorded: boolean;
-} | {
+}
+| {
   how: 'registration';
 };
 
@@ -141,8 +146,10 @@ export type AdminAccounts = {
 /** A proposal with what an administrator sees besides. */
 export type AdminProposal = {
   id: string;
+  /** What it is of. */
+  of: ProposalOf;
   state: ProposalState;
-  /** What the idea is called in the gallery, and its version there. */
+  /** What it is called in the gallery, and its version there. */
   name: string;
   version: number;
   madeAt: Time;
@@ -178,8 +185,10 @@ export type AdminProposal = {
 /** A proposal with its files. */
 export type AdminProposalFull = {
   id: string;
+  /** What it is of. */
+  of: ProposalOf;
   state: ProposalState;
-  /** What the idea is called in the gallery, and its version there. */
+  /** What it is called in the gallery, and its version there. */
   name: string;
   version: number;
   madeAt: Time;
@@ -216,6 +225,8 @@ export type AdminProposalFull = {
   example: unknown;
   /** Where its preview is, for this administrator. */
   preview?: string;
+  /** What a proposal of a look is drawn from, while its file is there. */
+  look: ProposedLook | null;
 };
 
 /** All proposals, and how this server stands at the gallery. */
@@ -758,6 +769,20 @@ export type ChangedThings = {
   names: Array<string>;
 };
 
+export type Changes = {
+  /** Its page is another one. */
+  page: boolean;
+  scripts: Array<TileUpdateScript>;
+  secretsAdded: Array<string>;
+  secretsRemoved: Array<string>;
+  hostsAdded: Array<string>;
+  /** It keeps what it holds in another form. */
+  dataVersion: {
+    from: number;
+    to: number;
+  } | null;
+};
+
 /** A way to reach a person. Several are always named in this order. */
 export type ChannelName = 'telegram' | 'mail' | 'device';
 
@@ -843,6 +868,8 @@ export type ChatMessage = {
   prepared?: Array<TileName>;
   /** The tiles that the builder changed while they were in the gallery, without those of `prepared`. */
   changedOffered?: Array<TileName>;
+  /** The tiles that it made one of with their newer version, for the person to see. */
+  merged?: Array<TileName>;
   /** The tiles whose instructions for the assistant the builder changed. */
   playbooks?: Array<TileName>;
   /** The looks of the person's own that it made or changed, for them to try. */
@@ -1083,17 +1110,21 @@ export type ConnectGoing = {
   widget: TileName;
   startedAt: Time;
   /** The last one; null before the first. */
-  step: {
+  step:
+  | {
     step: 'link';
     url: string;
     /** What a program says, as one line of at most so many characters. */
     note: string | null;
-  } | {
+  }
+  /** The person pastes something, which the page encrypts for this key. Each key is for one. */
+  | {
     step: 'need-code';
     publicKey: PublicKey;
     /** What a program says, as one line of at most so many characters. */
     label: string | null;
-  } | {
+  }
+  | {
     step: 'done';
     ok: boolean;
     /** What a program says, as one line of at most so many characters. */
@@ -1106,17 +1137,21 @@ export type ConnectGoing = {
 export type ConnectTold = {
   connect: string;
   widget: TileName;
-} & ({
+} & (
+| {
   step: 'link';
   url: string;
   /** What a program says, as one line of at most so many characters. */
   note: string | null;
-} | {
+}
+/** The person pastes something, which the page encrypts for this key. Each key is for one. */
+| {
   step: 'need-code';
   publicKey: PublicKey;
   /** What a program says, as one line of at most so many characters. */
   label: string | null;
-} | {
+}
+| {
   step: 'done';
   ok: boolean;
   /** What a program says, as one line of at most so many characters. */
@@ -1347,25 +1382,36 @@ export type DeclaredSetting = {
   help?: SettingWords;
   /** Whether the page shows it under "More". */
   advanced?: true;
-} & ({
+} & (
+| {
   type: 'text';
   max_length: number;
-} | {
+}
+| {
   type: 'number';
   min?: number;
   max?: number;
-} | {
+}
+/** With `health` it lets the package have data of the person's health, so only the person turns it on. */
+| {
   type: 'switch';
   consent?: 'health';
-} | {
+}
+| {
   type: 'choice';
   choices: Array<SettingChoice>;
-} | {
+}
+/** Any number of the choices, joined by commas. */
+| {
   type: 'choices';
   choices: Array<SettingChoice>;
-} | {
+}
+/** Always the account's time zone, and never set for a project. */
+| {
   type: 'time_zone';
-} | {
+}
+/** Always the account's language, and never set for a project. */
+| {
   type: 'language';
 });
 
@@ -1656,7 +1702,9 @@ export type FitPress = {
 };
 
 /** In the file and for the page it has a `can` besides, which says which of the two it is. */
-export type FitResult = {
+export type FitResult =
+/** What a check found, as it is kept and as the page has it. */
+| {
   can: true;
   /** How many entries it looked at: those the rule is about, in its days; with `every`, a day without one counts too. */
   looked: number;
@@ -1670,7 +1718,9 @@ export type FitResult = {
   days?: FitDays;
   /** Both lists name somebody, and never the same one. */
   alone?: true;
-} | {
+}
+/** It cannot be told whether all fits. */
+| {
   can: false;
   why: FitWhyNot;
   tile: string;
@@ -1750,6 +1800,36 @@ export type GalleryIdea = {
 
 export type GalleryIdeasResponse = {
   ideas: Array<GalleryIdea>;
+};
+
+/** A look that everybody on this server may take. */
+export type GalleryLook = {
+  id: string;
+  version: number;
+  title: string;
+  description: string;
+  /** What it is drawn from. */
+  look: OwnLook2;
+  /** Who it is said to be from; empty when nobody is named. */
+  by: string;
+  /** The gallery that has it; none for a look that somebody shares here. */
+  gallery: {
+    id: string;
+    /** Where it is, unless it is the product's own. */
+    host: string | null;
+  } | null;
+  /** The look that it was made from, if that was another one of the gallery. */
+  after: LookAfter | null;
+  /** How often somebody took it. */
+  taken: number;
+  /** The looks on the reader's board that were taken from it. */
+  onBoard: Array<LookOnBoard>;
+  /** For whoever shares it. */
+  mine: SharedLook | null;
+};
+
+export type GalleryLooksResponse = {
+  looks: Array<GalleryLook>;
 };
 
 /** A tile that somebody here shares with a person on another server, or offers to them. */
@@ -1974,18 +2054,26 @@ export type IntakeReading = {
   tile: TileName;
   /** What the file is called. */
   name: string;
-} & ({
+} & (
+| {
   state: 'reading';
-} | {
+}
+/** What it read waits for the person. */
+| {
   state: 'proposed';
   proposal: number;
-} | {
+}
+/** The tile has all of it already. */
+| {
   state: 'same';
   unsure?: Unsure;
-} | {
+}
+/** The script knows no such file, and says so in a sentence: a stranger's text. */
+| {
   state: 'refused';
   said: string;
-} | {
+}
+| {
   state: 'failed';
   why: IntakeFailure;
 });
@@ -2357,7 +2445,7 @@ export type LibraryEntryFull = {
 };
 
 /** What kind of problem it is, for a program that reads it. */
-export type LibraryFault = 'missing' | 'not_allowed' | 'too_large' | 'too_large_total' | 'not_text' | 'link' | 'invalid_json' | 'widget_json' | 'control_characters' | 'script_missing' | 'embed' | 'site' | 'memory' | 'script_tile' | 'script' | 'queries' | 'jobs' | 'project' | 'from' | 'name' | 'index' | 'version' | 'hash' | 'idea_json' | 'licence' | 'project_json' | 'lock' | 'email' | 'looks_like_key' | 'owner_data' | 'secret_value' | 'playbook' | 'page' | 'cover_field' | 'cover_size';
+export type LibraryFault = 'missing' | 'not_allowed' | 'too_large' | 'too_large_total' | 'not_text' | 'link' | 'invalid_json' | 'widget_json' | 'control_characters' | 'script_missing' | 'embed' | 'site' | 'memory' | 'script_tile' | 'script' | 'queries' | 'jobs' | 'project' | 'from' | 'name' | 'index' | 'version' | 'hash' | 'idea_json' | 'licence' | 'project_json' | 'lock' | 'look_json' | 'email' | 'looks_like_key' | 'owner_data' | 'secret_value' | 'playbook' | 'page' | 'cover_field' | 'cover_size';
 
 /** A file of a tile: its name in the tile's folder, and its text. */
 export type LibraryFile = {
@@ -2506,15 +2594,20 @@ export type LoginGoing = {
   agent: AgentName;
   startedAt: Time;
   /** The last one; null before the first. */
-  step: {
+  step:
+  /** The page of the vendor that the person opens, and the code that they type there if there is one. */
+  | {
     step: 'link';
     /** An address on the `https` web. Whether it is the vendor's is looked at apart. */
     url: string;
     userCode: string | null;
-  } | {
+  }
+  /** The person pastes something, which the page encrypts for this key. Each key is for one. */
+  | {
     step: 'need-code';
     publicKey: PublicKey;
-  } | {
+  }
+  | {
     step: 'done';
     ok: boolean;
     /** What a program says, as one line of at most so many characters. */
@@ -2534,21 +2627,69 @@ export type LoginGoing = {
 export type LoginTold = {
   login: string;
   agent: AgentName;
-} & ({
+} & (
+/** The page of the vendor that the person opens, and the code that they type there if there is one. */
+| {
   step: 'link';
   /** An address on the `https` web. Whether it is the vendor's is looked at apart. */
   url: string;
   userCode: string | null;
-} | {
+}
+/** The person pastes something, which the page encrypts for this key. Each key is for one. */
+| {
   step: 'need-code';
   publicKey: PublicKey;
-} | {
+}
+| {
   step: 'done';
   ok: boolean;
   /** What a program says, as one line of at most so many characters. */
   message: string;
   messageSaid?: Said;
 });
+
+/** Another look, by what it is called, and whoever is credited for it. */
+export type LookAfter = {
+  title: string;
+  credit?: string;
+};
+
+/** A look on the reader's board that was taken from the gallery. */
+export type LookOnBoard = {
+  name: TileName;
+  version: number;
+  /** Whether the reader changed it since. */
+  changed: boolean;
+};
+
+/** A proposal, as its person is told of it. */
+export type LookProposalMade = {
+  proposal: ProposalView;
+};
+
+/** What a person says yes to when they give a look to everyone. */
+export type LookProposalRequest = {
+  /** The version of the text that they said yes to. */
+  consent: string;
+  /** The version of what they share here that they saw. */
+  version: number;
+  credit?: string;
+};
+
+/** Where a look was taken from. */
+export type LookTaken = {
+  /** Its id in the gallery. */
+  entry: string;
+  version: number;
+  /** Whether it has other values by now than it was taken with. */
+  changed: boolean;
+};
+
+/** What stands behind the `?` of a request. */
+export type LooksAsked = {
+  /** The language to answer in; the person's own when none is named. */
+  lang?: string;
+};
 
 /** A source with its token, which is shown this once. */
 export type MadeSource = {
@@ -2838,6 +2979,16 @@ export type ModelsChosen = {
   };
 };
 
+/** A colour that is shown in another shade, because nobody could read this one. */
+export type MovedColour = {
+  /** `accent.light` */
+  field: string;
+  /** A colour, written `#4f7cff`. */
+  from: string;
+  /** A colour, written `#4f7cff`. */
+  to: string;
+};
+
 /** What a person said to a tile, as their settings show it. */
 export type MyAnswer = {
   owner: AccountUser;
@@ -2956,46 +3107,68 @@ export type NoDatabase = 'workspace_offline' | 'unavailable' | Without;
 export type NoKeptFiles = 'workspace_offline' | 'not_protected' | 'no_file_space' | 'unavailable';
 
 /** What the person does with their notes. A change names what it was made from: when that is another one by now, nothing is changed. */
-export type NoteChange = {
+export type NoteChange =
+/** Another text for a fact. */
+| {
   do: 'change';
   path: NotePath;
   fact: NoteFactRef;
   text: string;
-} | {
+}
+/** A fact deleted. */
+| {
   do: 'drop';
   path: NotePath;
   fact: NoteFactRef;
-} | {
+}
+/** Another text for a file. Without a hash one that is not there, to put back what was deleted. */
+| {
   do: 'text';
   path: NotePath;
   sha: Sha256 | null;
   text: string;
-} | {
+}
+/** A file deleted. Without a hash one that cannot be shown, whatever its name is. */
+| {
   do: 'delete';
   path: string;
   sha: Sha256 | null;
-} | {
+}
+/** Everything in the set deleted. */
+| {
   do: 'clear';
-} | {
+}
+/** What somebody else wrote is right. */
+| {
   do: 'confirm';
   path: NotePath;
   fact: NoteFactRef;
-} | {
+}
+/** A suggestion is not followed, or is open again. */
+| {
   do: 'keep';
   id: MarkId;
   kept: boolean;
-} | {
+}
+/** Nobody is to offer that an assistant tidies up. */
+| {
   do: 'no-offer';
-} | {
+}
+/** A fact from a tile that says something else by now is right all the same, with what the tile holds now as its stamp, or none when the thing is no longer in the tile. */
+| {
   do: 'still';
   path: NotePath;
   fact: NoteFactRef;
   stamp: Stamp | null;
-} | {
+}
+/** A page is put into its form, so that all of it has lasting ids: what has none cannot be shown to anybody. */
+| {
   do: 'ids';
   path: NotePath;
   sha: Sha256;
-} | {
+}
+/** A page is linked with a page that somebody else shows the person, by a note of its own. */
+| {
   do: 'link';
   path: NotePath;
   text: string;
@@ -3272,9 +3445,8 @@ export type NotesToShow = {
 /** The answer of a route that has nothing to say but that it is done. */
 export type Nothing = Record<string, never>;
 
-/** An entry as the page gets it. */
+/** An entry behind the bell. What it is about, and so what else it has, depends on its kind. */
 export type NoticeEntry = {
-  kind: string;
   /** The same thing in another version, or a problem that happens again, has another one. */
   key: string;
   group: NoticeGroup;
@@ -3283,7 +3455,280 @@ export type NoticeEntry = {
   unread?: boolean;
   /** Whether the person can put it away before what it is about is done. */
   dismissable: boolean;
-};
+} & (
+| {
+  kind: 'workspace-failed';
+}
+| {
+  kind: 'wake-failed';
+  reason: WakeTrouble;
+}
+/** One on the person's own computer is switched off at times, which is normal. */
+| {
+  kind: 'workspace-offline';
+  lastSeen: Time;
+  mode: WorkspaceMode;
+}
+| {
+  kind: 'admin-workspace-failed';
+  handle: string;
+}
+| {
+  kind: 'admin-removal';
+  handle: string;
+  deletedAt: string;
+}
+/** A tile's script would run at a connector once the person says yes. */
+| {
+  kind: 'tile-run';
+  tile: NoticeTile;
+  connector: string;
+  /** Why a script does not run at its connector yet. */
+  state: 'waits' | 'changed';
+}
+| {
+  kind: 'refresh-failed';
+  tile: NoticeTile;
+  /** `false` when only secrets are missing. */
+  failed: boolean;
+  missingSecrets: Array<SecretName>;
+  /** The failing began shortly after a change of the tile, which its history can take back. */
+  changed?: boolean;
+}
+| {
+  kind: 'job-request';
+  request: string;
+  tile: NoticeTile;
+  job: string;
+}
+| {
+  kind: 'job-done';
+  run: string;
+  tile: NoticeTile;
+  job: string;
+}
+| {
+  kind: 'job-failed';
+  run: string;
+  tile: NoticeTile;
+  job: string;
+  message: string | null;
+  messageSaid?: Said;
+}
+| {
+  kind: 'project-request';
+  request: string;
+  name: ProjectName;
+  /** How a person reads the project: its main package's name for packages, else its own. */
+  title: string;
+  change: ProjectRequestKind;
+}
+/** A run proposes a value for a setting of a project. */
+| {
+  kind: 'setting-proposal';
+  proposal: string;
+  project: ProjectName;
+  /** The project's main package. */
+  projectTitle: string;
+  setting: SettingName;
+  /** The package's words for it. */
+  label: SettingWords | null;
+  by: 'builder' | 'assistant';
+}
+| {
+  kind: 'table-grant';
+  table: TableName;
+}
+/** The workspace takes more room than it may. */
+| {
+  kind: 'storage-over';
+}
+| {
+  kind: 'signin';
+  agent: AgentName;
+  /** A moment as the runner wrote it, in any time zone. */
+  expiresAt: string;
+  ended: boolean;
+}
+/** Contents that the assistant proposes for a tile, from a file or a mail. */
+| {
+  kind: 'proposed-data';
+  tile: NoticeTile;
+  proposed: ProposedContents;
+}
+/** A run proposes changes of the person's settings; they are answered under its answer in the chat. */
+| {
+  kind: 'settings-proposal';
+  run: string;
+  conversation: Conversation;
+  /** Whose conversation it is. */
+  by: 'assistant' | 'builder';
+  settings: Array<AskedSetting>;
+}
+/** The hub switched off the instructions for the assistant that came with a taken tile. */
+| {
+  kind: 'playbook-stopped';
+  tile: NoticeTile;
+  why: PlaybookStopped;
+}
+/** One of the person's own has ended. */
+| {
+  kind: 'proposal';
+  of: ProposalOf;
+  proposal: string;
+  title: string;
+  version: number;
+  /** How a proposal ended. */
+  state: 'merged' | 'closed' | 'declined' | 'refused';
+  /** What the administrator who did not send it wrote. */
+  reason: string | null;
+}
+/** One of the person's own could not be sent: the gallery has this version of it already. */
+| {
+  kind: 'proposal-failed';
+  of: ProposalOf;
+  proposal: string;
+  title: string;
+  has: number;
+  /** `null` when it is no longer on the board, and for a look. */
+  tile: NoticeTile | null;
+}
+| {
+  kind: 'admin-proposal';
+  of: ProposalOf;
+  proposal: string;
+  title: string;
+  handle: string;
+}
+/** The gallery refuses what the server's account there does. */
+| {
+  kind: 'admin-gallery-account';
+  failure: ProposalFailure;
+}
+/** The gallery has something newer than the tile: this version, or other files of a starter. */
+| {
+  kind: 'update';
+  tile: NoticeTile;
+  to: number | null;
+}
+/** The hub put a tile of the product's on the person's board unasked, the notebook. */
+| {
+  kind: 'given';
+  tile: NoticeTile;
+}
+/** The builder prepared a copy of the person's tile for others, which is not offered yet. */
+| {
+  kind: 'copy-ready';
+  tile: NoticeTile;
+}
+| {
+  kind: 'routine-proposed';
+  routine: NoticeRoutine;
+  tile: NoticeTile | null;
+  /** The conversation of the run that proposed it, as far as that run is known still. */
+  by: 'assistant' | 'builder' | null;
+}
+/** A run proposes that a routine that the person allowed does something else. */
+| {
+  kind: 'routine-change';
+  routine: NoticeRoutine;
+  tile: NoticeTile | null;
+  /** As for one that is proposed. */
+  by: 'assistant' | 'builder' | null;
+}
+| {
+  kind: 'routine-wants';
+  routine: NoticeRoutine;
+  tile: NoticeTile | null;
+  writes: Array<TileName>;
+  onEvent: boolean;
+  tell: Array<ChannelName>;
+}
+| {
+  kind: 'routine-failed';
+  routine: NoticeRoutine;
+  tile: NoticeTile | null;
+  skipped: RoutineSkip | null;
+  message: string | null;
+  messageSaid?: Said;
+}
+| {
+  kind: 'routine-told';
+  routine: NoticeRoutine;
+  run: string;
+  excerpt: string | null;
+}
+/** The hub can no longer check a rule. The tile is the one that it is about or another that it reads, whichever is the cause. */
+| {
+  kind: 'rule-unchecked';
+  rule: {
+    id: string;
+    say: string;
+  };
+  tile: NoticeTile;
+  why: FitWhyNot;
+}
+/** Somebody asks the person about a tile that they both have. */
+| {
+  kind: 'ask';
+  ask: Ask;
+  /** As the person's board names it. */
+  tile: NoticeTile;
+}
+/** A routine prepared a question for the person to send. */
+| {
+  kind: 'ask-prepared';
+  prepared: PreparedAsk;
+  tile: NoticeTile;
+}
+/** A question of the person's has ended, other than by closing it. */
+| {
+  kind: 'ask-ended';
+  ask: Ask;
+  tile: NoticeTile;
+}
+/** Somebody wants to show the person pages of their notes: how many, and no word of them. No device is told of it. */
+| {
+  kind: 'shown-notes';
+  owner: AccountUser;
+  pages: number;
+}
+/** Somebody on another server offers the person a tile. No device is told of it: anybody anywhere may offer one. */
+| {
+  kind: 'tile-offer';
+  offer: TakenIn;
+}
+| {
+  kind: 'share';
+  ref: string;
+  owner: AccountUser;
+  tile: NoticeTile;
+}
+/** One person shared several tiles in one go. */
+| {
+  kind: 'shares';
+  owner: AccountUser;
+  tiles: Array<{
+    ref: string;
+    widget: string;
+    title: string;
+  }>;
+  /** Its owner's folder that holds them all, if one does. */
+  folder: string | null;
+}
+| {
+  kind: 'terms';
+  state: TermsToAccept;
+}
+/** The person has none, with which they could set a new password themselves. */
+| {
+  kind: 'address';
+}
+/** So many have not accepted the terms. */
+| {
+  kind: 'admin-terms';
+  count: number;
+});
 
 /** The parts of the list, in its order: what waits for the person's yes or sign-in, what is broken, what is new, and what is for those who run the server. */
 export type NoticeGroup = 'waiting' | 'problems' | 'new' | 'admin';
@@ -3294,6 +3739,18 @@ export type NoticeKey = {
 
 export type NoticeKeys = {
   keys: Array<string>;
+};
+
+export type NoticeRoutine = {
+  id: string;
+  title: string;
+};
+
+/** A tile, as an entry names it. */
+export type NoticeTile = {
+  widget: string;
+  /** `null` when it is not on the account's board. */
+  title: string | null;
 };
 
 /** The list as the page gets it. */
@@ -3426,7 +3883,24 @@ export type OwnLook = {
   };
   /** Which of Tilee's looks it is laid over. */
   base: ThemeStyle;
+  /** What it is drawn from. */
   wears: OwnLookValues;
+  from?: LookTaken;
+};
+
+/** A look of a person's own that can be worn. */
+export type OwnLook2 = {
+  title: string;
+  /** The title in a language, where it has another one there. */
+  titles?: {
+    de?: string;
+    en?: string;
+  };
+  /** Which of Tilee's looks it is laid over. */
+  base: ThemeStyle;
+  /** What it is drawn from. */
+  wears: OwnLookValues;
+  from?: LookTaken;
 };
 
 /** What a look is drawn from. As JSON it is what the page is given of a look of a person's own, which it has no table for. */
@@ -3532,13 +4006,17 @@ export type PageAccounts = {
 };
 
 /** Who is said to have made a page. */
-export type PageAuthor = {
+export type PageAuthor =
+| {
   kind: 'gallery';
   name: string;
-} | {
+}
+| {
   kind: 'source';
   name: string;
-} | {
+}
+/** The page says that it is somebody's, and the hub knows nothing of it. */
+| {
   kind: 'unknown';
 };
 
@@ -3589,12 +4067,16 @@ export type PageView = {
 };
 
 /** Who looks at a page, as the page is told. */
-export type PageViewer = {
+export type PageViewer =
+| {
   kind: 'anonymous';
-} | {
+}
+| {
   kind: 'user';
   handle: string;
-} | {
+}
+/** The owner, who sees what one of the others would. */
+| {
   kind: 'owner';
   as: string;
   views: Array<PageView>;
@@ -3872,9 +4354,12 @@ export type Project = {
   /** What the workspace says of the state. */
   message: string | null;
   settings: ProjectSettingsSummary;
-} & ({
+} & (
+| {
   source: 'repository';
-} & ProjectRepository | {
+} & ProjectRepository
+/** What a lock says, for the page. The lock itself is long, and says nothing more to a person. */
+| {
   source: 'packages';
   package: PackageName;
   version: string;
@@ -3920,7 +4405,9 @@ export type ProjectRequest = {
   replaced?: boolean;
   /** The hosts that the project may reach now, which a change of it may change. */
   currentHosts: Array<Host>;
-} & ({
+} & (
+/** A repository at a commit, and what the runner saw of it there. Of a new one that is read with a secret nothing was seen, because the secret goes nowhere before the yes. */
+| {
   source: 'repository';
   url: RepositoryAddress;
   commit: Commit;
@@ -3955,7 +4442,9 @@ export type ProjectRequest = {
   lockDiff?: string;
   lockDiffBytes?: number;
   lockDiffCut?: boolean;
-} | {
+}
+/** What a lock says, for the page. The lock itself is long, and says nothing more to a person. */
+| {
   source: 'packages';
   package: PackageName;
   version: string;
@@ -3993,25 +4482,36 @@ export type ProjectSetting = {
   value: string;
   from: SettingFrom | null;
   change: ProjectSettingChange | null;
-} & ({
+} & (
+| {
   type: 'text';
   max_length: number;
-} | {
+}
+| {
   type: 'number';
   min?: number;
   max?: number;
-} | {
+}
+/** With `health` it lets the package have data of the person's health, so only the person turns it on. */
+| {
   type: 'switch';
   consent?: 'health';
-} | {
+}
+| {
   type: 'choice';
   choices: Array<SettingChoice>;
-} | {
+}
+/** Any number of the choices, joined by commas. */
+| {
   type: 'choices';
   choices: Array<SettingChoice>;
-} | {
+}
+/** Always the account's time zone, and never set for a project. */
+| {
   type: 'time_zone';
-} | {
+}
+/** Always the account's language, and never set for a project. */
+| {
   type: 'language';
 });
 
@@ -4085,7 +4585,7 @@ export type Projects = {
 /** What the next proposal of an entry starts from. */
 export type ProposalCard = {
   name: string;
-  /** The gallery took the idea by this name. */
+  /** The gallery took it by this name. */
   nameFixed: boolean;
   version: number;
   credit: string | null;
@@ -4115,6 +4615,9 @@ export type ProposalFailure = {
 export type ProposalMade = {
   proposal: ProposalView;
 };
+
+/** What a proposal is of. */
+export type ProposalOf = 'tile' | 'look';
 
 /** The project that a proposed tile runs, and how that stood beside the gallery's. */
 export type ProposalProject = {
@@ -4159,8 +4662,10 @@ export type ProposalState = 'sending' | 'waiting' | 'sent' | 'merged' | 'closed'
 /** A proposal as its person sees it. */
 export type ProposalView = {
   id: string;
+  /** What it is of. */
+  of: ProposalOf;
   state: ProposalState;
-  /** What the idea is called in the gallery, and its version there. */
+  /** What it is called in the gallery, and its version there. */
   name: string;
   version: number;
   madeAt: Time;
@@ -4174,6 +4679,14 @@ export type ProposalView = {
   entryVersion: number;
   /** The gallery has this version already, and so it could not be sent. */
   galleryHas: number | null;
+};
+
+/** What became of proposing an entry, and what the next proposal of it starts from. */
+export type Proposed = {
+  /** The last proposal of it, for whoever offers it. Null for none. */
+  proposal: ProposalView | null;
+  /** What the next one starts from. Null before the first. */
+  proposalCard: ProposalCard | null;
 };
 
 /** A proposal as it stands now. */
@@ -4197,6 +4710,22 @@ export type ProposedContents = {
   unsure?: Unsure;
   /** The tile's own reader made it, and can do so again. */
   reader?: true;
+};
+
+/** What an administrator looks at before a look goes to the gallery. */
+export type ProposedLook = {
+  look: OwnLook2;
+  en: CardWords;
+  de: CardWords | null;
+  credit: string | null;
+  after: LookAfter | null;
+  /** The colours that are shown otherwise than they were chosen, because nobody could read them. */
+  moved: Array<MovedColour>;
+  /** The lowest contrast of any text of a look. */
+  contrast: {
+    light: number;
+    dark: number;
+  };
 };
 
 /** One that still waits, with the whole contents. */
@@ -4507,16 +5036,20 @@ export type RoutineRunEntry = {
   note: string | null;
 };
 
-export type RoutineSchedule = {
+export type RoutineSchedule =
+/** So many minutes after it was made or last changed, and again and again. */
+| {
   kind: 'every';
   minutes: number;
-} | {
+}
+| {
   kind: 'daily';
   /** Each once, in order. */
   times: Array<string>;
   /** From Monday on; none for every day. */
   days?: Array<Weekday>;
-} | {
+}
+| {
   kind: 'monthly';
   /** One that every month has. */
   day: number;
@@ -4751,6 +5284,20 @@ export type ShareLogEntry = {
   changeSaid?: Said;
 };
 
+/** What a person says yes to when they share a look of theirs with the others here. */
+export type ShareLookRequest = {
+  /** The look of their board, by its name there. */
+  look: TileName;
+  /** Which version of the text the person said yes to. */
+  consent: string;
+  en: CardWords;
+  de?: CardWords;
+};
+
+export type ShareLookResponse = {
+  id: string;
+};
+
 /** What would be shared, for the person to look at, and the code that confirms exactly this. */
 export type ShareProposal = {
   /** `N` bytes that are written in base64url without padding, in exactly one way. */
@@ -4771,6 +5318,21 @@ export type SharedInfo = {
   access: ShareAccess;
   /** The one it is on, if that is another one than this. */
   server?: TileServer;
+};
+
+/** What whoever shares a look is told of it besides. */
+export type SharedLook = {
+  /** The look of their board that it was made of. */
+  name: TileName;
+  en: CardWords;
+  de: CardWords | null;
+  sharedAt: string;
+  /** Whether that look of their board is as it was then. False when it is gone. */
+  isCurrent: boolean;
+  /** An administrator took it down, and nobody else is shown it. */
+  isRemoved: boolean;
+  /** What became of proposing it to the product's gallery. None where nothing can be proposed. */
+  proposed: Proposed | null;
 };
 
 /** What a tile is called, in each language it has a name in, as its manifest writes it. */
@@ -5023,6 +5585,31 @@ export type TableName = string;
 /** What an assistant may do to the rows of a table. */
 export type TableRight = 'insert' | 'update' | 'delete';
 
+/** A take, by the version of the look that the person was shown. */
+export type TakeLookRequest = {
+  version: number;
+  /** The look of their board that a newer version is to replace. */
+  replaces?: TileName;
+  /** Also when they changed that one. */
+  overwrite?: boolean;
+  /** The board's theme from now on, if the board is to wear the look: the page's own, whatever it says for the look's name. */
+  theme?: unknown;
+};
+
+/** What the page is told that changes its board. On a board that the hub keeps it is done at once; of a workspace the page hears later how it went. */
+export type TakeLookResponse = {
+  /** What the look is called on the board. */
+  look: TileName;
+  /** By this the page hears how it went. */
+  trigger: string;
+  outcome?: BoardOutcome;
+  applied?: 'hub';
+  /** The new state of the board; null when nothing is different. */
+  revision?: string | null;
+  /** The tile that came onto the board. */
+  widget?: TileName;
+};
+
 /** How a take went on a board that the hub keeps. */
 export type TakeOutcome = {
   id: string;
@@ -5178,15 +5765,19 @@ export type Theme = {
 };
 
 /** What is behind the tiles. */
-export type ThemeBackground = {
+export type ThemeBackground =
+| {
   kind: 'none';
-} | {
+}
+| {
   kind: 'gradient';
   preset: GradientPreset;
   dim?: number;
   /** Pixels. */
   blur?: number;
-} | {
+}
+/** The person's own picture. */
+| {
   kind: 'image';
   dim?: number;
   /** Pixels. */
@@ -5296,6 +5887,14 @@ export type TileMark = {
 
 /** The marks of a tile by their keys, under each in the order in which they were set. */
 export type TileMarks = Record<string, Array<TileMark>>;
+
+/** The two that the builder is to merge, as the person was shown them. */
+export type TileMergeRequest = {
+  /** The hash of the new version. */
+  hash: Sha256;
+  /** The hash of the tile as it was. */
+  base: Sha256;
+};
 
 /** A tile's name, `widgets/<name>/` in a workspace. A folder of a board, a site and a source that publishes are named by the same rule. */
 export type TileName = string;
@@ -5449,12 +6048,38 @@ export type TileUpdate = {
     change: 'added' | 'changed' | 'removed';
     view: EntryProjectView;
   } | null;
-  /** Somebody changed the tile since it was taken, and that would be gone. */
+  /** Somebody changed the tile since it was taken. That would be gone with the new version alone. */
   edited: boolean;
+  /** The tile with both, what they changed and what is new. Null when nobody changed it, and when its workspace is too old to merge them. */
+  merge: TileUpdateMerge | null;
   /** What the yes names: the new version, and the tile as it is. */
   hash: string;
   base: string;
   playbook: TileUpdatePlaybook | null;
+};
+
+/** How far a tile that somebody changed and its new version are one. */
+export type TileUpdateMerge = {
+  /** What came of it. Null while there is something that the builder has to settle. */
+  tile: TileUpdateMerged | null;
+  /** The builder merged them. */
+  byBuilder: boolean;
+  /** The files in which both changed the same. */
+  both: Array<string>;
+  /** Nobody knows how the tile was when it was taken, so nobody can tell what was changed in it. */
+  unknown: boolean;
+  /** The builder has what it needs to merge them. */
+  laidOut: boolean;
+};
+
+/** A tile with what its person changed in it and with what is new. */
+export type TileUpdateMerged = {
+  /** What the yes names. */
+  hash: string;
+  /** Where it is shown. */
+  preview: string | null;
+  /** What it changes of the tile as it is now. */
+  changes: Changes;
 };
 
 /** What becomes of the instructions that the assistant follows for the tile. */
@@ -5486,6 +6111,8 @@ export type TileUpdateRequest = {
   playbook?: Sha256 | 'no';
   /** The hash of the tile as it was when they read what changes. */
   base: Sha256;
+  /** The hash of the merged tile that they saw, when their own changes are to stay. */
+  merged?: Sha256;
   /** The hash of the instructions that the assistant followed then, or null. Missing when none were shown. */
   playbookBase?: Sha256 | null;
 };
@@ -6062,6 +6689,12 @@ export interface Routes {
   'GET /api/files': { answer: GivenFiles };
   'DELETE /api/files/{id}': { answer: Done };
   'GET /api/gallery/ideas': { query: LibraryAsked; answer: GalleryIdeasResponse };
+  'GET /api/gallery/looks': { query: LooksAsked; answer: GalleryLooksResponse };
+  'POST /api/gallery/looks': { body: ShareLookRequest; answer: ShareLookResponse };
+  'DELETE /api/gallery/looks/{id}': { answer: Done };
+  'DELETE /api/gallery/looks/{id}/proposal': {  };
+  'POST /api/gallery/looks/{id}/proposal': { body: LookProposalRequest; answer: LookProposalMade };
+  'POST /api/gallery/looks/{id}/take': { body: TakeLookRequest; answer: TakeLookResponse };
   'GET /api/history': { answer: HistoryResponse };
   'POST /api/history/restore': { body: RestoreAsked; answer: BoardChanged };
   'GET /api/imprint': { answer: OperatorText };
@@ -6083,6 +6716,7 @@ export interface Routes {
   'GET /api/library/standing/{tile}': { answer: CopyStanding };
   'GET /api/library/updates/{tile}': { query: LibraryAsked; answer: TileUpdate };
   'POST /api/library/updates/{tile}': { query: LibraryAsked; body: TileUpdateRequest; answer: OnItsWay };
+  'POST /api/library/updates/{tile}/merge': { query: LibraryAsked; body: TileMergeRequest; answer: Done };
   'DELETE /api/library/{id}': { answer: Done };
   'GET /api/library/{id}': { query: LibraryAsked; answer: LibraryEntryFull };
   'GET /api/library/{id}/contribution': { answer: ContributionStanding };

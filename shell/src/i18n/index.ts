@@ -7,7 +7,7 @@
 // `#context` (`'Open#menu'`) when one English word needs two German ones; the page shows the part
 // before `#`. Types make every key one of the catalog's, and every place get its value.
 //
-// Which language a page is in: a signed-in person's page follows the account (client.ts);
+// Which language a page is in: a signed-in person's page follows the account (entry/account.ts);
 // a page without a session follows the switch of this browser, else the browser's languages. The
 // whole page re-renders when it changes (App subscribes), so `t` may be called anywhere a render
 // runs, also in helpers outside components.
@@ -20,10 +20,9 @@
 // available the same way.
 
 import { createElement, Fragment, useSyncExternalStore, type ReactNode } from 'react';
-import type { Language } from '../shared/index.ts';
 import { chunk } from '../chunks.ts';
 import type { de } from './de.ts';
-import { rememberLanguage, unsignedLanguage } from './which.ts';
+import { rememberLanguage, unsignedLanguage, type Language } from './which.ts';
 
 export type { Language };
 export { rememberLanguage };

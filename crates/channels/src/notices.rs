@@ -2,6 +2,7 @@
 //! looks at it, of what every area says of its own; what is kept here is only what the person saw and put away.
 
 use std::collections::{HashMap, HashSet};
+use std::marker::PhantomData;
 use std::pin::Pin;
 use std::sync::{Arc, PoisonError, RwLock};
 
@@ -9,6 +10,7 @@ use futures_util::future::try_join_all;
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Value, json};
+use tilee_kit::typed::Form;
 use tilee_kit::{Answer, Caller, Everyone, Kit, Time};
 use tilee_rules::Language;
 use tilee_storage::{Kind, Result, Text};
@@ -81,13 +83,13 @@ pub struct List {
     waiting: u32,
 }
 
-/// An entry as the page gets it.
+/// An entry behind the bell. What it is about, and so what else it has, depends on its kind.
 #[derive(Serialize, JsonSchema)]
-// The facts of each kind have names of their own.
-#[schemars(rename = "NoticeEntry", extend("additionalProperties" = true))]
+#[schemars(rename = "NoticeEntry")]
 struct Entry<'a> {
+    /// Each area says which there are of its own ([`Notices::say`]).
     #[serde(flatten)]
-    #[schemars(with = "Facts")]
+    #[schemars(skip)]
     facts: &'a Value,
     /// The same thing in another version, or a problem that happens again, has another one.
     key: &'a str,
@@ -100,58 +102,70 @@ struct Entry<'a> {
     dismissable: bool,
 }
 
-/// What an entry is about. The others of its facts are those of its kind.
-#[derive(JsonSchema)]
-#[schemars(extend("additionalProperties" = true))]
-#[expect(dead_code, reason = "it only says what every area's facts have")]
-struct Facts {
-    kind: String,
+/// A tile, as an entry names it.
+#[derive(Clone, Copy, Debug, Serialize, JsonSchema)]
+pub struct NoticeTile<'a> {
+    pub widget: &'a str,
+    /// `null` when it is not on the account's board.
+    pub title: Option<&'a str>,
 }
 
 /// An entry of the list.
 ///
 /// Its `key` names the thing and its version, or when it happened: what a person put away stays away as long as the key is
-/// the same. Its facts are an object with the `kind` of the entry, of which the page makes its sentence and its button
-/// (`NoticeFacts` in the page's types). A person's devices are told of what waits with the same facts.
+/// the same. Its facts are what the page makes its sentence and its button of. `F` is all that an area says in its entries:
+/// an enum with the `kind` of each. A person's devices are told of what waits with the same facts.
 #[derive(Clone, Debug)]
-pub struct Notice {
+pub struct Notice<F = Value> {
     key: String,
     group: Group,
     at: Option<Time>,
+    /// Written already, so that they may borrow from what the area has at hand.
     facts: Value,
+    of: PhantomData<fn(F)>,
 }
 
-impl Notice {
+impl<F: Serialize> Notice<F> {
     /// It waits for the person's answer.
-    pub fn waiting(key: impl Into<String>, facts: &impl Serialize) -> Self {
+    pub fn waiting(key: impl Into<String>, facts: &F) -> Self {
         Self::new(Group::Waiting, key, facts)
     }
 
     /// It is broken.
-    pub fn problem(key: impl Into<String>, facts: &impl Serialize) -> Self {
+    pub fn problem(key: impl Into<String>, facts: &F) -> Self {
         Self::new(Group::Problems, key, facts)
     }
 
-    /// It is new. Whoever lists it leaves out what is older than [`Self::new_since`].
-    pub fn news(key: impl Into<String>, facts: &impl Serialize) -> Self {
+    /// It is new. Whoever lists it leaves out what is older than [`Notice::new_since`].
+    pub fn news(key: impl Into<String>, facts: &F) -> Self {
         Self::new(Group::New, key, facts)
     }
 
     /// It is for those who run the server.
-    pub fn for_admins(key: impl Into<String>, facts: &impl Serialize) -> Self {
+    pub fn for_admins(key: impl Into<String>, facts: &F) -> Self {
         Self::new(Group::Admin, key, facts)
     }
 
-    fn new(group: Group, key: impl Into<String>, facts: &impl Serialize) -> Self {
-        Self { key: key.into(), group, at: None, facts: json!(facts) }
+    fn new(group: Group, key: impl Into<String>, facts: &F) -> Self {
+        Self { key: key.into(), group, at: None, facts: json!(facts), of: PhantomData }
     }
+}
 
+impl<F> Notice<F> {
     /// Since when, or when it happened.
     #[must_use]
     pub fn at(self, at: Time) -> Self {
         Self { at: Some(at), ..self }
     }
 
+    /// As the list keeps those of all areas.
+    fn of_any(self) -> Notice {
+        let Self { key, group, at, facts, .. } = self;
+        Notice { key, group, at, facts, of: PhantomData }
+    }
+}
+
+impl Notice {
     /// From when on something is new at this moment.
     #[must_use]
     pub fn new_since(now: Time) -> Time {
@@ -176,27 +190,51 @@ impl Notice {
     }
 
     fn shown(&self, seen: bool) -> Value {
-        let Self { key, group, at, facts } = self;
+        let Self { key, group, at, facts, .. } = self;
         json!(Entry { facts, key, group: *group, at: *at, unread: (*group == Group::New).then_some(!seen), dismissable: self.can_go() })
     }
 }
 
 type Listed = Pin<Box<dyn Future<Output = Answer<Vec<Notice>>> + Send>>;
-type Lists = Arc<dyn Fn(Asker) -> Listed + Send + Sync>;
+
+/// What an area lists.
+#[derive(Clone)]
+struct Lists {
+    lists: Arc<dyn Fn(Asker) -> Listed + Send + Sync>,
+    /// Adds its kinds to the page's type of an entry.
+    says: fn(&mut Form),
+}
 
 /// What all areas list.
 #[derive(Default)]
 pub struct Notices(RwLock<Vec<Lists>>);
 
 impl Notices {
-    pub fn add<F: Future<Output = Answer<Vec<Notice>>> + Send + 'static>(&self, lists: impl Fn(Asker) -> F + Send + Sync + 'static) {
-        self.0.write().unwrap_or_else(PoisonError::into_inner).push(Arc::new(move |asker| Box::pin(lists(asker))));
+    pub fn add<F, L>(&self, lists: impl Fn(Asker) -> L + Send + Sync + 'static)
+    where
+        F: JsonSchema + 'static,
+        L: Future<Output = Answer<Vec<Notice<F>>>> + Send + 'static,
+    {
+        let lists = Arc::new(move |asker| -> Listed {
+            let listed = lists(asker);
+            Box::pin(async move { Ok(listed.await?.into_iter().map(Notice::of_any).collect()) })
+        });
+        self.0.write().unwrap_or_else(PoisonError::into_inner).push(Lists { lists, says: Form::adds_kinds::<Entry<'_>, F> });
+    }
+
+    fn areas(&self) -> Vec<Lists> {
+        self.0.read().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// Has the page's types say which kinds of entries there are.
+    pub fn say(&self, form: &mut Form) {
+        self.areas().iter().for_each(|area| (area.says)(form));
     }
 
     /// Everything there is now, also what was put away.
     pub async fn all(&self, asker: &Asker) -> Answer<Vec<Notice>> {
-        let lists = self.0.read().unwrap_or_else(PoisonError::into_inner).clone();
-        Ok(try_join_all(lists.iter().map(|list| list(asker.clone()))).await?.into_iter().flatten().collect())
+        let listed = self.areas().into_iter().map(|area| (area.lists)(asker.clone()));
+        Ok(try_join_all(listed).await?.into_iter().flatten().collect())
     }
 
     /// How much waits for the person of an account.

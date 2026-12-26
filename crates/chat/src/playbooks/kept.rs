@@ -37,7 +37,7 @@ pub(super) struct Taken {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 #[schemars(rename = "PlaybookStopped")]
-pub(super) enum Stopped {
+pub(crate) enum Stopped {
     /// The gallery lists its idea no more.
     Dropped,
     /// An administrator hid it.

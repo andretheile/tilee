@@ -16,10 +16,10 @@ import { t, tx } from '../i18n/index.ts';
 import { accountMark } from '../parts/account-mark.ts';
 import { HubError } from '../request.ts';
 import type { ProjectSetting, ProjectSettings, ProjectSettingsSummary } from '../server/index.ts';
+import { useBoard } from '../tile/index.ts';
 import { loadProjectSettings, saveProjectSettings } from './projects.ts';
 import { nothingToSet, problemOf, settingName } from './setting-words.ts';
 import { isConsent, SettingRow } from './SettingRow.tsx';
-import { useSurroundings } from './surroundings.ts';
 
 /** What the hub said of each value that does not fit, by the settings' names. */
 const refusedFields = (failure: unknown) => (failure instanceof HubError && failure.code === 'invalid_settings' ? ((failure.details.fields ?? {}) as Record<string, string>) : null);
@@ -211,7 +211,7 @@ function resetClosed(handle: string, project: string): string | null {
 
 /** The notice, once: what an update put back to its default, until the person closes it. */
 function ResetNotice({ settings, project }: { settings: readonly ProjectSetting[]; project: string }) {
-  const { handle } = useSurroundings();
+  const handle = useBoard()?.user ?? '';
   const [closed, setClosed] = useState(() => resetClosed(handle, project));
   const reset = settings.flatMap((setting) => (setting.from === 'default' && setting.change?.how === 'reset' ? [{ name: settingName(setting), change: setting.change }] : []));
   const last = reset.map(({ change }) => change.at).sort().at(-1);

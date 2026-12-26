@@ -9,14 +9,14 @@ import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
 import { useHeld } from '../parts/held.ts';
 import { MenuPopover, type MenuEntry } from '../parts/MenuPopover.tsx';
-import { useKept, type Conversation, type TileChat } from '../server/index.ts';
-import { folderByKey, folderName, hasPinnedWidget, isFolder, parseWidgetRef, TILE_CHATS_MAX, type BoardResponse } from '../shared/index.ts';
+import { useKept, type Conversation, type TileChat, type BoardResponse } from '../server/index.ts';
+import { folderByKey, folderName, hasPinnedWidget, isFolder, parseWidgetRef } from '../shared/index.ts';
 import { shownTitle } from '../tile/index.ts';
-import { useAround } from './around.ts';
+import { useShownBoard } from './around.ts';
 import { useIsNew } from './ChatHead.tsx';
 import { conversations, tileChats } from './conversations.ts';
 import { choose, shown } from './shown.ts';
-import { openTileChat, removeTileChat } from './tile-chats.ts';
+import { openTileChat, removeTileChat, TILE_CHATS_MAX } from './tile-chats.ts';
 
 /**
  * The board's own tiles and its folders without a chat yet, in their order, a folder by its name: a tile in a folder talks
@@ -98,7 +98,7 @@ function Removal({ tileChat, isFolderChat, action: { busy, run }, onKeep }: { ti
 }
 
 export function ChatScope({ tileChat }: { tileChat: TileChat | null }) {
-  const { board } = useAround();
+  const board = useShownBoard();
   return board && <ScopeChoice board={board} tileChat={tileChat} />;
 }
 

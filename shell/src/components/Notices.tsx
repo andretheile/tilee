@@ -8,17 +8,18 @@
 // entry in WORDS.
 
 import { useEffect, useState } from 'react';
-import type { OperatorText, OperatorTextResponse } from '../shared/index.ts';
 import { linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { send } from '../request.ts';
 import { AuthLayout } from '../entry/index.ts';
-import { StandardLookUnlessBoard } from './Backdrop.tsx';
+import { StandardLookUnlessBoard } from '../look/index.ts';
+import type { OperatorText } from '../server/index.ts';
+import type { OperatorTextName } from '../shared/index.ts';
 import { useServerOptions } from '../parts/Foot.tsx';
 import { Markdown } from './Markdown.tsx';
 
 /** What the page says around each text, in the page's language when it is called. */
-const WORDS: Record<OperatorText, () => { title: string; lead: (app: string, host: string) => string; none: string }> = {
+const WORDS: Record<OperatorTextName, () => { title: string; lead: (app: string, host: string) => string; none: string }> = {
   privacy: () => ({
     title: t('Privacy'),
     lead: (app, host) => t('The privacy notice of {app} at {host}.', { app, host }),
@@ -37,11 +38,11 @@ const WORDS: Record<OperatorText, () => { title: string; lead: (app: string, hos
 };
 
 /** One of the texts: loaded once, and the page's sentence where the server has none. */
-export function NoticePage({ notice }: { notice: OperatorText }) {
+export function NoticePage({ notice }: { notice: OperatorTextName }) {
   const [text, setText] = useState<string | null | false>(null);
   useEffect(() => {
     let active = true;
-    send<OperatorTextResponse>('GET', `/api/${notice}`).then(
+    send<OperatorText>('GET', `/api/${notice}`).then(
       (found) => active && setText(found.text),
       () => active && setText(false),
     );

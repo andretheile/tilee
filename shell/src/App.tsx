@@ -6,7 +6,7 @@
 
 import { isReservedHandle, OPERATOR_TEXT_ADDRESSES, OPERATOR_TEXTS } from './shared/index.ts';
 import { chunk } from './chunks.ts';
-import { StandardLookUnlessBoard } from './components/Backdrop.tsx';
+import { StandardLookUnlessBoard } from './look/index.ts';
 import { PageBuildNotice, ReachBanner } from './components/Connection.tsx';
 import { BoardStatus, Part, PartFailed } from './components/Part.tsx';
 import { useApplyTheme, usePath, useThemeTokens, WAITING_THEME } from './hooks.ts';
@@ -18,7 +18,7 @@ import { ExploreView, PageView, PublicPage } from './visitors/index.ts';
 const boardPart = chunk(() => import('./BoardApp.tsx'));
 const helpPart = chunk(() => import('./help/index.ts'));
 const noticePart = chunk(() => import('./components/Notices.tsx'));
-const wallPart = chunk(() => import('./components/Wall.tsx'));
+const wallPart = chunk(() => import('./page/Wall.tsx'));
 const visitorBoard = chunk(() => import('./page/VisitorBoard.tsx'));
 
 const PUBLIC_ROUTE = /^\/p\/([A-Za-z0-9_-]{1,100})\/?$/;
@@ -56,7 +56,7 @@ export function App() {
 function Routes() {
   const path = usePath();
   const publicToken = PUBLIC_ROUTE.exec(path)?.[1];
-  // A public link needs no account: it never starts the signed-in client.
+  // A public link needs no account: it never starts what a signed-in person's page needs.
   if (publicToken) return <PublicPage key={publicToken} token={publicToken} />;
   // Pages need no account either; a signed-in visitor's board is only used to put widgets on it.
   if (EXPLORE_ROUTE.test(path)) return <ExploreView />;

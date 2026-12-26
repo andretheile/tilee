@@ -56,7 +56,7 @@
     margin-left: calc(-1 * var(--pad));
     padding-right: var(--pad);
     padding-left: var(--pad);
-    /* Its height changes at once, not over time: Chrome.tsx measures what the smaller form leaves. */
+    /* Its height changes at once, not over time: use-pinned-bar.ts measures what the smaller form leaves. */
     transition: background-color 0.18s ease, box-shadow 0.18s ease;
     /* What is in the bar moves when it takes its smaller form: the browser does not hold the page by it. */
     overflow-anchor: none;
@@ -126,7 +126,7 @@
 }
 
 /*
- * "Back to the top" (Chrome.tsx), in the lower right corner, above the home indicator and beside the
+ * "Back to the top" (ToTop.tsx), in the lower right corner, above the home indicator and beside the
  * board's dock in its middle. Hidden, it is out of the pointer's and the keyboard's way. With the chat
  * open it moves left of the chat's panel, clear of its writing field and Send; on a phone the chat is
  * the whole screen and it goes. It floats like the dock and gives way to "Press to use" as the dock
@@ -774,9 +774,9 @@ button.tile-collapse:disabled {
 
 /*
  * Where the board's bar stays in view (above), Arrange's bar sticks under its smaller form
- * (--bar-pinned, Chrome.tsx), so that its explanation, Close gaps and Done stay in view while the
+ * (--bar-pinned, use-pinned-bar.ts), so that its explanation, Close gaps and Done stay in view while the
  * board scrolls, also when Arrange starts lower on the board. A long tray scrolls inside it. What the
- * keyboard's focus scrolls to stays clear of both (--arrange-bar, its height, Arrange.tsx).
+ * keyboard's focus scrolls to stays clear of both (--arrange-bar, its height, ArrangeBar.tsx).
  */
 @media (min-width: 721px) and (min-height: 501px) {
   .arrange-bar {
@@ -961,7 +961,7 @@ button.tile-collapse:disabled {
 }
 
 /*
- * Arranging on a narrow screen (Board.tsx, PhoneMoves): over each entry of the column, its buttons
+ * Arranging on a narrow screen (PhoneMoves.tsx): over each entry of the column, its buttons
  * in a row at its top end, 44 px each. The layer lets a swipe scroll the board.
  */
 .arrange-phone {
@@ -1320,7 +1320,7 @@ button.tile-collapse:disabled {
   font-weight: var(--fw-regular);
 }
 
-/* ---------------------------------------------------------------- a wall (wall.ts, components/Wall.tsx) */
+/* ---------------------------------------------------------------- a wall (wall.ts, page/Wall.tsx) */
 
 /* Only the tiles, as near the screen's edge as they are to each other; a longer board scrolls. */
 .board-page[data-wall] {
@@ -1445,7 +1445,7 @@ button.tile-collapse:disabled {
 
 /*
  * Without one, the page makes the cover: a line per tile, its title above the tile itself in its form
- * of one line (folderLines in Board.tsx counts on 56 pixels a line). A press on a line opens the
+ * of one line (linesAt in FolderCover.tsx counts on 56 pixels a line). A press on a line opens the
  * folder: the tile in it takes no pointer and no keyboard.
  */
 .folder-lines {
@@ -1774,7 +1774,7 @@ button.tile-collapse:disabled {
 
   /*
    * Arranging with a finger: a swipe over a tile scrolls the board (it is mostly tiles); a tile is
-   * picked up by holding it a moment (Arrange.tsx). The corner resizes at once.
+   * picked up by holding it a moment (use-drag.ts). The corner resizes at once.
    */
   .arrange-layer {
     touch-action: manipulation;
