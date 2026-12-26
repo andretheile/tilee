@@ -111,14 +111,14 @@ const inSource = (id: string): string => path.relative(path.resolve(import.meta.
  */
 function chunks() {
   const sets = new Map<string, { parts: string[]; files: Set<string> }>();
-  for (const [file, parts] of broughtBy('main.tsx', 'SignedIn.tsx')) {
+  for (const [file, parts] of broughtBy('main.tsx', 'page/SignedIn.tsx')) {
     const name = parts.map((part) => path.parse(part).name).join('~');
     if (!sets.has(name)) sets.set(name, { parts, files: new Set() });
     sets.get(name)!.files.add(file);
   }
   const shared = [...sets].filter(([name, { parts }]) => parts.length > 1 || name === 'SignedIn' || name === 'BoardApp').sort(([, a], [, b]) => b.parts.length - a.parts.length);
   return [
-    { name: 'first', test: /[\\/]src[\\/](?:i18n[\\/]which|board-shown)\.ts$|preload-helper/ },
+    { name: 'first', test: /[\\/]src[\\/](?:i18n[\\/]which|page[\\/]board-shown)\.ts$|preload-helper/ },
     { name: 'base', tags: ['$initial' as const], test: (id: string) => !id.endsWith('early.ts') },
     ...shared.map(([name, { parts, files }]) => ({ name: parts.length > 1 ? `shared~${name}` : name, test: (id: string) => files.has(inSource(id)) })),
     { name: 'shared', minShareCount: 2, entriesAware: true },
