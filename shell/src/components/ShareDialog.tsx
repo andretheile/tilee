@@ -6,7 +6,7 @@
 // here: sharing needs a session, never the workspace token.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { hasOwnPage, type Audience, type BoardResponse, type PageAuthor, type ShareAccess, type ShareProposal, type SiteInfo, type ThemeTokens } from '../shared/index.ts';
+import { hasOwnPage, type Audience, type BoardResponse, type PageAuthor, type ShareAccess, type ShareProposal, type SiteInfo } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
@@ -17,8 +17,11 @@ import { CheckIcon, CopyIcon, LinkIcon, SpinnerIcon } from './icons.tsx';
 import { PeopleSwitch } from './People.tsx';
 import { AccessSelect, knownPeople, PersonField, PersonRows } from './SharePerson.tsx';
 import { FarConfirm, farPerson, FarRows, givenOf } from './OtherServers.tsx';
-import { ShareCopies } from './ShareCopies.tsx';
+import { place } from '../parts/offers.ts';
 import { shownTitle } from '../tile-names.ts';
+
+/** The tile's copies for others, below who sees the tile itself: the page fills it (page/). */
+export const CopiesForOthers = place<{ name: string; title: string }>();
 
 const NOBODY: Audience = { lists: [], instance: false, public: null, page: false };
 
@@ -47,7 +50,7 @@ function messageFor(error: unknown): string {
  * Local mode has no sharing, so tiles get neither. A notice or the person's own card in the gallery
  * asks for a tile's dialog at its copies for others (`shareAsked`): it opens there.
  */
-export function useSharing(board: BoardResponse, state: ClientState, client: BoardClient, tokens: ThemeTokens, onPageSettings?: () => void) {
+export function useSharing(board: BoardResponse, state: ClientState, client: BoardClient, onPageSettings?: () => void) {
   const [open, setOpen] = useState<{ name: string; copies: boolean } | null>(null);
   const close = useCallback(() => setOpen(null), []);
   const onShare = useCallback((name: string) => setOpen({ name, copies: false }), []);
@@ -74,8 +77,7 @@ export function useSharing(board: BoardResponse, state: ClientState, client: Boa
         title={shownTitle(widget?.manifest) ?? open.name}
         state={state}
         client={client}
-        tokens={tokens}
-        copies={copies ? { proposals: board.galleryProposals === true, at: open.copies } : null}
+        copies={copies ? { at: open.copies } : null}
         onClose={close}
         onPageSettings={onPageSettings}
         pages={pages}
@@ -92,12 +94,8 @@ interface ShareDialogProps {
   title: string;
   state: ClientState;
   client: BoardClient;
-  tokens: ThemeTokens;
-  /**
-   * Copies for others (ShareCopies.tsx), where the tile can have them: whether the gallery for
-   * everyone is offered, and whether the dialog opens there. Null leaves the part out.
-   */
-  copies: { proposals: boolean; at: boolean } | null;
+  /** Copies for others, where the tile can have them, and whether the dialog opens there. Null leaves the part out. */
+  copies: { at: boolean } | null;
   onClose: () => void;
   /** Opens the settings at "Page", for a page that is off. */
   onPageSettings?: () => void;
@@ -131,7 +129,7 @@ function awakeHint(queries: Record<string, { params?: unknown[] }> | undefined):
   return all.some((query) => (query.params?.length ?? 0) > 0) ? 'plainly' : 'roughly';
 }
 
-function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPageSettings, pages = false, site, peopleOffer, tellsAwake = null }: ShareDialogProps) {
+function ShareDialog({ name, title, state, client, copies, onClose, onPageSettings, pages = false, site, peopleOffer, tellsAwake = null }: ShareDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const copiesAt = copies?.at === true;
   const [published, setPublished] = useState<boolean | null>(null);
@@ -584,7 +582,7 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
             {more.seen && (
               <div className="share-more-body">
                 {pagePart}
-                {copies && published !== false && <ShareCopies name={name} title={title} client={client} state={state} tokens={tokens} proposals={copies.proposals} />}
+                {copies && published !== false && <CopiesForOthers name={name} title={title} />}
               </div>
             )}
           </details>

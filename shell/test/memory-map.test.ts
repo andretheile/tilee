@@ -1,13 +1,15 @@
-// The picture of what an assistant knows, worked out (shell/src/memory-map.ts): the links lead both
+// The picture of what an assistant knows, worked out (shell/src/notes: pages.ts, around.ts, sky.ts, at-rest.ts): the links lead both
 // ways, the order of the picture is that of its list, nothing lies on anything else however many pages
 // there are, the same notes give the same picture, and what the tile says at rest is never about
 // somebody's health nor what somebody else wrote.
 
 import { describe, expect, it } from 'vitest';
-import { EMPTY_OUTLINE, type NoteListed } from '../src/rules/note-types.ts';
-import type { NotesFromOthersResponse, NotesOutline } from '../src/shared/index.ts';
 import { aboutHealth } from '../src/health-words.ts';
-import { around, atRest, knownPages, lineOf, linksByGraph, newestPage, othersKey, pageKey, ring, showsAtRest, skies, sky, SKY_FEW, SKY_MOST, SKY_NAMED, smallAround, tileKey, withOthers, withTiles } from '../src/memory-map.ts';
+import { around, ring, smallAround } from '../src/notes/around.ts';
+import { atRest, lineOf, showsAtRest } from '../src/notes/at-rest.ts';
+import { EMPTY_OUTLINE, knownPages, linksByGraph, newestPage, othersKey, pageKey, tileKey, withOthers, withTiles } from '../src/notes/pages.ts';
+import { skies, sky, SKY_FEW, SKY_MOST, SKY_NAMED } from '../src/notes/sky.ts';
+import type { NoteListed, NotesFromOthers as NotesFromOthersResponse, NotesOutline } from '../src/server/index.ts';
 
 type Link = [to: string, why?: string, needs?: boolean];
 const entry = (path: string, links: Link[] = [], more: Partial<NoteListed> = {}): NoteListed => ({

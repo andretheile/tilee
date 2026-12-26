@@ -4,12 +4,12 @@
 
 import { useEffect, useState } from 'react';
 import type { MeResponse } from '../shared/index.ts';
-import type { Connection } from '../client.ts';
 import { useThemeTokens } from '../hooks.ts';
 import { setLanguage, t } from '../i18n/index.ts';
 import { heardPageBuild } from '../page-build.ts';
 import { hubGet, reconnectPause } from '../reach.ts';
 import { StandardBackdrop } from './Backdrop.tsx';
+import type { Connection } from './Connection.tsx';
 import { HelpMark } from './Foot.tsx';
 import { AlertIcon } from './icons.tsx';
 import { LoadingRows } from './Skeleton.tsx';

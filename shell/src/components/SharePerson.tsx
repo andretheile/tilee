@@ -1,6 +1,6 @@
 // Sharing with one person: the field for a name or a handle with what they may do beside it, and the
 // people a tile is shared with as rows. A tile's Share dialog and a folder's have the same two; showing
-// notes (ShowNotes.tsx) has the field alone, where people can only look.
+// notes (notes/ShowDialog.tsx) has the field alone, where people can only look.
 //
 // The field suggests only people the owner knows already: whom they share a tile with, and who is on
 // one of their lists. The page asks the hub about nobody else while the person types, so it cannot

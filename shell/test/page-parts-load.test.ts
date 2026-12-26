@@ -6,7 +6,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chunk, whenBuildServed } from '../src/chunks.ts';
+import { DOOR } from '../vite.config.ts';
 import { SHELL_SRC } from './i18n-scan.ts';
+
+/** The files behind these names of an area's door: the build takes no more of the area (vite.config.ts, DOOR). */
+function behind(door: string, names: string): string[] {
+  const wanted = names.split(',').map((name) => name.trim().split(' ')[0]!).filter((name) => name && name !== 'type');
+  return [...fs.readFileSync(path.join(SHELL_SRC, door), 'utf8').matchAll(/^export \{([^}]*)\} from '\.\/([^']+)';/gm)]
+    .filter(([, given]) => given!.split(',').some((name) => wanted.includes(name.trim())))
+    .map(([, , file]) => path.join(path.dirname(door), file!));
+}
 
 /** Every file of the shell that `from` brings along: all it imports as a value, and what those import. */
 function brought(from: string): Set<string> {
@@ -15,8 +24,10 @@ function brought(from: string): Set<string> {
     if (seen.has(file)) return;
     seen.add(file);
     // `import type` goes away in the build and `import()` is a part of its own; `import { type X }` keeps the import.
-    for (const [, spec] of fs.readFileSync(path.join(SHELL_SRC, file), 'utf8').matchAll(/^(?:import|export)\s+(?!type\b)(?:[^;']*?\sfrom\s+)?'(\.[^']+\.tsx?)';/gms)) {
-      visit(path.relative(SHELL_SRC, path.resolve(SHELL_SRC, path.dirname(file), spec!)));
+    for (const [, what, spec] of fs.readFileSync(path.join(SHELL_SRC, file), 'utf8').matchAll(/^(?:import|export)\s+(?!type\b)(?:([^;']*?)\sfrom\s+)?'(\.[^']+\.tsx?)';/gms)) {
+      const to = path.resolve(SHELL_SRC, path.dirname(file), spec!);
+      const names = DOOR.test(to) && /^\{(.*)\}$/s.exec(what ?? '')?.[1];
+      for (const next of names ? behind(path.relative(SHELL_SRC, to), names) : [path.relative(SHELL_SRC, to)]) visit(next);
     }
   };
   visit(from);
@@ -32,8 +43,8 @@ describe('which code a page loads', () => {
 
   it('the sign-in page does without the board, and has the first tiles to try', () => {
     const board = brought('BoardApp.tsx');
-    expect([...board]).toEqual(expect.arrayContaining(['client.ts', 'components/Account.tsx', 'components/StartersToTry.tsx']));
-    for (const file of ['SignedIn.tsx', 'components/Board.tsx', 'components/Tile.tsx', 'components/Chat.tsx', 'components/Chrome.tsx', 'components/Gallery.tsx', 'components/Settings.tsx']) expect(board).not.toContain(file);
+    expect([...board]).toEqual(expect.arrayContaining(['client.ts', 'components/Account.tsx', 'gallery/StartersToTry.tsx']));
+    for (const file of ['SignedIn.tsx', 'components/Board.tsx', 'components/Tile.tsx', 'components/Chat.tsx', 'components/Chrome.tsx', 'gallery/GalleryPage.tsx', 'gallery/TakeDialog.tsx', 'components/Settings.tsx']) expect(board).not.toContain(file);
   });
 
   it('the first script is small: it brings the language rule and the note of a board shown before, nothing else', () => {

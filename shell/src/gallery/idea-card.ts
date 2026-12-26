@@ -1,0 +1,81 @@
+// The card of an idea in the gallery for everyone, as the person types it, and what is proposed with it.
+
+import { errorSentence } from '../error-sentence.ts';
+import { t } from '../i18n/index.ts';
+import { HubError } from '../request.ts';
+import type { ContributionRequest, LibraryEntryFull, ProposalCard } from '../server/index.ts';
+import { GALLERY_PROPOSAL_CONSENT_VERSION } from '../shared/index.ts';
+
+const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+/** The card as its fields hold it. */
+export interface CardText {
+  name: string;
+  credit: string;
+  enTitle: string;
+  enDescription: string;
+  deTitle: string;
+  deDescription: string;
+}
+
+/** Last time's card, in the fields. */
+export function cardText({ name, credit, en, de }: ProposalCard): CardText {
+  return { name, credit: credit ?? '', enTitle: en.title, enDescription: en.description, deTitle: de?.title ?? '', deDescription: de?.description ?? '' };
+}
+
+/** The first card of an entry: the tile's own texts, and the person's name to be credited by. */
+export function firstCard({ widget, title, description }: LibraryEntryFull, credit: string): CardText {
+  return { name: widget, credit, enTitle: title, enDescription: description, deTitle: '', deDescription: '' };
+}
+
+export const nameFits = (name: string): boolean => NAME.test(name);
+
+const inGerman = ({ deTitle, deDescription }: CardText) => deTitle.trim() !== '' || deDescription.trim() !== '';
+
+export function cardReady(text: CardText): boolean {
+  const { name, enTitle, enDescription, deTitle, deDescription } = text;
+  return nameFits(name) && enTitle.trim() !== '' && enDescription.trim() !== '' && (!inGerman(text) || (deTitle.trim() !== '' && deDescription.trim() !== ''));
+}
+
+/** What the person proposes: the card, the idea's version (never typed), the entry's version, its tags, and the project that the consent named. */
+export function ideaOf(text: CardText, version: number, entry: LibraryEntryFull): ContributionRequest {
+  const credit = text.credit.trim();
+  return {
+    consent: GALLERY_PROPOSAL_CONSENT_VERSION,
+    name: text.name,
+    ...(credit ? { credit } : {}),
+    version,
+    entryVersion: entry.version,
+    en: { title: text.enTitle.trim(), description: text.enDescription.trim() },
+    ...(inGerman(text) ? { de: { title: text.deTitle.trim(), description: text.deDescription.trim() } } : {}),
+    tags: entry.tags,
+    ...(entry.project ? { project: entry.project.digest } : {}),
+  };
+}
+
+/** Why it could not be proposed, in the page's words. */
+export function proposalError(error: unknown): string {
+  switch (error instanceof HubError ? error.code : '') {
+    case 'invalid_credit':
+      return t('A name to be credited by is a name as you write it, at most 60 characters: no handle, no mail address, no address of a site.');
+    case 'rate_limited':
+      return t('That was many tries in a short time. Wait a while, then try again.');
+    case 'entry_removed':
+      return t('An administrator removed this entry from the gallery here, so it cannot be shared with everyone.');
+    case 'changed':
+      return t('You offered a new version of this tile meanwhile. Close this and open it again to share the version that is offered now.');
+    case 'proposal_sending':
+      return t('This tile’s proposal is being sent right now. Try again in a moment.');
+    case 'name_fixed':
+    case 'version':
+      return t('The gallery’s side of this idea changed meanwhile. The card says how it is now: try again.');
+    case 'too_many_proposals':
+      return t('Five of your proposals wait for the administrator already. Take one back, or wait until they are answered.');
+    case 'proposals_full':
+      return t('Many proposals wait on this server already. Try again later.');
+    case 'consent_outdated':
+      return t('The consent text has changed. Close this and open it again to read the current one.');
+    default:
+      return errorSentence(error);
+  }
+}

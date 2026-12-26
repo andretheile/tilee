@@ -4,7 +4,7 @@
 import { useAction } from '../action.ts';
 import { BarOrnament } from './Ornament.tsx';
 import { MarkNotice } from './People.tsx';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ComponentType } from 'react';
 import { isFarOwner, parseWidgetRef, PERSON_ADDRESS_MAX, type BoardResponse, type MemberOf, type OwnedList, type SharedWidget, type SharesResponse, type ThemeTokens } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { linkTo, useSearch } from '../hooks.ts';
@@ -17,17 +17,20 @@ import { PlaceButton } from './Place.tsx';
 import { CloseIcon, PencilIcon, PlusIcon, SpinnerIcon, TrashIcon, UsersIcon } from './icons.tsx';
 import { Hint, WithHint } from './Hint.tsx';
 import { FarRecord, GiveBack, Offers } from './OtherServers.tsx';
-import { NotesShared } from './OthersNotes.tsx';
 import { initials } from './people.ts';
 import { unknownSentence } from './SharePerson.tsx';
 import { LoadingCards, LoadingRows } from './Skeleton.tsx';
 import { SharedTile } from './Tile.tsx';
 import { TileSheet, useHeldSheet } from './TileSheet.tsx';
+import { offers } from '../parts/offers.ts';
 import { closeSheet, isFullSearch, openTile, setSheetFull } from '../sheet.ts';
 import { settingsPath } from '../settings-place.ts';
 import { endedSentence, endedText, joinAnd, shownTitle } from '../tile-names.ts';
 
 const LISTS_PER_USER = 20;
+
+/** What else is shared than tiles, below them on the person's own "Shared with me". */
+export const sharedSections = offers<ComponentType>();
 
 function messageFor(error: unknown): string {
   if (error instanceof HubError) {
@@ -258,7 +261,7 @@ export function SharedView({ board, tokens, state, client, sheet: asked }: Share
           </section>
         ))
       )}
-      {board.mode === 'server' && state.actor === null && <NotesShared client={client} state={state} />}
+      {board.mode === 'server' && state.actor === null && sharedSections.all().map((Section, index) => <Section key={index} />)}
     </SubPage>
   );
 }

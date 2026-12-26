@@ -2,13 +2,15 @@
 //! program that is to have it; on the way here nobody can read it, and nothing of it is kept or logged.
 
 use axum::http::StatusCode;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use tilee_kit::{Answer, Refusal, Sent};
+use tilee_kit::typed::Body;
+use tilee_kit::{Answer, Refusal};
 use tilee_workspaces::Trigger;
 
 /// The key for which a page encrypts, of an exchange over the curve P-256.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "Jwk", into = "Jwk")]
 pub struct PublicKey {
     x: String,
@@ -16,10 +18,13 @@ pub struct PublicKey {
 }
 
 /// The form in which a browser has it. A field more, such as the private half, is no such key.
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "PublicJwk")]
 struct Jwk {
+    #[schemars(extend("const" = "EC"))]
     kty: String,
+    #[schemars(extend("const" = "P-256"))]
     crv: String,
     x: String,
     y: String,
@@ -45,6 +50,8 @@ fn is_base64url(text: &str) -> bool {
 }
 
 /// What a page encrypted.
+#[derive(JsonSchema)]
+#[schemars(rename_all = "camelCase")]
 pub struct Sealed {
     ephemeral_key: PublicKey,
     iv: String,
@@ -69,15 +76,15 @@ impl Sealed {
         trigger.with("ephemeralKey", self.ephemeral_key).with("iv", self.iv).with("ciphertext", self.ciphertext)
     }
 
-    pub async fn read(sent: Sent, limit: &Limit) -> Answer<Self> {
+    pub async fn read(sent: Body<Self>, limit: &Limit) -> Answer<Self> {
         Ok(Self::read_beside(sent, None, limit).await?.0)
     }
 
     /// The same with what stands beside it in the field of this name, which anybody can read.
-    pub(crate) async fn read_beside(sent: Sent, name: Option<&str>, limit: &Limit) -> Answer<(Self, Value)> {
+    pub(crate) async fn read_beside<T>(sent: Body<T>, name: Option<&str>, limit: &Limit) -> Answer<(Self, Value)> {
         let too_large = || Refusal::new(StatusCode::PAYLOAD_TOO_LARGE, limit.too_large.0, limit.too_large.1);
         // As base64url in JSON, with the page's key beside it.
-        let body = sent.bytes(limit.most * 4 / 3 + 1024).await;
+        let body = sent.sent().bytes(limit.most * 4 / 3 + 1024).await;
         let body = body.map_err(|refusal| if refusal.status() == StatusCode::PAYLOAD_TOO_LARGE { too_large() } else { refusal })?;
         let mut body: Value = serde_json::from_slice(&body).map_err(|_| Refusal::invalid("invalid_json", "the body must be JSON"))?;
         let beside = name.and_then(|name| body.as_object_mut()?.remove(name)).unwrap_or_default();

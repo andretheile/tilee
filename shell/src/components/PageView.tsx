@@ -21,7 +21,6 @@ import type {
   ThemeTokens,
 } from '../shared/index.ts';
 import { chunk } from '../chunks.ts';
-import type { Connection } from '../client.ts';
 import type { DataEntry, DataSource } from '../data-source.ts';
 import { hubGet } from '../reach.ts';
 import { loadPage, useApplyTheme, useThemeTokens } from '../hooks.ts';
@@ -29,7 +28,7 @@ import { askQuery } from '../request.ts';
 import { t } from '../i18n/index.ts';
 import { LOGIN_PATH } from '../login-path.ts';
 import { Backdrop } from './Backdrop.tsx';
-import { ConnectionIndicator } from './Connection.tsx';
+import { ConnectionIndicator, type Connection } from './Connection.tsx';
 import { EmbedBody, EmbedNote } from './Embed.tsx';
 import { SiteBody, SiteOpenLink } from './Site.tsx';
 import { AlertIcon, ArrangeIcon, BackIcon, BoardMark, EyeIcon, FlagIcon, LockIcon, PageIcon, ReloadIcon } from './icons.tsx';

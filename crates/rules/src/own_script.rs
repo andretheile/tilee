@@ -7,6 +7,7 @@
 use icu_normalizer::DecomposingNormalizerBorrowed;
 use icu_properties::CodePointMapData;
 use icu_properties::props::{GeneralCategory, GeneralCategoryGroup};
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
@@ -26,6 +27,7 @@ pub const CODE_MAX: usize = 64 * 1024;
 const TITLE_MAX: usize = 60;
 
 words! {
+    #[schemars(rename = "ScriptLanguage")]
     Language, "a language of a script" {
         Python = "python",
         JavaScript = "javascript",
@@ -34,7 +36,7 @@ words! {
 }
 
 /// A script in which everything is right, as the page's form has it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OwnScript {
     title: String,
@@ -64,7 +66,8 @@ pub enum Fault {
 }
 
 /// The script of a tile as its workspace shows it, to be changed on the page.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(rename = "ShownScript")]
 pub struct Shown {
     pub script: OwnScript,
     /// The hash of the files that it is from ([`crate::taken::Tile::hash`]). A change is made while they are the same.

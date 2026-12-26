@@ -1,11 +1,11 @@
-// What the tile Memory has read of the notes (shell/src/notes-reader.ts), with a workspace that answers
+// What the tile Memory has read of the notes (shell/src/notes/reader.ts), with a workspace that answers
 // when the test lets it: what is asked again after a change, and that an answer to a tile that has left
 // the page is dropped.
 
 import { describe, expect, it } from 'vitest';
-import { EMPTY_OUTLINE } from '../src/rules/note-types.ts';
-import type { NotePageResponse, NotesOutline } from '../src/shared/index.ts';
-import { MemoryNotes, type NotesClient, type NotesNews } from '../src/notes-reader.ts';
+import { EMPTY_OUTLINE } from '../src/notes/pages.ts';
+import { MemoryNotes, type NotesClient, type NotesNews } from '../src/notes/reader.ts';
+import type { NotePage as NotePageResponse, NotesOutline } from '../src/server/index.ts';
 
 /** A page with these notes; the first is the newest. */
 const entry = (path: string, facts: number) => ({ path, page: true, id: null, title: path, kind: 'topic' as const, about: '', facts, others: 0, newest: '2026-12-22', links: [], tiles: [] });

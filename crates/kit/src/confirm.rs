@@ -9,6 +9,7 @@ use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::{IntoResponseParts, ResponseParts};
 use futures_util::future::{BoxFuture, FutureExt};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -36,8 +37,9 @@ impl<S: Sync> FromRequestParts<S> for Asks {
 }
 
 /// A password as a body has it: `#[serde(default)] password: Password`. Nobody can print it.
-#[derive(Default, Deserialize)]
-pub struct Password(Value);
+#[derive(Default, Deserialize, JsonSchema)]
+#[schemars(inline)]
+pub struct Password(#[schemars(with = "String")] Value);
 
 impl Password {
     /// None where none was sent, or something that is no password.
@@ -45,6 +47,13 @@ impl Password {
     pub fn as_str(&self) -> Option<&str> {
         self.0.as_str().filter(|password| !password.is_empty())
     }
+}
+
+/// The body of a route that takes nothing but their password, if the server wants it.
+#[derive(Default, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct WithPassword {
+    pub password: Password,
 }
 
 impl fmt::Debug for Password {

@@ -32,6 +32,12 @@ export function tileNameOutside(board: BoardResponse, widget: string, title: str
   return name === title ? title : t('{tile} ({folder})', { folder: name, tile: title });
 }
 
+/** Whose assistant a tile of the board has, by name: its own, or its folder's. */
+export function assistantName(board: BoardResponse, tile: string, title: string): string {
+  const folder = folderOf(board.board.pinned, tile);
+  return folder ? folderName(folder, (each) => shownTitle(board.widgets[each]?.manifest)) : title;
+}
+
 /** The title of somebody else's tile that came without its manifest, in the page's language. */
 export function sharedTitle(title: SharedTitle): string {
   return title[language()]?.title ?? title.title;

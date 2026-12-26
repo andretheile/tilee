@@ -26,6 +26,26 @@ export interface TileMenuEntry {
   run: () => void;
 }
 
+/** A switch in the menu that is the person's own for the tile. */
+export interface TileSwitch {
+  on: boolean;
+  toggle: () => void;
+}
+
+/** The switch that sends a tile's lines in Today to the person's phone too. */
+export interface TilePhone extends TileSwitch {
+  /** A day's limit held one of its lines back today. */
+  held: boolean;
+}
+
+/** A command of the tile's own that may not be possible now: its words, and why not in `title`. */
+export interface TileRefresh {
+  label: string;
+  disabled: boolean;
+  title?: string;
+  run: () => void;
+}
+
 interface PopoverProps {
   ref: React.RefObject<HTMLDivElement | null>;
   at: { top: number; above: number; right: number };

@@ -36,7 +36,7 @@ pub struct Palette {
 
 /// What a look is drawn from. As JSON it is what the page is given of a look of a person's own, which it has no table for.
 #[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
-#[schemars(rename = "LookValues")]
+#[schemars(rename = "OwnLookValues")]
 pub struct Preset {
     #[serde(flatten)]
     pub palette: Both<Palette>,

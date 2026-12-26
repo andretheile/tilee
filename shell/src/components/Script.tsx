@@ -23,7 +23,6 @@ import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { settingsPlace } from '../settings-place.ts';
 import { Head, useModal } from '../parts/Dialog.tsx';
-import { firstSentence } from './GalleryCards.tsx';
 import { CheckIcon, SpinnerIcon } from './icons.tsx';
 import { LoadingRows } from './Skeleton.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
@@ -258,34 +257,25 @@ function ScriptForm({ client, script, adds, onWritten, onSave }: { client: Board
   );
 }
 
-const cardTitle = () => t('A script of your own');
-const cardText = () => t('Write a few lines in Python, JavaScript or for the shell. They run as often as you say, without an AI, and the tile shows what they print. Only you see it.');
-
-/** Whether the search's words fit the card. */
-export function scriptFits(query: string): boolean {
-  const words = `${cardTitle()} ${cardText()}`.toLocaleLowerCase();
-  return query.toLocaleLowerCase().split(/\s+/).filter(Boolean).every((word) => words.includes(word));
-}
-
 /** The card in the gallery, for a board with a workspace. A board has as many scripts as the person likes. */
-export function ScriptCard({ board, client }: { board: BoardResponse; client: BoardClient }) {
-  const titleId = useId();
+export const scriptCard = {
+  title: () => t('A script of your own'),
+  text: () => t('Write a few lines in Python, JavaScript or for the shell. They run as often as you say, without an AI, and the tile shows what they print. Only you see it.'),
+  shown: ({ onHub, noBuilder }: { onHub: boolean; noBuilder: boolean }) => !onHub && !noBuilder,
+  Picture: () => (
+    <div className="preview script-example" aria-hidden="true">
+      <pre>{t('Backup: done, 03:12\nDisk: 61 % used\nWebsite: up for 41 days')}</pre>
+    </div>
+  ),
+};
+
+/** What the card's button does, and what it says once a script is on the board. `titleId`: the card's title, which the button names. */
+export function ScriptCardActions({ board, titleId, client }: { board: BoardResponse; titleId: string; client: BoardClient }) {
   const [open, setOpen] = useState(false);
   const [added, setAdded] = useState<string | null>(null);
   const reachable = canReach(board.workspace);
   return (
-    <article className="gallery-card" aria-labelledby={titleId} data-testid="script-card">
-      <div className="gallery-card-head">
-        <h3 id={titleId} className="gallery-card-title">
-          {cardTitle()}
-        </h3>
-      </div>
-      <p className="gallery-card-desc">{firstSentence(cardText())}</p>
-      <div className="tile gallery-preview">
-        <div className="preview script-example" aria-hidden="true">
-          <pre>{t('Backup: done, 03:12\nDisk: 61 % used\nWebsite: up for 41 days')}</pre>
-        </div>
-      </div>
+    <>
       <div className="gallery-actions">
         <button type="button" className="button" aria-describedby={titleId} disabled={!reachable} title={reachable ? undefined : t('Your AI is offline')} onClick={() => setOpen(true)}>
           {t('Write a script')}
@@ -308,6 +298,6 @@ export function ScriptCard({ board, client }: { board: BoardResponse; client: Bo
         )}
       </div>
       {open && <ScriptDialog client={client} onClose={() => setOpen(false)} onAdded={setAdded} />}
-    </article>
+    </>
   );
 }

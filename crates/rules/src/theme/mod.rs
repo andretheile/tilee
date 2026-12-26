@@ -16,6 +16,7 @@ use std::borrow::Cow;
 use std::fmt::Display;
 use std::sync::Arc;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -40,7 +41,7 @@ const RADIUS_MAX: f64 = 24.0;
 const OPACITY_MIN: f64 = 0.6;
 
 /// The theme of a board. As JSON it is the theme.json that says it.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Theme {
     version: Version,
@@ -75,12 +76,13 @@ pub struct Theme {
 }
 
 /// A theme as a page gets it: with what is drawn of a look of the person's own, which is in no table of the page's.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "ThemeFile")]
 pub struct ForPage<'a> {
     #[serde(flatten)]
     theme: Cow<'a, Theme>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    wears: Option<&'a Preset>,
+    wears: Option<Cow<'a, Preset>>,
 }
 
 /// Which of the two a look is drawn in.
@@ -92,8 +94,9 @@ enum Scheme {
 }
 
 /// What is behind the tiles.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "lowercase")]
+#[schemars(rename = "ThemeBackground")]
 enum Background {
     None,
     Gradient {
@@ -105,7 +108,8 @@ enum Background {
     Image(Softened),
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, JsonSchema)]
+#[schemars(inline)]
 struct Softened {
     #[serde(skip_serializing_if = "Option::is_none")]
     dim: Option<f64>,
@@ -182,12 +186,13 @@ impl Theme {
 
     /// For its owner's page.
     pub fn for_page(&self) -> ForPage<'_> {
-        ForPage { theme: Cow::Borrowed(self), wears: self.wears.as_deref().map(OwnLook::preset) }
+        ForPage { theme: Cow::Borrowed(self), wears: self.wears.as_deref().map(|look| Cow::Borrowed(look.preset())) }
     }
 
     /// For somebody else's page, who sees the look and does not learn what its owner calls it.
-    pub fn for_visitors(&self) -> ForPage<'_> {
-        ForPage { theme: Cow::Owned(Self { look: None, ..self.clone() }), ..self.for_page() }
+    pub fn for_visitors(&self) -> ForPage<'static> {
+        let wears = self.wears.as_deref().map(|look| Cow::Owned(look.preset().clone()));
+        ForPage { theme: Cow::Owned(Self { look: None, ..self.clone() }), wears }
     }
 
     fn preset(&self) -> &Preset {

@@ -16,6 +16,7 @@
 //! The page decides too which files a reader takes (`shell/src/rules/intake.ts`); `docs/test-vectors/intake.json` has the cases for
 //! both.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -35,7 +36,7 @@ const UNSURE_MAX: usize = 40;
 const REFUSAL_MAX: usize = 240;
 
 /// The reader that a tile has.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Intake {
     pub command: String,
     /// The ends of the names of the files that it reads.

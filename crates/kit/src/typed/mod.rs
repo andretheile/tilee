@@ -41,7 +41,7 @@ use std::marker::PhantomData;
 use axum::Json;
 use axum::extract::{FromRequest, Path, Query, Request, State};
 use axum::handler::Handler;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, HeaderName, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::MethodRouter;
 use schemars::{JsonSchema, Schema, SchemaGenerator};
@@ -50,7 +50,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::refusal::{Answer, Refusal};
-use crate::{Caller, Sent};
+use crate::{Asks, Caller, Confirmed, Sent};
 
 pub(crate) use typescript::written;
 
@@ -75,7 +75,7 @@ impl<T> Body<T> {
         self.sent.json(most).await
     }
 
-    /// The same for a route that needs no body, as [`Sent::json_if_any`] reads it.
+    /// The same for a route that needs no body: nothing sent is what `T` is without anything said.
     pub async fn json_if_any(self, most: usize) -> Answer<T>
     where
         T: DeserializeOwned + Default,
@@ -86,6 +86,11 @@ impl<T> Body<T> {
     /// Any JSON that was sent, for an area that reads a `T` out of it itself and says what is wrong with it.
     pub async fn any_json(self, most: usize) -> Answer<Value> {
         self.sent.json(most).await
+    }
+
+    /// What was sent, for an area that has its own words for all that can be wrong with it.
+    pub fn sent(self) -> Sent {
+        self.sent
     }
 }
 
@@ -171,6 +176,7 @@ pub trait Takes {
     fn says(_form: &mut Form) {}
 }
 
+impl Takes for Asks {}
 impl Takes for Caller {}
 impl Takes for HeaderMap {}
 impl<S> Takes for State<S> {}
@@ -218,6 +224,24 @@ impl Gives for StatusCode {
 }
 
 impl<G: Gives> Gives for (StatusCode, G) {
+    fn says(form: &mut Form) {
+        G::says(form);
+    }
+}
+
+impl<G: Gives> Gives for (Confirmed, G) {
+    fn says(form: &mut Form) {
+        G::says(form);
+    }
+}
+
+impl<G: Gives> Gives for (StatusCode, Confirmed, G) {
+    fn says(form: &mut Form) {
+        G::says(form);
+    }
+}
+
+impl<G: Gives, const HEADERS: usize> Gives for ([(HeaderName, &'static str); HEADERS], G) {
     fn says(form: &mut Form) {
         G::says(form);
     }

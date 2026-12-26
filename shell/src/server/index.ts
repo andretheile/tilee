@@ -6,7 +6,7 @@
 
 export type * from './api.ts';
 export { ask, askLeaving, askOnce, type Answer } from './ask.ts';
-export { kept, useKept, type Kept, type Seen } from './kept.ts';
+export { kept, useKept, useLoaded, type Kept, type Seen } from './kept.ts';
 export { outcomeOf } from './outcomes.ts';
 export { hear, whenMissed } from './stream.ts';
 export { whenSignedOut } from './session.ts';

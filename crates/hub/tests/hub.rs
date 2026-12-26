@@ -79,8 +79,8 @@ async fn the_page_knows_what_it_may_ask() {
     // The routes of the proposals are there only with the gallery's app.
     let key = world.folder.path().join("key.pem");
     fs::write(&key, GitHubStandIn::start(&[]).await.key()).unwrap();
-    let app = [("GALLERY_APP_ID", APP), ("GALLERY_APP_KEY_FILE", key.to_str().unwrap())];
-    let api = api(&world.env(&app), world.parts()).unwrap();
+    let all = [("GALLERY_APP_ID", APP), ("GALLERY_APP_KEY_FILE", key.to_str().unwrap()), ("MAILBOXES", "on")];
+    let api = api(&world.env(&all), world.parts()).unwrap();
     if std::env::var_os("WRITE_API").is_some() {
         fs::write(known, &api).unwrap();
     }

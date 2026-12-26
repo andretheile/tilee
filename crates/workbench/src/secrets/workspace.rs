@@ -10,18 +10,21 @@ use axum::Json;
 use axum::extract::{Path, State as Has};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::routing::{get, put};
+use axum::routing::get;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tilee_boards::{Boards, View};
 use tilee_kit::archive::{self, About, With};
 use tilee_kit::live::{Event, Topic};
+use tilee_kit::typed::{self, Body};
 use tilee_kit::{Account, Answer, Caller, Deleted, Kit, Refusal, Routes, Sent, Who};
 use tilee_rules::secrets::MAX;
 use tilee_storage::{Record, Time};
-use tilee_workspaces::{Left, Trigger, Trusted, Why, Workspaces};
+use tilee_workspaces::{Left, Status, Trigger, Trusted, Why, Workspaces};
 
 use super::{Held, Report};
+use crate::Told;
 use crate::connectors;
 use crate::sealed::{PublicKey, Sealed};
 
@@ -103,6 +106,15 @@ pub(crate) enum State {
     NotReported,
 }
 
+/// Why the workspace is given no secrets.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "SecretsUnavailable")]
+pub(crate) enum WhyNot {
+    NotProtected,
+    NotReported,
+}
+
 impl State {
     /// `since` is from when on the runner is believed.
     fn of(since: Option<Time>, reported: Option<Reported>, runner: Runner) -> Self {
@@ -124,11 +136,11 @@ impl State {
     }
 
     /// Why it keeps none, for its person's page.
-    pub fn why_not(&self) -> Option<&'static str> {
+    pub fn why_not(&self) -> Option<WhyNot> {
         match self {
             Self::Keeps(..) => None,
-            Self::NotProtected => Some("not_protected"),
-            Self::NotReported => Some("not_reported"),
+            Self::NotProtected => Some(WhyNot::NotProtected),
+            Self::NotReported => Some(WhyNot::NotReported),
         }
     }
 
@@ -182,9 +194,9 @@ impl Secrets {
     }
 
     /// Has the workspace do something with a secret. The account's pages hear how it went.
-    async fn ask(&self, account: &str, trigger: Trigger, secret: &str) -> Answer<impl IntoResponse + use<>> {
+    async fn ask(&self, account: &str, trigger: Trigger, secret: &str) -> Answer<(StatusCode, Json<Told>)> {
         let asked = self.workspaces.ask(account, trigger.for_pages(json!({ "name": secret })).wakes(Why::Secret)).await?;
-        Ok((StatusCode::ACCEPTED, Json(json!({ "trigger": asked.id }))))
+        Ok((StatusCode::ACCEPTED, Json(Told { trigger: asked.id })))
     }
 }
 
@@ -202,26 +214,38 @@ type This = Has<Arc<Secrets>>;
 
 pub(crate) fn routes(this: &Arc<Secrets>) -> Routes {
     let state = || Arc::clone(this);
-    Routes::new().at("/api/secrets", Who::PERSON, get(list).with_state(state())).at("/api/secrets/{name}", Who::PERSON, put(set).delete(delete).with_state(state())).at(
-        "/api/workspace/secrets",
-        Who::WORKSPACE,
-        get(names).put(report).with_state(state()),
-    )
+    Routes::new()
+        .at("/api/secrets", Who::PERSON, typed::get(list).with_state(state()))
+        .at("/api/secrets/{name}", Who::PERSON, typed::put(set).delete(delete).with_state(state()))
+        .at("/api/workspace/secrets", Who::WORKSPACE, get(names).put(report).with_state(state()))
 }
 
-async fn list(Has(this): This, caller: Caller) -> Answer<impl IntoResponse> {
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "Secrets")]
+struct Shown {
+    /// Whether the workspace can keep secrets.
+    available: bool,
+    reason: Option<WhyNot>,
+    /// Null while its runner is not there, or did not say it yet.
+    public_key: Option<PublicKey>,
+    workspace: Status,
+    secrets: Vec<super::Shown>,
+    wanted: Vec<super::Wanted>,
+}
+
+async fn list(Has(this): This, caller: Caller) -> Answer<Json<Shown>> {
     let account = &caller.account;
     let state = this.state(account).await?;
     let used = super::used(&*this.boards.board(account, View::Draft).await?, None);
     let (workspaces, of) = (this.workspaces.clone(), Arc::clone(account));
     let workspace = this.kit.look_at_all(move |everyone| workspaces.status(everyone, &of)).await?;
-    let mut answer = json!({ "available": state.keeps(), "reason": state.why_not(), "publicKey": state.key(), "workspace": workspace });
+    let (available, reason, public_key) = (state.keeps(), state.why_not(), state.key().cloned());
     let (secrets, wanted) = super::beside(state.held(), used);
-    (answer["secrets"], answer["wanted"]) = (json!(secrets), json!(wanted));
-    Ok(Json(answer))
+    Ok(Json(Shown { available, reason, public_key, workspace, secrets, wanted }))
 }
 
-async fn set(Has(this): This, caller: Caller, Path(name): Path<String>, sent: Sent) -> Answer<impl IntoResponse> {
+async fn set(Has(this): This, caller: Caller, Path(name): Path<String>, sent: Body<Sealed>) -> Answer<(StatusCode, Json<Told>)> {
     let name = super::name(&name)?;
     let value = Sealed::read(sent, &super::VALUE).await?;
     if super::is_full(&this.held(&caller.account).await?, &name) {
@@ -230,7 +254,7 @@ async fn set(Has(this): This, caller: Caller, Path(name): Path<String>, sent: Se
     this.ask(&caller.account, super::sets(&name, value), &name).await
 }
 
-async fn delete(Has(this): This, caller: Caller, Path(name): Path<String>) -> Answer<impl IntoResponse> {
+async fn delete(Has(this): This, caller: Caller, Path(name): Path<String>) -> Answer<(StatusCode, Json<Told>)> {
     let name = super::name(&name)?;
     this.held(&caller.account).await?;
     this.ask(&caller.account, super::deletes(&name), &name).await
