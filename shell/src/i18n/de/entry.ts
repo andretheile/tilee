@@ -12,7 +12,6 @@ export const entry = {
   'Go to sign in': 'Zur Anmeldung',
   'At least {n} characters.': 'Mindestens {n} Zeichen.',
   'Checking your invitation…': 'Deine Einladung wird geprüft …',
-  'Something went wrong': 'Da ist etwas schiefgelaufen',
   "This invitation doesn't work": 'Diese Einladung funktioniert nicht',
   'It may have been used already, withdrawn, or it ran out. Ask the person who sent it for a new one.':
     'Vielleicht wurde sie schon benutzt oder zurückgezogen, oder sie ist abgelaufen. Bitte die Person, die sie dir geschickt hat, um eine neue.',

@@ -1,6 +1,7 @@
 // An answer as one would read it to somebody: its sentences, without what only the eye can use.
 
 import { parseMarkdown, type Block, type Inline } from '../../parts/markdown.ts';
+import { sentencesOf } from '../../parts/sentences.ts';
 
 /** Longer parts are given to the device's voice in pieces: some browsers stop in the middle of a long one. */
 const LONGEST = 220;
@@ -59,8 +60,7 @@ export function spokenText(markdown: string): string[] {
 }
 
 function sentences(text: string): string[] {
-  const all = [...new Intl.Segmenter(undefined, { granularity: 'sentence' }).segment(text)].map(({ segment }) => segment.trim()).filter(Boolean);
-  return all.flatMap((sentence) => {
+  return sentencesOf(text).flatMap((sentence) => {
     const pieces: string[] = [];
     let rest = sentence;
     while (rest.length > LONGEST) {

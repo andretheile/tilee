@@ -39,13 +39,16 @@ export function Hint({ about, children }: { about: string; children: React.React
   );
 }
 
+/** Safari before 17 and Firefox before 125 have no popovers: there it is an element like any other, in the same place on the screen. */
+const canPop = (): boolean => 'showPopover' in HTMLElement.prototype;
+
 function HintBox({ id, button, onClose, children }: { id: string; button: React.RefObject<HTMLButtonElement | null>; onClose: () => void; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const box = ref.current;
     if (!box || !button.current) return;
     // Over an open window too, and over whatever that window cuts off.
-    if (!box.matches(':popover-open')) box.showPopover();
+    if (canPop() && !box.matches(':popover-open')) box.showPopover();
     const at = button.current.getBoundingClientRect();
     const { width, height } = box.getBoundingClientRect();
     // With larger text the window it is in is zoomed, and the box's own pixels with it.
@@ -58,7 +61,7 @@ function HintBox({ id, button, onClose, children }: { id: string; button: React.
   }, [button]);
   useDismiss(ref, onClose, `[data-hint-of="${id}"]`);
   return (
-    <div ref={ref} id={id} className="hint" popover="manual">
+    <div ref={ref} id={id} className="hint" popover={canPop() ? 'manual' : undefined}>
       {children}
     </div>
   );

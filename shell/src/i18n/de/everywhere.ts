@@ -118,6 +118,8 @@ export const everywhere = {
     'Der Builder arbeitet noch an dieser Kachel. Du kannst sie teilen, wenn sie fertig ist.',
   'Nobody here has that handle. Ask them for it: it starts with @.': 'Diesen Benutzernamen hat hier niemand. Frag die Person danach: Er beginnt mit @.',
   "Can't load this page": 'Diese Seite lässt sich nicht laden',
+  'Something went wrong': 'Da ist etwas schiefgelaufen',
+  'This page had to stop. Whatever was saved is still there.': 'Diese Seite musste anhalten. Was gespeichert wurde, ist noch da.',
   '{title}, shared by {name}': '{title}, geteilt von {name}',
   'Try again in a moment.': 'Versuch es gleich nochmal.',
   Today: 'Heute',

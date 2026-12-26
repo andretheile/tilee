@@ -8,7 +8,7 @@ import { isReservedHandle, OPERATOR_TEXT_ADDRESSES, OPERATOR_TEXTS } from '../sh
 import { chunk } from '../chunks.ts';
 import { StandardLookUnlessBoard } from '../look/index.ts';
 import { PageBuildNotice, ReachBanner } from '../parts/Connection.tsx';
-import { BoardStatus, Part, PartFailed } from '../parts/Part.tsx';
+import { BoardStatus, Part, PartFailed, UntilItStops } from '../parts/Part.tsx';
 import { useApplyTheme, usePath, useThemeTokens, WAITING_THEME } from '../parts/hooks.ts';
 import { useLanguage } from '../i18n/index.ts';
 import { wall } from '../parts/wall.ts';
@@ -48,7 +48,9 @@ export function App() {
           <PageBuildNotice />
         </>
       )}
-      <Routes />
+      <UntilItStops>
+        <Routes />
+      </UntilItStops>
     </>
   );
 }
