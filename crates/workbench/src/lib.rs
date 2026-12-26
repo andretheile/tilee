@@ -204,8 +204,8 @@ impl Workbench {
 /// What a workspace or a connector was asked just now. Its account's pages hear by this id how it went.
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "Trigger")]
-struct Told {
-    trigger: String,
+pub struct Told {
+    pub trigger: String,
 }
 
 /// The name of a tile in a path.

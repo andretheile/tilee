@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::time::Duration;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tilee_kit::{Account, Answer, Record, Time};
 use tilee_rules::agents::Agent;
@@ -29,8 +30,9 @@ pub(crate) struct Report {
 }
 
 /// How an agent stands in the workspace.
-#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
+#[schemars(rename = "AgentState")]
 pub(crate) struct State {
     pub installed: bool,
     pub version: Option<String>,
@@ -51,16 +53,18 @@ pub(crate) struct State {
     pub models: Vec<String>,
 }
 
-#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
+#[schemars(inline)]
 enum Method {
     Subscription,
     ApiKey,
 }
 
 /// A moment as the runner wrote it, in any time zone.
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String")]
+#[schemars(inline)]
 pub(crate) struct Moment(String);
 
 impl fmt::Display for Moment {

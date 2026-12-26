@@ -4,7 +4,10 @@ use axum::extract::{Path, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{get, post};
+use schemars::JsonSchema;
+use serde::Serialize;
 use serde_json::{Value, json};
+use tilee_kit::typed;
 use tilee_kit::{Answer, Caller, Refusal, Routes, Sent, Who};
 
 use super::Has;
@@ -15,16 +18,23 @@ use crate::agents::routes::known;
 
 pub(crate) fn of(chat: &Chat) -> Routes {
     Routes::new()
-        .at("/api/agents/{agent}/check", Who::PERSON, post(begin).get(found).with_state(chat.clone()))
+        .at("/api/agents/{agent}/check", Who::PERSON, typed::post(begin).get(found).with_state(chat.clone()))
         .at("/api/workspace/checks/{check}", Who::WORKSPACE, post(report).with_state(chat.clone()))
         .at("/api/workspace/checks/{check}/probe", Who::WORKSPACE, get(seen).with_state(chat.clone()))
         .at("/api/probe/{secret}", Who::STRANGERS, get(address).with_state(chat.clone()))
         .at("/api/probe/{secret}/away", Who::STRANGERS, get(away).with_state(chat.clone()))
 }
 
-async fn begin(State(chat): State<Chat>, caller: Caller, Path(agent): Path<String>) -> Answer<(StatusCode, Json<Value>)> {
-    let id = chat.checks(&caller, known(&agent)?).await?;
-    Ok((StatusCode::ACCEPTED, Json(json!({ "check": id }))))
+/// The id of what began.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "CheckBegun")]
+struct Begun {
+    check: String,
+}
+
+async fn begin(State(chat): State<Chat>, caller: Caller, Path(agent): Path<String>) -> Answer<(StatusCode, Json<Begun>)> {
+    let check = chat.checks(&caller, known(&agent)?).await?;
+    Ok((StatusCode::ACCEPTED, Json(Begun { check })))
 }
 
 /// What the last check found, with its steps.

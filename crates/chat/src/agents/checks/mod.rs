@@ -15,6 +15,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::json;
 use tilee_kit::live::{Event, Topic};
@@ -103,8 +104,9 @@ struct Over {
 }
 
 /// What a page shows of whether an agent is kept from its login.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "AgentSeparation")]
 pub(super) struct Separation {
     #[serde(flatten)]
     known: Known,
@@ -115,8 +117,9 @@ pub(super) struct Separation {
     problem_said: Option<Said>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(inline)]
 struct Checking {
     id: String,
     started_at: Time,

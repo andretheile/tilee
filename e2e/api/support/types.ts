@@ -5,12 +5,16 @@ import type { NoticeFacts } from '../../../shell/src/shared/types.ts';
 export * from '../../../shell/src/shared/types.ts';
 // Of what the hub writes itself (`pnpm api:types`), under the names it has here.
 export type {
+  AgentInfo,
+  Agents as AgentsResponse,
   AssistantWishes as AssistantWishesResponse,
   ChannelsResponse,
   DeviceAllowedResponse,
   FinishedLine as NowDoneResponse,
   FitRuleInfo,
   FitRules as FitRulesResponse,
+  LoginTold as LoginEvent,
+  Models as ModelsResponse,
   NoteFactShown,
   NotePage as NotePageResponse,
   NoteReader,
@@ -21,6 +25,7 @@ export type {
   PlaybooksResponse,
   Routine,
   Routines as RoutinesResponse,
+  Sealed as EncryptedCode,
   ShownNotes as ShownNotesResponse,
   TelegramPairingResponse,
 } from '../../../shell/src/server/api.ts';

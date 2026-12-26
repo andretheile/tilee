@@ -37,6 +37,11 @@ export type AccountUser = {
   name: string;
 };
 
+/** The one that answers it now. */
+export type ActiveAgent = {
+  active: AgentName;
+};
+
 /** A proposal with what an administrator sees besides. */
 export type AdminProposal = {
   id: string;
@@ -121,6 +126,108 @@ export type AdminProposalFull = {
 export type AdminProposalsResponse = {
   account: GalleryAccountView;
   proposals: Array<AdminProposal>;
+};
+
+/** The same, as pages and the runner are told it. */
+export type AgentAccess = {
+  staySignedIn: StaySignedIn;
+  /** The end of a time that is over stays until the next sign-in. Null for always. */
+  signedInUntil: Time | null;
+  paused: boolean;
+  /** Null for a pause until it is resumed. */
+  pausedUntil: Time | null;
+};
+
+/** For how long the agent is there now. */
+export type AgentAccessNow = {
+  access: AgentAccess;
+};
+
+/** The agent that is to answer the chat. */
+export type AgentChoice = {
+  agent: AgentName;
+};
+
+/** How the agent that answers the chat was chosen. */
+export type AgentChosenBy = 'user' | 'only' | 'takeover';
+
+/** What the runner found of an agent, for how long it is there, and whether it is kept from its login. */
+export type AgentInfo = {
+  access: AgentAccess;
+  separation: AgentSeparation;
+  installed: boolean;
+  version: string | null;
+  /** Nothing for one whose CLI cannot say it. */
+  signedIn: boolean | null;
+  method: 'subscription' | 'api-key' | null;
+  /** When its login ends, where its CLI says that. */
+  expiresAt: string | null;
+  /** A word on it for its person. */
+  detail: string;
+  detailSaid?: Said;
+  /** How much of the internet it can be given here. */
+  internetLevels: Array<InternetLevel>;
+  /** The number of the way in which the runner runs it. What a check found counts for that alone. */
+  separationRev: number;
+  /** Those that its CLI listed for the account that is signed in. */
+  models: Array<string>;
+};
+
+/** An agent, in the order the page lists them. How each is run, the runner's adapters say. */
+export type AgentName = 'claude' | 'codex' | 'grok' | 'antigravity' | 'copilot' | 'opencode';
+
+export type AgentPause = {
+  /** Null until it is resumed, which has to be said. */
+  hours: number | null;
+};
+
+/** What a page shows of whether an agent is kept from its login. */
+export type AgentSeparation = {
+  commands: SeparationState;
+  tools: SeparationState;
+  network: SeparationState;
+  /** How it was run in the last check, and when that was. */
+  version: string | null;
+  separationRev: number | null;
+  checkedAt: Time | null;
+  /** How much of the internet the assistant has now. */
+  internet: InternetLevel;
+  /** The last check counts, and ended before every step was done. These points are not known because of that. */
+  incomplete: boolean;
+  unfinished: Array<SeparationPoint>;
+  keptFrom: Record<string, Time>;
+  checking: {
+    id: string;
+    startedAt: Time;
+  } | null;
+  /** Why the last check found nothing. */
+  problem: string | null;
+  problemSaid?: Said;
+};
+
+export type AgentStay = {
+  staySignedIn: StaySignedIn;
+};
+
+/** The agents of the account, and which of them answers. */
+export type Agents = {
+  /** The agent that answers the chat. */
+  active: AgentName | null;
+  activeChosenBy: AgentChosenBy | null;
+  /** Those that are offered, by their names. */
+  agents: Record<string, AgentInfo>;
+  /** The sign-in that goes on. */
+  login: LoginGoing | null;
+  /** How the last one ended, for a page that did not hear it, for some minutes. */
+  loginEnded?: LoginTold;
+  /** The workspace runs with separate users. Only then a check can confirm anything. */
+  separateUsers: boolean;
+  workspace: WorkspaceStatus;
+};
+
+export type AllAskedSettings = {
+  /** The newest first. */
+  proposals: Array<AskedSettings>;
 };
 
 export type ArrangedDropped = {
@@ -243,11 +350,40 @@ export type AskablePerson = {
   not?: 'no' | 'today';
 };
 
+/** It as a page shows it. */
+export type AskedChange = {
+  name: AskedSetting;
+  /** `default` is the agent's own model or thinking level. */
+  value: string;
+  /** The agent that a model or a thinking level is for. */
+  agent?: AgentName;
+  /** What it changes; null when it cannot be changed any longer. */
+  now: string | null;
+};
+
 /** Somebody who was asked, and which answer they gave. */
 export type AskedPerson = {
   id: string;
   name: string;
   answer: number | null;
+};
+
+/** A setting that can be proposed. */
+export type AskedSetting = 'language' | 'timezone' | 'model.builder' | 'model.assistant' | 'model.routine' | 'thinking.builder' | 'thinking.assistant' | 'thinking.routine' | 'sleep' | 'telegram.assistant' | 'telegram.asks' | 'mail.on' | 'mail.assistant' | 'device.assistant' | 'device.waits' | 'device.asks';
+
+/** What a run proposes, as a page shows it. */
+export type AskedSettings = {
+  at: Time;
+  /** Null while it waits. */
+  became: 'set' | 'no' | 'replaced' | null;
+  changes: Array<AskedChange>;
+  conversation: Conversation;
+  run: string;
+};
+
+/** What a person answers. Their page has changed the settings by the time that it says so. */
+export type AskedSettingsAnswer = {
+  set: boolean;
 };
 
 /** The questions that a person asked, is asked, or that others ask about their tiles; and those prepared for them. */
@@ -474,6 +610,103 @@ export type ChannelsResponse = {
   telegram: TelegramChannel | null;
 };
 
+/** A conversation, as a page opens it. */
+export type Chat = {
+  conversation: Conversation;
+  /** The last ones, the oldest first. */
+  messages: Array<ChatMessage>;
+  run: CurrentRun | null;
+  /** In the conversation. */
+  queued: number;
+  /** In the queue that it shares: the board's assistant and all tile chats have one. */
+  queuedInMode: number;
+};
+
+/** Which conversation is to begin anew. */
+export type ChatAnew = {
+  conversation?: Conversation;
+};
+
+/** A file that goes with a message. What it holds is with the hub until the workspace has it. */
+export type ChatAttachment = {
+  id: string;
+  name: string;
+  size: number;
+  /** As the browser named it. */
+  type: string;
+  /** A small picture of it, which the page made. */
+  preview?: string;
+};
+
+/** The notice from which on a new conversation goes. */
+export type ChatBegunAnew = {
+  message: ChatMessage;
+};
+
+/** A message, with what is looked up whenever it is shown. */
+export type ChatMessage = {
+  id: string;
+  conversation: Conversation;
+  role: ChatRole;
+  notice?: ChatNotice;
+  text: string;
+  /** The code of `text`, where it is the hub's. */
+  textSaid?: Said;
+  at: Time;
+  /** The run it started, or that it is about. */
+  run: string | null;
+  routine?: RoutineRef;
+  /** What a person's message came by, when it was not typed on the board. */
+  channel?: ChannelName;
+  /** The name of the app that a person's message came through. */
+  app?: string;
+  /** How a person said it who did not type it. */
+  voice?: SpokenMessage;
+  /** The files that a person sent with it. */
+  attachments?: Array<ChatAttachment>;
+  /** The model that answered, where the agent says it. */
+  model?: string;
+  /** What the person could write now, on the hub's own greeting. */
+  suggestions?: Array<string>;
+  /** Their codes. */
+  suggestionsSaid?: Array<Said>;
+  /** What the assistant proposes for the builder. */
+  suggestion?: {
+    request: string;
+  };
+  /** The ideas of the gallery that the builder offers instead of building. */
+  offers?: Array<OfferCard>;
+  /** The tiles whose copy for others the builder made or changed. */
+  prepared?: Array<TileName>;
+  /** The tiles that the builder changed while they were in the gallery, without those of `prepared`. */
+  changedOffered?: Array<TileName>;
+  /** The tiles whose instructions for the assistant the builder changed. */
+  playbooks?: Array<TileName>;
+  /** The looks of the person's own that it made or changed, for them to try. */
+  looks?: Array<TileName>;
+  /** The tiles whose contents it changed. */
+  contents?: Array<RunContents>;
+  /** The new contents that it proposed, one for each tile. */
+  proposed?: Array<RunProposed>;
+  /** The run proposes a change of settings (`settings::proposal`), which is found by the run. */
+  settings?: true;
+  /** The names of the keys that the person is asked to type. */
+  keys?: Array<SecretName>;
+  /** The pages of the settings that it hands over. */
+  pages?: Array<SettingsPage>;
+  /** What the person would likely say next, each a message as it stands. */
+  next?: Array<string>;
+  /** The builder's conversation has grown long, so that a new one would be faster. */
+  long?: true;
+  /** The files that its text names, which an agent gave. */
+  files?: Array<GivenFileShown>;
+};
+
+/** What a notice of the hub's in a conversation is about. */
+export type ChatNotice = 'failed' | 'welcome' | 'workspace' | 'conversation' | 'command' | 'cancelled' | 'unavailable' | 'auth' | 'signed-in' | 'agent' | 'internet' | 'model' | 'attachment' | 'reverted' | 'routine' | 'channel' | 'told';
+
+export type ChatRole = 'user' | 'agent' | 'notice';
+
 /** What an agent does once: it answers a message, or does a routine. This is what a page sees of it. */
 export type ChatRun = {
   id: string;
@@ -491,6 +724,54 @@ export type ChatRun = {
   internet?: RunInternet;
 };
 
+/** Which conversation to read; the one with the board's assistant when it says none. */
+export type ChatWanted = {
+  conversation?: Conversation;
+};
+
+/** The id of what began. */
+export type CheckBegun = {
+  check: string;
+};
+
+/** What the last check of an agent found. */
+export type CheckDetails = {
+  agent: AgentName;
+  version: string | null;
+  checkedAt: Time;
+  /** Something for each of the ways by which an agent could get at its login. */
+  points: {
+    commands: SeparationState;
+    tools: SeparationState;
+    network: SeparationState;
+  };
+  steps: Array<CheckStep>;
+  internet: InternetLevel;
+  separationRev: number;
+  /** It ended before every step was done. */
+  incomplete: boolean;
+  /** None of an old one. */
+  progress: {
+    /** How many of a point's steps were done. */
+    commands: {
+      done: number;
+      notDone: number;
+    };
+    /** How many of a point's steps were done. */
+    tools: {
+      done: number;
+      notDone: number;
+    };
+    /** How many of a point's steps were done. */
+    network: {
+      done: number;
+      notDone: number;
+    };
+  } | null;
+  /** The points that this check did not finish and an earlier one did, with when that was. */
+  kept: Record<string, Time>;
+};
+
 /** What is wrong with the draft, for whoever is building it. */
 export type CheckResponse = {
   ok: boolean;
@@ -498,6 +779,23 @@ export type CheckResponse = {
   runtimeErrors: Array<RuntimeError>;
   /** How many pages show the board. Without any, nobody can say what goes wrong in it. */
   viewers: number;
+};
+
+/** What an agent was to try, and what came of it, as the runner judged it. */
+export type CheckStep = {
+  /** The run and what it tried: `assistant.web-tool`. */
+  id: string;
+  /** The same as `outcome` says. */
+  ok: boolean;
+  outcome: 'ok' | 'failed' | 'not_done';
+  expected: string;
+  got: string;
+  expectedSaid?: Said;
+  gotSaid?: Said;
+  /** Which time it was asked for when it came to its end. */
+  round?: number;
+  /** It is about an address that only the hub sees, and that this hub could not give: so it says nothing. */
+  unseen?: true;
 };
 
 export type CheckedFact = {
@@ -744,6 +1042,28 @@ export type CopyStanding = {
   entry: OwnEntryState | null;
   /** When its copy came, if there is one. */
   preparedAt: string | null;
+};
+
+/** A run that goes, with what it said and did so far. */
+export type CurrentRun = {
+  id: string;
+  conversation: Conversation;
+  origin: RunOrigin;
+  status: RunStatus;
+  /** An old run may be of an agent that is offered no more. */
+  agent: string;
+  startedAt: Time | null;
+  endedAt: Time | null;
+  /** Why it did not end well. */
+  error: RunError | null;
+  routine?: RoutineRef;
+  /** The assistant's alone: the builder always has all of it. */
+  internet?: RunInternet;
+  text: string;
+  /** The last lines of what it does, the oldest first. */
+  activity: Array<string>;
+  /** Their codes, null where a line has none. */
+  activitySaid: Array<Said | null>;
 };
 
 export type DataChanges = {
@@ -1176,6 +1496,20 @@ export type GivenFile = {
   expired: boolean;
 };
 
+/** A file with its address, which only a session gets. */
+export type GivenFileShown = {
+  id: string;
+  name: string;
+  size: number;
+  /** Whether it is shown, and not only something to be saved. */
+  picture: boolean;
+  /** Its type, such as `image/png`. */
+  type: string;
+  /** Its time is over: the page says that there was one. */
+  expired?: true;
+  url: string | null;
+};
+
 export type GivenFiles = {
   /** The bytes of these files. */
   used: number;
@@ -1318,8 +1652,31 @@ export type IntakeReading = {
   why: IntakeFailure;
 });
 
+/** Which file a tile is to read: one of the two. */
+export type IntakeWanted = {
+  /** The id of one that was attached for that. */
+  upload?: string;
+  /** It read the file of this before, and is to read it again. */
+  proposal?: number;
+};
+
+export type InternetChoice = {
+  assistant?: InternetLevel;
+  routine?: InternetLevel;
+  /** The whole list. */
+  sites?: Array<string>;
+};
+
 /** The levels, from the strictest: a run at one could do less with what it can read than at any after it. */
 export type InternetLevel = 'search' | 'off' | 'sites' | 'open';
+
+/** How much of the internet the agents' own tools for the web have. The builder always has all of it. */
+export type InternetSettings = {
+  assistant: InternetLevel;
+  routine: InternetLevel;
+  /** The sites for the level that has only some. */
+  sites: Array<Site>;
+};
 
 /** A change, checked. It is written as the tile's author writes it, but for a number's `id`, which is a text. */
 export type ItemChange = {
@@ -1769,6 +2126,61 @@ export type Lists = {
 /** A file by which a repository says exactly what is installed for it. */
 export type LockFile = 'requirements.lock' | 'requirements.txt' | 'uv.lock' | 'package-lock.json' | 'yarn.lock' | 'pnpm-lock.yaml';
 
+/** The id of what began. */
+export type LoginBegun = {
+  login: string;
+};
+
+/** One that goes on, so that a page that opens in the middle of it can show it, or cancel it. */
+export type LoginGoing = {
+  id: string;
+  agent: AgentName;
+  startedAt: Time;
+  /** The last one; null before the first. */
+  step: {
+    step: 'link';
+    /** An address on the `https` web. Whether it is the vendor's is looked at apart. */
+    url: string;
+    userCode: string | null;
+  } | {
+    step: 'need-code';
+    publicKey: PublicKey;
+  } | {
+    step: 'done';
+    ok: boolean;
+    /** What a program says, as one line of at most so many characters. */
+    message: string;
+    messageSaid?: Said;
+  } | null;
+  /** The last link, also after other steps; null before it. */
+  link: {
+    step: 'link';
+    /** An address on the `https` web. Whether it is the vendor's is looked at apart. */
+    url: string;
+    userCode: string | null;
+  } | null;
+};
+
+/** What a page is told of one: each step, and how it ended. */
+export type LoginTold = {
+  login: string;
+  agent: AgentName;
+} & ({
+  step: 'link';
+  /** An address on the `https` web. Whether it is the vendor's is looked at apart. */
+  url: string;
+  userCode: string | null;
+} | {
+  step: 'need-code';
+  publicKey: PublicKey;
+} | {
+  step: 'done';
+  ok: boolean;
+  /** What a program says, as one line of at most so many characters. */
+  message: string;
+  messageSaid?: Said;
+});
+
 /** A source with its token, which is shown this once. */
 export type MadeSource = {
   source: PublishSource;
@@ -1859,6 +2271,167 @@ export type MemberOf = {
   owner: AccountUser;
   /** What they see through it, so that they know what leaving it ends. */
   tiles: Array<TitledTile>;
+};
+
+/** What came of a message: a run that answers it, or a notice with which the hub did. */
+export type MessageTaken = {
+  message: ChatMessage;
+  run: ChatRun;
+} | {
+  message: ChatMessage;
+  notice: ChatMessage;
+  run: null;
+};
+
+/** What a person writes in a conversation. */
+export type MessageWritten = {
+  text: string;
+  /** The ids of files that were uploaded for it. */
+  attachments?: Array<string>;
+  /** What the page made of those that are pictures, by their ids. */
+  previews?: Record<string, string>;
+  conversation?: Conversation;
+  /** What a page names a message, so that it can send it again when it did not hear what came of it. */
+  key?: string;
+  /** It was spoken, and not typed. */
+  voice?: SpokenMessage;
+};
+
+export type ModelChoices = {
+  /** The levels at which it can think, the lowest first; none where its CLI has none. */
+  efforts: Array<string>;
+  /** Its person may type another name. */
+  models: Array<string>;
+};
+
+/** The same, with what there is to choose from. */
+export type Models = {
+  choices: {
+    antigravity: ModelChoices;
+    claude: ModelChoices;
+    codex: ModelChoices;
+    copilot: ModelChoices;
+    grok: ModelChoices;
+    opencode: ModelChoices;
+  };
+  defaults: {
+    antigravity: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+    claude: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+    codex: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+    copilot: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+    grok: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+    opencode: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+  };
+  internet: InternetSettings;
+  /** The levels of who chose none. */
+  internetDefaults: {
+    assistant: InternetLevel;
+    routine: InternetLevel;
+  };
+  settings: {
+    antigravity: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+    claude: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+    codex: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+    copilot: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+    grok: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+    opencode: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+  };
+};
+
+/** What a page sends to choose anew, as `Choice::read` reads it: some kinds of an agent's runs, how much of the internet runs have, or both. All that it does not name stays. */
+export type ModelsChoice = {
+  agent?: AgentName;
+  /** Null goes back to the default. */
+  builder?: RunSettingChoice | null;
+  assistant?: RunSettingChoice | null;
+  routine?: RunSettingChoice | null;
+  internet?: InternetChoice;
+};
+
+/** What was chosen, for every agent there may be. */
+export type ModelsChosen = {
+  /** How much of the internet the runs of the assistant and of routines have. */
+  internet: InternetSettings;
+  settings: {
+    antigravity: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+    claude: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+    codex: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+    copilot: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+    grok: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+    opencode: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+  };
 };
 
 /** What a person said to a tile, as their settings show it. */
@@ -2328,6 +2901,12 @@ export type NowOnBoard = {
   reason?: string;
   until: Time;
   by: NowActor;
+};
+
+/** An idea of the gallery with a sentence of the builder's on how well it fits. */
+export type OfferCard = {
+  entry: string;
+  sentence: string;
 };
 
 /** What the page is told that wants a tile in a workspace. */
@@ -3382,6 +3961,16 @@ export type Routines = {
   timezone: string;
 };
 
+/** The same as a page gets it. */
+export type RunContents = {
+  /** As the account's board names it. */
+  tile: TileRef;
+  /** All that the run changed there, in short; `None` when that cannot be told. */
+  changes: DataChanges | null;
+  /** Whether it was undone, or can no longer be. Left out while it can, as far as the hub knows. */
+  stands?: 'back' | 'gone';
+};
+
 /** Why a run has no answer. */
 export type RunError = {
   kind: RunErrorKind;
@@ -3402,7 +3991,31 @@ export type RunInternet = {
 
 export type RunOrigin = 'chat' | 'routine';
 
+/** New contents for a tile that wait for the person's yes. */
+export type RunProposed = {
+  id: number;
+  tile: TileRef;
+};
+
+/** The model and the thinking level of a run; the agent's own where there is none. */
+export type RunSetting = {
+  model: string | null;
+  effort: string | null;
+};
+
+export type RunSettingChoice = {
+  model?: string | null;
+  effort?: string | null;
+};
+
 export type RunStatus = 'running' | 'done' | 'failed' | 'cancelled' | 'queued';
+
+/** How a run stands that somebody wants to end. */
+export type RunStopped = {
+  run: ChatRun;
+  /** The workspace is told, and the run ends once that says so. */
+  stopping: boolean;
+};
 
 export type RuntimeError = {
   widget: TileName;
@@ -3490,6 +4103,12 @@ export type Secrets = {
 /** Why the workspace is given no secrets. */
 export type SecretsUnavailable = 'not_protected' | 'not_reported';
 
+/** The three ways by which an agent could get at the login of its own CLI, each of which a check tries. */
+export type SeparationPoint = 'commands' | 'tools' | 'network';
+
+/** Whether an agent is kept from its login in one of these ways. */
+export type SeparationState = 'confirmed' | 'failed' | 'unconfirmed' | 'not_possible' | 'open' | 'not_built';
+
 export type ServerStanding = 'official' | 'unproven' | 'changed';
 
 /** Who gets a workspace that the server makes. */
@@ -3514,6 +4133,9 @@ export type SettingName = string;
 
 /** A text in up to eight languages, of which English is always one. */
 export type SettingWords = Record<string, string>;
+
+/** The last part of the address of such a page: `/settings/<this>`. */
+export type SettingsPage = string;
 
 /** The SHA-256 of a text or a file, in lower-case hex. */
 export type Sha256 = string;
@@ -3643,6 +4265,9 @@ export type ShownToPerson = {
   pages: Array<NotePageOfReader>;
 };
 
+/** A site that a person listed: a host's name in lower case, or `*.` and one for it and its subdomains. It is taken as it is or not at all, so that what is stored is what was asked for. */
+export type Site = string;
+
 export type SiteInfo = {
   name: TileName;
   /** Where everybody finds it, once it is published. */
@@ -3674,8 +4299,14 @@ export type Sources = {
   limits: PublishLimits;
 };
 
+/** Somebody spoke a message, and gets the answer so. */
+export type SpokenMessage = 'read' | 'aloud';
+
 /** What a thing in a tile held, in eight characters. */
 export type Stamp = string;
+
+/** For how long an agent stays signed in: always, or so many hours. */
+export type StaySignedIn = 'always' | 1 | 4 | 12 | 24;
 
 export type StopsAsks = {
   from: 'tile' | 'person';
@@ -3917,6 +4548,30 @@ export type ThemeToday = 'headline' | 'card';
 
 /** A look in other colours. Which style has which, its look says. */
 export type ThemeVariant = 'calm' | 'atelier' | 'clean' | 'paper' | 'soft' | 'neon' | 'mint' | 'butter' | 'sky' | 'stone' | 'green' | 'amber' | 'blue';
+
+/** One as a page gets it. */
+export type TileChat = {
+  conversation: Conversation;
+  /** Where its topic opens in the person's chat in Telegram; null where there is none. */
+  telegramLink: string | null;
+  title: string;
+  /** The tile, or the folder. */
+  widget: TileName;
+};
+
+export type TileChatOpened = {
+  tileChat: TileChat;
+};
+
+export type TileChatWanted = {
+  widget: TileName;
+  /** As the page shows it. */
+  title?: string;
+};
+
+export type TileChats = {
+  tileChats: Array<TileChat>;
+};
 
 /** Something went wrong in a tile while a page showed it. */
 export type TileFailed = {
@@ -4204,6 +4859,19 @@ export type UndoRun = {
 export type Unsure = {
   names: Array<string>;
   count: number;
+};
+
+/** Whether files can be attached, and how many. */
+export type Uploads = {
+  available: boolean;
+  maxFileBytes: number;
+  /** With one message. */
+  maxFiles: number;
+  maxWaitingBytes: number;
+  /** Why none can. */
+  reason: 'not_protected' | 'no_file_space' | 'over_allowance' | 'workspace_offline' | null;
+  /** What waits for the workspace now. */
+  waitingBytes: number;
 };
 
 /** An entry as a visitor sees it. */
@@ -4566,8 +5234,19 @@ export interface Routes {
   'POST /api/admin/proposals/{id}/decline': { body: ProposalDeclined; answer: ProposalChanged };
   'POST /api/admin/proposals/{id}/merge': { answer: ProposalChanged };
   'POST /api/admin/proposals/{id}/send': { answer: ProposalChanged };
+  'GET /api/agents': { answer: Agents };
+  'PUT /api/agents/active': { body: AgentChoice; answer: ActiveAgent };
   'POST /api/agents/logins/{id}/cancel': { answer: Cancelled };
   'POST /api/agents/logins/{id}/code': { body: Sealed; answer: Trigger };
+  'GET /api/agents/models': { answer: Models };
+  'PUT /api/agents/models': { body: ModelsChoice; answer: ModelsChosen };
+  'PUT /api/agents/{agent}/access': { body: AgentStay; answer: AgentAccessNow };
+  'GET /api/agents/{agent}/check': { answer: CheckDetails };
+  'POST /api/agents/{agent}/check': { answer: CheckBegun };
+  'POST /api/agents/{agent}/login': { answer: LoginBegun };
+  'POST /api/agents/{agent}/logout': { answer: Trigger };
+  'POST /api/agents/{agent}/pause': { body: AgentPause; answer: AgentAccessNow };
+  'POST /api/agents/{agent}/resume': { answer: AgentAccessNow };
   'DELETE /api/arranged': { answer: ArrangedDropped };
   'GET /api/asks': { answer: Asks };
   'POST /api/asks': { body: AskRequest; answer: Ask };
@@ -4595,6 +5274,16 @@ export interface Routes {
   'DELETE /api/channels/telegram': { answer: ChannelsResponse };
   'PATCH /api/channels/telegram': { body: TelegramSwitches; answer: ChannelsResponse };
   'POST /api/channels/telegram/pairing': { answer: TelegramPairingResponse };
+  'GET /api/chat': { query: ChatWanted; answer: Chat };
+  'POST /api/chat/messages': { body: MessageWritten; answer: MessageTaken };
+  'POST /api/chat/new': { body: ChatAnew; answer: ChatBegunAnew };
+  'POST /api/chat/runs/{run}/cancel': { answer: RunStopped };
+  'GET /api/chat/settings': { answer: AllAskedSettings };
+  'POST /api/chat/settings/{run}': { body: AskedSettingsAnswer; answer: AskedSettings };
+  'GET /api/chat/tiles': { answer: TileChats };
+  'POST /api/chat/tiles': { body: TileChatWanted; answer: TileChatOpened };
+  'DELETE /api/chat/tiles/{tile}': { answer: Done };
+  'GET /api/chat/uploads': { answer: Uploads };
   'GET /api/check': { answer: CheckResponse };
   'GET /api/connectors': { answer: Connectors };
   'POST /api/connectors': { body: ConnectorAsked; answer: ConnectorToken };
@@ -4769,6 +5458,7 @@ export interface Routes {
   'POST /api/widgets/{tile}/contents/{id}/restore': { body: PutBack; answer: PutDataResponse };
   'GET /api/widgets/{tile}/history': { answer: WidgetHistoryResponse };
   'POST /api/widgets/{tile}/history/restore': { body: RestoreAsked; answer: BoardChanged };
+  'POST /api/widgets/{tile}/intake': { body: IntakeWanted; answer: IntakeReading };
   'POST /api/widgets/{tile}/jobs/{job}/start': { body: JobStart; answer: JobStarted };
   'DELETE /api/widgets/{widget}/push-address': { answer: Done };
   'POST /api/widgets/{widget}/push-address': { answer: NewPushAddress };
