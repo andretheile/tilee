@@ -32,7 +32,7 @@ Start and update the hub with `scripts/up`, always. It builds and starts the hub
 The table is in the project's README, [What it needs](../README.md#what-it-needs). What it rests on:
 
 - **Memory.** Count about 1.5 GB for each workspace that is awake at the same time. What a workspace is given is a limit, not what it uses: the provisioner gives each 1.5 GB (`PROVISION_MEMORY`) and starts no more than fit in its budget (`PROVISION_MEMORY_BUDGET`, 12 GB), and `scripts/add-workspace` gives 2 GB (`BOARD_WS_MEMORY`). For ten people, 16 GB assume that workspaces sleep when unused ([Workspaces that sleep](#workspaces-that-sleep)). A workspace on one's own computer runs in 2 GB with `BOARD_WS_MEMORY=1g` and one agent. Docker must be able to limit a container's memory ([When Docker cannot limit memory](#when-docker-cannot-limit-memory)).
-- **Measured on x86-64:** an idle hub about 45 MB, the provisioner about 30 MB, search by meaning (optional) about 410 MB, speaking to Tilee (optional) about 1.1 GB, a workspace about 180 MB while idle and about 660 MB after agent runs.
+- **Measured on x86-64:** an idle hub about 45 MB, the provisioner about 30 MB, search by meaning (optional) about 240 MB, speaking to Tilee (optional) about 780 MB, a workspace about 180 MB while idle and about 660 MB after agent runs.
 - **Building the hub.** `scripts/up` builds it on the server, unless you take [a published image](#official-builds). A compiler takes up to 1 GB, and the build starts only as many at once as there are GB of memory free: with two processors it took 1.8 GB for 12 minutes.
 - **Disk.** The workspace image with every agent program takes about 3.4 GB, and more while it builds; without agent programs (`WITH_AGENTS=0`) it is much smaller; ready-made tiles and the scripts that people write themselves run there all the same. Beside it, each workspace may fill its allowance, 8 GB by default.
 - **Network.** Ports 80 and 443 reachable from the people who use it, and from Let's Encrypt for Caddy's certificates. Outgoing HTTPS for certificates, the tiles' script libraries and the galleries of tile ideas, and your mail server if you set up mail. A workspace opens no port. It needs outgoing HTTPS to its hub, its agent's vendor, package registries and whatever its tiles' scripts fetch.
@@ -202,7 +202,7 @@ Each of these goes in `.env`, is optional, and reaches the hub through `compose.
 | `MAX_WORKSPACES` | How many workspaces this server runs. A workspace on the server, an account made by an invitation and an open invitation each take a place; with none left, no invitation and no such workspace can be made | `8` |
 | `MAX_ACCOUNTS` | How many accounts the server holds, persons and page accounts together (1 to 100000) | `1000` |
 | `MAX_PEOPLE` | How many people the server holds: persons' accounts, page accounts not counted (1 to 100000, at most `MAX_ACCOUNTS`, which still counts every account). A new person needs room under both | no such limit: `MAX_ACCOUNTS` alone |
-| `MAX_SIGNUPS_PER_DAY` | How many codes open sign-ups may ask for in 24 hours, from everyone together (0 to 1000); besides, at most 5 a day from one client address (an IPv6 /64), and no second code to one address within 10 minutes | `100` |
+| `MAX_SIGNUPS_PER_DAY` | How many codes open sign-ups may ask for in 24 hours, from everyone together (0 to 1000); besides, at most 5 a day from one client address (an IPv6 /64), and no second code to one address within 10 minutes. `MAIL_PER_HOUR` ([Mail](#mail)) limits them by the hour too | `100` |
 | `ACCOUNTS_LEFT_SHOWN` | `on`: with `REGISTRATION=open`, the sign-in page and the first screen of the sign-up say how many people's accounts are left (of `MAX_PEOPLE`, and of `MAX_ACCOUNTS`; "99 boards are left on this server"), and with none left, that none is. This tells anyone how many accounts the server has. `off`: no number. Without open registration it does nothing | `on` |
 | `MAX_PAGE_ACCOUNTS` | How many page accounts (an account for a thing, such as a club) one person may manage | `5` |
 | `PAGES` | `on`: every account may switch on a public page of its own at `https://BOARD_HOST/<handle>` and choose per tile what is on it. Nothing becomes public by this switch alone. `off` again: no page exists, and what accounts chose is kept for when it comes back | `off` |
@@ -237,6 +237,19 @@ Each of these goes in `.env`, is optional, and reaches the hub through `compose.
 | `CLIENT_ADDRESS_HEADER` | Behind a CDN, the header with the visitor's own address (`CF-Connecting-IP`), believed from `TRUSTED_PROXIES` only; with Traefik only together with `TRAEFIK_SOURCE_RANGE` ([Behind Cloudflare](#behind-cloudflare)); never read with Caddy | none |
 
 Fixed for the container and not in `.env`: `MODE=server`, `HOST=0.0.0.0`, `DATA_DIR=/data`, `ALLOWED_HOSTS=hub:4400` (in `compose.yaml`), and `PORT=4400`, `WIDGET_PORT=4401` and where the page and the gallery are (in the image). Where your relay, identity provider or another server has a certificate of your own authority, mount its certificate (PEM) into the hub with a compose file of yours that also sets `EXTRA_CA_FILE` to it: the hub then believes it beside the public ones. The settings of the optional parts are in their sections below; the settings for workspaces made by hand (`BOARD_WS_…`) are in [Workspaces](#workspaces). `e2e/scripts/settings.test.ts` fails when the hub reads a setting that the compose files do not pass, or the other way round.
+
+### Before many people come
+
+With `REGISTRATION=open`, a link to your server in a place that many read brings hundreds of people within an hour. The hub takes that: on 4 processors, 80 new visitors a second kept nobody waiting (`rush` in [`eval/STRESS.md`](../eval/STRESS.md)). What turns people away are the limits, which are low until you set them, and they belong together:
+
+| What a person does | What limits it | What to set |
+|---|---|---|
+| Asks for the code that a sign-up needs | A quarter of `MAIL_PER_HOUR` (15 an hour when not set) and `MAX_SIGNUPS_PER_DAY` | `MAIL_PER_HOUR` to four times as many as may sign up in an hour, as far as your mail service sends that many: ask it for its limit first |
+| Makes the account | `MAX_PEOPLE`, `MAX_ACCOUNTS` | An account whose board is on the hub costs little, so this can be high |
+| Asks for a workspace on your server | `MAX_WORKSPACES`, then `PROVISION_MAX_WORKSPACES` and `PROVISION_CREATES_PER_DAY` | `MAX_WORKSPACES` to as many as you want to run for good, and the other two no lower. With no place left, people keep their board on the hub and can connect a workspace of their own |
+| Uses it | `PROVISION_MEMORY_BUDGET` | No more than the machine has beside everything else that runs on it. Beyond the budget, people wait; beyond the machine's memory, the kernel ends programs, and the hub may be one of them |
+
+Behind a proxy, look first that the hub sees each visitor's own address ([Behind Cloudflare](#behind-cloudflare)): if all seem to come from one, 5 can sign up in a day. While they come, `docker logs board-hub 2>&1 | grep -E 'hour-full|signups-full'` shows whether the limits turn anyone away.
 
 ### Tiles' libraries
 
@@ -296,7 +309,7 @@ scripts/up --no-build
 | `SMTP_USER` | The relay's login | required |
 | `SMTP_TLS` | `starttls` or `tls`; plain connections are never used | `starttls` |
 | `SMTP_PORT` | The relay's port | `587` with `starttls`, `465` with `tls` |
-| `MAIL_PER_HOUR` | Mails per hour in all, codes and notices together. Codes for a new password, which anyone can ask for, take at most half of it; open sign-ups and the channels' mails at most a quarter each | `60` |
+| `MAIL_PER_HOUR` | Mails per hour in all, codes and notices together. Codes for a new password and those for open sign-ups, which anyone can ask for, and the channels' mails take at most a quarter each, so that `60` lets 15 people an hour sign up. Whoever comes when a quarter is used up is told in how many minutes there is room again ([Before many people come](#before-many-people-come)) | `60` |
 | `ADMIN_MAIL` | Where reports to the administrators go, such as a workspace that could not be made | none: no reports |
 
 Mail is set up when `MAIL_FROM`, `SMTP_HOST`, `SMTP_USER` and `SMTP_PASSWORD_FILE` are all set; with only some of them the hub refuses to start.
@@ -313,6 +326,7 @@ docker exec board-hub tilee-hub admin mail-status
 **What the log shows.** `docker logs board-hub 2>&1 | grep -E '^(mail|codes)\.'`:
 
 - at every start `mail.ready <host>:<port> <tls>` or `mail.unreachable … : <step> <code>`, and `mail.no-privacy-notice` while there is none. Mail counts as down only while the relay cannot be reached or refuses the hub's login (`mail.down …`); the hub checks again when a send fails before its message, and every 5 minutes while mail is down. A relay that refuses one message or one recipient takes nothing down;
+- `mail.hour-full for=sign-ups MAIL_PER_HOUR=…` when the mails of the hour, or a quarter of them, are used up and somebody was turned away: raise the setting if they were people;
 - `codes.started <purpose> ref=<8 hex>`, `codes.resent`, `codes.wrong … left=<n>`, `codes.verified`, `codes.expired … by=time|tries`;
 - `mail.code ref=… ok`, or `mail.code ref=… failed: <step> <code> try=<n>`; `mail.refused code reply=<step> <code> try=<n>` when the relay refused the message itself. A code asked for an address without an account sends no mail but takes its turn at the relay all the same and is logged alike, so that the log does not tell which addresses have an account;
 - `mail.sent <kind> ref=… reply=250 …`, `mail.failed <kind> ref=… reply=<step and code> try=<n>`, and `mail.dropped` for a mail not sent within 5 minutes.
@@ -532,13 +546,13 @@ Before the builder makes a new tile, it asks whether one of the person's own til
 
 ```sh
 # .env: COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.embed.yaml
-docker build -f docker/embed.Dockerfile -t board-embed:latest .    # once, and after a change of embed/
+docker build -f docker/embed.Dockerfile -t board-embed:latest .    # once, and after a change of embed/ or crates/embed/
 scripts/up --no-build
 ```
 
 The build downloads the model's files from Hugging Face (about 350 MB, no account), checks each against its SHA-256 in `embed/model.json`, and fails when the model's vectors for a fixed example differ from the reference. The running container fetches nothing. `docker logs board-embed` says `ready` a few seconds after the start; until then, searches are by words. The hub then embeds every published tile of every account in the background (about a second per tile) and every new or changed tile after each commit; an account's searches are by words until all its tiles are embedded. `docker logs board-hub | grep embed` shows retries when the service does not answer; they never delay or break an upload.
 
-**What it costs**, measured on 2 processors of an AMD EPYC with AVX2: the image takes about 615 MB on disk. The service holds about 325 MB of memory once loaded, and up to about 820 MB for a batch of long texts. A search takes about 120 ms, a part of a tile as the hub sends it about 1 second. `docker logs board-embed` shows the time of each request on your server.
+**What it costs**, measured on 2 processors of an AMD EPYC with AVX2: the image takes about 445 MB on disk. The service holds about 240 MB of memory, and for a batch of long texts, with what the system keeps of its files, up to about 1 GB. A search takes about 40 ms, a part of a tile as the hub sends it about 1 second. `docker logs board-embed` shows the time of each request on your server.
 
 | Setting (read only with `compose.embed.yaml`) | What it does | When not set |
 |---|---|---|
@@ -568,7 +582,7 @@ scripts/up --no-build
 
 The build downloads the model's files from Hugging Face (about 670 MB, no account), checks each against its SHA-256 in `speech/model.json`, and fails when the model does not understand a spoken example. The running container fetches nothing. `docker logs board-speech` says `ready` a few seconds after the start; until then, and whenever the service does not answer, the chat says that the server can't hear and one types. Browsers give a page the microphone only over `https://`, or on the computer that the hub runs on.
 
-**What it costs**, measured on 2 processors of an AMD EPYC with AVX2: the image takes about 900 MB on disk. The service holds up to about 1.1 GB of memory, of which 630 MB are the model's file, which the system may drop and read again when memory is short. A sentence of 4 seconds takes about half a second, the longest phrase (28 seconds) about 3. Of 150 recordings each of the public test set [FLEURS](https://huggingface.co/datasets/google/fleurs), it got 5.5 % of the words wrong in German and 5.4 % in English, a number written in another way than expected counted as wrong. The service listens to one phrase after the other. `docker logs board-speech` shows the time of each on your server.
+**What it costs**, measured on 2 processors of an AMD EPYC with AVX2: the image takes about 900 MB on disk. The service holds about 780 MB of memory, of which 630 MB are the model's file, which the system may drop and read again when memory is short; while it listens to the longest phrase it is up to about 1.1 GB. A sentence of 4 seconds takes about half a second, the longest phrase (28 seconds) about 3. Of 150 recordings each of the public test set [FLEURS](https://huggingface.co/datasets/google/fleurs), it got 5.5 % of the words wrong in German and 5.4 % in English, a number written in another way than expected counted as wrong. The service listens to one phrase after the other. `docker logs board-speech` shows the time of each on your server.
 
 | Setting (read only with `compose.speech.yaml`) | What it does | When not set |
 |---|---|---|
@@ -950,7 +964,7 @@ In `.env`, each optional; `scripts/start-provisioner` hands them to the containe
 | `PROVISION_MEMORY`, `PROVISION_CPUS`, `PROVISION_PIDS` | The limits of each workspace it makes (by hand, `scripts/add-workspace` defaults to `2g`) | `1536m`, `2`, `1024` |
 | `PROVISION_ALLOWANCE` | The allowance for each workspace's file space and database | `8g` |
 | `PROVISION_MAX_WORKSPACES` | How many workspace containers this machine holds, those made by hand included | `8` |
-| `PROVISION_MEMORY_BUDGET` | What the memory limits of all workspace containers may come to together, those made by hand included | `12g` |
+| `PROVISION_MEMORY_BUDGET` | What the memory limits of all workspace containers may come to together, those made by hand included. A new workspace that does not fit waits until another one sleeps or goes; while one waits, a workspace sleeps after 2 minutes without use, and `ADMIN_MAIL` hears of the first | `12g` |
 | `PROVISION_CREATES_PER_DAY`, `PROVISION_REMOVES_PER_DAY` | No more creates or removals start within 24 hours; one beyond is held until the window allows it or you `release` it | `10`, `2` |
 | `PROVISION_GRACE_DAYS` | How long the volumes of a removed workspace are kept before they are deleted | `7` |
 | `PROVISION_SLEEP` | `on`: it stops and starts workspaces that sleep, only those it made or that you allowed with `allow-sleep`. `off`: every start and stop job is refused. Wake what sleeps (`wake` in the admin CLI) before you switch it off | `off` |
@@ -1117,7 +1131,7 @@ docker tag board-workspace:latest board-workspace:before          # keep the ima
 docker build -f docker/workspace.Dockerfile -t board-workspace .  # when the workspace image changed
 scripts/update-workspaces --dry-run                               # what it will do for each workspace
 scripts/update-workspaces                                         # every workspace, one after another; volumes are kept
-docker build -f docker/embed.Dockerfile -t board-embed:latest .   # with compose.embed.yaml, when embed/ changed; then scripts/up --no-build
+docker build -f docker/embed.Dockerfile -t board-embed:latest .   # with compose.embed.yaml, when embed/ or crates/embed/ changed; then scripts/up --no-build
 docker build -f docker/speech.Dockerfile -t board-speech:latest . # with compose.speech.yaml, when speech/ changed; then scripts/up --no-build
 ```
 
@@ -1165,9 +1179,9 @@ The images are built from fixed versions: the base images by digest, pnpm, and i
 
 | What | Where | How to find the new value |
 |---|---|---|
-| Base images | `DEBIAN_IMAGE` in `hub.Dockerfile` and `provisioner.Dockerfile`, the same value | `docker buildx imagetools inspect debian:13.x-slim`: the first `Digest` (the multi-platform index); keep the exact tag next to it. The provisioner's Dockerfile checks the version of its bash |
+| Base images | `DEBIAN_IMAGE` in `hub.Dockerfile`, `provisioner.Dockerfile` and `embed.Dockerfile`, the same value | `docker buildx imagetools inspect debian:13.x-slim`: the first `Digest` (the multi-platform index); keep the exact tag next to it. The provisioner's Dockerfile checks the version of its bash |
 | Node, for the workspace and for building the page | `NODE_IMAGE` in `hub.Dockerfile` and `workspace.Dockerfile`, the same value | `docker buildx imagetools inspect node:24.x.y-trixie-slim`, as for the base images |
-| Rust | `RUST_IMAGE` in `hub.Dockerfile`, `link.Dockerfile`, `provisioner.Dockerfile` and `workspace.Dockerfile`, and in the job `older-linux` of `.github/workflows/test.yml`, the same value, and `channel` in `rust-toolchain.toml`, the same version | `docker buildx imagetools inspect rust:1.x.y-slim-trixie`, as for the base images. The libraries in Rust are fixed by `Cargo.lock` |
+| Rust | `RUST_IMAGE` in `hub.Dockerfile`, `link.Dockerfile`, `provisioner.Dockerfile`, `workspace.Dockerfile` and `embed.Dockerfile`, and in the job `older-linux` of `.github/workflows/test.yml`, the same value, and `channel` in `rust-toolchain.toml`, the same version | `docker buildx imagetools inspect rust:1.x.y-slim-trixie`, as for the base images. The libraries in Rust are fixed by `Cargo.lock` |
 | pnpm | `PNPM_VERSION` in `hub.Dockerfile`, and `packageManager` in `package.json` | `npm view pnpm version` |
 | The provisioner's Docker client | `DOCKER_CLI_IMAGE` in `provisioner.Dockerfile`, which checks its version | `docker buildx imagetools inspect docker:<version>-cli`, as for the base images |
 | BuildKit, with which GitHub builds the published images | `driver-opts` of `docker/setup-buildx-action` in `.github/workflows/release.yml` (twice), `hub-image.yml` and `workspace-image.yml`, the same value in all four places | `docker buildx imagetools inspect moby/buildkit:buildx-stable-1`: the first `Digest`; `docker run --rm --entrypoint buildkitd moby/buildkit@<digest> --version` says the version to write before it |
@@ -1183,8 +1197,8 @@ The images are built from fixed versions: the base images by digest, pnpm, and i
 | PostgreSQL | `POSTGRES_VERSION` (server, client and `libpq5`) and `POSTGRES_COMMON_VERSION` | `docker run --rm <NODE_IMAGE> sh -c 'apt-get update -qq && apt-cache policy postgresql-17 postgresql-common'`. A minor version (17.x) reads the same files: raise it, rebuild, make the workspaces again. A new major version: [A major upgrade](#a-major-upgrade) |
 | nftables | `NFTABLES_VERSION`, for `nftables` and `libnftables1` | `docker run --rm <NODE_IMAGE> sh -c 'apt-get update -qq && apt-cache policy nftables'`. A Debian security update removes the old version from the archive; the build then fails until this is raised |
 | age (the archives' encryption) | `AGE_VERSION`, `AGE_SHA256_AMD64`, `AGE_SHA256_ARM64` | The release and its files at `github.com/FiloSottile/age` |
-| The embedding service | `PYTHON_IMAGE` in `docker/embed.Dockerfile`; the packages and their hashes in `embed/requirements.txt`; the model's files, revisions and checksums in `embed/model.json`, and the reference vectors in `embed/reference.json` | Python: the digest of `python:3.13.x-slim-trixie`, as for the base images. Packages: the wheels for `manylinux` x86_64 and aarch64, Python 3.13, with their `sha256` from `https://pypi.org/pypi/<name>/<version>/json`. A new model revision is a new `name` in `model.json`, so that the hub embeds everything again; the rule in `crates/gallery` that decides a match was measured for the current model and must be measured again |
-| The speech service | `PYTHON_IMAGE` in `docker/speech.Dockerfile`; the packages and their hashes in `speech/requirements.txt` and `speech/split-requirements.txt`; the model's files, revision and checksums in `speech/model.json` | As for the embedding service. `e2e/scripts/speech-service.test.ts` (with `BOARD_CONTAINER_TEST=1`) tries the finished image |
+| The embedding service | The ONNX Runtime and its hashes in `embed/requirements.txt`, and `ort` in `crates/embed/Cargo.toml`, which must know that version; `PYTHON_IMAGE` in `docker/embed.Dockerfile`, which only fetches; the model's files, revisions and checksums in `embed/model.json`, and the reference vectors in `embed/reference.json` | The runtime: the wheels for `manylinux` x86_64 and aarch64, Python 3.13, with their `sha256` from `https://pypi.org/pypi/onnxruntime/<version>/json`. Python: the digest of `python:3.13.x-slim-trixie`, as for the base images. The build compares the model's vectors with the reference, and `e2e/scripts/embed-service.test.ts` (with `BOARD_CONTAINER_TEST=1`) tries the finished image. A new model revision is a new `name` in `model.json`, so that the hub embeds everything again; the rule in `crates/gallery` that decides a match was measured for the current model and must be measured again |
+| The speech service | `PYTHON_IMAGE` in `docker/speech.Dockerfile`; the packages and their hashes in `speech/requirements.txt` and `speech/split-requirements.txt`; the model's files, revision and checksums in `speech/model.json` | Packages: the wheels for `manylinux` x86_64 and aarch64, Python 3.13, with their `sha256` from `https://pypi.org/pypi/<name>/<version>/json`; the rest as for the embedding service. `e2e/scripts/speech-service.test.ts` (with `BOARD_CONTAINER_TEST=1`) tries the finished image |
 
 The Antigravity CLI's installer cannot be told a version, and Grok Build's is not run either: the Dockerfile does their steps itself with the version fixed and the checksum checked; when an installer changes its steps or addresses, read it again before raising that CLI. The other Debian packages (git, Python, curl, the browser in which a builder sees its tile, and the rest) are not fixed: they come from Debian 13's repository at build time, with its security updates. Whether that browser still draws a tile, how long it takes and with how much memory, says `docker/workspace/see-check.mjs`, which GitHub runs in the image for both architectures.
 

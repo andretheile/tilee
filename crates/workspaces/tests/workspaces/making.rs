@@ -363,9 +363,51 @@ async fn a_machine_without_room_leaves_it_to_the_next() {
     assert_eq!(one.reports(&first, failed("full")).await, ok());
     let second = two.job().await;
     assert_eq!((&second["id"], one.accepts(&first).await), (&first["id"], refused(404, "unknown_job")));
-    assert_eq!(two.reports(&second, failed("memory_budget")).await, ok());
+    assert_eq!(two.reports(&second, failed("full")).await, ok());
     assert_eq!((hub.is("anna").await, one.is_idle().await), ("failed".to_owned(), true));
-    assert_eq!(hub.mails().await, [not_made("anna", "memory_budget", "what went wrong: memory_budget")]);
+    assert_eq!(hub.mails().await, [not_made("anna", "full", "what went wrong: full")]);
+}
+
+/// The mail to whoever runs the server, when a workspace waits and none did before.
+fn waits(handle: &str) -> [String; 3] {
+    let text = "what went wrong: memory_budget It is made as soon as another workspace sleeps, and the person is told that it takes longer. So are any more that come \
+                meanwhile, of which you get no mail. If that takes too long, give the workspaces more memory (PROVISION_MEMORY_BUDGET), as far as the machine has it, or offer \
+                fewer of them (MAX_WORKSPACES).";
+    ["ops@example.org".to_owned(), format!("Tilee: the workspace of @{handle} waits for memory"), text.to_owned()]
+}
+
+#[tokio::test]
+async fn new_workspaces_wait_until_a_machine_has_memory() {
+    let hub = Hub::new().await.with(&["carl", "dora"]).await;
+    let mut main = Provisioner::at(&hub, "main").await;
+    main.has(&[], 20, "1g").await;
+    for account in ["anna", "carl", "dora"] {
+        hub.make(account).await;
+        assert_eq!(main.does(failed("memory_budget")).await["handle"], account);
+        assert_eq!(hub.is(account).await, "queued", "its person is not told that it failed");
+        hub.kit.clock.move_by(1);
+    }
+    assert_eq!(hub.mails().await, [waits("anna")], "one of them all");
+    // A provisioner begins a job three times a day at most, so that it is not asked in vain.
+    hub.passes(60 * 60).await;
+    main.has(&[], 20, "1g").await;
+    assert!(main.is_idle().await);
+    main.has(&[], 20, "3g").await;
+    assert_eq!([main.job().await, main.job().await].map(|job| job["handle"].clone()), ["anna", "carl"], "the oldest first, and as many as fit");
+    assert!(main.is_idle().await);
+
+    // After a restart, what waits for room still does.
+    let hub = hub.again().await;
+    main.connects(&hub).await;
+    assert_eq!([main.job().await, main.job().await].map(|job| job["handle"].clone()), ["anna", "carl"], "they were not accepted");
+    hub.passes(60).await;
+    assert!(main.is_idle().await);
+    // Another machine is asked at once.
+    let mut other = Provisioner::at(&hub, "other").await;
+    assert_eq!(other.does(failed("memory_budget")).await["handle"], "dora");
+    assert_eq!((hub.is("dora").await, hub.mails().await), ("queued".to_owned(), Vec::<[String; 3]>::new()), "it waited before");
+    other.has(&[], 20, "2g").await;
+    assert_eq!(other.does(well()).await["handle"], "dora");
 }
 
 #[tokio::test]
