@@ -151,8 +151,8 @@ impl Library {
         let is_strange = whole.is_a_strangers(&reader.account);
         let (kind, is_starter) = match whole.entry.id {
             Id::Starter(_) => (IsFrom::Starter, true),
-            Id::Offer(_) => (IsFrom::Entry, false),
-            Id::Idea(..) | Id::Project(..) => (IsFrom::Idea, false),
+            Id::Offer(_) | Id::LookOffer(_) => (IsFrom::Entry, false),
+            Id::Idea(..) | Id::Project(..) | Id::Look(..) => (IsFrom::Idea, false),
         };
         let source: Shown<'_> = whole.entry.shown(reader, None, Vec::new(), None);
         Ok(Update {

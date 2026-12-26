@@ -8,7 +8,7 @@ use std::time::Duration;
 use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse as _, Response};
-use serde_json::json;
+use serde_json::{Value, json};
 use tilee_history::Head;
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::secrets::{hash, random_secret};
@@ -59,6 +59,12 @@ impl Changed {
             Made::Asked { trigger, .. } => json!({ "trigger": trigger }),
         };
         (StatusCode::ACCEPTED, Json(said)).into_response()
+    }
+
+    /// How it went, where the hub keeps the board itself.
+    #[must_use]
+    pub fn outcome(&self) -> Option<Value> {
+        if let Made::Here { outcome, .. } = &self.0 { Some(json!(outcome)) } else { None }
     }
 
     /// The id under which the pages hear how it went.

@@ -399,7 +399,7 @@ impl Runner<'_> {
 }
 
 /// The product's own gallery.
-fn product() -> PathBuf {
+pub fn product() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gallery")
 }
 

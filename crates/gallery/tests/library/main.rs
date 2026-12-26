@@ -5,6 +5,7 @@ mod copies;
 mod given;
 mod hub;
 mod list;
+mod looks;
 mod on_board;
 mod previews;
 mod projects;

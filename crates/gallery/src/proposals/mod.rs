@@ -83,7 +83,7 @@ impl Proposals {
     }
 
     /// Tells the pages of its person and of the administrators that something else is so with a proposal.
-    fn changed(&self, account: Option<&Arc<str>>) {
+    pub(crate) fn changed(&self, account: Option<&Arc<str>>) {
         for topic in [Some(Topic::Operators), account.map(|account| Topic::Account(Arc::clone(account)))].into_iter().flatten() {
             self.kit.live.tell(&topic, &Event::changed("library"));
             self.kit.live.tell(&topic, &Event::changed("notices"));
