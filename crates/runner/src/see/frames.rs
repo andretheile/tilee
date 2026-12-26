@@ -1,5 +1,5 @@
 //! How large a tile's frame is on a board, for each look: on a computer whose window is 1280 by 800 pixels, and on a phone's
-//! of 360 by 720. The page's own CSS says it (`shell/src/styles.css`, `shell/src/looks/`); `frames.json` has what a real
+//! of 360 by 720. The page's own CSS says it (`shell/src/tile/tile.css`, `shell/src/looks/`); `frames.json` has what a real
 //! board gives, which e2e/tests/tile-frames.spec.ts measures.
 
 use tilee_rules::manifest::Size;

@@ -3,8 +3,8 @@
 
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { Making } from '../support/making-world.ts';
-import type { StandInProvisioner } from '../support/stand-in-provisioner.ts';
-import { closeWorlds } from '../support/world.ts';
+import { inventoryOf, type StandInProvisioner } from '../support/stand-in-provisioner.ts';
+import { closeWorlds, DAY_MS } from '../support/world.ts';
 
 const MINUTE = 60_000;
 let making: Making;
@@ -85,12 +85,22 @@ test('why it failed says whether it is worth another try', async () => {
     expect(making.job(handle)).toMatchObject({ state: 'queued', attempts: 1, code });
     expect(await making.counts(token)).toBe(true);
   }
-  for (const code of ['invalid_job', 'busy', 'exists_unmanaged', 'not_managed', 'full', 'memory_budget', 'image_missing', 'hub_missing']) {
+  for (const code of ['invalid_job', 'busy', 'exists_unmanaged', 'not_managed', 'full', 'image_missing', 'hub_missing']) {
     const handle = code.replace('_', '-');
     const { id, token } = await making.given(handle, machine);
     expect((await machine.done(id, false, code)).status).toBe(200);
     await gaveUp(handle, code, token);
   }
+  // There is memory again once another workspace sleeps, so it is tried when the machine says so, however long that takes.
+  const { id } = await making.given('patient', machine);
+  expect((await machine.done(id, false, 'memory_budget')).status).toBe(200);
+  await making.passes(DAY_MS);
+  expect(making.job('patient')).toMatchObject({ state: 'queued', attempts: 0, code: 'memory_budget' });
+  expect((await making.setup('patient')).state).toBe('queued');
+  const again = next(id);
+  expect((await machine.inventory(inventoryOf('main'))).status).toBe(200);
+  await making.makes(await again, machine);
+  expect(making.job('patient')).toMatchObject({ state: 'done', code: null });
 });
 
 test('the server looks at the times by itself', async () => {

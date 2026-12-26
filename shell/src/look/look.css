@@ -1,0 +1,404 @@
+/*
+ * The settings of the look: the styles to choose from, a look of one's own, trying one, and the
+ * picture behind the board. The looks themselves are in older-styles.css beside this file and in src/looks.
+ */
+
+/* ---------------------------------------------------------------- the styles to choose from, and a look of one's own */
+
+/* The styles as cards (StylePicker.tsx): the looks large, the earlier styles small and inside their fold. */
+.style-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.style-cards-small {
+  grid-template-columns: repeat(auto-fill, minmax(min(132px, calc(50% - 6px)), 1fr));
+}
+
+.style-card {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 6px 8px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-xl);
+  background: var(--board-surface);
+  color: var(--board-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.style-card:hover {
+  border-color: color-mix(in srgb, var(--board-accent) 40%, var(--board-border));
+}
+
+.style-card[aria-checked='true'] {
+  border-color: var(--board-accent);
+  box-shadow: var(--ring-chosen);
+}
+
+/* The looks of the person's own: each card with its Remove under it. */
+.own-looks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.own-looks > li {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  min-width: 0;
+}
+
+.own-looks .style-card {
+  width: 100%;
+}
+
+.own-looks .style-name {
+  overflow-wrap: anywhere;
+}
+
+.own-looks .link-button {
+  min-height: 28px;
+  padding: 0 9px;
+}
+
+/* A miniature of a board: its type is off the scale, and every colour is the drawn style's own. */
+.style-sample {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 6px;
+  height: 104px;
+  margin-bottom: 4px;
+  padding: 9px;
+  overflow: hidden;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-m);
+  background: var(--board-bg);
+  color: var(--board-fg);
+  font-family: var(--board-font);
+  line-height: 1.1;
+}
+
+/* On a small phone two cards share the row: the miniature is drawn smaller, not cut. */
+@media (max-width: 430px) {
+  .style-cards:not(.style-cards-small) .style-sample {
+    zoom: 0.8;
+  }
+}
+
+.style-day {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: var(--fw-strong);
+  white-space: nowrap;
+}
+
+.style-tile {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  padding: 7px;
+  overflow: hidden;
+  border: 1px solid var(--board-border);
+  border-radius: calc(var(--board-radius) / 2.5);
+  background: var(--board-surface);
+  box-shadow: var(--board-shadow);
+}
+
+.style-sample[data-variant='soft'] .style-tile {
+  border-color: transparent;
+}
+
+.style-sample[data-variant='neon'] .style-tile {
+  box-shadow: var(--board-glow);
+}
+
+.style-figure {
+  font-size: 19px;
+  font-weight: var(--fw-strong);
+}
+
+.style-line,
+.style-row {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--board-muted);
+}
+
+.style-line-short {
+  width: 60%;
+}
+
+/* A row to tick: its box, then its words. */
+.style-row {
+  position: relative;
+  margin: 2px 0 2px 12px;
+}
+
+.style-row::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: -12px;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--board-muted);
+  border-radius: 2px;
+}
+
+.style-chip {
+  width: 26px;
+  height: 9px;
+  border-radius: 5px;
+  background: var(--board-accent);
+}
+
+.style-cards-small .style-sample {
+  height: 74px;
+  padding: 7px;
+}
+
+.style-cards-small .style-day {
+  display: none;
+}
+
+.style-cards-small .style-figure {
+  font-size: 15px;
+}
+
+.style-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 2px;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+}
+
+.style-name svg {
+  color: var(--board-accent);
+}
+
+.style-text {
+  padding: 0 2px;
+  color: var(--board-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.3;
+}
+
+.accent-shown {
+  font-weight: var(--fw-strong);
+}
+
+@media (max-width: 720px) {
+  .style-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---------------------------------------------------------------- trying a look */
+
+/*
+ * The look somebody is trying (TryLook.tsx), in sight wherever they scroll and on every page of the
+ * board. It lies at the foot of the screen, above the dock and left of the chat, and the page's end
+ * leaves room for it. On a phone it stands over the page instead, with a place of its own, so that it
+ * covers nothing of the board; while the board is arranged there, that bar has the top of the screen.
+ */
+.trying-look-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (min-width: 721px) {
+  .trying-look {
+    position: fixed;
+    right: 0;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    left: 0;
+    z-index: 17;
+    width: fit-content;
+    max-width: min(640px, calc((100vw - 24px) / var(--fs, 1)));
+    margin: 0 auto;
+    box-shadow: var(--shadow-raised);
+  }
+
+  :root:has(.page[data-has-dock]) .trying-look {
+    bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+
+  :root:has(.page[data-chat-open]) .trying-look {
+    right: 444px;
+    max-width: min(640px, calc((100vw - 468px) / var(--fs, 1)));
+  }
+
+  :root:has(.trying-look) {
+    scroll-padding-bottom: 168px;
+  }
+
+  :root:has(.trying-look) .page {
+    margin-bottom: 72px;
+  }
+
+  /* Above the bar of a look that is being tried. */
+  :root:has(.trying-look) .outdated-banner {
+    margin-bottom: 72px;
+  }
+}
+
+@media (max-width: 720px) {
+  .trying-look {
+    position: sticky;
+    top: 0;
+    z-index: 26;
+    margin: 0;
+    padding: calc(8px + env(safe-area-inset-top)) var(--pad) 8px;
+    border-width: 0 0 1px;
+    border-radius: 0;
+  }
+
+  .view-banner .trying-look-actions {
+    width: 100%;
+  }
+
+  .trying-look-actions > .button {
+    flex: 1 1 auto;
+  }
+
+  :root:has(.trying-look) {
+    scroll-padding-top: 120px;
+  }
+}
+
+.first-step-looks .style-cards {
+  grid-template-columns: repeat(auto-fit, minmax(148px, 208px));
+}
+
+@container first-steps (max-width: 559px) {
+  /* As wide as the card: under the step's number too. */
+  .first-step-main:has(.first-step-looks) > :not(.first-step-head) {
+    margin-left: -30px;
+  }
+
+  .first-step-looks .style-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .first-step-looks .style-card {
+    padding: 4px 4px 6px;
+  }
+
+  .first-step-looks .style-cards .style-sample {
+    zoom: 0.62;
+  }
+
+  /* Into the card's own padding: where letters are as wide as whole pixels the longest name needs it. */
+  .first-step-looks .style-name {
+    margin-right: -3px;
+    padding: 0;
+    font-size: var(--fs-s);
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .first-step-looks .style-text {
+    display: none;
+  }
+
+  /* The mark of the chosen one stands on its picture: beside the name it would break the longest. */
+  .first-step-looks .style-card {
+    position: relative;
+  }
+
+  .first-step-looks .style-name svg {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    box-sizing: content-box;
+    padding: 3px;
+    border-radius: 50%;
+    background: var(--board-accent);
+    color: var(--board-accent-fg);
+  }
+}
+
+/* The smallest phones: the longest name in German still fits its card. */
+@container first-steps (max-width: 319px) {
+  .first-step-looks .style-name {
+    font-size: var(--fs-xs);
+  }
+}
+
+/* A look that a run made, under its answer, in the frame a copy has there (chat/chat.css). */
+.chat-look {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-xl);
+  background: var(--board-surface);
+}
+
+.chat-copy-title {
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+
+.chat-look {
+  justify-items: start;
+}
+
+.chat-look-samples {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.chat-look-worn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+/* ---------------------------------------------------------------- backgrounds */
+
+.board-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* dim: the page colour over the picture or gradient, from 0 to 0.7. */
+.board-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--board-bg);
+  opacity: var(--dim, 0);
+}
+
+/* ---------------------------------------------------------------- settings: look and agent */
+
+@media (pointer: coarse) {
+  .own-looks .link-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

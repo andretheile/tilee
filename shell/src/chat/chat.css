@@ -1,0 +1,2463 @@
+/*
+ * The assistants: their panel, the sign-in at their service, and the chat.
+ */
+
+/* ---------------------------------------------------------------- agents */
+
+.agents-empty {
+  padding: 22px 16px;
+  border: 1px dashed var(--board-border);
+  border-radius: var(--radius-xl);
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+  text-align: center;
+}
+
+.agent-list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-xl);
+  list-style: none;
+}
+
+.agent-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+}
+
+.agents-separation-off {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 9px 12px;
+  border-radius: var(--radius-l);
+  background: var(--subtle);
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
+.agents-separation-off svg {
+  flex: none;
+  transform: translateY(1px);
+}
+
+/* Whether the workspace sleeps, under the agents, apart from them. */
+.agents-sleep {
+  padding-top: 14px;
+  border-top: 1px solid var(--board-border);
+  font-size: var(--fs-m);
+}
+
+/* The agent page's details: each agent's version and its checks, then the way to a terminal. */
+.agents-detail {
+  display: grid;
+  gap: 8px;
+}
+
+.agents-detail-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--board-fg);
+  font-weight: var(--fw-strong);
+}
+
+/* Under the agent's name: the three points, the check and its steps. */
+.separation {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--board-border);
+}
+
+.separation-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.separation-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+}
+
+.separation-points {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.separation-point {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--fs-m);
+  line-height: 1.4;
+}
+
+.separation-icon {
+  display: grid;
+  place-items: center;
+  transform: translateY(2px);
+  color: var(--board-muted);
+}
+
+.separation-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+.separation-point[data-state='confirmed'] .separation-icon {
+  color: var(--board-success);
+}
+
+.separation-point[data-state='failed'] .separation-icon,
+.separation-point[data-state='failed'] .separation-text {
+  color: color-mix(in srgb, var(--board-danger) 80%, var(--board-fg));
+}
+
+/* Not possible is a fact about the agent, and not built one about this board: muted, never red. */
+.separation-point[data-state='not_possible'] .separation-text,
+.separation-point[data-state='not_built'] .separation-text,
+.separation-point[data-state='unconfirmed'] .separation-text {
+  color: var(--board-muted);
+}
+
+.separation-chip {
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--subtle);
+  color: var(--board-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
+  white-space: nowrap;
+}
+
+.separation-point[data-state='confirmed'] .separation-chip {
+  background: color-mix(in srgb, var(--board-success) 14%, transparent);
+  color: color-mix(in srgb, var(--board-success) 65%, var(--board-fg));
+}
+
+.separation-point[data-state='failed'] .separation-chip {
+  background: color-mix(in srgb, var(--board-danger) 12%, transparent);
+  color: color-mix(in srgb, var(--board-danger) 75%, var(--board-fg));
+}
+
+.separation-note {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.separation-failed {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 8px 10px;
+  border-radius: var(--radius-l);
+  background: color-mix(in srgb, var(--board-danger) 9%, transparent);
+  color: color-mix(in srgb, var(--board-danger) 75%, var(--board-fg));
+  font-size: var(--fs-m);
+}
+
+.separation-failed svg {
+  flex: none;
+  transform: translateY(1px);
+}
+
+/* What an agent that is not kept from its login is still fine for: calm, like the note without separate users. */
+.separation-not-built {
+  padding: 8px 10px;
+  border-radius: var(--radius-l);
+  background: var(--subtle);
+  color: var(--board-fg);
+  font-size: var(--fs-m);
+}
+
+/* A state the user started: calm, like the chat's paused state. */
+.separation-checking,
+.separation-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--board-accent) 28%, var(--board-border));
+  border-radius: var(--radius-l);
+  background: color-mix(in srgb, var(--board-accent) 7%, var(--board-surface));
+  color: var(--board-fg);
+  font-size: var(--fs-m);
+}
+
+.separation-checking svg {
+  flex: none;
+  color: var(--board-accent);
+}
+
+.separation-checking span {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.separation-confirm p {
+  flex: 1 1 260px;
+}
+
+.separation-confirm-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.separation-details-button {
+  justify-self: start;
+}
+
+.separation-steps {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-s);
+}
+
+.separation-steps th,
+.separation-steps td {
+  padding: 5px 6px;
+  border-top: 1px solid var(--board-border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+
+/*
+ * On a phone each step is a small block: what it is, then what was expected and what came back. On a
+ * phone on its side too, where the panel is as narrow and the table's first column would wrap a lot.
+ */
+@media (max-width: 480px), (max-height: 500px) {
+  .separation-steps thead {
+    display: none;
+  }
+
+  .separation-steps tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding: 6px 0;
+    border-top: 1px solid var(--board-border);
+  }
+
+  .separation-steps tbody th {
+    grid-column: 1 / -1;
+  }
+
+  .separation-steps th,
+  .separation-steps td {
+    padding: 2px 4px;
+    border-top: 0;
+  }
+
+  .separation-steps td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--board-muted);
+    font-size: var(--fs-xs);
+    font-weight: var(--fw-strong);
+  }
+}
+
+.separation-steps thead th {
+  border-top: 0;
+  color: var(--board-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
+}
+
+.separation-steps tbody th {
+  display: flex;
+  gap: 6px;
+  font-weight: var(--fw-strong);
+}
+
+/* The mark of a step sits on its first line, in a box of the same size whatever the mark. */
+.separation-step-ok {
+  display: inline-grid;
+  flex: none;
+  align-self: flex-start;
+  place-items: center;
+  width: 11px;
+  height: 11px;
+  margin-top: 2px;
+  color: var(--board-success);
+}
+
+.separation-steps tr:not([data-ok]) .separation-step-ok,
+.separation-steps tr:not([data-ok]) td:last-child {
+  color: color-mix(in srgb, var(--board-danger) 80%, var(--board-fg));
+}
+
+/* A search that did not work: what happened, without alarm. */
+.separation-steps tr[data-calm] .separation-step-ok,
+.separation-steps tr[data-calm] td:last-child {
+  color: var(--board-muted);
+}
+
+.separation-steps tr[data-calm] .separation-dot {
+  display: block;
+}
+
+.separation-step-kind {
+  display: block;
+  color: var(--board-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-regular);
+}
+
+/* A step that was not done, in a plain colour, and a point that shows an earlier check's state. */
+.separation-step-not-done {
+  display: block;
+  color: var(--board-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
+}
+
+.separation-kept {
+  display: block;
+  color: var(--board-muted);
+  font-size: var(--fs-xs);
+}
+
+.agent-row + .agent-row {
+  border-top: 1px solid var(--board-border);
+}
+
+.agent-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-name {
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
+}
+
+.agent-program {
+  margin: 0;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.agent-version {
+  overflow: hidden;
+  color: var(--board-muted);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-regular);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-state {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 3px;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
+.agent-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--board-muted);
+}
+
+.agent-row[data-signed-in='true'] .agent-dot {
+  background: var(--board-success);
+}
+
+.agent-row[data-signed-in='false'] .agent-dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--board-muted);
+}
+
+/*
+ * Paused, or the time the user chose is up: states the user chose, so the dot
+ * says so calmly; red is for what failed (a sign-out that did not work, in `detail`).
+ */
+.agent-row[data-availability='paused'] .agent-dot {
+  background: var(--board-accent);
+}
+
+.agent-row[data-availability='time-up'] .agent-dot,
+.agent-row[data-availability='ended'] .agent-dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--board-accent);
+}
+
+.agent-access {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  line-height: 1.4;
+}
+
+.agent-access svg {
+  flex: none;
+  transform: translateY(1px);
+}
+
+.agent-row[data-availability='paused'] .agent-access,
+.agent-row[data-availability='time-up'] .agent-access,
+.agent-row[data-availability='ended'] .agent-access {
+  color: var(--board-fg);
+}
+
+.agent-row[data-availability='paused'] .agent-access svg,
+.agent-row[data-availability='time-up'] .agent-access svg,
+.agent-row[data-availability='ended'] .agent-access svg {
+  color: var(--board-accent);
+}
+
+.agent-access-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.agent-access-label {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+}
+
+.agent-stay {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.agent-stay-select {
+  width: auto;
+  height: 26px;
+  padding: 0 26px 0 8px;
+  color: var(--board-fg);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+}
+
+.agent-detail {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--board-fg);
+  font-size: var(--fs-s);
+  overflow-wrap: anywhere;
+}
+
+/* What the workspace reports, such as a sign-out that did not work: the one place here in red. */
+.agent-detail svg {
+  flex: none;
+  transform: translateY(1px);
+  color: var(--board-danger);
+}
+
+.agent-error {
+  color: color-mix(in srgb, var(--board-danger) 80%, var(--board-fg));
+}
+
+.agent-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: 50%;
+}
+
+.agent-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px 0 8px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-pill);
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.agent-choice input {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--board-accent);
+}
+
+.agent-choice:hover {
+  background: var(--hover);
+}
+
+.agent-choice:has(input:checked) {
+  border-color: color-mix(in srgb, var(--board-accent) 45%, var(--board-border));
+  background: color-mix(in srgb, var(--board-accent) 10%, transparent);
+  color: color-mix(in srgb, var(--board-accent) 75%, var(--board-fg));
+}
+
+.agent-choice:has(input:disabled) {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.agent-choice:has(input:focus-visible) {
+  outline: 2px solid var(--board-accent);
+  outline-offset: 2px;
+}
+
+.agents-foot {
+  flex: 1;
+  min-width: 0;
+  font-weight: var(--fw-regular);
+}
+
+.agents-foot-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ---------------------------------------------------------------- agents: the sign-in dialog */
+
+.signin-link {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+  background: var(--subtle);
+}
+
+/* The host comes first and large: it is what the user checks before opening the link. */
+.signin-host {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--board-fg);
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+
+.signin-host svg {
+  flex: none;
+  color: var(--board-success);
+}
+
+.signin-usercode {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.signin-usercode code {
+  padding: 6px 12px;
+  border: 1px dashed color-mix(in srgb, var(--board-accent) 45%, var(--board-border));
+  border-radius: var(--radius-l);
+  background: color-mix(in srgb, var(--board-accent) 6%, var(--board-surface));
+  font-size: var(--fs-3xl);
+  font-weight: var(--fw-strong);
+  letter-spacing: 0.08em;
+}
+
+/* A running sign-in is laid out by whatever holds it: the dialog or /welcome. */
+.signin-progress {
+  display: contents;
+}
+
+/* ---------------------------------------------------------------- the chat */
+
+.chat-button {
+  position: relative;
+}
+
+.chat-button svg {
+  color: var(--board-muted);
+}
+
+.chat-button-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--board-bg);
+  border-radius: 50%;
+  background: var(--board-accent);
+}
+
+/* A drawer on the right, over the board, which keeps its width and place; on a phone the whole screen. */
+.chat-panel {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: 12px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  width: min(420px, calc(100vw - 24px));
+  overflow: hidden;
+  border: 1px solid var(--board-border);
+  border-radius: 18px;
+  background: var(--board-surface);
+  box-shadow: var(--shadow-raised);
+  animation: chat-in 0.18s ease-out;
+}
+
+@keyframes chat-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+
+/* The panel moved with an opened tile's sheet (Chat.tsx): it stands where it was, in every look. */
+.chat-panel[data-still],
+:root[data-style] .chat-panel[data-still] {
+  animation: none;
+}
+
+/* The two sides, what the chat knows, a new conversation, and the way out; one line parts this and the menu under it from the messages. */
+.chat-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px 0 12px;
+}
+
+/* The way back to the board, on a phone only (below). */
+.chat-back {
+  display: none;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0 -8px 0 -10px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xl);
+  background: transparent;
+  color: var(--board-fg);
+  cursor: pointer;
+}
+
+.chat-back:hover {
+  background: var(--hover);
+}
+
+.chat-head-actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.chat-head-actions .icon-button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+/* The same switch as in a form (.segmented), of tabs. */
+.chat-tabs {
+  display: flex;
+  min-width: 0;
+  padding: 3px;
+  border-radius: var(--radius-l);
+  background: var(--hover);
+}
+
+.chat-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-m);
+  background: transparent;
+  color: var(--board-muted);
+  font: inherit;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+  transition: color 0.15s, background-color 0.15s;
+}
+
+.chat-tab:hover {
+  color: var(--board-fg);
+}
+
+.chat-tab[aria-selected='true'] {
+  background: var(--board-surface);
+  box-shadow: var(--shadow), 0 0 0 1px var(--board-border);
+  color: var(--board-fg);
+}
+
+.chat-tab-running {
+  display: grid;
+  place-items: center;
+  color: var(--board-accent);
+}
+
+/* Something happened in a conversation while another one was open. */
+.chat-tab-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--board-accent);
+}
+
+/* What the assistant's chat is about, and who answers where there is more than one AI. */
+.chat-scope {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--board-border);
+}
+
+.chat-scope:empty {
+  padding: 10px 0 0;
+}
+
+.chat-scope-choice {
+  position: relative;
+  display: grid;
+  flex: 1;
+  gap: 6px;
+  justify-items: start;
+  min-width: 0;
+}
+
+.chat-scope-button,
+.chat-agent {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-m);
+  background: transparent;
+  color: var(--board-fg);
+  font: inherit;
+  font-size: var(--fs-m);
+  cursor: pointer;
+}
+
+.chat-scope-button {
+  margin-left: -4px;
+  font-weight: var(--fw-strong);
+}
+
+.chat-scope-button:hover,
+.chat-scope-button[aria-expanded='true'],
+.chat-agent:hover {
+  background: var(--hover);
+}
+
+.chat-scope-button > svg {
+  flex: none;
+}
+
+.chat-scope-name,
+.chat-agent span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-scope-gone {
+  flex: none;
+  color: var(--board-muted);
+  font-weight: var(--fw-regular);
+}
+
+/* Every entry's icon place is the same width: a check, a spinner, a dot or nothing. */
+.chat-scope-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 13px;
+}
+
+.chat-scope-menu {
+  right: auto;
+  left: -4px;
+  max-width: min(320px, calc(100vw - 24px));
+  max-height: min(420px, calc(100vh - 160px));
+  max-height: min(420px, calc(100dvh - 160px));
+}
+
+.chat-agent {
+  color: var(--board-muted);
+}
+
+/* It cannot answer now. */
+.chat-agent-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--board-warning);
+}
+
+@media (pointer: coarse) {
+  .chat-scope {
+    padding-block: 2px;
+  }
+
+  .chat-scope-button,
+  .chat-agent {
+    min-width: 44px;
+    height: 44px;
+  }
+}
+
+.chat-view {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The files attached to the message being written: they wrap, and scroll inside their own room so
+   that the input and the send button stay where they are, also above a phone's keyboard. */
+.chat-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: min(132px, 22dvh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.chat-file {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 4px 4px 4px 8px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+  background: var(--subtle);
+  font-size: var(--fs-s);
+  overflow: hidden;
+}
+
+.chat-file[data-state='failed'] {
+  border-color: color-mix(in srgb, var(--board-danger) 45%, var(--board-border));
+}
+
+.chat-file > svg {
+  color: var(--board-muted);
+}
+
+.chat-file-preview {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-s);
+  object-fit: cover;
+}
+
+.chat-file-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.chat-file-name {
+  overflow: hidden;
+  max-width: 220px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-file-size {
+  color: var(--board-muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-file-remove {
+  flex: none;
+}
+
+.chat-file-bar {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: color-mix(in srgb, var(--board-accent) 18%, transparent);
+}
+
+.chat-file-bar span {
+  display: block;
+  height: 100%;
+  background: var(--board-accent);
+  transition: width 0.2s;
+}
+
+.chat-file-error {
+  grid-column: 1 / -1;
+  margin: 2px 0 2px;
+  color: color-mix(in srgb, var(--board-danger) 80%, var(--board-fg));
+  font-size: var(--fs-s);
+  white-space: normal;
+}
+
+.chat-attach {
+  display: grid;
+  flex: none;
+  place-items: center;
+  align-self: flex-end;
+  width: 32px;
+  height: 32px;
+  margin-left: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--board-muted);
+  cursor: pointer;
+}
+
+.chat-attach:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--board-fg);
+}
+
+.chat-attach:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.chat-attach[data-unavailable] {
+  opacity: 0.55;
+}
+
+/* The files a sent message carried: name and size, and a picture's preview. */
+.chat-msg-files {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: 88%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-msg[data-role='user'] .chat-msg-files {
+  justify-content: flex-end;
+}
+
+.chat-msg-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 5px 9px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+  background: var(--subtle);
+  font-size: var(--fs-s);
+}
+
+.chat-msg-file[data-preview] {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 4px;
+}
+
+.chat-msg-file-preview {
+  display: block;
+  /* A tiny picture is shown at a size one can see; a large one at most this large. */
+  min-width: 56px;
+  min-height: 56px;
+  max-width: min(200px, 100%);
+  max-height: 160px;
+  border-radius: var(--radius-s);
+  object-fit: cover;
+}
+
+.chat-msg-file[data-preview] .chat-file-name,
+.chat-msg-file[data-preview] .chat-file-size {
+  padding: 0 4px;
+}
+
+/* Files and pictures handed from the workspace to its person. */
+.chat-given-files {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 92%;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-given-file {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 100%;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+  background: var(--subtle);
+  font-size: var(--fs-s);
+  overflow: hidden;
+}
+
+.chat-given-file[data-picture] {
+  padding: 6px;
+}
+
+.chat-given-picture {
+  display: block;
+  max-width: min(360px, 100%);
+  max-height: 320px;
+  border-radius: var(--radius-s);
+  object-fit: contain;
+}
+
+.chat-given-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px;
+}
+
+.chat-given-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.chat-given-download:hover {
+  background: var(--hover);
+}
+
+.chat-given-expired {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  color: var(--board-muted);
+  font-style: italic;
+}
+
+.chat-log {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 14px 18px;
+  overscroll-behavior: contain;
+}
+
+/* The log with the marks at its edge (ChatTopics.tsx), which stay where they are as it scrolls. */
+.chat-log-wrap {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The marks lie over the log's right padding, left of its scrollbar. */
+.chat-log-wrap[data-topics='rail'] > .chat-log {
+  padding-right: 24px;
+}
+
+/* The end of the log clears the "Questions" button. */
+.chat-log-wrap[data-topics='list'] > .chat-log {
+  padding-bottom: 66px;
+}
+
+.chat-topics {
+  position: absolute;
+  top: 50%;
+  right: calc(var(--chat-scrollbar, 0px) + 3px);
+  z-index: 3;
+  width: 18px;
+  transform: translateY(-50%);
+}
+
+.chat-topics ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-topics li[data-gap]:not(:first-child) {
+  margin-top: 8px;
+}
+
+.chat-topic {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: var(--step);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* A mark: a short grey line at the right; the current one longer and dark; a routine's report hollow. */
+.chat-topic::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--board-muted) 70%, transparent);
+  transform: translateY(-50%);
+}
+
+.chat-topic[data-kind='tick'] {
+  cursor: default;
+}
+
+.chat-topic[data-kind='tick']::after {
+  width: 4px;
+  background: color-mix(in srgb, var(--board-muted) 40%, transparent);
+}
+
+.chat-topic[data-kind='routine']::after {
+  height: min(5px, var(--step));
+  border: 1px solid var(--board-muted);
+  background: transparent;
+}
+
+button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
+  width: 14px;
+  background-color: var(--board-fg);
+}
+
+.chat-topic[data-kind='routine']:is(:hover, :focus-visible, [aria-current='true'])::after {
+  border-color: var(--board-fg);
+  background-color: transparent;
+}
+
+.chat-topic:focus-visible {
+  outline: none;
+}
+
+.chat-topic:focus-visible::after {
+  box-shadow: 0 0 0 2px var(--board-surface), 0 0 0 3px var(--board-fg);
+}
+
+/* What a mark stands for, to its left while it is pointed at or has the focus. */
+.chat-topic-tip {
+  position: absolute;
+  right: calc(100% + 8px);
+  display: grid;
+  gap: 2px;
+  width: max-content;
+  max-width: 260px;
+  padding: 7px 10px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+  background: var(--board-surface);
+  box-shadow: var(--shadow-raised);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.chat-topic-tip-title {
+  color: var(--board-fg);
+  font-size: var(--fs-m);
+  overflow-wrap: anywhere;
+}
+
+.chat-topic-tip-when,
+.chat-topics-when {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+/* The message a mark jumped to, for a moment. */
+.chat-msg[data-message] {
+  scroll-margin-top: 12px;
+}
+
+.chat-msg[data-flash],
+.chat-msg[data-message]:focus-visible {
+  outline: 1px solid var(--board-border);
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+
+.chat-msg[data-message]:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.chat-msg[data-flash]:not(:focus-visible) {
+  outline-color: color-mix(in srgb, var(--board-muted) 60%, transparent);
+}
+
+/* With a finger, or where the marks do not fit: the "Questions" button and its list. */
+.chat-topics-open,
+.chat-newest {
+  position: absolute;
+  bottom: 10px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--board-border);
+  border-radius: 50%;
+  background: var(--board-surface);
+  box-shadow: var(--shadow-raised);
+  color: var(--board-fg);
+  cursor: pointer;
+}
+
+.chat-topics-open {
+  right: calc(var(--chat-scrollbar, 0px) + 10px);
+  width: 44px;
+  height: 44px;
+}
+
+/* "Jump to the newest": in the middle, clear of the "Questions" button at the right. */
+.chat-newest {
+  left: 50%;
+  width: 36px;
+  height: 36px;
+  transform: translateX(-50%);
+}
+
+.chat-topics-open:hover,
+.chat-newest:hover {
+  background: color-mix(in srgb, var(--board-fg) 6%, var(--board-surface));
+}
+
+@media (pointer: coarse) {
+  .chat-newest {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.chat-topics-sheet {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  background: var(--board-surface);
+}
+
+.chat-topics-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 8px 16px;
+  border-bottom: 1px solid var(--board-border);
+}
+
+.chat-topics-head h3 {
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
+}
+
+.chat-topics-close {
+  width: 44px;
+  height: 44px;
+}
+
+.chat-topics-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 4px 8px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.chat-topics-day {
+  margin: 12px 8px 4px;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+}
+
+.chat-topics-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-m);
+  background: transparent;
+  color: var(--board-fg);
+  font: inherit;
+  font-size: var(--fs-m);
+  text-align: left;
+  cursor: pointer;
+}
+
+.chat-topics-item:hover {
+  background: var(--hover);
+}
+
+.chat-topics-item[aria-current='true'] {
+  background: var(--hover);
+}
+
+.chat-topics-item[data-kind='routine'] .chat-topics-title {
+  color: var(--board-muted);
+}
+
+.chat-topics-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-topics-when {
+  flex: none;
+}
+
+.chat-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin: auto 8px;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+  text-align: center;
+}
+
+.chat-msg {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.chat-msg[data-role='user'] {
+  align-items: flex-end;
+}
+
+.chat-bubble {
+  /* Never wider than this: a wide table or code block scrolls inside it instead. */
+  min-width: 0;
+  max-width: 88%;
+  padding: 8px 12px;
+  border-radius: 14px 14px 14px 4px;
+  background: var(--subtle);
+  box-shadow: inset 0 0 0 1px var(--board-border);
+  font-size: var(--fs-l);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chat-msg[data-role='user'] .chat-bubble {
+  border-radius: 14px 14px 4px 14px;
+  background: var(--board-accent);
+  box-shadow: none;
+  color: var(--board-accent-fg);
+}
+
+/* The assistant's answer is text on the panel, as wide as the panel; the person's own message keeps its bubble. */
+.chat-msg[data-role='agent'] .chat-bubble {
+  max-width: 100%;
+  padding: 2px 2px 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--fs-l);
+  line-height: 1.55;
+}
+
+.chat-msg[data-waiting] .chat-bubble {
+  opacity: 0.65;
+}
+
+.chat-waiting {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.chat-bubble code {
+  padding: 1px 4px;
+  border-radius: var(--radius-s);
+  background: var(--hover);
+}
+
+.chat-activity {
+  display: grid;
+  gap: 4px;
+  margin: 2px 0 0;
+  padding: 0 0 0 4px;
+  list-style: none;
+}
+
+.chat-activity li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.chat-activity li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-activity li svg {
+  flex: none;
+  color: var(--board-success);
+}
+
+.chat-activity li[data-current] {
+  color: var(--board-fg);
+}
+
+.chat-activity li[data-current] svg {
+  color: var(--board-accent);
+}
+
+.chat-stop {
+  margin-top: 4px;
+}
+
+.chat-stop svg {
+  color: var(--board-danger);
+}
+
+.chat-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+}
+
+.chat-divider::before,
+.chat-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--board-border);
+}
+
+.chat-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-self: center;
+  max-width: 94%;
+  padding: 7px 10px 7px 12px;
+  border-radius: var(--radius-l);
+  background: var(--hover);
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
+.chat-notice > svg {
+  flex: none;
+}
+
+.chat-notice p,
+.chat-notice-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-notice[data-tone='danger'] {
+  background: color-mix(in srgb, var(--board-danger) 10%, transparent);
+  color: color-mix(in srgb, var(--board-danger) 75%, var(--board-fg));
+}
+
+.chat-notice[data-tone='success'] {
+  background: color-mix(in srgb, var(--board-success) 11%, transparent);
+  color: color-mix(in srgb, var(--board-success) 70%, var(--board-fg));
+}
+
+.chat-notice[data-tone='warning'] {
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 12%, transparent));
+  color: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
+}
+
+.chat-notice-routine {
+  font-weight: var(--fw-strong);
+}
+
+/* The choice a takeover notice offers. */
+.chat-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Under a request that failed: the way to send it once more. */
+.chat-again {
+  align-items: center;
+  flex-basis: 100%;
+}
+
+.chat-notice .chat-again-note {
+  flex-basis: 100%;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .chat-again .button {
+    min-height: 44px;
+  }
+}
+
+/* A routine's answer says which routine it is. */
+.chat-routine {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 88%;
+  margin-left: 2px;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+}
+
+.chat-routine span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-routine svg {
+  flex: none;
+  color: var(--board-accent);
+}
+
+/* The assistant proposes something for the builder. */
+.chat-suggestion {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  width: min(88%, 340px);
+  padding: 10px 12px;
+  border: 1px dashed color-mix(in srgb, var(--board-accent) 45%, var(--board-border));
+  border-radius: var(--radius-xl);
+  background: color-mix(in srgb, var(--board-accent) 5%, var(--board-surface));
+}
+
+.chat-suggestion-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: color-mix(in srgb, var(--board-accent) 75%, var(--board-fg));
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+}
+
+.chat-suggestion-text {
+  font-size: var(--fs-m);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chat-suggestion-sent {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--board-success);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+}
+
+.chat-foot {
+  display: grid;
+  flex: none;
+  gap: 8px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--board-border);
+}
+
+.chat-state {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 9px 10px 9px 12px;
+  border-radius: var(--radius-l);
+  background: var(--hover);
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
+.chat-state > svg {
+  flex: none;
+}
+
+.chat-state p {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.chat-state[data-tone='danger'] {
+  background: color-mix(in srgb, var(--board-danger) 10%, transparent);
+  color: color-mix(in srgb, var(--board-danger) 75%, var(--board-fg));
+}
+
+/*
+ * A state the user chose (paused, or the time they chose for the sign-in is up):
+ * information, drawn like the routine proposal card, not in the red of a failure.
+ */
+.chat-state[data-tone='calm'] {
+  border: 1px solid color-mix(in srgb, var(--board-accent) 28%, var(--board-border));
+  background: color-mix(in srgb, var(--board-accent) 7%, var(--board-surface));
+  color: var(--board-fg);
+}
+
+.chat-state[data-tone='calm'] > svg {
+  color: var(--board-accent);
+}
+
+.chat-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--board-border);
+  border-radius: 16px;
+  background: var(--board-bg);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.chat-composer:focus-within {
+  border-color: var(--board-accent);
+  box-shadow: var(--ring-focus);
+}
+
+.chat-input {
+  flex: 1;
+  min-width: 0;
+  max-height: 168px;
+  /* With the keyboard up, a long message leaves the conversation some room. */
+  max-height: min(168px, 28dvh);
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--board-fg);
+  font: inherit;
+  font-size: var(--fs-l);
+  line-height: 1.45;
+  resize: none;
+}
+
+.chat-input:focus {
+  outline: none;
+}
+
+/*
+ * The focus ring is the composer's, around its rounded edge (:focus-within, above), never a
+ * rectangle on the field inside it; in the contrast style it is that style's ring.
+ */
+:root .chat-composer .chat-input:focus-visible {
+  outline: none;
+}
+
+:root[data-style='contrast'] .chat-composer:focus-within {
+  outline: 3px solid var(--board-fg);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+:root[data-style='contrast'] .chat-composer .chat-input:focus-visible {
+  outline: none;
+}
+
+/* A message sent while the workspace wakes stays here, shown as sent, until it goes. */
+.chat-composer[data-waiting] .chat-input {
+  color: var(--board-muted);
+}
+
+.chat-input:disabled {
+  cursor: not-allowed;
+}
+
+/* The microphone. While it is open it fills with how loud the person is: that it hears them. */
+.chat-mic {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--board-muted);
+  cursor: pointer;
+}
+
+.chat-mic:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--board-fg);
+}
+
+.chat-mic:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.chat-mic[data-open],
+.chat-mic[data-open]:hover {
+  --level: calc(var(--voice-level, 0) * 100%);
+  background: linear-gradient(to top, color-mix(in srgb, var(--board-accent) 45%, var(--board-surface)) var(--level), color-mix(in srgb, var(--board-accent) 18%, var(--board-surface)) var(--level));
+  color: var(--board-fg);
+}
+
+/* A conversation by voice: how it stands, whether answers are read aloud, and its end. */
+.chat-voice {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 4px 12px;
+  border-radius: var(--radius-l);
+  background: var(--hover);
+  color: var(--board-fg);
+  font-size: var(--fs-m);
+}
+
+.chat-voice p {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-send {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--board-accent);
+  color: var(--board-accent-fg);
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+
+.chat-send:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+.chat-hint {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  text-align: center;
+}
+
+/* What only some want to see: the model, a run's steps, a check's state. Small and closed. */
+.quiet-details {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.quiet-details > summary {
+  width: fit-content;
+  padding: 2px;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+
+.quiet-details > summary:hover {
+  color: var(--board-fg);
+}
+
+.quiet-details[open] > summary {
+  margin-bottom: 4px;
+}
+
+.quiet-details > p {
+  margin: 0;
+  padding: 0 2px;
+}
+
+.chat-working {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 2px 0 0;
+  padding-left: 4px;
+  color: var(--board-fg);
+  font-size: var(--fs-s);
+}
+
+.chat-working svg {
+  flex: none;
+  color: var(--board-accent);
+}
+
+.chat-notice[data-tone='info'] {
+  color: var(--board-fg);
+}
+
+.chat-notice[data-tone='info'] p {
+  white-space: pre-line;
+}
+
+.chat-command-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  border-radius: var(--radius-s);
+  background: color-mix(in srgb, var(--board-accent) 14%, transparent);
+  color: color-mix(in srgb, var(--board-accent) 70%, var(--board-fg));
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
+}
+
+/* The hub's chat commands, above the input while a command is typed. */
+.chat-commands {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-xl);
+  background: var(--board-surface);
+  box-shadow: var(--shadow-raised);
+  list-style: none;
+}
+
+.chat-command {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-m);
+  background: transparent;
+  color: var(--board-fg);
+  font: inherit;
+  font-size: var(--fs-m);
+  text-align: left;
+  cursor: pointer;
+}
+
+.chat-command:hover,
+.chat-command:focus-visible {
+  background: var(--hover);
+}
+
+.chat-command code {
+  flex: none;
+  min-width: 112px;
+  color: color-mix(in srgb, var(--board-accent) 70%, var(--board-fg));
+  font-weight: var(--fw-strong);
+}
+
+.chat-command span {
+  color: var(--board-muted);
+}
+
+.chat-command-other {
+  padding: 6px 8px;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
+.chat-bubble .md-pre code {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: inherit;
+}
+
+.chat-waiting {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 6px 2px 0;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
+.chat-waiting svg {
+  flex: none;
+  color: var(--board-warning);
+}
+
+/* Two sentences: its two buttons stand together under them. */
+.chat-tile-confirm p {
+  flex-basis: 100%;
+}
+
+/* The greeting's suggestions: tapped, they fill the input. */
+.chat-suggests {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chat-empty .chat-suggests {
+  justify-content: center;
+  margin: 6px 0;
+}
+
+/* ---------------------------------------------------------------- an agent's key, and what a run asks */
+
+.key-card .routine-proposal-head > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.key-card .field-hint {
+  margin: 0;
+}
+
+@media (pointer: coarse) {
+  .asked-pages .button {
+    min-height: 44px;
+  }
+}
+
+/* ---------------------------------------------------------------- an assistant, offered */
+
+.first-steps .first-steps-list:has(.first-step-beside) {
+  max-width: none;
+}
+
+.first-step-beside > :not(.first-step-words) {
+  display: none;
+}
+
+.first-step-words {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  max-width: 68ch;
+}
+
+@container first-steps (min-width: 860px) {
+  .first-step-beside {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 32px;
+  }
+
+  .first-step-beside > :not(.first-step-words) {
+    display: grid;
+  }
+}
+
+.first-step-words > p {
+  color: var(--board-muted);
+}
+
+/*
+ * Step 1's two questions (SuggestTiles.tsx): who, one of them, and what for, any of them, both as the
+ * same outlined pills that stay pressed. Then the suggestions, one ticked row each, with one sentence about it.
+ */
+.arrive-question {
+  display: grid;
+  gap: 6px;
+}
+
+.first-step-words > p.arrive-ask,
+.arrive-question > p.arrive-ask {
+  color: var(--board-fg);
+  font-weight: var(--fw-strong);
+}
+
+.arrive-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.arrive-topic {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 5px 11px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-pill);
+  background: var(--board-surface);
+  color: var(--board-muted);
+  font: inherit;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background-color 0.15s;
+}
+
+.arrive-topic:hover {
+  color: var(--board-fg);
+}
+
+.arrive-topic:is([aria-pressed='true'], :has(input:checked)) {
+  border-color: color-mix(in srgb, var(--board-accent) 55%, var(--board-border));
+  background: color-mix(in srgb, var(--board-accent) 12%, var(--board-surface));
+  color: var(--board-fg);
+}
+
+.arrive-topic:is(:focus-visible, :has(input:focus-visible)) {
+  outline: 2px solid var(--board-accent);
+  outline-offset: 1px;
+}
+
+@media (pointer: coarse) {
+  .arrive-topic {
+    min-height: 44px;
+    padding: 5px 14px;
+  }
+}
+
+.arrive-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.arrive-list li + li {
+  border-top: 1px solid var(--board-border);
+}
+
+.arrive-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+.arrive-row input {
+  margin: 2px 0 0;
+  accent-color: var(--board-accent);
+}
+
+.arrive-row-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.arrive-title {
+  font-weight: var(--fw-strong);
+}
+
+.arrive-desc {
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
+/* The offer after the steps (AiOffer.tsx): as wide as a step's words; the list of AIs no wider than its lines need. */
+.ai-offer,
+.ai-offer-form {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ai-offer {
+  font-size: var(--fs-m);
+}
+
+.ai-offer > * {
+  max-width: 72ch;
+}
+
+.ai-offer p:not(.ws-title, .form-error) {
+  color: var(--board-muted);
+}
+
+.ai-offer .choices {
+  max-width: 560px;
+}
+
+/* Brought into view when an AI is picked, clear of the chat's button at a phone's foot. */
+.ai-offer-form .first-step-actions {
+  scroll-margin-block: 72px 96px;
+}
+
+.ai-offer .ws {
+  margin: 0;
+}
+
+.first-steps .ai-offer > .first-step-actions:has(> .button) {
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* ---------------------------------------------------------------- copies of a tile, and offers of the gallery */
+
+/* The path of the Share dialog's "Copies for others" under the answer of the run that made the copy. */
+.chat-copy {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-xl);
+  background: var(--board-surface);
+}
+
+.chat-copy-later {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.chat-offers {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+
+.chat-offer {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-xl);
+  background: var(--board-surface);
+}
+
+.tile.chat-offer-preview {
+  height: 190px;
+  border-radius: calc(min(var(--board-radius), 14px) * 0.8);
+  box-shadow: none;
+}
+
+.chat-offer-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  font-size: var(--fs-m);
+}
+
+.chat-offer-title strong {
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+
+.chat-offer-title span {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.chat-offer-sentence {
+  font-size: var(--fs-m);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chat-offer-gone {
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
+.chat-offer-actions,
+.chat-offers-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chat-empty-gallery a {
+  color: color-mix(in srgb, var(--board-accent) 82%, var(--board-fg));
+  font-weight: var(--fw-strong);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--board-accent) 45%, transparent);
+  text-underline-offset: 3px;
+  transition: color 0.15s, text-decoration-color 0.15s;
+}
+
+.chat-empty-gallery a:hover {
+  text-decoration-color: currentColor;
+}
+
+/* ---------------------------------------------------------------- the keyboard, and speech */
+
+/*
+ * "Try it" stands before the frame in the page, so that Tab from it goes into the frame; an offer in
+ * the chat shows it after its other buttons, on their row when there is room, else on a row of its own.
+ */
+.chat-offer[data-state='ready'] {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+}
+
+.chat-offer[data-state='ready'] > * {
+  flex: 1 1 100%;
+  order: 5;
+}
+
+.chat-offer[data-state='ready'] > .chat-offer-preview {
+  order: 1;
+}
+
+.chat-offer[data-state='ready'] > :is(.chat-offer-title, .chat-offer-sentence, .gallery-facts) {
+  order: 2;
+}
+
+.chat-offer[data-state='ready'] > :is(.chat-offer-actions, .chat-suggestion-sent) {
+  flex: 0 1 auto;
+  order: 3;
+}
+
+.chat-offer[data-state='ready'] > .preview-try-slot {
+  flex: none;
+  order: 4;
+}
+
+.chat-offer[data-state='ready'] {
+  display: flex;
+  row-gap: 6px;
+}
+
+.chat-offer-preview {
+  border-radius: var(--board-radius);
+}
+
+/* The ring of a frame that has the keyboard, as on a tile (tile/tile.css). */
+.chat-offer-preview:has(iframe[data-has-keyboard]) {
+  outline: 2px solid var(--board-accent);
+  outline-offset: 2px;
+}
+
+.chat-msg-via {
+  margin: 2px 4px 0;
+  color: var(--board-muted);
+  font-size: 0.75em;
+  text-align: right;
+}
+
+/* ---------------------------------------------------------------- narrow screens */
+
+@media (max-width: 1024px) {
+  .chat-button span:not(.chat-button-dot) {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .chat-panel {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    animation-name: sheet-in;
+  }
+
+  .chat-back {
+    display: grid;
+  }
+
+  .chat-close {
+    display: none;
+  }
+
+  .agent-row {
+    flex-wrap: wrap;
+  }
+
+  /* The text takes the row; the buttons go to the next line, under it. */
+  .agent-text {
+    flex: 1 1 100%;
+  }
+
+  .chat-tab {
+    flex: 1;
+  }
+
+  .agent-actions {
+    justify-content: flex-start;
+    max-width: none;
+  }
+}
+
+/* A low screen (a phone on its side, or the keyboard up): the chat gives the conversation the room. */
+@media (max-height: 500px) {
+  .chat-head {
+    padding-top: 4px;
+  }
+}
+
+/* ---------------------------------------------------------------- touch screens */
+
+@media (pointer: coarse) {
+  .chat-tab {
+    height: 44px;
+  }
+
+  .chat-send,
+  .chat-mic {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* The two stand beside each other, and the field keeps the room. */
+  .chat-mic {
+    margin-right: -6px;
+  }
+
+  .chat-voice {
+    padding: 0 2px 0 12px;
+  }
+
+  /* The attach button and a file's remove button, 44 px to touch. */
+  .chat-attach {
+    width: 44px;
+    height: 44px;
+    margin-left: -10px;
+  }
+
+  .chat-file-remove {
+    position: relative;
+  }
+
+  .chat-file-remove::after {
+    content: '';
+    position: absolute;
+    inset: -11px;
+  }
+
+  .chat-file {
+    padding-right: 10px;
+  }
+
+  .chat-composer {
+    padding: 4px 4px 4px 14px;
+    border-radius: 24px;
+  }
+
+  .chat-command {
+    min-height: 44px;
+  }
+
+  .agent-choice {
+    position: relative;
+    height: 40px;
+    padding: 0 14px 0 12px;
+  }
+
+  .agent-choice::after {
+    content: '';
+    position: absolute;
+    inset: -3px 0;
+  }
+
+  /* 16 pixels, or iOS zooms the page when the field gets the focus. */
+  .chat-input,
+  .agent-stay-select {
+    font-size: var(--fs-xl) !important;
+  }
+
+  .chat-input {
+    padding: 11px 0;
+  }
+
+  .input.agent-stay-select {
+    height: 40px;
+  }
+
+  /* A tap leaves :hover on what was tapped (iOS): a tab that was left must not look chosen. */
+  .chat-tab[aria-selected='false']:hover {
+    color: var(--board-muted);
+  }
+}
