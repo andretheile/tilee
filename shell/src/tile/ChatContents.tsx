@@ -5,31 +5,32 @@
 
 import { useState } from 'react';
 import { parseWidgetRef, type RunContents } from '../shared/index.ts';
-import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
-import { changeWords } from './contents-words.ts';
-import { t } from '../i18n/index.ts';
 import { HistoryIcon, SpinnerIcon } from '../components/icons.tsx';
-import { contentsTitle } from './Proposed.tsx';
+import { errorSentence } from '../error-sentence.ts';
+import { t } from '../i18n/index.ts';
+import { HubError } from '../request.ts';
+import { ask } from '../server/index.ts';
+import { useAround, useTitleOf } from './around.ts';
+import { changeWords } from './contents-words.ts';
 import { WidgetHistoryDialog } from './WidgetHistory.tsx';
 
 interface Props {
   run: string;
   contents: readonly RunContents[];
-  client: BoardClient;
-  state: ClientState;
   /** Whether what restores a tile's version, its workspace or the hub, is there now. */
   online: boolean;
 }
 
-export function ContentsChanged({ run, contents, client, state, online }: Props) {
+export function ContentsChanged({ run, contents, online }: Props) {
   const [history, setHistory] = useState<string | null>(null);
-  const titleOf = (tile: string): string => contentsTitle(state, tile);
+  const board = useAround((page) => page.board());
+  const titleOf = useTitleOf();
   return (
     <div className="chat-next" role="group" aria-label={t('Changed contents')} data-testid="contents-changed" data-run={run}>
       {contents.map((one) => (
-        <ChangedTile key={one.tile} run={run} one={one} title={titleOf(one.tile)} client={client} onHistory={parseWidgetRef(one.tile) || !state.board?.widgets[one.tile] ? undefined : () => setHistory(one.tile)} />
+        <ChangedTile key={one.tile} run={run} one={one} title={titleOf(one.tile)} onHistory={parseWidgetRef(one.tile) || !board?.widgets[one.tile] ? undefined : () => setHistory(one.tile)} />
       ))}
-      {history && <WidgetHistoryDialog name={history} title={titleOf(history)} client={client} online={online} onClose={() => setHistory(null)} contents />}
+      {history && <WidgetHistoryDialog name={history} title={titleOf(history)} online={online} onClose={() => setHistory(null)} contents />}
     </div>
   );
 }
@@ -37,7 +38,14 @@ export function ContentsChanged({ run, contents, client, state, online }: Props)
 /** How the undo of one tile went, as far as this page knows: `asks`: its earlier contents have another form. */
 type Went = 'back' | 'gone' | 'changed' | 'asks';
 
-function ChangedTile({ run, one, title, client, onHistory }: { run: string; one: RunContents; title: string; client: BoardClient; onHistory?: () => void }) {
+/** Undoes what `run` changed in a tile, one of the person's or someone else's. */
+function undoRun(tile: string, run: string, otherVersion: boolean): Promise<unknown> {
+  const theirs = parseWidgetRef(tile);
+  const body = { run, ...(otherVersion && { otherVersion }) };
+  return theirs ? ask('POST /api/shared/{owner}/{tile}/contents/undo', { owner: theirs.owner, tile: theirs.name, body }) : ask('POST /api/widgets/{tile}/contents/undo', { tile, body });
+}
+
+function ChangedTile({ run, one, title, onHistory }: { run: string; one: RunContents; title: string; onHistory?: () => void }) {
   const [sending, setSending] = useState(false);
   const [went, setWent] = useState<Went | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -60,7 +68,7 @@ function ChangedTile({ run, one, title, client, onHistory }: { run: string; one:
     setSending(true);
     setError(null);
     try {
-      await client.undoContents(one.tile, run, otherVersion);
+      await undoRun(one.tile, run, otherVersion);
       setWent('back');
     } catch (failure) {
       const code = failure instanceof HubError ? failure.code : '';

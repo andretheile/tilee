@@ -5,9 +5,13 @@
 // The file's name and the reader's own sentence are a stranger's text: shown as text, in quotation marks
 // that nothing in them can close.
 
-import type { IntakeFailure, IntakeReading, ProposedContents, Unsure } from '../shared/index.ts';
+import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
-import { errorSentence } from '../client.ts';
+import { held } from '../parts/held.ts';
+import { HubError } from '../request.ts';
+import { ask, askOnce, hear, type IntakeFailure, type IntakeReading, type ProposedContents, type Unsure, whenMissed, whenSignedOut } from '../server/index.ts';
+import { around } from './around.ts';
+import { closeProposed, loadProposals } from './proposals.ts';
 
 export interface FileReading {
   /** Counts the page's own. */
@@ -71,3 +75,69 @@ export function readingWords({ name, reading, error }: FileReading): string | nu
       return null;
   }
 }
+
+/** The one whose window is open. */
+export const fileReading = held<FileReading | null>(null);
+
+/** Those this page started and has not heard the end of, by their ids: also one whose window was closed. */
+const going = new Map<string, FileReading>();
+/** What the hub said of one before its id was known here. */
+const heardEarly = new Map<string, IntakeReading>();
+let count = 0;
+
+/**
+ * The tile's own reader reads a file, without the assistant: `source` says how the hub has it (an upload, or a proposal
+ * made from it before). The window shows that it is read, then the proposal or why there is none.
+ */
+export async function readFile(what: Pick<FileReading, 'tile' | 'name' | 'given' | 'again'>, source: () => Promise<{ upload: string } | { proposal: number }>): Promise<void> {
+  const asked: FileReading = { ...what, n: ++count, reading: null, error: null };
+  fileReading.set(asked);
+  try {
+    const reading = await askOnce('POST /api/widgets/{tile}/intake', { tile: what.tile, body: await source() });
+    going.set(reading.id, asked);
+    const heard = heardEarly.get(reading.id);
+    heardEarly.clear();
+    moved(heard ?? reading);
+  } catch (failure) {
+    show({ ...asked, error: failure });
+  }
+}
+
+/** Closes the window. What is still read goes on: its proposal then waits in the notices, and anything else is said on the board. */
+export const closeReading = (): void => fileReading.set(null);
+
+/** The person's way on when the reader did not take the file: the assistant looks at it, in the tile's chat. */
+export async function askAboutReading({ tile, given, again }: FileReading): Promise<void> {
+  closeReading();
+  if (given) await around().giveFiles(tile, given.chat, [given.file]);
+  else if (again) await around().readAgain(again);
+}
+
+function moved(reading: IntakeReading): void {
+  const asked = going.get(reading.id);
+  if (!asked) return void heardEarly.set(reading.id, reading);
+  if (reading.state !== 'reading') going.delete(reading.id);
+  // The tile holds all of it by now: the one that waited for the tile as it was has nothing left to do.
+  if (reading.state === 'same' && asked.again) void closeProposed(asked.again.id, 'no').catch(() => {});
+  if (reading.state === 'proposed') void loadProposals();
+  show({ ...asked, reading });
+}
+
+function show(now: FileReading): void {
+  if (fileReading.get()?.n === now.n) return fileReading.set(now);
+  if (readingWords(now) !== null) around().say(() => readingWords(now) ?? '', 'info');
+}
+
+hear<IntakeReading>('intake', moved);
+// The page may have missed how they ended. One the hub no longer knows came to nothing.
+whenMissed(() => {
+  for (const [id, { tile, name }] of going) {
+    ask('GET /api/intakes/{id}', { id }).then(moved, (failure: unknown) => {
+      if (failure instanceof HubError && failure.status === 404) moved({ id, tile, name, state: 'failed', why: 'away' });
+    });
+  }
+});
+whenSignedOut(() => {
+  going.clear();
+  heardEarly.clear();
+});

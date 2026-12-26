@@ -22,7 +22,6 @@ function History({ widget, title, onClose }: { widget: string; title: string; on
     <WidgetHistoryDialog
       name={widget}
       title={title}
-      client={client}
       online={canReach(board?.workspace ?? null)}
       onClose={onClose}
       contents={hasOwnPage(board?.widgets[widget]?.manifest)}

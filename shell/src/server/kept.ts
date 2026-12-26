@@ -33,6 +33,7 @@ const AGAIN = {
   'GET /api/notices': { on: ['notices'], within: 3000 },
   // They are of the tiles on the board.
   'GET /api/playbooks': { on: ['playbooks', 'board'] },
+  'GET /api/proposed': { on: ['proposed'], onEveryPage: true },
   'GET /api/routines': 'routines',
   'GET /api/rules': 'rules',
 } as const satisfies Partial<Record<Read, string | Again>>;

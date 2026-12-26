@@ -10,24 +10,22 @@
 // stranger's text: shown as text, the source in quotation marks. What the facts have no word for is
 // said in words too, and then "Look" is the button that stands out.
 
-import { Fragment, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { parseWidgetRef, tokensForAnotherAccount, type ProposedContents, type RunProposed, type Unsure } from '../shared/index.ts';
-import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
-import { quoted, unsureWords } from './file-reading.ts';
-import { proposedThings, proposedWords, toldWhole } from './contents-words.ts';
-import { useThemeTokens } from '../hooks.ts';
-import { t, tx } from '../i18n/index.ts';
-import { shownTitle } from './names.ts';
-import { useWindow } from '../windows.ts';
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { CloseButton } from '../components/CloseButton.tsx';
 import { CheckIcon, CloseIcon, PencilIcon, SpinnerIcon, WarningIcon } from '../components/icons.tsx';
-import { PreviewFrame } from './Preview.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
-
-/** A tile's title as the page knows it, for one of the person's or one that is shared with them. */
-export function contentsTitle(state: ClientState, tile: string): string {
-  return shownTitle(state.board?.widgets[tile]?.manifest) ?? shownTitle(state.shared?.widgets.find((w) => w.ref === tile)?.manifest) ?? parseWidgetRef(tile)?.name ?? tile;
-}
+import { errorSentence } from '../error-sentence.ts';
+import { useThemeTokens } from '../hooks.ts';
+import { t, tx } from '../i18n/index.ts';
+import { HubError } from '../request.ts';
+import { ask, type ProposedContents, type Unsure, useKept } from '../server/index.ts';
+import { parseWidgetRef, tokensForAnotherAccount, type RunProposed } from '../shared/index.ts';
+import { useWindow } from '../windows.ts';
+import { around, useAround, useTitleOf } from './around.ts';
+import { proposedThings, proposedWords, toldWhole } from './contents-words.ts';
+import { quoted, unsureWords } from './file-reading.ts';
+import { PreviewFrame } from './Preview.tsx';
+import { closeProposed, loadProposals, proposals, readProposedAgain, takeProposed, undoProposed } from './proposals.ts';
 
 const source = (from: string): string => t('from “{source}”', { source: quoted(from) });
 
@@ -96,7 +94,6 @@ const STANDS_OTHERWISE = new Set(['answered', 'not_kept', 'changed', 'not_found'
 interface AnswersProps {
   made: ProposedContents;
   title: string;
-  client: BoardClient;
   /** Opens "Look"; left out in it. */
   onLook?: () => void;
   /** An answer went through. */
@@ -104,7 +101,7 @@ interface AnswersProps {
 }
 
 /** The buttons of one that waits, and "Undo" of one that was taken over. */
-export function ProposedAnswers({ made, title, client, onLook, onDone }: AnswersProps) {
+export function ProposedAnswers({ made, title, onLook, onDone }: AnswersProps) {
   const [busy, setBusy] = useState<'take' | 'no' | 'again' | 'undo' | null>(null);
   const [undoing, setUndoing] = useState<'changed' | 'other' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -140,15 +137,15 @@ export function ProposedAnswers({ made, title, client, onLook, onDone }: Answers
     <>
       {(waits(made) || made.undo) && (
         <div className="routine-proposal-actions">
-          {made.state === 'open' && button('take', t('Take it over'), () => client.takeProposed(made.id), whole || !onLook)}
+          {made.state === 'open' && button('take', t('Take it over'), () => takeProposed(made.id), whole || !onLook)}
           {made.state === 'open' && onLook && (
             <button type="button" className={whole ? 'button button-small' : 'button button-small button-primary'} aria-label={t('{action}: {title}', { action: t('Look#at'), title })} disabled={busy !== null} onClick={onLook}>
               {t('Look#at')}
             </button>
           )}
-          {made.state === 'changed' && button('again', t('Read it again'), () => client.readProposedAgain(made), true)}
-          {waits(made) && button('no', t('No'), () => client.refuseProposed(made.id))}
-          {made.undo && (undoing === 'other' ? button('undo', t('Put it back all the same'), () => client.undoProposed(made.id, true)) : button('undo', t('Undo'), () => client.undoProposed(made.id, false)))}
+          {made.state === 'changed' && button('again', t('Read it again'), () => readProposedAgain(made), true)}
+          {waits(made) && button('no', t('No'), () => closeProposed(made.id, 'no'))}
+          {made.undo && (undoing === 'other' ? button('undo', t('Put it back all the same'), () => undoProposed(made.id, true)) : button('undo', t('Undo'), () => undoProposed(made.id, false)))}
         </div>
       )}
       {said && <p role="status">{said}</p>}
@@ -162,34 +159,37 @@ export function ProposedAnswers({ made, title, client, onLook, onDone }: Answers
 }
 
 /** Under an answer whose run proposed changes of tiles: a card for each. */
-export function ProposedChanges({ run, proposed, client, state }: { run: string; proposed: readonly RunProposed[]; client: BoardClient; state: ClientState }) {
+export function ProposedChanges({ run, proposed }: { run: string; proposed: readonly RunProposed[] }) {
   const [look, setLook] = useState<number | null>(null);
   return (
     <div className="chat-proposals" data-run={run} data-testid="proposed-changes">
       {proposed.map((one) => (
-        <ProposedCard key={one.id} one={one} client={client} state={state} onLook={() => setLook(one.id)} />
+        <ProposedCard key={one.id} one={one} onLook={() => setLook(one.id)} />
       ))}
-      {look !== null && <ProposedLook id={look} client={client} onClose={() => setLook(null)} />}
+      {look !== null && <ProposedLook id={look} onClose={() => setLook(null)} />}
     </div>
   );
 }
 
-function ProposedCard({ one, client, state, onLook }: { one: RunProposed; client: BoardClient; state: ClientState; onLook: () => void }) {
-  const known = state.proposed?.proposed.find((made) => made.id === one.id) ?? null;
+/** One of the person's proposals as it stands now, once the page knows it. */
+const useProposed = (id: number): ProposedContents | null => useKept(proposals).value?.proposed.find((made) => made.id === id) ?? null;
+
+function ProposedCard({ one, onLook }: { one: RunProposed; onLook: () => void }) {
+  const known = useProposed(one.id);
+  const name = useTitleOf()(one.tile);
   // An answer can be here before the list that has its proposal: it is no longer kept only once a list asked for since has none.
   const [asked, setAsked] = useState(false);
   const missing = known === null && !asked;
   useEffect(() => {
     if (!missing) return;
     let here = true;
-    void client.loadProposed().then(() => here && setAsked(true));
+    void loadProposals().then(() => here && setAsked(true));
     return () => {
       here = false;
     };
-  }, [missing, client]);
+  }, [missing]);
   if (missing) return null;
-  const title = <strong>{contentsTitle(state, one.tile)}</strong>;
-  const name = contentsTitle(state, one.tile);
+  const title = <strong>{name}</strong>;
   const waiting = known !== null && waits(known);
   return (
     <div
@@ -209,7 +209,7 @@ function ProposedCard({ one, client, state, onLook }: { one: RunProposed; client
         </span>
       </p>
       {known && <ProposedThings made={known} />}
-      {known && <ProposedAnswers made={known} title={name} client={client} onLook={onLook} />}
+      {known && <ProposedAnswers made={known} title={name} onLook={onLook} />}
     </div>
   );
 }
@@ -218,35 +218,38 @@ function ProposedCard({ one, client, state, onLook }: { one: RunProposed; client
  * "Look": the tile as it would be, drawn in a preview's frame (Preview.tsx), which answers it apart from
  * the board: whatever is pressed in it, nothing is kept and nothing reaches the hub.
  */
-export function ProposedLook({ id, client, onClose }: { id: number; client: BoardClient; onClose: () => void }) {
+export function ProposedLook({ id, onClose }: { id: number; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  const state = useSyncExternalStore(client.subscribe, client.getState);
+  const board = useAround((page) => page.board());
+  const shared = useAround((page) => page.shared());
+  const titleOf = useTitleOf();
+  const known = useProposed(id);
   const [shown, setShown] = useState<{ made: ProposedContents; data: unknown } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useWindow(ref);
   useEffect(() => {
     let here = true;
-    client.lookAtProposed(id).then(
+    ask('GET /api/proposed/{id}', { id: String(id) }).then(
       ({ proposed, data }) => here && setShown({ made: proposed, data }),
-      (failure) => here && (setError(errorSentence(failure)), void client.loadProposed()),
+      (failure) => here && (setError(errorSentence(failure)), void loadProposals()),
     );
     return () => {
       here = false;
     };
-  }, [client, id]);
-  const made = state.proposed?.proposed.find((one) => one.id === id) ?? shown?.made ?? null;
+  }, [id]);
+  const made = known ?? shown?.made ?? null;
   const tile = made?.tile ?? '';
   const ref_ = parseWidgetRef(tile);
   // Somebody else's tile that is not on the board is in the list of what is shared.
-  const url = state.board?.widgets[tile]?.url || state.shared?.widgets.find((w) => w.ref === tile)?.url || '';
-  const ask = ref_ !== null && url === '';
+  const url = board?.widgets[tile]?.url || shared?.widgets.find((w) => w.ref === tile)?.url || '';
+  const missing = ref_ !== null && url === '';
   useEffect(() => {
-    if (ask) void client.loadShared();
-  }, [ask, client]);
-  const own = useThemeTokens(state.board?.theme);
+    if (missing) void around().loadShared();
+  }, [missing]);
+  const own = useThemeTokens(board?.theme);
   const tokens = useMemo(() => (ref_ ? tokensForAnotherAccount(own) : own), [own, ref_ !== null]);
-  const title = contentsTitle(state, tile);
+  const title = titleOf(tile);
   return (
     <dialog
       ref={ref}
@@ -284,7 +287,7 @@ export function ProposedLook({ id, client, onClose }: { id: number; client: Boar
         {made && waits(made) && (
           <footer className="dialog-foot">
             <div>
-              <ProposedAnswers made={made} title={title} client={client} onDone={() => ref.current?.close()} />
+              <ProposedAnswers made={made} title={title} onDone={() => ref.current?.close()} />
             </div>
           </footer>
         )}

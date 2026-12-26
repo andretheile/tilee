@@ -2588,27 +2588,6 @@ export interface HistoryResponse {
   removedWidgets: Record<string, RemovedWidget>;
 }
 
-/** One version of a widget: the commit, and the data version its widget.json named. */
-export interface WidgetHistoryCommit {
-  sha: string;
-  message: string;
-  at: string;
-  author: string;
-  dataVersion: number | null;
-}
-
-/** `GET /api/widgets/:name/history`. */
-export interface WidgetHistoryResponse {
-  widget: string;
-  title: string;
-  /** False for a removed widget: its folder is not in the latest commit. */
-  onBoard: boolean;
-  /** What the widget's widget.json says now; null for a removed widget. */
-  dataVersion: number | null;
-  /** Newest first; the first is the current version. */
-  commits: WidgetHistoryCommit[];
-}
-
 /** What a workspace can be asked for; crates/runner/src/triggers.rs says what goes along with each. */
 export type TriggerType =
   | 'restore' | 'refresh' | 'sync' | 'sleep' | 'logout' | 'login-start' | 'login-code' | 'login-cancel' | 'agent-run'
@@ -2661,12 +2640,6 @@ export type DataBy = { id: string; name: string } | null;
 export interface DataResponse {
   data: unknown;
   updatedAt: string | null;
-  by: DataBy;
-}
-
-/** `PUT /api/data/:widget` and `PUT /api/shared/:owner/:widget/data` */
-export interface PutDataResponse {
-  updatedAt: string;
   by: DataBy;
 }
 
@@ -2807,36 +2780,6 @@ export interface ProposedContents {
   unsure?: Unsure;
   /** The tile's own reader made it from a file that the workspace keeps, so it can read it again without the assistant. */
   reader?: true;
-}
-
-/**
- * A file that a tile's own reader reads for the page (`POST /api/widgets/:name/intake`), as it stands:
- * `reading`; `proposed`, and which proposal it became; `same`: the tile holds all of it already;
- * `refused`: the script says in one sentence that it is no file it knows; `failed`, and why. Kept in the
- * hub's memory alone, for as long as the page may ask.
- */
-export interface IntakeReading {
-  id: string;
-  tile: string;
-  /** The file's name, as the person's device named it. */
-  name: string;
-  state: 'reading' | 'proposed' | 'same' | 'refused' | 'failed';
-  proposal?: number;
-  unsure?: Unsure;
-  /** The script's sentence: a stranger's text. */
-  said?: string;
-  why?: IntakeFailure;
-}
-
-/** `GET /api/proposed`: the newest first. One that is not in it is no longer kept. */
-export interface ProposedResponse {
-  proposed: ProposedContents[];
-}
-
-/** `GET /api/proposed/:id`: one that still waits, with the whole contents, for "Look". */
-export interface ProposedLookResponse {
-  proposed: ProposedContents;
-  data: unknown;
 }
 
 /** A tile's proposed change, under the answer of the run that made it. */

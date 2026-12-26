@@ -1,7 +1,6 @@
 // When a tile counts as looked at, for the line that says what others changed since then
 // (TileNews.tsx): it was opened, or it was in view for ten seconds in a row. The hub keeps when
-// (crates/sharing); a change made in the tile counts too, which the client says with the change
-// itself (client.ts). Never on a wall, where whoever looks is not the account.
+// (crates/sharing); a change made in the tile counts too, which is said with the change itself (data.ts). Never on a wall, where whoever looks is not the account.
 //
 // "In view" is asked for anew each second while a tile waits for its ten: the page is visible, at least
 // half of the tile shows (or it fills half the window), and nothing lies over the middle of what shows, be
@@ -9,8 +8,10 @@
 // to be looked at again.
 
 import { useEffect, type RefObject } from 'react';
-import type { BoardClient } from '../client.ts';
 import { wall } from '../wall.ts';
+import { around } from './around.ts';
+import { subscribeData } from './data.ts';
+import { tileOpened, tileSeen } from './news.ts';
 
 const LOOK_SECONDS = 10;
 
@@ -56,13 +57,13 @@ function follow(): void {
 }
 
 /**
- * Tells the client when the person has looked at a tile. `shown`: the tile shows its contents, not only
+ * Tells the hub when the person has looked at a tile. `shown`: the tile shows its contents, not only
  * its bar and no card in their place; `opened`: it is its sheet, which counts at once.
  */
-export function useLooked(client: BoardClient, key: string, tile: RefObject<HTMLElement | null>, { shown, opened }: { shown: boolean; opened: boolean }): void {
+export function useLooked(key: string, tile: RefObject<HTMLElement | null>, { shown, opened }: { shown: boolean; opened: boolean }): void {
   useEffect(() => {
-    if (opened) client.tileOpened(key);
-  }, [client, key, opened]);
+    if (opened) tileOpened(key);
+  }, [key, opened]);
 
   useEffect(() => {
     const element = tile.current;
@@ -71,7 +72,7 @@ export function useLooked(client: BoardClient, key: string, tile: RefObject<HTML
     const wait = () => {
       const one = waiting.get(element);
       if (one) one.near = near;
-      else waiting.set(element, { near, seconds: 0, seen: () => client.tileSeen(key) });
+      else waiting.set(element, { near, seconds: 0, seen: () => tileSeen(key) });
       follow();
     };
     const observer = new IntersectionObserver((records) => {
@@ -82,8 +83,8 @@ export function useLooked(client: BoardClient, key: string, tile: RefObject<HTML
     });
     wait();
     observer.observe(element);
-    const stop = client.subscribeData(key, (entry) => {
-      if (entry.by?.id !== client.getState().me?.handle) wait();
+    const stop = subscribeData(key, (entry) => {
+      if (entry.by?.id !== around().me()) wait();
     });
     return () => {
       stop();
@@ -91,5 +92,5 @@ export function useLooked(client: BoardClient, key: string, tile: RefObject<HTML
       waiting.delete(element);
       follow();
     };
-  }, [client, key, tile, shown]);
+  }, [key, tile, shown]);
 }

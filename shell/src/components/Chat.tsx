@@ -692,7 +692,7 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
       ? t('At most {max} files per message: one was not attached.|At most {max} files per message: {n} were not attached.', { n: list.length - room, max: MAX_FILES })
       : null;
   };
-  // Files for a tile, from its menu or dropped on it (client.takeFiles): attached in that tile's chat, with
+  // Files for a tile, from its menu or dropped on it (giveFiles): attached in that tile's chat, with
   // the request in the input unless something is written there already. The person sends it.
   const givenFiles = state.chatFiles;
   const [given, setGiven] = useState<{ conversation: Conversation; files: File[] } | null>(null);
@@ -1639,9 +1639,9 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                     onPassOn={message.suggestion && mode === 'assistant' && !state.noBuilder ? () => void passOn(message.suggestion!.request) : undefined}
                   />
                   {message.role === 'agent' && message.run && message.contents && message.contents.length > 0 && (
-                    <ContentsChanged run={message.run} contents={message.contents} client={client} state={state} online={reachable} />
+                    <ContentsChanged run={message.run} contents={message.contents} online={reachable} />
                   )}
-                  {message.role === 'agent' && message.run && message.proposed && message.proposed.length > 0 && <ProposedChanges run={message.run} proposed={message.proposed} client={client} state={state} />}
+                  {message.role === 'agent' && message.run && message.proposed && message.proposed.length > 0 && <ProposedChanges run={message.run} proposed={message.proposed} />}
                   {last && underAnswer.all().map(({ Card }, i) => <Card key={i} run={message.run!} titleOf={titleOf} />)}
                   {message.role === 'agent' && message.run && message.settings && (
                     <div className="chat-proposals" data-run={message.run}>

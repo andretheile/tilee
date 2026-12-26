@@ -5,12 +5,12 @@ import { client } from '../../board-client.ts';
 import { navigate, SETTINGS_ENTRY } from '../../hooks.ts';
 import { t } from '../../i18n/index.ts';
 import type { NoticeAction, NoticeWords, OpensWindow } from '../../parts/notice.ts';
-import type { NoticeEntry } from '../../server/index.ts';
+import type { NoticeEntry, ProposedContents } from '../../server/index.ts';
 import { settingsPath, type ShownEntry } from '../../settings-place.ts';
 import { folderOf, type BoardResponse, type NoticeFacts, type NoticeKind } from '../../shared/index.ts';
 import { openOnBoard } from '../../sheet.ts';
 import { showWhenThere } from '../../show-place.ts';
-import { shownTitle, tileNameOutside } from '../../tile/index.ts';
+import { shownTitle, tileNameOutside, type Task, type TileTrouble } from '../../tile/index.ts';
 
 export type State = ReturnType<typeof client.getState>;
 
@@ -18,6 +18,10 @@ export type State = ReturnType<typeof client.getState>;
 export interface Around {
   board: BoardResponse;
   state: State;
+  /** What went wrong in the tiles' pages, what the workspace was asked to do with a tile, and what was proposed for one. */
+  troubles: Readonly<Record<string, TileTrouble>>;
+  tasks: readonly Task[];
+  proposed: readonly ProposedContents[];
   now: number;
   opens: OpensWindow;
 }

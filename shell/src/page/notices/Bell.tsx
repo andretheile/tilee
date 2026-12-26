@@ -5,9 +5,11 @@ import { useAskingTiles } from '../../asking.ts';
 import { client } from '../../board-client.ts';
 import { NoticesBell } from '../../day/index.ts';
 import { useNow } from '../../hooks.ts';
+import { useHeld } from '../../parts/held.ts';
 import type { NoticeWords } from '../../parts/notice.ts';
-import type { NoticeEntry } from '../../server/index.ts';
+import { useKept, type NoticeEntry } from '../../server/index.ts';
 import type { BoardResponse, NoticeKind } from '../../shared/index.ts';
+import { proposals, tasks, troubles } from '../../tile/index.ts';
 import { administratorNotices } from './administrator.ts';
 import { chatNotices } from './chat.tsx';
 import { dayNotices } from './day.tsx';
@@ -41,7 +43,7 @@ function wordsOf(entry: NoticeEntry, around: Around): NoticeWords | null {
 
 export function Bell({ board }: { board: BoardResponse }) {
   const state = useSyncExternalStore(client.subscribe, client.getState);
-  const now = useNow();
+  const known = { board, state, troubles: useHeld(troubles), tasks: useHeld(tasks), proposed: useKept(proposals).value?.proposed ?? [], now: useNow() };
   // The tiles on the open page that ask for their missing key themselves: no notice says it again.
   const asking = useAskingTiles();
   const isSaid = (entry: NoticeEntry): boolean => {
@@ -51,8 +53,8 @@ export function Bell({ board }: { board: BoardResponse }) {
   };
   return (
     <NoticesBell
-      wordsOf={(entry, opens) => (isSaid(entry) ? null : wordsOf(entry, { board, state, now, opens }))}
-      problems={(opens) => pageProblems({ board, state, now, opens })}
+      wordsOf={(entry, opens) => (isSaid(entry) ? null : wordsOf(entry, { ...known, opens }))}
+      problems={(opens) => pageProblems({ ...known, opens })}
     />
   );
 }

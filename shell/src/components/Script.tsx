@@ -22,6 +22,7 @@ import { secretNameText } from '../i18n/errors.ts';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { settingsPlace } from '../settings-place.ts';
+import { whenWorkspaceBack } from '../tile/index.ts';
 import { Head, useModal } from '../parts/Dialog.tsx';
 import { firstSentence } from './GalleryCards.tsx';
 import { CheckIcon, SpinnerIcon } from './icons.tsx';
@@ -94,7 +95,7 @@ export function ScriptDialog({ client, widget, title, onClose, onAdded }: { clie
       );
     void read();
     // Opened in a moment in which the workspace was not reached: read once it is back.
-    const stop = client.whenWorkspaceBack(widget, (there) => {
+    const stop = whenWorkspaceBack(widget, (there) => {
       if (there && wanted) void read();
     });
     return () => {

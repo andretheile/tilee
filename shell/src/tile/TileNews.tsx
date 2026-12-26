@@ -4,30 +4,27 @@
 // visit begins (crates/sharing), and the line stays as it is until the page is left: what changes
 // meanwhile shows by itself, and a tile does not move under the hand that uses it. Not on a wall (wall.ts).
 
-import { useSyncExternalStore } from 'react';
-import type { BoardResponse, TileNews } from '../shared/index.ts';
-import type { BoardClient } from '../client.ts';
-import { t } from '../i18n/index.ts';
-import { joinAnd } from './names.ts';
-import { wall } from '../wall.ts';
 import { CloseIcon } from '../components/icons.tsx';
-import type { TileSwitch } from '../components/PushAddress.tsx';
-
-/** Whether the person is told what others change in a tile: only where others may change it, and never on a wall. */
-export const tellsNews = (board: BoardResponse | null, key: string): boolean => !wall && board?.widgets[key]?.news?.on === true;
+import { t } from '../i18n/index.ts';
+import { useHeld } from '../parts/held.ts';
+import type { TileSwitch } from '../parts/TileMenuPopover.tsx';
+import type { TileNews } from '../server/index.ts';
+import type { BoardResponse } from '../shared/index.ts';
+import { wall } from '../wall.ts';
+import { useAround } from './around.ts';
+import { joinAnd } from './names.ts';
+import { news, setTileNews, tellsNews, tileOpened } from './news.ts';
 
 /** What a tile's line says, or null. */
-function useTileNews(client: BoardClient, key: string): TileNews | null {
-  return useSyncExternalStore(client.subscribe, () => {
-    const { board, tileNews } = client.getState();
-    return tellsNews(board, key) ? (tileNews[key] ?? null) : null;
-  });
+function useTileNews(key: string): TileNews | null {
+  const lines = useHeld(news);
+  return useAround((page) => tellsNews(page.board(), key)) ? (lines[key] ?? null) : null;
 }
 
 /** The person's own switch in the tile's menu, where others may change the tile. */
-export function newsSwitch(board: BoardResponse, key: string, client: BoardClient): TileSwitch | undefined {
-  const news = wall ? undefined : board.widgets[key]?.news;
-  return news && { on: news.on, toggle: () => void client.setTileNews(key, !news.on).catch(() => {}) };
+export function newsSwitch(board: BoardResponse, key: string): TileSwitch | undefined {
+  const told = wall ? undefined : board.widgets[key]?.news;
+  return told && { on: told.on, toggle: () => void setTileNews(key, !told.on).catch(() => {}) };
 }
 
 /** "Mira", "Mira and Theo", "Mira, Theo and others", "Someone"; `several` for a language whose verb asks. */
@@ -85,21 +82,21 @@ function NewsLine({ text, title, onOpen, onAway }: { text: string; title: string
 }
 
 /** Under the title of a tile that others changed. */
-export function TileNewsLine({ client, dataKey, title, onOpen }: { client: BoardClient; dataKey: string; title: string; onOpen?: () => void }) {
-  const news = useTileNews(client, dataKey);
-  return news && <NewsLine text={newsText(news)} title={title} onOpen={onOpen} onAway={() => client.tileOpened(dataKey)} />;
+export function TileNewsLine({ dataKey, title, onOpen }: { dataKey: string; title: string; onOpen?: () => void }) {
+  const line = useTileNews(dataKey);
+  return line && <NewsLine text={newsText(line)} title={title} onOpen={onOpen} onAway={() => tileOpened(dataKey)} />;
 }
 
 /** A folder's cover names at most this many tiles; of more, two and how many there are besides. */
 const NAMED = 3;
 
 /** On a folder's cover: which of its tiles others changed. Opening the folder shows what at each of them. */
-export function FolderNewsLine({ client, board, tiles, titleOf, title, onOpen }: { client: BoardClient; board: BoardResponse; tiles: readonly string[]; titleOf: (key: string) => string; title: string; onOpen: () => void }) {
-  const lines = useSyncExternalStore(client.subscribe, () => client.getState().tileNews);
+export function FolderNewsLine({ board, tiles, titleOf, title, onOpen }: { board: BoardResponse; tiles: readonly string[]; titleOf: (key: string) => string; title: string; onOpen: () => void }) {
+  const lines = useHeld(news);
   const changed = tiles.filter((key) => tellsNews(board, key) && lines[key]);
   if (changed.length === 0) return null;
   const names = changed.slice(0, changed.length > NAMED ? NAMED - 1 : NAMED).map(titleOf);
   const more = changed.length - names.length;
   const text = t('New in {tiles}', { tiles: joinAnd(more > 0 ? [...names, t('{n} more#tiles', { n: more })] : names) });
-  return <NewsLine text={text} title={title} onOpen={onOpen} onAway={() => changed.forEach((key) => client.tileOpened(key))} />;
+  return <NewsLine text={text} title={title} onOpen={onOpen} onAway={() => changed.forEach((key) => tileOpened(key))} />;
 }

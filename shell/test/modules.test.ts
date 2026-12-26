@@ -51,7 +51,6 @@ const PARTS = {
   sharing: `
     ask-words asks components/AskOthers components/AskPrepared components/Explore components/FolderShare components/OtherServers components/PageView
     components/People components/PublicPage components/ShareDialog components/SharePerson components/Sharing components/Visitor
-    components/VisitorBoard
   `,
   gallery: `
     gallery components/Gallery components/GalleryCards components/OwnCards components/Place components/Proposals components/ShareCopies components/StartersToTry components/Take
@@ -65,7 +64,7 @@ const PARTS = {
   settings: 'components/Settings components/SettingsWindow components/settings-entries',
   help: 'help components/Help components/HelpClip components/HelpSearch',
 
-  page: 'App BoardApp SignedIn board-client board-shown early main components/Notices',
+  page: 'App BoardApp SignedIn board-client board-shown early main components/Notices components/VisitorBoard',
 } as const;
 
 type Part = keyof typeof PARTS;
@@ -76,7 +75,7 @@ const BESIDE: readonly Part[] = ['board', 'day', 'chat', 'notes', 'sharing', 'ga
 /** How many imports still go where none may, by direction. Lower a number when some are gone; never raise one. */
 const LEFT: Readonly<Record<string, number>> = {
   'board > chat': 3, 'board > client': 7, 'board > gallery': 2, 'board > page': 1, 'board > settings': 1,
-  'board > sharing': 7, 'board > workbench': 7,
+  'board > sharing': 6, 'board > workbench': 7,
   'chat > board': 2, 'chat > client': 12, 'chat > gallery': 6, 'chat > settings': 2, 'chat > sharing': 1,
   'chat > workbench': 3,
   'client > board': 3, 'client > chat': 2, 'client > entry': 2, 'client > tile': 1,
@@ -87,8 +86,7 @@ const LEFT: Readonly<Record<string, number>> = {
   'parts > client': 5, 'parts > entry': 1,
   'settings > board': 2, 'settings > chat': 1, 'settings > client': 3, 'settings > gallery': 1, 'settings > sharing': 1,
   'settings > workbench': 9,
-  'sharing > board': 6, 'sharing > chat': 1, 'sharing > client': 12, 'sharing > gallery': 3, 'sharing > page': 1,
-  'tile > board': 1, 'tile > chat': 1, 'tile > client': 9, 'tile > workbench': 1,
+  'sharing > board': 6, 'sharing > chat': 1, 'sharing > client': 12, 'sharing > gallery': 2, 'sharing > page': 1,
   'words > help': 2,
   'workbench > chat': 1, 'workbench > client': 15, 'workbench > gallery': 3,
 };

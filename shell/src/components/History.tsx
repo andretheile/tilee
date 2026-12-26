@@ -5,14 +5,15 @@
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { BoardResponse, HistoryCommit, HistoryResponse } from '../shared/index.ts';
-import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type ClientState, type TriggerState } from '../client.ts';
+import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
+import { useHeld } from '../parts/held.ts';
 import { AlertIcon, CheckIcon, CloseIcon, SpinnerIcon } from './icons.tsx';
 import { saidText } from '../i18n/said.ts';
 import { versionLines } from '../restored.ts';
 import { waitingWord } from './Waking.tsx';
-import { joinAnd, shownTitle } from '../tile/index.ts';
+import { joinAnd, putAway, restoreBoard, RestoreNotice, restoreTile, shownTitle, tasks } from '../tile/index.ts';
 
 interface HistoryProps {
   state: ClientState;
@@ -36,17 +37,18 @@ export function BoardHistory({ state, client }: HistoryProps) {
   // A board that lives on the hub is restored by the hub, without a workspace.
   const online = canReach(workspace) || state.workspaceMode === 'hub';
   const waking = isWaking(workspace);
-  // The board's own restores; a widget's carry its name.
-  const restore = state.triggers.filter((t) => t.type === 'restore' && !t.widget).at(-1);
+  const restores = useHeld(tasks).filter((task) => task.type === 'restore');
+  // The board's own; a tile's carries its name.
+  const restore = restores.find((task) => !task.widget);
   const pending = restore?.status === 'pending' ? restore : null;
   // The workspace takes one restore at a time, of the board or of a widget.
-  const restoring = state.triggers.some((t) => t.type === 'restore' && t.status === 'pending');
+  const restoring = restores.some((task) => task.status === 'pending');
 
   const start = async (commit: HistoryCommit) => {
     setSending(commit.sha);
     setRequestError(null);
     try {
-      await client.restore(commit.sha);
+      await restoreBoard(commit.sha);
       setConfirming(null);
     } catch (error) {
       setRequestError(
@@ -66,7 +68,7 @@ export function BoardHistory({ state, client }: HistoryProps) {
             : t('Your AI is offline. You can restore once it is back.')}
         </p>
       )}
-      <RestoreNotice trigger={restore} commits={history?.commits ?? []} onDismiss={(id) => client.dismissTrigger(id)} />
+      <RestoreNotice task={restore} commits={history?.commits ?? []} />
       {requestError && (
         <p className="panel-notice" data-tone="danger" role="alert">
           {requestError}
@@ -154,46 +156,6 @@ export function BoardHistory({ state, client }: HistoryProps) {
   );
 }
 
-/**
- * How the last restore of the board or of a widget ended; while it runs, its version says
- * "Restoring…". Why it failed, or that a widget's tile could not be placed, is the runner's
- * sentence in the page's language, known by its code.
- */
-export function RestoreNotice({
-  trigger,
-  commits,
-  onDismiss,
-}: {
-  trigger: TriggerState | undefined;
-  commits: readonly { sha: string; at: string }[];
-  onDismiss: (id: string) => void;
-}) {
-  if (!trigger || trigger.status === 'pending') return null;
-  const commit = commits.find((c) => c.sha === trigger.sha);
-  const time = commit ? fullTime(commit.at) : '';
-  const sha = trigger.sha?.slice(0, 7) ?? '';
-  const ok = trigger.status === 'ok';
-  const reason = trigger.message ? saidText(trigger.message, trigger.messageSaid) : t('something went wrong on the way.');
-  const text = ok
-    ? trigger.messageSaid?.code === 'restore.widget.unplaced'
-      ? reason
-      : commit
-        ? t('Restored the version from {time}.', { time })
-        : t('Restored version {sha}.', { sha })
-    : commit
-      ? t('Could not restore the version from {time}: {reason}', { time, reason })
-      : t('Could not restore version {sha}: {reason}', { sha, reason });
-  return (
-    <div className="panel-notice" data-tone={ok ? 'success' : 'danger'} role={ok ? 'status' : 'alert'}>
-      {ok ? <CheckIcon size={14} /> : <AlertIcon size={14} />}
-      <p>{text}</p>
-      <button type="button" className="icon-button" aria-label={t('Dismiss')} onClick={() => onDismiss(trigger.id)}>
-        <CloseIcon size={12} />
-      </button>
-    </div>
-  );
-}
-
 // --- which widgets a commit changed, and the widgets a commit removed -------------------------------
 
 /** A widget's title as the person knows it: from the board, else the title it last had, else its name. */
@@ -231,14 +193,15 @@ function RemovedWidgets({ history, client, online, pending }: { history: History
     ([a, x], [b, y]) => (position.get(x.removed) ?? Infinity) - (position.get(y.removed) ?? Infinity) || (a < b ? -1 : 1),
   );
   // What this panel brought back: how each ended, until dismissed.
-  const outcomes = state.triggers.filter((tr) => tr.type === 'restore' && tr.status !== 'pending' && started.has(tr.id));
+  const restores = useHeld(tasks).filter((task) => task.type === 'restore');
+  const outcomes = restores.filter((task) => task.status !== 'pending' && started.has(task.id));
   if (removed.length === 0 && outcomes.length === 0 && !requestError) return null;
 
   const bringBack = async (name: string, sha: string, title: string) => {
     setSending(name);
     setRequestError(null);
     try {
-      const id = await client.restoreWidget(name, sha);
+      const id = await restoreTile(name, sha);
       setStarted((map) => new Map(map).set(id, title));
     } catch (error) {
       setRequestError(
@@ -266,7 +229,7 @@ function RemovedWidgets({ history, client, online, pending }: { history: History
           <div key={tr.id} className="panel-notice" data-tone={ok ? 'success' : 'danger'} role={ok ? 'status' : 'alert'}>
             {ok ? <CheckIcon size={14} /> : <AlertIcon size={14} />}
             <p>{text}</p>
-            <button type="button" className="icon-button" aria-label={t('Dismiss')} onClick={() => client.dismissTrigger(tr.id)}>
+            <button type="button" className="icon-button" aria-label={t('Dismiss')} onClick={() => putAway(tr.id)}>
               <CloseIcon size={12} />
             </button>
           </div>
@@ -285,7 +248,7 @@ function RemovedWidgets({ history, client, online, pending }: { history: History
           <ul className="removed-list">
             {removed.map(([name, info]) => {
               const commit = history.commits.find((c) => c.sha === info.removed);
-              const busy = state.triggers.some((tr) => tr.type === 'restore' && tr.widget === name && tr.status === 'pending');
+              const busy = restores.some((task) => task.widget === name && task.status === 'pending');
               return (
                 <li key={name} className="removed-widget" data-widget={name}>
                   <div className="removed-widget-body">

@@ -1,8 +1,8 @@
 // The changes of tiles on their way to the hub: which goes when, which another takes the place of, and
 // what becomes of one whose answer was lost. While the hub cannot be reached they wait here, in memory.
 //
-// The client (client.ts) sends them and knows the account and the tiles; this knows nothing of the page
-// or of HTTP, so that the hub's tests can ask it.
+// data.ts sends them and knows the account and the tiles; this knows nothing of the page or of HTTP, so that a test can
+// ask it.
 
 import { ChangedError, ReplacedError, type DataEntry, type WriteHow } from './data-source.ts';
 import { t } from '../i18n/index.ts';
@@ -150,6 +150,11 @@ export class TileWrites {
     if (line.length > 0 || (write.after && !write.after.ended)) this.#standInLine(write);
     else void this.#deliver(write).then((ended) => ended || this.#standInLine(write));
     return outcome;
+  }
+
+  /** A change waits for the hub. */
+  get wait(): boolean {
+    return this.#waiting.length > 0;
   }
 
   /** The session ended: whatever has no outcome yet ends with ReplacedError, and an answer that still comes is not heard. */

@@ -21,9 +21,9 @@ export const chatNotices: WordsOf<'settings-proposal' | 'proposed-data' | 'signi
     },
   }),
   // What it does and its answers stand right here.
-  'proposed-data': (notice, { board, state, opens }) => {
+  'proposed-data': (notice, { board, proposed, opens }) => {
     // As it stands by now, where the page has heard since.
-    const made = state.proposed?.proposed.find((one) => one.id === notice.proposed.id) ?? notice.proposed;
+    const made = proposed.find((one) => one.id === notice.proposed.id) ?? notice.proposed;
     const title = tileTitle(board, notice.tile);
     return {
       title: t('A change of {tile} waits for your yes', { tile: title }),
@@ -36,8 +36,7 @@ export const chatNotices: WordsOf<'settings-proposal' | 'proposed-data' | 'signi
           <ProposedAnswers
             made={made}
             title={title}
-            client={client}
-            onLook={() => opens((close) => <ProposedLook id={made.id} client={client} onClose={close} />)}
+            onLook={() => opens((close) => <ProposedLook id={made.id} onClose={close} />)}
             // The chat opens on the request to read it again: on the board, where the chat is.
             onDone={(what) => what === 'again' && (leave(), navigate('/'))}
           />

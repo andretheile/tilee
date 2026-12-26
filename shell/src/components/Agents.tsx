@@ -356,7 +356,7 @@ export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPan
             {installed.map((name) => {
               const agent = agents.agents[name]!;
               const active = agents.active === name;
-              const logout = state.triggers.filter((t) => t.type === 'logout' && t.agent === name).at(-1);
+              const logout = state.logouts.find((one) => one.agent === name);
               const signingIn = signingInTo(name);
               const available = availability(agent, now);
               const access = signingIn ? null : accessText(available, now, AGENT_SERVICES[name]);

@@ -36,7 +36,7 @@ import { connectorSecretsNotice, secretsNotice, ValueForm, valueNote } from './S
 import { LoadingRows } from './Skeleton.tsx';
 import { Step, type StepState } from './Steps.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
-import { bodyRoom, shownStep, shownTitle } from '../tile/index.ts';
+import { bodyRoom, ensureData, shownStep, shownTitle, subscribeData } from '../tile/index.ts';
 
 /** Below this width or height of the tile's body, the card is one line and its steps open in a dialog. */
 const COMPACT_WIDTH = 260;
@@ -91,8 +91,8 @@ export function useTileSetup({ client, name, steps, handle, runsAt, project }: U
   useEffect(() => {
     if (!has) return;
     let live = true;
-    const off = client.subscribeData(name, (entry) => live && setData({ value: entry.data }));
-    client.ensureData(name).then(
+    const off = subscribeData(name, (entry) => live && setData({ value: entry.data }));
+    ensureData(name).then(
       (entry) => live && setData({ value: entry.data }),
       // Data that cannot be read says nothing is done; the card then shows, never an error.
       () => live && setData((now) => now ?? { value: null }),
@@ -101,7 +101,7 @@ export function useTileSetup({ client, name, steps, handle, runsAt, project }: U
       live = false;
       off();
     };
-  }, [client, name, has]);
+  }, [name, has]);
 
   // A secret's step is done once the workspace, or the connector the tile runs at, says the secret is
   // set: its list is kept while the tile has one.

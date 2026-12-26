@@ -37,6 +37,7 @@ import type { BoardClient } from '../client.ts';
 import { fullTime, useNowUntil } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { settingsPlace } from '../settings-place.ts';
+import { ensureData } from '../tile/index.ts';
 import { Facts } from './Facts.tsx';
 import { Head, useModal } from '../parts/Dialog.tsx';
 import { ChevronIcon, CloseIcon, PlusIcon, SpinnerIcon } from './icons.tsx';
@@ -229,16 +230,16 @@ function draftOf(start: AskStart): Draft {
 }
 
 /** What the change says before the press, read from what is in the tile now. */
-function useChange(client: BoardClient, dataKey: string, change: ItemChange | null) {
+function useChange(dataKey: string, change: ItemChange | null) {
   const [item, setItem] = useState<string | null>(null);
   useEffect(() => {
     if (!change) return;
     let here = true;
-    void client.ensureData(dataKey).then((entry) => here && setItem(changedItemName(entry.data, change)));
+    void ensureData(dataKey).then((entry) => here && setItem(changedItemName(entry.data, change)));
     return () => {
       here = false;
     };
-  }, [client, dataKey, change]);
+  }, [dataKey, change]);
   return change && item !== null ? { item, values: changedValues(change) } : null;
 }
 
@@ -258,7 +259,7 @@ export function AskWindow({ client, dataKey, title, start, earlier, onEarlier, o
   const id = useId();
   const [draft, setDraft] = useState(() => draftOf(start));
   const prepared = start.from === 'prepared' ? start.prepared : null;
-  const filledIn = useChange(client, dataKey, draft.change);
+  const filledIn = useChange(dataKey, draft.change);
   const change = prepared?.change ?? filledIn;
   const [whom, setWhom] = useState<AskPeopleResponse | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());

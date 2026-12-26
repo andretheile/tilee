@@ -7,15 +7,20 @@
 // is a change as any other and has a line of its own, so it asks nothing first, except for contents of
 // another form than the tile reads now.
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { EARLIER_CONTENTS_DAYS, EARLIER_CONTENTS_PER_TILE, type ContentsWriter, type EarlierContents, type EarlierContentsResponse } from '../shared/index.ts';
-import { errorSentence, HubError, type BoardClient } from '../client.ts';
-import { changeLine, writerWords } from './contents-words.ts';
-import { fullTime, relativeTime, useNow } from '../hooks.ts';
-import { formatNumber, t } from '../i18n/index.ts';
-import { savedAt } from '../restored.ts';
+import { useEffect, useRef, useState } from 'react';
 import { WithHint } from '../components/Hint.tsx';
 import { AlertIcon, SpinnerIcon } from '../components/icons.tsx';
+import { errorSentence } from '../error-sentence.ts';
+import { fullTime, relativeTime, useNow } from '../hooks.ts';
+import { formatNumber, t } from '../i18n/index.ts';
+import { useAnswer } from '../parts/use-answer.ts';
+import { HubError } from '../request.ts';
+import { savedAt } from '../restored.ts';
+import { ask, type EarlierContents, type EarlierContentsResponse, useHeard } from '../server/index.ts';
+import { EARLIER_CONTENTS_DAYS, EARLIER_CONTENTS_PER_TILE, type ContentsWriter } from '../shared/index.ts';
+import { useAround } from './around.ts';
+import { changeLine, writerWords } from './contents-words.ts';
+import { subscribeData } from './data.ts';
 
 /** This many lines show at first; the rest on a press, so that how the tile is built is not far below. */
 const SHOWN = 5;
@@ -52,8 +57,8 @@ function heldOf({ updatedAt, present, earlier }: EarlierContentsResponse): Held[
   ];
 }
 
-export function TileContents({ name, title, client }: { name: string; title: string; client: BoardClient }) {
-  const state = useSyncExternalStore(client.subscribe, client.getState);
+export function TileContents({ name, title }: { name: string; title: string }) {
+  const acting = useAround((page) => page.actor() !== null);
   const now = useNow();
   const section = useRef<HTMLElement>(null);
   const [all, setAll] = useState(false);
@@ -66,10 +71,9 @@ export function TileContents({ name, title, client }: { name: string; title: str
   /** Where the focus goes back to when a question is cancelled. */
   const [refocus, setRefocus] = useState<string | null>(null);
 
-  useEffect(() => {
-    void client.openWidgetContents(name);
-    return () => client.closeWidgetContents(name);
-  }, [client, name]);
+  const { value: data, error: loadError, again } = useAnswer(() => ask('GET /api/widgets/{tile}/contents', { tile: name }), [name, useHeard()]);
+  // What is in the tile is another now: so is what was in it before.
+  useEffect(() => subscribeData(name, again), [name, again]);
 
   useEffect(() => {
     if (!refocus) return;
@@ -77,8 +81,6 @@ export function TileContents({ name, title, client }: { name: string; title: str
     setRefocus(null);
   }, [refocus]);
 
-  const view = state.widgetContents?.name === name ? state.widgetContents : null;
-  const data = view?.data ?? null;
   const held = data ? heldOf(data) : [];
   const shown = all ? held : held.slice(0, SHOWN);
 
@@ -88,7 +90,7 @@ export function TileContents({ name, title, client }: { name: string; title: str
     setError(null);
     setNotice(null);
     try {
-      await client.putBackContents(name, one.id, data.updatedAt, otherVersion);
+      await ask('POST /api/widgets/{tile}/contents/{id}/restore', { tile: name, id: String(one.id), body: { base: data.updatedAt, ...(otherVersion && { otherVersion }) } });
       setAsking(null);
       setNotice(t('Put back what was there on {time}.', { time: savedAt(Date.parse(one.at), now) }));
     } catch (failure) {
@@ -105,7 +107,7 @@ export function TileContents({ name, title, client }: { name: string; title: str
         );
       }
     } finally {
-      await client.loadWidgetContents();
+      again();
       setSending(null);
     }
   };
@@ -115,7 +117,8 @@ export function TileContents({ name, title, client }: { name: string; title: str
     setError(null);
     setNotice(null);
     try {
-      await client.deleteWidgetContents(name);
+      await ask('DELETE /api/widgets/{tile}/contents', { tile: name });
+      again();
       setNotice(t('The earlier contents are deleted.'));
     } catch (failure) {
       setError(errorSentence(failure));
@@ -149,14 +152,14 @@ export function TileContents({ name, title, client }: { name: string; title: str
           {notice}
         </p>
       )}
-      {(error ?? (data ? view?.error : null)) && (
+      {(error !== null || (data && loadError !== null)) && (
         <p className="panel-notice" data-tone="danger" role="alert">
-          {error ?? view?.error}
+          {error ?? errorSentence(loadError)}
         </p>
       )}
       {!data ? (
-        <p className="panel-empty" role={view?.error ? 'alert' : undefined}>
-          {view?.error ?? t('Loading the history…')}
+        <p className="panel-empty" role={loadError === null ? undefined : 'alert'}>
+          {loadError === null ? t('Loading the history…') : errorSentence(loadError)}
         </p>
       ) : data.earlier.length === 0 ? (
         <p className="share-hint">{t('Nothing earlier is kept. Once something in this tile changes, what was there before is here.')}</p>
@@ -167,7 +170,7 @@ export function TileContents({ name, title, client }: { name: string; title: str
               key={one.id ?? 'now'}
               one={one}
               now={now}
-              acting={state.actor !== null}
+              acting={acting}
               sending={sending}
               asking={asking !== null && asking === one.id}
               onPutBack={(yes) => (one.otherVersion && !yes ? setAsking(one.id) : void putBack(one, yes))}

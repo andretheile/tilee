@@ -1,6 +1,7 @@
 // The live stream of the page (`GET /api/events`): the one connection by which the hub says what changed. The
 // browser opens a stream again by itself after a short gap; one that it gave up is opened anew here.
 
+import { useCallback, useSyncExternalStore } from 'react';
 import { reconnectPause } from '../reach.ts';
 import { whenSignedOut } from './session.ts';
 
@@ -43,6 +44,30 @@ export function whenMissed(again: () => void): void {
 /** `then` runs when the stream is up the first time since the person signed in, with no gap before. */
 export function whenFirstUp(then: () => void): void {
   firstUp.push(then);
+}
+
+const GAPS = '';
+const counted = new Map<string, { n: number; hearers: Set<() => void> }>();
+
+/**
+ * How often the hub said `event` or the stream had a gap, in a component: for an answer that only one open window shows
+ * and asks for again when this is another number. Without an event the gaps alone.
+ */
+export function useHeard(event = GAPS): number {
+  let count = counted.get(event);
+  if (!count) {
+    const one = { n: 0, hearers: new Set<() => void>() };
+    const more = () => {
+      one.n++;
+      for (const hearer of [...one.hearers]) hearer();
+    };
+    if (event !== GAPS) hear(event, more);
+    whenMissed(more);
+    counted.set(event, (count = one));
+  }
+  const { hearers } = count;
+  const subscribe = useCallback((hearer: () => void) => (hearers.add(hearer), () => hearers.delete(hearer)), [hearers]);
+  return useSyncExternalStore(subscribe, () => count.n);
 }
 
 export const streamOpen = (): boolean => source !== null;

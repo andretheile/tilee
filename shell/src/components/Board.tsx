@@ -1,4 +1,4 @@
-import { MarkNotice } from './People.tsx';
+import { useHeld } from '../parts/held.ts';
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import {
   boardOrderForPage,
@@ -36,13 +36,13 @@ import { addToFolder, dissolved, withCollapsed, folderKeyFor, moveIntoFolder, ne
 import { besideDay, movedOnPhone, openPlaces, wholeRows, type Rect } from '../layout.ts';
 import { lastEmpty, useQuiet } from '../collapse.ts';
 import { useNewTiles } from '../show-new-tiles.ts';
-import { canReach, editWaits, type BoardClient, type ClientState, type TriggerState } from '../client.ts';
+import { canReach, editWaits, type BoardClient, type ClientState } from '../client.ts';
 import { dayText, linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNarrow, useNowUntil, usePath, useSearch, useToday } from '../hooks.ts';
 import type { TileMenuEntry } from '../parts/TileMenuPopover.tsx';
 import { hasAssistantHere } from '../rules/assistants.ts';
 import { KnowsWindow } from '../parts/knows-window.ts';
 import { boardSheetOf, closeFolder, closeSheet, folderOfPath, folderPageOf, graphShown, isFullSearch, openFolder, openInstead, setSheetFull, tileAddress, WIDGET_ROUTE } from '../sheet.ts';
-import { boardTitle, FolderNewsLine, nameWithout, shownTitle } from '../tile/index.ts';
+import { boardTitle, FolderNewsLine, MarkNotice, nameWithout, shownTitle, type Task, tasks, type TileTrouble, troubles, waitingTiles } from '../tile/index.ts';
 import { openEntries, openRows, saidNow, tilesDueToday, type LineAway } from '../list.ts';
 import { useLook } from '../look.ts';
 import { noBuilderSentence } from '../i18n/errors.ts';
@@ -208,7 +208,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
   const showAiOffer = useCallback(() => client.showFirstSteps('ai'), [client]);
   // The tile opened over the board or a folder, as a sheet, at its own address.
   const sheet = boardSheetOf(path);
-  const sheetTile = useHeldSheet(sheet, state.waitingTiles);
+  const sheetTile = useHeldSheet(sheet, useHeld(waitingTiles));
   // The opened tile as large as the window (`?full`).
   const search = useSearch();
   const sheetFull = isFullSearch(search);
@@ -291,8 +291,8 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
     board,
     tokens,
     client,
-    triggers: state.triggers,
-    trouble: state.tileTrouble,
+    tasks: useHeld(tasks),
+    trouble: useHeld(troubles),
     tileProps: sharing.tileProps,
     onSecrets: server ? openSecrets : undefined,
     onProjects: server ? openProjects : undefined,
@@ -654,7 +654,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
           {state.editNotice && <EditNotice message={state.editNotice.message} tone={state.editNotice.tone} onDismiss={() => client.dismissEditNotice()} />}
           {server && signinFailure && <EditNotice message={() => signinFailureText(signinFailure, state.mailOptions?.registration ?? null)} onDismiss={dismissSigninFailure} />}
           {/* What the user's tiles marked in their name, said outside the tiles. */}
-          {server && <MarkNotice notice={state.markNotice} client={client} settingsHref={settingsPath('people')} />}
+          {server && <MarkNotice />}
         </>
       )}
 
@@ -862,7 +862,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
             board={board}
             tokens={tokens}
             client={client}
-            triggers={state.triggers}
+            tasks={zone.tasks}
             zone="full"
             {...sharing.tileProps(sheetTile)}
             onSecrets={zone.onSecrets}
@@ -918,9 +918,9 @@ interface ZoneProps<T> {
   board: BoardResponse;
   tokens: ThemeTokens;
   client: BoardClient;
-  triggers: readonly TriggerState[];
+  tasks: readonly Task[];
   /** What went wrong in the frames of the person's tiles, for the marks of folders' covers. */
-  trouble: ClientState['tileTrouble'];
+  trouble: Readonly<Record<string, TileTrouble>>;
   /** Server mode: the share action and badge for the user's own tiles. */
   tileProps: ReturnType<typeof useSharing>['tileProps'];
   /** Server mode: opens the settings at Secrets. */
@@ -1038,7 +1038,7 @@ interface PinnedProps extends ZoneProps<PinnedEntry> {
 const NO_TILES: ReadonlySet<string> = new Set();
 
 /** The board's tiles and folders at their places, or a folder's tiles on its page. */
-function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tileProps, onSecrets, onProjects, onHub, titleOf, label, folder, arranging, removes, newOf, narrow, list = null, opened = null, dayKeys, day = null, due = NO_TILES, onArrange, placesOf, folderMenu, onInto, collapse }: PinnedProps) {
+function PinnedGrid({ entries, board, tokens, client, tasks, trouble, tileProps, onSecrets, onProjects, onHub, titleOf, label, folder, arranging, removes, newOf, narrow, list = null, opened = null, dayKeys, day = null, due = NO_TILES, onArrange, placesOf, folderMenu, onInto, collapse }: PinnedProps) {
   const nameOf = (entry: PinnedEntry) => (isFolder(entry) ? folderName(entry, titleOf) : titleOf(entry.widget));
   // The same grid and cells in arrange mode, so that no widget frame reloads. On a narrow screen
   // nothing is dragged on the grid: the column is ordered with buttons (PhoneMoves).
@@ -1076,7 +1076,7 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
   const open = mosaic && !arranging && !narrow ? openPlaces(dayRect ? [dayRect, ...placed] : placed) : [];
   const onDue = useMemo(() => dueTokens(tokens) ?? tokens, [tokens]);
   const onFolder = useMemo(() => folderTokens(tokens), [tokens]);
-  const zone = { board, tokens, client, triggers, trouble, tileProps, onSecrets, onProjects, onHub, titleOf };
+  const zone = { board, tokens, client, tasks, trouble, tileProps, onSecrets, onProjects, onHub, titleOf };
   const gridRef = arrange.gridRef;
   /** The entry that moved last on a phone and which way, so that the focus stays with it. */
   const [moved, setMoved] = useState<{ key: string; by: -1 | 1 } | null>(null);
@@ -1152,7 +1152,7 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
                   tokens={line !== undefined ? onLine : isDue ? onDue : tokens}
                   line={line}
                   client={client}
-                  triggers={triggers}
+                  tasks={tasks}
                   zone="pinned"
                   folder={folder}
                   {...tileProps(entry.widget)}
@@ -1268,9 +1268,9 @@ function FolderCover({ folder, name, zone, menu, line }: { folder: PinnedFolder;
   const tiles = narrow ? phoneCover(folder) : folderTiles(folder);
   const open = () => openFolder(folder.folder);
   // The one mark of a tile, when any tile of the folder has something wrong; what waits for an answer is only among the notices.
-  const wrongOne = (widget: string) => tileWrong(board, widget, zone.triggers, zone.trouble[widget] !== undefined);
+  const wrongOne = (widget: string) => tileWrong(board, widget, zone.tasks, zone.trouble[widget] !== undefined);
   const wrong = tiles.some((tile) => wrongOne(tile.widget));
-  const news = <FolderNewsLine client={client} board={board} tiles={tiles.map((tile) => tile.widget)} titleOf={titleOf} title={name} onOpen={open} />;
+  const news = <FolderNewsLine board={board} tiles={tiles.map((tile) => tile.widget)} titleOf={titleOf} title={name} onOpen={open} />;
   if (folder.cover !== undefined) {
     const foot = (
       <p className="folder-foot" onClick={open}>
@@ -1288,7 +1288,7 @@ function FolderCover({ folder, name, zone, menu, line }: { folder: PinnedFolder;
         board={board}
         tokens={tokens}
         client={client}
-        triggers={zone.triggers}
+        tasks={zone.tasks}
         zone="pinned"
         {...zone.tileProps(folder.cover)}
         onSecrets={zone.onSecrets}

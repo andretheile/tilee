@@ -10,7 +10,7 @@ import { useAction } from '../action.ts';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
-import { TileMenuPopover, type TileMenuEntry } from '../parts/TileMenuPopover.tsx';
+import { TileMenuPopover, type TileMenuEntry, type TilePhone, type TileRefresh, type TileSwitch } from '../parts/TileMenuPopover.tsx';
 import { useWindow } from '../windows.ts';
 import { CloseButton } from './CloseButton.tsx';
 import { LoadingRows } from './Skeleton.tsx';
@@ -191,26 +191,6 @@ export function TileMenu({
         )}
     </div>
   );
-}
-
-/** A switch in the menu that is the person's own for the tile. */
-export interface TileSwitch {
-  on: boolean;
-  toggle: () => void;
-}
-
-/** The switch that sends a tile's lines in Today to the person's phone too. */
-export interface TilePhone extends TileSwitch {
-  /** A day's limit held one of its lines back today. */
-  held: boolean;
-}
-
-/** A command of the tile's own that may not be possible now: its words, and why not in `title`. */
-export interface TileRefresh {
-  label: string;
-  disabled: boolean;
-  title?: string;
-  run: () => void;
 }
 
 /** What a push is not. */

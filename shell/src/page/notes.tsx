@@ -14,7 +14,7 @@ import { InstructionsOf, KnowsDialog, memoryCard, MemoryTile, NotebookGraph, Not
 import { KnowsWindow } from '../parts/knows-window.ts';
 import { kept } from '../server/index.ts';
 import type { Conversation } from '../shared/index.ts';
-import { shownTitle } from '../tile/index.ts';
+import { ensureData, shownTitle, subscribeData } from '../tile/index.ts';
 
 type State = ReturnType<typeof client.getState>;
 
@@ -56,7 +56,7 @@ const DOES: Omit<Surroundings, 'board' | 'onHub' | 'acting' | 'tileChats' | 'tit
   },
   showAnswer: (conversation, message) => client.showAnswer(conversation as Conversation, message),
   newConversation: (conversation) => client.newConversation(conversation),
-  tileData: { hear: (tile, hearer) => client.subscribeData(tile, hearer), load: (tile) => client.ensureData(tile) },
+  tileData: { hear: subscribeData, load: ensureData },
   putOnBoard: (tile) => client.putOnBoard(tile, client.getState().board!.widgets[tile]!.manifest.size),
   showTile: (tile) => client.showTile(tile),
   answered: () => void kept('GET /api/notices').load(),

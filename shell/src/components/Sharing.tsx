@@ -3,12 +3,12 @@
 
 import { useAction } from '../action.ts';
 import { BarOrnament } from './Ornament.tsx';
-import { MarkNotice } from './People.tsx';
 import { useCallback, useEffect, useId, useRef, useState, type ComponentType } from 'react';
 import { isFarOwner, parseWidgetRef, PERSON_ADDRESS_MAX, type BoardResponse, type MemberOf, type OwnedList, type SharedWidget, type SharesResponse, type ThemeTokens } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { linkTo, useSearch } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
+import { useHeld } from '../parts/held.ts';
 import { BackToBoard, EditNotice, firstSteps, ToTop, TopBar } from './Chrome.tsx';
 import { usePageChat } from './Chat.tsx';
 import { PageFoot } from './Foot.tsx';
@@ -24,8 +24,7 @@ import { SharedTile } from './Tile.tsx';
 import { TileSheet, useHeldSheet } from './TileSheet.tsx';
 import { offers } from '../parts/offers.ts';
 import { closeSheet, isFullSearch, openTile, setSheetFull } from '../sheet.ts';
-import { settingsPath } from '../settings-place.ts';
-import { endedSentence, endedText, joinAnd, shownTitle } from '../tile/index.ts';
+import { endedSentence, endedText, joinAnd, MarkNotice, shownTitle, waitingTiles } from '../tile/index.ts';
 
 const LISTS_PER_USER = 20;
 
@@ -73,7 +72,7 @@ function SubPage({ board, tokens, state, client, current, children, sheet = null
       <TopBar bar={bar} board={board} state={state} client={client} place={current} heading={<BackToBoard board={board} />} ornament={<BarOrnament board={board} tokens={tokens} />} chat={sheetOpen ? null : chat.bar} onFirstSteps={firstSteps(state, client)} />
       <ActingBanner state={state} client={client} />
       {state.editNotice && <EditNotice message={state.editNotice.message} tone={state.editNotice.tone} onDismiss={() => client.dismissEditNotice()} />}
-      <MarkNotice notice={state.markNotice} client={client} settingsHref={settingsPath('people')} />
+      <MarkNotice />
       <nav className="tabs" aria-label={t('Sharing')}>
         <a className="tab" href="/shared" aria-current={current === 'shared' ? 'page' : undefined} onClick={linkTo('/shared')}>
           {t('Shared with me')}
@@ -115,7 +114,7 @@ interface SharedProps {
  */
 export function SharedView({ board, tokens, state, client, sheet: asked }: SharedProps & { sheet: { owner: string; name: string } | null }) {
   const title = t('Shared with me');
-  const sheet = parseWidgetRef(useHeldSheet(asked && `@${asked.owner}/${asked.name}`, state.waitingTiles) ?? '');
+  const sheet = parseWidgetRef(useHeldSheet(asked && `@${asked.owner}/${asked.name}`, useHeld(waitingTiles)) ?? '');
   const sheetOpen = asked !== null;
   const opened = sheet ? state.shared?.widgets.find((w) => w.owner.handle === sheet.owner && w.name === sheet.name) : undefined;
   // Not shared any more, but on the person's board while it was: its last title.
@@ -168,15 +167,12 @@ export function SharedView({ board, tokens, state, client, sheet: asked }: Share
                 revision={opened.revision}
                 url={opened.url}
                 tokens={tokens}
-                source={client}
                 zone="full"
                 onClose={closeTile}
                 titleId={sheetTitleId}
                 full={{ on: sheetFull, toggle: () => setSheetFull(!sheetFull) }}
                 access={opened.access}
                 viewer={board.user}
-                write={opened.access === 'edit' ? (data, base, how) => client.putData(opened.ref, data, base, how) : undefined}
-                changesWait={state.waitingTiles.includes(opened.ref)}
                 people={opened.people}
                 onPeopleAnswer={(answer) => client.answerPeople(opened.ref, answer)}
                 myName={state.me?.name ?? null}
@@ -240,15 +236,12 @@ export function SharedView({ board, tokens, state, client, sheet: asked }: Share
                       revision={widget.revision}
                       url={widget.url}
                       tokens={tokens}
-                      source={client}
                       zone="shared"
                       onOpen={() => openTile(widget.ref, 'shared')}
                       embed={widget.manifest.kind === 'embed' && widget.manifest.embed ? { url: widget.url, host: new URL(widget.url).host, allowed: true } : undefined}
                       place={<PlaceButton widgetRef={widget.ref} title={shownTitle(widget.manifest)} ownerName={widget.owner.name} size={widget.manifest.size} state={state} client={client} />}
                       access={widget.access}
                       viewer={board.user}
-                      write={widget.access === 'edit' ? (data, base, how) => client.putData(widget.ref, data, base, how) : undefined}
-                      changesWait={state.waitingTiles.includes(widget.ref)}
                       people={widget.people}
                       onPeopleAnswer={(answer) => client.answerPeople(widget.ref, answer)}
                       myName={state.me?.name ?? null}

@@ -21,6 +21,7 @@ import { TodayPart, useLinesAway } from './day/index.ts';
 import { LookInUse } from './look.ts';
 import { today, WithDay } from './page/day.tsx';
 import { WithNotes } from './page/notes.tsx';
+import { useProposals } from './page/tile.ts';
 import { boardSheetOf, folderOfPath, SHARED_WIDGET_ROUTE } from './sheet.ts';
 import { wall } from './wall.ts';
 
@@ -36,6 +37,7 @@ interface Props {
 }
 
 export function SignedIn({ path, board, tokens, state }: Props) {
+  useProposals(board.mode === 'server' ? board.user : null);
   // A tile opened over the board: its sheet, at its own address.
   const sheet = boardSheetOf(path);
   // Someone else's tile opened over Shared with me.
@@ -68,8 +70,6 @@ export function SignedIn({ path, board, tokens, state }: Props) {
   const signIn = !wall && board.mode === 'server' && state.login ? <SignInDialog key={state.login.agent} login={state.login} client={client} /> : null;
   // So does a widget's connect script.
   const connect = !wall && board.mode === 'server' && state.connect ? <ConnectDialog key={state.connect.widget} connect={state.connect} client={client} /> : null;
-  // And a file that a tile's own reader reads.
-  const reading = !wall && board.mode === 'server' && state.fileReading ? <FileReadingWindow key={state.fileReading.n} asked={state.fileReading} client={client} state={state} /> : null;
   return (
     <WithDay state={state}>
       <WithNotes state={state}>
@@ -80,7 +80,7 @@ export function SignedIn({ path, board, tokens, state }: Props) {
         </LookInUse>
         {signIn}
         {connect}
-        {reading}
+        <FileReadingWindow />
       </WithNotes>
     </WithDay>
   );

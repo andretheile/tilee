@@ -3,6 +3,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { client } from '../board-client.ts';
+import '../page/tile.ts';
 import { PlaceButton, type PlaceButtonProps } from './Place.tsx';
 
 /** Loads the visitor's board and follows it until the function it answers is called. */

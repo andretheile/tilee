@@ -5,24 +5,29 @@
 // widget's folder alone, as one new version; its data is not touched. At its foot, for a tile that can
 // have one, the way to its push address: a developer's thing, kept out of the tile's menu.
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { WidgetHistoryCommit } from '../shared/index.ts';
-import { errorSentence, HubError, isWaking, notWoken, type BoardClient } from '../client.ts';
-import { fullTime, relativeTime, useNow } from '../hooks.ts';
-import { formatNumber, t } from '../i18n/index.ts';
-import { useWindow } from '../windows.ts';
+import { useEffect, useRef, useState } from 'react';
 import { CloseButton } from '../components/CloseButton.tsx';
-import { RestoreNotice } from '../components/History.tsx';
-import { TileContents } from './TileContents.tsx';
 import { WithHint } from '../components/Hint.tsx';
 import { AlertIcon, SpinnerIcon } from '../components/icons.tsx';
-import { versionLines } from '../restored.ts';
 import { waitingWord } from '../components/Waking.tsx';
+import { errorSentence, notWoken } from '../error-sentence.ts';
+import { fullTime, relativeTime, useNow } from '../hooks.ts';
+import { formatNumber, t } from '../i18n/index.ts';
+import { useHeld } from '../parts/held.ts';
+import { useAnswer } from '../parts/use-answer.ts';
+import { HubError } from '../request.ts';
+import { versionLines } from '../restored.ts';
+import { isWaking } from '../rules/workspace.ts';
+import { ask, useHeard, type WidgetHistoryCommit } from '../server/index.ts';
+import { useWindow } from '../windows.ts';
+import { useAround } from './around.ts';
+import { RestoreNotice } from './RestoreNotice.tsx';
+import { restoreTile, tasks } from './tasks.ts';
+import { TileContents } from './TileContents.tsx';
 
 interface Props {
   name: string;
   title: string;
-  client: BoardClient;
   online: boolean;
   onClose: () => void;
   /** Opens the tile's push address, in place of this dialog; none for an embed or a site. */
@@ -40,9 +45,10 @@ function dataVersionNote(chosen: number | null, current: number | null): string 
     : t('This version expects its data in a newer form (version {version}, now {now}). It may not show your current data correctly.', values);
 }
 
-export function WidgetHistoryDialog({ name, title, client, online, onClose, onPush, contents }: Props) {
+export function WidgetHistoryDialog({ name, title, online, onClose, onPush, contents }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
-  const state = useSyncExternalStore(client.subscribe, client.getState);
+  const workspace = useAround((page) => page.board()?.workspace);
+  const actor = useAround((page) => page.actor());
   const now = useNow();
   const [confirming, setConfirming] = useState<string | null>(null);
   const [sending, setSending] = useState<string | null>(null);
@@ -51,10 +57,9 @@ export function WidgetHistoryDialog({ name, title, client, online, onClose, onPu
   const [refocus, setRefocus] = useState<string | null>(null);
 
   useWindow(ref);
-  useEffect(() => {
-    void client.openWidgetHistory(name);
-    return () => client.closeWidgetHistory(name);
-  }, [client, name]);
+  const { value: history, error: loadError } = useAnswer(() => ask('GET /api/widgets/{tile}/history', { tile: name }), [name, useHeard('history')]);
+  // Nothing of it was saved yet.
+  const missing = loadError instanceof HubError && loadError.code === 'unknown_widget';
 
   useEffect(() => {
     if (!refocus) return;
@@ -62,22 +67,20 @@ export function WidgetHistoryDialog({ name, title, client, online, onClose, onPu
     setRefocus(null);
   }, [refocus]);
 
-  const view = state.widgetHistory?.name === name ? state.widgetHistory : null;
-  const history = view?.data ?? null;
-  const restores = state.triggers.filter((tr) => tr.type === 'restore' && tr.widget === name);
-  const restore = restores.at(-1);
+  const restores = useHeld(tasks).filter((task) => task.type === 'restore');
+  const restore = restores.find((task) => task.widget === name);
   const pending = restore?.status === 'pending' ? restore : null;
   // A restore of the whole board, or of another widget, waits for nothing here; the workspace takes one at a time.
-  const busy = state.triggers.some((tr) => tr.type === 'restore' && tr.status === 'pending');
+  const busy = restores.some((task) => task.status === 'pending');
   const shown = history?.title ?? title;
   // A restore wakes a sleeping workspace and waits for it, and says so.
-  const waking = isWaking(state.board?.workspace);
+  const waking = isWaking(workspace);
 
   const start = async (commit: WidgetHistoryCommit) => {
     setSending(commit.sha);
     setRequestError(null);
     try {
-      await client.restoreWidget(name, commit.sha);
+      await restoreTile(name, commit.sha);
       setConfirming(null);
     } catch (error) {
       setRequestError(
@@ -107,7 +110,7 @@ export function WidgetHistoryDialog({ name, title, client, online, onClose, onPu
           <CloseButton onClick={() => ref.current?.close()} />
         </header>
 
-        {contents && <TileContents name={name} title={shown} client={client} />}
+        {contents && <TileContents name={name} title={shown} />}
 
         <section className="widget-history-part" aria-labelledby="widget-history-built" data-testid="history-built">
           <WithHint about={t('How it is built')} hint={<p>{t('Every saved version of this tile. Restoring adds a new version with its files as they were; its data stays as it is.')}</p>}>
@@ -120,27 +123,25 @@ export function WidgetHistoryDialog({ name, title, client, online, onClose, onPu
               {t('Your AI is offline. You can restore once it is back.')}
             </p>
           )}
-          <RestoreNotice trigger={restore} commits={history?.commits ?? []} onDismiss={(id) => client.dismissTrigger(id)} />
+          <RestoreNotice task={restore} commits={history?.commits ?? []} />
           {requestError && (
             <p className="panel-notice" data-tone="danger" role="alert">
               {requestError}
             </p>
           )}
 
-          {!view || (!history && !view.missing && !view.error) ? (
-            <p className="panel-empty">{t('Loading the history…')}</p>
-          ) : view.missing ? (
+          {missing ? (
             <p className="panel-empty">{t('No saved versions of this tile yet. They appear once a change to it has been saved.')}</p>
           ) : !history ? (
-            <p className="panel-empty" role="alert">
-              {view.error}
+            <p className="panel-empty" role={loadError === null ? undefined : 'alert'}>
+              {loadError === null ? t('Loading the history…') : errorSentence(loadError)}
             </p>
           ) : (
             <ol className="commits widget-commits" aria-label={t('Versions of “{title}”', { title: shown })}>
               {history.commits.map((commit, index) => {
                 const current = index === 0;
                 const isPending = pending?.sha === commit.sha;
-                const { subject, author } = versionLines(commit, history.commits, now, state.actor, { own: true });
+                const { subject, author } = versionLines(commit, history.commits, now, actor, { own: true });
                 const note = dataVersionNote(commit.dataVersion, history.dataVersion);
                 return (
                   <li key={commit.sha} className="commit" data-current={current || undefined} data-sha={commit.sha}>
@@ -221,9 +222,9 @@ export function WidgetHistoryDialog({ name, title, client, online, onClose, onPu
               })}
             </ol>
           )}
-          {view?.error && history && (
+          {history && loadError !== null && !missing && (
             <p className="form-error" role="alert">
-              {view.error}
+              {errorSentence(loadError)}
             </p>
           )}
         </section>

@@ -1,6 +1,6 @@
 // A tile that knows its people, on the page: the step before such a tile,
 // the owner's switch in the share dialog, the person's answers and own marks in the
-// settings, and the notice of what was marked in their name.
+// settings.
 //
 // The step stands in the tile's place, instead of its frame, the first time a person opens it, so the
 // tile learns nothing of them before they answered: it is text and two buttons of the same kind, read
@@ -12,11 +12,11 @@
 import { useEffect, useId, useState } from 'react';
 import type { AccountUser, AskStop, PageAuthor, PeopleAnswer, TilePeople } from '../shared/index.ts';
 import { useAction } from '../action.ts';
-import { errorSentence, type BoardClient, type ClientState, type MarkNoticeState } from '../client.ts';
-import { fullTime, linkTo } from '../hooks.ts';
+import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
+import { fullTime } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { WithHint } from './Hint.tsx';
-import { CloseIcon, SpinnerIcon, UsersIcon } from './icons.tsx';
+import { SpinnerIcon, UsersIcon } from './icons.tsx';
 import { settingsPlace } from '../settings-place.ts';
 import { LoadingRows } from './Skeleton.tsx';
 
@@ -297,46 +297,5 @@ function AnswerRow({ row, own, client }: { row: NonNullable<ClientState['peopleA
         </p>
       )}
     </li>
-  );
-}
-
-/** How long the notice of marks stays after the last mark it tells of. */
-const NOTICE_MS = 12_000;
-
-/**
- * What the person's frames marked in their name lately, said by the page outside the frames,
- * gathered per tile; with the way to see and clear their marks in the settings.
- */
-export function MarkNotice({ notice, client, settingsHref }: { notice: MarkNoticeState | null; client: BoardClient; settingsHref: string }) {
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => client.dismissMarkNotice(), Math.max(0, notice.at + NOTICE_MS - Date.now()));
-    return () => window.clearTimeout(timer);
-  }, [notice, client]);
-  if (!notice) return null;
-  return (
-    <div className="mark-notice" role="status" aria-live="polite" data-testid="mark-notice">
-      <ul>
-        {notice.tiles.map((tile) => (
-          <li key={tile.key}>
-            {[
-              tile.set > 0 ? t('You marked 1 thing in “{title}”.|You marked {n} things in “{title}”.', { n: tile.set, title: tile.title }) : null,
-              tile.cleared > 0 ? t('You cleared 1 of your marks in “{title}”.|You cleared {n} of your marks in “{title}”.', { n: tile.cleared, title: tile.title }) : null,
-              tile.clearedAll > 0
-                ? t('You cleared everyone’s marks of 1 thing in “{title}”.|You cleared everyone’s marks of {n} things in “{title}”.', { n: tile.clearedAll, title: tile.title })
-                : null,
-            ]
-              .filter(Boolean)
-              .join(' ')}
-          </li>
-        ))}
-      </ul>
-      <a className="link-button" href={settingsHref} onClick={linkTo(settingsHref)}>
-        {t('See your marks')}
-      </a>
-      <button type="button" className="icon-button" aria-label={t('Dismiss')} onClick={() => client.dismissMarkNotice()}>
-        <CloseIcon size={12} />
-      </button>
-    </div>
   );
 }
