@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use aws_lc_rs::rand;
 use axum::http::StatusCode;
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_kit::limits::Wait;
 use tilee_kit::secrets::is_same;
@@ -77,19 +78,30 @@ pub(super) struct Challenge {
     proven: Option<Time>,
 }
 
-/// As the page gets it.
-#[derive(Debug, Serialize)]
+/// What somebody claims, as the page gets it.
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "CodeCurrent")]
 pub(crate) struct Shown {
-    pub purpose: &'static str,
+    pub purpose: Purpose,
     pub address: String,
-    pub state: &'static str,
+    pub state: State,
     pub expires_at: Time,
-    /// `None` when it is not sent again.
+    /// Null when it is not sent again.
     pub resend_at: Option<Time>,
     pub sends_left: u32,
     /// Whose account it is, which only the right code tells.
     pub handle: Option<String>,
+}
+
+/// How far a claim is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(rename = "CodeState")]
+pub(crate) enum State {
+    Sent,
+    /// The right code was typed.
+    Verified,
 }
 
 impl Claim {
@@ -210,9 +222,9 @@ impl Challenge {
         let sends_left = self.claim.sends().saturating_sub(self.sends);
         let handle = self.claim.handle().filter(|_| self.is_proven()).map(str::to_owned);
         Shown {
-            purpose: name(self.claim.purpose()),
+            purpose: self.claim.purpose(),
             address: self.claim.address.to_string(),
-            state: if self.is_proven() { "verified" } else { "sent" },
+            state: if self.is_proven() { State::Verified } else { State::Sent },
             expires_at: self.began + CODE_LIFE,
             resend_at: (sends_left > 0 && !self.is_proven() && self.wrong < TRIES).then(|| self.last_sent + BETWEEN),
             sends_left,
@@ -226,15 +238,6 @@ impl Challenge {
             return Some("tries");
         }
         (now >= self.began + CODE_LIFE).then_some("time")
-    }
-}
-
-/// What a claim is for, as the page and the log have it.
-pub(super) const fn name(purpose: Purpose) -> &'static str {
-    match purpose {
-        Purpose::SignUp => "signup",
-        Purpose::NewPassword => "reset",
-        Purpose::Address => "address",
     }
 }
 
@@ -279,9 +282,9 @@ mod tests {
             let mut challenge = challenge(Purpose::NewPassword, true);
             let code = code_of(&challenge);
             assert!(code.len() == 8 && code.bytes().all(|b| b.is_ascii_digit()));
-            assert_eq!((challenge.shown().state, challenge.shown().handle), ("sent", None));
+            assert_eq!((challenge.shown().state, challenge.shown().handle), (State::Sent, None));
             assert_eq!(challenge.is_typed(&typed(&code), NOW + MINUTE), Ok(()));
-            assert_eq!((challenge.shown().state, challenge.shown().handle.as_deref()), ("verified", Some("anna")));
+            assert_eq!((challenge.shown().state, challenge.shown().handle.as_deref()), (State::Verified, Some("anna")));
             assert_eq!(challenge.ends(), NOW + MINUTE + PROOF_LIFE);
             assert_eq!(challenge.may_be_typed(NOW + MINUTE).unwrap_err().code(), "already_verified");
             assert_eq!(challenge.may_be_sent(NOW + MINUTE).unwrap_err().code(), "already_verified");
@@ -300,7 +303,7 @@ mod tests {
         assert!(old.may_be_typed(NOW + CODE_LIFE - Duration::from_millis(1)).is_ok());
         for (challenge, at) in [(&tried, NOW), (&old, NOW + CODE_LIFE)] {
             assert_eq!((challenge.may_be_typed(at).unwrap_err().code(), challenge.may_be_sent(at).unwrap_err().code()), ("code_expired", "code_expired"));
-            assert_eq!(challenge.shown().state, "sent");
+            assert_eq!(challenge.shown().state, State::Sent);
         }
         assert_eq!(code_of(&tried), code);
     }

@@ -21,7 +21,7 @@ use futures_util::future::BoxFuture;
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::json;
-use tilee_boards::{Board, Part, Shown, Stored, View};
+use tilee_boards::{Board, Part, Shown, Stored, Types, View};
 use tilee_channels::{Asker, Notice};
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Answer, Caller, Everyone, Refusal, Time};
@@ -569,6 +569,12 @@ fn busy() -> Refusal {
 /// Which of an account's tiles have a playbook, on the board of its person.
 pub(crate) struct OnBoard(pub Chat);
 
+#[derive(Serialize, JsonSchema)]
+struct OnTile {
+    /// Whether the assistant goes by the tile's instructions for it. Only where there are some.
+    playbook: OnOff,
+}
+
 impl Part for OnBoard {
     fn adds<'a>(&'a self, shown: &'a mut Shown) -> BoxFuture<'a, Answer<()>> {
         Box::pin(async {
@@ -579,9 +585,13 @@ impl Part for OnBoard {
             let playbooks =
                 self.0.kit.look_at_all(move |everyone| if chat.boards.is_on_hub(everyone, &account)? { Ok(Vec::new()) } else { chat.playbooks(everyone, &account, &draft) });
             for playbook in playbooks.await?.into_iter().filter(|playbook| shown.board.tiles.contains_key(&*playbook.widget)) {
-                shown.tiles.entry(playbook.widget).or_default().set("playbook", playbook.state);
+                shown.tiles.entry(playbook.widget).or_default().add(OnTile { playbook: playbook.state });
             }
             Ok(())
         })
+    }
+
+    fn says(&self, types: &mut Types<'_>) {
+        types.tiles_may_have::<OnTile>();
     }
 }

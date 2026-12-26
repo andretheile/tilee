@@ -30,8 +30,9 @@ impl Profile {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "AccountKind")]
 pub enum Kind {
     Person,
     /// It stands for a thing and never signs in: its managers act for it.
@@ -55,7 +56,7 @@ impl FromSql for Kind {
 }
 
 /// Where an account's board lives.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum WorkspaceMode {
     Hub,
@@ -92,6 +93,12 @@ impl FromSql for WorkspaceMode {
 pub struct Named {
     pub handle: String,
     pub name: String,
+}
+
+impl From<Profile> for Named {
+    fn from(Profile { handle, name, .. }: Profile) -> Self {
+        Self { handle, name }
+    }
 }
 
 /// The same with its id, for the hub alone.

@@ -118,7 +118,7 @@ CREATE TABLE releases (
 macro_rules! words {
     ($(#[$doc:meta])* $name:ident { $($(#[$about:meta])* $word:ident = $text:literal,)+ }) => {
         $(#[$doc])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
         pub enum $name { $($(#[$about])* #[serde(rename = $text)] $word,)+ }
 
         impl rusqlite::types::ToSql for $name {

@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tilee_kit::{Answer, Own, Time};
@@ -169,7 +170,8 @@ impl Kept {
 }
 
 /// A line of a tile as somebody sees it in Today.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(rename = "NowLine")]
 pub(crate) struct Shown {
     /// The tile, as their board names it.
     pub widget: TileRef,
@@ -177,9 +179,11 @@ pub(crate) struct Shown {
     pub line: Line,
     /// They hid it, until the tile says something else.
     #[serde(rename = "dismissed", skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(extend("const" = true))]
     pub hidden: bool,
     /// The tile's script says it, and not its page.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(extend("const" = true))]
     pub script: bool,
     /// Whether they can finish it here, or its matter is done. Without it, there is nothing to press.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -201,8 +205,9 @@ pub(crate) struct Shown {
     pub owner: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(inline)]
 pub(crate) enum Tick {
     Open,
     Made,

@@ -1,7 +1,7 @@
 // What the server asks of its administrators. Only they read these: a workspace is called one here.
 
-import { client } from '../../board-client.ts';
-import { askProposal, failureText } from '../../components/Proposals.tsx';
+import { hostFailure, openProposal } from '../../gallery/index.ts';
+import { retryWorkspace } from '../../entry/index.ts';
 import { relativeTime } from '../../hooks.ts';
 import { t } from '../../i18n/index.ts';
 import { openSettings, type WordsOf } from './words.ts';
@@ -16,14 +16,14 @@ export const administratorNotices: WordsOf<Kind> = {
       label: t('Open Proposals'),
       run: () => {
         openSettings('proposals');
-        askProposal(notice.proposal);
+        openProposal.set(notice.proposal);
       },
     },
   }),
   'admin-workspace-failed': (notice) => ({
     title: t('The workspace of @{handle} could not be made', { handle: notice.handle }),
     sentence: null,
-    action: { label: t('Try again'), stays: true, run: () => client.retryWorkspace(notice.handle) },
+    action: { label: t('Try again'), stays: true, run: () => retryWorkspace(notice.handle) },
   }),
   'admin-removal': (notice, { now }) => ({
     title: t('Remove the workspace of @{handle} by hand', { handle: notice.handle }),
@@ -37,7 +37,7 @@ export const administratorNotices: WordsOf<Kind> = {
   }),
   'admin-gallery-account': (notice) => ({
     title: t('The gallery account does not work'),
-    sentence: failureText(notice.failure),
+    sentence: hostFailure(notice.failure),
     action: { label: t('Open Proposals'), run: () => openSettings('proposals') },
   }),
 };

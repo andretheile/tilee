@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse as _, Response};
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Map, json};
 use tilee_boards::origins::Origin;
@@ -35,24 +36,27 @@ use crate::followed::{Kept, judge_again};
 use crate::ids::Id;
 
 /// What a person was shown of what they take, and says yes to.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, JsonSchema)]
 pub struct Agreed {
-    /// The files that a take writes, as [`super::ShownWhole`] names them.
+    /// The files that a take writes.
     pub hash: Option<Sha256>,
+    /// The script that somebody else wrote.
     pub script: Option<Seen>,
     /// The project of packages that is set up.
     pub project: Option<Sha256>,
     pub playbook: Option<Follows>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(inline)]
 pub enum Seen {
     Seen,
 }
 
 /// Whether the assistant is to follow the instructions that come with a tile.
-#[derive(Debug, PartialEq, Eq, Deserialize)]
+#[derive(Debug, PartialEq, Eq, Deserialize, JsonSchema)]
+#[schemars(inline)]
 #[serde(untagged, expecting = "playbook is the SHA-256 of the instructions shown, or \"no\"")]
 pub enum Follows {
     /// These, which the person read.
@@ -60,8 +64,9 @@ pub enum Follows {
     Not(No),
 }
 
-#[derive(Debug, PartialEq, Eq, Deserialize)]
+#[derive(Debug, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(inline)]
 pub enum No {
     No,
 }
@@ -295,7 +300,7 @@ impl Library {
             let changed = self.boards.change(caller, Edit::Take(take)).await?;
             let answer = changed.answer();
             turn.brings(changed, Arc::new(whole), follows).await;
-            return Ok(answer);
+            return Ok(answer.into_response());
         }
         let whole = Arc::new(whole);
         let coming = Coming { id, whole: &whole, language: reader.language, is_newer: false };

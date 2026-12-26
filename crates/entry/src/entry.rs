@@ -4,13 +4,14 @@ use std::sync::Arc;
 
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
-use axum::http::{HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Json, Response};
+use axum::http::{HeaderName, HeaderValue, StatusCode, header};
+use axum::response::{AppendHeaders, IntoResponse, Json, Response};
 use serde_json::Value;
 use tilee_kit::clients::PastProxies;
 use tilee_kit::limits::Wait;
 use tilee_kit::secrets::{hash, random_secret};
 use tilee_kit::settings::Wrong;
+use tilee_kit::typed::{Form, Gives, Takes};
 use tilee_kit::{Answer, By, Caller, Everyone, Kit, Refusal};
 use tilee_mail::Post;
 use tilee_rules::Language;
@@ -82,6 +83,15 @@ impl IntoResponse for SignedIn {
     }
 }
 
+impl Gives for SignedIn {
+    fn says(form: &mut Form) {
+        Json::<Me>::says(form);
+    }
+}
+
+/// An answer with which the browser keeps cookies, or forgets them.
+pub(crate) type WithCookies<G> = (AppendHeaders<Vec<(HeaderName, HeaderValue)>>, G);
+
 impl Entry {
     pub fn new(kit: Arc<Kit>, post: Post, texts: Texts) -> Result<Self, Wrong> {
         let here = Server::at(kit.settings.origin.as_str()).map_err(|_| Wrong(format!("PUBLIC_ORIGIN has no name that a server can have: {}", kit.settings.origin)))?;
@@ -150,6 +160,8 @@ impl<S: Sync> FromRequestParts<S> for Person {
     }
 }
 
+impl Takes for Person {}
+
 /// One of those who run the server, on a board of their own: while they act for a page account they are that for everybody
 /// who looks at the screen, and see nothing of all accounts.
 pub(crate) struct Administrator(pub Person);
@@ -164,6 +176,8 @@ impl<S: Sync> FromRequestParts<S> for Administrator {
     }
 }
 
+impl Takes for Administrator {}
+
 /// The request comes from a page of this server, which browsers say of it. Nobody has to be signed in for what asks for
 /// this, and so no other site may have a visitor's browser do it. That another site's name is refused is the kit's.
 pub(crate) struct FromPage;
@@ -176,6 +190,8 @@ impl<S: Sync> FromRequestParts<S> for FromPage {
         is_said.then_some(Self).ok_or_else(|| Refusal::forbidden("forbidden_origin", "a request that changes something must carry the board’s own Origin"))
     }
 }
+
+impl Takes for FromPage {}
 
 /// The request comes from a browser out there, and what changes something from a page of this server. A workspace reaches
 /// the hub directly, and nothing in it is to have the server write to people, or to open an account of theirs.
@@ -193,6 +209,8 @@ impl<S: Sync> FromRequestParts<S> for FromOutside {
         (!is_past).then_some(Self).ok_or_else(inside)
     }
 }
+
+impl Takes for FromOutside {}
 
 /// The address that a body has.
 pub(crate) fn address_of(typed: &Value) -> Answer<EmailAddress> {

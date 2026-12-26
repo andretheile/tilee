@@ -8,10 +8,10 @@ use std::time::Duration;
 use axum::body::Bytes;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
-use axum::response::Response;
-use axum::routing::get;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
+use tilee_kit::typed::{Written, get};
 use tilee_kit::{Answer, Refusal, Routes, Who, aside};
 use tilee_rules::Language;
 use tilee_rules::clock::Zone;
@@ -45,16 +45,27 @@ struct List {
     tag: HeaderValue,
 }
 
-/// An entry as a visitor sees it: `VisitorEntry` in the page's types.
-#[derive(Serialize)]
+/// The starters, and the ideas of the galleries.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "VisitorGalleryResponse")]
+struct SeenByAll<'a> {
+    entries: Vec<Seen<'a>>,
+}
+
+/// An entry as a visitor sees it.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "VisitorEntry")]
 struct Seen<'a> {
     #[serde(flatten)]
     about: About<'a>,
+    /// Where its preview is.
     preview: String,
+    /// The made-up data that it is shown with.
     example: Value,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "VisitorsAsked")]
 struct Asked {
     lang: Option<String>,
 }
@@ -77,7 +88,7 @@ async fn only_read(State(library): State<Arc<Library>>, method: Method) -> Refus
     refusal.header(header::ALLOW, HeaderValue::from_static("GET, HEAD"))
 }
 
-async fn list(State(library): State<Arc<Library>>, Query(asked): Query<Asked>, headers: HeaderMap) -> Answer<Response> {
+async fn list(State(library): State<Arc<Library>>, Query(asked): Query<Asked>, headers: HeaderMap) -> Answer<Written<SeenByAll<'static>>> {
     let language = if asked.lang.as_deref() == Some("de") { Language::De } else { Language::En };
     let List { body, tag, .. } = library.for_visitors(language).await?;
     let named = [
@@ -85,7 +96,7 @@ async fn list(State(library): State<Arc<Library>>, Query(asked): Query<Asked>, h
         (header::CONTENT_TYPE, HeaderValue::from_static("application/json; charset=utf-8")),
         (header::ETAG, tag),
     ];
-    Ok(tilee_web::unless_held(&headers, HeaderMap::from_iter(named), body))
+    Ok(Written::kept(tilee_web::unless_held(&headers, HeaderMap::from_iter(named), body)))
 }
 
 impl Library {
@@ -103,7 +114,7 @@ impl Library {
         let library = Arc::clone(self);
         let made = aside(move || {
             let seen = |whole| library.seen(whole, language);
-            Ok(json!({ "entries": all.iter().filter_map(seen).collect::<Vec<_>>() }).to_string())
+            serde_json::to_string(&SeenByAll { entries: all.iter().filter_map(seen).collect() }).map_err(Refusal::broken)
         });
         let body = Bytes::from(made.await?);
         let tag = HeaderValue::try_from(format!("\"{}\"", &sha256(&body)[..TAG])).map_err(Refusal::broken)?;

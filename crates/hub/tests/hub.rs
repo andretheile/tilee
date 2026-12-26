@@ -9,6 +9,7 @@ use tempfile::TempDir;
 use tilee_hub::{Hub, NotStarted, Parts, admin, api, image};
 use tilee_kit::settings::Env;
 use tilee_kit::{Clock, Console, Log, Tuning};
+use tilee_stand_ins::{APP, GitHubStandIn};
 use tilee_storage::Tables;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
@@ -75,8 +76,24 @@ fn build(folder: &Path) {
 async fn the_page_knows_what_it_may_ask() {
     let known = concat!(env!("CARGO_MANIFEST_DIR"), "/../../shell/src/server/api.ts");
     let world = World::new().await;
-    // With an address at which a browser takes notifications: another hub has no routes for them.
-    let api = api(&world.env(&[("PUBLIC_ORIGIN", "https://board.example.org"), ("WIDGET_ORIGIN", "https://tiles.example.org")]), world.parts()).unwrap();
+    // What a server has only where whoever runs it switched it on is there too: tiles between servers, mailboxes, the
+    // proposals with the gallery's app, passkeys, other programs, and signing in through another service.
+    let providers = world.folder.path().join("providers.json");
+    fs::write(&providers, r#"{"providers":[{"id":"club","name":"Club","issuer":"https://club.example","clientId":"tilee","clientSecret":"none"}]}"#).unwrap();
+    let key = world.folder.path().join("key.pem");
+    fs::write(&key, GitHubStandIn::start(&[]).await.key()).unwrap();
+    let switches = [
+        ("SERVERS", "on"),
+        ("PUBLIC_ORIGIN", "https://board.example.org"),
+        ("WIDGET_ORIGIN", "https://tiles.example.org"),
+        ("MAILBOXES", "on"),
+        ("PASSKEYS", "on"),
+        ("MCP", "on"),
+        ("OIDC_FILE", providers.to_str().unwrap()),
+        ("GALLERY_APP_ID", APP),
+        ("GALLERY_APP_KEY_FILE", key.to_str().unwrap()),
+    ];
+    let api = api(&world.env(&switches), world.parts()).unwrap();
     if std::env::var_os("WRITE_API").is_some() {
         fs::write(known, &api).unwrap();
     }

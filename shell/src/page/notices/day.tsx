@@ -1,6 +1,5 @@
 // Routines, the rules of what must fit, and the instructions for the assistant.
 
-import { client } from '../../board-client.ts';
 import { PlaybookDialog, repairRule, uncheckedText } from '../../day/index.ts';
 import { t } from '../../i18n/index.ts';
 import { saidText } from '../../i18n/said.ts';
@@ -55,7 +54,7 @@ export const dayNotices: WordsOf<Kind> = {
   // A rule of the person's that says nothing any more: never as if all were well.
   'rule-unchecked': ({ rule, why, tile }, { board, state }) => {
     const look: NoticeAction = { label: t('Look at it'), run: () => openSettings('fits', `.routine-row[data-rule="${CSS.escape(rule.id)}"]`) };
-    const repair = repairRule({ onHub: state.workspaceMode === 'hub', askAssistant: (text) => client.askAssistant(text) }, rule);
+    const repair = repairRule(state.workspaceMode === 'hub', rule);
     return {
       title: t('{app} can no longer check “{rule}”', { app: board.appName, rule: rule.say }),
       sentence: uncheckedText({ why, tile: tileTitle(board, tile) }),

@@ -8,17 +8,20 @@ use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::{Method, StatusCode};
 use axum::response::IntoResponse;
-use axum::routing::{delete, get, post, put};
+use axum::routing::{get, post, put};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tilee_boards::{Board, View};
 use tilee_kit::live::{Event, Stream, Topic};
-use tilee_kit::{Answer, Asks, By, Caller, Password, Place, Refusal, Routes, Sent, Who, read_json};
+use tilee_kit::typed::{self, Body, Done};
+use tilee_kit::{Answer, Asks, By, Caller, Confirmed, Password, Place, Refusal, Routes, Sent, Who, WithPassword, read_json};
 use tilee_rules::Language;
 use tilee_rules::abilities::Abilities;
-use tilee_rules::manifest::{Manifest, Place as Reached};
+use tilee_rules::manifest::{Every, Manifest, Place as Reached, Refresh};
 use tilee_rules::names::{ConnectorName, TileName};
 use tilee_rules::problems::Problems;
+use tilee_rules::said::{Said, Sentence};
 use tilee_rules::secrets::{MAX, SecretName};
 use tilee_storage::{Everyone, Time};
 use tilee_workspaces::Trigger;
@@ -29,21 +32,21 @@ use super::runs::{Files, Yes};
 use super::stands::{self, Stand, State as Standing, TILES};
 use super::store::{self, Connector, MOST, Made};
 use super::{Connectors, Now, TOKENS_A_DAY, runs};
-use crate::is_on_hub;
 use crate::sealed::{PublicKey, Sealed};
 use crate::secrets::{self, Report};
+use crate::{Told, is_on_hub};
 
 type This = State<Arc<Connectors>>;
 
 pub(crate) fn routes(this: &Arc<Connectors>) -> Routes {
     let state = || Arc::clone(this);
     Routes::new()
-        .at("/api/connectors", Who::PERSON, get(list).post(make).with_state(state()))
-        .at("/api/connectors/{id}", Who::PERSON, delete(remove).with_state(state()))
-        .at("/api/connectors/{id}/token", Who::PERSON, post(renew).with_state(state()))
-        .at("/api/connectors/{id}/tiles/{tile}", Who::PERSON, get(look).with_state(state()))
-        .at("/api/connectors/{id}/tiles/{tile}/approval", Who::PERSON, post(say_yes).delete(take_back).with_state(state()))
-        .at("/api/connectors/{id}/secrets/{name}", Who::PERSON, put(set_secret).delete(delete_secret).with_state(state()))
+        .at("/api/connectors", Who::PERSON, typed::get(list).post(make).with_state(state()))
+        .at("/api/connectors/{id}", Who::PERSON, typed::delete(remove).with_state(state()))
+        .at("/api/connectors/{id}/token", Who::PERSON, typed::post(renew).with_state(state()))
+        .at("/api/connectors/{id}/tiles/{tile}", Who::PERSON, typed::get(look).with_state(state()))
+        .at("/api/connectors/{id}/tiles/{tile}/approval", Who::PERSON, typed::post(say_yes).delete(take_back).with_state(state()))
+        .at("/api/connectors/{id}/secrets/{name}", Who::PERSON, typed::put(set_secret).delete(delete_secret).with_state(state()))
         .at("/api/workspace/tile-runs", Who::WORKSPACE, get(digests).with_state(state()))
         .at("/api/workspace/tile-runs/{tile}", Who::WORKSPACE, put(take_files).delete(drop_files).with_state(state()))
         .at("/api/connector/triggers", Who::CONNECTOR, get(connect).with_state(state()))
@@ -69,12 +72,13 @@ fn unknown_connector() -> Refusal {
 }
 
 /// A body that may be left out. What is no JSON is taken for none: then what is needed of it is missing.
-async fn some<T: Default + serde::de::DeserializeOwned>(sent: Sent) -> Answer<T> {
-    Ok(serde_json::from_slice(&sent.bytes(16 * 1024).await?).unwrap_or_default())
+async fn some<T: Default + serde::de::DeserializeOwned>(sent: Body<T>) -> Answer<T> {
+    Ok(serde_json::from_slice(&sent.sent().bytes(16 * 1024).await?).unwrap_or_default())
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "Connector")]
 struct Shown {
     id: String,
     name: String,
@@ -90,7 +94,8 @@ struct Shown {
     public_key: Option<PublicKey>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "ConnectorTile")]
 struct ShownTile {
     #[serde(rename = "widget")]
     name: TileName,
@@ -99,24 +104,51 @@ struct ShownTile {
     stand: ShownStand,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(super) struct ShownStand {
     state: Standing,
     #[serde(skip_serializing_if = "Option::is_none")]
-    reason: Option<Value>,
+    reason: Option<Reason>,
+}
+
+/// Why the tile is refused, as a problem of the board says it.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "TileRunReason")]
+struct Reason {
+    message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    message_said: Option<Said>,
 }
 
 impl From<&Stand> for ShownStand {
     fn from(stand: &Stand) -> Self {
-        let reason = stand.why.as_ref().map(|why| match &why.said {
-            Some(said) => json!({ "message": why.text, "messageSaid": said }),
-            None => json!({ "message": why.text }),
-        });
+        let reason = stand.why.clone().map(|Sentence { text, said }| Reason { message: text, message_said: said });
         Self { state: stand.state, reason }
     }
 }
 
-async fn list(State(this): This, caller: Caller) -> Answer<impl IntoResponse> {
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "Connectors")]
+struct All {
+    connectors: Vec<Shown>,
+    /// So many an account has at most, and so many tiles a connector.
+    max: usize,
+    max_tiles: usize,
+    unavailable: Option<Unavailable>,
+}
+
+/// Why the account has none.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline)]
+enum Unavailable {
+    /// The board is kept on the hub, which runs no scripts.
+    HubBoard,
+}
+
+async fn list(State(this): This, caller: Caller) -> Answer<Json<All>> {
     let account = own(&caller)?.to_owned();
     let published = this.boards.board(&account, View::Published).await?;
     let draft = this.boards.board(&account, View::Draft).await?;
@@ -150,22 +182,35 @@ async fn list(State(this): This, caller: Caller) -> Answer<impl IntoResponse> {
             first_used_at,
         }
     });
-    let connectors: Vec<_> = connectors.collect();
-    Ok(Json(json!({ "connectors": connectors, "max": MOST, "maxTiles": TILES, "unavailable": on_hub.then_some("hub_board") })))
+    Ok(Json(All { connectors: connectors.collect(), max: MOST, max_tiles: TILES, unavailable: on_hub.then_some(Unavailable::HubBoard) }))
 }
 
 fn title(board: &Board, name: &TileName, language: Language) -> String {
     board.tiles.get(name).map(|tile| tile.manifest.title_in(language).to_owned()).unwrap_or_default()
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, JsonSchema)]
 #[serde(default)]
+#[schemars(rename = "ConnectorAsked")]
 struct New {
+    #[schemars(with = "String")]
     name: Value,
     password: Password,
 }
 
-async fn make(State(this): This, asks: Asks, sent: Sent) -> Answer<impl IntoResponse> {
+/// The one answer that has a token in it.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "ConnectorToken")]
+struct WithToken {
+    id: String,
+    name: String,
+    token: String,
+    hub_url: String,
+    created_at: Time,
+}
+
+async fn make(State(this): This, asks: Asks, sent: Body<New>) -> Answer<(StatusCode, Confirmed, Json<WithToken>)> {
     let caller = asks.caller.clone();
     let account = own(&caller)?.to_owned();
     let New { name, password } = some(sent).await?;
@@ -196,14 +241,14 @@ async fn make(State(this): This, asks: Asks, sent: Sent) -> Answer<impl IntoResp
             }
         })
         .await?;
-    Ok((confirmed, this.with_token(&connector, &token)))
+    Ok((StatusCode::CREATED, confirmed, Json(this.with_token(connector, token))))
 }
 
-async fn renew(State(this): This, Path(id): Path<String>, asks: Asks, sent: Sent) -> Answer<impl IntoResponse> {
+async fn renew(State(this): This, Path(id): Path<String>, asks: Asks, sent: Body<WithPassword>) -> Answer<(StatusCode, Confirmed, Json<WithToken>)> {
     let caller = asks.caller.clone();
     let account = own(&caller)?.to_owned();
     let connector = this.connector(&account, &id).await?;
-    let confirmed = this.kit.confirm(asks, some::<New>(sent).await?.password, Place::Connectors).await?;
+    let confirmed = this.kit.confirm(asks, some(sent).await?.password, Place::Connectors).await?;
     this.may_make(&account)?;
     let changes = Arc::clone(&this);
     let token = this
@@ -217,14 +262,14 @@ async fn renew(State(this): This, Path(id): Path<String>, asks: Asks, sent: Sent
             Ok(token)
         })
         .await?;
-    Ok((confirmed, this.with_token(&connector, &token)))
+    Ok((StatusCode::CREATED, confirmed, Json(this.with_token(connector, token))))
 }
 
-async fn remove(State(this): This, Path(id): Path<String>, asks: Asks, sent: Sent) -> Answer<impl IntoResponse> {
+async fn remove(State(this): This, Path(id): Path<String>, asks: Asks, sent: Body<WithPassword>) -> Answer<(Confirmed, Json<Done>)> {
     let caller = asks.caller.clone();
     let account = own(&caller)?.to_owned();
     this.connector(&account, &id).await?;
-    let confirmed = this.kit.confirm(asks, some::<New>(sent).await?.password, Place::Connectors).await?;
+    let confirmed = this.kit.confirm(asks, some(sent).await?.password, Place::Connectors).await?;
     let changes = Arc::clone(&this);
     let of = account.clone();
     let removal = this.kit.change_all(move |everyone| {
@@ -236,7 +281,7 @@ async fn remove(State(this): This, Path(id): Path<String>, asks: Asks, sent: Sen
     });
     removal.await?;
     this.sweep(&account);
-    Ok((confirmed, Json(json!({ "ok": true }))))
+    Ok((confirmed, Json(Done::IT_IS)))
 }
 
 impl Connectors {
@@ -253,10 +298,8 @@ impl Connectors {
         })
     }
 
-    /// The one answer that has a token in it.
-    fn with_token(&self, Connector { id, name, created_at, .. }: &Connector, token: &str) -> impl IntoResponse + use<> {
-        let made = json!({ "id": id, "name": name, "token": token, "hubUrl": self.kit.settings.origin.as_str(), "createdAt": created_at });
-        (StatusCode::CREATED, Json(made))
+    fn with_token(&self, Connector { id, name, created_at, .. }: Connector, token: String) -> WithToken {
+        WithToken { id, name, token, hub_url: self.kit.settings.origin.as_str().to_owned(), created_at }
     }
 }
 
@@ -271,7 +314,8 @@ fn at(everyone: &Everyone<'_>, account: &str, published: &Board, id: &str, tile:
     Ok((connector, tile, stand))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "TileRunFile")]
 struct ShownFile {
     path: String,
     bytes: usize,
@@ -285,9 +329,45 @@ impl From<&File> for ShownFile {
     }
 }
 
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "TileRun")]
+struct Look {
+    widget: TileName,
+    title: String,
+    state: Standing,
+    /// Of the files that the connector would run; null before the workspace sent them.
+    digest: Option<String>,
+    commit: Option<String>,
+    files: Vec<ShownFile>,
+    refresh: Option<ShownRefresh>,
+    /// The places that the tile names. The person gives the address of each.
+    reaches: Vec<Reached>,
+    /// Their last yes.
+    approved: Option<Approved>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<Reason>,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "TileRunRefresh")]
+struct ShownRefresh {
+    command: String,
+    every: Every,
+    secrets: Vec<SecretName>,
+}
+
+/// To which files it was, with which addresses, and when.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "TileRunApproved")]
+struct Approved {
+    digest: String,
+    reaches: BTreeMap<String, HomeAddress>,
+    at: Time,
+}
+
 /// What the person says yes to. The script and its places are those of the files, whose digest the yes names: the
 /// connector reads their `widget.json`, which may be another than the published one.
-async fn look(State(this): This, caller: Caller, Path((id, tile)): Path<(String, String)>) -> Answer<impl IntoResponse> {
+async fn look(State(this): This, caller: Caller, Path((id, tile)): Path<(String, String)>) -> Answer<Json<Look>> {
     let account = own(&caller)?.to_owned();
     let published = this.boards.board(&account, View::Published).await?;
     let (board, of) = (Arc::clone(&published), account.clone());
@@ -303,23 +383,23 @@ async fn look(State(this): This, caller: Caller, Path((id, tile)): Path<(String,
         None => published.tiles.get(&tile).map(|tile| tile.manifest.clone()),
     };
     let reaches = shown.as_ref().and_then(|tile| tile.runs_at.as_ref()).map(|at| at.reaches.clone()).unwrap_or_default();
-    let refresh = shown.and_then(|tile| tile.refresh).map(|refresh| json!({ "command": refresh.command, "every": refresh.every, "secrets": refresh.secrets }));
+    let refresh = shown.and_then(|tile| tile.refresh).map(|Refresh { command, every, secrets, .. }| ShownRefresh { command, every, secrets });
     let ShownStand { state, reason } = (&stand).into();
-    let mut answer = json!({
-        "widget": tile,
-        "title": title(&published, &tile, language),
-        "state": state,
-        "digest": files.as_ref().map(|(files, _)| &files.digest),
-        "commit": files.as_ref().and_then(|(files, _)| files.commit.as_ref()),
-        "files": files.iter().flat_map(|(_, all)| all).map(ShownFile::from).collect::<Vec<_>>(),
-        "refresh": refresh,
-        "reaches": reaches,
-        "approved": stand.yes.map(|Yes { digest, reaches, at }| json!({ "digest": digest, "reaches": reaches, "at": at })),
-    });
-    if let Some(reason) = reason {
-        answer["reason"] = reason;
-    }
-    Ok(Json(answer))
+    let title = title(&published, &tile, language);
+    let (files, all) = files.map(|(files, all)| (files.clone(), all)).unzip();
+    let (digest, commit) = files.map_or((None, None), |files: Files| (Some(files.digest), files.commit));
+    Ok(Json(Look {
+        widget: tile,
+        title,
+        state,
+        digest,
+        commit,
+        files: all.iter().flatten().map(ShownFile::from).collect(),
+        refresh,
+        reaches,
+        approved: stand.yes.map(|Yes { digest, reaches, at }| Approved { digest, reaches, at }),
+        reason,
+    }))
 }
 
 impl Connectors {
@@ -337,14 +417,24 @@ impl Connectors {
     }
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, JsonSchema)]
 #[serde(default)]
+#[schemars(rename = "TileRunYes")]
 struct Allowed {
+    #[schemars(with = "String")]
     digest: Value,
+    #[schemars(with = "BTreeMap<String, String>")]
     reaches: Value,
 }
 
-async fn say_yes(State(this): This, caller: Caller, Path((id, tile)): Path<(String, String)>, sent: Sent) -> Answer<impl IntoResponse> {
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "TileRunAllowed")]
+struct Runs {
+    ok: bool,
+    state: Standing,
+}
+
+async fn say_yes(State(this): This, caller: Caller, Path((id, tile)): Path<(String, String)>, sent: Body<Allowed>) -> Answer<Json<Runs>> {
     let account = own(&caller)?.to_owned();
     let Allowed { digest, reaches } = some(sent).await?;
     let published = this.boards.board(&account, View::Published).await?;
@@ -384,7 +474,7 @@ async fn say_yes(State(this): This, caller: Caller, Path((id, tile)): Path<(Stri
     });
     yes.await?;
     this.sweep(&account);
-    Ok(Json(json!({ "ok": true, "state": Standing::Approved })))
+    Ok(Json(Runs { ok: true, state: Standing::Approved }))
 }
 
 /// The address of each place that the tile names, and of no other.
@@ -407,7 +497,7 @@ fn addresses(given: Value, places: &[Reached]) -> Answer<BTreeMap<String, HomeAd
     places.iter().map(address).collect()
 }
 
-async fn take_back(State(this): This, caller: Caller, Path((id, tile)): Path<(String, String)>) -> Answer<impl IntoResponse> {
+async fn take_back(State(this): This, caller: Caller, Path((id, tile)): Path<(String, String)>) -> Answer<Json<Done>> {
     let account = own(&caller)?.to_owned();
     let (changes, of) = (Arc::clone(&this), account.clone());
     let back = this.kit.change_all(move |everyone| {
@@ -422,7 +512,7 @@ async fn take_back(State(this): This, caller: Caller, Path((id, tile)): Path<(St
     });
     back.await?;
     this.sweep(&account);
-    Ok(Json(json!({ "ok": true })))
+    Ok(Json(Done::IT_IS))
 }
 
 // --- the secrets of a connector, which its person types for it alone ---
@@ -431,7 +521,7 @@ fn offline(connector: &Connector) -> Refusal {
     Refusal::conflict("connector_offline", format!("the connector \"{}\" is not connected; start it and try again", connector.name))
 }
 
-async fn set_secret(State(this): This, caller: Caller, Path((id, name)): Path<(String, String)>, sent: Sent) -> Answer<impl IntoResponse> {
+async fn set_secret(State(this): This, caller: Caller, Path((id, name)): Path<(String, String)>, sent: Body<Sealed>) -> Answer<(StatusCode, Json<Told>)> {
     let account = own(&caller)?.to_owned();
     let connector = this.connector(&account, &id).await?;
     let name = secrets::name(&name)?;
@@ -444,7 +534,7 @@ async fn set_secret(State(this): This, caller: Caller, Path((id, name)): Path<(S
     this.ask(&connector, secrets::sets(&name, value), &name)
 }
 
-async fn delete_secret(State(this): This, caller: Caller, Path((id, name)): Path<(String, String)>) -> Answer<impl IntoResponse> {
+async fn delete_secret(State(this): This, caller: Caller, Path((id, name)): Path<(String, String)>) -> Answer<(StatusCode, Json<Told>)> {
     let account = own(&caller)?;
     let connector = this.connector(account, &id).await?;
     let name = secrets::name(&name)?;
@@ -453,10 +543,10 @@ async fn delete_secret(State(this): This, caller: Caller, Path((id, name)): Path
 
 impl Connectors {
     /// Has the connector do something with this secret. The account's pages hear how it went.
-    fn ask(&self, connector: &Connector, trigger: Trigger, secret: &SecretName) -> Answer<impl IntoResponse + use<>> {
+    fn ask(&self, connector: &Connector, trigger: Trigger, secret: &SecretName) -> Answer<(StatusCode, Json<Told>)> {
         let trigger = trigger.for_pages(json!({ "name": secret, "connector": connector.id }));
         let asked = self.lines.ask(&connector.id, trigger).ok_or_else(|| offline(connector))?;
-        Ok((StatusCode::ACCEPTED, Json(json!({ "trigger": asked.id }))))
+        Ok((StatusCode::ACCEPTED, Json(Told { trigger: asked.id })))
     }
 }
 

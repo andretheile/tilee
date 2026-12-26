@@ -3,6 +3,7 @@
 //! be done is kept with the account.
 
 use rusqlite::{OptionalExtension, params};
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_clock::Time;
 
@@ -68,7 +69,7 @@ pub struct WorkspaceToken {
 }
 
 /// The workspaces that the server has room for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Places {
     pub total: i64,
     pub used: i64,
@@ -78,7 +79,7 @@ pub struct Places {
 }
 
 /// Somebody asked for a workspace that the server makes.
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceRequest {
     pub requested_at: Time,
@@ -86,8 +87,9 @@ pub struct WorkspaceRequest {
 }
 
 /// A workspace that the server made and whose account is deleted, which no provisioner removes.
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(inline)]
 pub struct Removal {
     pub handle: String,
     pub deleted_at: String,

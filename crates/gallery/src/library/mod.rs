@@ -23,6 +23,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::http::StatusCode;
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Value, json};
 use tilee_boards::{Boards, View};
@@ -104,13 +105,15 @@ pub struct Whole {
     of_gallery: Vec<(Kind, followed::Shown)>,
 }
 
-/// The same as a page gets it: `LibraryEntryFull` in its types.
-#[derive(Serialize)]
+/// An entry with its files, as a page gets it.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "LibraryEntryFull")]
 pub struct ShownWhole<'a> {
     #[serde(flatten)]
     entry: Shown<'a>,
     /// What a take writes into the tile's folder.
     files: Vec<&'a File>,
+    /// The made-up data that it is shown with.
     example: Value,
     /// The hash of these files. Whoever takes the tile names it.
     hash: Sha256,
@@ -119,7 +122,8 @@ pub struct ShownWhole<'a> {
     instructions: Option<Instructions<'a>>,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, JsonSchema)]
+#[schemars(inline)]
 struct Instructions<'a> {
     text: &'a str,
     sha256: String,

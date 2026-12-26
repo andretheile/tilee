@@ -9,6 +9,7 @@
 //! Of a key an agent says the name, and no more. The value goes from the field that the page draws to where the scripts
 //! run, sealed for that alone (`secrets` of the workbench). Nothing of it comes by here.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::str::FromStr;
 use std::sync::Arc;
@@ -16,12 +17,14 @@ use std::sync::Arc;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::Json;
-use axum::routing::{get, post};
+use axum::routing;
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tilee_boards::{Board, View};
 use tilee_channels::{self as channels, Asker, Lacks, Toggle};
 use tilee_kit::live::Event;
+use tilee_kit::typed::{Body, get, post};
 use tilee_kit::{Account, Answer, By, Caller, Everyone, Own, Record, Refusal, Routes, RunKind, Sent, Time, Who};
 use tilee_rules::Language;
 use tilee_rules::agents::Agent;
@@ -59,9 +62,10 @@ enum Name {
 }
 
 /// One of them, and what it is to be.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 struct Change {
     name: Name,
+    /// `default` is the agent's own model or thinking level.
     value: String,
     /// The agent that a model or a thinking level is for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -81,8 +85,9 @@ struct Proposal {
     became: Option<Became>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(inline)]
 enum Became {
     Set,
     No,
@@ -122,6 +127,16 @@ impl Name {
     /// Whether it is one of the agent that answers.
     fn is_of_agent(self) -> bool {
         matches!(self, Self::Model(_) | Self::Thinking(_))
+    }
+}
+
+impl JsonSchema for Name {
+    fn schema_name() -> Cow<'static, str> {
+        "AskedSetting".into()
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        json_schema!({ "description": "A setting that can be proposed.", "enum": Self::all().collect::<Vec<_>>() })
     }
 }
 
@@ -221,12 +236,38 @@ impl Change {
         Ok(Self { name, value, agent })
     }
 
-    /// It as a page shows it: `now` is what it changes, and null when it cannot be changed any longer.
-    fn shown(&self, own: &Account<'_>, around: &Around) -> Answer<Value> {
-        let mut shown = json!(self);
-        shown["now"] = json!(around.now(own, self.name, self.agent)?.ok());
-        Ok(shown)
+    fn shown(&self, own: &Account<'_>, around: &Around) -> Answer<ChangeShown> {
+        Ok(ChangeShown { change: self.clone(), now: around.now(own, self.name, self.agent)?.ok() })
     }
+}
+
+/// It as a page shows it.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "AskedChange")]
+struct ChangeShown {
+    #[serde(flatten)]
+    change: Change,
+    /// What it changes; null when it cannot be changed any longer.
+    now: Option<String>,
+}
+
+/// What a run proposes, as a page shows it.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "AskedSettings")]
+struct Shown {
+    at: Time,
+    /// Null while it waits.
+    became: Option<Became>,
+    changes: Vec<ChangeShown>,
+    conversation: Conversation,
+    run: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "AllAskedSettings")]
+struct AllShown {
+    /// The newest first.
+    proposals: Vec<Shown>,
 }
 
 impl Proposal {
@@ -249,16 +290,16 @@ impl Proposal {
         self.changes.iter().any(|change| change.name == name && change.value == value)
     }
 
-    fn shown(&self, own: &Account<'_>, around: &Around) -> Answer<Value> {
-        let changes = self.changes.iter().map(|change| change.shown(own, around)).collect::<Answer<Vec<_>>>()?;
-        Ok(json!({ "run": self.run, "conversation": self.conversation, "at": self.at, "changes": changes, "became": self.stands(own, around)? }))
+    fn shown(&self, own: &Account<'_>, around: &Around) -> Answer<Shown> {
+        let changes = self.changes.iter().map(|change| change.shown(own, around)).collect::<Answer<_>>()?;
+        Ok(Shown { at: self.at, became: self.stands(own, around)?, changes, conversation: self.conversation.clone(), run: self.run.clone() })
     }
 }
 
 pub(crate) fn of(chat: &Chat) -> Routes {
     Routes::new()
-        .at("/api/workspace/settings", Who::WORKSPACE, get(read).with_state(chat.clone()))
-        .at("/api/workspace/runs/{run}/settings", Who::WORKSPACE, post(ask).with_state(chat.clone()))
+        .at("/api/workspace/settings", Who::WORKSPACE, routing::get(read).with_state(chat.clone()))
+        .at("/api/workspace/runs/{run}/settings", Who::WORKSPACE, routing::post(ask).with_state(chat.clone()))
         .at("/api/chat/settings", Who::PERSON, get(all).with_state(chat.clone()))
         .at("/api/chat/settings/{run}", Who::PERSON, post(answer).with_state(chat.clone()))
 }
@@ -513,25 +554,25 @@ fn person_of(caller: &Caller) -> String {
 }
 
 /// For a person's page: what their agents proposed, the newest first.
-async fn all(State(chat): State<Chat>, caller: Caller) -> Answer<Json<Value>> {
+async fn all(State(chat): State<Chat>, caller: Caller) -> Answer<Json<AllShown>> {
     let around = chat.around(&caller.account, person_of(&caller)).await?;
     let look = chat.kit.look(&caller.account, move |own| {
         let mut all = own.all::<Proposal>()?;
         all.sort_by_key(|one| std::cmp::Reverse(one.at));
-        let all = all.iter().map(|one| one.shown(own, &around)).collect::<Answer<Vec<_>>>()?;
-        Ok(Json(json!({ "proposals": all })))
+        Ok(Json(AllShown { proposals: all.iter().map(|one| one.shown(own, &around)).collect::<Answer<_>>()? }))
     });
     look.await
 }
 
 /// What a person answers. Their page has changed the settings by the time that it says so.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "AskedSettingsAnswer")]
 struct Answered {
     set: bool,
 }
 
-async fn answer(State(chat): State<Chat>, caller: Caller, Path(run): Path<String>, sent: Sent) -> Answer<Json<Value>> {
+async fn answer(State(chat): State<Chat>, caller: Caller, Path(run): Path<String>, sent: Body<Answered>) -> Answer<Json<Shown>> {
     let Answered { set } = sent.json(1024).await?;
     let around = chat.around(&caller.account, person_of(&caller)).await?;
     let kit = Arc::clone(&chat.kit);

@@ -2,45 +2,16 @@
 // live stream behind it.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ask, askOnce, closeStream, hear, kept, leaving, openStream, outcomeOf, outcomeThere, sendsBy, signedOut, whenLeaving, type FitRules, type StreamHolder } from '../src/server/index.ts';
+import { ask, askOnce, closeStream, hear, kept, leaving, openStream, outcomeOf, outcomeThere, signedOut, whenLeaving, type FitRules, type StreamHolder } from '../src/server/index.ts';
+import { HOLDER, hubFromNow, settled, Stream, type Sent } from './hub-stand-in.ts';
 
-/** The browser's stream, as the hub speaks through it here. */
-class Stream extends EventTarget {
-  static readonly CLOSED = 2;
-  static now: Stream;
-  readyState = 1;
-  onopen: () => void = () => {};
-  onerror: () => void = () => {};
-  constructor() {
-    super();
-    Stream.now = this;
-  }
-  close(): void {
-    this.readyState = Stream.CLOSED;
-  }
-  says(name: string, data: unknown = {}): void {
-    this.dispatchEvent(new MessageEvent(name, { data: JSON.stringify(data) }));
-  }
-}
-vi.stubGlobal('EventSource', Stream);
 vi.stubGlobal('window', globalThis);
 
-const HOLDER: StreamHolder = { up: () => {}, down: () => {}, stillWanted: () => Promise.resolve(false) };
-
-/** What went to the hub, and its answers, each given when the test says so. */
-let sent: { method: string; url: string; body: unknown; again: boolean | undefined; answer: (value: unknown) => Promise<void>; refuse: (error: Error) => Promise<void> }[];
-/** Until everything that waits for an answer went on. */
-const settled = () => new Promise<void>((resolve) => setTimeout(resolve));
+let sent: Sent[];
 
 beforeEach(() => {
   signedOut();
-  sent = [];
-  sendsBy(
-    <T>(method: string, url: string, body?: unknown, again?: boolean) =>
-      new Promise<T>((resolve, reject) => {
-        sent.push({ method, url, body, again, answer: (value) => (resolve(value as T), settled()), refuse: (error) => (reject(error), settled()) });
-      }),
-  );
+  sent = hubFromNow();
 });
 
 const rules = kept('GET /api/rules');
@@ -54,6 +25,12 @@ describe('a call', () => {
     expect([method, url, body]).toEqual(['PATCH', '/api/rules/a%2Fb%20c', { on: true }]);
     await sent[0]!.answer({ id: 'a/b c' });
     expect(await switched).toEqual({ id: 'a/b c' });
+  });
+
+  it('asks with what its query names, and leaves out what has no value', () => {
+    void askOnce('GET /api/library', { query: { lang: 'de', q: 'to do & more' } });
+    void askOnce('GET /api/library', { query: { lang: 'en', q: undefined } });
+    expect(sent.map(({ url }) => url)).toEqual(['/api/library?lang=de&q=to%20do%20%26%20more', '/api/library?lang=en']);
   });
 
   it('is sent once where it may not be sent again', () => {
@@ -162,6 +139,28 @@ describe('an answer that is kept', () => {
     expect(known()).toEqual(['new']);
   });
 
+  it('is asked for once more when the stream is up the first time, where it may not be older than that', async () => {
+    const shares = kept('GET /api/shares');
+    void shares.load();
+    void rules.load();
+    openStream(HOLDER);
+    Stream.now.onopen();
+    expect(sent.map(({ url }) => url)).toEqual(['/api/shares', '/api/rules', '/api/shares']);
+  });
+
+  it('waits a moment after a gap where every page has it, so that what somebody looks at goes first', async () => {
+    const shares = kept('GET /api/shares');
+    openStream(HOLDER);
+    Stream.now.onopen();
+    void shares.load();
+    void rules.load();
+    vi.useFakeTimers();
+    Stream.now.onopen();
+    const [first, later] = [sent.slice(2).map(({ url }) => url), vi.runAllTimers() && sent.slice(3).map(({ url }) => url)];
+    vi.useRealTimers();
+    expect([first, later]).toEqual([['/api/rules'], ['/api/shares']]);
+  });
+
   it('is forgotten when the person is signed out, and so is what was on its way for them', async () => {
     void rules.load();
     await sent[0]!.answer(answer('theirs'));
@@ -173,6 +172,37 @@ describe('an answer that is kept', () => {
     void rules.load();
     await sent[2]!.answer(answer('of the next one'));
     expect(known()).toEqual(['of the next one']);
+  });
+
+  it('is there only while somebody shows it, where the page keeps it no longer than that', async () => {
+    const secrets = kept('GET /api/secrets');
+    openStream(HOLDER);
+    Stream.now.says('secrets');
+    expect(sent).toHaveLength(0);
+    const leave = [secrets.subscribe(() => {}), secrets.subscribe(() => {})];
+    void secrets.load();
+    await sent[0]!.answer({ secrets: [] });
+    leave[0]!();
+    Stream.now.says('secrets');
+    await sent[1]!.answer({ secrets: [{ name: 'KEY' }] });
+    expect(secrets.get().value?.secrets).toEqual([{ name: 'KEY' }]);
+    Stream.now.says('secrets');
+    leave[1]!();
+    expect(secrets.get().value).toBeNull();
+    await sent[2]!.answer({ secrets: [] });
+    expect(secrets.get().value).toBeNull();
+    Stream.now.says('secrets');
+    expect(sent).toHaveLength(3);
+  });
+
+  it('is tried again by the next news where every page has it and the first try failed', async () => {
+    const jobs = kept('GET /api/jobs');
+    openStream(HOLDER);
+    void jobs.load();
+    await sent[0]!.refuse(new Error('away'));
+    Stream.now.says('jobs');
+    await sent[1]!.answer({ jobs: [] });
+    expect(jobs.get().value).toEqual({ jobs: [] });
   });
 });
 

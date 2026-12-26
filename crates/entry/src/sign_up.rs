@@ -7,15 +7,16 @@ use std::time::Duration;
 
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
-use axum::response::{AppendHeaders, IntoResponse, Json};
-use axum::routing::{get, post};
+use axum::response::{AppendHeaders, Json};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use tilee_boards::Boards;
 use tilee_kit::clients::Client;
 use tilee_kit::limits::{Rate, Wait};
 use tilee_kit::secrets::hash;
-use tilee_kit::{Answer, Password, Refusal, Routes, Sent, Who};
+use tilee_kit::typed::{Body, get, post};
+use tilee_kit::{Answer, Password, Refusal, Routes, Who};
 use tilee_rules::clock::Zone;
 use tilee_rules::email::EmailAddress;
 use tilee_rules::{Language, own_words, text};
@@ -23,9 +24,9 @@ use tilee_storage::NewAddress;
 use tilee_storage::joining::NewPerson;
 
 use crate::codes::{Claim, Codes, Holder, Proven, Wants, no_challenge};
-use crate::entry::{Entry, FromOutside, SignedIn, language_of};
+use crate::entry::{Entry, FromOutside, SignedIn, WithCookies, language_of};
 use crate::identities::{Identities, Waiting};
-use crate::joining::{Joining, Problem};
+use crate::joining::{Joining, Problem, Unfit};
 use crate::passwords::{Chosen, Passwords};
 
 const BODY: usize = 16 * 1024;
@@ -46,31 +47,54 @@ struct SignUp {
 }
 
 /// Who somebody says they are.
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, JsonSchema)]
 #[serde(default)]
+#[schemars(rename = "NewAccount", !default)]
 struct Asked {
+    #[schemars(with = "String")]
     handle: Value,
+    #[schemars(with = "String")]
     name: Value,
     /// None is sent by whoever comes from a provider and signs in with that alone.
+    #[schemars(default)]
     password: Option<Password>,
+    /// An IANA name.
+    #[schemars(default, with = "String")]
     timezone: Value,
+    #[schemars(default, with = "Language")]
     language: Value,
+    /// The hash of the terms of use that they accept, on a server that has some.
+    #[schemars(default, with = "String")]
     terms: Value,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "HandleTyped")]
 struct Typed {
     #[serde(default)]
+    #[schemars(!default)]
     handle: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "HandleCheck")]
 struct Checked {
     handle: String,
     available: bool,
     /// Why it is not, for the page, which has its own words for some, and for a person.
-    problem: Option<&'static str>,
+    problem: Option<Unfit>,
     message: Option<String>,
+}
+
+/// What an invitation's page is told of it.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "InvitationLink")]
+struct Link {
+    valid: bool,
+    /// The only handle that it is for.
+    handle: Option<String>,
+    /// Whoever uses it proves an e-mail address with a code first.
+    address: bool,
 }
 
 /// `/api/signup` for somebody who proved an address, and `/api/invites/{code}` for whoever has an invitation.
@@ -107,9 +131,12 @@ struct With {
     counted: Option<(EmailAddress, Client)>,
 }
 
+/// An account was made, and its person is signed in to it.
+type Joined = (StatusCode, WithCookies<SignedIn>);
+
 impl SignUp {
-    async fn with_code(State(this): State<Arc<Self>>, _: FromOutside, from: Client, headers: HeaderMap, sent: Sent) -> Answer<impl IntoResponse> {
-        let asked: Asked = sent.json(BODY).await?;
+    async fn with_code(State(this): State<Arc<Self>>, _: FromOutside, from: Client, headers: HeaderMap, sent: Body<Asked>) -> Answer<Joined> {
+        let asked = sent.json(BODY).await?;
         let waiting = this.waiting(&headers, &asked)?;
         // With an address that the provider proves, any code is left as it is.
         let by_provider = waiting.as_ref().and_then(Waiting::proven).cloned();
@@ -146,13 +173,13 @@ impl SignUp {
         check.await.map(Json)
     }
 
-    async fn show_invite(State(this): State<Arc<Self>>, Path(code): Path<String>) -> Answer<Json<Value>> {
+    async fn show_invite(State(this): State<Arc<Self>>, Path(code): Path<String>) -> Answer<Json<Link>> {
         let invitation = this.entry.kit.look_at_all(move |everyone| Ok(everyone.open_invitation(&hash(&code))?)).await?;
         let is_valid = invitation.is_some();
-        Ok(Json(json!({ "valid": is_valid, "handle": invitation.and_then(|invitation| invitation.handle), "address": this.entry.post.is_set_up() })))
+        Ok(Json(Link { valid: is_valid, handle: invitation.and_then(|invitation| invitation.handle), address: this.entry.post.is_set_up() }))
     }
 
-    async fn with_invite(State(this): State<Arc<Self>>, Path(code): Path<String>, headers: HeaderMap, sent: Sent) -> Answer<impl IntoResponse> {
+    async fn with_invite(State(this): State<Arc<Self>>, Path(code): Path<String>, headers: HeaderMap, sent: Body<Asked>) -> Answer<Joined> {
         let code = hash(&code);
         let (joining, asked) = (Arc::clone(&this.joining), code.clone());
         this.entry.kit.look_at_all(move |everyone| joining.admits(everyone, Some(&asked))).await?;
@@ -165,7 +192,7 @@ impl SignUp {
             "invalid_name" | "invalid_password" => Refusal::invalid("invalid_body", refusal.to_string()),
             _ => refusal,
         };
-        let asked: Asked = sent.json(BODY).await?;
+        let asked = sent.json(BODY).await?;
         let waiting = this.waiting(&headers, &asked)?;
         if waiting.as_ref().is_some_and(|waiting| waiting.invite.as_ref() != Some(&code)) {
             return Err(another_invitation());
@@ -214,7 +241,7 @@ impl SignUp {
     }
 
     /// Makes the account, once, with what they came with, and has their browser forget that.
-    async fn join(&self, mut person: NewPerson, password: Option<Chosen>, With { invite, proven, waiting, counted }: With) -> Answer<impl IntoResponse + use<>> {
+    async fn join(&self, mut person: NewPerson, password: Option<Chosen>, With { invite, proven, waiting, counted }: With) -> Answer<Joined> {
         let (kit, joining, codes) = (&self.entry.kit, Arc::clone(&self.joining), Arc::clone(&self.codes));
         let forgets = [proven.as_ref().map(|_| self.codes.forget()), waiting.as_ref().map(|_| self.identities.forget())];
         if let Some(password) = password {
@@ -235,7 +262,7 @@ impl SignUp {
         let signed_in = join.await?;
         // Before anybody looks at it.
         self.boards.begin(&signed_in.person).await;
-        Ok((StatusCode::CREATED, AppendHeaders(forgets.into_iter().flatten().collect::<Vec<_>>()), signed_in))
+        Ok((StatusCode::CREATED, (AppendHeaders(forgets.into_iter().flatten().collect()), signed_in)))
     }
 }
 

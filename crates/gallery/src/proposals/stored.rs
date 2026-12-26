@@ -8,6 +8,7 @@ use std::time::Duration;
 use axum::http::StatusCode;
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
 use rusqlite::{Connection, OptionalExtension as _, Params, Row, params};
+use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::to_string;
@@ -46,8 +47,9 @@ pub struct Stored<'a> {
 }
 
 /// Where a proposal stands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "ProposalState")]
 pub enum State {
     /// For an administrator.
     Waiting,
@@ -64,9 +66,10 @@ pub enum State {
     Refused,
 }
 
-/// A proposal as its person sees it: `ProposalView` in the page's types.
-#[derive(Serialize)]
+/// A proposal as its person sees it.
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "ProposalView")]
 pub struct Told {
     pub id: String,
     pub state: State,
@@ -78,15 +81,18 @@ pub struct Told {
     link: Option<String>,
     /// What the administrator who did not send it wrote.
     pub reason: Option<String>,
+    /// Why it was refused.
     problems: Vec<Problem>,
+    /// The version of the entry that it was made of.
     entry_version: u32,
     /// The gallery has this version already, and so it could not be sent.
     pub gallery_has: Option<u32>,
 }
 
-/// The same with what an administrator sees besides: `AdminProposal` in the page's types.
-#[derive(Serialize)]
+/// A proposal with what an administrator sees besides.
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "AdminProposal")]
 pub struct Proposal {
     #[serde(flatten)]
     pub told: Told,
@@ -101,6 +107,7 @@ pub struct Proposal {
     /// Which text its person said yes to.
     pub consent: String,
     sent_at: Option<Time>,
+    /// When the gallery last said how it stands there, and since when it has not.
     checked_at: Option<Time>,
     pub check_failed_at: Option<Time>,
     /// Why the last try to send or to merge it came to nothing.
@@ -124,9 +131,10 @@ pub struct Proposal {
     asked_at: Option<Time>,
 }
 
-/// The project that a proposed tile runs, and how that stood beside the gallery's: `ProposalProject` in the page's types.
-#[derive(Clone, Serialize, Deserialize)]
+/// The project that a proposed tile runs, and how that stood beside the gallery's.
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "ProposalProject")]
 pub struct AboutProject {
     pub kind: Kind,
     pub name: Name,
@@ -148,8 +156,9 @@ struct StoredProject {
     files: Vec<File>,
 }
 
-/// Why something was not done at the gallery: `ProposalFailure` in the page's types.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+/// Why something was not done at the gallery.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "ProposalFailure")]
 pub struct Failure {
     pub code: String,
     pub status: Option<u16>,
@@ -157,9 +166,10 @@ pub struct Failure {
     pub at: Time,
 }
 
-/// What the next proposal of an entry starts from: `ProposalCard` in the page's types.
-#[derive(Serialize)]
+/// What the next proposal of an entry starts from.
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "ProposalCard")]
 pub struct NextCard {
     name: String,
     /// The gallery took the idea by this name.
@@ -171,10 +181,14 @@ pub struct NextCard {
 }
 
 /// What became of proposing an entry, and what the next proposal of it starts from.
-#[derive(Default, Serialize)]
+#[derive(Default, Serialize, JsonSchema)]
 pub struct Proposed {
+    /// The last proposal of it, for whoever offers it. Null for none.
+    #[schemars(extend("null" = true))]
     proposal: Option<Told>,
+    /// What the next one starts from. Null before the first.
     #[serde(rename = "proposalCard")]
+    #[schemars(extend("null" = true))]
     card: Option<NextCard>,
 }
 

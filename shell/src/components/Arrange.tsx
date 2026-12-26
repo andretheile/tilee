@@ -15,7 +15,7 @@ import { withoutTile } from '../folders.ts';
 import { CheckIcon, PlusIcon, RemoveIcon, ResizeIcon } from './icons.tsx';
 import { WithHint } from './Hint.tsx';
 import { WaitingForWorkspace } from './Waking.tsx';
-import { shownTitle } from '../tile-names.ts';
+import { shownTitle } from '../tile/index.ts';
 
 /** A finished change waits this long for the next before it is sent. */
 const SEND_AFTER_MS = 450;

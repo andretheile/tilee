@@ -1,7 +1,7 @@
 // The settings' Routines: the person's routines, their runs today, and making or changing one.
 
 import { useEffect, useState } from 'react';
-import { availability, untilText } from '../availability.ts';
+import { availability, chooseAgent, models, untilText } from '../agents/index.ts';
 import { littleLeft } from '../components/Hint.tsx';
 import { PlusIcon } from '../components/icons.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
@@ -10,13 +10,14 @@ import { useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { cannotText } from '../internet.ts';
 import { canReach } from '../rules/workspace.ts';
-import { useKept, type Routine, type Routines } from '../server/index.ts';
+import { useKept, type Agents, type Routine, type Routines } from '../server/index.ts';
 import { settingsPlace } from '../settings-place.ts';
-import { AGENT_SERVICES, type AgentsResponse } from '../shared/index.ts';
+import { AGENT_SERVICES } from '../shared/index.ts';
 import { channels } from './channels.ts';
 import { RoutineForm } from './RoutineForm.tsx';
 import { RoutineRow } from './RoutineRow.tsx';
 import { createRoutine, routines, updateRoutine } from './routines.ts';
+import { useRunner } from './runner.ts';
 import { useSurroundings } from './surroundings.ts';
 
 /** How many routines a person can have. */
@@ -33,7 +34,7 @@ export function RoutinesPanel({ onTitle }: { onTitle: (title: string | null) => 
   useEffect(() => {
     void routines.load();
     // The person's level for routines, which the form names.
-    around.loadLevel();
+    void models.load();
     // Where a routine's result can be told besides the board.
     if (around.account !== null) void channels.load();
     // Asked for once, when the panel opens.
@@ -86,15 +87,16 @@ export function RoutinesPanel({ onTitle }: { onTitle: (title: string | null) => 
 
 /** The form for a new routine (`null`) or one of theirs, in place of the list. */
 function Editing({ routine, all, onDone }: { routine: Routine | null; all: readonly Routine[]; onDone: () => void }) {
-  const around = useSurroundings();
-  const active = around.agents?.active ?? null;
-  const levels = active ? around.agents?.agents[active]?.internetLevels : undefined;
+  const { tiles } = useSurroundings();
+  const { agents, level: routineLevel } = useRunner();
+  const active = agents?.active ?? null;
+  const levels = active ? agents?.agents[active]?.internetLevels : undefined;
   return (
     <RoutineForm
       routine={routine}
-      widgets={around.tiles}
+      widgets={tiles}
       taken={new Map(all.flatMap((one) => (one.widget ? [[one.widget, one.id] as const] : [])))}
-      routineLevel={around.level}
+      routineLevel={routineLevel}
       // What the agent that runs routines really gives here.
       levelNote={(level) => (active && levels ? cannotText(AGENT_SERVICES[active], level, levels) : null)}
       onCancel={onDone}
@@ -107,7 +109,7 @@ function Editing({ routine, all, onDone }: { routine: Routine | null; all: reado
 }
 
 /** Why routines that come due are skipped while the agent is paused or its time is up; null while it is there. */
-function unavailableText(agents: AgentsResponse | null, now: number): string | null {
+function unavailableText(agents: Agents | null, now: number): string | null {
   const active = agents?.active ?? null;
   if (!active) return null;
   const there = availability(agents?.agents[active], now);
@@ -124,9 +126,10 @@ function Notices({ data, now }: { data: Routines; now: number }) {
   // A run started now wakes a sleeping workspace and waits for it in its queue,
   // and a routine that comes due wakes it too: nothing is skipped for sleeping.
   const online = canReach(around.workspace);
-  const unavailable = unavailableText(around.agents, now);
+  const { agents } = useRunner();
+  const unavailable = unavailableText(agents, now);
   // After a takeover, routines wait until the person chooses an agent by hand.
-  const tookOver = around.agents?.activeChosenBy === 'takeover' ? around.agents.active : null;
+  const tookOver = agents?.activeChosenBy === 'takeover' ? agents.active : null;
   return (
     <>
       {littleLeft(data.runsToday, data.dailyLimit) && (
@@ -151,7 +154,7 @@ function Notices({ data, now }: { data: Routines; now: number }) {
               agent: AGENT_SERVICES[tookOver],
             })}
           </span>
-          <button type="button" className="button button-small button-primary" onClick={() => void around.chooseAgent(tookOver).catch(() => {})}>
+          <button type="button" className="button button-small button-primary" onClick={() => void chooseAgent(tookOver).catch(() => {})}>
             {t('Choose {agent}', { agent: AGENT_SERVICES[tookOver] })}
           </button>
         </div>

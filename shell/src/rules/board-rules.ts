@@ -10,6 +10,12 @@ export const GRID_COLUMNS = 12;
 /** The longest name of a folder (`groupTitle`). */
 export const GROUP_TITLE_MAX = 60;
 
+/** A folder's name as it is kept: trimmed; null when it is no name (empty, or longer than 60 characters). */
+export function checkFolderName(name: string): string | null {
+  const trimmed = name.trim();
+  return trimmed.length >= 1 && trimmed.length <= GROUP_TITLE_MAX ? trimmed : null;
+}
+
 /** A tile: on the board, in a folder (on the folder's own grid) and on the page alike. */
 export interface PinnedTile {
   widget: string;

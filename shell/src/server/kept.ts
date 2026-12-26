@@ -1,7 +1,7 @@
 // An answer of the hub that stays current by itself. There is one of each route for the whole page, whoever asks
 // for it: an area reads there what another one changes, and neither knows the other.
 
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { ask, type Answer, type Route, type Sends } from './ask.ts';
 import { whenSignedOut } from './session.ts';
 import { hear, whenFirstUp, whenMissed } from './stream.ts';
@@ -21,20 +21,65 @@ interface Again {
    */
   onEveryPage?: true;
   /**
+   * The page has it only while something shows it (useLoaded): nobody asks for it in between, and it is forgotten when the
+   * last one that showed it is gone.
+   */
+  whileShown?: true;
+  /**
    * It may be another one for many people at the same moment, and takes the hub a while to make: each page waits a
    * random time of up to so many ms, after an event too, and what comes in that time is one more ask, not many.
    */
   within?: number;
+  /** One of the events that brings the new answer itself: then nobody asks for it. */
+  brings?: string;
 }
 
 /** The answers that are kept, each with the event that says it is another one now, or with more about that. */
 const AGAIN = {
+  'GET /api/admin/accounts': 'invitations',
+  'GET /api/admin/new-accounts': 'invitations',
+  'GET /api/agents': 'agents',
+  'GET /api/agents/models': 'models',
+  'GET /api/asks': { on: ['asks'], onEveryPage: true },
   'GET /api/channels': 'channels',
+  'GET /api/chat/settings': 'asked-settings',
+  'GET /api/chat/tiles': 'tile-chats',
+  'GET /api/connectors': { on: ['connectors'], whileShown: true },
+  'GET /api/files': 'given-files',
+  'GET /api/jobs': { on: ['jobs'], onEveryPage: true },
+  'GET /api/lists': { on: ['shares'], sinceStream: true },
+  // The key it is sealed for comes with the workspace's report of its keys.
+  'GET /api/mailbox': { on: ['mailbox', 'secrets'], whileShown: true },
+  // An administrator switched the person's builder.
+  'GET /api/me': { on: ['builder'], onEveryPage: true },
+  // Nobody but the person changes these, in the window that shows them.
+  'GET /api/me/ask-stops': { on: [] },
+  'GET /api/me/identities': { on: [] },
+  'GET /api/oauth/grants': { on: [] },
+  'GET /api/page-accounts': { on: [] },
+  'GET /api/passkeys': { on: [] },
+  'GET /api/me/page': 'page',
+  // Some of the event `people` as well, for this one and the tiles of others (sharing/shares.ts).
+  'GET /api/me/people': { on: [] },
+  'GET /api/me/storage': 'storage',
+  // Another tab, or the hub, may have changed how the account's workspace runs.
+  'GET /api/me/workspace': 'workspace',
   'GET /api/notices': { on: ['notices'], within: 3000 },
+  // The first visit goes on, or the workspace is made: the event says how both are now.
+  'GET /api/onboarding': { on: [], brings: 'onboarding', onEveryPage: true },
+  'GET /api/other-servers': { on: ['shares', 'shared'], sinceStream: true },
   // They are of the tiles on the board.
   'GET /api/playbooks': { on: ['playbooks', 'board'] },
+  'GET /api/projects': 'projects',
+  'GET /api/proposed': { on: ['proposed'], onEveryPage: true },
+  'GET /api/push-addresses': 'push-addresses',
   'GET /api/routines': 'routines',
   'GET /api/rules': 'rules',
+  // What the tiles want follows the draft, and the key they are sealed for belongs to the runner that is connected.
+  'GET /api/secrets': { on: ['secrets', 'board', 'workspace'], whileShown: true },
+  'GET /api/shared': 'shared',
+  'GET /api/shares': { on: ['shares'], sinceStream: true, onEveryPage: true },
+  'GET /api/sources': 'sources',
 } as const satisfies Partial<Record<Read, string | Again>>;
 
 type Keeps = keyof typeof AGAIN;
@@ -61,6 +106,8 @@ export interface Kept<T> {
   readonly again: () => Promise<void>;
   /** Changes the answer at hand by what the hub said to a change of the person's; nothing while there is none. */
   readonly change: (to: (value: T) => T) => void;
+  /** The answer came with something else that was asked: it counts as the newest one, and what is on its way comes too late. */
+  readonly put: (value: T) => void;
 }
 
 const NOTHING: Seen<never> = { value: null, error: null };
@@ -87,10 +134,11 @@ function keep<R extends Keeps>(route: R): Kept<Answer<R>> {
     answered = turn;
     set(next);
   };
-  // One that is still on its way may be older than what happened meanwhile.
-  const now = () => (asked > before ? load() : Promise.resolve());
   const said: string | Again = AGAIN[route];
-  const { on, sinceStream, onEveryPage, within }: Again = typeof said === 'string' ? { on: [said] } : said;
+  const { on, sinceStream, onEveryPage, within, whileShown, brings }: Again = typeof said === 'string' ? { on: [said] } : said;
+  // One that is still on its way may be older than what happened meanwhile.
+  const wanted = () => (whileShown ? hearers.size > 0 : asked > before);
+  const now = () => (wanted() ? load() : Promise.resolve());
   let soon: Promise<void> | null = null;
   let endWait = (): void => {};
   const again = () => {
@@ -104,26 +152,36 @@ function keep<R extends Keeps>(route: R): Kept<Answer<R>> {
       const timer = window.setTimeout(endWait, Math.random() * within);
     }));
   };
-  for (const event of on) hear(event, () => void again());
-  if (sinceStream) whenFirstUp(() => void again());
-  whenMissed(() => void (onEveryPage ? window.setTimeout(again, Math.random() * MOMENT_MS) : again()));
-  whenSignedOut(() => {
+  const forget = () => {
     answered = before = asked;
     set(NOTHING);
     // Nobody wants it any more: this asks for nothing.
     endWait();
-  });
+  };
+  const put = (value: Answer<R>) => {
+    answered = ++asked;
+    set({ value, error: null });
+  };
+  for (const event of on) hear(event, () => void again());
+  if (brings) hear<Answer<R>>(brings, put);
+  if (sinceStream) whenFirstUp(() => void again());
+  whenMissed(() => void (onEveryPage ? window.setTimeout(again, Math.random() * MOMENT_MS) : again()));
+  whenSignedOut(forget);
   return {
     get: () => seen,
     subscribe: (hearer) => {
       hearers.add(hearer);
-      return () => hearers.delete(hearer);
+      return () => {
+        hearers.delete(hearer);
+        if (whileShown && hearers.size === 0) forget();
+      };
     },
     load,
     again,
     change: (to) => {
       if (seen.value !== null) set({ ...seen, value: to(seen.value) });
     },
+    put,
   };
 }
 
@@ -137,3 +195,15 @@ export function kept<R extends Keeps>(route: R): Kept<Answer<R>> {
 
 /** What is known of it now, in a component: drawn again when that changes. It loads nothing. */
 export const useKept = <T>({ subscribe, get }: Kept<T>): Seen<T> => useSyncExternalStore(subscribe, get);
+
+const never = () => () => {};
+const nothing = () => NOTHING;
+
+/** The same for what shows it: it has it loaded when it comes up, and again whenever `wanted` begins. While not wanted, nothing is known of it. */
+export function useLoaded<T>({ subscribe, get, load }: Kept<T>, wanted = true): Seen<T> {
+  const seen = useSyncExternalStore(wanted ? subscribe : never, wanted ? get : nothing);
+  useEffect(() => {
+    if (wanted) void load();
+  }, [load, wanted]);
+  return seen;
+}

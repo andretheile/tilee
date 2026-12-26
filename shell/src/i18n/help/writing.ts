@@ -1,7 +1,6 @@
 // What a language's text of the help (en.ts, de.ts) is made from and what it is: what it may say of this server, and the
 // text itself, each part twice as Markdown. The pages that show it are the help's (help/).
 
-import type { Registration } from '../../shared/index.ts';
 import type { HelpGroupId, HelpPartId } from './parts.ts';
 
 /**
@@ -19,7 +18,7 @@ export interface HelpFacts {
   /** The server offers notifications on a person's devices. */
   devices: boolean | null;
   /** Who can open an account: anyone with an address, by invitation, or nobody now. */
-  registration: Registration | null;
+  registration: 'invite' | 'open' | 'closed' | null;
   /** A person can connect a workspace on their own computer (WORKSPACE_MODE byo or hybrid). */
   ownComputer: boolean | null;
   /** A person can ask the server for a workspace it runs (WORKSPACE_MODE hybrid). */

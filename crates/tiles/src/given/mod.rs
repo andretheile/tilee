@@ -19,9 +19,11 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse as _, Response};
-use axum::routing::{delete, get, post};
+use axum::routing::{get, post};
 use futures_util::future::BoxFuture;
-use serde_json::{Value, json};
+use schemars::JsonSchema;
+use serde::Serialize;
+use serde_json::json;
 use tilee_boards::{Boards, Part, Shown, Stored, TileId, To, View};
 use tilee_channels::{Channels, FileRef, KnownFile};
 use tilee_chat::{Chat, FileShown, HasFiles};
@@ -30,7 +32,8 @@ use tilee_kit::limits::Rate;
 use tilee_kit::live::{Event, Live, Topic};
 use tilee_kit::numbers::Count;
 use tilee_kit::settings::{Env, Wrong};
-use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes, Sent, Who, secrets};
+use tilee_kit::typed::{self, Done};
+use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes, Sent, Time, Who, secrets};
 use tilee_rules::names::{PictureKey, TileName};
 use tilee_rules::passed_files::GIVEN_MAX_BYTES;
 
@@ -161,8 +164,8 @@ impl Given {
         Routes::new()
             .at("/api/workspace/files", Who::WORKSPACE, post(give).get(all).with_state(here()))
             .at("/api/workspace/files/{id}", Who::WORKSPACE, get(picture).delete(remove).with_state(here()))
-            .at("/api/files", Who::PERSON, get(all).with_state(here()))
-            .at("/api/files/{id}", Who::PERSON, delete(remove).with_state(here()))
+            .at("/api/files", Who::PERSON, typed::get(all).with_state(here()))
+            .at("/api/files/{id}", Who::PERSON, typed::delete(remove).with_state(here()))
     }
 
     /// What the revisions of tiles are, with their pictures ([`Kept::revisions`]).
@@ -227,6 +230,12 @@ impl Given {
     }
 }
 
+/// What it says of a tile, which has a revision already.
+#[derive(Serialize)]
+struct Anew {
+    revision: String,
+}
+
 impl Part for Revisions {
     fn adds<'a>(&'a self, shown: &'a mut Shown) -> BoxFuture<'a, Answer<()>> {
         Box::pin(async {
@@ -240,7 +249,7 @@ impl Part for Revisions {
             let names: Vec<_> = own.iter().map(|(tile, _)| tile.name.clone()).collect();
             for (name, revision) in names.iter().zip(self.0.revisions(own).await?) {
                 if let Some(fields) = shown.tiles.get_mut(&**name) {
-                    fields.set("revision", revision);
+                    fields.add(Anew { revision });
                 }
             }
             Ok(())
@@ -330,30 +339,70 @@ fn said(headers: &HeaderMap) -> Answer<(For, String)> {
     Ok((is_for, name))
 }
 
-async fn all(State(given): State<Arc<Given>>, caller: Caller) -> Answer<Json<Value>> {
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "GivenFiles")]
+struct All {
+    /// The bytes of these files.
+    used: u64,
+    /// What the account's workspace keeps on this server in all: its snapshots, sites and history with these.
+    kept: u64,
+    /// For all of `kept`.
+    limit: u64,
+    files: Vec<Listed>,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "GivenFile")]
+struct Listed {
+    id: String,
+    /// How an assistant names it in the chat; none for a tile's picture.
+    r#ref: Option<String>,
+    kind: ListedKind,
+    name: String,
+    size: u64,
+    picture: bool,
+    r#type: String,
+    widget: Option<String>,
+    key: Option<String>,
+    created_at: Time,
+    expires_at: Option<Time>,
+    expired: bool,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline)]
+enum ListedKind {
+    Chat,
+    Widget,
+}
+
+async fn all(State(given): State<Arc<Given>>, caller: Caller) -> Answer<Json<All>> {
     let space = given.boards.space();
     let (files, kept) = (given.kept.all(&caller.account).await?, space.kept(&caller.account).await?);
     let used: u64 = files.iter().map(|file| file.bytes).sum();
-    let files: Vec<_> = files.iter().map(listed).collect();
-    Ok(Json(json!({ "used": used, "kept": kept, "limit": space.most(), "files": files })))
+    Ok(Json(All { used, kept, limit: space.most(), files: files.into_iter().map(Listed::from).collect() }))
 }
 
-fn listed(file: &File) -> Value {
-    let (tile, key) = file.tile.as_ref().map(|(tile, key)| (tile, key)).unzip();
-    json!({
-        "id": file.id,
-        "ref": tile.is_none().then(|| reference(&file.id)),
-        "kind": if tile.is_none() { "chat" } else { "widget" },
-        "name": file.name,
-        "size": file.bytes,
-        "picture": file.is_picture,
-        "type": file.mime,
-        "widget": tile,
-        "key": key,
-        "createdAt": file.created_at.to_string(),
-        "expiresAt": file.expires_at.map(|at| at.to_string()),
-        "expired": file.is_over,
-    })
+impl From<File> for Listed {
+    fn from(file: File) -> Self {
+        let (widget, key) = file.tile.unzip();
+        Self {
+            r#ref: widget.is_none().then(|| reference(&file.id)),
+            kind: if widget.is_none() { ListedKind::Chat } else { ListedKind::Widget },
+            id: file.id,
+            name: file.name,
+            size: file.bytes,
+            picture: file.is_picture,
+            r#type: file.mime,
+            widget,
+            key,
+            created_at: file.created_at,
+            expires_at: file.expires_at,
+            expired: file.is_over,
+        }
+    }
 }
 
 /// A picture that a tile has, for the runner, which has the tile drawn for whoever builds it.
@@ -373,7 +422,7 @@ fn known_id(said: &str) -> Answer<&str> {
     if id.len() == 24 && id.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')) { Ok(id) } else { Err(none()) }
 }
 
-async fn remove(State(given): State<Arc<Given>>, caller: Caller, Path(id): Path<String>) -> Answer<Json<Value>> {
+async fn remove(State(given): State<Arc<Given>>, caller: Caller, Path(id): Path<String>) -> Answer<Json<Done>> {
     let id = known_id(&id)?;
     let file = given.kept.find(&caller.account, id).await?.ok_or_else(none)?;
     let tile = file.tile.map(|(tile, _)| TileName::try_from(tile)).transpose().map_err(|_| Refusal::impossible("a tile that has a picture has a name"))?;
@@ -383,7 +432,7 @@ async fn remove(State(given): State<Arc<Given>>, caller: Caller, Path(id): Path<
     {
         given.boards.change_for(&caller, tile, |_, _| Ok(())).await?;
     }
-    if given.kept.remove(&caller, id, given.told(&caller.account, tile)).await? { Ok(Json(json!({ "ok": true }))) } else { Err(none()) }
+    if given.kept.remove(&caller, id, given.told(&caller.account, tile)).await? { Ok(Json(Done::IT_IS)) } else { Err(none()) }
 }
 
 /// How an assistant names a file in the chat.

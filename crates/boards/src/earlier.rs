@@ -5,9 +5,11 @@
 
 use std::sync::Arc;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_kit::{Answer, Own, Refusal, Time};
 use tilee_rules::board::TileRef;
+use tilee_rules::data_changes::Changes;
 use tilee_storage::Json;
 use tilee_storage::sharing::Told;
 use tilee_storage::tiles::{self, Kind};
@@ -15,30 +17,34 @@ use tilee_storage::tiles::{self, Kind};
 use crate::contents::{Base, Data, New, Writer, Written};
 use crate::{Boards, TileId, View};
 
-/// `GET /api/widgets/{tile}/contents`
-#[derive(Serialize)]
+/// What a tile held before its last changes.
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "EarlierContentsResponse")]
 pub(crate) struct History {
     widget: String,
     /// The version of what is there now, from which something earlier is put back.
     updated_at: Option<Time>,
     /// The form that the tile reads now.
     data_version: Option<i64>,
-    /// `None` when it is not known who wrote what is there.
+    /// Null when it is not known who wrote what is there.
     present: Option<Present>,
     /// The newest first.
     earlier: Vec<Earlier>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(inline)]
 struct Present {
     writer: ToldWriter,
     /// Which of the earlier contents it replaced, if they are kept.
     replaced: Option<i64>,
 }
 
-#[derive(Serialize)]
+/// Contents without the contents themselves, with the change that replaced them.
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "EarlierContents")]
 struct Earlier {
     id: i64,
     stored_at: Time,
@@ -46,21 +52,27 @@ struct Earlier {
     data_version: Option<i64>,
     /// The tile may not show them correctly, so that putting them back needs a second yes.
     other_version: bool,
+    /// The change that replaced them.
     change: Change,
 }
 
-/// The change that replaced them.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(inline)]
 struct Change {
+    /// When it began, and when it ended: what somebody writes in a row is one change.
     at: Time,
     until: Time,
     writer: ToldWriter,
+    /// It put earlier contents back: when those had been stored.
     put_back: Option<Time>,
+    /// Null when it cannot be told.
+    #[schemars(with = "Option<Changes>")]
     changes: Option<Json>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "ContentsWriter")]
 struct ToldWriter {
     kind: Kind,
     /// The owner, or what acts for them.

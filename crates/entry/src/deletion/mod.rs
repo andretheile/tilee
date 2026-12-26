@@ -15,7 +15,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use serde::Deserialize;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tilee_boards::origins;
 use tilee_chat::Chat;
@@ -49,13 +50,17 @@ const KEEP: Duration = Duration::from_secs(20);
 const FOLDERS: [&str; 3] = ["users", "uploads", "publish"];
 
 /// What somebody sends who has an account deleted: that they mean it, and what goes with it.
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, JsonSchema)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+#[schemars(rename = "SureToDelete", !default)]
 pub(crate) struct Sure {
     /// The handle, typed again.
+    #[schemars(with = "String")]
     handle: Value,
+    #[schemars(default)]
     pub password: Password,
     /// The page accounts that nobody else manages.
+    #[schemars(default)]
     page_accounts: Option<Vec<String>>,
 }
 
@@ -69,6 +74,17 @@ impl Sure {
     pub fn with(&self) -> Vec<String> {
         self.page_accounts.iter().flatten().map(|typed| handle_in(typed)).collect()
     }
+}
+
+/// What the page is told whose person had an account deleted.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "AccountDeleted")]
+pub(crate) struct IsDeleted {
+    deleted: bool,
+}
+
+impl IsDeleted {
+    pub const FROM_NOW_ON: Self = Self { deleted: true };
 }
 
 /// Who has an account deleted.

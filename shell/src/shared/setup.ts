@@ -12,20 +12,17 @@
 // only as the hub knows it (every required setting has a value, and the person saved them once),
 // never by the tile's data.
 
-import type { ProjectSettingsSummary } from './types.ts';
 
 /** A step's id: a short lower-case name. */
 export const SETUP_ID_PATTERN = /^[a-z][a-z0-9-]{0,23}$/;
 /** The most characters of a step's title. */
 export const SETUP_TITLE_MAX = 80;
 
-/** What a step does, as widget.json writes it. */
-export type SetupDoes = 'connect' | `job:${string}` | `secret:${string}` | 'settings';
-
 export interface WidgetSetupStep {
   id: string;
   title: string;
-  does: SetupDoes;
+  /** What it does, as widget.json writes it: `connect`, `job:<name>`, `secret:<NAME>` or `settings` (setupAction reads it). */
+  does: string;
 }
 
 /** What a step starts: the tile's connect script, one of its jobs, the field of one of its secrets, or its project's settings. */
@@ -75,7 +72,7 @@ function isPlain(value: unknown): value is object {
  * and the person saved them once. A project whose contract declares none (or none that count, or a
  * repository) leaves nothing to set. Never from the tile's data.
  */
-export function settingsStepDone(summary: ProjectSettingsSummary | undefined): boolean {
+export function settingsStepDone(summary: { state: string; count: number; missing: readonly string[]; savedAt: string | null } | undefined): boolean {
   if (!summary) return false;
   if (summary.state === 'not_read') return false;
   if (summary.state !== 'declared' || summary.count === 0) return true;

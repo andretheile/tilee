@@ -102,7 +102,7 @@
 
 /*
  * The filter is one row. Where it does not fit (a phone), it scrolls sideways, without a scrollbar,
- * and the chosen segment is scrolled into view (GalleryCards.tsx).
+ * and the chosen segment is scrolled into view (Shelves.tsx).
  */
 .gallery-filters {
   position: relative;

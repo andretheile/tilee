@@ -9,7 +9,7 @@
 
 import path from 'node:path';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
-import { firstStepsKey } from '../../shell/src/first-steps.ts';
+import { firstStepsKey } from '../../shell/src/entry/first-visit/marks.ts';
 import { FakeRunner, type AgentState, type FakeRunnerOptions } from '../support/fake-runner.ts';
 import { G } from '../support/german.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';

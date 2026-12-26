@@ -5,13 +5,15 @@
 // api.ts is written from the hub's routes. An area whose routes are not in it yet still asks through client.ts.
 
 export type * from './api.ts';
+export { askSigninOptions, askSigninOptionsOnce, knownAppName, knownSigninOptions, subscribeSigninOptions } from './about.ts';
 export { ask, askLeaving, askOnce, type Answer } from './ask.ts';
-export { kept, useKept, type Kept, type Seen } from './kept.ts';
+export { endedRun, type ChatEvent } from './chat-event.ts';
+export { kept, useKept, useLoaded, type Kept, type Seen } from './kept.ts';
 export { outcomeOf } from './outcomes.ts';
-export { hear, whenMissed } from './stream.ts';
-export { whenLeaving, whenSignedOut } from './session.ts';
+export { hear, useHeard, whenFirstUp, whenMissed } from './stream.ts';
+export { leaving, onceForgotten, signedIn, whenLeaving, whenSignedIn, whenSignedOut } from './session.ts';
 
 // For client.ts alone, which has the session until the last area has left it.
 export { outcomeThere } from './outcomes.ts';
-export { leaving, sendsBy, signedOut } from './session.ts';
+export { sendsBy, signedOut } from './session.ts';
 export { closeStream, openStream, streamOpen, type StreamHolder } from './stream.ts';

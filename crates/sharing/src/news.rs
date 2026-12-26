@@ -15,14 +15,14 @@ use std::time::Duration;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::Json;
-use axum::routing::{post, put};
 use futures_util::future::try_join_all;
 use rusqlite::params;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 use tilee_boards::TileId;
 use tilee_kit::limits::Rate;
-use tilee_kit::{Answer, Caller, Everyone, Refusal, Routes, Sent, Time, Who};
+use tilee_kit::typed::{Body, post, put};
+use tilee_kit::{Answer, Caller, Everyone, Refusal, Routes, Time, Who};
 use tilee_rules::addresses;
 use tilee_rules::names::TileName;
 use tilee_storage::sharing::Told;
@@ -66,15 +66,19 @@ pub(crate) struct Seen {
     looked_at: Option<Time>,
 }
 
-/// What a board says of it at a tile.
-#[derive(Debug, Serialize)]
+/// For one that others may change too.
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(inline)]
 pub(crate) struct News {
+    /// Whether the person wants to be told.
     on: bool,
+    /// What others did there since the person looked at it last, for a page that they come to anew.
     #[serde(skip_serializing_if = "Option::is_none")]
     line: Option<Line>,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(rename = "TileNews")]
 struct Line {
     by: Vec<String>,
     /// Others too, or somebody who may not be named.
@@ -85,8 +89,9 @@ struct Line {
 }
 
 /// What all of them did, or `Changed` when it was of more than one kind.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(inline)]
 enum Did {
     Added,
     Removed,
@@ -273,8 +278,9 @@ impl Looking {
 }
 
 /// A tile as a board names it.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(try_from = "String")]
+#[schemars(inline)]
 struct Address(String);
 
 impl TryFrom<String> for Address {
@@ -286,14 +292,15 @@ impl TryFrom<String> for Address {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "TilesLooked")]
 struct Looks {
     tiles: Vec<Address>,
 }
 
 /// The person had these tiles open, or in view for some seconds.
-async fn looked_at(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) -> Answer<StatusCode> {
+async fn looked_at(State(this): State<Arc<Sharing>>, caller: Caller, sent: Body<Looks>) -> Answer<StatusCode> {
     this.looking.admit(&caller, this.kit.clock.now())?;
     let Looks { tiles } = sent.json(BODY).await?;
     if tiles.len() > TILES {
@@ -307,15 +314,22 @@ async fn looked_at(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent)
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "TileNewsSwitch")]
 struct Switch {
     tile: Address,
     on: bool,
 }
 
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "TileNewsSwitched")]
+struct Switched {
+    on: bool,
+}
+
 /// Whether the person wants to be told of what others change in a tile. Switched on again, it begins anew.
-async fn switch(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) -> Answer<Json<Value>> {
+async fn switch(State(this): State<Arc<Sharing>>, caller: Caller, sent: Body<Switch>) -> Answer<Json<Switched>> {
     this.looking.admit(&caller, this.kit.clock.now())?;
     let Switch { tile: Address(tile), on } = sent.json(BODY).await?;
     let switched = this.kit.change_all(move |everyone| {
@@ -338,7 +352,7 @@ async fn switch(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) ->
         Ok(())
     });
     switched.await?;
-    Ok(Json(json!({ "on": on })))
+    Ok(Json(Switched { on }))
 }
 
 #[cfg(test)]

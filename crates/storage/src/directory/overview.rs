@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use rusqlite::params;
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use super::Everyone;
@@ -40,16 +41,19 @@ pub struct Details {
     pub agent_connected: bool,
 }
 
-#[derive(Debug, Serialize)]
+/// The e-mail address of a person, which is kept only once they have shown that it is theirs.
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "ConfirmedAddress")]
 pub struct Confirmed {
     pub display: String,
     pub confirmed_at: String,
 }
 
 /// How an account came to be here.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(tag = "how", rename_all = "camelCase")]
+#[schemars(rename = "AccountCame")]
 pub enum Came {
     /// A person made it as a page account.
     Page,
@@ -63,7 +67,7 @@ pub enum Came {
 }
 
 /// The persons who did not accept the terms of use.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 pub struct WithoutTerms {
     pub count: usize,
     /// The first of them, by their handles.

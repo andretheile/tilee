@@ -13,17 +13,17 @@ use aws_lc_rs::rand;
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::http::header::SET_COOKIE;
-use axum::response::{AppendHeaders, IntoResponse, Json};
-use axum::routing::post;
+use axum::response::{AppendHeaders, Json};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use schemars::JsonSchema;
 use scrypt::{Params, scrypt};
 use serde::Deserialize;
-use serde_json::json;
 use tilee_kit::clients::Client;
 use tilee_kit::limits::{Failures, Rate};
 use tilee_kit::secrets::{hash, random_secret};
-use tilee_kit::{Answer, Asks, By, Confirmed, Everyone, Password, Place, Refusal, Routes, Sent, Who};
+use tilee_kit::typed::{Body, Done, post};
+use tilee_kit::{Answer, Asks, By, Confirmed, Everyone, Password, Place, Refusal, Routes, Who};
 use tilee_rules::addresses::{Handle, Person as Named, Server};
 use tilee_rules::email::EmailAddress;
 use tilee_rules::text;
@@ -32,7 +32,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio::task::spawn_blocking;
 
 use crate::confirmations::Confirmations;
-use crate::entry::{Entry, SignedIn, Way, busy, not_signed_in, suspended, too_many};
+use crate::entry::{Entry, SignedIn, Way, WithCookies, busy, not_signed_in, suspended, too_many};
 
 /// How long a new password is, as JavaScript counts it.
 const LENGTHS: RangeInclusive<usize> = 10..=LONGEST;
@@ -57,7 +57,7 @@ pub(crate) struct Passwords {
     hashing: Arc<Semaphore>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 struct Credentials {
     /// A handle, a person's address on this server or, with an `@`, an e-mail address.
     login: String,
@@ -157,7 +157,7 @@ impl Passwords {
         Routes::new().at("/api/session", Who::ANYBODY, post(Self::sign_in).delete(Self::sign_out).with_state(Arc::clone(self)))
     }
 
-    async fn sign_in(State(this): State<Arc<Self>>, from: Client, sent: Sent) -> Answer<SignedIn> {
+    async fn sign_in(State(this): State<Arc<Self>>, from: Client, sent: Body<Credentials>) -> Answer<SignedIn> {
         let Credentials { login, password } = sent.json(BODY).await?;
         if text::units(&login) > LONGEST_LOGIN || text::units(&password) > LONGEST {
             return Err(Refusal::invalid("invalid_body", "the login or the password is too long"));
@@ -178,7 +178,7 @@ impl Passwords {
     }
 
     /// Ends the session that the browser has, if any, and has it forget what it kept for that.
-    async fn sign_out(State(this): State<Arc<Self>>, headers: HeaderMap) -> Answer<impl IntoResponse> {
+    async fn sign_out(State(this): State<Arc<Self>>, headers: HeaderMap) -> Answer<WithCookies<Json<Done>>> {
         let kit = &this.entry.kit;
         let mut cookies = vec![(SET_COOKIE, kit.session.forget())];
         if let Some(session) = kit.session.of(&headers).map(hash) {
@@ -192,7 +192,7 @@ impl Passwords {
                 kit.end_those_who_may_not(Some(&person)).await;
             }
         }
-        Ok((AppendHeaders(cookies), Json(json!({ "ok": true }))))
+        Ok((AppendHeaders(cookies), Json(Done::IT_IS)))
     }
 
     /// Whether somebody who is signed in is the person, whose password it is: what [`tilee_kit::Kit::confirm`] asks.

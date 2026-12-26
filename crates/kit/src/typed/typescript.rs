@@ -53,31 +53,44 @@ fn type_of(schema: &Value) -> String {
     let schema = schema.as_object().unwrap_or(&nothing);
     let one_of = ["oneOf", "anyOf"].into_iter().find_map(|key| schema.get(key)?.as_array());
     let one_of = one_of.map(|some| some.iter().map(type_of).collect::<Vec<_>>().join(" | "));
-    if let Some(name) = schema.get("$ref").and_then(Value::as_str) {
-        name.trim_start_matches("#/$defs/").to_owned()
+    if let Some(name) = schema.get("$ref").and_then(name_in) {
+        // Beside its name stands what an enum says of which it is.
+        let beside = schema.get("properties").and_then(Value::as_object).map(|fields| object(fields, schema.get("required")));
+        beside.map_or(name.to_owned(), |beside| format!("{beside} & {name}"))
     } else if let Some(word) = schema.get("const") {
         literal(word)
     } else if let Some(words) = schema.get("enum").and_then(Value::as_array) {
         words.iter().map(literal).collect::<Vec<_>>().join(" | ")
     } else if let Some(fields) = schema.get("properties").and_then(Value::as_object) {
         let fields = object(fields, schema.get("required"));
-        one_of.map_or(fields.clone(), |one_of| format!("{fields} & ({one_of})"))
+        or_null(schema, one_of.map_or(fields.clone(), |one_of| format!("{fields} & ({one_of})")))
     } else if let Some(one_of) = one_of {
         one_of
     } else if let Some(each) = schema.get("items") {
-        let is_there = format!("Array<{}>", type_of(each));
-        let kinds = schema.get("type").and_then(Value::as_array);
-        if kinds.is_some_and(|kinds| kinds.iter().any(|kind| kind == "null")) { is_there + " | null" } else { is_there }
+        or_null(schema, format!("Array<{}>", type_of(each)))
+    } else if let Some(each) = schema.get("prefixItems").and_then(Value::as_array) {
+        or_null(schema, format!("[{}]", each.iter().map(type_of).collect::<Vec<_>>().join(", ")))
     } else {
         match schema.get("type") {
             Some(Value::Array(kinds)) => kinds.iter().map(|kind| plain(kind, schema)).collect::<Vec<_>>().join(" | "),
             Some(kind) => plain(kind, schema),
             None => {
-                assert!(schema.keys().all(|key| key == "description"), "nobody has said yet how this is written in TypeScript: {schema:?}");
+                assert!(schema.keys().all(|key| key == "description" || key == "default"), "nobody has said yet how this is written in TypeScript: {schema:?}");
                 "unknown".to_owned()
             }
         }
     }
+}
+
+/// The name of the type that a schema is of, as its `$ref` has it.
+pub(super) fn name_in(is: &Value) -> Option<&str> {
+    is.as_str()?.strip_prefix("#/$defs/")
+}
+
+/// This, or null where the schema has that among its kinds.
+fn or_null(schema: &Map<String, Value>, is: String) -> String {
+    let may_be_null = schema.get("type").and_then(Value::as_array).is_some_and(|kinds| kinds.iter().any(|kind| kind == "null"));
+    if may_be_null { is + " | null" } else { is }
 }
 
 /// A field that may be left out is left out, and is never null, unless it says that null says something else
@@ -123,5 +136,19 @@ mod tests {
         let each = json!({ "$ref": "#/$defs/Note" });
         assert_eq!(type_of(&json!({ "type": "array", "items": each })), "Array<Note>");
         assert_eq!(type_of(&json!({ "type": ["array", "null"], "items": each })), "Array<Note> | null");
+    }
+
+    #[test]
+    fn an_object_or_a_pair_that_may_be_null_says_so() {
+        let fields = json!({ "url": { "type": "string" } });
+        assert_eq!(type_of(&json!({ "type": ["object", "null"], "properties": fields, "required": ["url"] })), "{\n  url: string;\n} | null");
+        let pair = json!([{ "type": "string" }, { "type": ["number", "null"] }]);
+        assert_eq!(type_of(&json!({ "type": "array", "prefixItems": pair, "minItems": 2, "maxItems": 2 })), "[string, number | null]");
+    }
+
+    #[test]
+    fn what_stands_beside_a_name_is_said_too() {
+        let fields = json!({ "step": { "const": "link" } });
+        assert_eq!(type_of(&json!({ "type": "object", "properties": fields, "required": ["step"], "$ref": "#/$defs/Link" })), "{\n  step: 'link';\n} & Link");
     }
 }

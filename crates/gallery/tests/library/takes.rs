@@ -113,6 +113,9 @@ async fn a_board_on_the_hub_has_the_tile_at_once() {
     hub.keeps_board_of("ben").await;
     let (status, answer) = hub.asks("ben", "POST", &format!("/api/library/{plain}/take"), json!({ "version": 1 })).await;
     assert_eq!((status, taken(&hub, &plain).await), (202, json!(1)), "{answer}");
+    // The page reads it as `TakeResponse`.
+    let outcome = json!({ "id": answer["trigger"], "type": "library-take", "ok": true, "message": answer["outcome"]["message"], "entry": plain, "widget": "runs" });
+    assert!(answer["trigger"].is_string() && answer["outcome"]["message"].is_string() && answer["outcome"] == outcome, "{answer}");
     let board = hub.gets("ben", "/api/board?view=draft").await;
     assert_eq!((&board["widgets"]["runs"]["manifest"]["title"], board["board"]["pinned"][0]["widget"].as_str()), (&json!("Runs"), Some("runs")));
     assert_eq!(hub.gets("ben", &format!("/api/library/{plain}")).await["onBoard"][0]["widget"], "runs");

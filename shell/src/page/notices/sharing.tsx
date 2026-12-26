@@ -1,22 +1,11 @@
 // Tiles and notes that others show the person, and questions between people.
 
-import { outcomeText } from '../../ask-words.ts';
-import { client, useShownState } from '../../board-client.ts';
-import { AskAnswers, askedNote, AsksDialog, StopAsksDialog } from '../../components/AskOthers.tsx';
-import { PreparedAskWindow } from '../../components/AskPrepared.tsx';
-import { SharedFolderDialog } from '../../components/FolderShare.tsx';
 import { t } from '../../i18n/index.ts';
 import { answerShownNotes, NoNotesDialog, NotesOfDialog } from '../../notes/index.ts';
 import { kept } from '../../server/index.ts';
-import { joinAnd, sharedTitle, shownTitle } from '../../tile-names.ts';
+import { joinAnd, sharedTitle, shownTitle } from '../../tile/index.ts';
+import { answerAsk, AskAnswers, askedNote, AsksDialog, dropPrepared, outcomeText, PreparedAskWindow, SharedFolderDialog, StopAsksDialog } from '../../sharing/index.ts';
 import { goTo, onTheTile, tileTitle, type WordsOf } from './words.ts';
-
-/** Shared tiles go into a folder of the board as it is while the window is open. */
-function IntoFolder(props: { owner: string; tiles: { ref: string; title: string }[]; name: string; onClose: () => void }) {
-  // With what the person moved a moment ago: the folder is saved as part of the whole arrangement.
-  const state = useShownState();
-  return state.board && <SharedFolderDialog {...props} board={state.board} state={state} client={client} />;
-}
 
 type Kind = 'share' | 'shares' | 'ask' | 'ask-prepared' | 'ask-ended' | 'shown-notes' | 'tile-offer';
 
@@ -32,29 +21,29 @@ export const sharingNotices: WordsOf<Kind> = {
     sentence: joinAnd(tiles.map((tile) => `“${tile.title}”`)),
     action: {
       label: t('Put them into a folder'),
-      run: () => opens((close) => <IntoFolder owner={owner.name} tiles={tiles} name={folder ?? t('From {name}', { name: owner.name })} onClose={close} />),
+      run: () => opens((close) => <SharedFolderDialog owner={owner.name} tiles={tiles} name={folder ?? t('From {name}', { name: owner.name })} onClose={close} />),
     },
   }),
   // Its answers stand right here, each one press.
   ask: ({ ask, tile }, { board, opens }) => ({
     title: t('{name} asks: {text}', { name: ask.asker, text: ask.text }),
     sentence: `${onTheTile(board, tile)} ${askedNote(ask)}`,
-    action: { label: t('No more questions…'), run: () => opens((close) => <StopAsksDialog client={client} ask={ask} onClose={close} />) },
-    answers: ({ busy, run }) => <AskAnswers ask={ask} disabled={busy !== null} busy={busy} onAnswer={(answer) => run(() => client.answerAsk(ask.id, answer), `answer:${answer}`)} />,
+    action: { label: t('No more questions…'), run: () => opens((close) => <StopAsksDialog ask={ask} onClose={close} />) },
+    answers: ({ busy, run }) => <AskAnswers ask={ask} disabled={busy !== null} busy={busy} onAnswer={(answer) => run(() => answerAsk(ask.id, answer), `answer:${answer}`)} />,
   }),
   'ask-prepared': ({ prepared }, { opens }) => {
     const names = prepared.people.filter((person) => !person.not).map((person) => person.name);
     return {
       title: t('“{routine}” prepared a question: {text}', { routine: prepared.routine ?? '', text: prepared.text }),
       sentence: names.length > 0 ? `${t('It goes to {names}.', { names: names.join(', ') })} ${t('Nobody has been asked yet.')}` : t('None of them can be asked now.'),
-      action: { label: t('Look at it'), run: () => opens((close) => <PreparedAskWindow client={client} prepared={prepared} onClose={close} />) },
-      also: { label: t('No'), stays: true, run: () => client.dropPrepared(prepared.id) },
+      action: { label: t('Look at it'), run: () => opens((close) => <PreparedAskWindow prepared={prepared} onClose={close} />) },
+      also: { label: t('No'), stays: true, run: () => dropPrepared(prepared.id) },
     };
   },
   'ask-ended': ({ ask, tile }, { board, opens }) => ({
     title: outcomeText(ask),
     sentence: onTheTile(board, tile),
-    action: { label: t('See the answers'), run: () => opens((close) => <AsksDialog client={client} dataKey={ask.ref} title={tileTitle(board, tile)} onClose={close} />) },
+    action: { label: t('See the answers'), run: () => opens((close) => <AsksDialog dataKey={ask.ref} title={tileTitle(board, tile)} onClose={close} />) },
   }),
   'shown-notes': ({ owner, pages }, { opens }) => ({
     title: t('{name} wants to show you {n} page of their notes|{name} wants to show you {n} pages of their notes', { name: owner.name, n: pages }),

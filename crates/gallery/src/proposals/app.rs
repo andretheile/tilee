@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use rusqlite::{OptionalExtension as _, params};
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_kit::{Answer, Everyone, Time};
 use tilee_net::{AppStanding, RepositoryFailure};
@@ -13,7 +14,7 @@ use super::Proposals;
 use super::stored::{ASKED_EVERY, Failure, json_if_any};
 
 /// What GitHub said the last time.
-#[derive(Default, Serialize)]
+#[derive(Default, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct App {
     /// `<its name>[bot]`.
@@ -22,9 +23,10 @@ pub struct App {
     pub failure: Option<Failure>,
 }
 
-/// The same for the administrators: `GalleryAccountView` in the page's types.
-#[derive(Serialize)]
+/// How this server's app stands at the gallery, for the administrators.
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "GalleryAccountView")]
 pub struct ShownApp {
     repository: String,
     url: String,

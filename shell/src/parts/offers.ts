@@ -20,3 +20,9 @@ export function place<Props extends object>(): FunctionComponent<Props> & { fill
   const Place = (props: Props) => filled && createElement(filled, props);
   return Object.assign(Place, { fill: (content: ComponentType<Props>) => void (filled = content) });
 }
+
+/** The same for what one area does for another: whoever needs it asks for it here, by its name; `fill` says how it is done. */
+export function doneElsewhere<Does extends object>(): Does & { fill: (does: Does) => void } {
+  const all = {} as Does;
+  return Object.assign(all, { fill: (does: Does) => void Object.assign(all, does) });
+}
