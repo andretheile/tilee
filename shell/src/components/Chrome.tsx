@@ -1,12 +1,12 @@
-// Pieces of the page around the tiles: the top bar with its one menu and the
-// bell of the notices (NoticesPanel.tsx), and in server mode the workspace while it is being made or
-// wakes, "Shared with me" and the draft/published views.
+// Pieces of the page around the tiles: the top bar with its one menu and what other areas have in it (inBar), and in
+// server mode the workspace while it is being made or wakes, "Shared with me" and the draft/published views.
 
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useState, type ComponentType } from 'react';
 import type { BoardResponse, WorkspaceStatus } from '../shared/index.ts';
 import { isWaking, type BoardClient, type ClientState } from '../client.ts';
 import { linkTo, navigate, SETTINGS_ENTRY, useDismiss } from '../hooks.ts';
 import { still } from '../lite.ts';
+import { offers } from '../parts/offers.ts';
 import { t, tx } from '../i18n/index.ts';
 import { settingsPath, type ShownEntry } from '../settings-place.ts';
 import { boardTitle } from '../tile-names.ts';
@@ -16,8 +16,10 @@ import { AddMenu, type PutBack } from './AddTile.tsx';
 import { ConnectionIndicator } from './Connection.tsx';
 import { workspaceBeingMade } from './FirstSteps.tsx';
 import { BackIcon, CloseIcon, EyeIcon, PlugIcon, SpinnerIcon, ToTopIcon, WarningIcon } from './icons.tsx';
-import { NoticesBell } from './NoticesPanel.tsx';
 import { toldText, type Told } from '../i18n/said.ts';
+
+/** What other areas have in the bar, between the "+" and the person's menu: the page puts it here (page/). */
+export const inBar = offers<ComponentType<{ board: BoardResponse }>>();
 
 /**
  * Opens the settings window from a page other than the board: the board shows it, and closing it
@@ -61,7 +63,7 @@ interface TopBarProps {
  * the heading, then one row: the workspace while it is being made or wakes, the connection while it
  * is not live, the chat in a look that has it here, the "+" with every way to a new tile (AddTile.tsx),
  * the bell of the notices and the person's button. On a wide screen it stays in view, smaller once the
- * page scrolls; on a phone it scrolls away and the heading goes under it (styles.css). The person's menu
+ * page scrolls; on a phone it scrolls away and the heading goes under it (board.css). The person's menu
  * holds the page's own entries, the help and First steps, and the person's; a board without accounts has
  * a "…" in its place, and no "+".
  */
@@ -84,7 +86,9 @@ export function TopBar({ bar, board, state, client, place, heading, ornament = n
         <ConnectionIndicator connection={state.connection} />
         {chat}
         {server && <AddMenu board={board} state={state} client={client} place={place} putBack={putBack} />}
-        <NoticesBell board={board} state={state} client={client} />
+        {inBar.all().map((Button, i) => (
+          <Button key={i} board={board} />
+        ))}
         {/* A board without accounts has no person: the same menu behind a "…". */}
         <AccountMenu
           user={server ? board.user : null}
@@ -122,7 +126,7 @@ export function BackToBoard({ board }: { board: BoardResponse }) {
 
 /**
  * Marks the top bar `data-scrolled` while the page is scrolled down: on a wide screen, where the bar
- * stays in view, it takes its smaller form then (styles.css). Set on the element itself, so that a
+ * stays in view, it takes its smaller form then (board.css). Set on the element itself, so that a
  * scroll does not render the board again.
  *
  * The smaller bar leaves the room of the full one to the page (`--bar-rest`, the difference, below
@@ -178,7 +182,7 @@ function usePinnedBar(bar: React.RefObject<HTMLElement | null>): void {
 
 /**
  * "Back to the top", in the lower right corner, at every width. It shows once the top bar is out of
- * sight; where the bar stays in view (a wide screen, usePinnedBar and styles.css), once the page has
+ * sight; where the bar stays in view (a wide screen, usePinnedBar and board.css), once the page has
  * scrolled a screen's height. It brings the page to the top, at once where the person asked for less
  * motion, and the keyboard's focus to the bar's first thing, so that it is not lost with the button.
  */

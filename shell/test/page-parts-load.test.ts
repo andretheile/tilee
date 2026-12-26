@@ -9,12 +9,15 @@ import { chunk, whenBuildServed } from '../src/chunks.ts';
 import { DOOR } from '../vite.config.ts';
 import { SHELL_SRC } from './i18n-scan.ts';
 
-/** The files behind these names of an area's door: the build takes no more of the area (vite.config.ts, DOOR). */
+/** The files behind these names of an area's door: the build takes no more of the area (vite.config.ts, DOOR). The file itself where it has one of them of its own. */
 function behind(door: string, names: string): string[] {
-  const wanted = names.split(',').map((name) => name.trim().split(' ')[0]!).filter((name) => name && name !== 'type');
-  return [...fs.readFileSync(path.join(SHELL_SRC, door), 'utf8').matchAll(/^export \{([^}]*)\} from '\.\/([^']+)';/gm)]
-    .filter(([, given]) => given!.split(',').some((name) => wanted.includes(name.trim())))
-    .map(([, , file]) => path.join(path.dirname(door), file!));
+  const given = [...fs.readFileSync(path.join(SHELL_SRC, door), 'utf8').matchAll(/^export \{([^}]*)\} from '\.\/([^']+)';/gm)];
+  const files = names
+    .split(',')
+    .map((name) => name.trim().split(' ')[0]!)
+    .filter((name) => name && name !== 'type')
+    .map((name) => given.find(([, passed]) => passed!.split(',').some((one) => one.trim() === name))?.[2]);
+  return files.map((file) => (file === undefined ? door : path.join(path.dirname(door), file)));
 }
 
 /** Every file of the shell that `from` brings along: all it imports as a value, and what those import. */
@@ -38,7 +41,7 @@ describe('which code a page loads', () => {
   it('a visitor of a public link or a page does without the client, the sign-in and the board', () => {
     const main = brought('main.tsx');
     expect([...main]).toEqual(expect.arrayContaining(['App.tsx', 'components/PublicPage.tsx', 'components/PageView.tsx', 'components/WidgetFrame.tsx']));
-    for (const file of ['client.ts', 'error-sentence.ts', 'i18n/errors.ts', 'BoardApp.tsx', 'SignedIn.tsx', 'components/Account.tsx', 'components/Chrome.tsx', 'components/Board.tsx', 'components/Help.tsx']) expect(main).not.toContain(file);
+    for (const file of ['client.ts', 'error-sentence.ts', 'i18n/errors.ts', 'BoardApp.tsx', 'SignedIn.tsx', 'components/Account.tsx', 'components/Chrome.tsx', 'components/Board.tsx', 'help/index.ts']) expect(main).not.toContain(file);
   });
 
   it('the sign-in page does without the board, and has the first tiles to try', () => {

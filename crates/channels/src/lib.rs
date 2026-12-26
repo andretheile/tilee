@@ -45,6 +45,7 @@ mod files;
 mod links;
 mod notices;
 mod routes;
+mod shown;
 mod telegram;
 mod tile_chats;
 mod tile_line;
@@ -377,7 +378,7 @@ impl Channels {
                 Ok(Vec::new())
             }
             Posted::NoAddress => Err(WhyNot::NoAddress),
-            Posted::NotNow => Err(WhyNot::NotAvailable),
+            Posted::NotNow | Posted::Full(_) => Err(WhyNot::NotAvailable),
         })
     }
 

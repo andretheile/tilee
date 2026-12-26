@@ -1,8 +1,8 @@
 // How the page asks the hub (src/server): one call by its route, an answer that stays current by itself, and the
 // live stream behind it.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ask, askOnce, closeStream, hear, kept, openStream, outcomeOf, outcomeThere, sendsBy, signedOut, type FitRules, type StreamHolder } from '../src/server/index.ts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ask, askOnce, closeStream, hear, kept, leaving, openStream, outcomeOf, outcomeThere, sendsBy, signedOut, whenLeaving, type FitRules, type StreamHolder } from '../src/server/index.ts';
 
 /** The browser's stream, as the hub speaks through it here. */
 class Stream extends EventTarget {
@@ -136,6 +136,17 @@ describe('an answer that is kept', () => {
     expect([known(), rules.get().error]).toEqual([['two'], null]);
   });
 
+  it('is asked for again by the news also where the first try failed, but not for whoever signs in next', async () => {
+    openStream(HOLDER);
+    void rules.load();
+    await sent[0]!.refuse(new Error('away'));
+    Stream.now.says('rules');
+    expect(sent).toHaveLength(2);
+    signedOut();
+    Stream.now.says('rules');
+    expect(sent).toHaveLength(2);
+  });
+
   it('is asked for again after a gap in the stream, in which it may have changed', async () => {
     openStream(HOLDER);
     Stream.now.onopen();
@@ -199,6 +210,52 @@ describe('an answer that is kept', () => {
     Stream.now.says('jobs');
     await sent[1]!.answer({ jobs: [] });
     expect(jobs.get().value).toEqual({ jobs: [] });
+  });
+});
+
+describe('an answer that is another one for many people at once', () => {
+  const notices = kept('GET /api/notices');
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
+  afterEach(() => void vi.useRealTimers());
+
+  it('is asked for within three seconds, once for all that was said meanwhile', () => {
+    openStream(HOLDER);
+    Stream.now.says('notices');
+    notices.again();
+    vi.advanceTimersByTime(3000);
+    // Nobody wants it yet.
+    expect(sent).toHaveLength(0);
+    void notices.load();
+    expect(sent).toHaveLength(1);
+    for (let i = 0; i < 5; i++) Stream.now.says('notices');
+    notices.again();
+    expect(sent).toHaveLength(1);
+    vi.advanceTimersByTime(3000);
+    expect(sent).toHaveLength(2);
+    vi.advanceTimersByTime(3000);
+    expect(sent).toHaveLength(2);
+  });
+
+  it('is not asked for any more once the person is signed out', () => {
+    openStream(HOLDER);
+    void notices.load();
+    Stream.now.says('notices');
+    signedOut();
+    vi.advanceTimersByTime(3000);
+    expect(sent).toHaveLength(1);
+  });
+});
+
+describe('signing out', () => {
+  it('waits for every part that has something to end first, and goes on where one cannot', async () => {
+    const ended: string[] = [];
+    whenLeaving(() => Promise.reject(new Error('away')));
+    whenLeaving(async () => {
+      await settled();
+      ended.push('this device');
+    });
+    await leaving();
+    expect(ended).toEqual(['this device']);
   });
 });
 

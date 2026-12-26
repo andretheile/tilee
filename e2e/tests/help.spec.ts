@@ -14,7 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { STAND_IN_TOKEN, TelegramStandIn } from '../api/support/telegram-stand-in.ts';
-import { HELP_GROUPS, HELP_PARTS, type HelpPartId } from '../../shell/src/help.ts';
+import { HELP_GROUPS, HELP_PARTS, type HelpPartId } from '../../shell/src/i18n/help/parts.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { startMailHub } from '../support/mail.ts';
 import { apiCall, createAccount, expect, signIn, test, uniqueHandle } from '../support/server.ts';

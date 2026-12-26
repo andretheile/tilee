@@ -13,7 +13,7 @@ import { libraryEntries, loadFull } from './library.ts';
 import { useLivePreviews, useStale } from './previews.ts';
 import { useSurroundings } from './surroundings.ts';
 
-/** The narrowest window with room for them; styles.css shows them by the card's own width. */
+/** The narrowest window with room for them; entry.css shows them by the card's own width. */
 const ROOM = '(min-width: 1000px)';
 
 /** `choose`: the tiles to show of the gallery's starters, best first. */

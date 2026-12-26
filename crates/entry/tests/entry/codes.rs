@@ -310,7 +310,7 @@ async fn a_client_asks_ten_times_an_hour_and_types_thirty_codes_in_a_quarter() {
 }
 
 #[tokio::test]
-async fn whether_a_mail_can_be_sent_now_has_nothing_to_do_with_the_address() {
+async fn that_the_hour_is_full_has_nothing_to_do_with_the_address() {
     // A quarter of them are for new passwords.
     let world = World::with(&[("MAIL_PER_HOUR", "8")]).await;
     for address in ["nobody@example.org", "anna@example.org"] {
@@ -319,7 +319,8 @@ async fn whether_a_mail_can_be_sent_now_has_nothing_to_do_with_the_address() {
     for address in ["nobody@example.org", "anna@example.org"] {
         let browser = world.browser();
         let refused = browser.wants_code(address).await;
-        assert_eq!((refused.status, refused.code(), browser.cookie()), (503, "mail_unavailable", None));
+        assert_eq!((refused.status, refused.code(), browser.cookie()), (429, "too_many_mails", None));
+        assert_eq!((&refused.body["minutes"], refused.wait()), (&json!(60), 60 * 60));
     }
 }
 

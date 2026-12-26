@@ -12,13 +12,11 @@ import type { BoardClient, ClientState } from '../client.ts';
 import { focusByPage } from '../focus.ts';
 import { loadPage, navigate } from '../hooks.ts';
 import { LANGUAGE_NAMES, t, useLanguage } from '../i18n/index.ts';
-import { kept, useKept } from '../server/index.ts';
+import { kept, useKept, useLoaded } from '../server/index.ts';
 import { entryName, isLeaving, offersAccountSettings, settingsPath, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
-import { SignOutPanel, StorageNote, TimezonePanel, useStorage, zoneLabel } from './AccountMenu.tsx';
+import { SignOutPanel, StorageNote, TimezonePanel, zoneLabel } from './AccountMenu.tsx';
 import { AgentsPanel } from './Agents.tsx';
 import { AppsSettings } from './Apps.tsx';
-import { ChannelsSettings } from './Channels.tsx';
-import { DatabaseSettings } from './Database.tsx';
 import { AccountSettings } from './DeleteAccount.tsx';
 import { ExportSettings } from './Export.tsx';
 import { WithHint } from './Hint.tsx';
@@ -30,12 +28,8 @@ import { NewAccountsSettings } from './NewAccounts.tsx';
 import { AddressPanel } from './Mail.tsx';
 import { PageAccountsPanel } from './PageAccounts.tsx';
 import { PasskeysSettings } from './Passkeys.tsx';
-import { PlaybooksSettings } from './Playbooks.tsx';
 import { SignInsSettings } from './SignIns.tsx';
 import { PeopleSettings } from './People.tsx';
-import { ProjectsSettings } from './Projects.tsx';
-import { SecretsSettings } from './Secrets.tsx';
-import { MailboxSettings } from './Mailbox.tsx';
 import { AgentSettings, LookEntry, PageSettingsPanel } from './Settings.tsx';
 import {
   entryHeading,
@@ -46,13 +40,13 @@ import {
   matchingEntries,
   offeredEntries,
   settingsSections,
+  type SettingsFocus,
 } from './settings-entries.ts';
 import { searchWords } from '../fold.ts';
-import { SourcesSettings } from './Sources.tsx';
-import { WorkspaceSettings } from './WorkspaceSettings.tsx';
-import { ConnectorSettings } from './Connectors.tsx';
 import { SettingsShellContext } from './settings-foot.tsx';
 import { useWindow } from '../windows.ts';
+
+export type { SettingsFocus };
 
 /** The width at which the window fills the screen and shows the list or an entry, not both. */
 const PHONE = '(max-width: 720px)';
@@ -80,9 +74,6 @@ function modified(event: React.MouseEvent): boolean {
   return event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 }
 
-/** A part of an entry to show first: the internet levels of Models and internet, or a project's card under Projects. */
-export type SettingsFocus = 'internet' | 'leave-workspace' | { project: string } | null;
-
 interface SettingsWindowProps {
   state: ClientState;
   client: BoardClient;
@@ -90,7 +81,6 @@ interface SettingsWindowProps {
   user: string;
   /** The entry the address names, or null for none in particular. */
   asked: ShownEntry | null;
-  /** A part of an entry to show first: the internet levels of Models and internet, a project's card under Projects. */
   focus: SettingsFocus;
   /** Changes the address to another entry, or to none (the list, at a phone's width). */
   onChoose: (entry: ShownEntry | null) => void;
@@ -106,7 +96,7 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
   const contentRef = useRef<HTMLDivElement>(null);
   const ids = { side: useId(), title: useId(), nav: useId() };
   const phone = usePhone();
-  const storage = useStorage(client);
+  const { value: storage } = useLoaded(kept('GET /api/me/storage'));
   // "Advanced" opened by hand; a search and an entry in it open it too.
   const [advanced, setAdvanced] = useState(false);
   const [query, setQuery] = useState('');
@@ -161,8 +151,9 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
     if (asked !== null && !shown.includes(asked) && state.mailOptions !== null) onChoose(null);
   });
 
-  // The lead of Routines names their time zone.
+  // The lead of Routines names their time zone, and the one of Projects how many there may be.
   useKept(kept('GET /api/routines'));
+  useKept(kept('GET /api/projects'));
   const title = entry === null ? '' : entry === 'routines' && override ? override : entryName(entry, state);
   const found = matchingEntries(offered, words, state);
   const unfolded = advanced || words.length > 0 || (entry !== null && entryHeading(entry) === 'advanced');
@@ -455,7 +446,7 @@ interface EntryContentProps {
 /** The whole content of an entry, on the right. */
 function EntryContent({ entry, state, client, focus, onModels, onOpen, onFirstSteps, onTitle }: EntryContentProps) {
   const section = settingsSections.all().find((one) => one.entry === entry);
-  if (section) return <section.Content onOpen={onOpen} onTitle={onTitle} />;
+  if (section) return <section.Content onOpen={onOpen} onTitle={onTitle} focus={focus} />;
   switch (entry) {
     case 'look':
       return <LookEntry state={state} client={client} />;
@@ -469,24 +460,6 @@ function EntryContent({ entry, state, client, focus, onModels, onOpen, onFirstSt
       return <AgentsPanel state={state} client={client} onModels={onModels} onFirstSteps={onFirstSteps} />;
     case 'agent':
       return <AgentSettings state={state} client={client} focus={focus === 'internet' ? 'internet' : null} />;
-    case 'channels':
-      return <ChannelsSettings state={state} client={client} />;
-    case 'playbooks':
-      return <PlaybooksSettings state={state} client={client} />;
-    case 'secrets':
-      return <SecretsSettings state={state} client={client} />;
-    case 'mailbox':
-      return <MailboxSettings state={state} client={client} />;
-    case 'database':
-      return <DatabaseSettings state={state} client={client} />;
-    case 'projects':
-      return <ProjectsSettings state={state} client={client} project={focus !== null && typeof focus === 'object' ? focus.project : null} />;
-    case 'sources':
-      return <SourcesSettings state={state} client={client} />;
-    case 'workspace':
-      return <WorkspaceSettings state={state} client={client} leaving={focus === 'leave-workspace'} />;
-    case 'connectors':
-      return <ConnectorSettings state={state} client={client} />;
     case 'page':
       return <PageSettingsPanel state={state} client={client} />;
     case 'page-accounts':
@@ -524,8 +497,17 @@ function EntryContent({ entry, state, client, focus, onModels, onOpen, onFirstSt
       return <SignOutPanel client={client} />;
     // Another area's, which the page puts here (settingsSections).
     case 'arrange':
-    case 'routines':
+    case 'channels':
     case 'fits':
+    case 'playbooks':
+    case 'routines':
+    case 'secrets':
+    case 'mailbox':
+    case 'database':
+    case 'projects':
+    case 'sources':
+    case 'workspace':
+    case 'connectors':
       return null;
   }
 }

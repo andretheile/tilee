@@ -11,7 +11,7 @@ import { t } from '../i18n/index.ts';
 import { useAnswer } from '../parts/use-answer.ts';
 import { HubError } from '../request.ts';
 import type { AdminProposal, AdminProposalFull } from '../server/index.ts';
-import { hostFailure } from '../words/gallery-host.ts';
+import { hostFailure } from './host-failure.ts';
 import { useLibraryNews } from './news.ts';
 import { OfferFile } from './OfferFile.tsx';
 import { adminProposal, decide, decisionError, type Decision } from './proposals.ts';

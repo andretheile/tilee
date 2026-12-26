@@ -46,7 +46,7 @@ export const starterManifest = (name) => JSON.parse(STARTERS[name].files.find((f
 
 // ---------------------------------------------------------------- tile sizes
 
-// The shell's grid (shell/src/styles.css): 12 columns and rows of 88 px, a gap of 16 px, a title
+// The shell's grid (shell/src/tile/tile.css): 12 columns and rows of 88 px, a gap of 16 px, a title
 // bar of 36 px (44 px on a touch screen) and a border of 1 px. A board 1,200 px wide is a window
 // of 1,280 px; a phone of 360 px shows one column of 328 px.
 const ROW = 88;

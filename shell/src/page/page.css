@@ -1,0 +1,119 @@
+/*
+ * What one area changes of another. An area's own file names only its own classes and those of areas
+ * it may know (test/modules.test.ts); the few rules that bring two areas together stand here, after both.
+ */
+
+.board-bar :is(.account-more, .notices-button, .add-tile-button) {
+  position: relative;
+  width: var(--bar-control);
+  padding: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root:not([data-style='contrast']) .tile:not([data-zone='full'], :hover, :focus-within, :has(.tile-menu[data-open])) > .tile-bar > :is(.tile-actions, .tile-collapse[aria-expanded='true']) {
+    position: absolute;
+    top: 50%;
+    right: 6px;
+    translate: 0 -50%;
+  }
+
+  /* Before the arrow, which has its place at the end. */
+  :root:not([data-style='contrast']) .tile:not([data-zone='full'], :hover, :focus-within, :has(.tile-menu[data-open])) > .tile-bar > .tile-actions:has(~ .tile-collapse) {
+    right: calc(6px + var(--action-size) + 6px);
+  }
+}
+
+/* fontSize: the shell's text and controls scale; the grid does not, and widgets zoom
+   themselves (the SDK). Containers only, never one inside another, so nothing scales twice. */
+:root[data-font-size]:not([data-font-size='medium'])
+  :is(
+    .topbar-heading,
+    .topbar-actions > :not(.account, .add-tile),
+    .account-button,
+    .add-tile-button,
+    .menu,
+    .taken-off-notice,
+    .notices-panel,
+    .today-name,
+    .today-headline,
+    .today-lines,
+    .today-more,
+    .today-foot .arranged-line,
+    .tile-bar,
+    .tile-refresh-error,
+    .tile-error,
+    .tile-notice,
+    .empty,
+    .view-banner,
+    .chat-panel,
+    .dialog,
+    .back-link,
+    .public-head,
+    .status-screen,
+    .tabs,
+    .sub-intro,
+    .sub-heading,
+    .owner-head,
+    .arrange-bar,
+    .arrange-tray,
+    .edit-notice
+  ) {
+  zoom: var(--fs);
+}
+
+/* On "Shared with me" the owner heads the group of their tiles: a tile does not name them again, and its head is a board tile's. */
+.owner-group .tile-owner {
+  display: none;
+}
+
+:root .owner-group .tile-shared .tile-bar {
+  border-bottom: 0;
+  background: transparent;
+}
+
+/* There the button keeps its words at every width: the tile's bar has the room the owner left. */
+.owner-group .place-put {
+  width: auto;
+  padding: 0 9px 0 7px;
+}
+
+.owner-group .place-put span {
+  display: inline;
+}
+
+.notice .ask-answers {
+  margin-top: 8px;
+}
+
+@media (pointer: coarse) {
+  .notice .ask-answers + .notice-actions {
+    margin: 0;
+  }
+}
+
+.chat-copy .copy-stages {
+  border: 0;
+  border-radius: 0;
+}
+
+.chat-copy .copy-stage {
+  padding: 10px 2px;
+}
+
+/* ---------------------------------------------------------------- narrow screens */
+
+@media (max-width: 1024px) {
+  .tile-shared .unproven {
+    order: 1;
+  }
+}
+
+@media (max-width: 720px) {
+  .board-bar .topbar-actions > .notices {
+    margin-left: auto;
+  }
+
+  .board-bar .topbar-actions > .add-tile + .notices {
+    margin-left: 0;
+  }
+}

@@ -4,10 +4,11 @@
 
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { keyPlaces, stepsOf } from '../src/asked-settings.ts';
+import { stepsOf } from '../src/asked-settings.ts';
 import { parseMarkdown } from '../src/markdown.ts';
 import { settingsOfPath, settingsPath } from '../src/settings-place.ts';
 import type { AgentName, AgentRunSettings, AskedChange, BoardResponse } from '../src/shared/index.ts';
+import { keyPlaces } from '../src/workbench/asked-keys.ts';
 
 const change = (name: AskedChange['name'], value: string, agent?: AgentName): AskedChange => ({ name, value, now: null, ...(agent && { agent }) });
 const own = { model: null, effort: null };

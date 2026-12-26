@@ -27,7 +27,3 @@ export type StaySignedIn = (typeof STAY_SIGNED_IN)[number];
  */
 export const INTERNET_LEVELS = ['off', 'search', 'sites', 'open'] as const;
 export type InternetLevel = (typeof INTERNET_LEVELS)[number];
-
-/** What an assistant's run may be allowed to do to a table. */
-export const ASSISTANT_DB_PRIVILEGES = ['insert', 'update', 'delete'] as const;
-export type AssistantDbPrivilege = (typeof ASSISTANT_DB_PRIVILEGES)[number];

@@ -319,6 +319,9 @@ export const de = {
   "You've asked for several codes for your address today. Try again tomorrow.": 'Für deine Adresse wurden heute schon mehrere Codes angefordert. Versuch es morgen nochmal.',
   'The code was sent as often as it can be. Use the newest e-mail, or ask for a new code.': 'Der Code wurde so oft verschickt, wie es geht. Nimm die neueste E-Mail, oder fordere einen neuen Code an.',
   'Too many codes were asked for from here. Wait an hour, then try again.': 'Von hier wurden zu viele Codes angefordert. Warte eine Stunde und versuch es dann nochmal.',
+  'Many people are asking for a code right now, more than this server can send. Try again in {n} minute.|Many people are asking for a code right now, more than this server can send. Try again in {n} minutes.':
+    'Gerade fragen viele Leute nach einem Code, mehr als dieser Server verschicken kann. Versuch es in {n} Minute nochmal.|Gerade fragen viele Leute nach einem Code, mehr als dieser Server verschicken kann. Versuch es in {n} Minuten nochmal.',
+  'Many people are asking for a code right now, more than this server can send. Try again in an hour.': 'Gerade fragen viele Leute nach einem Code, mehr als dieser Server verschicken kann. Versuch es in einer Stunde nochmal.',
   "We can't send e-mails right now. Please try again in a few minutes.": 'Wir können gerade keine E-Mails verschicken. Versuch es bitte in ein paar Minuten nochmal.',
   'Too many codes are waiting to be used right now. Try again in a few minutes.': 'Gerade warten zu viele Codes darauf, eingegeben zu werden. Versuch es in ein paar Minuten nochmal.',
   'Wait a moment before the code is sent again.': 'Warte einen Moment, bevor der Code nochmal verschickt wird.',
@@ -338,7 +341,7 @@ export const de = {
   'This invitation asks for your e-mail address first. Load the page again.': 'Diese Einladung fragt zuerst nach deiner E-Mail-Adresse. Lade die Seite neu.',
   'This request must come through the board’s own address.': 'Diese Anfrage muss über die eigene Adresse des Boards kommen.',
 
-  // --- Help (Help.tsx, the account menu). Die Teile selbst: i18n/help/de.ts ---
+  // --- Help (help/, the account menu). Die Teile selbst: i18n/help/de.ts ---
   Help: 'Hilfe',
   Contents: 'Inhalt',
   'All topics': 'Alle Themen',
@@ -1342,11 +1345,11 @@ export const de = {
   'Propose it for everyone': 'Für alle vorschlagen',
   'Change the gallery copy offers/{name}/ so that it can be offered: its check lists what is wrong with it.':
     'Ändere die Galerie-Kopie offers/{name}/ so, dass sie angeboten werden kann: Ihre Prüfung zeigt, was daran nicht stimmt.',
-  // The notebook came onto a board that was there before it (NoticesPanel).
+  // The notebook came onto a board that was there before it (page/notices/gallery.tsx).
   'New on your board: {title}': 'Neu auf deinem Board: {title}',
   'For your own notes, which you can link with each other. It is the last one on the board. If you do not need it, take it off, and it stays off.':
     'Für deine eigenen Notizen, die du miteinander verknüpfen kannst. Es steht als Letztes auf dem Board. Brauchst du es nicht, nimm es vom Board, und es bleibt weg.',
-  // A copy for others is ready (NoticesPanel).
+  // A copy for others is ready (page/notices/gallery.tsx).
   'Your copy of “{title}” is ready': 'Deine Kopie von „{title}“ ist fertig',
   'With made-up data in place of yours. Look at it, then say who may take it.': 'Mit ausgedachten Daten statt deiner. Sieh sie dir an und sag dann, wer sie nehmen darf.',
 
@@ -1957,7 +1960,6 @@ export const de = {
   // --- Settings: Secrets ---------------------------------------------------------------------------
   'The value is encrypted on this page. The server passes it on and cannot read it, and nobody can see it here again.':
     'Der Wert wird auf dieser Seite verschlüsselt. Der Server reicht ihn weiter und kann ihn nicht lesen, und niemand kann ihn hier wieder sehen.',
-  '{first} and {last}': '{first} und {last}',
   'This server needs an update before it can keep keys: it does not keep them out of your AI’s reach yet. Ask your administrator. Until then nothing can be set here.':
     'Dieser Server braucht ein Update, bevor er Schlüssel und Passwörter aufbewahren kann: Er hält sie noch nicht von deiner KI fern. Frag deinen Admin. Bis dahin lässt sich hier nichts setzen.',
   'Your AI runs on your own computer and has not said that keys are kept out of its reach there. They are only in the container of compose.workspace.yaml. Until then nothing can be set here.':
@@ -5307,7 +5309,7 @@ export const de = {
     'Die Anweisungen für den Assistenten der Kachel {name} haben sich geändert, seit die Aktualisierung gezeigt wurde, deshalb wurde nichts aktualisiert. Sieh dir die Aktualisierung noch einmal an.',
   'What your assistant follows when it works with “{title}”. They came with the tile from the gallery.':
     'Was dein Assistent befolgt, wenn er mit „{title}“ arbeitet. Sie kamen mit der Kachel aus der Galerie.',
-  // Worum ein Lauf in den Einstellungen bittet: Änderungen, ein Schlüssel, eine Seite (ChangeCard.tsx, SettingsCards.tsx, NoticesPanel.tsx).
+  // Worum ein Lauf in den Einstellungen bittet: Änderungen, ein Schlüssel, eine Seite (ChangeCard.tsx, SettingsCards.tsx, page/notices/chat.tsx).
   'Proposed change of your settings': 'Vorgeschlagene Änderung deiner Einstellungen',
   'A change of your settings waits for your yes': 'Eine Änderung deiner Einstellungen wartet auf dein Ja',
   'Model of the builder': 'Modell des Builders',
@@ -5334,7 +5336,7 @@ export const de = {
   'Proposed change of the routine “{title}”': 'Vorgeschlagene Änderung der Routine „{title}“',
   'The routine {title} would change:': 'Die Routine {title} würde sich ändern:',
   'The routine goes on as it is until then.': 'Bis dahin läuft die Routine weiter wie bisher.',
-  // Ein Wert, den ein Lauf für eine Einstellung eines Projekts vorschlägt (ProjectSettings.tsx, NoticesPanel.tsx).
+  // Ein Wert, den ein Lauf für eine Einstellung eines Projekts vorschlägt (workbench/SettingProposals.tsx, page/notices/workbench.tsx).
   'The assistant suggests for “{setting}” of {project}: {old} → {new}': 'Der Assistent schlägt für „{setting}“ von {project} vor: {old} → {new}',
   'The builder suggests for “{setting}” of {project}: {old} → {new}': 'Der Builder schlägt für „{setting}“ von {project} vor: {old} → {new}',
   'The assistant suggests a value for “{setting}”': 'Der Assistent schlägt einen Wert für „{setting}“ vor',

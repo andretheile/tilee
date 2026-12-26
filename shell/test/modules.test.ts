@@ -44,9 +44,8 @@ const PARTS = {
     components/Chrome components/FolderDialogs components/History components/Proposed components/TakenOff components/Tile
     components/TileMenu components/TileSheet components/Wall components/WidgetHistory
   `,
-  day: `
-    device-push components/Channels components/NoticesPanel components/Playbooks
-  `,
+  // All of it is in its folder.
+  day: '',
   chat: `
     asked-settings asking attachments chat-reports voice/* components/Agents components/AiOffer components/Chat
     components/ChatTopics components/Separation components/SettingsCards components/Voice
@@ -58,13 +57,9 @@ const PARTS = {
     components/VisitorBoard
   `,
   gallery: '',
-  workbench: `
-    tile-setup components/Connect components/Connectors components/Database components/Jobs components/Mailbox
-    components/ProjectSettings components/Projects components/PushAddress components/Script components/Secrets components/Sources
-    components/TablesAndKept components/TileRun components/TileSetup components/WorkspaceSettings
-  `,
+  workbench: '',
   settings: 'components/Settings components/SettingsWindow components/settings-entries',
-  help: 'help components/Help components/HelpClip components/HelpSearch',
+  help: '',
 
   page: 'App BoardApp SignedIn board-client board-shown early main components/Notices',
 } as const;
@@ -76,20 +71,16 @@ const BESIDE: readonly Part[] = ['board', 'day', 'chat', 'notes', 'sharing', 'ga
 
 /** How many imports still go where none may, by direction. Lower a number when some are gone; never raise one. */
 const LEFT: Readonly<Record<string, number>> = {
-  'board > chat': 3, 'board > client': 9, 'board > day': 1, 'board > page': 1, 'board > settings': 1, 'board > sharing': 7,
-  'chat > board': 3, 'chat > client': 9, 'chat > day': 1, 'chat > settings': 2, 'chat > sharing': 1, 'chat > workbench': 3,
-  'client > board': 3, 'client > chat': 2, 'client > day': 1, 'client > entry': 2, 'client > tile': 4,
-  'day > board': 2, 'day > chat': 2, 'day > client': 3, 'day > notes': 1, 'day > sharing': 4, 'day > workbench': 2,
+  'board > chat': 3, 'board > client': 9, 'board > page': 1, 'board > settings': 1, 'board > sharing': 7,
+  'chat > board': 3, 'chat > client': 9, 'chat > settings': 2, 'chat > sharing': 1,
+  'client > board': 3, 'client > chat': 2, 'client > entry': 2, 'client > tile': 4,
   'entry > board': 1, 'entry > chat': 2, 'entry > client': 15,
   'look > client': 2, 'look > tile': 1,
-  'page > client': 3,
+  'page > client': 2,
   'parts > client': 3, 'parts > entry': 1,
-  'settings > board': 2, 'settings > chat': 1, 'settings > client': 3, 'settings > day': 2, 'settings > sharing': 1,
-  'settings > workbench': 8,
+  'settings > board': 2, 'settings > chat': 1, 'settings > client': 3, 'settings > sharing': 1,
   'sharing > board': 6, 'sharing > chat': 1, 'sharing > client': 10, 'sharing > page': 1,
   'tile > board': 3, 'tile > chat': 1, 'tile > client': 7,
-  'words > help': 2,
-  'workbench > client': 15,
 };
 
 const may = (from: Part, to: Part): boolean => to !== 'client' && ORDER.indexOf(to) < ORDER.indexOf(from) && !(BESIDE.includes(from) && BESIDE.includes(to));
@@ -139,5 +130,16 @@ describe('the parts of the page', () => {
     const inside = imports.filter(({ from, to }) => partOf(from) !== partOf(to) && fs.existsSync(path.join(SHELL_SRC, to.split('/')[0]!, 'index.ts')) && to !== `${to.split('/')[0]}/index.ts`);
     const doors = inside.filter(({ to }) => ORDER.includes(to.split('/')[0] as Part));
     expect(doors.map(({ from, to }) => `${from} > ${to}`)).toEqual([]);
+  });
+
+  it("the parts' styles stand in styles.css, in the order of the parts, and are brought by nothing else", () => {
+    const listed = [...fs.readFileSync(path.join(SHELL_SRC, 'styles.css'), 'utf8').matchAll(/^@import '\.\/([^']+)';$/gm)].map(([, file]) => file!);
+    const own = ORDER.flatMap((part) => (fs.existsSync(path.join(SHELL_SRC, part)) ? fs.readdirSync(path.join(SHELL_SRC, part)) : []).filter((file) => file.endsWith('.css')).map((file) => `${part}/${file}`));
+    expect(listed.toSorted()).toEqual(own.toSorted());
+    // These two change what the areas say.
+    expect(listed.slice(-2)).toEqual(['look/older-styles.css', 'parts/small-screens.css']);
+    const order = listed.slice(0, -2).map((file) => ORDER.indexOf(file.split('/')[0] as Part));
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+    expect(files.filter((file) => /^import .*\.css';$/m.test(fs.readFileSync(path.join(SHELL_SRC, file), 'utf8')))).toEqual(['main.tsx']);
   });
 });
