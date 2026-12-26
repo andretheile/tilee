@@ -13,7 +13,7 @@
 
 </div>
 
-> **Status: beta, version 0.7.0.** Things still change from one version to the next, and nothing on a server that runs Tilee is safe from loss. Try ready-made tiles in the [gallery](https://tilee.app/gallery) without an account, sign up at [tilee.app](https://tilee.app) while it has places, or run Tilee yourself.
+> **Status: beta, version 0.6.5.** Things still change from one version to the next, and nothing on a server that runs Tilee is safe from loss. Try ready-made tiles in the [gallery](https://tilee.app/gallery) without an account, sign up at [tilee.app](https://tilee.app) while it has places, or run Tilee yourself.
 
 ## What it is
 
