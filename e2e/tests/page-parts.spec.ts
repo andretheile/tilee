@@ -3,18 +3,20 @@
 // for its catalog beside the main script and draws nothing in English first; switching to German loads
 // the catalog, and a file that does not come leaves the page as it was, usable and in one language,
 // until the next try; the help opens in both languages, also when its first request fails. What an open
-// chat needs and the settings window come soon after the board; a chat opened before that has its head, the
-// settings their frame, and both say when the rest did not come.
+// chat needs, the settings, the gallery and nearly every other window come soon after the board; a chat opened
+// before that has its head, the settings their frame, and all of them say when the rest did not come.
 //
 // The files are found by what they contain, since their names change with every build.
 
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Browser, BrowserContext, Page } from '@playwright/test';
+import type { Browser, BrowserContext, Page, Route } from '@playwright/test';
 import { ROOT, type ServerHub } from '../support/hub.ts';
-import { claudeReady, expect, test } from '../support/server.ts';
+import { boardFiles, claudeReady, expect, test, type World } from '../support/server.ts';
 import { G } from '../support/german.ts';
-import { accountMenu, settingsWindow } from '../support/menu.ts';
+import { family } from '../support/known-pages.ts';
+import { accountMenu, chooseToAdd, settingsWindow, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
+import { memoryManifest } from '../support/tiles.ts';
 import { HELP_PARTS } from '../../shell/src/i18n/help/parts.ts';
 
 const ASSETS = path.join(ROOT, 'shell', 'dist', 'assets');
@@ -31,6 +33,22 @@ const helpGerman = () => partWith('Jedes Thema hat eine eigene Seite');
 /** A class, as every sentence is in the German catalog too. */
 const conversation = () => partWith('chat-topics-when');
 const settings = () => partWith('settings-unfold');
+const notesOpened = () => partWith('knows-wish');
+/** Everything that comes soon after the board: also the windows of sharing, the workbench and the gallery, and a tile's history. */
+const comesSoon = () => [conversation(), settings(), notesOpened(), ...['share-more-body', 'connect-code-form', 'tile-update', 'history-built'].map(partWith)];
+
+/** The scripts of the build that the part called `name` cannot run without: itself, what it imports, and what those import. */
+function neededBy(name: string): Set<string> {
+  const files = fs.readdirSync(ASSETS).filter((file) => file.endsWith('.js'));
+  const needed = new Set<string>();
+  const visit = (file: string) => {
+    if (needed.has(file)) return;
+    needed.add(file);
+    for (const [, next] of fs.readFileSync(path.join(ASSETS, file), 'utf8').matchAll(/(?:from|import)\s*"\.\/([^"]+\.js)"/g)) visit(next!);
+  };
+  visit(files.find((file) => file.startsWith(`${name}-`))!);
+  return needed;
+}
 
 /** The scripts of the build the page asks for, in the order of its requests and the ends of its answers. */
 function watchScripts(page: Page): string[] {
@@ -230,26 +248,34 @@ for (const language of ['en', 'de'] as const) {
   });
 }
 
-test('what an open chat needs and the settings come soon after the board, before anybody opens them, and not to who signs in', async ({ world }) => {
+test('the page of somebody signed in comes in few files, as a phone waits for each of them', () => {
+  const needed = new Set(['index', 'BoardApp', 'SignedIn'].flatMap((part) => [...neededBy(part)]));
+  expect([...needed].length, [...needed].join(', ')).toBeLessThanOrEqual(16);
+});
+
+test('what only an opened chat or window shows comes soon after the board, before anybody opens it, and not to who signs in', async ({ world }) => {
   const visitor = await world.anonymous();
   const events = watchScripts(visitor);
   await visitor.goto('/');
   await expect(visitor.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await visitor.waitForLoadState('load');
-  for (const name of [conversation(), settings()]) expect(events, name).not.toContain(`ask ${name}`);
+  for (const name of comesSoon()) expect(events, name).not.toContain(`ask ${name}`);
 
   const { page } = await claudeReady(world, 'soon');
   const own = watchScripts(page);
   await page.reload();
   await expect(page.getByRole('button', { name: 'Chat' })).toBeVisible();
-  for (const name of [conversation(), settings()]) await expect.poll(() => own, name).toContain(`done ${name}`);
-  // They are there: the chat and the settings open whole, also without the server's files.
+  for (const name of comesSoon()) await expect.poll(() => own, name).toContain(`done ${name}`);
+  // They are there: the chat, the settings and the gallery open whole, also without the server's files.
   await page.route('**/assets/*.js', (route) => route.abort());
   await page.getByRole('button', { name: 'Chat' }).click();
   await expect(page.getByLabel('Message to the assistant')).toBeFocused();
   await page.getByRole('button', { name: 'Close the chat' }).click();
   await (await accountMenu(page)).getByRole('menuitem', { name: 'Settings' }).click();
   await expect(settingsWindow(page).getByRole('searchbox', { name: 'Search the settings' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await chooseToAdd(page, 'gallery');
+  await expect(page.getByRole('heading', { name: 'Gallery', level: 1 })).toBeVisible();
 });
 
 test('a chat opened before what it needs has come shows its head at once, then says that it did not come, and the next try brings it', async ({ world }) => {
@@ -341,3 +367,64 @@ for (const phone of [false, true]) {
     await expect(page.locator('.account > button')).toBeFocused();
   });
 }
+
+/** A person with the tile of what their assistant knows, and something in it; `route` stands before the page asks for its parts. */
+async function memoryBoard(world: World, handle: string, notesPart: (route: Route) => Promise<void>) {
+  const files = () => {
+    const { 'board.json': board, ...rest } = boardFiles(1) as Record<string, string>;
+    const pinned = [{ widget: 'memory', x: 0, y: 0, w: 4, h: 4 }];
+    return { ...rest, 'board.json': JSON.stringify({ ...(JSON.parse(board!) as object), pinned }), 'widgets/memory/widget.json': memoryManifest() };
+  };
+  const { runner, page } = await world.user(handle, { files, notes: family() });
+  await page.route(`**/assets/${notesOpened()}`, notesPart);
+  await runner.connect();
+  await page.goto('/');
+  await workspaceOffline(page, false);
+  return { page, tile: page.locator('.zone-pinned .tile[data-widget="memory"]') };
+}
+
+test('notes opened when their part did not come say so, in the tile and in a window of their own, and the next try brings them', async ({ world }) => {
+  let blocked = true;
+  const { page, tile } = await memoryBoard(world, 'latenotes', (route) => (blocked ? route.abort() : route.continue()));
+  await tile.getByTestId('memory-rest').click();
+  const sheet = page.locator('dialog[open]');
+  const failure = 'It could not be loaded. Check your connection, or reload the page.Try again';
+  await expect(sheet.getByRole('alert')).toHaveText(failure);
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+
+  await (await tileMenuEntry(tile, 'What your assistant knows')).click();
+  const waits = page.getByRole('dialog', { name: 'That did not load' });
+  await expect(waits.getByRole('alert')).toHaveText(failure);
+  await page.keyboard.press('Escape');
+  await expect(waits).toHaveCount(0);
+  await expect(page.getByTestId('page-outdated'), 'the build is the same: no notice').toHaveCount(0);
+
+  await (await tileMenuEntry(tile, 'What your assistant knows')).click();
+  blocked = false;
+  await waits.getByRole('button', { name: 'Try again' }).click();
+  const window = page.getByRole('dialog', { name: 'What your assistant knows' });
+  await expect(window.locator('[data-path="emil.md"]')).toBeVisible();
+  await expect(page.locator('dialog[open]')).toHaveCount(1);
+  await window.getByRole('button', { name: 'Close' }).click();
+  // From then on the tile opens whole.
+  await tile.getByTestId('memory-rest').click();
+  await expect(sheet.getByTestId('memory')).toBeVisible();
+});
+
+test('a window that is on its way for longer than a moment says so, and gives way to the window itself', async ({ world }) => {
+  const waiting: (() => void)[] = [];
+  const { page, tile } = await memoryBoard(world, 'slownotes', async (route) => {
+    await new Promise<void>((resolve) => waiting.push(resolve));
+    await route.continue();
+  });
+  await (await tileMenuEntry(tile, 'What your assistant knows')).click();
+  const waits = page.getByRole('dialog', { name: 'Loading…' });
+  await expect(waits).toBeVisible();
+  expect(waiting).toHaveLength(1);
+  waiting.shift()!();
+  await expect(page.getByRole('dialog', { name: 'What your assistant knows' })).toBeVisible();
+  await expect(waits).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+});

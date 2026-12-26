@@ -6,8 +6,9 @@ import { session } from '../entry/index.ts';
 import { whenSignedOut } from '../server/index.ts';
 import { hasOwnPage } from '../shared/index.ts';
 import { shownTitle } from '../tile/index.ts';
-import { ShareDialog, type AwakeHint } from './ShareDialog.tsx';
+import type { AwakeHint } from './ShareDialog.tsx';
 import { useSurroundings } from './surroundings.ts';
+import { ShareDialog } from './windows.ts';
 
 /** The tile whose dialog something else of the page asked for, until a page that has the dialog opens it. */
 let asked: { readonly tile: string; readonly copies: boolean } | null = null;

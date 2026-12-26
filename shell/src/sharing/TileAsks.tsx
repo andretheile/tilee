@@ -8,10 +8,8 @@ import { ChevronIcon } from '../components/icons.tsx';
 import { t } from '../i18n/index.ts';
 import type { Ask } from '../server/index.ts';
 import { AskAnswers, askedNote } from './AskAnswers.tsx';
-import { AsksDialog } from './AsksDialog.tsx';
 import { answerAsk, useAsks, usePreparedAsks, waitsForMe, type AskStart } from './asks.ts';
-import { AskWindow } from './AskWindow.tsx';
-import { StopAsksDialog } from './StopAsksDialog.tsx';
+import { AsksDialog, AskWindow, StopAsksDialog } from './windows.ts';
 
 interface TileAsksProps {
   /** The tile as this person's board names it. */

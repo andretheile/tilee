@@ -18,17 +18,15 @@ import { atRest } from './at-rest.ts';
 import { checksCount, checksIn } from './checks.ts';
 import { useKnown, withoutAssistant, type Known } from './known.ts';
 import { SmallPicture } from './Mark.tsx';
-import { MemoryOpen } from './MemoryOpen.tsx';
 import { newestPage, withTiles } from './pages.ts';
 import { useSurroundings } from './surroundings.ts';
 import { tilesOnBoard } from './words.ts';
 
 const AROUND_REST = 5;
 
-/** The tile as the board has it: at rest, opened, or as one line of a board that is a list. */
-export function MemoryTile({ as, onOpen }: { as: 'rest' | 'opened' | 'line'; onOpen?: () => void }) {
-  if (as === 'line') return <MemoryLine />;
-  return as === 'opened' ? <MemoryOpen /> : <MemoryRest onOpen={onOpen} />;
+/** The tile as the board has it: at rest, or as one line of a board that is a list. */
+export function MemoryTile({ as, onOpen }: { as: 'rest' | 'line'; onOpen: (() => void) | undefined }) {
+  return as === 'line' ? <MemoryLine /> : <MemoryRest onOpen={onOpen} />;
 }
 
 const onlyOlder = (known: Known): boolean => [...(known.outlines?.values() ?? [])].some((outline) => outline.entries.length > 0);

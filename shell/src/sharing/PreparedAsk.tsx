@@ -12,19 +12,9 @@ import { useNowUntil } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { useKept, type PreparedAsk } from '../server/index.ts';
 import { ASK_DAYS } from '../shared/index.ts';
-import { changeText, needText, outcomeText } from './ask-words.ts';
+import { changeText, needText, outcomeText, personNote } from './ask-words.ts';
 import { asks, dropPrepared, preparedStops, sendPrepared, useAsks } from './asks.ts';
-import { AsksDialog } from './AsksDialog.tsx';
-import { AskWindow } from './AskWindow.tsx';
-import { personNote } from './WhomToAsk.tsx';
-
-/** The window that asks with a prepared question in it, wherever it is opened from; its earlier questions take its place. */
-export function PreparedAskWindow({ prepared, onClose }: { prepared: PreparedAsk; onClose: () => void }) {
-  const [listed, setListed] = useState(false);
-  const earlier = useAsks(prepared.ref).length;
-  if (listed) return <AsksDialog dataKey={prepared.ref} title={prepared.title} onClose={onClose} />;
-  return <AskWindow dataKey={prepared.ref} title={prepared.title} start={{ from: 'prepared', prepared }} earlier={earlier} onEarlier={() => setListed(true)} onClose={onClose} />;
-}
+import { AsksDialog, PreparedAskWindow } from './windows.ts';
 
 /** The questions that a run prepared, under its answer in the chat. */
 export function PreparedAskCards({ run }: { run: string }) {

@@ -1666,6 +1666,19 @@ a.menu-item {
   }
 }
 
+/* What a person opened is on its way, or did not come (Late.tsx). */
+.late-part {
+  padding: 16px;
+}
+
+.did-not-come {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
 /*
  * What stands in place of what still loads (Skeleton.tsx): still shapes in the size of what follows. It
  * holds its place from the first moment and shows only after a while, so that what comes at once never

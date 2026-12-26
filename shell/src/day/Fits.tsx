@@ -9,13 +9,12 @@ import { AlertIcon, CheckIcon, CloseIcon, FitsIcon, RefreshIcon, SpinnerIcon, Tr
 import { LoadingRows } from '../components/Skeleton.tsx';
 import { session } from '../entry/index.ts';
 import { errorSentence } from '../error-sentence.ts';
-import { navigate } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
-import { toChat } from '../parts/to-chat.ts';
 import { useKept, type FitRuleInfo } from '../server/index.ts';
 import { settingsPlace } from '../settings-place.ts';
 import { asksForText, doubts, leavesOutText, looksAtText, resultTexts } from './fit-words.ts';
 import { deleteRule, fits, switchRule, watchRule } from './fits.ts';
+import { repairRule } from './repair-rule.ts';
 import { useSurroundings } from './surroundings.ts';
 
 /** Each on its own line. */
@@ -141,15 +140,6 @@ export function FitCards({ run }: { run: string }) {
       ))}
     </div>
   );
-}
-
-/** What the person sends the assistant to have a rule repaired that cannot be checked any more; null without a workspace, where no assistant is. */
-export function repairRule(onHub: boolean, rule: { id: string; say: string }): (() => void) | null {
-  if (onHub) return null;
-  return () => {
-    toChat.askAssistant(t('My rule “{rule}” ({id}) can no longer be checked. Look at the tile as it is now and propose the rule again so that it can.', { rule: rule.say, id: rule.id }));
-    navigate('/');
-  };
 }
 
 /** The settings' "What must fit": the person's rules and the proposals that wait. */

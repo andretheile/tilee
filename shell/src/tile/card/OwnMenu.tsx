@@ -14,7 +14,7 @@ import { around, useAround } from '../around.ts';
 import { assistantName } from '../names.ts';
 import { phoneSwitch } from '../now-lines.ts';
 import { newsSwitch } from '../TileNews.tsx';
-import { WidgetHistoryDialog } from '../WidgetHistory.tsx';
+import { WidgetHistoryDialog } from '../windows.ts';
 import type { Added } from './places.ts';
 import type { TileInfo } from './refresh.tsx';
 import type { Standing } from './standing.ts';

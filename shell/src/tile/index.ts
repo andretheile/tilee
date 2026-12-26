@@ -14,7 +14,7 @@ export { SiteBody, SiteOpenLink, siteProblems } from './Site.tsx';
 export { useTileFiles } from './TileFiles.tsx';
 export { FolderNewsLine, newsSwitch, TileNewsLine } from './TileNews.tsx';
 export { WidgetFrame } from './WidgetFrame.tsx';
-export { WidgetHistoryDialog } from './WidgetHistory.tsx';
+export { loadHistory, WidgetHistoryDialog } from './windows.ts';
 export { SharedTile, type TileOfAnother } from './card/SharedTile.tsx';
 export { Tile } from './card/Tile.tsx';
 export { LineWords } from './card/TileCard.tsx';
