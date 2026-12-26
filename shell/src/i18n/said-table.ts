@@ -4,7 +4,7 @@
 //
 // The English here is exactly the hub's or the runner's (crates/rules/src/said/hub.rs, crates/runner/src/said.rs);
 // shell/test/said.test.ts checks every code of both against this table. A part of the hub or the
-// runner has a heading of its own here, as there; the German is in de.ts under the same heading.
+// runner has a heading of its own here, as there; the German is in de/said.ts under the same heading.
 
 import { CHAT_COMMANDS } from '../shared/index.ts';
 import { levelText, levelWord } from '../internet.ts';
