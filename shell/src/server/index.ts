@@ -12,7 +12,7 @@ export { endedRun, type ChatEvent } from './chat-event.ts';
 export { kept, useKept, useLoaded, type Kept, type Seen } from './kept.ts';
 export { outcomeOf, outcomeThere } from './outcomes.ts';
 export { hear, useHeard, whenFirstUp, whenMissed } from './stream.ts';
-export { leaving, signedIn, whenLeaving, whenSignedIn, whenSignedOut } from './session.ts';
+export { leaving, onceForgotten, signedIn, whenLeaving, whenSignedIn, whenSignedOut } from './session.ts';
 
 // For whoever has the session (page/session.ts).
 export { sendsBy, signedOut } from './session.ts';

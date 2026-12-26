@@ -6,7 +6,7 @@ import { held } from '../parts/held.ts';
 import { hubDown, hubFetch, hubFetchWatched, hubGet, UnreachableError, whenBack } from '../reach.ts';
 import { askQuery, errorFrom, HubError } from '../request.ts';
 import { errorSentence } from '../error-sentence.ts';
-import { hear, signedOut, whenFirstUp, whenLeaving, whenMissed, whenSignedOut, type Me, type PutDataResponse } from '../server/index.ts';
+import { hear, onceForgotten, signedOut, whenFirstUp, whenLeaving, whenMissed, whenSignedOut, type Me, type PutDataResponse } from '../server/index.ts';
 import { parseWidgetRef, type ChangedResponse, type DataBy, type DataResponse, type QueryAnswer, type QueryParam } from '../shared/index.ts';
 import { around, knownTitle } from './around.ts';
 import { ChangedError, ReplacedError, type DataEntry, type WriteHow } from './data-source.ts';
@@ -235,10 +235,12 @@ async function changesSent(): Promise<void> {
 whenLeaving(changesSent, { switching: true });
 
 /** A change that still waits is never sent for whoever signs in next. */
+let lost = false;
 whenSignedOut(() => {
-  const lost = writes.wait;
+  lost = writes.wait;
   writes.dropAll();
   entries.clear();
-  // Said once everybody has forgotten the person: a sentence of before is forgotten with them.
-  if (lost) queueMicrotask(() => around().say(() => t('Your last changes in a tile were not saved: this browser was signed out before they could be sent.')));
+});
+onceForgotten(() => {
+  if (lost) around().say(() => t('Your last changes in a tile were not saved: this browser was signed out before they could be sent.'));
 });
