@@ -10,13 +10,13 @@ use serde_json::value::RawValue;
 use tilee_kit::{Answer, Refusal, Time};
 use tilee_rules::names::TileName;
 use tilee_rules::problems::{Level, Problem};
-use tilee_rules::snapshot::{FILE_MAX_BYTES, LOOKS_MAX, MAX_BYTES, NOT_TAKEN_MAX, PROBLEMS_MAX, Path, TILES_MAX};
+use tilee_rules::snapshot::{FILE_MAX_BYTES, LOOKS_MAX, MAX_BYTES, NOT_TAKEN_MAX, PROBLEMS_MAX, Path, TILES_MAX, TileFile};
 use tilee_rules::text::one_line;
 use tilee_rules::{json, playbook};
 use tilee_views::{Head, size_on_disk};
 
 use crate::View;
-use crate::texts::Texts;
+use crate::texts::{Texts, TileTexts};
 
 /// What an upload may be with everything around its files. In JSON a text can be longer than it is.
 pub(crate) const MOST: usize = 2 * MAX_BYTES + 1024 * 1024;
@@ -74,6 +74,24 @@ impl Upload {
         }
         fits(&files)?;
         Ok(Self { commit: Some(id.to_owned()), files, ..Self::default() })
+    }
+
+    /// Whether it has a file of this tile.
+    pub fn has(&self, tile: &TileName) -> bool {
+        self.files.keys().any(|path| matches!(path, Path::Tile(of, _) if of == tile))
+    }
+
+    /// Puts these files in the place of the tile's. Whether it had others.
+    pub fn keeps(&mut self, tile: &TileName, texts: TileTexts) -> bool {
+        let files = [(TileFile::Manifest, texts.manifest), (TileFile::Page, texts.page)];
+        files.into_iter().fold(false, |had_others, (file, text)| {
+            let path = Path::Tile(tile.clone(), file);
+            let before = match &text {
+                Some(text) => self.files.insert(path, String::from(&**text)),
+                None => self.files.remove(&path),
+            };
+            had_others | (before.as_deref() != text.as_deref())
+        })
     }
 
     /// What is written down with its files.

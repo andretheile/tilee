@@ -48,7 +48,7 @@ pub(crate) fn stored(stored: Option<Stored>, memory: &Memory) -> Arc<Board> {
 }
 
 /// What the workspace said was wrong when it sent the board, such as a file that it had to leave out.
-fn reported(problems: Option<&str>) -> Vec<Problem> {
+pub(crate) fn reported(problems: Option<&str>) -> Vec<Problem> {
     #[derive(Deserialize)]
     struct Reported {
         level: String,

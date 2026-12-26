@@ -45,6 +45,13 @@ pub(crate) struct TilePast {
     commits: Vec<TileCommit>,
 }
 
+impl TilePast {
+    /// The state that the tile is in, by its commit.
+    pub(crate) fn newest(self) -> Option<String> {
+        self.commits.into_iter().next().map(|commit| commit.sha.0)
+    }
+}
+
 /// A state that changed the files of a tile.
 struct Version<'a> {
     state: &'a State,

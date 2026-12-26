@@ -3,7 +3,7 @@
 
 import { useMemo, useSyncExternalStore } from 'react';
 import { offers } from '../parts/offers.ts';
-import { ask as askHub, kept, type Answer, type Ask, type AskRequest, type Asks, type PreparedAsk } from '../server/index.ts';
+import { ask as askHub, kept, type Answer, type Ask, type AskRequest, type Kept, type PreparedAsk } from '../server/index.ts';
 import { ASK_NEED_ALL, parseWidgetRef, type FrameAsks, type TileAsk, type TileAskRequest } from '../shared/index.ts';
 
 /**
@@ -20,11 +20,11 @@ export const askStops = kept('GET /api/me/ask-stops');
 // --- by tile --------------------------------------------------------------------------------
 
 /** Some of an answer by the tiles that it is about, sorted once for each answer: the same list until something of them changes. */
-function byTile<T extends { ref: string }>(pick: (all: Asks) => readonly T[]): (key: string) => readonly T[] {
+export function byTile<All extends object, T extends { ref: string }>(from: Kept<All>, pick: (all: All) => readonly T[]): (key: string) => readonly T[] {
   const none: readonly T[] = [];
-  const sorted = new WeakMap<Asks, Map<string, readonly T[]>>();
+  const sorted = new WeakMap<All, Map<string, readonly T[]>>();
   return (key) => {
-    const all = asks.get().value;
+    const all = from.get().value;
     if (!all) return none;
     let tiles = sorted.get(all);
     if (!tiles) {
@@ -36,9 +36,9 @@ function byTile<T extends { ref: string }>(pick: (all: Asks) => readonly T[]): (
   };
 }
 
-const asksOf = byTile((all) => all.asks);
+const asksOf = byTile(asks, (all) => all.asks);
 /** What waits for the person's press; one that was sent is among the questions. */
-const preparedOf = byTile((all) => all.prepared.filter((one) => one.ask === null));
+const preparedOf = byTile(asks, (all) => all.prepared.filter((one) => one.ask === null));
 
 /** The questions about one tile, the open ones first. */
 export const useAsks = (key: string): readonly Ask[] => useSyncExternalStore(asks.subscribe, () => asksOf(key));
@@ -83,7 +83,7 @@ export function useFrameAsks(asks: readonly Ask[], can: boolean): FrameAsks {
 
 // --- what can be done with one --------------------------------------------------------------
 
-/** What else of the page changes with a question, asked for again after each step: the notices. */
+/** What else of the page changes with a question or a wish, asked for again after each step: the notices. */
 export const movesWithAsks = offers<() => Promise<void>>();
 
 /** The question as the hub answered it, in its place, until the list comes again. */

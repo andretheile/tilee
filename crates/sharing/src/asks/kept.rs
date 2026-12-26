@@ -300,7 +300,7 @@ pub(super) fn reminded(everyone: &Everyone<'_>, question: &str, person: &str) ->
 // --- how often somebody asks
 
 /// Notes for the limits that these people were asked, once.
-pub(super) fn note_sent(everyone: &Everyone<'_>, send: &str, asker: &str, people: &[String]) -> Answer<()> {
+pub(crate) fn note_sent(everyone: &Everyone<'_>, send: &str, asker: &str, people: &[String]) -> Answer<()> {
     for person in people {
         execute(everyone, "INSERT INTO ask_sent (send, asker_id, person_id, at) VALUES (?, ?, ?, ?)", params![send, asker, person, Text(everyone.now())])?;
     }
@@ -308,7 +308,7 @@ pub(super) fn note_sent(everyone: &Everyone<'_>, send: &str, asker: &str, people
 }
 
 /// How often this asker has sent a question since then; to one person, if one is named.
-pub(super) fn sent_since(everyone: &Everyone<'_>, asker: &str, to: Option<&str>, since: Time) -> Answer<usize> {
+pub(crate) fn sent_since(everyone: &Everyone<'_>, asker: &str, to: Option<&str>, since: Time) -> Answer<usize> {
     let mut sent = everyone.db().prepare_cached("SELECT COUNT(DISTINCT send) FROM ask_sent WHERE asker_id = ?1 AND at > ?2 AND (?3 IS NULL OR person_id = ?3)")?;
     Ok(sent.query_one(params![asker, Text(since), to], |row| row.get::<_, Count>(0))?.0)
 }
@@ -316,19 +316,19 @@ pub(super) fn sent_since(everyone: &Everyone<'_>, asker: &str, to: Option<&str>,
 // --- no more questions
 
 /// What a person wants no more questions from.
-pub(super) enum Stop {
+pub(crate) enum Stop {
     Tile { owner: String, tile: TileName },
     Asker(String),
 }
 
-pub(super) fn is_stopped(everyone: &Everyone<'_>, person: &str, asker: &str, owner: &str, tile: &str) -> Answer<bool> {
+pub(crate) fn is_stopped(everyone: &Everyone<'_>, person: &str, asker: &str, owner: &str, tile: &str) -> Answer<bool> {
     let mut stops = everyone.db().prepare_cached(
         "SELECT EXISTS (SELECT 1 FROM ask_person_stops WHERE person_id = ?1 AND asker_id = ?2) OR EXISTS (SELECT 1 FROM ask_tile_stops WHERE person_id = ?1 AND owner_id = ?3 AND widget = ?4)",
     )?;
     Ok(stops.query_one([person, asker, owner, tile], |row| row.get(0))?)
 }
 
-pub(super) fn stop(everyone: &Everyone<'_>, id: &str, person: &str, from: &Stop) -> Answer<()> {
+pub(crate) fn stop(everyone: &Everyone<'_>, id: &str, person: &str, from: &Stop) -> Answer<()> {
     let at = Text(everyone.now());
     match from {
         Stop::Tile { owner, tile } => {
