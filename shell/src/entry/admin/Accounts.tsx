@@ -9,13 +9,15 @@ import { LoadingRows } from '../../components/Skeleton.tsx';
 import { errorSentence } from '../../error-sentence.ts';
 import { useNow } from '../../hooks.ts';
 import { t } from '../../i18n/index.ts';
-import { useLoaded, type AdminAccount, type AdminAccounts } from '../../server/index.ts';
+import { kept, useLoaded, type AdminAccount, type AdminAccounts } from '../../server/index.ts';
 import { useAccount } from '../account.ts';
 import type { DeletionKept } from '../Confirm.tsx';
 import { confirmationFor } from '../password-again.tsx';
 import { AccountRow } from './AccountRow.tsx';
-import { accounts, retryWorkspace } from './all-accounts.ts';
 import { Removals } from './Removals.tsx';
+import { retryWorkspace } from './retry-workspace.ts';
+
+const accounts = kept('GET /api/admin/accounts');
 
 /** How many rows are shown at a time. */
 const PAGE = 50;
