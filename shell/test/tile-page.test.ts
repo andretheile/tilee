@@ -2,8 +2,8 @@
 // what others changed, what is proposed for them, and what the workspace is asked to do with them.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BoardResponse } from '../src/server/index.ts';
-import type { NowLineInput, ProposedContents } from '../src/shared/index.ts';
+import type { BoardResponse, ProposedContents } from '../src/server/index.ts';
+import type { NowLineInput } from '../src/shared/index.ts';
 import { HOLDER, hubFromNow, settled, Stream, type Sent } from './hub-stand-in.ts';
 
 // The page's address and what it listens to, as the page's modules read them once.
@@ -14,7 +14,7 @@ vi.stubGlobal('addEventListener', () => {});
 const { leaving, openStream, signedOut } = await import('../src/server/index.ts');
 const { HubError } = await import('../src/request.ts');
 const { standOn } = await import('../src/tile/around.ts');
-const { changesWait, ensureData, putData, subscribeData, whenWorkspaceBack } = await import('../src/tile/data.ts');
+const { changesWait, ensureData, expectData, putData, subscribeData, whenWorkspaceBack } = await import('../src/tile/data.ts');
 const { news, setTileNews, tileOpened, visitBegins } = await import('../src/tile/news.ts');
 const { setNowLines } = await import('../src/tile/now-lines.ts');
 const { ensurePeople, mark, marked, subscribePeople } = await import('../src/tile/people.ts');
@@ -82,6 +82,17 @@ describe('what is in a tile', () => {
     leave();
     expect(heard).toEqual([['bread']]);
     expect((await ensureData('shopping')).data).toEqual(['bread']);
+  });
+
+  it('is read for a frame that still loads once the stream is up, and is there when the frame asks', async () => {
+    expectData('shopping');
+    await settled();
+    expect(asked).toEqual([]);
+    Stream.now.onopen();
+    await settled();
+    await ensureData('shopping');
+    expectData('shopping');
+    expect(asked).toEqual(['GET /api/data/shopping']);
   });
 
   it('is read again after a gap in the stream, and by nobody for whoever signs in next', async () => {

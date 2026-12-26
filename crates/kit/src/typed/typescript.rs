@@ -39,7 +39,8 @@ pub(crate) fn written<'a>(calls: impl Iterator<Item = (&'a str, &'a Call)>) -> S
     }
     let types: String = types.into_values().map(|text| format!("\n{text}")).collect();
     let routes: String = routes.into_iter().map(|((path, method), parts)| format!("  '{} {path}': {{ {parts} }};\n", method.to_uppercase())).collect();
-    format!("{BEGINS}{types}\nexport interface Routes {{\n{routes}}}\n")
+    // A union that has a line for each starts on a line of its own.
+    format!("{BEGINS}{types}\nexport interface Routes {{\n{routes}}}\n").replace(" \n", "\n")
 }
 
 /// What the type or the field says of itself in Rust.
@@ -52,7 +53,7 @@ fn type_of(schema: &Value) -> String {
     let nothing = Map::new();
     let schema = schema.as_object().unwrap_or(&nothing);
     let one_of = ["oneOf", "anyOf"].into_iter().find_map(|key| schema.get(key)?.as_array());
-    let one_of = one_of.map(|some| some.iter().map(type_of).collect::<Vec<_>>().join(" | "));
+    let one_of = one_of.map(|some| any_of(some));
     if let Some(name) = schema.get("$ref").and_then(name_in) {
         // Beside its name stands what an enum says of which it is.
         let beside = schema.get("properties").and_then(Value::as_object).map(|fields| object(fields, schema.get("required")));
@@ -80,6 +81,15 @@ fn type_of(schema: &Value) -> String {
             }
         }
     }
+}
+
+/// A line for each where one of them says something of itself.
+fn any_of(some: &[Value]) -> String {
+    let says = |one: &Value| if one["properties"].is_object() { about(one) } else { String::new() };
+    if some.iter().all(|one| says(one).is_empty()) {
+        return some.iter().map(type_of).collect::<Vec<_>>().join(" | ");
+    }
+    some.iter().map(|one| format!("\n{}| {}", says(one), type_of(one))).collect()
 }
 
 /// The name of the type that a schema is of, as its `$ref` has it.

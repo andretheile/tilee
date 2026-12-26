@@ -9,7 +9,7 @@ import type { Jobs, NoticeEntry, ProposedContents, WorkspaceSetup, BoardResponse
 import { openSettings as openWindow } from '../../parts/settings-window.ts';
 import { toChat } from '../../parts/to-chat.ts';
 import type { ShownEntry } from '../../settings-place.ts';
-import { folderOf, type NoticeFacts, type NoticeKind } from '../../shared/index.ts';
+import { folderOf } from '../../shared/index.ts';
 import { askShare } from '../../sharing/index.ts';
 import { openOnBoard } from '../../sheet.ts';
 import { showWhenThere } from '../../show-place.ts';
@@ -33,8 +33,10 @@ export interface Around {
   opens: OpensWindow;
 }
 
-/** The hub sends the facts of each kind with the entry. They have no types from it yet (`NoticeFacts`). */
-export type Notice<K extends NoticeKind> = NoticeEntry & Extract<NoticeFacts, { kind: K }>;
+export type NoticeKind = NoticeEntry['kind'];
+
+/** An entry of one kind, with the facts that the hub sends of it. */
+export type Notice<K extends NoticeKind> = Extract<NoticeEntry, { kind: K }>;
 
 export type WordsOf<K extends NoticeKind> = { [kind in K]: (notice: Notice<kind>, around: Around) => NoticeWords };
 

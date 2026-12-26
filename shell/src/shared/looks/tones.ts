@@ -3,7 +3,7 @@
 // page sets them as variables on the root (shell/src/hooks.ts), next to the `--board-*` ones.
 
 import { ensureContrast, hexToRgb, rgbToHex, STYLE_PRESETS, type ThemeTokens } from '../theme.ts';
-import type { ThemeStyle } from '../types.ts';
+import type { ThemeStyle } from '../theme-file.ts';
 import { GLOW, ON_GLOW } from './glaze.ts';
 
 const WHITE = '#ffffff';

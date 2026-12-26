@@ -2,7 +2,7 @@
 // another account wrote.
 
 import { expect, it } from 'vitest';
-import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine } from '../src/shared/index.ts';
+import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine } from '../src/gallery/rules.ts';
 
 it('"Start from this" names the tile that was taken by its name alone, and "Build something new" names none', () => {
   const line = libraryStartFromLine('tally-2');

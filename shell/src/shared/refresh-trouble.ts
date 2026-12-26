@@ -4,8 +4,6 @@
 // (page/notices/refresh.tsx); having it repaired is offered beside every cause. The page works it out when it
 // shows the notices, and nothing is kept of it.
 
-import { cleanEventNote, type RefreshFailing } from './types.ts';
-
 /**
  * `key`: the service refuses the key or the sign-in, or it is missing. `service`: no network, the
  * service is disturbed or was asked too often, so that waiting helps. `update`: the tile was taken
@@ -42,6 +40,12 @@ export function refreshEveryMs(every: string): number {
 /** A tile that runs less often than this is offered its repair a failure earlier: a third one would be a day or more away. */
 const SELDOM_MS = 6 * 3_600_000;
 
+/** A script that failed at its last run and those before it: how many in a row, and when the first of them started. */
+interface RefreshFailing {
+  times: number;
+  since: string;
+}
+
 /** Whether a tile's script failed often enough in a row for its repair to be offered; never without a count. */
 export function repairOffered(failing: RefreshFailing | undefined, every: string): boolean {
   return failing !== undefined && failing.times >= (refreshEveryMs(every) > SELDOM_MS ? 2 : 3);
@@ -51,6 +55,27 @@ export function repairOffered(failing: RefreshFailing | undefined, every: string
 const WORDS_MAX = 160;
 
 /**
+ * Letters a terminal or a reader would act on, and those nobody sees: control and format characters
+ * (the tags of U+E0000 among them), line and paragraph separators, private-use, unassigned and lone
+ * surrogate code points, variation selectors, every default-ignorable code point (the Hangul fillers,
+ * the combining grapheme joiner, the Khmer inherent vowels among them) and U+2800, the blank braille
+ * pattern.
+ */
+const UNSHOWN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Cs}\p{Variation_Selector}\p{Default_Ignorable_Code_Point}\u2800]/gu;
+/** Quotation marks of every kind, and those of them that are single ones. */
+const QUOTATION_MARKS = /\p{Quotation_Mark}/gu;
+const SINGLE_QUOTES = new Set(["'", '\u2018', '\u2019', '\u201a', '\u201b', '\u2039', '\u203a', '\uff07']);
+
+/** A script's words as one line: every such letter a space, runs of spaces one, and every quotation mark a plain one. */
+function plainLine(words: string): string {
+  return words
+    .replace(UNSHOWN, ' ')
+    .replace(QUOTATION_MARKS, (mark) => (SINGLE_QUOTES.has(mark) ? "'" : '"'))
+    .replace(/\s+/gu, ' ')
+    .trim();
+}
+
+/**
  * The line of a script's error output that says what went wrong, for a person: its last line that
  * names an error, else its last one, without the places in the code that Node and Python print around
  * it. One line of shown letters; null when nothing is left.
@@ -58,7 +83,7 @@ const WORDS_MAX = 160;
 export function failureWords(message: string): string | null {
   const lines = message.split(/\r?\n/).filter((line) => line.trim() !== '' && !/^\s*(?:at |\^|File ")|^Node\.js v\d|^\s*[{}\])]+[,;]?\s*$/.test(line));
   const line = lines.findLast((l) => /(?:Error|Exception)\b/.test(l)) ?? lines.at(-1);
-  const letters = [...(cleanEventNote(line ?? '') ?? '')];
+  const letters = [...plainLine(line ?? '')];
   if (letters.length === 0) return null;
   return letters.length > WORDS_MAX ? `${letters.slice(0, WORDS_MAX - 1).join('')}…` : letters.join('');
 }

@@ -1,7 +1,7 @@
 import { PlugIcon, SpinnerIcon } from '../components/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { isWaking } from '../rules/workspace.ts';
-import type { WorkspaceStatus } from '../shared/index.ts';
+import type { WorkspaceStatus } from '../server/index.ts';
 
 interface WorkspaceMarkProps {
   workspace: WorkspaceStatus | undefined;

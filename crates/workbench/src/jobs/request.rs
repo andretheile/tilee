@@ -1,10 +1,9 @@
 //! What a builder asks its person for: that they start a job.
 
-use crate::notices::List;
+use crate::notices::{Entry, Facts, List};
 use axum::http::StatusCode;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use tilee_channels::Notice;
 use tilee_kit::{Answer, Own, Refusal, Time, secrets};
 use tilee_storage::Record;
@@ -41,8 +40,8 @@ impl Request {
     }
 
     /// As an entry of the list behind the bell.
-    pub fn notice(&self, list: &List) -> Notice {
-        let facts = json!({ "kind": "job-request", "request": self.id, "tile": list.tile(&self.widget), "job": self.job });
+    pub fn notice(&self, list: &List) -> Entry {
+        let facts = Facts::JobRequest { request: &self.id, tile: list.tile(&self.widget), job: &self.job };
         Notice::waiting(format!("job-request:{}", self.id), &facts).at(self.created_at)
     }
 }

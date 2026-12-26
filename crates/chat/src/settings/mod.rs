@@ -17,6 +17,7 @@ use crate::Chat;
 use crate::agents::Report;
 use crate::conversation::Mode;
 use crate::run::{Origin, Run};
+pub(crate) use proposal::Name;
 
 /// What the settings are asked for, by their person and by an agent.
 pub(crate) fn routes(chat: &Chat) -> Routes {

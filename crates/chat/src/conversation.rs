@@ -23,14 +23,16 @@ pub enum Conversation {
 pub struct NoConversation;
 
 /// Whose work a run is. An account has one run of each at a time, and one queue for each.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Mode {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline)]
+pub enum Mode {
     Assistant,
     Builder,
 }
 
 impl Conversation {
-    pub(crate) fn mode(&self) -> Mode {
+    pub fn mode(&self) -> Mode {
         match self {
             Self::Builder => Mode::Builder,
             Self::Assistant | Self::Tile(_) => Mode::Assistant,

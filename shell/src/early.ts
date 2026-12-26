@@ -7,7 +7,7 @@
 // page's own (crates/web/src/build.rs). What it asks for is the same module the page imports later, so the
 // browser asks once; and a failed request is the page's to handle (chunks.ts), not this script's.
 
-import { boardShownLast } from './board-shown.ts';
+import { askFirst, boardShownLast } from './board-shown.ts';
 import { unsignedLanguage } from './i18n/which.ts';
 
 const path = window.location.pathname;
@@ -22,8 +22,11 @@ if (language === 'de') {
 }
 if (BOARD.test(path)) {
   void import('./BoardApp.tsx').catch(() => {});
-  // Its larger half, which the sign-in page does without: where a board showed last, one will again.
-  if (boardShownLast()) void import('./SignedIn.tsx').catch(() => {});
+  // Its larger half, which the sign-in page does without: where a board showed last, one will again. So the hub is asked
+  // for that board too, but not at an address that makes a wall of this browser, or no longer one (wall.ts).
+  const last = boardShownLast();
+  if (last) void import('./SignedIn.tsx').catch(() => {});
+  if (last === 'account' && !new URLSearchParams(window.location.search).has('wall')) askFirst();
 }
 if (HELP.test(path)) {
   void import('./help/index.ts').catch(() => {});

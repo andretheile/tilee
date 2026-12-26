@@ -198,6 +198,20 @@ impl Form {
         }
     }
 
+    /// Has `To` be one of these `Kinds` too, besides the fields of its own: for a list to which each area adds entries of
+    /// kinds that its route knows nothing of. `Kinds` is an enum that says in a field which one it is.
+    pub fn adds_kinds<To: JsonSchema, Kinds: JsonSchema>(&mut self) {
+        let mut more = Kinds::json_schema(&mut self.types.written);
+        let kinds = match more.remove("oneOf") {
+            Some(Value::Array(kinds)) => kinds,
+            _ => panic!("{} is no enum that says which of its kinds it is", Kinds::schema_name()),
+        };
+        if let Some(all) = self.named::<To>().entry("oneOf").or_insert_with(|| json!([])).as_array_mut() {
+            // Several routes may give the same list.
+            all.extend(kinds.into_iter().filter(|kind| !all.contains(kind)).collect::<Vec<_>>());
+        }
+    }
+
     /// The names of the fields that `T` has with all that was added by now.
     pub fn fields_of<T: JsonSchema>(&mut self) -> BTreeSet<String> {
         self.named::<T>().get("properties").and_then(Value::as_object).into_iter().flat_map(Map::keys).cloned().collect()
@@ -464,5 +478,35 @@ mod tests {
         let mut form = Form::default();
         form.adds::<Thing, Shared>();
         assert_eq!(form.fields_of::<Thing>(), ["name", "owner"].map(str::to_owned).into());
+    }
+
+    #[expect(dead_code, reason = "only its form counts here")]
+    #[derive(Serialize, JsonSchema)]
+    #[serde(tag = "kind", rename_all = "lowercase")]
+    enum Tools {
+        /// It drives nails.
+        Hammer {
+            grams: u32,
+        },
+        Saw,
+    }
+
+    #[expect(dead_code, reason = "only its form counts here")]
+    #[derive(Serialize, JsonSchema)]
+    #[serde(tag = "kind", rename_all = "lowercase")]
+    enum Toys {
+        Ball { owner: String },
+    }
+
+    #[test]
+    fn a_list_has_the_kinds_that_areas_add_to_it() {
+        async fn show(_: Caller) -> Json<Vec<Thing>> {
+            unreachable!()
+        }
+        let shows = || get(show).saying(Form::adds_kinds::<Thing, Tools>).saying(Form::adds_kinds::<Thing, Toys>);
+        // Two routes give the same list, and it has each kind once.
+        let said = Routes::new().at("/api/things", Who::PERSON, shows()).at("/api/more", Who::PERSON, shows()).as_typescript();
+        let kinds = "\n/** It drives nails. */\n| {\n  kind: 'hammer';\n  grams: number;\n}\n| {\n  kind: 'saw';\n}\n| {\n  kind: 'ball';\n  owner: string;\n}";
+        assert!(said.contains(&format!("export type Thing = {{\n  name: string;\n}} & ({kinds});")), "{said}");
     }
 }

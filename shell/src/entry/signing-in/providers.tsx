@@ -7,9 +7,37 @@ import { errorSentence } from '../../error-sentence.ts';
 import { t } from '../../i18n/index.ts';
 import { askOnce, type IdentityProvider, type Registration } from '../../server/index.ts';
 import { settingsPlace } from '../../settings-place.ts';
-import type { OidcCallbackFailure } from '../../shared/index.ts';
 import { leaveFor, useLeaving } from '../leaving-for.ts';
 import { forgetConfirmation } from '../password-again.tsx';
+
+/**
+ * Why a provider's callback did not sign in or add the sign-in: the `signin` of `/?signin=<code>`,
+ * the one place the callback sends a failure to.
+ */
+type OidcCallbackFailure =
+  /** The person said no at the provider. */
+  | 'oidc_cancelled'
+  /** The flow is not this browser's, its answer was not right, or the provider's was refused. */
+  | 'oidc_failed'
+  /** The flow took more than 10 minutes, or its cookie is gone. */
+  | 'oidc_expired'
+  /** The provider did not answer. */
+  | 'oidc_unreachable'
+  /** Too many sign-ins from this address, or too many at once in the whole server. */
+  | 'oidc_busy'
+  /** No account uses this sign-in yet. */
+  | 'oidc_unknown'
+  | 'oidc_suspended'
+  /** Adding: another account uses this sign-in. */
+  | 'oidc_taken'
+  /** Adding: the account has a sign-in with this provider already. */
+  | 'oidc_exists'
+  /** No account uses this sign-in, and the server takes no new accounts (REGISTRATION=closed). */
+  | 'oidc_closed'
+  /** No account uses this sign-in, and the server has no place for a new one (MAX_ACCOUNTS, MAX_PEOPLE). */
+  | 'oidc_full'
+  /** Confirming: the provider let an earlier sign-in stand instead of having the person sign in again (its `auth_time`). */
+  | 'oidc_stale';
 
 /**
  * "Continue with <name>", one per service the server offers, after a quiet divider unless

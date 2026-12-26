@@ -28,8 +28,11 @@ const goes = (key: string, title: string, gone?: () => void): Entry['putAway'] =
   },
 });
 
+/** What an entry of any kind has. */
+type Any = Pick<NoticeEntry, 'key' | 'kind' | 'group' | 'at' | 'unread' | 'dismissable'>;
+
 /** Null for one that shows elsewhere on the page. */
-export function entryOf({ key, kind, group, at, unread, dismissable }: NoticeEntry, words: NoticeWords | null): Entry | null {
+export function entryOf({ key, kind, group, at, unread, dismissable }: Any, words: NoticeWords | null): Entry | null {
   return words && { key, kind, group, at, isUnread: unread === true, words, putAway: words.putAway ?? (dismissable ? goes(key, words.title) : null) };
 }
 

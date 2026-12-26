@@ -3,8 +3,8 @@
 // (shell/src/looks/font-store.ts). An earlier style, which has none of it, is given it here.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FONT_STACKS, lookOf, resolveTheme, STYLE_LOOKS, THEME_PATTERNS, THEME_STYLES, themeBase, tileLook, wornTheme, type FrameFont, type StyleLook, type ThemeFile } from '../src/shared/index.ts';
-import { fontStore } from '../src/looks/font-store.ts';
+import { FONT_STACKS, lookOf, resolveTheme, STYLE_LOOKS, THEME_PATTERNS, THEME_STYLES, themeBase, tileLook, wornTheme, type StyleLook, type ThemeFile } from '../src/shared/index.ts';
+import { fontStore, type FrameFont } from '../src/looks/font-store.ts';
 
 const before = { ...STYLE_LOOKS };
 afterEach(() => void Object.assign(STYLE_LOOKS, before));

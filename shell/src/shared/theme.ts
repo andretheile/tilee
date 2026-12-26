@@ -16,7 +16,7 @@
 // known band with its backdrop filter (TILE_BACKDROP), so that colour is known. shell/test/theme.test.ts
 // checks all of this for every preset, both modes and a spread of accents.
 
-import type { ThemeDensity, ThemeFile, ThemeFont, ThemeFontSize, ThemeStyle, ThemeVariant } from './types.ts';
+import type { ThemeDensity, ThemeFile, ThemeFont, ThemeFontSize, ThemeStyle, ThemeVariant } from './theme-file.ts';
 import { STYLE_LOOKS, wornTheme } from './looks.ts';
 import { accentForeground, contrastRatio, ensureContrast, hexToRgb, normalizeHexColor, over, withAlpha } from './theme/colour.ts';
 import { COLOR_PLATES, own, presetOf, STYLE_PRESETS, STYLE_VARIANTS } from './theme/presets.ts';

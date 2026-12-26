@@ -9,8 +9,8 @@ import { encryptLoginCode, EncryptionError } from '../login-crypto.ts';
 import { held, useHeld } from '../parts/held.ts';
 import { UnreachableError } from '../reach.ts';
 import { HubError } from '../request.ts';
-import { ask, hear, whenSignedOut, type LoginGoing, type LoginTold, type PublicKey } from '../server/index.ts';
-import type { AgentName, Said, StaySignedIn, TriggerOutcome } from '../shared/index.ts';
+import { ask, hear, whenSignedOut, type LoginGoing, type LoginTold, type PublicKey, type StaySignedIn, type TriggerOutcome } from '../server/index.ts';
+import type { AgentName, Said } from '../shared/index.ts';
 import { agentOf, agents, staySignedIn, stayOf } from './agents.ts';
 
 /**

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 use tilee_channels::Notice;
 use tilee_kit::{Account, Answer, Own, Refusal, Time, secrets};
 use tilee_rules::Language;
@@ -18,6 +18,7 @@ use tilee_storage::Record;
 use tilee_workspaces::Trigger;
 
 use super::record::{Of, Packages, Project};
+use crate::notices::{Entry, Facts};
 
 /// What is kept of one project's settings.
 #[derive(Clone, Serialize, Deserialize)]
@@ -78,7 +79,7 @@ struct Proposal {
 #[derive(Clone, Copy, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 #[schemars(inline)]
-pub(super) enum Proposer {
+pub(crate) enum Proposer {
     Builder,
     Assistant,
 }
@@ -284,11 +285,10 @@ pub(super) fn put_away(own: &Own<'_>, project: &str, id: &str) -> Answer<()> {
 }
 
 /// The values that wait for a yes, as entries of the list behind the bell, each with when it was proposed.
-pub(super) fn proposals(own: &Account<'_>, project: &Project) -> Answer<Vec<(Time, Notice)>> {
+pub(super) fn proposals(own: &Account<'_>, project: &Project) -> Answer<Vec<(Time, Entry)>> {
     let notice = |ShownProposal { proposal: Proposal { id, by, at, .. }, project, project_title, setting, .. }: ShownProposal| {
-        let of_project =
-            json!({ "kind": "setting-proposal", "proposal": id, "project": project, "projectTitle": project_title, "setting": setting.name, "label": setting.label, "by": by });
-        (at, Notice::waiting(format!("setting-proposal:{id}"), &of_project).at(at))
+        let facts = Facts::SettingProposal { proposal: &id, project: &project, project_title: &project_title, setting: &setting.name, label: setting.label.as_ref(), by };
+        (at, Notice::waiting(format!("setting-proposal:{id}"), &facts).at(at))
     };
     Ok(Shown::of(own, project, Theirs::unasked())?.proposals.into_iter().map(notice).collect())
 }

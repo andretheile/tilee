@@ -12,7 +12,14 @@
 // `board:error` is ignored too, never reported). This module imports nothing that talks to the hub,
 // and needs no DOM: Preview.tsx listens to the frames and posts what this answers.
 
-import { PREVIEW_UPDATED_AT, tileLook, type ShellToWidgetMessage, type ThemeTokens } from '../shared/index.ts';
+import { tileLook, type ThemeTokens } from '../shared/index.ts';
+import type { ShellToWidgetMessage } from './frame-messages.ts';
+
+/**
+ * The `updatedAt` a preview frame is told with its example data in `board:init`, so that
+ * `board.update` can base a write on it. A preview's writes stay in the page's memory.
+ */
+export const PREVIEW_UPDATED_AT = '1970-01-01T00:00:00.000Z';
 
 /** As the SDK limits a write: what a preview may keep at most, as JSON. */
 export const PREVIEW_DATA_MAX_BYTES = 1024 * 1024;

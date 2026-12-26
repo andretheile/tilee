@@ -4,12 +4,16 @@
 // What the shell tells a widget's code is for its developer, the agent, and stays English; what the person sees on the tile
 // is the page's own sentence.
 
-import { MARK_FRAME_BURST, MARK_FRAME_GAP_MS, MARK_FRAME_WINDOW_MS } from '../shared/index.ts';
 import { cameInByItself } from '../focus-guard.ts';
 import { t } from '../i18n/index.ts';
 import { HubError } from '../request.ts';
 import type { FrameTalk, Said } from './frame-talk.ts';
 import { pressedOn } from './frames.ts';
+
+/** Per frame: at most one mark change a second and three in five seconds. */
+const MARK_FRAME_GAP_MS = 1000;
+const MARK_FRAME_BURST = 3;
+const MARK_FRAME_WINDOW_MS = 5000;
 
 /**
  * What a tile is told when it asks for a mark without the person's own

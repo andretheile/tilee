@@ -1,7 +1,6 @@
 // What goes over the wire, as the page has it, and the words and limits it knows.
-import type { ArrangedShown, ChatMessage, ChatRun, IntakeReading as Reading, LibraryEntry, MessageTaken, NoticeEntry, NoticesResponse as Notices, NowNote, PreparedOffer as PreparedOfferView, SharedWidget } from '../../../shell/src/server/api.ts';
-import { AGENT_NAMES, type NoticeFacts, type NowBy, type NowLine } from '../../../shell/src/shared/types.ts';
-export * from '../../../shell/src/shared/types.ts';
+import type { ArrangedShown, ChatMessage, ChatRun, IntakeReading as Reading, LibraryEntry, MessageTaken, NoticeEntry, NowActor, NowLine, NowNote, PreparedOffer as PreparedOfferView, SharedWidget } from '../../../shell/src/server/api.ts';
+import { AGENT_NAMES } from '../../../shell/src/rules/agent-words.ts';
 // Of what the hub writes itself (`pnpm api:types`), under the names it has here.
 export type {
   AccountPage as PageResponse,
@@ -11,6 +10,7 @@ export type {
   AdminProposalFull,
   AdminProposalsResponse as ProposalsResponse,
   AgentInfo,
+  AgentName,
   Agents as AgentsResponse,
   AllAskedSettings as AskedSettingsResponse,
   AppScope,
@@ -23,6 +23,7 @@ export type {
   BehindLink as PublicResponse,
   BoardResponse,
   BoardView,
+  ChannelName,
   ChannelsResponse,
   Chat as ChatResponse,
   ChatMessage,
@@ -64,13 +65,21 @@ export type {
   NoteReader,
   NotesFromOthers as NotesFromOthersResponse,
   NotesList as NotesListResponse,
+  NoticeEntry as Notice,
   NoticeGroup,
+  NoticesResponse,
+  NowLine,
   OtherServers as OtherServersResponse,
+  PeopleState,
+  PinnedFolder,
+  PinnedTile,
   PlaybookInfo,
   PlaybooksResponse,
   PreparedAsk,
+  Problem,
   Projects as ProjectsResponse,
   ProposalView,
+  ProposedContents,
   ProposedResponse,
   PublishSource,
   PushAddresses as PushAddressesResponse,
@@ -94,6 +103,7 @@ export type {
   TelegramPairingResponse,
   TileChat,
   TileChats as TileChatsResponse,
+  TileMark,
   TileNews,
   TileRun as TileRunResponse,
   TileUpdate,
@@ -103,8 +113,17 @@ export type {
   WidgetHistoryResponse,
   WidgetInfo,
   WorkspaceSetup,
+  WorkspaceStatus,
 } from '../../../shell/src/server/api.ts';
 export type { ChatEvent } from '../../../shell/src/server/chat-event.ts';
+// The words and limits that the page knows too.
+export { GALLERY_PROJECT_PURPOSE_MAX, GALLERY_PROPOSAL_CONSENT_VERSION, LIBRARY_CONSENT_VERSION } from '../../../shell/src/gallery/rules.ts';
+export { runAgentLabel } from '../../../shell/src/rules/agent-words.ts';
+export { manifestConnect, manifestStep, manifestTitle } from '../../../shell/src/rules/manifest-words.ts';
+export { dueRank, type NowLineInput } from '../../../shell/src/rules/now-lines.ts';
+export { APP_PROPOSED } from '../../../shell/src/rules/routines.ts';
+export { MAX_SECRETS, SECRET_RESERVED_NAMES, SECRET_RESERVED_PREFIXES } from '../../../shell/src/rules/secret-names.ts';
+export { GALLERY_PROPOSAL_CONSENT_TEXT, INTERNET_LEVEL_TEXT } from '../../support/hub-says.ts';
 
 /** What `POST /api/chat/messages` answers to a message that starts a run, and to a command that the hub answers itself. */
 export type PostMessageResponse = Extract<MessageTaken, { run: ChatRun }>;
@@ -121,9 +140,7 @@ export type IntakeReading = Pick<Reading, 'id' | 'tile' | 'name' | 'state'> & { 
 /** To the session of its person a copy says where its preview is. */
 export type PreparedOffer = PreparedOfferView & { preview: string };
 
-/** An entry behind the bell with the facts of its kind. */
-export type Notice = NoticeEntry & NoticeFacts;
-export type NoticesResponse = Omit<Notices, 'notices'> & { notices: Notice[] };
+export type NoticeKind = NoticeEntry['kind'];
 
 /** `POST /api/notes/tile`, which the page does not ask: the id under which the workspace's answer comes as a `trigger` event. */
 export interface MemoryTileResponse {
@@ -171,7 +188,7 @@ interface ArrangeEntry extends ArrangeTileState {
   /** It waits for the person (a set-up that waits, a failed refresh): the hub puts it first. */
   waits: boolean;
   /** Its entry in Today, with who set it. */
-  today?: { reason: string; until: string; by: NowBy };
+  today?: { reason: string; until: string; by: NowActor };
   /** Its lines in Today that are not hidden, a shared tile's with its owner's name (as `bin/board now` has them). */
   lines?: { text: string; from?: string; until: string; owner?: string }[];
   /** The person's choice: true collapsed, false opened; left out when it follows its page. */
@@ -204,7 +221,7 @@ export interface NowItem {
   /** Empty when there is none. */
   reason: string;
   until: string;
-  by: NowBy;
+  by: NowActor;
   /** When the entry was set. */
   at: string;
 }

@@ -2,8 +2,8 @@
 // was, and what the shared rules do with a board that has them.
 
 import { describe, expect, it } from 'vitest';
-import { addToFolder, dissolved, folderKeyFor, moveIntoFolder, newFolderWith, putBackAt, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames, withoutTile } from '../src/board/folders.ts';
-import { allPinnedWidgets, folderTiles, normalizePinnedEntry, type PinnedEntry, type PinnedFolder } from '../src/shared/index.ts';
+import { addToFolder, dissolved, folderKeyFor, moveIntoFolder, newFolderWith, normalizePinnedEntry, putBackAt, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames, withoutTile } from '../src/board/folders.ts';
+import { allPinnedWidgets, folderTiles, type PinnedEntry, type PinnedFolder } from '../src/shared/index.ts';
 
 const tile = (widget: string, x: number, y: number, w = 4, h = 3) => ({ widget, x, y, w, h });
 const folder = (key: string, x: number, y: number, subTiles: ReturnType<typeof tile>[], extra: Partial<PinnedFolder> = {}): PinnedFolder => ({ folder: key, ...extra, x, y, w: 4, h: 3, subTiles });

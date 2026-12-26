@@ -3,13 +3,14 @@ import { Ornament, useLook } from '../look/index.ts';
 import { t } from '../i18n/index.ts';
 import { movedOnPhone } from './layout.ts';
 import type { TileMenuEntry } from '../parts/TileMenuPopover.tsx';
-import { dayOrder, dueTokens, folderName, folderTokens, isFolder, lineTokens, phoneOrder, type PinnedEntry, type PinnedFolder } from '../shared/index.ts';
+import { dueTokens, folderName, folderTokens, isFolder, lineTokens, phoneOrder, type PinnedEntry, type PinnedFolder } from '../shared/index.ts';
 import { boardTitle, Tile, useQuiet } from '../tile/index.ts';
 import { tileProps, type Drawn } from './drawn.ts';
 import { FolderCover, phoneCover } from './FolderCover.tsx';
 import { useGridPlaces, type DayInGrid } from './grid-places.ts';
 import { PhoneMoves } from './PhoneMoves.tsx';
 import type { ListShown } from './said-today.ts';
+import { dayOrder } from './stack.ts';
 import { keyed, useStandingOrder } from './standing-order.ts';
 import { useArrangeGrid } from './use-arrange-grid.tsx';
 

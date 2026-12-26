@@ -2,7 +2,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { openEntries, openRows, saidNow } from '../src/board/list.ts';
-import { lineTokens, contrastRatio, resolveTheme, themeBase, type NowLine, type PinnedEntry } from '../src/shared/index.ts';
+import type { NowLine } from '../src/server/index.ts';
+import { lineTokens, contrastRatio, resolveTheme, themeBase, type PinnedEntry } from '../src/shared/index.ts';
 
 const NOW = Date.parse('2026-12-22T09:00:00Z');
 const TODAY = '2026-12-22';
@@ -39,7 +40,7 @@ describe('what a line says', () => {
     const later = line('a', 'tomorrow', { from: '2026-12-23T00:00:00Z' });
     const over = line('b', 'over', { until: '2026-12-22T08:00:00Z' });
     const done = line('c', 'done', { due: TODAY });
-    const said = saidNow([later, over, done, line('d', 'rain at one'), line('d', 'pay the rent', { due: TODAY })], [{ line: done } as never], [{ widget: 'e', reason: 'look at it' }], NOW, TODAY);
+    const said = saidNow([later, over, done, line('d', 'rain at one'), line('d', 'pay the rent', { due: TODAY })], [{ line: done } as never], [{ widget: 'e', reason: 'look at it', until: '2026-12-23T09:00:00Z', by: 'user' }], NOW, TODAY);
     expect([...said]).toEqual([
       ['d', { rank: 1, text: 'pay the rent' }],
       ['e', { rank: 2, text: 'look at it' }],

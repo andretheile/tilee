@@ -16,9 +16,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use futures_util::future::try_join_all;
-use serde_json::json;
+use schemars::JsonSchema;
+use serde::Serialize;
 use tilee_boards::{Board, Reshared, Stored, View, Written};
-use tilee_channels::{Channels, Notice};
+use tilee_channels::{Channels, Notice, NoticeTile};
 use tilee_kit::{Account, Answer, Caller, Deleted, Kit, Own, Refusal, Suspended, Time, Turn, Turns, aside};
 use tilee_rules::board::TileRef;
 use tilee_rules::fits::{Rule, listed};
@@ -26,7 +27,7 @@ use tilee_rules::fits::{Rule, listed};
 use crate::lines::Shown;
 use crate::viewer::{Viewer, ids_of, midnight, zone};
 use crate::{Day, phone, tiles_on};
-use kept::{Reads, Sees, ShownRule};
+use kept::{Reads, Sees, ShownRule, WhyNot};
 use times::{Times, What};
 
 pub(crate) use archived::Rules as Archived;
@@ -107,11 +108,27 @@ fn hears<N: Send + Sync + 'static>(day: &Day, does: impl Fn(&mut Times, &N, Time
     });
 }
 
+/// What the entries behind the bell say.
+#[derive(Serialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "kebab-case", rename_all_fields = "camelCase")]
+enum Facts<'a> {
+    /// The hub can no longer check a rule. The tile is the one that it is about or another that it reads, whichever is
+    /// the cause.
+    RuleUnchecked { rule: Unchecked<'a>, tile: NoticeTile<'a>, why: WhyNot },
+}
+
+#[derive(Serialize, JsonSchema)]
+#[schemars(inline)]
+struct Unchecked<'a> {
+    id: &'a str,
+    say: &'a str,
+}
+
 /// That a rule cannot be checked any more is among a person's notices. Its silence would read as if all fitted.
-fn cannot_be_told(rule: &Kept) -> Option<Notice> {
+fn cannot_be_told(rule: &Kept) -> Option<Notice<Facts<'static>>> {
     let cannot = rule.cannot().filter(|_| rule.watched)?;
-    let tile = json!({ "widget": cannot.tile, "title": rule.title(&cannot.tile) });
-    let facts = json!({ "kind": "rule-unchecked", "rule": { "id": rule.id, "say": rule.rule.say() }, "tile": tile, "why": cannot.why });
+    let tile = NoticeTile { widget: &cannot.tile, title: Some(rule.title(&cannot.tile)) };
+    let facts = Facts::RuleUnchecked { rule: Unchecked { id: &rule.id, say: rule.rule.say() }, tile, why: cannot.why };
     Some(Notice::problem(format!("rule-unchecked:{}:{}", rule.id, cannot.since), &facts).at(cannot.since))
 }
 

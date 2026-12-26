@@ -28,7 +28,7 @@ use tilee_storage::Everyone;
 use tilee_workspaces::{Trigger, Why, Workspaces};
 
 use crate::connectors::{Connectors, Placed, itself};
-use crate::notices::List;
+use crate::notices::{Facts, List};
 use crate::stands::Refreshed;
 use status::{Report, Status, Statuses};
 use waking::Wakers;
@@ -319,10 +319,8 @@ impl Refreshes {
         let notices: Vec<_> = troubled
             .into_iter()
             .map(|(tile, status, _)| {
-                let mut facts = json!({ "kind": "refresh-failed", "tile": list.tile(tile), "failed": status.ok == Some(false), "missingSecrets": status.missing_secrets });
-                if broken.contains(tile) {
-                    facts["changed"] = true.into();
-                }
+                let (failed, changed) = (status.ok == Some(false), broken.contains(tile));
+                let facts = Facts::RefreshFailed { tile: list.tile(tile), failed, missing_secrets: &status.missing_secrets, changed };
                 let notice = Notice::problem(format!("refresh:{tile}:{}", status.names_trouble()), &facts);
                 match status.last_run {
                     Some(at) => notice.at(at),

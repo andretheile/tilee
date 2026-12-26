@@ -6,18 +6,8 @@ import { relativeTime } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { HubError } from '../request.ts';
 import type { AgentInfo } from '../server/index.ts';
-import { AGENT_SERVICES, type AgentName } from '../shared/index.ts';
+import { AGENT_SERVICES, AGENT_VENDORS, type AgentName } from '../shared/index.ts';
 import { atText, leftText, untilText, type Availability } from './availability.ts';
-
-/** Whose site the sign-in happens on. */
-export const VENDORS: Record<AgentName, string> = {
-  claude: 'Anthropic',
-  codex: 'OpenAI',
-  grok: 'SpaceXSI',
-  antigravity: 'Google',
-  copilot: 'GitHub',
-  opencode: 'OpenCode',
-};
 
 /**
  * What the sign-in dialog says where a device sign-in has words of its own:
@@ -131,7 +121,7 @@ export function signedOutText(name: AgentName): string {
     SIGN_OUT_TEXT[name]?.() ??
     t("Signing out removes the sign-in of {agent} here. It does not end your session at {vendor}: sign out there too if you want that.", {
       agent: AGENT_SERVICES[name],
-      vendor: VENDORS[name],
+      vendor: AGENT_VENDORS[name],
     })
   );
 }

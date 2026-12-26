@@ -6,14 +6,13 @@ use std::sync::{Arc, Weak};
 use futures_util::future::BoxFuture;
 use schemars::JsonSchema;
 use serde::Serialize;
-use serde_json::json;
 use tilee_boards::{Boards, Part, Shown, To, Types, View};
-use tilee_channels::{Asker, Notice};
+use tilee_channels::{Asker, Notice, NoticeTile};
 use tilee_kit::Answer;
 
 use super::Proposals;
 use super::app::App;
-use super::stored::{Proposal, State};
+use super::stored::{Failure, Proposal, State};
 use crate::On;
 
 /// So many of a kind are told of.
@@ -26,6 +25,61 @@ pub fn begin(proposals: &Arc<Proposals>, On { channels, boards, .. }: &On<'_>) {
         let (on, boards) = (Weak::clone(&on), boards.clone());
         async move { if let Some(proposals) = on.upgrade() { proposals.notices(&boards, &asker).await } else { Ok(Vec::new()) } }
     });
+}
+
+/// What the entries say.
+#[derive(Serialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "kebab-case", rename_all_fields = "camelCase")]
+enum Facts<'a> {
+    /// One of the person's own has ended.
+    Proposal {
+        proposal: &'a str,
+        title: &'a str,
+        version: u32,
+        state: Ended,
+        /// What the administrator who did not send it wrote.
+        reason: Option<&'a str>,
+    },
+    /// One of the person's own could not be sent: the gallery has this version of the idea already.
+    ProposalFailed {
+        proposal: &'a str,
+        title: &'a str,
+        has: u32,
+        /// `null` when it is no longer on the board.
+        tile: Option<NoticeTile<'a>>,
+    },
+    AdminProposal {
+        proposal: &'a str,
+        title: &'a str,
+        handle: &'a str,
+    },
+    /// The gallery refuses what the server's account there does.
+    AdminGalleryAccount {
+        failure: &'a Failure,
+    },
+}
+
+/// How a proposal ended.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline)]
+enum Ended {
+    Merged,
+    Closed,
+    Declined,
+    Refused,
+}
+
+impl Ended {
+    fn of(state: State) -> Option<Self> {
+        match state {
+            State::Waiting | State::Sending | State::Sent => None,
+            State::Merged => Some(Self::Merged),
+            State::Closed => Some(Self::Closed),
+            State::Declined => Some(Self::Declined),
+            State::Refused => Some(Self::Refused),
+        }
+    }
 }
 
 /// Tells a page that tiles can be proposed.
@@ -55,7 +109,7 @@ impl Part for SaysThatOneCan {
 }
 
 impl Proposals {
-    async fn notices(&self, boards: &Boards, asker: &Asker) -> Answer<Vec<Notice>> {
+    async fn notices(&self, boards: &Boards, asker: &Asker) -> Answer<Vec<Notice<Facts<'static>>>> {
         if asker.only_waiting {
             return Ok(Vec::new());
         }
@@ -63,11 +117,11 @@ impl Proposals {
         let mut theirs = self.look(move |stored| Ok(stored.of_account(&account)?)).await?;
         theirs.reverse();
         let since = Notice::new_since(self.kit.clock.now());
-        let news = theirs.iter().filter(|one| !one.is_replaced && one.told.state != State::Sent).filter_map(|one| Some((one, one.ended_at.filter(|at| *at >= since)?)));
+        let news = theirs.iter().filter(|one| !one.is_replaced).filter_map(|one| Some((one, Ended::of(one.told.state)?, one.ended_at.filter(|at| *at >= since)?)));
         let mut all: Vec<_> = news
             .take(TOLD)
-            .map(|(Proposal { told, title, .. }, at)| {
-                let facts = json!({ "kind": "proposal", "proposal": told.id, "title": title, "version": told.version, "state": told.state, "reason": told.reason });
+            .map(|(Proposal { told, title, .. }, state, at)| {
+                let facts = Facts::Proposal { proposal: &told.id, title, version: told.version, state, reason: told.reason.as_deref() };
                 Notice::news(format!("proposal:{}:{}", told.id, told.state.as_str()), &facts).at(at)
             })
             .collect();
@@ -76,18 +130,18 @@ impl Proposals {
         if !failed.is_empty() {
             let board = boards.board(&asker.account, View::Draft).await?;
             for (Proposal { told, title, tile, .. }, has, at) in failed {
-                let shown = tile.as_deref().and_then(|tile| Some(json!({ "widget": tile, "title": board.tiles.get(tile)?.manifest.title_in(asker.language) })));
-                let facts = json!({ "kind": "proposal-failed", "proposal": told.id, "title": title, "has": has, "tile": shown });
+                let shown = tile.as_deref().and_then(|tile| Some(NoticeTile { widget: tile, title: Some(board.tiles.get(tile)?.manifest.title_in(asker.language)) }));
+                let facts = Facts::ProposalFailed { proposal: &told.id, title, has, tile: shown };
                 all.push(Notice::problem(format!("proposal-failed:{}:{at}", told.id), &facts).at(at));
             }
         }
         if asker.is_admin {
             for Proposal { told, title, handle, .. } in self.look(|stored| Ok(stored.waiting()?)).await?.into_iter().take(TOLD) {
-                let facts = json!({ "kind": "admin-proposal", "proposal": told.id, "title": title, "handle": handle });
+                let facts = Facts::AdminProposal { proposal: &told.id, title: &title, handle: &handle };
                 all.push(Notice::for_admins(format!("admin-proposal:{}", told.id), &facts).at(told.made_at));
             }
             if let App { failure: Some(failure), .. } = self.kit.look_at_all(App::of).await? {
-                let facts = json!({ "kind": "admin-gallery-account", "failure": failure });
+                let facts = Facts::AdminGalleryAccount { failure: &failure };
                 all.push(Notice::for_admins(format!("admin-gallery-account:{}", failure.code), &facts).at(failure.at));
             }
         }

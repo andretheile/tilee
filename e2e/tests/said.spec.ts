@@ -10,7 +10,7 @@
 
 import type { Page } from '@playwright/test';
 import type { Routine } from '../../shell/src/server/api.ts';
-import { EVENT_RUNS_DEFAULT } from '../../shell/src/shared/types.ts';
+import { EVENT_RUNS_DEFAULT } from '../../shell/src/rules/routines.ts';
 import { de } from '../../shell/src/i18n/de.ts';
 import type { AgentState, Said } from '../support/fake-runner.ts';
 import { boardFiles, expect, markPage, isSamePage, PASSWORD, pinned, test, uniqueHandle } from '../support/server.ts';

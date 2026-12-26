@@ -12,8 +12,8 @@ import { initials } from '../components/people.ts';
 import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
 import { HubError } from '../request.ts';
-import type { ShareAccess } from '../server/index.ts';
-import { parsePersonAddress, personAddress, PERSON_ADDRESS_MAX, type AccountUser } from '../shared/index.ts';
+import type { AccountUser, ShareAccess } from '../server/index.ts';
+import { parsePersonAddress, personAddress, PERSON_ADDRESS_MAX } from '../shared/index.ts';
 
 /** How many people the field suggests at once; typing narrows them. */
 const SUGGESTED = 5;

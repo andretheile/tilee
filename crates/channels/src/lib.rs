@@ -26,10 +26,18 @@
 //! # use tilee_channels::{Channels, Notice};
 //! # use tilee_kit::live::{Event, Topic};
 //! # use tilee_kit::{Answer, Kit, Own};
-//! # use serde_json::json;
+//! # use schemars::JsonSchema;
+//! # use serde::Serialize;
 //! # use std::sync::Arc;
+//! /// What its entries say. The page's types have it from here.
+//! #[derive(Serialize, JsonSchema)]
+//! #[serde(tag = "kind", rename_all = "kebab-case", rename_all_fields = "camelCase")]
+//! enum Facts {
+//!     TableGrant { table: String },
+//! }
+//!
 //! fn lists(channels: &Channels) {
-//!     channels.lists(async |asker| Ok(vec![Notice::waiting("table:films", &json!({ "kind": "table-grant", "table": "films" }))]));
+//!     channels.lists(async |asker| Ok(vec![Notice::waiting("table:films", &Facts::TableGrant { table: "films".into() })]));
 //! }
 //!
 //! /// Said whenever something of it changes: whoever shows the list asks for it again.
@@ -57,6 +65,7 @@ mod words;
 use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_kit::archive::Archive;
 use tilee_kit::live::{Event, Topic};
@@ -78,7 +87,7 @@ use waiting::Waiting;
 
 pub use files::{FILES_MOST, FileNotSent, FileRef, GivenFile, KnownFile};
 pub use links::Channel;
-pub use notices::{Asker, Notice};
+pub use notices::{Asker, Notice, NoticeTile};
 pub use telegram::{Answered, Fetched, Pressed, Question, Said, SentFile};
 pub use tile_chats::TileChat;
 pub use tile_line::TileLine;
@@ -522,7 +531,11 @@ impl Channels {
 
     /// Has an area say what there is of its own for a person's list: what waits for them, what is broken, what is new. It is
     /// asked whenever somebody looks, and also when something may have begun to wait.
-    pub fn lists<F: Future<Output = Answer<Vec<Notice>>> + Send + 'static>(&self, lists: impl Fn(Asker) -> F + Send + Sync + 'static) {
+    pub fn lists<F, L>(&self, lists: impl Fn(Asker) -> L + Send + Sync + 'static)
+    where
+        F: JsonSchema + 'static,
+        L: Future<Output = Answer<Vec<Notice<F>>>> + Send + 'static,
+    {
         self.0.shared.notices.add(lists);
     }
 
