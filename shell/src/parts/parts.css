@@ -543,12 +543,12 @@
   font-size: var(--fs-m);
 }
 
-.share-section {
+.dialog-part {
   display: grid;
   gap: 8px;
 }
 
-.share-heading {
+.dialog-part-title {
   font-size: var(--fs-m);
   font-weight: var(--fw-strong);
 }
@@ -571,23 +571,23 @@
 }
 
 /* A list, or everyone on the server, with what they may do beside it. */
-.share-row {
+.who-row {
   display: flex;
   align-items: center;
   border-radius: var(--radius-m);
 }
 
-.share-row .share-option {
+.who-row .share-option {
   flex: 1 1 auto;
   min-width: 0;
 }
 
 /* The whole row lights up, the choice beside the name included. */
-.share-row:hover {
+.who-row:hover {
   background: var(--hover);
 }
 
-.share-row .share-option:hover {
+.who-row .share-option:hover {
   background: none;
 }
 
@@ -667,7 +667,7 @@
   height: 34px;
 }
 
-.share-section > .button {
+.dialog-part > .button {
   justify-self: start;
 }
 
@@ -1124,7 +1124,7 @@ a.menu-item {
 }
 
 /* A part closed until somebody looks for it: the page and copies for others, the earlier styles. */
-.share-more,
+.share-fold,
 .fold {
   border: 1px solid var(--board-border);
   border-radius: var(--radius-xl);
@@ -1146,7 +1146,7 @@ a.menu-item {
   padding: 10px 0 0 14px;
 }
 
-.share-more > summary,
+.share-fold > summary,
 .fold > summary {
   display: flex;
   flex-wrap: wrap;
@@ -1159,12 +1159,12 @@ a.menu-item {
   cursor: pointer;
 }
 
-.share-more > summary:hover,
+.share-fold > summary:hover,
 .fold > summary:hover {
   background: var(--hover);
 }
 
-.share-more > summary::before,
+.share-fold > summary::before,
 .fold > summary::before {
   content: '';
   flex: none;
@@ -1176,12 +1176,12 @@ a.menu-item {
   transform: translateY(-2px) rotate(-45deg);
 }
 
-.share-more[open] > summary::before,
+.share-fold[open] > summary::before,
 .fold[open] > summary::before {
   transform: translateY(-3px) rotate(45deg);
 }
 
-.share-more > summary::-webkit-details-marker,
+.share-fold > summary::-webkit-details-marker,
 .fold > summary::-webkit-details-marker {
   display: none;
 }

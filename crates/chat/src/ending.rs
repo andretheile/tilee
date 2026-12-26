@@ -19,6 +19,7 @@ use crate::heard::{UpTo, from_outside};
 use crate::message::{Message, Notice, UNDER, Under, one_of};
 use crate::run::{ErrorKind, Internet, Kept, Origin, Run, RunError, Status};
 use crate::settings::Kind;
+use crate::turns::introduced;
 use crate::{Chat, Ended};
 
 /// How long the reason may be why a run did not end well.
@@ -184,6 +185,10 @@ impl Chat {
             Some(_) => Status::Failed,
         };
         kept.run.error = error;
+        if had_gone && kept.run.status != Status::Done {
+            // Its agent may not have begun, and then nobody heard which tile the chat is about.
+            introduced(own, &kept.run.conversation, None)?;
+        }
 
         let mut told = Told { run: &kept.run, messages: Vec::new(), now: own.now() };
         let answer = answer(&kept, &end);

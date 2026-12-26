@@ -246,7 +246,7 @@ for (const lang of ['en', 'de'] as const) {
     await expect(dialog.getByRole('textbox', { name: say('Name or handle') })).not.toBeFocused();
     await expect(dialog.getByTestId('share-copies')).toHaveCount(0);
     const small = await dialog.evaluate((el) =>
-      [...el.querySelectorAll<HTMLElement>('.share-person .input, .share-person .button, .share-person .segmented span, .share-person-row select, .share-person-row button, .share-more > summary')]
+      [...el.querySelectorAll<HTMLElement>('.share-person .input, .share-person .button, .share-person .segmented span, .share-person-row select, .share-person-row button, .share-fold > summary')]
         .map((one) => ({ what: one.className || one.tagName, height: one.offsetHeight }))
         .filter((one) => one.height < 44),
     );

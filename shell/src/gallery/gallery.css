@@ -239,7 +239,7 @@
   height: clamp(220px, 38vh, 340px);
 }
 
-.tile-update-dialog .share-section > .link-button {
+.tile-update-dialog .dialog-part > .link-button {
   place-self: start;
 }
 
@@ -806,12 +806,12 @@
 }
 
 /* In the Share dialog's copy: under its facts. */
-.share-section > .offer-try {
+.dialog-part > .offer-try {
   order: 1;
   justify-self: start;
 }
 
-.share-section > .offer-try ~ .offer-facts {
+.dialog-part > .offer-try ~ .offer-facts {
   order: 2;
 }
 

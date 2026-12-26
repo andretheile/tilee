@@ -41,8 +41,8 @@ function WholeText({ text, testId }: { text: string; testId: string }) {
 /** Those of an idea at a take: where they come from, what they reach, their whole text as plain text, and the box. */
 export function TakeInstructions({ text, version, ...following }: { text: string; version: number } & Following) {
   return (
-    <section className="share-section take-instructions" aria-labelledby="take-instructions" data-testid="take-instructions">
-      <h3 id="take-instructions" className="share-heading">
+    <section className="dialog-part take-instructions" aria-labelledby="take-instructions" data-testid="take-instructions">
+      <h3 id="take-instructions" className="dialog-part-title">
         {t('Instructions for your assistant')}
       </h3>
       <p className="share-hint">{t('From the gallery shared with everyone, reviewed there, version {version}.', { version })}</p>
@@ -89,8 +89,8 @@ export function UpdateInstructions({ playbook, version, ...following }: { playbo
   const headingId = useId();
   const { change, before, after, asked } = playbook;
   return (
-    <section className="share-section" aria-labelledby={headingId} data-testid="update-playbook" data-change={change ?? 'reask'}>
-      <h3 id={headingId} className="share-heading">
+    <section className="dialog-part" aria-labelledby={headingId} data-testid="update-playbook" data-change={change ?? 'reask'}>
+      <h3 id={headingId} className="dialog-part-title">
         {t('Instructions for your assistant')}
       </h3>
       <p className="share-hint">{changeSentence(playbook)}</p>

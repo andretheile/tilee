@@ -11,8 +11,8 @@ import { settingsPlace } from '../words/settings-place.ts';
  */
 export function TakenProject({ project, from: { by, gallery } }: { project: EntryProjectView; from: Pick<LibraryEntry, 'by' | 'gallery'> }) {
   return (
-    <section className="share-section take-project" aria-labelledby="take-project" data-testid="take-project">
-      <h3 id="take-project" className="share-heading">
+    <section className="dialog-part take-project" aria-labelledby="take-project" data-testid="take-project">
+      <h3 id="take-project" className="dialog-part-title">
         {t('Its project: {name}', { name: project.name })}
       </h3>
       <p className="share-hint">{t('Taking it sets this project up for you first, and the tile follows. It shows in {place}, where you can remove it.', { place: settingsPlace('projects') })}</p>

@@ -168,7 +168,7 @@ function changesOf(update: TileUpdate, changes: OfFiles): string[] {
 function Source({ of: source }: { of: TileUpdate['source'] }) {
   const by = source.gallery || !source.starter ? source.by.name : '';
   return (
-    <section className="share-section" aria-label={t('What it is now')} data-testid="update-source">
+    <section className="dialog-part" aria-label={t('What it is now')} data-testid="update-source">
       <p className="tile-update-source">
         <strong>{source.title}</strong>
         {by && <span className="field-hint"> {t('by {name}', { name: by })}</span>}
@@ -196,8 +196,8 @@ function UpdateBody({ update, changes, keeps, gets }: BodyProps) {
   const changesId = useId();
   return (
     <>
-      <section className="share-section" aria-labelledby={changesId}>
-        <h3 id={changesId} className="share-heading">
+      <section className="dialog-part" aria-labelledby={changesId}>
+        <h3 id={changesId} className="dialog-part-title">
           {t('What changes')}
         </h3>
         <ul className="script-notes" data-testid="update-changes">
