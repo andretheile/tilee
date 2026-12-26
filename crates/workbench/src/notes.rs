@@ -8,13 +8,15 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::routing::{get, post, put};
+use axum::routing::post;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tilee_boards::{Boards, View};
 use tilee_channels::TileChat;
 use tilee_kit::limits::Rate;
-use tilee_kit::{Account, Answer, Caller, Kit, Refusal, Routes, Sent, Who};
+use tilee_kit::typed::{Body, get, put};
+use tilee_kit::{Account, Answer, Caller, Kit, Refusal, Routes, Who};
 use tilee_rules::json;
 use tilee_rules::manifest;
 use tilee_rules::names::TileName;
@@ -23,11 +25,13 @@ use tilee_storage::{Record, Time};
 use tilee_workspaces::{Trigger, Why, Workspaces};
 
 /// How one assistant is to be, in its person's words.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "AssistantWish")]
 pub struct Wish {
-    /// The tile or folder that its chat is about; `None` for the assistant of the board.
+    /// The tile or folder that its chat is about; none for the assistant of the board.
     set: Option<TileName>,
+    #[schemars(with = "String")]
     text: Words,
     at: Time,
 }
@@ -149,7 +153,8 @@ async fn tile(State(this): This, caller: Caller) -> Answer<impl IntoResponse> {
     Ok((StatusCode::ACCEPTED, Json(json!({ "trigger": asked.id }))))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "AssistantWishes")]
 struct Wishes {
     wishes: Vec<Wish>,
 }
@@ -159,15 +164,17 @@ async fn wishes(State(this): This, caller: Caller) -> Answer<Json<Wishes>> {
     Ok(Json(Wishes { wishes: this.kit.look(&caller.account, Wish::all).await? }))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "AssistantWished")]
 struct Wished {
+    #[schemars(extend("null" = true))]
     set: Option<TileName>,
     /// An empty one takes away what was there.
     text: String,
 }
 
-async fn wish(State(this): This, caller: Caller, sent: Sent) -> Answer<Json<Wishes>> {
+async fn wish(State(this): This, caller: Caller, sent: Body<Wished>) -> Answer<Json<Wishes>> {
     this.may(&caller).await?;
     let Wished { set, text } = sent.json(BODY).await?;
     let words = Words::typed(&text).map_err(|error| Refusal::invalid("invalid_body", error))?;

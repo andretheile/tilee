@@ -118,6 +118,21 @@ test('an ordinary person: a short menu, and a window with every entry under its 
   await expect(page).toHaveURL(/\/$/);
 });
 
+test('the list and the entry scroll, never the window around them, so its head stays', async ({ world }) => {
+  const { page } = await world.user('menu-still', { viewport: { width: 1280, height: 600 } });
+  await page.goto('/');
+  for (const name of ['Look', 'Database']) {
+    const dialog = await openSetting(page, name);
+    await expect(dialog).toHaveAccessibleName(name);
+    expect(await settingsList(page).evaluate((nav) => nav.scrollHeight - nav.clientHeight), 'the list is longer than its room').toBeGreaterThan(100);
+    // As the browser scrolls whatever it can, to show what has the focus.
+    expect(await dialog.evaluate((el) => [el, el.querySelector('.settings-shell')!].map((box) => {
+      box.scrollTop = 500;
+      return box.scrollTop;
+    })), name).toEqual([0, 0]);
+  }
+});
+
 test('the menu\'s keys: the first entry has the focus, arrows go round, Home and End, Enter opens, Escape closes', async ({ world }) => {
   const { page } = await world.user('menu-keys', { name: 'Ada Example' });
   await page.goto('/');
@@ -245,7 +260,7 @@ test('the search: every word must be found in a name, a lead or a key word; Ente
 
 /**
  * Words people type for a setting, and the entry each must find (among others, when others have it
- * too). Whoever finds one that leads nowhere adds it here and to the entry's words (settings-entries.ts).
+ * too). Whoever finds one that leads nowhere adds it here and to the entry's words (settings/entries.ts).
  */
 const EVERYDAY: Record<'en' | 'de', Record<string, string[]>> = {
   en: {

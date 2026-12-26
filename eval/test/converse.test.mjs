@@ -28,8 +28,8 @@ function fakeHub(answers, { status = () => 'done' } = {}) {
       const id = `run${sent.length}`;
       const { text, offers } = answers[sent.length - 1];
       const tell = (data) => hub.listeners.forEach((listener) => listener('chat', { conversation: body.conversation, ...data }));
-      tell({ run: id, event: { type: 'activity' } });
-      tell({ run: id, event: { type: 'activity' } });
+      tell({ run: id, event: { type: 'activity', label: 'Editing widgets/countdown/index.html' } });
+      tell({ run: id, event: { type: 'activity', label: 'Looking at the tile countdown', labelSaid: { code: 'activity.looking', values: { tile: 'countdown' } } } });
       tell({ run: id, event: { type: 'text', text } });
       tell({ run: { id, status: status(sent.length), agent: 'codex' } });
       tell({ message: { role: 'agent', run: id, text, ...(offers ? { offers } : {}) } });
@@ -55,6 +55,7 @@ describe('a builder that offers the library first', () => {
     assert.equal(talk.offeredAgain, undefined);
     assert.equal(talk.run.status, 'done');
     assert.equal(talk.run.activity, 4, 'the activity lines of both runs');
+    assert.equal(talk.run.looks, 2, 'it looked at its tile in both');
     assert.equal(hub.listeners.size, 0);
   });
 
@@ -74,10 +75,10 @@ describe('a builder that offers the library first', () => {
     assert.equal(hub.sent.length, 1);
   });
 
-  it('the line is the product\'s (LIBRARY_BUILD_NEW_LINE in shell/src/shared/types.ts)', () => {
-    const source = fs.readFileSync(path.join(ROOT, 'shell', 'src', 'shared', 'types.ts'), 'utf8');
+  it('the line is the product\'s (LIBRARY_BUILD_NEW_LINE in shell/src/gallery/rules.ts)', () => {
+    const source = fs.readFileSync(path.join(ROOT, 'shell', 'src', 'gallery', 'rules.ts'), 'utf8');
     const found = source.match(/export const LIBRARY_BUILD_NEW_LINE = '((?:[^'\\]|\\.)*)';/);
-    assert.ok(found, 'LIBRARY_BUILD_NEW_LINE in shell/src/shared/types.ts');
+    assert.ok(found, 'LIBRARY_BUILD_NEW_LINE in shell/src/gallery/rules.ts');
     assert.equal(found[1].replace(/\\(.)/g, '$1'), BUILD_NEW_LINE);
   });
 });

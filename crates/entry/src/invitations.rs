@@ -8,14 +8,14 @@ use std::time::Duration;
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Json};
-use axum::routing::{delete, get, post};
+use axum::response::Json;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 use tilee_kit::live::{Event, Live, Topic};
 use tilee_kit::secrets::{hash, random, random_secret};
 use tilee_kit::settings::Wrong;
-use tilee_kit::{Answer, Everyone, Failed, Kit, Order, Refusal, Routes, Sent, Time, Who};
+use tilee_kit::typed::{Body, delete, get, post};
+use tilee_kit::{Answer, Everyone, Failed, Kit, Order, Refusal, Routes, Time, Who};
 use tilee_rules::addresses::Handle;
 use tilee_rules::own_words;
 use tilee_storage::joining::{Invitation, NewInvitation};
@@ -44,23 +44,40 @@ struct Inviting {
 }
 
 /// What administrators see of the accounts that are still to come.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct NewAccounts {
     places: Places,
     registration: Registration,
+    /// The open ones, and those that ended lately.
     invitations: Vec<Invitation>,
     /// Whoever joins may use the builder.
     builder: bool,
 }
 
-#[derive(Deserialize)]
+/// The one answer that has the link in it.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "NewInvitation")]
+struct Made {
+    invitation: Invitation,
+    link: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "OneInvitation")]
+struct Withdrawn {
+    invitation: Invitation,
+}
+
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "BuilderForNew")]
 struct Switch {
     builder: bool,
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
+#[schemars(rename = "InvitationNote")]
 struct Noted {
     note: Option<String>,
 }
@@ -82,7 +99,7 @@ impl Invitations {
         Arc::clone(&this.entry.kit).look_at_all(move |everyone| this.now(everyone)).await.map(Json)
     }
 
-    async fn set(State(this): State<Arc<Self>>, person: Person, sent: Sent) -> Answer<Json<NewAccounts>> {
+    async fn set(State(this): State<Arc<Self>>, person: Person, sent: Body<Switch>) -> Answer<Json<NewAccounts>> {
         let Switch { builder } = sent.json(BODY).await?;
         let set = Arc::clone(&this.entry.kit).change_all(move |everyone| {
             person.still(everyone)?;
@@ -93,7 +110,7 @@ impl Invitations {
         set.await.map(Json)
     }
 
-    async fn make(State(this): State<Arc<Self>>, person: Person, sent: Sent) -> Answer<impl IntoResponse> {
+    async fn make(State(this): State<Arc<Self>>, person: Person, sent: Body<Noted>) -> Answer<(StatusCode, Json<Made>)> {
         let Noted { note } = sent.refused_as("invalid_note").json_if_any(BODY).await?;
         let note = own_words::note(&note.unwrap_or_default()).map_err(|unfit| Refusal::invalid("invalid_note", unfit.to_string()))?;
         let (kit, most) = (Arc::clone(&this.entry.kit), this.inviting.making.most);
@@ -103,12 +120,12 @@ impl Invitations {
             let made = this.inviting.invite(everyone, None, note, Some(&person.id), false)?;
             let (invitation, code) = made.map_err(|_| Refusal::conflict("no_places_left", format!("all {most} places are taken (MAX_WORKSPACES)")))?;
             this.entry.tell_operators(everyone);
-            Ok(json!({ "invitation": invitation, "link": link(origin.as_str(), &code) }))
+            Ok(Made { invitation, link: link(origin.as_str(), &code) })
         });
         Ok((StatusCode::CREATED, Json(make.await?)))
     }
 
-    async fn withdraw(State(this): State<Arc<Self>>, person: Person, Path(id): Path<String>) -> Answer<Json<Value>> {
+    async fn withdraw(State(this): State<Arc<Self>>, person: Person, Path(id): Path<String>) -> Answer<Json<Withdrawn>> {
         let withdraw = Arc::clone(&this.entry.kit).change_all(move |everyone| {
             person.still(everyone)?;
             let invitation = everyone.withdraw(&id)?.map_err(|refused| match refused {
@@ -117,7 +134,7 @@ impl Invitations {
             })?;
             this.codes.end_invitation(&id);
             this.entry.tell_operators(everyone);
-            Ok(json!({ "invitation": invitation }))
+            Ok(Withdrawn { invitation })
         });
         withdraw.await.map(Json)
     }

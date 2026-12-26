@@ -1,11 +1,12 @@
 use std::fmt;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tilee_rules::names::TileName;
 
 /// Where a person and an agent write to each other. Each has messages of its own, and an agent session that remembers
 /// what was said in it.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String", into = "String")]
 pub enum Conversation {
     /// The one with the assistant of the board.
@@ -22,14 +23,16 @@ pub enum Conversation {
 pub struct NoConversation;
 
 /// Whose work a run is. An account has one run of each at a time, and one queue for each.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Mode {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline)]
+pub enum Mode {
     Assistant,
     Builder,
 }
 
 impl Conversation {
-    pub(crate) fn mode(&self) -> Mode {
+    pub fn mode(&self) -> Mode {
         match self {
             Self::Builder => Mode::Builder,
             Self::Assistant | Self::Tile(_) => Mode::Assistant,

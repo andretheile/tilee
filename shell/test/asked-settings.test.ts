@@ -1,17 +1,18 @@
-// What the page does for an agent that asked its person for something in the settings (asked-settings.ts,
-// components/SettingsCards.tsx): exactly the requests the settings themselves would send, a key's field only
+// What the page does for an agent that asked its person for something in the settings (chat/asked-settings.ts,
+// workbench/asked-keys.ts and their cards): exactly the requests the settings themselves would send, a key's field only
 // where a tile names it, and the pages by the same names as the hub's.
 
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { keyPlaces, stepsOf } from '../src/asked-settings.ts';
-import { parseMarkdown } from '../src/markdown.ts';
-import { settingsOfPath, settingsPath } from '../src/settings-place.ts';
-import type { AgentName, AgentRunSettings, AskedChange, BoardResponse } from '../src/shared/index.ts';
+import { stepsOf } from '../src/chat/asked-settings.ts';
+import { parseMarkdown } from '../src/parts/markdown.ts';
+import { settingsOfPath, settingsPath } from '../src/words/settings-place.ts';
+import type { AgentName, AskedChange, Models, BoardResponse } from '../src/server/index.ts';
+import { keyPlaces } from '../src/workbench/asked-keys.ts';
 
 const change = (name: AskedChange['name'], value: string, agent?: AgentName): AskedChange => ({ name, value, now: null, ...(agent && { agent }) });
 const own = { model: null, effort: null };
-const MODELS = { claude: { builder: own, assistant: { model: 'opus', effort: 'low' }, routine: own } as AgentRunSettings } as Record<AgentName, AgentRunSettings>;
+const MODELS = { claude: { builder: own, assistant: { model: 'opus', effort: 'low' }, routine: own } } as Models['settings'];
 
 describe('a yes to changes of the settings', () => {
   it('sets what was shown, and the language last', () => {
@@ -79,7 +80,7 @@ describe('the pages of the settings', () => {
       expect(settingsPath(entry)).toBe(`/settings/${page}`);
     }
     // And there is none that neither list has: a new page is to be named there, or left out on purpose.
-    const source = fs.readFileSync(new URL('../src/settings-place.ts', import.meta.url), 'utf8');
+    const source = fs.readFileSync(new URL('../src/words/settings-place.ts', import.meta.url), 'utf8');
     const slugs = [.../const SLUGS[^{]*\{([^}]*)\}/.exec(source)![1]!.matchAll(/: '([a-z-]+)'/g)].map((m) => m[1]!);
     expect(slugs.toSorted()).toEqual(all.toSorted());
   });

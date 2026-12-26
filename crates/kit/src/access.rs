@@ -21,6 +21,7 @@ use tower_service::Service as _;
 use crate::caller::{By, Caller, RunKind};
 use crate::clients::Client;
 use crate::refusal::{Answer, Broke, Refusal};
+use crate::typed::{self, Call, Methods};
 use crate::{Kit, secrets};
 
 /// Who may use a route: some of these, joined with `|`.
@@ -108,6 +109,8 @@ struct Route {
     path: String,
     who: Who,
     methods: MethodRouter,
+    /// What of them says what it takes and gives.
+    calls: Vec<Call>,
 }
 
 impl Routes {
@@ -119,15 +122,16 @@ impl Routes {
     /// Adds `methods` at `path` (`/api/data/{tile}`), for whoever `who` says. A path may be added several times, each
     /// time with other methods.
     #[must_use]
-    pub fn at(mut self, path: &str, who: Who, methods: MethodRouter) -> Self {
-        self.routes.push(Route { path: path.to_owned(), who, methods });
+    pub fn at(mut self, path: &str, who: Who, methods: impl Into<Methods>) -> Self {
+        let Methods { router: methods, calls } = methods.into();
+        self.routes.push(Route { path: path.to_owned(), who, methods, calls });
         self
     }
 
     /// Answers every path outside of `/api/` that has no route.
     #[must_use]
     pub fn otherwise<T: 'static>(mut self, who: Who, answers: impl Handler<T, ()>) -> Self {
-        self.others = Some(Route { path: "/{*rest}".to_owned(), who, methods: any(answers) });
+        self.others = Some(Route { path: "/{*rest}".to_owned(), who, methods: any(answers), calls: Vec::new() });
         self
     }
 
@@ -148,6 +152,31 @@ impl Routes {
         self.tokens.extend(others.tokens);
         self.others = self.others.or(others.others);
         self
+    }
+
+    /// Whether what a route answered is what it says that it gives, for the tests of an area. Of one that does not say it
+    /// anything is right.
+    ///
+    /// # Errors
+    /// What is wrong with it.
+    pub fn gives(&self, method: &str, path: &str, answer: &serde_json::Value) -> Result<(), String> {
+        let path = path.split('?').next().unwrap_or_default();
+        let is_at = |route: &&Route| {
+            let (mut asked, mut parts) = (path.split('/'), route.path.split('/'));
+            parts.by_ref().all(|part| part.starts_with("{*") || asked.next().is_some_and(|asked| part == asked || part.starts_with('{')))
+                && (route.path.contains("{*") || asked.next().is_none())
+        };
+        // One that names a part comes before one that takes any.
+        let mut at: Vec<_> = self.routes.iter().filter(is_at).collect();
+        at.sort_by_key(|route| route.path.matches('{').count());
+        let call = at.iter().flat_map(|route| &route.calls).find(|call| call.method.eq_ignore_ascii_case(method));
+        call.map_or(Ok(()), |call| typed::answer(call, answer))
+    }
+
+    /// Those of them that say what they take and give ([`crate::typed`]), as the page's `shell/src/server/api.ts`.
+    #[must_use]
+    pub fn as_typescript(&self) -> String {
+        typed::written(self.routes.iter().flat_map(|Route { path, calls, .. }| calls.iter().map(|call| (path.as_str(), call))))
     }
 
     /// As the hub serves them at the page's address. Under `/api/` only somebody who is signed in hears that a path is none,
@@ -178,7 +207,7 @@ impl Routes {
 
     fn guarded(self, kit: &Arc<Kit>) -> Router {
         let tokens = Arc::new(self.tokens);
-        let guard = |Route { path, who, methods }: Route| {
+        let guard = |Route { path, who, methods, .. }: Route| {
             let gate = Gate { kit: Arc::clone(kit), tokens: Arc::clone(&tokens), who, path: path.clone() };
             (path, methods.layer(from_fn_with_state(Arc::new(gate), enter)))
         };

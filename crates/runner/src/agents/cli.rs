@@ -42,7 +42,19 @@ pub struct Cli {
     pub sign_in: Option<SignIn>,
     pub sign_out: Option<Call>,
     pub work: Work,
+    pub records: Records,
     pub check: Checked,
+}
+
+/// What it writes down in its home as it works, by paths that a sweep takes ([`tilee_workspace::tidy`]). It grows for as long
+/// as nobody removes any of it.
+pub struct Records {
+    /// What it keeps of each conversation, by which it goes on with it: entries with the name of the session in theirs.
+    pub of_sessions: &'static [&'static str],
+    /// It removes those by itself once they are old.
+    pub removes_old_ones: bool,
+    /// What it notes of each start, for whoever looks for a fault.
+    pub of_starts: &'static [&'static str],
 }
 
 /// How it works on something by itself, with nobody at a terminal.

@@ -6,18 +6,18 @@ use std::sync::Arc;
 
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
-use axum::response::{AppendHeaders, IntoResponse, Json};
-use axum::routing::{get, post};
-use serde::Deserialize;
-use serde_json::{Value, json};
+use axum::response::{AppendHeaders, Json};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use tilee_kit::secrets::hash;
-use tilee_kit::{Answer, Everyone, Password, Refusal, Routes, Sent, Who};
+use tilee_kit::typed::{Body, get, post};
+use tilee_kit::{Answer, Everyone, Password, Refusal, Routes, Who};
 use tilee_rules::mails::{Ended, Mail, SetWith};
 use tilee_storage::{PasswordSet, State as Standing};
 use tilee_workspaces::MovedToHub;
 
 use crate::codes::{Claim, Codes, Wants, Whose, no_challenge};
-use crate::entry::{Entry, FromOutside, SignedIn, Way, suspended};
+use crate::entry::{Entry, FromOutside, SignedIn, Way, WithCookies, suspended};
 use crate::passwords::{Chosen, Passwords};
 
 const BODY: usize = 16 * 1024;
@@ -28,10 +28,21 @@ struct NewPasswords {
     codes: Arc<Codes>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "NewPassword")]
 struct New {
     #[serde(default)]
+    #[schemars(!default)]
     password: Password,
+}
+
+/// What is known of a link before a password is set with it.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "ResetLink")]
+struct Link {
+    valid: bool,
+    /// The account that it is for.
+    handle: Option<String>,
 }
 
 /// `/api/password-reset` with a code, and `/api/password-resets/{code}` with a link.
@@ -45,7 +56,7 @@ pub(crate) fn routes(entry: &Arc<Entry>, passwords: &Arc<Passwords>, codes: &Arc
 }
 
 impl NewPasswords {
-    async fn with_code(State(this): State<Arc<Self>>, _: FromOutside, headers: HeaderMap, sent: Sent) -> Answer<impl IntoResponse> {
+    async fn with_code(State(this): State<Arc<Self>>, _: FromOutside, headers: HeaderMap, sent: Body<New>) -> Answer<WithCookies<SignedIn>> {
         let proven = this.codes.proven(&headers)?;
         let Wants::NewPassword(Some(Whose { person, .. })) = proven.claim.wants.clone() else { return Err(no_challenge()) };
         let New { password } = sent.json(BODY).await?;
@@ -63,16 +74,16 @@ impl NewPasswords {
             }
             codes.use_up(&proven).then_some((person, set)).ok_or_else(no_challenge)
         });
-        Ok((AppendHeaders([this.codes.forget()]), signed_in.await?))
+        Ok((AppendHeaders(vec![this.codes.forget()]), signed_in.await?))
     }
 
-    async fn show_link(State(this): State<Arc<Self>>, Path(code): Path<String>) -> Answer<Json<Value>> {
+    async fn show_link(State(this): State<Arc<Self>>, Path(code): Path<String>) -> Answer<Json<Link>> {
         let find = this.entry.kit.look_at_all(move |everyone| Ok(everyone.reset(&hash(&code))?.map(|person| everyone.account(&person)).transpose()?.flatten()));
         let handle = find.await?.map(|account| account.handle);
-        Ok(Json(json!({ "valid": handle.is_some(), "handle": handle })))
+        Ok(Json(Link { valid: handle.is_some(), handle }))
     }
 
-    async fn with_link(State(this): State<Arc<Self>>, Path(code): Path<String>, sent: Sent) -> Answer<SignedIn> {
+    async fn with_link(State(this): State<Arc<Self>>, Path(code): Path<String>, sent: Body<New>) -> Answer<SignedIn> {
         /// The person whom the link is for, if they may sign in.
         fn person(everyone: &Everyone<'_>, code: &str) -> Answer<Arc<str>> {
             let invalid = || Refusal::missing("invalid_reset", "this link is not valid: it may have been used or have expired");

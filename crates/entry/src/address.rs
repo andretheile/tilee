@@ -5,18 +5,20 @@ use std::sync::Arc;
 
 use axum::extract::State;
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Json};
-use axum::routing::post;
-use serde::Deserialize;
-use serde_json::{Value, json};
+use axum::response::Json;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tilee_kit::clients::Client;
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::{Answer, Asks, Password, Place, Refusal, Routes, Sent, Who};
+use tilee_kit::typed::{Body, post};
+use tilee_kit::{Answer, Asks, Confirmed, Password, Place, Refusal, Routes, Time, Who};
+use tilee_rules::Language;
 use tilee_rules::email::EmailAddress;
 use tilee_rules::mails::Mail;
 use tilee_storage::{NewAddress, Refusal as Refused};
 
-use crate::codes::{Claim, Codes, Holder, Shown, Wants, Whose, no_challenge};
+use crate::codes::{Claim, Codes, Holder, Resent, Shown, Typed, Wants, Whose, no_challenge};
 use crate::entry::{Entry, FromOutside, Person, address_of, language_of, not_signed_in};
 
 const BODY: usize = 16 * 1024;
@@ -26,12 +28,35 @@ struct Addresses {
     codes: Arc<Codes>,
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, JsonSchema)]
 #[serde(default)]
+#[schemars(rename = "NewAddress", !default)]
 struct New {
+    #[schemars(with = "String")]
     address: Value,
+    #[schemars(default)]
     password: Password,
+    /// Of the mail; otherwise the one that they chose.
+    #[schemars(default, with = "Language")]
     language: Value,
+}
+
+/// A code is on its way to it.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "AddressStarted")]
+struct Started {
+    address: String,
+    expires_at: Time,
+    /// Null when the code is not sent again.
+    resend_at: Option<Time>,
+    sends_left: u32,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "AddressProven")]
+struct Proven {
+    address: String,
 }
 
 /// `/api/me/address`
@@ -44,7 +69,7 @@ pub(crate) fn routes(entry: &Arc<Entry>, codes: &Arc<Codes>) -> Routes {
 }
 
 impl Addresses {
-    async fn ask(State(this): State<Arc<Self>>, _: FromOutside, person: Person, asks: Asks, sent: Sent) -> Answer<impl IntoResponse> {
+    async fn ask(State(this): State<Arc<Self>>, _: FromOutside, person: Person, asks: Asks, sent: Body<New>) -> Answer<(StatusCode, Confirmed, Json<Started>)> {
         this.codes.can_be_sent()?;
         let New { address, password, language } = sent.json(BODY).await?;
         let (address, language, from) = (address_of(&address)?, language_of(&language)?, asks.client);
@@ -61,15 +86,14 @@ impl Addresses {
             Ok(Claim { wants: Wants::Address(Whose { person: person.id, handle }), address, language })
         });
         let Shown { address, expires_at, resend_at, sends_left, .. } = shown.await?;
-        let started = json!({ "address": address, "expiresAt": expires_at, "resendAt": resend_at, "sendsLeft": sends_left });
-        Ok((StatusCode::ACCEPTED, confirmed, Json(started)))
+        Ok((StatusCode::ACCEPTED, confirmed, Json(Started { address, expires_at, resend_at, sends_left })))
     }
 
-    async fn ask_again(State(this): State<Arc<Self>>, _: FromOutside, person: Person) -> Answer<impl IntoResponse> {
+    async fn ask_again(State(this): State<Arc<Self>>, _: FromOutside, person: Person) -> Answer<(StatusCode, Json<Resent>)> {
         this.codes.send_again(Holder::Session(person.session)).await
     }
 
-    async fn prove(State(this): State<Arc<Self>>, _: FromOutside, person: Person, from: Client, sent: Sent) -> Answer<Json<Value>> {
+    async fn prove(State(this): State<Arc<Self>>, _: FromOutside, person: Person, from: Client, sent: Body<Typed>) -> Answer<Json<Proven>> {
         let typed = sent.json(BODY).await?;
         let proven = this.codes.check(Holder::Session(Arc::clone(&person.session)), &typed, from)?;
         // Whatever comes of it, the code was for this one time.
@@ -97,6 +121,6 @@ impl Addresses {
             Ok(())
         });
         change.await?;
-        Ok(Json(json!({ "address": shown })))
+        Ok(Json(Proven { address: shown }))
     }
 }

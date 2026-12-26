@@ -12,6 +12,7 @@ use aws_lc_rs::signature::{ED25519, Ed25519KeyPair, KeyPair as _, UnparsedPublic
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::name::ServerName;
@@ -20,8 +21,9 @@ use crate::name::ServerName;
 pub(crate) const MOST_BEFORE: usize = 10;
 
 /// `N` bytes that are written in base64url without padding, in exactly one way.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String", into = "String")]
+#[schemars(inline)]
 pub struct Bytes<const N: usize>(pub [u8; N]);
 
 /// A public key.

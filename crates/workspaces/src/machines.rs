@@ -252,8 +252,12 @@ impl Machines {
         Ok(made.flatten().and_then(|name| there(&name)).map(|(name, _)| name.as_str()))
     }
 
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.0.keys().map(String::as_str)
+    }
+
     /// How many more workspaces fit on it, without those that it was given to make and does not count itself yet.
-    fn room(&self, everyone: &Everyone<'_>, name: &str) -> Answer<i64> {
+    pub fn room(&self, everyone: &Everyone<'_>, name: &str) -> Answer<i64> {
         let mut coming = everyone.db().prepare_cached("SELECT handle FROM workspace_jobs WHERE machine = ? AND type = 'create' AND state IN ('sent', 'accepted', 'held')")?;
         let coming = coming.query_map([name], |row| row.get(0))?.collect::<Result<Vec<String>, _>>()?;
         let inventory = self.0.get(name).and_then(|machine| machine.inventory.as_ref());

@@ -1,15 +1,16 @@
-//! Proposing a tile to the product's gallery, which is shared with everyone: on a server whose operator set up the
+//! Proposing a tile or a look to the product's gallery, which is shared with everyone: on a server whose operator set up the
 //! gallery's app at GitHub ([`settings`]).
 //!
-//! - A person proposes what they offer here already. They see the folder that the gallery would get ([`folder`]) and say yes
-//!   to that; it is kept as it is, and nothing leaves the server.
-//! - An administrator looks at it and sends it, or not. Sending makes a pull request ([`change`], [`sending`]), which the
-//!   gallery's maintainers take or do not take. The administrator can merge it from here if the gallery lets the app do so.
+//! - A person proposes what they offer here already. They see the folder that the gallery would get of a tile ([`folder`]),
+//!   or the look and its texts ([`looks`]), and say yes to that; it is kept as it is, and nothing leaves the server.
+//! - An administrator looks at it and sends it, or not. Sending makes a pull request ([`change`], [`looks`], [`sending`]),
+//!   which the gallery's maintainers take or do not take. The administrator can merge it from here if the gallery lets the app do so.
 //! - How what was sent stands is asked at the gallery when somebody looks who wants to know, and when the server starts.
 
 mod app;
 mod change;
 mod folder;
+mod looks;
 mod notices;
 mod routes;
 mod sending;
@@ -25,7 +26,7 @@ use tilee_check::Project;
 use tilee_kit::limits::Rate;
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::settings::{Env, Wrong};
-use tilee_kit::{Answer, Caller, Kit, Refusal, aside};
+use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, aside};
 use tilee_net::{Pull, Repository};
 use tilee_rules::names::TileName;
 use tilee_workbench::projects::{Standing, standing};
@@ -38,9 +39,13 @@ use folder::{Beside, Folder, ProjectFolder, Typed};
 use stored::{Offered, Proposal, State, Stored};
 
 pub use app::App;
+pub use looks::{GivesLook, SharedLook};
 pub use routes::routes;
 pub use settings::read as settings;
-pub use stored::{Failure, Proposed, counted};
+pub use stored::{Failure, Proposed, Thing, Told, counted};
+
+/// The id of what was kept, and that of what it took the place of.
+type Ids = (String, Option<String>);
 
 /// A person may have a folder made so many times an hour.
 const FOLDERS_AN_HOUR: usize = 20;
@@ -82,10 +87,12 @@ impl Proposals {
         told.await.map_err(Refusal::broken)?
     }
 
-    /// Tells the pages of its person and of the administrators that something else is so with a proposal.
-    fn changed(&self, account: Option<&Arc<str>>) {
-        for topic in [Some(Topic::Operators), account.map(|account| Topic::Account(Arc::clone(account)))].into_iter().flatten() {
-            self.kit.live.tell(&topic, &Event::changed("library"));
+    /// Tells the pages of its person and of the administrators that something else is so with a proposal of this.
+    pub(crate) fn changed(&self, of: Thing, account: Option<&Arc<str>>) {
+        // The administrators have all of them in one list.
+        let shown = if of == Thing::Look { "gallery-looks" } else { "library" };
+        for (topic, shown) in [Some((Topic::Operators, "library")), account.map(|account| (Topic::Account(Arc::clone(account)), shown))].into_iter().flatten() {
+            self.kit.live.tell(&topic, &Event::changed(shown));
             self.kit.live.tell(&topic, &Event::changed("notices"));
         }
     }
@@ -163,12 +170,22 @@ impl Proposals {
             let why = "the idea's files are not the ones you saw; make the folder again and look at it before you propose it";
             return Err(Refusal::conflict("changed", why));
         }
+        self.keep(caller, (entry, version), move |_, stored, offered| stored.propose(offered, &folder.kept(&consent))).await
+    }
+
+    /// Keeps what a person proposes of this version of an entry.
+    async fn keep(
+        &self,
+        caller: &Caller,
+        (entry, version): (String, u32),
+        propose: impl FnOnce(&Everyone<'_>, &Stored<'_>, &Offered<'_>) -> Answer<Ids> + Send + 'static,
+    ) -> Answer<Proposal> {
         let (at, of) = (self.repository.address(), caller.clone());
         let kept = self.kit.change_all(move |everyone| {
             of.still(everyone)?;
             let stored = Stored::of(everyone, &at);
             let offered = Offered { account: &of.account, person: of.person().unwrap_or(&of.account), entry: &entry, version };
-            let (id, replaced) = stored.propose(&offered, &folder, &consent)?;
+            let (id, replaced) = propose(everyone, &stored, &offered)?;
             Ok((stored.one(&id)?, replaced))
         });
         let (proposal, replaced) = kept.await?;
@@ -176,15 +193,15 @@ impl Proposals {
             self.kit.log.info("gallery.proposal-replaced", &[("proposal", &replaced), ("by", &proposal.told.id)]);
         }
         self.kit.log.info("gallery.proposed", &[("proposal", &proposal.told.id), ("name", &proposal.told.name), ("version", &proposal.told.version)]);
-        self.changed(Some(&caller.account));
+        self.changed(proposal.told.of, Some(&caller.account));
         Ok(proposal)
     }
 
-    /// Takes back what waits of an offer.
-    async fn withdraw(&self, Offer { id: entry, account, .. }: Offer) -> Answer<()> {
+    /// Takes back what waits of an entry of this account.
+    async fn withdraw(&self, of: Thing, entry: String, account: &Arc<str>) -> Answer<()> {
         let id = self.change(move |stored| stored.withdraw(&entry)).await?;
         self.kit.log.info("gallery.proposal-withdrawn", &[("proposal", &id)]);
-        self.changed(Some(&account));
+        self.changed(of, Some(account));
         Ok(())
     }
 
@@ -194,7 +211,7 @@ impl Proposals {
     async fn decline(&self, id: String, reason: Option<String>) -> Answer<Proposal> {
         let declined = self.change(move |stored| stored.decline(&id, reason.as_deref())).await?;
         self.kit.log.info("gallery.proposal-declined", &[("proposal", &declined.told.id)]);
-        self.changed(declined.account.as_ref());
+        self.changed(declined.told.of, declined.account.as_ref());
         Ok(declined)
     }
 
@@ -238,7 +255,7 @@ impl Proposals {
                     let id = proposal.told.id.clone();
                     self.change(move |stored| Ok(stored.not_answered(&id)?)).await?;
                     if proposal.check_failed_at.is_none() {
-                        self.changed(proposal.account.as_ref());
+                        self.changed(proposal.told.of, proposal.account.as_ref());
                     }
                 }
             }

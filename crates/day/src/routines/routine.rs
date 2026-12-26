@@ -1,6 +1,7 @@
 //! A routine as its account keeps it, and how it changes.
 
 use jiff::civil::Date;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tilee_channels::Channel;
@@ -14,7 +15,7 @@ use tilee_rules::say;
 use tilee_rules::text::code_points;
 
 use super::schedule::Schedule;
-use super::wanted::{Place, Wanted, joined, read};
+use super::wanted::{New, Place, Wanted, joined, read};
 
 /// How many of its last runs are shown.
 const SHOWN: usize = 5;
@@ -63,8 +64,25 @@ pub(crate) struct Routine {
     pub tidies: bool,
 }
 
+/// What a tile shows of the routine that keeps it current.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "WidgetRoutine")]
+pub(crate) struct OnTile {
+    id: String,
+    title: String,
+    enabled: bool,
+    approved: bool,
+    last_run: Option<LastRun>,
+    next_run: Option<Time>,
+    /// Since when it waits for its turn behind another one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    waiting_since: Option<Time>,
+}
+
 /// What a person allows as a whole. A change of any of it by an agent asks them again.
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "RoutineAllowed")]
 pub(crate) struct Does {
     pub title: String,
     pub prompt: String,
@@ -78,7 +96,8 @@ pub(crate) struct Does {
 }
 
 /// A change of what a routine does, which waits for its person.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "RoutineChange")]
 pub(crate) struct Change {
     /// The run that proposes it, where that is known.
     pub run: Option<String>,
@@ -87,7 +106,7 @@ pub(crate) struct Change {
 }
 
 /// What the person lets it do besides. An agent only ever takes away from it.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct May {
     /// The tiles that it writes while others see them.
@@ -100,7 +119,7 @@ pub(crate) struct May {
 }
 
 /// What a builder asked the person to let it do, and what they have not answered yet.
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Asks {
     #[serde(rename = "wantsWrites")]
     pub writes: Vec<TileName>,
@@ -117,8 +136,9 @@ impl Asks {
 }
 
 /// What became of it the last time it was to run.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "RoutineLastRun")]
 pub(crate) struct LastRun {
     pub at: Time,
     /// Not known while it goes.
@@ -136,8 +156,9 @@ pub(crate) struct LastRun {
 }
 
 /// Why a run that was due never was.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "RoutineSkip")]
 pub(crate) enum Skipped {
     Offline,
     Busy,
@@ -147,7 +168,8 @@ pub(crate) enum Skipped {
     TookOver,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "RoutineRunEntry")]
 struct Past {
     at: Time,
     run: String,
@@ -158,8 +180,9 @@ struct Past {
 }
 
 /// What has a routine run.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "RoutineAsker")]
 pub(crate) enum Cause {
     Schedule,
     /// The person wants it now.
@@ -168,6 +191,45 @@ pub(crate) enum Cause {
     Refresh,
     /// A job of its tile's.
     Job,
+}
+
+/// A routine as its person sees it, or something that acts for them.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "Routine")]
+pub(crate) struct Shown {
+    id: String,
+    #[serde(flatten)]
+    does: Does,
+    enabled: bool,
+    /// The person allowed it as it is. Until then it does not run, neither by itself nor when somebody wants it to.
+    approved: bool,
+    /// While it waits for that: as they allowed it last, if they ever did, so that they see what an agent changed.
+    last_allowed: Option<Does>,
+    /// The run that made it or changed what it does.
+    proposed_run: Option<String>,
+    /// What an agent would have it do instead. It goes on as its person allowed it until they say yes to that.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    change: Option<Change>,
+    /// Its tile was taken off the board, which switched it off.
+    orphaned: bool,
+    /// There is one while it runs by itself.
+    next_run: Option<Time>,
+    /// It came due then, and waits for its turn.
+    waiting_since: Option<Time>,
+    last_run: Option<LastRun>,
+    /// The newest first.
+    recent_runs: Vec<Past>,
+    #[serde(flatten)]
+    may: May,
+    #[serde(flatten)]
+    asks: Asks,
+    /// The runs that its tile asked for today.
+    event_runs_today: usize,
+    /// It puts the board in order for the day. One routine of a person's does at the most.
+    arranges: bool,
+    /// It goes through the assistants' notes and says what could be tidied. One does at the most, and none of a tile.
+    tidies: bool,
 }
 
 impl Record for Routine {
@@ -183,12 +245,13 @@ impl Record for Routine {
 }
 
 impl Routine {
-    /// One that nobody allowed yet, and that nothing is said of but what it does.
-    pub fn new(does: Does, now: Time) -> Self {
-        Self {
+    /// One that somebody wants, who may want all of that. Nobody allowed it yet, unless that is among it.
+    pub fn new(New { wanted, title, prompt, schedule }: New, now: Time, zone: &Zone) -> Self {
+        let new = Self {
             id: format!("r_{}", secrets::random::<9>()),
             created_at: now,
-            does,
+            // It speaks when it has something to say, unless somebody wants it otherwise.
+            does: Does { title, prompt, schedule, quiet: true, widget: None, internet: None },
             enabled: true,
             approved: false,
             allowed: None,
@@ -203,7 +266,8 @@ impl Routine {
             asks: Asks::default(),
             arranges: false,
             tidies: false,
-        }
+        };
+        new.with(wanted, now, zone)
     }
 
     /// It with what is wanted of it, by somebody who may want all of that.
@@ -431,32 +495,40 @@ impl Routine {
     }
 
     /// As its person sees it, or something that acts for them.
-    pub fn shown(&self, asked_today: usize, to_person: bool) -> Value {
-        let mut shown = serde_json::json!(self);
-        let allowed = shown["allowed"].take();
-        let fields = shown.as_object_mut().expect("a routine has fields");
-        fields.retain(|name, _| name != "allowed" && name != "createdAt");
-        // What the person sees that an agent changed.
-        shown["lastAllowed"] = if self.approved { Value::Null } else { allowed };
-        shown["nextRun"] = serde_json::json!(self.next_run());
-        shown["eventRunsToday"] = asked_today.into();
+    pub fn shown(self, asked_today: usize, to_person: bool) -> Shown {
+        let next_run = self.next_run();
+        let Self { id, does, enabled, approved, allowed, proposed_run, change, orphaned, waiting_since, last_run, mut recent_runs, may, asks, arranges, tidies, .. } = self;
         if !to_person {
-            for past in shown["recentRuns"].as_array_mut().into_iter().flatten() {
-                past["note"] = Value::Null;
-            }
+            recent_runs.iter_mut().for_each(|past| past.note = None);
         }
-        shown
+        let last_allowed = allowed.filter(|_| !approved);
+        let event_runs_today = asked_today;
+        Shown {
+            id,
+            does,
+            enabled,
+            approved,
+            last_allowed,
+            proposed_run,
+            change,
+            orphaned,
+            next_run,
+            waiting_since,
+            last_run,
+            recent_runs,
+            may,
+            asks,
+            event_runs_today,
+            arranges,
+            tidies,
+        }
     }
 
     /// What its tile shows of it.
-    pub fn on_its_tile(&self) -> Value {
-        let mut shown = serde_json::json!({
-            "id": self.id, "title": self.does.title, "enabled": self.enabled, "approved": self.approved, "lastRun": self.last_run, "nextRun": self.next_run(),
-        });
-        if let Some(since) = self.waiting_since {
-            shown["waitingSince"] = serde_json::json!(since);
-        }
-        shown
+    pub fn on_its_tile(self) -> OnTile {
+        let next_run = self.next_run();
+        let Self { id, does: Does { title, .. }, enabled, approved, last_run, waiting_since, .. } = self;
+        OnTile { id, title, enabled, approved, last_run, next_run, waiting_since }
     }
 }
 

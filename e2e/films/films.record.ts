@@ -1,7 +1,8 @@
-// The films: short stories played on a real hub and filmed (film.ts). After `pnpm build`:
+// The films: short stories played on a real hub and filmed (film.ts). After `pnpm build` and `pnpm native`:
 //
 //   pnpm films                 all of them
 //   pnpm films -g build        this one
+//   DRAFT=1 pnpm films         only a sheet of pictures of each, to look at
 //
 // They land in e2e/films/out/. By hand, the README's GIFs are copied to docs/media/, and the .small
 // files of those in the documentation pages (/help/tiles) to shell/src/clips/. It needs ffmpeg. The
@@ -9,12 +10,13 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Browser } from '@playwright/test';
+import type { Browser, Page } from '@playwright/test';
 import { DEFAULT_THEME, themeBase } from '../../shell/src/shared/theme.ts';
 import { TEMPLATE_WORKSPACE } from '../support/hub.ts';
-import { family } from '../support/known-pages.ts';
+import { day, notedPage } from '../support/known-pages.ts';
+import { api } from '../support/page.ts';
 import { expect, frame, pinned, test } from '../support/server.ts';
-import { memoryManifest } from '../support/tiles.ts';
+import { CHANGE, CHECKED, code, dev, editor, idea, ideas, openIdeas, prop, pull, terminal, tested, type Edit } from './contribute.ts';
 import { Film, type Screen } from './film.ts';
 import { answers, board, doing, gate, open, person, rest, tile, type Run } from './people.ts';
 
@@ -83,7 +85,8 @@ test('build', async ({ world, server, browser }) => {
     shopping: { starter: 'shopping', at: [7, 0, 5, 4] },
   });
   const steps = [gate(), gate(), gate()];
-  const { page: desk } = await person(world, server, browser, 'Nora', made, {
+  const { page: desk } = await person(world, server, browser, 'Alex', made, {
+    handle: 'alex-build',
     onRun: async (run: Run, r) => {
       const files = (html: string) => ({ ...made.files, 'widgets/sourdough/index.html': html });
       await doing(r, run, 'Reading widgets/sourdough/index.html');
@@ -126,55 +129,63 @@ test('build', async ({ world, server, browser }) => {
 });
 
 test('together', async ({ world, server, browser }) => {
-  const match = {
-    when: 'Saturday, away at Lindau, 13:30',
-    rides: [
-      { id: 'r1', who: 'Mira', seats: 4, note: 'leaves at 12:15' },
-      { id: 'r2', who: 'Jonas', seats: 4, note: '' },
-      { id: 'r3', who: '', seats: 4, note: '' },
+  // The week of the front page (shell/src/entry/signing-in/FamilyWeek.tsx), as a tile.
+  const week = {
+    child: 'Emil',
+    days: [
+      { id: 'd1', day: 'Monday', shift: 'Early', calendar: '10:00', brings: 'Alex', collects: 'Kim' },
+      { id: 'd2', day: 'Tuesday', shift: 'Early', calendar: '', brings: 'Alex', collects: 'Kim' },
+      { id: 'd3', day: 'Wednesday', shift: 'Late', calendar: '', brings: 'Kim', collects: 'Alex' },
+      { id: 'd4', day: 'Thursday', shift: 'Late', calendar: '16:00', brings: 'Kim', collects: '', at: '16:00', why: 'Kim works late, and Alex has a call.' },
+      { id: 'd5', day: 'Friday', shift: 'Off', calendar: '8:00', brings: 'Kim', collects: 'Alex' },
     ],
   };
-  const team = board('Under 11s', {
-    rides: { html: tile('rides.html'), title: 'Rides', at: [0, 0, 6, 4], data: match },
-    todo: { starter: 'todo', at: [6, 0, 6, 4], data: { items: [
-      { id: 't1', text: 'Wash the shirts', done: false },
-      { id: 't2', text: 'Book the pitch for January', done: false },
-      { id: 't3', text: 'Order new balls', done: true },
+  const home = board('Our home', {
+    daycare: { html: tile('daycare.html'), title: 'Daycare', at: [0, 0, 8, 4], data: week },
+    todo: { starter: 'todo', at: [8, 0, 4, 4], data: { items: [
+      { id: 't1', text: 'Rain trousers for Emil', done: false },
+      { id: 't2', text: 'Pay for the zoo trip', done: false },
+      { id: 't3', text: 'Bake for Friday', done: true },
     ] } },
   });
-  const his = board('Theo', { habits: { starter: 'habits', at: [0, 0, 4, 3] }, shopping: { starter: 'shopping', at: [4, 0, 4, 3] } });
-  const mira = await person(world, server, browser, 'Mira', team, { size: { width: 860, height: 580 } });
-  const theo = await person(world, server, browser, 'Theo', his, { size: { width: 340, height: 640, phone: true } });
-  await open(mira.page);
-  await open(theo.page);
-  const screens = [{ page: mira.page, x: 50, y: 48, w: 1280 }, { page: theo.page, x: 1396, y: 48, w: 460, phone: true }];
+  const born = (years: number, ahead: number) => `${new Date().getFullYear() - years}${day(-ahead).slice(4)}`;
+  const hers = board('Grandma', { birthdays: { starter: 'birthdays', at: [0, 0, 4, 3], data: { people: [
+    { id: 'b1', name: 'Emil', date: born(6, 3), note: 'A torch' },
+    { id: 'b2', name: 'Kim', date: born(34, 21) },
+    { id: 'b3', name: 'Mrs Okafor', date: born(71, 40), note: 'Next door, flowers' },
+  ] } }, shopping: { starter: 'shopping', at: [4, 0, 4, 3] } });
+  const kim = await person(world, server, browser, 'Kim', home, { size: { width: 860, height: 580 } });
+  const grandma = await person(world, server, browser, 'Grandma', hers, { size: { width: 340, height: 640, phone: true } });
+  await open(kim.page);
+  await open(grandma.page);
+  const screens = [{ page: kim.page, x: 50, y: 48, w: 1280 }, { page: grandma.page, x: 1396, y: 48, w: 460, phone: true }];
   await filmed(browser, 'together', screens, async (film) => {
     film.say('Share one tile with one person.');
-    await film.show(1200);
-    const rides = mira.page.locator(pinned('rides'));
-    await film.press(rides.locator('.tile-menu-button').first(), { hold: 300 });
-    await film.press(mira.page.locator('.tile-menu-popover').getByRole('menuitem', { name: 'Share', exact: true }), { hold: 400 });
-    const share = mira.page.getByRole('dialog', { name: 'Share “Rides”' });
-    await film.type(mira.page, '@theo', { letters: 1, ms: 120 });
-    await film.press(share.getByText('Can tick and add', { exact: true }), { hold: 250 });
+    await film.show(1400);
+    const daycare = kim.page.locator(pinned('daycare'));
+    await film.press(daycare.locator('.tile-menu-button').first(), { hold: 300 });
+    await film.press(kim.page.locator('.tile-menu-popover').getByRole('menuitem', { name: 'Share', exact: true }), { hold: 400 });
+    const share = kim.page.getByRole('dialog', { name: 'Share “Daycare”' });
+    await film.type(kim.page, '@grandma', { letters: 1, ms: 90 });
     await film.press(share.getByRole('button', { name: 'Share', exact: true }), { hold: 900 });
     await film.press(share.getByRole('button', { name: 'Close', exact: true }), { hold: 300 });
-    film.say('Theo sees this tile, and nothing else of the board.');
-    await expect(theo.page.getByTestId('notices-button')).toHaveAttribute('data-dot', 'waits');
+    film.say('It is on Grandma’s phone at once, and nothing else of your board.');
+    await expect(grandma.page.getByTestId('notices-button')).toHaveAttribute('data-dot', 'waits');
     await film.show(500);
-    await film.press(theo.page.getByTestId('notices-button'), { hold: 900 });
-    await film.press(theo.page.locator('.notice', { hasText: 'shares “Rides”' }).getByRole('button', { name: 'Show' }), { hold: 300 });
-    await film.scroll(theo.page.locator('article.tile').first(), { top: 58 });
+    await film.press(grandma.page.getByTestId('notices-button'), { hold: 900 });
+    await film.press(grandma.page.locator('.notice', { hasText: 'shares “Daycare”' }).getByRole('button', { name: 'Show' }), { hold: 300 });
+    await film.scroll(grandma.page.locator('article.tile').first(), { top: 58 });
     await film.show(1200);
-    film.say('A car is missing? Ask the others.');
+    film.say('Nobody can collect Emil on Thursday? Ask her.');
     // A press just before counts for five seconds, and a tile opens no window of the page's by that one.
-    await mira.page.waitForTimeout(5_200);
-    await film.press(frame(mira.page, 'rides').getByRole('button', { name: 'Ask the others' }), { hold: 1200 });
-    await mira.page.waitForTimeout(800);
-    await film.press(mira.page.getByTestId('ask-send'), { hold: 1100 });
-    film.say('One press on the phone, and Theo is in the plan.');
-    await film.press(theo.page.getByRole('group', { name: 'Your answer' }).getByRole('button', { name: 'Yes', exact: true }).first(), { hold: 600 });
-    await expect(frame(mira.page, 'rides').getByText('Theo')).toBeVisible();
+    await kim.page.waitForTimeout(5_200);
+    await film.press(frame(kim.page, 'daycare').getByRole('button', { name: 'Ask Grandma' }), { hold: 1200 });
+    await kim.page.waitForTimeout(800);
+    await film.press(kim.page.getByTestId('ask-send'), { hold: 1100 });
+    film.say('One press on the phone, and the week is covered.');
+    await kim.page.mouse.move(0, 0);
+    await film.press(grandma.page.getByRole('group', { name: 'Your answer' }).getByRole('button', { name: 'Yes', exact: true }).first(), { hold: 600 });
+    await expect(frame(kim.page, 'daycare').getByText('The week is covered.')).toBeVisible();
     await film.show(3000);
   });
 });
@@ -190,7 +201,7 @@ test('day', async ({ world, server, browser }) => {
     shopping: { starter: 'shopping', at: [9, 3, 3, 3] },
     countdown: { starter: 'countdown', at: [0, 6, 6, 3] },
   });
-  const { page, runner } = await person(world, server, browser, 'Ada', home);
+  const { page, runner } = await person(world, server, browser, 'Kim', home, { handle: 'kim-day' });
   // The sentence of the day, which only a run of the assistant writes.
   const at = new Date().toISOString();
   const until = new Date(Date.now() + 20 * 3_600_000).toISOString();
@@ -227,7 +238,8 @@ test('day', async ({ world, server, browser }) => {
 
 test('start', async ({ world, server, browser }) => {
   const weather = gate();
-  const { page } = await person(world, server, browser, 'Lena', board('My board', {}), {
+  const { page } = await person(world, server, browser, 'Kim', board('My board', {}), {
+    handle: 'kim-start',
     begins: true,
     onRun: async (run: Run, r) => {
       await doing(r, run, 'Writing widgets/weather/index.html');
@@ -293,8 +305,8 @@ test('file', async ({ world, server, browser }) => {
   const read = (name: string) => fs.readFileSync(path.join(example, name), 'utf8');
   const next = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1);
   const month = { id: next.toLocaleDateString('en-CA').slice(0, 7), short: next.toLocaleString('en', { month: 'short' }), long: next.toLocaleString('en', { month: 'long' }) };
-  const codes = [['F', 'Early', '07:00', '15:30'], ['S', 'Late', '14:00', '22:30'], ['N', 'Night', '22:00', '07:30']].map(([id, name, from, to]) => ({ id, name, from, to }));
-  const days = 'F F F S . N N . . S S S . F . F F . S S . . N N N . . F F S'.split(' ').flatMap((code, n) =>
+  const codes = [['E', 'Early', '07:00', '15:30'], ['L', 'Late', '14:00', '22:30'], ['N', 'Night', '22:00', '07:30']].map(([id, name, from, to]) => ({ id, name, from, to }));
+  const days = 'E E E L . N N . . L L L . E . E E . L L . . N N N . . E E L'.split(' ').flatMap((code, n) =>
     code === '.' || n + 1 > 28 ? [] : [{ id: `${month.id}-${String(n + 1).padStart(2, '0')}`, code, label: `${n + 1} ${month.short} ${code}` }]);
   // What is left of the month before it: two nights.
   const before = [1, 2].map((ahead) => {
@@ -302,17 +314,18 @@ test('file', async ({ world, server, browser }) => {
     return { id: date.toLocaleDateString('en-CA'), code: 'N', label: `${date.getDate()} ${date.toLocaleString('en', { month: 'short' })} N` };
   });
   const file = `duty-roster-${month.long.toLowerCase()}.xlsx`;
-  const made = board('Ines', {
-    roster: { html: read('index.html'), manifest: read('widget.json'), at: [0, 0, 5, 4], data: { name: 'Ines', codes, days: before } },
+  const made = board('Our home', {
+    roster: { html: read('index.html'), manifest: read('widget.json'), at: [0, 0, 5, 4], data: { name: 'Kim', codes, days: before } },
     shopping: { starter: 'shopping', at: [5, 0, 4, 4] },
     habits: { starter: 'habits', at: [9, 0, 3, 4] },
   });
-  const { page } = await person(world, server, browser, 'Ines', made, {
+  const { page } = await person(world, server, browser, 'Kim', made, {
+    handle: 'kim-file',
     // The tile's own script, played: what it makes of the file.
     onIntake: async (asked, r) => {
       const { updatedAt } = await r.versionOf('roster');
       await new Promise((resolve) => setTimeout(resolve, 1_200));
-      await r.readForTile(asked, { base: updatedAt, file: `/files/uploads/${file}`, data: { name: 'Ines', codes, days: [...before, ...days.filter((day) => !before.some((one) => one.id === day.id))] }, unsure: null });
+      await r.readForTile(asked, { base: updatedAt, file: `/files/uploads/${file}`, data: { name: 'Kim', codes, days: [...before, ...days.filter((day) => !before.some((one) => one.id === day.id))] }, unsure: null });
     },
   });
   await open(page);
@@ -341,29 +354,193 @@ test('file', async ({ world, server, browser }) => {
   });
 });
 
-test('memory', async ({ world, server, browser }) => {
+test('notebook', async ({ world, server, browser }) => {
+  const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
   const made = board('Our home', {
-    memory: { manifest: memoryManifest(), at: [0, 0, 5, 4] },
+    notebook: { starter: 'notebook', at: [0, 0, 5, 4], data: {
+      folders: [{ id: 'family', name: 'Family', icon: '🏡' }, { id: 'garden', name: 'Garden', icon: '🌱' }, { id: 'trips', name: 'Trips', icon: '🧳' }],
+      notes: [
+        { id: 'swim', folder: 'family', title: 'Swimming', text: '- [x] New goggles\n- [ ] Pay for the spring\n\nThe bag is in the hall, see [[Packing list]].', edited: ago(3) },
+        { id: 'gift', folder: 'family', title: 'Presents', text: '[[Nora]] wants a songbook, [[Emil]] a torch.', edited: ago(50) },
+        { id: 'pack', folder: 'trips', title: 'Packing list', text: 'For the pool and for [[Lindau]]: towel, book, the train tickets.', edited: ago(30) },
+        { id: 'tom', folder: 'garden', title: 'Tomatoes', text: 'Sow in March. They go to the [[Bed plan]].', edited: ago(80) },
+        { id: 'bed', folder: 'garden', title: 'Bed plan', text: 'Bed 2: [[Tomatoes]] and basil.', edited: ago(90) },
+      ],
+      summaries: [],
+    } },
     todo: { starter: 'todo', at: [5, 0, 4, 4] },
     habits: { starter: 'habits', at: [9, 0, 3, 4] },
   });
-  const { page } = await person(world, server, browser, 'Ruben', made, { notes: family() });
+  // What Alex' assistant noted beside it: few enough pages that the graph shows all of them at once.
+  const noted = {
+    'memory/board/emil.md': notedPage('emil00', 'Emil', 'person', 'Your son, five years old.', [
+      { text: 'Starts school next summer. [[school|starts there next summer]]', ago: 9 },
+      { text: 'Is at the daycare until four. [[daycare|stays until four]]', ago: 20 },
+      { text: 'Has a sister. [[nora|his sister]]', ago: 60 },
+    ]),
+    'memory/board/swimming.md': notedPage('swim00', 'Swimming', 'habit', 'Emil’s lessons at the pool.', [{ text: 'Swimming is on Tuesdays now. [[emil|his lessons]]', ago: 0 }]),
+    'memory/board/nora.md': notedPage('nora00', 'Nora', 'person', 'Your daughter, nine years old.', [{ text: 'Is in the third year. [[school|third year]]', ago: 4 }]),
+    'memory/board/daycare.md': notedPage('care00', 'Daycare', 'place', 'Ten minutes on foot.', [{ text: 'Closed between the years.', ago: 12 }]),
+    'memory/board/school.md': notedPage('schl00', 'School', 'place', 'The primary school by the park.', [{ text: 'Starts at ten past eight.', ago: 40 }]),
+    'memory/board/lindau.md': notedPage('lind00', 'Lindau', 'place', 'Where Grandma lives.', [{ text: 'The train at 15:04 is the last one without a change.', ago: 31 }]),
+    'memory/board/grandma.md': notedPage('gran00', 'Grandma', 'person', 'Emil’s and Nora’s grandmother.', [
+      { text: 'Collects Emil when nobody else can. [[emil|collects him]]', ago: 15 },
+      { text: 'Lives in Lindau. [[lindau|lives there]]', ago: 80 },
+    ]),
+  };
+  const { page } = await person(world, server, browser, 'Alex', made, { handle: 'alex-notebook', notes: noted });
   await open(page);
-  await expect(page.getByTestId('memory-rest').locator('.memory-line')).toBeVisible();
-  const picture = page.getByTestId('memory-picture');
-  await filmed(browser, 'memory', [{ page, ...DESK_ALONE }], async (film) => {
-    film.say('Your assistant notes what you tell it. Memory shows it.');
-    await film.show(2000);
-    await film.press(page.getByTestId('memory-rest'), { hold: 900 });
-    await film.press(page.getByRole('button', { name: 'Full screen', exact: true }), { hold: 900 });
-    film.say('People, places, plans and habits, and how they belong together.');
-    await film.press(picture.locator('.memory-dot:not([data-centre])').filter({ hasText: 'Emil' }), { hold: 1800 });
-    await film.press(picture.locator('.memory-dot:not([data-centre])').filter({ hasText: 'Ruth' }), { hold: 1500 });
-    const memory = page.getByTestId('memory');
-    await film.press(memory.getByRole('button', { name: 'Everything at once' }), { hold: 2400 });
-    film.say('Only you see it, and you can change or delete every note.');
-    await film.press(memory.getByRole('button', { name: 'One page at a time' }), { hold: 700 });
-    await film.point(memory.locator('.knows-fact').first().getByRole('button').last());
+  const sheet = page.locator('dialog[open]');
+  const notebook = sheet.frameLocator('iframe');
+  const graph = sheet.getByTestId('memory');
+  await filmed(browser, 'notebook', [{ page, ...DESK_ALONE }], async (film) => {
+    film.say('Your notes have a tile of their own: the Notebook.');
+    await film.show(1800);
+    await film.press(page.locator(pinned('notebook')).locator('.tile-title').first(), { hold: 700 });
+    await film.press(sheet.getByRole('button', { name: 'Full screen', exact: true }), { hold: 700 });
+    await film.press(notebook.locator('#nav').getByText('Family'), { hold: 500 });
+    await film.press(notebook.getByRole('button', { name: 'New note' }), { hold: 300 });
+    film.say('Put a name in brackets, and it is a link.');
+    await notebook.locator('.title-in').click();
+    await film.type(page, 'Emil’s birthday', { letters: 2, ms: 80 });
+    await film.press(notebook.locator('.write'), { hold: 100 });
+    await film.type(page, 'Cake from [[Grandma]]. [[Presents]] are in the cellar.', { letters: 2, ms: 80 });
+    await film.press(notebook.getByRole('button', { name: 'Done' }), { hold: 1200 });
+    film.say('The graph shows how it all belongs together.');
+    await film.press(notebook.locator('#open-graph'), { hold: 0 });
+    await graph.waitFor();
     await film.show(2600);
+    film.say('It also has what your assistant noted. Only you see that.');
+    await film.press(graph.locator('.memory-sky .memory-dot[aria-label^="Emil,"]'), { hold: 2600 });
+    await film.press(graph.locator('.memory-dot:not([data-centre])').filter({ hasText: 'Swimming' }), { hold: 2200 });
+    film.say('And back to the note.');
+    await film.press(graph.getByRole('button', { name: 'Open this note' }), { hold: 2600 });
   });
+});
+
+test('contribute', async ({ world, server, browser }) => {
+  test.setTimeout(480_000);
+  const tasks = (first: string, second: string) => ({ items: [{ id: 't1', text: first, done: false, due: day(0) }, { id: 't2', text: second, done: false }] });
+  const trip = (title: string, late: string, next: string) => ({ title, date: day(-40), time: '06:40', since: day(30), milestones: [{ id: 'm1', text: late, date: day(3), done: false }, { id: 'm2', text: next, date: day(-14), done: false }] });
+  const mine = board('Sam', {
+    todo: { starter: 'todo', at: [0, 0, 6, 3], data: tasks('Water the plants', 'Book the dentist') },
+    countdown: { starter: 'countdown', at: [0, 3, 6, 3], data: trip('Trip to Lisbon', 'Renew the passport', 'Travel insurance') },
+  });
+  const before = code();
+  const passed = tested();
+  const local = await dev(mine.files);
+  const props: Page[] = [];
+  const beside = { width: 720, height: 602 };
+  const alone = { width: 1040, height: 572 };
+  const drawn = async (body: string, cls: string, size = beside) => {
+    const page = await prop(browser, size, body, cls);
+    props.push(page);
+    return page;
+  };
+  try {
+    const context = await browser.newContext({ baseURL: local.url, viewport: { width: 467, height: 602 }, deviceScaleFactor: 2.5, colorScheme: 'light', reducedMotion: 'reduce' });
+    const mineOpen = await context.newPage();
+    props.push(mineOpen);
+    for (const [widget, data] of Object.entries(mine.data)) expect((await api(mineOpen, local.url, 'PUT', `/api/data/${widget}`, data)).status).toBeLessThan(300);
+    await open(mineOpen);
+    const lines = mineOpen.locator('section.today .today-line-text');
+    await expect(lines).toHaveText(['Due today: Water the plants', 'Overdue: Renew the passport']);
+
+    // Two people who never heard of it, with the version after it.
+    const noor = await person(world, server, browser, 'Noor', board('Noor', {
+      weather: { starter: 'weather', at: [0, 0, 6, 3] },
+      todo: { starter: 'todo', at: [6, 0, 6, 3], data: tasks('Call the plumber', 'Birthday card for Ben') },
+      countdown: { starter: 'countdown', at: [0, 3, 6, 3], data: trip('We move', 'Cancel the old flat', 'Pack the kitchen') },
+      shopping: { starter: 'shopping', at: [6, 3, 6, 3] },
+    }, themeBase('leaf')), { size: { width: 860, height: 580 } });
+    const jana = await person(world, server, browser, 'Jana', board('Jana', {
+      todo: { starter: 'todo', language: 'de', at: [0, 0, 4, 3], data: tasks('Müll rausbringen', 'Fahrrad abholen') },
+      countdown: { starter: 'countdown', language: 'de', at: [4, 0, 4, 3], data: trip('Umzug', 'Strom anmelden', 'Küche packen') },
+    }, { mode: 'dark' }), { language: 'de', size: { width: 340, height: 640, phone: true } });
+    props.push(noor.page, jana.page);
+    await open(noor.page);
+    await open(jana.page);
+
+    const LEFT = { x: 50, y: 40, w: 1080 };
+    const right = { page: mineOpen, x: 1170, y: 40, w: 700 };
+    const card = await drawn(idea(), 'idea');
+    await filmed(browser, 'contribute', [{ page: card, ...LEFT }, right], async (film) => {
+      film.say('Something in Tilee could be better? It is open source.');
+      await film.show(3200);
+
+      film.say('The board runs on your computer, beside its code.');
+      const lines_ = [...before.shown];
+      const file = await drawn(editor({ lines: lines_, from: before.from }), 'dark');
+      const draw = async (edit: Partial<Edit>) => {
+        const body = editor({ lines: lines_, from: before.from, unsaved: true, ...edit });
+        await file.evaluate((html) => void (document.body.innerHTML = html), body);
+      };
+      film.scene([{ page: file, ...LEFT }, right]);
+      await film.show(1800);
+      const [comment, sorted] = CHANGE.after;
+      const at = before.changed;
+      lines_.splice(at, 0, '    ');
+      for (let n = 4; n <= comment.length; n += 4) {
+        lines_[at] = comment.slice(0, n);
+        await draw({ changed: [at], caret: { line: at, column: lines_[at].length } });
+        await film.show(80, 0);
+      }
+      lines_[at] = comment;
+      const old = CHANGE.before[0];
+      const start = '    .sort((a, b) => '.length;
+      const added = sorted.slice(start, sorted.length - (old.length - start));
+      for (let n = 4; n < added.length + 4; n += 4) {
+        lines_[at + 1] = old.slice(0, start) + added.slice(0, n) + old.slice(start);
+        await draw({ changed: [at, at + 1], caret: { line: at + 1, column: start + Math.min(n, added.length) } });
+        await film.show(80, 0);
+      }
+      await film.show(500);
+      film.say('Save it, and the board changes at once.');
+      await draw({ changed: [at, at + 1], unsaved: false });
+      local.save(before.after);
+      await expect(lines).toHaveText(['Overdue: Renew the passport', 'Due today: Water the plants']);
+      await film.show(2600);
+
+      film.say('A test makes sure that it stays that way.');
+      const printed = passed.output.split('\n').map((line) => line.trimEnd());
+      const shell = await drawn(terminal(passed.command, 0), 'dark');
+      film.scene([{ page: shell, ...LEFT }, right]);
+      const print = async (letters: number, count = 0) => {
+        await shell.evaluate((html) => void (document.body.innerHTML = html), terminal(passed.command, letters, printed.slice(0, count)));
+      };
+      for (let n = 6; n < passed.command.length + 6; n += 6) {
+        await print(n);
+        await film.show(80, 0);
+      }
+      for (let n = 1; n <= printed.length; n++) {
+        await print(passed.command.length, n);
+        await film.show(printed[n - 1]!.trim() ? 160 : 40, 0);
+      }
+      await film.show(1500);
+
+      film.say('Open a pull request. The other checks run by themselves.');
+      const request = await drawn(pull(0), 'pull', alone);
+      film.scene([{ page: request, ...DESK_ALONE }]);
+      await film.show(1500);
+      for (let n = 1; n <= CHECKED; n++) {
+        await request.evaluate((html) => void (document.body.innerHTML = html), pull(n));
+        await film.show(280, 120);
+      }
+      await film.show(700);
+      await request.evaluate((html) => void (document.body.innerHTML = html), pull(CHECKED, true));
+      await film.show(1500);
+
+      film.say('With the next release it is on everybody’s board.');
+      film.scene([{ page: noor.page, x: 50, y: 48, w: 1280 }, { page: jana.page, x: 1396, y: 48, w: 460, phone: true }]);
+      await film.show(3600);
+
+      film.say('Which one is yours?');
+      const waiting = await drawn(ideas(await openIdeas()), 'ideas', alone);
+      film.scene([{ page: waiting, ...DESK_ALONE }]);
+      await film.show(4200);
+    });
+  } finally {
+    for (const page of props) await page.context().close();
+    await local.stop();
+  }
 });

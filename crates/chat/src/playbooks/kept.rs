@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use rusqlite::{OptionalExtension as _, Row, params};
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_kit::{Answer, Everyone, Time};
 use tilee_storage::Text;
@@ -33,9 +34,10 @@ pub(super) struct Taken {
 }
 
 /// Why the hub switched one off by itself.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
-pub(super) enum Stopped {
+#[schemars(rename = "PlaybookStopped")]
+pub(crate) enum Stopped {
     /// The gallery lists its idea no more.
     Dropped,
     /// An administrator hid it.

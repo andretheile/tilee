@@ -32,6 +32,8 @@ export async function atHomeOn(world: World, ...agents: [AgentName, ...AgentName
   await workspace.stop();
   await workspace.start();
   const page = await Page.open(world, 'alice');
+  // What the server still has of the first start may be that she was signed in to one of them only.
+  for (const agent of agents) await isSignedIn(page, agent);
   await letAnswer(world, page, agents[0]);
   // The server hears of the agents first. What needs users of their own, the page offers only from here on.
   await waitFor(async () => (await page.get<AgentsResponse>('/api/agents')).separateUsers, 15_000);
@@ -40,8 +42,13 @@ export async function atHomeOn(world: World, ...agents: [AgentName, ...AgentName
 
 /** She has this agent answer from now on. */
 export async function letAnswer(world: World, page: Page, agent: AgentName): Promise<void> {
-  await waitFor(async () => (await page.get<AgentsResponse>('/api/agents')).agents[agent]?.signedIn === true, 15_000);
+  await isSignedIn(page, agent);
   await asAlice(world, 'PUT', '/api/agents/active', { agent });
+}
+
+/** Waits until the server has heard that she is signed in to this agent. */
+async function isSignedIn(page: Page, agent: AgentName): Promise<void> {
+  await waitFor(async () => (await page.get<AgentsResponse>('/api/agents')).agents[agent]?.signedIn === true, 15_000);
 }
 
 /** She does something at the page that the server answers itself. */

@@ -41,15 +41,15 @@ mod words;
 use std::sync::Arc;
 
 use axum::http::StatusCode;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tilee_kit::{Caller, Refusal};
 
 use crate::Actor;
-use prepared::Prepared;
-use shown::Ask;
-
+pub(crate) use prepared::Prepared;
 pub(crate) use routes::routes;
 pub(crate) use settling::{Asking, begin, follow};
+pub(crate) use shown::Ask;
 
 /// `need` of a question that is settled once everybody has answered.
 const EVERYBODY: u32 = 0;
@@ -74,8 +74,9 @@ const A_RUN: usize = 3;
 const WAITING: usize = 10;
 
 /// How a question ended.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "AskEnding")]
 pub(crate) enum Ending {
     /// As its asker wished.
     Settled,
@@ -87,8 +88,9 @@ pub(crate) enum Ending {
 }
 
 /// What became of the change that a question carries, once it is settled.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "AskEntered")]
 pub(crate) enum Entered {
     Made,
     /// The place holds something else than when the question was sent.

@@ -1,16 +1,18 @@
 //! What a page asks of the chat.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use axum::response::Json;
-use axum::routing::{get, post};
-use serde::Deserialize;
+use axum::response::{IntoResponse as _, Json};
+use axum::routing;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
 use tilee_boards::{Data, Made, Proposal, Proposer};
+use tilee_kit::typed::{Body, Written, get, post};
 use tilee_kit::{Account, Answer, By, Caller, Everyone, Refusal, Routes, Sent, Time, Token, Who, secrets};
 use tilee_rules::agents::RunToken;
 use tilee_rules::names::TileName;
@@ -18,13 +20,14 @@ use tilee_rules::passed_files::ATTACHED_PER_MESSAGE;
 use tilee_rules::text::{code_points, trim};
 use tilee_storage::{Json as Stored, State as Stands};
 
-use crate::coming::{Brought, Post, Received};
+use crate::coming::{self, Brought, Received};
 use crate::conversation::{Conversation, NoConversation};
 use crate::files::Preview;
 use crate::going::Its;
 use crate::heard::Batch;
 use crate::message::{REQUEST, Suggestion, UNDER, Voice, no_next_step};
-use crate::run::{Status, Underway};
+use crate::run::{Run, Status, Underway};
+use crate::shown;
 use crate::{Chat, Standing};
 
 /// How long a message may be, as a person counts.
@@ -43,11 +46,12 @@ pub(crate) fn of(chat: &Chat) -> Routes {
         .at("/api/chat/messages", Who::PERSON, post(send).with_state(chat.clone()))
         .at("/api/chat/new", Who::PERSON, post(anew).with_state(chat.clone()))
         .at("/api/chat/runs/{run}/cancel", Who::PERSON, post(cancel).with_state(chat.clone()))
-        .at("/api/workspace/runs/{run}/events", Who::WORKSPACE, post(events).with_state(chat.clone()))
-        .at("/api/workspace/runs/{run}/next", Who::WORKSPACE, post(next).with_state(chat.clone()))
-        .at("/api/workspace/runs/{run}/intake", Who::WORKSPACE, post(intake).with_state(chat.clone()))
-        .at("/api/workspace/runs/{run}/propose", Who::WORKSPACE, post(propose).with_state(chat.clone()))
-        .at("/api/workspace/runs/{run}/suggestion", Who::WORKSPACE, post(suggestion).with_state(chat.clone()))
+        .at("/api/workspace/conversations", Who::WORKSPACE, routing::get(conversations).with_state(chat.clone()))
+        .at("/api/workspace/runs/{run}/events", Who::WORKSPACE, routing::post(events).with_state(chat.clone()))
+        .at("/api/workspace/runs/{run}/next", Who::WORKSPACE, routing::post(next).with_state(chat.clone()))
+        .at("/api/workspace/runs/{run}/intake", Who::WORKSPACE, routing::post(intake).with_state(chat.clone()))
+        .at("/api/workspace/runs/{run}/propose", Who::WORKSPACE, routing::post(propose).with_state(chat.clone()))
+        .at("/api/workspace/runs/{run}/suggestion", Who::WORKSPACE, routing::post(suggestion).with_state(chat.clone()))
         .takes(RunToken::PREFIX, {
             let chat = chat.clone();
             move |token| signed_in(chat.clone(), token)
@@ -89,13 +93,27 @@ async fn signed_in(chat: Chat, Token { secret, .. }: Token) -> Answer<Caller> {
     Ok(caller)
 }
 
-#[derive(Deserialize)]
+/// The agent sessions that a run may still go on with, by the names under which the workspace was told of them. What an
+/// agent has written down of any other is of no use to anybody.
+async fn conversations(State(chat): State<Chat>, caller: Caller) -> Answer<Json<Value>> {
+    let look = chat.kit.look(&caller.account, |own| {
+        let kept = own.sessions()?.into_iter().map(|kept| kept.session);
+        let conversations: BTreeSet<_> = kept.chain(Underway::of(own)?.all().map(|kept| kept.session)).collect();
+        Ok(Json(json!({ "conversations": conversations })))
+    });
+    look.await
+}
+
+/// Which conversation to read; the one with the board's assistant when it says none.
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "ChatWanted")]
 struct Which {
     #[serde(default)]
+    #[schemars(with = "Conversation")]
     conversation: String,
 }
 
-async fn read(State(chat): State<Chat>, caller: Caller, Query(Which { conversation }): Query<Which>) -> Answer<Json<Value>> {
+async fn read(State(chat): State<Chat>, caller: Caller, Query(Which { conversation }): Query<Which>) -> Answer<Written<shown::Opened>> {
     let conversation = match conversation.as_str() {
         "" => Conversation::default(),
         _ => conversation.try_into().map_err(|no: NoConversation| Refusal::invalid("invalid_conversation", no.to_string()))?,
@@ -119,17 +137,20 @@ async fn read(State(chat): State<Chat>, caller: Caller, Query(Which { conversati
         shows.says_what_stands(&caller.account, messages).await?;
         shows.add_files(&caller, messages).await?;
     }
-    Ok(Json(state))
+    Ok(Written::kept(Json(state).into_response()))
 }
 
-#[derive(Deserialize)]
-struct Written {
+/// What a person writes in a conversation.
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "MessageWritten")]
+struct Post {
     text: String,
     /// The ids of files that were uploaded for it.
     #[serde(default)]
     attachments: Vec<String>,
     /// What the page made of those that are pictures, by their ids.
     #[serde(default)]
+    #[schemars(with = "HashMap<String, String>")]
     previews: HashMap<String, Value>,
     #[serde(default)]
     conversation: Conversation,
@@ -139,8 +160,9 @@ struct Written {
 }
 
 /// What a page names a message, so that it can send it again when it did not hear what came of it.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(try_from = "String")]
+#[schemars(inline)]
 struct Key(String);
 
 impl TryFrom<String> for Key {
@@ -152,8 +174,8 @@ impl TryFrom<String> for Key {
     }
 }
 
-async fn send(State(chat): State<Chat>, caller: Caller, sent: Sent) -> Answer<(StatusCode, Json<Value>)> {
-    let Written { text, attachments, previews, conversation, key, voice } = sent.json(512 * 1024).await?;
+async fn send(State(chat): State<Chat>, caller: Caller, sent: Body<Post>) -> Answer<(StatusCode, Written<shown::Taken>)> {
+    let Post { text, attachments, previews, conversation, key, voice } = sent.json(512 * 1024).await?;
     let text = trim(&text).to_owned();
     if text.is_empty() && attachments.is_empty() {
         return Err(Refusal::invalid("empty_message", "write something first"));
@@ -164,7 +186,7 @@ async fn send(State(chat): State<Chat>, caller: Caller, sent: Sent) -> Answer<(S
     let files = brought(&chat, &caller.account, attachments, previews).await?;
     let key = key.map(|Key(key)| key);
     let sent_by = caller.person().filter(|person| **person != caller.account).map(|person| person.to_string());
-    let post = Post { conversation, text, files, key, sent_by, through: None, voice };
+    let post = coming::Post { conversation, text, files, key, sent_by, through: None, voice };
     let receives = || {
         let (asks, person, takes, post) = (caller.clone(), person_of(&caller), chat.clone(), post.clone());
         chat.kit.change_if(
@@ -182,7 +204,8 @@ async fn send(State(chat): State<Chat>, caller: Caller, sent: Sent) -> Answer<(S
         Err(notice) => json!({ "message": message, "notice": notice, "run": null }),
     };
     // What the hub answered itself has no run.
-    Ok((if answer["run"].is_null() { StatusCode::OK } else { StatusCode::ACCEPTED }, Json(answer)))
+    let status = if answer["run"].is_null() { StatusCode::OK } else { StatusCode::ACCEPTED };
+    Ok((status, Written::kept(Json(answer).into_response())))
 }
 
 /// The files with these ids, each with its preview.
@@ -205,13 +228,15 @@ async fn brought(chat: &Chat, account: &str, ids: Vec<String>, mut previews: Has
     Ok(Brought { files, refused })
 }
 
-#[derive(Default, Deserialize)]
+/// Which conversation is to begin anew.
+#[derive(Default, Deserialize, JsonSchema)]
+#[schemars(rename = "ChatAnew")]
 struct Anew {
     #[serde(default)]
     conversation: Conversation,
 }
 
-async fn anew(State(chat): State<Chat>, caller: Caller, sent: Sent) -> Answer<Json<Value>> {
+async fn anew(State(chat): State<Chat>, caller: Caller, sent: Body<Anew>) -> Answer<Written<shown::Anew>> {
     let Anew { conversation } = sent.json_if_any(1024).await?;
     let kit = chat.kit.clone();
     let (person, asks) = (person_of(&caller), caller.clone());
@@ -223,19 +248,28 @@ async fn anew(State(chat): State<Chat>, caller: Caller, sent: Sent) -> Answer<Js
         },
         move |own, has_builder| {
             chat.may_write(own, &conversation, has_builder)?;
-            Ok(Json(json!({ "message": chat.start_anew(own, conversation)? })))
+            Ok(Written::kept(Json(json!({ "message": chat.start_anew(own, conversation)? })).into_response()))
         },
     );
     change.await
 }
 
-async fn cancel(State(chat): State<Chat>, caller: Caller, Path(run): Path<String>) -> Answer<(StatusCode, Json<Value>)> {
+/// How a run stands that somebody wants to end.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "RunStopped")]
+struct Stopped {
+    run: Run,
+    /// The workspace is told, and the run ends once that says so.
+    stopping: bool,
+}
+
+async fn cancel(State(chat): State<Chat>, caller: Caller, Path(run): Path<String>) -> Answer<(StatusCode, Json<Stopped>)> {
     chat.take_up().await?;
     let kit = chat.kit.clone();
     let change = kit.change_as(&caller, move |own| match chat.stop(own, &run)? {
         Some(run) => {
-            let is_stopping = run.status == Status::Running;
-            Ok((if is_stopping { StatusCode::ACCEPTED } else { StatusCode::OK }, Json(json!({ "run": run, "stopping": is_stopping }))))
+            let stopping = run.status == Status::Running;
+            Ok((if stopping { StatusCode::ACCEPTED } else { StatusCode::OK }, Json(Stopped { run, stopping })))
         }
         None => Err(gone(own, &run)?),
     });

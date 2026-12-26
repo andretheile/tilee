@@ -1,0 +1,908 @@
+/*
+ * The grid, and a tile wherever it stands: on the board, in the gallery, on a shared page. What only
+ * the board does with a tile is in board/board.css.
+ */
+
+/* ---------------------------------------------------------------- the grid and its cells */
+
+.zone + .zone {
+  margin-top: calc(var(--board-gap) * 2);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--grid-gap);
+}
+
+.grid {
+  grid-auto-rows: var(--row);
+}
+
+.cell {
+  min-width: 0;
+  grid-column: var(--x) / span var(--w);
+  grid-row: var(--y) / span var(--h);
+}
+
+/*
+ * While a tile is collapsed on the wide grid, every cell stands in its columns in one row, as far
+ * down as --top and as high as --height (PinnedGrid, from stackedPlaces in the grid's measures); the
+ * row is as high as the lowest cell's end.
+ */
+@media (min-width: 721px) {
+  .grid[data-stacked] {
+    grid-auto-rows: auto;
+  }
+
+  .grid[data-stacked] > .cell {
+    grid-row: 1;
+    align-self: start;
+    height: var(--height);
+    margin-top: var(--top);
+  }
+}
+
+/*
+ * The phone's column, outside arranging: a tile is as high as what its cover draws, never higher than
+ * on a wide screen (fit.ts). Its frame keeps that wide height (--frame-h: the cell's less the bar), so
+ * nothing in the tile changes size; the body is a window on the band its page draws in (--band-top,
+ * --band-h, at least 40 pixels), with the frame moved up. Strips under the bar add to the cell. A card
+ * of the page's own is as high as it is, an embed or a site keeps the full height. A tile never seen in
+ * this browser has the full height until its page says otherwise. The grid holds the eye's place
+ * itself (fit.ts), so the browser's own anchoring is off.
+ */
+@media (max-width: 720px) {
+  .grid[data-narrow]:not([data-arranging]) {
+    overflow-anchor: none;
+  }
+
+  .grid[data-narrow]:not([data-arranging]) > .cell {
+    --frame-h: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--grid-gap) - var(--bar-row));
+    height: auto;
+  }
+
+  .grid[data-narrow]:not([data-arranging]) > .cell > .tile {
+    height: auto;
+  }
+
+  .grid[data-narrow]:not([data-arranging]) .tile-body[data-fit] {
+    flex: none;
+    overflow: hidden;
+  }
+
+  .grid[data-narrow]:not([data-arranging]) .tile-body[data-fit='frame'] {
+    height: clamp(40px, var(--band-h, var(--frame-h)), var(--frame-h));
+  }
+
+  .grid[data-narrow]:not([data-arranging]) .tile-body[data-fit='frame'] .widget-frame {
+    bottom: auto;
+    height: var(--frame-h);
+    transform: translateY(calc(-1 * var(--band-top, 0px)));
+  }
+
+  .grid[data-narrow]:not([data-arranging]) .tile-body[data-fit='full'] {
+    height: var(--frame-h);
+  }
+
+  .grid[data-narrow]:not([data-arranging]) .tile-body[data-fit='card'] {
+    display: flex;
+    flex-direction: column;
+    min-height: 40px;
+    max-height: var(--frame-h);
+  }
+
+  /* A card that lies over the whole body elsewhere (the set-up) stands in it here, and gives it its height. */
+  .grid[data-narrow]:not([data-arranging]) .tile-body[data-fit='card'] > * {
+    position: relative;
+    inset: auto;
+    flex: 0 1 auto;
+    height: auto;
+    min-height: 0;
+  }
+}
+
+.grid[data-arranging] {
+  /* Room to drop a tile below the last row. */
+  padding-bottom: calc(var(--row) + var(--grid-gap));
+}
+
+.grid[data-arranging] .cell {
+  position: relative;
+}
+
+.grid[data-arranging] .cell[data-moving] {
+  z-index: 5;
+}
+
+/* The frames never take the pointer while arranging; the layer does. */
+.grid[data-arranging] .widget-frame {
+  pointer-events: none;
+}
+
+.cell[data-moving] > .tile {
+  opacity: 0.92;
+}
+
+/* No room below the column to drop a tile into: nothing is dragged there. */
+.grid[data-arranging][data-narrow] {
+  padding-bottom: 0;
+}
+
+/*
+ * And every entry is its bar there, a tile or a folder, as high as its buttons: the whole order fits on
+ * a screen or two. Only the title shows, ending before the buttons; the bar's marks, what is under the
+ * bar and a cover's lines are hidden, not taken away (the frames keep running, as for a collapsed tile).
+ */
+.grid[data-arranging][data-narrow] > .cell {
+  height: auto;
+}
+
+.grid[data-arranging][data-narrow] > .cell > .tile {
+  height: auto;
+}
+
+.grid[data-arranging][data-narrow] > .cell > .tile > :not(.tile-bar),
+.grid[data-arranging][data-narrow] > .cell > .tile > .tile-bar > :not(.tile-title) {
+  display: none;
+}
+
+.grid[data-arranging][data-narrow] > .cell > .tile > .tile-bar {
+  /* The buttons' row: 44 pixels and 4 above and below; at its end room for two of them. */
+  height: 52px;
+  padding-right: calc(2 * 44px + 6px + 4px + 8px);
+}
+
+/* Arranging: a folder's cover under a dragged tile takes it; under a dragged folder it refuses. */
+.cell[data-drop] > .tile {
+  outline: 2px solid var(--board-accent);
+  outline-offset: 3px;
+}
+
+.cell[data-drop='refuses'] > .tile {
+  outline-style: dashed;
+  outline-color: var(--board-danger);
+}
+
+/*
+ * A tile that has just come onto the board, or the cover of the folder it is in, for some seconds
+ * (board/new-tiles.ts). Also while it has the focus the page gave it, which shows no ring of its own.
+ */
+:root .zone-pinned .cell[data-new] > .tile {
+  outline: 2px solid var(--board-accent);
+  outline-offset: 3px;
+}
+
+/* ---------------------------------------------------------------- a tile */
+
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border: var(--tile-edge) solid var(--tile-border);
+  border-radius: var(--board-radius);
+  background: var(--board-surface);
+  box-shadow: var(--tile-shadow);
+  transition: border-color 0.16s, box-shadow 0.16s;
+}
+
+.tile:hover {
+  border-color: color-mix(in srgb, var(--board-fg) 16%, var(--tile-border));
+}
+
+.tile-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: var(--bar);
+  padding: 0 6px 0 14px;
+}
+
+.tile-title {
+  /* The title has priority: it keeps its width while the refresh status shortens or hides first. */
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+  letter-spacing: 0.005em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile-action {
+  display: grid;
+  place-items: center;
+  width: var(--action-size, 30px);
+  height: 30px;
+  border-radius: calc(min(var(--board-radius), 14px) * 0.6);
+  color: var(--board-muted);
+  opacity: 0;
+  transition: opacity 0.15s, background-color 0.15s, color 0.15s;
+}
+
+button.tile-action {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* A tile's actions show on hover and while the keyboard's focus is in the tile; at rest the bar is its title and marks. */
+.tile:hover .tile-action,
+.tile:focus-within .tile-action {
+  opacity: 1;
+}
+
+.tile-action:hover {
+  background: var(--hover);
+  color: var(--board-fg);
+}
+
+/* Without hover the buttons are always there, fully visible; their size is the touch rule's (44 pixels). */
+@media (hover: none) {
+  .tile-action {
+    opacity: 1;
+  }
+}
+
+/*
+ * With a mouse, the buttons hidden at rest take no room either: the title is cut only where the bar is
+ * really full, and the marks (shared, public, something wrong) stand at the bar's end, as does a
+ * collapsed tile's arrow, which is the bar's last button. At rest the buttons lie, unseen, where they
+ * show under the pointer and on keyboard focus, so nothing but the title gives them room then, and they
+ * stay in the keyboard's order; the tile's size never changes. In a sheet, while the tile's menu is
+ * open, and in the contrast style they are always in the bar.
+ */
+.tile-bar {
+  position: relative;
+  --action-size: 30px;
+}
+
+.tile-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+/*
+ * A tile collapsed to its bar: its title, marks, refresh spinner, the arrow and "…", nothing of its page.
+ * The page and the strips under the bar stay in the document, hidden (its frame keeps running, and
+ * says when it has something to show); the bar's mark still says that something is wrong. The arrow
+ * points down while collapsed, up while open, and shows at rest on a collapsed tile.
+ */
+.tile[data-collapsed] {
+  height: auto;
+}
+
+.tile[data-collapsed] > :is(.tile-body, .tile-news) {
+  display: none;
+}
+
+.widget-frame {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+}
+
+.tile[data-state='error']:not([data-missing]) {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--board-danger) 45%, var(--board-border));
+  background: color-mix(in srgb, var(--board-danger) 3%, var(--board-surface));
+  box-shadow: none;
+}
+
+.tile-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  height: 100%;
+  overflow: auto;
+  padding: 4px 16px 16px;
+}
+
+.tile-error-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--board-danger) 13%, transparent);
+  color: var(--board-danger);
+}
+
+/* A tile that is not there: its place stays a plain tile, the mark in the text's colour. */
+.tile[data-missing] .tile-error-icon {
+  background: var(--hover);
+  color: var(--board-muted);
+}
+
+.tile-error-heading {
+  margin-top: 4px;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
+}
+
+.tile-error-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+  overflow-wrap: anywhere;
+}
+
+.tile-error-list li + li {
+  margin-top: 4px;
+}
+
+.tile-error-list code {
+  padding: 1px 5px;
+  border-radius: var(--radius-s);
+  background: var(--hover);
+  color: var(--board-fg);
+}
+
+.tile-error .button {
+  margin-top: 6px;
+}
+
+/* A narrow tile shows only the status icon; its words are in the tooltip. */
+.tile {
+  container-type: inline-size;
+}
+
+/* What others changed since the person last looked: in the strip's look, its words open the tile, × puts it away. */
+.tile-news {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-width: 0;
+  margin: 0 8px 6px;
+  padding-right: 4px;
+  border-radius: calc(min(var(--board-radius), 14px) * 0.6);
+  background: color-mix(in srgb, var(--board-fg) 6%, transparent);
+  color: var(--board-fg);
+  font-size: var(--fs-s);
+  line-height: 1.35;
+}
+
+.tile-news:has(button.tile-news-text:hover) {
+  background: color-mix(in srgb, var(--board-fg) 10%, transparent);
+}
+
+.tile-news-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 4px 4px 10px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+button.tile-news-text {
+  cursor: pointer;
+}
+
+.tile-news-text:focus-visible {
+  outline: 2px solid var(--board-accent);
+  outline-offset: -1px;
+}
+
+.tile-news .icon-button {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.tile-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  height: 100%;
+  overflow: auto;
+  padding: 4px 16px 16px;
+}
+
+.tile-notice-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--hover);
+  color: var(--board-muted);
+}
+
+.tile-notice-heading {
+  margin-top: 4px;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
+}
+
+.tile-notice-text {
+  max-width: 420px;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+  overflow-wrap: anywhere;
+}
+
+/* Files dropped on the conversation are attached to the message. */
+.chat-drop {
+  position: absolute;
+  inset: 8px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 2px dashed var(--board-accent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--board-bg) 88%, var(--board-accent));
+  color: var(--board-accent);
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
+  pointer-events: none;
+}
+
+/* Over a tile the field is all of it: what is dropped on it must land here, not in the tile's own frame. */
+.tile > .chat-drop {
+  inset: 0;
+  border-radius: inherit;
+  color: var(--board-fg);
+  text-align: center;
+  pointer-events: auto;
+}
+
+/* tileOpacity below 1: tiles let the background through, blurred and squeezed into a band of
+   lightness (TILE_BACKDROP in shell/src/shared/theme.ts) that their text colours are made for. */
+:root[data-translucent] .tile {
+  background: var(--tile-fill);
+  -webkit-backdrop-filter: var(--tile-backdrop);
+  backdrop-filter: var(--tile-backdrop);
+}
+
+:root[data-translucent] .tile[data-state='error']:not([data-missing]) {
+  background: color-mix(in srgb, var(--board-danger) 3%, var(--tile-fill));
+}
+
+/*
+ * With a mouse, in a narrow tile, the bar's buttons are a little narrower, so that its title keeps
+ * its room (they show under the pointer only).
+ */
+@media not all and (pointer: coarse) {
+  @container (max-width: 300px) {
+    .tile-bar {
+      --action-size: 26px;
+    }
+  }
+}
+
+/* ---------------------------------------------------------------- pages of another site in a tile (Embed.tsx, Site.tsx) */
+
+.embed-frame {
+  background: var(--board-surface);
+}
+
+/* A site of the account: a page of its own in the tile, on the board's surface. */
+.site-frame {
+  background: var(--board-surface);
+}
+
+.site-waiting .tile-error-list {
+  margin-top: 6px;
+  text-align: left;
+}
+
+.tile-embed-note {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 40%;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  cursor: help;
+}
+
+.tile-embed-note svg {
+  flex: none;
+}
+
+.tile-embed-host {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.embed-host {
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+
+.embed-waiting .button {
+  margin-top: 6px;
+}
+
+.embed-address {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: var(--radius-l);
+  background: var(--subtle);
+  font-family: var(--mono);
+  font-size: var(--fs-m);
+  overflow-wrap: anywhere;
+}
+
+.embed-address svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--board-muted);
+}
+
+.embed-facts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: var(--fs-m);
+  line-height: 1.5;
+}
+
+@media (max-width: 720px) {
+  .tile-embed-host {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- a preview (Preview.tsx) */
+
+/* A press anywhere on the card opens its tile, but for what has a press of its own. */
+.preview-try-card::after {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  content: '';
+}
+
+/* The tile itself, without a frame of its own: the card is its frame. */
+.tile.gallery-preview {
+  height: 290px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+/* In a row of cards one with more facts is higher, and the previews beside it take that height. */
+.gallery-card > .tile.gallery-preview {
+  flex: 1 0 214px;
+}
+
+.gallery-preview > :is(.preview, .gallery-plain) {
+  position: absolute;
+  inset: 0;
+  height: auto;
+}
+
+.gallery-preview > .preview {
+  overflow: hidden;
+}
+
+/* Tried, the card stands out and says so with "Done"; no second frame inside it. */
+.gallery-preview > .preview[data-trying]::after {
+  content: none;
+}
+
+/* Opened by "Try it" (Preview.tsx): as high as its fields and its list need, and still whole on a phone. */
+.tile.gallery-preview:has(> .preview[data-open]) {
+  flex-basis: clamp(280px, 70vh, 460px);
+  height: clamp(280px, 70vh, 460px);
+}
+
+.tile.gallery-preview:has(> .preview[data-open])::after {
+  content: none;
+}
+
+/* The cards beside it keep their own height. */
+.gallery-grid:has(.preview[data-open]) {
+  align-items: start;
+}
+
+/* Soft bottom fade prevents clipped preview content from slicing text lines harshly at the edge. */
+.tile.gallery-preview::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 20px;
+  background: linear-gradient(to bottom, transparent, var(--board-surface));
+  pointer-events: none;
+}
+
+.preview-frame {
+  background: transparent;
+}
+
+@media (max-width: 720px) {
+  .gallery-card > .tile.gallery-preview {
+    flex-basis: 184px;
+  }
+}
+
+/* A preview of the library: the frame fills its tile; "Try it" stands beside the card's name or among its buttons. */
+.preview {
+  position: absolute;
+  inset: 0;
+  scroll-margin-top: 12px;
+}
+
+.preview-try[aria-pressed='true'] {
+  border-color: transparent;
+  background: var(--board-accent);
+  color: var(--board-accent-fg);
+}
+
+/* Tried: the frame has the person's pointer and keyboard; the tile says so with the accent. */
+.preview[data-trying]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 2px solid var(--board-accent);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.preview-stopped {
+  gap: 6px;
+  align-content: center;
+}
+
+.preview-stopped-line,
+.frame-stopped p {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-regular);
+}
+
+.preview-stopped-line svg,
+.frame-stopped p svg {
+  flex: none;
+  transform: translateY(2px);
+}
+
+/* ---------------------------------------------------------------- a tile's own page and the keyboard in it (WidgetFrame.tsx) */
+
+/* A widget that took the keyboard by itself: one line in its place, and "Show it again". */
+.frame-stopped {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  justify-content: center;
+  gap: 6px 10px;
+  padding: 8px 12px;
+  overflow: auto;
+  text-align: center;
+}
+
+/*
+ * Another account's widget: a layer over it takes the first press.
+ * It is clear, so that a widget only looked at looks unchanged; "Press to use" shows while the
+ * pointer or the keyboard is on the tile. In use, the layer lets everything through to the frame.
+ */
+.frame-box {
+  position: absolute;
+  inset: 0;
+}
+
+.frame-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: end center;
+  /* --cover-lift: how far "Press to use" moves up, clear of what floats over the board (float-clear.ts). */
+  padding: 0 0 calc(10px + var(--cover-lift, 0px));
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.frame-cover span {
+  padding: 5px 12px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-pill);
+  background: var(--board-surface);
+  box-shadow: var(--shadow-raised);
+  color: var(--board-fg);
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.tile:hover .frame-cover:not([aria-pressed='true']) span,
+.frame-cover:not([aria-pressed='true']):focus-visible span {
+  opacity: 1;
+}
+
+.frame-cover:focus-visible {
+  outline-offset: -3px;
+}
+
+.frame-cover[aria-pressed='true'] {
+  pointer-events: none;
+}
+
+.frame-cover[aria-pressed='true'] span {
+  opacity: 0;
+}
+
+/*
+ * The tile whose frame has the keyboard shows it with a ring in the board's focus colour, so that a
+ * person who goes on typing sees where it goes. Outside the tile: it moves nothing and covers nothing
+ * of the widget.
+ */
+.tile:has(iframe[data-has-keyboard]) {
+  outline: 2px solid var(--board-accent);
+  outline-offset: 2px;
+}
+
+.widget-frame[data-covered] {
+  visibility: hidden;
+}
+
+/* ---------------------------------------------------------------- what a tile holds (TileContents.tsx) */
+
+.commit-data-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 6px;
+  color: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
+}
+
+.commit-data-note svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* Its two parts, what was in the tile and how it is built, each with its heading. */
+.widget-history-part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.widget-history-part + .widget-history-part {
+  padding-top: 16px;
+  border-top: 1px solid var(--board-border);
+}
+
+/* "Put this back" is what one opens the contents for: there without a pointer over its line. */
+.tile-contents .commit-side .button:not(:disabled) {
+  opacity: 1;
+}
+
+@media (pointer: coarse) {
+  .tile-contents .button {
+    min-height: 44px;
+  }
+}
+
+/* ---------------------------------------------------------------- narrow screens */
+
+@media (max-width: 720px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
+  }
+
+  .cell {
+    grid-column: 1;
+    grid-row: auto;
+    order: var(--order);
+    height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--grid-gap));
+  }
+
+  /* A tile collapsed to its bar is as high as its bar, and the column closes up below it. */
+  .cell[data-collapsed] {
+    height: auto;
+  }
+}
+
+/* ---------------------------------------------------------------- touch screens */
+
+@media (pointer: coarse) {
+  /* What others changed: as high as a tap, the words and the × side by side. */
+  .tile-news {
+    padding-right: 0;
+  }
+
+  .tile-news-text {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .tile-news .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* A tile's bar: its buttons side by side, each as tall as the bar, without gaps between them. */
+  .tile-bar {
+    gap: 0;
+    padding-right: 0;
+  }
+
+  .tile-title {
+    margin-right: 6px;
+  }
+
+  .tile-action {
+    flex: 0 1 auto;
+    width: 44px;
+    min-width: 28px;
+    height: 44px;
+    border-radius: var(--radius-xl);
+  }
+
+  /*
+   * A narrow tile (2 to 4 of the grid's 12 columns on a phone on its side) has no room for buttons 44
+   * pixels wide beside a title: they keep the bar's height and give up some width, and the audience
+   * badge shows its icon only (its name and tooltip say the whole audience).
+   */
+  @container (max-width: 300px) {
+    .tile-action {
+      width: 36px;
+    }
+  }
+
+  /* Two columns of the grid: every button stays in the tile, however narrow it has to become. */
+  @container (max-width: 200px) {
+    .tile-action {
+      width: 30px;
+      min-width: 16px;
+    }
+  }
+
+  .tile-bar > .tile-embed-note {
+    margin-right: 6px;
+  }
+}

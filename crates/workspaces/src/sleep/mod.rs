@@ -25,6 +25,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_kit::limits::Wait;
 use tilee_kit::settings::{Env, Wrong};
@@ -70,7 +71,7 @@ struct Times {
     wake: Duration,
     /// How long nobody is asked again who just said no, and nothing that is due wakes one that just did not wake.
     again: Duration,
-    /// A runner that connected is not asked for this long.
+    /// A runner that connected is not asked for this long, nor one that is needed for nothing while others wait for room.
     young: Duration,
     /// It is woken at most this often for others than its account.
     others: Duration,
@@ -97,7 +98,8 @@ impl Known {
 }
 
 /// How a workspace sleeps, for its account's pages.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(rename = "WorkspaceSleep")]
 pub struct Sleeping {
     pub state: SleepState,
     pub since: Time,

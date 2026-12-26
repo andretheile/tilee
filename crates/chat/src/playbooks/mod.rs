@@ -18,10 +18,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::json;
-use tilee_boards::{Board, Part, Shown, Stored, View};
-use tilee_channels::{Asker, Notice};
+use tilee_boards::{Board, Part, Shown, Stored, Types, View};
+use tilee_channels::{Asker, Notice, NoticeTile};
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Answer, Caller, Everyone, Refusal, Time};
 use tilee_rules::Language;
@@ -29,9 +30,11 @@ use tilee_rules::playbook::problems;
 use tilee_workspaces::{Trigger, Why};
 
 use crate::Chat;
+use crate::notices::{Entry, Facts};
 
-use kept::{Off, Stopped, Taken};
+use kept::{Off, Taken};
 
+pub(crate) use kept::Stopped;
 pub(crate) use routes::of as routes;
 
 /// How often is looked whether the gallery still has what came with a tile.
@@ -94,37 +97,47 @@ struct Switch {
 }
 
 /// A playbook as its person sees it.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "PlaybookInfo")]
 struct Seen {
     widget: String,
+    /// The tile's, or its name.
     title: String,
     state: OnOff,
     /// It is not so yet: the workspace was asked, or is not there.
     pending: bool,
-    /// None when it has not the form of one, so that something could be hidden in it.
+    /// Null when it has not the form of one, so that something could be hidden in it.
     text: Option<String>,
+    /// Of the text. To switch it on takes this, so that nothing else is switched on than what was read.
     sha256: String,
     off_since: Option<Time>,
+    /// It is off, and the builder wrote it again since: this is the new text.
     rewritten: bool,
+    /// Null for one that the builder wrote.
     taken: Option<SeenTaken>,
 }
 
-#[derive(Clone, Copy, PartialEq, Serialize)]
+#[derive(Clone, Copy, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(inline)]
 enum OnOff {
     On,
     Off,
 }
 
-#[derive(Serialize)]
+/// The idea of the gallery that a playbook came with, and its person's word on it.
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "TakenPlaybook")]
 struct SeenTaken {
     entry: String,
     version: i64,
+    /// When the person said yes to it; null after a no.
     agreed_at: Option<Time>,
     /// It is another one now, and so the person's own.
     edited: bool,
+    /// The hub switched it off by itself.
     stopped: Option<Stopped>,
     /// It cannot be switched on.
     hidden: bool,
@@ -503,7 +516,7 @@ impl Chat {
     }
 
     /// Those of an account that the hub switched off by itself lately, for its person's notices.
-    pub(crate) async fn stopped_playbooks(&self, asker: &Asker) -> Answer<Vec<Notice>> {
+    pub(crate) async fn stopped_playbooks(&self, asker: &Asker) -> Answer<Vec<Entry>> {
         if asker.only_waiting {
             return Ok(Vec::new());
         }
@@ -513,7 +526,7 @@ impl Chat {
         let stopped = taken.iter().filter_map(|(tile, taken)| {
             let (why, at) = taken.stopped.filter(|(_, at)| *at > since)?;
             let title = draft.tiles.get(&**tile)?.manifest.title_in(asker.language);
-            let facts = json!({ "kind": "playbook-stopped", "tile": { "widget": tile, "title": title }, "why": why });
+            let facts = Facts::PlaybookStopped { tile: NoticeTile { widget: tile, title: Some(title) }, why };
             Some(Notice::news(format!("playbook-stopped:{tile}:{at}"), &facts).at(at))
         });
         Ok(stopped.collect())
@@ -558,6 +571,12 @@ fn busy() -> Refusal {
 /// Which of an account's tiles have a playbook, on the board of its person.
 pub(crate) struct OnBoard(pub Chat);
 
+#[derive(Serialize, JsonSchema)]
+struct OnTile {
+    /// Whether the assistant goes by the tile's instructions for it. Only where there are some.
+    playbook: OnOff,
+}
+
 impl Part for OnBoard {
     fn adds<'a>(&'a self, shown: &'a mut Shown) -> BoxFuture<'a, Answer<()>> {
         Box::pin(async {
@@ -568,9 +587,13 @@ impl Part for OnBoard {
             let playbooks =
                 self.0.kit.look_at_all(move |everyone| if chat.boards.is_on_hub(everyone, &account)? { Ok(Vec::new()) } else { chat.playbooks(everyone, &account, &draft) });
             for playbook in playbooks.await?.into_iter().filter(|playbook| shown.board.tiles.contains_key(&*playbook.widget)) {
-                shown.tiles.entry(playbook.widget).or_default().set("playbook", playbook.state);
+                shown.tiles.entry(playbook.widget).or_default().add(OnTile { playbook: playbook.state });
             }
             Ok(())
         })
+    }
+
+    fn says(&self, types: &mut Types<'_>) {
+        types.tiles_may_have::<OnTile>();
     }
 }

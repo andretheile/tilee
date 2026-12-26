@@ -191,7 +191,7 @@
   /**
    * The language of the page the tile is on (`en` or `de`), as the hub got it from the frame's
    * address, and the page's locale for Intl, read here from that address (`locale=`, the pattern of
-   * shared/types.ts FRAME_LOCALE_PATTERN, in its canonical form; else the language). Fixed for the
+   * shell/src/tile/frame-address.ts, FRAME_LOCALE_PATTERN, in its canonical form; else the language). Fixed for the
    * frame's life (the board loads its frames again when the person switches). A document opened
    * without a language follows the browser: German if its language is, else English.
    */

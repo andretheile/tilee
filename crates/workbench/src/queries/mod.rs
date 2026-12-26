@@ -28,6 +28,7 @@ use std::time::Duration;
 use axum::http::StatusCode;
 use futures_util::FutureExt as _;
 use futures_util::future::Shared;
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
 use tilee_boards::{Boards, Stored, TileId, Written};
@@ -167,7 +168,7 @@ impl Failure {
 }
 
 /// Why tiles have no database.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 enum Without {
     /// The board is kept on the hub.
     #[serde(rename = "no_workspace")]

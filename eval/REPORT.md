@@ -4,7 +4,7 @@ Six combinations of an agent and a model did Tilee's two jobs on one hub: the bu
 
 This is a first look, not a ranking. The tasks are small, and what the numbers do not show is said under [Limits](#limits).
 
-A second report, of 20 December 2026, is in [`REPORT-2026-12-20.md`](REPORT-2026-12-20.md).
+A second report, of 20 December 2026, is in [`REPORT-2026-12-20.md`](REPORT-2026-12-20.md), and a third, of 25 December 2026, in [`REPORT-2026-12-25.md`](REPORT-2026-12-25.md).
 
 ## What ran
 

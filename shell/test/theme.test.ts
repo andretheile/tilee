@@ -147,7 +147,7 @@ describe('contrast of every style, variant and colour plate', () => {
   });
 
   it('day and calm keep their text at 7:1 on every colour of the mist gradient, where the page sets text without a plate', () => {
-    const source = fs.readFileSync(new URL('../../shell/src/components/Backdrop.tsx', import.meta.url), 'utf8');
+    const source = fs.readFileSync(new URL('../src/look/Backdrop.tsx', import.meta.url), 'utf8');
     const mist = /mist: \{\s*light:\s*'([^']+)',\s*dark:\s*'([^']+)'/.exec(source);
     expect(mist).not.toBeNull();
     for (const [mode, css] of [['light', mist![1]!], ['dark', mist![2]!]] as const) {

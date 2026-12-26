@@ -7,6 +7,57 @@
 import { codePoints, CONTROL_OR_BIDI } from './text.ts';
 import type { ItemChange, PlainValue } from './item-change.ts';
 
+/** A question's text and an answer's, in characters. */
+export const ASK_TEXT_MAX = 160;
+export const ASK_ANSWER_MAX = 40;
+/** So many answers a question offers. */
+export const ASK_ANSWERS_MIN = 2;
+export const ASK_ANSWERS_MAX = 5;
+/** One question goes to at most this many people. */
+export const ASK_PEOPLE_MAX = 30;
+/** `need` of a question that is settled once everyone has answered. */
+export const ASK_NEED_ALL = 0;
+/** At most this many open questions per tile. */
+export const ASK_OPEN_MAX = 10;
+/** One person sends at most this many questions a day, and this many to one and the same person. */
+export const ASKS_PER_DAY = 20;
+export const ASKS_PER_DAY_TO_ONE = 10;
+/** A question without a time ends after this many days; a time lies at most this many ahead. */
+export const ASK_DAYS = 14;
+export const ASK_DAYS_MAX = 90;
+
+/**
+ * An open question of the tile as the tile's page is told (`board.asks`): numbers, and by name only
+ * who said yes to showing their name in this tile. Never whether the person looking was asked.
+ */
+export interface TileAsk {
+  id: string;
+  text: string;
+  answers: string[];
+  need: number | 'all';
+  until: string;
+  asked: number;
+  counts: number[];
+  named: { id: string; name: string; answer: number }[];
+  /** The place in the tile's contents its first yes is entered at; null without one. */
+  change: { list: string; id: string } | null;
+}
+
+/** A tile's open questions as its page is told them, and whether the person looking may ask here. */
+export interface FrameAsks {
+  asks: TileAsk[];
+  can: boolean;
+}
+
+/** What `board.ask` hands to the page, which shows it in its own window and asks nobody by itself. */
+export interface TileAskRequest {
+  text: string;
+  answers?: string[];
+  need?: number | 'all';
+  until?: string;
+  change?: unknown;
+}
+
 /** What a thing in a tile is called by: its text or name, else its day. */
 const NAME_KEYS = ['text', 'title', 'name', 'label', 'date', 'day'] as const;
 const NAME_MAX = 60;

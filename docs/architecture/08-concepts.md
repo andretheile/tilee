@@ -195,7 +195,7 @@ cargo test --workspace --locked
 
 ### Images
 
-A program is built in a stage of its Dockerfile from the official Rust image, fixed by digest at the version of `rust-toolchain.toml`: on Alpine for a program that stands alone in an empty image, on Debian for what runs beside others. Build with `cargo build --release --locked --package <name>`. Leave `rust-toolchain.toml` out of the stage, or `rustup` fetches the tools for development there too. The Dockerfiles build with Docker's classic builder, as every image here ([without buildx](../../docker/README.md#without-the-buildx-plugin)).
+A program is built in a stage of its Dockerfile from the official Rust image, fixed by digest at the version of `rust-toolchain.toml`: on Alpine for a program that stands alone in an empty image, on Debian for what runs beside others. `docker/rust.sh` compiles it, in two layers: first the libraries of others, from an outline of the workspace that has only what each `Cargo.toml` says, then our crates. So a change of ours compiles no library again, neither on GitHub nor on a server that builds its images itself. Leave `rust-toolchain.toml` out of the stage, or `rustup` fetches the tools for development there too. The Dockerfiles build with Docker's classic builder, as every image here ([without buildx](../../docker/README.md#without-the-buildx-plugin)).
 
 **Raising Rust's version** is a commit of its own: `rust-toolchain.toml`, and the version and digest of the Rust images in `docker/` ([raising a version](../../docker/README.md#raising-a-version)).
 

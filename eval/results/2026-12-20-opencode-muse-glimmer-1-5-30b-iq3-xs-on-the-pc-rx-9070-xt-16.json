@@ -442,6 +442,7 @@
       "rep": 1,
       "passed": false,
       "failed": "look: look step 1: could not type into textbox: locator.fill: Timeout 10000ms exceeded.",
+      "notRun": "benchmark",
       "ms": 205143,
       "firstEventMs": 20465,
       "firstWordsMs": 20660,

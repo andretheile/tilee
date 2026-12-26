@@ -1,0 +1,135 @@
+// Which part of the page may know which (docs/architecture/05-building-blocks.md, "The page"): an area knows
+// what lies below it and never the area beside it. What still does is counted in LEFT, by direction, and a number there
+// only ever goes down.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { SHELL_SRC } from './i18n-scan.ts';
+
+/**
+ * Every part of the page, the lowest first, and the files of it that lie elsewhere (`*`: all of a folder). A file in `src/<part>/` is that part's without standing here.
+ */
+const PARTS = {
+  rules: 'chunks shared/*',
+  words: 'i18n/*',
+  server: '',
+  parts: '',
+  // Where the person's own programs run, and whether they can be reached now.
+  workspace: '',
+  look: '',
+  // Which AI a person has, and what it can do now: every area may ask that.
+  agents: '',
+
+  // All of it is in its folder.
+  tile: '',
+  // Signing in and the account: every area may know who is there.
+  entry: '',
+
+  board: '',
+  day: '',
+  chat: '',
+  notes: '',
+  sharing: '',
+  // What anyone may open without an account. No area, and not behind sharing's door: whatever such a page reaches is in the
+  // page's first script (App.tsx), which must stay without the board.
+  visitors: '',
+  gallery: '',
+  workbench: '',
+  settings: '',
+  help: '',
+
+  // The page's two scripts: the first one, and the one that draws it.
+  page: 'early main',
+} as const;
+
+type Part = keyof typeof PARTS;
+const ORDER = Object.keys(PARTS) as Part[];
+/** The areas that do not know each other. */
+const BESIDE: readonly Part[] = ['board', 'day', 'chat', 'notes', 'sharing', 'visitors', 'gallery', 'workbench', 'settings', 'help'];
+
+/** How many imports still go where none may, by direction. Lower a number when some are gone; never raise one. */
+const LEFT: Readonly<Record<string, number>> = {};
+
+const may = (from: Part, to: Part): boolean => ORDER.indexOf(to) < ORDER.indexOf(from) && !(BESIDE.includes(from) && BESIDE.includes(to));
+
+const files = fs
+  .readdirSync(SHELL_SRC, { recursive: true, encoding: 'utf8' })
+  .map((file) => file.split(path.sep).join('/'))
+  .filter((file) => /\.tsx?$/.test(file));
+
+const placed = ORDER.flatMap((part) => PARTS[part].split(/\s+/).filter(Boolean).map((name) => ({ part, name })));
+
+function partOf(file: string): Part | null {
+  const folder = file.split('/')[0] as Part;
+  // `rules/` is there from before and named in the table.
+  if (file.includes('/') && ORDER.includes(folder)) return folder;
+  const name = file.replace(/\.tsx?$/, '');
+  return placed.find((one) => one.name === name || (one.name.endsWith('/*') && name.startsWith(one.name.slice(0, -1))))?.part ?? null;
+}
+
+/** What each file brings along when it loads: neither types nor what loads later. */
+const brings = new Map(
+  files.map((from) => [
+    from,
+    [...fs.readFileSync(path.join(SHELL_SRC, from), 'utf8').matchAll(/^(?:import|export)\s+(?!type\b)(?:[^;'{]*(?:\{([^}]*)\})?\sfrom\s+)?'(\.[^']+\.tsx?)';/gm)]
+      .filter(([, names]) => names === undefined || names.split(',').some((name) => name.trim() && !name.trim().startsWith('type ')))
+      .map(([, , spec]) => path.posix.join(path.posix.dirname(from), spec!)),
+  ]),
+);
+
+/** Every import in the page's code, of types too, and of what loads later. */
+const imports = files.flatMap((from) =>
+  [...fs.readFileSync(path.join(SHELL_SRC, from), 'utf8').matchAll(/(?:^(?:import|export)\s[^;']*?|\bimport\()'(\.[^']+\.tsx?)'/gm)].map(([, spec]) => ({
+    from,
+    to: path.posix.join(path.posix.dirname(from), spec!),
+  })),
+);
+
+describe('the parts of the page', () => {
+  it('every file belongs to one, in its folder or by the table here', () => {
+    expect(files.filter((file) => partOf(file) === null)).toEqual([]);
+    // A file that moved into its part's folder, or is gone, no longer stands in the table.
+    expect(placed.filter(({ name }) => !files.some((file) => file.replace(/\.tsx?$/, '') === name || (name.endsWith('/*') && file.startsWith(name.slice(0, -1)))))).toEqual([]);
+  });
+
+  it('an area knows what lies below it and never the area beside it, but for what is left to undo', () => {
+    const found: Record<string, number> = {};
+    for (const { from, to } of imports) {
+      const [a, b] = [partOf(from)!, partOf(to)!];
+      if (a !== b && !may(a, b)) found[`${a} > ${b}`] = (found[`${a} > ${b}`] ?? 0) + 1;
+    }
+    // More than here: open the other area by its place, or have the page put the two together (parts/offers.ts).
+    // Fewer: write the smaller number, so that it stays so.
+    expect(Object.fromEntries(Object.entries(found).sort())).toEqual(Object.fromEntries(Object.entries(LEFT).sort()));
+  });
+
+  it('a part with a folder is known by its index.ts alone', () => {
+    const inside = imports.filter(({ from, to }) => partOf(from) !== partOf(to) && fs.existsSync(path.join(SHELL_SRC, to.split('/')[0]!, 'index.ts')) && to !== `${to.split('/')[0]}/index.ts`);
+    const doors = inside.filter(({ to }) => ORDER.includes(to.split('/')[0] as Part));
+    expect(doors.map(({ from, to }) => `${from} > ${to}`)).toEqual([]);
+  });
+
+  it('no file brings itself along: of two that need each other, one would find the other half made', () => {
+    const [done, circles] = [new Set<string>(), [] as string[]];
+    const visit = (file: string, way: readonly string[]): void => {
+      if (way.includes(file)) return void circles.push([...way.slice(way.indexOf(file)), file].join(' > '));
+      if (done.has(file)) return;
+      for (const next of brings.get(file) ?? []) visit(next, [...way, file]);
+      done.add(file);
+    };
+    for (const file of files) visit(file, []);
+    expect(circles).toEqual([]);
+  });
+
+  it("the parts' styles stand in styles.css, in the order of the parts, and are brought by nothing else", () => {
+    const listed = [...fs.readFileSync(path.join(SHELL_SRC, 'styles.css'), 'utf8').matchAll(/^@import '\.\/([^']+)';$/gm)].map(([, file]) => file!);
+    const own = ORDER.flatMap((part) => (fs.existsSync(path.join(SHELL_SRC, part)) ? fs.readdirSync(path.join(SHELL_SRC, part)) : []).filter((file) => file.endsWith('.css')).map((file) => `${part}/${file}`));
+    expect(listed.toSorted()).toEqual(own.toSorted());
+    // These two change what the areas say.
+    expect(listed.slice(-2)).toEqual(['look/older-styles.css', 'parts/small-screens.css']);
+    const order = listed.slice(0, -2).map((file) => ORDER.indexOf(file.split('/')[0] as Part));
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+    expect(files.filter((file) => /^import .*\.css';$/m.test(fs.readFileSync(path.join(SHELL_SRC, file), 'utf8')))).toEqual(['main.tsx']);
+  });
+});

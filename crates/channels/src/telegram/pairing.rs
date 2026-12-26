@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rusqlite::{OptionalExtension as _, params};
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_kit::limits::Failures;
 use tilee_kit::secrets::{self, Key, ServerSecret};
@@ -46,11 +47,14 @@ pub enum Found {
 }
 
 /// A code as its person sees it, once.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct Shown {
+#[schemars(rename = "TelegramPairingResponse")]
+pub struct Code {
     code: String,
+    /// It is good until then, and once.
     expires_at: Time,
+    /// The bot's name without "@", once Telegram said it.
     bot: Option<String>,
     /// Opens the chat with the bot and sends it the code.
     link: Option<String>,
@@ -131,12 +135,12 @@ pub fn open_until(everyone: &Everyone<'_>, account: &str) -> Result<Option<Time>
 }
 
 impl Telegram {
-    pub(crate) fn show_code(&self, everyone: &Everyone<'_>, account: &str) -> Result<Shown> {
+    pub(crate) fn show_code(&self, everyone: &Everyone<'_>, account: &str) -> Result<Code> {
         let (code, expires_at) = self.codes.make(everyone, account)?;
         self.shared.kit.log.info("telegram.pairing", &[("account", &format_args!("@{account}"))]);
         let bot = self.itself().name.map(|bot| bot.to_string());
         let link = bot.as_ref().map(|bot| format!("https://t.me/{bot}?start={code}"));
-        Ok(Shown { code: [&code[..4], &code[4..8], &code[8..]].join("-"), expires_at, bot, link })
+        Ok(Code { code: [&code[..4], &code[4..8], &code[8..]].join("-"), expires_at, bot, link })
     }
 
     /// The code was right, so the chat is the account's now: it had none, or this very one. An account has one chat, and one

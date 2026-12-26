@@ -1,5 +1,6 @@
 //! Whether a server has passkeys, and which kinds of signature it accepts.
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_kit::settings::{Env, Origin, Wrong};
 
@@ -26,8 +27,9 @@ pub(super) struct Settings {
 }
 
 /// Why a passkey signs nobody in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "PasskeyProblem")]
 pub(super) enum Problem {
     /// The server had another address when it was made.
     Address,

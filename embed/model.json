@@ -1,5 +1,5 @@
 {
-  "about": "What docker/embed.Dockerfile puts into the image, checked by these SHA-256 sums (embed/fetch_model.py), and the name the service reports. The model is Google's EmbeddingGemma 2, Apache 2.0, at the revision in name; its text part runs as the 8-bit ONNX build from onnx-community, whose vectors equal those of Google's checkpoint (reference.json, server.py --self-test). The tokenizer is Google's own file. A change of any file here is a change of name, so that the hub embeds every widget again.",
+  "about": "What docker/embed.Dockerfile puts into the image, checked by these SHA-256 sums (embed/fetch_model.py), and the name the service reports. The model is Google's EmbeddingGemma 2, Apache 2.0, at the revision in name; its text part runs as the 8-bit ONNX build from onnx-community, whose vectors equal those of Google's checkpoint (reference.json, tilee-embed --check). The tokenizer is Google's own file. A change of any file here is a change of name, so that the hub embeds every widget again.",
   "name": "google/embeddinggemma-2@f9972ac22e696a105c482202646979e33e4b5a1e",
   "licence": "Apache-2.0",
   "onnx": "model_quantized.onnx",

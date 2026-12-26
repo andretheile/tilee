@@ -228,7 +228,7 @@ export class Person extends Visitor {
 
   /**
    * Types into a field of a tile and presses Enter. With a press into it first, as a person has to: the
-   * page stops a tile that takes the keyboard by itself (shell/src/focus-guard.ts), which is what
+   * page stops a tile that takes the keyboard by itself (shell/src/parts/focus-guard.ts), which is what
    * Playwright's fill() looks like to it.
    */
   async type(field: Locator, text: string): Promise<void> {

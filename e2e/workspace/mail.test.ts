@@ -3,7 +3,7 @@
 // stand-in (support/mail-server.ts); what the hub keeps of a mailbox see ../api/workbench/mailbox.test.ts.
 
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { encryptMailbox } from '../../shell/src/login-crypto.ts';
+import { encryptMailbox } from '../../shell/src/server/login-crypto.ts';
 import type { MailboxAnswer, MailboxResponse, SecretsResponse } from '../api/support/types.ts';
 import { waitFor } from './support/wait.ts';
 import { closeWorlds, createWorld, type World } from '../api/support/world.ts';

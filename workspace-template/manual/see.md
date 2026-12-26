@@ -30,7 +30,9 @@ A tile looks different with much in it, and with nothing.
 - `bin/board see <name> --empty`: as a new tile is, before anything is in it.
 - `bin/board see <name> --with <file.json>` (or `-`, from stdin): with the data in this file, such as forty items, names of sixty letters, a missing field, last year's date. Nothing of it is stored. Write the file into `$TMPDIR`, not into this folder.
 
-Try both for a new tile, and after a change of its list or its data's shape.
+- `bin/board see <name> --update`: `updates/<name>/merged/` in the tile's place, when you combine the user's changes with a newer version (`manual/library.md`).
+
+Try the first two for a new tile, and after a change of its list or its data's shape.
 
 ## What it names, and what helps
 
@@ -40,6 +42,7 @@ The faults are looked for in light and dark, in both languages where `widget.jso
 |---|---|
 | is cut off at its side | Let it wrap, or end it with an ellipsis (`text-overflow: ellipsis`, `min-width: 0` in a flex row) |
 | is cut in the middle of its line | `board.fitRows` for a list, which shows only whole rows; fewer parts at this height (`@media (max-height: ...)`) |
+| is broken in its middle | A wider column, or one column fewer; a shorter word; `hyphens: auto` for longer texts. `overflow-wrap: anywhere` lets a column of a grid or a table become narrower than its words: `break-word` does not |
 | wider than its frame | `flex-wrap: wrap`, `minmax(0, 1fr)`; drop what is secondary below a width (`manual/phone.md`) |
 | written in ... px | No size of your own under the base's (`--t-xs` is 11 px). In a chart, draw for the box's own pixels, never a fixed `viewBox` that shrinks |
 | a contrast of ...:1 | Only the board's colours: `--board-fg`, `--board-muted`, and `--board-accent-fg` on the accent. No opacity on text |

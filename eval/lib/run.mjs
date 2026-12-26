@@ -134,7 +134,7 @@ async function observeTile(hub, board, name, { languages = false } = {}) {
 /**
  * The line the page's "Build something new anyway" puts before the original request, under the
  * builder's offer of library entries. It is the product's `LIBRARY_BUILD_NEW_LINE`
- * (shell/src/shared/types.ts); a test compares the two.
+ * (shell/src/gallery/rules.ts); a test compares the two.
  */
 export const BUILD_NEW_LINE = 'Build something new: the user saw what the library has and wants a widget of its own. Do not search the library for this request.';
 
@@ -145,7 +145,8 @@ const FIRST_ANSWER_KEPT = 500;
  * Sends the task's messages in a fresh conversation, one after another, each once the run before it
  * ended, and waits for each run to end or its time to run out (then the run is cancelled). The time
  * limit is per message; the task's time is the sum. What the hub tells of the last run: its status,
- * error, agent, the model of its answer, and how many activity lines (tool uses) all runs showed;
+ * error, agent, the model of its answer, how many activity lines (tool uses) all runs showed, and in how many of them
+ * the builder looked at a tile (`bin/board see`);
  * of the first run, how long it took to its first event and to the first words of its answer.
  * A run that does not end as done sends nothing more.
  *
@@ -161,7 +162,7 @@ export async function converse(hub, task, log) {
   // Everything of the conversation's runs, by run id: the events of a short run can come before
   // the answer to the message that started it.
   const runs = new Map();
-  const of = (id) => runs.get(id) ?? (runs.set(id, { run: null, answer: null, model: null, offers: [], activity: 0, firstEventAt: null, firstWordsAt: null }), runs.get(id));
+  const of = (id) => runs.get(id) ?? (runs.set(id, { run: null, answer: null, model: null, offers: [], activity: 0, looks: 0, firstEventAt: null, firstWordsAt: null }), runs.get(id));
   const listener = (event, data) => {
     if (event !== 'chat' || data?.conversation !== conversation) return;
     if (data.message && data.message.role === 'agent' && data.message.run) {
@@ -175,8 +176,10 @@ export async function converse(hub, task, log) {
       // A run's progress, as the page's chat shows it: activity lines and the answer's words as they come.
       const seen = of(data.run);
       seen.firstEventAt ??= Date.now();
-      if (data.event.type === 'activity') seen.activity += 1;
-      else if (data.event.type === 'text' && String(data.event.text ?? '').trim()) seen.firstWordsAt ??= Date.now();
+      if (data.event.type === 'activity') {
+        seen.activity += 1;
+        if (data.event.labelSaid?.code === 'activity.looking') seen.looks += 1;
+      } else if (data.event.type === 'text' && String(data.event.text ?? '').trim()) seen.firstWordsAt ??= Date.now();
     }
   };
   hub.listeners.add(listener);
@@ -198,7 +201,7 @@ export async function converse(hub, task, log) {
       ms: timed.length === 0 ? null : timed.reduce((sum, e) => sum + e.ms, 0),
       firstEventMs: first.firstEventMs,
       firstWordsMs: first.firstWordsMs,
-      run: { ...last.run, ...(typeof last.run.activity === 'number' ? { activity: exchanges.reduce((sum, e) => sum + (e.run.activity ?? 0), 0) } : {}) },
+      run: { ...last.run, ...usesOf(exchanges) },
       answer: last.answer,
       ...(messages.length > 1 ? { messages: exchanges.map((e) => ({ ms: e.ms, status: e.run.status, firstEventMs: e.firstEventMs, firstWordsMs: e.firstWordsMs, answer: e.answer.slice(0, 1000) })) } : {}),
       ...(offered.length > 0 ? { offered, firstAnswer: exchanges.find((e) => e.firstAnswer).firstAnswer } : {}),
@@ -208,6 +211,10 @@ export async function converse(hub, task, log) {
     hub.listeners.delete(listener);
   }
 }
+
+/** The tool uses and the looks of all these runs, of which the last may not have started. */
+const usesOf = (runs) => (typeof runs.at(-1).run.activity === 'number' ? { activity: sum(runs, 'activity'), looks: sum(runs, 'looks') } : {});
+const sum = (runs, what) => runs.reduce((all, { run }) => all + (run[what] ?? 0), 0);
 
 /** One message and its run; for a builder that offered the library first, also the run after "Build something new anyway". */
 async function oneMessage(hub, task, conversation, text, of, log) {
@@ -223,7 +230,7 @@ async function oneMessage(hub, task, conversation, text, of, log) {
     ms: second.ms === null ? first.ms : first.ms + second.ms,
     firstEventMs: first.firstEventMs,
     firstWordsMs: first.firstWordsMs,
-    run: { ...second.run, ...(typeof second.run.activity === 'number' ? { activity: first.run.activity + second.run.activity } : {}) },
+    run: { ...second.run, ...usesOf([first, second]) },
     answer: second.answer,
     offered,
     firstAnswer: first.answer.slice(0, FIRST_ANSWER_KEPT),
@@ -299,6 +306,7 @@ async function oneRun(hub, conversation, text, limitSeconds, of, log) {
     agent: seen.run.agent ?? null,
     model: seen.model,
     activity: seen.activity,
+    looks: seen.looks,
   };
   const since = (at) => (at === null ? null : Math.max(0, at - started));
   return { startedAt, ms, firstEventMs: since(seen.firstEventAt), firstWordsMs: seen.answer?.trim() ? since(seen.firstWordsAt) : null, run, answer: seen.answer ?? '', offers: seen.offers };
@@ -458,7 +466,7 @@ export async function runTask(hub, session, rawTask, rep, log, options = {}) {
     ...(talk.offeredAgain ? { offeredAgain: talk.offeredAgain } : {}),
     added,
     ...(Object.keys(refreshed).length > 0 ? { refreshed } : {}),
-    ...(looked ? { look: { ok: looked.ok, ...(looked.notMade ? { notMade: true } : {}), words: looked.words, pictures: looked.pictures, ...(looked.steps ? { steps: looked.steps } : {}) } } : {}),
+    ...(looked ? { look: { ok: looked.ok, ...(looked.notMade ? { notMade: true } : {}), words: looked.words, pictures: looked.pictures, ...(looked.steps ? { steps: looked.steps } : {}), ...(looked.faults ? { faults: looked.faults } : {}), ...(looked.notMeasured ? { notMeasured: looked.notMeasured } : {}) } } : {}),
     checks: verdict.checks,
     cleaned,
   };
@@ -467,9 +475,11 @@ export async function runTask(hub, session, rawTask, rep, log, options = {}) {
 /**
  * After a repetition: the board back to the task's baseline, which takes away the folders of the
  * tiles the run added (one commit of the board's history, as the page's restore makes it), and the
- * routines the run added deleted, as the page deletes one. What it removed, or why it could not.
+ * routines the run added deleted, as the page deletes one. The hub keeps what a tile holds under its
+ * name, for when it comes back, so an added tile is emptied first: the next builder may choose the
+ * same name for its own. What it removed, or why it could not.
  */
-async function cleanUp(hub, session, baseline, routinesBefore, routinesAfter, log) {
+export async function cleanUp(hub, session, baseline, routinesBefore, routinesAfter, log) {
   const cleaned = { tiles: [], routines: [] };
   try {
     const known = new Set((routinesBefore ?? []).map((r) => r.id));
@@ -482,6 +492,7 @@ async function cleanUp(hub, session, baseline, routinesBefore, routinesAfter, lo
     const kept = new Set(Object.values(baseline.names));
     const baselineWidgets = new Set(JSON.parse(baseline.shape).widgets.map((w) => w.slice(0, w.lastIndexOf('@'))));
     cleaned.tiles = Object.keys(draft.widgets ?? {}).filter((name) => !baselineWidgets.has(name) && !kept.has(name));
+    for (const tile of cleaned.tiles) await hub.call('PUT', `/api/data/${encodeURIComponent(tile)}`, 'null', { raw: true });
     if (shape(published) !== baseline.shape || draft.hasUnpublishedChanges || cleaned.tiles.length > 0) await restore(hub, baseline.sha, baseline.shape);
     if (cleaned.tiles.length + cleaned.routines.length > 0) log(`  cleaned up: ${[...cleaned.tiles.map((t) => `tile ${t}`), ...cleaned.routines.map((r) => `routine "${r}"`)].join(', ')}`);
   } catch (error) {

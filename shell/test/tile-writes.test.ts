@@ -1,17 +1,17 @@
-// The changes of tiles on their way to the hub (shell/src/tile-writes.ts), with a hub that the test
+// The changes of tiles on their way to the hub (shell/src/tile/writes.ts), with a hub that the test
 // takes away and that answers when the test lets it: what is sent, in which order and with which base,
 // and what the tile that wrote hears.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ChangedError, ReplacedError, type DataEntry } from '../src/data-source.ts';
-import { TileWrites, type WriteAnswer, type WritesClient } from '../src/tile-writes.ts';
+import { ChangedError, ReplacedError, type DataEntry } from '../src/tile/data-source.ts';
+import { TileWrites, type WriteAnswer, type WritesAround } from '../src/tile/writes.ts';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 const settled = () => vi.advanceTimersByTimeAsync(0);
 
-/** A hub that keeps what it is sent, as versions `v1`, `v2`, …, and the client in front of it. */
+/** A hub that keeps what it is sent, as versions `v1`, `v2`, …, and the page in front of it. */
 function world() {
   const tiles = new Map<string, DataEntry & { updatedAt: string }>();
   const sent: { name: string; data: unknown; base: string | null | undefined; now: boolean }[] = [];
@@ -34,7 +34,7 @@ function world() {
     if (base !== undefined && base !== now.updatedAt) return { as: 'changed', error: new ChangedError('changed', now) };
     return { as: 'stored', entry: store(name, data, 'mira') };
   };
-  const client: WritesClient = {
+  const around: WritesAround = {
     account: () => 'mira',
     isStill: async (account) => (signedIn === 'unknown' ? null : signedIn === account),
     down: () => away !== null,
@@ -83,7 +83,7 @@ function world() {
     signsIn: (account: typeof signedIn) => void (signedIn = account),
     store,
   };
-  const writes = new TileWrites(client);
+  const writes = new TileWrites(around);
   return { writes, hub, sent, page, datas: () => sent.map((write) => write.data) };
 }
 

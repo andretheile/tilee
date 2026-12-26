@@ -5,6 +5,7 @@
 
 use std::time::Duration;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tilee_kit::{Account, Answer, Record, Time};
 use tilee_rules::agents::{Agent, StaySignedIn};
@@ -29,12 +30,15 @@ pub(crate) struct Access {
 }
 
 /// The same, as pages and the runner are told it.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "AgentAccess")]
 pub(crate) struct Stand {
     stay_signed_in: StaySignedIn,
+    /// The end of a time that is over stays until the next sign-in. Null for always.
     signed_in_until: Option<Time>,
     paused: bool,
+    /// Null for a pause until it is resumed.
     paused_until: Option<Time>,
 }
 

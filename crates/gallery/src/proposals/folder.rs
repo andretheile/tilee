@@ -1,8 +1,9 @@
 //! The folder that a tile gets in the product's gallery, made of what somebody offers here and of what they type for its
 //! card. They are shown all of it and say yes to that very folder, by its hash.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 use tilee_check::gallery::{About, Card, Idea, LICENCE, Project as Theirs, Worded, Words};
 use tilee_check::{Copy, Problem, Project, ShownProject};
 use tilee_kit::{Answer, Refusal};
@@ -14,7 +15,7 @@ use tilee_rules::projects::{Hosts, Name};
 use tilee_rules::taken::File;
 use tilee_rules::text::trim;
 
-use super::stored::AboutProject;
+use super::stored::{AboutProject, New, StoredProject, Thing};
 use crate::library::Offer;
 
 /// Which text a person says yes to when they propose a tile, and the text.
@@ -27,8 +28,9 @@ const CONSENT: (&str, &str) = (
 );
 
 /// What somebody types to share a tile with everyone, and what they were shown of it.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "ContributionRequest")]
 pub struct Typed {
     /// The version of the text that they said yes to.
     pub consent: String,
@@ -47,7 +49,8 @@ pub struct Typed {
     purpose: Purpose,
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, JsonSchema)]
+#[schemars(inline)]
 struct Purpose {
     en: Option<String>,
     de: Option<String>,
@@ -77,8 +80,9 @@ pub struct ProjectFolder {
 }
 
 /// How the project of a tile stands beside what the gallery has.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "ProjectBeside")]
 pub enum Kind {
     /// The gallery has it, with these very packages and hosts.
     There,
@@ -87,8 +91,25 @@ pub enum Kind {
     Changed,
 }
 
-/// The project of a folder as a page shows it: `ContributionProject` in its types.
-#[derive(Serialize)]
+/// The same before anything is typed, with what the gallery says that it is for, if it has one by this name.
+#[derive(Serialize, JsonSchema)]
+#[schemars(inline)]
+pub struct ShownBeside {
+    kind: Kind,
+    name: Name,
+    gallery: Option<TheirPurpose>,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[schemars(inline)]
+struct TheirPurpose {
+    en: String,
+    de: Option<String>,
+}
+
+/// The project of a folder as a page shows it.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "ContributionProject")]
 pub struct ShownFolder<'a> {
     kind: Kind,
     name: &'a Name,
@@ -96,6 +117,7 @@ pub struct ShownFolder<'a> {
     version: &'a str,
     packages: usize,
     hosts: &'a Hosts,
+    /// The version that the gallery has, where this one replaces it, and the one that the tile needs there.
     from: Option<u32>,
     to: u32,
     files: &'a [File],
@@ -187,6 +209,13 @@ impl Folder {
         sha256(stringify(&json!(all)))
     }
 
+    /// The same as a proposal keeps it, with the version of the text that its person said yes to.
+    pub fn kept<'a>(&'a self, consent: &'a str) -> New<'a> {
+        let project = self.project.as_ref().map(|project| StoredProject { about: project.about(), files: project.files.clone() });
+        let Card { version, words, .. } = &self.card;
+        New { of: Thing::Tile, name: &self.name, version: *version, title: &words.en.title, files: &self.files, project, hash: self.hash(), consent }
+    }
+
     /// What is wrong with it by the rules of the gallery.
     pub fn problems(&self) -> Vec<Problem> {
         judge(&self.name, &self.files, self.project.as_ref().map(|project| (&*project.beside.ours.name, &*project.files)))
@@ -241,9 +270,9 @@ impl Beside {
     }
 
     /// What a page is told before anything is typed.
-    pub fn shown(&self) -> Value {
-        let purpose = self.theirs.as_ref().map(|Theirs { about: About { purpose, .. }, .. }| json!({ "en": purpose.en, "de": purpose.de }));
-        json!({ "kind": self.kind(), "name": self.ours.name, "gallery": purpose })
+    pub fn shown(&self) -> ShownBeside {
+        let purpose = |Theirs { about: About { purpose, .. }, .. }: &Theirs| TheirPurpose { en: purpose.en.clone(), de: purpose.de.clone() };
+        ShownBeside { kind: self.kind(), name: self.ours.name.clone(), gallery: self.theirs.as_ref().map(purpose) }
     }
 
     /// The folder of the project, made of what its owner's workspace has.
@@ -282,6 +311,7 @@ impl ProjectFolder {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::Value;
     use tilee_rules::Language;
 
     use super::*;
@@ -327,7 +357,7 @@ mod tests {
         let (shown, kept) = made(Some(theirs(4, "1.2.0")));
         assert_eq!((&shown["kind"], &shown["from"], &shown["to"], &shown["files"]), (&json!("there"), &Value::Null, &json!(4), &json!([])));
         assert_eq!((kept.lock_sha256, kept.hosts), (sha256(lock("1.2.0")), ours.hosts.clone()));
-        assert_eq!(beside(Some(theirs(4, "1.2.0"))).shown(), json!({ "kind": "there", "name": "sync", "gallery": { "en": "Fetches runs.", "de": null } }));
+        assert_eq!(json!(beside(Some(theirs(4, "1.2.0"))).shown()), json!({ "kind": "there", "name": "sync", "gallery": { "en": "Fetches runs.", "de": null } }));
     }
 
     #[test]

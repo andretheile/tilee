@@ -32,6 +32,12 @@ impl Wait {
     pub fn until(then: Time, now: Time) -> Self {
         Self(Duration::from_millis(u64::try_from(then.0 - now.0).unwrap_or(0)))
     }
+
+    /// In whole minutes, for a person: at least one, and never too few.
+    #[must_use]
+    pub fn minutes(self) -> u64 {
+        u64::try_from(self.0.as_millis().div_ceil(60_000)).unwrap_or(u64::MAX).max(1)
+    }
 }
 
 /// Failed tries: whoever failed too often has to wait before the next one.

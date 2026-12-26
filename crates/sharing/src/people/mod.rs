@@ -12,6 +12,7 @@ mod routes;
 
 use std::collections::BTreeSet;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tilee_kit::live::Event;
@@ -32,8 +33,9 @@ pub(crate) use routes::{Marking, routes};
 const PEOPLE: usize = 30;
 
 /// What a person said when they were asked whether a tile may show who they are.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "PeopleAnswer")]
 enum Reply {
     Yes,
     No,
@@ -48,11 +50,13 @@ pub(crate) struct People<'a> {
 }
 
 /// Somebody who said yes, as the tile is told of them.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(rename = "TilePerson")]
 pub(crate) struct Shown {
     pub id: String,
     pub name: String,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(extend("const" = true))]
     owner: bool,
 }
 
@@ -108,8 +112,9 @@ impl<'a> People<'a> {
 }
 
 /// What a page is told to ask one of a tile's people before it shows them the tile.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "TilePeople")]
 pub(crate) struct Knows {
     /// What they said; `None` until they said something.
     answer: Option<Reply>,
@@ -119,14 +124,23 @@ pub(crate) struct Knows {
     author: Option<Author>,
     /// Where else the tile is shown, without its people.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    also_shown: Vec<&'static str>,
+    also_shown: Vec<Place>,
+}
+
+/// Where a tile is shown to whoever comes by.
+#[derive(Clone, Copy, Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline)]
+enum Place {
+    Page,
+    Link,
 }
 
 /// The same for `person`; `None` while the tile does not know its people, or when they are none of them.
 pub(crate) fn known_to(everyone: &Everyone<'_>, person: &str, TileId { owner, name }: &TileId, board: &Board) -> Answer<Option<Knows>> {
     let Some(people) = People::known(everyone, owner, board, name)?.filter(|people| people.has(person)) else { return Ok(None) };
     let (audience, tile) = (everyone.audience(owner, name)?, &board.tiles[name]);
-    let also_shown = [("page", audience.page), ("link", audience.link.is_some())].into_iter().filter(|(_, is)| *is).map(|(place, _)| place);
+    let also_shown = [(Place::Page, audience.page), (Place::Link, audience.link.is_some())].into_iter().filter(|(_, is)| *is).map(|(place, _)| place);
     Ok(Some(Knows {
         answer: people.kept.reply(person)?,
         others: people.accounts.len() - 1,

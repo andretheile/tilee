@@ -84,6 +84,20 @@ impl Repository {
         Ok(read)
     }
 
+    /// The texts of files, each at a path in a commit of its own. `None` for what is none, or has more than `most` bytes.
+    pub async fn texts(&self, files: &[(&str, String)], most: u64) -> Result<Vec<Option<String>>> {
+        let names: Vec<_> = files.iter().map(|(commit, path)| format!("{commit}:{path}")).collect();
+        let objects: Vec<_> = self.git.objects(&names).await?.into_iter().map(|object| object.filter(|object| object.kind == "blob" && object.size <= most)).collect();
+        // Most commits leave most files as they were.
+        let sizes: BTreeMap<_, _> = objects.iter().flatten().map(|object| (object.name.as_str(), object.size)).collect();
+        let mut texts = BTreeMap::new();
+        for some in in_lots(sizes, |(_, size)| *size) {
+            let contents = self.git.contents(some.into_iter().map(|(name, _)| name)).await?;
+            texts.extend(contents.into_iter().map(|(name, content)| (name, String::from_utf8_lossy(&content).into_owned())));
+        }
+        Ok(objects.iter().map(|object| texts.get(&object.as_ref()?.name).cloned()).collect())
+    }
+
     /// The text of the file at a path; `None` when there is none, or something else.
     pub async fn text(&self, place: Place<'_>, path: &str, most: u64) -> Result<Option<String>> {
         let found = self.find(place, &[path]).await?;

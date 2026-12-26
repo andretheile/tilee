@@ -6,19 +6,21 @@
 
 use std::borrow::Cow;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use super::colour::Colour;
 use super::{Font, Plate, Scheme, Style, Variant};
 
 /// Something there is once for light and once for dark.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(inline)]
 pub struct Both<T> {
     pub light: T,
     pub dark: T,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 pub struct Palette {
     pub bg: Colour,
     pub surface: Colour,
@@ -33,7 +35,8 @@ pub struct Palette {
 }
 
 /// What a look is drawn from. As JSON it is what the page is given of a look of a person's own, which it has no table for.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(rename = "OwnLookValues")]
 pub struct Preset {
     #[serde(flatten)]
     pub palette: Both<Palette>,

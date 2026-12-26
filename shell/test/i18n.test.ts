@@ -8,7 +8,6 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { de } from '../src/i18n/de.ts';
 import { formatDate, formatFixed, formatNumber, formatRelative, loadGerman, setLanguage, t, tx } from '../src/i18n/index.ts';
 import { ERROR_SENTENCES, secretNameText } from '../src/i18n/errors.ts';
-import { secretNameProblem } from '../src/shared/index.ts';
 import { englishOf, placesOf, scanShell, type Found } from './i18n-scan.ts';
 
 // The German catalog is a file of its own in the page; here it is loaded once, before the first switch to German.
@@ -39,7 +38,7 @@ describe('the German catalog', () => {
     const inside = /\b(?:hub|workspaces?|agents?|secrets?|tokens?|notices?|committed|commits?|logins?|Claude Code|Codex|Antigravity|Grok Build)\b/i;
     const insideGerman = /\b(?:Hub|Arbeitsbereich(?:s|e|en)?|Agent(?:en)?|Tokens?|Secrets?|Benachrichtigung(?:en)?|Commits?|committet|Claude Code|Codex|Grok Build)\b/;
     const words = (text: string) => text.replace(/\{\w+\}/g, '').replace(literal, '');
-    const administrators = new Set(['components/Accounts.tsx', 'components/NewAccounts.tsx', 'components/NoticesPanel.tsx', 'i18n/errors.ts']);
+    const administrators = new Set([...['AccountRow.tsx', 'DeletePanel.tsx', 'NewAccounts.tsx', 'Removals.tsx', 'words.ts'].map((file) => `entry/admin/${file}`), 'page/notices/administrator.ts', 'i18n/errors.ts']);
     const found = scan.keys
       .filter((f) => !f.text.endsWith('#search') && (inside.test(words(f.text)) || insideGerman.test(words(catalog[f.text]!))))
       .filter((f) => !(administrators.has(f.file) && /workspace/i.test(f.text)));
@@ -62,6 +61,16 @@ describe('the German catalog', () => {
   it('holds nothing the page does not say', () => {
     const stale = Object.keys(catalog).filter((key) => !scan.strings.has(key));
     expect(stale, 'in the catalog, but no file of the page has it').toEqual([]);
+  });
+
+  it('has each sentence in one of its files only, where the last would hide the others', async () => {
+    const files = import.meta.glob<Record<string, Record<string, string>>>('../src/i18n/de/*.ts', { eager: true });
+    const at = new Map<string, string[]>();
+    for (const [file, sentences] of Object.entries(files)) {
+      for (const key of Object.values(sentences).flatMap((part) => Object.keys(part))) at.set(key, [...(at.get(key) ?? []), file]);
+    }
+    expect([...at].filter(([, where]) => where.length > 1)).toEqual([]);
+    expect([...at.keys()].sort()).toEqual(Object.keys(catalog).sort());
   });
 
   it('has a sentence of the page for the error codes it knows, in both languages', () => {
@@ -122,10 +131,13 @@ describe('a sentence in each language', () => {
 
   it('says what the hub’s shared checks say, in English the same words', () => {
     setLanguage('en');
-    for (const name of ['', 'lower_case', 'NODE_OPTIONS', 'PATH', 'WEATHER_API_KEY', 'A']) expect(secretNameText(name), name).toBe(secretNameProblem(name));
+    const form = 'The name of a key is 2 to 64 capital letters, digits and underscores, starting with a letter, such as WEATHER_API_KEY.';
+    const prefix = "The name of a key may not start with NODE_: such a name could change how the server's tools run.";
+    const reserved = "PATH cannot be the name of a key: it would change how the server's tools run.";
+    expect(['', 'lower_case', 'NODE_OPTIONS', 'PATH', 'WEATHER_API_KEY', 'A'].map(secretNameText)).toEqual([form, form, prefix, reserved, null, form]);
     setLanguage('de');
     expect(secretNameText('NODE_OPTIONS')).toContain('NODE_');
-    expect(secretNameText('NODE_OPTIONS')).not.toBe(secretNameProblem('NODE_OPTIONS'));
+    expect(secretNameText('NODE_OPTIONS')).not.toBe(prefix);
   });
 
   it('puts elements in their places with tx', () => {

@@ -3,7 +3,7 @@
 
 import fs from 'node:fs';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { encryptMailbox } from '../../../shell/src/login-crypto.ts';
+import { encryptMailbox } from '../../../shell/src/server/login-crypto.ts';
 import { triggers } from '../support/connector-world.ts';
 import { refusal } from '../support/database-world.ts';
 import { fakeEncrypted, runnerKey, type RunnerKey } from '../support/runner-key.ts';

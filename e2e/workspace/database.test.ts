@@ -38,10 +38,11 @@ const data = async (name: string) => (await page.get(`/api/data/${name}`)).data;
 let runs = 0;
 /** What a command of an agent's says, and with what it ends. */
 async function says(agent: 'builder' | 'assistant', command: string): Promise<string> {
-  const said = `/tmp/said-${(runs += 1)}`;
+  // What it leaves in a home stays when the run is over.
+  const said = `/home/${agent === 'builder' ? 'work' : 'quiet'}/said-${(runs += 1)}`;
   await workspace.sh(program('do.sh', `(${command}) > ${said} 2>&1; echo "exit $?" >> ${said}`));
   await (await chat.says('Do it [fake:run do.sh]', agent)).answer();
-  return workspace.sh(`cat ${said}`);
+  return workspace.asRoot(`cat ${said}`);
 }
 
 describe('the database of a workspace', () => {

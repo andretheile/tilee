@@ -9,7 +9,7 @@ use tilee_rules::internet::Level;
 use tilee_rules::said::Sentence;
 
 use super::checked::{Checked, FileTools, Variables};
-use super::cli::{Args, Ask, Asked, By, Call, Cli, Login, Manual, SignIn, TO_END, Work, says};
+use super::cli::{Args, Ask, Asked, By, Call, Cli, Login, Manual, Records, SignIn, TO_END, Work, says};
 use super::failures::kind_in;
 use super::heard::{Heard, Reader, Wrong, text};
 use crate::said::say;
@@ -48,6 +48,8 @@ pub const COPILOT: Cli = Cli {
         ends_well: false,
         names_have_levels: false,
     },
+    // Seen with 1.0.116.
+    records: Records { of_sessions: &[".copilot/session-state/*"], removes_old_ones: false, of_starts: &[".copilot/logs/*"] },
     check: Checked {
         login: ".copilot/config.json",
         has_stand_in: false,

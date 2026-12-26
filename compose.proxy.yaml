@@ -22,6 +22,11 @@ services:
     image: caddy:2.11-alpine
     container_name: board-caddy
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
     depends_on:
       hub:
         condition: service_healthy

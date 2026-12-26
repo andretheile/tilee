@@ -26,7 +26,7 @@ import {
   SECRET_RESERVED_PREFIXES,
 } from '../shared/index.ts';
 import { formatNumber, t } from './index.ts';
-import { settingsPlace } from '../settings-place.ts';
+import { settingsPlace } from '../words/settings-place.ts';
 
 /**
  * For a person whose builder an administrator switched off: the chat's and the empty board's one
@@ -72,11 +72,11 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   invalid_reset: () => t('This link is not valid: it may have been used or have expired.'),
   invalid_language: () => t('This language cannot be chosen.'),
   invalid_timezone: () => t('That is not a time zone. Choose one from the list.'),
-  // Passkeys; Passkeys.tsx has its own words for the rest of their codes.
+  // Passkeys; entry/passkeys.ts has its own words for the rest of their codes.
   bad_passkey: () => t("That passkey didn't sign you in. Try again, or sign in with your password."),
   passkeys_off: () => t('This server offers no passkeys now. Sign in with your password.'),
   too_many_passkeys: () => t('A board has at most 10 passkeys. Remove one to add another.'),
-  // Sign-in through another service; SignIns.tsx has its own words where a place knows better.
+  // Sign-in through another service; entry/signing-in/providers.tsx has its own words where a place knows better.
   oidc_off: () => t('This server offers no sign-in through another service.'),
   unknown_provider: () => t('This server offers no sign-in through this service.'),
   oidc_unreachable: () => t("The other service doesn't answer right now. Try again in a while."),
@@ -148,6 +148,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   codes_off: () => t('This server sends no e-mails, so no code can be sent.'),
   invalid_address: () => t("That doesn't look like an e-mail address. Check it for typos."),
   too_many_codes: () => t("We've already sent several codes to this address. Use the newest one, or wait an hour and try again."),
+  too_many_mails: () => t('Many people are asking for a code right now, more than this server can send. Try again in an hour.'),
   mail_unavailable: () => t("We can't send e-mails right now. Please try again in a few minutes."),
   no_challenge: () => t('This page has expired. Enter your e-mail address again to get a new code.'),
   code_expired: () => t('That code has expired. Ask for a new one: it only takes a moment.'),
@@ -306,6 +307,12 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   not_prepared: () => t('Nothing is prepared for the gallery yet: the builder makes the copy first.'),
   consent_outdated: () => t('The text of the consent changed. Read it again before you offer.'),
   changed: () => t('This changed since it was shown. Look at it again.'),
+  // Looks of the gallery and one's own.
+  unknown_look: () => t('This look is no longer there.'),
+  too_many_looks: () => t('Your board has as many looks of its own as it can have. Remove one in the settings, under Look, then try again.'),
+  look_changed: () => t('You changed this look since you took it, so it was not replaced.'),
+  look_taken: () => t('This look is still as you took it. Once you have changed its colours, its corners or its font, you can share yours.'),
+  look_known: () => t('The gallery has a look with exactly these colours, corners and font already.'),
   // A tile's instructions for the assistant.
   no_playbook: () => t('This tile has no instructions for the assistant.'),
   playbook_broken: () => t('These instructions do not have the form instructions for the assistant must have, so they cannot be switched on. Ask your builder to write them again.'),

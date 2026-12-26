@@ -6,31 +6,33 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::response::IntoResponse;
-use axum::routing::{get, post};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use tilee_boards::{Boards, View};
-use tilee_kit::{Answer, Caller, Kit, Refusal, Routes, Who};
+use tilee_kit::typed::{get, post};
+use tilee_kit::{Answer, Caller, Kit, Refusal, Routes, Time, Who};
 use tilee_rules::names::TileName;
 use tilee_rules::said::Sentence;
 use tilee_rules::{say, text};
 use tilee_workspaces::{Why, Workspaces};
 use url::Url;
 
-use crate::guided::{Guide, Guided, Line, Stopped, Triggers};
+use crate::guided::{Guide, Guided, Line, Step, Stopped, Triggers};
 use crate::secrets::Secrets;
 
 struct Connect;
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+#[schemars(inline)]
 struct Link {
     url: String,
     #[serde(default, deserialize_with = "Line::if_any")]
     note: Option<Line<300>>,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+#[schemars(inline)]
 struct Question {
     #[serde(default, deserialize_with = "Line::if_any")]
     label: Option<Line<120>>,
@@ -96,7 +98,14 @@ pub(crate) fn routes(this: &Arc<Connects>) -> Routes {
         .and(this.guided.routes("/api/connects", "/api/workspace/connects"))
 }
 
-async fn start(State(this): This, caller: Caller, Path(tile): Path<String>) -> Answer<impl IntoResponse> {
+/// The id of what began.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "ConnectBegun")]
+struct Begun {
+    connect: String,
+}
+
+async fn start(State(this): This, caller: Caller, Path(tile): Path<String>) -> Answer<(StatusCode, Json<Begun>)> {
     let (tile, account) = (crate::tile_name(&tile)?, &caller.account);
     // The runner takes the script from the folder that the draft is of.
     let draft = this.boards.board(account, View::Draft).await?;
@@ -105,14 +114,88 @@ async fn start(State(this): This, caller: Caller, Path(tile): Path<String>) -> A
         return Err(Refusal::conflict("no_connect_script", format!("widgets/{tile}/widget.json has no connect script")));
     }
     this.secrets.held(account).await?;
-    let id = this.guided.begin(account, tile, |_| Ok(())).await?;
-    Ok((StatusCode::ACCEPTED, Json(json!({ "connect": id }))))
+    let connect = this.guided.begin(account, tile, |_| Ok(())).await?;
+    Ok((StatusCode::ACCEPTED, Json(Begun { connect })))
 }
 
-async fn now(State(this): This, caller: Caller) -> Json<Value> {
-    let mut answer = json!({ "connect": this.guided.now(&caller.account) });
-    if let Some(end) = this.guided.last_end(&caller.account) {
-        answer["ended"] = end;
+/// The account's connection that goes on, and how its last one ended, as [`Guided`] writes them.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "Connects")]
+struct Shown {
+    #[schemars(with = "Option<Going>")]
+    connect: Option<Value>,
+    /// For a page that did not hear it, for some minutes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<Told>")]
+    ended: Option<Value>,
+}
+
+/// One that goes on.
+#[derive(JsonSchema)]
+#[expect(dead_code, reason = "it only says so to the page")]
+#[schemars(rename = "ConnectGoing", rename_all = "camelCase")]
+struct Going {
+    id: String,
+    widget: TileName,
+    started_at: Time,
+    /// The last one; null before the first.
+    step: Option<Step<Link, Question>>,
+}
+
+/// What a page is told of one: each step, and how it ended.
+#[derive(JsonSchema)]
+#[expect(dead_code, reason = "it only says so to the page")]
+#[schemars(rename = "ConnectTold")]
+struct Told {
+    #[schemars(flatten)]
+    step: Step<Link, Question>,
+    connect: String,
+    widget: TileName,
+}
+
+async fn now(State(this): This, caller: Caller) -> Json<Shown> {
+    Json(Shown { connect: this.guided.now(&caller.account), ended: this.guided.last_end(&caller.account) })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use schemars::schema_for;
+
+    use super::*;
+    use crate::guided;
+
+    /// The names that a type has at this step, and those that it must have.
+    fn names<T: JsonSchema>(step: &str) -> [BTreeSet<String>; 2] {
+        let schema = schema_for!(T).to_value();
+        let at_step = schema["oneOf"].as_array().into_iter().flatten().find(|one| one["properties"]["step"]["const"] == step);
+        let parts = || [Some(&schema), at_step].into_iter().flatten();
+        let all = parts().filter_map(|part| part["properties"].as_object()).flat_map(|names| names.keys().cloned());
+        let must = parts().filter_map(|part| part["required"].as_array()).flatten().filter_map(|name| name.as_str().map(str::to_owned));
+        [all.collect(), must.collect()]
     }
-    Json(answer)
+
+    fn is_as_said<T: JsonSchema>(written: &Value) {
+        let is: BTreeSet<_> = written.as_object().unwrap().keys().cloned().collect();
+        let [may, must] = names::<T>(written["step"].as_str().unwrap_or_default());
+        assert!(is.is_subset(&may) && is.is_superset(&must), "{written} has not the names {may:?}, of which {must:?} have to be there");
+    }
+
+    #[test]
+    fn the_page_gets_what_it_is_said_to_get() {
+        let key = r#"{ "kty": "EC", "crv": "P-256", "x": "MKBCTNIcKUSDii11ySs3526iDZ8AiTo7Tu6KPAqv7D4", "y": "4Etl6SRW2YiLUrN5vfvVHuhp7x8PxltmWWlbbM4IFyM" }"#;
+        let steps = [
+            r#"{ "step": "link", "url": "https://example.com/", "note": "Sign in" }"#.to_owned(),
+            format!(r#"{{ "step": "need-code", "publicKey": {key} }}"#),
+            r#"{ "step": "done", "ok": true }"#.to_owned(),
+        ];
+        for step in steps {
+            let [going, told] = guided::written::<Connect>(TileName::try_from("bank".to_owned()).unwrap(), serde_json::from_str(&step).unwrap());
+            is_as_said::<Told>(&told);
+            is_as_said::<Step<Link, Question>>(&going["step"]);
+            let names_of: BTreeSet<_> = going.as_object().unwrap().keys().cloned().collect();
+            assert_eq!(names_of, names::<Going>("")[0], "{going}");
+        }
+    }
 }

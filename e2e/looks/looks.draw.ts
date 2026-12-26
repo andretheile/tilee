@@ -4,13 +4,14 @@
 //
 //   pnpm looks                      every look of the picker, without the variants
 //   LOOKS=calm,cookbook pnpm looks  only these: styles, or looks of a person's own from own/
+//   LOOKS=looks/quay.json …         the look of a file: one's own, or as a gallery has it
 
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { STYLE_LOOKS } from '../../shell/src/shared/looks.ts';
 import { DEFAULT_THEME, themeBase } from '../../shell/src/shared/theme.ts';
-import { THEME_STYLES, type ThemeFile, type ThemeStyle } from '../../shell/src/shared/types.ts';
+import { THEME_STYLES, type ThemeFile, type ThemeStyle } from '../../shell/src/shared/theme-file.ts';
 import { apiCall, claudeReady, expect, test } from '../support/server.ts';
 import { ownLook, ownLooks, sampleBoard, type Lang } from './board.ts';
 import { measure } from './measure.ts';
@@ -20,11 +21,11 @@ const DESK = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
 const looks: readonly string[] = process.env.LOOKS
-  ? process.env.LOOKS.split(',').map((name) => [...THEME_STYLES, ...ownLooks].find((look) => look === name.trim()) ?? unknown(name))
+  ? process.env.LOOKS.split(',').map((name) => (name.trim().endsWith('.json') ? name.trim() : ([...THEME_STYLES, ...ownLooks].find((look) => look === name.trim()) ?? unknown(name))))
   : THEME_STYLES.filter((style) => !STYLE_LOOKS[style].variantOf);
 
 function unknown(name: string): never {
-  throw new Error(`LOOKS: there is no look "${name}"; the styles are ${THEME_STYLES.join(', ')}, the looks of one's own ${ownLooks.join(', ')}`);
+  throw new Error(`LOOKS: there is no look "${name}"; the styles are ${THEME_STYLES.join(', ')}, the looks of one's own ${ownLooks.join(', ')}, and any file of a look`);
 }
 
 async function draw(page: Page, name: string, touch: boolean): Promise<void> {
@@ -35,8 +36,9 @@ async function draw(page: Page, name: string, touch: boolean): Promise<void> {
   fs.writeFileSync(path.join(OUT, `${name}.json`), JSON.stringify(await measure(page, touch)));
 }
 
-for (const look of looks) {
-  const own = ownLooks.includes(look) ? ownLook(look) : null;
+for (const asked of looks) {
+  const own = asked.endsWith('.json') || ownLooks.includes(asked) ? ownLook(asked) : null;
+  const look = own?.name ?? asked;
   const style = own?.base ?? (look as ThemeStyle);
   for (const mode of ['light', 'dark'] as const) {
     for (const lang of ['en', 'de'] as const satisfies readonly Lang[]) {

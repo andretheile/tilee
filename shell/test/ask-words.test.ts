@@ -4,8 +4,8 @@
 
 import fs from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Ask, AskChange, AskEntered, AskEnding } from '../src/shared/index.ts';
-import { changeText, needText, outcomeText, seesText } from '../src/ask-words.ts';
+import type { Ask, AskChange, AskEntered, AskEnding } from '../src/server/index.ts';
+import { changeText, needText, outcomeText, seesText } from '../src/sharing/ask-words.ts';
 import { loadGerman, setLanguage } from '../src/i18n/index.ts';
 
 type Said<T> = T & { en: string; de: string };

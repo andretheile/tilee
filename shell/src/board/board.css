@@ -1,0 +1,1812 @@
+/*
+ * The board: the head of its page, its tiles, arranging them, a tile opened, a board on a wall.
+ */
+
+/* ---------------------------------------------------------------- the page's head on the board */
+
+.board-title {
+  font-size: var(--fs-title);
+  font-weight: var(--fw-strong);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.board-date {
+  margin-top: 4px;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
+/*
+ * The board's bar: its controls in one row, each as high as the others (a finger's 44 pixels on a
+ * touch screen), the same gap between them, the account at the end.
+ */
+.board-bar {
+  --bar-control: 34px;
+}
+
+.board-bar .topbar-actions {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.board-bar .topbar-actions :is(.button, button.ws-offline) {
+  height: var(--bar-control);
+}
+
+.add-tile {
+  position: relative;
+}
+
+/*
+ * On a wide screen the bar stays in view while the board scrolls, and once it has scrolled the bar
+ * takes a smaller, quieter form: the name smaller, the date gone, a plate behind it. Not on a phone,
+ * and not on a low screen (a phone on its side), where it would take the board's room: there it
+ * scrolls away, and "Back to the top" brings it back.
+ */
+@media (min-width: 721px) and (min-height: 501px) {
+  .board-bar {
+    position: sticky;
+    top: 0;
+    z-index: 25;
+    margin-right: calc(-1 * var(--pad));
+    margin-left: calc(-1 * var(--pad));
+    padding-right: var(--pad);
+    padding-left: var(--pad);
+    /* Its height changes at once, not over time: use-pinned-bar.ts measures what the smaller form leaves. */
+    transition: background-color 0.18s ease, box-shadow 0.18s ease;
+    /* What is in the bar moves when it takes its smaller form: the browser does not hold the page by it. */
+    overflow-anchor: none;
+  }
+
+  /* What the keyboard's focus scrolls to stays clear of the bar. */
+  :root:has(.board-bar) {
+    scroll-padding-top: 72px;
+  }
+
+  .board-bar[data-scrolled] {
+    margin-bottom: var(--bar-rest, 0px);
+    padding-top: 6px;
+    padding-bottom: 6px;
+    background: color-mix(in srgb, var(--board-bg) 86%, transparent);
+    -webkit-backdrop-filter: blur(14px) saturate(1.3);
+    backdrop-filter: blur(14px) saturate(1.3);
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--board-border) 60%, transparent);
+  }
+
+  .board-bar[data-scrolled] .board-title {
+    font-size: var(--fs-xl);
+  }
+
+  .board-bar[data-scrolled] .board-date {
+    display: none;
+  }
+
+  :root[data-backdrop] .board-bar[data-scrolled] .topbar-heading {
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+}
+
+@media (min-width: 721px) and (min-height: 501px) and (pointer: fine) {
+  .board-bar[data-scrolled] {
+    --bar-control: 30px;
+  }
+}
+
+/*
+ * With the chat open beside the board, the bar's buttons stand left of the chat's panel (420 pixels
+ * and its 12 from the edge, and 12 between), so the bell and the person's button and their menus,
+ * which open leftwards under them, stay in reach. Only the bar's inner room changes: it keeps its
+ * one row and its height, the board's name shortens, and nothing under the bar moves. The page is
+ * centred at most 1680 wide, so what lies beside it already counts. On a phone the chat is the whole
+ * screen.
+ */
+@media (min-width: 721px) {
+  .page[data-chat-open] .board-bar {
+    flex-wrap: nowrap;
+    padding-right: max(0px, calc(444px - var(--pad) - max(0px, (100vw - 1680px) / 2)));
+  }
+
+  .page[data-chat-open] .board-bar .topbar-actions {
+    flex-shrink: 0;
+  }
+}
+
+/* Where the bar stays in view, it reaches the page's edge (above) and holds the page's room itself. */
+@media (min-width: 721px) and (min-height: 501px) {
+  .page[data-chat-open] .board-bar {
+    padding-right: max(var(--pad), calc(444px - max(0px, (100vw - 1680px) / 2)));
+  }
+}
+
+/*
+ * "Back to the top" (ToTop.tsx), in the lower right corner, above the home indicator and beside the
+ * board's dock in its middle. Hidden, it is out of the pointer's and the keyboard's way. With the chat
+ * open it moves left of the chat's panel, clear of its writing field and Send; on a phone the chat is
+ * the whole screen and it goes. It floats like the dock and gives way to "Press to use" as the dock
+ * does (float-clear.ts).
+ */
+.to-top {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 16;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--board-fg) 16%, var(--board-border));
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--board-surface) 94%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow: 0 8px 24px -10px rgb(20 18 16 / 0.3);
+  color: var(--board-fg);
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(8px);
+  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0s linear 0.18s;
+}
+
+.to-top[data-shown] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.to-top[data-shown][data-give-way] {
+  opacity: 0;
+}
+
+.to-top:hover {
+  background: var(--board-surface);
+}
+
+@media (pointer: coarse) {
+  .to-top {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (min-width: 721px) {
+  .page[data-chat-open] .to-top {
+    right: calc(444px + max(12px, env(safe-area-inset-right)));
+  }
+}
+
+@media (max-width: 720px) {
+  .page[data-chat-open] .to-top {
+    display: none;
+  }
+}
+
+.ws-offline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background: var(--hover);
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+  white-space: nowrap;
+}
+
+/* The board's foot stands at the page's end, also when there are few tiles or none: the tiles take
+   the room between the bar and the foot, and the page's padding keeps the foot above the dock. */
+.board-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.board-page > main {
+  flex: 1 0 auto;
+}
+
+/*
+ * Text that sits on the page itself gets a plate while there is a background, with the same fill
+ * and backdrop filter as the tiles, so the contrast the tokens keep on a tile holds there too.
+ */
+:root[data-backdrop] :is(.topbar-heading, .conn, .ws-offline, .empty, .back-link) {
+  background: var(--tile-fill, var(--board-surface));
+  -webkit-backdrop-filter: var(--tile-backdrop, none);
+  backdrop-filter: var(--tile-backdrop, none);
+  box-shadow: var(--tile-shadow);
+}
+
+/* Where the bar's heading is the way back to the board (the pages around it), the link has the plate. */
+:root[data-backdrop] .board-bar:not([data-place='board']) .topbar-heading {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+:root[data-backdrop] .ws-offline {
+  background: var(--tile-fill, var(--board-surface));
+}
+
+.edit-notice {
+  border-color: color-mix(in srgb, var(--board-danger) 40%, var(--board-border));
+  background: color-mix(in srgb, var(--board-danger) 7%, var(--board-surface));
+}
+
+.edit-notice > svg {
+  color: var(--board-danger);
+}
+
+.edit-notice[data-tone='info'] {
+  border-color: color-mix(in srgb, var(--board-accent) 30%, var(--board-border));
+  background: color-mix(in srgb, var(--board-accent) 7%, var(--board-surface));
+}
+
+.edit-notice[data-tone='info'] > svg {
+  color: var(--board-accent);
+}
+
+/* The board while the workspace is not ready. */
+.board-wait {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  max-width: 520px;
+  margin: 24px auto 0;
+  padding: 26px 16px;
+  border: 1px dashed var(--board-border);
+  border-radius: 14px;
+  color: var(--board-muted);
+  font-size: var(--fs-l);
+  text-align: center;
+}
+
+/* The head's mark of a board without a workspace: a button to the First steps card. */
+button.ws-offline {
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+button.ws-offline:hover {
+  color: var(--board-fg);
+}
+
+/* ---------------------------------------------------------------- tiles */
+
+.tile-alert {
+  display: grid;
+  place-items: center;
+  color: var(--board-danger);
+}
+
+.tile-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: inherit;
+}
+
+/* While arranging, the size badge and the remove button stand at the bar's end: the marks give them their place. */
+.grid[data-arranging] .tile-bar > :is(.tile-alert, .share-badge, .tile-embed-note, .tile-owner, .tile-refresh) {
+  visibility: hidden;
+}
+
+.tile[data-collapsed] > :is(.tile-more, .tile-refresh-error, .tile-needs-workspace) {
+  display: none;
+}
+
+.tile-collapse svg {
+  transform: rotate(180deg);
+  transition: transform 0.15s;
+}
+
+.tile[data-collapsed] .tile-collapse svg {
+  transform: none;
+}
+
+/*
+ * A bar that collapsed by itself (its page says it has nothing to show): "Nothing yet", muted, right
+ * after the title, which then takes only its own width; the note gives way first.
+ */
+.tile-title:has(+ .tile-quiet-note) {
+  flex-grow: 0;
+}
+
+.tile-quiet-note {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile[data-collapsed] .tile-collapse {
+  opacity: 1;
+}
+
+/* Greyed while the workspace is offline: the choice is kept with the board. */
+button.tile-collapse:disabled {
+  cursor: not-allowed;
+}
+
+.tile:is([data-collapsed], :hover, :focus-within) button.tile-collapse:disabled {
+  opacity: 0.45;
+}
+
+@media (hover: none) {
+  button.tile-collapse:disabled {
+    opacity: 0.45;
+  }
+}
+
+.tile-collapse:disabled:hover {
+  background: transparent;
+  color: var(--board-muted);
+}
+
+/* More at a cover's foot: only in the phone's column, while drawn content runs below its frame (below). */
+.tile-more {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  /* A folder whose cover the page makes: as many lines as it has tiles (at most what its height holds), and "Also". */
+  .grid[data-narrow]:not([data-arranging]) .folder-lines {
+    flex: none;
+  }
+
+  /* Its foot fades out over 24 pixels, and More opens the tile: a tap of 44 pixels, on a line below the
+     body, which adds to the cell as a strip does, so that it covers nothing of a row. */
+  .grid[data-narrow]:not([data-arranging]) .tile-body[data-more] + .tile-more {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 4px 10px 8px;
+  }
+
+  .tile-more::before {
+    content: '';
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    left: 0;
+    height: 24px;
+    background: linear-gradient(to bottom, transparent, var(--board-surface));
+    pointer-events: none;
+  }
+}
+
+.tile-more-button {
+  position: relative;
+  min-height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-pill);
+  background: var(--board-surface);
+  box-shadow: var(--shadow);
+  color: var(--board-fg);
+  font: inherit;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+
+.tile-more-button::after {
+  content: '';
+  position: absolute;
+  inset: -9px -7px;
+}
+
+.tile-more-button:hover {
+  border-color: var(--board-accent);
+}
+
+.tile-owner-handle {
+  color: var(--board-muted);
+  font-weight: var(--fw-regular);
+}
+
+/* An address on another server breaks, and is never cut (parts/parts.css). */
+.tile-owner-handle.far-address {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* A handle never shrinks: the name beside it gives way (parts/parts.css). */
+.tile-owner-handle {
+  flex: none;
+  min-width: max-content;
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+.arrange-tray-label {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* ---------------------------------------------------------------- refresh status on tiles */
+
+.tile-refresh {
+  display: inline-flex;
+  /* Shrinks long before the title does (flex-shrink is weighed by width). */
+  flex: 0 1000 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 12px;
+  overflow: hidden;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  white-space: nowrap;
+}
+
+.tile-refresh > svg {
+  flex: none;
+}
+
+@container (max-width: 300px) {
+  .tile-refresh-label {
+    display: none;
+  }
+}
+
+.tile-refresh-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/*
+ * At rest the bar does not say how current a tile is: that shows on hover and on focus within it, and
+ * is in the title's tooltip and the tile's menu. What runs stays, as its spinner alone; what is wrong
+ * is the tile's one mark.
+ */
+.tile:not(:hover, :focus-within) .tile-refresh:not([data-state='pending']) {
+  display: none;
+}
+
+.tile:not(:hover, :focus-within) .tile-refresh-label {
+  display: none;
+}
+
+.tile-refresh[data-state='failing'] {
+  color: var(--board-danger);
+  font-weight: var(--fw-strong);
+}
+
+.tile-needs-workspace {
+  flex: none;
+  margin: 0 8px 6px;
+  padding: 4px 10px;
+  border-radius: calc(min(var(--board-radius), 14px) * 0.6);
+  background: color-mix(in srgb, var(--board-fg) 6%, transparent);
+  color: color-mix(in srgb, var(--board-fg) 70%, transparent);
+  font-size: var(--fs-s);
+}
+
+/* Someone else's tile has a line under its bar: the strip keeps off it. */
+.tile-shared > .tile-news {
+  margin-top: 6px;
+}
+
+/*
+ * A strip under a tile's bar that says something went wrong: its mark, one sentence in the page's
+ * text, and its one button. In a narrow tile the sentence wraps and the button goes under it, at the
+ * end; in the narrowest (two columns beside the open chat, or at 1024) the strip is its mark and its
+ * button, and the sentence is its tooltip and stays for screen readers. It never runs out of its tile.
+ */
+.tile-refresh-error {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+  margin: 0 8px 6px;
+  padding: 5px 6px 5px 10px;
+  border-radius: calc(min(var(--board-radius), 14px) * 0.6);
+  background: color-mix(in srgb, var(--board-danger) 9%, transparent);
+  color: color-mix(in srgb, var(--board-danger) 80%, var(--board-fg));
+  font-size: var(--fs-s);
+  line-height: 1.35;
+}
+
+.tile-refresh-error > svg {
+  flex: none;
+}
+
+.tile-refresh-error p {
+  flex: 1 1 7em;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.tile-refresh-error .button {
+  flex: none;
+  max-width: 100%;
+  height: 24px;
+  margin-left: auto;
+}
+
+.tile-refresh-error .icon-button {
+  width: 18px;
+  height: 18px;
+}
+
+@container (max-width: 170px) {
+  .tile-refresh-error p {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+/* A tile whose refresh script ran without a secret it declares: the strip in the warning's colour. */
+.tile-missing-secrets {
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 11%, transparent));
+  color: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
+}
+
+/* The run that a key the person entered started: nothing is wrong, so no colour. */
+.tile-retrying {
+  background: color-mix(in srgb, var(--board-fg) 6%, transparent);
+  color: var(--board-fg);
+}
+
+/* ---------------------------------------------------------------- a tile's history */
+
+.commit-pending {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+}
+
+.commit-widgets {
+  margin-top: 2px;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  overflow-wrap: anywhere;
+}
+
+.removed-widgets {
+  display: grid;
+  gap: 0;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--board-border);
+}
+
+.removed-widgets-title {
+  margin: 12px 16px 2px;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+}
+
+.removed-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.removed-widget {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 14px 7px 16px;
+}
+
+.removed-widget-body {
+  min-width: 0;
+}
+
+.removed-widget-title {
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+
+.removed-widget .button {
+  flex: none;
+}
+
+/* In the settings (the board's) and in a tile's dialog, the list and its notices sit in the window's own padding. */
+.board-history .panel-notice {
+  margin: 0;
+}
+
+.board-history .commits {
+  padding: 0;
+}
+
+.board-history .commit {
+  padding-right: 0;
+  padding-left: 0;
+}
+
+.board-history .panel-empty {
+  padding: 12px 0;
+  text-align: left;
+}
+
+.board-history .removed-widgets-title {
+  margin-right: 0;
+  margin-left: 0;
+}
+
+.board-history .removed-widget {
+  padding-right: 0;
+  padding-left: 0;
+}
+
+/* In the dialog the list and its notices sit in the dialog's own padding. */
+.widget-history-dialog .panel-notice {
+  margin: 0;
+}
+
+.widget-history-dialog .commits {
+  margin: -6px 0;
+  padding: 0;
+}
+
+.widget-history-dialog .commit {
+  padding-right: 0;
+  padding-left: 0;
+}
+
+.widget-history-dialog .panel-empty {
+  padding: 16px 0;
+}
+
+/* ---------------------------------------------------------------- a change of a tile, proposed */
+
+@media (min-width: 721px) {
+  /* A tile as it would be with a proposed change: as wide as a tile of the gallery is shown. */
+  .dialog.proposed-dialog {
+    width: min(680px, calc(100vw - 24px));
+  }
+
+  /* What is said above the tile can be long: the buttons stay at the lower edge, as on a phone. */
+  .proposed-dialog .dialog-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    margin: 0 -20px -18px;
+    padding: 12px 20px 18px;
+    background: var(--board-surface);
+  }
+}
+
+.dialog.proposed-dialog .dialog-lead {
+  color: var(--board-fg);
+}
+
+/* ---------------------------------------------------------------- arrange mode */
+
+/*
+ * Above the tiles while they stand in today's order: a quiet line with a hairline under it, and the
+ * way back to the person's own order, a press of at least 44 px.
+ */
+.arranged-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  margin: 0 0 var(--board-gap);
+  padding: 0 4px;
+  border-bottom: 1px solid var(--board-border);
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.arranged-line-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.link-button.arranged-line-own {
+  min-height: 44px;
+  padding: 0 4px;
+  color: color-mix(in srgb, var(--board-accent) 75%, var(--board-fg));
+  font-weight: var(--fw-regular);
+}
+
+.link-button.arranged-line-own:hover {
+  color: var(--board-accent);
+}
+
+@media (min-width: 721px) {
+  /* Above the bar of a look that is being tried. */
+  :root:has(.trying-look) .taken-off-notice {
+    margin-bottom: 72px;
+  }
+}
+
+@media (max-width: 720px) {
+  :root:has(.arrange-bar) .trying-look {
+    position: static;
+  }
+}
+
+.arrange-bar {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 calc(var(--board-gap) * 1.25);
+  padding: 12px 12px 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--board-accent) 35%, var(--board-border));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--board-accent) 6%, var(--board-surface));
+  box-shadow: var(--tile-shadow);
+}
+
+/*
+ * Where the board's bar stays in view (above), Arrange's bar sticks under its smaller form
+ * (--bar-pinned, use-pinned-bar.ts), so that its explanation, Close gaps and Done stay in view while the
+ * board scrolls, also when Arrange starts lower on the board. A long tray scrolls inside it. What the
+ * keyboard's focus scrolls to stays clear of both (--arrange-bar, its height, ArrangeBar.tsx).
+ */
+@media (min-width: 721px) and (min-height: 501px) {
+  .arrange-bar {
+    position: sticky;
+    top: calc(var(--bar-pinned, 0px) + 8px);
+    z-index: 20;
+    max-height: 50vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  :root:has(.arrange-bar) {
+    scroll-padding-top: calc(var(--bar-pinned, 56px) + var(--arrange-bar, 0px) + 24px);
+  }
+}
+
+/*
+ * On a narrow screen the board's own bar scrolls away, and the explanation and the tray would take most
+ * of the screen: the first row alone, with what is arranged and Done, stays in view as a card of its
+ * own, and the rest of the bar scrolls under it.
+ */
+.arrange-bar[data-narrow] {
+  display: contents;
+}
+
+.arrange-bar[data-narrow] > .arrange-head {
+  position: sticky;
+  top: calc(env(safe-area-inset-top) + 8px);
+  z-index: 20;
+  margin-bottom: 10px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid color-mix(in srgb, var(--board-accent) 35%, var(--board-border));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--board-accent) 6%, var(--board-surface));
+  box-shadow: var(--tile-shadow);
+}
+
+.arrange-bar[data-narrow] > :is(.arrange-how, .arrange-tray, .arrange-offline) {
+  margin: 0 16px 12px;
+}
+
+.arrange-how {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  font-size: var(--fs-m);
+}
+
+:root:has(.arrange-bar[data-narrow]) {
+  scroll-padding-top: calc(var(--arrange-bar, 0px) + 24px);
+}
+
+.arrange-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+/* Close gaps keeps its name on one line beside the lead, which wraps instead. */
+.arrange-close-gaps {
+  flex: none;
+  white-space: nowrap;
+}
+
+.arrange-lead {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-m);
+}
+
+.arrange-offline {
+  color: var(--board-warning);
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+}
+
+.arrange-tray {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--board-border) 70%, transparent);
+}
+
+.arrange-tray-label {
+  color: var(--board-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
+}
+
+.arrange-tray-empty {
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
+.arrange-tray-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.arrange-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: var(--board-radius);
+  background: color-mix(in srgb, var(--board-accent) 4%, transparent);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--board-accent) 45%, transparent);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  transition: background-color 0.15s, box-shadow 0.15s;
+}
+
+.arrange-layer:hover {
+  background: color-mix(in srgb, var(--board-accent) 9%, transparent);
+}
+
+.arrange-layer:focus-visible {
+  outline: 3px solid var(--board-accent);
+  outline-offset: 2px;
+}
+
+.cell[data-moving] .arrange-layer {
+  background: color-mix(in srgb, var(--board-accent) 10%, transparent);
+  box-shadow: inset 0 0 0 2px var(--board-accent), var(--shadow-raised);
+  cursor: grabbing;
+}
+
+.arrange-size {
+  position: absolute;
+  top: 7px;
+  right: 40px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--board-accent);
+  color: var(--board-accent-fg);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+.arrange-remove {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--board-surface);
+  box-shadow: 0 0 0 1px var(--board-border);
+  color: var(--board-danger);
+  cursor: pointer;
+}
+
+.arrange-remove:hover {
+  background: color-mix(in srgb, var(--board-danger) 10%, var(--board-surface));
+}
+
+.arrange-resize {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-m);
+  background: var(--board-accent);
+  color: var(--board-accent-fg);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+/*
+ * Arranging on a narrow screen (PhoneMoves.tsx): over each entry of the column, its buttons
+ * in a row at its top end, 44 px each. The layer lets a swipe scroll the board.
+ */
+.arrange-phone {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 4px;
+  border-radius: var(--board-radius);
+  background: color-mix(in srgb, var(--board-accent) 4%, transparent);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--board-accent) 45%, transparent);
+}
+
+.arrange-phone-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--board-surface);
+  box-shadow: 0 0 0 1px var(--board-border);
+  color: var(--board-fg);
+  cursor: pointer;
+}
+
+.arrange-phone-button:focus-visible {
+  outline: 3px solid var(--board-accent);
+  outline-offset: 2px;
+}
+
+/* How to arrange with a finger, shown on touch screens only (below). */
+.arrange-hint-touch {
+  display: none;
+}
+
+.arrange-target {
+  grid-column: var(--x) / span var(--w);
+  grid-row: var(--y) / span var(--h);
+  border: 2px dashed var(--board-accent);
+  border-radius: var(--board-radius);
+  background: color-mix(in srgb, var(--board-accent) 8%, transparent);
+  pointer-events: none;
+}
+
+.arrange-switch {
+  flex: none;
+}
+
+/* ---------------------------------------------------------------- an empty board */
+
+/* The empty board's one main button: step 1 of the First steps card, its two questions. */
+.empty-suggest {
+  margin: 4px 0;
+}
+
+/* ---------------------------------------------------------------- an opened tile: its sheet */
+
+/*
+ * A dialog over the page, the tile in it whole: its bar is the sheet's head, with the close button
+ * at its end, and its page fills the rest. Where the screen is a phone's, the sheet is the whole
+ * screen, and a back arrow before the title takes the close button's place.
+ */
+.dialog.tile-sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, calc(100vw - 48px));
+  height: min(calc(100vh - 152px), 840px);
+  height: min(calc(100dvh - 152px), 840px);
+  max-height: none;
+  /* Above the board's dock, which stays in reach while the sheet is open. */
+  margin: 40px auto auto;
+  overflow: hidden;
+}
+
+/*
+ * Its entrance only fades: a transform would make the sheet the frame of reference of the chat and
+ * the dock in it (both fixed to the window), which would then lie inside the sheet while it comes in.
+ */
+/* Closed, and kept only until a change made in it is stored (useHeldSheet). */
+.dialog.tile-sheet:not([open]) {
+  display: none;
+}
+
+.dialog.tile-sheet[open] {
+  animation-name: tile-sheet-in;
+}
+
+@keyframes tile-sheet-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/*
+ * With the chat open, the sheet stands in the room left of it, centred there, never under it. It
+ * is at least 360 pixels wide, the width at which the gallery's tests check every starter opened on
+ * a phone: that needs a window of 840 pixels (the chat's 432 and the sheet's margins of 24). In a
+ * narrower window the chat lies over the sheet, as it lies over the board, and its own close
+ * button gives the tile back; on a phone both are the whole screen.
+ */
+@media (min-width: 840px) {
+  .page[data-chat-open] .dialog.tile-sheet {
+    right: calc(max(12px, env(safe-area-inset-right)) + 420px);
+    width: min(760px, calc(100vw - max(12px, env(safe-area-inset-right)) - 420px - 48px));
+  }
+}
+
+.tile-sheet > .tile {
+  flex: 1;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.tile-sheet > .tile:hover {
+  border-color: transparent;
+}
+
+.tile-sheet .tile-needs-workspace {
+  margin: 10px 14px 0;
+}
+
+.tile-sheet .tile-bar {
+  height: auto;
+  min-height: 52px;
+  padding: 0 10px 0 20px;
+  border-bottom: 1px solid var(--board-border);
+}
+
+.tile-sheet .tile-title {
+  color: var(--board-fg);
+  font-size: var(--fs-xl);
+}
+
+.tile-sheet .tile-action {
+  opacity: 1;
+}
+
+.tile-sheet-back {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .dialog.tile-sheet {
+    width: 100vw;
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .tile-sheet .tile-bar {
+    padding: 0 6px;
+  }
+
+  /* The dock lies over the foot of the whole-screen sheet; the tile's page ends above it. */
+  .tile-sheet > .tile {
+    padding-bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px);
+  }
+
+  .tile-sheet-back {
+    display: grid;
+  }
+
+  .tile-sheet-close {
+    display: none;
+  }
+}
+
+/* A picture with its text beside it takes more of a wide window. */
+@media (min-width: 721px) {
+  .dialog.tile-sheet[data-wide]:not([data-full]) {
+    width: min(1180px, calc(100vw - 48px));
+  }
+}
+
+@media (min-width: 840px) {
+  .page[data-chat-open] .dialog.tile-sheet[data-wide]:not([data-full]) {
+    width: min(1180px, calc(100vw - max(12px, env(safe-area-inset-right)) - 420px - 48px));
+  }
+}
+
+/*
+ * As large as the window (`?full`) on a wider screen: as on a phone, without the dim and the margins
+ * around it; the tile's page ends above the dock, which lies over the sheet's foot. With the chat
+ * open it stands left of the chat from a window of 840 pixels; below that the chat lies over it, and
+ * the sheet's buttons stand left of the chat. On a phone the sheet is the whole screen anyway, so its
+ * button and the bar's icon that open a tile so are not there.
+ */
+@media (min-width: 721px) {
+  .dialog.tile-sheet[data-full] {
+    width: 100vw;
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .dialog.tile-sheet[data-full]::backdrop {
+    background: none;
+    backdrop-filter: none;
+  }
+
+  .tile-sheet[data-full] > .tile {
+    padding-bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px);
+  }
+}
+
+@media (min-width: 840px) {
+  .page[data-chat-open] .dialog.tile-sheet[data-full] {
+    width: calc(100vw - max(12px, env(safe-area-inset-right)) - 420px);
+    margin: 0;
+  }
+}
+
+@media (min-width: 721px) and (max-width: 839px) {
+  .page[data-chat-open] .tile-sheet[data-full] .tile-bar {
+    padding-right: 444px;
+  }
+}
+
+@media (max-width: 720px) {
+  .tile-full-open,
+  .tile-sheet-full {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- shared tiles on the board */
+
+/* One of the user's own tiles is shared: a small glyph; who sees it is in its tooltip and name. */
+.share-badge {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--board-muted);
+  font: inherit;
+}
+
+/* Anyone with a link or the page can see it: the glyph says so in the warning's colour. */
+.share-badge[data-public] {
+  color: color-mix(in srgb, var(--board-warning) 78%, var(--board-fg));
+}
+
+/*
+ * Someone else's widget. The bar is drawn by the shell, outside the frame, and always names the
+ * owner: the widget can neither cover nor fake it.
+ */
+.tile-shared .tile-bar {
+  border-bottom: 1px solid var(--board-border);
+  background: var(--subtle);
+}
+
+/*
+ * Someone else's tile: their initials at rest. On hover and on focus within the tile their name and
+ * whole handle show beside them; the name gives way first, and the handle may take a second line
+ * rather than be cut (.tile-shared .tile-bar wraps).
+ */
+.tile-owner {
+  display: inline-flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  min-width: 0;
+  max-width: 60%;
+  color: var(--board-fg);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+}
+
+.tile-owner-name {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* In a tile too narrow for the whole handle on one line, it takes more lines; it is never cut. */
+.tile-owner .tile-owner-handle {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.tile:not(:hover, :focus-within) :is(.tile-owner-name, .tile-owner-handle) {
+  display: none;
+}
+
+/* A finger on the line that says what others changed does not make the bar above it higher, which would move the line away under it. */
+@media (hover: none) {
+  .tile:has(> .tile-news:is(:hover, :focus-within)) :is(.tile-owner-name, .tile-owner-handle) {
+    display: none;
+  }
+}
+
+/* Someone else's tile that the person may only look at: said all the time, not only under the pointer. */
+.tile-view-only {
+  flex: none;
+  margin-right: 8px;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  white-space: nowrap;
+}
+
+.tile-shared .tile-bar {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: var(--bar);
+  row-gap: 0;
+}
+
+.tile-shared .tile-title {
+  /* Takes what the owner leaves; it never pushes the owner to another line by its own length. */
+  flex: 1 1 0%;
+  min-height: var(--bar);
+  line-height: var(--bar);
+}
+
+.avatar-xs {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  /* Off the scale: two initials in a 17px circle. */
+  font-size: 8.5px;
+  letter-spacing: 0;
+}
+
+.tile-unshared {
+  border-style: dashed;
+  background: var(--subtle);
+  box-shadow: none;
+}
+
+.tile-unshared .tile-title {
+  font-family: var(--mono);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-regular);
+}
+
+/* ---------------------------------------------------------------- a wall (wall.ts, page/Wall.tsx) */
+
+/* Only the tiles, as near the screen's edge as they are to each other; a longer board scrolls. */
+.board-page[data-wall] {
+  max-width: none;
+  padding: var(--board-gap);
+  padding-top: max(var(--board-gap), env(safe-area-inset-top));
+  padding-right: max(var(--board-gap), env(safe-area-inset-right));
+  padding-bottom: max(var(--board-gap), env(safe-area-inset-bottom));
+  padding-left: max(var(--board-gap), env(safe-area-inset-left));
+}
+
+.wall-folder {
+  padding-bottom: var(--board-gap);
+}
+
+/* The way out: with the keyboard it shows by its focus, so it can be reached there while it is unseen. */
+.wall-button:not([data-shown]):not(:focus-visible) {
+  visibility: visible;
+  pointer-events: none;
+}
+
+.wall-button:focus-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+
+/* Below, where it hides no tile's name. */
+.wall-old {
+  top: auto;
+  bottom: max(10px, env(safe-area-inset-bottom));
+}
+
+.wall-signed-out {
+  position: relative;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 32px 24px 0;
+  font-size: var(--fs-4xl);
+  font-weight: var(--fw-strong);
+  line-height: 1.35;
+  text-align: center;
+}
+
+/* The sign-in page below the sentence still ends with the screen. */
+:root:has(.wall-signed-out) .auth-page {
+  min-height: calc(100dvh - 92px);
+}
+
+.wall-night {
+  width: 100vw;
+  max-width: none;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  cursor: none;
+}
+
+.wall-night::backdrop {
+  background: transparent;
+}
+
+.wall-night[data-black],
+.wall-night[data-black]::backdrop {
+  background: #000;
+}
+
+/* ---------------------------------------------------------------- the title that opens a tile, and folders */
+
+/*
+ * At rest the title is the button that opens the tile: it looks like the title, and its line shows
+ * under the pointer. It reaches into the bar's padding, so that a finger's press lands on it.
+ */
+.tile-title-button {
+  align-self: stretch;
+  margin-left: -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: calc(min(var(--board-radius), 14px) * 0.55);
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tile-title-button:hover {
+  color: var(--board-fg);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* A folder's cover: the folder's sign before its name, in the title that opens it. */
+.tile-title-button > svg {
+  flex: none;
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+
+/* With a cover tile: under its cover, the line that names the folder's tiles, the cover tile first. */
+.folder-foot {
+  flex: none;
+  margin: 0;
+  padding: 8px 14px 10px;
+  overflow: hidden;
+  border-top: 1px solid var(--board-border);
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.folder-foot strong {
+  color: var(--board-fg);
+  font-weight: var(--fw-strong);
+}
+
+/*
+ * Without one, the page makes the cover: a line per tile, its title above the tile itself in its form
+ * of one line (linesAt in FolderCover.tsx counts on 56 pixels a line). A press on a line opens the
+ * folder: the tile in it takes no pointer and no keyboard.
+ */
+.folder-lines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 14px 10px;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.folder-line {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  height: 56px;
+  padding: 6px 0 4px;
+}
+
+.folder-line + .folder-line {
+  border-top: 1px solid var(--board-border);
+}
+
+/* Its title, and after it the sign of a tile that has something wrong (tileWrong). */
+.folder-line-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.folder-line-mark {
+  flex: none;
+}
+
+.folder-line-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+  line-height: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-line-frame {
+  position: relative;
+  flex: none;
+  height: 32px;
+  overflow: hidden;
+}
+
+.folder-line-frame .widget-frame {
+  pointer-events: none;
+}
+
+.folder-also {
+  margin: auto 0 0;
+  padding-top: 6px;
+  overflow: hidden;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A folder's page: above its name, the way back to the board, by the board's name. */
+.folder-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  margin: 0 0 2px -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-m);
+  background: transparent;
+  color: var(--board-muted);
+  font: inherit;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+
+.folder-back:hover {
+  background: var(--hover);
+  color: var(--board-fg);
+}
+
+@media (pointer: coarse) {
+  .folder-back {
+    min-height: 44px;
+  }
+}
+
+/*
+ * What stands for some seconds after a tile was taken off, with its way back: in the middle at the
+ * foot of the screen, above the chat's dock where there is one, and left of the open chat.
+ */
+.taken-off-notice {
+  position: fixed;
+  right: 0;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: 0;
+  z-index: 17;
+  display: none;
+  align-items: center;
+  gap: 12px;
+  width: fit-content;
+  max-width: min(520px, calc((100vw - 24px) / var(--fs, 1)));
+  margin: 0 auto;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid color-mix(in srgb, var(--board-fg) 16%, var(--board-border));
+  border-radius: var(--radius-xl);
+  background: var(--board-surface);
+  box-shadow: var(--shadow-raised);
+  color: var(--board-fg);
+  font-size: var(--fs-m);
+}
+
+.taken-off-notice[data-shown] {
+  display: flex;
+}
+
+.taken-off-notice > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.taken-off-notice > .button {
+  flex: none;
+}
+
+.page[data-has-dock] .taken-off-notice {
+  bottom: calc(84px + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 721px) {
+  .page[data-chat-open] .taken-off-notice {
+    right: 444px;
+    max-width: min(520px, calc((100vw - 468px) / var(--fs, 1)));
+  }
+}
+
+/* The list of the "+": the person's tiles that are not on the board, a row for each. */
+@media (min-width: 721px) {
+  .dialog.taken-off-dialog {
+    width: min(480px, calc(100vw - 24px));
+  }
+}
+
+.taken-off-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taken-off-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.taken-off-title {
+  flex: 1 1 120px;
+  min-width: 0;
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+
+.taken-off-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.taken-off-list .secret-confirm {
+  flex: 1 1 100%;
+}
+
+/* ---------------------------------------------------------------- narrow screens */
+
+/*
+ * Up to a small laptop, and on a phone on its side: the header's buttons show their icons only (each
+ * keeps its name for screen readers and its tooltip), so that they stand beside the title.
+ */
+@media (max-width: 1024px) {
+  .ws-offline-label {
+    display: none;
+  }
+}
+
+/*
+ * Up to 1024 pixels a tile is often narrow (a phone, or the grid's columns on a phone on its side):
+ * someone else's tile keeps some of its title before the owner's name and handle move to a line of
+ * their own, and the tile's buttons stay beside the title.
+ */
+@media (max-width: 1024px) {
+  .tile-shared .tile-title {
+    min-width: min(7.5em, 100%);
+  }
+
+  .tile-shared .tile-owner,
+  .tile-shared .tile-view-only {
+    order: 1;
+  }
+}
+
+@media (max-width: 720px) {
+  /*
+   * The board's bar is one row of buttons at the top and the board's name under it. The states (the
+   * workspace, the connection) stand at its start, the bell and the person's button at its end. It
+   * never wraps.
+   */
+  .board-bar {
+    column-gap: 8px;
+    row-gap: 12px;
+  }
+
+  .board-bar .topbar-actions {
+    order: 1;
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 4px;
+    margin-left: 0;
+  }
+
+  .board-bar .topbar-actions > .add-tile {
+    margin-left: auto;
+  }
+
+  /* The menu of the "+", which is not the row's last button, ends where the row does: all of it is on the screen. */
+  .board-bar .topbar-actions {
+    position: relative;
+  }
+
+  .add-tile {
+    position: static;
+  }
+
+  .board-bar .topbar-heading {
+    order: 2;
+    flex: 1 1 100%;
+  }
+
+  /* The account is as large as the bar's other buttons. */
+  .board-bar .account-button,
+  .board-bar .account-button .avatar {
+    width: var(--bar-control);
+    height: var(--bar-control);
+  }
+
+  /* Waking: the spinner says it, and the words stay for screen readers and in the tooltip. */
+  .board-bar .ws-waking-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .tile-refresh-label {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- touch screens */
+
+@media (pointer: coarse) {
+  /* In a strip of its own, the button keeps the strip low; its tap still covers 44 pixels. */
+  :is(.tile-refresh-error, .panel-notice, .edit-notice) .icon-button {
+    position: relative;
+    width: 32px;
+    height: 32px;
+  }
+
+  :is(.tile-refresh-error, .panel-notice, .edit-notice) .icon-button::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+  }
+
+  .board-bar {
+    --bar-control: 44px;
+  }
+
+  .tile-bar > .tile-refresh,
+  .tile-bar > .tile-owner {
+    margin-right: 6px;
+  }
+
+  /* Small buttons inside a tile's strips: they keep the strip low, their tap is 44 pixels high. */
+  .tile-refresh-error .button {
+    height: 32px;
+  }
+
+  .tile-refresh-error .button::after {
+    content: '';
+    position: absolute;
+    inset: -7px 0;
+  }
+
+  .tile-refresh-error .button {
+    position: relative;
+  }
+
+  .taken-off-dialog .share-hint a {
+    display: inline-block;
+    margin: -14px 0;
+    padding: 14px 0;
+  }
+
+  .taken-off-notice > .button {
+    min-height: 44px;
+  }
+
+  /*
+   * Arranging with a finger: a swipe over a tile scrolls the board (it is mostly tiles); a tile is
+   * picked up by holding it a moment (use-drag.ts). The corner resizes at once.
+   */
+  .arrange-layer {
+    touch-action: manipulation;
+    -webkit-touch-callout: none;
+  }
+
+  .arrange-remove {
+    top: 2px;
+    right: 2px;
+    width: 40px;
+    height: 40px;
+  }
+
+  .arrange-remove::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+  }
+
+  .arrange-resize {
+    right: 2px;
+    bottom: 2px;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-xl);
+  }
+
+  .arrange-hint-pointer {
+    display: none;
+  }
+
+  .arrange-hint-touch {
+    display: inline;
+  }
+}

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use rusqlite::{Params, Row, params};
+use rusqlite::{Params, Row};
 use tilee_kit::{Answer, Everyone, Kit, Time};
 use tilee_rules::hash::Sha256;
 use tilee_scripts::Block;
@@ -41,6 +41,8 @@ impl<'a> Marks<'a> {
             ("library", "SELECT id, removed_at FROM library_entries WHERE removed_at IS NOT NULL"),
             ("library", "SELECT 'st_' || name, hidden_at FROM library_starters WHERE hidden_at IS NOT NULL"),
             ("library", "SELECT 'gi_' || gallery || '_' || name, hidden_at FROM gallery_marks WHERE hidden_at IS NOT NULL AND name <> ''"),
+            ("library", "SELECT id, removed_at FROM look_offers WHERE removed_at IS NOT NULL"),
+            ("library", "SELECT 'gl_' || gallery || '_' || name, hidden_at FROM gallery_look_marks WHERE hidden_at IS NOT NULL"),
             ("library", "SELECT 'gj_' || gallery || '_' || name, hidden_at FROM gallery_project_marks"),
             ("gallery", "SELECT gallery, hidden_at FROM gallery_marks WHERE hidden_at IS NOT NULL AND name = ''"),
         ] {
@@ -66,8 +68,10 @@ impl<'a> Marks<'a> {
                 let sql = "INSERT INTO library_starters (name, hidden_at) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET hidden_at = excluded.hidden_at";
                 self.change(sql, [&**name, &now])?
             }
-            Subject::Shown(Id::Idea(gallery, name)) => self.hide(gallery.as_str(), name, &now)?,
-            Subject::Gallery(gallery) => self.hide(gallery.as_str(), "", &now)?,
+            Subject::Shown(Id::LookOffer(id)) => self.change("UPDATE look_offers SET removed_at = ?2 WHERE id = ?1", [id, &now])?,
+            Subject::Shown(Id::Idea(gallery, name)) => self.hide("gallery_marks", [gallery.as_str(), name, &now])?,
+            Subject::Shown(Id::Look(gallery, name)) => self.hide("gallery_look_marks", [gallery.as_str(), name, &now])?,
+            Subject::Gallery(gallery) => self.hide("gallery_marks", [gallery.as_str(), "", &now])?,
             Subject::Shown(Id::Project(gallery, name)) => {
                 self.change("INSERT INTO gallery_project_marks (gallery, name, hidden_at) VALUES (?, ?, ?)", [gallery.as_str(), &**name, &now])?
             }
@@ -96,22 +100,24 @@ impl<'a> Marks<'a> {
             Subject::Account(account) => self.all.suspend(account, false)?,
             Subject::Shown(Id::Offer(id)) => self.change("UPDATE library_entries SET removed_at = NULL WHERE id = ? AND removed_at IS NOT NULL", [id])?,
             Subject::Shown(Id::Starter(name)) => self.change("UPDATE library_starters SET hidden_at = NULL WHERE name = ? AND hidden_at IS NOT NULL", [&**name])?,
-            Subject::Shown(Id::Idea(gallery, name)) => self.show(gallery.as_str(), name)?,
-            Subject::Gallery(gallery) => self.show(gallery.as_str(), "")?,
+            Subject::Shown(Id::LookOffer(id)) => self.change("UPDATE look_offers SET removed_at = NULL WHERE id = ? AND removed_at IS NOT NULL", [id])?,
+            Subject::Shown(Id::Idea(gallery, name)) => self.show("gallery_marks", [gallery.as_str(), name])?,
+            Subject::Shown(Id::Look(gallery, name)) => self.show("gallery_look_marks", [gallery.as_str(), name])?,
+            Subject::Gallery(gallery) => self.show("gallery_marks", [gallery.as_str(), ""])?,
             Subject::Shown(Id::Project(gallery, name)) => self.change("DELETE FROM gallery_project_marks WHERE gallery = ? AND name = ?", [gallery.as_str(), &**name])?,
             Subject::Script(path) => return Ok(tilee_scripts::unblock(self.all, path)?.into_iter().map(Subject::Script).collect()),
         };
         Ok(changed.then(|| subject.clone()).into_iter().collect())
     }
 
-    /// Hides an idea of a gallery, or with no name all that it has.
-    fn hide(&self, gallery: &str, name: &str, now: &str) -> Answer<bool> {
-        let sql = "INSERT INTO gallery_marks (gallery, name, hidden_at) VALUES (?, ?, ?) ON CONFLICT (gallery, name) DO UPDATE SET hidden_at = excluded.hidden_at";
-        self.change(sql, params![gallery, name, now])
+    /// Hides from now on what a gallery has of this name, or with no name all that it has.
+    fn hide(&self, marks: &str, gallery_name_now: [&str; 3]) -> Answer<bool> {
+        let sql = format!("INSERT INTO {marks} (gallery, name, hidden_at) VALUES (?, ?, ?) ON CONFLICT (gallery, name) DO UPDATE SET hidden_at = excluded.hidden_at");
+        self.change(&sql, gallery_name_now)
     }
 
-    fn show(&self, gallery: &str, name: &str) -> Answer<bool> {
-        self.change("UPDATE gallery_marks SET hidden_at = NULL WHERE gallery = ? AND name = ? AND hidden_at IS NOT NULL", [gallery, name])
+    fn show(&self, marks: &str, gallery_and_name: [&str; 2]) -> Answer<bool> {
+        self.change(&format!("UPDATE {marks} SET hidden_at = NULL WHERE gallery = ? AND name = ? AND hidden_at IS NOT NULL"), gallery_and_name)
     }
 
     fn change(&self, sql: &str, params: impl Params) -> Answer<bool> {

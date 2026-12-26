@@ -1,6 +1,7 @@
 //! What is put into Today beside the tiles' own lines: entries, each of which brings a tile up there for a while, and
 //! the assistant's note above them. Both are kept in one text of the account.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tilee_kit::{Answer, Own, Time};
@@ -21,7 +22,8 @@ pub(crate) struct Placed {
     pub note: Option<Note>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "NowEntry")]
 pub(crate) struct Entry {
     pub widget: TileRef,
     /// Empty when there is none.
@@ -32,12 +34,24 @@ pub(crate) struct Entry {
     pub at: Time,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(rename = "NowNote")]
 pub(crate) struct Note {
     pub text: String,
     pub until: Time,
     pub by: Actor,
     pub at: Time,
+}
+
+/// An entry as the board's answer has it.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "NowOnBoard")]
+pub(crate) struct OnBoard<'a> {
+    widget: &'a TileRef,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    reason: &'a str,
+    until: Time,
+    by: Actor,
 }
 
 /// An entry as somebody asks for it.
@@ -101,15 +115,7 @@ impl Placed {
     }
 
     /// The entries as the board's answer has them.
-    pub fn on_board(&self) -> Vec<impl Serialize + '_> {
-        #[derive(Serialize)]
-        struct OnBoard<'a> {
-            widget: &'a TileRef,
-            #[serde(skip_serializing_if = "str::is_empty")]
-            reason: &'a str,
-            until: Time,
-            by: Actor,
-        }
+    pub fn on_board(&self) -> Vec<OnBoard<'_>> {
         self.entries.iter().map(|Entry { widget, reason, until, by, .. }| OnBoard { widget, reason, until: *until, by: *by }).collect()
     }
 }

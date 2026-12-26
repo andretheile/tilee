@@ -3,6 +3,7 @@
 use std::fmt;
 
 use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// The longest name DNS has.
@@ -11,8 +12,9 @@ const HTTPS: u16 = 443;
 
 /// A server's name: the host of its address in lower-case ASCII, with its port when that is not 443.
 /// Two servers are the same if and only if their names are the same text.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String", into = "String")]
+#[schemars(inline)]
 pub struct ServerName(String);
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]

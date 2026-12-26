@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { COLOR_PLATES, contrastRatio, presetOf, resolveTheme, themeBase, variantsOf, worstTileColour, STYLE_LOOKS, THEME_PALETTES, THEME_STYLES, type ThemeFile, type ThemePalette } from '../src/shared/index.ts';
 
 const SHELL = path.resolve(import.meta.dirname, '..', 'src');
-const sheets = fs.readdirSync(SHELL).filter((f) => f.endsWith('.css'));
+const sheets = fs.readdirSync(SHELL, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.css'));
 
 /** Every rule of the page's stylesheets as [selector, declarations], at-rules' insides included. */
 function rules(css: string): [string, string][] {
@@ -22,7 +22,7 @@ function rules(css: string): [string, string][] {
 
 describe('the connection status in the header', () => {
   it('is never faded by a rule of the page (opacity or a filter on .conn or its label)', () => {
-    expect(sheets).toEqual(expect.arrayContaining(['styles.css']));
+    expect(sheets).toEqual(expect.arrayContaining(['styles.css', path.join('parts', 'parts.css'), path.join('board', 'board.css')]));
     const fading: string[] = [];
     for (const sheet of sheets) {
       for (const [selector, declarations] of rules(fs.readFileSync(path.join(SHELL, sheet), 'utf8'))) {
@@ -56,7 +56,7 @@ describe('the connection status in the header', () => {
             // A look that brings its own colours keeps them whatever plate is stored.
             const plate = palette && !STYLE_LOOKS[style].own?.includes('palette') ? COLOR_PLATES[palette] : presetOf({ style, variant });
             expect(tokens.bg).toBe(plate[tokens.mode].bg);
-            // Without a background it is on the page; with one, on a plate like a tile's (styles.css).
+            // Without a background it is on the page; with one, on a plate like a tile's (tile/tile.css).
             const ground = tokens.tileOpacity < 1 ? worstTileColour(tokens.surface, tokens.tileOpacity, tokens.mode) : tokens.bg;
             const ratio = contrastRatio(tokens.muted, ground);
             cases++;

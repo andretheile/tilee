@@ -15,6 +15,7 @@ mod status;
 
 use std::sync::{Arc, Mutex, PoisonError};
 
+use tilee_kit::limits::Wait;
 use tilee_kit::secrets::Key;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Everyone, Kit, Round};
@@ -55,8 +56,10 @@ pub enum Posted {
     Yes,
     /// The person has no confirmed address, or their account is suspended.
     NoAddress,
-    /// The server sends no mail, or not now: its relay is away, or too many went within the hour.
+    /// The server sends no mail, or not now: its relay is away.
     NotNow,
+    /// As many were asked for within the hour as may be. After this long there is room for one more.
+    Full(Wait),
 }
 
 /// What somebody wants a code for.
@@ -96,8 +99,8 @@ impl Post {
             self.log("mail.no-address", mail.kind());
             return Ok(Posted::NoAddress);
         };
-        if is_told && !self.has_room(everyone, Share::Told) {
-            return Ok(Posted::NotNow);
+        if let Some(not) = is_told.then(|| self.has_no_room(everyone, Share::Told)).flatten() {
+            return Ok(not);
         }
         let language = everyone.language(person)?;
         self.write(everyone, if is_told { Share::Told } else { Share::Rest }, &address, mail.kind(), Some(mail.letter(self.app(), language)))
@@ -109,15 +112,16 @@ impl Post {
     }
 
     /// Answers somebody who wants a code sent to an address: with the code, with a mail that says why there is none, or
-    /// with nothing, which nobody can tell from the other two. [`Posted::NotNow`] has nothing to do with the address.
+    /// with nothing, which nobody can tell from the other two. [`Posted::NotNow`] and [`Posted::Full`] have nothing to do
+    /// with the address.
     pub fn answer(&self, everyone: &Everyone<'_>, to: &EmailAddress, language: Language, what: CodeFor, mail: Option<&Mail<'_>>) -> Result<Posted> {
         let share = match what {
             CodeFor::NewPassword => Share::NewPassword,
             CodeFor::OpenSignUp => Share::OpenSignUp,
             CodeFor::Known => Share::Rest,
         };
-        if !self.has_room(everyone, share) {
-            return Ok(Posted::NotNow);
+        if let Some(not) = self.has_no_room(everyone, share) {
+            return Ok(not);
         }
         self.write(everyone, share, to, CODE, mail.map(|mail| mail.letter(self.app(), language)))
     }
@@ -164,8 +168,14 @@ impl Post {
         self.0.kit.log.info(event, &[("kind", &kind)]);
     }
 
-    fn has_room(&self, everyone: &Everyone<'_>, share: Share) -> bool {
-        self.0.way.as_ref().is_some_and(|way| !way.sending.is_down() && way.hour.lock().unwrap_or_else(PoisonError::into_inner).has_room(everyone.now(), share))
+    /// Why nothing more goes out now. That the hour is full is said in the log, as nobody but whoever runs the server can do
+    /// something about it.
+    fn has_no_room(&self, everyone: &Everyone<'_>, share: Share) -> Option<Posted> {
+        let Some(way) = self.0.way.as_ref().filter(|way| !way.sending.is_down()) else { return Some(Posted::NotNow) };
+        let mut hour = way.hour.lock().unwrap_or_else(PoisonError::into_inner);
+        let wait = hour.check(everyone.now(), share).err()?;
+        self.0.kit.log.seldom("mail.hour-full", &[("for", &share.word()), ("MAIL_PER_HOUR", &hour.most()), ("minutes", &wait.minutes())]);
+        Some(Posted::Full(wait))
     }
 
     /// `letter` is what stands in it, or `None` when it goes to nobody.

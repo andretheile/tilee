@@ -7,16 +7,22 @@
 //! tiles/<name>/…                 the files of the tile
 //! projects/<name>/project.json   what the project is for, its main package and the hosts it reaches
 //! projects/<name>/lock.txt       its packages, each at one version and with its hashes
+//! looks.json                     all its looks, whole; a gallery that has no such file has no looks
+//! looks/<name>.json              a look of a board: its values, what a card says of it, its version and its licence
 //! ```
 //!
-//! A gallery is read from its [`Index`]. Each thing in it is judged alone, so one that is wrong keeps nothing else from
-//! being shown. Whether a gallery has the project that an idea names is for whoever knows all of the gallery to say.
+//! A gallery is read from its [`Index`] and its [`Looks`]. The two are apart because a server from before there were looks
+//! takes no index with a field that it does not know. Each thing in a gallery is judged alone, so one that is wrong keeps
+//! nothing else from being shown. Whether a gallery has the project that an idea names is for whoever knows all of the
+//! gallery to say.
 
 mod idea;
+mod look;
 mod project;
 
 use std::collections::{BTreeMap, HashSet};
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tilee_rules::hash::Sha256;
@@ -30,6 +36,7 @@ use crate::copy::place;
 use crate::problem::{Problem, Reason};
 
 pub use idea::{Card, Idea};
+pub use look::{After, Look, Looks};
 pub use project::{About, Project};
 
 /// Which rules judge. Whoever keeps a judgment judges anew what other rules than these had judged.
@@ -92,7 +99,8 @@ impl<T> Worded<T> {
 }
 
 /// What a card says of an idea.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "CardWords")]
 pub struct Words {
     pub title: String,
     pub description: String,
@@ -229,7 +237,7 @@ impl Listed {
         }
         let version = version(fields).ok_or(VERSION)?;
         let mut wrong = Wrong::new();
-        let words = if kind == Kind::Idea { Worded::read(fields, &mut wrong) } else { None };
+        let words = if kind == Kind::Idea { Worded::read(fields, Words::TITLE_MAX, &mut wrong) } else { None };
         if let Some(first) = wrong.into_iter().next() {
             return Err(first);
         }
@@ -402,6 +410,11 @@ fn version(fields: &Map<String, Value>) -> Option<u32> {
     fields.get("version").and_then(whole).filter(|version| (1..=1_000_000).contains(version)).and_then(|version| version.try_into().ok())
 }
 
+/// Whether a licence is named as SPDX does it.
+fn is_licence(name: &str) -> bool {
+    (1..=40).contains(&name.len()) && name.starts_with(|c: char| c.is_ascii_alphanumeric()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'+' | b'-'))
+}
+
 /// The first field that is none of these, as a message names it.
 fn other_field(fields: &Map<String, Value>, known: &[&str]) -> Option<String> {
     let (name, _) = entries(fields).find(|(name, _)| !known.contains(&name.as_str()))?;
@@ -409,8 +422,8 @@ fn other_field(fields: &Map<String, Value>, known: &[&str]) -> Option<String> {
 }
 
 impl Worded<Words> {
-    fn read(fields: &Map<String, Value>, wrong: &mut Wrong) -> Option<Self> {
-        let mut read = |language: &str| fields.get(language).map(|value| Words::read(language, value, wrong));
+    fn read(fields: &Map<String, Value>, title_max: usize, wrong: &mut Wrong) -> Option<Self> {
+        let mut read = |language: &str| fields.get(language).map(|value| Words::read(language, value, title_max, wrong));
         let (en, de) = (read("en"), read("de"));
         if en.is_none() {
             wrong.push("\"en\" is required: the card's title and description in English".into());
@@ -420,10 +433,11 @@ impl Worded<Words> {
 }
 
 impl Words {
+    /// Of an idea.
     const TITLE_MAX: usize = 80;
     const DESCRIPTION_MAX: usize = 500;
 
-    fn read(language: &str, value: &Value, wrong: &mut Wrong) -> Option<Self> {
+    fn read(language: &str, value: &Value, title_max: usize, wrong: &mut Wrong) -> Option<Self> {
         let Some(Self { title, description }) = value.as_object().filter(|fields| other_field(fields, &["title", "description"]).is_none()).map(|fields| {
             let text = |name| fields.get(name).and_then(Value::as_str).unwrap_or_default().to_owned();
             Self { title: text("title"), description: text("description") }
@@ -431,11 +445,11 @@ impl Words {
             wrong.push(format!("\"{language}\" must be {{ \"title\", \"description\" }}"));
             return None;
         };
-        for (field, text, max) in [("title", &title, Self::TITLE_MAX), ("description", &description, Self::DESCRIPTION_MAX)] {
+        for (field, text, max) in [("title", &title, title_max), ("description", &description, Self::DESCRIPTION_MAX)] {
             if text::trim(text).is_empty() || text::units(text) > max {
                 wrong.push(format!("\"{language}\".{field} must be 1 to {max} characters"));
-            } else if text.contains(text::is_control_or_bidi) {
-                wrong.push(format!("\"{language}\".{field} has a control character or one that changes the direction of text"));
+            } else if text::hides_beside_emoji(text) {
+                wrong.push(format!("\"{language}\".{field} has a control character, one that changes the direction of text, or another that does not show"));
             }
         }
         Some(Self { title, description })

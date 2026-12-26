@@ -2,6 +2,7 @@
 //! it runs out, or by themselves where the server is open.
 
 use rusqlite::{OptionalExtension, Row, ToSql, params};
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_clock::Time;
 use tilee_rules::email::EmailAddress;
@@ -111,7 +112,7 @@ pub enum Limit {
 }
 
 /// An invitation as its administrators see it.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Invitation {
     pub id: String,
@@ -128,7 +129,7 @@ pub struct Invitation {
     pub account: Option<Named>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum InvitationState {
     Open,

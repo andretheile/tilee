@@ -1,7 +1,7 @@
 //! What changed between two contents of a tile, as facts and not as sentences: for each list of things,
 //! how many were added, removed, ticked, unticked or changed, and the names of the first few. What does
 //! not fit these facts is `other`. The page has the same shape
-//! (`DataChanges` in `shell/src/shared/types.ts`) and makes the sentence.
+//! (`DataChanges` in `shell/src/server/api.ts`) and makes the sentence.
 //!
 //! A list is an array of objects that each have an `id` of their own, a text or a number, by which they
 //! are matched. Lists are found at the top of the contents and in objects below it, not inside a list's
@@ -11,6 +11,7 @@
 //! characters.
 
 use indexmap::IndexMap;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -45,13 +46,15 @@ enum Id<'a> {
 }
 
 /// Things of one list that had the same done to them: how many, and the names of the first that have one.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "ChangedThings")]
 pub struct Told {
     count: usize,
     names: Vec<String>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "ListChanges")]
 pub struct List {
     /// The list's key in the contents; empty when the contents are the list.
     list: String,
@@ -67,7 +70,8 @@ pub struct List {
     changed: Option<Told>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "DataChanges")]
 pub struct Changes {
     lists: Vec<List>,
     /// Something changed that `lists` does not say.

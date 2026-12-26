@@ -7,23 +7,27 @@ use std::sync::Arc;
 
 use axum::extract::{Path, State};
 use axum::response::Json;
-use axum::routing::{get, put};
+use axum::routing::get;
 use futures_util::future::try_join_all;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tilee_channels::Notice;
-use tilee_kit::{Answer, By, Caller, Refusal, Routes, Sent, Time, Who};
+use tilee_kit::typed::{self, Body, put};
+use tilee_kit::{Answer, By, Caller, Refusal, Routes, Time, Who};
 use tilee_storage::Named;
 
 use super::kept::{self, Reply};
+use super::sight::PageSeen;
 use super::tell;
 use crate::Sharing;
+use crate::notices::{Entry, Facts};
 
 const BODY: usize = 1024;
 
 pub(super) fn routes(sharing: &Arc<Sharing>) -> Routes {
     let this = || Arc::clone(sharing);
-    Routes::new().at("/api/shown-notes", Who::PERSON, get(shown).with_state(this())).at("/api/shown-notes/{owner}", Who::PERSON, put(answer).with_state(this())).at(
+    Routes::new().at("/api/shown-notes", Who::PERSON, typed::get(shown).with_state(this())).at("/api/shown-notes/{owner}", Who::PERSON, put(answer).with_state(this())).at(
         "/api/workspace/shown-notes",
         Who::WORKSPACE,
         get(for_run).with_state(this()),
@@ -31,26 +35,36 @@ pub(super) fn routes(sharing: &Arc<Sharing>) -> Routes {
 }
 
 /// Somebody wants to show notes. It says how many pages, and nothing of what is on them.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "ShownOffer")]
 struct Offer {
     owner: Named,
     pages: usize,
     at: Time,
 }
 
-#[derive(Default, Serialize)]
+/// What somebody shows the person, who said that they want to look.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "ShownByPerson")]
+struct Seen {
+    owner: Named,
+    pages: Vec<PageSeen>,
+}
+
+#[derive(Default, Serialize, JsonSchema)]
+#[schemars(rename = "NotesFromOthers")]
 pub(crate) struct FromOthers {
     offers: Vec<Offer>,
-    from: Vec<Value>,
+    from: Vec<Seen>,
     /// From whom the person wants nothing.
     never: Vec<Named>,
 }
 
 impl FromOthers {
     /// What waits for the person to say whether they want to look, at most so much.
-    pub fn notices(self, most: usize) -> impl Iterator<Item = Notice> {
+    pub fn notices(self, most: usize) -> impl Iterator<Item = Entry> {
         self.offers.into_iter().take(most).map(|Offer { owner, pages, at }| {
-            let facts = json!({ "kind": "shown-notes", "owner": owner, "pages": pages });
+            let facts = Facts::ShownNotes { owner: &owner, pages };
             Notice::waiting(format!("shown:{}:{at}", owner.handle), &facts).at(at)
         })
     }
@@ -69,7 +83,7 @@ impl Sharing {
             match shown {
                 None if reply == Reply::Never => all.never.push(owner),
                 Some((_, sight)) if sight.is_empty() => (),
-                Some((Reply::Yes, sight)) => all.from.push(json!({ "owner": owner, "pages": sight.pages() })),
+                Some((Reply::Yes, sight)) => all.from.push(Seen { owner, pages: sight.pages() }),
                 Some((_, sight)) => all.offers.push(Offer { owner, pages: sight.page_count(), at }),
                 None => (),
             }
@@ -97,15 +111,17 @@ async fn for_run(State(this): State<Arc<Sharing>>, caller: Caller) -> Answer<Jso
     Ok(Json(json!({ "from": this.shown_to(&caller.account).await?.from })))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "ShownNotesAnswered")]
 struct Says {
     answer: Word,
 }
 
 /// What a person says to being shown notes by somebody.
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "ShownAnswer")]
 enum Word {
     Look,
     /// Nothing of what they are shown now. The owner may ask again.
@@ -118,7 +134,7 @@ enum Word {
 
 /// Whoever is named, it is answered alike: with what the person is shown then. So it does not say whether there is such an
 /// account.
-async fn answer(State(this): State<Arc<Sharing>>, caller: Caller, Path(owner): Path<String>, sent: Sent) -> Answer<Json<FromOthers>> {
+async fn answer(State(this): State<Arc<Sharing>>, caller: Caller, Path(owner): Path<String>, sent: Body<Says>) -> Answer<Json<FromOthers>> {
     let Says { answer } = sent.json(BODY).await?;
     let (sharing, asks) = (Arc::clone(&this), caller.clone());
     let change = this.kit.change_all(move |everyone| {

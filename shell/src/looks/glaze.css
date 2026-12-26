@@ -503,7 +503,7 @@
   font-size: var(--fs-s);
 }
 
-/* What came in since the rows were given (Board.tsx, useRowsNeeded) scrolls above the foot. */
+/* What came in since the rows were given (day/Today.tsx, useRowsNeeded) scrolls above the foot. */
 :root[data-style='glaze'] .today-open[data-in-grid] .today-foot {
   position: sticky;
   bottom: -10px;
@@ -624,7 +624,7 @@
   margin-left: calc(-1 * var(--board-gap));
 }
 
-/* A tile that says something due today is glazed yellow, its bar with it (Board.tsx, tilesDueToday). */
+/* A tile that says something due today is glazed yellow, its bar with it (board/list.ts, tilesDueToday). */
 :root[data-style='glaze'] .cell[data-due] > .tile {
   --board-surface: var(--glow);
   --board-fg: var(--glow-fg);

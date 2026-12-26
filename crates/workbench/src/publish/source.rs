@@ -3,12 +3,13 @@
 use std::sync::Arc;
 
 use rusqlite::{OptionalExtension as _, Row, params};
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_kit::secrets::{hash, random, random_secret};
 use tilee_kit::{Answer, Everyone, Refusal, Time};
 use tilee_rules::clock::{self, Zone};
 use tilee_rules::names::TileName;
-use tilee_storage::Text;
+use tilee_storage::{Named, Text};
 
 /// How many an account has.
 pub(super) const MOST: usize = 20;
@@ -77,7 +78,7 @@ fn names(list: &str) -> Answer<Vec<TileName>> {
 }
 
 /// What a source did last, or what became of it.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, JsonSchema)]
 pub(super) struct Did {
     /// `widget`, `site`, or `data` for what a tile holds.
     pub kind: String,
@@ -109,8 +110,9 @@ impl Did {
 }
 
 /// A source as its account's person sees it, without anything of its token.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "PublishSource")]
 pub(super) struct Shown {
     id: String,
     name: String,
@@ -122,22 +124,17 @@ pub(super) struct Shown {
     /// That day is over.
     ended: bool,
     created_at: Time,
-    created_by: Option<Maker>,
+    created_by: Option<Named>,
     last: Option<Last>,
 }
 
 /// What it did last, and when.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(rename = "SourcePublish")]
 struct Last {
     at: Time,
     #[serde(flatten)]
     did: Did,
-}
-
-#[derive(Debug, Serialize)]
-struct Maker {
-    handle: String,
-    name: String,
 }
 
 impl Shown {
@@ -158,7 +155,7 @@ impl Shown {
 
     fn read(row: &Row<'_>, now: Time) -> Answer<Self> {
         let time = |at| Ok::<_, rusqlite::Error>(row.get::<_, Option<Text>>(at)?.map(|at| at.0));
-        let created_by = row.get::<_, Option<String>>(8)?.map(|handle| Ok::<_, rusqlite::Error>(Maker { handle, name: row.get(9)? })).transpose()?;
+        let created_by = row.get::<_, Option<String>>(8)?.map(|handle| Ok::<_, rusqlite::Error>(Named { handle, name: row.get(9)? })).transpose()?;
         let did = |at| {
             let (version, commit, message) = (row.get(13)?, row.get(15)?, row.get(16)?);
             Ok::<_, rusqlite::Error>(Last { at, did: Did { kind: row.get(11)?, name: row.get(12)?, version, outcome: row.get(14)?, commit, message } })

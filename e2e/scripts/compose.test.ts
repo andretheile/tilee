@@ -69,6 +69,7 @@ describe('compose.workspace.yaml', () => {
       [/--security-opt no-new-privileges:true/, /no-new-privileges:true/],
       [/--memory "\$MEMORY" --memory-swap "\$MEMORY"/, /mem_limit: \$\{BOARD_WS_MEMORY:-2g\}\n\s+memswap_limit: \$\{BOARD_WS_MEMORY:-2g\}/],
       [/--stop-timeout 30/, /stop_grace_period: 30s/],
+      [/--log-driver json-file --log-opt max-size=10m --log-opt max-file=3/, /logging:\n\s+driver: json-file\n\s+options:\n\s+max-size: 10m\n\s+max-file: "3"/],
       [/--pids-limit "\$PIDS"/, /pids_limit: \$\{BOARD_WS_PIDS:-1024\}/],
       [/--cpus "\$CPUS"/, /cpus: \$\{BOARD_WS_CPUS:-2\}/],
       [/--hostname workspace/, /hostname: workspace/],
@@ -109,7 +110,26 @@ describe('compose.workspace.yaml', () => {
     const commands = [...read('docker/README.md').matchAll(/docker compose -f compose\.workspace\.yaml exec [^`]*/g)].map(([command]) => command);
     expect(commands.length).toBeGreaterThan(1);
     for (const command of commands) expect(command).toMatch(/--workdir \/home\/(opencode|<the CLI's user>) /);
-    expect(read('shell/src/components/Agents.tsx')).toContain("exec --user <the AI\\'s user> --workdir /home/<the AI\\'s user> workspace <its command>");
+    expect(read('shell/src/agents/AgentsDetails.tsx')).toContain("exec --user <the AI\\'s user> --workdir /home/<the AI\\'s user> workspace <its command>");
+  });
+});
+
+describe('every compose file', () => {
+  it('lets the log of a container that goes on running grow to 3 files of 10 MB, no further', () => {
+    const files = fs.readdirSync(ROOT).filter((name) => /^compose(\.[\w.-]+)?\.yaml$/.test(name));
+    let lasting = 0;
+    for (const file of files) {
+      const compose = read(file);
+      const services = /^services:\n([\s\S]*?)(?=^\S|$(?![\s\S]))/m.exec(compose)?.[1] ?? '';
+      for (const [, name] of services.matchAll(/^ {2}([\w-]+):$/gm)) {
+        const text = service(compose, name!);
+        // A file that only adds to a service of another one names no image.
+        if (!/^ {4}image: /m.test(text) || /^ {4}restart: "no"$/m.test(text)) continue;
+        lasting += 1;
+        expect(text, `${file}: ${name}`).toMatch(/^ {4}logging:\n {6}driver: json-file\n {6}options:\n {8}max-size: 10m\n {8}max-file: "3"$/m);
+      }
+    }
+    expect(lasting).toBeGreaterThan(5);
   });
 });
 

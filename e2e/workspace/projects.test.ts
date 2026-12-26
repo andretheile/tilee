@@ -4,7 +4,7 @@
 // its container. What the server keeps of a project see ../api/workbench/projects.test.ts.
 
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { encryptSecretValue } from '../../shell/src/login-crypto.ts';
+import { encryptSecretValue } from '../../shell/src/server/login-crypto.ts';
 import type { AgentsResponse, BoardResponse, JobsResponse, ProjectsResponse, SecretsResponse } from '../api/support/types.ts';
 import { waitFor } from './support/wait.ts';
 import { closeWorlds, type World } from '../api/support/world.ts';
@@ -242,7 +242,8 @@ def main():
     );
     expect(await agrees()).toMatchObject({ status: 'applied' });
     await tile('week', 'coach');
-    await workspace.sh(`mkdir -p offers; cp -r widgets/week offers/week; echo '{"km":42}' > offers/week/example.json; git add --all; git commit --quiet -m 'Prepare the week'`);
+    // The runner commits what the run leaves. A commit from beside it can meet one of the runner's own.
+    await has('Prepare the week', `mkdir -p offers; cp -r widgets/week offers/week; echo '{"km":42}' > offers/week/example.json`);
     const { shown } = await waitFor(async () => [await page.get('/api/library/prepared/week')].find((copy) => copy.title === 'week'), 15_000);
     const offer = (consent: string) => world.api('POST', '/api/library', { as: 'alice', body: { widget: 'week', consent, shown } });
     const offered = await offer((await offer('none')).body.consent.version);

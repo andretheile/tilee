@@ -1,5 +1,5 @@
 //! The pages of the settings that an agent may hand its person as a button: by the last part of their address
-//! (`shell/src/settings-place.ts` has the same, held to it by `docs/test-vectors/settings-pages.json`), each with what is
+//! (`shell/src/words/settings-place.ts` has the same, held to it by `docs/test-vectors/settings-pages.json`), each with what is
 //! decided there, for the agent. The page of the board names the button itself, and leaves it out where the person has no
 //! such page. Those of an administrator, and the one to sign out, are not among them.
 

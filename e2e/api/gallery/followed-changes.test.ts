@@ -30,7 +30,7 @@ describe('an idea', () => {
     expect(await here.report()).toMatch(/v2\), judged .*; an earlier version stays listed:\n\s+plant\/index\.html:\d+: The page opens a connection of its own/);
     const asked = here.stranger.fetched.length;
     await here.asks();
-    expect(here.stranger.fetched.slice(asked)).toEqual(['index.json']);
+    expect(here.stranger.fetched.slice(asked).sort()).toEqual(['index.json', 'looks.json']);
     await has({ plant: idea({ title: 'Plant', version: 3 }) });
     expect(await versions()).toEqual(['plant 3']);
     expect(await here.report()).toContain('ideas: 1 listed, 0 failed');

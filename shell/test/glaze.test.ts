@@ -1,13 +1,15 @@
 // What the glazed look adds to a board besides its CSS: tones made of the accent (shared/looks/tones.ts),
-// the day as a rectangle of the grid and the free places around the tiles (shell/src/layout.ts), the
-// patterns, the one from the board's name first (shell/src/looks/ornament.ts), and which tiles are about today
-// (shell/src/today.ts).
+// the day as a rectangle of the grid and the free places around the tiles (shell/src/board/layout.ts), the
+// patterns, the one from the board's name first (shell/src/look/pattern.ts), and which tiles are about today
+// (shell/src/board/list.ts).
 
 import { describe, expect, it } from 'vitest';
-import { besideDay, openPlaces, wholeRows, type Rect } from '../src/layout.ts';
-import { MOTIFS, ornament, patternOf, type OrnamentTile } from '../src/looks/ornament.ts';
-import { tilesDueToday } from '../src/today.ts';
-import { stackedPlaces, THEME_PATTERNS, dueTokens, folderTokens, lookTones, contrastRatio, resolveTheme, themeBase, type NowLine, type PinnedEntry } from '../src/shared/index.ts';
+import { besideDay, openPlaces, wholeRows, type Rect } from '../src/board/layout.ts';
+import { MOTIFS, ornament, patternOf, type OrnamentTile } from '../src/look/pattern.ts';
+import { tilesDueToday } from '../src/board/list.ts';
+import { stackedPlaces } from '../src/board/stack.ts';
+import type { NowLine } from '../src/server/index.ts';
+import { THEME_PATTERNS, dueTokens, folderTokens, lookTones, contrastRatio, resolveTheme, themeBase, type PinnedEntry } from '../src/shared/index.ts';
 
 // The accents the settings offer, and three a person may type that are hard to read on.
 const ACCENTS = ['#c44628', '#b4532a', '#1d5a3b', '#2b59c3', '#4f7cff', '#d9468f', '#b7791f', '#0f766e', '#57534e', '#ffe600', '#000000', '#ffffff'];

@@ -10,8 +10,8 @@ mod signing;
 
 use std::sync::Arc;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use tilee_channels::{self as channels, Asker, TileChat};
 use tilee_kit::live::Event;
 use tilee_kit::{Account, Answer, Own, Record, Refusal};
@@ -22,14 +22,15 @@ use tilee_workspaces::{Outcome, Trigger};
 
 use crate::conversation::Conversation;
 use crate::message::Notice;
+use crate::notices::{Entry, Facts};
 use crate::{Chat, SignedIn};
 
 use access::Access;
 pub(crate) use archived::Archived;
 pub(crate) use checks::Checks;
 pub use operator::commands;
-pub(crate) use report::Report;
 use report::State;
+pub(crate) use report::{Moment, Report};
 
 pub(crate) use routes::of as routes;
 pub(crate) use signing::SignIns;
@@ -54,8 +55,10 @@ struct Chosen {
     by: ChosenBy,
 }
 
-#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+/// How the agent that answers the chat was chosen.
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
+#[schemars(rename = "AgentChosenBy")]
 pub(crate) enum ChosenBy {
     User,
     /// It was the only one that was signed in.
@@ -104,13 +107,13 @@ impl Chat {
     }
 
     /// The sign-ins of an account that ended or will soon, for its person's notices.
-    pub(crate) async fn ending_sign_ins(&self, asker: &Asker) -> Answer<Vec<channels::Notice>> {
+    pub(crate) async fn ending_sign_ins(&self, asker: &Asker) -> Answer<Vec<Entry>> {
         let ending = self.kit.look(&asker.account, |own| {
             let now = own.now();
             let ends = |(agent, state): (Agent, &State)| {
                 let ends = state.expires_at.as_ref().filter(|_| state.installed && state.signed_in != Some(false))?;
                 let at = Some(ends.time()).filter(|at| at.days_before(ENDS) <= now)?;
-                let facts = json!({ "kind": "signin", "agent": agent, "expiresAt": ends, "ended": at <= now });
+                let facts = Facts::SignIn { agent, expires_at: ends, ended: at <= now };
                 Some(channels::Notice::waiting(format!("signin:{agent}:{ends}"), &facts).at(at))
             };
             Ok(Report::of(own)?.agents().filter_map(ends).collect())

@@ -6,10 +6,13 @@
 //! What came from somebody else is never run or shown to be judged. It is judged by its form, and what an update
 //! would change is told in hashes, names and numbers ([`Facts`]).
 
+pub mod merged;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 use regex::Regex;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -35,15 +38,17 @@ pub const EXAMPLE: &str = "example.json";
 pub const PLAYBOOK: &str = "playbook.md";
 
 /// A file of a tile: its name in the tile's folder, and its text.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "LibraryFile")]
 pub struct File {
     pub path: String,
     pub content: String,
 }
 
 /// What a script of a tile is for, which its name says: `refresh.py`, `connect.mjs`, `job.sh`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "ScriptKind")]
 pub enum Script {
     Refresh,
     Connect,

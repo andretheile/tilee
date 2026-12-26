@@ -32,7 +32,8 @@ import { createHash, createPublicKey, generateKeyPairSync, type KeyObject } from
 import { FakeNotes } from './fake-notes.ts';
 import { openSealed, readTriggers } from './triggers.ts';
 import { takenHash, tileFacts, type TileFacts } from '../api/support/files.ts';
-import type { ShownScript, TileScript } from '../../shell/src/rules/tile-script.ts';
+import type { TileScript } from '../../shell/src/rules/tile-script.ts';
+import type { ShownScript } from '../../shell/src/server/api.ts';
 import { WIDGET_NAME_PATTERN, type PinnedTile } from '../../shell/src/rules/board-rules.ts';
 import { tileKind } from '../../shell/src/rules/tile-kinds.ts';
 import { MEMORY_TILE, memoryManifest, scriptFiles, scriptOf, TAKE_FILE } from './tiles.ts';
@@ -86,6 +87,9 @@ export interface Trigger {
     | 'script-write'
     | 'script-read'
     | 'library-update-check'
+    // The page of a changed tile together with its newer version, and both of them for the builder.
+    | 'library-update-page'
+    | 'library-update-merge'
     | 'library-update'
     | 'sleep'
     | 'publish'
@@ -126,6 +130,8 @@ export interface Trigger {
   version?: number | string;
   /** `library-update`, `script-write`: the hash of the tile's taken files the dialog showed. */
   base?: string;
+  /** `library-update`: the hash of the tile with the person's changes and the new version's, when it is to become that. */
+  merged?: string;
   /** `publish`: a widget or a site, and the source that published it. */
   kind?: 'widget' | 'site';
   source?: string;
@@ -195,8 +201,8 @@ export interface Trigger {
   /** `board-edit`: the new pinned list, or the new theme. */
   layout?: { pinned: PinnedEntry[] };
   theme?: Record<string, unknown>;
-  /** A look of the person's own: the text of its file, or null when it goes. */
-  look?: { name: string; text: string | null };
+  /** A look of the person's own: the text of its file, or null when it goes; `wear`: the board's theme from now on, with it. */
+  look?: { name: string; text: string | null; wear?: Record<string, unknown> };
   /** `board-edit`: the page's own arrangement, or null to drop it. */
   page?: { pinned: { widget: string; x: number; y: number; w: number; h: number }[] } | null;
   ephemeralKey?: { kty: string; crv: string; x: string; y: string };
@@ -208,6 +214,19 @@ export interface Trigger {
 export interface Said {
   code: string;
   values?: Record<string, string | number | Said>;
+}
+
+/** A changed tile together with its newer version, as a workspace tells of it. */
+export interface Merge {
+  /** Its files; null while something of it is open. */
+  files: { path: string; content: string }[] | null;
+  byBuilder: boolean;
+  /** The files that both changed at the same place. */
+  both: string[];
+  /** Nobody knows how the tile was when it was taken. */
+  unknown: boolean;
+  /** The builder has both versions. */
+  laidOut: boolean;
 }
 
 export interface AgentState {
@@ -250,11 +269,15 @@ type RunEvent =
       /** A builder run: the widgets and the prepared copies whose folders its commits changed. */
       widgets?: string[];
       offers?: string[];
+      /** A builder run: the tiles that it made one of with their newer version. */
+      updates?: string[];
       /** A builder run: the looks of the person's own its commits changed. */
       looks?: string[];
       /** The model that answered, and a thinking level the CLI refused. */
       model?: string;
       effortIgnored?: true;
+      /** How long the agent's conversation is now, where it says it. */
+      contextTokens?: number;
     };
 
 interface RefreshStatus {
@@ -1090,10 +1113,12 @@ export class FakeRunner {
       message = 'Rearrange the page';
     } else if (trigger.look) {
       // As the real runner does it: a board that wears a look that goes takes it off.
-      const { name, text } = trigger.look;
+      const { name, text, wear } = trigger.look;
       const theme = JSON.parse(files['theme.json'] ?? '{}') as Record<string, unknown>;
-      if (text !== null) files[`looks/${name}.json`] = text;
-      else {
+      if (text !== null) {
+        files[`looks/${name}.json`] = text;
+        if (wear) files['theme.json'] = JSON.stringify(wear, null, 2);
+      } else {
         delete files[`looks/${name}.json`];
         if (theme.look === name) {
           delete theme.look;
@@ -1263,12 +1288,23 @@ export class FakeRunner {
   }
 
   /** As the real runner does it: the facts of a taken tile as it is now, when its record names the trigger's source. */
-  checkUpdate(trigger: Trigger): { ok: boolean; message?: string; messageSaid?: Said; tile?: TileFacts } {
+  checkUpdate(trigger: Trigger): { ok: boolean; message?: string; messageSaid?: Said; tile?: TileFacts; merged?: object } {
     const widget = trigger.widget ?? '';
     const { files, entry } = this.#takenOf(widget);
     if (files.length === 0) return { ok: false, message: `The tile ${widget} no longer exists, so nothing was updated.`, messageSaid: { code: 'update.no_tile', values: { name: widget } } };
     if (entry !== trigger.entry) return { ok: false, message: `The tile ${widget} no longer says that it was taken from this source, so nothing was updated.`, messageSaid: { code: 'update.no_source', values: { name: widget } } };
-    return { ok: true, tile: tileFacts(files) };
+    const merge = this.merges.get(widget);
+    return { ok: true, tile: tileFacts(files), ...(merge ? { merged: { ...merge, files: undefined, tile: merge.files && tileFacts(merge.files) } } : {}) };
+  }
+
+  /** What becomes of a changed tile and its newer version, by the tile's name; a test sets it. */
+  readonly merges = new Map<string, Merge>();
+
+  /** The page of both, for the preview. */
+  async #showMerge(trigger: Trigger): Promise<void> {
+    const files = this.merges.get(trigger.widget ?? '')?.files;
+    const merged = files ? { hash: takenHash(files), page: files.find((f) => f.path === 'index.html')?.content ?? '' } : null;
+    await this.#call('POST', `/api/workspace/merged-answers/${trigger.id}`, { merged });
   }
 
   /**
@@ -1282,7 +1318,9 @@ export class FakeRunner {
     if (files.length === 0) return { ok: false, message: `The tile ${widget} no longer exists, so nothing was updated.`, messageSaid: { code: 'update.no_tile', values: { name: widget } } };
     if (entry !== trigger.entry) return { ok: false, message: `The tile ${widget} no longer says that it was taken from this source, so nothing was updated.`, messageSaid: { code: 'update.no_source', values: { name: widget } } };
     if (takenHash(files) !== trigger.base) return { ok: false, message: `The tile ${widget} changed since the update was shown, so nothing was updated. Look at the update again.`, messageSaid: { code: 'update.changed', values: { name: widget } } };
-    const incoming = Array.isArray(trigger.files) ? trigger.files : [];
+    const both = trigger.merged ? (this.merges.get(widget)?.files ?? []) : null;
+    if (both && takenHash(both) !== trigger.merged) return { ok: false, message: `The tile ${widget} changed since the update was shown, so nothing was updated. Look at the update again.`, messageSaid: { code: 'update.changed', values: { name: widget } } };
+    const incoming = both ?? (Array.isArray(trigger.files) ? trigger.files : []);
     if (incoming.length === 0 || !incoming.every((f) => TAKE_FILE.test(f.path))) return { ok: false, message: 'library-update needs only index.html, widget.json and its scripts' };
     const next: Files = {};
     for (const [p, content] of Object.entries(this.draft)) if (!(p.startsWith(`widgets/${widget}/`) && TAKE_FILE.test(p.slice(`widgets/${widget}/`.length)))) next[p] = content;
@@ -1299,6 +1337,7 @@ export class FakeRunner {
     }
     await this.commit(`Update widgets/${widget}/ from the library to version ${String(trigger.version)}`, next, new Date().toISOString(), 'runner');
     this.updates.push({ widget, version: Number(trigger.version) });
+    this.merges.delete(widget);
     return { ok: true, message: '', widget };
   }
 
@@ -1581,6 +1620,10 @@ export class FakeRunner {
       return;
     }
     if (trigger.type === 'db-assistant-grants') return;
+    if (trigger.type === 'library-update-page') {
+      await this.#showMerge(trigger).catch(() => {});
+      return;
+    }
     // What a tile's own reader read: played by the test, with readForTile.
     if (trigger.type === 'intake') {
       if (trigger.upload) await this.#fetchFile(trigger.id, trigger.upload.id).catch(() => {});
@@ -1602,7 +1645,7 @@ export class FakeRunner {
       await this.#handleAgentTrigger(trigger);
       return;
     }
-    let result: { ok: boolean; message?: string; messageSaid?: Said; widget?: string; tile?: TileFacts; script?: ShownScript };
+    let result: { ok: boolean; message?: string; messageSaid?: Said; widget?: string; tile?: TileFacts; merged?: object; script?: ShownScript };
     try {
       if (this.#options.answerDelayMs) await new Promise((r) => setTimeout(r, this.#options.answerDelayMs));
       // The board's restore can be answered by a test; a widget's has its own option.
@@ -1630,6 +1673,10 @@ export class FakeRunner {
         result = this.checkUpdate(trigger);
       } else if (trigger.type === 'library-update') {
         result = await this.updateEntry(trigger);
+      } else if (trigger.type === 'library-update-merge') {
+        const merge = this.merges.get(trigger.widget ?? '');
+        if (merge) merge.laidOut = true;
+        result = { ok: merge !== undefined };
       } else if (trigger.type === 'playbook-set' && trigger.widget) {
         result = await this.setPlaybook(trigger.widget, trigger.on === true ? (trigger.text ?? '') : null);
       } else if (trigger.type === 'sleep') {
@@ -1644,7 +1691,7 @@ export class FakeRunner {
     }
     const message = result.message ?? '';
     this.answered.push({ id: trigger.id, ok: result.ok, message });
-    await this.#call('POST', `/api/workspace/triggers/${trigger.id}/result`, { ok: result.ok, message, ...(result.messageSaid ? { messageSaid: result.messageSaid } : {}), ...(result.widget ? { widget: result.widget } : {}), ...(result.tile ? { tile: result.tile } : {}), ...(result.script ? { script: result.script } : {}) }).catch(() => {});
+    await this.#call('POST', `/api/workspace/triggers/${trigger.id}/result`, { ok: result.ok, message, ...(result.messageSaid ? { messageSaid: result.messageSaid } : {}), ...(result.widget ? { widget: result.widget } : {}), ...(result.tile ? { tile: result.tile } : {}), ...(result.merged ? { merged: result.merged } : {}), ...(result.script ? { script: result.script } : {}) }).catch(() => {});
   }
 
   /** Answered at once, as the real runner does; the rest follows on its own. */

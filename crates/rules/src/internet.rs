@@ -9,6 +9,7 @@ use crate::text::{first_units, units};
 
 words! {
     /// The levels, from the strictest: a run at one could do less with what it can read than at any after it.
+    #[schemars(rename = "InternetLevel")]
     Level, "a level of internet" {
         /// None.
         Off = "off",

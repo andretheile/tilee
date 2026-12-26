@@ -12,6 +12,7 @@ sqlite = ["dep:rusqlite"]
 
 [dependencies]
 rusqlite = { workspace = true, optional = true }
+schemars.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 

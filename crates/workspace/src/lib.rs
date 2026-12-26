@@ -34,6 +34,7 @@ mod stand_ins;
 pub mod start;
 mod step;
 mod terminal;
+pub mod tidy;
 mod upload;
 mod volumes;
 mod wire;

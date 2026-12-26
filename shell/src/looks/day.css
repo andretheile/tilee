@@ -480,7 +480,7 @@
     padding: 0 20px;
   }
 
-  /* Reading on, the tiles have the screen; the first scroll back brings the chat again (Chat.tsx). */
+  /* Reading on, the tiles have the screen; the first scroll back brings the chat again (chat/dock-place.ts). */
   :root[data-style='day'] .board-dock-wrap[data-aside]:not(:focus-within) .board-dock {
     opacity: 0;
     pointer-events: none;

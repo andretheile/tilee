@@ -71,6 +71,7 @@ test('one line a tile at the left, what is due today open at the right, chosen w
   expect(await apiCall(page, server, 'PUT', '/api/now-lines', { widget: 'weather', lines: [{ text: 'Rain at one', until: until(5) }] })).toBe(200);
   // Today says both; the tiles stay where they are.
   await expect(page.locator('section.today .today-line-text')).toHaveText(['Count the things']);
+  await expect(cell(page, 'weather')).toContainText('Rain at one');
   expect(await shown(page, 'open')).toEqual(['echo', 'version']);
   // The page out of sight and back.
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));

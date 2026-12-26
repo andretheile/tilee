@@ -30,6 +30,8 @@ mod usage;
 
 use std::sync::Arc;
 
+use schemars::JsonSchema;
+use serde::Serialize;
 use tilee_boards::Boards;
 use tilee_channels::Channels;
 use tilee_kit::archive::Archive;
@@ -197,6 +199,13 @@ impl Workbench {
             async move { connectors.bearer(token).await }
         })
     }
+}
+
+/// What a workspace or a connector was asked just now. Its account's pages hear by this id how it went.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "Trigger")]
+pub struct Told {
+    pub trigger: String,
 }
 
 /// The name of a tile in a path.

@@ -15,7 +15,7 @@ publish = false
 anyhow = "1"
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "matched-path", "query", "tokio"] }
-base64 = "0.22"
+base64 = "0.23"
 bytes = "1"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 http-body-util = "0.1"
@@ -27,6 +27,7 @@ percent-encoding = "2"
 regex = "1"
 rusqlite = { version = "0.44", default-features = false, features = ["bundled", "cache"] }
 rustix = "1"
+schemars = { version = "1.2.3", default-features = false, features = ["derive", "std"] }
 scrypt = { version = "0.12", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
@@ -84,6 +85,36 @@ all = { level = "warn", priority = -1 }
 # and with those one process of the compiler takes 3.7 GB instead of 1, for a hub that answers no more a second.
 [profile.release]
 strip = true
+
+# The parts of the hub that take the compiler longest, and that a board which is only looked at hardly needs, are
+# compiled for size. The hub is then built in three quarters of the time, is 10 MB smaller and gives boards and tiles
+# as quickly. Not for a crate with a program of its own, which would lose `strip`.
+[profile.release.package.tilee-apps]
+opt-level = "s"
+
+[profile.release.package.tilee-channels]
+opt-level = "s"
+
+[profile.release.package.tilee-chat]
+opt-level = "s"
+
+[profile.release.package.tilee-day]
+opt-level = "s"
+
+[profile.release.package.tilee-entry]
+opt-level = "s"
+
+[profile.release.package.tilee-gallery]
+opt-level = "s"
+
+[profile.release.package.tilee-sharing]
+opt-level = "s"
+
+[profile.release.package.tilee-workbench]
+opt-level = "s"
+
+[profile.release.package.tilee-workspaces]
+opt-level = "s"
 
 # Hashing a password is to take long, but in the tests it would take a second without this.
 [profile.dev.package.scrypt]

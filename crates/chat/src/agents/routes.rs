@@ -6,16 +6,20 @@ use std::time::Duration;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::Json;
-use axum::routing::{get, post, put};
-use serde::Deserialize;
+use axum::routing;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tilee_kit::live::Event;
+use tilee_kit::typed::{Body, get, post, put};
 use tilee_kit::{Answer, Caller, Refusal, Routes, Sent, Who};
 use tilee_rules::agents::{Agent, StaySignedIn};
-use tilee_workspaces::{Trigger, Why};
+use tilee_workspaces::{Status, Trigger, Why};
 
-use super::access::Access;
-use super::report::{Report, Reported};
+use super::access::{Access, Stand};
+use super::checks::Separation;
+use super::report::{self, Report, Reported};
+use super::signing::{Going, Told};
 use super::{Chosen, ChosenBy, names};
 use crate::Chat;
 
@@ -25,8 +29,8 @@ const PAUSE_HOURS: f64 = 24.0 * 30.0;
 pub(crate) fn of(chat: &Chat) -> Routes {
     super::checks::routes(chat)
         .and(chat.signing.routes("/api/agents/logins", "/api/workspace/logins"))
-        .at("/api/workspace/agents", Who::WORKSPACE, put(report).with_state(chat.clone()))
-        .at("/api/workspace/agent-access", Who::WORKSPACE, get(access_there).with_state(chat.clone()))
+        .at("/api/workspace/agents", Who::WORKSPACE, routing::put(report).with_state(chat.clone()))
+        .at("/api/workspace/agent-access", Who::WORKSPACE, routing::get(access_there).with_state(chat.clone()))
         .at("/api/agents", Who::PERSON, get(all).with_state(chat.clone()))
         .at("/api/agents/active", Who::PERSON, put(choose).with_state(chat.clone()))
         .at("/api/agents/{agent}/login", Who::PERSON, post(sign_in).with_state(chat.clone()))
@@ -53,38 +57,72 @@ async fn access_there(State(chat): State<Chat>, caller: Caller) -> Answer<Json<V
     look.await
 }
 
-async fn all(State(chat): State<Chat>, caller: Caller) -> Answer<Json<Value>> {
+/// The agents of the account, and which of them answers.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "Agents")]
+struct All {
+    /// The agent that answers the chat.
+    active: Option<Agent>,
+    active_chosen_by: Option<ChosenBy>,
+    /// Those that are offered, by their names.
+    agents: BTreeMap<&'static str, Shown>,
+    /// The sign-in that goes on.
+    #[schemars(with = "Option<Going>")]
+    login: Option<Value>,
+    /// How the last one ended, for a page that did not hear it, for some minutes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<Told>")]
+    login_ended: Option<Value>,
+    /// The workspace runs with separate users. Only then a check can confirm anything.
+    separate_users: bool,
+    workspace: Status,
+}
+
+/// What the runner found of an agent, for how long it is there, and whether it is kept from its login.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "AgentInfo")]
+struct Shown {
+    access: Stand,
+    separation: Separation,
+    #[serde(flatten)]
+    state: report::State,
+}
+
+async fn all(State(chat): State<Chat>, caller: Caller) -> Answer<Json<All>> {
     let (workspaces, account) = (chat.workspaces.clone(), caller.account.clone());
     let workspace = chat.kit.look_at_all(move |everyone| workspaces.status(everyone, &account)).await?;
-    let is_protected = chat.workbench.is_protected(&caller.account).await?;
-    let going = chat.signing.now(&caller.account);
-    let ended = chat.signing.last_end(&caller.account);
+    let separate_users = chat.workbench.is_protected(&caller.account).await?;
+    let (login, login_ended) = (chat.signing.now(&caller.account), chat.signing.last_end(&caller.account));
     let kit = chat.kit.clone();
     let look = kit.look(&caller.account, move |own| {
-        let mut agents = BTreeMap::new();
-        for (agent, state) in Report::of(own)?.agents() {
-            let mut shown = json!(state);
-            shown["access"] = json!(Access::of(own, agent)?.stand(own.now()));
-            shown["separation"] = json!(chat.separation(own, agent, state)?);
-            agents.insert(agent.as_str(), shown);
-        }
-        let (active, by) = Chosen::of(own)?.unzip();
-        let mut answer = json!({ "separateUsers": is_protected, "agents": agents, "active": active, "activeChosenBy": by, "workspace": workspace, "login": going });
-        // A page may not have heard it.
-        if let Some(ended) = ended {
-            answer["loginEnded"] = ended;
-        }
-        Ok(Json(answer))
+        let shown = |(agent, state): (Agent, &report::State)| {
+            let access = Access::of(own, agent)?.stand(own.now());
+            Ok((agent.as_str(), Shown { access, separation: chat.separation(own, agent, state)?, state: state.clone() }))
+        };
+        let agents = Report::of(own)?.agents().map(shown).collect::<Answer<_>>()?;
+        let (active, active_chosen_by) = Chosen::of(own)?.unzip();
+        Ok(Json(All { active, active_chosen_by, agents, login, login_ended, separate_users, workspace }))
     });
     look.await
 }
 
-#[derive(Deserialize)]
+/// The agent that is to answer the chat.
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "AgentChoice")]
 struct Choice {
+    #[schemars(with = "Agent")]
     agent: String,
 }
 
-async fn choose(State(chat): State<Chat>, caller: Caller, sent: Sent) -> Answer<Json<Value>> {
+/// The one that answers it now.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "ActiveAgent")]
+struct Active {
+    active: Agent,
+}
+
+async fn choose(State(chat): State<Chat>, caller: Caller, sent: Body<Choice>) -> Answer<Json<Active>> {
     let Choice { agent } = sent.json(1024).await?;
     let agent = known(&agent)?;
     let kit = chat.kit.clone();
@@ -99,18 +137,26 @@ async fn choose(State(chat): State<Chat>, caller: Caller, sent: Sent) -> Answer<
         // Also of the one that took over, which does routines from now on.
         Chosen::is(own, agent, ChosenBy::User)?;
         chat.tell(own, Event::changed("agents"));
-        Ok(Json(json!({ "active": agent })))
+        Ok(Json(Active { active: agent }))
     });
     change.await
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schemars(rename = "AgentStay")]
 struct Stay {
     stay_signed_in: StaySignedIn,
 }
 
-async fn stay(State(chat): State<Chat>, caller: Caller, Path(agent): Path<String>, sent: Sent) -> Answer<Json<Value>> {
+/// For how long the agent is there now.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "AgentAccessNow")]
+struct Changed {
+    access: Stand,
+}
+
+async fn stay(State(chat): State<Chat>, caller: Caller, Path(agent): Path<String>, sent: Body<Stay>) -> Answer<Json<Changed>> {
     let agent = known(&agent)?;
     let Stay { stay_signed_in } = sent.refused_as("invalid_access").json(1024).await?;
     let change = move |access: &mut Access, state: Option<Option<bool>>, now| {
@@ -124,15 +170,17 @@ async fn stay(State(chat): State<Chat>, caller: Caller, Path(agent): Path<String
     changes(chat, caller, agent, change).await
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "AgentPause")]
 struct Pause {
-    /// None until it is resumed, which has to be said.
+    /// Null until it is resumed, which has to be said.
     #[serde(deserialize_with = "Option::deserialize")]
+    #[schemars(required, extend("type" = ["number", "null"]))]
     hours: Option<f64>,
 }
 
-async fn pause(State(chat): State<Chat>, caller: Caller, Path(agent): Path<String>, sent: Sent) -> Answer<Json<Value>> {
+async fn pause(State(chat): State<Chat>, caller: Caller, Path(agent): Path<String>, sent: Body<Pause>) -> Answer<Json<Changed>> {
     let agent = known(&agent)?;
     let Pause { hours } = sent.refused_as("invalid_pause").json(1024).await?;
     if hours.is_some_and(|hours| hours <= 0.0 || hours > PAUSE_HOURS) {
@@ -147,7 +195,7 @@ async fn pause(State(chat): State<Chat>, caller: Caller, Path(agent): Path<Strin
     changes(chat, caller, agent, change).await
 }
 
-async fn resume(State(chat): State<Chat>, caller: Caller, Path(agent): Path<String>) -> Answer<Json<Value>> {
+async fn resume(State(chat): State<Chat>, caller: Caller, Path(agent): Path<String>) -> Answer<Json<Changed>> {
     let agent = known(&agent)?;
     let change = move |access: &mut Access, _, _| {
         access.resumes();
@@ -163,7 +211,7 @@ async fn changes(
     caller: Caller,
     agent: Agent,
     change: impl FnOnce(&mut Access, Option<Option<bool>>, tilee_kit::Time) -> Trigger + Send + 'static,
-) -> Answer<Json<Value>> {
+) -> Answer<Json<Changed>> {
     let kit = chat.kit.clone();
     let change = kit.change_as(&caller, move |own| {
         let state = Report::of(own)?.get(agent).filter(|state| state.installed).map(|state| state.signed_in);
@@ -172,26 +220,33 @@ async fn changes(
         own.put(&access)?;
         chat.tells_of(own, agent, trigger);
         chat.tell(own, Event::changed("agents"));
-        Ok(Json(json!({ "access": access.stand(own.now()) })))
+        Ok(Json(Changed { access: access.stand(own.now()) }))
     });
     change.await
 }
 
-async fn sign_in(State(chat): State<Chat>, caller: Caller, Path(agent): Path<String>) -> Answer<(StatusCode, Json<Value>)> {
+/// The id of what began.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "LoginBegun")]
+struct Begun {
+    login: String,
+}
+
+async fn sign_in(State(chat): State<Chat>, caller: Caller, Path(agent): Path<String>) -> Answer<(StatusCode, Json<Begun>)> {
     let agent = known(&agent)?;
     let is_missing = chat.kit.look(&caller.account, move |own| Ok(Report::of(own)?.get(agent).is_some_and(|state| !state.installed)));
     if is_missing.await? {
         return Err(Refusal::conflict("not_installed", format!("{} is not installed in your workspace", agent.label())));
     }
     let signs = chat.clone();
-    let id = chat.signing.begin(&caller.account, agent, move |own| signs.is_signed_in(own, agent)).await?;
-    Ok((StatusCode::ACCEPTED, Json(json!({ "login": id }))))
+    let login = chat.signing.begin(&caller.account, agent, move |own| signs.is_signed_in(own, agent)).await?;
+    Ok((StatusCode::ACCEPTED, Json(Begun { login })))
 }
 
-async fn sign_out(State(chat): State<Chat>, caller: Caller, Path(agent): Path<String>) -> Answer<(StatusCode, Json<Value>)> {
+async fn sign_out(State(chat): State<Chat>, caller: Caller, Path(agent): Path<String>) -> Answer<(StatusCode, Json<tilee_workbench::Told>)> {
     let agent = known(&agent)?;
     let asked = chat.workspaces.ask(&caller.account, Trigger::new("logout").with("agent", agent).for_pages(json!({ "agent": agent })).wakes(Why::SignOut)).await?;
-    Ok((StatusCode::ACCEPTED, Json(json!({ "trigger": asked.id }))))
+    Ok((StatusCode::ACCEPTED, Json(tilee_workbench::Told { trigger: asked.id })))
 }
 
 pub(super) fn known(agent: &str) -> Answer<Agent> {

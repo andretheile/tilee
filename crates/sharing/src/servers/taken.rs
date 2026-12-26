@@ -4,6 +4,7 @@
 use std::sync::{Arc, Weak};
 
 use futures_util::future::BoxFuture;
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::json;
 use serde_json::value::RawValue;
@@ -19,6 +20,7 @@ use tilee_storage::{Named, State as Account};
 
 use super::own::TakenIn;
 use super::{OtherServers, travels};
+use crate::notices::{Entry, Facts};
 
 /// One that can be shown.
 pub(crate) struct Taken {
@@ -35,7 +37,8 @@ pub(crate) struct Taken {
 }
 
 /// The server that somebody's tile is on.
-#[derive(Serialize)]
+#[derive(Clone, Serialize, JsonSchema)]
+#[schemars(rename = "TileServer")]
 pub(crate) struct From {
     name: ServerName,
     /// What is known of the build that it runs.
@@ -43,12 +46,14 @@ pub(crate) struct From {
 }
 
 /// One that somebody took once and that cannot be shown now.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "EndedShare")]
 pub(crate) struct Absent {
     owner: Named,
     title: Titles,
     /// It is still shared: its page has yet to come, or its server has not been heard for days.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(extend("const" = true))]
     pub waits: bool,
 }
 
@@ -168,14 +173,14 @@ impl OtherServers {
     }
 
     /// What waits for somebody's answer.
-    pub async fn offers(&self, person: &Arc<str>) -> Answer<Vec<Notice>> {
+    pub async fn offers(&self, person: &Arc<str>) -> Answer<Vec<Entry>> {
         let person = Arc::clone(person);
         let offers = self.records(move |servers| {
             let offers = servers.received(&person)?.into_iter().filter(|share| share.state == State::Offered);
             offers.map(|share| Ok((format!("offer:{}:{}", share.server, share.share), Time(share.offered_at), TakenIn::of(servers, &share)?))).collect()
         });
         let offers: Vec<(String, Time, TakenIn)> = offers.await?;
-        Ok(offers.into_iter().map(|(key, at, offer)| Notice::waiting(key, &json!({ "kind": "tile-offer", "offer": offer })).at(at)).collect())
+        Ok(offers.into_iter().map(|(key, at, offer)| Notice::waiting(key, &Facts::TileOffer { offer: &offer }).at(at)).collect())
     }
 
     /// The addresses of the tiles are for the frames of whoever is signed in, and hold after that. A suspended account has

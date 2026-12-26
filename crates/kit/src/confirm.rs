@@ -9,6 +9,7 @@ use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::{IntoResponseParts, ResponseParts};
 use futures_util::future::{BoxFuture, FutureExt};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -36,8 +37,9 @@ impl<S: Sync> FromRequestParts<S> for Asks {
 }
 
 /// A password as a body has it: `#[serde(default)] password: Password`. Nobody can print it.
-#[derive(Default, Deserialize)]
-pub struct Password(Value);
+#[derive(Default, Deserialize, JsonSchema)]
+#[schemars(inline)]
+pub struct Password(#[schemars(with = "String")] Value);
 
 impl Password {
     /// None where none was sent, or something that is no password.
@@ -47,6 +49,13 @@ impl Password {
     }
 }
 
+/// The body of a route that takes nothing but their password, if the server wants it.
+#[derive(Default, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct WithPassword {
+    pub password: Password,
+}
+
 impl fmt::Debug for Password {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("Password")
@@ -54,8 +63,9 @@ impl fmt::Debug for Password {
 }
 
 /// Where the page asks for it. What was confirmed for one place does not count for another.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
+#[schemars(rename = "ConfirmPlace")]
 pub enum Place {
     Workspace,
     Connectors,

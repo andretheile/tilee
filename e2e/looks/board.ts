@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { starters } from '../../gallery/starters.mjs';
-import type { ThemeFile, ThemeStyle } from '../../shell/src/shared/types.ts';
+import type { ThemeFile, ThemeStyle } from '../../shell/src/shared/theme-file.ts';
 import type { Files } from '../support/fake-runner.ts';
 import { ROOT } from '../support/hub.ts';
 
@@ -39,10 +39,20 @@ const OWN = path.join(ROOT, 'e2e', 'looks', 'own');
 /** The looks of a person's own to draw and to test with. */
 export const ownLooks: readonly string[] = fs.readdirSync(OWN).map((file) => path.basename(file, '.json'));
 
-/** The file of one of them, and what it is laid over. */
-export function ownLook(name: string): { files: Files; base: ThemeStyle } {
-  const text = fs.readFileSync(path.join(OWN, `${name}.json`), 'utf8');
-  return { files: { [`looks/${name}.json`]: text }, base: (JSON.parse(text) as { base: ThemeStyle }).base };
+/** What a gallery has of a look: its words, and what it is drawn from. */
+interface Published {
+  en: { title: string };
+  de?: { title: string };
+  look: { base: ThemeStyle };
+}
+
+/** One of them, or the look of a file somewhere, one's own or a gallery's: its name, its file on a board, and what it is laid over. */
+export function ownLook(look: string): { name: string; files: Files; base: ThemeStyle } {
+  const file = look.endsWith('.json') ? path.resolve(look) : path.join(OWN, `${look}.json`);
+  const name = path.basename(file, '.json');
+  const read = JSON.parse(fs.readFileSync(file, 'utf8')) as Published | { base: ThemeStyle };
+  const own = 'look' in read ? { version: 1, title: read.en.title, ...(read.de ? { de: { title: read.de.title } } : {}), ...read.look } : read;
+  return { name, files: { [`looks/${name}.json`]: `${JSON.stringify(own, null, 2)}\n` }, base: own.base };
 }
 
 /** The board's files, and what its tiles hold. */

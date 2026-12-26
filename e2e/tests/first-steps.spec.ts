@@ -21,7 +21,7 @@ import path from 'node:path';
 import type { BrowserContext, Page } from '@playwright/test';
 import { DEFAULT_THEME } from '../../shell/src/shared/theme.ts';
 import { StandInProvisioner } from '../api/support/stand-in-provisioner.ts';
-import { firstLookKey, firstStepsKey, firstTilesKey } from '../../shell/src/first-steps.ts';
+import { firstLookKey, firstStepsKey, firstTilesKey } from '../../shell/src/entry/first-visit/marks.ts';
 import { FakeRunner } from '../support/fake-runner.ts';
 import { startServerHub } from '../support/hub.ts';
 import { codeOf, newBrowserContext, nthMail, startMailHub, type MailHub } from '../support/mail.ts';

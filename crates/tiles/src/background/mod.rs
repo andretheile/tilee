@@ -15,9 +15,11 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::Response;
 use axum::routing::{get, put};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tilee_kit::live::{Event, Topic};
+use tilee_kit::typed::{self, Done, Methods};
 use tilee_kit::{Answer, Caller, Kit, Refusal, Routes, Sent, Who, secrets};
 
 use crate::Backdrop;
@@ -57,10 +59,11 @@ impl Background {
         if self.0.settings.is_local() {
             return Routes::new();
         }
-        Routes::new().at("/api/assets", Who::PERSON, get(own).with_state(self.clone())).at(
+        Routes::new().at("/api/assets", Who::PERSON, typed::get(own).with_state(self.clone())).at(
             "/api/assets/background",
             Who::PERSON,
-            put(give).delete(take_away).with_state(self.clone()),
+            // A picture is sent as it is, so that its type says nothing of it.
+            Methods::from(put(give)).delete(take_away).with_state(self.clone()),
         )
     }
 
@@ -110,10 +113,26 @@ fn ticket_for(account: &str, picture: &str, version: &str) -> String {
     format!("asset\n{account}\n{picture}\n{version}")
 }
 
-async fn own(State(background): State<Background>, caller: Caller) -> Answer<Json<Value>> {
+/// The picture behind the person's board.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "AssetsResponse")]
+struct Own {
+    background: Option<Behind>,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(inline)]
+struct Behind {
+    url: String,
+    updated_at: String,
+    bytes: u64,
+}
+
+async fn own(State(background): State<Background>, caller: Caller) -> Answer<Json<Own>> {
     let picture = background.of(&caller.account).await?;
-    let picture = picture.map(|picture| json!({ "url": background.address(&caller.account, &picture), "updatedAt": picture.updated_at, "bytes": picture.bytes }));
-    Ok(Json(json!({ "background": picture })))
+    let behind = |picture: Picture| Behind { url: background.address(&caller.account, &picture), updated_at: picture.updated_at, bytes: picture.bytes };
+    Ok(Json(Own { background: picture.map(behind) }))
 }
 
 async fn give(State(background): State<Background>, caller: Caller, sent: Sent) -> Answer<Json<Value>> {
@@ -140,7 +159,7 @@ async fn give(State(background): State<Background>, caller: Caller, sent: Sent) 
     Ok(Json(json!({ "updatedAt": keeps.await? })))
 }
 
-async fn take_away(State(background): State<Background>, caller: Caller) -> Answer<Json<Value>> {
+async fn take_away(State(background): State<Background>, caller: Caller) -> Answer<Json<Done>> {
     let folder = background.folder(&caller.account)?;
     let (tells, account) = (background.clone(), Arc::clone(&caller.account));
     let takes = background.0.change_as(&caller, move |own| {
@@ -152,7 +171,7 @@ async fn take_away(State(background): State<Background>, caller: Caller) -> Answ
         Ok(tilee_disk::remove(&folder.join(FILE))?)
     });
     takes.await?;
-    Ok(Json(json!({ "ok": true })))
+    Ok(Json(Done::IT_IS))
 }
 
 #[derive(Deserialize)]

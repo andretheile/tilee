@@ -4,6 +4,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use axum::http::StatusCode;
+use schemars::JsonSchema;
 use serde::ser::SerializeStruct as _;
 use serde::{Serialize, Serializer};
 use serde_json::Value;
@@ -22,9 +23,10 @@ use crate::{Boards, TileId, View};
 
 /// What a tile is to hold: any JSON, of at most 1 MB, as `JSON.stringify` writes it. That is how it is kept and told, and it
 /// may be nested deeper than a [`Value`].
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, JsonSchema)]
 #[serde(transparent)]
-pub struct Data(Box<RawValue>);
+#[schemars(inline)]
+pub struct Data(#[schemars(with = "Value")] Box<RawValue>);
 
 impl Data {
     pub const MOST: usize = 1024 * 1024;
@@ -208,9 +210,11 @@ pub struct WritingRun {
 }
 
 /// What a tile holds, for somebody who may see it: `{ "data", "updatedAt", "by" }`, each null while there is nothing.
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Default, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "TileHolds")]
 pub struct Held {
+    #[schemars(with = "Value")]
     pub data: Option<Box<RawValue>>,
     pub updated_at: Option<Time>,
     pub by: Option<Told>,

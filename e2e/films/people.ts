@@ -5,12 +5,12 @@ import fs from 'node:fs';
 import type { Browser, Page } from '@playwright/test';
 import { starters } from '../../gallery/starters.mjs';
 import { DEFAULT_THEME } from '../../shell/src/shared/theme.ts';
-import type { ThemeFile } from '../../shell/src/shared/types.ts';
+import type { ThemeFile } from '../../shell/src/shared/theme-file.ts';
 import type { AgentState, FakeRunner, FakeRunnerOptions, Files, Trigger } from '../support/fake-runner.ts';
 import { api } from '../support/page.ts';
 import type { ServerHub } from '../support/hub.ts';
 import { createAccount, expect, signIn, type World } from '../support/server.ts';
-import { firstStepsKey } from '../../shell/src/first-steps.ts';
+import { firstStepsKey } from '../../shell/src/entry/first-visit/marks.ts';
 
 export const DESK = { width: 1040, height: 572 };
 
@@ -20,8 +20,9 @@ const PROGRAMS = { claude: '2.1.326', codex: '0.172.0', copilot: '1.0.121', anti
 export type Run = Trigger & { run: string };
 
 export interface Tile {
-  /** The starter of the gallery it is; or its own page, title and data. */
+  /** The starter of the gallery it is, in German where it says so; or its own page, title and data. */
   starter?: string;
+  language?: 'de';
   html?: string;
   title?: string;
   /** Its whole widget.json, for a tile that is more than a page and a title; without a page for one the board draws itself. */
@@ -41,7 +42,8 @@ export function board(title: string, tiles: Record<string, Tile>, theme: Partial
     if (tile.starter) {
       const starter = starters()[tile.starter]!;
       for (const file of starter.files) files[`widgets/${widget}/${file.path}`] = file.content;
-      data[widget] = tile.data ?? starter.examples.en;
+      if (tile.language) files[`widgets/${widget}/index.html`] = starter.pages[tile.language];
+      data[widget] = tile.data ?? starter.examples[tile.language ?? 'en'];
     } else {
       if (tile.html) files[`widgets/${widget}/index.html`] = tile.html;
       files[`widgets/${widget}/widget.json`] = tile.manifest ?? JSON.stringify({ version: 1, title: tile.title, size: { w: tile.at[2], h: tile.at[3] }, dataVersion: 1 });
@@ -56,10 +58,9 @@ export type Size = { width: number; height: number; phone?: boolean };
 
 /**
  * Someone with this board, their workspace running and Claude Code signed in, and their page, sharp
- * enough to film. `name` is their handle too, so each name is in one film only.
+ * enough to film. The films have few people, so a handle is `name` and what tells them apart from film to film.
  */
-export async function person(world: World, server: ServerHub, browser: Browser, name: string, made: { files: Files; data: Record<string, unknown> }, { size = DESK, begins = false, ...options }: FakeRunnerOptions & { size?: Size; /** Nothing is set up yet: no AI, and the card with the first steps is there. */ begins?: boolean } = {}) {
-  const handle = name.toLowerCase();
+export async function person(world: World, server: ServerHub, browser: Browser, name: string, made: { files: Files; data: Record<string, unknown> }, { size = DESK, begins = false, handle = name.toLowerCase(), language, ...options }: FakeRunnerOptions & { size?: Size; handle?: string; language?: 'de'; /** Nothing is set up yet: no AI, and the card with the first steps is there. */ begins?: boolean } = {}) {
   await createAccount(server, handle, name);
   const runner = world.runner(handle, options);
   await runner.commit('The board', made.files);
@@ -88,6 +89,7 @@ export async function person(world: World, server: ServerHub, browser: Browser, 
     return res.body;
   };
   if (!begins) await call('PUT', '/api/agents/active', { agent: 'claude' });
+  if (language) await call('PUT', '/api/me', { language });
   for (const [widget, data] of Object.entries(made.data)) await runner.putData(widget, data);
   return { handle, runner, page, call };
 }

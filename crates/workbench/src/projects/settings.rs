@@ -6,8 +6,9 @@
 
 use std::collections::BTreeMap;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 use tilee_channels::Notice;
 use tilee_kit::{Account, Answer, Own, Refusal, Time, secrets};
 use tilee_rules::Language;
@@ -17,6 +18,7 @@ use tilee_storage::Record;
 use tilee_workspaces::Trigger;
 
 use super::record::{Of, Packages, Project};
+use crate::notices::{Entry, Facts};
 
 /// What is kept of one project's settings.
 #[derive(Clone, Serialize, Deserialize)]
@@ -41,7 +43,8 @@ struct Set {
     change: Change,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "ProjectSettingChange")]
 struct Change {
     how: How,
     at: Time,
@@ -50,7 +53,8 @@ struct Change {
     package: Option<String>,
 }
 
-#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(inline)]
 enum How {
     #[serde(rename = "person")]
     Person,
@@ -62,7 +66,7 @@ enum How {
     Reset,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 struct Proposal {
     id: String,
     value: String,
@@ -72,9 +76,10 @@ struct Proposal {
     at: Time,
 }
 
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Copy, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
-pub(super) enum Proposer {
+#[schemars(inline)]
+pub(crate) enum Proposer {
     Builder,
     Assistant,
 }
@@ -280,11 +285,10 @@ pub(super) fn put_away(own: &Own<'_>, project: &str, id: &str) -> Answer<()> {
 }
 
 /// The values that wait for a yes, as entries of the list behind the bell, each with when it was proposed.
-pub(super) fn proposals(own: &Account<'_>, project: &Project) -> Answer<Vec<(Time, Notice)>> {
+pub(super) fn proposals(own: &Account<'_>, project: &Project) -> Answer<Vec<(Time, Entry)>> {
     let notice = |ShownProposal { proposal: Proposal { id, by, at, .. }, project, project_title, setting, .. }: ShownProposal| {
-        let of_project =
-            json!({ "kind": "setting-proposal", "proposal": id, "project": project, "projectTitle": project_title, "setting": setting.name, "label": setting.label, "by": by });
-        (at, Notice::waiting(format!("setting-proposal:{id}"), &of_project).at(at))
+        let facts = Facts::SettingProposal { proposal: &id, project: &project, project_title: &project_title, setting: &setting.name, label: setting.label.as_ref(), by };
+        (at, Notice::waiting(format!("setting-proposal:{id}"), &facts).at(at))
     };
     Ok(Shown::of(own, project, Theirs::unasked())?.proposals.into_iter().map(notice).collect())
 }
@@ -369,8 +373,9 @@ fn package(Packages { packages, .. }: &Packages) -> String {
 }
 
 /// What a project always has from its person's account.
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(inline)]
 pub(super) struct Theirs {
     pub time_zone: String,
     pub language: Language,
@@ -384,8 +389,9 @@ impl Theirs {
 }
 
 /// A project's settings as the page shows them.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "ProjectSettings")]
 pub(super) struct Shown {
     project: Name,
     state: State,
@@ -400,8 +406,9 @@ pub(super) struct Shown {
     account: Theirs,
 }
 
-#[derive(Clone, Copy, PartialEq, Serialize)]
+#[derive(Clone, Copy, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "ProjectSettingsState")]
 enum State {
     Declared,
     /// The package declares none.
@@ -414,7 +421,8 @@ enum State {
     Repository,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "ProjectSetting")]
 struct ShownSetting {
     #[serde(flatten)]
     setting: Setting,
@@ -425,8 +433,9 @@ struct ShownSetting {
     change: Option<Change>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "ProjectSettingProposal")]
 struct ShownProposal {
     #[serde(flatten)]
     proposal: Proposal,
@@ -439,8 +448,9 @@ struct ShownProposal {
 }
 
 /// Of a project's settings what the list of all projects says.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "ProjectSettingsSummary")]
 pub(super) struct Summary {
     state: State,
     count: usize,

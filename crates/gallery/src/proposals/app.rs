@@ -1,19 +1,18 @@
 //! How the gallery's app stands at GitHub: under what name it acts there, and why it does not work when it does not. The
 //! administrators see that, and the hub asks when they look or when a request fails for it.
 
-use std::sync::Arc;
-
 use rusqlite::{OptionalExtension as _, params};
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_kit::{Answer, Everyone, Time};
 use tilee_net::{AppStanding, RepositoryFailure};
 use tilee_storage::Text;
 
 use super::Proposals;
-use super::stored::{ASKED_EVERY, Failure, json_if_any};
+use super::stored::{ASKED_EVERY, Failure, Thing, json_if_any};
 
 /// What GitHub said the last time.
-#[derive(Default, Serialize)]
+#[derive(Default, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct App {
     /// `<its name>[bot]`.
@@ -22,9 +21,10 @@ pub struct App {
     pub failure: Option<Failure>,
 }
 
-/// The same for the administrators: `GalleryAccountView` in the page's types.
-#[derive(Serialize)]
+/// How this server's app stands at the gallery, for the administrators.
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "GalleryAccountView")]
 pub struct ShownApp {
     repository: String,
     url: String,
@@ -101,7 +101,7 @@ impl Proposals {
         let failure = failure.map(|failure| Failure::new(failure, self.kit.clock.now()));
         if self.kit.change_all(move |everyone| App::keep(everyone, login.as_deref(), failure.as_ref())).await? {
             self.kit.log.info("gallery.app", &[("stands", &said)]);
-            self.changed(None::<&Arc<str>>);
+            self.changed(Thing::Tile, None);
         }
         Ok(())
     }

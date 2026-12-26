@@ -1,9 +1,9 @@
-// What the page makes of a microphone's sound (shell/src/voice/phrases.ts, resample.ts): phrases cut at the
+// What the page makes of a microphone's sound (shell/src/chat/voice/phrases.ts, resample.ts): phrases cut at the
 // pauses, whatever the room is like, and samples at the speech service's rate.
 
 import { describe, expect, it } from 'vitest';
-import { Phrases, RATE } from '../src/voice/phrases.ts';
-import { Resampler } from '../src/voice/resample.ts';
+import { Phrases, RATE } from '../src/chat/voice/phrases.ts';
+import { Resampler } from '../src/chat/voice/resample.ts';
 
 /** The same noise in each run. */
 function noise(seed = 1): () => number {

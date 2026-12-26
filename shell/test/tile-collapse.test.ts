@@ -2,8 +2,9 @@
 // where the wide grid draws the tiles while some are collapsed (stackedPlaces).
 
 import { describe, expect, it } from 'vitest';
-import { dissolved, moveIntoFolder, newFolderWith, takeOutOfFolder, withCollapsed, withFolderTiles } from '../src/folders.ts';
-import { normalizePinnedEntry, stackedPlaces, type GridLength, type PinnedEntry } from '../src/shared/index.ts';
+import { dissolved, moveIntoFolder, newFolderWith, normalizePinnedEntry, takeOutOfFolder, withCollapsed, withFolderTiles } from '../src/board/folders.ts';
+import { stackedPlaces, type GridLength } from '../src/board/stack.ts';
+import type { PinnedEntry } from '../src/shared/index.ts';
 
 const t = (widget: string, x: number, y: number, collapsed?: boolean) => ({ widget, x, y, w: 4, h: 2, ...(collapsed === undefined ? {} : { collapsed }) });
 

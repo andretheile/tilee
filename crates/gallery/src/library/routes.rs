@@ -10,12 +10,14 @@ use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
+use axum::routing;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tilee_boards::Tile;
 use tilee_chat::OfferCard;
 use tilee_check::Left;
+use tilee_kit::typed::{Body, Done, Written, get, post};
 use tilee_kit::{Answer, By, Caller, Refusal, Routes, RunKind, Sent, Who};
 use tilee_rules::hash::Sha256;
 use tilee_rules::names::TileName;
@@ -24,14 +26,14 @@ use tilee_rules::text::{first_units, is_space, units};
 use tokio::task::spawn_blocking;
 
 use super::Library;
-use super::arriving::OnItsWay;
-use super::copies::{Checked, ShownCopy};
+use super::arriving::{OnItsWay, Taken};
+use super::copies::{Checked, ShownCopy, ShownStanding};
 use super::entry::{Reader, Shown};
 use super::offers::Prepared;
-use super::search::What;
+use super::search::{self, What};
 use super::takes::{Agreed, Wanted, unknown_entry};
-use super::updates::Update;
-use super::visitors;
+use super::updates::{ToMerge, Update, Yes};
+use super::{ShownWhole, visitors};
 use crate::proposals;
 use crate::starters::IdeaWords;
 
@@ -59,25 +61,29 @@ pub fn routes(library: &Arc<Library>) -> Routes {
     let on = || Arc::clone(library);
     Routes::new()
         .at("/api/library", Who::PERSON, get(list).post(offer).with_state(on()))
-        .at("/api/library/check", Who::PERSON, post(check).with_state(on()))
+        .at("/api/library/check", Who::PERSON, routing::post(check).with_state(on()))
         .at("/api/library/prepared/{tile}", Who::PERSON, get(prepared).with_state(on()))
         .at("/api/library/standing/{tile}", Who::PERSON, get(standing).with_state(on()))
         .at("/api/library/updates/{tile}", Who::PERSON, get(update).post(renew).with_state(on()))
+        .at("/api/library/updates/{tile}/merge", Who::PERSON, post(lay_out).with_state(on()))
         .at("/api/library/{id}/take", Who::PERSON, post(take).with_state(on()))
         .at("/api/library/{id}", Who::PERSON, get(one).delete(withdraw).with_state(on()))
-        .at("/api/widgets/search", Who::PERSON, post(search).with_state(on()))
+        .at("/api/widgets/search", Who::PERSON, routing::post(search).with_state(on()))
         .at("/api/gallery/ideas", Who::PERSON, get(ideas).with_state(on()))
-        .at("/api/workspace/runs/{run}/offers", Who::WORKSPACE, post(offer_cards).with_state(on()))
-        .at("/api/workspace/offers", Who::WORKSPACE, get(copies).with_state(on()))
-        .at("/api/workspace/offers/{tile}", Who::WORKSPACE, put(keep).delete(drop_copy).with_state(on()))
+        .at("/api/workspace/runs/{run}/offers", Who::WORKSPACE, routing::post(offer_cards).with_state(on()))
+        .at("/api/workspace/offers", Who::WORKSPACE, routing::get(copies).with_state(on()))
+        .at("/api/workspace/offers/{tile}", Who::WORKSPACE, routing::put(keep).delete(drop_copy).with_state(on()))
         .and(library.proposals.as_ref().map(proposals::routes).unwrap_or_default())
         .and(visitors::routes(library))
 }
 
 /// What stands behind the `?` of a request.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "LibraryAsked")]
 struct Asked {
+    /// What is searched for.
     q: Option<String>,
+    /// The language to answer in; the person's own when none is named.
     lang: Option<String>,
 }
 
@@ -99,24 +105,28 @@ fn named(tile: &str) -> Answer<TileName> {
     tile.try_into().map_err(|_| Refusal::invalid("invalid_widget_name", "widget names are lowercase letters, digits and hyphens, at most 40 characters"))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "LibraryListResponse")]
 struct Listed<'a> {
     /// How they were searched for.
     #[serde(skip_serializing_if = "Option::is_none")]
-    by: Option<&'static str>,
+    by: Option<search::By>,
     entries: Vec<Found<'a>>,
 }
 
-#[derive(Serialize)]
+/// An entry in a list of the library.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "LibraryFound")]
 struct Found<'a> {
     #[serde(flatten)]
     entry: Shown<'a>,
     /// How well it fits, or null when only words were compared.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("null" = true))]
     score: Option<Option<f64>>,
 }
 
-async fn list(State(library): On, caller: Caller, Query(mut asked): Query<Asked>) -> Answer<Response> {
+async fn list(State(library): On, caller: Caller, Query(mut asked): Query<Asked>) -> Answer<Written<Listed<'static>>> {
     let search = match asked.q.take() {
         None => None,
         Some(request) if request.trim().is_empty() || units(&request) > REQUEST_MOST => {
@@ -142,7 +152,7 @@ async fn list(State(library): On, caller: Caller, Query(mut asked): Query<Asked>
                 Listed { by: Some(search.by()), entries }
             }
         };
-        Json(listed).into_response()
+        Written::json(listed)
     });
     answer.await.map_err(Refusal::broken)
 }
@@ -156,7 +166,7 @@ struct Searched {
 /// What there is already for a request.
 #[derive(Serialize)]
 struct Matches<'a> {
-    by: &'static str,
+    by: search::By,
     matches: Vec<Matched<'a>>,
 }
 
@@ -192,28 +202,35 @@ async fn search(State(library): On, caller: Caller, sent: Sent) -> Answer<Respon
     answer.await.map_err(Refusal::broken)
 }
 
-async fn one(State(library): On, caller: Caller, Path(id): Path<String>, Query(asked): Query<Asked>) -> Answer<Response> {
+async fn one(State(library): On, caller: Caller, Path(id): Path<String>, Query(asked): Query<Asked>) -> Answer<Written<ShownWhole<'static>>> {
     show_one(&library, &caller, id.parse().map_err(|_| unknown_entry())?, &asked).await
 }
 
-async fn show_one(library: &Library, caller: &Caller, id: crate::ids::Id, asked: &Asked) -> Answer<Response> {
+async fn show_one(library: &Library, caller: &Caller, id: crate::ids::Id, asked: &Asked) -> Answer<Written<ShownWhole<'static>>> {
     let reader = asked.reader(library, caller).await?;
     let whole = library.stock.whole(id).await?.ok_or_else(unknown_entry)?;
-    Ok(Json(library.show_whole(&whole, &reader).await?).into_response())
+    Ok(Written::json(library.show_whole(&whole, &reader).await?))
+}
+
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "GalleryIdeasResponse")]
+struct Ideas<'a> {
+    ideas: Vec<ShownIdea<'a>>,
 }
 
 /// One of the product's ideas in words for the assistant.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "GalleryIdea")]
 struct ShownIdea<'a> {
     id: &'a str,
     #[serde(flatten)]
     words: &'a IdeaWords,
 }
 
-async fn ideas(State(library): On, caller: Caller, Query(asked): Query<Asked>) -> Answer<Json<Value>> {
+async fn ideas(State(library): On, caller: Caller, Query(asked): Query<Asked>) -> Answer<Written<Ideas<'static>>> {
     let Reader { language, .. } = asked.reader(&library, &caller).await?;
-    let ideas: Vec<_> = library.stock.sources.starters.ideas().iter().map(|idea| ShownIdea { id: &idea.id, words: idea.words(language) }).collect();
-    Ok(Json(json!({ "ideas": ideas })))
+    let ideas = library.stock.sources.starters.ideas().iter().map(|idea| ShownIdea { id: &idea.id, words: idea.words(language) }).collect();
+    Ok(Written::json(Ideas { ideas }))
 }
 
 async fn prepared(State(library): On, caller: Caller, Path(tile): Path<String>, Query(asked): Query<Asked>) -> Answer<Json<ShownCopy>> {
@@ -223,10 +240,9 @@ async fn prepared(State(library): On, caller: Caller, Path(tile): Path<String>, 
     Ok(Json(library.prepared(&reader, &tile).await?))
 }
 
-async fn standing(State(library): On, caller: Caller, Path(tile): Path<String>) -> Answer<Json<Value>> {
+async fn standing(State(library): On, caller: Caller, Path(tile): Path<String>) -> Answer<Json<ShownStanding>> {
     only_a_person(&caller, "where a tile stands in the gallery is its owner's, on the page")?;
-    let (entry, prepared_at) = library.standing(&caller.account, &named(&tile)?).await?;
-    Ok(Json(json!({ "entry": entry, "preparedAt": prepared_at })))
+    Ok(Json(library.standing(&caller.account, &named(&tile)?).await?))
 }
 
 /// A copy that the builder asks about. Its files are judged one by one, so any name is read here.
@@ -252,7 +268,9 @@ fn few(files: &[File]) -> Answer<()> {
     if files.len() <= FILES_MOST { Ok(()) } else { Err(Refusal::invalid("invalid_body", format!("files: a copy has at most {FILES_MOST} files"))) }
 }
 
-#[derive(Deserialize)]
+/// What a person says yes to when they offer a tile to the others here.
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "LibraryOffer")]
 struct Offers {
     widget: TileName,
     /// Which version of the text the person said yes to.
@@ -261,7 +279,7 @@ struct Offers {
     shown: Sha256,
 }
 
-async fn offer(State(library): On, caller: Caller, asked: Query<Asked>, sent: Sent) -> Answer<(StatusCode, Response)> {
+async fn offer(State(library): On, caller: Caller, asked: Query<Asked>, sent: Body<Offers>) -> Answer<(StatusCode, Written<ShownWhole<'static>>)> {
     only_a_person(&caller, "offering is the person's, on the page: an agent prepares an offer and never makes one")?;
     let Offers { widget, consent, shown } = sent.json(SMALL).await?;
     let reader = asked.reader(&library, &caller).await?;
@@ -269,14 +287,15 @@ async fn offer(State(library): On, caller: Caller, asked: Query<Asked>, sent: Se
     Ok((StatusCode::CREATED, show_one(&library, &caller, id, &asked).await?))
 }
 
-async fn withdraw(State(library): On, caller: Caller, Path(id): Path<String>) -> Answer<Json<Value>> {
+async fn withdraw(State(library): On, caller: Caller, Path(id): Path<String>) -> Answer<Json<Done>> {
     only_a_person(&caller, "withdrawing is the owner's, on the page")?;
     library.withdraw(&caller, &id).await?;
-    Ok(done())
+    Ok(Json(Done::IT_IS))
 }
 
 /// A take, by the version of the entry that the person was shown.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "TakeRequest")]
 struct Take {
     version: u32,
     /// What the tile is to be called.
@@ -288,13 +307,13 @@ struct Take {
     agreed: Agreed,
 }
 
-async fn take(State(library): On, caller: Caller, Path(id): Path<String>, Query(asked): Query<Asked>, sent: Sent) -> Answer<Response> {
+async fn take(State(library): On, caller: Caller, Path(id): Path<String>, Query(asked): Query<Asked>, sent: Body<Take>) -> Answer<Written<Taken>> {
     only_a_person(&caller, "taking is the person's, on the page")?;
     let id = id.parse().map_err(|_| unknown_entry())?;
     let Take { version, name, place, agreed } = sent.json(A_YES).await?;
     let reader = asked.reader(&library, &caller).await?;
     let wanted = Wanted { name, place: place.unwrap_or(true), is_given: false };
-    library.take(&caller, &reader, id, (version, &agreed), wanted).await
+    library.take(&caller, &reader, id, (version, &agreed), wanted).await.map(Written::kept)
 }
 
 async fn update(State(library): On, caller: Caller, Path(tile): Path<String>, Query(asked): Query<Asked>) -> Answer<Json<Update>> {
@@ -303,12 +322,21 @@ async fn update(State(library): On, caller: Caller, Path(tile): Path<String>, Qu
     Ok(Json(library.update(&reader, &named(&tile)?).await?))
 }
 
-async fn renew(State(library): On, caller: Caller, Path(tile): Path<String>, Query(asked): Query<Asked>, sent: Sent) -> Answer<(StatusCode, Json<OnItsWay>)> {
+async fn renew(State(library): On, caller: Caller, Path(tile): Path<String>, Query(asked): Query<Asked>, sent: Body<Yes>) -> Answer<(StatusCode, Json<OnItsWay>)> {
     only_a_person(&caller, UPDATES)?;
     let tile = named(&tile)?;
     let yes = sent.json(A_YES).await?;
     let reader = asked.reader(&library, &caller).await?;
     Ok((StatusCode::ACCEPTED, Json(library.renew(&caller, &reader, &tile, yes).await?)))
+}
+
+async fn lay_out(State(library): On, caller: Caller, Path(tile): Path<String>, Query(asked): Query<Asked>, sent: Body<ToMerge>) -> Answer<Json<Done>> {
+    only_a_person(&caller, UPDATES)?;
+    let tile = named(&tile)?;
+    let shown = sent.json(A_YES).await?;
+    let reader = asked.reader(&library, &caller).await?;
+    library.lay_out(&reader, &tile, &shown).await?;
+    Ok(Json(Done::IT_IS))
 }
 
 /// What a builder offers its person instead of building something.
@@ -349,10 +377,6 @@ fn one_line(sentence: &str) -> String {
     first_units(&words.join(" "), SENTENCE).to_owned()
 }
 
-fn done() -> Json<Value> {
-    Json(json!({ "ok": true }))
-}
-
 async fn copies(State(library): On, caller: Caller) -> Answer<Json<Value>> {
     let copies = library.copies(&caller.account).await?;
     Ok(Json(json!({ "offers": copies.into_iter().map(|(tile, hash)| json!({ "widget": tile, "hash": hash })).collect::<Vec<_>>() })))
@@ -369,7 +393,7 @@ struct Brought {
     hash: Sha256,
 }
 
-async fn keep(State(library): On, caller: Caller, Path(tile): Path<String>, sent: Sent) -> Answer<Json<Value>> {
+async fn keep(State(library): On, caller: Caller, Path(tile): Path<String>, sent: Sent) -> Answer<Json<Done>> {
     let tile = named(&tile)?;
     let Brought { commit, files, problems, hash } = sent.json(COPY).await?;
     if !(4..=64).contains(&commit.len()) || !commit.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')) {
@@ -392,10 +416,10 @@ async fn keep(State(library): On, caller: Caller, Path(tile): Path<String>, sent
     }
     let copy = Prepared { commit, files, left: Left::read(&problems), hash: hash.to_string(), at: library.kit.clock.now().to_string() };
     library.keep(&caller, tile, Some(copy)).await?;
-    Ok(done())
+    Ok(Json(Done::IT_IS))
 }
 
-async fn drop_copy(State(library): On, caller: Caller, Path(tile): Path<String>) -> Answer<Json<Value>> {
+async fn drop_copy(State(library): On, caller: Caller, Path(tile): Path<String>) -> Answer<Json<Done>> {
     library.keep(&caller, named(&tile)?, None).await?;
-    Ok(done())
+    Ok(Json(Done::IT_IS))
 }

@@ -7,17 +7,67 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use futures_util::future::try_join;
-use serde_json::{Value, json};
+use schemars::JsonSchema;
+use serde::Serialize;
 use tilee_boards::Board;
-use tilee_channels::{Asker, Notice};
+use tilee_channels::{Asker, Notice, NoticeTile};
 use tilee_kit::{Answer, Time};
 use tilee_rules::Language;
+use tilee_storage::Named;
 
 use crate::Sharing;
+use crate::asks::{Ask, Prepared};
 use crate::others::{Theirs, theirs};
+use crate::servers::TakenIn;
 
 /// So many of one kind are listed.
 const LISTED: usize = 50;
+
+/// What the entries say.
+#[derive(Serialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "kebab-case", rename_all_fields = "camelCase")]
+pub(crate) enum Facts<'a> {
+    /// Somebody asks the person about a tile that they both have.
+    Ask {
+        ask: &'a Ask,
+        /// As the person's board names it.
+        tile: NoticeTile<'a>,
+    },
+    /// A routine prepared a question for the person to send.
+    AskPrepared { prepared: &'a Prepared, tile: NoticeTile<'a> },
+    /// A question of the person's has ended, other than by closing it.
+    AskEnded { ask: &'a Ask, tile: NoticeTile<'a> },
+    /// Somebody wants to show the person pages of their notes: how many, and no word of them. No device is told of it.
+    ShownNotes { owner: &'a Named, pages: usize },
+    /// Somebody on another server offers the person a tile. No device is told of it: anybody anywhere may offer one.
+    TileOffer { offer: &'a TakenIn },
+    Share {
+        #[serde(rename = "ref")]
+        address: String,
+        owner: &'a Named,
+        tile: NoticeTile<'a>,
+    },
+    /// One person shared several tiles in one go.
+    Shares {
+        owner: &'a Named,
+        tiles: Vec<Shared<'a>>,
+        /// Its owner's folder that holds them all, if one does.
+        folder: Option<String>,
+    },
+}
+
+/// One of several tiles.
+#[derive(Serialize, JsonSchema)]
+#[schemars(inline)]
+pub(crate) struct Shared<'a> {
+    #[serde(rename = "ref")]
+    address: String,
+    widget: &'a str,
+    title: &'a str,
+}
+
+/// One of the list.
+pub(crate) type Entry = Notice<Facts<'static>>;
 
 /// What one person shared with another at one moment: a tile, or a folder of them.
 struct Gift {
@@ -35,7 +85,7 @@ pub(crate) fn begin(sharing: &Arc<Sharing>) {
 }
 
 impl Sharing {
-    async fn notices(self: &Arc<Self>, asker: &Asker) -> Answer<Vec<Notice>> {
+    async fn notices(self: &Arc<Self>, asker: &Asker) -> Answer<Vec<Entry>> {
         let (mut notices, offers) = try_join(self.question_notices(&asker.account, !asker.only_waiting), self.shown_to(&asker.account)).await?;
         notices.extend(offers.notices(LISTED));
         if let Some(servers) = &self.servers {
@@ -48,7 +98,7 @@ impl Sharing {
     }
 
     /// The tiles that others began to share with the account lately. Those that came in one go from one person are one.
-    async fn gifts(&self, asker: &Asker) -> Answer<Vec<Notice>> {
+    async fn gifts(&self, asker: &Asker) -> Answer<Vec<Entry>> {
         let (me, language) = (Arc::clone(&asker.account), asker.language);
         let shared = self.kit.look_at_all(move |everyone| Ok(everyone.newly_shared(&me, Notice::new_since(everyone.now()), LISTED as u32)?)).await?;
         let boards = self.all_published(shared.iter().map(|(tile, _)| tile.owner.clone())).await?;
@@ -70,18 +120,17 @@ impl Sharing {
 }
 
 impl Gift {
-    fn notice(&self, boards: &HashMap<String, Arc<Board>>, language: Language) -> Notice {
+    fn notice(&self, boards: &HashMap<String, Arc<Board>>, language: Language) -> Entry {
         let Self { owner, at, tiles } = self;
         let named = &tiles[0].owner;
-        let tile = |tile: &Theirs| (tile.address(), tile.look.tile.name.clone(), tile.manifest.title_in(language).to_owned());
         let notice = if let [only] = &tiles[..] {
-            let (address, name, title) = tile(only);
-            let facts = json!({ "kind": "share", "ref": address, "owner": named, "tile": { "widget": name, "title": title } });
-            Notice::news(format!("share:{owner}/{name}"), &facts)
+            let name = &only.look.tile.name;
+            let tile = NoticeTile { widget: name, title: Some(only.manifest.title_in(language)) };
+            Notice::news(format!("share:{owner}/{name}"), &Facts::Share { address: only.address(), owner: named, tile })
         } else {
             let folder = boards.get(owner).and_then(|board| folder_of_all(board, tiles, language));
-            let tiles: Vec<Value> = tiles.iter().map(tile).map(|(address, name, title)| json!({ "ref": address, "widget": name, "title": title })).collect();
-            Notice::news(format!("shares:{owner}:{at}"), &json!({ "kind": "shares", "owner": named, "tiles": tiles, "folder": folder }))
+            let tiles = tiles.iter().map(|tile| Shared { address: tile.address(), widget: &tile.look.tile.name, title: tile.manifest.title_in(language) }).collect();
+            Notice::news(format!("shares:{owner}:{at}"), &Facts::Shares { owner: named, tiles, folder })
         };
         notice.at(*at)
     }

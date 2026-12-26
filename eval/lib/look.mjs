@@ -4,6 +4,8 @@
 //
 //   - at a desktop's size and at a phone's (390 wide), on the board: its frame shows something (text,
 //     or a drawing: svg, canvas, img), and at the phone's size it does not scroll sideways;
+//   - in each of these and opened, in light and dark, what a person could not read or reach, by the rules that
+//     `bin/board see` has for the builder. It is counted (table.mjs), and fails nothing;
 //   - opened (/widget/<name>), the task's `look` steps (tasks.mjs lookProblem): `shows`, `press`,
 //     `type`, `stays`.
 //
@@ -17,11 +19,14 @@ import path from 'node:path';
 
 const DESKTOP = { width: 1280, height: 860 };
 const PHONE = { width: 390, height: 844 };
+const FAULTS = fs.readFileSync(new URL('../../crates/workspace/src/fenced/see/faults.js', import.meta.url), 'utf8');
 /** How long the board and a tile get to show something, and a step to find what it looks for. */
 const WAIT_MS = 20_000;
 const STEP_MS = 10_000;
 /** After a press or a typed text, before the page is loaded again: the tile stores its data meanwhile. */
 const SETTLE_MS = 2000;
+/** Before a tile is measured and pictured: what moves as it opens has come to rest. */
+const REST_MS = 1000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const firstLine = (text) => String(text ?? '').split('\n').find((line) => line.trim()) ?? '';
@@ -51,6 +56,16 @@ async function frameShows(page, selector) {
     if (frame) seen = await frame.evaluate(inFrame).catch(() => seen);
     if (seen.text || seen.drawn || Date.now() > until) return { frame, seen };
     await sleep(500);
+  }
+}
+
+/** Adds what a person could not read or reach in this frame to `faults`: once for each fault, with every place that it is at. */
+async function measure(frame, device, isOpen, isDark, faults) {
+  const place = `${device}${isOpen ? ', opened' : ''}${isDark ? ', dark' : ''}`;
+  for (const { kind, element, words, size, needs } of await frame.evaluate(`(${FAULTS})(${device === 'phone'})`)) {
+    const key = JSON.stringify([kind, element, words]);
+    if (!faults.has(key)) faults.set(key, { kind, element, words, size, ...(needs ? { needs } : {}), places: [] });
+    faults.get(key).places.push(place);
   }
 }
 
@@ -113,8 +128,11 @@ async function step(page, selector, one) {
   const element = finder(frame, target);
   try {
     await element.waitFor({ state: 'visible', timeout: STEP_MS });
-    if ('press' in one) await element.click({ timeout: STEP_MS });
-    else {
+    // As a person does, the pointer comes to the tile first, and then a press, also before typing: the board stops a tile
+    // that gets the keyboard in another way (shell/src/parts/focus-guard.ts).
+    await page.locator(`${selector} iframe`).first().hover({ timeout: STEP_MS });
+    await element.click({ timeout: STEP_MS });
+    if ('type' in one) {
       await element.fill(one.type, { timeout: STEP_MS });
       if (one.enter) await element.press('Enter', { timeout: STEP_MS });
     }
@@ -157,58 +175,86 @@ export async function startLooker(hub, folder) {
     };
     const wrong = [];
     const steps = [];
+    const faults = new Map();
+    let notMeasured = null;
+    /** What cannot be measured takes nothing from the look, but then the tile's faults are not known. */
+    const measured = (...given) => measure(...given, faults).catch((error) => { notMeasured ??= firstLine(error.message); });
     let context = null;
+    /** The page of a new visitor, on the board. */
+    const visit = async (size, colorScheme) => {
+      const phone = size === 'phone';
+      context = await browser.newContext({ viewport: phone ? PHONE : DESKTOP, colorScheme, timezoneId, locale: task.lang === 'de' ? 'de-DE' : 'en-GB', ...(phone ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}) });
+      await context.addCookies(cookies);
+      const page = await context.newPage();
+      await page.goto(`${hub.origin}/`);
+      return page;
+    };
+    const open = async (page, target) => {
+      await page.goto(`${hub.origin}/widget/${encodeURIComponent(target)}`);
+      return frameShows(page, tileOpened(target));
+    };
+    const leave = async () => {
+      await context?.close().catch(() => {});
+      context = null;
+    };
     try {
-      for (const [size, viewport] of [['desktop', DESKTOP], ['phone', PHONE]]) {
-        const phone = size === 'phone';
-        context = await browser.newContext({ viewport, timezoneId, locale: task.lang === 'de' ? 'de-DE' : 'en-GB', ...(phone ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}) });
-        await context.addCookies(cookies);
-        const page = await context.newPage();
-        await page.goto(`${hub.origin}/`);
-        let seen;
-        try {
-          ({ seen } = await frameShows(page, tileOnBoard(name)));
-        } catch (error) {
-          wrong.push(`at ${size} size the board shows no tile ${name}: ${firstLine(error.message)}`);
-          await context.close();
-          context = null;
-          continue;
-        }
-        await picture(page.locator(tileOnBoard(name)).first(), size);
-        if (!seen.text && !seen.drawn) wrong.push(`at ${size} size the tile shows nothing`);
-        if (phone && seen.wider > 1) wrong.push(`at ${PHONE.width} px the tile scrolls sideways (${seen.wider} px wider than its frame)`);
-        if (!phone && task.look.length > 0) {
-          // The steps in the opened tile, where everything of it is: the cover shows only a part.
-          let open = null;
-          for (const [i, one] of task.look.entries()) {
-            const target = one.tile ? names[one.tile] : name;
-            if (!target) {
-              steps.push({ step: i, ok: false, words: `no tile "${one.tile}" to look at` });
-              break;
-            }
-            if (open !== target) {
-              await page.goto(`${hub.origin}/widget/${encodeURIComponent(target)}`);
-              await frameShows(page, tileOpened(target)).catch(() => {});
-              open = target;
-            }
-            const words = await step(page, tileOpened(target), one);
-            steps.push({ step: i, ok: !words, ...(words ? { words } : {}) });
-            if (words) {
-              wrong.push(`look step ${i + 1}: ${words}`);
-              break;
-            }
+      for (const colorScheme of ['light', 'dark']) {
+        const isDark = colorScheme === 'dark';
+        for (const size of ['desktop', 'phone']) {
+          const page = await visit(size, colorScheme);
+          let shown;
+          try {
+            shown = await frameShows(page, tileOnBoard(name));
+          } catch (error) {
+            notMeasured ??= `no tile at ${size} size`;
+            if (!isDark) wrong.push(`at ${size} size the board shows no tile ${name}: ${firstLine(error.message)}`);
+            await leave();
+            continue;
           }
-          if (open) await picture(page.locator(tileOpened(open)).first(), 'opened');
+          if (!isDark) {
+            await picture(page.locator(tileOnBoard(name)).first(), size);
+            if (!shown.seen.text && !shown.seen.drawn) wrong.push(`at ${size} size the tile shows nothing`);
+            if (size === 'phone' && shown.seen.wider > 1) wrong.push(`at ${PHONE.width} px the tile scrolls sideways (${shown.seen.wider} px wider than its frame)`);
+          }
+          await sleep(REST_MS);
+          await measured(shown.frame, size, false, isDark);
+          shown = await open(page, name);
+          await sleep(REST_MS);
+          if (!isDark) await picture(page.locator(tileOpened(name)).first(), `${size}-opened`);
+          await measured(shown.frame, size, true, isDark);
+          await leave();
         }
-        await context.close();
-        context = null;
+      }
+      if (task.look.length > 0) {
+        // The steps in the opened tile, where everything of it is: the cover shows only a part.
+        const page = await visit('desktop', 'light');
+        let opened = null;
+        for (const [i, one] of task.look.entries()) {
+          const target = one.tile ? names[one.tile] : name;
+          if (!target) {
+            steps.push({ step: i, ok: false, words: `no tile "${one.tile}" to look at` });
+            break;
+          }
+          if (opened !== target) {
+            await open(page, target).catch(() => {});
+            opened = target;
+          }
+          const words = await step(page, tileOpened(target), one);
+          steps.push({ step: i, ok: !words, ...(words ? { words } : {}) });
+          if (words) {
+            wrong.push(`look step ${i + 1}: ${words}`);
+            break;
+          }
+        }
+        if (opened) await picture(page.locator(tileOpened(opened)).first(), 'opened');
       }
     } catch (error) {
+      notMeasured ??= 'the look stopped';
       wrong.push(`the look stopped: ${firstLine(error.message)}`);
     } finally {
-      await context?.close().catch(() => {});
+      await leave();
     }
-    return { ok: wrong.length === 0, words: wrong.join('; '), pictures, steps };
+    return { ok: wrong.length === 0, words: wrong.join('; '), pictures, steps, ...(notMeasured ? { notMeasured } : { faults: [...faults.values()] }) };
   }
 
   return { look, close: () => browser.close() };

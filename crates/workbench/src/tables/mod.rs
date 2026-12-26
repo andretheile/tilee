@@ -21,9 +21,10 @@ use tokio::sync::broadcast;
 use crate::notices::List;
 use crate::reply::{Failure, Reply};
 use crate::secrets::Secrets;
-use facts::{Facts, Rights, TableName};
+use facts::{Facts, Rights};
 use record::{Heard, Report, Table, Versions};
 
+pub(crate) use facts::TableName;
 pub(crate) use routes::routes;
 
 pub(crate) struct Tables {

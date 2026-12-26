@@ -198,7 +198,7 @@ impl Subject {
 
     /// Whether it is marked in its own row, and so can only be down while that is there.
     fn is_a_row(&self) -> bool {
-        matches!(self, Self::Account(_) | Self::Shown(Id::Offer(_)))
+        matches!(self, Self::Account(_) | Self::Shown(Id::Offer(_) | Id::LookOffer(_)))
     }
 }
 

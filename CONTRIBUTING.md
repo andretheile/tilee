@@ -1,5 +1,28 @@
 # Contributing
 
+## Your first change to the code
+
+Tilee needs people who work on the program itself: the server and the workspaces, written in Rust, and the page, written in TypeScript with React. You need to know only the one your change is in.
+
+1. **Pick something small.** The [good first issues](https://github.com/andretheile/tilee/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) say what is there today, in which files to start and which tests to run. Say on the issue that you are on it. A fault you met yourself or a sentence that is wrong is as good a beginning.
+2. **Get it running** on your own computer, as [the next section](#getting-the-tree-running) says. For most changes you need neither Docker nor an AI.
+3. **Find the place** in the table below. Each crate begins with a comment that says what it is for, and [chapter 5 of the architecture](docs/architecture/05-building-blocks.md) shows how they belong together.
+4. **Change it, with a test** that fails without your change. While you work, run the tests in the table. You need not run every suite: the pull request does.
+5. **Open a pull request against `dev`** and say what a person notices ([more on that](#proposing-a-change)).
+
+| What you want to change | Where it is | Tests while you work |
+|---|---|---|
+| What people see and press | `shell/src/`, one folder for each area of the page ([which there are](docs/architecture/05-building-blocks.md#the-page)) | `pnpm shell:test`, and the browser test of that part in `e2e/tests/` |
+| A sentence on the page | In `t('…')` where it is shown, in English; its German in its area's file in `shell/src/i18n/de/` | `pnpm shell:test`, which also finds a sentence without its German |
+| What the server does, keeps or answers | The crate of that area in `crates/`, such as `entry` for signing in or `day` for routines | `cargo test -p tilee-<crate>`, then `pnpm api:test <file>` |
+| How agents, scripts and jobs run | `crates/runner` and `crates/workspace` | `cargo test -p tilee-runner`; `pnpm workspace:test <file>` needs Linux |
+| What the agents are told, and `bin/board` | `workspace-template/` | `pnpm template:test` |
+| Installing, updating and backing up a server | `scripts/`, `docker/`, `compose*.yaml` | `pnpm scripts:test <file>` |
+
+Every sentence that a person sees is there in English and in German. If you speak only one of them, write the other as well as you can and say so in the pull request.
+
+For something larger, look at the [open ideas](https://github.com/andretheile/tilee/issues/34) and say on the issue what you have in mind before you start.
+
 ## Getting the tree running
 
 You need macOS or Linux, Node.js 22.22 or later (the images use Node 24), [pnpm](https://pnpm.io/) 10, [Rust](https://rustup.rs) and git. The hub is written in Rust ([the rules it follows](docs/architecture/08-concepts.md#rules-for-what-is-written-in-rust)) and the page in TypeScript. Docker is needed only for the images and for the tests that start containers.
@@ -10,7 +33,7 @@ pnpm dev:init    # makes dev-workspace/ from workspace-template/, with git and a
 pnpm dev         # the hub in local mode, with the page changing as you save
 ```
 
-The first start compiles the hub, which takes a few minutes; later ones compile what changed. Open http://localhost:4400. There Vite serves the page as it is in `shell/src` and asks the hub, which is behind it on port 4403, for everything else (`tools/dev/start.mjs`; the tiles have port 4401 and the hot reload 4402). After a change to the hub, start `pnpm dev` again. In local mode the hub reads the board from `dev-workspace/` (`WORKSPACE_DIR` names another folder); change it by hand, with `dev-workspace/bin/board`, or with your own agent CLI started in that folder. `pnpm build` then `pnpm start` runs both as they are shipped instead.
+The first start compiles the hub, which takes a few minutes; later ones compile what changed. Open http://localhost:4400. There Vite serves the page as it is in `shell/src` and asks the hub, which is behind it on port 4403, for everything else (`tools/dev/start.mjs`; the tiles have port 4401 and the hot reload 4402). After a change to the hub, start `pnpm dev` again. After a change to what a route takes or answers, `pnpm api:types` writes the page's types of it anew (`shell/src/server/api.ts`). In local mode the hub reads the board from `dev-workspace/` (`WORKSPACE_DIR` names another folder); change it by hand, with `dev-workspace/bin/board`, or with your own agent CLI started in that folder. `pnpm build` then `pnpm start` runs both as they are shipped instead.
 
 Server mode, with accounts, runs the same way with a data folder of its own:
 
@@ -39,10 +62,10 @@ Run the checks and the suites your change can reach. None of these talks to a re
 | `pnpm shell:test` | What the page works out by itself, without a browser and without a server (`shell/test/`) | Node |
 | `pnpm scripts:test` | The operator's scripts (`scripts/`), run for real against a stand-in for Docker, the compose files and the embedding service (`e2e/scripts/`) | Node, Python 3, Rust |
 | `pnpm deploy:test` | The deployer (`tools/deploy/deploy`), with stand-ins for Docker, the repository and GitHub's API | Linux: bash 4 or later, git, Python 3, curl, flock, pkill |
-| `pnpm gallery:check`, `pnpm gallery:test` | The starters, the ideas and the copy of the shared gallery; the starters in a browser | Rust; for `gallery:test` Node and Playwright's Chromium too |
+| `pnpm gallery:check`, `pnpm gallery:test` | The starters, the ideas and the copy of the shared gallery, with its looks; the starters in a browser | Rust; for `gallery:test` Node and Playwright's Chromium too |
 | `pnpm eval:test` | The benchmark's checks and its table (`eval/`), and small runs with hubs of their own | Node, Rust |
-| `pnpm looks` | Draws the looks on a sample board and measures contrast and touch sizes, for whoever changes how the page looks; the pictures go to `e2e/looks/out/`. The README's pictures are its `<look>-<light or dark>-desk-board.png`, made smaller | `pnpm build` first, and `pnpm exec playwright install chromium` once |
-| `pnpm films` | Records six short films of the board with made-up people, each as a GIF, an MP4 and a small MP4 in `e2e/films/out/`; the tests' stand-in plays the agent. The README's clips are its `build.gif`, `day.gif`, `memory.gif` and `together.gif`, copied to `docs/media/`. The documentation pages' (`/help/tiles`) are `file` and `start`, whose `.small` files are copied to `shell/src/clips/`. `pnpm films -g build` records one, and with `DRAFT=1` before it only a sheet of its pictures | `pnpm build` first, `pnpm exec playwright install chromium` once, and ffmpeg |
+| `pnpm looks` | Draws the looks on a sample board and measures contrast and touch sizes, for whoever changes how the page looks; `LOOKS=<file.json>` before it draws the look of one file; the pictures go to `e2e/looks/out/`. The README's pictures are its `<look>-<light or dark>-desk-board.png`, made smaller | `pnpm build` first, and `pnpm exec playwright install chromium` once |
+| `pnpm films` | Records seven short films of the board with made-up people, each as a GIF, an MP4 and a small MP4 in `e2e/films/out/`; the tests' stand-in plays the agent. The README's clips are its `build.gif`, `day.gif`, `notebook.gif`, `together.gif` and `contribute.gif`, copied to `docs/media/`. `contribute` makes a change to a copy of the page, runs its test and fetches the good first issues from GitHub. The documentation pages' (`/help/tiles`) are `file` and `start`, whose `.small` files are copied to `shell/src/clips/`. `pnpm films -g build` records one, and with `DRAFT=1` before it only a sheet of its pictures | `pnpm build` and `pnpm native` first, `pnpm exec playwright install chromium` once, and ffmpeg; `contribute` the network |
 | `pnpm e2e` | Builds, then runs every browser test (Playwright, Chromium): local mode, and server mode with the fake runner | `pnpm exec playwright install chromium` once |
 | `pnpm exec playwright test -c e2e/playwright.config.ts <spec>` | One browser test file, after `pnpm build` | As above |
 | `BOARD_CONTAINER_TEST=1 pnpm scripts:test container workspaces-docker embed-service` | The provisioner in its container, the scripts, and the embedding service's image, on a real Docker | Docker; about half an hour |

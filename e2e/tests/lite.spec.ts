@@ -1,4 +1,4 @@
-// Lite drawing for slow devices (shell/src/lite.ts, lite.css), in the browser: `?lite=1` keeps it in
+// Lite drawing for slow devices (shell/src/parts/lite.ts, lite.css), in the browser: `?lite=1` keeps it in
 // this browser and `?lite=0` drops it; in lite a board with a background and translucent tiles has
 // neither, nothing blurred and no soft shadow, in the shell and in a tile's own page; every mark
 // stays (the chosen accent's ring, a field's focus line, the visitors' filled "Sign up"); the Look

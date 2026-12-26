@@ -3,13 +3,15 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use schemars::JsonSchema;
 use serde::Serialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 use tilee_boards::TileId;
-use tilee_channels::{self as channels, Notice, Pressed};
+use tilee_channels::{self as channels, Notice, NoticeTile, Pressed};
 use tilee_chat::{Settled, SettledSince};
 use tilee_kit::{Answer, Everyone, Time};
 use tilee_rules::Language;
+use tilee_rules::fits::Plain;
 use tilee_rules::item_change::ItemChange;
 
 use super::about::{About, zone_of};
@@ -19,15 +21,16 @@ use super::telegram::{self, How, Press};
 use super::text::item_name;
 use super::words::outcome;
 use super::{Ending, Entered, Not, Presser};
+use crate::notices::{Entry, Facts};
 use crate::{Actor, Sharing};
 
 /// At most this many questions in one answer.
 const LISTED: u32 = 300;
 
 /// A question as one of the people it concerns sees it.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Ask {
+pub(crate) struct Ask {
     pub(super) id: String,
     /// The tile as this person's board names it.
     #[serde(rename = "ref")]
@@ -41,6 +44,7 @@ pub(super) struct Ask {
     pub(super) text: String,
     /// The first is the yes.
     pub(super) answers: Vec<String>,
+    /// So many yes settle it, or 0 for everybody.
     pub(super) need: u32,
     pub(super) at: Time,
     /// When it ends by itself, and whether the asker gave that time.
@@ -71,13 +75,15 @@ pub(super) struct Ask {
     pub(super) entered: Option<Entered>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, JsonSchema)]
+#[schemars(inline)]
 pub(super) struct Mine {
     pub answer: Option<usize>,
 }
 
 /// Somebody who was asked, and which answer they gave.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, JsonSchema)]
+#[schemars(rename = "AskedPerson")]
 pub(super) struct Answered {
     id: String,
     pub name: String,
@@ -85,12 +91,14 @@ pub(super) struct Answered {
 }
 
 /// What the first yes enters in the tile.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, JsonSchema)]
+#[schemars(rename = "AskChange")]
 pub(super) struct Carried {
     list: String,
     id: String,
     /// What the thing in the tile is called.
     pub item: String,
+    #[schemars(with = "Vec<(String, Plain)>")]
     pub values: Vec<(String, Value)>,
     #[serde(skip)]
     change: ItemChange,
@@ -192,9 +200,8 @@ impl Ask {
         }))
     }
 
-    /// What a list says of it.
-    fn facts(&self, kind: &str) -> Value {
-        json!({ "kind": kind, "ask": self, "tile": { "widget": self.address, "title": self.title } })
+    fn tile(&self) -> NoticeTile<'_> {
+        NoticeTile { widget: &self.address, title: Some(&self.title) }
     }
 
     /// Whether the tile is that of the person who sees this.
@@ -204,7 +211,8 @@ impl Ask {
 }
 
 /// What a person wants no more questions from.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "AskStop")]
 pub(super) struct Stopped {
     id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -215,7 +223,8 @@ pub(super) struct Stopped {
     at: Time,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(inline)]
 struct StoppedTile {
     title: Option<String>,
     owner: String,
@@ -294,7 +303,7 @@ impl Sharing {
 
     /// The questions that wait for a person, and with `also_new` what came of their own. One that they are asked again is
     /// another one.
-    pub(crate) async fn question_notices(self: &Arc<Self>, person: &str, also_new: bool) -> Answer<Vec<Notice>> {
+    pub(crate) async fn question_notices(self: &Arc<Self>, person: &str, also_new: bool) -> Answer<Vec<Entry>> {
         let whose = person.to_owned();
         let keys = self.kit.look_at_all(move |everyone| {
             let mut keys = BTreeMap::new();
@@ -311,16 +320,16 @@ impl Sharing {
         let mut notices = Vec::new();
         for ask in self.find_questions(person, Which::Unanswered).await?.into_iter().filter(|ask| ask.mine.is_some()) {
             if let Some((key, at)) = keys.get(&ask.id) {
-                notices.push(Notice::waiting(key, &ask.facts("ask")).at(*at));
+                notices.push(Notice::waiting(key, &Facts::Ask { ask: &ask, tile: ask.tile() }).at(*at));
             }
         }
         for prepared in self.prepared_by_routines(person).await? {
-            let facts = json!({ "kind": "ask-prepared", "prepared": prepared, "tile": { "widget": prepared.address, "title": prepared.title } });
+            let facts = Facts::AskPrepared { prepared: &prepared, tile: NoticeTile { widget: &prepared.address, title: Some(&prepared.title) } };
             notices.push(Notice::waiting(format!("ask-prepared:{}", prepared.id), &facts).at(prepared.at));
         }
         if also_new {
             let ended = self.find_questions(person, Which::EndedSince(Notice::new_since(self.kit.clock.now()))).await?;
-            notices.extend(ended.iter().filter_map(|ask| Some(Notice::news(format!("ask-ended:{}", ask.id), &ask.facts("ask-ended")).at(ask.ended_at?))));
+            notices.extend(ended.iter().filter_map(|ask| Some(Notice::news(format!("ask-ended:{}", ask.id), &Facts::AskEnded { ask, tile: ask.tile() }).at(ask.ended_at?))));
         }
         Ok(notices)
     }

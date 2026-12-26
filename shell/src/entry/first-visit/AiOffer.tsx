@@ -1,0 +1,258 @@
+// What the First steps card (FirstSteps.tsx) shows after its two steps, or when the page asks for it: the offer to connect
+// one's own AI. It is one choice and one press, "Continue with …": the server is asked for the workspace the AI works in,
+// and the sign-in starts by itself as soon as that is there (connectAi). "Not now" puts the card away; a board works
+// without an AI.
+//
+// Also what stands in its place: a board that waits for the workspace on the person's own computer, a workspace that could
+// not be made, a server without a place for one, and, once an AI is connected, the way to the first request.
+
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { useAction } from '../../parts/action.ts';
+import { agentOf, agents, beginAtOnce, chooseForLater, useSignIn } from '../../agents/index.ts';
+import { ArrowIcon } from '../../parts/icons.tsx';
+import { LoadingRows } from '../../parts/Skeleton.tsx';
+import { Onward } from '../../parts/Steps.tsx';
+import { linkTo } from '../../parts/hooks.ts';
+import { t } from '../../i18n/index.ts';
+import { still } from '../../parts/lite.ts';
+import { useKept } from '../../server/index.ts';
+import { settingsPlace } from '../../words/settings-place.ts';
+import { AGENT_SERVICES, type AgentName } from '../../shared/index.ts';
+import { useAccount } from '../account.ts';
+import { requestWorkspace } from '../own-workspace.ts';
+import { useSurroundings } from '../surroundings.ts';
+import { AgentChoices, ONBOARDING_AGENTS } from './AgentChoices.tsx';
+import { beginRequest } from './first-request.ts';
+import { firstVisit } from './visit.ts';
+import type { WorkspaceStep } from './workspace-step.ts';
+import { WorkspaceStrip } from './WorkspaceStrip.tsx';
+
+interface Props {
+  workspace: WorkspaceStep;
+  /** The workspace can be reached now: it is connected, or wakes for what is sent. */
+  reachable: boolean;
+  /** The agent that is signed in; null without one, undefined while not known. */
+  agent: AgentName | null | undefined;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+  onNotNow: () => void;
+  /** Opens the workspace settings; `leave`, at the way back from a workspace of one's own. */
+  onWorkspaceSettings: (leave?: boolean) => void;
+  /** Opens the chat on the builder (on the assistant without the builder). */
+  onWrite: () => void;
+}
+
+/** What the person gets with an AI of their own, in one sentence. */
+const whatForText = (noBuilder: boolean): string =>
+  noBuilder ? t('The assistant answers about your data and your day, and can change your data and what is in Today.') : t("Say what you'd like to see, and your own AI builds it.");
+
+const notMade = (workspace: WorkspaceStep) => workspace.kind === 'making' && workspace.setup.state === 'failed';
+
+function titleOf({ workspace, agent }: Props): string {
+  if (workspace.kind === 'waiting') return t('Your board waits for your computer');
+  if (notMade(workspace)) return t("Your board isn't ready yet");
+  return agent ? t('Your AI is connected') : t('Connect your AI');
+}
+
+export function AiOffer(props: Props) {
+  const { headingRef } = props;
+  const headingId = useId();
+  const { chosen } = useSignIn();
+
+  // "Continue with …" goes with the list: the focus goes to the heading, over what happens now.
+  const waited = useRef(chosen);
+  useEffect(() => {
+    if (chosen && !waited.current) headingRef.current?.focus();
+    waited.current = chosen;
+  }, [chosen, headingRef]);
+
+  // One heading for everything that may stand here: it keeps the focus while what is under it changes.
+  return (
+    <section className="ai-offer" aria-labelledby={headingId} data-testid="ai-offer">
+      <h3 className="first-step-title" id={headingId} tabIndex={-1} ref={headingRef}>
+        {titleOf(props)}
+      </h3>
+      <Content {...props} chosen={chosen} headingId={headingId} />
+    </section>
+  );
+}
+
+function Content({ chosen, headingId, ...props }: Props & { chosen: AgentName | null; headingId: string }) {
+  const { workspace, agent, onWorkspaceSettings } = props;
+  if (workspace.kind === 'waiting') {
+    return (
+      <>
+        <p>{t('Nothing on your board can change until your own computer has connected.')}</p>
+        <p>{t('Start it there with the command {place} showed you with its key; if you no longer have it, Replace key there shows a new one.', { place: settingsPlace('workspace') })}</p>
+        <div className="first-step-actions">
+          <Onward onClick={() => onWorkspaceSettings()}>{t('Open the settings')}</Onward>
+          <button type="button" className="button" onClick={() => onWorkspaceSettings(true)}>
+            {t('Keep my board here')}
+          </button>
+        </div>
+      </>
+    );
+  }
+  if (workspace.kind === 'making' && notMade(workspace)) return <WorkspaceStrip workspace={workspace.setup} />;
+  if (agent) return <Connected {...props} />;
+  if (chosen) return <Chosen workspace={workspace} agent={chosen} />;
+  return <Offer {...props} headingId={headingId} />;
+}
+
+/** An AI is connected: the way to the first request. */
+function Connected({ onWrite }: Props) {
+  const noBuilder = useAccount()?.noBuilder === true;
+  return (
+    <>
+      <p>
+        {noBuilder
+          ? t('The assistant answers about your data and your day, and can change your data and what is in Today.')
+          : t('The builder builds what you describe in your own words and puts it on your board.')}
+      </p>
+      <div className="first-step-actions">
+        <Onward onClick={onWrite}>{noBuilder ? t('Write to the assistant') : t('Write to the builder')}</Onward>
+      </div>
+    </>
+  );
+}
+
+/** The person chose an AI, whose sign-in waits for the workspace. */
+function Chosen({ agent, workspace }: { agent: AgentName; workspace: WorkspaceStep }) {
+  if (workspace.kind === 'making') {
+    return (
+      <>
+        <WorkspaceStrip workspace={workspace.setup} />
+        <p>{t('Then you sign in to {agent}: the page for it opens here by itself.', { agent: AGENT_SERVICES[agent] })}</p>
+      </>
+    );
+  }
+  // The person was busy elsewhere on the page when the workspace was there: nothing opened over it.
+  return (
+    <>
+      <p role="status">{t('Everything is ready for your sign-in.')}</p>
+      <div className="first-step-actions">
+        <Onward onClick={() => beginAtOnce(agent, beginRequest)}>{t('Connect {agent}', { agent: AGENT_SERVICES[agent] })}</Onward>
+      </div>
+    </>
+  );
+}
+
+/** Beside a way on it is a quiet link, alone a button. */
+const NotNow = ({ alone = false, onNotNow }: { alone?: boolean; onNotNow: () => void }) => (
+  <button type="button" className={alone ? 'button' : 'link-button'} onClick={onNotNow}>
+    {t('Not now')}
+  </button>
+);
+
+const OwnComputer = ({ onWorkspaceSettings }: Pick<Props, 'onWorkspaceSettings'>) => (
+  <button type="button" className="link-button" onClick={() => onWorkspaceSettings()}>
+    {t('Run it on your own computer')}
+  </button>
+);
+
+/** Nobody chose one yet: what the server and the workspace allow. */
+function Offer(props: Props & { headingId: string }) {
+  const { workspace, reachable, agent, onNotNow, onWorkspaceSettings } = props;
+  const { appName: app } = useSurroundings();
+  const lead = whatForText(useAccount()?.noBuilder === true);
+  switch (workspace.kind) {
+    case 'full':
+      return (
+        <>
+          <p>{t('{app} has no place left for your own AI right now. Ready-made tiles work without one.', { app })}</p>
+          <div className="first-step-actions">
+            <a className="button button-primary" href="/gallery" onClick={linkTo('/gallery')}>
+              {t('Open the gallery')}
+              <ArrowIcon size={16} />
+            </a>
+            <NotNow onNotNow={onNotNow} />
+            <OwnComputer onWorkspaceSettings={onWorkspaceSettings} />
+          </div>
+        </>
+      );
+    case 'own-only':
+      return (
+        <>
+          <p>{lead}</p>
+          <p>{t('On {app}, your AI works on your own computer, which needs Docker there. Ready-made tiles work without one.', { app })}</p>
+          <div className="first-step-actions">
+            <Onward onClick={() => onWorkspaceSettings()}>{t('Show me the steps')}</Onward>
+            <NotNow onNotNow={onNotNow} />
+          </div>
+        </>
+      );
+    case 'none':
+      return (
+        <>
+          <p>{t('{app} offers no place for your own AI to this account at the moment. Ask the person who runs it. Ready-made tiles work without one.', { app })}</p>
+          <div className="first-step-actions">
+            <NotNow alone onNotNow={onNotNow} />
+          </div>
+        </>
+      );
+    case 'loading':
+      return <LoadingRows n={2} />;
+    case 'ready':
+      if (agent === undefined) return <LoadingRows n={2} />;
+      if (!reachable) {
+        return (
+          <>
+            <p>{lead}</p>
+            <p>{t('Your AI is offline. You can sign in and out once it is back.')}</p>
+            <div className="first-step-actions">
+              <NotNow alone onNotNow={onNotNow} />
+            </div>
+          </>
+        );
+      }
+  }
+  return <Choose {...props} lead={lead} />;
+}
+
+/** The AIs to choose from, and one press: without a workspace the server is asked for it first, and the choice waits until it is there. */
+function Choose({ workspace, reachable, headingId, onNotNow, onWorkspaceSettings, lead }: Props & { headingId: string; lead: string }) {
+  const me = useAccount();
+  const [picked, setPicked] = useState<AgentName | null>(firstVisit.get().value?.agent ?? null);
+  const { busy, error, run } = useAction();
+  const { value: ais } = useKept(agents);
+
+  // On a phone the press that goes on is below what is in view, or under the chat's button.
+  const actionsRef = useRef<HTMLDivElement>(null);
+  const pick = (agent: AgentName) => {
+    setPicked(agent);
+    actionsRef.current?.scrollIntoView({ block: 'nearest', behavior: still() ? 'auto' : 'smooth' });
+  };
+  // How long the agent stays signed in is not asked here: the choice of before holds.
+  const go = async (agent: AgentName) => {
+    if (me?.workspaceMode === 'hub') await requestWorkspace();
+    if (reachable) beginAtOnce(agent, beginRequest);
+    else chooseForLater(agent);
+  };
+
+  // Of a workspace that has said which agents it has, only those.
+  const reported = workspace.kind === 'ready' ? ONBOARDING_AGENTS.filter((name) => agentOf(name, ais)?.installed) : [];
+  return (
+    <form
+      className="ai-offer-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (picked) void run(() => go(picked));
+      }}
+    >
+      <p>{lead}</p>
+      {workspace.kind === 'ask' && workspace.failed && <p>{t('Setting it up did not work last time. You can try again.')}</p>}
+      <AgentChoices agents={reported.length > 0 ? reported : ONBOARDING_AGENTS} picked={picked} name="offer-agent" labelledBy={headingId} onPick={pick} />
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="first-step-actions" ref={actionsRef}>
+        <Onward type="submit" busy={busy !== null} disabled={!picked || busy !== null}>
+          {picked ? t('Connect {agent}', { agent: AGENT_SERVICES[picked] }) : t('Connect')}
+        </Onward>
+        <NotNow onNotNow={onNotNow} />
+        {workspace.kind === 'ask' && <OwnComputer onWorkspaceSettings={onWorkspaceSettings} />}
+      </div>
+    </form>
+  );
+}

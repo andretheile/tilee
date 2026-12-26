@@ -126,7 +126,25 @@
     return all;
   }
 
-  function measureText({ element, seen, boxes, words }) {
+  // A word of a script that breaks its lines between words, as long as there is room for on any phone. No address and no
+  // number is one, since those have to break somewhere.
+  const LETTER = '[\\p{Script=Latin}\\p{Script=Greek}\\p{Script=Cyrillic}\\p{M}]';
+  const WORD = new RegExp(`(?<=^|[\\s("„“‚‘«»-])${LETTER}{3,24}(?=[.,;:!?)"“”’»«…]*(?:$|[\\s-]))`, 'gu');
+  // The first word that goes on in another line without a hyphen. Where the browser may set one, nothing tells whether it did.
+  function brokenWord(node, seen) {
+    const { overflowWrap, wordBreak, lineBreak, hyphens } = styleOf(node.parentElement);
+    if (hyphens === 'auto' || (overflowWrap === 'normal' && !/^break-/.test(wordBreak) && lineBreak !== 'anywhere')) return undefined;
+    const range = document.createRange();
+    return [...node.data.matchAll(WORD)].slice(0, 400).find(({ 0: word, index }) => {
+      range.setStart(node, index);
+      range.setEnd(node, index + word.length);
+      const [first, ...more] = range.getClientRects();
+      const last = more.at(-1);
+      return last && last.top + last.bottom > 2 * first.bottom && last.bottom <= seen.bottom + 1 && first.top >= seen.top - 1;
+    })?.[0];
+  }
+
+  function measureText({ node, element, seen, boxes, words }) {
     for (const box of boxes) {
       const [side, foot] = [Math.max(box.right - seen.right, seen.left - box.left), Math.max(box.bottom - seen.bottom, seen.top - box.top)];
       if (side > 2 && !seen.isMeant && !seen.scrolls) return found('cut', element, side, { words });
@@ -134,6 +152,8 @@
       const isTold = byFinger && !isOpen && !seen.isOfTile;
       if (foot > box.height / 4 && !seen.scrolls && !isTold && !isLine) return found('half_line', element, foot, { words });
     }
+    const broken = brokenWord(node, seen);
+    if (broken) found('broken_word', element, 0, { words: broken });
     const style = styleOf(element);
     const svg = element.closest('svg');
     const drawn = svg && element.getScreenCTM?.();

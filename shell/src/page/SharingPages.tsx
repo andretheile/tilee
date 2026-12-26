@@ -1,0 +1,172 @@
+// The pages about sharing: "Shared with me", with one of its tiles opened over it, and the person's lists. Sharing has what
+// stands in them; the bar, the chat and the tiles are other areas'.
+
+import { useCallback, useEffect, useId, useRef, type ReactNode } from 'react';
+import { LoadingRows } from '../parts/Skeleton.tsx';
+import { PlaceButton, SaidOverBoard, TileSheet, TopBar, ToTop, useHeldSheet } from '../board/index.ts';
+import { ActingBanner, session } from '../entry/index.ts';
+import { linkTo, useSearch } from '../parts/hooks.ts';
+import { t } from '../i18n/index.ts';
+import { PageFoot } from '../parts/Foot.tsx';
+import { useHeld } from '../parts/held.ts';
+import { toChat } from '../parts/to-chat.ts';
+import { errorSentence, kept, useKept, useSigninOptions, type BoardResponse, type SharedWidget } from '../server/index.ts';
+import { type ThemeTokens } from '../shared/index.ts';
+import { Lists, SharedTiles } from '../sharing/index.ts';
+import { closeSheet, isFullSearch, openTile, setSheetFull } from '../parts/sheet.ts';
+import { endedSentence, endedText, MarkNotice, SharedTile, shownTitle, waitingTiles, type TileOfAnother } from '../tile/index.ts';
+import { connection } from './session.ts';
+
+interface PageProps {
+  board: BoardResponse;
+  tokens: ThemeTokens;
+}
+
+interface SubPageProps extends PageProps {
+  current: 'shared' | 'lists';
+  children: ReactNode;
+  /** A tile opened over the page: its sheet, given the chat, which goes into it while it is open. */
+  sheet?: ((chat: ReactNode) => ReactNode) | null;
+  /** Whether that sheet is open: one whose changes wait stays in the page closed (useHeldSheet). */
+  sheetOpen?: boolean;
+}
+
+function SubPage({ board, tokens, current, children, sheet = null, sheetOpen = sheet !== null }: SubPageProps) {
+  const bar = useRef<HTMLElement>(null);
+  const chat = toChat.usePageDock({ tokens });
+  return (
+    <div className="page page-sub" data-has-dock={chat.inBar ? undefined : ''} data-chat-open={chat.open ? '' : undefined}>
+      <TopBar bar={bar} board={board} tokens={tokens} connection={connection} place={current} chat={sheetOpen ? null : chat.bar} />
+      <ActingBanner />
+      <SaidOverBoard />
+      <MarkNotice />
+      <nav className="tabs" aria-label={t('Sharing')}>
+        <a className="tab" href="/shared" aria-current={current === 'shared' ? 'page' : undefined} onClick={linkTo('/shared')}>
+          {t('Shared with me')}
+        </a>
+        <a className="tab" href="/lists" aria-current={current === 'lists' ? 'page' : undefined} onClick={linkTo('/lists')}>
+          {t('Your lists')}
+        </a>
+      </nav>
+      <main className="sub-main">
+        {/* The chosen tab says it. */}
+        <h1 className="sr-only">{current === 'shared' ? t('Shared with me') : t('Your lists')}</h1>
+        {children}
+      </main>
+      {/* The server's links. */}
+      <PageFoot options={useSigninOptions()} />
+      <ToTop bar={bar} />
+      {!sheetOpen && !chat.inBar && chat.dock}
+      {!sheetOpen && chat.panel}
+      {sheet?.(
+        sheetOpen && (
+          <>
+            {chat.dock}
+            {chat.panel}
+          </>
+        ),
+      )}
+    </div>
+  );
+}
+
+/** A tile of somebody else's as the page draws it, at rest and opened. */
+function tileOf({ ref, name, manifest, owner, server, revision, url, access, people }: SharedWidget): TileOfAnother {
+  const embed = manifest.kind === 'embed' && manifest.embed ? { url, host: new URL(url).host, allowed: true } : undefined;
+  return { ref, name, title: shownTitle(manifest), owner, server, revision, url, embed, access, people };
+}
+
+/**
+ * Shared with me: each tile as its cover, whose title opens it as a sheet over this page, at
+ * /shared/<owner>/<name> (`sheet`).
+ */
+export function SharedView({ sheet: asked, ...page }: PageProps & { sheet: { owner: string; name: string } | null }) {
+  const { board } = page;
+  const { onHub } = session.use();
+  const title = t('Shared with me');
+  const sheet = useHeldSheet(asked && `@${asked.owner}/${asked.name}`, useHeld(waitingTiles));
+  const sheetOpen = asked !== null;
+  const opened = useKept(kept('GET /api/shared')).value?.widgets.find((tile) => tile.ref === sheet);
+  useEffect(() => {
+    document.title = (opened && sheetOpen ? [shownTitle(opened.manifest), `${opened.owner.name} (@${opened.owner.handle})`, board.appName] : [title, board.appName]).join(' · ');
+  }, [title, opened, sheetOpen, board.appName]);
+  return (
+    <SubPage
+      {...page}
+      current="shared"
+      sheetOpen={sheetOpen}
+      sheet={
+        sheet !== null
+          ? (chat) => (
+              <OpenedTile key={`sheet:${sheet.slice(1)}`} {...page} tileRef={sheet} tile={opened} open={sheetOpen}>
+                {chat}
+              </OpenedTile>
+            )
+          : null
+      }
+    >
+      <SharedTiles
+        tileAs={(tile) => (
+          <SharedTile
+            tile={tileOf(tile)}
+            tokens={page.tokens}
+            at={{ zone: 'shared', onOpen: () => openTile(tile.ref, 'shared') }}
+            place={<PlaceButton widgetRef={tile.ref} title={shownTitle(tile.manifest)} ownerName={tile.owner.name} size={tile.manifest.size} board={board} onHub={onHub} />}
+          />
+        )}
+      />
+    </SubPage>
+  );
+}
+
+/** A tile of somebody else's in its sheet, or why there is none. */
+function OpenedTile({ tileRef, tile, open, children, ...page }: PageProps & { tileRef: string; tile: SharedWidget | undefined; open: boolean; children: ReactNode }) {
+  const titleId = useId();
+  const close = useCallback(() => closeSheet('/shared'), []);
+  const full = isFullSearch(useSearch());
+  return (
+    <TileSheet name={tileRef} open={open} labelledBy={titleId} full={full} onLeaveFull={() => setSheetFull(false)} onClose={close}>
+      {tile ? (
+        <SharedTile tile={tileOf(tile)} tokens={page.tokens} at={{ zone: 'full', onClose: close, titleId, full: { on: full, toggle: () => setSheetFull(!full) } }} />
+      ) : (
+        <NoTile board={page.board} tileRef={tileRef} titleId={titleId} onClose={close} />
+      )}
+      {children}
+    </TileSheet>
+  );
+}
+
+function NoTile({ board, tileRef, titleId, onClose }: { board: BoardResponse; tileRef: string; titleId: string; onClose: () => void }) {
+  const { value: known, error } = useKept(kept('GET /api/shared'));
+  // Not shared any more, but on the person's board while it was: its last title.
+  const ended = board.ended?.[tileRef];
+  return (
+    <div className="tile-sheet-missing">
+      {known || error ? (
+        <>
+          <h2 id={titleId} className="tile-title">
+            {ended ? endedSentence(ended) : t('Not shared with you')}
+          </h2>
+          <p>{!known ? errorSentence(error) : ended ? endedText(ended) : t('This tile is not shared with you, or there is none at this address.')}</p>
+        </>
+      ) : (
+        <LoadingRows n={2} />
+      )}
+      <button type="button" className="button" onClick={onClose}>
+        {t('Close')}
+      </button>
+    </div>
+  );
+}
+
+export function ListsView(page: PageProps) {
+  const title = t('Your lists');
+  useEffect(() => {
+    document.title = [title, page.board.appName].join(' · ');
+  }, [title, page.board.appName]);
+  return (
+    <SubPage {...page} current="lists">
+      <Lists />
+    </SubPage>
+  );
+}

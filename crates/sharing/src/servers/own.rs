@@ -8,16 +8,16 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::routing::{delete, get, post};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 use tilee_boards::View;
-use tilee_kit::{Answer, By, Caller, Refusal, Routes, Sent, Time, Who};
+use tilee_kit::typed::{Body, delete, get, post};
+use tilee_kit::{Answer, By, Caller, Refusal, Routes, Time, Who};
 use tilee_rules::addresses::Person;
 use tilee_rules::manifest::{Manifest, Words};
 use tilee_rules::names::TileName;
 use tilee_servers::keys::Random;
-use tilee_servers::{Account, Given, No, Proposal, Reason, Received, ServerName, Servers, State as Stands, Title, Titles, Trouble, Wish};
+use tilee_servers::{Account, Given, No, Proposal, Reason, Received, ServerName, Servers, Standing, State as Stands, Title, Titles, Trouble, Wish};
 use tilee_storage::Named;
 
 use super::taken::{From, address_of, owner_of};
@@ -38,8 +38,9 @@ pub(super) fn routes(servers: &Arc<OtherServers>) -> Routes {
 }
 
 /// What both sides of a share say of it.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "FarShare")]
 struct Share {
     share: Random,
     title: Titles,
@@ -52,7 +53,7 @@ struct Share {
 }
 
 /// A tile that somebody here shares with a person on another server, or offers to them.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct GivenAway {
     #[serde(flatten)]
@@ -67,8 +68,8 @@ struct GivenAway {
 }
 
 /// A tile that somebody on another server shares with a person here, or offers to them.
-#[derive(Serialize)]
-pub(super) struct TakenIn {
+#[derive(Serialize, JsonSchema)]
+pub(crate) struct TakenIn {
     #[serde(flatten)]
     share: Share,
     #[serde(rename = "ref")]
@@ -139,24 +140,46 @@ fn session_of(caller: &Caller) -> Answer<String> {
     }
 }
 
-async fn all(State(this): State<Arc<OtherServers>>, caller: Caller) -> Answer<Json<Value>> {
-    let look = this.records(move |servers| {
-        let given = servers.given(&caller.account)?.into_iter().map(GivenAway::of).collect::<Vec<_>>();
-        let received = servers.received(&caller.account)?.iter().map(|share| TakenIn::of(servers, share)).collect::<tilee_servers::Result<Vec<_>>>()?;
-        Ok((given, received))
-    });
-    let (given, received) = look.await?;
-    Ok(Json(json!({ "given": given, "received": received })))
+/// The newest first, with what ended within the last year.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "OtherServers")]
+struct All {
+    given: Vec<GivenAway>,
+    received: Vec<TakenIn>,
 }
 
-#[derive(Deserialize)]
+async fn all(State(this): State<Arc<OtherServers>>, caller: Caller) -> Answer<Json<All>> {
+    let look = this.records(move |servers| {
+        let given = servers.given(&caller.account)?.into_iter().map(GivenAway::of).collect();
+        let received = servers.received(&caller.account)?.iter().map(|share| TakenIn::of(servers, share)).collect::<tilee_servers::Result<_>>()?;
+        Ok(All { given, received })
+    });
+    look.await.map(Json)
+}
+
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "FarShareWanted")]
 struct Wanted {
     widget: TileName,
+    /// By their whole address.
     person: String,
 }
 
-async fn propose(State(this): State<Arc<OtherServers>>, caller: Caller, sent: Sent) -> Answer<(StatusCode, Json<Value>)> {
+/// What would be shared, for the person to look at, and the code that confirms exactly this.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "ShareProposal")]
+struct Proposed {
+    code: Random,
+    until: Time,
+    widget: String,
+    title: Titles,
+    person: String,
+    server: ServerName,
+    standing: Standing,
+}
+
+async fn propose(State(this): State<Arc<OtherServers>>, caller: Caller, sent: Body<Wanted>) -> Answer<(StatusCode, Json<Proposed>)> {
     let Wanted { widget, person } = sent.json(BODY_MOST).await?;
     let Some(Person { handle, server: Some(server) }) = Person::read(&person, &this.name) else {
         return Err(Refusal::invalid("no_address", "name somebody on another server by their full address, such as mira@tilee.example"));
@@ -173,17 +196,17 @@ async fn propose(State(this): State<Arc<OtherServers>>, caller: Caller, sent: Se
     let wish = Wish { session: session_of(&caller)?, owner: this.person(&caller.account).await?, widget: widget.into(), titles, handle: handle.into(), server: to };
     let Proposal { code, until, widget, titles, handle, server, standing } = this.records_about(&server, move |servers| servers.propose(wish)).await?;
     let person = format!("{handle}@{server}");
-    let proposed = json!({ "code": code, "until": Time(until), "widget": widget, "title": titles, "person": person, "server": server, "standing": standing });
-    Ok((StatusCode::CREATED, Json(proposed)))
+    Ok((StatusCode::CREATED, Json(Proposed { code, until: Time(until), widget, title: titles, person, server, standing })))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "ShareConfirmed")]
 struct Confirmed {
     code: String,
 }
 
-async fn confirm(State(this): State<Arc<OtherServers>>, caller: Caller, sent: Sent) -> Answer<(StatusCode, Json<GivenAway>)> {
+async fn confirm(State(this): State<Arc<OtherServers>>, caller: Caller, sent: Body<Confirmed>) -> Answer<(StatusCode, Json<GivenAway>)> {
     let Confirmed { code } = sent.json(BODY_MOST).await?;
     let code = Random::parse(&code).map_err(|_| Refusal::invalid("invalid_body", "the body is { \"code\" }"))?;
     let (session, owner) = (session_of(&caller)?, Arc::clone(&caller.account));

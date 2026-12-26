@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tilee_rules::said::{Said, Sentence};
 use tilee_rules::text;
@@ -24,20 +25,23 @@ impl Lines {
 }
 
 /// Something about one file, for the person whose tile it is.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "LibraryProblem")]
 pub struct Problem {
     pub file: String,
     /// The line, from 1; none for the whole file.
     pub line: Option<usize>,
     pub reason: Reason,
     pub message: String,
+    /// The same as a code, for the page's own sentence.
     #[serde(rename = "messageSaid", default, skip_serializing_if = "Option::is_none")]
     pub said: Option<Said>,
 }
 
 /// What kind of problem it is, for a program that reads it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "LibraryFault")]
 pub enum Reason {
     // Its files.
     Missing,
@@ -69,6 +73,7 @@ pub enum Reason {
     Licence,
     ProjectJson,
     Lock,
+    LookJson,
     // What stands in a text.
     Email,
     LooksLikeKey,

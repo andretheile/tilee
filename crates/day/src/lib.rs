@@ -23,7 +23,9 @@ use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
-use tilee_boards::{Board, Boards, Part, Shown, To, View};
+use schemars::JsonSchema;
+use serde::Serialize;
+use tilee_boards::{Board, Boards, Part, Shown, To, Types, View};
 use tilee_channels::Channels;
 use tilee_chat::Chat;
 use tilee_kit::limits::Rate;
@@ -123,7 +125,7 @@ impl Day {
         let To::Page { .. } = shown.to else { return Ok(()) };
         for (tile, routine) in routines {
             if let Some(tile) = shown.tiles.get_mut(&*tile) {
-                tile.set("routine", routine);
+                tile.add(OnTile { routine });
             }
         }
 
@@ -131,9 +133,7 @@ impl Day {
         let viewer = self.viewer(&account, tiles_on(board)).await?;
         let lines = self.lines(&viewer).await?;
         let in_order = Arranged::of(&today, viewer.today(now)).shown();
-        if let Some(arranged) = in_order.filter(|_| shown.view == View::Draft && matches!(shown.caller.by, By::Session { .. })) {
-            shown.answer.set("arranged", arranged);
-        }
+        let arranged = in_order.filter(|_| shown.view == View::Draft && matches!(shown.caller.by, By::Session { .. }));
         // Somebody shares it no longer, or it was taken off the board that the person works on.
         let is_theirs = shown.view == View::Draft && board.is_sent();
         let is_gone = |name: &str| is_theirs && viewer.tile(name).is_none();
@@ -142,13 +142,9 @@ impl Day {
             let forget = move |own: &Own<'_>| Ok(gone.iter().try_for_each(|tile| own.set_today(TodayText::Page(tile), None))?);
             self.0.kit.change(&account, forget).await?;
         }
-        let on_phone = self.on_phone(&viewer, |tile| is_gone(tile)).await?;
-        shown.layout.set("now", placed.on_board());
-        shown.answer.set("nowNote", placed.note);
-        shown.answer.set("nowLines", lines);
-        if let Some(on_phone) = on_phone {
-            shown.answer.set("phone", on_phone);
-        }
+        let phone = self.on_phone(&viewer, |tile| is_gone(tile)).await?;
+        shown.layout.add(OnLayout { now: placed.on_board() });
+        shown.answer.add(OfToday { arranged, now_note: placed.note, now_lines: lines, phone });
         Ok(())
     }
 
@@ -173,8 +169,42 @@ fn tiles_on(board: &Board) -> impl Iterator<Item = TileRef> {
 /// Today's part of a board that is shown.
 struct OnBoard(Weak<Inner>);
 
+/// What it says of the board as a whole.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct OfToday {
+    /// The day's order of the board, for its person alone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    arranged: Option<arranged::Shown>,
+    /// The assistant's note above the lines, until its end.
+    now_note: Option<placed::Note>,
+    /// What the tiles on the board say to this person, with what they did with it.
+    now_lines: Vec<lines::Shown>,
+    /// While they have a phone that lines go to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    phone: Option<phone::Switched>,
+}
+
+/// What stands on the board besides what its person put there.
+#[derive(Serialize, JsonSchema)]
+struct OnLayout<'a> {
+    /// The tiles that Today has at its top.
+    now: Vec<placed::OnBoard<'a>>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct OnTile {
+    routine: routines::OnTile,
+}
+
 impl Part for OnBoard {
     fn adds<'a>(&'a self, shown: &'a mut Shown) -> BoxFuture<'a, Answer<()>> {
         Box::pin(async move { if let Some(day) = self.0.upgrade() { Day(day).add_to(shown).await } else { Ok(()) } })
+    }
+
+    fn says(&self, types: &mut Types<'_>) {
+        types.answer_has::<OfToday>();
+        types.layout_has::<OnLayout<'_>>();
+        types.tiles_may_have::<OnTile>();
     }
 }

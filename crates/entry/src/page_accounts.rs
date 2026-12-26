@@ -5,25 +5,25 @@ use std::sync::Arc;
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Json};
-use axum::routing::{get, patch, post, put};
+use axum::response::Json;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::settings::{Env, Wrong};
-use tilee_kit::{Answer, Asks, Everyone, Failed, Kit, Order, Place, Refusal, Routes, Sent, Who};
+use tilee_kit::typed::{Body, get, patch, post, put};
+use tilee_kit::{Answer, Asks, Confirmed, Everyone, Failed, Kit, Order, Place, Refusal, Routes, Who};
 use tilee_rules::addresses;
 use tilee_rules::own_words;
 use tilee_rules::text::{first_units, trim};
 use tilee_storage::deleting::With;
 use tilee_storage::managers::Limits;
-use tilee_storage::{Kind, Outcome, Profile, Refusal as Refused, State as Stands};
+use tilee_storage::{Kind, Named, Outcome, Profile, Refusal as Refused, State as Stands};
 use tilee_workbench::Workbench;
 
-use crate::deletion::{self, Asker, Sure};
+use crate::deletion::{self, Asker, IsDeleted, Sure};
 use crate::entry::{Entry, Person, handle_in, not_signed_in};
 use crate::joining::{Joining, Problem, full};
-use crate::me::{Me, Told};
+use crate::me::Me;
 
 const BODY: usize = 16 * 1024;
 /// How many a person may make in 24 hours, so that nobody uses up handles by making and deleting them.
@@ -37,25 +37,29 @@ struct PageAccounts {
 }
 
 /// One of them, as those who manage it see it.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "PageAccount")]
 struct Managed {
     #[serde(flatten)]
-    account: Told,
+    account: Named,
     /// The owner first.
-    managers: Vec<Told>,
+    managers: Vec<Named>,
     /// The handle of its longest-standing manager, who alone removes others and deletes it.
     owner: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "PageAccounts")]
 struct AllManaged {
     accounts: Vec<Managed>,
+    /// How many a person may manage.
     max: i64,
 }
 
 /// What ended with a manager, and what they may have seen that goes on working: whoever remains can make it anew.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "ManagerRemoved")]
 struct Removed {
     /// The programs that publish to the account with a token that this manager made, by name.
     sources: Vec<String>,
@@ -63,25 +67,28 @@ struct Removed {
     push_addresses: Vec<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "PageAccountWithoutManager")]
 struct WithoutManager {
     #[serde(flatten)]
     account: Managed,
     removed: Removed,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "NewPageAccount")]
 struct New {
     handle: String,
     name: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "PageAccountName")]
 struct Renamed {
     name: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 struct ActAs {
     handle: String,
 }
@@ -117,7 +124,7 @@ impl PageAccounts {
         list.await.map(Json)
     }
 
-    async fn make(State(this): State<Arc<Self>>, person: Person, sent: Sent) -> Answer<impl IntoResponse> {
+    async fn make(State(this): State<Arc<Self>>, person: Person, sent: Body<New>) -> Answer<(StatusCode, Json<Managed>)> {
         let New { handle, name } = sent.json(BODY).await?;
         let (handle, name) = (trim(&handle).to_lowercase(), name_in(&name)?);
         let kit = Arc::clone(&this.entry.kit);
@@ -146,7 +153,7 @@ impl PageAccounts {
         }
     }
 
-    async fn rename(State(this): State<Arc<Self>>, person: Person, Path(handle): Path<String>, sent: Sent) -> Answer<Json<Managed>> {
+    async fn rename(State(this): State<Arc<Self>>, person: Person, Path(handle): Path<String>, sent: Body<Renamed>) -> Answer<Json<Managed>> {
         let asked = sent.json(BODY).await;
         let live = this.entry.kit.live.clone();
         let rename = this.entry.kit.change_all(move |everyone| {
@@ -214,8 +221,8 @@ impl PageAccounts {
     }
 
     /// Its owner deletes one that nobody else manages, for good.
-    async fn delete(State(this): State<Arc<Self>>, person: Person, asks: Asks, Path(handle): Path<String>, sent: Sent) -> Answer<impl IntoResponse> {
-        let sure = sent.json_if_any::<Sure>(BODY).await;
+    async fn delete(State(this): State<Arc<Self>>, person: Person, asks: Asks, Path(handle): Path<String>, sent: Body<Sure>) -> Answer<(StatusCode, Confirmed, Json<IsDeleted>)> {
+        let sure = sent.json_if_any(BODY).await;
         let kit = Arc::clone(&this.entry.kit);
         let look = kit.look_at_all(move |everyone| {
             let account = managed(everyone, &person, &handle)?;
@@ -236,10 +243,10 @@ impl PageAccounts {
             marked.map_err(|_| Refusal::conflict("deleting", "this page account is being deleted already"))
         });
         delete.await?;
-        Ok((StatusCode::ACCEPTED, confirmed, Json(json!({ "deleted": true }))))
+        Ok((StatusCode::ACCEPTED, confirmed, Json(IsDeleted::FROM_NOW_ON)))
     }
 
-    async fn act_as(State(this): State<Arc<Self>>, person: Person, sent: Sent) -> Answer<Json<Me>> {
+    async fn act_as(State(this): State<Arc<Self>>, person: Person, sent: Body<ActAs>) -> Answer<Json<Me>> {
         let ActAs { handle } = sent.json(BODY).await?;
         this.act(person, move |everyone, person| managed(everyone, person, &handle).map(|account| Some(account.id))).await
     }
@@ -268,7 +275,7 @@ impl Managed {
     fn of(everyone: &Everyone<'_>, account: Profile) -> Answer<Self> {
         let (managers, owner) = (everyone.managers(&account.id)?, everyone.owner(&account.id)?);
         let owner = managers.iter().find(|manager| Some(&manager.id) == owner.as_ref()).or(managers.first()).map(|manager| manager.handle.clone());
-        Ok(Self { account: account.into(), managers: managers.into_iter().map(Told::from).collect(), owner: owner.unwrap_or_default() })
+        Ok(Self { account: account.into(), managers: managers.into_iter().map(Named::from).collect(), owner: owner.unwrap_or_default() })
     }
 }
 

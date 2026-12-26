@@ -36,7 +36,7 @@ use tilee_workspace::refusal::Result as Done;
 use tokio::sync::{OwnedRwLockReadGuard, RwLock};
 use tokio::time::timeout;
 
-pub use self::asked::{Asked, Internet};
+pub use self::asked::{Asked, Internet, name_in_the_hub};
 use self::notes::Keeper;
 use self::telling::{Built, End, Left, PutBack, Telling, Told};
 use crate::agents::{Agents, Event, Outcome, Stop, Task, Use};
@@ -48,6 +48,7 @@ use crate::projects::Projects;
 use crate::repo::Repository;
 use crate::said::say;
 use crate::secrets::Secrets;
+use crate::tidy;
 use crate::triggers::{Answer, Kinds};
 use crate::uploads::Uploads;
 use crate::users::User;
@@ -56,16 +57,17 @@ use crate::users::User;
 /// is done with what it left.
 const PLACE: Duration = Duration::from_secs(36);
 const REMEMBERED: usize = 100;
-/// Each kind of run has a folder there for what it needs only while it goes.
-const PASSING: &str = "/tmp/board";
+/// Each kind of run has a folder there for what it needs only while it goes. It is emptied after each.
+pub const PASSING: &str = "/tmp/board";
 const SUBJECT_MAX: usize = 72;
 /// The hub takes so many of what a run changed, and no longer paths than this.
 const NAMED: usize = 50;
 const PATH_MAX: usize = 300;
 /// What the assistant changes in no run. The files of the CLIs are among it, which would set them up.
-const KEPT: [&str; 23] = [
+const KEPT: [&str; 24] = [
     "widgets/",
     "offers/",
+    "updates/",
     "playbooks/",
     "projects.json",
     "board.json",
@@ -203,6 +205,11 @@ impl Runs {
         self.0.notes.close(None).await;
     }
 
+    /// Has no run begin for as long as this is held. None when one goes, or is about to.
+    pub fn pause(&self) -> Option<impl Sized + use<'_>> {
+        Some((self.0.builder.try_lock().ok()?, self.0.assistant.try_lock().ok()?))
+    }
+
     /// Lets the owner of the notes change them while no run uses them; none when one goes.
     pub async fn between<T: Send + 'static>(&self, change: impl FnOnce(&Memory) -> Done<T> + Send + 'static) -> Option<Done<T>> {
         let is_in_use = || self.state().going.iter().any(|going| !going.is_builders);
@@ -285,7 +292,8 @@ impl Runs {
             let end = self.go(&asked, &stop, &telling).await.map_or_else(End::failed, |(outcome, left)| end(outcome, left));
             // Its words may be somebody's.
             let (kind, commit) = (end.error.as_ref().map_or_else(|| "none".to_owned(), |why| format!("{:?}", why.kind)), end.left.commit.as_deref().unwrap_or("none"));
-            log.info("run.end", &[("run", &asked.run), ("ok", &end.ok), ("error", &kind), ("ms", &since.elapsed().as_millis()), ("commit", &commit)]);
+            let context = end.context_tokens.map_or_else(|| "unknown".to_owned(), |tokens| tokens.to_string());
+            log.info("run.end", &[("run", &asked.run), ("ok", &end.ok), ("error", &kind), ("ms", &since.elapsed().as_millis()), ("context", &context), ("commit", &commit)]);
             self.is_over(&asked.run);
             telling.tell(Told::End(Box::new(end)));
         };
@@ -429,8 +437,12 @@ impl Runs {
             users.end_all(hands).await
         };
         match ended.await {
-            Ok(0) => {}
-            Ok(ended) => self.0.log.warn("run.commands-ended", &[("run", &asked.run), ("user", &hands.name()), ("processes", &ended)]),
+            Ok(ended) => {
+                if ended > 0 {
+                    self.0.log.warn("run.commands-ended", &[("run", &asked.run), ("user", &hands.name()), ("processes", &ended)]);
+                }
+                tidy::after_run(users, hands, asked.agent, mode(asked), &self.0.log).await;
+            }
             Err(refusal) => self.0.log.error("run.commands-not-ended", &[("run", &asked.run), ("user", &hands.name()), ("error", &refusal)]),
         }
         uploads.allowance.was_written();
@@ -510,12 +522,12 @@ fn subject(prompt: &str) -> String {
     first_units(line, SUBJECT_MAX).trim_end().to_owned()
 }
 
-fn end(Outcome { answer, said, model, is_effort_ignored, model_as, .. }: Outcome, left: Left) -> End {
+fn end(Outcome { answer, said, model, context, is_effort_ignored, model_as, .. }: Outcome, left: Left) -> End {
     let (text, error) = match answer {
         Ok(answer) => (answer, None),
         Err(why) => (said, Some(why)),
     };
-    End { ok: error.is_none(), text, error, left, model, is_effort_ignored, model_as }
+    End { ok: error.is_none(), text, error, left, model, context_tokens: context, is_effort_ignored, model_as }
 }
 
 /// Of the paths that the builder's commits changed, whose they are.
@@ -527,7 +539,7 @@ fn built(changed: &[String]) -> Built {
     let files = || changed.iter().filter_map(|path| snapshot::Path::read(path));
     let playbooks = files().filter_map(|path| if let snapshot::Path::Playbook(tile) = path { Some(tile) } else { None });
     let looks = files().filter_map(|path| if let snapshot::Path::Look(name) = path { Some(name) } else { None });
-    Built { widgets: below("widgets/"), offers: below("offers/"), playbooks: named(playbooks), looks: named(looks) }
+    Built { widgets: below("widgets/"), offers: below("offers/"), updates: below("updates/"), playbooks: named(playbooks), looks: named(looks) }
 }
 
 fn named(names: impl Iterator<Item = TileName>) -> Vec<String> {
@@ -559,13 +571,14 @@ mod tests {
             "widgets/a.txt",
             "widgets/No/x",
             "offers/plants/refresh.py",
+            "updates/clock/open.md",
             "playbooks/plants.md",
             "playbooks/x/y.md",
             "looks/cookbook.json",
             "looks/x.txt",
             "looks/x/y.json",
         ];
-        let Built { widgets, offers, playbooks, looks } = built(&changed.map(str::to_owned));
-        assert_eq!([widgets, offers, playbooks, looks], [["clock"], ["plants"], ["plants"], ["cookbook"]]);
+        let Built { widgets, offers, updates, playbooks, looks } = built(&changed.map(str::to_owned));
+        assert_eq!([widgets, offers, updates, playbooks, looks], [["clock"], ["plants"], ["clock"], ["plants"], ["cookbook"]]);
     }
 }

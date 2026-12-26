@@ -1,6 +1,6 @@
 {
   "name": "tilee",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -12,7 +12,7 @@
     "dev": "node tools/dev/start.mjs",
     "dev:init": "node tools/dev/workspace.mjs",
     "build": "pnpm --filter @tilee/shell build && cargo build --release --locked -p tilee-hub -p tilee-pictures",
-    "native": "test \"$NATIVE_BUILT\" = 1 || cargo build --release --locked -p tilee-hub -p tilee-pictures -p tilee-provisioner -p tilee-gallery -p tilee-trial -p tilee-runner -p tilee-workspace",
+    "native": "test \"$NATIVE_BUILT\" = 1 || cargo build --release --locked -p tilee-hub -p tilee-pictures -p tilee-provisioner -p tilee-gallery -p tilee-trial -p tilee-runner -p tilee-workspace -p tilee-embed",
     "start": "target/release/tilee-hub",
     "hub:admin": "cargo run --quiet --locked -p tilee-hub -- admin",
     "test": "cargo test --workspace --locked",
@@ -24,6 +24,7 @@
     "looks": "playwright test -c e2e/looks/playwright.config.ts",
     "films": "playwright test -c e2e/films/playwright.config.ts",
     "typecheck": "pnpm --filter @tilee/shell typecheck && tsc -p crates/document/src/sdk/tsconfig.json && tsc -p e2e/tsconfig.json",
+    "api:types": "WRITE_API=1 cargo test -q --locked -p tilee-hub --test hub the_page_knows_what_it_may_ask",
     "shell:test": "pnpm --filter @tilee/shell test",
     "scripts:test": "pnpm native && vitest run -c e2e/scripts/vitest.config.ts",
     "gallery:check": "cargo run -q --locked -p tilee-gallery -- check",
@@ -34,10 +35,10 @@
     "eval:test": "pnpm native && node --test \"eval/test/*.test.mjs\""
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
-    "@types/node": "^25.9.12",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^25.9.13",
     "sharp": "0.35.6",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.1"
   }
 }

@@ -42,7 +42,7 @@ test('next steps as buttons under the newest answer: a press sends that text, an
   expect((await api(page, origin, 'PUT', '/api/agents/active', { agent: 'claude' })).status).toBe(200);
   await page.goto('/');
   const chat = page.getByRole('complementary', { name: 'Chat' });
-  await page.getByRole('button', { name: 'Chat' }).click();
+  await page.getByRole('button', { name: 'Chat', exact: true }).click();
   const buttons = chat.getByTestId('next-step');
 
   for (const [tab, label] of [
@@ -114,6 +114,60 @@ test('next steps as buttons under the newest answer: a press sends that text, an
   await shot(page, 'next-phone', chat);
 });
 
+test('a builder’s conversation that has grown long: its newest answer offers a new one, which one press begins', async ({ world }) => {
+  const user = await world.user('chat-long-', {
+    name: 'Ada Example',
+    viewport: { width: 1440, height: 1000 },
+    onRun: async (run, r) => {
+      const contextTokens = run.newConversation ? 20_000 : 466_000;
+      await r.runEvents(run.run, [{ type: 'end', ok: true, text: `Done: ${run.prompt?.split('\n').at(-1)}.`, error: null, commit: null, contextTokens }]);
+    },
+  });
+  const { runner, page } = user;
+  await runner.connect();
+  await runner.reportAgents({ claude: agent });
+  expect((await api(page, runner.hubUrl, 'PUT', '/api/agents/active', { agent: 'claude' })).status).toBe(200);
+  await page.goto('/');
+  const chat = page.getByRole('complementary', { name: 'Chat' });
+  await page.getByRole('button', { name: 'Chat', exact: true }).click();
+  await page.getByRole('tab', { name: 'Builder' }).click();
+  const input = page.getByRole('textbox', { name: 'Message to the builder' });
+  const say = async (text: string) => {
+    await input.fill(text);
+    await input.press('Enter');
+    await expect(chat.locator('.chat-msg[data-role="agent"]').last()).toContainText(text);
+  };
+  const hint = chat.getByTestId('long-hint');
+
+  await say('Larger letters');
+  await say('A blue frame');
+  await expect(hint).toHaveCount(1);
+  await expect(hint).toContainText('This conversation has grown long');
+  await shot(page, 'long', chat);
+  if (SHOTS) {
+    // On a phone, in German, light and dark.
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect((await api(page, runner.hubUrl, 'PUT', '/api/me', { language: 'de' })).status).toBe(200);
+    await page.reload();
+    await expect(hint).toBeVisible();
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await shot(page, `long-phone-${colorScheme}-de`);
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
+    expect((await api(page, runner.hubUrl, 'PUT', '/api/me', { language: 'en' })).status).toBe(200);
+    await page.reload();
+  }
+
+  // One press begins a new one: the offer goes, and the next answer has none.
+  await hint.getByRole('button', { name: 'New conversation' }).click();
+  await expect(chat.getByRole('separator')).toHaveText('New conversation');
+  await expect(hint).toHaveCount(0);
+  await expect(input).toBeFocused();
+  await say('A clock');
+  await expect(hint).toHaveCount(0);
+});
+
 test('a routine asks in its tile’s chat with buttons: a press answers it, the chat knows the question, and the next run of the routine the answer', async ({ world }) => {
   if (SHOTS) test.setTimeout(90_000);
   const prompts: string[] = [];
@@ -141,7 +195,7 @@ test('a routine asks in its tile’s chat with buttons: a press answers it, the 
   const chat = page.getByRole('complementary', { name: 'Chat' });
   const openIt = async () => {
     await page.goto('/');
-    await page.getByRole('button', { name: 'Chat' }).click();
+    await page.getByRole('button', { name: 'Chat', exact: true }).click();
     await chooseChat(chat, 'Weather');
   };
   /** The chat as it is, on a desk in English and on a phone in German, light and dark. */
@@ -151,7 +205,7 @@ test('a routine asks in its tile’s chat with buttons: a press answers it, the 
       expect((await api(page, origin, 'PUT', '/api/me', { language })).status).toBe(200);
       await page.setViewportSize({ width, height });
       await page.goto('/');
-      await page.getByRole('button', { name: 'Chat' }).first().click();
+      await page.getByRole('button', { name: 'Chat', exact: true }).click();
       await chooseChat(chat, 'Weather');
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme });
