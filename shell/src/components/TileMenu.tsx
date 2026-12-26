@@ -6,7 +6,7 @@ import type { PublishedFrom } from '../shared/index.ts';
 import { t } from '../i18n/index.ts';
 import { TILE_COMMANDS, type TileCommand } from '../parts/tile-additions.ts';
 import { TileMenuPopover, type TileMenuEntry, type TilePhone, type TileRefresh, type TileSwitch } from '../parts/TileMenuPopover.tsx';
-import { ChatIcon, DownloadIcon, ExternalIcon, HelpIcon, HistoryIcon, MoreIcon, PaperclipIcon, PencilIcon, PhoneIcon, RefreshIcon, ShareIcon, TermsIcon, UsersIcon } from './icons.tsx';
+import { ChatIcon, ExternalIcon, HelpIcon, HistoryIcon, MoreIcon, PaperclipIcon, PencilIcon, PhoneIcon, RefreshIcon, ShareIcon, TermsIcon, UsersIcon } from './icons.tsx';
 
 /** What is in the tile, in the menu's order, whoever added it. */
 const inOrder = (entries: readonly (TileMenuEntry & Pick<TileCommand, 'key'>)[]) => [...entries].sort((a, b) => TILE_COMMANDS.indexOf(a.key) - TILE_COMMANDS.indexOf(b.key));
@@ -21,8 +21,7 @@ const inOrder = (entries: readonly (TileMenuEntry & Pick<TileCommand, 'key'>)[])
  * the folder, in a folder's menu), where it can have one; `onFile`: chooses a file whose contents the
  * assistant reads for the tile; `onChange`: the builder's chat with a request for this tile begun;
  * `onAsk`: the window that asks the people who have the tile, for whoever may;
- * `onUpdate`: the update of a taken tile whose source has a newer version, only then; `onKnows`:
- * what the tile's assistant knows, by the name of its tile or folder, on the person's own board; `onHistory`: the
+ * `onKnows`: what the tile's assistant knows, by the name of its tile or folder, on the person's own board; `onHistory`: the
  * widget's own history, where its push address is too; `commands`: what other areas add (parts/tile-additions.ts), each
  * at its place; `phone`: the person's switch that sends the
  * tile's lines in Today to their phone too, while Telegram is paired; `news`: their switch for the line
@@ -46,7 +45,6 @@ export function TileMenu({
   onAsk,
   phone,
   news,
-  onUpdate,
   onKnows,
   onHistory,
   commands = [],
@@ -65,8 +63,6 @@ export function TileMenu({
   onAsk?: () => void;
   phone?: TilePhone;
   news?: TileSwitch;
-  /** The tile's source has a newer version: the entry's words, and the update's dialog. */
-  onUpdate?: { label: string; open: () => void };
   /** What the assistant of the tile, or of its folder, or the board's knows: the entry's words, and the window. */
   onKnows?: { label: string; open: () => void };
   onHistory?: () => void;
@@ -90,7 +86,6 @@ export function TileMenu({
   const inside: TileMenuEntry[] = inOrder([
     ...(site ? [{ key: 'site' as const, label: t('Open as a page'), icon: <ExternalIcon size={14} />, href: site, title: site.replace(/^https?:\/\//, ''), run: () => {} }] : []),
     ...(onRefresh ? [{ key: 'refresh' as const, label: onRefresh.label, icon: <RefreshIcon size={14} />, disabled: onRefresh.disabled, title: onRefresh.title, run: onRefresh.run }] : []),
-    ...(onUpdate ? [{ key: 'update' as const, label: onUpdate.label, icon: <DownloadIcon size={14} />, dialog: true, run: back(onUpdate.open) }] : []),
     ...(onChat ? [{ key: 'chat' as const, label: t('Chat about {title}', { title }), icon: <ChatIcon size={14} />, run: back(onChat) }] : []),
     // The device's own window for files, none of the page's.
     ...(onFile ? [{ key: 'file' as const, label: t('Add from a file…'), icon: <PaperclipIcon size={14} />, run: back(onFile) }] : []),

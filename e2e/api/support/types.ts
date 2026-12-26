@@ -1,14 +1,16 @@
 import type { NoticeEntry, NoticesResponse as Notices, SharedWidget } from '../../../shell/src/server/api.ts';
 import type { NoticeFacts } from '../../../shell/src/shared/types.ts';
-
 // What goes over the wire, as the page has it, and the words and limits it knows.
-import type { ChatMessage, ChatRun, MessageTaken } from '../../../shell/src/server/api.ts';
+import type { ChatMessage, ChatRun, LibraryEntry, MessageTaken, PreparedOffer as PreparedOfferView } from '../../../shell/src/server/api.ts';
 export * from '../../../shell/src/shared/types.ts';
 // Of what the hub writes itself (`pnpm api:types`), under the names it has here.
 export type {
+  AccountPage as PageResponse,
+  AdminProposal,
+  AdminProposalFull,
+  AdminProposalsResponse as ProposalsResponse,
   AgentInfo,
   Agents as AgentsResponse,
-  AccountPage as PageResponse,
   AllAskedSettings as AskedSettingsResponse,
   Ask,
   AskablePeople as AskPeopleResponse,
@@ -20,15 +22,26 @@ export type {
   Chat as ChatResponse,
   ChatMessage,
   ChatRun,
+  Connectors as ConnectorsResponse,
+  Connects as ConnectsResponse,
+  ConnectTold as ConnectEvent,
+  ContributionResponse,
   Conversation,
+  Database as DbResponse,
   DeviceAllowedResponse,
   FinishedLine as NowDoneResponse,
   FitRuleInfo,
   FitRules as FitRulesResponse,
   GivenAway,
   GivenFileShown as GivenFileRef,
+  Jobs as JobsResponse,
+  LibraryEntry,
+  LibraryEntryFull,
   Lists as ListsResponse,
   LoginTold as LoginEvent,
+  MadeSource as MadeSourceResponse,
+  MailboxAnswer,
+  MailboxStands as MailboxResponse,
   Models as ModelsResponse,
   MyAnswers as PeopleAnswersResponse,
   NoteFactShown,
@@ -41,20 +54,31 @@ export type {
   PlaybookInfo,
   PlaybooksResponse,
   PreparedAsk,
+  Projects as ProjectsResponse,
+  ProposalView,
+  PublishSource,
+  PushAddresses as PushAddressesResponse,
   Routine,
   Routines as RoutinesResponse,
   Sealed as EncryptedCode,
+  Secrets as SecretsResponse,
   SharedWidget,
   SharedWidgets as SharedResponse,
   ShareLogEntry,
   ShareProposal,
   Shares as SharesResponse,
   ShownNotes as ShownNotesResponse,
+  SourcePublish,
+  Sources as SourcesResponse,
   TakenIn,
   TelegramPairingResponse,
   TileChat,
   TileChats as TileChatsResponse,
+  TileRun as TileRunResponse,
+  TileUpdate,
+  Trigger as ScriptWrittenResponse,
   Uploads as UploadsResponse,
+  VisitorGalleryResponse,
 } from '../../../shell/src/server/api.ts';
 export type { ChatEvent } from '../../../shell/src/server/chat-event.ts';
 
@@ -71,7 +95,19 @@ export interface WorkspaceSharedResponse {
 export type Notice = NoticeEntry & NoticeFacts;
 export type NoticesResponse = Omit<Notices, 'notices'> & { notices: Notice[] };
 
+/** To the session of its person a copy says where its preview is. */
+export type PreparedOffer = PreparedOfferView & { preview: string };
+
 /** `POST /api/notes/tile`, which the page does not ask: the id under which the workspace's answer comes as a `trigger` event. */
 export interface MemoryTileResponse {
   trigger: string;
+}
+
+/** `POST /api/widgets/search`, which an agent asks: the person's own tiles and the gallery's entries that fit. */
+export interface SearchResponse {
+  by: 'meaning' | 'words';
+  matches: (
+    | { kind: 'own'; widget: string; title: string; description: string; score: number | null }
+    | { kind: 'entry'; entry: LibraryEntry; score: number | null }
+  )[];
 }

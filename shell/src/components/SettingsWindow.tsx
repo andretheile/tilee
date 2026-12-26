@@ -13,11 +13,10 @@ import { focusByPage } from '../focus.ts';
 import { loadPage, navigate } from '../hooks.ts';
 import { LANGUAGE_NAMES, t, useLanguage } from '../i18n/index.ts';
 import { zoneLabel } from '../i18n/zones.ts';
-import { kept, useKept } from '../server/index.ts';
-import { entryName, isLeaving, offersAccountSettings, settingsPath, type SettingsEntry, type SettingsFocus, type ShownEntry } from '../settings-place.ts';
-import { SignOutPanel, StorageNote, TimezonePanel, useStorage } from './AccountMenu.tsx';
+import { kept, useKept, useLoaded } from '../server/index.ts';
+import { entryName, isLeaving, offersAccountSettings, type SettingsEntry, type SettingsFocus, settingsPath, type ShownEntry } from '../settings-place.ts';
+import { SignOutPanel, StorageNote, TimezonePanel } from './AccountMenu.tsx';
 import { AppsSettings } from './Apps.tsx';
-import { DatabaseSettings } from './Database.tsx';
 import { AccountSettings } from './DeleteAccount.tsx';
 import { ExportSettings } from './Export.tsx';
 import { WithHint } from './Hint.tsx';
@@ -30,10 +29,6 @@ import { AddressPanel } from './Mail.tsx';
 import { PageAccountsPanel } from './PageAccounts.tsx';
 import { PasskeysSettings } from './Passkeys.tsx';
 import { SignInsSettings } from './SignIns.tsx';
-import { ProjectsSettings } from './Projects.tsx';
-import { ProposalsSettings } from './Proposals.tsx';
-import { SecretsSettings } from './Secrets.tsx';
-import { MailboxSettings } from './Mailbox.tsx';
 import { LookEntry, PageSettingsPanel } from './Settings.tsx';
 import {
   entryHeading,
@@ -46,11 +41,10 @@ import {
   settingsSections,
 } from './settings-entries.ts';
 import { searchWords } from '../fold.ts';
-import { SourcesSettings } from './Sources.tsx';
-import { WorkspaceSettings } from './WorkspaceSettings.tsx';
-import { ConnectorSettings } from './Connectors.tsx';
 import { SettingsShellContext } from './settings-foot.tsx';
 import { useWindow } from '../windows.ts';
+
+export type { SettingsFocus };
 
 /** The width at which the window fills the screen and shows the list or an entry, not both. */
 const PHONE = '(max-width: 720px)';
@@ -85,7 +79,6 @@ interface SettingsWindowProps {
   user: string;
   /** The entry the address names, or null for none in particular. */
   asked: ShownEntry | null;
-  /** A part of an entry to show first: the internet levels of Models and internet, a project's card under Projects. */
   focus: SettingsFocus;
   /** Changes the address to another entry, or to none (the list, at a phone's width). */
   onChoose: (entry: ShownEntry | null) => void;
@@ -101,7 +94,7 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
   const contentRef = useRef<HTMLDivElement>(null);
   const ids = { side: useId(), title: useId(), nav: useId() };
   const phone = usePhone();
-  const storage = useStorage(client);
+  const { value: storage } = useLoaded(kept('GET /api/me/storage'));
   // "Advanced" opened by hand; a search and an entry in it open it too.
   const [advanced, setAdvanced] = useState(false);
   const [query, setQuery] = useState('');
@@ -159,8 +152,9 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
     if (asked !== null && !shown.includes(asked) && state.mailOptions !== null) onChoose(null);
   });
 
-  // The lead of Routines names their time zone.
+  // The lead of Routines names their time zone, and the one of Projects how many there may be.
   useKept(kept('GET /api/routines'));
+  useKept(kept('GET /api/projects'));
   const title = entry === null ? '' : entry === 'routines' && override ? override : entryName(entry, state);
   const found = matchingEntries(offered, words, state);
   const unfolded = advanced || words.length > 0 || (entry !== null && entryHeading(entry) === 'advanced');
@@ -461,20 +455,6 @@ function EntryContent({ entry, state, client, focus, onOpen, onFirstSteps, onTit
           <BoardHistory state={state} client={client} />
         </div>
       );
-    case 'secrets':
-      return <SecretsSettings state={state} client={client} />;
-    case 'mailbox':
-      return <MailboxSettings state={state} client={client} />;
-    case 'database':
-      return <DatabaseSettings state={state} client={client} />;
-    case 'projects':
-      return <ProjectsSettings state={state} client={client} project={focus !== null && typeof focus === 'object' ? focus.project : null} />;
-    case 'sources':
-      return <SourcesSettings state={state} client={client} />;
-    case 'workspace':
-      return <WorkspaceSettings state={state} client={client} leaving={focus === 'leave-workspace'} />;
-    case 'connectors':
-      return <ConnectorSettings state={state} client={client} />;
     case 'page':
       return <PageSettingsPanel state={state} />;
     case 'page-accounts':
@@ -483,8 +463,6 @@ function EntryContent({ entry, state, client, focus, onOpen, onFirstSteps, onTit
       return <NewAccountsSettings state={state} client={client} />;
     case 'accounts':
       return <AccountsSettings state={state} client={client} />;
-    case 'proposals':
-      return <ProposalsSettings state={state} client={client} />;
     case 'language':
       return (
         <div className="settings-body">
@@ -516,6 +494,13 @@ function EntryContent({ entry, state, client, focus, onOpen, onFirstSteps, onTit
     case 'fits':
     case 'playbooks':
     case 'routines':
+    case 'secrets':
+    case 'mailbox':
+    case 'database':
+    case 'projects':
+    case 'sources':
+    case 'workspace':
+    case 'connectors':
       return null;
   }
 }

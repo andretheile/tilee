@@ -3,7 +3,7 @@
 
 import { createContext, useContext, type ComponentType } from 'react';
 import type { PeopleAnswer } from '../server/index.ts';
-import type { BoardResponse, ThemeTokens } from '../shared/index.ts';
+import type { BoardResponse } from '../shared/index.ts';
 
 export interface Surroundings {
   /** The person's handle here. */
@@ -24,7 +24,7 @@ export interface Surroundings {
   /** Puts tiles of others into a new folder on their board. */
   makeFolder: (name: string, tiles: readonly { ref: string; size: { w: number; h: number } }[]) => Promise<void>;
   /** Copies of a tile for others, at the end of its Share dialog. */
-  Copies: ComponentType<{ name: string; title: string; tokens: ThemeTokens }>;
+  Copies: ComponentType<{ name: string; title: string }>;
 }
 
 const Around = createContext<Surroundings | null>(null);

@@ -9,6 +9,7 @@ import { hubDown, subscribeReach } from '../reach.ts';
 import { askSigninOptionsOnce, knownSigninOptions, subscribeSigninOptions } from '../signin-options.ts';
 import { ReloadIcon, SpinnerIcon } from './icons.tsx';
 
+/** How a page's live stream from the hub stands. */
 export type Connection = 'connecting' | 'live' | 'reconnecting' | 'offline';
 
 /** The connection's name in the header, and what it means. */

@@ -32,8 +32,8 @@ const PARTS = {
   // All of it is in its folder.
   tile: '',
   entry: `
-    arriving chosen-tile first-steps login-path signin-options components/Account components/AccountMenu components/Accounts components/AiOffer components/Apps
-    components/ArriveExamples components/AuthLayout components/Authorize components/DeleteAccount components/Export components/FamilyWeek
+    chosen-tile first-steps login-path signin-options components/Account components/AccountMenu components/Accounts components/AiOffer components/Apps
+    components/AuthLayout components/Authorize components/DeleteAccount components/Export components/FamilyWeek
     components/FirstSteps components/Foot components/FrontPage components/Mail components/NewAccounts components/PageAccounts components/Passkeys
     components/SignIns components/Terms components/Welcome
   `,
@@ -50,20 +50,12 @@ const PARTS = {
   // What anyone may open without an account. No area, and not behind sharing's door: whatever such a page reaches is in the
   // page's first script (App.tsx), which must stay without the board.
   visitors: '',
-  gallery: `
-    gallery components/ChatCopies components/Gallery components/GalleryCards components/OfferCards components/OwnCards components/Place
-    components/Proposals components/ShareCopies components/StartersToTry components/SuggestTiles components/Take components/TileUpdate
-    components/VisitorGallery
-  `,
-  workbench: `
-    asked-keys tile-setup components/AskedKeys components/Connect components/Connectors components/Database components/Jobs components/Mailbox
-    components/ProjectSettings components/Projects components/PushAddress components/Script components/Secrets components/Sources
-    components/TablesAndKept components/TileRun components/TileSetup components/WorkspaceSettings
-  `,
+  gallery: '',
+  workbench: '',
   settings: 'components/Settings components/SettingsWindow components/settings-entries',
   help: 'help components/Help components/HelpClip components/HelpSearch',
 
-  page: 'App BoardApp SignedIn board-client board-shown early main components/Notices',
+  page: 'App BoardApp SignedIn board-client board-shown early main components/Notices components/Place',
 } as const;
 
 type Part = keyof typeof PARTS;
@@ -73,16 +65,14 @@ const BESIDE: readonly Part[] = ['board', 'day', 'chat', 'notes', 'sharing', 'vi
 
 /** How many imports still go where none may, by direction. Lower a number when some are gone; never raise one. */
 const LEFT: Readonly<Record<string, number>> = {
-  'board > client': 7, 'board > gallery': 2, 'board > page': 1, 'board > settings': 1, 'board > sharing': 2,
+  'board > client': 7, 'board > page': 1, 'board > settings': 1, 'board > sharing': 2,
   'client > board': 3, 'client > entry': 1, 'client > tile': 1,
-  'entry > client': 18, 'entry > gallery': 4,
-  'gallery > board': 1, 'gallery > client': 11, 'gallery > sharing': 1, 'gallery > workbench': 1,
+  'entry > client': 16,
   'look > client': 2, 'look > tile': 1,
-  'page > client': 2,
+  'page > client': 3,
   'parts > client': 3, 'parts > entry': 1,
-  'settings > board': 2, 'settings > client': 3, 'settings > gallery': 1, 'settings > workbench': 8,
+  'settings > board': 2, 'settings > client': 3,
   'words > help': 2,
-  'workbench > client': 16, 'workbench > gallery': 1,
 };
 
 const may = (from: Part, to: Part): boolean => to !== 'client' && ORDER.indexOf(to) < ORDER.indexOf(from) && !(BESIDE.includes(from) && BESIDE.includes(to));

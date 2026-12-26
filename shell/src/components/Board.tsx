@@ -268,7 +268,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
   // No workspace at all: the board is on the hub.
   const noWorkspace = server && state.workspaceMode === 'hub';
   const audiences = useKept(kept('GET /api/shares')).value;
-  const sharing = useSharing(tokens, pagesOn ? () => openSettings('page') : undefined);
+  const sharing = useSharing(pagesOn ? () => openSettings('page') : undefined);
   const openSecrets = useCallback(() => openSettings('secrets'), [openSettings]);
   // At a project's card, from a tile's menu ("Settings of the project").
   const openProjects = useCallback(
@@ -688,7 +688,6 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
         {firstSteps.shown && (
           <FirstSteps
             board={board}
-            tokens={tokens}
             state={state}
             client={client}
             card={firstSteps}

@@ -626,7 +626,7 @@ function SignupDetails({ address, fixed, app, options, client, identity, over, o
     try {
       const hash = terms ? await shownTerms.current() : undefined;
       await client.signUp({ handle: fixed ?? handle, name, ...(identity ? {} : { password }), ...(hash ? { terms: hash } : {}) });
-      // A tile chosen in the gallery before the sign-up: the gallery shows it (Gallery.tsx).
+      // A tile chosen in the gallery before the sign-up: the gallery shows it (gallery/GalleryPage.tsx).
       navigate(chosenTile() ? '/gallery' : '/', { replace: true });
     } catch (error) {
       if (over(error)) return setBusy(false);

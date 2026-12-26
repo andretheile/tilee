@@ -1,10 +1,10 @@
-// Arriving (shell/src/arriving.ts): the table from the two answers of First steps' step 1 to tag
+// Arriving (shell/src/gallery/arriving.ts): the table from the two answers of First steps' step 1 to tag
 // words, which entries may be suggested at all, and their order. What it suggests of a server's own
 // library is in e2e/api/boards/arriving.test.ts.
 
 import { describe, expect, it } from 'vitest';
-import { ANSWERS, FIRST, SHOWN, suggest, suggestable, TICKED, TOPICS, WHO, type Answers } from '../src/arriving.ts';
-import type { LibraryEntry } from '../src/shared/index.ts';
+import { ANSWERS, FIRST, SHOWN, suggest, suggestable, TICKED, TOPICS, WHO, type Answers } from '../src/gallery/arriving.ts';
+import type { LibraryEntry } from '../src/server/index.ts';
 
 /** An entry as the library lists it: by default a starter without a script, its tags as given. */
 function entry(id: string, tags: string[], more: Partial<LibraryEntry> = {}): LibraryEntry {

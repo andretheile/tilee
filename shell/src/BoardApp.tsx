@@ -13,8 +13,7 @@ import { Backdrop, StandardBackdrop } from './components/Backdrop.tsx';
 import { ForgotPage, SignupPage } from './components/Mail.tsx';
 import { BoardStatus, Part, PartFailed } from './components/Part.tsx';
 import { FrontPage } from './components/FrontPage.tsx';
-import { VisitorGalleryPage } from './components/VisitorGallery.tsx';
-import { GALLERY_ROUTE } from './gallery.ts';
+import { GALLERY_ROUTE, StartersToTry, VisitorGalleryPage } from './gallery/index.ts';
 import { navigate, useApplyTheme, useThemeTokens, WAITING_THEME } from './hooks.ts';
 import { t } from './i18n/index.ts';
 import { LOGIN_ROUTE } from './login-path.ts';
@@ -121,13 +120,13 @@ export function BoardApp({ path }: { path: string }) {
   if (state.auth === 'signed-out' && FORGOT_ROUTE.test(path)) return withStandard(<ForgotPage client={client} />);
   if (state.auth === 'signed-out' && SIGNUP_ROUTE.test(path)) return withStandard(<SignupPage client={client} />);
   // The gallery for a visitor, only where anyone may register; elsewhere the sign-in page.
-  if (state.auth === 'signed-out' && GALLERY_ROUTE.test(path)) return withStandard(<VisitorGalleryPage client={client} tokens={tokens} />);
+  if (state.auth === 'signed-out' && GALLERY_ROUTE.test(path)) return withStandard(<VisitorGalleryPage tokens={tokens} signIn={<SignInPage client={client} />} />);
   if (state.auth === 'signed-out') {
     // The front page for someone who came to look: only at `/`. Any other address (the sign-in's own, a
     // tile, a list, an app that asks for access) and an app's request that waits in this browser are a
     // task of the person's, which nothing should stand before; and a screen on a wall is somebody's.
     const looking = path === '/' && !wall && waitingAuthorization() === null;
-    return withStandard(<SignInPage client={client} front={looking ? (options) => <FrontPage client={client} tokens={tokens} options={options} /> : undefined} />);
+    return withStandard(<SignInPage client={client} front={looking ? (options) => <FrontPage options={options} tiles={(id) => <StartersToTry id={id} tokens={tokens} />} /> : undefined} />);
   }
   // Signed in, the consent page needs nothing of the board but that it is a server's: it shows
   // before the first visit is known, and on the board's own background; its address shows nothing

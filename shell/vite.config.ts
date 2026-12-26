@@ -72,6 +72,13 @@ const CHUNKS = [
   { name: 'shared', minShareCount: 2, entriesAware: true, entriesAwareMergeThreshold: 10_000 },
 ];
 
+/**
+ * The door of an area (src/<area>/index.ts) only passes on what stands behind it: who imports a name through it brings
+ * the file behind that name, and not the whole area. Without this the page that signs in, which shows the first tiles
+ * to try, would bring all of the gallery.
+ */
+export const DOOR = /[\\/]src[\\/]\w+[\\/]index\.ts$/;
+
 export default defineConfig({
   plugins: [react(), earlyScript(), ...(process.env.HUB ? [behindVite(process.env.HUB)] : [])],
   build: {
@@ -80,9 +87,7 @@ export default defineConfig({
     target: 'es2022',
     rolldownOptions: {
       input: { index: 'index.html', early: 'src/early.ts' },
-      // The door of an area (src/<area>/index.ts) only passes on what stands behind it. What a page does not use of it
-      // is left out of that page's files, which would otherwise hold the whole area.
-      treeshake: { moduleSideEffects: [{ test: /[\\/]src[\\/]\w+[\\/]index\.ts$/, sideEffects: false }] },
+      treeshake: { moduleSideEffects: [{ test: DOOR, sideEffects: false }] },
       output: { codeSplitting: { groups: CHUNKS } },
     },
   },

@@ -12,7 +12,6 @@
 // only as the hub knows it (every required setting has a value, and the person saved them once),
 // never by the tile's data.
 
-import type { ProjectSettingsSummary } from './types.ts';
 
 /** A step's id: a short lower-case name. */
 export const SETUP_ID_PATTERN = /^[a-z][a-z0-9-]{0,23}$/;
@@ -73,7 +72,7 @@ function isPlain(value: unknown): value is object {
  * and the person saved them once. A project whose contract declares none (or none that count, or a
  * repository) leaves nothing to set. Never from the tile's data.
  */
-export function settingsStepDone(summary: ProjectSettingsSummary | undefined): boolean {
+export function settingsStepDone(summary: { state: string; count: number; missing: readonly string[]; savedAt: string | null } | undefined): boolean {
   if (!summary) return false;
   if (summary.state === 'not_read') return false;
   if (summary.state !== 'declared' || summary.count === 0) return true;

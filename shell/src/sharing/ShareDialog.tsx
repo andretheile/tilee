@@ -10,7 +10,6 @@ import { CloseButton } from '../components/CloseButton.tsx';
 import { WithHint } from '../components/Hint.tsx';
 import { t } from '../i18n/index.ts';
 import { useKept, type PageAuthor, type SiteInfo } from '../server/index.ts';
-import type { ThemeTokens } from '../shared/index.ts';
 import { useWindow } from '../windows.ts';
 import { AnyoneWithTheLink } from './AnyoneWithTheLink.tsx';
 import { OnYourPage, pageSettings } from './OnYourPage.tsx';
@@ -26,7 +25,6 @@ export type AwakeHint = 'roughly' | 'plainly';
 interface ShareDialogProps {
   name: string;
   title: string;
-  tokens: ThemeTokens;
   /** Copies for others, where the tile can have them, and whether the dialog opens there. Null leaves the part out. */
   copies: { at: boolean } | null;
   onClose: () => void;
@@ -49,7 +47,7 @@ interface ShareDialogProps {
   tellsAwake: AwakeHint | null;
 }
 
-export function ShareDialog({ name, title, tokens, copies, onClose, onPageSettings, pages, site, peopleOffer, tellsAwake }: ShareDialogProps) {
+export function ShareDialog({ name, title, copies, onClose, onPageSettings, pages, site, peopleOffer, tellsAwake }: ShareDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const personField = useRef<HTMLInputElement>(null);
   useOpening(ref, personField, copies?.at === true);
@@ -132,7 +130,7 @@ export function ShareDialog({ name, title, tokens, copies, onClose, onPageSettin
               />
             )}
             <AnyoneWithTheLink tile={name} link={audience.public} steps={steps} />
-            {(pages || copies) && <More name={name} title={title} tokens={tokens} page={onYourPage} onPage={choice.page} copies={copies && { ...copies, ready: steps.finished !== false }} />}
+            {(pages || copies) && <More name={name} title={title} page={onYourPage} onPage={choice.page} copies={copies && { ...copies, ready: steps.finished !== false }} />}
           </>
         )}
 
@@ -202,7 +200,6 @@ function focusBack(name: string): void {
 interface MoreProps {
   name: string;
   title: string;
-  tokens: ThemeTokens;
   /** The part about the person's page; none on a server without pages. */
   page: ReactNode;
   onPage: boolean;
@@ -211,7 +208,7 @@ interface MoreProps {
 }
 
 /** The other ways to show the tile, folded: open where the dialog was asked for at the copies. What is in it is made when it first opens, and stays. */
-function More({ name, title, tokens, page, onPage, copies }: MoreProps) {
+function More({ name, title, page, onPage, copies }: MoreProps) {
   const { Copies } = useSurroundings();
   const [more, setMore] = useState({ open: copies?.at === true, seen: copies?.at === true });
   return (
@@ -231,7 +228,7 @@ function More({ name, title, tokens, page, onPage, copies }: MoreProps) {
       {more.seen && (
         <div className="share-more-body">
           {page}
-          {copies?.ready && <Copies name={name} title={title} tokens={tokens} />}
+          {copies?.ready && <Copies name={name} title={title} />}
         </div>
       )}
     </details>

@@ -1,6 +1,6 @@
 // Server mode: the First steps card at the top of a person's own board. It looks like a tile, but the
 // page draws it: it is not in board.json, not handed to a workspace, not shared and not on a page. It
-// has two steps: the first tiles (two questions and tiles suggested from them, SuggestTiles.tsx) and
+// has two steps: the first tiles (two questions and tiles suggested from them, `FirstTiles`) and
 // the board's look (ChooseLook.tsx). It shows the one that is next, and how far along that is ("Step 1
 // of 2"). Then the board is ready, and the card makes one offer, which the person may leave: to connect
 // their own AI for tiles made just for them (AiOffer.tsx). What that needs, a workspace, is asked for
@@ -29,19 +29,34 @@
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { agentOf, agents, chooseForLater, useSignIn } from '../agents/index.ts';
 import { toChat } from '../parts/to-chat.ts';
-import { useKept, type Agents } from '../server/index.ts';
-import { AGENT_NAMES, type AgentName, type BoardResponse, type ThemeFile, type ThemeTokens, type WorkspaceSetup } from '../shared/index.ts';
+import { AGENT_NAMES, type AgentName, type BoardResponse, type ThemeFile, type WorkspaceSetup } from '../shared/index.ts';
 import { canReach, editWaits, type BoardClient, type ClientState, type FirstStepsPart } from '../client.ts';
 import { firstLookMark, firstStepsMark, firstTilesSkipped, keepFirstLookMark, keepFirstStepsMark, keepFirstTilesSkipped, type FirstStepsMark } from '../first-steps.ts';
 import { linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { AiOffer, signInFromCard } from './AiOffer.tsx';
+import { place } from '../parts/offers.ts';
+import { kept, useKept, type Agents } from '../server/index.ts';
 import { ChooseLook } from './ChooseLook.tsx';
 import { HELP_PATH } from './Foot.tsx';
-import { SuggestTiles } from './SuggestTiles.tsx';
 import { Step } from './Steps.tsx';
 import { offersOwnWorkspace } from '../settings-place.ts';
 import { isStandardLook } from '../theme-file.ts';
+
+/** Whether the account's workspace is on the server or its own computer, and what of the two it may still have. */
+const pairing = kept('GET /api/me/workspace');
+/** The first step's content, which the page fills (page/): the person chooses tiles and adds them. */
+export const FirstTiles = place<{
+  /** The board has a workspace, or gets one now: a tile with a script may be suggested. */
+  workspaceReady: boolean;
+  /** The server is still making it: what the person adds waits for it. */
+  making: boolean;
+  /** The person began to choose: the card holds this step until they added or skipped. */
+  onChoosing: () => void;
+  onSkip: () => void;
+  /** Every chosen tile was added, by their titles. */
+  onAdded: (titles: string[]) => void;
+}>();
 
 /** What the card shows: one of its two steps, the offer to connect an AI, or that everything is done. */
 type View = 'tiles' | 'look' | 'ai' | 'end';
@@ -97,7 +112,7 @@ function workspaceStep(board: BoardResponse, state: ClientState): WorkspaceStep 
     // that has just asked for a workspace, before its first visit's view is asked again.
     if (setup.state === 'ready' && (seen || setup.requestedAt !== null)) return { kind: 'ready', own: false };
     if (setup.state === 'ready' || setup.state === 'none') {
-      return { kind: 'making', setup: { ...setup, state: 'queued', requestedAt: state.workspacePairing?.request?.requestedAt ?? setup.requestedAt } };
+      return { kind: 'making', setup: { ...setup, state: 'queued', requestedAt: pairing.get().value?.request?.requestedAt ?? setup.requestedAt } };
     }
     return { kind: 'making', setup };
   }
@@ -105,10 +120,10 @@ function workspaceStep(board: BoardResponse, state: ClientState): WorkspaceStep 
   const serverMode = state.mailOptions?.workspaceMode;
   if (!serverMode) return { kind: 'loading' };
   if (!offersOwnWorkspace(state)) return { kind: 'none' };
-  const pairing = state.workspacePairing;
-  if (!pairing) return { kind: 'loading' };
+  const { value: offered } = pairing.get();
+  if (!offered) return { kind: 'loading' };
   const failed = setup?.state === 'failed';
-  if (pairing.managedAvailable) return { kind: pairing.managedSlotsLeft > 0 ? 'ask' : 'full', failed };
+  if (offered.managedAvailable) return { kind: offered.managedSlotsLeft > 0 ? 'ask' : 'full', failed };
   return { kind: 'own-only' };
 }
 
@@ -182,6 +197,8 @@ export function useFirstSteps({ board, state, client, eligible, onAsked }: UseFi
   const [look, setLook] = useState(() => (handle ? firstLookMark(handle) : null));
   const ownTheme = useSyncExternalStore(client.subscribe, () => client.getState().board?.theme ?? null);
   const { value: ais } = useKept(agents);
+  // workspaceStep reads it.
+  const { value: offered } = useKept(pairing);
   const wanted = eligible && (mark === null || opened);
   // Without the builder (switched off by an administrator) the first request goes to the assistant.
   const written = toChat.useHasWritten(state.noBuilder ? 'assistant' : 'builder', wanted && workspaceStep(board, state).kind === 'ready');
@@ -209,10 +226,10 @@ export function useFirstSteps({ board, state, client, eligible, onAsked }: UseFi
   }, [eligible, handle, mark, steps.past]);
 
   // What the offer needs: the pairing, on a server that offers a workspace to a board on the hub.
-  const needsPairing = wanted && state.workspaceMode === 'hub' && offersOwnWorkspace(state) && state.workspacePairing === null;
+  const needsPairing = wanted && state.workspaceMode === 'hub' && offersOwnWorkspace(state) && offered === null;
   useEffect(() => {
-    if (needsPairing) void client.loadWorkspacePairing().catch(() => {});
-  }, [client, needsPairing]);
+    if (needsPairing) void pairing.load();
+  }, [needsPairing]);
 
   // Asked for (the account menu, a sentence for an account without an AI): shown again, and no
   // longer hidden on later loads.
@@ -255,7 +272,6 @@ export function useFirstSteps({ board, state, client, eligible, onAsked }: UseFi
 
 interface FirstStepsProps {
   board: BoardResponse;
-  tokens: ThemeTokens;
   state: ClientState;
   client: BoardClient;
   card: FirstStepsCard;
@@ -274,7 +290,7 @@ function busyElsewhere(): boolean {
   return at instanceof HTMLIFrameElement || (at instanceof HTMLElement && at.matches('input:not([type=radio], [type=checkbox]), textarea, select, [contenteditable]'));
 }
 
-export function FirstSteps({ board, tokens, state, client, card, covered, onWorkspaceSettings, onBuilder }: FirstStepsProps) {
+export function FirstSteps({ board, state, client, card, covered, onWorkspaceSettings, onBuilder }: FirstStepsProps) {
   const { steps, focus } = card;
   const app = board.appName;
   const headingId = useId();
@@ -397,10 +413,7 @@ export function FirstSteps({ board, tokens, state, client, card, covered, onWork
           <ol className="first-steps-list" aria-label={t('Steps')} start={step + 1}>
             {view === 'tiles' && (
               <Step n={null} state="open" next title={t('Choose your first tiles')}>
-                <SuggestTiles
-                  client={client}
-                  tokens={tokens}
-                  app={app}
+                <FirstTiles
                   workspaceReady={ws.kind === 'ready' || ws.kind === 'making'}
                   making={ws.kind === 'making'}
                   onChoosing={() => setChoosing(true)}

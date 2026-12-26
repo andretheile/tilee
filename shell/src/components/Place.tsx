@@ -6,10 +6,11 @@
 
 import { useId, useRef, useState } from 'react';
 import { hasPinnedWidget } from '../shared/index.ts';
-import { boardWithEdits, canReach, isWaking, type BoardClient, type ClientState } from '../client.ts';
-import { othersPageSentence } from '../gallery.ts';
+import { boardWithEdits, type BoardClient, type ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';
+import { canReach, isWaking } from '../rules/workspace.ts';
 import { useWindow } from '../windows.ts';
+import { othersPageSentence } from '../words/taken-tiles.ts';
 import { CloseButton } from './CloseButton.tsx';
 import { CheckIcon, PinIcon, RemoveIcon, SpinnerIcon } from './icons.tsx';
 import { waitingWord } from './Waking.tsx';

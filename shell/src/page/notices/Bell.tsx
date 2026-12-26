@@ -11,6 +11,7 @@ import type { NoticeWords } from '../../parts/notice.ts';
 import { useKept, type NoticeEntry } from '../../server/index.ts';
 import type { BoardResponse, NoticeKind } from '../../shared/index.ts';
 import { proposals, tasks, troubles } from '../../tile/index.ts';
+import { jobs as ownJobs } from '../../workbench/index.ts';
 import { administratorNotices } from './administrator.ts';
 import { chatNotices } from './chat.tsx';
 import { dayNotices } from './day.tsx';
@@ -44,7 +45,8 @@ function wordsOf(entry: NoticeEntry, around: Around): NoticeWords | null {
 
 export function Bell({ board }: { board: BoardResponse }) {
   const state = useSyncExternalStore(client.subscribe, client.getState);
-  const known = { board, state, troubles: useHeld(troubles), tasks: useHeld(tasks), proposed: useKept(proposals).value?.proposed ?? [], now: useNow() };
+  const { value: jobs } = useKept(ownJobs);
+  const known = { board, state, jobs, troubles: useHeld(troubles), tasks: useHeld(tasks), proposed: useKept(proposals).value?.proposed ?? [], now: useNow() };
   // An AI's entry offers no second sign-in while one shows on the page.
   useSignIn();
   // The tiles on the open page that ask for their missing key themselves: no notice says it again.

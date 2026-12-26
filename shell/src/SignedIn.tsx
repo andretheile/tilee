@@ -9,22 +9,21 @@ import { SignInDialog, useSignIn } from './agents/index.ts';
 import { client } from './board-client.ts';
 import { Backdrop } from './components/Backdrop.tsx';
 import { Board } from './components/Board.tsx';
-import { ConnectDialog } from './components/Connect.tsx';
 import { boardTitle, FileReadingWindow, shownTitle } from './tile/index.ts';
-import { GalleryView } from './components/Gallery.tsx';
 import { TryingLook } from './components/TryLook.tsx';
 import { WelcomePage } from './components/Welcome.tsx';
-import { GALLERY_ROUTE } from './gallery.ts';
 import { TodayPart, useLinesAway } from './day/index.ts';
+import { GALLERY_ROUTE } from './gallery/index.ts';
 import { LookInUse } from './look.ts';
 import { useAgentsLoaded } from './page/agents.tsx';
 import './page/chat.tsx';
 import { today, WithDay } from './page/day.tsx';
+import { GalleryView, WithGallery } from './page/gallery.tsx';
 import { WithNotes } from './page/notes.tsx';
 import { useProposals } from './page/tile.ts';
 import { WithSharing } from './page/sharing.tsx';
 import { ListsView, SharedView } from './page/SharingPages.tsx';
-import './page/workbench.tsx';
+import { ConnectScript, WithWorkbench } from './page/workbench.tsx';
 import { isWaking } from './rules/workspace.ts';
 import { boardSheetOf, folderOfPath, SHARED_WIDGET_ROUTE } from './sheet.ts';
 import { wall } from './wall.ts';
@@ -78,19 +77,23 @@ export function SignedIn({ path, board, tokens, state }: Props) {
   // The guided sign-in shows over whatever page is open, also after a reload, but not on a wall (wall.ts).
   const signIn = !wall && board.mode === 'server' && login ? <SignInDialog key={login.agent} login={login} waking={isWaking(board.workspace)} /> : null;
   // So does a widget's connect script.
-  const connect = !wall && board.mode === 'server' && state.connect ? <ConnectDialog key={state.connect.widget} connect={state.connect} client={client} /> : null;
+  const connect = !wall && board.mode === 'server' && <ConnectScript />;
   return (
     <WithSharing board={board} state={state}>
       <WithDay state={state}>
         <WithNotes state={state}>
-          {backdrop}
-          {!wall && <TryingLook state={state} client={client} />}
-          <LookInUse value={lookOf(board.theme)}>
-            <Page path={path} sharedWidget={sharedWidget} board={board} tokens={tokens} state={state} />
-          </LookInUse>
-          {signIn}
-          {connect}
-          <FileReadingWindow />
+          <WithGallery board={board} tokens={tokens} state={state}>
+            <WithWorkbench state={state}>
+              {backdrop}
+              {!wall && <TryingLook state={state} client={client} />}
+              <LookInUse value={lookOf(board.theme)}>
+                <Page path={path} sharedWidget={sharedWidget} board={board} tokens={tokens} state={state} />
+              </LookInUse>
+              {signIn}
+              {connect}
+              <FileReadingWindow />
+            </WithWorkbench>
+          </WithGallery>
         </WithNotes>
       </WithDay>
     </WithSharing>
@@ -105,7 +108,7 @@ function Page({ path, sharedWidget, board, tokens, state }: Props & { sharedWidg
       return <SharedView board={board} tokens={tokens} state={state} sheet={sharedWidget ? { owner, name } : null} />;
     }
     if (LISTS_ROUTE.test(path)) return <ListsView board={board} tokens={tokens} state={state} />;
-    if (GALLERY_ROUTE.test(path)) return <GalleryView key="gallery" board={board} tokens={tokens} state={state} client={client} />;
+    if (GALLERY_ROUTE.test(path)) return <GalleryView key="gallery" board={board} tokens={tokens} state={state} />;
   }
   // The board, also under the sheet of a tile opened from it.
   return <BoardWithToday board={board} tokens={tokens} state={state} />;

@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { StandardBackdrop } from '../components/Backdrop.tsx';
-import { ConnectionIndicator, type Connection } from '../components/Connection.tsx';
+import { type Connection, ConnectionIndicator } from '../components/Connection.tsx';
 import { HelpMark, PageFoot } from '../components/Foot.tsx';
 import { BoardMark, LockIcon } from '../components/icons.tsx';
 import { useApplyTheme, useThemeTokens } from '../hooks.ts';
@@ -14,7 +14,7 @@ import { askQuery } from '../request.ts';
 import { ask, type BehindLink } from '../server/index.ts';
 import type { QueryAnswer, QueryParam, ThemeTokens } from '../shared/index.ts';
 import { type DataEntry, type DataSource, EmbedBody, type FrameExtent, shownTitle, WidgetFrame } from '../tile/index.ts';
-import { refusalOf, Stopped, useVisitorStream, VisitorStatus, type Refusal } from './Visitor.tsx';
+import { type Refusal, refusalOf, Stopped, useVisitorStream, VisitorStatus } from './Visitor.tsx';
 
 /** The widget's data, as the page last heard it. */
 class PublicData implements DataSource {

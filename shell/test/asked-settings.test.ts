@@ -1,15 +1,15 @@
 // What the page does for an agent that asked its person for something in the settings (chat/asked-settings.ts,
-// asked-keys.ts and their cards): exactly the requests the settings themselves would send, a key's field only
+// workbench/asked-keys.ts and their cards): exactly the requests the settings themselves would send, a key's field only
 // where a tile names it, and the pages by the same names as the hub's.
 
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { keyPlaces } from '../src/asked-keys.ts';
 import { stepsOf } from '../src/chat/asked-settings.ts';
 import { parseMarkdown } from '../src/markdown.ts';
 import { settingsOfPath, settingsPath } from '../src/settings-place.ts';
 import type { AgentName, AskedChange, Models } from '../src/server/index.ts';
 import type { BoardResponse } from '../src/shared/index.ts';
+import { keyPlaces } from '../src/workbench/asked-keys.ts';
 
 const change = (name: AskedChange['name'], value: string, agent?: AgentName): AskedChange => ({ name, value, now: null, ...(agent && { agent }) });
 const own = { model: null, effort: null };

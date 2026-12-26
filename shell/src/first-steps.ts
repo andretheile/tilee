@@ -34,7 +34,7 @@ export function keepFirstStepsMark(handle: string, mark: FirstStepsMark | null):
   }
 }
 
-/** The key of an account's skip of the first step, the tiles (components/SuggestTiles.tsx). */
+/** The key of an account's skip of the first step, the tiles (gallery/SuggestTiles.tsx). */
 export function firstTilesKey(handle: string): string {
   return `tilee.first-tiles:${accountMark(handle)}`;
 }

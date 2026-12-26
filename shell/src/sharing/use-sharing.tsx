@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useKept, whenSignedOut } from '../server/index.ts';
-import { hasOwnPage, type ThemeTokens } from '../shared/index.ts';
+import { hasOwnPage } from '../shared/index.ts';
 import { shownTitle } from '../tile/index.ts';
 import { givenIn, otherServers } from './other-servers.ts';
 import { ShareDialog, type AwakeHint } from './ShareDialog.tsx';
@@ -40,7 +40,7 @@ function awakeHint(queries: Record<string, { params?: unknown[] }> | undefined):
   return all.some((query) => (query.params?.length ?? 0) > 0) ? 'plainly' : 'roughly';
 }
 
-export function useSharing(tokens: ThemeTokens, onPageSettings?: () => void) {
+export function useSharing(onPageSettings?: () => void) {
   const { board, hasBuilder } = useSurroundings();
   const [open, setOpen] = useState<{ name: string; copies: boolean } | null>(null);
   const close = useCallback(() => setOpen(null), []);
@@ -63,7 +63,6 @@ export function useSharing(tokens: ThemeTokens, onPageSettings?: () => void) {
         key={`share:${open.name}`}
         name={open.name}
         title={shownTitle(widget?.manifest) ?? open.name}
-        tokens={tokens}
         // Copies for others are the builder's work: only of a tile with a page of its own.
         copies={hasOwnPage(widget?.manifest) && hasBuilder ? { at: open.copies } : null}
         onClose={close}

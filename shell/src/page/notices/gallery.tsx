@@ -1,7 +1,6 @@
 // Tiles from the gallery and proposals to it, and a copy that is ready for others.
 
-import { client } from '../../board-client.ts';
-import { TileUpdateDialog } from '../../components/TileUpdate.tsx';
+import { TileUpdateDialog } from '../../gallery/index.ts';
 import { formatNumber, t } from '../../i18n/index.ts';
 import { goTo, showCopies, showTile, tileTitle, type Notice, type WordsOf } from './words.ts';
 
@@ -40,7 +39,7 @@ export const galleryNotices: WordsOf<'proposal' | 'proposal-failed' | 'update' |
         notice.to !== null
           ? t('Version {version}. Your copy on the board stays as it is until you say yes.', { version: formatNumber(notice.to) })
           : t('Your copy on the board stays as it is until you say yes.'),
-      action: { label: t('Look at the update'), run: () => opens((close) => <TileUpdateDialog client={client} widget={notice.tile.widget} title={title} onClose={close} />) },
+      action: { label: t('Look at the update'), run: () => opens((close) => <TileUpdateDialog widget={notice.tile.widget} title={title} onClose={close} />) },
     };
   },
   given: (notice, { board }) => ({

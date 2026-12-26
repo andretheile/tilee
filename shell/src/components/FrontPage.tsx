@@ -4,8 +4,7 @@
 // is to be told there, `/` is the sign-in page itself (SignInPage in Account.tsx decides).
 
 import { useEffect } from 'react';
-import { SOURCE_REPOSITORY_URL, type SigninOptions, type ThemeTokens } from '../shared/index.ts';
-import type { BoardClient } from '../client.ts';
+import { SOURCE_REPOSITORY_URL, type SigninOptions } from '../shared/index.ts';
 import { linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { LOGIN_PATH } from '../login-path.ts';
@@ -13,9 +12,12 @@ import { FamilyWeek } from './FamilyWeek.tsx';
 import { HELP_PATH, PageFoot } from './Foot.tsx';
 import { BoardMark } from './icons.tsx';
 import { boardsLeft, noBoardLeft } from './Mail.tsx';
-import { STARTERS_TO_TRY_ID, StartersToTry } from './StartersToTry.tsx';
 
-export function FrontPage({ client, tokens, options }: { client: BoardClient; tokens: ThemeTokens; options: SigninOptions }) {
+/** The tiles' place in the page, for the link to them. */
+const TILES_ID = 'starters-to-try';
+
+/** `tiles`: the three tiles to try, given their place in the page. */
+export function FrontPage({ options, tiles }: { options: SigninOptions; tiles: (id: string) => React.ReactNode }) {
   const app = options.appName;
   // The browser's title says what this is, as a search engine shows it too (crates/hub/src/page/search_engines.rs).
   const what = t('Personal apps you can change until they fit.').replace(/\.$/, '');
@@ -69,7 +71,7 @@ export function FrontPage({ client, tokens, options }: { client: BoardClient; to
           </div>
           <FamilyWeek />
         </div>
-        <StartersToTry client={client} tokens={tokens} />
+        {tiles(TILES_ID)}
       </main>
       <PageFoot language />
     </div>
@@ -78,7 +80,7 @@ export function FrontPage({ client, tokens, options }: { client: BoardClient; to
 
 /** To the tiles further down; where they did not come, the link leads to the gallery as it says. */
 function toTiles(event: React.MouseEvent<HTMLAnchorElement>): void {
-  const part = document.getElementById(STARTERS_TO_TRY_ID);
+  const part = document.getElementById(TILES_ID);
   if (!part || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return linkTo('/gallery')(event);
   event.preventDefault();
   const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;

@@ -4,10 +4,10 @@
 import { useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
 import { beginAnew, openOn, openOnMessage, openTileChat, send } from '../chat/index.ts';
-import { ownCards } from '../components/OwnCards.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
 import { MemoryBody, TileGraph } from '../components/Tile.tsx';
 import { PlaybookBody, usePlaybooks } from '../day/index.ts';
+import { ownCards } from '../gallery/index.ts';
 import { t } from '../i18n/index.ts';
 import { InstructionsOf, KnowsDialog, memoryCard, MemoryTile, NotebookGraph, NotesShared, PersonToShow, SurroundingsProvider, type Surroundings } from '../notes/index.ts';
 import { KnowsWindow } from '../parts/knows-window.ts';

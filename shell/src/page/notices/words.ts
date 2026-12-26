@@ -5,7 +5,7 @@ import { client } from '../../board-client.ts';
 import { navigate, SETTINGS_ENTRY } from '../../hooks.ts';
 import { t } from '../../i18n/index.ts';
 import type { NoticeAction, NoticeWords, OpensWindow } from '../../parts/notice.ts';
-import type { NoticeEntry, ProposedContents } from '../../server/index.ts';
+import type { Jobs, NoticeEntry, ProposedContents } from '../../server/index.ts';
 import { toChat } from '../../parts/to-chat.ts';
 import { settingsPath, type ShownEntry } from '../../settings-place.ts';
 import { folderOf, type BoardResponse, type NoticeFacts, type NoticeKind } from '../../shared/index.ts';
@@ -24,6 +24,8 @@ export interface Around {
   troubles: Readonly<Record<string, TileTrouble>>;
   tasks: readonly Task[];
   proposed: readonly ProposedContents[];
+  /** Those of the person's tiles, once loaded. */
+  jobs: Jobs | null;
   now: number;
   opens: OpensWindow;
 }

@@ -55,6 +55,7 @@ describe('the problems that only the page knows', () => {
     troubles: {},
     tasks: [],
     proposed: [],
+    jobs: null,
     now: 0,
     opens: () => {},
     ...of,

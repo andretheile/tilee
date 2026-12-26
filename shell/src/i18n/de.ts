@@ -1956,7 +1956,6 @@ export const de = {
   // --- Settings: Secrets ---------------------------------------------------------------------------
   'The value is encrypted on this page. The server passes it on and cannot read it, and nobody can see it here again.':
     'Der Wert wird auf dieser Seite verschlüsselt. Der Server reicht ihn weiter und kann ihn nicht lesen, und niemand kann ihn hier wieder sehen.',
-  '{first} and {last}': '{first} und {last}',
   'This server needs an update before it can keep keys: it does not keep them out of your AI’s reach yet. Ask your administrator. Until then nothing can be set here.':
     'Dieser Server braucht ein Update, bevor er Schlüssel und Passwörter aufbewahren kann: Er hält sie noch nicht von deiner KI fern. Frag deinen Admin. Bis dahin lässt sich hier nichts setzen.',
   'Your AI runs on your own computer and has not said that keys are kept out of its reach there. They are only in the container of compose.workspace.yaml. Until then nothing can be set here.':
@@ -5313,7 +5312,7 @@ export const de = {
   'Proposed change of the routine “{title}”': 'Vorgeschlagene Änderung der Routine „{title}“',
   'The routine {title} would change:': 'Die Routine {title} würde sich ändern:',
   'The routine goes on as it is until then.': 'Bis dahin läuft die Routine weiter wie bisher.',
-  // Ein Wert, den ein Lauf für eine Einstellung eines Projekts vorschlägt (ProjectSettings.tsx, page/notices/workbench.tsx).
+  // Ein Wert, den ein Lauf für eine Einstellung eines Projekts vorschlägt (workbench/SettingProposals.tsx, page/notices/workbench.tsx).
   'The assistant suggests for “{setting}” of {project}: {old} → {new}': 'Der Assistent schlägt für „{setting}“ von {project} vor: {old} → {new}',
   'The builder suggests for “{setting}” of {project}: {old} → {new}': 'Der Builder schlägt für „{setting}“ von {project} vor: {old} → {new}',
   'The assistant suggests a value for “{setting}”': 'Der Assistent schlägt einen Wert für „{setting}“ vor',

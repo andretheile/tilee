@@ -2,9 +2,9 @@
 
 import { useSyncExternalStore } from 'react';
 import { client } from '../../board-client.ts';
-import { TileUpdateDialog } from '../../components/TileUpdate.tsx';
 import { joinAnd, WidgetHistoryDialog } from '../../tile/index.ts';
 import { clockOrDay } from '../../day/index.ts';
+import { TileUpdateDialog } from '../../gallery/index.ts';
 import { fullTime, relativeTime } from '../../hooks.ts';
 import { t } from '../../i18n/index.ts';
 import { saidText } from '../../i18n/said.ts';
@@ -85,7 +85,7 @@ function helps(notice: Failed, { board, now, opens }: Around, show: NoticeAction
     case 'update':
       return {
         sentence: t('There is a newer version of this tile, which may help.'),
-        action: { label: t('Look at the update'), run: () => opens((close) => <TileUpdateDialog client={client} widget={widget} title={title} onClose={close} />) },
+        action: { label: t('Look at the update'), run: () => opens((close) => <TileUpdateDialog widget={widget} title={title} onClose={close} />) },
       };
     case 'script':
       return null;

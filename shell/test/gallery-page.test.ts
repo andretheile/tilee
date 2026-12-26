@@ -1,35 +1,22 @@
-// What the gallery page decides by itself (shell/src/gallery.ts): which
+// What the gallery page decides by itself (shell/src/gallery): which
 // previews are live (at most 12, those near the visible part, the live ones kept), which ideas fit a
 // search (every counted word, counted as the hub counts them), what each filter shows, when a take
 // needs the script step and what it names, and the consent text, whose English is the hub's.
 
 import fs from 'node:fs';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import {
-  changeRequest,
-  chooseLive,
-  consentText,
-  canShareWithEveryone,
-  entriesFor,
-  FILLER_WORDS,
-  galleryProjectConsentText,
-  galleryProposalConsentText,
-  gallerySource,
-  fixRequest,
-  ideaMatches,
-  ideasFor,
-  linesOf,
-  needsScriptStep,
-  needsTakeStep,
-  pageFile,
-  prepareRequest,
-  scriptFiles,
-  searchWords,
-  secretsItGets,
-} from '../src/gallery.ts';
-import { visibleSegments } from '../src/rules/text.ts';
+import { linesOf } from '../src/gallery/OfferFile.tsx';
+import { consentText, galleryProjectConsentText, galleryProposalConsentText } from '../src/gallery/consents.ts';
+import { canShareWithEveryone, needsScriptStep, needsTakeStep, pageFile, scriptFiles, secretsItGets } from '../src/gallery/needs.ts';
+import { chooseLive } from '../src/gallery/previews.ts';
+import { fixRequest, prepareRequest } from '../src/gallery/requests.ts';
+import { entriesFor, FILLER_WORDS, ideaMatches, ideasFor, searchWords } from '../src/gallery/search.ts';
+import { gallerySource } from '../src/gallery/words.ts';
+import { changeRequest } from '../src/words/taken-tiles.ts';
 import { loadGerman, setLanguage } from '../src/i18n/index.ts';
-import { GALLERY_PROPOSAL_CONSENT_VERSION, LIBRARY_CONSENT_VERSION, libraryStartFromLine, type EntryProjectView, type GalleryIdea, type LibraryEntry } from '../src/shared/index.ts';
+import { visibleSegments } from '../src/rules/text.ts';
+import type { EntryProjectView, GalleryIdea, LibraryEntry } from '../src/server/index.ts';
+import { GALLERY_PROPOSAL_CONSENT_VERSION, LIBRARY_CONSENT_VERSION, libraryStartFromLine } from '../src/shared/index.ts';
 
 /** What the hub holds as the page does. */
 const alike = JSON.parse(fs.readFileSync(new URL('../../docs/test-vectors/gallery.json', import.meta.url), 'utf8')) as {

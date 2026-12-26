@@ -27,6 +27,12 @@ describe('a call', () => {
     expect(await switched).toEqual({ id: 'a/b c' });
   });
 
+  it('asks with what its query names, and leaves out what has no value', () => {
+    void askOnce('GET /api/library', { query: { lang: 'de', q: 'to do & more' } });
+    void askOnce('GET /api/library', { query: { lang: 'en', q: undefined } });
+    expect(sent.map(({ url }) => url)).toEqual(['/api/library?lang=de&q=to%20do%20%26%20more', '/api/library?lang=en']);
+  });
+
   it('is sent once where it may not be sent again', () => {
     void ask('POST /api/routines/{id}/run', { id: 'a' });
     void askOnce('POST /api/routines/{id}/run', { id: 'a' });
