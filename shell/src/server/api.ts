@@ -21,6 +21,16 @@ export type AccountPage = {
   frameHosts: Array<string>;
 };
 
+export type AccountSettings = {
+  /** Whether the account's workspace may sleep. */
+  sleep: boolean;
+};
+
+export type AccountSettingsResponse = {
+  sleep: boolean;
+  workspace: WorkspaceStatus;
+};
+
 /** An account as others are told of it. */
 export type AccountUser = {
   handle: string;
@@ -246,6 +256,15 @@ export type Asks = {
   prepared: Array<PreparedAsk>;
 };
 
+/** The picture behind the person's board. */
+export type AssetsResponse = {
+  background: {
+    url: string;
+    updatedAt: string;
+    bytes: number;
+  } | null;
+};
+
 /** What the page reads of a table. */
 export type AssistantGrant = {
   table: TableName;
@@ -330,6 +349,18 @@ export type BehindLink = {
   by: TileWriter | null;
 };
 
+/** What the page is told that changes its board. On a board that the hub keeps it is done at once; of a workspace the page hears later how it went. */
+export type BoardChanged = {
+  /** By this the page hears how it went. */
+  trigger: string;
+  outcome?: BoardOutcome;
+  applied?: 'hub';
+  /** The new state of the board; null when nothing is different. */
+  revision?: string | null;
+  /** The tile that came onto the board. */
+  widget?: TileName;
+};
+
 /** A `board.json`, in which everything is right. As JSON it is what the page gets of it. */
 export type BoardLayout = {
   /** The one version there is of a file's format. */
@@ -345,7 +376,25 @@ export type BoardLayout = {
   now: Array<NowOnBoard>;
 };
 
-/** A board as its page gets it. The parts add theirs, which only they know the types of (`crate::Part::says`). */
+/** How a change went that the hub made itself, as its pages are told it of a workspace too. */
+export type BoardOutcome = {
+  id: string;
+  type: 'board-edit' | 'library-take' | 'restore';
+  ok: boolean;
+  message: string;
+  messageSaid?: Said;
+  /** What of a board was edited. */
+  edit?: 'layout' | 'page' | 'theme' | 'look' | 'remove';
+  /** The person's own look that it was. */
+  look?: TileName;
+  /** What was taken. */
+  entry?: string;
+  /** The state that it went back to. */
+  sha?: string;
+  widget?: TileName;
+};
+
+/** A board as its page gets it. */
 export type BoardResponse = {
   appName: string;
   mode: HubMode;
@@ -366,7 +415,7 @@ export type BoardResponse = {
   frameHosts?: Array<string>;
   /** Whether people may have pages here. */
   pages?: boolean;
-  /** Only where they can. */
+  /** The person can propose tiles to the gallery. */
   galleryProposals?: true;
   /** The day's order of the board, for its person alone. */
   arranged?: ArrangedShown;
@@ -404,6 +453,12 @@ export type ChangedFile = {
   removed: number | null;
 };
 
+/** Things of one list that had the same done to them: how many, and the names of the first that have one. */
+export type ChangedThings = {
+  count: number;
+  names: Array<string>;
+};
+
 /** A way to reach a person. Several are always named in this order. */
 export type ChannelName = 'telegram' | 'mail' | 'device';
 
@@ -422,6 +477,15 @@ export type ChatRun = {
   routine?: RoutineRef;
   /** The assistant's alone: the builder always has all of it. */
   internet?: RunInternet;
+};
+
+/** What is wrong with the draft, for whoever is building it. */
+export type CheckResponse = {
+  ok: boolean;
+  problems: Array<Problem>;
+  runtimeErrors: Array<RuntimeError>;
+  /** How many pages show the board. Without any, nobody can say what goes wrong in it. */
+  viewers: number;
 };
 
 export type CheckedFact = {
@@ -449,6 +513,10 @@ export type ClearsMarks = {
 } | {
   keys: Array<string>;
   all?: boolean;
+};
+
+export type CloseProposed = {
+  answer: 'no' | 'again';
 };
 
 /** A commit named in full: the 40 hex digits of a SHA-1, or the 64 of a SHA-256. */
@@ -567,6 +635,16 @@ export type Connects = {
   ended?: ConnectTold;
 };
 
+export type ContentsWriter = {
+  kind: ContentsWriterKind;
+  /** The owner, or what acts for them. */
+  own: boolean;
+  by: TileWriter | null;
+};
+
+/** What kind of writer changed a tile's contents. */
+export type ContentsWriterKind = 'person' | 'assistant' | 'routine' | 'builder' | 'app' | 'script' | 'push' | 'unknown';
+
 /** The project of a folder as a page shows it. */
 export type ContributionProject = {
   kind: ProjectBeside;
@@ -656,6 +734,12 @@ export type CopyStanding = {
   preparedAt: string | null;
 };
 
+export type DataChanges = {
+  lists: Array<ListChanges>;
+  /** Something changed that `lists` does not say. */
+  other: boolean;
+};
+
 /** What is in the database, and how much room it takes. */
 export type Database = {
   available: boolean;
@@ -716,6 +800,49 @@ export type DeclaredSetting = {
 /** The same, of a route that says it in a word. */
 export type Done = {
   ok: boolean;
+};
+
+/** Contents without the contents themselves, with the change that replaced them. */
+export type EarlierContents = {
+  id: number;
+  storedAt: Time;
+  writer: ContentsWriter;
+  dataVersion: number | null;
+  /** The tile may not show them correctly, so that putting them back needs a second yes. */
+  otherVersion: boolean;
+  /** The change that replaced them. */
+  change: {
+    /** When it began, and when it ended: what somebody writes in a row is one change. */
+    at: Time;
+    until: Time;
+    writer: ContentsWriter;
+    /** It put earlier contents back: when those had been stored. */
+    putBack: Time | null;
+    /** Null when it cannot be told. */
+    changes: DataChanges | null;
+  };
+};
+
+/** What a tile held before its last changes. */
+export type EarlierContentsResponse = {
+  widget: string;
+  /** The version of what is there now, from which something earlier is put back. */
+  updatedAt: Time | null;
+  /** The form that the tile reads now. */
+  dataVersion: number | null;
+  /** Null when it is not known who wrote what is there. */
+  present: {
+    writer: ContentsWriter;
+    /** Which of the earlier contents it replaced, if they are kept. */
+    replaced: number | null;
+  } | null;
+  /** The newest first. */
+  earlier: Array<EarlierContents>;
+};
+
+export type EarlierForgotten = {
+  /** How many there were. */
+  deleted: number;
 };
 
 export type EmbedHosts = {
@@ -1068,6 +1195,29 @@ export type HandoverNotHeld = {
 
 export type HandoverWhy = 'missing' | 'different';
 
+export type HistoryCommit = {
+  /** The name of a commit. */
+  sha: string;
+  /** A text of which no more than its beginning is kept. */
+  message: string;
+  /** A date and time as git gives it, with its time zone. */
+  at: string;
+  /** A text of which no more than its beginning is kept. */
+  author: string;
+  /** The tiles whose folder it changed, as far as the workspace could say. */
+  widgets?: Array<TileName>;
+};
+
+/** The states of a board, the newest first. */
+export type HistoryResponse = {
+  /** The name of a commit. */
+  head: string | null;
+  commits: Array<HistoryCommit>;
+  /** The tiles that are gone and can be brought back. */
+  removedWidgets: Record<string, RemovedWidget>;
+  workspace: WorkspaceStatus;
+};
+
 /** Where a tile's script may go in the home network: one address, or a network such as `192.168.1.0/24`, that lies wholly in the ranges of home networks. Never a name, as whoever answers for it could lead the script anywhere. */
 export type HomeAddress = string;
 
@@ -1083,6 +1233,31 @@ export type Intake = {
   /** The ends of the names of the files that it reads. */
   files: Array<string>;
 };
+
+/** Why a file was not read, which the page says in the person's words. */
+export type IntakeFailure = 'fence' | 'file' | 'time' | 'size' | 'script' | 'busy' | 'changed' | 'away';
+
+/** How it goes with a file that a tile reads. */
+export type IntakeReading = {
+  id: string;
+  tile: TileName;
+  /** What the file is called. */
+  name: string;
+} & ({
+  state: 'reading';
+} | {
+  state: 'proposed';
+  proposal: number;
+} | {
+  state: 'same';
+  unsure?: Unsure;
+} | {
+  state: 'refused';
+  said: string;
+} | {
+  state: 'failed';
+  why: IntakeFailure;
+});
 
 /** The levels, from the strictest: a run at one could do less with what it can read than at any after it. */
 export type InternetLevel = 'search' | 'off' | 'sites' | 'open';
@@ -1499,6 +1674,16 @@ export type ListCalled = {
   name: string;
 };
 
+export type ListChanges = {
+  /** The list's key in the contents; empty when the contents are the list. */
+  list: string;
+  added?: ChangedThings;
+  removed?: ChangedThings;
+  ticked?: ChangedThings;
+  unticked?: ChangedThings;
+  changed?: ChangedThings;
+};
+
 export type ListShare = {
   id: string;
   name: string;
@@ -1621,6 +1806,17 @@ export type MyAnswers = {
 export type NamedList = {
   id: string;
   name: string;
+};
+
+/** What the page sends to arrange the board, or its person's public page. */
+export type NewLayout = {
+  pinned: Array<PinnedEntry>;
+} | {
+  /** Null has it follow the board again. */
+  page: {
+    /** Tiles of the account, which are never collapsed here and have no place on a phone. */
+    pinned: Array<PinnedTile>;
+  } | null;
 };
 
 export type NewLink = {
@@ -1996,9 +2192,9 @@ export type NowLine = {
   /** The one change of what the tile holds that finishes its matter. */
   done?: ItemChange;
   /** They hid it, until the tile says something else. */
-  dismissed?: boolean;
+  dismissed?: true;
   /** The tile's script says it, and not its page. */
-  script?: boolean;
+  script?: true;
   /** Whether they can finish it here, or its matter is done. Without it, there is nothing to press. */
   tick?: 'open' | 'made';
   /** They put it off until then. */
@@ -2097,7 +2293,7 @@ export type OwnScript = {
   secrets: Array<SecretName>;
 };
 
-/** What the page is told of it besides where it is. */
+/** A site of the account's own, which its tile shows. */
 export type OwnSite = {
   name: TileName;
   /** Its address for everybody, while everybody sees it. */
@@ -2684,6 +2880,44 @@ export type ProposalView = {
   galleryHas: number | null;
 };
 
+/** A proposal as it stands now. */
+export type ProposedContents = {
+  id: number;
+  /** As the person's board names it. */
+  tile: string;
+  at: Time;
+  /** What it was made from, such as the name of a file. */
+  from: string;
+  run: string;
+  conversation: string;
+  /** The one whose run made it. */
+  routine?: string;
+  state: ProposedState;
+  /** What taking it over changes, or changed; null when that cannot be told, and once the answer was no. */
+  changes: DataChanges | null;
+  /** It was taken over, and what was there before can be put back. */
+  undo?: true;
+  /** What the tile's own reader was not sure of in the file. */
+  unsure?: Unsure;
+  /** The tile's own reader made it, and can do so again. */
+  reader?: true;
+};
+
+/** One that still waits, with the whole contents. */
+export type ProposedLookResponse = {
+  proposed: ProposedContents;
+  /** What the tile would hold. */
+  data: unknown;
+};
+
+export type ProposedResponse = {
+  /** The newest first. */
+  proposed: Array<ProposedContents>;
+};
+
+/** How it stands with a proposal. */
+export type ProposedState = 'open' | 'taken' | 'no' | 'changed' | 'back' | 'again' | 'replaced' | 'gone';
+
 /** The key for which a page encrypts, of an exchange over the curve P-256. */
 export type PublicKey = {
   kty: 'EC';
@@ -2746,6 +2980,19 @@ export type PushAddresses = {
   widgets: Record<string, PushAddress>;
 };
 
+export type PutBack = {
+  /** The version of the contents that the person looks at, or nothing for none. */
+  base: string;
+  /** They want it although the tile may not show it correctly. */
+  otherVersion?: boolean;
+};
+
+/** A write that was made. */
+export type PutDataResponse = {
+  updatedAt: Time;
+  by: TileWriter | null;
+};
+
 /** What a parameter of a query is. */
 export type QueryParamKind = 'text' | 'number' | 'date' | 'boolean';
 
@@ -2785,6 +3032,13 @@ export type RefreshWindow = {
   every: string;
 };
 
+export type RemovedWidget = {
+  /** The commit that removed it. */
+  removed: string;
+  /** What it was called last. */
+  title: string;
+};
+
 /** Where a repository is: `https://<host>/<owner>/<repository>`, written in one way however somebody typed it. */
 export type RepositoryAddress = string;
 
@@ -2793,6 +3047,11 @@ export type RepositoryHistory = 'continues' | 'rewritten' | 'unknown' | 'gone';
 
 export type RequestedJobStart = {
   input?: string;
+};
+
+/** The state that somebody goes back to. */
+export type RestoreAsked = {
+  sha: string;
 };
 
 /** A routine as its person sees it, or something that acts for them. */
@@ -2991,6 +3250,15 @@ export type RunInternet = {
 export type RunOrigin = 'chat' | 'routine';
 
 export type RunStatus = 'running' | 'done' | 'failed' | 'cancelled' | 'queued';
+
+export type RuntimeError = {
+  widget: TileName;
+  message: string;
+  stack: string;
+  at: Time;
+  /** The source that publishes the tile. What its page said is the source's, and not told. */
+  source?: TileName;
+};
 
 /** A sentence as a code and its named values: what the page makes its own sentence from. */
 export type Said = {
@@ -3344,6 +3612,11 @@ export type TakeResponse = {
   /** How the project stands that it runs, if it runs one. */
   project?: 'there' | 'installing';
   outcome?: TakeOutcome;
+  applied?: 'hub';
+  /** The new state of the board; null when nothing is different. */
+  revision?: string | null;
+  /** The tile that came onto the board. */
+  widget?: TileName;
 };
 
 /** A tile of the reader's that was taken from an entry: "On your board" on its card. */
@@ -3354,6 +3627,29 @@ export type TakenTile = {
   version: number | null;
   /** There is a newer version that it can be updated to. */
   newer: boolean;
+};
+
+/** The theme of a board. As JSON it is the theme.json that says it. */
+export type Theme = {
+  /** The one version there is of a file's format. */
+  version: 1;
+  mode: ThemeMode;
+  style: ThemeStyle;
+  fontSize: ThemeFontSize;
+  density: ThemeDensity;
+  background: ThemeBackground;
+  tileOpacity: number;
+  variant?: ThemeVariant;
+  today?: ThemeToday;
+  chat?: ThemeChat;
+  pattern?: ThemePattern;
+  palette?: ThemePalette;
+  /** A colour, written `#4f7cff`. */
+  accent?: string;
+  radius?: number;
+  font?: ThemeFont;
+  /** A look of the person's own, which takes the place of a variant. Its name goes to nobody but them. */
+  look?: TileName;
 };
 
 /** What is behind the tiles. */
@@ -3420,6 +3716,21 @@ export type ThemeToday = 'headline' | 'card';
 
 /** A look in other colours. Which style has which, its look says. */
 export type ThemeVariant = 'calm' | 'atelier' | 'clean' | 'paper' | 'soft' | 'neon' | 'mint' | 'butter' | 'sky' | 'stone' | 'green' | 'amber' | 'blue';
+
+/** Something went wrong in a tile while a page showed it. */
+export type TileFailed = {
+  widget: TileName;
+  message: string;
+  stack?: string;
+  view?: BoardView;
+};
+
+/** What a tile holds, for somebody who may see it: `{ "data", "updatedAt", "by" }`, each null while there is nothing. */
+export type TileHolds = {
+  data: unknown;
+  updatedAt: Time | null;
+  by: TileWriter | null;
+};
 
 /** What kind of tile a `widget.json` makes: what the tile has, and how far it may go. The page decides that too (`shell/src/rules/tile-kinds.ts`); `docs/test-vectors/tile-kinds.json` has the cases for both. */
 export type TileKind = 'widget' | 'embed' | 'site' | 'memory' | 'script';
@@ -3662,6 +3973,22 @@ export type Undo = {
   undo: string;
 };
 
+export type UndoProposed = {
+  otherVersion?: boolean;
+};
+
+export type UndoRun = {
+  /** Whose change of the tile is undone. */
+  run: string;
+  otherVersion?: boolean;
+};
+
+/** What a reader was not sure of: the first of them by name, and how many there are. */
+export type Unsure = {
+  names: Array<string>;
+  count: number;
+};
+
 /** An entry as a visitor sees it. */
 export type VisitorEntry = {
   id: string;
@@ -3706,6 +4033,11 @@ export type VisitorsAsked = {
   lang?: string;
 };
 
+/** How the workspace of whoever wants it awake stands now. */
+export type WakeResponse = {
+  workspace: WorkspaceStatus;
+};
+
 /** Why it did not wake, as far as its person is told. */
 export type WakeTrouble = 'start' | 'full';
 
@@ -3746,7 +4078,31 @@ export type WidgetFrom = {
   hash?: string;
 };
 
-/** What is said of a tile of the account's own. The parts add theirs. */
+export type WidgetHistoryCommit = {
+  /** The name of a commit. */
+  sha: string;
+  /** A text of which no more than its beginning is kept. */
+  message: string;
+  /** A date and time as git gives it, with its time zone. */
+  at: string;
+  /** A text of which no more than its beginning is kept. */
+  author: string;
+  /** The form of the contents that the tile read then. */
+  dataVersion: number | null;
+};
+
+/** The states of a tile, the newest first. */
+export type WidgetHistoryResponse = {
+  widget: TileName;
+  /** In the account's language. */
+  title: string;
+  onBoard: boolean;
+  /** The form of the contents that the tile reads now. */
+  dataVersion: number | null;
+  commits: Array<WidgetHistoryCommit>;
+};
+
+/** A tile as a board shows it. */
 export type WidgetInfo = {
   manifest: WidgetManifest;
   /** Another one whenever the tile shows something else. */
@@ -3766,7 +4122,6 @@ export type WidgetInfo = {
     to: number | null;
   };
   site?: OwnSite;
-  /** The one that keeps it current. */
   routine?: WidgetRoutine;
   /** For one of somebody else's. */
   shared?: SharedInfo;
@@ -3776,7 +4131,7 @@ export type WidgetInfo = {
   peopleOffer?: {
     author?: PageAuthor;
   };
-  /** What a board says of it at a tile. */
+  /** For one that others may change too. */
   news?: {
     /** Whether the person wants to be told. */
     on: boolean;
@@ -3860,12 +4215,11 @@ export type WidgetRefresh = {
   window?: RefreshWindow;
 };
 
-/** What its tile shows of it. */
+/** What a tile shows of the routine that keeps it current. */
 export type WidgetRoutine = {
   id: string;
   title: string;
   enabled: boolean;
-  /** Whether its person allowed it. */
   approved: boolean;
   lastRun: RoutineLastRun | null;
   nextRun: Time | null;
@@ -3989,6 +4343,7 @@ export type WorkspaceUsage = {
 };
 
 export interface Routes {
+  'PATCH /api/account': { body: AccountSettings; answer: AccountSettingsResponse };
   'GET /api/admin/proposals': { answer: AdminProposalsResponse };
   'GET /api/admin/proposals/{id}': { answer: AdminProposalFull };
   'POST /api/admin/proposals/{id}/decline': { body: ProposalDeclined; answer: ProposalChanged };
@@ -4007,12 +4362,15 @@ export interface Routes {
   'POST /api/asks/{ask}/close': { answer: Ask };
   'POST /api/asks/{ask}/stop': { body: StopsAsks; answer: Done };
   'GET /api/asks/{owner}/{tile}/people': { answer: AskablePeople };
+  'GET /api/assets': { answer: AssetsResponse };
+  'DELETE /api/assets/background': { answer: Done };
   'GET /api/board': { query: {
   /** On a hub with accounts; the draft, unless it is said. */
   view?: BoardView;
   /** `1` when the person comes to the board anew. */
   visit?: string;
 }; answer: BoardResponse };
+  'GET /api/check': { answer: CheckResponse };
   'GET /api/connectors': { answer: Connectors };
   'POST /api/connectors': { body: ConnectorAsked; answer: ConnectorToken };
   'DELETE /api/connectors/{id}': { body: WithPassword; answer: Done };
@@ -4025,6 +4383,13 @@ export interface Routes {
   'GET /api/connects': { answer: Connects };
   'POST /api/connects/{id}/cancel': { answer: Cancelled };
   'POST /api/connects/{id}/code': { body: Sealed; answer: Trigger };
+  'GET /api/data/{tile}': { answer: TileHolds };
+  'PUT /api/data/{tile}': { query: {
+  /** The `updatedAt` that the change was made from; empty where nothing was stored. Left out, it replaces whatever is there. */
+  base?: string;
+  /** `1` when the person looked at the tile as it was then. */
+  looked?: string;
+}; body: unknown; answer: PutDataResponse };
   'GET /api/db': { answer: Database };
   'GET /api/db/assistant-grants': { answer: AssistantGrants };
   'DELETE /api/db/assistant-grants/{table}': { answer: GrantTakenBack };
@@ -4034,6 +4399,9 @@ export interface Routes {
   'GET /api/files': { answer: GivenFiles };
   'DELETE /api/files/{id}': { answer: Done };
   'GET /api/gallery/ideas': { query: LibraryAsked; answer: GalleryIdeasResponse };
+  'GET /api/history': { answer: HistoryResponse };
+  'POST /api/history/restore': { body: RestoreAsked; answer: BoardChanged };
+  'GET /api/intakes/{id}': { answer: IntakeReading };
   'GET /api/jobs': { answer: Jobs };
   'POST /api/jobs/requests/{request}/decline': { answer: Done };
   'POST /api/jobs/requests/{request}/start': { body: RequestedJobStart; answer: JobStarted };
@@ -4042,6 +4410,7 @@ export interface Routes {
   'GET /api/kept': { query: KeptPart; answer: Kept };
   'POST /api/kept/remove': { body: KeptFiles; answer: KeptRemoved };
   'POST /api/kept/verify': { body: KeptToCheck; answer: Done };
+  'PUT /api/layout': { body: NewLayout; answer: BoardChanged };
   'GET /api/library': { query: LibraryAsked; answer: LibraryListResponse };
   'POST /api/library': { query: LibraryAsked; body: LibraryOffer; answer: LibraryEntryFull };
   'GET /api/library/prepared/{tile}': { query: LibraryAsked; answer: PreparedOffer };
@@ -4061,6 +4430,7 @@ export interface Routes {
   'PATCH /api/lists/{list}': { body: ListCalled; answer: NamedList };
   'DELETE /api/lists/{list}/members/{handle}': { answer: Done };
   'PUT /api/lists/{list}/members/{handle}': { answer: Done };
+  'DELETE /api/looks/{name}': { answer: BoardChanged };
   'DELETE /api/mailbox': { answer: MailboxAnswer };
   'GET /api/mailbox': { answer: MailboxStands };
   'PUT /api/mailbox': { body: MailboxSignIn; answer: MailboxAnswer };
@@ -4107,6 +4477,11 @@ export interface Routes {
   'PUT /api/projects/{project}/settings': { body: ProjectSettingValues; answer: ProjectSettings };
   'DELETE /api/projects/{project}/settings/proposals/{proposal}': { answer: Done };
   'POST /api/projects/{project}/settings/proposals/{proposal}/set': { answer: ProjectSettings };
+  'GET /api/proposed': { answer: ProposedResponse };
+  'GET /api/proposed/{id}': { answer: ProposedLookResponse };
+  'POST /api/proposed/{id}/close': { body: CloseProposed; answer: ProposedResponse };
+  'POST /api/proposed/{id}/take': { answer: ProposedResponse };
+  'POST /api/proposed/{id}/undo': { body: UndoProposed; answer: ProposedResponse };
   'GET /api/public/{token}': { answer: BehindLink };
   'GET /api/push-addresses': { answer: PushAddresses };
   'GET /api/routines': { answer: Routines };
@@ -4139,10 +4514,20 @@ export interface Routes {
   'GET /api/sources': { answer: Sources };
   'POST /api/sources': { body: NewSource; answer: MadeSource };
   'DELETE /api/sources/{id}': { answer: Done };
+  'PUT /api/theme': { body: Theme; answer: BoardChanged };
   'DELETE /api/tile-phone/{tile}': { answer: TileOnPhone };
   'PUT /api/tile-phone/{tile}': { answer: TileOnPhone };
   'GET /api/visitors/gallery': { query: VisitorsAsked; answer: VisitorGalleryResponse };
+  'POST /api/wake': { answer: WakeResponse };
+  'POST /api/widget-errors': { body: TileFailed; answer: Done };
+  'DELETE /api/widgets/{tile}': { answer: BoardChanged };
   'POST /api/widgets/{tile}/connect': { answer: ConnectBegun };
+  'DELETE /api/widgets/{tile}/contents': { answer: EarlierForgotten };
+  'GET /api/widgets/{tile}/contents': { answer: EarlierContentsResponse };
+  'POST /api/widgets/{tile}/contents/undo': { body: UndoRun; answer: PutDataResponse };
+  'POST /api/widgets/{tile}/contents/{id}/restore': { body: PutBack; answer: PutDataResponse };
+  'GET /api/widgets/{tile}/history': { answer: WidgetHistoryResponse };
+  'POST /api/widgets/{tile}/history/restore': { body: RestoreAsked; answer: BoardChanged };
   'POST /api/widgets/{tile}/jobs/{job}/start': { body: JobStart; answer: JobStarted };
   'DELETE /api/widgets/{widget}/push-address': { answer: Done };
   'POST /api/widgets/{widget}/push-address': { answer: NewPushAddress };

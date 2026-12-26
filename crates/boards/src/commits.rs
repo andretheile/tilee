@@ -2,6 +2,7 @@
 //! back to one of them by its name.
 
 use indexmap::IndexMap;
+use schemars::JsonSchema;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use tilee_kit::live::{Event, Topic};
@@ -31,7 +32,8 @@ pub(crate) struct Commits {
     pub removed_widgets: Option<ByTile<200, Removed>>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "HistoryCommit")]
 pub(crate) struct Commit {
     pub sha: Sha,
     pub message: Cut<4000>,
@@ -42,8 +44,9 @@ pub(crate) struct Commit {
     pub widgets: Option<Few<200, TileName>>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "WidgetHistoryCommit")]
 pub(crate) struct TileCommit {
     pub sha: Sha,
     pub message: Cut<500>,
@@ -54,7 +57,8 @@ pub(crate) struct TileCommit {
     pub data_version: Option<u32>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "RemovedWidget")]
 pub(crate) struct Removed {
     /// The commit that removed it.
     pub removed: Sha,
@@ -63,7 +67,8 @@ pub(crate) struct Removed {
 }
 
 /// The name of a commit.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(inline)]
 pub(crate) struct Sha(pub String);
 
 impl<'de> Deserialize<'de> for Sha {
@@ -74,7 +79,8 @@ impl<'de> Deserialize<'de> for Sha {
 }
 
 /// A date and time as git gives it, with its time zone.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(inline)]
 pub(crate) struct When(pub String);
 
 impl When {
@@ -94,7 +100,8 @@ impl<'de> Deserialize<'de> for When {
 }
 
 /// A text of which no more than its beginning is kept.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(inline)]
 pub(crate) struct Cut<const MOST: usize>(pub String);
 
 impl<'de, const MOST: usize> Deserialize<'de> for Cut<MOST> {
@@ -103,7 +110,8 @@ impl<'de, const MOST: usize> Deserialize<'de> for Cut<MOST> {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(inline)]
 pub(crate) struct Few<const MOST: usize, T>(pub Vec<T>);
 
 impl<'de, const MOST: usize, T: Deserialize<'de>> Deserialize<'de> for Few<MOST, T> {

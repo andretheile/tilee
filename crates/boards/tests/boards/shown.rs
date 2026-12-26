@@ -7,6 +7,8 @@ use serde_json::{Value, json};
 use tilee_boards::{Part, Shown, To, Types, View};
 use tilee_kit::live::{Event, Stream, Topic};
 use tilee_kit::{Answer, Caller};
+use tilee_rules::manifest::Manifest;
+use tilee_rules::problems::Problems;
 use tilee_rules::say;
 use tilee_storage::Visitor;
 
@@ -188,6 +190,8 @@ struct Note {
 
 #[derive(Serialize, JsonSchema)]
 struct OfBen {
+    manifest: Manifest,
+    revision: String,
     url: String,
     shared: bool,
 }
@@ -209,8 +213,9 @@ impl Part for Today {
 impl Part for Shares {
     fn adds<'a>(&'a self, shown: &'a mut Shown) -> BoxFuture<'a, Answer<()>> {
         for tile in &shown.now {
+            let manifest = Manifest::of(&json!({ "version": 1, "title": "List" }), "", &mut Problems::default()).unwrap();
             shown.frames.insert("list.example".into());
-            shown.tiles.entry(tile.clone()).or_default().add(OfBen { url: "https://list.example/".into(), shared: true });
+            shown.tiles.entry(tile.clone()).or_default().add(OfBen { manifest, revision: "1".into(), url: "https://list.example/".into(), shared: true });
         }
         Box::pin(async { Ok(()) })
     }
@@ -228,7 +233,9 @@ async fn the_areas_further_down_add_what_they_know() {
     hub.boards.adds(Shares);
     let got = page(&hub, "anna", "?visit=1").await;
     assert_eq!((&got["board"]["now"], &got["nowNote"]), (&json!([{ "widget": "@ben/list" }]), &json!("Welcome")));
-    assert_eq!((&got["widgets"]["@ben/list"], &got["frameHosts"]), (&json!({ "url": "https://list.example/", "shared": true }), &json!(["list.example"])));
+    let list = &got["widgets"]["@ben/list"];
+    assert_eq!(json!([list["manifest"]["title"], list["revision"], list["url"], list["shared"]]), json!(["List", "1", "https://list.example/", true]));
+    assert_eq!((list.as_object().unwrap().len(), &got["frameHosts"]), (4, &json!(["list.example"])));
     assert_eq!(hub.boards.frames(session("anna")).await.unwrap(), ["list.example".to_owned()].into());
 
     // The page's types say so too, whatever the boards know of it themselves.

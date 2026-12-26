@@ -15,6 +15,7 @@ use serde::Serialize;
 use crate::addresses;
 use crate::checked::{Not, checked_text};
 use crate::fields::Version;
+use crate::json::OrNull;
 use crate::manifest::{COLUMNS, Size};
 use crate::names::{TileName, check_tile};
 use crate::snapshot::TILES_MAX;
@@ -52,6 +53,22 @@ pub struct Board {
     /// The order of the owner's public page, when it has one of its own.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub page: Option<Page>,
+}
+
+// It is read by `layout_from_page` and `order_from_page`, and is there for the page's types.
+/// What the page sends to arrange the board, or its person's public page.
+#[derive(JsonSchema)]
+#[serde(untagged)]
+#[schemars(rename = "NewLayout")]
+pub enum Arrangement {
+    Board {
+        pinned: Vec<Entry>,
+    },
+    Page {
+        /// Null has it follow the board again.
+        #[schemars(with = "OrNull<Page>")]
+        page: Option<Page>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]

@@ -64,8 +64,8 @@ pub use contents::{Attempt, Base, Data, Held, NotChanged, Rest, Writer, WritingR
 pub use earlier::Standing;
 pub use edit::{Edit, Take};
 pub use elsewhere::{Elsewhere, Far, FarPage};
-pub use own::Changed;
-pub use proposed::{Proposal, Proposed, Proposer, Read, Waiting};
+pub use own::{Answered, Applied, Changed};
+pub use proposed::{Proposal, Proposed, Proposer, Read, Stands, Waiting};
 pub use reading::{Attached, Made, Reading, Source};
 pub use seen::Seen;
 pub use shown::{Fields, Part, Shown, To, Types};

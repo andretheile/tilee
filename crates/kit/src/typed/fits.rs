@@ -66,6 +66,9 @@ impl Types<'_> {
                         knows(Some([name.clone()].into()));
                     }
                 }
+                if schema["additionalProperties"] == Value::Bool(true) {
+                    knows(None);
+                }
             }
             Value::Array(list) => {
                 let each = schema["prefixItems"].as_array().map(|each| each.iter().collect::<Vec<_>>());
@@ -99,7 +102,7 @@ mod tests {
     use axum::extract::Path;
     use schemars::JsonSchema;
     use serde::Serialize;
-    use serde_json::json;
+    use serde_json::{Map, Value, json};
 
     use crate::typed::get;
     use crate::{Answer, Routes, Who};
@@ -115,6 +118,8 @@ mod tests {
     struct Task {
         id: u32,
         note: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        more: Option<Map<String, Value>>,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         parts: Vec<Self>,
         #[serde(flatten)]
@@ -122,20 +127,21 @@ mod tests {
     }
 
     async fn task(_: Path<String>) -> Answer<Json<Task>> {
-        let part = Task { id: 2, note: None, parts: Vec::new(), state: State::Open };
-        Ok(Json(Task { id: 1, note: None, parts: vec![part], state: State::Done { at: "noon".to_owned() } }))
+        let part = Task { id: 2, note: None, more: None, parts: Vec::new(), state: State::Open };
+        Ok(Json(Task { id: 1, note: None, more: Some(Map::new()), parts: vec![part], state: State::Done { at: "noon".to_owned() } }))
     }
 
     #[test]
     fn an_answer_is_what_its_route_says() {
         let routes = Routes::new().at("/api/tasks/{id}", Who::PERSON, get(task));
         let is = |given| routes.gives("GET", "/api/tasks/1?all=1", &given);
-        let part = json!({ "id": 2, "note": "x", "state": "open" });
+        let part = json!({ "id": 2, "note": "x", "more": { "any": [1] }, "state": "open" });
         assert_eq!(is(json!({ "id": 1, "note": null, "state": "done", "at": "noon", "parts": [part] })), Ok(()));
         for wrong in [
             json!({ "id": 1, "state": "open" }),
             json!({ "id": "1", "note": null, "state": "open" }),
             json!({ "id": 1, "note": null, "state": "gone" }),
+            json!({ "id": 1, "note": null, "state": "open", "more": [] }),
             json!({ "id": 1, "note": null, "state": "open", "at": "noon" }),
             json!({ "id": 1, "note": null, "state": "done" }),
             json!({ "id": 1, "note": null, "state": "open", "parts": [{ "id": 2 }] }),

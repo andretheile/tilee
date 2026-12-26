@@ -5,14 +5,13 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use axum::Json;
 use axum::http::StatusCode;
-use axum::response::{IntoResponse as _, Response};
-use serde_json::json;
+use schemars::JsonSchema;
+use serde::Serialize;
 use tilee_history::Head;
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::secrets::{hash, random_secret};
-use tilee_kit::{Answer, Caller, Everyone, Refusal, Time};
+use tilee_kit::{Answer, Caller, Everyone, Refusal, Time, typed};
 use tilee_rules::Language;
 use tilee_rules::names::TileName;
 use tilee_rules::said::Sentence;
@@ -43,22 +42,55 @@ enum Made {
     },
 }
 
+/// What the page is told that changes its board. On a board that the hub keeps it is done at once; of a workspace the page
+/// hears later how it went.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "BoardChanged")]
+pub struct Answered<'a> {
+    /// By this the page hears how it went.
+    trigger: &'a str,
+    #[serde(flatten)]
+    here: Option<Here<'a>>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Here<'a> {
+    outcome: &'a Outcome,
+    #[serde(flatten)]
+    applied: Applied<'a>,
+}
+
+/// What the page is told of a change that is made already.
+#[derive(Serialize, JsonSchema)]
+pub struct Applied<'a> {
+    applied: ByHub,
+    /// The new state of the board; null when nothing is different.
+    #[schemars(extend("null" = true))]
+    revision: Option<&'a str>,
+    /// The tile that came onto the board.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    widget: Option<&'a TileName>,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline)]
+enum ByHub {
+    Hub,
+}
+
 impl Changed {
-    /// What the page is answered, 202. The outcome is there already for a board on the hub, with the name of a tile that came
-    /// onto it; of a workspace the page hears it later.
+    /// What the page is answered, 202.
     #[must_use]
-    pub fn answer(&self) -> Response {
+    pub fn answer(&self) -> (StatusCode, typed::Written<Answered<'static>>) {
         let said = match &self.0 {
             Made::Here { outcome, revision, tile } => {
-                let mut said = json!({ "trigger": outcome.id, "outcome": outcome, "applied": "hub", "revision": revision });
-                if let Some(tile) = tile {
-                    said["widget"] = json!(tile);
-                }
-                said
+                let applied = Applied { applied: ByHub::Hub, revision: revision.as_deref(), widget: tile.as_ref() };
+                Answered { trigger: &outcome.id, here: Some(Here { outcome, applied }) }
             }
-            Made::Asked { trigger, .. } => json!({ "trigger": trigger }),
+            Made::Asked { trigger, .. } => Answered { trigger, here: None },
         };
-        (StatusCode::ACCEPTED, Json(said)).into_response()
+        (StatusCode::ACCEPTED, typed::Written::<Answered<'static>>::json(said))
     }
 
     /// The name of a tile that was taken, once it is on the board; `None` when it did not get there.

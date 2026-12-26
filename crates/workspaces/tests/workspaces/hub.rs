@@ -33,6 +33,7 @@ pub struct Hub {
     pub kit: Arc<Kit>,
     pub workspaces: Workspaces,
     router: Router,
+    routes: Routes,
     news: Arc<Mutex<Vec<String>>>,
     log: Arc<Mutex<Vec<String>>>,
     world: World,
@@ -138,7 +139,7 @@ impl Hub {
             kit.work.stay(async { axum::serve(socket, provisioners).await.unwrap() });
         }
         let routes = workspaces.routes().and(channels.routes()).and(pairing(&workspaces, &kit));
-        Self { router: routes.serve(&kit), kit, workspaces, news, log, world }
+        Self { router: routes.clone().serve(&kit), routes, kit, workspaces, news, log, world }
     }
 
     /// The same one after a restart.
@@ -255,7 +256,11 @@ impl Hub {
     pub async fn person(&self, who: &str, method: &str, path: &str, body: impl Into<Body>) -> (u16, String) {
         let request = Request::builder().method(method).uri(path).header(header::COOKIE, format!("__Host-board_session={who}"));
         let (status, body) = self.sends(request.header(header::ORIGIN, "https://tilee.example").body(body.into()).unwrap()).await;
-        answer(status, &to_bytes(body, 10_000).await.unwrap())
+        let body = to_bytes(body, 10_000).await.unwrap();
+        if (200..300).contains(&status) {
+            self.routes.gives(method, path, &serde_json::from_slice(&body).unwrap()).unwrap_or_else(|why| panic!("{method} {path}: {why}"));
+        }
+        answer(status, &body)
     }
 
     /// Hears what the pages of an account are told, beside what [`Self::bell`] hears.

@@ -1,20 +1,21 @@
 //! What is asked of the boards over the web.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse as _, Response};
-use axum::routing::{delete, get, post, put};
+use axum::routing::{get, post, put};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tilee_kit::limits::Rate;
 use tilee_kit::live::{Stream, Topic};
+use tilee_kit::typed::{Body, Done};
 use tilee_kit::{Answer, By, Caller, Everyone, Refusal, Routes, Run, Sent, Time, Who, typed};
-use tilee_rules::board::{Board as Layout, Entry, TileRef, layout_from_page, order_from_page};
+use tilee_rules::board::{Arrangement, Board as Layout, Entry, TileRef, layout_from_page, order_from_page};
 use tilee_rules::json;
 use tilee_rules::manifest::Reach;
 use tilee_rules::names::TileName;
@@ -30,7 +31,9 @@ use crate::earlier::History;
 use crate::edit::Edit;
 use crate::faults::Fault;
 use crate::handover::HandOverStands;
+use crate::own::Answered;
 use crate::past::{Past, TilePast};
+use crate::proposed::Waiting;
 use crate::reading::{Ended, Reading};
 use crate::shown::{Fields, OnBoard, To};
 use crate::upload::{self, Upload, is_commit};
@@ -45,43 +48,41 @@ const ANSWER_MOST: usize = 1024;
 /// What the runner says of a reading beside the contents.
 const READ_BESIDE: usize = 32 * 1024;
 
-type Asked = Query<HashMap<String, String>>;
-
 pub(crate) fn routes(boards: &Boards) -> Routes {
     let on = || boards.clone();
     let of_parts = on();
     let routes = Routes::new()
         .at("/api/board", Who::PERSON, typed::get(board).saying(move |form| of_parts.say(form)).with_state(on()))
-        .at("/api/data/{tile}", Who::PERSON | Who::WORKSPACE | Who::CONNECTOR | Who::READING_APP | Who::WRITING_APP, get(data).put(put_data).with_state(on()))
-        .at("/api/check", Who::PERSON | Who::WORKSPACE, get(check).with_state(on()))
+        .at("/api/data/{tile}", Who::PERSON | Who::WORKSPACE | Who::CONNECTOR | Who::READING_APP | Who::WRITING_APP, typed::get(data).put(put_data).with_state(on()))
+        .at("/api/check", Who::PERSON | Who::WORKSPACE, typed::get(check).with_state(on()))
         .at("/api/events", Who::PERSON, get(events).with_state(on()))
-        .at("/api/widget-errors", Who::PERSON, post(fault).with_state(on()))
-        .at("/api/widgets/{tile}/contents", Who::PERSON, get(earlier).delete(forget_earlier).with_state(on()))
-        .at("/api/widgets/{tile}/contents/undo", Who::PERSON, post(undo).with_state(on()))
-        .at("/api/widgets/{tile}/contents/{id}/restore", Who::PERSON, post(put_back).with_state(on()))
+        .at("/api/widget-errors", Who::PERSON, typed::post(fault).with_state(on()))
+        .at("/api/widgets/{tile}/contents", Who::PERSON, typed::get(earlier).delete(forget_earlier).with_state(on()))
+        .at("/api/widgets/{tile}/contents/undo", Who::PERSON, typed::post(undo).with_state(on()))
+        .at("/api/widgets/{tile}/contents/{id}/restore", Who::PERSON, typed::post(put_back).with_state(on()))
         .at("/api/workspace/look", Who::WORKSPACE, post(judge_look));
     if boards.0.kit.settings.is_local() {
         // Its board is a folder, which is changed there.
         return routes;
     }
     routes
-        .at("/api/layout", Who::PERSON, put(put_layout).with_state(on()))
-        .at("/api/theme", Who::PERSON, put(put_theme).with_state(on()))
-        .at("/api/looks/{name}", Who::PERSON, delete(remove_look).with_state(on()))
-        .at("/api/widgets/{tile}", Who::PERSON, delete(remove).with_state(on()))
-        .at("/api/history", Who::PERSON, get(history).with_state(on()))
+        .at("/api/layout", Who::PERSON, typed::put(put_layout).with_state(on()))
+        .at("/api/theme", Who::PERSON, typed::put(put_theme).with_state(on()))
+        .at("/api/looks/{name}", Who::PERSON, typed::delete(remove_look).with_state(on()))
+        .at("/api/widgets/{tile}", Who::PERSON, typed::delete(remove).with_state(on()))
+        .at("/api/history", Who::PERSON, typed::get(history).with_state(on()))
         .at("/api/me/workspace", Who::PERSON, typed::get(pairing).with_state(on()))
-        .at("/api/history/restore", Who::PERSON, post(restore).with_state(on()))
-        .at("/api/widgets/{tile}/history", Who::PERSON, get(tile_history).with_state(on()))
-        .at("/api/widgets/{tile}/history/restore", Who::PERSON, post(restore_tile).with_state(on()))
+        .at("/api/history/restore", Who::PERSON, typed::post(restore).with_state(on()))
+        .at("/api/widgets/{tile}/history", Who::PERSON, typed::get(tile_history).with_state(on()))
+        .at("/api/widgets/{tile}/history/restore", Who::PERSON, typed::post(restore_tile).with_state(on()))
         .at("/api/workspace/runs/{run}/undo", Who::WORKSPACE, post(undo_last).with_state(on()))
-        .at("/api/proposed", Who::PERSON, get(proposed).with_state(on()))
-        .at("/api/proposed/{id}", Who::PERSON, get(proposal).with_state(on()))
-        .at("/api/proposed/{id}/take", Who::PERSON, post(take_over).with_state(on()))
-        .at("/api/proposed/{id}/undo", Who::PERSON, post(undo_proposal).with_state(on()))
-        .at("/api/proposed/{id}/close", Who::PERSON, post(close).with_state(on()))
+        .at("/api/proposed", Who::PERSON, typed::get(proposed).with_state(on()))
+        .at("/api/proposed/{id}", Who::PERSON, typed::get(proposal).with_state(on()))
+        .at("/api/proposed/{id}/take", Who::PERSON, typed::post(take_over).with_state(on()))
+        .at("/api/proposed/{id}/undo", Who::PERSON, typed::post(undo_proposal).with_state(on()))
+        .at("/api/proposed/{id}/close", Who::PERSON, typed::post(close).with_state(on()))
         .at("/api/me/workspace/left", Who::PERSON, get(left).with_state(on()))
-        .at("/api/intakes/{id}", Who::PERSON, get(reading).with_state(on()))
+        .at("/api/intakes/{id}", Who::PERSON, typed::get(reading).with_state(on()))
         .at("/api/workspace/intakes/{id}", Who::WORKSPACE, post(was_read).with_state(on()))
         .at("/api/workspace/handover", Who::WORKSPACE, get(handover).with_state(on()))
         .at("/api/workspace/snapshot/{view}", Who::WORKSPACE, put(snapshot).with_state(on()))
@@ -191,19 +192,31 @@ async fn data(State(boards): State<Boards>, caller: Caller, Path(name): Path<Str
     Ok(Json(if keeps { held } else { Held::default() }))
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, JsonSchema)]
+#[schemars(inline)]
+struct From {
+    /// The `updatedAt` that the change was made from; empty where nothing was stored. Left out, it replaces whatever is
+    /// there.
+    base: Option<String>,
+    /// `1` when the person looked at the tile as it was then.
+    looked: Option<String>,
+}
+
+/// A write that was made.
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "PutDataResponse")]
 struct Stored {
     updated_at: Time,
     by: Option<Told>,
 }
 
-async fn put_data(State(boards): State<Boards>, caller: Caller, Path(name): Path<String>, Query(asked): Asked, sent: Sent) -> Answer<Json<Stored>> {
+async fn put_data(State(boards): State<Boards>, caller: Caller, Path(name): Path<String>, Query(From { base, looked }): Query<From>, sent: Body<Value>) -> Answer<Json<Stored>> {
     let (tile, _, _) = boards.own_tile(caller.clone(), &name, true).await?;
-    let base = Base::asked(asked.get("base").map(String::as_str))?;
-    let data = boards.sent(&caller, sent).await?;
+    let base = Base::asked(base.as_deref())?;
+    let data = boards.sent(&caller, sent.sent()).await?;
     let writer = Writer::of(&caller);
-    let writer = if asked.get("looked").is_some_and(|looked| looked == "1") { writer.looking() } else { writer };
+    let writer = if looked.is_some_and(|looked| looked == "1") { writer.looking() } else { writer };
     Ok(Json(Stored::of(&*boards.write(&writer, &tile, base, data).await?)))
 }
 
@@ -217,36 +230,47 @@ async fn earlier(State(boards): State<Boards>, caller: Caller, Path(name): Path<
     Ok(Json(boards.history_of(&boards.own(&caller.account, &name).await?).await?))
 }
 
-async fn forget_earlier(State(boards): State<Boards>, caller: Caller, Path(name): Path<String>) -> Answer<Json<Value>> {
-    let tile = boards.own(&caller.account, &name).await?;
-    Ok(Json(json!({ "deleted": boards.forget_earlier(&tile).await? })))
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "EarlierForgotten")]
+struct Forgotten {
+    /// How many there were.
+    deleted: usize,
 }
 
-async fn put_back(State(boards): State<Boards>, caller: Caller, Path((name, id)): Path<(String, String)>, sent: Sent) -> Answer<Json<Stored>> {
-    #[derive(Deserialize)]
-    #[serde(rename_all = "camelCase", deny_unknown_fields)]
-    struct Asked {
-        /// The version of the contents that the person looks at, or nothing for none.
-        base: String,
-        #[serde(default)]
-        other_version: bool,
-    }
+async fn forget_earlier(State(boards): State<Boards>, caller: Caller, Path(name): Path<String>) -> Answer<Json<Forgotten>> {
     let tile = boards.own(&caller.account, &name).await?;
-    let Asked { base, other_version } = sent.json(RESTORE_MOST).await?;
+    Ok(Json(Forgotten { deleted: boards.forget_earlier(&tile).await? }))
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PutBack {
+    /// The version of the contents that the person looks at, or nothing for none.
+    base: String,
+    /// They want it although the tile may not show it correctly.
+    #[serde(default)]
+    other_version: bool,
+}
+
+async fn put_back(State(boards): State<Boards>, caller: Caller, Path((name, id)): Path<(String, String)>, sent: Body<PutBack>) -> Answer<Json<Stored>> {
+    let tile = boards.own(&caller.account, &name).await?;
+    let PutBack { base, other_version } = sent.json(RESTORE_MOST).await?;
     let base = Base::asked(Some(&base))?;
     Ok(Json(Stored::of(&*boards.put_back(&Writer::of(&caller), &tile, number(&id), base, other_version).await?)))
 }
 
-async fn undo(State(boards): State<Boards>, caller: Caller, Path(name): Path<String>, sent: Sent) -> Answer<Json<Stored>> {
-    #[derive(Deserialize)]
-    #[serde(rename_all = "camelCase", deny_unknown_fields)]
-    struct Asked {
-        run: String,
-        #[serde(default)]
-        other_version: bool,
-    }
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct UndoRun {
+    /// Whose change of the tile is undone.
+    run: String,
+    #[serde(default)]
+    other_version: bool,
+}
+
+async fn undo(State(boards): State<Boards>, caller: Caller, Path(name): Path<String>, sent: Body<UndoRun>) -> Answer<Json<Stored>> {
     let tile = boards.own(&caller.account, &name).await?;
-    let Asked { run, other_version } = sent.json(RESTORE_MOST).await?;
+    let UndoRun { run, other_version } = sent.json(RESTORE_MOST).await?;
     Ok(Json(Stored::of(&*boards.undo(&Writer::of(&caller), &tile, &run, other_version).await?)))
 }
 
@@ -275,54 +299,70 @@ fn number(id: &str) -> i64 {
     id.parse().unwrap_or_default()
 }
 
-async fn proposed(State(boards): State<Boards>, caller: Caller) -> Answer<Json<Value>> {
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "ProposedResponse")]
+struct AllProposed {
+    /// The newest first.
+    proposed: Vec<Waiting>,
+}
+
+async fn proposed(State(boards): State<Boards>, caller: Caller) -> Answer<Json<AllProposed>> {
     all_proposed(&boards, &caller).await
 }
 
-async fn all_proposed(boards: &Boards, caller: &Caller) -> Answer<Json<Value>> {
-    Ok(Json(json!({ "proposed": boards.proposed(&caller.account).await? })))
+async fn all_proposed(boards: &Boards, caller: &Caller) -> Answer<Json<AllProposed>> {
+    Ok(Json(AllProposed { proposed: boards.proposed(&caller.account).await? }))
 }
 
-async fn proposal(State(boards): State<Boards>, caller: Caller, Path(id): Path<String>) -> Answer<Json<impl Serialize>> {
-    #[derive(Serialize)]
-    struct WithData<P> {
-        proposed: P,
-        data: Data,
-    }
+/// One that still waits, with the whole contents.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "ProposedLookResponse")]
+struct WithData {
+    proposed: Waiting,
+    /// What the tile would hold.
+    data: Data,
+}
+
+async fn proposal(State(boards): State<Boards>, caller: Caller, Path(id): Path<String>) -> Answer<Json<WithData>> {
     let (proposed, data) = boards.proposal(&caller.account, number(&id)).await?;
     Ok(Json(WithData { proposed, data }))
 }
 
-async fn take_over(State(boards): State<Boards>, caller: Caller, Path(id): Path<String>) -> Answer<Json<Value>> {
+async fn take_over(State(boards): State<Boards>, caller: Caller, Path(id): Path<String>) -> Answer<Json<AllProposed>> {
     boards.take_over(&caller, number(&id)).await?;
     all_proposed(&boards, &caller).await
 }
 
-async fn undo_proposal(State(boards): State<Boards>, caller: Caller, Path(id): Path<String>, sent: Sent) -> Answer<Json<Value>> {
-    #[derive(Deserialize)]
-    #[serde(rename_all = "camelCase", deny_unknown_fields)]
-    struct Asked {
-        #[serde(default)]
-        other_version: bool,
-    }
-    let Asked { other_version } = sent.json(ANSWER_MOST).await?;
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct UndoProposed {
+    #[serde(default)]
+    other_version: bool,
+}
+
+async fn undo_proposal(State(boards): State<Boards>, caller: Caller, Path(id): Path<String>, sent: Body<UndoProposed>) -> Answer<Json<AllProposed>> {
+    let UndoProposed { other_version } = sent.json(ANSWER_MOST).await?;
     boards.undo_proposal(&caller, number(&id), other_version).await?;
     all_proposed(&boards, &caller).await
 }
 
-async fn close(State(boards): State<Boards>, caller: Caller, Path(id): Path<String>, sent: Sent) -> Answer<Json<Value>> {
-    #[derive(Deserialize)]
-    #[serde(rename_all = "lowercase")]
-    enum No {
-        No,
-        Again,
-    }
-    #[derive(Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Asked {
-        answer: No,
-    }
-    let Asked { answer } = sent.json(ANSWER_MOST).await?;
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct CloseProposed {
+    answer: No,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline)]
+enum No {
+    No,
+    /// It is to be made again.
+    Again,
+}
+
+async fn close(State(boards): State<Boards>, caller: Caller, Path(id): Path<String>, sent: Body<CloseProposed>) -> Answer<Json<AllProposed>> {
+    let CloseProposed { answer } = sent.json(ANSWER_MOST).await?;
     let answer = match answer {
         No::No => ProposalAnswer::No,
         No::Again => ProposalAnswer::Again,
@@ -370,8 +410,9 @@ async fn events(State(boards): State<Boards>, caller: Caller) -> Stream {
 }
 
 /// What is wrong with the draft, for whoever is building it.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "CheckResponse")]
 struct Check {
     ok: bool,
     problems: Vec<Problem>,
@@ -393,7 +434,8 @@ async fn check(State(boards): State<Boards>, caller: Caller) -> Answer<Json<Chec
 }
 
 /// Something went wrong in a tile while a page showed it.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "TileFailed")]
 struct Failed {
     widget: TileName,
     message: String,
@@ -403,11 +445,11 @@ struct Failed {
     view: View,
 }
 
-async fn fault(State(boards): State<Boards>, caller: Caller, sent: Sent) -> Answer<Json<serde_json::Value>> {
+async fn fault(State(boards): State<Boards>, caller: Caller, sent: Body<Failed>) -> Answer<Json<Done>> {
     let Failed { widget, message, stack, view } = sent.json(FAULT_MOST).await?;
     let tile = TileId { owner: caller.account, name: widget };
     boards.fails(&tile, view, &message, &stack).await?;
-    Ok(Json(json!({ "ok": true })))
+    Ok(Json(Done::IT_IS))
 }
 
 /// By this an upload says which hand-over it is made from.
@@ -451,34 +493,39 @@ async fn tile_history(State(boards): State<Boards>, caller: Caller, Path(tile): 
     Ok(Json(boards.past_of(&caller.account, tile_name(&tile)?).await?))
 }
 
-async fn restore(State(boards): State<Boards>, caller: Caller, sent: Sent) -> Answer<Response> {
+/// A change that was made, or that the workspace was asked for.
+type Edited = (StatusCode, typed::Written<Answered<'static>>);
+
+/// The state that somebody goes back to.
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "RestoreAsked")]
+struct Back {
+    sha: String,
+}
+
+async fn restore(State(boards): State<Boards>, caller: Caller, sent: Body<Back>) -> Answer<Edited> {
     let state = state(sent).await?;
     Ok(boards.change(&caller, Edit::Restore { state, tile: None }).await?.answer())
 }
 
-async fn restore_tile(State(boards): State<Boards>, caller: Caller, Path(tile): Path<String>, sent: Sent) -> Answer<Response> {
+async fn restore_tile(State(boards): State<Boards>, caller: Caller, Path(tile): Path<String>, sent: Body<Back>) -> Answer<Edited> {
     let tile = tile_name(&tile)?;
     let state = state(sent).await?;
     Ok(boards.change(&caller, Edit::Restore { state, tile: Some(tile) }).await?.answer())
 }
 
-/// The state that somebody goes back to, as `{ "sha" }`.
-async fn state(sent: Sent) -> Answer<String> {
-    #[derive(Deserialize)]
-    struct Asked {
-        sha: String,
-    }
-    let Asked { sha } = sent.json(RESTORE_MOST).await?;
+async fn state(sent: Body<Back>) -> Answer<String> {
+    let Back { sha } = sent.json(RESTORE_MOST).await?;
     if is_commit(&sha) { Ok(sha) } else { Err(Refusal::invalid("invalid_body", "sha: sha must be a commit sha")) }
 }
 
 /// What is sent of an arrangement or a look. `None` when it is no JSON.
-async fn sent_edit(sent: Sent) -> Answer<Option<Value>> {
-    Ok(json::parse(&String::from_utf8_lossy(&sent.bytes(EDIT_MOST).await?)).ok())
+async fn sent_edit<T>(sent: Body<T>) -> Answer<Option<Value>> {
+    Ok(json::parse(&String::from_utf8_lossy(&sent.sent().bytes(EDIT_MOST).await?)).ok())
 }
 
 /// `{ "pinned" }` arranges the board, and `{ "page" }` the person's public page.
-async fn put_layout(State(boards): State<Boards>, caller: Caller, sent: Sent) -> Answer<Response> {
+async fn put_layout(State(boards): State<Boards>, caller: Caller, sent: Body<Arrangement>) -> Answer<Edited> {
     let body = sent_edit(sent).await?.unwrap_or_default();
     let is_page = body.get("page").is_some();
     if is_page && !boards.0.kit.settings.pages {
@@ -501,14 +548,14 @@ async fn put_layout(State(boards): State<Boards>, caller: Caller, sent: Sent) ->
     Ok(boards.change(&caller, edit).await?.answer())
 }
 
-async fn put_theme(State(boards): State<Boards>, caller: Caller, sent: Sent) -> Answer<Response> {
+async fn put_theme(State(boards): State<Boards>, caller: Caller, sent: Body<Theme>) -> Answer<Edited> {
     let sent = sent_edit(sent).await?.unwrap_or_default();
     let draft = boards.board(&caller.account, View::Draft).await?;
     let theme = Theme::from_page(&sent, &draft.looks).map_err(|why| Refusal::invalid("invalid_theme", why))?;
     Ok(boards.change(&caller, Edit::Theme(theme)).await?.answer())
 }
 
-async fn remove_look(State(boards): State<Boards>, caller: Caller, Path(name): Path<String>) -> Answer<Response> {
+async fn remove_look(State(boards): State<Boards>, caller: Caller, Path(name): Path<String>) -> Answer<Edited> {
     let name: Option<TileName> = name.try_into().ok();
     let draft = boards.board(&caller.account, View::Draft).await?;
     let name = name.filter(|name| draft.looks.has(name)).ok_or_else(|| Refusal::missing("unknown_look", "there is no such look on the board"))?;
@@ -524,7 +571,7 @@ async fn judge_look(sent: Sent) -> Answer<Json<Value>> {
     }))
 }
 
-async fn remove(State(boards): State<Boards>, caller: Caller, Path(tile): Path<String>) -> Answer<Response> {
+async fn remove(State(boards): State<Boards>, caller: Caller, Path(tile): Path<String>) -> Answer<Edited> {
     Ok(boards.change(&caller, Edit::Remove(tile_name(&tile)?)).await?.answer())
 }
 

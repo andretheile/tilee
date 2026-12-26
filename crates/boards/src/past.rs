@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use indexmap::IndexMap;
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_history::{History, State};
 use tilee_kit::{Answer, Refusal, Time};
@@ -18,9 +19,10 @@ use crate::edit::Plan;
 use crate::texts::{TileTexts, described};
 use crate::{Boards, View, aside, fault};
 
-/// `GET /api/history`
-#[derive(Serialize)]
+/// The states of a board, the newest first.
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "HistoryResponse")]
 pub(crate) struct Past {
     head: Option<Sha>,
     commits: Vec<Commit>,
@@ -29,9 +31,10 @@ pub(crate) struct Past {
     workspace: Status,
 }
 
-/// `GET /api/widgets/{name}/history`
-#[derive(Serialize)]
+/// The states of a tile, the newest first.
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "WidgetHistoryResponse")]
 pub(crate) struct TilePast {
     widget: TileName,
     /// In the account's language.
