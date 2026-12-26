@@ -522,6 +522,23 @@ describe('the calendar tile', () => {
     }
   });
 
+  it('in the width of a gallery\'s card a time with AM or PM, the longest word for a whole day and which day of several it is stand whole', async (t) => {
+    const cut = (board) => board.frame('w').evaluate(() => [...document.querySelectorAll('.when, .until')].filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth).map((e) => e.textContent));
+    for (const [lang, locale, evening] of [
+      ['en', 'en-US', '10:00 PM'],
+      ['de', 'de-DE', '22:00'],
+    ]) {
+      const board = await openBoard({ w: { html: starterPage('calendar', lang), data: await storedData(), width: 226, height: 460 } }, { locale });
+      if (!board) return t.skip('no Chromium');
+      try {
+        assert.ok((await agendaOf(board)).flat().some((row) => row.startsWith(`${evening} → `)));
+        assert.deepEqual(await cut(board), []);
+      } finally {
+        await board.close();
+      }
+    }
+  });
+
   it('says which calendar could not be read and since when its events are, in German too', async (t) => {
     const data = await storedData();
     data.calendars[1] = { ...data.calendars[1], problem: { code: 'too_large', since: data.refreshedAt } };

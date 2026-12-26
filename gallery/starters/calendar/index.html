@@ -33,7 +33,7 @@
   }
   .event.past { color: var(--board-muted); }
   .when { min-width: 0; font-size: var(--t-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .when .until { display: block; color: var(--board-muted); }
+  .when .until { display: block; color: var(--board-muted); font-weight: 400; }
   .what { min-width: 0; }
   .title { font-weight: 600; overflow-wrap: anywhere; }
   .past .title { font-weight: 400; }
@@ -73,7 +73,7 @@
   body.read-only .manage { display: none; }
 
   @media (max-width: 300px) {
-    .event { grid-template-columns: 3.4em minmax(0, 1fr); }
+    .event { grid-template-columns: 5.2em minmax(0, 1fr); column-gap: 8px; }
     .event .cal { grid-column: 2; max-width: none; }
   }
   @media (max-height: 170px) {
@@ -204,7 +204,9 @@
   const dayStart = (day) => new Date(`${day}T00:00:00`).getTime();   // local midnight
 
   // ------------------------------------------------------------ showing it
-  const timeFmt = () => new Intl.DateTimeFormat(board.locale, { hour: '2-digit', minute: '2-digit' });
+  // 09:30 where a day has 24 hours, 9:30 AM where it has twice twelve.
+  const twelve = () => new Intl.DateTimeFormat(board.locale, { hour: 'numeric' }).resolvedOptions().hour12;
+  const timeFmt = () => new Intl.DateTimeFormat(board.locale, { hour: twelve() ? 'numeric' : '2-digit', minute: '2-digit' });
   const dayFmt = (options) => new Intl.DateTimeFormat(board.locale, { ...options, timeZone: 'UTC' });
   const asUtcDate = (day) => new Date(`${day}T12:00:00Z`);
 
