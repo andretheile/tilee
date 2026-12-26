@@ -45,6 +45,7 @@ mod playbooks;
 mod routes;
 mod run;
 mod settings;
+mod shown;
 mod tile_chats;
 mod tiles;
 mod told;

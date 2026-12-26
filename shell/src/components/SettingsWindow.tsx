@@ -9,28 +9,17 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { BoardClient, ClientState } from '../client.ts';
+import { account, identities, useAccount } from '../entry/index.ts';
 import { focusByPage } from '../focus.ts';
 import { loadPage, navigate } from '../hooks.ts';
 import { LANGUAGE_NAMES, t, useLanguage } from '../i18n/index.ts';
-import { kept, useKept, useLoaded } from '../server/index.ts';
-import { entryName, isLeaving, offersAccountSettings, settingsPath, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
-import { SignOutPanel, StorageNote, TimezonePanel, zoneLabel } from './AccountMenu.tsx';
-import { AgentsPanel } from './Agents.tsx';
-import { AppsSettings } from './Apps.tsx';
-import { AccountSettings } from './DeleteAccount.tsx';
-import { ExportSettings } from './Export.tsx';
+import { zoneLabel } from '../i18n/zones.ts';
+import { kept, useKept } from '../server/index.ts';
+import { entryName, isLeaving, type SettingsEntry, type SettingsFocus, settingsPath, type ShownEntry } from '../settings-place.ts';
 import { WithHint } from './Hint.tsx';
 import { BoardHistory } from './History.tsx';
 import { BackIcon, ChevronIcon, CloseIcon, LeaveIcon, SearchIcon } from './icons.tsx';
-import { AccountsSettings } from './Accounts.tsx';
-import { LanguageChoice } from './LanguageSwitch.tsx';
-import { NewAccountsSettings } from './NewAccounts.tsx';
-import { AddressPanel } from './Mail.tsx';
-import { PageAccountsPanel } from './PageAccounts.tsx';
-import { PasskeysSettings } from './Passkeys.tsx';
-import { SignInsSettings } from './SignIns.tsx';
-import { PeopleSettings } from './People.tsx';
-import { AgentSettings, LookEntry, PageSettingsPanel } from './Settings.tsx';
+import { LookEntry, PageSettingsPanel } from './Settings.tsx';
 import {
   entryHeading,
   entryIcon,
@@ -40,9 +29,9 @@ import {
   matchingEntries,
   offeredEntries,
   settingsSections,
-  type SettingsFocus,
 } from './settings-entries.ts';
 import { searchWords } from '../fold.ts';
+import { StorageNote } from './StorageNote.tsx';
 import { SettingsShellContext } from './settings-foot.tsx';
 import { useWindow } from '../windows.ts';
 
@@ -96,7 +85,6 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
   const contentRef = useRef<HTMLDivElement>(null);
   const ids = { side: useId(), title: useId(), nav: useId() };
   const phone = usePhone();
-  const { value: storage } = useLoaded(kept('GET /api/me/storage'));
   // "Advanced" opened by hand; a search and an entry in it open it too.
   const [advanced, setAdvanced] = useState(false);
   const [query, setQuery] = useState('');
@@ -109,11 +97,14 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
   const focusNext = useRef<'content' | SettingsEntry | null>(null);
 
   // Whether "Your name in tiles" has anything to show.
+  const [answers, askStops] = [kept('GET /api/me/people'), kept('GET /api/me/ask-stops')];
+  useKept(answers);
+  useKept(askStops);
   useEffect(() => {
     if (state.board?.mode !== 'server') return;
-    void client.loadPeopleAnswers();
-    void client.loadAskStops();
-  }, [client, state.board?.mode]);
+    void answers.load();
+    void askStops.load();
+  }, [state.board?.mode]);
 
   // The forms with something typed that is not saved, and what was pressed that would leave them.
   const unsaved = useRef(new Set<string>());
@@ -151,8 +142,10 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
     if (asked !== null && !shown.includes(asked) && state.mailOptions !== null) onChoose(null);
   });
 
-  // The lead of Routines names their time zone, and the one of Projects how many there may be.
+  // The lead of Routines names their time zone, and the one of Projects how many there may be; what the account has decides some of the entries.
   useKept(kept('GET /api/routines'));
+  useKept(account);
+  useKept(identities);
   useKept(kept('GET /api/projects'));
   const title = entry === null ? '' : entry === 'routines' && override ? override : entryName(entry, state);
   const found = matchingEntries(offered, words, state);
@@ -317,7 +310,7 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
                       </li>
                     ))}
                   </ul>
-                  {heading === 'data' && storage && words.length === 0 && <StorageNote storage={storage} />}
+                  {heading === 'data' && words.length === 0 && <StorageNote />}
                 </section>
               );
             })}
@@ -351,7 +344,6 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
                   state={state}
                   client={client}
                   focus={focus}
-                  onModels={() => choose('agent', false)}
                   onOpen={(entry) => choose(entry, false)}
                   onFirstSteps={onFirstSteps}
                   onTitle={setOverride}
@@ -400,8 +392,9 @@ function EntryLink({ entry, state, user, current, tabStop, onFocus, onOpen }: En
   const Icon = entryIcon(entry);
   const leaving = isLeaving(entry);
   const language = useLanguage();
+  const { address, timezone } = useAccount() ?? {};
   const href = entry === 'your-page' ? `/${user}` : entry === 'lists' ? '/lists' : settingsPath(entry);
-  const value = entry === 'address' ? (state.address ?? t('Not set')) : entry === 'timezone' ? (state.timezone ? zoneLabel(state.timezone) : t('Not set')) : entry === 'language' ? LANGUAGE_NAMES[language] : null;
+  const value = entry === 'address' ? (address ?? t('Not set')) : entry === 'timezone' ? (timezone ? zoneLabel(timezone) : t('Not set')) : entry === 'language' ? LANGUAGE_NAMES[language] : null;
   return (
     <a
       className="settings-entry"
@@ -436,7 +429,6 @@ interface EntryContentProps {
   state: ClientState;
   client: BoardClient;
   focus: SettingsFocus;
-  onModels: () => void;
   /** Goes on to another entry. */
   onOpen: (entry: ShownEntry) => void;
   onFirstSteps: () => void;
@@ -444,9 +436,9 @@ interface EntryContentProps {
 }
 
 /** The whole content of an entry, on the right. */
-function EntryContent({ entry, state, client, focus, onModels, onOpen, onFirstSteps, onTitle }: EntryContentProps) {
+function EntryContent({ entry, state, client, focus, onOpen, onFirstSteps, onTitle }: EntryContentProps) {
   const section = settingsSections.all().find((one) => one.entry === entry);
-  if (section) return <section.Content onOpen={onOpen} onTitle={onTitle} focus={focus} />;
+  if (section) return <section.Content focus={focus} onOpen={onOpen} onTitle={onTitle} onFirstSteps={onFirstSteps} />;
   switch (entry) {
     case 'look':
       return <LookEntry state={state} client={client} />;
@@ -456,51 +448,10 @@ function EntryContent({ entry, state, client, focus, onModels, onOpen, onFirstSt
           <BoardHistory state={state} client={client} />
         </div>
       );
-    case 'agents':
-      return <AgentsPanel state={state} client={client} onModels={onModels} onFirstSteps={onFirstSteps} />;
-    case 'agent':
-      return <AgentSettings state={state} client={client} focus={focus === 'internet' ? 'internet' : null} />;
     case 'page':
-      return <PageSettingsPanel state={state} client={client} />;
-    case 'page-accounts':
-      return <PageAccountsPanel state={state} client={client} />;
-    case 'people':
-      return <PeopleSettings state={state} client={client} />;
-    case 'new-accounts':
-      return <NewAccountsSettings state={state} client={client} />;
-    case 'accounts':
-      return <AccountsSettings state={state} client={client} />;
-    case 'language':
-      return (
-        <div className="settings-body">
-          <LanguageChoice client={client} />
-        </div>
-      );
-    case 'address':
-      return <AddressPanel address={state.address} appName={state.board?.appName ?? ''} client={client} />;
-    case 'timezone':
-      return <TimezonePanel timezone={state.timezone} client={client} />;
-    case 'passkeys':
-      return <PasskeysSettings state={state} client={client} />;
-    case 'sign-ins':
-      return <SignInsSettings state={state} client={client} />;
-    case 'apps':
-      return <AppsSettings state={state} client={client} />;
-    case 'account':
-      return (
-        <div className="settings-body account-tab">
-          <ExportSettings state={state} client={client} />
-          {offersAccountSettings(state) && <AccountSettings state={state} client={client} />}
-        </div>
-      );
-    case 'sign-out':
-      return <SignOutPanel client={client} />;
+      return <PageSettingsPanel state={state} />;
     // Another area's, which the page puts here (settingsSections).
-    case 'arrange':
-    case 'channels':
-    case 'fits':
-    case 'playbooks':
-    case 'routines':
+    default:
     case 'secrets':
     case 'mailbox':
     case 'database':

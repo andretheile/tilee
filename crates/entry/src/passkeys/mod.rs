@@ -15,26 +15,29 @@ mod operating;
 mod settings;
 mod store;
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::{Path, State};
 use axum::http::header::SET_COOKIE;
 use axum::http::{HeaderMap, StatusCode};
-use axum::response::{AppendHeaders, IntoResponse, Json};
-use axum::routing::{any, get, patch, post};
+use axum::response::{AppendHeaders, Json};
+use axum::routing::any;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tilee_kit::clients::Client;
 use tilee_kit::limits::{Failures, Rate};
 use tilee_kit::secrets::hash;
 use tilee_kit::settings::{Env, Wrong};
-use tilee_kit::{Answer, Asks, Cookie, Everyone, Password, Place, Refusal, Routes, Sent, Time, Who};
+use tilee_kit::typed::{Body, Done, get, patch, post};
+use tilee_kit::{Answer, Asks, Confirmed, Cookie, Everyone, Place, Refusal, Routes, Time, Who, WithPassword};
 use tilee_rules::mails::{Mail, Report};
 use tilee_rules::own_words;
 use tokio::sync::Semaphore;
 
-use crate::entry::{Entry, FromPage, Person, SignedIn, Way, busy, too_many};
+use crate::entry::{Entry, FromPage, Person, SignedIn, Way, WithCookies, busy, too_many};
 use ceremony::{Assertion, Claim, Made, Refused};
 use challenges::{Challenges, LIFE};
 use cose::PublicKey;
@@ -66,8 +69,9 @@ struct Passkeys {
 }
 
 /// One of a person's, as the page gets it.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "PasskeyInfo")]
 struct Info {
     id: String,
     /// The person's own words.
@@ -76,32 +80,71 @@ struct Info {
     last_used_at: Option<Time>,
     /// The device says that it is on others of the person's too.
     synced: bool,
+    /// The address of the server that it belongs to.
     made_for: String,
+    /// Its name, as `PASSKEY_ALGORITHMS` has it.
     algorithm: String,
     /// Whether it signs in now; if not, `problem` says why.
     fits: bool,
     problem: Option<Problem>,
 }
 
-#[derive(Deserialize)]
-struct Proof {
-    #[serde(default)]
-    password: Password,
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "Passkeys")]
+struct Own {
+    passkeys: Vec<Info>,
+    /// So many at most.
+    max: usize,
+    /// What a new one is made for.
+    address: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "OnePasskey")]
+struct One {
+    passkey: Info,
+}
+
+/// What the browser is asked to do, in the words of Web Authentication.
+type Options = BTreeMap<String, Value>;
+
+/// For a new passkey.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "PasskeyWanted")]
+struct ToAdd {
+    #[schemars(with = "Options")]
+    options: Value,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "PasskeyAsked")]
+struct ToSignIn {
+    #[schemars(with = "Options")]
+    options: Value,
+    /// Whoever answers later is asked anew.
+    expires_at: Time,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "NewPasskey")]
 struct New {
     name: String,
+    /// What the browser gave, in the words of Web Authentication.
+    #[schemars(with = "Value")]
     response: Made,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "PasskeyName")]
 struct Name {
     name: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "PasskeyAnswer")]
 struct Answered {
+    #[schemars(with = "Value")]
     response: Assertion,
 }
 
@@ -174,15 +217,15 @@ impl Passkeys {
         }
     }
 
-    async fn own(State(this): State<Arc<Self>>, person: Person) -> Answer<Json<Value>> {
+    async fn own(State(this): State<Arc<Self>>, person: Person) -> Answer<Json<Own>> {
         let own = this.entry.kit.look_at_all(move |everyone| Ok(store::of(everyone, &person.id)?)).await?;
-        let own: Vec<_> = own.into_iter().map(|passkey| this.info(passkey)).collect();
-        Ok(Json(json!({ "passkeys": own, "max": store::MOST, "address": this.settings.site.host })))
+        let passkeys = own.into_iter().map(|passkey| this.info(passkey)).collect();
+        Ok(Json(Own { passkeys, max: store::MOST, address: this.settings.site.host.clone() }))
     }
 
     /// What the browser needs to have a passkey made, for a person who gives their password again.
-    async fn ask_to_add(State(this): State<Arc<Self>>, person: Person, asks: Asks, sent: Sent) -> Answer<impl IntoResponse> {
-        let Proof { password } = sent.json(BODY).await?;
+    async fn ask_to_add(State(this): State<Arc<Self>>, person: Person, asks: Asks, sent: Body<WithPassword>) -> Answer<(Confirmed, Json<ToAdd>)> {
+        let WithPassword { password } = sent.json(BODY).await?;
         let confirmed = this.entry.kit.confirm(asks, password, Place::Passkeys).await?;
         let (session, host) = (Arc::clone(&person.session), this.settings.site.host.clone());
         let look = this.entry.kit.change_all(move |everyone| {
@@ -210,11 +253,11 @@ impl Passkeys {
             "extensions": { "credProps": true },
             "hints": [],
         });
-        Ok((confirmed, Json(json!({ "options": options }))))
+        Ok((confirmed, Json(ToAdd { options })))
     }
 
     /// Adds the passkey that the browser had made for what the session asked last, under a name of the person's.
-    async fn add(State(this): State<Arc<Self>>, person: Person, sent: Sent) -> Answer<(StatusCode, Json<Value>)> {
+    async fn add(State(this): State<Arc<Self>>, person: Person, sent: Body<New>) -> Answer<(StatusCode, Json<One>)> {
         let New { name, response } = sent.json(BODY).await?;
         let name = name_of(&name)?;
         let not_asked = || Refusal::missing("no_challenge", "this passkey was not asked for in this session, or more than 5 minutes ago; start again");
@@ -229,21 +272,21 @@ impl Passkeys {
             entry.tell(everyone, &person.id, |handle| Mail::PasskeyAdded { handle })?;
             Ok(added)
         });
-        Ok((StatusCode::CREATED, Json(json!({ "passkey": this.info(add.await?) }))))
+        Ok((StatusCode::CREATED, Json(One { passkey: this.info(add.await?) })))
     }
 
-    async fn rename(State(this): State<Arc<Self>>, person: Person, Path(id): Path<String>, sent: Sent) -> Answer<Json<Value>> {
+    async fn rename(State(this): State<Arc<Self>>, person: Person, Path(id): Path<String>, sent: Body<Name>) -> Answer<Json<One>> {
         let Name { name } = sent.json(BODY).await?;
         let name = name_of(&name)?;
         let rename = this.entry.kit.change_all(move |everyone| {
             person.still(everyone)?;
             store::rename(everyone, &person.id, &id, &name)?.ok_or_else(no_such)
         });
-        Ok(Json(json!({ "passkey": this.info(rename.await?) })))
+        Ok(Json(One { passkey: this.info(rename.await?) }))
     }
 
     /// Any of them can go, also the last one, as the password stays.
-    async fn remove(State(this): State<Arc<Self>>, person: Person, Path(id): Path<String>) -> Answer<Json<Value>> {
+    async fn remove(State(this): State<Arc<Self>>, person: Person, Path(id): Path<String>) -> Answer<Json<Done>> {
         let entry = Arc::clone(&this.entry);
         let remove = this.entry.kit.change_all(move |everyone| {
             person.still(everyone)?;
@@ -252,11 +295,11 @@ impl Passkeys {
             }
             entry.tell(everyone, &person.id, |handle| Mail::PasskeyRemoved { handle })
         });
-        remove.await.map(|()| Json(json!({ "ok": true })))
+        remove.await.map(|()| Json(Done::IT_IS))
     }
 
     /// What the browser needs to sign somebody in. It costs the server nothing, so anybody may ask as often as they like.
-    async fn ask_to_sign_in(State(this): State<Arc<Self>>, _: FromPage, headers: HeaderMap) -> impl IntoResponse {
+    async fn ask_to_sign_in(State(this): State<Arc<Self>>, _: FromPage, headers: HeaderMap) -> Answer<WithCookies<Json<ToSignIn>>> {
         let now = this.entry.kit.clock.now();
         let challenge = this.challenges.to_sign_in(this.cookie.of(&headers), now);
         let left = challenge.ends.0 - now.0;
@@ -269,15 +312,15 @@ impl Passkeys {
             "userVerification": "required",
         });
         let cookie = this.cookie.keep(&this.challenges.cookie(&challenge), Duration::from_millis(left.unsigned_abs()));
-        ([(SET_COOKIE, cookie)], Json(json!({ "options": options, "expiresAt": challenge.ends })))
+        Ok((AppendHeaders(vec![(SET_COOKIE, cookie)]), Json(ToSignIn { options, expires_at: challenge.ends })))
     }
 
     /// Signs in whom the passkey belongs to.
-    async fn sign_in(State(this): State<Arc<Self>>, _: FromPage, from: Client, headers: HeaderMap, sent: Sent) -> Answer<impl IntoResponse> {
+    async fn sign_in(State(this): State<Arc<Self>>, _: FromPage, from: Client, headers: HeaderMap, sent: Body<Answered>) -> Answer<WithCookies<SignedIn>> {
         let Answered { response } = sent.json(BODY).await?;
         let signed_in = this.check(this.cookie.of(&headers), &response, from).await?;
         // What it was asked is of no use any more.
-        Ok((AppendHeaders([(SET_COOKIE, this.cookie.forget())]), signed_in))
+        Ok((AppendHeaders(vec![(SET_COOKIE, this.cookie.forget())]), signed_in))
     }
 
     async fn check(self: &Arc<Self>, cookie: Option<&str>, assertion: &Assertion, from: Client) -> Answer<SignedIn> {

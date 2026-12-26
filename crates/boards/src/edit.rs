@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use tilee_history::State;
@@ -11,7 +12,7 @@ use tilee_kit::secrets::random_id;
 use tilee_kit::{Answer, Refusal};
 use tilee_rules::board::{Entry, NoBoard, Tile};
 use tilee_rules::names::TileName;
-use tilee_rules::said::Sentence;
+use tilee_rules::said::{Said, Sentence};
 use tilee_rules::say;
 use tilee_rules::snapshot::{LOOKS_MAX, Path, TILES_MAX};
 use tilee_rules::taken::File;
@@ -112,9 +113,8 @@ impl Edit {
 pub(crate) struct Plan {
     /// Under this the pages hear how it went.
     pub id: String,
-    pub kind: &'static str,
-    /// What it is about, for the pages to know what they hear of.
-    pub names: Value,
+    pub kind: Kind,
+    pub names: Names,
     /// As the history has it, in the words of a commit.
     pub message: String,
     /// The tile that comes with it, if one does.
@@ -152,17 +152,17 @@ pub(crate) struct Brings {
 }
 
 impl Plan {
-    fn new(kind: &'static str, names: Value, message: impl Into<String>, does: impl Fn(&mut Texts) -> Result<Vec<Sentence>, NotMade> + Send + Sync + 'static) -> Self {
+    fn new(kind: Kind, names: Names, message: impl Into<String>, does: impl Fn(&mut Texts) -> Result<Vec<Sentence>, NotMade> + Send + Sync + 'static) -> Self {
         Self { id: random_id(), kind, names, message: message.into(), brings: None, does: Box::new(does) }
     }
 
     /// The first board of an account, which has nothing on it yet.
     pub fn first() -> Self {
-        Self::new("board-edit", json!({ "edit": "layout" }), "Initial board", |_| Ok(Vec::new()))
+        Self::new(Kind::BoardEdit, Names::edit(Part::Layout), "Initial board", |_| Ok(Vec::new()))
     }
 
     pub fn layout(layout: Vec<Entry>, unseen: Vec<TileName>) -> Self {
-        Self::new("board-edit", json!({ "edit": "layout" }), "Rearrange the board", move |texts| {
+        Self::new(Kind::BoardEdit, Names::edit(Part::Layout), "Rearrange the board", move |texts| {
             let tiles = texts.tiles();
             let unseen = |name: &str| unseen.iter().any(|tile| **tile == *name);
             let merged = texts.arrange(|board| board.put_layout(layout.clone(), |tile| tiles.contains(tile), unseen)).map_err(not_changed)?;
@@ -172,7 +172,7 @@ impl Plan {
     }
 
     pub fn page(order: Option<Vec<Tile>>) -> Self {
-        Self::new("board-edit", json!({ "edit": "page" }), "Rearrange the page", move |texts| {
+        Self::new(Kind::BoardEdit, Names::edit(Part::Page), "Rearrange the page", move |texts| {
             let tiles = texts.tiles();
             let dropped = texts.arrange(|board| board.put_page(order.clone(), |tile| tiles.contains(tile))).map_err(not_changed)?;
             Ok(left_out(&dropped).into_iter().collect())
@@ -180,7 +180,7 @@ impl Plan {
     }
 
     pub fn theme(theme: Theme) -> Self {
-        Self::new("board-edit", json!({ "edit": "theme" }), "Change the look of the board", move |texts| {
+        Self::new(Kind::BoardEdit, Names::edit(Part::Theme), "Change the look of the board", move |texts| {
             texts.dress(&theme);
             Ok(Vec::new())
         })
@@ -189,7 +189,7 @@ impl Plan {
     pub fn look(name: TileName, text: Option<String>, wear: Option<Box<Theme>>) -> Self {
         let message = format!("{} {}", if text.is_some() { "Write" } else { "Remove" }, Path::Look(name.clone()));
         let text: Option<Arc<str>> = text.map(Arc::from);
-        Self::new("board-edit", json!({ "edit": "look", "look": name }), message, move |texts| {
+        Self::new(Kind::BoardEdit, Names { look: Some(name.clone()), ..Names::edit(Part::Look) }, message, move |texts| {
             texts.put_look(&name, text.clone());
             if let Some(theme) = &wear {
                 texts.dress(theme);
@@ -209,8 +209,9 @@ impl Plan {
         let file = |path: &str| files.iter().find(|file| file.path == path).map(|file| Arc::from(file.content.as_str()));
         let copy = TileTexts { manifest: file("widget.json"), page: file("index.html") };
         let brings = Brings { tile: tile.clone(), taken: Some((origin.clone(), copy.clone())) };
-        let (names, message) = (json!({ "entry": origin.reference(), "widget": tile }), format!("Add widgets/{tile}/ from the library"));
-        let plan = Self::new("library-take", names, message, move |texts| {
+        let (names, message) =
+            (Names { entry: Some(origin.reference().to_owned()), widget: Some(tile.clone()), ..Names::default() }, format!("Add widgets/{tile}/ from the library"));
+        let plan = Self::new(Kind::LibraryTake, names, message, move |texts| {
             texts.put(&tile, copy.clone());
             let is_placed = !place || texts.place(&tile)?;
             Ok(if is_placed { Vec::new() } else { vec![say!("hubboard.unplaced", title = &*title)] })
@@ -222,7 +223,7 @@ impl Plan {
         if !texts.draft.tiles().contains(&tile) && !texts.published.tiles().contains(&tile) {
             return Err(Refusal::missing("unknown_widget", format!("there is no widget \"{tile}\" on the board")));
         }
-        Ok(Self::new("board-edit", json!({ "edit": "remove", "widget": tile }), format!("Remove widgets/{tile}/"), move |texts| {
+        Ok(Self::new(Kind::BoardEdit, Names { widget: Some(tile.clone()), ..Names::edit(Part::Remove) }, format!("Remove widgets/{tile}/"), move |texts| {
             texts.put(&tile, TileTexts::default());
             // A file that is no board has nothing to take it off.
             _ = texts.arrange(|board| board.remove(&tile));
@@ -233,7 +234,7 @@ impl Plan {
     /// `files`: all of that state.
     pub fn restore(state: &State, files: BTreeMap<Path, Arc<str>>) -> Self {
         let whole = Texts::of(files);
-        Self::new("restore", json!({ "sha": state.id }), format!("Restore the board from {}", moment(state)), move |texts| {
+        Self::new(Kind::Restore, Names { sha: Some(state.id.clone()), ..Names::default() }, format!("Restore the board from {}", moment(state)), move |texts| {
             *texts = whole.clone();
             Ok(Vec::new())
         })
@@ -242,8 +243,8 @@ impl Plan {
     /// `asked`: the state by which the person named it, which may be the one that removed the tile. `state` still had it.
     pub(crate) fn restore_tile(tile: TileName, asked: &State, state: &State, files: TileTexts) -> Self {
         let brings = Brings { tile: tile.clone(), taken: None };
-        let (names, message) = (json!({ "sha": asked.id, "widget": tile }), format!("Restore widgets/{tile}/ from {}", moment(state)));
-        let plan = Self::new("restore", names, message, move |texts| {
+        let (names, message) = (Names { sha: Some(asked.id.clone()), widget: Some(tile.clone()), ..Names::default() }, format!("Restore widgets/{tile}/ from {}", moment(state)));
+        let plan = Self::new(Kind::Restore, names, message, move |texts| {
             let is_new = !texts.tiles().contains(&tile);
             texts.put(&tile, files.clone());
             let is_placed = !is_new || texts.place(&tile)?;
@@ -266,18 +267,64 @@ impl Plan {
 }
 
 /// How a change went that the hub made itself, as its pages are told it of a workspace too.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "BoardOutcome")]
 pub(crate) struct Outcome {
     pub id: String,
     #[serde(rename = "type")]
-    pub kind: &'static str,
+    pub kind: Kind,
     pub ok: bool,
     pub message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub message_said: Option<tilee_rules::said::Said>,
+    pub message_said: Option<Said>,
     #[serde(flatten)]
-    pub names: Value,
+    pub names: Names,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+#[schemars(inline)]
+pub(crate) enum Kind {
+    BoardEdit,
+    LibraryTake,
+    Restore,
+}
+
+/// What a change is about, for the pages to know what they hear of.
+#[derive(Clone, Debug, Default, Serialize, JsonSchema)]
+pub(crate) struct Names {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    edit: Option<Part>,
+    /// The person's own look that it was.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    look: Option<TileName>,
+    /// What was taken.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    entry: Option<String>,
+    /// The state that it went back to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sha: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    widget: Option<TileName>,
+}
+
+/// What of a board was edited.
+#[derive(Clone, Copy, Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline)]
+enum Part {
+    Layout,
+    Page,
+    Theme,
+    Look,
+    Remove,
+}
+
+impl Names {
+    fn edit(edit: Part) -> Self {
+        Self { edit: Some(edit), ..Self::default() }
+    }
 }
 
 /// Only a builder takes the files of a tile out of a workspace.

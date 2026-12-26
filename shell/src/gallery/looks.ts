@@ -6,7 +6,7 @@ import { language, t, useLanguage } from '../i18n/index.ts';
 import { useAnswer, type Answered } from '../parts/use-answer.ts';
 import { HubError, RefusedError } from '../request.ts';
 import { ask, askOnce, outcomeOf, type GalleryLook, type LookOnBoard, type LookProposalRequest, type ShareLookRequest, type TakeLookRequest } from '../server/index.ts';
-import type { OwnLook, ThemeFile, TriggerOutcome } from '../shared/index.ts';
+import type { OwnLook, ThemeFile } from '../shared/index.ts';
 import { sentTheme, withLook, type OfferedLook } from '../theme-file.ts';
 import { proposalError } from './idea-card.ts';
 import { useLooksNews } from './news.ts';
@@ -38,7 +38,7 @@ type Board = Pick<Surroundings, 'refreshBoard'>;
 /** Puts a look among the person's own, in the version that they saw; with a `theme` the board wears it from now on. Rejects with the reason when it did not come. */
 async function take({ refreshBoard }: Board, { id, version }: GalleryLook, body: Omit<TakeLookRequest, 'version'>): Promise<void> {
   const answer = await askOnce('POST /api/gallery/looks/{id}/take', { id, body: { version, ...body } });
-  const outcome = (answer.outcome as TriggerOutcome | undefined) ?? (await outcomeOf(answer.trigger));
+  const outcome = answer.outcome ?? (await outcomeOf(answer.trigger));
   if (!outcome?.ok) throw new RefusedError(outcome?.message || t('The look could not be put on your board. Try again.'), outcome?.message ? (outcome.messageSaid ?? null) : null);
   await refreshBoard();
 }

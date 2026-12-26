@@ -63,8 +63,9 @@ impl fmt::Debug for Password {
 }
 
 /// Where the page asks for it. What was confirmed for one place does not count for another.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
+#[schemars(rename = "ConfirmPlace")]
 pub enum Place {
     Workspace,
     Connectors,

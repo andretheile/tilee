@@ -8,7 +8,7 @@ import { fold } from '../fold.ts';
 import { t } from '../i18n/index.ts';
 import { offers } from '../parts/offers.ts';
 import { kept } from '../server/index.ts';
-import { entryName, offersAccountSettings, offersOwnWorkspace, settingsPlace, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
+import { entryName, offersAccountSettings, offersOwnWorkspace, settingsPlace, type SettingsEntry, type SettingsFocus, type ShownEntry } from '../settings-place.ts';
 import {
   AgentIcon,
   ArrangeIcon,
@@ -38,23 +38,26 @@ import {
   UsersIcon,
 } from './icons.tsx';
 
-/** A part of an entry to show first: the internet levels of Models and internet, giving up a workspace of one's own, or a project's card under Projects. */
-export type SettingsFocus = 'internet' | 'leave-workspace' | { project: string } | null;
-
 /** An entry whose content is another area's: the page puts it here (page/). */
 export interface SettingsSection {
   entry: ShownEntry;
   Content: ComponentType<{
+    /** What of the entry to show first. */
+    focus: SettingsFocus;
     /** Goes on to another entry. */
     onOpen: (entry: ShownEntry) => void;
     /** The title over the content, in place of the entry's own; null for that one. */
     onTitle: (title: string | null) => void;
-    /** A part to show first. */
-    focus: SettingsFocus;
+    /** Closes the settings, over the First steps card. */
+    onFirstSteps: () => void;
   }>;
 }
 
 export const settingsSections = offers<SettingsSection>();
+
+// Which entries there are depends on them: whoever lists the entries shows them again when these change (SettingsWindow.tsx).
+const account = kept('GET /api/me');
+const identities = kept('GET /api/me/identities');
 
 /**
  * `advanced`: what few boards need, folded in the list. `admin`: an administrator's entries, about the
@@ -269,8 +272,8 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   'sign-ins': {
     heading: 'account',
     icon: LinkIcon,
-    lead: (state) =>
-      state.noPassword
+    lead: () =>
+      account.get().value?.noPassword
         ? t('You sign in to your board with an account you have at another service. That service learns that you signed in here, and when; this board keeps only which service it is and the id it gives you.')
         : t('Sign in with an account you have at another service instead of typing your password. That service learns that you signed in here, and when; this board keeps only which service it is and the id it gives you. Your password stays and works as before; a new password removes every sign-in with another service and every passkey.'),
     words: () => t('password sign in service account login security#search'),
@@ -384,7 +387,7 @@ export function offeredEntries(state: ClientState, asked: ShownEntry | null = nu
     'page-accounts': true,
     lists: true,
     // Once a tile asked, or a person was told not to ask again.
-    people: server && ((state.peopleAnswers?.length ?? 0) > 0 || (state.askStops?.length ?? 0) > 0),
+    people: server && ((kept('GET /api/me/people').get().value?.answers.length ?? 0) > 0 || (kept('GET /api/me/ask-stops').get().value?.stops.length ?? 0) > 0),
     // Administrators only.
     'new-accounts': state.admin,
     // Not while acting for a page account: that session is no administrator's for the hub.
@@ -392,13 +395,13 @@ export function offeredEntries(state: ClientState, asked: ShownEntry | null = nu
     proposals: state.admin && state.board?.galleryProposals === true,
     language: true,
     // Where mail is set up, or the account has an address already.
-    address: state.mailOptions?.codes === true || Boolean(state.address),
+    address: state.mailOptions?.codes === true || Boolean(account.get().value?.address),
     timezone: true,
     // The person's own, where the server has passkeys on; not while acting for a page account.
     passkeys: state.mailOptions?.passkeys === true && !state.actor,
     // The person's own, where the server offers sign-ins through other services or the account has
     // one; not while acting for a page account.
-    'sign-ins': ((state.mailOptions?.providers?.length ?? 0) > 0 || (state.identities?.length ?? 0) > 0) && !state.actor,
+    'sign-ins': ((state.mailOptions?.providers?.length ?? 0) > 0 || (identities.get().value?.identities.length ?? 0) > 0) && !state.actor,
     // The person's own, where the server lets apps in; not while acting for a page account.
     apps: state.mailOptions?.apps === true && !state.actor,
     // The download for every account, deleting for the person's own.

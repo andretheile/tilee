@@ -24,7 +24,9 @@ class ModelBackend:
         self.model = spec["name"]
         # Without the copies of its weights that ONNX Runtime would make for speed (ort.config), and with
         # the weights in a file of their own (split_weights.py), the model takes a third of the memory
-        # and is as quick on the processors that were measured.
+        # and is as quick on the processors that were measured. Without a store of its own for what it
+        # computes with (EnableCpuMemArena), it gives back what a phrase took, about 620 MB after a long
+        # one, and is as quick.
         self.recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
             encoder=str(folder / "encoder.int8.onnx"),
             decoder=str(folder / "decoder.int8.onnx"),

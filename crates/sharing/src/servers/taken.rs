@@ -4,6 +4,7 @@
 use std::sync::{Arc, Weak};
 
 use futures_util::future::BoxFuture;
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::json;
 use serde_json::value::RawValue;
@@ -35,7 +36,8 @@ pub(crate) struct Taken {
 }
 
 /// The server that somebody's tile is on.
-#[derive(Serialize)]
+#[derive(Clone, Serialize, JsonSchema)]
+#[schemars(rename = "TileServer")]
 pub(crate) struct From {
     name: ServerName,
     /// What is known of the build that it runs.
@@ -43,12 +45,14 @@ pub(crate) struct From {
 }
 
 /// One that somebody took once and that cannot be shown now.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "EndedShare")]
 pub(crate) struct Absent {
     owner: Named,
     title: Titles,
     /// It is still shared: its page has yet to come, or its server has not been heard for days.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(extend("const" = true))]
     pub waits: bool,
 }
 

@@ -1,7 +1,7 @@
 //! Search by meaning: which of a person's tiles, and what of the library, answers what somebody asks for in their own
 //! words.
 //!
-//! A service beside the hub turns a text into a vector (`embed/`, at `EMBED_URL`), and two texts mean the closer the same
+//! A service beside the hub turns a text into a vector (`crates/embed`, at `EMBED_URL`), and two texts mean the closer the same
 //! the closer their vectors are (`crates/search`). The hub keeps one of each tile that is published and of each thing that
 //! the library shows, and compares them with that of a request.
 //!

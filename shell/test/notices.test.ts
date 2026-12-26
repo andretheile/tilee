@@ -49,12 +49,17 @@ describe("the bell's dot", () => {
 
 describe('the problems that only the page knows', () => {
   const problem = (file: string, message: string, code?: string) => ({ file, message, level: 'error', ...(code && { messageSaid: { code } }) });
-  const around = (problems: ReturnType<typeof problem>[], state: Partial<Around['state']> = {}): Around => ({
+  const around = (problems: ReturnType<typeof problem>[], of: Partial<Around> = {}): Around => ({
     board: { mode: 'server', board: { pinned: [] }, widgets: { plants: { manifest: { title: 'Plants' } } }, problems } as unknown as BoardResponse,
-    state: { tileTrouble: {}, triggers: [], noBuilder: false, ...state } as Around['state'],
+    state: { noBuilder: false } as Around['state'],
+    troubles: {},
+    tasks: [],
+    proposed: [],
     jobs: null,
     now: 0,
+    signingIn: false,
     opens: () => {},
+    ...of,
   });
   const titles = (at: Around) => pageProblems(at).map(({ title }) => title);
 
@@ -74,7 +79,7 @@ describe('the problems that only the page knows', () => {
   });
 
   it('have another key when the same thing goes wrong in another way', () => {
-    const stopped = (message: string) => pageProblems(around([], { tileTrouble: { plants: { stopped: true, message } } }))[0]!.key;
+    const stopped = (message: string) => pageProblems(around([], { troubles: { plants: { stopped: true, message } } }))[0]!.key;
     expect(stopped('one')).toMatch(/^page:stopped:/);
     expect(stopped('one')).toBe(stopped('one'));
     expect(stopped('one')).not.toBe(stopped('two'));

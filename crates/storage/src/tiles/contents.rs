@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ValueRef};
 use rusqlite::{OptionalExtension, Row, ToSql, params};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use serde_json::value::RawValue;
@@ -28,8 +29,9 @@ pub(super) fn row_bytes(json: &str) -> i64 {
 }
 
 /// What kind of writer changed a tile's contents.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "ContentsWriterKind")]
 pub enum Kind {
     Person,
     Assistant,

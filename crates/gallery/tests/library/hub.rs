@@ -45,6 +45,7 @@ pub struct Hub {
     workspaces: Workspaces,
     log: Arc<Mutex<Vec<String>>>,
     pub router: Router,
+    routes: Routes,
     data: Arc<TempDir>,
     /// Where the key of the gallery's app is.
     key: Option<TempDir>,
@@ -168,8 +169,8 @@ impl Hub {
         let workbench = Arc::new(Workbench::new(&kit, &env, &channels, &workspaces, &boards).unwrap());
         let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench);
         let gallery = Gallery::new(&env, &On { kit: &kit, net: &net, channels: &channels, workspaces: &workspaces, boards: &boards, workbench: &workbench, chat: &chat }).unwrap();
-        let areas = channels.routes().and(workspaces.routes()).and(boards.routes()).and(workbench.routes()).and(chat.routes()).and(gallery.routes());
-        Self { router: areas.and(runs()).serve(&kit), kit, clock, gallery, boards, chat, workspaces, log, data, key: None }
+        let routes = channels.routes().and(workspaces.routes()).and(boards.routes()).and(workbench.routes()).and(chat.routes()).and(gallery.routes()).and(runs());
+        Self { router: routes.clone().serve(&kit), routes, kit, clock, gallery, boards, chat, workspaces, log, data, key: None }
     }
 
     /// Somebody has no workspace any more, so that the hub keeps their board.
@@ -239,12 +240,16 @@ impl Hub {
         entry["id"].as_str().unwrap().to_owned()
     }
 
-    /// The status, and the JSON.
+    /// The status, and the JSON. It is what its route says that it gives.
     pub async fn asks(&self, who: &str, method: &str, path: &str, body: Value) -> (u16, Value) {
         let response = self.answers(who, method, path, if body.is_null() { Body::empty() } else { body.to_string().into() }).await;
-        let status = response.status().as_u16();
+        let status = response.status();
         let body = to_bytes(response.into_body(), 10_000_000).await.unwrap();
-        (status, serde_json::from_slice(&body).unwrap_or_else(|_| String::from_utf8_lossy(&body).into()))
+        let body = serde_json::from_slice(&body).unwrap_or_else(|_| String::from_utf8_lossy(&body).into());
+        if status.is_success() {
+            self.routes.gives(method, path, &body).unwrap_or_else(|why| panic!("{method} {path}: {why}"));
+        }
+        (status.as_u16(), body)
     }
 
     /// The same for what is to be taken.

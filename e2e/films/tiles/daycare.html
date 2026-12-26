@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { display: grid; align-content: start; gap: 14px; overflow: hidden; padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px); }
+  p { margin: 0; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; min-height: 48px; }
+  .week { display: grid; gap: 6px; }
+  .week + .week { padding-top: 12px; border-top: 1px solid var(--board-border); }
+  .row { display: grid; grid-template-columns: 4.2em repeat(3, minmax(0, 1fr)) minmax(0, 1.7fr) minmax(0, 1fr); gap: 4px; align-items: center; font-size: var(--t-s); }
+  .row > :first-child { color: var(--board-muted); font-weight: 600; }
+  .days { color: var(--board-muted); text-align: center; }
+  .cell { display: grid; place-items: center; min-height: 32px; border-radius: 9px; background: color-mix(in srgb, var(--board-fg) 6%, var(--board-surface)); white-space: nowrap; letter-spacing: -0.01em; }
+  .cell[data-none] { background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--board-fg) 9%, transparent); }
+  .cell[style] { background: color-mix(in srgb, hsl(var(--hue) 60% 55%) 24%, var(--board-surface)); }
+  @media (min-width: 420px) { .cell { min-height: 40px; } .week { gap: 8px; } }
+  .hard { color: var(--board-fg); font-weight: 650; }
+  .cell.hard { background: color-mix(in srgb, #ee9a2e 50%, var(--board-surface)); }
+</style>
+</head>
+<body>
+<header><div><p class="t-lead" id="lead"></p><p class="t-muted" id="why"></p></div><div id="ask"></div></header>
+<div class="week" id="plans"></div>
+<div class="week" id="who"></div>
+<script>
+  // Data (dataVersion 1): { child, days: [{ id, day, at, shift, calendar, brings, collects, why }] }; collects is '' while nobody can.
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text || '' });
+  const HUE = { Kim: 265, Alex: 150 };
+  let data = null;
+  function row(label, cells, cls) {
+    const line = el('div', 'row' + (cls ? ' ' + cls : ''));
+    line.append(el('span', '', label), ...cells);
+    return line;
+  }
+  function person(name) {
+    const cell = el('span', name in HUE ? 'cell' : 'cell hard', name || '?');
+    if (name in HUE) cell.style.setProperty('--hue', HUE[name]);
+    return cell;
+  }
+  function plan(day, says) {
+    const cell = el('span', day.why ? 'cell hard' : 'cell', says);
+    if (!says) cell.dataset.none = '';
+    return cell;
+  }
+  function draw() {
+    if (!data) return;
+    const { child, days } = data;
+    const hard = days.find((one) => one.why);
+    const open = days.find((one) => !one.collects);
+    $('lead').textContent = open ? open.day + ' needs Grandma.' : 'The week is covered.';
+    $('why').textContent = open ? open.why : hard.collects + ' collects ' + child + ' on ' + hard.day + '.';
+    $('plans').replaceChildren(
+      row('', days.map((one) => el('span', one.why ? 'hard' : '', one.day.slice(0, 3))), 'days'),
+      row('Kim', days.map((one) => plan(one, one.shift))),
+      row('Alex', days.map((one) => plan(one, one.calendar))),
+    );
+    $('who').replaceChildren(row('Brings', days.map((one) => person(one.brings))), row('Collects', days.map((one) => person(one.collects))));
+    $('ask').replaceChildren();
+    if (!open) return;
+    if ((board.asks || []).length) $('ask').append(el('span', 't-chip', 'Asked'));
+    else if (board.canAsk) {
+      const ask = el('button', 't-button t-primary', 'Ask Grandma');
+      ask.type = 'button';
+      ask.onclick = () => board.ask({ text: 'Can you collect ' + child + ' on ' + open.day + ' at ' + open.at + '?', change: { list: 'days', id: open.id, set: { collects: '$name' } } }).catch((error) => console.error(error.message));
+      $('ask').append(ask);
+    }
+  }
+  board.onData((next) => { data = next; draw(); });
+  board.onAsks(draw);
+</script>
+</body>
+</html>

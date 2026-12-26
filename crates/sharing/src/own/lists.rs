@@ -7,10 +7,10 @@ use std::sync::Arc;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::Json;
-use axum::routing::{get, patch, put};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
-use tilee_kit::{Answer, Caller, Refusal, Routes, Sent, Who, secrets};
+use tilee_kit::typed::{Body, Done, get, patch, put};
+use tilee_kit::{Answer, Caller, Refusal, Routes, Who, secrets};
 use tilee_rules::text::{code_points, trim};
 use tilee_storage::sharing::{Changed, LISTS, List, Lists, MEMBERS, OwnedList};
 use tilee_storage::{Known, Named, Visitor};
@@ -31,8 +31,9 @@ pub(super) fn routes(sharing: &Arc<Sharing>) -> Routes {
 }
 
 /// What a list is called.
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(try_from = "String")]
+#[schemars(inline, with = "String")]
 pub(crate) struct ListName(String);
 
 impl Deref for ListName {
@@ -66,17 +67,20 @@ impl TryFrom<String> for ListName {
     }
 }
 
-#[derive(Deserialize)]
+/// The name of a new list, or a new name of one.
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "ListCalled")]
 struct Called {
     name: ListName,
 }
 
-async fn called(sent: Sent) -> Answer<String> {
-    Ok(sent.json::<Called>(super::audiences::BODY).await?.name.0)
+async fn called(sent: Body<Called>) -> Answer<String> {
+    Ok(sent.json(super::audiences::BODY).await?.name.0)
 }
 
 /// A way in which somebody else shares with a person by name.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "MemberOf")]
 struct SharesWithMe {
     /// The list they are on; `None` for what is shared with them alone.
     id: Option<String>,
@@ -85,14 +89,23 @@ struct SharesWithMe {
     tiles: Vec<Titled>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "TitledTile")]
 struct Titled {
     #[serde(rename = "ref")]
     address: String,
     title: String,
 }
 
-async fn all(State(this): State<Arc<Sharing>>, caller: Caller) -> Answer<Json<Value>> {
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "Lists")]
+struct All {
+    owned: Vec<OwnedList>,
+    member_of: Vec<SharesWithMe>,
+}
+
+async fn all(State(this): State<Arc<Sharing>>, caller: Caller) -> Answer<Json<All>> {
     let account = caller.account.to_string();
     let found = this.kit.look_at_all(move |everyone| {
         let Lists { owned, member_of } = everyone.lists(&account)?;
@@ -126,14 +139,14 @@ async fn all(State(this): State<Arc<Sharing>>, caller: Caller) -> Answer<Json<Va
         }
         Ok(member_of)
     });
-    Ok(Json(json!({ "owned": owned, "memberOf": member_of.await? })))
+    Ok(Json(All { owned, member_of: member_of.await? }))
 }
 
 fn taken(name: &str) -> Refusal {
     Refusal::conflict("list_name_taken", format!("you already have a list called \"{name}\""))
 }
 
-async fn create(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) -> Answer<(StatusCode, Json<OwnedList>)> {
+async fn create(State(this): State<Arc<Sharing>>, caller: Caller, sent: Body<Called>) -> Answer<(StatusCode, Json<OwnedList>)> {
     let name = called(sent).await?;
     let owner = caller.account.to_string();
     let made = this.change(&caller, &caller.account, move |everyone, _, tells| {
@@ -148,7 +161,7 @@ async fn create(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) ->
     Ok((StatusCode::CREATED, Json(made.await?)))
 }
 
-async fn rename(State(this): State<Arc<Sharing>>, caller: Caller, Path(list): Path<String>, sent: Sent) -> Answer<Json<List>> {
+async fn rename(State(this): State<Arc<Sharing>>, caller: Caller, Path(list): Path<String>, sent: Body<Called>) -> Answer<Json<List>> {
     let name = called(sent).await?;
     let owner = caller.account.to_string();
     let renamed = this.change(&caller, &caller.account, move |everyone, _, tells| {
@@ -163,7 +176,7 @@ async fn rename(State(this): State<Arc<Sharing>>, caller: Caller, Path(list): Pa
     Ok(Json(renamed.await?))
 }
 
-async fn remove(State(this): State<Arc<Sharing>>, caller: Caller, Path(list): Path<String>) -> Answer<Json<Value>> {
+async fn remove(State(this): State<Arc<Sharing>>, caller: Caller, Path(list): Path<String>) -> Answer<Json<Done>> {
     let owner = caller.account.to_string();
     let removed = this.change(&caller, &caller.account, move |everyone, _, tells| {
         let deleted = everyone.delete_list(&owner, &list)?.ok_or_else(no_list)?;
@@ -174,10 +187,10 @@ async fn remove(State(this): State<Arc<Sharing>>, caller: Caller, Path(list): Pa
         Ok(())
     });
     removed.await?;
-    Ok(done())
+    Ok(Json(Done::IT_IS))
 }
 
-async fn add_member(State(this): State<Arc<Sharing>>, caller: Caller, Path((list, handle)): Path<(String, String)>) -> Answer<Json<Value>> {
+async fn add_member(State(this): State<Arc<Sharing>>, caller: Caller, Path((list, handle)): Path<(String, String)>) -> Answer<Json<Done>> {
     let (sharing, owner) = (Arc::clone(&this), caller.account.to_string());
     let added = this.change(&caller, &caller.account, move |everyone, _, tells| {
         let person = [sharing.naming.read(everyone, &handle)?];
@@ -198,11 +211,11 @@ async fn add_member(State(this): State<Arc<Sharing>>, caller: Caller, Path((list
         Ok(())
     });
     added.await?;
-    Ok(done())
+    Ok(Json(Done::IT_IS))
 }
 
 /// The list's owner takes anybody off it, and somebody who is on it themself.
-async fn remove_member(State(this): State<Arc<Sharing>>, caller: Caller, Path((list, handle)): Path<(String, String)>) -> Answer<Json<Value>> {
+async fn remove_member(State(this): State<Arc<Sharing>>, caller: Caller, Path((list, handle)): Path<(String, String)>) -> Answer<Json<Done>> {
     let (sharing, account) = (Arc::clone(&this), caller.account.to_string());
     let named = list.clone();
     let owner = this.kit.look_at_all(move |everyone| Ok(everyone.owner_of_list(&named)?)).await?.ok_or_else(no_list)?;
@@ -221,9 +234,5 @@ async fn remove_member(State(this): State<Arc<Sharing>>, caller: Caller, Path((l
         Ok(())
     });
     removed.await?;
-    Ok(done())
-}
-
-pub(super) fn done() -> Json<Value> {
-    Json(json!({ "ok": true }))
+    Ok(Json(Done::IT_IS))
 }

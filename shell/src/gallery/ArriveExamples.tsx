@@ -4,7 +4,7 @@
 // narrow card leaves it out and asks the hub for nothing, and so does one whose gallery does not answer.
 
 import { useEffect, useId, useState } from 'react';
-import { PreviewFrame } from '../components/Preview.tsx';
+import { PreviewFrame } from '../tile/index.ts';
 import { useMedia } from '../hooks.ts';
 import { t, useLanguage } from '../i18n/index.ts';
 import { useAnswer } from '../parts/use-answer.ts';

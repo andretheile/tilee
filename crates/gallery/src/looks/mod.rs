@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
-use tilee_boards::{Board, Boards, Edit, View};
+use tilee_boards::{Board, Boards, Changed, Edit, View};
 use tilee_check::gallery::{After, Look, Worded, Words};
 use tilee_kit::live::Event;
 use tilee_kit::{Answer, Caller, Kit, Refusal, aside};
@@ -105,9 +105,7 @@ pub struct Wanted {
 pub struct Took {
     /// What it is called there.
     pub name: TileName,
-    pub trigger: String,
-    /// How it went, on a board that the hub keeps.
-    pub outcome: Option<Value>,
+    pub changed: Changed,
 }
 
 /// What a person shares.
@@ -239,7 +237,7 @@ impl Looks {
         if let Err(error) = counted.await {
             self.kit.log.warn("gallery.look-not-counted", &[("error", &error)]);
         }
-        Ok(Took { name, trigger: changed.id().to_owned(), outcome: changed.outcome() })
+        Ok(Took { name, changed })
     }
 
     /// Shares a look of the person's with everybody here, in the place of what they shared of it before.

@@ -15,6 +15,7 @@ import { RoutineAsks, RoutineTell } from './RoutineAsks.tsx';
 import { RoutineChangeCard, RoutineProposal } from './RoutineProposal.tsx';
 import { askerText, clockTime, errorText, givenText, lastState, lastText, routineInternet, scheduleText, whereToChange } from './routine-words.ts';
 import { deleteRoutine, runRoutine, updateRoutine } from './routines.ts';
+import { useRunner } from './runner.ts';
 import { useSurroundings } from './surroundings.ts';
 
 /** What a row does with its routine: one thing at a time in the whole list. */
@@ -145,7 +146,7 @@ function LastRun({ routine, now, waking }: { routine: Routine; now: number; waki
 
 /** A routine whose level its agent cannot keep to does not start; said before its time. */
 function WillNotStart({ routine }: { routine: Routine }) {
-  const internet = routineInternet(useSurroundings(), routine);
+  const internet = routineInternet(useRunner(), routine);
   if (internet?.fit.kind !== 'refuses') return null;
   return (
     <p className="routine-will-not-start" role="status" data-testid="routine-will-not-start">

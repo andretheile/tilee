@@ -8,8 +8,8 @@
 import { useId, useState } from 'react';
 import { useAction } from '../action.ts';
 import { SpinnerIcon } from '../components/icons.tsx';
-import { confirmationFor } from '../components/SignIns.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
+import { confirmationFor } from '../entry/index.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { useLoaded, type WorkspacePairing, type WorkspaceToken } from '../server/index.ts';

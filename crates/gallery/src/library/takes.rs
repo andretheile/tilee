@@ -300,7 +300,7 @@ impl Library {
             let changed = self.boards.change(caller, Edit::Take(take)).await?;
             let answer = changed.answer();
             turn.brings(changed, Arc::new(whole), follows).await;
-            return Ok(answer);
+            return Ok(answer.into_response());
         }
         let whole = Arc::new(whole);
         let coming = Coming { id, whole: &whole, language: reader.language, is_newer: false };

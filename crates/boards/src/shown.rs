@@ -4,14 +4,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Map, Value};
 use tilee_kit::live::Stream;
+use tilee_kit::typed::Form;
 use tilee_kit::{Answer, Caller};
-use tilee_rules::manifest::Kind;
+use tilee_rules::board::Board as Layout;
+use tilee_rules::manifest::{Kind, Manifest};
 use tilee_rules::problems::{Problem, Problems};
 
 use crate::board::Board;
+use crate::routes::Page;
 use crate::{Address, Boards, TileId, View};
 
 /// What an area adds to a board that is shown, and to the live connection of its pages: a routine's next run, who else
@@ -24,6 +28,11 @@ pub trait Part: Send + Sync + 'static {
     fn adds<'a>(&'a self, shown: &'a mut Shown) -> BoxFuture<'a, Answer<()>> {
         _ = shown;
         Box::pin(async { Ok(()) })
+    }
+
+    /// Says for the page's types what [`Part::adds`] may add: each type of which it gives the fields to [`Fields::add`].
+    fn says(&self, types: &mut Types<'_>) {
+        _ = types;
     }
 
     /// Adds to the live connection of a page that was opened, such as what it hears besides, or what it is told at once
@@ -68,13 +77,53 @@ pub enum To {
     Builder,
 }
 
+/// The page's types of the answer for a board, to which the areas add.
+pub struct Types<'a>(&'a mut Form);
+
+impl Types<'_> {
+    /// What is said of the board as a whole has the fields of `T`.
+    pub fn answer_has<T: JsonSchema>(&mut self) {
+        self.0.adds::<Page<'static>, T>();
+    }
+
+    /// It may have them.
+    pub fn answer_may_have<T: JsonSchema>(&mut self) {
+        self.0.adds_at_times::<Page<'static>, T>();
+    }
+
+    /// What stands on the board has them.
+    pub fn layout_has<T: JsonSchema>(&mut self) {
+        self.0.adds::<Layout, T>();
+    }
+
+    /// What is said of a tile may have them.
+    pub fn tiles_may_have<T: JsonSchema>(&mut self) {
+        self.0.adds_at_times::<OnBoard<'static>, T>();
+    }
+}
+
 /// Fields of an answer in JSON.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(transparent)]
 pub struct Fields(Map<String, Value>);
 
+/// A tile as a board shows it.
+// The parts add theirs, whose types they alone know (`Part::says`).
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "WidgetInfo")]
+pub(crate) struct OnBoard<'a> {
+    manifest: &'a Manifest,
+    /// Another one whenever the tile shows something else.
+    revision: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    embed: Option<Frame<'a>>,
+    /// Where the page has it from. Empty for one that the page draws itself, or that cannot be shown.
+    url: String,
+}
+
 /// How a tile shows another site.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "EmbedInfo")]
 struct Frame<'a> {
     url: &'a str,
     host: String,
@@ -83,14 +132,18 @@ struct Frame<'a> {
 }
 
 impl Fields {
-    fn of(what: impl Serialize) -> Self {
-        let Ok(Value::Object(fields)) = serde_json::to_value(what) else { return Self::default() };
-        Self(fields)
+    pub fn of(what: impl Serialize) -> Self {
+        let mut fields = Self::default();
+        fields.add(what);
+        fields
     }
 
-    /// `what` is something that can always be written as JSON.
-    pub fn set(&mut self, name: &str, what: impl Serialize) {
-        self.0.insert(name.to_owned(), serde_json::to_value(what).unwrap_or_default());
+    /// Adds the fields of `what`, which can always be written as JSON. One that is there already gets another value where it
+    /// stands. The page knows only those that [`Part::says`] says.
+    pub fn add(&mut self, what: impl Serialize) {
+        if let Ok(Value::Object(fields)) = serde_json::to_value(what) {
+            self.0.extend(fields);
+        }
     }
 
     #[must_use]
@@ -125,7 +178,22 @@ impl Boards {
         for part in self.parts() {
             part.adds(&mut shown).await?;
         }
+        debug_assert_eq!(self.not_said(&shown), Vec::<&str>::new(), "added to a board, but not said for the page's types");
         Ok(shown)
+    }
+
+    /// Says for the page's types all that the parts may add to a board.
+    pub(crate) fn say(&self, form: &mut Form) {
+        self.parts().iter().for_each(|part| part.says(&mut Types(form)));
+    }
+
+    /// The fields of a board of which the page's types say nothing.
+    fn not_said<'a>(&self, shown: &'a Shown) -> Vec<&'a str> {
+        let mut form = Form::default();
+        self.say(&mut form);
+        let (answer, layout, tile) = (form.fields_of::<Page<'_>>(), form.fields_of::<Layout>(), form.fields_of::<OnBoard<'_>>());
+        let all = [(&shown.answer, &answer), (&shown.layout, &layout)].into_iter().chain(shown.tiles.values().map(|fields| (fields, &tile)));
+        all.flat_map(|(fields, said)| fields.0.keys().map(String::as_str).filter(|name| !said.contains(*name))).collect()
     }
 
     /// The hosts of the account's own tiles that it allowed.
@@ -150,22 +218,17 @@ impl Boards {
 
     fn own_tiles(&self, caller: &Caller, view: View, board: &Board, frames: &BTreeSet<String>) -> BTreeMap<String, Fields> {
         let tiles = board.tiles.iter().map(|(name, tile)| {
-            let mut fields = Fields::default();
-            fields.set("manifest", &tile.manifest);
-            fields.set("revision", &tile.revision);
-            let url = match (&tile.manifest.kind, &tile.manifest.embed) {
+            let (embed, url) = match (&tile.manifest.kind, &tile.manifest.embed) {
                 (Kind::Embed, Some(embed)) => {
                     let host = embed.host();
                     let allowed = frames.contains(&host);
-                    fields.set("embed", Frame { url: &embed.url, host, allowed });
-                    if allowed { embed.url.clone() } else { String::new() }
+                    (Some(Frame { url: &embed.url, host, allowed }), if allowed { embed.url.clone() } else { String::new() })
                 }
                 // The page draws these itself.
-                (Kind::Memory | Kind::Script, _) => String::new(),
-                _ => self.address(Address::Own { tile: TileId { owner: Arc::clone(&caller.account), name: name.clone() }, view }),
+                (Kind::Memory | Kind::Script, _) => (None, String::new()),
+                _ => (None, self.address(Address::Own { tile: TileId { owner: Arc::clone(&caller.account), name: name.clone() }, view })),
             };
-            fields.set("url", url);
-            (name.to_string(), fields)
+            (name.to_string(), Fields::of(OnBoard { manifest: &tile.manifest, revision: &tile.revision, embed, url }))
         });
         tiles.collect()
     }

@@ -8,7 +8,7 @@ import { saidText } from '../../i18n/said.ts';
 import type { NoticeAction, PageProblem } from '../../parts/notice.ts';
 import { settingsPlace } from '../../settings-place.ts';
 import { hasPinnedWidget, parseWidgetRef, type BoardResponse } from '../../shared/index.ts';
-import { endedSentence, endedText, tileNameOutside } from '../../tile-names.ts';
+import { endedSentence, endedText, putAway, tileNameOutside } from '../../tile/index.ts';
 import { askBuilder, openSettings, showTile, tileTitle, type Around } from './words.ts';
 
 type FileProblem = BoardResponse['problems'][number];
@@ -118,7 +118,7 @@ function inFiles(around: Around): PageProblem[] {
 }
 
 function ofRunningTiles(around: Around): PageProblem[] {
-  return Object.entries(around.state.tileTrouble).map(([widget, { stopped, message }]) => {
+  return Object.entries(around.troubles).map(([widget, { stopped, message }]) => {
     const tile = tileTitle(around.board, { widget, title: null });
     return {
       key: `page:${stopped ? 'stopped' : 'error'}:${markOf(`${widget}\n${message}`)}`,
@@ -130,7 +130,7 @@ function ofRunningTiles(around: Around): PageProblem[] {
 }
 
 function ofRefreshes(around: Around): PageProblem[] {
-  return around.state.triggers.flatMap(({ id, type, status, widget, message, messageSaid }) => {
+  return around.tasks.flatMap(({ id, type, status, widget, message, messageSaid }) => {
     if (type !== 'refresh' || status !== 'failed' || !widget || parseWidgetRef(widget)) return [];
     return {
       key: `page:refresh:${id}`,
@@ -139,7 +139,7 @@ function ofRefreshes(around: Around): PageProblem[] {
       sentence: message ? saidText(message, messageSaid) : null,
       action: show(around, widget),
       // It goes from its tile too, whose strip sent the person here.
-      gone: () => client.dismissTrigger(id),
+      gone: () => putAway(id),
     };
   });
 }

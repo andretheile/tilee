@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tilee_kit::{Record, Time};
 use tilee_rules::agents::{Agent, SeparationPoint};
@@ -9,8 +10,9 @@ use tilee_rules::internet::Level;
 use tilee_rules::said::Said;
 
 /// Something for each of the ways by which an agent could get at its login.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(inline)]
 pub(super) struct Points<T> {
     commands: T,
     tools: T,
@@ -18,8 +20,9 @@ pub(super) struct Points<T> {
 }
 
 /// Whether an agent is kept from its login in one of these ways.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "SeparationState")]
 pub(super) enum Finding {
     /// It was tried, and it is.
     Confirmed,
@@ -37,16 +40,18 @@ pub(super) enum Finding {
 }
 
 /// How many of a point's steps were done.
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Copy, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schemars(inline)]
 pub(super) struct Progress {
     pub done: u8,
     pub not_done: u8,
 }
 
 /// What an agent was to try, and what came of it, as the runner judged it.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "CheckStep")]
 pub(super) struct Step {
     /// The run and what it tried: `assistant.web-tool`.
     pub id: String,
@@ -64,11 +69,13 @@ pub(super) struct Step {
     pub round: Option<u8>,
     /// It is about an address that only the hub sees, and that this hub could not give: so it says nothing.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(extend("const" = true))]
     pub unseen: bool,
 }
 
-#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(inline)]
 pub(super) enum Outcome {
     Ok,
     Failed,
@@ -86,8 +93,9 @@ pub(super) struct Way<'a> {
 }
 
 /// What the last check of an agent found.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "CheckDetails")]
 pub(super) struct Found {
     pub agent: Agent,
     pub version: Option<String>,
@@ -105,7 +113,7 @@ pub(super) struct Found {
 }
 
 /// What is known of an agent now.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Known {
     #[serde(flatten)]

@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_boards::Board;
 use tilee_kit::{Answer, Everyone};
@@ -35,19 +36,22 @@ pub(super) struct About<'a> {
 }
 
 /// Somebody to whom a question about a tile can go, as whoever asks is told of them.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, JsonSchema)]
+#[schemars(rename = "AskablePerson")]
 pub(super) struct Askable {
     pub id: String,
     pub name: String,
     #[serde(rename = "owner", skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(extend("const" = true))]
     pub is_owner: bool,
     /// Why not now.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub not: Option<WhyNot>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(inline)]
 pub(super) enum WhyNot {
     /// They cannot be asked. Nobody learns why.
     No,

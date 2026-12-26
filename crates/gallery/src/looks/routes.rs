@@ -9,6 +9,7 @@ use axum::http::StatusCode;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use tilee_boards::Answered;
 use tilee_check::gallery::{After, Worded, Words};
 use tilee_kit::typed::{Body, Done, Written, get, post};
 use tilee_kit::{Answer, Caller, Routes, Who};
@@ -172,21 +173,18 @@ struct Take {
 
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "TakeLookResponse")]
-struct Taken {
+struct Taken<'a> {
     /// What the look is called on the board.
-    look: TileName,
-    /// By this the page hears how it went.
-    trigger: String,
-    /// How it went, where the hub keeps the board.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    outcome: Option<Value>,
+    look: &'a TileName,
+    #[serde(flatten)]
+    changed: Answered<'a>,
 }
 
-async fn take(State(looks): On, caller: Caller, Path(id): Path<String>, sent: Body<Take>) -> Answer<(StatusCode, Json<Taken>)> {
+async fn take(State(looks): On, caller: Caller, Path(id): Path<String>, sent: Body<Take>) -> Answer<(StatusCode, Written<Taken<'static>>)> {
     only_a_person(&caller, "taking a look is the person's, on the page")?;
     let Take { version, replaces, overwrite, theme } = sent.json(SMALL).await?;
-    let Took { name, trigger, outcome } = looks.take(&caller, named(&id)?, Wanted { version, replaces, overwrite, theme }).await?;
-    Ok((StatusCode::ACCEPTED, Json(Taken { look: name, trigger, outcome })))
+    let Took { name, changed } = looks.take(&caller, named(&id)?, Wanted { version, replaces, overwrite, theme }).await?;
+    Ok((StatusCode::ACCEPTED, Written::<Taken<'static>>::json(Taken { look: &name, changed: changed.told() })))
 }
 
 /// What a person says yes to when they share a look of theirs with the others here.

@@ -23,9 +23,10 @@ use crate::{Boards, TileId, View};
 
 /// What a tile is to hold: any JSON, of at most 1 MB, as `JSON.stringify` writes it. That is how it is kept and told, and it
 /// may be nested deeper than a [`Value`].
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, JsonSchema)]
 #[serde(transparent)]
-pub struct Data(Box<RawValue>);
+#[schemars(inline)]
+pub struct Data(#[schemars(with = "Value")] Box<RawValue>);
 
 impl Data {
     pub const MOST: usize = 1024 * 1024;

@@ -3,8 +3,10 @@
 // the board was in view (the builder, another device) is marked where it stands and nothing scrolls.
 
 import { useEffect, useRef } from 'react';
+import { toChat } from './parts/to-chat.ts';
 import { allPinnedWidgets, folderOf, hasPinnedWidget, isFolder, type PinnedEntry } from './shared/index.ts';
 import type { BoardClient, ClientState } from './client.ts';
+import { useFirstStepsAsked } from './entry/index.ts';
 import { showWhenThere } from './show-place.ts';
 
 /** How long a new tile stays marked once it is on the screen. */
@@ -24,10 +26,10 @@ interface Options {
 export function useNewTiles({ client, state, layout, folder, active }: Options): (entry: PinnedEntry) => string | undefined {
   const { newTiles, tileToShow } = state;
   // The chat opens with the board, with text for its field, which takes the focus: the tile does not.
-  const chatOpens = useRef(state.chatDraft !== null);
+  const chatOpens = useRef(toChat.waits());
   // Back on the board after a tile was added elsewhere (the gallery, Shared with me): to the one added
   // last, unless the person asked for the First steps card.
-  const stepsAsked = useRef(state.firstStepsAsked !== null);
+  const stepsAsked = useRef(useFirstStepsAsked());
   useEffect(() => {
     if (stepsAsked.current) return;
     const now = client.getState();

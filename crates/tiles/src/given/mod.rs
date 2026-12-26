@@ -230,6 +230,12 @@ impl Given {
     }
 }
 
+/// What it says of a tile, which has a revision already.
+#[derive(Serialize)]
+struct Anew {
+    revision: String,
+}
+
 impl Part for Revisions {
     fn adds<'a>(&'a self, shown: &'a mut Shown) -> BoxFuture<'a, Answer<()>> {
         Box::pin(async {
@@ -243,7 +249,7 @@ impl Part for Revisions {
             let names: Vec<_> = own.iter().map(|(tile, _)| tile.name.clone()).collect();
             for (name, revision) in names.iter().zip(self.0.revisions(own).await?) {
                 if let Some(fields) = shown.tiles.get_mut(&**name) {
-                    fields.set("revision", revision);
+                    fields.add(Anew { revision });
                 }
             }
             Ok(())

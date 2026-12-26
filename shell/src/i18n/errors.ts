@@ -72,11 +72,11 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   invalid_reset: () => t('This link is not valid: it may have been used or have expired.'),
   invalid_language: () => t('This language cannot be chosen.'),
   invalid_timezone: () => t('That is not a time zone. Choose one from the list.'),
-  // Passkeys; Passkeys.tsx has its own words for the rest of their codes.
+  // Passkeys; entry/passkeys.ts has its own words for the rest of their codes.
   bad_passkey: () => t("That passkey didn't sign you in. Try again, or sign in with your password."),
   passkeys_off: () => t('This server offers no passkeys now. Sign in with your password.'),
   too_many_passkeys: () => t('A board has at most 10 passkeys. Remove one to add another.'),
-  // Sign-in through another service; SignIns.tsx has its own words where a place knows better.
+  // Sign-in through another service; entry/signing-in/providers.tsx has its own words where a place knows better.
   oidc_off: () => t('This server offers no sign-in through another service.'),
   unknown_provider: () => t('This server offers no sign-in through this service.'),
   oidc_unreachable: () => t("The other service doesn't answer right now. Try again in a while."),

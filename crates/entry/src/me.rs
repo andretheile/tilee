@@ -5,20 +5,22 @@ use std::sync::Arc;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::http::header::SET_COOKIE;
-use axum::response::{AppendHeaders, IntoResponse, Json};
-use axum::routing::{delete, get, post, put};
+use axum::response::{AppendHeaders, Json};
+use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use tilee_day::Day;
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::{Answer, Asks, By, Caller, Everyone, Place, Refusal, Routes, Sent, Who};
+use tilee_kit::typed::{Body, delete, get, post, put};
+use tilee_kit::{Answer, Asks, By, Caller, Confirmed, Everyone, Place, Refusal, Routes, Who};
+use tilee_rules::Language;
 use tilee_rules::clock::Zone;
 use tilee_rules::text::first_units;
 use tilee_storage::deleting::With;
-use tilee_storage::{Kind, LOCAL, Profile, Refusal as Refused, WorkspaceMode};
+use tilee_storage::{Kind, LOCAL, Named, Refusal as Refused, WorkspaceMode};
 
-use crate::deletion::{self, Asker, Sure};
-use crate::entry::{Entry, Person, language_of, no_language, not_signed_in};
+use crate::deletion::{self, Asker, IsDeleted, Sure};
+use crate::entry::{Entry, Person, WithCookies, language_of, no_language, not_signed_in};
 use crate::first_visit::{self, Stage};
 use crate::texts::{NO_TERMS, ToAccept};
 
@@ -27,10 +29,14 @@ const BODY: usize = 1024;
 const LEAVING: usize = 16 * 1024;
 
 /// The account that a session acts for, and what the page needs to know of it and of its person.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 pub(crate) struct Me {
-    user: Told,
+    /// The page account, while the session acts for one.
+    user: Named,
+    /// An IANA name; null until it is set.
     timezone: Option<String>,
+    /// Null until its person chose one.
+    #[schemars(with = "Option<Language>")]
     language: Option<String>,
     #[serde(flatten)]
     acting: Option<Acting>,
@@ -45,29 +51,30 @@ impl Me {
     }
 }
 
-/// An account as everybody may know it.
-#[derive(Debug, Serialize)]
-pub(crate) struct Told {
-    handle: String,
-    name: String,
-}
-
 /// What there is on a server only. All of it but the first visit and the workspace is the person's who signed in, also
 /// while they act for a page account.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct OnServer {
     /// They run this server.
     admin: bool,
     onboarding: Stage,
+    /// Their e-mail address, once they have shown that it is theirs.
+    #[schemars(extend("null" = true))]
     address: Option<String>,
     /// This server's name, as it is in addresses.
     server: String,
+    /// Tiles can be shared with people on other servers.
     #[serde(skip_serializing_if = "is_not")]
+    #[schemars(extend("const" = true))]
     other_servers: bool,
+    /// They came through an identity provider, and confirm with it where others give their password again.
     #[serde(skip_serializing_if = "is_not")]
+    #[schemars(extend("const" = true))]
     no_password: bool,
+    /// An administrator lets no agent build for them.
     #[serde(skip_serializing_if = "is_not")]
+    #[schemars(extend("const" = true))]
     no_builder: bool,
     workspace_mode: WorkspaceMode,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -75,26 +82,31 @@ struct OnServer {
 }
 
 /// While the session acts for a page account.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 struct Acting {
     kind: Kind,
-    actor: Told,
+    actor: Named,
 }
 
 /// What somebody chooses: their time zone, their language or both.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "MyChoice")]
 struct Choice {
     timezone: Option<String>,
     #[serde(default, deserialize_with = "given")]
+    #[schemars(with = "Option<Language>")]
     language: Option<Value>,
     /// The language is a page's guess from the browser, which never takes the place of what somebody chose.
     if_none: Option<bool>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "TermsAccepted")]
 struct Accepted {
+    /// The hash of the text that they saw.
     #[serde(default)]
+    #[schemars(!default, with = "String")]
     terms: Value,
 }
 
@@ -106,12 +118,6 @@ fn given<'de, D: Deserializer<'de>>(json: D) -> Result<Option<Value>, D::Error> 
 #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde asks so")]
 fn is_not(it: &bool) -> bool {
     !it
-}
-
-impl From<Profile> for Told {
-    fn from(Profile { handle, name, .. }: Profile) -> Self {
-        Self { handle, name }
-    }
 }
 
 /// `/api/me`, of which a hub without accounts has only who is signed in.
@@ -131,7 +137,7 @@ pub(crate) fn routes(entry: &Arc<Entry>, day: &Day) -> Routes {
 impl Entry {
     async fn show_me(State(this): State<Arc<Self>>, caller: Caller) -> Answer<Json<Me>> {
         if caller.by == By::Local {
-            let user = Told { handle: LOCAL.to_owned(), name: LOCAL.to_owned() };
+            let user = Named { handle: LOCAL.to_owned(), name: LOCAL.to_owned() };
             return Ok(Json(Me { user, timezone: None, language: None, acting: None, on_server: None }));
         }
         let kit = Arc::clone(&this.kit);
@@ -143,7 +149,7 @@ impl Entry {
     }
 
     /// The time zone is the account's, and the language the person's, also while they act for a page account.
-    async fn choose(State((this, day)): State<(Arc<Self>, Day)>, person: Person, sent: Sent) -> Answer<Json<Me>> {
+    async fn choose(State((this, day)): State<(Arc<Self>, Day)>, person: Person, sent: Body<Choice>) -> Answer<Json<Me>> {
         let Choice { timezone, language, if_none } = sent.json(BODY).await?;
         let language = language.map(|typed| language_of(&typed)?.ok_or_else(no_language)).transpose()?;
         if timezone.is_none() && language.is_none() {
@@ -179,7 +185,7 @@ impl Entry {
     }
 
     /// The person accepts the terms of use that their page showed them, also while they act for a page account.
-    async fn accept_terms(State(this): State<Arc<Self>>, person: Person, sent: Sent) -> Answer<Json<Me>> {
+    async fn accept_terms(State(this): State<Arc<Self>>, person: Person, sent: Body<Accepted>) -> Answer<Json<Me>> {
         let no_terms = || Refusal::missing("no_terms", NO_TERMS);
         if this.texts.terms.is_none() {
             return Err(no_terms());
@@ -201,11 +207,11 @@ impl Entry {
     }
 
     /// Deletes the account of whoever asks, for good.
-    async fn delete_me(State(this): State<Arc<Self>>, person: Person, asks: Asks, sent: Sent) -> Answer<impl IntoResponse> {
+    async fn delete_me(State(this): State<Arc<Self>>, person: Person, asks: Asks, sent: Body<Sure>) -> Answer<(StatusCode, Confirmed, WithCookies<Json<IsDeleted>>)> {
         if person.account != person.id {
             return Err(Refusal::conflict("acting_as_page", "you are acting for a page account: stop acting for it first, then delete your own account"));
         }
-        let sure: Sure = sent.json_if_any(LEAVING).await?;
+        let sure = sent.json_if_any(LEAVING).await?;
         let (kit, id) = (Arc::clone(&this.kit), Arc::clone(&person.id));
         let handle = kit.look_at_all(move |everyone| everyone.handle(&id)?.ok_or_else(not_signed_in)).await?;
         if !sure.is_of(&handle) {
@@ -230,7 +236,7 @@ impl Entry {
             })
         });
         delete.await?;
-        Ok((StatusCode::ACCEPTED, AppendHeaders([(SET_COOKIE, cookie)]), confirmed, Json(json!({ "deleted": true }))))
+        Ok((StatusCode::ACCEPTED, confirmed, (AppendHeaders(vec![(SET_COOKIE, cookie)]), Json(IsDeleted::FROM_NOW_ON))))
     }
 
     /// What `person` is told while their session acts for `account`, which is mostly themselves.

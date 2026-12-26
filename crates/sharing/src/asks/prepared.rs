@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tilee_boards::TileId;
@@ -28,7 +29,8 @@ use crate::tells::{Again, Tells};
 const LISTED: u32 = 300;
 
 /// A question that was prepared, as its person sees it.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, JsonSchema)]
+#[schemars(rename = "PreparedAsk")]
 pub(super) struct Prepared {
     pub(super) id: String,
     /// The tile as the person's board names it, and its title.

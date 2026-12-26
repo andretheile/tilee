@@ -276,10 +276,12 @@ impl IntoIterator for Underway {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Waiting {
+    /// In the conversation.
     queued: usize,
+    /// In the queue that it shares: the board's assistant and all tile chats have one.
     queued_in_mode: usize,
 }
 

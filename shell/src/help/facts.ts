@@ -2,7 +2,7 @@
 
 import type { HelpPartId } from '../i18n/help/parts.ts';
 import type { HelpFacts } from '../i18n/help/writing.ts';
-import type { Registration, SigninOptions } from '../shared/index.ts';
+import type { Registration, SigninOptions } from '../server/index.ts';
 
 /** What the page knows when it could not ask. */
 export const UNKNOWN_FACTS: HelpFacts = {

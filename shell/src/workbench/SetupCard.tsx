@@ -8,7 +8,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { CloseButton } from '../components/CloseButton.tsx';
 import { t } from '../i18n/index.ts';
-import { shownTitle } from '../tile-names.ts';
+import { shownTitle } from '../tile/index.ts';
 import { useWindow } from '../windows.ts';
 import { useCompact } from './compact.ts';
 import { JobStrip } from './JobStrip.tsx';

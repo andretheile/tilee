@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { KeyIcon, PlugIcon } from '../components/icons.tsx';
-import { PreviewFrame } from '../components/Preview.tsx';
+import { joinAnd, PreviewFrame } from '../tile/index.ts';
 import { t } from '../i18n/index.ts';
 import type { LibraryEntry, VisitorEntry } from '../server/index.ts';
 import type { ThemeTokens } from '../shared/index.ts';
-import { joinAnd } from '../tile-names.ts';
 import { byline, firstSentence, playbookSentence } from './words.ts';
 
 /** What all cards of one gallery have in common. */

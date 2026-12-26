@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use axum::response::IntoResponse as _;
 use futures_util::future::{BoxFuture, ready};
 use serde_json::{Value, json};
 use tilee_boards::origins::{self, Author, Origin};
@@ -71,7 +72,7 @@ fn whole(hub: &Hub, view: &str) -> Vec<Option<String>> {
 }
 
 async fn answer(changed: Changed) -> Value {
-    let body = axum::body::to_bytes(changed.answer().into_body(), 100_000).await.unwrap();
+    let body = axum::body::to_bytes(changed.answer().into_response().into_body(), 100_000).await.unwrap();
     serde_json::from_slice(&body).unwrap()
 }
 

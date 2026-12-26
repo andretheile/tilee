@@ -4,7 +4,7 @@
 import type { BoardResponse, StyleLook, ThemeTokens } from '../shared/index.ts';
 import { memo, useMemo } from 'react';
 import { useLook } from '../look.ts';
-import { boardTitle } from '../tile-names.ts';
+import { boardTitle } from '../tile/index.ts';
 import { MOTIFS, patternOf } from '../looks/ornament.ts';
 
 const SPREAD = 1.03;

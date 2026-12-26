@@ -10,7 +10,7 @@ import { CloseButton } from '../components/CloseButton.tsx';
 import { AlertIcon, CheckIcon, SpinnerIcon, WrenchIcon } from '../components/icons.tsx';
 import { formatNumber, t } from '../i18n/index.ts';
 import type { Changes, TileUpdate } from '../server/index.ts';
-import { joinAnd } from '../tile-names.ts';
+import { joinAnd } from '../tile/index.ts';
 import { useWindow } from '../windows.ts';
 import { UpdateInstructions } from './Instructions.tsx';
 import { ChangesGo, OwnChanges } from './OwnChanges.tsx';

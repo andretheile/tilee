@@ -1,7 +1,9 @@
 //! The agents: which there are, which models each takes, and the words that the hub and a workspace's runner say to
 //! each other about them.
 
-use schemars::JsonSchema;
+use std::borrow::Cow;
+
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -12,6 +14,7 @@ use crate::text::units;
 
 words! {
     /// An agent, in the order the page lists them. How each is run, the runner's adapters say.
+    #[schemars(rename = "AgentName")]
     Agent, "an agent" {
         Claude = "claude",
         Codex = "codex",
@@ -202,6 +205,16 @@ impl StaySignedIn {
 impl From<StaySignedIn> for Value {
     fn from(stay: StaySignedIn) -> Self {
         stay.0.map_or(json!("always"), |hours| json!(hours))
+    }
+}
+
+impl JsonSchema for StaySignedIn {
+    fn schema_name() -> Cow<'static, str> {
+        "StaySignedIn".into()
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        json_schema!({ "description": "For how long an agent stays signed in: always, or so many hours.", "enum": Self::ALL })
     }
 }
 

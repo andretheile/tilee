@@ -6,7 +6,7 @@
 // field asks the hub for tiles; looks and ideas are filtered by their words here.
 
 import { useCallback, useEffect, useId, useState } from 'react';
-import { chosenTile, forgetChosenTile } from '../chosen-tile.ts';
+import { chosenTile, forgetChosenTile } from '../entry/index.ts';
 import { PlugIcon } from '../components/icons.tsx';
 import { LoadingCards } from '../components/Skeleton.tsx';
 import { errorSentence } from '../error-sentence.ts';

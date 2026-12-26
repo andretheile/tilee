@@ -7,8 +7,9 @@
 // and comes at the end of its new column; a folder made from a tile takes the tile's. A tile's collapse
 // (`collapsed`) is the tile's own: it goes with the tile into a folder and out of one.
 
-import { collapsedOf, folderByKey, folderName, folderTiles, GROUP_TITLE_MAX, isFolder, normalizePinnedEntry, tileReach, WIDGET_NAME_PATTERN, type BoardResponse, type PinnedEntry, type PinnedFolder, type PinnedTile } from './shared/index.ts';
+import { collapsedOf, folderByKey, folderName, folderTiles, isFolder, normalizePinnedEntry, tileReach, WIDGET_NAME_PATTERN, type BoardResponse, type PinnedEntry, type PinnedFolder, type PinnedTile } from './shared/index.ts';
 import { firstFree, place } from './layout.ts';
+import { checkFolderName } from './rules/board-rules.ts';
 
 /** The board without the tiles that are for its owner alone, on the grid or in a folder: for a wall, which anybody reads. */
 export function withoutOwnersTiles(board: BoardResponse): BoardResponse {
@@ -22,7 +23,7 @@ export function withoutOwnersTiles(board: BoardResponse): BoardResponse {
 }
 
 /** A folder made from a tile stands where the tile stood, at this size. */
-export const NEW_FOLDER_SIZE = { w: 3, h: 3 };
+const NEW_FOLDER_SIZE = { w: 3, h: 3 };
 
 /** The board with folder `key`'s tiles replaced by `tiles` (its own grid); without a tile it goes. */
 export function withFolderTiles(layout: readonly PinnedEntry[], key: string, tiles: readonly PinnedEntry[]): PinnedEntry[] {
@@ -140,12 +141,6 @@ export function folderKeyFor(name: string, taken: ReadonlySet<string>, own: stri
   }
 }
 
-/** A folder's name as it is kept: trimmed; null when it is no name (empty, or longer than 60 characters). */
-export function checkFolderName(name: string): string | null {
-  const trimmed = name.trim();
-  return trimmed.length >= 1 && trimmed.length <= GROUP_TITLE_MAX ? trimmed : null;
-}
-
 /**
  * The board with the tile of `widget` (on the board) made into folder `key` named `name`: the folder
  * stands where the tile stood, 3 by 3, pushing what it would cover down, and holds the tile at its
@@ -167,6 +162,19 @@ export function newFolderWith(layout: readonly PinnedEntry[], widget: string, ke
   const next = [...layout];
   next[index] = folder;
   return place(next, index, { x: tile.x, y: tile.y, ...NEW_FOLDER_SIZE });
+}
+
+/**
+ * The board with a new folder named `name` that holds tiles that others share with the person, at the
+ * board's first free spot; one that stood elsewhere on the board moves into it.
+ */
+export function newFolderOf(board: BoardResponse, tiles: readonly { ref: string; size: { w: number; h: number } }[], name: string): PinnedEntry[] {
+  const { pinned } = board.board;
+  const key = folderKeyFor(name, new Set([...Object.keys(board.widgets), ...pinned.filter(isFolder).map((folder) => folder.folder)]));
+  const next = tiles.reduce<PinnedEntry[]>((layout, { ref }) => withoutTile(layout, ref), [...pinned]);
+  const subTiles: PinnedTile[] = [];
+  for (const { ref, size } of tiles) subTiles.push({ widget: ref, ...firstFree(subTiles, size) });
+  return [...next, { folder: key, groupTitle: name, ...firstFree(next, NEW_FOLDER_SIZE), subTiles }];
 }
 
 /** The board with folder `key` changed by `change`; the same board when there is no such folder. */

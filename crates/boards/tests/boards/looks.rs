@@ -20,7 +20,7 @@ fn cookbook() -> Value {
 async fn writes(hub: &Hub, name: &str, text: Option<&str>) -> (u16, String) {
     let look = Edit::Look { name: name.try_into().unwrap(), text: text.map(str::to_owned), wear: None };
     match hub.boards.change(&session("cara"), look).await {
-        Ok(changed) => (changed.answer().status().as_u16(), String::new()),
+        Ok(changed) => (changed.answer().0.as_u16(), String::new()),
         Err(refusal) => (refusal.status().as_u16(), refusal.code().to_owned()),
     }
 }

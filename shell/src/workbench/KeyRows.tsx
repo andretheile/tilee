@@ -11,7 +11,7 @@ import { fullTime } from '../hooks.ts';
 import { secretNameText } from '../i18n/errors.ts';
 import { t } from '../i18n/index.ts';
 import type { Secrets } from '../server/index.ts';
-import { joinAnd } from '../tile-names.ts';
+import { joinAnd } from '../tile/index.ts';
 import type { KeyPlace } from './key-place.ts';
 import { useTitleOf, useWaking } from './surroundings.ts';
 

@@ -15,14 +15,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { chunk, type Chunk } from '../chunks.ts';
 import { StandardLookUnlessBoard } from '../components/Backdrop.tsx';
-import { PageFoot } from '../components/Foot.tsx';
+import { PageFoot } from '../parts/Foot.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
 import { useChunk } from '../hooks.ts';
 import type { HelpPartId } from '../i18n/help/parts.ts';
 import type { HelpWriter } from '../i18n/help/writing.ts';
 import { t, useLanguage, type Language } from '../i18n/index.ts';
-import type { SigninOptions } from '../shared/index.ts';
-import { askSigninOptions, knownAppName, knownSigninOptions } from '../signin-options.ts';
+import { askSigninOptions, knownAppName, knownSigninOptions, type SigninOptions } from '../server/index.ts';
 import { helpAddress } from './address.ts';
 import { Documentation } from './Documentation.tsx';
 import { helpFacts } from './facts.ts';

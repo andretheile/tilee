@@ -4,7 +4,7 @@
 
 import { useState } from 'react';
 import { BackIcon, SpinnerIcon } from '../components/icons.tsx';
-import { PreviewFrame } from '../components/Preview.tsx';
+import { PreviewFrame } from '../tile/index.ts';
 import { LoadingRows } from '../components/Skeleton.tsx';
 import { fullTime } from '../hooks.ts';
 import { t } from '../i18n/index.ts';

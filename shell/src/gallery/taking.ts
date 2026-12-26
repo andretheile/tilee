@@ -2,20 +2,19 @@
 // lives there. One at a time.
 
 import { language } from '../i18n/index.ts';
-import { store } from '../parts/store.ts';
+import { held, useHeld } from '../parts/held.ts';
 import { HubError } from '../request.ts';
-import { askOnce, outcomeOf, whenSignedOut, type TakeRequest, type TakeResponse, type TileUpdateRequest } from '../server/index.ts';
+import { askOnce, outcomeOf, type TakeRequest, type TakeResponse, type TileUpdateRequest } from '../server/index.ts';
 import type { TriggerOutcome } from '../shared/index.ts';
 import type { Surroundings } from './surroundings.ts';
 
 /** The packages of a project are installed before the tile comes, for up to the hub's twenty minutes. */
 const INSTALLING_MS = 22 * 60_000;
 
-const taking = store(false);
-whenSignedOut(() => taking.set(false));
+const taking = held(false);
 
 /** Whether a take or an update of this page is on its way: every button for one waits. */
-export const useTaking = taking.use;
+export const useTaking = (): boolean => useHeld(taking);
 
 /** While one waits, another is refused here as the hub would refuse it. */
 async function alone<T>(take: () => Promise<T>): Promise<T> {

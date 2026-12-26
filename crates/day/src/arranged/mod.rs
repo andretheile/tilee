@@ -7,6 +7,7 @@ mod routes;
 mod summary;
 
 use jiff::civil::Date;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tilee_chat::RoutineRef;
 use tilee_kit::{Answer, Own, Time};
@@ -37,7 +38,8 @@ struct Order {
 }
 
 /// An order as the page and a run have it.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "ArrangedShown")]
 pub(crate) struct Shown {
     order: Vec<String>,
     /// The title of the routine that sent it.

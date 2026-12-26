@@ -4,9 +4,10 @@
 // tile's data: every required setting has a value and the person saved them once.
 
 import { useCallback, useEffect, useState } from 'react';
-import { accountMark } from '../marks.ts';
+import { accountMark } from '../parts/account-mark.ts';
 import { useLoaded } from '../server/index.ts';
 import { settingsStepDone, setupAction, setupDone, type TileRunInfo, type WidgetSetupStep } from '../shared/index.ts';
+import { ensureData, subscribeData } from '../tile/index.ts';
 import { connectors } from './connectors.ts';
 import { useProject } from './projects.ts';
 import { secrets } from './secrets.ts';
@@ -40,13 +41,12 @@ interface Setting {
 
 /** What a tile's data says of itself; null while it is not known. */
 function useTileData(tile: string, wanted: boolean): { value: unknown } | null {
-  const { tileData } = useSurroundings();
   const [data, setData] = useState<{ value: unknown } | null>(null);
   useEffect(() => {
     if (!wanted) return;
     let live = true;
-    const off = tileData.hear(tile, (entry) => live && setData({ value: entry.data }));
-    tileData.load(tile).then(
+    const off = subscribeData(tile, (entry) => live && setData({ value: entry.data }));
+    ensureData(tile).then(
       (entry) => live && setData({ value: entry.data }),
       // Data that cannot be read says nothing is done; the card then shows, never an error.
       () => live && setData((now) => now ?? { value: null }),
@@ -55,7 +55,7 @@ function useTileData(tile: string, wanted: boolean): { value: unknown } | null {
       live = false;
       off();
     };
-  }, [tileData, tile, wanted]);
+  }, [tile, wanted]);
   return data;
 }
 

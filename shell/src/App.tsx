@@ -8,19 +8,18 @@ import { isReservedHandle, OPERATOR_TEXT_ADDRESSES, OPERATOR_TEXTS } from './sha
 import { chunk } from './chunks.ts';
 import { StandardLookUnlessBoard } from './components/Backdrop.tsx';
 import { PageBuildNotice, ReachBanner } from './components/Connection.tsx';
-import { ExploreView } from './components/Explore.tsx';
-import { PageView } from './components/PageView.tsx';
 import { BoardStatus, Part, PartFailed } from './components/Part.tsx';
-import { PublicPage } from './components/PublicPage.tsx';
 import { useApplyTheme, usePath, useThemeTokens, WAITING_THEME } from './hooks.ts';
 import { useLanguage } from './i18n/index.ts';
 import { wall } from './wall.ts';
 import { LoadingRows } from './components/Skeleton.tsx';
+import { ExploreView, PageView, PublicPage } from './visitors/index.ts';
 
 const boardPart = chunk(() => import('./BoardApp.tsx'));
 const helpPart = chunk(() => import('./help/index.ts'));
 const noticePart = chunk(() => import('./components/Notices.tsx'));
 const wallPart = chunk(() => import('./components/Wall.tsx'));
+const visitorBoard = chunk(() => import('./page/VisitorBoard.tsx'));
 
 const PUBLIC_ROUTE = /^\/p\/([A-Za-z0-9_-]{1,100})\/?$/;
 const EXPLORE_ROUTE = /^\/explore\/?$/;
@@ -79,7 +78,7 @@ function Routes() {
     );
   }
   const handle = PAGE_ROUTE.exec(path)?.[1];
-  if (handle && !isReservedHandle(handle)) return <PageView key={handle} handle={handle} />;
+  if (handle && !isReservedHandle(handle)) return <PageView key={handle} handle={handle} board={visitorBoard} />;
   return (
     <Part of={boardPart} waiting={(failed) => <BoardComing failed={failed} />}>
       {({ BoardApp }) => <BoardApp path={path} />}

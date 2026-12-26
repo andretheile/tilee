@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { LoadingRows } from '../components/Skeleton.tsx';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
+import { useHeld } from '../parts/held.ts';
 import { useAnswer } from '../parts/use-answer.ts';
 import type { AdminProposal } from '../server/index.ts';
 import { hostFailure } from './host-failure.ts';
@@ -18,7 +19,7 @@ import { proposalStateText } from './words.ts';
 
 export function ProposalsSettings() {
   const { value: data, error, again } = useAnswer(adminProposals, [useLibraryNews()]);
-  const open = openProposal.use();
+  const open = useHeld(openProposal);
   useEffect(() => () => openProposal.set(null), []);
   if (!data) return error ? <p className="share-hint settings-body">{decisionError(error)}</p> : <LoadingRows />;
   if (open) return <ProposalOpened id={open} onBack={() => openProposal.set(null)} onChanged={again} />;

@@ -1,5 +1,5 @@
 // Trying a look before it is taken: the card of one that the builder made, under its answer
-// (Chat.tsx), and the line that stays in sight on every page of the board while the person tries that
+// (chat/OwnCards.tsx), and the line that stays in sight on every page of the board while the person tries that
 // one or one of the gallery (SignedIn.tsx). Trying is this page's alone: nothing is sent before "Use
 // this look" (client.tryLook).
 

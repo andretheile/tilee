@@ -117,7 +117,7 @@ export const de = {
   'Your board': 'Dein Board',
   'Your AI is offline': 'Deine KI ist offline',
 
-  // --- Signing in, the invitation page, a new password (Account.tsx) -------------------------------
+  // --- Signing in, the invitation page, a new password (entry/signing-in/) -------------------------------
   'to your board': 'bei deinem Board',
   'Your account @{handle} was deleted.': 'Dein Konto @{handle} wurde gelöscht.',
   Password: 'Passwort',
@@ -183,7 +183,7 @@ export const de = {
   // On the help's last page, "Where this help ends".
   'How Tilee is built, for developers': 'Wie Tilee gebaut ist, für Entwicklerinnen und Entwickler',
 
-  // --- Errors of signing in and of an invitation (Account.tsx) -------------------------------------
+  // --- Errors of signing in and of an invitation (entry/forms.tsx) -------------------------------------
   'The server is restarting. Try again in a moment.': 'Der Server startet gerade neu. Versuch es gleich nochmal.',
   'Too many attempts from here. Wait 15 minutes, then try again.': 'Zu viele Versuche von hier. Warte 15 Minuten und versuch es dann nochmal.',
   'The server is busy checking other sign-ins. Try again in a moment.': 'Der Server prüft gerade andere Anmeldungen. Versuch es gleich nochmal.',
@@ -195,7 +195,7 @@ export const de = {
     'Auf diesem Server ist gerade kein Platz für ein neues Board. Frag die Person, die dir den Link geschickt hat.',
   'The password must have at least {n} characters.': 'Das Passwort muss mindestens {n} Zeichen haben.',
 
-  // --- The account menu and the settings' entries (Account.tsx, settings-entries.ts) ---------------
+  // --- The account menu and the settings' entries (AccountMenu.tsx, settings-entries.ts) ---------------
   Account: 'Konto',
   'Page account': 'Seitenkonto',
   'Account: {name}': 'Konto: {name}',
@@ -225,7 +225,7 @@ export const de = {
   'Not set': 'Nicht festgelegt',
   'Sign out': 'Abmelden',
 
-  // --- Addresses and codes: signing in, registering, a forgotten password, the account's address (Mail.tsx, Account.tsx)
+  // --- Addresses and codes: signing in, registering, a forgotten password, the account's address (entry/)
   'E-mail address or handle': 'E-Mail-Adresse oder Benutzername',
   "That address or handle and that password don't match.": 'Adresse oder Benutzername und Passwort passen nicht zusammen.',
   'Forgot your password?': 'Passwort vergessen?',
@@ -358,10 +358,10 @@ export const de = {
   'See also: {parts}': 'Siehe auch: {parts}',
   'The help could not be loaded. Check your connection, or reload the page.': 'Die Hilfe konnte nicht geladen werden. Prüf deine Verbindung oder lade die Seite neu.',
 
-  // --- The time zone (Account.tsx) -----------------------------------------------------------------
+  // --- The time zone (Timezone.tsx) -----------------------------------------------------------------
   "Use this device's: {zone}": 'Zeitzone dieses Geräts: {zone}',
 
-  // --- Shared with me (Sharing.tsx) ----------------------------------------------------------------
+  // --- Shared with me (sharing/) ----------------------------------------------------------------
   Sharing: 'Teilen',
   Admin: 'Admin',
   'Your lists': 'Deine Listen',
@@ -371,7 +371,7 @@ export const de = {
   'Shared by {name}': 'Geteilt von {name}',
   'This tile is not shared with you, or there is none at this address.': 'Diese Kachel ist nicht mit dir geteilt, oder unter dieser Adresse gibt es keine.',
 
-  // --- Your lists (Sharing.tsx) --------------------------------------------------------------------
+  // --- Your lists (sharing/) --------------------------------------------------------------------
   'A list is a group of people, such as your family. Share a tile with a list and everyone on it sees it. Only you see what a list is called and who is on it.':
     'Eine Liste ist eine Gruppe von Leuten, etwa deine Familie. Teilst du eine Kachel mit einer Liste, sehen sie alle darauf. Nur du siehst, wie eine Liste heißt und wer darauf steht.',
   'Who shares with you by name': 'Wer namentlich mit dir teilt',
@@ -406,7 +406,7 @@ export const de = {
   'You always see your own tiles; add other people.': 'Deine eigenen Kacheln siehst du sowieso; füge andere Leute hinzu.',
   'You already have a list with that name.': 'Du hast schon eine Liste mit diesem Namen.',
 
-  // --- Tiles between servers (OtherServers.tsx) -----------------------------------------------------
+  // --- Tiles between servers (sharing/) -----------------------------------------------------
   '{name} (@{handle})': '{name} (@{handle})',
   '{server} cannot prove that it runs an unchanged Tilee.': '{server} kann nicht nachweisen, dass dort ein unverändertes Tilee läuft.',
   unproven: 'nicht nachgewiesen',
@@ -481,7 +481,7 @@ export const de = {
   'The tile or the other server changed meanwhile, so nothing was shared. Look at it once more.':
     'Die Kachel oder der andere Server hat sich inzwischen geändert, darum wurde nichts geteilt. Schau es dir noch einmal an.',
 
-  // --- The share dialog (ShareDialog.tsx) ----------------------------------------------------------
+  // --- The share dialog (sharing/) ----------------------------------------------------------
   'Can look': 'Nur ansehen',
   'Can tick and add': 'Abhaken und ergänzen',
   'The builder is still working on this tile. You can share it when it is finished.':
@@ -536,7 +536,7 @@ export const de = {
     'Sie können sie nie ändern und sehen nie, wer sie geändert hat. Suchmaschinen werden gebeten, wegzubleiben. Widerrufst du den Link, funktioniert er sofort nicht mehr.',
   'Manage your lists': 'Deine Listen verwalten',
 
-  // --- A page (PageView.tsx) -----------------------------------------------------------------------
+  // --- A page (visitors/) -----------------------------------------------------------------------
   'The server answered {status}.': 'Der Server hat mit {status} geantwortet.',
   'Your page is off': 'Deine Seite ist aus',
   'No page here': 'Keine Seite hier',
@@ -567,14 +567,14 @@ export const de = {
   '{title}, by {name}': '{title}, von {name}',
   '{title}, by {name} (@{handle})': '{title}, von {name} (@{handle})',
 
-  // --- A public link (PublicPage.tsx) --------------------------------------------------------------
+  // --- A public link (visitors/) --------------------------------------------------------------
   'Shared tile': 'Geteilte Kachel',
   'Its owner may have stopped sharing it. Ask them for a new link.':
     'Vielleicht wird es nicht mehr geteilt. Bitte die Person, die es geteilt hat, um einen neuen Link.',
   '{title}, shared by {name}': '{title}, geteilt von {name}',
   'Shared by {name}, a user of {app}': 'Geteilt von {name}, auf {app}',
 
-  // --- Explore (Explore.tsx) -----------------------------------------------------------------------
+  // --- Explore (visitors/) -----------------------------------------------------------------------
   Explore: 'Entdecken',
   'Explore is not on here': 'Entdecken ist hier nicht eingeschaltet',
   'This server does not list its pages.': 'Dieser Server listet seine Seiten nicht auf.',
@@ -1548,7 +1548,7 @@ export const de = {
   'Connect {agent} again first.': 'Verbinde zuerst {agent} wieder.',
   'A message may have at most {max} characters.': 'Eine Nachricht darf höchstens {max} Zeichen haben.',
 
-  // --- Chat: files (attachments.ts) ----------------------------------------------------------------
+  // --- Chat: files (chat/attachments.ts) ----------------------------------------------------------------
   'You can attach files once this server is updated. Ask your administrator.':
     'Dateien lassen sich anhängen, sobald dieser Server ein Update hat. Frag deinen Admin.',
   'Your space for files and the database is full. Make room before you attach files.':
@@ -2885,7 +2885,7 @@ export const de = {
   'Add a manager to {account} by handle': 'Jemanden per Benutzername als Verwalter von {account} hinzufügen',
   'Add manager': 'Verwalter hinzufügen',
 
-  // --- Deleting an account: Settings, Account, and a page account (DeleteAccount.tsx) ---
+  // --- Deleting an account: Settings, Account, and a page account (entry/Confirm.tsx) ---
   'Delete your account': 'Dein Konto löschen',
   'You are an administrator of this server, so your account is not deleted from here.': 'Du bist Admin dieses Servers, deshalb wird dein Konto nicht hier gelöscht.',
   'An administrator’s account is not deleted here. The administrator’s guide says how.':
@@ -4382,7 +4382,7 @@ export const de = {
   'New folder…': 'Neuer Ordner…',
   'Name of the new folder': 'Name des neuen Ordners',
   'Create folder': 'Ordner anlegen',
-  // A folder's Share (FolderShare.tsx): its own tiles shared with the same people in one go.
+  // A folder's Share (sharing/): its own tiles shared with the same people in one go.
   'Share the tiles of “{folder}”': 'Die Kacheln von „{folder}“ teilen',
   'Each of your tiles in it is shared with the people you choose, as if you shared it on its own. The folder itself is not shared.':
     'Jede deiner Kacheln darin wird mit den Leuten geteilt, die du wählst, als hättest du sie einzeln geteilt. Der Ordner selbst wird nicht geteilt.',
@@ -5376,7 +5376,7 @@ export const de = {
     'Die Anweisungen für den Assistenten der Kachel {name} haben sich geändert, seit die Aktualisierung gezeigt wurde, deshalb wurde nichts aktualisiert. Sieh dir die Aktualisierung noch einmal an.',
   'What your assistant follows when it works with “{title}”. They came with the tile from the gallery.':
     'Was dein Assistent befolgt, wenn er mit „{title}“ arbeitet. Sie kamen mit der Kachel aus der Galerie.',
-  // Worum ein Lauf in den Einstellungen bittet: Änderungen, ein Schlüssel, eine Seite (ChangeCard.tsx, SettingsCards.tsx, page/notices/chat.tsx).
+  // Worum ein Lauf in den Einstellungen bittet: Änderungen, ein Schlüssel, eine Seite (ChangeCard.tsx, chat/AskedSettings.tsx, page/notices/chat.tsx).
   'Proposed change of your settings': 'Vorgeschlagene Änderung deiner Einstellungen',
   'A change of your settings waits for your yes': 'Eine Änderung deiner Einstellungen wartet auf dein Ja',
   'Model of the builder': 'Modell des Builders',

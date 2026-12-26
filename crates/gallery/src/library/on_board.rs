@@ -10,7 +10,7 @@ use futures_util::future::BoxFuture;
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::json;
-use tilee_boards::{Board, Part, Shown, Tile, To, View};
+use tilee_boards::{Board, Part, Shown, Tile, To, Types, View};
 use tilee_channels::{Asker, Notice};
 use tilee_kit::Answer;
 use tilee_rules::Language;
@@ -38,8 +38,10 @@ pub struct OnBoard {
 }
 
 /// There is something new for a tile: this version, or other files of a starter.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(inline)]
 pub struct Newer {
+    /// The files of a starter have no version.
     to: Option<u32>,
 }
 
@@ -117,8 +119,14 @@ impl Library {
     }
 }
 
-/// What the library adds to a board: that there is something new for a tile (`update`).
+/// What the library adds to a board: that there is something new for a tile.
 pub struct SaysNewer(pub Weak<Library>);
+
+#[derive(Serialize, JsonSchema)]
+struct OnTile {
+    /// What it was taken from has something newer.
+    update: Newer,
+}
 
 impl Part for SaysNewer {
     fn adds<'a>(&'a self, shown: &'a mut Shown) -> BoxFuture<'a, Answer<()>> {
@@ -128,9 +136,13 @@ impl Part for SaysNewer {
                 return Ok(());
             }
             for (name, _, newer) in library.news_for(&shown.caller.account, &shown.board).await? {
-                shown.tiles.entry(name.to_string()).or_default().set("update", newer);
+                shown.tiles.entry(name.to_string()).or_default().add(OnTile { update: newer });
             }
             Ok(())
         })
+    }
+
+    fn says(&self, types: &mut Types<'_>) {
+        types.tiles_may_have::<OnTile>();
     }
 }
