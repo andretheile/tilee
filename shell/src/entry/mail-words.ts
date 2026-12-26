@@ -22,6 +22,9 @@ export function mailMessage(error: unknown, where: Where, app: string): string {
       case 'too_many_attempts':
         if (where === 'address' || where === 'account') return t('Too many codes were asked for from here. Wait an hour, then try again.');
         return t('Too many attempts from here. Wait 15 minutes, then try again.');
+      case 'too_many_mails':
+        // From everybody together, so nothing that the person did.
+        return t('Many people are asking for a code right now, more than this server can send. Try again in {n} minute.|Many people are asking for a code right now, more than this server can send. Try again in {n} minutes.', { n: Number(error.details.minutes ?? 60) });
       case 'mail_unavailable':
         return t("We can't send e-mails right now. Please try again in a few minutes.");
       case 'busy':

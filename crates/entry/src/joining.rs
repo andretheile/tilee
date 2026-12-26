@@ -142,8 +142,7 @@ impl Joining {
             Limit::Address => too_many_codes("address").retry_after(wait),
             Limit::Client => too_many(wait, "too many sign-ups were asked for from your address today; try again tomorrow"),
             Limit::Day => {
-                let minutes = wait.0.as_secs().div_ceil(60);
-                self.entry.kit.log.seldom("codes.signups-full", &[("MAX_SIGNUPS_PER_DAY", &self.a_day), ("minutes", &minutes)]);
+                self.entry.kit.log.seldom("codes.signups-full", &[("MAX_SIGNUPS_PER_DAY", &self.a_day), ("minutes", &wait.minutes())]);
                 let message = "as many people signed up today as this server takes in a day; try again tomorrow";
                 Refusal::new(StatusCode::TOO_MANY_REQUESTS, "too_many_signups", message).retry_after(wait)
             }

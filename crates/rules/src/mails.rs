@@ -129,6 +129,11 @@ pub enum Report<'a> {
         code: &'a str,
         message: &'a str,
     },
+    /// A new workspace waits, because no machine has memory for one more that is awake.
+    WorkspaceWaits {
+        handle: &'a str,
+        message: &'a str,
+    },
     WorkspaceWakeFailed {
         handle: &'a str,
         code: &'a str,
@@ -435,13 +440,19 @@ impl Mail<'_> {
 
 impl Report<'_> {
     /// Every [`Self::kind`] there is.
-    pub const KINDS: [&'static str; 5] = ["workspace-failed", "workspace-wake-failed", "passkeys-address", "workspace-removal", "test"];
+    pub const KINDS: [&'static str; 6] = ["workspace-failed", "workspace-waits", "workspace-wake-failed", "passkeys-address", "workspace-removal", "test"];
 
     pub fn letter(&self, app: &str) -> Letter {
         let (subject, mut paragraphs) = match *self {
             Report::WorkspaceFailed { handle, code, message } => {
                 mail!("{app}: the workspace of @{handle} could not be made", "{code}", "{message}", "Try again in Settings, Accounts, or on the server with provision {handle}.",)
             }
+            Report::WorkspaceWaits { handle, message } => mail!(
+                "{app}: the workspace of @{handle} waits for memory",
+                "{message}",
+                "It is made as soon as another workspace sleeps, and the person is told that it takes longer. So are any more that come meanwhile, of which you get no mail.",
+                "If that takes too long, give the workspaces more memory (PROVISION_MEMORY_BUDGET), as far as the machine has it, or offer fewer of them (MAX_WORKSPACES).",
+            ),
             Report::WorkspaceWakeFailed { handle, code, message } => mail!(
                 "{app}: the workspace of @{handle} could not be woken",
                 "{code}",
@@ -468,7 +479,10 @@ impl Report<'_> {
     /// The handle of the account that it is about, if it is about one.
     pub fn about(&self) -> Option<&str> {
         match self {
-            Report::WorkspaceFailed { handle, .. } | Report::WorkspaceWakeFailed { handle, .. } | Report::WorkspaceToRemove { handle, .. } => Some(handle),
+            Report::WorkspaceFailed { handle, .. }
+            | Report::WorkspaceWaits { handle, .. }
+            | Report::WorkspaceWakeFailed { handle, .. }
+            | Report::WorkspaceToRemove { handle, .. } => Some(handle),
             Report::PasskeysMoved { .. } | Report::Test => None,
         }
     }
@@ -477,6 +491,7 @@ impl Report<'_> {
     pub fn kind(&self) -> &'static str {
         match self {
             Report::WorkspaceFailed { .. } => "workspace-failed",
+            Report::WorkspaceWaits { .. } => "workspace-waits",
             Report::WorkspaceWakeFailed { .. } => "workspace-wake-failed",
             Report::PasskeysMoved { .. } => "passkeys-address",
             Report::WorkspaceToRemove { .. } => "workspace-removal",
@@ -611,6 +626,7 @@ mod tests {
     fn every_report_has_its_kind() {
         let reports = [
             Report::WorkspaceFailed { handle: "anna", code: "", message: "" },
+            Report::WorkspaceWaits { handle: "anna", message: "" },
             Report::WorkspaceWakeFailed { handle: "anna", code: "", message: "" },
             Report::PasskeysMoved { from: "a.example.org", to: "b.example.org", passkeys: 2, accounts: 1 },
             Report::WorkspaceToRemove { handle: "anna", reason: "", until: "", command: "" },

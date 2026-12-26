@@ -148,6 +148,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   codes_off: () => t('This server sends no e-mails, so no code can be sent.'),
   invalid_address: () => t("That doesn't look like an e-mail address. Check it for typos."),
   too_many_codes: () => t("We've already sent several codes to this address. Use the newest one, or wait an hour and try again."),
+  too_many_mails: () => t('Many people are asking for a code right now, more than this server can send. Try again in an hour.'),
   mail_unavailable: () => t("We can't send e-mails right now. Please try again in a few minutes."),
   no_challenge: () => t('This page has expired. Enter your e-mail address again to get a new code.'),
   code_expired: () => t('That code has expired. Ask for a new one: it only takes a moment.'),
