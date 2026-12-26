@@ -12,14 +12,15 @@ import { ROOT } from '../support/hub.ts';
 import { claudeReady, expect, test } from '../support/server.ts';
 
 const FRAMES = path.join(ROOT, 'crates/runner/src/see/frames.json');
-/** With a page that is longer than any frame. In a list the first two stand open. */
+/** With a page that is longer than any frame. In a list the first two stand open. The third opens wide. */
 const TILES = { first: [0, 0, 3, 3], second: [3, 0, 6, 2], wide: [0, 3, 12, 2], high: [0, 5, 4, 5] } as const;
+const opensOf = (name: string) => (name === 'wide' ? { opens: 'wide' as const } : {});
 const LONG = '<!doctype html><html lang="en"><head><meta charset="utf-8"></head><body><div style="height: 3000px; background: #ccc"></div></body></html>';
 /** The looks in which the spacing is the person's own, with a bar or an edge of their own. */
 const COMPACT: ThemeStyle[] = ['calm', 'atelier', 'day', 'contrast', 'leaf'];
 
 type Size = [width: number, height: number];
-type Measured = Record<string, { w: number; h: number; frames: Record<string, Size> }[]>;
+type Measured = Record<string, { w: number; h: number; opens?: 'wide'; frames: Record<string, Size> }[]>;
 
 const sizeOf = (page: Page, name: string): Promise<Size> =>
   page.locator(`iframe[title="${name}"]`).first().evaluate((frame) => {
@@ -33,7 +34,7 @@ test('a tile has the frames in which its builder sees it', async ({ world, serve
   const board = (style: ThemeStyle, density: 'comfortable' | 'compact') => ({
     'theme.json': JSON.stringify({ ...themeBase(style), density }),
     'board.json': JSON.stringify({ version: 1, title: 'Frames', pinned: Object.entries(TILES).map(([widget, [x, y, w, h]]) => ({ widget, x, y, w, h })) }),
-    ...Object.fromEntries(Object.keys(TILES).flatMap((name) => [[`widgets/${name}/index.html`, LONG], [`widgets/${name}/widget.json`, JSON.stringify({ version: 1, title: name })]])),
+    ...Object.fromEntries(Object.keys(TILES).flatMap((name) => [[`widgets/${name}/index.html`, LONG], [`widgets/${name}/widget.json`, JSON.stringify({ version: 1, title: name, ...opensOf(name) })]])),
   });
   const { page, runner } = await claudeReady(world, 'frames', { files: () => board('calm', 'comfortable') });
   const session = await page.context().storageState();
@@ -57,13 +58,15 @@ test('a tile has the frames in which its builder sees it', async ({ world, serve
         await shown.locator(`iframe[title="${name}"]`).first().waitFor({ state: 'attached' });
         frames[`${device}, ${isLine ? 'as a line' : 'on the board'}`] = await sizeOf(shown, name);
       }
-      await shown.goto('/widget/first');
-      const opened = shown.locator('iframe[src*="view=open"]');
-      await opened.waitFor();
-      // The sheet comes up from below, at its size.
-      tiles[0]!.frames[`${device}, opened`] = await opened.evaluate((frame) => [(frame as HTMLElement).offsetWidth, (frame as HTMLElement).offsetHeight]);
+      for (const { name, frames } of tiles.filter(({ name }) => name === 'first' || name === 'wide')) {
+        await shown.goto(`/widget/${name}`);
+        const opened = shown.locator('iframe[src*="view=open"]');
+        await opened.waitFor();
+        // The sheet comes up from below, at its size.
+        frames[`${device}, opened`] = await opened.evaluate((frame) => [(frame as HTMLElement).offsetWidth, (frame as HTMLElement).offsetHeight]);
+      }
     }
-    measured[density === 'compact' ? `${style}, compact` : style] = tiles.map(({ w, h, frames }) => ({ w, h, frames }));
+    measured[density === 'compact' ? `${style}, compact` : style] = tiles.map(({ name, w, h, frames }) => ({ w, h, ...opensOf(name), frames }));
   }
   if (process.env.WRITE_FRAMES) fs.writeFileSync(FRAMES, `{\n${Object.entries(measured).map(([look, tiles]) => `  ${JSON.stringify(look)}: [\n${tiles.map((tile) => `    ${JSON.stringify(tile)}`).join(',\n')}\n  ]`).join(',\n')}\n}\n`);
   expect(measured).toEqual(JSON.parse(fs.readFileSync(FRAMES, 'utf8')));

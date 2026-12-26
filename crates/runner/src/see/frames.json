@@ -2,103 +2,103 @@
   "day": [
     {"w":3,"h":3,"frames":{"Computer, on the board":[286,254],"Computer, opened":[758,594],"Phone, on the board":[326,250],"Phone, opened":[360,590]}},
     {"w":6,"h":2,"frames":{"Computer, on the board":[590,150],"Phone, on the board":[326,146]}},
-    {"w":12,"h":2,"frames":{"Computer, on the board":[1198,150],"Phone, on the board":[326,146]}},
+    {"w":12,"h":2,"opens":"wide","frames":{"Computer, on the board":[1198,150],"Computer, opened":[1178,594],"Phone, on the board":[326,146],"Phone, opened":[360,590]}},
     {"w":4,"h":5,"frames":{"Computer, on the board":[387.3,462],"Phone, on the board":[326,458]}}
   ],
   "glaze": [
     {"w":3,"h":3,"frames":{"Computer, on the board":[317.8,273.7],"Computer, opened":[760,588],"Phone, on the board":[360,222],"Phone, opened":[360,582]}},
     {"w":6,"h":2,"frames":{"Computer, on the board":[638.5,166.8],"Phone, on the board":[360,131]}},
-    {"w":12,"h":2,"frames":{"Computer, on the board":[1280,166.8],"Phone, on the board":[360,131]}},
+    {"w":12,"h":2,"opens":"wide","frames":{"Computer, on the board":[1280,166.8],"Computer, opened":[1180,588],"Phone, on the board":[360,131],"Phone, opened":[360,582]}},
     {"w":4,"h":5,"frames":{"Computer, on the board":[424.7,487.5],"Phone, on the board":[360,404]}}
   ],
   "leaf": [
     {"w":3,"h":3,"frames":{"Computer, on the board":[308,260],"Computer, opened":[756,564],"Phone, on the board":[352,254],"Phone, opened":[360,562]}},
     {"w":6,"h":2,"frames":{"Computer, on the board":[616,148],"Phone, on the board":[352,142]}},
-    {"w":12,"h":2,"frames":{"Computer, on the board":[1232,148],"Phone, on the board":[352,142]}},
+    {"w":12,"h":2,"opens":"wide","frames":{"Computer, on the board":[1232,148],"Computer, opened":[1176,564],"Phone, on the board":[352,142],"Phone, opened":[360,562]}},
     {"w":4,"h":5,"frames":{"Computer, on the board":[410.7,484],"Phone, on the board":[352,478]}}
   ],
   "lines": [
     {"w":3,"h":3,"frames":{"Computer, on the board":[576,330],"Computer, opened":[576,724],"Phone, on the board":[352,248],"Phone, opened":[360,566]}},
     {"w":6,"h":2,"frames":{"Computer, on the board":[576,222],"Phone, on the board":[352,144]}},
-    {"w":12,"h":2,"frames":{"Computer, as a line":[356,52],"Phone, as a line":[192,52]}},
+    {"w":12,"h":2,"opens":"wide","frames":{"Computer, as a line":[356,52],"Computer, opened":[576,724],"Phone, as a line":[192,52],"Phone, opened":[360,566]}},
     {"w":4,"h":5,"frames":{"Computer, as a line":[356,52],"Phone, as a line":[192,52]}}
   ],
   "terminal": [
     {"w":3,"h":3,"frames":{"Computer, on the board":[297.3,264],"Computer, opened":[748,592],"Phone, on the board":[334,246],"Phone, opened":[360,618]}},
     {"w":6,"h":2,"frames":{"Computer, on the board":[610.5,162],"Phone, on the board":[334,144]}},
-    {"w":12,"h":2,"frames":{"Computer, on the board":[1237.1,162],"Phone, on the board":[334,144]}},
+    {"w":12,"h":2,"opens":"wide","frames":{"Computer, on the board":[1237.1,162],"Computer, opened":[1168,592],"Phone, on the board":[334,144],"Phone, opened":[360,618]}},
     {"w":4,"h":5,"frames":{"Computer, on the board":[401.7,468],"Phone, on the board":[334,450]}}
   ],
   "calm": [
     {"w":3,"h":3,"frames":{"Computer, on the board":[286,258],"Computer, opened":[758,594],"Phone, on the board":[326,250],"Phone, opened":[360,590]}},
     {"w":6,"h":2,"frames":{"Computer, on the board":[590,154],"Phone, on the board":[326,146]}},
-    {"w":12,"h":2,"frames":{"Computer, on the board":[1198,154],"Phone, on the board":[326,146]}},
+    {"w":12,"h":2,"opens":"wide","frames":{"Computer, on the board":[1198,154],"Computer, opened":[1178,594],"Phone, on the board":[326,146],"Phone, opened":[360,590]}},
     {"w":4,"h":5,"frames":{"Computer, on the board":[387.3,466],"Phone, on the board":[326,458]}}
   ],
   "atelier": [
     {"w":3,"h":3,"frames":{"Computer, on the board":[286,262],"Computer, opened":[758,594],"Phone, on the board":[326,250],"Phone, opened":[360,590]}},
     {"w":6,"h":2,"frames":{"Computer, on the board":[590,158],"Phone, on the board":[326,146]}},
-    {"w":12,"h":2,"frames":{"Computer, on the board":[1198,158],"Phone, on the board":[326,146]}},
+    {"w":12,"h":2,"opens":"wide","frames":{"Computer, on the board":[1198,158],"Computer, opened":[1178,594],"Phone, on the board":[326,146],"Phone, opened":[360,590]}},
     {"w":4,"h":5,"frames":{"Computer, on the board":[387.3,470],"Phone, on the board":[326,458]}}
   ],
   "clean": [
     {"w":3,"h":3,"frames":{"Computer, on the board":[286,258],"Computer, opened":[758,594],"Phone, on the board":[326,250],"Phone, opened":[360,590]}},
     {"w":6,"h":2,"frames":{"Computer, on the board":[590,154],"Phone, on the board":[326,146]}},
-    {"w":12,"h":2,"frames":{"Computer, on the board":[1198,154],"Phone, on the board":[326,146]}},
+    {"w":12,"h":2,"opens":"wide","frames":{"Computer, on the board":[1198,154],"Computer, opened":[1178,594],"Phone, on the board":[326,146],"Phone, opened":[360,590]}},
     {"w":4,"h":5,"frames":{"Computer, on the board":[387.3,466],"Phone, on the board":[326,458]}}
   ],
   "paper": [
     {"w":3,"h":3,"frames":{"Computer, on the board":[286,258],"Computer, opened":[758,594],"Phone, on the board":[326,250],"Phone, opened":[360,590]}},
     {"w":6,"h":2,"frames":{"Computer, on the board":[590,154],"Phone, on the board":[326,146]}},
-    {"w":12,"h":2,"frames":{"Computer, on the board":[1198,154],"Phone, on the board":[326,146]}},
+    {"w":12,"h":2,"opens":"wide","frames":{"Computer, on the board":[1198,154],"Computer, opened":[1178,594],"Phone, on the board":[326,146],"Phone, opened":[360,590]}},
     {"w":4,"h":5,"frames":{"Computer, on the board":[387.3,466],"Phone, on the board":[326,458]}}
   ],
   "contrast": [
     {"w":3,"h":3,"frames":{"Computer, on the board":[284,256],"Computer, opened":[758,594],"Phone, on the board":[324,248],"Phone, opened":[360,590]}},
     {"w":6,"h":2,"frames":{"Computer, on the board":[588,152],"Phone, on the board":[324,144]}},
-    {"w":12,"h":2,"frames":{"Computer, on the board":[1196,152],"Phone, on the board":[324,144]}},
+    {"w":12,"h":2,"opens":"wide","frames":{"Computer, on the board":[1196,152],"Computer, opened":[1178,594],"Phone, on the board":[324,144],"Phone, opened":[360,590]}},
     {"w":4,"h":5,"frames":{"Computer, on the board":[385.3,464],"Phone, on the board":[324,456]}}
   ],
   "soft": [
     {"w":3,"h":3,"frames":{"Computer, on the board":[286,258],"Computer, opened":[758,594],"Phone, on the board":[326,250],"Phone, opened":[360,590]}},
     {"w":6,"h":2,"frames":{"Computer, on the board":[590,154],"Phone, on the board":[326,146]}},
-    {"w":12,"h":2,"frames":{"Computer, on the board":[1198,154],"Phone, on the board":[326,146]}},
+    {"w":12,"h":2,"opens":"wide","frames":{"Computer, on the board":[1198,154],"Computer, opened":[1178,594],"Phone, on the board":[326,146],"Phone, opened":[360,590]}},
     {"w":4,"h":5,"frames":{"Computer, on the board":[387.3,466],"Phone, on the board":[326,458]}}
   ],
   "neon": [
     {"w":3,"h":3,"frames":{"Computer, on the board":[286,258],"Computer, opened":[758,594],"Phone, on the board":[326,250],"Phone, opened":[360,590]}},
     {"w":6,"h":2,"frames":{"Computer, on the board":[590,154],"Phone, on the board":[326,146]}},
-    {"w":12,"h":2,"frames":{"Computer, on the board":[1198,154],"Phone, on the board":[326,146]}},
+    {"w":12,"h":2,"opens":"wide","frames":{"Computer, on the board":[1198,154],"Computer, opened":[1178,594],"Phone, on the board":[326,146],"Phone, opened":[360,590]}},
     {"w":4,"h":5,"frames":{"Computer, on the board":[387.3,466],"Phone, on the board":[326,458]}}
   ],
   "calm, compact": [
     {"w":3,"h":3,"frames":{"Computer, on the board":[296.5,252],"Computer, opened":[758,594],"Phone, on the board":[334,238],"Phone, opened":[360,590]}},
     {"w":6,"h":2,"frames":{"Computer, on the board":[605,154],"Phone, on the board":[334,140]}},
-    {"w":12,"h":2,"frames":{"Computer, on the board":[1222,154],"Phone, on the board":[334,140]}},
+    {"w":12,"h":2,"opens":"wide","frames":{"Computer, on the board":[1222,154],"Computer, opened":[1178,594],"Phone, on the board":[334,140],"Phone, opened":[360,590]}},
     {"w":4,"h":5,"frames":{"Computer, on the board":[399.3,448],"Phone, on the board":[334,434]}}
   ],
   "atelier, compact": [
     {"w":3,"h":3,"frames":{"Computer, on the board":[296.5,250],"Computer, opened":[758,594],"Phone, on the board":[334,238],"Phone, opened":[360,590]}},
     {"w":6,"h":2,"frames":{"Computer, on the board":[605,152],"Phone, on the board":[334,140]}},
-    {"w":12,"h":2,"frames":{"Computer, on the board":[1222,152],"Phone, on the board":[334,140]}},
+    {"w":12,"h":2,"opens":"wide","frames":{"Computer, on the board":[1222,152],"Computer, opened":[1178,594],"Phone, on the board":[334,140],"Phone, opened":[360,590]}},
     {"w":4,"h":5,"frames":{"Computer, on the board":[399.3,446],"Phone, on the board":[334,434]}}
   ],
   "day, compact": [
     {"w":3,"h":3,"frames":{"Computer, on the board":[296.5,250],"Computer, opened":[758,594],"Phone, on the board":[334,238],"Phone, opened":[360,590]}},
     {"w":6,"h":2,"frames":{"Computer, on the board":[605,152],"Phone, on the board":[334,140]}},
-    {"w":12,"h":2,"frames":{"Computer, on the board":[1222,152],"Phone, on the board":[334,140]}},
+    {"w":12,"h":2,"opens":"wide","frames":{"Computer, on the board":[1222,152],"Computer, opened":[1178,594],"Phone, on the board":[334,140],"Phone, opened":[360,590]}},
     {"w":4,"h":5,"frames":{"Computer, on the board":[399.3,446],"Phone, on the board":[334,434]}}
   ],
   "contrast, compact": [
     {"w":3,"h":3,"frames":{"Computer, on the board":[294.5,250],"Computer, opened":[758,594],"Phone, on the board":[332,236],"Phone, opened":[360,590]}},
     {"w":6,"h":2,"frames":{"Computer, on the board":[603,152],"Phone, on the board":[332,138]}},
-    {"w":12,"h":2,"frames":{"Computer, on the board":[1220,152],"Phone, on the board":[332,138]}},
+    {"w":12,"h":2,"opens":"wide","frames":{"Computer, on the board":[1220,152],"Computer, opened":[1178,594],"Phone, on the board":[332,138],"Phone, opened":[360,590]}},
     {"w":4,"h":5,"frames":{"Computer, on the board":[397.3,446],"Phone, on the board":[332,432]}}
   ],
   "leaf, compact": [
     {"w":3,"h":3,"frames":{"Computer, on the board":[302,260],"Computer, opened":[756,564],"Phone, on the board":[340,254],"Phone, opened":[360,562]}},
     {"w":6,"h":2,"frames":{"Computer, on the board":[616,148],"Phone, on the board":[340,142]}},
-    {"w":12,"h":2,"frames":{"Computer, on the board":[1244,148],"Phone, on the board":[340,142]}},
+    {"w":12,"h":2,"opens":"wide","frames":{"Computer, on the board":[1244,148],"Computer, opened":[1176,564],"Phone, on the board":[340,142],"Phone, opened":[360,562]}},
     {"w":4,"h":5,"frames":{"Computer, on the board":[406.7,484],"Phone, on the board":[340,478]}}
   ]
 }

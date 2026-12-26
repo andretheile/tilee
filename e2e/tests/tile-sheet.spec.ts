@@ -239,8 +239,9 @@ test('an empty tile opened says so in the upper third of the sheet, not in the m
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/opened-empty-1440.png`, animations: 'disabled' });
 });
 
-test('a tile shared with me opens as a sheet over "Shared with me", at its address there', async ({ world, server }) => {
-  const theo = await world.user('sheetowner', { name: 'Theo Example', files });
+test('a tile shared with me opens as a sheet over "Shared with me", at its address there and as wide as it asks for', async ({ world, server }) => {
+  const wide = { 'widgets/note/widget.json': JSON.stringify({ version: 1, title: 'Note', size: { w: 4, h: 2 }, opens: 'wide' }) };
+  const theo = await world.user('sheetowner', { name: 'Theo Example', files: () => ({ ...files(), ...wide }) });
   await theo.runner.connect();
   await theo.page.goto('/');
   expect(await apiCall(theo.page, server, 'PUT', '/api/shares/note', { lists: [], instance: 'view' })).toBe(200);
@@ -252,6 +253,7 @@ test('a tile shared with me opens as a sheet over "Shared with me", at its addre
   await expect(sheet(page)).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/shared/${theo.handle}/note$`));
   await expect(page.frameLocator('.tile-sheet iframe').locator('#view')).toHaveText('open');
+  expect((await sheet(page).boundingBox())!.width).toBe(1180);
   await openDialogs(page, 1);
   await page.keyboard.press('Escape');
   await expect(sheet(page)).toHaveCount(0);

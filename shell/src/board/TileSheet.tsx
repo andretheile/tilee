@@ -53,7 +53,7 @@ export function TileSheet({
   labelledBy: string;
   /** As large as the window. */
   full?: boolean;
-  /** Its normal size is a wide one: a picture with its text beside it. */
+  /** Its normal size is a wide one: a picture with its text beside it, or a tile that asks for the room. */
   wide?: boolean;
   /** Its normal size again. */
   onLeaveFull?: () => void;

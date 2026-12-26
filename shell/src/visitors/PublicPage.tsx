@@ -115,7 +115,7 @@ export function PublicPage({ token }: { token: string }) {
   }
 
   return (
-    <div className="public-page" data-width={info.manifest.kind === 'embed' ? 'full' : info.manifest.size.w >= WIDE_COLUMNS ? 'wide' : undefined}>
+    <div className="public-page" data-width={info.manifest.kind === 'embed' ? 'full' : info.manifest.opens === 'wide' || info.manifest.size.w >= WIDE_COLUMNS ? 'wide' : undefined}>
       <header className="public-head">
         <span className="public-mark" aria-hidden="true">
           <BoardMark size={16} />
