@@ -58,6 +58,8 @@ function useEntry(open: boolean, isPushed: boolean, closed: () => void): { close
       latest.current();
     };
     window.addEventListener('popstate', onPop);
+    // Whoever went back between the first drawing and now, in a page that was loaded again, was not heard.
+    onPop();
     return () => window.removeEventListener('popstate', onPop);
   }, []);
   const close = useCallback(() => {
