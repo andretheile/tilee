@@ -25,8 +25,11 @@ use crate::invitations::tell_operators;
 use crate::store::joining::{self, HeldBack, Limit, Limits, NewAddress, NewInvitation, NewPerson, NewWorkspace};
 use crate::store::{self, Outcome, Refusal as Refused};
 
-/// How many a client may ask for in a day without an invitation, and how long after one for the same address.
+/// How many a client may ask for in a day without an invitation: one of so many of the day's, and these in any case. Behind
+/// one client there may be a whole office, or many customers of a mobile network, and a day for many brings many of them.
+const CLIENT_SHARE: i64 = 25;
 const PER_CLIENT: i64 = 5;
+/// How long after one for the same address.
 const AGAIN_AFTER: Duration = Duration::from_secs(10 * 60);
 /// One of so many of a day's sign-ups may come from one IPv6 network. A client is a /64, and an ordinary line at home has
 /// hundreds of them: whoever has one could otherwise use up the day for everybody.
@@ -145,7 +148,7 @@ impl Joining {
         let now = self.entry.kit.clock.now();
         let (client, address) = (self.counted.sign_hex(&format!("client\n{from}")), self.counted.sign_hex(&address.mailbox()));
         let again_after_ms = i64::try_from(AGAIN_AFTER.as_millis()).unwrap_or(i64::MAX);
-        let limits = Limits { per_day: self.a_day, per_client: PER_CLIENT, again_after_ms };
+        let limits = Limits { per_day: self.a_day, per_client: (self.a_day / CLIENT_SHARE).max(PER_CLIENT), again_after_ms };
         let Some(HeldBack { limit, retry_after_ms }) = joining::held_back(everyone, &client, &address, limits)? else {
             if let Some(network) = network {
                 self.of_network.check(&network, None, now).map_err(too_many_today)?;
