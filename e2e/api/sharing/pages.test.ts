@@ -125,11 +125,11 @@ describe('a stranger', () => {
     expect(await typed('/bob')).toEqual(await typed('/nobody'));
   });
 
-  it('gets 120 answers a minute, and has three pages open at a time', async () => {
+  it('gets 120 answers a minute, and has ten pages open at a time', async () => {
     const statuses: number[] = [];
     for (let i = 0; i < 125; i++) statuses.push((await world.request('GET', '/api/pages/alice', { from: '203.0.113.9' })).status);
     expect(statuses).toEqual([...Array(120).fill(200), ...Array(5).fill(429)]);
-    for (let i = 0; i < 3; i++) await pages.open(undefined, '203.0.113.10');
+    for (let i = 0; i < 10; i++) await pages.open(undefined, '203.0.113.10');
     expect((await world.request('GET', '/api/pages/alice/events', { from: '203.0.113.10' })).status).toBe(429);
   });
 });
