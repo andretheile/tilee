@@ -67,6 +67,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'chat.suggestion_only': () => t('I have a suggestion for the builder.'),
   'chat.offers_only': () => t('I found something in the gallery that may fit.'),
   'chat.copy_only': () => t('The copy for others is ready.'),
+  'chat.merged_only': () => t('Your changes and the new version are one tile now.'),
   'chat.looks_only': () => t('The look is ready to try.'),
   'chat.playbooks_only': () => t('I changed the instructions for the assistant.'),
   'chat.contents_only': () => t('I changed what is in a tile.'),

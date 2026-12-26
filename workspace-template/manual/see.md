@@ -30,7 +30,9 @@ A tile looks different with much in it, and with nothing.
 - `bin/board see <name> --empty`: as a new tile is, before anything is in it.
 - `bin/board see <name> --with <file.json>` (or `-`, from stdin): with the data in this file, such as forty items, names of sixty letters, a missing field, last year's date. Nothing of it is stored. Write the file into `$TMPDIR`, not into this folder.
 
-Try both for a new tile, and after a change of its list or its data's shape.
+- `bin/board see <name> --update`: `updates/<name>/merged/` in the tile's place, when you combine the user's changes with a newer version (`manual/library.md`).
+
+Try the first two for a new tile, and after a change of its list or its data's shape.
 
 ## What it names, and what helps
 

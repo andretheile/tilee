@@ -24,6 +24,7 @@ const BOUNDS: [bytes: number, code: string, routes: string][] = [
     PUT /api/now-note
     POST /api/admin/invitations /api/people/bob/todo/marks/clear /api/chat/tiles /api/workspace/runs/run/next /api/workspace/runs/run/settings /api/now-lines/dismiss
     POST /api/now-lines/done /api/now-lines/undo /api/now-lines/later /api/library/id/take /api/library/updates/todo
+    POST /api/library/updates/todo/merge
     DELETE /api/admin/accounts/bob`],
   [8 * KB, 'payload_too_large', `
     POST /api/rules /api/widgets/search /api/library
@@ -70,6 +71,8 @@ const BOUNDS: [bytes: number, code: string, routes: string][] = [
     PUT /api/workspace/projects/state`],
   [512 * KB, 'payload_too_large', `
     POST /api/chat/messages`],
+  [640 * KB, 'too_large', `
+    POST /api/workspace/merged-answers/id`],
   [MB, 'payload_too_large', `
     PUT /api/connector/refresh-status`],
   [2 * MB, 'payload_too_large', `

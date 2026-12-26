@@ -138,6 +138,28 @@ describe('what the page shows before the yes', () => {
     expect(await shows('tally', own)).toMatchObject({ edited: true, page: true, base: 'b'.repeat(64) });
   });
 
+  it('is the tile with the person’s own changes too, where they changed it, at an address that shows it', async () => {
+    const { id } = await library.offer('alice');
+    const taken = await takes(id);
+    await library.offer('alice', 'tally', tally({}, { title: 'Tally 2' }));
+    const [own, both] = ['b', 'c'].map((digit) => ({ ...tileFacts(taken), hash: digit.repeat(64), page: digit.repeat(64) }));
+    const asked = updatesOf('tally');
+    const merged = { tile: both, byBuilder: false, both: [], unknown: false, laidOut: false };
+    await workspace.answers(await workspace.asked('library-update-check'), { tile: own, merged });
+    const { hash, base, merge } = (await asked).body as TileUpdate;
+    expect(merge).toMatchObject({ byBuilder: false, tile: { hash: both!.hash, changes: { page: true } } });
+
+    const frame = world.widget(merge!.tile!.preview!, { headers: { 'sec-fetch-dest': 'iframe' } });
+    const { id: question } = await workspace.asked('library-update-page');
+    const answer = { merged: { hash: both!.hash, page: '<!doctype html><p>Both of them</p>' } };
+    expect((await world.api('POST', `/api/workspace/merged-answers/${question}`, { token: 'bob', body: answer })).status).toBe(200);
+    const shown = await frame;
+    expect([shown.status, shown.headers.get('cache-control'), await shown.text()]).toEqual([200, 'no-store', expect.stringContaining('<p>Both of them</p>')]);
+
+    expect((await yes('tally', { hash, base, merged: both!.hash })).status).toBe(202);
+    expect(await workspace.asked('library-update')).toMatchObject({ widget: 'tally', base: own!.hash, merged: both!.hash });
+  });
+
   it('is nothing for a tile without a source, one that is as new as its source, and one whose source is gone', async () => {
     const { id } = await library.offer('alice');
     const taken = await takes(id);

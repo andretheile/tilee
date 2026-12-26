@@ -37,6 +37,9 @@ pub enum What {
     /// The viewer's own copy of this tile, whose hash begins so.
     #[serde(rename = "c")]
     Copy(TileName, String),
+    /// The viewer's tile merged with its newer version, which begins so.
+    #[serde(rename = "m")]
+    Merged(TileName, String),
     /// A proposal to the product's gallery whose hash begins so.
     #[serde(rename = "p")]
     Proposal(String, String),
@@ -84,6 +87,10 @@ impl Library {
         address(&self.kit, reader, What::Copy(tile.clone(), hash[..SHORT].to_owned()))
     }
 
+    pub(super) fn preview_of_merged(&self, reader: &Reader, tile: &TileName, hash: &str) -> Option<String> {
+        address(&self.kit, reader, What::Merged(tile.clone(), hash[..SHORT].to_owned()))
+    }
+
     /// The page at such an address, of which `sealed` is the part that was made.
     pub async fn previewed(&self, sealed: &str) -> Answer<Result<Previewed, NotShown>> {
         let Some(Sealed { viewer, session, of, language }) = self.kit.unseal(PURPOSE, sealed) else { return Ok(Err(NotShown::Forbidden)) };
@@ -102,6 +109,7 @@ impl Library {
                 let copy = self.copy(&viewer, &tile).await?.map(|(copy, _)| copy).filter(|copy| copy.hash().starts_with(&hash));
                 copy.and_then(|copy| Some((tile, copy.file(PAGE)?.to_owned())))
             }
+            What::Merged(tile, hash) => self.merged_page(&viewer, &tile, &hash).await?.map(|page| (tile, page)),
             What::Proposal(id, hash) => match &self.proposals {
                 Some(proposals) => proposals.page(&viewer, id, hash).await?,
                 None => None,

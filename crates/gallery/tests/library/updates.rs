@@ -6,7 +6,7 @@ use tilee_rules::hash::sha256;
 use tilee_rules::taken::{File, Tile};
 use tokio::join;
 
-use crate::hub::{Copy, Hub, OwnIdea, Runner};
+use crate::hub::{Copy, Hub, OwnIdea, Runner, TILES};
 
 const RUNS: &str = "/api/library/updates/runs";
 const IDEA: &str = "gi_product_runs";
@@ -112,6 +112,80 @@ async fn a_newer_version_is_shown_and_then_written_as_it_was_shown() {
     hub.until(async || page.heard().await.contains(&"trigger".to_owned())).await;
     hub.takes(&mut runner, "st_todo", json!({ "version": 1 })).await;
     assert_eq!(hub.gets("anna", &format!("/api/library/{id}")).await["taken"], 1);
+}
+
+/// Ben took Anna's tile and changed it, and Anna offers another version.
+async fn with_a_changed_tile(hub: &Hub) -> (Runner<'_>, Value) {
+    let id = hub.offers("anna", "runs", &Copy::of("Runs")).await;
+    let mut runner = hub.runner("ben").await;
+    let (mut facts, manifest) = as_written(&hub.takes(&mut runner, &id, json!({ "version": 1 })).await);
+    hub.has_board("ben", &[("runs", manifest)]).await;
+    hub.offers("anna", "runs", &Copy::of("Runs").with("index.html", "<p>New</p>")).await;
+    facts["hash"] = json!("b".repeat(64));
+    (runner, facts)
+}
+
+#[tokio::test]
+async fn a_tile_that_somebody_changed_keeps_it_when_they_say_so() {
+    let hub = Hub::new().await;
+    let (mut runner, now) = with_a_changed_tile(&hub).await;
+    let mut both = now.clone();
+    (both["hash"], both["page"], both["secrets"]) = (json!("c".repeat(64)), json!("d".repeat(64)), json!(["OWN_KEY"]));
+    let told = json!({ "tile": both, "byBuilder": true, "both": [], "unknown": false, "laidOut": true });
+    let (_, update) = shown(&hub, &mut runner, "runs", json!({ "ok": true, "tile": now, "merged": told })).await;
+    let merge = &update["merge"];
+    assert_eq!((&merge["byBuilder"], &merge["laidOut"], &merge["tile"]["hash"]), (&json!(true), &json!(true), &both["hash"]));
+    assert_eq!((&merge["tile"]["changes"]["page"], &merge["tile"]["changes"]["secretsAdded"]), (&json!(true), &json!(["OWN_KEY"])));
+    assert_eq!((&update["edited"], &update["secretsAdded"]), (&json!(true), &json!([])));
+
+    // The page is asked of the workspace whenever somebody looks at it, and is the one that they were told of.
+    let address = merge["tile"]["preview"].as_str().unwrap().strip_prefix(&format!("{TILES}/l/")).unwrap().trim_end_matches('/');
+    for (hash, page) in [("c", Some("<p>Both</p>")), ("e", None)] {
+        let says = async {
+            let asked = runner.asked("library-update-page").await;
+            assert_eq!((&asked["widget"], &asked["files"][0]["content"]), (&json!("runs"), &json!("<p>New</p>")));
+            let answer = json!({ "merged": { "hash": hash.repeat(64), "page": "<p>Both</p>" } });
+            hub.does("bw_ben", "POST", &format!("/api/workspace/merged-answers/{}", asked["id"].as_str().unwrap()), answer).await;
+        };
+        let (shown, ()) = join!(hub.gallery.previewed(address), says);
+        assert_eq!(shown.unwrap().ok().map(|shown| shown.page).as_deref(), page);
+    }
+
+    let yes = json!({ "hash": update["hash"], "base": update["base"], "merged": both["hash"] });
+    assert_eq!(hub.asks("ben", "POST", RUNS, yes).await.0, 202);
+    assert_eq!(runner.asked("library-update").await["merged"], both["hash"]);
+}
+
+#[tokio::test]
+async fn a_builder_gets_both_versions_as_their_person_was_shown_them() {
+    const MERGE: &str = "/api/library/updates/runs/merge";
+    let hub = Hub::new().await;
+    let (mut runner, now) = with_a_changed_tile(&hub).await;
+    let told = json!({ "tile": null, "byBuilder": false, "both": ["index.html"], "unknown": false, "laidOut": false });
+    let (_, update) = shown(&hub, &mut runner, "runs", json!({ "ok": true, "tile": now, "merged": told })).await;
+    assert_eq!(update["merge"], told);
+    // What is not said as it should be is as if a workspace could not merge.
+    let (_, odd) = shown(&hub, &mut runner, "runs", json!({ "ok": true, "tile": now, "merged": { "both": ["<b>"] } })).await;
+    assert_eq!((&odd["edited"], &odd["merge"]), (&json!(true), &Value::Null));
+
+    let shown = json!({ "hash": update["hash"], "base": update["base"] });
+    let mut lays_out = async |outcome: Value| {
+        let says = async {
+            let asked = runner.asked("library-update-merge").await;
+            assert_eq!((&asked["base"], &asked["files"][0]["content"]), (&now["hash"], &json!("<p>New</p>")));
+            runner.says(&asked, outcome).await;
+        };
+        join!(hub.asks("ben", "POST", MERGE, shown.clone()), says).0
+    };
+    assert_eq!(lays_out(json!({ "ok": true })).await, (200, json!({ "ok": true })));
+    let no = lays_out(json!({ "ok": false, "message": "It changed.", "messageSaid": { "code": "update.changed", "values": { "name": "runs" } } })).await;
+    assert_eq!((code(&no), &no.1["error"]["messageSaid"]["code"]), ("422 refused".into(), &json!("update.changed")));
+    let other = json!({ "hash": "f".repeat(64), "base": update["base"] });
+    for (who, asked, refused) in
+        [("ben", other, "409 changed"), ("ben", json!({ "hash": update["hash"] }), "400 invalid_body"), ("rt_builder", shown.clone(), "403 token_not_allowed")]
+    {
+        assert_eq!(hub.refuses(who, "POST", MERGE, asked).await, refused);
+    }
 }
 
 #[tokio::test]
