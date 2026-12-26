@@ -12,7 +12,7 @@ import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { ROOT, type ServerHub } from '../support/hub.ts';
 import { expect, test } from '../support/server.ts';
 import { G } from '../support/german.ts';
-import { HELP_PARTS } from '../../shell/src/help.ts';
+import { HELP_PARTS } from '../../shell/src/i18n/help/parts.ts';
 
 const ASSETS = path.join(ROOT, 'shell', 'dist', 'assets');
 

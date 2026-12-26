@@ -1049,7 +1049,7 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
   const column = dayKeys && !arranging ? dayOrder(shown, dayKeys) : phoneOrder(shown);
   // A tile collapsed to its bar: the person's choice, else while its page says it is empty; never while
   // arranging, where every tile shows its full size on the wide grid and every entry is its bar in the
-  // phone's column (styles.css), and never a folder on the board (its cover is one).
+  // phone's column (tile/tile.css), and never a folder on the board (its cover is one).
   const quiet = useQuiet();
   const collapsing = collapse !== null && !arranging;
   const isCollapsed = (entry: PinnedEntry) => collapsing && !isFolder(entry) && (entry.collapsed ?? quiet(entry.widget));

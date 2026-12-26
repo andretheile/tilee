@@ -263,7 +263,7 @@ function useDockGivesWay(el: HTMLDivElement | null): void {
   }, [el]);
 }
 
-/** Where the top bar stays in view while the page scrolls (styles.css), so that the chat can stand in it. */
+/** Where the top bar stays in view while the page scrolls (board/board.css), so that the chat can stand in it. */
 const BAR_STAYS = '(min-width: 721px) and (min-height: 501px)';
 
 function subscribeBar(onChange: () => void): () => void {
@@ -324,7 +324,7 @@ function chatOfAddress(): Conversation | null {
   return isConversation(asked) ? asked : null;
 }
 
-/** Where the chat is the whole screen (styles.css): there it has a history entry, and the back gesture closes it. */
+/** Where the chat is the whole screen (chat.css): there it has a history entry, and the back gesture closes it. */
 const CHAT_WHOLE_SCREEN = '(max-width: 720px)';
 
 interface ChatDockOptions {
