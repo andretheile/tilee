@@ -82,7 +82,7 @@ export function routineView(routine: WidgetRoutine, sending: boolean, waking: bo
 
 /**
  * "Kept current by Morning, 5 minutes ago": the words show on hover and on focus within the tile; at
- * rest only a run that goes shows, as its spinner (styles.css). A run that failed is the tile's one
+ * rest only a run that goes shows, as its spinner (board/board.css). A run that failed is the tile's one
  * mark; running it now is in the tile's menu. A routine that waits for the person's yes keeps nothing
  * current yet and shows nothing: the notices say it waits.
  */

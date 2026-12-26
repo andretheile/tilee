@@ -22,7 +22,7 @@ const CHAT_ENTRY = 'chat';
 /** The part of the address that says the chat is open, and on which conversation. */
 const CHAT_PART = 'chat';
 
-/** Where the chat is the whole screen (styles.css). */
+/** Where the chat is the whole screen (chat.css). */
 const WHOLE_SCREEN = '(max-width: 720px)';
 export const isWholeScreen = (): boolean => window.matchMedia(WHOLE_SCREEN).matches;
 

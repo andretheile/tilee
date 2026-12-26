@@ -8,7 +8,7 @@ import type { Standing } from './standing.ts';
 import { TileBar, type BarSays } from './TileBar.tsx';
 
 /**
- * What a tile's body holds, for its height in the phone's column (styles.css): its page's frame, of
+ * What a tile's body holds, for its height in the phone's column (tile.css): its page's frame, of
  * which it shows the band its cover draws (fit.ts); a card of the page's own (a set-up, a question, an
  * error), as high as it is; or an embed or a site, at the full height.
  */
@@ -91,7 +91,7 @@ export function LineWords({ line }: { line: string | undefined }) {
 
 /**
  * Under a cover in the phone's column whose drawn content runs below its frame: a fade over the last of
- * it, and More, which opens the tile, on a line of its own, so that it never lies over a row's date. Shown only there (styles.css, `data-more` from fit.ts).
+ * it, and More, which opens the tile, on a line of its own, so that it never lies over a row's date. Shown only there (board/board.css, `data-more` from fit.ts).
  */
 function TileMore({ title, onOpen }: { title: string; onOpen: () => void }) {
   return (

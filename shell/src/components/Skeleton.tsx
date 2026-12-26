@@ -1,7 +1,7 @@
 // What stands in place of what still loads: the still outline of what follows, at its place and in its
 // size, so that nothing moves when it comes. There are three: the board, cards in their grid (the
 // gallery, what is shared), and rows (a page of the settings, a list, a window). It shows only once
-// something takes longer than a moment (styles.css), and a screen reader hears "Loading…".
+// something takes longer than a moment (parts.css), and a screen reader hears "Loading…".
 
 import { t } from '../i18n/index.ts';
 

@@ -9,7 +9,6 @@ import { chunk } from './chunks.ts';
 import { StandardLookUnlessBoard } from './components/Backdrop.tsx';
 import { PageBuildNotice, ReachBanner } from './components/Connection.tsx';
 import { BoardStatus, Part, PartFailed } from './components/Part.tsx';
-import { helpAddress } from './help.ts';
 import { useApplyTheme, usePath, useThemeTokens, WAITING_THEME } from './hooks.ts';
 import { useLanguage } from './i18n/index.ts';
 import { wall } from './wall.ts';
@@ -17,13 +16,15 @@ import { LoadingRows } from './components/Skeleton.tsx';
 import { ExploreView, PageView, PublicPage } from './visitors/index.ts';
 
 const boardPart = chunk(() => import('./BoardApp.tsx'));
-const helpPart = chunk(() => import('./components/Help.tsx'));
+const helpPart = chunk(() => import('./help/index.ts'));
 const noticePart = chunk(() => import('./components/Notices.tsx'));
 const wallPart = chunk(() => import('./components/Wall.tsx'));
 const visitorBoard = chunk(() => import('./page/VisitorBoard.tsx'));
 
 const PUBLIC_ROUTE = /^\/p\/([A-Za-z0-9_-]{1,100})\/?$/;
 const EXPLORE_ROUTE = /^\/explore\/?$/;
+/** The help and the page of one part of it; which parts there are, the help knows (help/address.ts). */
+const HELP_ROUTE = /^\/(?:help|hilfe)(?:\/[^/]+)?\/?$/;
 /**
  * The operator's texts, the privacy notice, the imprint and the
  * terms of use, each at its addresses (the latter two with a German twin).
@@ -69,11 +70,10 @@ function Routes() {
     );
   }
   // So is the help.
-  const help = helpAddress(path);
-  if (help) {
+  if (HELP_ROUTE.test(path)) {
     return (
       <Part of={helpPart} waiting={(failed) => <TextComing failed={failed} />}>
-        {({ HelpPage }) => <HelpPage base={help.base} part={help.part} />}
+        {({ HelpPage }) => <HelpPage path={path} />}
       </Part>
     );
   }

@@ -1,4 +1,4 @@
-// A tile as high as what its cover draws, on a phone (styles.css, the column outside arranging). The
+// A tile as high as what its cover draws, on a phone (tile.css, the column outside arranging). The
 // tile's frame keeps its full height from the wide grid, so nothing in it changes size; its page says
 // where on it something is drawn (`board:extent`, the SDK's watchExtent), and the tile's body is a
 // window on that band: `--band-top` moves the frame up, `--band-h` is the window's height, and

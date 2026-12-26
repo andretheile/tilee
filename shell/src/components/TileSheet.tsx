@@ -22,7 +22,7 @@ function titleOf(name: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(tile) ?? document.querySelector<HTMLElement>(line);
 }
 
-/** Where the sheet is the whole screen anyway (styles.css): a phone. */
+/** Where the sheet is the whole screen anyway (parts/small-screens.css): a phone. */
 const WHOLE_SCREEN = '(max-width: 720px)';
 
 /**

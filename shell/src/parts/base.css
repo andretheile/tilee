@@ -1,0 +1,171 @@
+/*
+ * The page shell. Colours, radius, font and gap come from theme.json through the same --board-*
+ * variables that widgets receive (set on :root by useApplyTheme). What shows of the colours, radius
+ * and font before the board has loaded is set in atelier.css; the gap and the measures below are
+ * this file's own.
+ */
+
+:root {
+  --board-gap: 16px;
+  /* Between tiles. A look may set another; the tiles keep `--board-gap`, which many use for their own edges. */
+  --grid-gap: var(--board-gap);
+
+  --row: 88px;
+  --bar: 36px;
+  /* A tile's border; a collapsed tile on the wide grid is its bar and it, above and below. */
+  --tile-edge: 1px;
+  --bar-row: calc(var(--bar) + 2 * var(--tile-edge));
+  --pad: clamp(16px, 3.2vw, 40px);
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+  --hover: color-mix(in srgb, var(--board-fg) 6%, transparent);
+  --subtle: color-mix(in srgb, var(--board-fg) 4%, var(--board-surface));
+  --shadow: 0 1px 2px rgb(20 20 24 / 0.04), 0 2px 6px -2px rgb(20 20 24 / 0.05);
+  --shadow-raised: 0 18px 48px -12px rgb(20 20 24 / 0.22), 0 2px 6px rgb(20 20 24 / 0.06);
+  /* Rings of the shared chrome: a focused field, a chosen option. */
+  --ring-focus: 0 0 0 3px color-mix(in srgb, var(--board-accent) 22%, transparent);
+  --ring-chosen: 0 0 0 2px color-mix(in srgb, var(--board-accent) 30%, transparent);
+  /* Corners of the shared chrome (chips, fields, buttons, cards, menus); a look's own radius is
+     --board-radius. */
+  --radius-s: 6px;
+  --radius-m: 8px;
+  --radius-l: 10px;
+  --radius-xl: 12px;
+  --radius-pill: 999px;
+  /* How tiles sit on the page; the style presets change these. */
+  --tile-border: var(--board-border);
+  --tile-shadow: var(--shadow);
+  /* fontSize: the shell's text scales by this factor. */
+  --fs: 1;
+  /* The type scale: every text size of the page is one of these steps. A size that exists for one
+     deliberate thing (the board's title, initials in an avatar) says so where it stands. */
+  --fs-xs: 11px;
+  --fs-s: 12px;
+  --fs-m: 13px;
+  --fs-l: 14px;
+  --fs-xl: 16px;
+  --fs-2xl: 18px;
+  --fs-3xl: 20px;
+  --fs-4xl: 22px;
+  /* The board's title and a page's name: they grow with the window. */
+  --fs-title: clamp(20px, 1.6vw + 12px, 26px);
+  /* Three weights: running text, emphasis (titles, names, buttons), and the strongest marks. */
+  --fw-regular: 400;
+  --fw-strong: 600;
+  --fw-bold: 700;
+
+  color-scheme: light;
+}
+
+/* Before the theme is known, follow the system. Afterwards useApplyTheme sets data-mode. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode]) {
+    --shadow: 0 0 0 0 transparent;
+    color-scheme: dark;
+  }
+}
+
+:root[data-mode='dark'] {
+  --shadow: 0 0 0 0 transparent;
+  --shadow-raised: 0 24px 60px -12px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.05);
+}
+
+:root[data-density='compact'] {
+  --bar: 30px;
+  --pad: clamp(12px, 2.4vw, 28px);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--board-bg);
+  color: var(--board-fg);
+  font-family: var(--board-font);
+  font-size: var(--fs-l);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: 'kern', 'cv11';
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+code {
+  font-family: var(--mono);
+  font-size: 0.86em;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--board-accent);
+  outline-offset: 2px;
+}
+
+/* The focus the page put on a control by itself (focus.ts): no ring until the person uses a key. */
+[data-quiet-focus]:focus-visible,
+:root[data-style] [data-quiet-focus]:focus-visible {
+  outline: none;
+}
+
+/*
+ * What the page focuses by itself and no key reaches (tabindex -1): an opened tile's sheet, the notices,
+ * a folder's or a step's heading, a scrolling part of a window. It shows no ring, in any look; the ring
+ * is the keyboard's, on controls. A control in a row whose keys move the focus (tabs, a list) keeps it.
+ */
+:root [tabindex='-1']:not(a, button, input, select, textarea, [role='tab'], [role='menuitem'], [role='option']):focus {
+  outline: none;
+}
+
+/* ---------------------------------------------------------------- for the eyes of a screen reader alone */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------------------------------------------------------------- narrow screens */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------- touch screens */
+
+@media (pointer: coarse) {
+  :root,
+  :root[data-density='compact'] {
+    --bar: 44px;
+  }
+}

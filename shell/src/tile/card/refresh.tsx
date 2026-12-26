@@ -65,7 +65,7 @@ export function refreshWords(strip: RefreshStrip | null, status: RefreshStatus |
  * run missed (its name in the tooltip) and Enter it, else that it failed or did not run and Details,
  * which opens the notices, where the script's or the runner's own words are (the tile's menu has the
  * script's too). While a run goes on because the person entered a key, only "Trying again…". In a narrow
- * tile the sentence wraps; in the narrowest the strip is its mark and its button (styles.css). On a wall
+ * tile the sentence wraps; in the narrowest the strip is its mark and its button (board/board.css). On a wall
  * (wall.ts) it says so without the button: neither the settings nor the notices are there.
  */
 export function RefreshProblem({ title, strip, onSecrets }: { title: string; strip: RefreshStrip; onSecrets?: () => void }) {
@@ -162,7 +162,7 @@ export function windowLine(window: RefreshWindow, ended: string | undefined, atC
 
 /**
  * "Updated 5 minutes ago" or "Refresh failed": the words show on hover and on focus within the tile;
- * at rest only a refresh that runs shows, as its spinner (styles.css). A failure is the tile's one mark;
+ * at rest only a refresh that runs shows, as its spinner (board/board.css). A failure is the tile's one mark;
  * running it now is in the tile's menu.
  */
 export function RefreshLine({ view }: { view: RefreshView }) {

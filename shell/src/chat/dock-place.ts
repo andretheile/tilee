@@ -85,7 +85,7 @@ export function useDockGivesWay(el: HTMLDivElement | null): void {
   }, [el]);
 }
 
-/** Where the top bar stays in view while the page scrolls (styles.css), so that the chat can stand in it. */
+/** Where the top bar stays in view while the page scrolls (board/board.css), so that the chat can stand in it. */
 const BAR_STAYS = '(min-width: 721px) and (min-height: 501px)';
 
 function subscribeBar(onChange: () => void): () => void {

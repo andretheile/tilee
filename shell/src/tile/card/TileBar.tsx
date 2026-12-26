@@ -87,7 +87,7 @@ function Title({ title, hint, at: { onOpen, onClose, titleId, folderCover } }: {
   );
 }
 
-/** The buttons that show under the pointer and on keyboard focus; at rest they take no room (styles.css). */
+/** The buttons that show under the pointer and on keyboard focus; at rest they take no room (board/board.css). */
 function Actions({ title, at: { onClose, onFull, full }, menu }: { title: string; at: Standing; menu: ReactNode }) {
   // On a wall (wall.ts) only the way out of an opened tile: the rest is for the board's owner, not for passers-by.
   if (!onClose && (wall || !(onFull || menu || full))) return null;
@@ -148,7 +148,7 @@ export function ownerSentence(owner: AccountUser, editable: boolean): string {
 /**
  * Someone else's tile: their initials at rest, drawn by the shell outside the frame, so that the tile
  * can neither hide nor imitate them. Display names are not unique, so on hover and on focus within the
- * tile the name and the whole handle show beside them (styles.css); the tooltip and the tile's name for
+ * tile the name and the whole handle show beside them (board/board.css); the tooltip and the tile's name for
  * screen readers say both all the time.
  */
 function OwnerMark({ owner, editable }: { owner: AccountUser; editable: boolean }) {

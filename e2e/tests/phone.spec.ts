@@ -115,7 +115,7 @@ test('a tile\'s title keeps its room, its buttons take a finger, and its menu op
     const title = tile.locator('.tile-title');
     expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth), `the title "Echo" whole at ${size.width}`).toBe(true);
     // 44 by 44; in a tile of a few of the grid's columns (a phone on its side) as tall as the bar and
-    // narrower: 36 pixels up to 300 pixels of tile, less up to 200 (styles.css), and always inside it.
+    // narrower: 36 pixels up to 300 pixels of tile, less up to 200 (tile.css), and always inside it.
     const t = await box(tile);
     const least = t.width > 300 ? 44 : t.width > 200 ? 36 : 16;
     for (const button of await tile.locator('.tile-bar :is(button, a):visible').all()) {
