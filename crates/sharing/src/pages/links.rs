@@ -46,13 +46,11 @@ impl Sharing {
     async fn behind(self: &Arc<Self>, hash: &str) -> Answer<Option<Behind>> {
         let asked = hash.to_owned();
         let Some(link) = self.kit.look_at_all(move |everyone| Ok(everyone.link(&asked)?)).await? else { return Ok(None) };
-        let board = self.published(&link.owner).await?;
-        let this = Arc::clone(self);
+        let board = self.boards.current(&link.owner, View::Published).await?;
         let shown = self.kit.look_at_all(move |everyone| {
             // It may have been withdrawn meanwhile.
             let (Some(link), Ok(name)) = (everyone.link(&link.hash)?, link.tile.try_into()) else { return Ok(None) };
-            let board = this.boards.here(&link.owner, View::Published).unwrap_or(board);
-            let visitor = Visitor::Link { hash: link.hash };
+            let (board, visitor) = (board.now(), Visitor::Link { hash: link.hash });
             let (Some(owner), Some(seen)) = (everyone.account(&link.owner)?, board.seen(everyone, &visitor, &link.owner, &name)?) else { return Ok(None) };
             let manifest = seen.tile().manifest.for_others();
             let look = Look::of(TileId { owner: link.owner.into(), name }, seen.tile().revision.clone(), &manifest);

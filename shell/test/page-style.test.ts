@@ -1,6 +1,6 @@
 // What the page's own surfaces do not do, whoever adds to them (DESIGN.md, "What a page shows"): no
 // headings in capital letters, no coloured line at the left as an accent, no dot that pulses or glows, no
-// star as an icon, and no "·" that joins words. The looks a person chooses (looks/, Neon, Terminal) keep
+// star as an icon, no "·" that joins words, and no class name that an ad blocker hides. The looks a person chooses (looks/, Neon, Terminal) keep
 // their own drawing.
 
 import fs from 'node:fs';
@@ -23,9 +23,35 @@ const rules = files
   );
 const where = (declaration: RegExp) => rules.filter(([, declarations]) => declaration.test(declarations)).map(([rule]) => rule);
 
+/**
+ * What stands after "share-" in the class names that ad blockers hide on every site, with their lists against social
+ * buttons on (Fanboy's Social and Annoyance lists, read on 26 December 2026).
+ */
+const HIDDEN_AFTER_SHARE = new Set(
+  `
+  a action additional addthis alt anchor area art article b badges bar before bg block blog body bottom bsky btn btns bttn butts circle column component
+  cont contain count counter counters data desktop dropdown element elements email entry event facebook fb fbmessenger feed filled flat flipboard float
+  floating follow footer gab general global googleplus gplus head heading help holder horiz horizontal hover ig indicator inner instagram interaction it
+  items kakaotalk label launch left legend line linkedin list mail me medium menu message messenger module more nav navigation new newsvine nl panel
+  pannel pin pinterest platform pn podcast popup position post prefix proposal rail reddit regular row rrss save scanning section set side signature
+  signup single social socials soundcloud steemit sticky story stuff tags telegram text this tick tiktok title to toggle tool toolbar tools top topic
+  tray tw twitter vertical viber video weibo whatsapp widget widgets wrap wrapper wx youtube zone
+  `.split(/\s+/),
+);
+
 describe('the page', () => {
   it('reads its stylesheets', () => {
     expect(rules.length).toBeGreaterThan(1000);
+  });
+
+  it('has no part that an ad blocker takes for an advertisement, a cookie banner or a social button', () => {
+    const inSheets = rules.flatMap(([rule]) => [...rule.slice(rule.indexOf(': ')).matchAll(/\.([a-z][\w-]*)/g)].map((m) => m[1]!));
+    const inParts = files.filter((f) => f.endsWith('.tsx')).flatMap((f) => [...read(f).matchAll(/className=(?:"([^"]+)"|\{`([^`]+)`)/g)].flatMap((m) => (m[1] ?? m[2])!.split(/\s+/)));
+    const names = [...new Set([...inSheets, ...inParts])];
+    expect(names.length).toBeGreaterThan(1000);
+    const isHidden = (name: string) =>
+      /^(?:ads?|advert|banner|cookies?|newsletter|popup|social|sponsor)(?:-|$)/.test(name) || (name.startsWith('share-') && HIDDEN_AFTER_SHARE.has(name.slice(6)));
+    expect(names.filter(isHidden)).toEqual([]);
   });
 
   it('has no text in capital letters', () => {

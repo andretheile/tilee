@@ -157,7 +157,6 @@ export function NewAccountsSettings() {
               <WaitingRow
                 key={invitation.id}
                 invitation={invitation}
-                now={now}
                 busy={busy === invitation.id}
                 onWithdraw={() =>
                   void run(async () => {

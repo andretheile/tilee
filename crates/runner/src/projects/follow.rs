@@ -6,9 +6,8 @@
 use std::time::Duration;
 
 use futures_util::future::pending;
-use serde::Deserialize as _;
 use serde::de::IgnoredAny;
-use serde_json::{Value, json};
+use serde_json::json;
 use tilee_rules::projects::Host;
 use tilee_rules::text::first;
 use tilee_workspace::projects::{Ask, Built, Holds, Installed, Kind as Environment, Locks, Source, Way};
@@ -16,7 +15,7 @@ use tilee_workspace::refusal::{Refusal, Result as Refused};
 use tilee_workspace::request::Failure;
 use tokio::time::{Instant, sleep_until};
 
-use super::agreed::{Agreed, Change, ChangeKind, Of, Project, Repository, Written};
+use super::agreed::{self, Agreed, Written};
 use super::commands::{self, callable};
 use super::room::{Room, Step};
 use super::shown::last_line_of;
@@ -26,6 +25,9 @@ use crate::hub::{Id, Patience};
 use crate::reports::Kind;
 use crate::triggers::Answer;
 use crate::users::{GONE, Slot, User};
+use tilee_rules::projects::Kind as ChangeKind;
+use tilee_rules::projects::agreed::{Of, Project, Repository};
+use tilee_rules::triggers::ProjectApply;
 
 const PROJECTS: &str = "/api/workspace/projects";
 const COPY: &str = "projects.json";
@@ -202,7 +204,7 @@ impl Projects {
         }
         match &project.of {
             Of::Repository(repository) => {
-                if !project.is_in(&holds) {
+                if !agreed::is_in(project, &holds) {
                     self.may_write()?;
                     self.stands(name, How::Fetching, Some(holds), None);
                     let ask = Ask::Fetch { source: self.source(repository, step)?, commit: repository.commit.clone() };
@@ -218,7 +220,7 @@ impl Projects {
             }
             Of::Packages(packages) => {
                 let lock = packages.lock().sha256();
-                if !project.is_in(&holds) {
+                if !agreed::is_in(project, &holds) {
                     self.stands(name, How::Building, Some(holds), None);
                     let built = self.build(step, project).await.map_err(|failure| Short { failure, is_environment: true })?;
                     holds = Holds { commit: None, lock: Some(lock), env: Some(built.kind) };
@@ -404,13 +406,12 @@ impl Projects {
 
     /// The person agreed to a change. The hub hears what came of it at a path of its own. One that never hears it keeps the
     /// project as it was, and so does the workspace once it has asked the hub again.
-    pub(super) async fn carry_out(&self, id: &Id, change: Value) -> Answer {
+    pub(super) async fn carry_out(&self, id: &Id, change: Option<ProjectApply>) -> Answer {
         let _alone = self.0.changing.lock().await;
         let Parts { hub, reports, log, .. } = &self.0.with;
-        let change = Change::deserialize(change);
         let done = match &change {
-            Ok(change) => self.make(change).await,
-            Err(_) => Err("the request is not one this runner can carry out".to_owned()),
+            Some(change) => self.make(change).await,
+            None => Err("the request is not one this runner can carry out".to_owned()),
         };
         let message = match &done {
             Ok((_, message)) => message.as_deref(),
@@ -421,10 +422,11 @@ impl Projects {
             answer["message"] = first(message, MESSAGE).into();
         }
         let went_well = done.is_ok();
-        if let Ok(Change { kind, project, .. }) = change
+        if let Some(change) = change
             && went_well
         {
-            log.info("projects.applied", &[("project", &project.name), ("kind", &kind.name()), ("version", &project.version())]);
+            let project = change.project();
+            log.info("projects.applied", &[("project", &project.name), ("kind", &change.kind), ("version", &agreed::version(&project))]);
             // As soon as the hub has heard, it may ask for what needs the project, such as a tile that came with it.
             let mut agreed = self.state().agreed.clone().unwrap_or_default();
             agreed.projects.insert(project.name.clone(), project);
@@ -446,11 +448,11 @@ impl Projects {
 
     /// Has the room hold the project as it is to be, or as it was when that does not work. With it comes what is missing
     /// still, for the person. The room is held until the hub has heard it.
-    async fn make(&self, change: &Change) -> Result<(Option<Step>, Option<String>), String> {
+    async fn make(&self, change: &ProjectApply) -> Result<(Option<Step>, Option<String>), String> {
         if let Some(why) = self.refused() {
             return Err(why.to_owned());
         }
-        let project = &change.project;
+        let project = &change.project();
         let name = &project.name;
         let (is_unreadable, now, has_room) = {
             let state = self.state();
@@ -464,7 +466,7 @@ impl Projects {
             (None, ChangeKind::Update) => return Err(format!("there is no project {name}")),
             (None, _) if !has_room && self.free_room().is_none() => return Err(format!("a workspace holds at most {} projects", MAX)),
             (Some(now), _) => {
-                if let Some(why) = change.problem(now) {
+                if let Some(why) = agreed::problem(change, now) {
                     return Err(why);
                 }
                 // Only what it reaches changes.

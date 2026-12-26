@@ -26,4 +26,3 @@ export { isReservedHandle, parsePersonAddress, personAddress, PERSON_ADDRESS_MAX
 export { FIT_LIST_MAX, FIT_WEEK, type FitCannot } from '../rules/fits.ts';
 export { intakeTakes } from '../rules/intake.ts';
 export { itemChangeOf, type ItemChange } from '../rules/item-change.ts';
-export { checkValue, settingRequired, type DeclaredSetting, type SettingWords } from '../rules/project-settings.ts';

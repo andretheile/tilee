@@ -32,7 +32,7 @@ export function readersText({ page, readers = [] }: ShownPage): string {
 }
 
 /** Said beside a field before the person saves in it: who gets the new words at once. */
-export function savedText({ page, readers = [] }: ShownPage, fact: NoteFactShown | null): string | null {
+export function savedText({ readers = [] }: ShownPage, fact: NoteFactShown | null): string | null {
   const seen = fact ? readers.filter((reader) => seesFact(reader, fact)) : readers;
   if (seen.length === 0) return null;
   const [one, names] = [seen.length === 1, { names: namesOf(seen) }];

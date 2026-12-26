@@ -11,11 +11,12 @@ use tilee_channels::TileChat;
 use tilee_kit::archive::{About, Archive, Archived, How, With};
 use tilee_kit::{Account, Answer, Own, Record, Time, read_part};
 use tilee_rules::names::TileName;
-use tilee_storage::{ArchivedChat, ArchivedSession, Json};
 use tilee_workbench::Wish;
 
 use crate::conversation::Conversation;
 use crate::message::Message;
+use crate::run::RoutineRef;
+use crate::store::{self, Session};
 use crate::{agents, tile_chats};
 
 /// How many messages there are at most: the newest of all conversations.
@@ -38,7 +39,7 @@ struct Field {
 struct Talk {
     messages: Vec<Line>,
     /// Only where the agents are still signed in.
-    sessions: Vec<ArchivedSession>,
+    sessions: Vec<Session>,
     tile_chats: Vec<Open>,
     wishes: Vec<Wish>,
 }
@@ -94,8 +95,8 @@ impl Archived for Field {
     fn take_own(&mut self, own: &Account<'_>, with: With) -> Answer<()> {
         let chats = own.all::<TileChat>()?;
         let is_open = |conversation: &Conversation| conversation.tile().is_none_or(|tile| chats.iter().any(|chat| chat.tile == *tile));
-        let messages = own.messages(None, MESSAGES.into())?.iter().map(|message| Ok(Line(message.read()?))).collect::<Answer<Vec<_>>>()?;
-        let sessions = if with.logins { own.sessions()? } else { Vec::new() };
+        let messages = store::messages(own, None, MESSAGES.into())?.iter().map(|message| Ok(Line(message.read()?))).collect::<Answer<Vec<_>>>()?;
+        let sessions = if with.logins { store::sessions(own)? } else { Vec::new() };
         self.chat = Talk {
             messages: messages.into_iter().filter(|line| is_open(&line.0.conversation)).collect(),
             sessions: sessions.into_iter().filter(|kept| Conversation::try_from(kept.conversation.clone()).is_ok_and(|conversation| is_open(&conversation))).collect(),
@@ -149,16 +150,13 @@ impl Archived for Field {
             own.put(wish)?;
         }
         let messages = messages.iter().map(|Line(message)| {
-            let mut kept = json!(message);
-            kept["run"] = Value::Null;
-            if let Some(routine) = &message.routine {
-                kept["routine"]["id"] = how.new_id(&routine.id).into();
-            }
-            Ok(Json::of(&kept)?)
+            let mut kept = message.clone();
+            kept.run = None;
+            kept.routine = kept.routine.map(|RoutineRef { id, title }| RoutineRef { id: how.new_id(&id), title });
+            kept
         });
         // They are with the agents' CLIs, which are signed in here only if their logins came along.
-        let sessions = if how.with.logins { sessions.clone() } else { Vec::new() };
-        Ok(own.import_chat(&ArchivedChat { messages: messages.collect::<Answer<_>>()?, sessions })?)
+        store::replace(own, messages, if how.with.logins { sessions } else { &[] })
     }
 }
 

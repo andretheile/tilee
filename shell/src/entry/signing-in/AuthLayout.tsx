@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 import { GALLERY_REPOSITORY_URL, SOURCE_REPOSITORY_URL } from '../../shared/index.ts';
 import { t } from '../../i18n/index.ts';
 import { useAppName } from '../../server/index.ts';
+import { FormError } from '../forms.tsx';
 import { FamilyWeek } from './FamilyWeek.tsx';
 import { HelpMark, PageFoot } from '../../parts/Foot.tsx';
 import { BoardMark } from '../../parts/icons.tsx';
@@ -35,6 +36,8 @@ export function AuthLayout({ title, lead, children, wide = false, picture = fals
           <main className={wide ? 'auth-card auth-card-wide' : 'auth-card'}>
             <h1 className="auth-title">{title}</h1>
             {lead && <p className="auth-lead">{lead}</p>}
+            {/* Said before an address is typed: without a cookie each code ends in "This page has expired". */}
+            {picture && <FormError message={navigator.cookieEnabled ? null : t('Your browser blocks all cookies, and signing in needs one. Allow cookies for this page, then load it again.')} />}
             {children}
           </main>
         </div>

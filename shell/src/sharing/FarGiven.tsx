@@ -84,7 +84,7 @@ export function FarRows({ shares, onStopped }: { shares: GivenAway[]; onStopped:
     <>
       <ul className="share-options share-persons" aria-label={t('On other servers')}>
         {shares.map((share) => (
-          <li key={share.share} className="share-row share-person-row" data-handle={share.person} data-state={share.state}>
+          <li key={share.share} className="who-row share-person-row" data-handle={share.person} data-state={share.state}>
             <span className="avatar avatar-sm" aria-hidden="true">
               {initials(share.name ?? share.person)}
             </span>

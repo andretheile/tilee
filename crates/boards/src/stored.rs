@@ -24,14 +24,6 @@ pub struct Stored {
     pub other: Arc<Board>,
 }
 
-impl Stored {
-    /// Whether the tile has a folder in one of the two views.
-    #[must_use]
-    pub fn has(&self, tile: &str) -> bool {
-        self.now.has(tile) || self.other.has(tile)
-    }
-}
-
 /// News: others may see other tiles of an account now, or see them with another right. `sharing` tells it, also when it is
 /// not sure.
 #[derive(Clone, Debug)]

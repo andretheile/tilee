@@ -9,6 +9,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tilee_kit::{Account, Answer, Record, Time};
 use tilee_rules::agents::{Agent, StaySignedIn};
+use tilee_rules::triggers::AccessSet;
 use tilee_workspaces::Trigger;
 
 use super::NoAgent;
@@ -70,7 +71,7 @@ impl Access {
 
     /// Tells the runner for how long the agent stays signed in.
     pub fn set(&self) -> Trigger {
-        Trigger::new("access-set").with("agent", self.agent).with("staySignedIn", self.stay).with("signedInUntil", self.ends())
+        Trigger::new(AccessSet { agent: self.agent, stay_signed_in: self.stay, signed_in_until: self.ends() })
     }
 
     fn ends(&self) -> Option<Time> {

@@ -2,14 +2,15 @@
 //! workspace said of it since.
 
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize, Serializer};
+use serde::{Deserialize, Serialize};
 use tilee_kit::{Account, Answer, Own, Time};
 use tilee_rules::hash::Sha256;
+use tilee_rules::projects::agreed::with_hash;
 use tilee_rules::projects::contract::Contract;
-use tilee_rules::projects::{self, Address, Commit, FetchSecret, Hosts, Licence, List, Lock, Locked, Name, PackageName, Text};
+use tilee_rules::projects::{self, Address, Commit, FetchSecret, Hosts, Kind, Licence, List, Locked, Name, PackageName, Text};
 use tilee_storage::Record;
 
-use super::request::{self, Kind, Request};
+use super::request::{self, Request};
 use super::settings;
 use super::taken::Offerers;
 
@@ -68,7 +69,7 @@ pub(super) struct Repository {
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Packages {
-    #[serde(flatten, serialize_with = "whole")]
+    #[serde(flatten, serialize_with = "with_hash")]
     pub packages: projects::Packages,
     /// The tile of others that it came with. None: the builder asked for it.
     offered: Option<Offer>,
@@ -119,18 +120,6 @@ impl Record for Project {
     fn id(&self) -> &str {
         &self.about.name
     }
-}
-
-/// Packages for whoever sets them up: their lock, with its hash.
-pub(super) fn whole<S: Serializer>(packages: &projects::Packages, to: S) -> Result<S::Ok, S::Error> {
-    #[derive(Serialize)]
-    #[serde(rename_all = "camelCase")]
-    struct Whole<'a> {
-        package: &'a PackageName,
-        lock: &'a Lock,
-        lock_sha256: Sha256,
-    }
-    Whole { package: &packages.main().name, lock: packages.lock(), lock_sha256: packages.lock().sha256() }.serialize(to)
 }
 
 /// What a lock says, for the page. The lock itself is long, and says nothing more to a person.
@@ -275,7 +264,7 @@ enum FollowedOf {
     #[serde(rename_all = "camelCase")]
     Repository { url: Address, commit: Commit, fetch_secret: Option<FetchSecret> },
     Packages {
-        #[serde(flatten, serialize_with = "whole")]
+        #[serde(flatten, serialize_with = "with_hash")]
         packages: projects::Packages,
     },
 }

@@ -50,8 +50,8 @@ export function ScriptNotes({ of: { contacts, wantsSecrets }, gets }: { of: Sour
 export function ScriptFiles({ files, hint }: { files: readonly LibraryFile[]; hint: string }) {
   const headingId = useId();
   return (
-    <section className="share-section" aria-labelledby={headingId}>
-      <h3 id={headingId} className="share-heading">
+    <section className="dialog-part" aria-labelledby={headingId}>
+      <h3 id={headingId} className="dialog-part-title">
         {t('Its script#files')}
       </h3>
       <p className="share-hint">{hint}</p>

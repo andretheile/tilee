@@ -200,7 +200,8 @@ async fn a_tile_as_it_was_taken_is_judged_when_it_is_handed_over() {
             name: name.try_into().unwrap(),
             files: vec![file("widget.json", manifest), file("index.html", "<p>taken")],
             place: true,
-            besides: serde_json::Map::new(),
+            project: None,
+            playbook: None,
         };
         hub.boards.change(&session("cara"), Edit::Take(take)).await.unwrap();
     };

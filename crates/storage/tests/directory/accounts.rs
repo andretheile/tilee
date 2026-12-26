@@ -16,11 +16,11 @@ impl Server {
         self.now(|everyone| everyone.handle(id))
     }
 
-    pub fn state(&self, account: &'static str) -> State {
+    fn state(&self, account: &'static str) -> State {
         self.now(|everyone| everyone.state(account))
     }
 
-    pub fn choices(&self, account: &'static str) -> Option<Choices> {
+    fn choices(&self, account: &'static str) -> Option<Choices> {
         self.now(|everyone| everyone.choices(account))
     }
 
@@ -104,13 +104,19 @@ fn an_administrator_takes_the_builder_from_a_person_and_gives_it_back() {
     assert_eq!((server.builds("1"), server.builds("2")), (false, true));
     assert_eq!((set("1", true), server.builds("1")), (Ok(true), true));
     assert_eq!((set("3", false), set("4", false)), (Err(Refusal::NotAPerson), Err(Refusal::NotFound)));
+}
 
-    let for_new = || server.now(|everyone| everyone.builder_for_new());
-    assert!(for_new());
-    server.now(|everyone| everyone.set_builder_for_new(false));
-    assert!(!for_new());
-    server.joins("5", "carla");
-    assert_eq!((server.builds("5"), server.builds("1")), (false, true));
+#[test]
+fn a_person_manages_page_accounts_and_has_an_address() {
+    let server = Server::with_people();
+    server.does("INSERT INTO users (id, handle, name, password, created_at, kind, workspace_mode) VALUES ('4', 'club', 'A club', '', '', 'page', 'hub')", &[]);
+    let managed = |person: &'static str| server.now(|everyone| everyone.managed_by(person)).into_iter().map(|account| account.handle).collect::<Vec<_>>();
+    server.manages("1", "4");
+    assert_eq!((managed("1"), managed("2")), (vec!["club".into(), "choir".into()], vec![]));
+
+    server.does("INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES ('1', 'a@example.org', 'A@EXAMPLE.ORG', '')", &[]);
+    let address = |person: &'static str| server.now(|everyone| everyone.address(person)).map(|address| (address.lookup, address.display));
+    assert_eq!((address("1"), address("2")), (Some(("a@example.org".into(), "A@EXAMPLE.ORG".into())), None));
 }
 
 #[test]

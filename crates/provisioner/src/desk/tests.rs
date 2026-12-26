@@ -524,7 +524,7 @@ fn after_a_kill_the_hub_hears_once_how_each_job_ended() {
         bench.is_killed();
         assert_eq!(bench.told.len(), 2);
     }
-    assert!(matches!(bench.takes(&over), Report::Ended(End { ok: false, code: Some(Code::NotManaged), image, .. }) if image == "sha256:abc"));
+    assert!(matches!(bench.takes(&over), Report::Ended(End { ok: false, code: Some(Code::NotManaged), image, .. }) if image.as_deref() == Some("sha256:abc")));
     assert_eq!(words(&bench.takes(&cut)), "docker_error: interrupted by a restart");
     bench.is_killed();
     assert_eq!((bench.told.len(), bench.works.len()), (0, 0));

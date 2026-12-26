@@ -93,8 +93,8 @@ export function Noted({ set, read, wishes, onOpen, onSet, onDone, onChat }: Note
   return (
     <>
       {(toCheck > 0 || checking) && (
-        <section className="share-section" aria-labelledby={`${headingId}-check`} data-testid="knows-check">
-          <h3 className="share-heading" id={`${headingId}-check`}>
+        <section className="dialog-part" aria-labelledby={`${headingId}-check`} data-testid="knows-check">
+          <h3 className="dialog-part-title" id={`${headingId}-check`}>
             {t('To check')} {toCheck > 0 && <span className="to-check-count">{toCheck}</span>}
           </h3>
           <ToCheck
@@ -110,8 +110,8 @@ export function Noted({ set, read, wishes, onOpen, onSet, onDone, onChat }: Note
         </section>
       )}
       {set === null && <TidyOffer offer={outline !== null && offersTidying(new Map([[null, outline]]))} />}
-      <section className="share-section" aria-labelledby={headingId} data-testid="knows-noted">
-        <h3 className="share-heading" id={headingId}>
+      <section className="dialog-part" aria-labelledby={headingId} data-testid="knows-noted">
+        <h3 className="dialog-part-title" id={headingId}>
           {t('What it noted')}
         </h3>
         {error ? (
@@ -132,8 +132,8 @@ export function Noted({ set, read, wishes, onOpen, onSet, onDone, onChat }: Note
         )}
       </section>
       {others.length > 0 && (
-        <section className="share-section" aria-labelledby={`${headingId}-others`} data-testid="knows-others">
-          <h3 className="share-heading" id={`${headingId}-others`}>
+        <section className="dialog-part" aria-labelledby={`${headingId}-others`} data-testid="knows-others">
+          <h3 className="dialog-part-title" id={`${headingId}-others`}>
             {t('The assistants of your tiles')}
           </h3>
           <ul className="knows-list">

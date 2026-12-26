@@ -3,10 +3,10 @@
 //! Nothing of the history is lost by it. What is changed in the folder is committed first, and what was is a new commit on
 //! top. The contents of the tiles are not in the repository, and stay as they are.
 
-use serde::Deserialize;
 use tilee_rules::names::TileName;
 use tilee_rules::said::Sentence;
 use tilee_rules::snapshot::FILE_MAX_BYTES;
+use tilee_rules::triggers::Restore;
 
 use super::NotMade;
 use super::new_tile::{commit_with_place, size_in};
@@ -17,13 +17,6 @@ use crate::triggers::Answer;
 
 const SAVE: &str = "Save changes before restore";
 const WHAT: &str = "restore";
-
-#[derive(Deserialize)]
-pub struct Restore {
-    sha: String,
-    /// Only this tile.
-    widget: Option<TileName>,
-}
 
 impl Board {
     pub(super) async fn restore(self, Restore { sha, widget }: Restore) -> Answer {

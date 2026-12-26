@@ -13,8 +13,9 @@ use tilee_net::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderName, HeaderV
 use tilee_net::{Answer, Ask, Failure, HeaderMap, Method, Net, StatusCode, Url};
 use tokio::sync::watch;
 
-pub use line::{Came, Id, Trigger};
+pub use line::{Came, Trigger};
 pub use patience::Patience;
+pub use tilee_rules::triggers::Id;
 
 /// How long a request and its answer may take together.
 const WITHIN: Duration = Duration::from_secs(60);

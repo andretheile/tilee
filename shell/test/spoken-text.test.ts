@@ -1,7 +1,7 @@
 // The answer that is read aloud (shell/src/chat/voice/answer.ts), as the device reads it (spoken-text.ts), and the
 // voice for it (voices.ts).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '../src/server/index.ts';
 import { answerTo } from '../src/chat/voice/answer.ts';
 import { spokenText } from '../src/chat/voice/spoken-text.ts';
@@ -31,6 +31,13 @@ describe('spokenText', () => {
     expect(Math.max(...pieces.map((piece) => piece.length))).toBeLessThanOrEqual(220);
     expect(pieces.join(' ')).toBe(long);
     expect(pieces[0]).toMatch(/,$/);
+  });
+
+  it('reads sentences also in a browser that cannot tell them apart', () => {
+    vi.stubGlobal('Intl', { ...Intl });
+    expect('Segmenter' in Intl).toBe(false);
+    expect(spokenText('Two things are left. One is e.g. milk! And **tea**?')).toEqual(['Two things are left.', 'One is e.g.', 'milk!', 'And tea?']);
+    vi.unstubAllGlobals();
   });
 
   it('has nothing to say to nothing', () => {

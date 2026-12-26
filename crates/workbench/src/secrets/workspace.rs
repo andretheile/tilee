@@ -26,7 +26,7 @@ use tilee_workspaces::{Left, Status, Trigger, Trusted, Why, Workspaces};
 use super::{Held, Report};
 use crate::Told;
 use crate::connectors;
-use crate::sealed::{PublicKey, Sealed};
+use crate::sealed::{self, PublicKey, Sealed};
 
 pub(crate) struct Secrets {
     kit: Arc<Kit>,
@@ -247,7 +247,7 @@ async fn list(Has(this): This, caller: Caller) -> Answer<Json<Shown>> {
 
 async fn set(Has(this): This, caller: Caller, Path(name): Path<String>, sent: Body<Sealed>) -> Answer<(StatusCode, Json<Told>)> {
     let name = super::name(&name)?;
-    let value = Sealed::read(sent, &super::VALUE).await?;
+    let value = sealed::read(sent, &super::VALUE).await?;
     if super::is_full(&this.held(&caller.account).await?, &name) {
         return Err(Refusal::conflict("too_many_secrets", format!("your workspace keeps at most {MAX} secrets; delete one first")));
     }

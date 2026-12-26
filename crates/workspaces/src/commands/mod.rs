@@ -6,10 +6,11 @@ use std::time::Duration;
 
 use serde_json::Value;
 use tilee_kit::{Answer, Commands, Everyone, Failed, Order, Refusal, Time, columns, moment};
+use tilee_rules::provisioning::{Kind, MachineName};
 use tilee_rules::text;
 use tilee_storage::WorkspaceMode;
 
-use crate::jobs::{Job, Kind, State, Step};
+use crate::jobs::{Job, State};
 use crate::machines::{self, Kept};
 use crate::running::{self, Question};
 use crate::socket;
@@ -226,10 +227,10 @@ fn cells(job: &Job) -> [String; 9] {
     let or_none = |word: Option<&str>| word.unwrap_or("-").to_owned();
     [
         job.id.clone(),
-        job.kind.word().to_owned(),
+        job.kind.to_string(),
         job.handle.clone(),
         state,
-        or_none(job.step.map(Step::word)),
+        or_none(job.step.as_deref()),
         or_none(job.code.as_deref()),
         job.attempts.to_string(),
         time(Some(job.since)),
@@ -260,8 +261,6 @@ async fn forget_inventory(order: Order) -> Result<(), Failed> {
 }
 
 fn machine(name: &str) -> Result<String, Failed> {
-    if machines::is_name(name) {
-        return Ok(name.to_owned());
-    }
-    Err(Failed::Misgiven(format!("\"{name}\" is not a machine's name: 1 to 40 lowercase letters, digits, \"_\" and \"-\"")))
+    let wrong = |_| Failed::Misgiven(format!("\"{name}\" is not a machine's name: 1 to 40 lowercase letters, digits, \"_\" and \"-\""));
+    MachineName::try_from(name).map(Into::into).map_err(wrong)
 }

@@ -71,7 +71,7 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 use tilee_events::Events;
-use tilee_storage::{AccountRuns, Directory, Forgotten, Options, Pending, RetiredKey, Scrubbed, Store};
+use tilee_storage::{Directory, Forgotten, Options, Pending, RetiredKey, Scrubbed, Store};
 
 use clients::Client;
 use confirm::Confirming;
@@ -284,9 +284,9 @@ impl Kit {
         Ok(self.store.sweep().await?.showing)
     }
 
-    /// The runs of agents that wait or go now, of every account that has any.
-    pub fn runs_underway(&self) -> Pending<Vec<AccountRuns>> {
-        self.store.underway()
+    /// What `look` finds in every account that has a run of an agent that waits or goes now, each with the account.
+    pub fn where_runs_go<T: Send + 'static>(&self, look: fn(&Account<'_>) -> tilee_storage::Result<T>) -> Pending<Vec<(String, T)>> {
+        self.store.where_runs_go(look)
     }
 
     /// Deletes what an account that is deleted has for itself, and takes its name out of what all others have. Files that

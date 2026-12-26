@@ -5,8 +5,9 @@ use std::time::Duration;
 
 use axum::response::Response;
 use serde_json::{Value, json};
-use tilee_boards::{Attached, Source, View};
+use tilee_boards::{Source, View};
 use tilee_kit::{Answer, Refusal};
+use tilee_rules::triggers::{Id, Upload};
 
 use crate::hub::{Hub, TODO, code, hears, items};
 
@@ -21,7 +22,7 @@ async fn next(stream: &mut Response, event: &str) -> Value {
 }
 
 fn attached(name: &str) -> Source {
-    Source::Attached(Attached { id: "up_1".into(), name: name.into(), size: 20, kind: "application/vnd.ms-excel".into() })
+    Source::Attached(Upload { id: Id::made("up_1"), name: name.into(), size: 20, kind: Some("application/vnd.ms-excel".into()) })
 }
 
 /// What the script made of the file, for the tile as it was at `base`.

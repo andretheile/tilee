@@ -308,6 +308,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'problem.people_not_true': () =>
     t('"people" is true (the tile is made to know the people it is shared with; its owner switches that on in the share dialog) or left out; it is ignored'),
   'problem.takes': (v) => t('"takes" is one line of at most {n} characters that says what the assistant can put into the tile from a file or a picture; it is ignored', v),
+  'problem.opens': () => t('"opens" is "wide" (the tile opens in a wider window) or left out; it is ignored'),
   'problem.people_kind': () => t('only a tile with a page of its own can know its people; "people" is ignored'),
   'problem.runs_at_name': () => t("runsAt is the name of one of your connectors (lower-case letters, digits and -, starting with a letter, at most 40 characters); the refresh script runs nowhere until it is"),
   'problem.runs_at_no_refresh': () => t("runsAt says where a refresh script runs, and this tile has none; it is ignored"),

@@ -23,9 +23,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
+use tilee_rules::triggers::{ProjectApply, ProjectRemove, ProjectSettings};
 
 use futures_util::future::join_all;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
 use tilee_log::Log;
 use tilee_net::Net;
@@ -50,14 +51,15 @@ use crate::secrets::Secrets;
 use crate::settings::StandIns;
 use crate::triggers::{Answer, Kinds};
 use crate::users::{Slot, User, Users};
-use agreed::{Agreed, Project};
+use agreed::Agreed;
 pub use commands::NotRun;
 use commands::{Ran, Runs};
 use proxy::Proxy;
 pub use room::By;
 use room::{Room, Turn};
 use slots::Slots;
-use values::{Sent, Values};
+use tilee_rules::projects::agreed::Project;
+use values::Values;
 
 /// So long whoever starts the scripts of tiles waits at a start for the projects that these run in.
 const FIRST: Duration = Duration::from_secs(60);
@@ -187,23 +189,19 @@ impl Projects {
 
     /// What the hub asks of them.
     pub fn answer(&self, kinds: &mut Kinds) {
-        #[derive(Deserialize)]
-        struct Removed {
-            name: Name,
-        }
         let this = self.clone();
-        kinds.add_answering("project-apply", move |id, change: Value| {
+        kinds.add_answering_all(move |id, change: Option<ProjectApply>| {
             let this = this.clone();
             async move { this.carry_out(&id, change).await }
         });
         // Nobody waits for an answer to these two: the hub hears how each project stands.
         let this = self.clone();
-        kinds.add_answering("project-remove", move |_, Removed { name }| {
+        kinds.add_answering(move |_, ProjectRemove { name }| {
             let this = this.clone();
             async move { this.remove(&name).await }
         });
         let this = self.clone();
-        kinds.add_answering("project-settings", move |_, sent: Sent| {
+        kinds.add_answering(move |_, sent: ProjectSettings| {
             this.state().values.are(sent);
             std::future::ready(Answer::yes())
         });
@@ -374,7 +372,7 @@ impl Projects {
         };
         let agreed = state.agreed.clone().unwrap_or_default();
         let unreadable = agreed.unreadable.iter().map(|name| one(name, json!({ "source": null, "name": name }), None));
-        let known = agreed.projects.values().map(|project| one(&project.name, project.listed(), Some(if project.packages().is_some() { "env" } else { "repo" })));
+        let known = agreed.projects.values().map(|project| one(&project.name, agreed::listed(project), Some(if project.packages().is_some() { "env" } else { "repo" })));
         List { projects: unreadable.chain(known).collect(), slots: MAX, refused: self.refused() }
     }
 
@@ -449,7 +447,7 @@ impl State {
 
     /// Whether its room holds what the person agreed to, whole.
     fn is_ready(&self, project: &Project) -> bool {
-        self.standings.get(&project.name).is_some_and(|standing| standing.state == How::Ready && project.is_in(&standing.holds))
+        self.standings.get(&project.name).is_some_and(|standing| standing.state == How::Ready && agreed::is_in(project, &standing.holds))
     }
 
     /// What its main package says of itself, at the version that the person agreed to.

@@ -26,19 +26,18 @@ use std::time::Duration;
 
 use schemars::JsonSchema;
 use serde::Serialize;
-use serde_json::json;
 use tilee_kit::live::{Event, Line, Stream};
 use tilee_kit::{Answer, Everyone, Kit, Refusal, Time, secrets};
 use tilee_mail::Post;
-use tilee_rules::mails::{Mail, Report};
+use tilee_rules::mails::{self, Mail};
+use tilee_rules::provisioning::{self, Code, Conflict, Delivery, End, Inventory, Kind, Report, Workspace};
 use tilee_storage::{Outcome, Profile, WorkspaceMode};
 
-use crate::machines::{self, Inventory, Machines, Open, Placed, Workspace};
+use crate::machines::{self, Machines, Open, Placed};
 use crate::tokens::Tokens;
 use crate::{Ended, Lines, MovedToHub, RequestEnded, SetupChanged, bell, holds, leaving};
 
-use job::NO_MEMORY;
-pub(crate) use job::{Job, Kind, LEFT_SOMETHING, State, Step};
+pub(crate) use job::{Job, LEFT_SOMETHING, State};
 
 /// How often it is looked whether something is due.
 const LOOKS: Duration = Duration::from_secs(5);
@@ -120,26 +119,27 @@ struct Remembered {
     is_held: bool,
 }
 
-/// What a provisioner says of a job.
-#[derive(Clone, Debug)]
-pub(crate) enum Said {
-    /// It accepts the job, with the first characters of the hash of the token that this came with.
-    Accepts {
-        token: Option<String>,
-    },
-    Is {
-        step: Step,
-    },
-    /// It holds the job until then, or until somebody lets it go on.
-    Holds {
-        until: Option<Time>,
-    },
-    /// `failed`: the code of why it did not end well.
-    Ended {
-        failed: Option<String>,
-        message: String,
-        image: Option<String>,
-    },
+/// Why a job did not end well.
+#[derive(Clone, Copy)]
+enum Why {
+    /// As its provisioner says it, or would.
+    Said(Code),
+    NotNeeded,
+    /// Its provisioner said nothing more of it.
+    Timeout,
+    /// The runner of the workspace that it made did not come.
+    NoConnect,
+}
+
+impl Why {
+    const fn word(self) -> &'static str {
+        match self {
+            Self::Said(code) => code.as_str(),
+            Self::NotNeeded => "not_needed",
+            Self::Timeout => "timeout",
+            Self::NoConnect => "no_connect",
+        }
+    }
 }
 
 /// Where the workspace of an account is, for its person and for those who run the server.
@@ -149,7 +149,7 @@ pub(crate) enum Said {
 pub struct Setup {
     pub state: SetupState,
     /// How far it is while it is made.
-    pub step: Option<&'static str>,
+    pub step: Option<String>,
     /// When the hub was first to have it made.
     pub requested_at: Option<Time>,
     /// Since when it is so, if that is known.
@@ -245,7 +245,7 @@ impl Jobs {
         };
         let mut setup = Setup { requested_at: Some(first.created_at), ..state.since(last.ready_at.or(Some(last.since))) };
         if state == SetupState::Making {
-            setup.step = last.step.map(Step::word);
+            setup.step.clone_from(&last.step);
         }
         if state == SetupState::Failed {
             let sentence = tilee_rules::say!("workspace.failed", app = self.0.kit.settings.name.clone());
@@ -265,7 +265,7 @@ impl Jobs {
 
     fn queue_on(&self, everyone: &Everyone<'_>, handle: &str, kind: Kind, machine: Option<&str>) -> Answer<String> {
         let id = Job::queue_other(everyone, handle, kind, machine)?;
-        self.0.kit.log.info("provision.queued", &[("job", &id), ("type", &kind.word()), ("account", &format_args!("@{handle}"))]);
+        self.0.kit.log.info("provision.queued", &[("job", &id), ("type", &kind), ("account", &format_args!("@{handle}"))]);
         self.at(everyone).go_on()?;
         Ok(id)
     }
@@ -301,7 +301,7 @@ impl Jobs {
     pub fn take_back(&self, everyone: &Everyone<'_>, id: &str) -> Answer<bool> {
         let Some(mut job) = Job::with_id(everyone, id)?.filter(|job| job.is_open() && job.state != State::Accepted) else { return Ok(false) };
         job.becomes(State::Failed, everyone.now());
-        (job.code, job.message) = (Some("not_needed".to_owned()), Some("taken back by the hub before the provisioner accepted it".to_owned()));
+        (job.code, job.message) = (Some(Why::NotNeeded.word().to_owned()), Some("taken back by the hub before the provisioner accepted it".to_owned()));
         self.at(everyone).keep(&job)?;
         Ok(true)
     }
@@ -317,8 +317,8 @@ impl Jobs {
         let place = |(machine, workspace): (&str, &Workspace)| Placement {
             machine: machine.to_owned(),
             handle: workspace.handle.to_string(),
-            can_sleep: workspace.can_sleep,
-            is_running: workspace.is_running,
+            can_sleep: workspace.sleep == Some(true),
+            is_running: workspace.running,
         };
         now.memory.machines.workspaces().map(place).collect()
     }
@@ -358,7 +358,7 @@ impl Jobs {
 
     /// Takes what a machine says it has; `said` is that as it was sent.
     pub fn has(&self, everyone: &Everyone<'_>, inventory: Inventory, said: &str) -> Answer<()> {
-        let (kit, machine) = (Arc::clone(&self.0.kit), inventory.machine.clone());
+        let (kit, machine) = (Arc::clone(&self.0.kit), inventory.machine.to_string());
         let mut now = self.at(everyone);
         now.memory.machines.has(everyone, inventory, said)?;
         now.has_room(&machine)?;
@@ -368,7 +368,7 @@ impl Jobs {
     }
 
     /// Takes what the provisioner of a machine says of a job.
-    pub fn take(&self, everyone: &Everyone<'_>, machine: &str, job: &str, said: Said) -> Answer<()> {
+    pub fn take(&self, everyone: &Everyone<'_>, machine: &str, job: &str, said: Report) -> Answer<()> {
         let job = Job::with_id(everyone, job)?.filter(|job| job.machine.as_deref() == Some(machine));
         let job = job.ok_or_else(|| Refusal::missing("unknown_job", "there is no such job for this provisioner"))?;
         let mut now = self.at(everyone);
@@ -409,11 +409,11 @@ impl Now<'_> {
                     self.keep(&job)?;
                 }
                 State::Accepted if is_over(waits.accepted) => {
-                    self.fail(job, "timeout", format!("the provisioner reported no end within {} minutes after it accepted the job", minutes(waits.accepted)))?;
+                    self.fail(job, Why::Timeout, format!("the provisioner reported no end within {} minutes after it accepted the job", minutes(waits.accepted)))?;
                 }
                 State::Done if self.is_there(&job)? => self.ready(job)?,
                 State::Done if is_over(waits.connect) => {
-                    self.fail(job, "no_connect", format!("the workspace's runner did not connect within {} minutes after it was made", minutes(waits.connect)))?;
+                    self.fail(job, Why::NoConnect, format!("the workspace's runner did not connect within {} minutes after it was made", minutes(waits.connect)))?;
                 }
                 _ => {}
             }
@@ -479,65 +479,66 @@ impl Now<'_> {
         let token = match (job.kind, account) {
             (Kind::Remove, _) | (Kind::Start | Kind::Stop, Some(_)) => None,
             (Kind::Create, Some(account)) if account.workspace_mode == WorkspaceMode::Provisioned => Some(self.of.tokens.make(self.everyone, &account.id)?),
-            (Kind::Create, Some(_)) => return self.fail(job, "not_needed", "the account is not managed (its board is on the hub, or it has a workspace of its own)".to_owned()),
-            (_, None) => return self.fail(job, "invalid_job", "the account no longer exists".to_owned()),
+            (Kind::Create, Some(_)) => return self.fail(job, Why::NotNeeded, "the account is not managed (its board is on the hub, or it has a workspace of its own)".to_owned()),
+            (_, None) => return self.fail(job, Why::Said(Code::InvalidJob), "the account no longer exists".to_owned()),
+        };
+        let (Ok(id), Ok(handle)) = (job.id.as_str().try_into(), job.handle.as_str().try_into()) else {
+            return self.fail(job, Why::Said(Code::InvalidJob), "no provisioner takes its id or its handle".to_owned());
         };
         job.becomes(State::Sent, self.everyone.now());
         job.machine = Some(machine);
         if let Some(token) = &token {
-            job.token = Some(secrets::hash(token));
+            job.token = Some(secrets::hash(token.secret()));
         }
         self.keep(&job)?;
-        let mut sent = json!({ "id": job.id, "type": job.kind.word(), "handle": job.handle });
-        if let Some(token) = token {
-            sent["token"] = token.into();
-        }
-        self.everyone.after(move || line.tell(&Event::new("job", &sent)));
+        let sent = Delivery { job: provisioning::Job { id, kind: job.kind, handle }, token };
+        self.everyone.after(move || line.tell(&Event::new(Delivery::EVENT, &sent)));
         Ok(())
     }
 
-    fn take(&mut self, mut job: Job, said: Said) -> Answer<()> {
+    fn take(&mut self, mut job: Job, said: Report) -> Answer<()> {
+        let conflict = |why: Conflict, message| Err(Refusal::conflict(why.as_str(), message));
         let now = self.everyone.now();
         let is_accepted = job.state == State::Accepted;
-        let can_wait = matches!(job.kind, Kind::Start | Kind::Stop);
+        let can_wait = job.kind.is_sleep();
         // Also of a job that is over for the hub: then it was held, and is not any more.
-        if matches!(said, Said::Accepts { .. }) || can_wait && matches!(said, Said::Ended { .. }) {
+        if matches!(said, Report::Accepted { .. }) || can_wait && matches!(said, Report::Ended(_)) {
             self.pauses(&job, false);
         }
         if !job.is_open() {
-            return Err(Refusal::conflict("job_ended", "this job is done or failed already"));
+            return conflict(Conflict::JobEnded, "this job is done or failed already");
         }
         match said {
-            Said::Accepts { token } => {
-                if !job.is_named_by(token.as_deref()) {
+            Report::Accepted { token } => {
+                if !job.is_named_by(token.as_ref()) {
                     let why = "this is not the token the job was last written with (or a create named none): do not start it, a newer copy comes";
-                    return Err(Refusal::conflict("stale_token", why));
+                    return conflict(Conflict::StaleToken, why);
                 }
                 // Said again, after an answer that was lost, it changes nothing.
                 if !is_accepted {
                     job.becomes(State::Accepted, now);
-                    job.step = Some(Step::Accepted);
+                    job.step = Some("accepted".to_owned());
                 }
             }
-            Said::Holds { .. } if is_accepted => {
-                return Err(Refusal::conflict("already_accepted", "the job is accepted already: its script runs, and it cannot be held now"));
+            Report::Held { .. } if is_accepted => {
+                return conflict(Conflict::AlreadyAccepted, "the job is accepted already: its script runs, and it cannot be held now");
             }
-            Said::Holds { until } => {
+            Report::Held { until } => {
                 job.becomes(State::Held, now);
                 job.until = until;
                 if can_wait && until.is_none() {
                     self.pauses(&job, true);
                 }
             }
-            Said::Ended { failed: Some(code), message, image } => {
+            Report::Ended(End { code: Some(code), message, image, .. }) => {
                 job.image = image.or(job.image);
-                return self.fail(job, &code, message);
+                return self.fail(job, Why::Said(code), message);
             }
             _ if !is_accepted => {
-                return Err(Refusal::conflict("not_accepted", "the job is not accepted: report accepted, with its token, before its steps and its good end"));
+                return conflict(Conflict::NotAccepted, "the job is not accepted: report accepted, with its token, before its steps and its good end");
             }
-            Said::Is { step } => job.step = Some(step),
-            Said::Ended { failed: None, message, image } => {
+            Report::Step(step) => job.step = Some(step.to_string()),
+            Report::Ended(End { code: None, message, image, .. }) => {
                 job.becomes(State::Done, now);
                 (job.code, job.message, job.image) = (None, Some(message), image);
                 // A provisioner makes no others than those with separate users.
@@ -560,23 +561,23 @@ impl Now<'_> {
     }
 
     /// A job failed, for now or for good.
-    fn fail(&mut self, mut job: Job, code: &str, message: String) -> Answer<()> {
+    fn fail(&mut self, mut job: Job, why: Why, message: String) -> Answer<()> {
         let account = self.everyone.called(&job.handle)?;
         let is_wanted = job.kind == Kind::Create && account.as_ref().is_some_and(|account| account.workspace_mode == WorkspaceMode::Provisioned);
-        let waited = job.code.as_deref() == Some(NO_MEMORY);
+        let waited = job.code.as_deref() == Some(Code::MemoryBudget.as_str());
         job.becomes(State::Queued, self.everyone.now());
-        (job.code, job.message) = (Some(code.to_owned()), Some(message));
-        match code {
-            "full" | NO_MEMORY if is_wanted && self.has_room_elsewhere(&job)? => (job.machine, job.step) = (None, None),
+        (job.code, job.message) = (Some(why.word().to_owned()), Some(message));
+        match why {
+            Why::Said(Code::Full | Code::MemoryBudget) if is_wanted && self.has_room_elsewhere(&job)? => (job.machine, job.step) = (None, None),
             // There is room again as soon as a workspace sleeps, so that it waits. Of many that wait, those who run the
             // server hear once.
-            NO_MEMORY if is_wanted => {
+            Why::Said(Code::MemoryBudget) if is_wanted => {
                 if !waited && !Job::live(self.everyone)?.iter().any(Job::waits_for_room) {
-                    self.of.post.report(self.everyone, &Report::WorkspaceWaits { handle: &job.handle, message: job.message.as_deref().unwrap_or_default() })?;
+                    self.of.post.report(self.everyone, &mails::Report::WorkspaceWaits { handle: &job.handle, message: job.message.as_deref().unwrap_or_default() })?;
                 }
                 (job.machine, job.step) = (None, None);
             }
-            "docker_error" | "prepare_failed" | "start_failed" | "no_connect" | "timeout"
+            Why::Said(Code::DockerError | Code::PrepareFailed | Code::StartFailed) | Why::NoConnect | Why::Timeout
                 if is_wanted && job.attempts == 0 && !Job::is_other(self.everyone, &job.handle, &job.id)? =>
             {
                 (job.attempts, job.step, job.until) = (1, None, Some(self.everyone.now() + self.of.waits.again));
@@ -609,7 +610,7 @@ impl Now<'_> {
     /// A workspace could not be made, for good. Its person is told no more than that, and those who run the server all of it.
     fn not_made(&self, job: &Job, account: Option<&Profile>) -> Answer<()> {
         let [code, message] = [&job.code, &job.message].map(|text| text.as_deref().unwrap_or_default());
-        self.of.post.report(self.everyone, &Report::WorkspaceFailed { handle: &job.handle, code, message })?;
+        self.of.post.report(self.everyone, &mails::Report::WorkspaceFailed { handle: &job.handle, code, message })?;
         let Some(account) = account else { return Ok(()) };
         if let Some(token) = &job.token {
             self.of.tokens.end(self.everyone, &account.id, token)?;
@@ -677,10 +678,10 @@ impl Now<'_> {
     /// Keeps what a job is now.
     fn keep(&self, job: &Job) -> Answer<()> {
         job.keep(self.everyone)?;
-        let [step, code, machine] = [job.step.map(Step::word), job.code.as_deref(), job.machine.as_deref()].map(Option::unwrap_or_default);
+        let [step, code, machine] = [job.step.as_deref(), job.code.as_deref(), job.machine.as_deref()].map(Option::unwrap_or_default);
         let state = if job.ready_at.is_some() { "ready" } else { job.state.word() };
         let fields: [(&str, &dyn Display); 7] =
-            [("job", &job.id), ("type", &job.kind.word()), ("account", &format_args!("@{}", job.handle)), ("is", &state), ("step", &step), ("code", &code), ("machine", &machine)];
+            [("job", &job.id), ("type", &job.kind), ("account", &format_args!("@{}", job.handle)), ("is", &state), ("step", &step), ("code", &code), ("machine", &machine)];
         self.of.kit.log.info("provision.job", &fields);
         if matches!(job.kind, Kind::Create | Kind::Remove) {
             return self.changed(&job.handle);

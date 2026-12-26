@@ -193,17 +193,6 @@
   color: var(--board-accent);
 }
 
-.style-text {
-  padding: 0 2px;
-  color: var(--board-muted);
-  font-size: var(--fs-xs);
-  line-height: 1.3;
-}
-
-.accent-shown {
-  font-weight: var(--fw-strong);
-}
-
 @media (max-width: 720px) {
   .style-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -315,10 +304,6 @@
     font-size: var(--fs-s);
     line-height: 1.25;
     overflow-wrap: anywhere;
-  }
-
-  .first-step-looks .style-text {
-    display: none;
   }
 
   /* The mark of the chosen one stands on its picture: beside the name it would break the longest. */

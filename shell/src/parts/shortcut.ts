@@ -1,4 +1,4 @@
-// The chat's keyboard shortcut. On Apple
+// The chat's keyboard shortcut, and which keys are not meant for the page at all. On Apple
 // systems Cmd+K opens and closes the chat. Ctrl+K is never taken: on Windows and Linux it is the
 // browser's own key for a search from the address bar (Chrome, Edge, Firefox), and in a text field on
 // an Apple system it deletes to the end of the line. The shortcut never acts while the focus is in
@@ -29,6 +29,13 @@ function isEditable(target: EventTarget | null): boolean {
 }
 
 /**
+ * Whether the key belongs to an input method, with which Japanese or Chinese is typed: its Enter takes the word that it
+ * proposes and is not meant for the page. Safari ends the word before it tells of the key, and then only the key's old
+ * number says so.
+ */
+export const isOfInputMethod = (event: Pick<KeyboardEvent, 'isComposing' | 'keyCode'>): boolean => event.isComposing || event.keyCode === 229;
+
+/**
  * Cmd+K on Apple systems calls `toggle`, unless the focus is in something editable or a dialog is open.
  * An opened tile's window is no such dialog: the chat opens in it, and its button shows the shortcut.
  */
@@ -39,7 +46,7 @@ export function useChatShortcut(enabled: boolean, toggle: () => void): void {
     if (!enabled || !onApple()) return;
     const onKey = (event: KeyboardEvent) => {
       if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'k') return;
-      if (event.defaultPrevented || event.isComposing) return;
+      if (event.defaultPrevented || isOfInputMethod(event)) return;
       if (isEditable(event.target) || isEditable(document.activeElement)) return;
       if (document.querySelector('dialog[open]:not(.tile-sheet)')) return;
       event.preventDefault();

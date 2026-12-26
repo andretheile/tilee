@@ -24,7 +24,7 @@ const NO_ROBOTS = 'noindex, nofollow';
 const at = (link: string, from?: string) => world.api<PublicResponse>('GET', `/api/public/${link}`, { from });
 /** The open page of a link, each from an address of its own unless one is given. */
 let addresses = 0;
-const open = (link: string, from = `198.51.100.${++addresses}`): Promise<EventStream> => world.events(`/api/public/${link}/events`, { from });
+const open = (link: string, from = `198.18.${++addresses >> 8}.${addresses & 255}`): Promise<EventStream> => world.events(`/api/public/${link}/events`, { from });
 const tryOpen = (link: string, from: string) => world.api('GET', `/api/public/${link}/events`, { from });
 const without = (tile: string) => {
   const { [`widgets/${tile}/index.html`]: _, [`widgets/${tile}/widget.json`]: __, ...files } = boardFiles();
@@ -120,10 +120,10 @@ describe('whoever has the link', () => {
 });
 
 describe('open pages', () => {
-  it('are at most 20 for a link', async () => {
+  it('are at most 200 for a link', async () => {
     const link = await sharing.link('alice');
     const pages: EventStream[] = [];
-    for (let i = 0; i < 20; i++) pages.push(await open(link));
+    for (let i = 0; i < 200; i++) pages.push(await open(link));
     const refused = await tryOpen(link, '203.0.113.1');
     expect([refused.status, refused.body.error.code]).toEqual([429, 'too_many_streams']);
     // One that is closed makes room.
@@ -131,10 +131,10 @@ describe('open pages', () => {
     await waitFor(() => open(link).then(() => true, () => false));
   });
 
-  it('are at most 3 for a link and an address', async () => {
+  it('are at most 10 for a link and an address', async () => {
     const [link, other] = [await sharing.link('alice'), await sharing.link('alice', 'notes')];
     const pages: EventStream[] = [];
-    for (let i = 0; i < 3; i++) pages.push(await open(link, '192.0.2.10'));
+    for (let i = 0; i < 10; i++) pages.push(await open(link, '192.0.2.10'));
     const refused = await tryOpen(link, '192.0.2.10');
     expect([refused.status, refused.body.error.code]).toEqual([429, 'too_many_streams']);
     await open(other, '192.0.2.10');
@@ -151,7 +151,7 @@ describe('open pages', () => {
       expect(res.headers.get('content-type')).toMatch(/^text\/event-stream/);
       expect(res.headers.get('x-robots-tag')).toBe(NO_ROBOTS);
     }
-    for (let i = 0; i < 3; i++) await open(link, '192.0.2.10');
+    for (let i = 0; i < 10; i++) await open(link, '192.0.2.10');
     expect((await world.request('HEAD', `/api/public/${'x'.repeat(43)}/events`)).status).toBe(404);
     // The same for a board and for a workspace, which is not connected by it.
     expect((await world.request('HEAD', '/api/events', { as: 'bob' })).status).toBe(200);

@@ -85,15 +85,15 @@ test('a job for a workspace that is held waits until it is not, also when its ma
   await machine.restarts();
   // What an operator asked for in the meantime.
   const at = new Date(await world.now()).toISOString();
-  world.db.prepare("INSERT INTO workspace_jobs (id, handle, type, state, created_at, updated_at) VALUES ('pj_held', 'alice', 'start', 'queued', ?, ?)").run(at, at);
+  world.db.prepare("INSERT INTO workspace_jobs (id, handle, type, state, created_at, updated_at) VALUES ('pj_heldheldheldheldheldhe', 'alice', 'start', 'queued', ?, ?)").run(at, at);
   await world.admin('hold', 'alice', '--owner', 'the-import-of-alice', '--why', 'import');
   await machine.returns();
   await world.round('provisioning');
-  await waitFor(() => world.logged('provision.held').some((line) => ['pj_held', '@alice', 'it is held while its archive is read'].every((part) => line.includes(part))));
+  await waitFor(() => world.logged('provision.held').some((line) => ['pj_heldheldheldheldheldhe', '@alice', 'it is held while its archive is read'].every((part) => line.includes(part))));
   await machine.returns();
   await world.settled();
   expect(machine.provisioner.jobs).toEqual([]);
   await world.admin('hold', 'alice', '--release', '--owner', 'the-import-of-alice');
   await world.round('provisioning');
-  expect((await machine.nextJob('start', 'alice')).id).toBe('pj_held');
+  expect((await machine.nextJob('start', 'alice')).id).toBe('pj_heldheldheldheldheldhe');
 });

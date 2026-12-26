@@ -1,7 +1,7 @@
 // The step of a code that came by e-mail: typing it, having it sent again, and going back to the address. A code only
 // proves that an address is the person's; signing in stays the address or the handle with the password.
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { SpinnerIcon } from '../parts/icons.tsx';
 import { t, tx } from '../i18n/index.ts';
 import { HubError, type CodePurpose, type CodeResent, type CodeStarted } from '../server/index.ts';
@@ -11,12 +11,16 @@ import { codeIsOver, mailMessage } from './mail-words.ts';
 /** After this long without the right code, the page says where the mail may be. */
 const HINT_AFTER_MS = 60_000;
 
-/** Seconds until `at`, counted down once a second; 0 once it is there. */
+/** The longest that the hub has anyone wait until a code is sent again. */
+const AGAIN_MS = 30_000;
+
+/** Seconds until `at`, counted down once a second; 0 once it is there. A clock that is slow has nobody wait for longer. */
 function useSecondsUntil(at: string | null): number {
-  const target = at ? Date.parse(at) : 0;
   const [now, setNow] = useState(() => Date.now());
+  const target = useMemo(() => (at ? Math.min(Date.parse(at), Date.now() + AGAIN_MS) : 0), [at]);
   useEffect(() => {
     if (!target || target <= Date.now()) return;
+    setNow(Date.now());
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [target]);

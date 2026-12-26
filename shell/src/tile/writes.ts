@@ -31,6 +31,8 @@ export interface WritesAround {
    * then not known. `now`: the person pressed or typed just before, and it did not have to wait.
    */
   send(write: { name: string; data: unknown; base: string | null | undefined; now: boolean }): Promise<WriteAnswer | null>;
+  /** Whether it was `account` who wrote what a tile holds, by whom the hub names as its writer (`by`). */
+  isTheirs(name: string, by: DataEntry['by'], account: string | null): Promise<boolean>;
   /** The data of a tile as the page knows it. */
   stored(name: string): DataEntry;
   /** The hub said what a tile holds now: for every frame of it. */
@@ -248,7 +250,8 @@ export class TileWrites {
       // Every frame of the tile sees what is stored now, the one that wrote included.
       this.#around.heard(name, current);
       // Sent again although it had arrived the first time, only its answer was lost: it met itself.
-      const itself = again && current.updatedAt !== null && (current.by?.id ?? null) === write.account && JSON.stringify(current.data) === JSON.stringify(write.data);
+      const isSame = again && current.updatedAt !== null && JSON.stringify(current.data) === JSON.stringify(write.data);
+      const itself = isSame && (await this.#around.isTheirs(name, current.by, write.account));
       this.#end(write, itself ? null : answer.error, itself ? current.updatedAt : null);
     } else {
       this.#end(write, answer.error);

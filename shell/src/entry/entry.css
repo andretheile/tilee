@@ -1611,12 +1611,6 @@
 
 /* ---------------------------------------------------------------- downloading one's tiles */
 
-.export-what {
-  margin: 0;
-  font-size: var(--fs-l);
-  line-height: 1.5;
-}
-
 .export-actions,
 .export-instead {
   display: flex;

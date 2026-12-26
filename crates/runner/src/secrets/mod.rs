@@ -11,6 +11,7 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
+use tilee_rules::triggers::{SecretDelete, SecretSet};
 
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
@@ -23,9 +24,10 @@ use tokio::sync::mpsc::UnboundedSender;
 use crate::own_file::{OwnFile, VersionOne};
 use crate::reports::{Kind, Report, Reports, Whole};
 use crate::said::say;
-use crate::sealed::{Key, Purpose, Sealed};
+use crate::sealed::{Key, Purpose};
 use crate::triggers::{Answer, Kinds, aside};
 pub use given::Given;
+use tilee_rules::sealed::Sealed;
 pub use values::Values;
 
 /// A copy of it is the same one.
@@ -81,23 +83,13 @@ impl Secrets {
 
     /// What the hub asks of them.
     pub fn answer(&self, kinds: &mut Kinds) {
-        #[derive(Deserialize)]
-        struct Set {
-            name: SecretName,
-            #[serde(flatten)]
-            value: Sealed,
-        }
-        #[derive(Deserialize)]
-        struct Delete {
-            name: SecretName,
-        }
         let this = self.clone();
-        kinds.add("secret-set", move |Set { name, value }: Set| {
+        kinds.add(move |SecretSet { name, value }| {
             let this = this.clone();
             aside(move || this.set(name, &value))
         });
         let this = self.clone();
-        kinds.add("secret-delete", move |Delete { name }: Delete| {
+        kinds.add(move |SecretDelete { name }| {
             let this = this.clone();
             aside(move || this.delete(&name))
         });

@@ -15,7 +15,6 @@ use std::thread;
 use tilee_clock::{Clock, Time};
 
 use crate::account::{Account, Own};
-use crate::chat::Underway;
 use crate::error::{Error, Result};
 use crate::file::Scrubbed;
 use crate::pending::Pending;
@@ -33,8 +32,6 @@ pub struct Options {
     pub earlier_days: i64,
     /// For how many days a proposal is kept.
     pub proposed_days: i64,
-    /// Messages of one conversation, and as many runs.
-    pub messages_per_conversation: i64,
     pub budgets: Budgets,
 }
 
@@ -43,7 +40,7 @@ impl Options {
     #[must_use]
     pub fn with(data_limit: u64) -> Self {
         let data_limit = i64::try_from(data_limit).unwrap_or(i64::MAX);
-        Self { data_limit, earlier_per_tile: 20, earlier_days: 30, proposed_days: 14, messages_per_conversation: 500, budgets: Budgets::default() }
+        Self { data_limit, earlier_per_tile: 20, earlier_days: 30, proposed_days: 14, budgets: Budgets::default() }
     }
 }
 
@@ -83,13 +80,6 @@ pub struct Swept {
     pub gone: usize,
     /// The accounts that show a note to somebody.
     pub showing: Vec<String>,
-}
-
-/// The runs of an account that wait or go.
-#[derive(Debug)]
-pub struct AccountRuns {
-    pub account: String,
-    pub runs: Vec<Underway>,
 }
 
 /// A record that is to be looked at: whose it is, its id, and since when or from when on.
@@ -207,19 +197,20 @@ impl Store {
         })
     }
 
-    /// The runs that wait or go now, of every account that has any.
-    pub fn underway(&self) -> Pending<Vec<AccountRuns>> {
+    /// What `look` finds in every account that has a run that waits or goes now, each with the account. A file that cannot
+    /// be read holds up no other.
+    pub fn where_runs_go<T: Send + 'static>(&self, look: fn(&Account<'_>) -> Result<T>) -> Pending<Vec<(String, T)>> {
         let now = self.clock.now();
         self.of_all(move |shards| {
             let mut found = Vec::new();
             for account in shards.running()? {
-                match shards.passing(&account, now, |account| account.underway()) {
+                match shards.passing(&account, now, move |account| account.runs_any()?.then(|| look(account)).transpose()) {
                     Err(Error::Closed) => return Err(Error::Closed),
-                    Ok(Some(runs)) if !runs.is_empty() => found.push(AccountRuns { account, runs }),
+                    Ok(Some(Some(one))) => found.push((account, one)),
                     _ => {}
                 }
             }
-            found.sort_by(|a, b| a.account.cmp(&b.account));
+            found.sort_by(|(a, _), (b, _)| a.cmp(b));
             Ok(found)
         })
     }

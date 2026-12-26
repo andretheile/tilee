@@ -3,7 +3,8 @@
 
 use tilee_rules::Language;
 use tilee_rules::names::TileName;
-use tilee_workspace::memory::{Read, RunNotes, folder_of};
+use tilee_rules::triggers::{Read, RunNotes};
+use tilee_workspace::memory::folder_of;
 
 use super::asked::Asked;
 

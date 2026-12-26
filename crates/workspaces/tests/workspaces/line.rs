@@ -1,19 +1,27 @@
 //! The line to a workspace: its runner connects, is asked and answers, as requests from outside.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::Request;
-use serde_json::{Value, json};
+use serde_json::json;
 use tilee_kit::settings::Env;
 use tilee_kit::{Clock, Kit, Log, Tuning};
 use tilee_rules::abilities::Ability;
+use tilee_rules::agents::Agent;
+use tilee_rules::names::TileName;
+use tilee_rules::triggers::{DbInfo, DbQuery, Id, JobStop, KeptList, Logout, NotesList, QueryLimits, Restore, RunCancel, ScriptRead, Sleep, Sync};
 use tilee_workspaces::{SetupChanged, Trigger, Unanswered, Workspaces};
 use tower_service::Service as _;
 
 use crate::hub::{Reader, TIME, hub, ok, refused, without_mail};
+
+fn mail() -> TileName {
+    "mail".try_into().unwrap()
+}
 
 #[tokio::test]
 async fn a_workspace_is_there_while_its_runner_holds_its_line() {
@@ -21,8 +29,8 @@ async fn a_workspace_is_there_while_its_runner_holds_its_line() {
     let hub = hub().await.again_with(&[("PROVISIONER_SOCKET", "")]).await;
     let mut page = hub.page("anna").await;
     assert_eq!(hub.status("anna").await, json!({ "online": false, "lastSeen": null }));
-    assert!(!hub.workspaces.is_there("anna") && !hub.workspaces.tell("anna", Trigger::new("sync")));
-    assert_eq!(hub.workspaces.ask("anna", Trigger::new("sync")).await.err().unwrap().code(), "workspace_offline");
+    assert!(!hub.workspaces.is_there("anna") && !hub.workspaces.tell("anna", Trigger::new(Sync {})));
+    assert_eq!(hub.workspaces.ask("anna", Trigger::new(Sync {})).await.err().unwrap().code(), "workspace_offline");
 
     let runner = hub.connects("bw_anna", "scripts, something-newer").await.unwrap();
     let is = json!({ "online": true, "lastSeen": TIME });
@@ -74,9 +82,9 @@ async fn it_is_asked_and_says_how_it_went() {
     let hub = hub().await;
     let (mut runner, _bens) = (hub.connects("bw_anna", "").await.unwrap(), hub.connects("bw_ben", "").await.unwrap());
     let mut page = hub.page("anna").await;
-    let restore = Trigger::new("restore").with("sha", "0a1b").with("secret", 7).for_pages(json!({ "sha": "0a1b" }));
+    let restore = Trigger::new(Restore { sha: "0a1b".into(), widget: Some(mail()) }).for_pages(json!({ "sha": "0a1b" }));
     let asked = hub.workspaces.ask("anna", restore).await.unwrap();
-    assert_eq!(runner.hears("trigger").await, json!({ "id": asked.id, "type": "restore", "sha": "0a1b", "secret": 7 }));
+    assert_eq!(runner.hears("trigger").await, json!({ "id": asked.id, "type": "restore", "sha": "0a1b", "widget": "mail" }));
 
     let result = format!("triggers/{}/result", asked.id);
     let done = json!({ "ok": true, "message": "Restored.\n", "messageSaid": { "code": "restore.done" }, "widget": "mail-2" }).to_string();
@@ -91,14 +99,14 @@ async fn it_is_asked_and_says_how_it_went() {
     assert!(outcome.ok && !outcome.timed_out && outcome.said::<String>("widget").unwrap() == "mail-2");
 
     // Of what is not for the pages they hear nothing.
-    let asked = hub.workspaces.ask("anna", Trigger::new("sleep")).await.unwrap();
+    let asked = hub.workspaces.ask("anna", Trigger::new(Sleep {})).await.unwrap();
     runner.hears("trigger").await;
     hub.posts("bw_anna", &format!("triggers/{}/result", asked.id), r#"{"ok":false,"message":"In the middle of something."}"#).await;
     assert!(!asked.outcome().await.ok && page.is_quiet().await);
-    assert!(hub.workspaces.tell("anna", Trigger::new("job-stop").with("id", "j1")));
+    assert!(hub.workspaces.tell("anna", Trigger::new(JobStop {}).known_as("j1")));
     assert_eq!(runner.hears("trigger").await, json!({ "type": "job-stop", "id": "j1" }));
     // A runner takes nothing without an id, and says of all that it takes how it went.
-    assert!(hub.workspaces.tell("anna", Trigger::new("run-cancel").with("run", "r1")));
+    assert!(hub.workspaces.tell("anna", Trigger::new(RunCancel { run: Id::made("r1") })));
     let told = runner.hears("trigger").await;
     assert_eq!(told, json!({ "id": told["id"], "type": "run-cancel", "run": "r1" }));
     assert_eq!(hub.posts("bw_anna", &format!("triggers/{}/result", told["id"].as_str().unwrap()), r#"{"ok":true}"#).await, ok());
@@ -109,7 +117,7 @@ async fn an_answer_may_come_on_a_new_line_but_not_too_late() {
     let hub = hub().await;
     let mut runner = hub.connects("bw_anna", "").await.unwrap();
     let mut page = hub.page("anna").await;
-    let asked = hub.workspaces.ask("anna", Trigger::new("sync")).await.unwrap();
+    let asked = hub.workspaces.ask("anna", Trigger::new(Sync {})).await.unwrap();
     runner.hears("trigger").await;
     drop(runner);
     page.hears("workspace").await;
@@ -119,7 +127,7 @@ async fn an_answer_may_come_on_a_new_line_but_not_too_late() {
     assert_eq!(hub.posts("bw_anna", &format!("triggers/{}/result", asked.id), r#"{"ok":true}"#).await, ok());
     assert!(asked.outcome().await.ok);
 
-    let late = hub.workspaces.ask("anna", Trigger::new("sync").within(Duration::from_millis(10)).for_pages(json!({}))).await.unwrap();
+    let late = hub.workspaces.ask("anna", Trigger::new(Sync {}).within(Duration::from_millis(10)).for_pages(json!({}))).await.unwrap();
     let said = json!({ "id": late.id, "type": "sync", "ok": false, "message": "There was no answer within 0 seconds.", "messageSaid": { "code": "trigger.timeout", "values": { "n": 0 } } });
     assert_eq!(page.hears("trigger").await, said);
     assert_eq!(hub.posts("bw_anna", &format!("triggers/{}/result", late.id), r#"{"ok":true}"#).await, refused(404, "unknown_trigger"));
@@ -131,11 +139,11 @@ async fn a_newer_line_takes_the_place_of_the_older() {
     let hub = hub().await;
     let mut old = hub.connects("bw_anna", "scripts").await.unwrap();
     let mut page = hub.page("anna").await;
-    let script = hub.workspaces.ask("anna", Trigger::new("script-read").with("widget", "mail").only_asks()).await.unwrap();
-    hub.workspaces.ask("anna", Trigger::new("sync")).await.unwrap();
+    let script = hub.workspaces.ask("anna", Trigger::new(ScriptRead { widget: mail() }).only_asks()).await.unwrap();
+    hub.workspaces.ask("anna", Trigger::new(Sync {})).await.unwrap();
     let asks = tokio::spawn({
         let workspaces = hub.workspaces.clone();
-        async move { workspaces.ask_for::<u8>("anna", Trigger::new("db-info").only_asks()).await }
+        async move { workspaces.ask_for::<u8>("anna", Trigger::new(DbInfo {}).only_asks()).await }
     });
     let sent = [old.hears("trigger").await, old.hears("trigger").await, old.hears("trigger").await];
     let mut new = hub.connects("bw_anna", "").await.unwrap();
@@ -162,7 +170,7 @@ async fn a_question_has_an_answer_of_its_own_form_or_a_reason_for_none() {
         runner.hears("trigger").await["id"].as_str().unwrap().to_owned()
     }
 
-    let good = ask(Trigger::new("notes-list").with("set", Value::Null));
+    let good = ask(Trigger::new(NotesList { set: None, theirs: HashSet::new() }));
     let path = format!("notes-answers/{}", id(&mut runner).await);
     assert_eq!(hub.posts("bw_ben", &path, "[1,2]").await, refused(404, "unknown_answer"));
     assert_eq!(hub.posts("bw_anna", &path, "[1,2]").await, ok());
@@ -170,24 +178,24 @@ async fn a_question_has_an_answer_of_its_own_form_or_a_reason_for_none() {
     assert_eq!(good.await.unwrap(), Ok(vec![1, 2]));
 
     for (body, status, code, why) in [("[1,", 400, "invalid_body", Unanswered::Unreadable), ("[\"a\"]", 400, "invalid_body", Unanswered::Unreadable)] {
-        let bad = ask(Trigger::new("kept-list"));
+        let bad = ask(Trigger::new(KeptList { offset: 0, limit: 50 }));
         assert_eq!(hub.posts("bw_anna", &format!("kept-answers/{}", id(&mut runner).await), body).await, refused(status, code));
         assert_eq!(bad.await.unwrap(), Err(why));
     }
-    let large = ask(Trigger::new("db-query"));
+    let large = ask(Trigger::new(DbQuery { sql: "SELECT 1".into(), params: Vec::new(), limits: QueryLimits { ms: 5000, rows: 1, bytes: 1024 } }));
     let path = format!("db-answers/{}", id(&mut runner).await);
     assert_eq!(hub.posts("bw_anna", &path, vec![b' '; 1_310_721]).await, refused(413, "too_large"));
     assert_eq!(large.await.unwrap(), Err(Unanswered::TooLarge));
     assert_eq!(hub.posts("bw_anna", &path, "[1]").await, refused(404, "unknown_query"));
 
-    let slow = ask(Trigger::new("db-info").within(Duration::from_millis(10)));
+    let slow = ask(Trigger::new(DbInfo {}).within(Duration::from_millis(10)));
     assert_eq!(slow.await.unwrap(), Err(Unanswered::TooSlow));
     runner.hears("trigger").await;
-    let gone = ask(Trigger::new("db-info"));
+    let gone = ask(Trigger::new(DbInfo {}));
     runner.hears("trigger").await;
     drop(runner);
     assert_eq!(gone.await.unwrap(), Err(Unanswered::Away));
-    assert_eq!(ask(Trigger::new("db-info")).await.unwrap(), Err(Unanswered::Away));
+    assert_eq!(ask(Trigger::new(DbInfo {})).await.unwrap(), Err(Unanswered::Away));
 }
 
 #[tokio::test]
@@ -207,7 +215,7 @@ async fn while_an_account_is_deleted_its_workspace_answers_and_does_nothing_else
     let mut runner = hub.connects("bw_anna", "").await.unwrap();
     hub.sql(&format!("INSERT INTO account_deletions (user_id, handle, kind, workspace, by_whom, started_at, step, step_at) VALUES ('anna', 'anna', 'person', 'provisioned', 'person', '{TIME}', 'logout', '{TIME}')")).await;
     hub.kit.end_those_who_may_not(None).await;
-    let asked = hub.workspaces.ask("anna", Trigger::new("logout").with("agent", "claude")).await.unwrap();
+    let asked = hub.workspaces.ask("anna", Trigger::new(Logout { agent: Agent::Claude })).await.unwrap();
     runner.hears("trigger").await;
     assert_eq!(hub.posts("bw_anna", "kept-answers/x", "{}").await, refused(401, "invalid_token"));
     assert_eq!(hub.connects("bw_anna", "").await.err(), Some(401));

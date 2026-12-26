@@ -29,8 +29,6 @@ const WHY: usize = 1000;
 
 pub static SIGNING_IN: Way = Way {
     name: "login",
-    code: "login-code",
-    cancel: "login-cancel",
     says: |moment| match moment {
         Moment::Busy => say!("login.busy"),
         Moment::Ending | Moment::Interrupted => say!("login.restarting"),

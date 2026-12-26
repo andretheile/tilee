@@ -6,7 +6,7 @@ use tilee_kit::{Answer, Time, moment};
 use tilee_workspaces::{Need, When, Why};
 
 use crate::run::{Kept, Origin, Status, Underway};
-use crate::{Chat, Conversation};
+use crate::{Chat, Conversation, store};
 
 impl Chat {
     /// All that goes there or waits to, of every account or of one.
@@ -16,8 +16,8 @@ impl Chat {
             of(account, self.kit.look(account, |own| Ok(Underway::of(own)?.all().collect())).await?)
         } else {
             let mut needs = Vec::new();
-            for found in self.kit.runs_underway().await? {
-                needs.extend(of(&found.account.into(), Underway::read(found.runs).all().collect()));
+            for (account, runs) in self.kit.where_runs_go(store::underway).await? {
+                needs.extend(of(&account.into(), Underway::read(runs).all().collect()));
             }
             needs
         };

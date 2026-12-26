@@ -24,6 +24,7 @@ use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Account, Answer, Caller, Kit, Own, Refusal, Routes, Sent, Who, typed};
 use tilee_rules::Language;
 use tilee_rules::names::TileName;
+use tilee_rules::triggers;
 use tilee_storage::Everyone;
 use tilee_workspaces::{Trigger, Why, Workspaces};
 
@@ -137,7 +138,7 @@ async fn refresh(State(this): This, caller: Caller, Path(tile): Path<String>, Qu
         Some(stand) => (this.connectors.refresh(&tile, stand)?, format!("the connector \"{}\"", stand.connector)),
         None => {
             runs_in_workspace(&draft, &tile)?;
-            let trigger = Trigger::new("refresh").with("widget", &tile).for_pages(json!({ "widget": tile })).wakes(Why::Refresh);
+            let trigger = Trigger::new(triggers::Refresh { widget: tile.clone() }).for_pages(json!({ "widget": tile })).wakes(Why::Refresh);
             (this.workspaces.ask(account, trigger).await?, "the workspace".to_owned())
         }
     };

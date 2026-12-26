@@ -13,12 +13,46 @@ use crate::{Tile, inside_a_script};
 /// Where the settings of one document go in the script.
 const SETTINGS: &str = "__BOARD_SDK_CONFIG__";
 
-/// The script before and after its settings. Every tile carries it, so it goes out without its comment lines.
-static SCRIPT: LazyLock<(String, String)> = LazyLock::new(|| {
-    let script = without_comment_lines(include_str!("sdk/widget-sdk.js"));
+const SOURCE: &str = include_str!("sdk/widget-sdk.js");
+
+/// The script before and after its settings. Every tile carries it, so it goes out without its comment lines, and
+/// without what only a tile with pages, menus or windows of its own needs.
+static SCRIPT: LazyLock<(String, String)> = LazyLock::new(|| around_settings(&without_pages(SOURCE)));
+
+/// The same with everything, for a tile that names one of the [`PARTS`].
+static SCRIPT_WITH_PAGES: LazyLock<(String, String)> = LazyLock::new(|| around_settings(SOURCE));
+
+/// What a page has in it that uses the part of the script for pages, menus and windows: its classes, of which `t-menu`
+/// is nothing without `t-app`, and `board.notice`. A page that has such a word for another reason gets the part too.
+const PARTS: [&str; 7] = ["t-app", "t-tabs", "t-switch", "t-popup", "t-dialog", "t-actions", "notice"];
+
+fn around_settings(script: &str) -> (String, String) {
+    let script = without_comment_lines(script);
     let (before, after) = script.split_once(SETTINGS).expect("the SDK has a place for its settings");
     (before.to_owned(), after.to_owned())
-});
+}
+
+/// The script without what stands between its lines `<pages>` and `</pages>`.
+fn without_pages(script: &str) -> String {
+    let mut is_of_pages = false;
+    let kept = script.split_inclusive('\n').filter(|line| match line.trim() {
+        "/* <pages> */" => {
+            is_of_pages = true;
+            false
+        }
+        "/* </pages> */" => {
+            is_of_pages = false;
+            false
+        }
+        _ => !is_of_pages,
+    });
+    kept.collect()
+}
+
+/// The script that a page needs.
+fn script_for(page: &str) -> &'static (String, String) {
+    if PARTS.iter().any(|part| page.contains(part)) { &SCRIPT_WITH_PAGES } else { &SCRIPT }
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -46,7 +80,7 @@ pub(super) fn settings<Theme: Serialize>(board_origin: &str, tile: &Tile<Theme>)
 /// The page with the SDK where it runs before every other script: right after `<head>`, or before the first element
 /// where a page has none.
 pub(super) fn put_into(page: &str, settings: &str) -> String {
-    let (before, after) = &*SCRIPT;
+    let (before, after) = script_for(page);
     let (start, rest) = page.split_at(start(page));
     [start, "<script data-board-sdk>", before, settings, after, "</script>", rest].concat()
 }
@@ -218,8 +252,6 @@ fn is_of_a_word(b: u8) -> bool {
 mod tests {
     use super::*;
 
-    const SOURCE: &str = include_str!("sdk/widget-sdk.js");
-
     fn with(page: &str) -> String {
         let (before, after) = &*SCRIPT;
         put_into(page, "{}").replace(&format!("<script data-board-sdk>{before}{{}}{after}</script>"), "|")
@@ -242,7 +274,7 @@ mod tests {
 
     #[test]
     fn nothing_in_the_script_ends_its_element() {
-        let (before, after) = &*SCRIPT;
+        let (before, after) = &*SCRIPT_WITH_PAGES;
         let script = format!("{before}{after}").to_ascii_lowercase();
         assert!(!script.contains("</script") && !script.contains("<!--") && !script.contains(&SETTINGS.to_ascii_lowercase()));
         let pictures = BTreeMap::new();
@@ -258,9 +290,26 @@ mod tests {
         assert!(bytes <= 58_500, "{bytes}");
     }
 
+    /// And so is what the few with pages carry beside it.
+    #[test]
+    fn only_a_page_that_uses_them_gets_the_parts_for_pages() {
+        let bytes = |page: &str| put_into(page, "{}").len() - page.len();
+        let without = bytes("<p class=\"t-lead\">Hello</p>");
+        for page in ["<div class=\"t-app\"></div>", "<div popover class='t-popup'></div>", "<script>board.notice('Saved');</script>", "<script>const { notice } = board;</script>"]
+        {
+            let more = bytes(page) - without;
+            assert!((10_000..=18_500).contains(&more), "{page}: {more}");
+        }
+        let (before, after) = &*SCRIPT;
+        let script = format!("{before}{after}");
+        for part in ["pages>", "t-menu", "t-popup", "--t-raised", "onPage", "function openMenu", "leadsTo"] {
+            assert!(!script.contains(part) && SOURCE.contains(part), "{part}");
+        }
+    }
+
     #[test]
     fn the_script_is_the_file_without_lines_of_comments() {
-        let (before, after) = &*SCRIPT;
+        let (before, after) = &*SCRIPT_WITH_PAGES;
         let script = format!("{before}{SETTINGS}{after}");
         let mut left = script.lines().peekable();
         let gone: Vec<_> = SOURCE.lines().filter(|line| left.next_if_eq(line).is_none()).map(str::trim).collect();

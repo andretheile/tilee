@@ -17,6 +17,7 @@ use tilee_rules::abilities::Ability;
 use tilee_rules::board::TileRef;
 use tilee_rules::intake::{Failure, Unsure, refusal};
 use tilee_rules::names::TileName;
+use tilee_rules::triggers::{Intake, Upload};
 use tilee_workspaces::{Trigger, Why};
 
 use crate::contents::{Data, unknown_tile};
@@ -34,19 +35,9 @@ const MOST_KNOWN: usize = 20;
 /// Where a file is that a tile is to read.
 pub enum Source {
     /// It waits at the hub, as its person attached it.
-    Attached(Attached),
+    Attached(Upload),
     /// The workspace has it: a proposal was made from it, and is made again as the tile changed.
     Proposal(i64),
-}
-
-/// A file that waits at the hub, as the workspace is told of it.
-#[derive(Clone, Debug, Serialize)]
-pub struct Attached {
-    pub id: String,
-    pub name: String,
-    pub size: u64,
-    #[serde(rename = "type")]
-    pub kind: String,
 }
 
 /// How it goes with a file that a tile reads.
@@ -127,19 +118,18 @@ impl Boards {
             None => return Err(unknown_tile(tile)),
         };
         let id = format!("in_{}", secrets::random::<16>());
-        let trigger = Trigger::new("intake").with("id", &id).with("widget", &tile);
         // Its kind is the end of its name. That of a proposal may be cut, and so where it lies says it.
-        let (name, is_known, trigger) = match source.await? {
-            Source::Attached(file) => (file.name.clone(), intake.is_some_and(|intake| intake.takes(&file.name)), trigger.with("upload", file)),
+        let (name, is_known, upload, file) = match source.await? {
+            Source::Attached(file) => (file.name.clone(), intake.is_some_and(|intake| intake.takes(&file.name)), Some(file), None),
             Source::Proposal(proposal) => {
                 let (from, file) = self.file_of(account, &tile, proposal).await?;
-                (from, intake.is_some_and(|intake| intake.takes(&file)), trigger.with("file", file))
+                (from, intake.is_some_and(|intake| intake.takes(&file)), None, Some(file))
             }
         };
         if !is_known {
             return Err(Refusal::conflict("no_reader", "this tile does not read a file of this kind by itself"));
         }
-        let trigger = trigger.with("name", &name);
+        let trigger = Trigger::new(Intake { widget: tile.clone(), name: name.clone(), upload, file }).known_as(&id);
         let reading = Reading { id, tile, name, state: State::Reading };
         self.0.readings.begin(account, reading.clone(), self.0.kit.clock.now())?;
         self.has_read(Arc::clone(account), reading.id.clone(), trigger);

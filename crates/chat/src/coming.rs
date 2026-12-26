@@ -7,7 +7,7 @@ use axum::http::StatusCode;
 use tilee_channels::Channel;
 use tilee_kit::{Answer, Own, Refusal};
 use tilee_rules::names::TileName;
-use tilee_storage::{Json, Taken};
+use tilee_storage::Json;
 use tilee_workspaces::Why;
 use tokio::sync::oneshot::Receiver;
 use tokio::time::timeout;
@@ -18,7 +18,8 @@ use crate::conversation::Conversation;
 use crate::files::Preview;
 use crate::message::{Message, Voice};
 use crate::run::{self, Kept, Run, Underway, shown};
-use crate::{Chat, Wrote, new_session};
+use crate::store::{self, Taken};
+use crate::{Chat, Wrote};
 
 /// How many runs wait for one agent's turn at the most.
 const WAITING: usize = 5;
@@ -134,7 +135,7 @@ impl Chat {
     /// while the workspace is away.
     pub(crate) fn receives(&self, own: &Own<'_>, Post { conversation, text, files, key, sent_by, through, voice }: Post, has_builder: bool) -> Answer<Received> {
         // Sent again, as whoever sent it did not hear what came of it.
-        if let Some(taken) = key.as_deref().map(|key| own.taken(key)).transpose()?.flatten() {
+        if let Some(taken) = key.as_deref().map(|key| store::taken(own, key)).transpose()?.flatten() {
             return before(taken);
         }
         if let Some(refused) = files.refused {
@@ -161,7 +162,7 @@ impl Chat {
         if let Some(command) = command {
             let message = of(conversation, text, None);
             let kept = Json::of(&message)?;
-            own.post(&kept, key.as_deref(), None, "")?;
+            store::post(own, &message, key.as_deref(), None)?;
             self.show_message(own, &message);
             let notice = self.obeys(own, &message.conversation, &command)?;
             return Ok(Received { message: kept, by: By::Hub(Json::of(&notice)?) });
@@ -177,7 +178,7 @@ impl Chat {
         let run = run::new_id();
         let message = of(conversation, text, Some(&run));
         let kept = Json::of(&message)?;
-        own.post(&kept, key.as_deref(), Some(&Json::of(&Kept::answering(&message, run.clone(), agent.as_str(), sent_by))?), &new_session())?;
+        store::post(own, &message, key.as_deref(), Some(Kept::answering(&message, run.clone(), agent.as_str(), sent_by)))?;
         self.files.go_with(own, &message.attachments, &message.id)?;
         self.show_message(own, &message);
         Ok(Received { message: kept, by: By::New(self.will_go(own, run)) })

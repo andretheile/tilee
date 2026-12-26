@@ -1,0 +1,208 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { box-sizing: border-box; display: flex; flex-direction: column; gap: var(--t-gap); overflow: hidden; padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px); }
+  ul { list-style: none; margin: 0; padding: 0; }
+  p, h2 { margin: 0; }
+  /* The opened tile: only the layout is its own, the parts are the base's. */
+  .head { display: flex; align-items: center; justify-content: space-between; gap: var(--t-gap); min-height: 36px; margin-bottom: var(--t-gap); }
+  .book { flex: 1; min-width: 0; }
+  .book > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .more { padding: 5px 10px; }
+  .t-tabs { margin-bottom: 14px; }
+  .total { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--t-gap); }
+  .bars { display: flex; align-items: end; gap: 6px; height: clamp(160px, 40vh, 300px); margin-top: 18px; }
+  .bars > div { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: end; align-items: center; gap: 4px; font-size: var(--t-xs); color: var(--board-muted); }
+  .bars i { width: 100%; max-width: 44px; border-radius: 2px; background: var(--board-accent); }
+  .bars b { color: var(--board-fg); font-weight: 600; }
+  label { display: grid; gap: 4px; }
+  body.read-only .change { display: none; }
+</style>
+</head>
+<body>
+<!-- At rest: what is in hand. -->
+<p class="t-lead t-cover" id="lead"></p>
+<ul class="t-cover" id="first"></ul>
+<p class="t-muted t-cover" id="left" hidden></p>
+
+<!-- Opened: a menu, and the page beside it. data-page joins them (manual/deep.md). -->
+<div class="t-app t-detail">
+  <nav class="t-menu" aria-label="Bookshelf">
+    <button data-page="reading"><svg viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13c-3-.5-6 0-8 1.5zm0 0v13"/></svg>Reading</button>
+    <button data-page="books"><svg viewBox="0 0 24 24"><path d="M5 4h4v16H5zm4 0h4v16H9zm5.5.8 3.9-.9 3.6 15.2-3.9.9z"/></svg>Books</button>
+    <button data-page="books/want">To read<span class="t-muted" id="count-want"></span></button>
+    <button data-page="books/read">Read<span class="t-muted" id="count-read"></span></button>
+    <button data-page="year"><svg viewBox="0 0 24 24"><path d="M5 20V11m7 9V4m7 16v-6"/></svg>Your year</button>
+  </nav>
+  <main>
+    <!-- One list for three pages: which books it holds follows the page. -->
+    <section id="shelf">
+      <div class="head"><h2 class="t-lead" id="name"></h2><button class="t-button t-primary change" id="add">Add a book</button></div>
+      <ul id="list"></ul>
+      <p class="t-muted" id="none" hidden>No book here yet.</p>
+    </section>
+    <section data-page="year">
+      <div class="head"><h2 class="t-lead">Your year</h2></div>
+      <div class="t-tabs" aria-label="What is counted">
+        <button data-page="year/books">Books</button>
+        <button data-page="year/pages">Pages</button>
+      </div>
+      <div class="total">
+        <div><p class="t-figure" id="total"></p><p class="t-muted" id="total-of"></p></div>
+        <div class="t-switch" id="span" role="group" aria-label="Span">
+          <button data-span="month" aria-pressed="true">Months</button><button data-span="year" aria-pressed="false">Years</button>
+        </div>
+      </div>
+      <div class="bars" id="bars"></div>
+    </section>
+  </main>
+</div>
+
+<!-- The menu at a book, with one in it; the same for every book. -->
+<div popover class="t-popup" id="actions">
+  <button data-do="edit">Change…</button>
+  <button popovertarget="move">Move to</button>
+  <div popover class="t-popup" id="move"><button data-shelf="want">To read</button><button data-shelf="reading">Reading</button><button data-shelf="read">Read</button></div>
+  <hr>
+  <button class="t-danger" data-do="remove">Remove</button>
+</div>
+
+<dialog class="t-dialog" id="editor" aria-labelledby="editor-title">
+  <form id="form" autocomplete="off">
+    <h2 class="t-lead" id="editor-title"></h2>
+    <label>Title<input class="t-field" name="title" maxlength="200" required></label>
+    <label>Author<input class="t-field" name="author" maxlength="120"></label>
+    <label>Pages<input class="t-field" name="pages" type="number" min="1" max="9999"></label>
+    <div class="t-actions"><button class="t-button" type="button" id="cancel">Cancel</button><button class="t-button t-primary">Save</button></div>
+  </form>
+</dialog>
+
+<script>
+  // Data (dataVersion 1): { "books": [ { "id": string, "title": string, "author": string, "pages": number | null,
+  //   "shelf": "want" | "reading" | "read", "read": "YYYY-MM-DD" | null } ] }
+  const $ = (id) => document.getElementById(id);
+  const SHELVES = { reading: ['reading', 'Reading'], 'books/want': ['want', 'To read'], 'books/read': ['read', 'Read'] };
+  let books = [];
+  let span = 'month';
+  let chosen = null;   // the book whose menu or window is open
+
+  const today = () => new Date().toLocaleDateString('en-CA');
+  const number = new Intl.NumberFormat(board.locale);
+  const on = (shelf) => books.filter((book) => book.shelf === shelf).sort((a, b) => (b.read ?? '').localeCompare(a.read ?? ''));
+  const change = (fn, said, undo) =>
+    board.update((data) => ({ ...data, books: fn(data?.books ?? []) }))
+      .then(() => said && board.notice(said, undo && { label: 'Undo', run: undo }))
+      .catch((error) => board.notice(`Could not save: ${error.message}`));
+
+  function line(book, full) {
+    const li = document.createElement('li');
+    li.className = 't-row';
+    const words = document.createElement('div');
+    words.className = 'book';
+    const title = document.createElement('strong');
+    title.textContent = book.title;
+    const by = document.createElement('span');
+    by.className = 't-muted';
+    by.textContent = [book.author, full && book.pages && `${number.format(book.pages)} pages`].filter(Boolean).join(', ');
+    words.append(title, by);
+    li.append(words);
+    if (full && !board.readOnly) {
+      const more = document.createElement('button');
+      more.className = 't-button more';
+      more.textContent = '⋯';
+      more.setAttribute('aria-label', `More for ${book.title}`);
+      more.setAttribute('popovertarget', 'actions');
+      more.addEventListener('click', () => { chosen = book; });
+      li.append(more);
+    }
+    return li;
+  }
+
+  function drawYear(page) {
+    const count = page === 'year/pages' ? (book) => book.pages ?? 0 : () => 1;
+    const read = on('read').filter((book) => book.read);
+    const year = Number(today().slice(0, 4));
+    const keys = span === 'month' ? Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`) : Array.from({ length: 6 }, (_, i) => String(year - 5 + i));
+    const sums = keys.map((key) => read.filter((book) => book.read.startsWith(key)).reduce((sum, book) => sum + count(book), 0));
+    const most = Math.max(1, ...sums);
+    const month = new Intl.DateTimeFormat(board.locale, { month: 'narrow', timeZone: 'UTC' });
+    $('total').textContent = number.format(sums.reduce((a, b) => a + b, 0));
+    $('total-of').textContent = `${page === 'year/pages' ? 'pages' : 'books'} ${span === 'month' ? `in ${year}` : 'in six years'}`;
+    $('bars').replaceChildren(...sums.map((sum, i) => {
+      const bar = document.createElement('div');
+      const value = document.createElement('b');
+      value.textContent = sum ? number.format(sum) : '';
+      const fill = document.createElement('i');
+      fill.style.height = `${(sum / most) * 80}%`;
+      bar.append(value, fill, span === 'month' ? month.format(new Date(`${keys[i]}-01`)) : keys[i]);
+      return bar;
+    }));
+  }
+
+  function draw() {
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    const reading = on('reading');
+    document.body.classList.toggle('is-empty', board.data !== null && books.length === 0);
+    $('lead').textContent = reading.length ? 'Reading' : books.length ? 'Nothing in hand' : 'No books yet. Open it to add one.';
+    board.fitRows($('first'), reading, (book) => line(book, false), (n) => {
+      $('left').hidden = n === 0;
+      $('left').textContent = `+ ${n} more`;
+    });
+    for (const shelf of ['want', 'read']) $(`count-${shelf}`).textContent = on(shelf).length || '';
+    const page = board.page;
+    const shelf = SHELVES[page];
+    $('shelf').hidden = !shelf;
+    if (shelf) {
+      $('name').textContent = shelf[1];
+      $('list').replaceChildren(...on(shelf[0]).map((book) => line(book, true)));
+      $('none').hidden = on(shelf[0]).length > 0;
+    } else if (page) drawYear(page);
+  }
+
+  function edit(book) {
+    chosen = book;
+    $('editor-title').textContent = book ? 'Change the book' : 'Add a book';
+    for (const name of ['title', 'author', 'pages']) $('form').elements[name].value = book?.[name] ?? '';
+    $('editor').showModal();
+  }
+
+  $('add').addEventListener('click', () => edit(null));
+  $('cancel').addEventListener('click', () => $('editor').close());
+  $('form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const { title, author, pages } = Object.fromEntries(new FormData($('form')));
+    const words = { title: title.trim(), author: author.trim(), pages: Number(pages) || null };
+    if (!words.title) return;
+    const id = chosen?.id ?? Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const shelf = SHELVES[board.page]?.[0] ?? 'want';
+    $('editor').close();
+    if (chosen) change((all) => all.map((book) => (book.id === id ? { ...book, ...words } : book)));
+    else change((all) => [...all, { id, ...words, shelf, read: shelf === 'read' ? today() : null }]);
+  });
+
+  $('actions').addEventListener('click', (event) => {
+    const { do: what, shelf } = event.target.closest('button')?.dataset ?? {};
+    const book = chosen;
+    const put = (all) => (all.some(({ id }) => id === book.id) ? all.map((other) => (other.id === book.id ? book : other)) : [...all, book]);
+    if (what === 'edit') edit(book);
+    if (what === 'remove') change((all) => all.filter(({ id }) => id !== book.id), `Removed ${book.title}`, () => change(put));
+    if (shelf) change((all) => all.map((other) => (other.id === book.id ? { ...other, shelf, read: shelf === 'read' ? today() : null } : other)), `Moved ${book.title}`, () => change(put));
+  });
+
+  $('span').addEventListener('click', (event) => {
+    span = event.target.closest('button')?.dataset.span ?? span;
+    for (const button of $('span').children) button.setAttribute('aria-pressed', String(button.dataset.span === span));
+    draw();
+  });
+
+  board.onPage(draw);
+  board.onData((data) => {
+    books = Array.isArray(data?.books) ? data.books : [];
+    draw();
+  });
+</script>
+</body>
+</html>

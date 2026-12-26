@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use tilee_boards::Board;
 use tilee_kit::{Answer, Refusal, Sent};
 use tilee_rules::secrets::{MAX, SecretName, VALUE_MAX_BYTES};
+use tilee_rules::triggers::{SecretDelete, SecretSet};
 use tilee_storage::Time;
 use tilee_workspaces::Trigger;
 
@@ -67,11 +68,11 @@ pub(crate) fn is_full(held: &[Held], name: &SecretName) -> bool {
 
 /// Has a workspace or a connector keep this value, which it alone can read.
 pub(crate) fn sets(name: &SecretName, value: Sealed) -> Trigger {
-    value.on(Trigger::new("secret-set")).with("name", name)
+    Trigger::new(SecretSet { name: name.clone(), value })
 }
 
 pub(crate) fn deletes(name: &SecretName) -> Trigger {
-    Trigger::new("secret-delete").with("name", name)
+    Trigger::new(SecretDelete { name: name.clone() })
 }
 
 /// The secrets that the tiles' scripts get, each with the tiles that use it: of those that run at this connector, or

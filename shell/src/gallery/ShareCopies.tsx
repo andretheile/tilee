@@ -42,8 +42,8 @@ import { useCopy, type ShownCopy } from './use-copy.ts';
 /** `name`: the tile's folder; `title`: what the board calls it, until the copy has a title of its own. */
 export function ShareCopies({ name, title }: { name: string; title: string }) {
   return (
-    <section className="share-section share-copies" aria-labelledby="share-copies" data-testid="share-copies">
-      <h3 id="share-copies" className="share-heading" tabIndex={-1}>
+    <section className="dialog-part share-copies" aria-labelledby="share-copies" data-testid="share-copies">
+      <h3 id="share-copies" className="dialog-part-title" tabIndex={-1}>
         {t('Copies for others')}
       </h3>
       <p className="share-hint">{t('Others take a copy of their own, with made-up data in place of yours. Nobody sees a copy before you say yes.')}</p>

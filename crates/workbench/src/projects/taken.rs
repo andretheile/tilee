@@ -6,13 +6,13 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use tilee_kit::{Account, Answer, Caller, Everyone, Time, secrets};
-use tilee_rules::projects::Name;
+use tilee_rules::projects::{Kind, Name};
 use tilee_workspaces::Why;
 use tokio::sync::oneshot;
 
 use super::Projects;
 use super::record::{Of, Offer, Project};
-use super::request::{Card, Kind, Request, Status};
+use super::request::{Card, Request, Status};
 
 /// A tile of others that somebody takes, and that goes with a project.
 pub struct TakenTile {

@@ -4,15 +4,42 @@
 import { useAction } from '../parts/action.ts';
 import { held, useHeld } from '../parts/held.ts';
 import { toChat } from '../parts/to-chat.ts';
-import { endedRun, hear, type ChatEvent } from '../server/index.ts';
+import { ask, endedRun, hear, whenMissed, type Chat, type ChatEvent } from '../server/index.ts';
 
 /** The last run that the builder was asked with, by what it is about, a folder of the board. */
 const asks = held<Readonly<Record<string, { run: string; ended: boolean }>>>({});
+
+/** These runs of the builder have ended. */
+const over = (are: (run: string) => boolean): void => {
+  const all = Object.entries(asks.get());
+  if (all.some(([, { run, ended }]) => !ended && are(run))) asks.set(Object.fromEntries(all.map(([about, { run, ended }]) => [about, { run, ended: ended || are(run) }])));
+};
 hear<ChatEvent>('chat', (event) => {
-  const over = endedRun(event);
-  const asked = over && Object.entries(asks.get()).find(([, { run, ended }]) => run === over.id && !ended);
-  if (asked) asks.set({ ...asks.get(), [asked[0]]: { ...asked[1], ended: true } });
+  const ended = endedRun(event);
+  if (ended) over((run) => run === ended.id);
 });
+// One may have ended while the page heard nothing, as on a phone that was put away: then the hub never says it again.
+whenMissed(() => {
+  const waiting = new Set(Object.values(asks.get()).flatMap(({ run, ended }) => (ended ? [] : [run])));
+  if (waiting.size === 0) return;
+  ask('GET /api/chat', { query: { conversation: 'builder' } }).then(
+    (chat) => over((run) => waiting.has(run) && hasEnded(run, chat)),
+    // The next gap asks again.
+    () => {},
+  );
+});
+
+/** It does not go now, and either none waits its turn or the builder said something in it. */
+const hasEnded = (id: string, { run, queued, messages }: Chat): boolean => run?.id !== id && (queued === 0 || messages.some((message) => message.run === id && message.role !== 'user'));
+
+/** How the last run is that the builder was asked with about this; undefined without one. */
+export const lastAsked = (about: string): { run: string; ended: boolean } | undefined => asks.get()[about];
+
+/** Sends the builder a message of the person's about this. */
+export async function askBuilder(about: string, text: string): Promise<void> {
+  const { run } = await toChat.send(text, 'builder');
+  if (run) asks.set({ ...asks.get(), [about]: { run: run.id, ended: false } });
+}
 
 export interface BuilderAsk {
   /** The builder was asked and has not ended. */
@@ -35,8 +62,7 @@ export function useBuilderAsk(about: string): BuilderAsk {
     ask: (request) =>
       void run(async () => {
         const text = typeof request === 'string' ? request : await request();
-        const begun = text === null ? null : (await toChat.send(text, 'builder')).run;
-        if (begun) asks.set({ ...asks.get(), [about]: { run: begun.id, ended: false } });
+        if (text !== null) await askBuilder(about, text);
       }),
   };
 }

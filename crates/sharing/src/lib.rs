@@ -203,12 +203,12 @@ impl Sharing {
         owner: &str,
         work: impl FnOnce(&Everyone<'_>, &Arc<Board>, &mut Tells) -> Answer<T> + Send + 'static,
     ) -> Answer<T> {
-        let board = self.published(owner).await?;
+        let board = self.boards.current(owner, View::Published).await?;
         let (this, by, account) = (Arc::clone(self), by.into(), owner.to_owned());
         let made = self.kit.change_all(move |everyone| {
             by.still(everyone)?;
-            // Another one may have been published meanwhile, and none is while this goes on.
-            let board = this.boards.here(&account, View::Published).unwrap_or(board);
+            // None is published while this goes on.
+            let board = board.now();
             let mut tells = Tells::default();
             let made = work(everyone, &board, &mut tells)?;
             tells.once_kept(everyone, &this, &account)?;

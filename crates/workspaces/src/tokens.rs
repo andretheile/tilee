@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use rusqlite::OptionalExtension as _;
 use tilee_kit::{Answer, Everyone, Kit, Refusal, Time, secrets};
+use tilee_rules::provisioning::WorkspaceToken;
 use tilee_storage::{Text, WorkspaceMode};
 
 use crate::Lines;
@@ -27,10 +28,10 @@ impl Tokens {
     }
 
     /// The same as [`make`], and whoever is connected with the one before is no longer.
-    pub fn make(&self, everyone: &Everyone<'_>, account: &str) -> Answer<String> {
+    pub fn make(&self, everyone: &Everyone<'_>, account: &str) -> Answer<WorkspaceToken> {
         let token = make(everyone, account, Whose::Servers)?;
         self.changed(everyone, account);
-        Ok(token)
+        token.as_str().try_into().map_err(|_| Refusal::impossible("a token that no workspace would take"))
     }
 
     /// Makes one for the workspace of the person's own. What was said of the one that they had before counts no longer.

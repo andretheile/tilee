@@ -756,4 +756,24 @@ describe('the family month starter: on the page', () => {
       await board.close();
     }
   });
+
+  it('in the width of a gallery\'s card a time with AM or PM stands whole, opened and on the cover', async (t) => {
+    for (const [view, height, parts, first] of [
+      ['open', 460, '.slot small', '8:00 AM'],
+      ['cover', 180, '.half b, .half span', 'Collects at 4:00 PM'],
+    ]) {
+      const board = await openBoard({ w: { html: EN, data: example(), view, width: 226, height } }, { locale: 'en-US' });
+      if (!board) return t.skip('no Chromium');
+      try {
+        const [text, cut] = await board.frame('w').evaluate((of) => {
+          const shown = [...document.querySelectorAll(of)].filter((e) => e.offsetParent);
+          return [shown.map((e) => e.textContent).join(' '), shown.filter((e) => e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight + 1).map((e) => e.textContent)];
+        }, parts);
+        assert.ok(text.includes(first), text);
+        assert.deepEqual(cut, []);
+      } finally {
+        await board.close();
+      }
+    }
+  });
 });

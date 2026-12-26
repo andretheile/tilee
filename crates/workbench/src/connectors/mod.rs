@@ -27,6 +27,7 @@ use tilee_kit::{Answer, By, Caller, Deleted, Kit, Refusal, Token, Who, secrets};
 use tilee_rules::manifest::RunsAt;
 use tilee_rules::names::TileName;
 use tilee_rules::problems::Problems;
+use tilee_rules::triggers;
 use tilee_storage::{Everyone, Time};
 use tilee_workspaces::{Asked, Heard, How, Lines, Trigger};
 
@@ -187,7 +188,7 @@ impl Connectors {
                 format!("\"{tile}\" runs at the connector \"{connector}\", and nothing of it runs there until the user says yes to its current files on the board"),
             ),
             State::Approved => {
-                let trigger = Trigger::new("refresh").with("widget", tile).for_pages(json!({ "widget": tile, "connector": id }));
+                let trigger = Trigger::new(triggers::Refresh { widget: tile.clone() }).for_pages(json!({ "widget": tile, "connector": id }));
                 let asked = id.as_ref().and_then(|id| self.lines.ask(id, trigger));
                 asked.ok_or_else(|| {
                     Refusal::conflict("connector_offline", format!("\"{tile}\" runs at the connector \"{connector}\", which is not connected; it runs nowhere else"))
@@ -226,7 +227,7 @@ impl Connectors {
 
     /// The connector is told to ask again what it runs, if it is there. Nothing waits for its answer.
     fn tell_tiles(&self, id: &str) {
-        self.lines.ask(id, Trigger::new("tiles"));
+        self.lines.ask(id, Trigger::new(triggers::Tiles {}));
     }
 
     /// The published board has other tiles now that name a connector: each connector asks which are its own.

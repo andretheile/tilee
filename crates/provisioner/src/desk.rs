@@ -16,7 +16,7 @@ use indexmap::IndexMap;
 use tilee_clock::{Clock, Time};
 use tilee_log::Log;
 use tilee_rules::addresses::Handle;
-use tilee_rules::provisioning::{Code, Delivery, End, Job, JobId, Kind, NoJob, Report, Step, WorkspaceToken};
+use tilee_rules::provisioning::{Code, Conflict, Delivery, End, Job, JobId, Kind, NoJob, Report, Step, WorkspaceToken};
 use tokio::sync::watch;
 
 use crate::hub::Answer;
@@ -437,7 +437,7 @@ impl Desk {
             Report::Held { .. } if open.is_some_and(|open| matches!(open.phase, Phase::Held { .. })) => {
                 if answer.job_is_over() {
                     self.forget(id, "the hub has ended it or does not know it");
-                } else if answer.is("already_accepted") {
+                } else if answer.is(Conflict::AlreadyAccepted) {
                     // To run it on the hub's word would go past the limit or the pause that hold it.
                     self.end(id, Err(Failed::new(Code::Busy, "Refused: the hub took this job for accepted while it was held here, so it was not run. Queue it anew.")));
                 }
@@ -449,7 +449,7 @@ impl Desk {
                 // Starts and stops come often: written with the next change. Told once more after a kill before that,
                 // the hub knows it already.
                 self.changed |= !kind.is_sleep();
-                if answer.is("not_accepted") {
+                if answer.is(Conflict::NotAccepted) {
                     self.actions.push(Action::ConnectAnew(format!("the end of {id} was answered not_accepted")));
                 }
             }
@@ -461,7 +461,7 @@ impl Desk {
         let now = self.clock.now();
         let open = &mut self.jobs[id];
         let job = open.job.clone();
-        if answer.is("stale_token") {
+        if answer.is(Conflict::StaleToken) {
             // The place is free again, and a release was for this one place.
             (open.phase, open.released) = (Phase::AwaitsCopy { since: now }, false);
             let message = "the hub has a newer copy of this job; it starts with that one";

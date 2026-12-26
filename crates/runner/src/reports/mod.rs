@@ -12,10 +12,10 @@ use std::time::Duration;
 
 use futures_util::FutureExt as _;
 use futures_util::future::BoxFuture;
-use serde::de::IgnoredAny;
 use serde_json::Value;
 use tilee_log::Log;
 use tilee_net::StatusCode;
+use tilee_rules::triggers::Sync;
 use tilee_workspace::refusal::Refusal;
 use tokio::sync::watch;
 use tokio::time::Instant;
@@ -243,7 +243,7 @@ impl Reporter {
     /// What the hub asks of them: `sync`, all of them again, answered once they are there.
     pub fn answer(&self, kinds: &mut Kinds) {
         let (reports, all) = (self.reports.clone(), self.kinds());
-        kinds.add("sync", move |_: IgnoredAny| {
+        kinds.add(move |Sync {}| {
             let reports = reports.clone();
             reports.anew(all.clone());
             async move { reports.settled(None).await.map_or_else(Answer::failed, |()| Answer::yes()) }

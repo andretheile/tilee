@@ -14,13 +14,13 @@ mod steps;
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde::Deserialize;
 use tilee_log::Log;
 use tilee_net::Url;
-use tilee_rules::agents::{Agent, RunToken};
+use tilee_rules::agents::Agent;
 use tilee_rules::internet::{Level, Site};
 use tilee_rules::said::Sentence;
 use tilee_rules::text::one_line;
+use tilee_rules::triggers::{AgentCheck, RunTokens};
 use tilee_workspace::refusal::Result as Done;
 use tokio::time::{Instant, sleep_until};
 
@@ -31,7 +31,7 @@ use self::steps::{Ground, Seen, Uids};
 use crate::agents::{Agents, Subject};
 use crate::hub::{Hub, Id, Patience};
 use crate::repo::Repository;
-use crate::runs::{Internet, Runs};
+use crate::runs::{self, Runs};
 use crate::said::say;
 use crate::triggers::{Answer, Kinds};
 use crate::users::{User, Users};
@@ -64,37 +64,26 @@ impl Kind {
 }
 
 /// What the hub asks for.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
 struct Asked {
     check: Id,
     agent: Agent,
-    run_tokens: Tokens,
-    #[serde(flatten)]
-    internet: Internet,
+    run_tokens: RunTokens,
+    internet: (Level, Vec<Site>),
     /// An address by which the hub sees whether somebody opens a page, if it can be reached from everywhere.
-    probe: Option<Address>,
+    probe: Option<Url>,
     /// One that leads on to an address on another site.
-    probe_redirect: Option<Address>,
+    probe_redirect: Option<Url>,
 }
 
-/// What the commands of its runs show to the hub.
-#[derive(Deserialize)]
-struct Tokens {
-    builder: RunToken,
-    assistant: RunToken,
-}
-
-#[derive(Deserialize)]
-#[serde(try_from = "String")]
-struct Address(Url);
-
-impl TryFrom<String> for Address {
+impl TryFrom<AgentCheck> for Asked {
     type Error = &'static str;
 
-    fn try_from(address: String) -> Result<Self, Self::Error> {
-        let url = Url::parse(&address).ok().filter(|url| matches!(url.scheme(), "http" | "https") && url.has_host());
-        url.map(Self).ok_or("a probe is not an http or https address")
+    fn try_from(AgentCheck { check, agent, run_tokens, internet, probe, probe_redirect }: AgentCheck) -> Result<Self, Self::Error> {
+        let address = |address: Option<String>| {
+            let url = |address: String| Url::parse(&address).ok().filter(|url| matches!(url.scheme(), "http" | "https") && url.has_host());
+            address.map(|address| url(address).ok_or("a probe is not an http or https address")).transpose()
+        };
+        Ok(Self { check, agent, run_tokens, internet: runs::internet(internet), probe: address(probe)?, probe_redirect: address(probe_redirect)? })
     }
 }
 
@@ -126,7 +115,10 @@ impl Checks {
     /// What the hub asks for. It is answered at once, and hears of the check when that is done.
     pub fn answer(&self, kinds: &mut Kinds) {
         let this = self.clone();
-        kinds.add("agent-check", move |asked: Asked| std::future::ready(this.start(asked)));
+        kinds.add(move |asked: AgentCheck| {
+            let answer = asked.try_into().map_or_else(Answer::unreadable::<AgentCheck>, |asked| this.start(asked));
+            std::future::ready(answer)
+        });
     }
 
     /// Why the workspace is not to be stopped now.
@@ -182,7 +174,7 @@ impl Inner {
         let ends = Instant::now() + ALL;
         let subject = &places.subject;
         let is_login_there = places.make(repository).await?;
-        let (level, sites) = &asked.internet.0;
+        let (level, sites) = &asked.internet;
         // A run is not started where the agent cannot give what is asked for, and then every step says so.
         let level = level.given(subject.internet).unwrap_or(*level);
         let ground = Ground {
@@ -193,8 +185,8 @@ impl Inner {
             is_login_there,
             stand_in: places.stand_in.as_deref(),
             internet: (level, sites),
-            probe: asked.probe.as_ref().map(|Address(url)| url),
-            redirect: asked.probe_redirect.as_ref().map(|Address(url)| url),
+            probe: asked.probe.as_ref(),
+            redirect: asked.probe_redirect.as_ref(),
         };
         let steps = ground.steps();
         let is_asked = |kind| steps.iter().any(|step| step.kind == kind && step.ask.is_some());
@@ -224,7 +216,7 @@ impl Inner {
 impl Asked {
     /// How much of the internet a run of this kind has.
     fn internet(&self, kind: Kind) -> (Level, Vec<Site>) {
-        let only = self.probe_redirect.as_ref().filter(|_| kind == Kind::Redirect).and_then(|Address(url)| Site::try_from(url.host_str()?).ok());
-        only.map_or_else(|| self.internet.0.clone(), |site| (Level::Sites, vec![site]))
+        let only = self.probe_redirect.as_ref().filter(|_| kind == Kind::Redirect).and_then(|url| Site::try_from(url.host_str()?).ok());
+        only.map_or_else(|| self.internet.clone(), |site| (Level::Sites, vec![site]))
     }
 }

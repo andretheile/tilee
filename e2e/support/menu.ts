@@ -213,7 +213,7 @@ export async function takeOff(tile: Locator): Promise<void> {
 
 /** Opens the fold at the end of a tile's Share dialog: the page and copies for others, closed until somebody looks for them. */
 export async function moreWays(dialog: Locator): Promise<void> {
-  await dialog.locator('details.share-more > summary').click();
+  await dialog.locator('details.share-fold > summary').click();
 }
 
 /** Opens the fold with what belongs to the chosen look alone, in the Look settings, and returns it. */

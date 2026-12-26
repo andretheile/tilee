@@ -94,3 +94,19 @@ test('a wide tile keeps a board\'s width, one that fills its frame the whole hei
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.context().close();
 });
+
+test('a public tile that was asked for too often is there after "Try again", and goes on hearing what changes', async ({ world, server }) => {
+  const at = await links(world, server, 'pubagain');
+  const page = await world.anonymous();
+  await page.route(/\/api\/public\/[^/]+$/, (route) => route.fulfill({ status: 429, json: { error: { code: 'too_many_requests', message: 'too many requests; try again in a minute' } } }));
+  await page.goto(at.lines);
+  await expect(page.getByRole('heading', { name: 'Too many requests' })).toBeVisible();
+  await page.unrouteAll();
+  await page.getByRole('button', { name: 'Try again' }).click();
+  const widget = page.frameLocator('.tile-public iframe');
+  await expect(widget.locator('p')).toHaveCount(3);
+  await expect(page.locator('.conn')).toHaveAttribute('data-connection', 'live');
+  await at.owner.runner.putData('lines', { rows: 5 });
+  await expect(widget.locator('p')).toHaveCount(5);
+  await page.context().close();
+});

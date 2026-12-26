@@ -43,15 +43,15 @@ export function OwnChanges({ update, merge, keeps, onKeeps, builder, busy, onEsc
   );
   if (!keeps) {
     return (
-      <section className="share-section" aria-label={t('Your changes')} data-testid="update-own" data-keeps="false">
+      <section className="dialog-part" aria-label={t('Your changes')} data-testid="update-own" data-keeps="false">
         <ChangesGo />
         {other}
       </section>
     );
   }
   return (
-    <section className="share-section" aria-labelledby={headingId} data-testid="update-own" data-keeps="true">
-      <h3 id={headingId} className="share-heading">
+    <section className="dialog-part" aria-labelledby={headingId} data-testid="update-own" data-keeps="true">
+      <h3 id={headingId} className="dialog-part-title">
         {t('Your changes')}
       </h3>
       {merge.tile ? (

@@ -11,6 +11,7 @@ use tilee_storage::Json;
 use crate::conversation::{Conversation, Mode};
 use crate::message::{Message, Under};
 use crate::settings::Setting;
+use crate::store::{self, Waits};
 
 /// What an agent does once: it answers a message, or does a routine. This is what a page sees of it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -204,13 +205,13 @@ pub(crate) struct Underway(Vec<(Kept, Option<Message>)>);
 
 impl Underway {
     pub fn of(own: &Account<'_>) -> Answer<Self> {
-        Ok(Self::read(own.underway()?))
+        Ok(Self::read(store::underway(own)?))
     }
 
     /// One that cannot be read is passed over, so that it holds up no other.
-    pub fn read(stored: Vec<tilee_storage::Underway>) -> Self {
-        let read = |one: tilee_storage::Underway| Some((one.run.read().ok()?, one.message.map(|message| message.read()).transpose().ok()?));
-        Self(stored.into_iter().filter_map(read).collect())
+    pub fn read(kept: Vec<Waits>) -> Self {
+        let read = |one: Waits| Some((one.run.read().ok()?, one.message.map(|message| message.read()).transpose().ok()?));
+        Self(kept.into_iter().filter_map(read).collect())
     }
 
     pub fn take(self, id: &str) -> Option<(Kept, Option<Message>)> {

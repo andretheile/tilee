@@ -32,16 +32,15 @@ use tilee_rules::clock::Zone;
 use tilee_rules::secrets::SecretName;
 use tilee_rules::settings_pages::{PAGES, SettingsPage};
 use tilee_rules::text::first_units;
-use tilee_storage::Json as Stored;
 
 use super::{Kind, Setting, chosen, efforts, models};
-use crate::Chat;
 use crate::agents::chosen_agent;
 use crate::conversation::Conversation;
 use crate::message::{Message, UNDER};
 use crate::notices::{Entry, Facts};
 use crate::routes::{gone, is_its_own};
 use crate::run::{Kept, Underway};
+use crate::{Chat, store};
 
 /// How many proposals an account keeps: the newest.
 const KEPT: usize = 50;
@@ -413,7 +412,7 @@ impl Chat {
         let change = self.kit.change_as(caller, move |own| {
             let Some((mut kept, message)) = Underway::of(own)?.take_going(&run) else { return Err(gone(own, &run)?) };
             put(&mut kept)?;
-            own.keep_run(Some(&Stored::of(&kept)?), &[])?;
+            store::keep_run(own, &kept)?;
             Ok(asked(message))
         });
         change.await
@@ -457,7 +456,7 @@ impl Chat {
             chat.replaces(own, &proposal)?;
             own.put(&proposal)?;
             kept.under.settings = true;
-            own.keep_run(Some(&Stored::of(&kept)?), &[])?;
+            store::keep_run(own, &kept)?;
             chat.settings_asked(own);
 
             let mut answer = asked(message);

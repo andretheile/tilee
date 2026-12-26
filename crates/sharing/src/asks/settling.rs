@@ -389,9 +389,9 @@ impl Sharing {
     async fn to_enter(self: &Arc<Self>, question: &Question) -> Answer<Option<ToEnter>> {
         let Some(Agreed { change, place }) = question.change.clone() else { return Ok(None) };
         let tile = TileId { owner: question.owner.as_str().into(), name: question.tile.clone() };
-        let (sharing, id, asker, board) = (Arc::clone(self), question.id.clone(), question.asker.clone(), self.published(&question.owner).await?);
+        let (id, asker, board) = (question.id.clone(), question.asker.clone(), self.boards.current(&question.owner, View::Published).await?);
         let filled = self.kit.look_at_all(move |everyone| {
-            let board = sharing.boards.here(&tile.owner, View::Published).unwrap_or(board);
+            let board = board.now();
             let Some(first) = kept::first_yes(everyone, &id)? else { return Ok(None) };
             let Some(account) = everyone.account(&first)? else { return Ok(None) };
             let about = About { everyone, owner: &tile.owner, board: &board, tile: &tile.name };

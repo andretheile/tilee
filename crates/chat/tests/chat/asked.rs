@@ -5,9 +5,8 @@ use std::collections::BTreeSet;
 use serde_json::{Value, json};
 use tilee_chat::{Coming, Report, Status, Through, Took, Writer};
 use tilee_kit::{RunKind, Time};
-use tilee_storage::Json;
 
-use crate::hub::{Hub, NOW, routine, tile_chat};
+use crate::hub::{Hub, NOW, keep_message, keep_run, kept_messages, kept_run, routine, tile_chat};
 
 /// The runs that wrote these notes, as one that reads them asks.
 async fn writers(hub: &Hub, marks: &[&str]) -> Vec<(String, Writer)> {
@@ -41,9 +40,9 @@ async fn who_wrote_a_note_is_found_by_its_mark() {
     // Two that begin alike could both be it.
     let of = told.clone();
     hub.change(move |_, own| {
-        let mut other: Value = own.run(&of)?.unwrap().read()?;
+        let mut other: Value = kept_run(own, &of)?;
         other["id"] = json!(format!("{}other", &of[..12]));
-        Ok(own.keep_run(Some(&Json::of(&other)?), &[])?)
+        keep_run(own, &other)
     })
     .await;
     assert!(writers(&hub, &[mark(&told)]).await.is_empty());
@@ -64,10 +63,11 @@ async fn whether_a_run_is_for_the_board_is_asked_while_it_waits_and_goes() {
     // An app sends one.
     let run = board.clone();
     hub.change(move |_, own| {
-        let (mut run, mut message): (Value, Value) = (own.run(&run)?.unwrap().read()?, own.messages(Some("assistant"), 1)?[0].read()?);
+        let (mut run, mut message): (Value, Value) = (kept_run(own, &run)?, kept_messages(own, "assistant")?.pop().unwrap());
         (run["id"], run["message"]) = (json!("run_app0"), json!("msg_app0"));
         (message["id"], message["run"], message["app"]) = (json!("msg_app0"), json!("run_app0"), json!("Notes"));
-        Ok(own.post(&Json::of(&message)?, Some("app:1"), Some(&Json::of(&run)?), "")?)
+        keep_message(own, &message, Some("app:1"))?;
+        keep_run(own, &run)
     })
     .await;
     assert!(!is_for_the_board("run_app0".to_owned()).await);

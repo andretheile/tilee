@@ -8,11 +8,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
 use tilee_log::Log;
 use tilee_rules::said::Sentence;
+use tilee_rules::sealed::Sealed;
 use tilee_rules::text::{trim, units};
+use tilee_rules::triggers::Carried;
 use tokio::sync::mpsc::{Receiver, Sender, UnboundedReceiver, UnboundedSender, channel, unbounded_channel};
 use tokio::sync::{oneshot, watch};
 use tokio::task::JoinHandle;
@@ -20,7 +22,7 @@ use tokio::time::{Instant, sleep_until, timeout};
 
 use crate::hub::{Hub, Id, Patience};
 use crate::said::say;
-use crate::sealed::{Key, Purpose, Sealed};
+use crate::sealed::{Key, Purpose};
 use crate::triggers::{Answer, Kinds};
 
 /// In minutes, for all of it, with the time that the person needs.
@@ -37,9 +39,6 @@ const PASTED_MAX: usize = 2000;
 pub struct Way {
     /// Its name in the hub's paths and in the log.
     pub name: &'static str,
-    /// The triggers by which the hub passes on what the person does at the page.
-    pub code: &'static str,
-    pub cancel: &'static str,
     pub says: fn(Moment) -> Sentence,
 }
 
@@ -109,22 +108,12 @@ impl Guided {
         Self(Arc::new(Inner { way, now: Mutex::default(), is_ending: watch::Sender::new(false), hub, log }))
     }
 
-    /// What the hub passes on of the person.
-    pub fn answer(&self, kinds: &mut Kinds) {
-        #[derive(Deserialize)]
-        struct Code {
-            #[serde(alias = "connect", alias = "login")]
-            of: Id,
-            #[serde(flatten)]
-            code: Sealed,
-        }
-        #[derive(Deserialize)]
-        struct Cancel {
-            #[serde(alias = "connect", alias = "login")]
-            of: Id,
-        }
+    /// What the hub passes on of the person: a trigger with what they pasted, and one by which they stop it. `code` and
+    /// `cancel` say which one each is about.
+    pub fn answer<C: Carried + 'static, E: Carried + 'static>(&self, kinds: &mut Kinds, code: fn(C) -> (Id, Sealed), cancel: fn(E) -> Id) {
         let this = self.clone();
-        kinds.add(self.0.way.code, move |Code { of, code }: Code| {
+        kinds.add(move |pasted: C| {
+            let (of, code) = code(pasted);
             let (tell, says) = (this.told_of(&of), this.0.way.says);
             async move {
                 let (answer, heard) = oneshot::channel();
@@ -135,8 +124,8 @@ impl Guided {
             }
         });
         let this = self.clone();
-        kinds.add(self.0.way.cancel, move |Cancel { of }: Cancel| {
-            let tell = this.told_of(&of);
+        kinds.add(move |cancelled: E| {
+            let tell = this.told_of(&cancel(cancelled));
             async move {
                 let Some(tell) = tell else { return Answer::yes_with(Sentence::plain("it had already ended")) };
                 let _ = tell.send(Told::Cancel).await;
@@ -314,13 +303,12 @@ mod tests {
     use tilee_stand_ins::Web;
 
     use super::*;
-    use crate::sealed::PublicKey;
     use crate::sealed::tests::seal;
+    use tilee_rules::sealed::PublicKey;
+    use tilee_rules::triggers::{ConnectCancel, ConnectCode};
 
     static WAY: Way = Way {
         name: "connect",
-        code: "connect-code",
-        cancel: "connect-cancel",
         says: |moment| match moment {
             Moment::Busy => Sentence::plain("busy"),
             Moment::Ending => Sentence::plain("ending"),
@@ -344,7 +332,7 @@ mod tests {
         async fn open() -> Self {
             let (web, hub) = crate::hub::tests::hub(async |_| tilee_stand_ins::Reply::ok("{}")).await;
             let (guided, mut kinds) = (Guided::new(&WAY, hub, Log::new(Box::new(drop))), Kinds::default());
-            guided.answer(&mut kinds);
+            guided.answer(&mut kinds, |ConnectCode { connect, code }| (connect, code), |ConnectCancel { connect }| connect);
             Self { guided, kinds, web }
         }
 

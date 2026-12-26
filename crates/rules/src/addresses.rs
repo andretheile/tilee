@@ -230,9 +230,6 @@ impl fmt::Display for Person {
 }
 
 impl Tile {
-    /// The longest address of a tile: an `@`, a person's address, `/` and a tile's name.
-    pub const MAX: usize = 1 + Person::MAX + 1 + TileName::MAX;
-
     /// The tile that somebody named on the server `here`: `@anna/budget` or `@anna@tilee.example/budget`. The bare name
     /// of a tile of one's own is no address.
     pub fn read(typed: &str, here: &Server) -> Option<Self> {

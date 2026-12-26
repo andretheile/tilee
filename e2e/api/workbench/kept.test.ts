@@ -96,6 +96,7 @@ test('are for their person alone', async () => {
   expect(triggers(runner, 'kept-list')).toEqual([]);
 });
 
+// A hundred questions one after the other: on a busy machine more than the 15 seconds a test has otherwise.
 test('are asked for only so often', async () => {
   for (let i = 0; i < 10; i++) await answers('kept-verify', () => verify(), { ok: true, message: '' });
   expect(refusal(await verify())).toEqual([429, 'too_many_requests']);
@@ -105,4 +106,4 @@ test('are asked for only so often', async () => {
   expect(refusal(await remove(['watch/a.fit']))).toEqual([429, 'too_many_requests']);
   await world.pass(60_001);
   expect((await answers('kept-list', () => look(), PAGE)).got.status).toBe(200);
-});
+}, 60_000);

@@ -66,7 +66,7 @@ pub use edit::{Edit, Take};
 pub use elsewhere::{Elsewhere, Far, FarPage};
 pub use own::{Answered, Applied, Changed};
 pub use proposed::{Proposal, Proposed, Proposer, Read, Stands, Waiting};
-pub use reading::{Attached, Made, Reading, Source};
+pub use reading::{Made, Reading, Source};
 pub use routes::{MadeFrom, UndoRun, Wrote};
 pub use seen::Seen;
 pub use shown::{Fields, Part, Shown, To, Types};
@@ -152,6 +152,23 @@ pub struct TileId {
     pub name: TileName,
 }
 
+/// An account's board, whichever it is by now ([`Boards::current`]).
+#[derive(Clone)]
+pub struct Current {
+    boards: Boards,
+    account: Arc<str>,
+    view: View,
+    before: Arc<Board>,
+}
+
+impl Current {
+    /// The board as it is at this moment.
+    #[must_use]
+    pub fn now(&self) -> Arc<Board> {
+        self.boards.here(&self.account, self.view).unwrap_or_else(|| Arc::clone(&self.before))
+    }
+}
+
 impl Boards {
     pub fn new(kit: &Arc<Kit>, env: &Env, workspaces: &Workspaces) -> Result<Self, Wrong> {
         let shelf = match &kit.settings.kind {
@@ -206,18 +223,23 @@ impl Boards {
         self.0.shelf.board(account, view).await
     }
 
-    /// The board as it is this moment, if it is in memory: for whoever decides something by one that they asked for just
-    /// before, on the thread of all accounts, where nobody can wait for a disk.
+    /// An account's board for whoever decides something by it a moment later, on the thread of all accounts: another one may
+    /// be there by then, and nobody can wait for a disk there.
     ///
     /// ```
     /// # use tilee_boards::{Boards, View};
     /// # use tilee_kit::{Answer, Kit};
-    /// async fn is_out(kit: &Kit, boards: Boards, owner: String) -> Answer<bool> {
-    ///     let board = boards.board(&owner, View::Published).await?;
-    ///     let look = kit.look_at_all(move |_| Ok(boards.here(&owner, View::Published).unwrap_or(board).has("todo")));
-    ///     look.await
+    /// async fn is_out(kit: &Kit, boards: Boards, owner: &str) -> Answer<bool> {
+    ///     let board = boards.current(owner, View::Published).await?;
+    ///     kit.look_at_all(move |_| Ok(board.now().has("todo"))).await
     /// }
     /// ```
+    pub async fn current(&self, account: &str, view: View) -> Answer<Current> {
+        let before = self.board(account, view).await?;
+        Ok(Current { boards: self.clone(), account: account.into(), view, before })
+    }
+
+    /// The board as it is this moment, if it is in memory: for whoever can do without it.
     #[must_use]
     pub fn here(&self, account: &str, view: View) -> Option<Arc<Board>> {
         self.0.shelf.here(account, view)

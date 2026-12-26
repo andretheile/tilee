@@ -78,7 +78,7 @@ fn a_session_lasts_thirty_days_from_its_last_use() {
 
     assert_eq!(used(later(HOUR + 30 * DAY - 1)), Some(true));
     server.start("2", "old");
-    server.forgets_ended(later(30 * DAY));
+    server.at(later(30 * DAY), |everyone| everyone.forget_sessions());
     assert_eq!((server.acts(NOW, "old"), server.acts(NOW, "s")), (None, acting("1", "1")));
 }
 

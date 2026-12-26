@@ -196,6 +196,19 @@ export function navigate(to: string, options: { replace?: boolean; state?: unkno
 }
 
 /**
+ * Goes back over the entry that the page pushed last. A tile's frame can push entries of its own, with a link to a
+ * part of its page or `history.pushState`, and `history.back()` takes them first: the frame goes back, and the page
+ * hears nothing of it. The Navigation API counts the page's own entries alone.
+ */
+export function goBack(): void {
+  // Browsers from before 2026 may lack it.
+  if (!('navigation' in window) || !window.navigation.canGoBack) return window.history.back();
+  const { committed, finished } = window.navigation.back();
+  // Something else that went elsewhere meanwhile ends it, which is no fault.
+  for (const end of [committed, finished]) end?.catch(() => {});
+}
+
+/**
  * Goes to another page with a full load, so that the shell's policy is made for it: between the
  * board and a page, and after the frame hosts changed.
  */

@@ -7,6 +7,7 @@ import { formatNumber, t } from '../i18n/index.ts';
 import { COMMAND_TEXT } from '../i18n/said.ts';
 import { sizeText } from '../i18n/sizes.ts';
 import { useHeld } from '../parts/held.ts';
+import { isOfInputMethod } from '../parts/shortcut.ts';
 import type { Conversation } from '../server/index.ts';
 import { AGENT_SERVICES, CHAT_COMMANDS, conversationMode } from '../shared/index.ts';
 import { whyNotThere } from '../workspace/index.ts';
@@ -144,7 +145,7 @@ function Form({ conversation, tileTitle, standing, composing, attaching, field, 
     if (event.key === 'Tab' && !event.shiftKey && first && first !== text) {
       event.preventDefault();
       composing.change(written(first));
-    } else if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+    } else if (event.key === 'Enter' && !event.shiftKey && !isOfInputMethod(event.nativeEvent)) {
       event.preventDefault();
       send();
     }

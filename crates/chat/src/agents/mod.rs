@@ -18,6 +18,7 @@ use tilee_kit::{Account, Answer, Own, Record, Refusal};
 use tilee_rules::agents::Agent;
 use tilee_rules::said::Sentence;
 use tilee_rules::say;
+use tilee_rules::triggers::Logout;
 use tilee_workspaces::{Outcome, Trigger};
 
 use crate::conversation::Conversation;
@@ -96,7 +97,7 @@ impl Chat {
         let mut asked = Vec::new();
         for agent in signed_in.await? {
             // It went away.
-            let Ok(one) = self.workspaces.ask(account, Trigger::new("logout").with("agent", agent)).await else { break };
+            let Ok(one) = self.workspaces.ask(account, Trigger::new(Logout { agent })).await else { break };
             self.kit.log.info("account.logout", &[("account", &format_args!("@{account}")), ("agent", &agent)]);
             asked.push(one);
         }

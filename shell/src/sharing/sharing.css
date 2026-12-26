@@ -343,13 +343,13 @@
   margin-right: 8px;
 }
 
-.share-more-meta {
+.share-fold-meta {
   color: var(--board-muted);
   font-size: var(--fs-s);
   font-weight: var(--fw-regular);
 }
 
-.share-more-body {
+.share-fold-body {
   display: grid;
   gap: 18px;
   padding: 6px 0 4px;

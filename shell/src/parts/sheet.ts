@@ -18,7 +18,7 @@
 
 import type { BoardResponse } from '../server/index.ts';
 import { folderOf, OWNER_PATTERN, parseWidgetRef, type PinnedEntry } from '../shared/index.ts';
-import { navigate, pushedEntry, replaceSearch, searchWith } from './hooks.ts';
+import { goBack, navigate, pushedEntry, replaceSearch, searchWith } from './hooks.ts';
 import { wall } from './wall.ts';
 
 export const WIDGET_ROUTE = /^\/widget\/([a-z0-9][a-z0-9-]{0,39})\/?$/;
@@ -152,7 +152,7 @@ export function closeFolder(): void {
   if (pushedEntry(FOLDER_ENTRY)) {
     closingFolder = true;
     window.addEventListener('popstate', () => (closingFolder = false), { once: true });
-    window.history.back();
+    goBack();
   } else navigate('/', { replace: true, scroll: false });
 }
 
@@ -184,6 +184,6 @@ export function closeSheet(under: string): void {
   if (pushedEntry(SHEET_ENTRY)) {
     closing = true;
     window.addEventListener('popstate', () => (closing = false), { once: true });
-    window.history.back();
+    goBack();
   } else navigate(under, { replace: true, scroll: false });
 }

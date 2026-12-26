@@ -21,6 +21,7 @@ use tilee_rules::hash::Sha256;
 use tilee_rules::json::{OrNull, said};
 use tilee_rules::names::TileName;
 use tilee_rules::notes::{self, Change, EntryId, FACT_MAX, FILE_BYTES_MAX, FactId, Far, NotePath, Outline, PageEntries, PageShown, PartShown};
+use tilee_rules::triggers::{NotesChange, NotesEntries, NotesList, NotesPage};
 use tilee_storage::{Named, Profile, WorkspaceMode};
 use tilee_workspaces::{Trigger, Unanswered, Why};
 
@@ -128,7 +129,7 @@ impl Sharing {
         if asked.entries.is_empty() || !self.workspaces.is_there(owner) {
             return None;
         }
-        let trigger = Trigger::new("notes-entries").with("set", &asked.set).with("entries", &asked.entries).only_asks();
+        let trigger = Trigger::new(NotesEntries { set: asked.set.clone(), path: None, entries: Some(asked.entries.clone()) }).only_asks();
         match self.workspaces.ask_for(owner, trigger).await {
             Ok(Given(notes::Answer::Entries { pages })) => Some(pages),
             _ => None,
@@ -199,7 +200,7 @@ async fn list(State(this): State<Arc<Sharing>>, caller: Caller, sent: Body<List>
     this.may_look_into_notes(&caller).await?;
     let List { set } = sent.json(BODY).await?;
     let owner = &caller.account;
-    let trigger = Trigger::new("notes-list").with("set", &set).with("theirs", this.edited_by_others(owner).await?).only_asks();
+    let trigger = Trigger::new(NotesList { set: set.clone(), theirs: this.edited_by_others(owner).await? }).only_asks();
     let outline = match this.ask_notes(owner, trigger).await? {
         notes::Answer::Outline { outline } => outline,
         other => return Err(this.no_notes(owner, other).await?),
@@ -230,7 +231,7 @@ async fn page(State(this): State<Arc<Sharing>>, caller: Caller, sent: Body<OnePa
     this.may_look_into_notes(&caller).await?;
     let OnePage { set, path } = sent.json(BODY).await?;
     let owner = &caller.account;
-    let page = match this.ask_notes(owner, Trigger::new("notes-page").with("set", &set).with("path", &path).only_asks()).await? {
+    let page = match this.ask_notes(owner, Trigger::new(NotesPage { set: set.clone(), path: path.to_string() }).only_asks()).await? {
         notes::Answer::Page { page, .. } => page,
         other => return Err(this.no_notes(owner, other).await?),
     };
@@ -273,11 +274,9 @@ async fn change(State(this): State<Arc<Sharing>>, caller: Caller, sent: Body<Cha
         return Err(Refusal::missing("notes_gone", "nobody shows you this note"));
     }
     let shown = this.shown_of(owner, &set).await?;
-    let mut trigger = Trigger::new("notes-change").with("set", &set).with("change", &change);
-    if !shown.entries.is_empty() {
-        // It says what these are right before the change and right after it.
-        trigger = trigger.with("shown", &shown.entries);
-    }
+    // It says what these are right before the change and right after it.
+    let before_and_after = Some(&shown.entries).filter(|entries| !entries.is_empty()).cloned();
+    let trigger = Trigger::new(NotesChange { set: set.clone(), change: change.clone(), shown: before_and_after });
     let (page, was, now) = match this.ask_notes(owner, trigger).await {
         Ok(notes::Answer::Page { page, was, now }) => (page, was.unwrap_or_default(), now.unwrap_or_default()),
         other => {
@@ -371,7 +370,7 @@ async fn show(State(this): State<Arc<Sharing>>, caller: Caller, sent: Body<Show>
         everyone.account(&named.id)?.filter(Profile::is_person).ok_or_else(|| sharing.naming.nobody(everyone, &me, &named))
     });
     let person = named.await?;
-    let page = match this.ask_notes(owner, Trigger::new("notes-entries").with("set", &set).with("path", &path).only_asks()).await? {
+    let page = match this.ask_notes(owner, Trigger::new(NotesEntries { set: set.clone(), path: Some(path.to_string()), entries: None }).only_asks()).await? {
         notes::Answer::Entries { pages } => pages.into_iter().find(|page| page.path == *path).ok_or_else(|| refused(notes::Refusal::Gone))?,
         other => return Err(this.no_notes(owner, other).await?),
     };

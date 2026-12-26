@@ -413,8 +413,10 @@ async fn new_workspaces_wait_until_a_machine_has_memory() {
 #[tokio::test]
 async fn a_workspace_has_one_machine_and_waits_for_it() {
     let hub = Hub::new().await.with(&["carl"]).await;
+    let id = |handle: &str| format!("pj_{handle:0<22}");
     let start = async |hub: &Hub, handle: &str| {
-        let job = format!("INSERT INTO workspace_jobs (id, handle, type, state, created_at, updated_at) VALUES ('pj_{handle}', '{handle}', 'start', 'queued', '{TIME}', '{TIME}')");
+        let id = id(handle);
+        let job = format!("INSERT INTO workspace_jobs (id, handle, type, state, created_at, updated_at) VALUES ('{id}', '{handle}', 'start', 'queued', '{TIME}', '{TIME}')");
         hub.sql(&job).await;
         hub.passes(0).await;
     };
@@ -427,12 +429,12 @@ async fn a_workspace_has_one_machine_and_waits_for_it() {
     let mut away = Provisioner::at(&hub, "away").await;
     home.connects(&hub).await;
     start(&hub, "anna").await;
-    assert_eq!(home.job().await, json!({ "id": "pj_anna", "type": "start", "handle": "anna" }), "where it was made");
+    assert_eq!(home.job().await, json!({ "id": id("anna"), "type": "start", "handle": "anna" }), "where it was made");
     start(&hub, "carl").await;
     assert_eq!(home.job().await["handle"], "carl", "or where it is, as the machine says");
     assert!(away.is_idle().await);
-    assert_eq!(home.accepts(&json!({ "id": "pj_anna" })).await, ok(), "it brings no token");
-    assert_eq!(home.reports(&json!({ "id": "pj_anna" }), json!({ "done": true, "ok": true })).await, ok());
+    assert_eq!(home.accepts(&json!({ "id": id("anna") })).await, ok(), "it brings no token");
+    assert_eq!(home.reports(&json!({ "id": id("anna") }), json!({ "done": true, "ok": true })).await, ok());
 
     // It does not go elsewhere while its machine is away, until that is forgotten.
     home.leaves(&hub).await;

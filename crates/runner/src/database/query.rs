@@ -6,11 +6,12 @@
 
 use std::time::{Duration, Instant};
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::Value;
 use serde_json::value::RawValue;
 use tilee_rules::db_answer::{COLUMNS, KIND_MAX};
 use tilee_rules::text::first_units;
+use tilee_rules::triggers::{DbQuery, QueryLimits};
 use tilee_workspace::database::{self, Described, Session};
 use tilee_workspace::refusal::Refusal;
 
@@ -20,20 +21,6 @@ use super::{Failed, failed, values};
 const MESSAGE: usize = 1000;
 /// A message of the server's may be so much longer than what is in it, such as by the lengths of the values.
 const AROUND: usize = 64 * 1024;
-
-#[derive(Deserialize)]
-pub struct Query {
-    sql: String,
-    params: Vec<Value>,
-    limits: Limits,
-}
-
-#[derive(Clone, Copy, Deserialize)]
-struct Limits {
-    ms: u64,
-    rows: u32,
-    bytes: usize,
-}
 
 /// What a query found.
 #[derive(Serialize)]
@@ -57,58 +44,56 @@ impl Default for Found {
     }
 }
 
-impl Query {
-    pub fn within(&self) -> Duration {
-        Duration::from_millis(self.limits.ms)
-    }
+pub fn within(query: &DbQuery) -> Duration {
+    Duration::from_millis(query.limits.ms)
+}
 
-    pub fn run(&self, end: Instant) -> Result<Found, Failed> {
-        let mut session = Session::of_the_runner(end)?;
-        self.find(&mut session).map_err(|refusal| match closed_function(&refusal) {
-            Some(function) => failed("sql_error", why_closed(function, is_of_the_workspace(&mut session, function))),
-            None => refusal.into(),
-        })
-    }
+pub fn run(query: &DbQuery, end: Instant) -> Result<Found, Failed> {
+    let mut session = Session::of_the_runner(end)?;
+    find(query, &mut session).map_err(|refusal| match closed_function(&refusal) {
+        Some(function) => failed("sql_error", why_closed(function, is_of_the_workspace(&mut session, function))),
+        None => refusal.into(),
+    })
+}
 
-    fn find(&self, session: &mut Session) -> Result<Found, Refusal> {
-        let Limits { ms, rows: most, bytes } = self.limits;
-        // After the first look at the data, nothing makes it a transaction that writes.
-        session.query(&format!(
-            "begin read only; set local statement_timeout = {ms}; set local idle_in_transaction_session_timeout = {}; \
-             set local client_connection_check_interval = 1000; select 1",
-            ms.saturating_add(5000)
-        ))?;
-        let not_run = |why: String| Refusal::new("0A000", format!("Not run: {why}"));
-        let Described { parameters, columns } = session.prepare(&self.sql)?;
-        let columns = columns.ok_or_else(|| not_run("the statement returns no rows; only a query that reads is run.".to_owned()))?;
-        if parameters != self.params.len() {
-            return Err(not_run(format!("the query takes {parameters} parameters, and {} were given.", self.params.len())));
-        }
-        if columns.len() > COLUMNS {
-            return Err(Refusal::new("EMSGSIZE", format!("The query returns {} columns; a widget's query may return at most {COLUMNS}.", columns.len())));
-        }
-        let kinds = kinds(session, &columns)?;
-        let given: Vec<_> = self.params.iter().map(text).collect();
-        let too_large = || Refusal::new("EMSGSIZE", format!("The answer is larger than {bytes} bytes."));
-        session.takes_at_most(bytes.saturating_add(AROUND));
-        let mut rows = "[".to_owned();
-        let more = session.execute(&given, most, |row| {
-            rows.push_str(if rows.len() == 1 { "[" } else { ",[" });
-            for (at, (column, value)) in columns.iter().zip(&row).enumerate() {
-                if at > 0 {
-                    rows.push(',');
-                }
-                values::write(&mut rows, column.kind, value.as_deref());
+fn find(DbQuery { sql, params, limits }: &DbQuery, session: &mut Session) -> Result<Found, Refusal> {
+    let QueryLimits { ms, rows: most, bytes } = *limits;
+    // After the first look at the data, nothing makes it a transaction that writes.
+    session.query(&format!(
+        "begin read only; set local statement_timeout = {ms}; set local idle_in_transaction_session_timeout = {}; \
+         set local client_connection_check_interval = 1000; select 1",
+        ms.saturating_add(5000)
+    ))?;
+    let not_run = |why: String| Refusal::new("0A000", format!("Not run: {why}"));
+    let Described { parameters, columns } = session.prepare(sql)?;
+    let columns = columns.ok_or_else(|| not_run("the statement returns no rows; only a query that reads is run.".to_owned()))?;
+    if parameters != params.len() {
+        return Err(not_run(format!("the query takes {parameters} parameters, and {} were given.", params.len())));
+    }
+    if columns.len() > COLUMNS {
+        return Err(Refusal::new("EMSGSIZE", format!("The query returns {} columns; a widget's query may return at most {COLUMNS}.", columns.len())));
+    }
+    let kinds = kinds(session, &columns)?;
+    let given: Vec<_> = params.iter().map(text).collect();
+    let too_large = || Refusal::new("EMSGSIZE", format!("The answer is larger than {bytes} bytes."));
+    session.takes_at_most(bytes.saturating_add(AROUND));
+    let mut rows = "[".to_owned();
+    let more = session.execute(&given, most, |row| {
+        rows.push_str(if rows.len() == 1 { "[" } else { ",[" });
+        for (at, (column, value)) in columns.iter().zip(&row).enumerate() {
+            if at > 0 {
+                rows.push(',');
             }
-            rows.push(']');
-            if rows.len() > bytes { Err(too_large()) } else { Ok(()) }
-        });
-        let more = more.map_err(|refusal| if refusal.is("EMSGSIZE") { too_large() } else { refusal })?;
+            values::write(&mut rows, column.kind, value.as_deref());
+        }
         rows.push(']');
-        let rows = RawValue::from_string(rows).map_err(|error| Refusal::new("22000", error.to_string()))?;
-        let columns = columns.into_iter().zip(kinds).map(|(column, kind)| Column { name: column.name, kind }).collect();
-        Ok(Found { columns, rows, more })
-    }
+        if rows.len() > bytes { Err(too_large()) } else { Ok(()) }
+    });
+    let more = more.map_err(|refusal| if refusal.is("EMSGSIZE") { too_large() } else { refusal })?;
+    rows.push(']');
+    let rows = RawValue::from_string(rows).map_err(|error| Refusal::new("22000", error.to_string()))?;
+    let columns = columns.into_iter().zip(kinds).map(|(column, kind)| Column { name: column.name, kind }).collect();
+    Ok(Found { columns, rows, more })
 }
 
 /// A value as the server reads it.

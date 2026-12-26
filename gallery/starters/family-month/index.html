@@ -124,6 +124,13 @@
     .head { flex-wrap: wrap; }
     .sum { flex: 1 0 100%; margin: 0; text-align: left; }
   }
+  /* No room for a face beside a name and "4:00 PM": the name and the time stay whole. */
+  @media (max-width: 300px) {
+    .week-head, .day { grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1fr) 14px; column-gap: 6px; }
+    .slot .avatar { display: none; }
+    .pair { align-items: end; }
+    .half span { white-space: normal; }
+  }
   @media (max-width: 420px) {
     .lines { gap: 14px; }
     .hours { grid-template-columns: 4.2em minmax(0, 1fr) minmax(0, 1fr); }

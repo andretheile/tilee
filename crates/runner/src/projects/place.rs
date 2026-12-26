@@ -7,9 +7,9 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use super::agreed::Project;
 use super::proxy;
 use super::room::Room;
+use tilee_rules::projects::agreed::Project;
 
 /// Where the programs of the image are.
 pub const SEARCH_PATH: &str = "/usr/local/bin:/usr/bin:/bin";

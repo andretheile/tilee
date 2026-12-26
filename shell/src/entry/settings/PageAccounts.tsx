@@ -78,7 +78,7 @@ export function PageAccountsPanel() {
             about={t('New page account')}
             hint={t('Its board has no AI of its own yet. Ask your administrator to set it up.')}
           >
-            <h3 className="share-heading">{t('New page account')}</h3>
+            <h3 className="dialog-part-title">{t('New page account')}</h3>
           </WithHint>
           <div className="page-account-fields">
             <Field label={t('Handle')} hint={t('Its page is at the handle, as yours is. At least 3 characters: lowercase letters, digits, "-" and "_".')}>

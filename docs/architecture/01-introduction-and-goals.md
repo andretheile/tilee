@@ -1,6 +1,6 @@
 # 1. Introduction and goals
 
-Tilee is a board of **tiles**. A tile is a small app for one situation in somebody's life: a shopping list, a duty roster, a plan of who drives on Saturday. Its owner tells an AI coding agent of their own what they want, and the agent writes the tile. Everybody the tile is shared with just uses it, without an AI. Whoever likes runs Tilee on a server of their own.
+Tilee is a board of **tiles**. A tile is an app for one situation in somebody's life: a shopping list, a duty roster, a plan of who drives on Saturday. Its owner tells an AI coding agent of their own what they want, and the agent writes the tile. Everybody the tile is shared with just uses it, without an AI. Whoever likes runs Tilee on a server of their own.
 
 What a person can do with it is in the [README](../../README.md#what-it-does). This chapter has what shapes the architecture.
 

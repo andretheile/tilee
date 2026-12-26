@@ -24,6 +24,7 @@ use tilee_kit::{Answer, Caller, Deleted, Kit, Refusal, Sent};
 use tilee_rules::clock::Zone;
 use tilee_rules::snapshot::{Path, TileFile};
 use tilee_rules::tile_files::Unpacked;
+use tilee_rules::triggers;
 use tilee_workspaces::{Trigger, Workspaces};
 use tokio::sync::{Semaphore, oneshot};
 use tokio::time::timeout;
@@ -208,7 +209,7 @@ impl Exports {
         self.count(person)?;
         let id = random_id();
         let begun = self.asks(&caller.account, &id);
-        if !self.workspaces.tell(&caller.account, Trigger::new("export").with("id", &id)) {
+        if !self.workspaces.tell(&caller.account, Trigger::new(triggers::Export {}).known_as(&id)) {
             return Err(unreachable(Unreachable::Offline, ""));
         }
         let answers = async {

@@ -4,6 +4,7 @@
 //! Nothing of it is fetched for good before the person's yes. A workspace's runner asks for that with a [`Request`],
 //! which holds only what the hub takes, and the hub shows the person what it says.
 
+pub mod agreed;
 pub mod contract;
 mod lock;
 mod request;
@@ -17,7 +18,7 @@ use crate::checked::{Not, checked_text};
 use crate::text::{is_space, units};
 
 pub use lock::{Changes, Lock, Locked, Moved, NoLock, NoMain, PackageName, Packages};
-pub use request::{ChangedFile, FetchSecret, History, Licence, List, LockFile, NoText, Of, Repository, Request, Subject, Text};
+pub use request::{ChangedFile, FetchSecret, History, Kind, Licence, List, LockFile, NoText, Of, Repository, Request, Subject, Text};
 
 /// The most projects a workspace holds. Each is a user of the workspace's image, a service that runs all the time, a
 /// rule of the packet filter and a port of the proxy.

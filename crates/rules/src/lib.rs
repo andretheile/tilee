@@ -37,6 +37,7 @@ pub mod projects;
 pub mod provisioning;
 pub mod run_paths;
 pub mod said;
+pub mod sealed;
 pub mod secrets;
 pub mod settings_pages;
 mod sign_in;
@@ -47,6 +48,7 @@ pub mod telegram;
 pub mod text;
 pub mod theme;
 pub mod tile_files;
+pub mod triggers;
 
 pub use checked::Not;
 pub use language::Language;

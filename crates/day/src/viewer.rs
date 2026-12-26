@@ -6,7 +6,7 @@ use std::sync::Arc;
 use futures_util::future::try_join_all;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
-use tilee_boards::{Board, Far, TileId, View};
+use tilee_boards::{Board, Current, Far, TileId, View};
 use tilee_kit::{Answer, Everyone, Refusal, Time};
 use tilee_rules::Language;
 use tilee_rules::addresses::Handle;
@@ -144,16 +144,16 @@ impl Day {
 
     /// Those of others' tiles that somebody sees now. `owners` has the account and the name behind each handle.
     async fn seen(&self, person: &str, language: Language, shared: Vec<Shared>, owners: BTreeMap<Handle, (Arc<str>, String)>) -> Answer<BTreeMap<TileRef, Tile>> {
-        let boards = self.0.boards.clone();
+        let boards = &self.0.boards;
         // They are brought into memory before anything is asked where everybody's rights are.
-        let read = owners.values().map(async |(owner, _)| Ok::<_, Refusal>((Arc::clone(owner), boards.board(owner, View::Published).await?)));
+        let read = owners.values().map(async |(owner, _)| Ok::<_, Refusal>((Arc::clone(owner), boards.current(owner, View::Published).await?)));
         let read: BTreeMap<_, _> = try_join_all(read).await?.into_iter().collect();
         let visitor = Visitor::User { id: person.to_owned() };
         let look = self.0.kit.look_at_all(move |everyone| {
             let mut tiles = BTreeMap::new();
             for Shared { name, owner, tile } in shared {
                 let Some((owner, called)) = owners.get(&owner) else { continue };
-                let Some(board) = boards.here(owner, View::Published).or_else(|| read.get(owner).cloned()) else { continue };
+                let Some(board) = read.get(owner).map(Current::now) else { continue };
                 if let Some(seen) = board.seen(everyone, &visitor, owner, &tile)? {
                     let manifest = &seen.tile().manifest;
                     let shared = Theirs::of(called.clone(), manifest, language);

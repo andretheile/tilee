@@ -236,14 +236,14 @@ async fn a_page_open_for_somebody_ends_with_their_session() {
 async fn no_stranger_takes_all_places() {
     let world = World::new().await;
     for path in ["/api/pages/anna/events".to_owned(), format!("/api/public/{}/events", world.link)] {
-        for _ in 0..3 {
+        for _ in 0..10 {
             assert_eq!(world.hub.comes("one", "", &path, 1).await, 200);
         }
         assert_eq!(world.hub.comes("one", "", &path, 1).await, 429);
-        for from in 2..=18 {
+        for from in 2..=191 {
             assert_eq!(world.hub.comes("another", "", &path, from).await, 200);
         }
-        assert_eq!(world.hub.comes("one too many", "", &path, 19).await, 429);
+        assert_eq!(world.hub.comes("one too many", "", &path, 192).await, 429);
         world.hub.leaves("one");
         assert_eq!(world.hub.comes("one", "", &path, 1).await, 200);
         world.hub.leaves("another");

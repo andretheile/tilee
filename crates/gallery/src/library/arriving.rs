@@ -5,7 +5,6 @@ use std::time::Duration;
 
 use schemars::JsonSchema;
 use serde::Serialize;
-use serde_json::{Value, json};
 use tilee_boards::Applied;
 use tilee_kit::{Answer, Caller};
 use tilee_rules::Language;
@@ -13,6 +12,7 @@ use tilee_rules::names::TileName;
 use tilee_rules::projects::Name;
 use tilee_rules::said::{Said, Sentence};
 use tilee_rules::say;
+use tilee_rules::triggers::Needed;
 use tilee_workbench::projects::{Goes, Made, SetUp, TakenTile};
 use tokio::time::timeout;
 
@@ -114,8 +114,8 @@ impl Without {
 
 impl Whole {
     /// The project that it runs, as a workspace is told it with the tile.
-    pub(super) fn runs(&self) -> Option<Value> {
-        self.project.as_ref().map(|project| json!({ "name": project.en.name, "lockSha256": project.en.packages.lock().sha256() }))
+    pub(super) fn runs(&self) -> Option<Needed> {
+        self.project.as_ref().map(|project| Needed { name: project.en.name.clone(), lock_sha256: project.en.packages.lock().sha256() })
     }
 }
 

@@ -9,9 +9,11 @@ use tilee_boards::origins::{self, Author, Origin};
 use tilee_boards::{Changed, Edit, Elsewhere, Far, FarPage, Take, View};
 use tilee_kit::Answer;
 use tilee_rules::addresses::Tile;
+use tilee_rules::hash::Sha256;
 use tilee_rules::manifest::Manifest;
 use tilee_rules::problems::Problems;
 use tilee_rules::taken::File;
+use tilee_rules::triggers::Instructions;
 use tilee_storage::Named;
 
 use crate::hub::{Hub, code, hears, session, tile};
@@ -49,7 +51,8 @@ fn copy(name: &str) -> Take {
             file("index.html", "<p>todo"),
         ],
         place: true,
-        besides: serde_json::Map::new(),
+        project: None,
+        playbook: None,
     }
 }
 
@@ -464,12 +467,13 @@ async fn a_board_of_a_workspace_is_changed_there() {
 
     // It says under which name it has the copy, and the hub notes where that is from.
     let mut take = copy("todo");
-    take.besides.insert("playbook".into(), json!("# Todo"));
+    let playbook = Instructions { text: "# Todo".into(), sha256: Sha256::of("# Todo") };
+    take.playbook = Some(playbook.clone());
     let changed = hub.boards.change(&session("anna"), Edit::Take(take)).await.unwrap();
     let trigger = asked(&mut runner).await;
     assert_eq!(
         (&trigger["type"], &trigger["entry"], &trigger["name"], &trigger["avoid"], &trigger["place"], &trigger["playbook"]),
-        (&json!("library-take"), &json!("le_abcdefghijkl"), &json!("todo"), &json!([]), &json!(true), &json!("# Todo"))
+        (&json!("library-take"), &json!("le_abcdefghijkl"), &json!("todo"), &json!([]), &json!(true), &json!(playbook))
     );
     assert_eq!(trigger["files"][1], json!({ "path": "index.html", "content": "<p>todo" }));
     let result = format!("/api/workspace/triggers/{}/result", trigger["id"].as_str().unwrap());

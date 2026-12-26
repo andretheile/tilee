@@ -10,8 +10,8 @@ use aws_lc_rs::error::Unspecified;
 use aws_lc_rs::hkdf::{HKDF_SHA256, Salt};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use serde::{Deserialize, Serialize};
 use tilee_rules::addresses::MailServer;
+use tilee_rules::sealed::{PublicKey, Sealed};
 use tilee_rules::secrets::{MAILBOX_MAX_BYTES, SecretName, VALUE_MAX_BYTES};
 
 /// The length of a coordinate of a P-256 key.
@@ -44,36 +44,6 @@ impl<'a> Purpose<'a> {
     }
 }
 
-/// Something sealed, as it comes from the page.
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Sealed {
-    ephemeral_key: PublicKey,
-    iv: String,
-    ciphertext: String,
-}
-
-/// A public key, as the page's cryptography reads and writes it (JWK).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PublicKey {
-    kty: Kty,
-    crv: Crv,
-    x: String,
-    y: String,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-enum Kty {
-    #[serde(rename = "EC")]
-    Ec,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-enum Crv {
-    #[serde(rename = "P-256")]
-    P256,
-}
-
 /// A key of the runner's. It is in this process's memory alone, and gone with it.
 pub struct Key {
     private: PrivateKey,
@@ -88,7 +58,7 @@ impl Key {
     fn of(private: PrivateKey) -> Result<Self, Unspecified> {
         let point = private.compute_public_key()?;
         let (x, y) = point.as_ref().get(1..).and_then(|both| both.split_at_checked(COORDINATE)).ok_or(Unspecified)?;
-        let public = PublicKey { kty: Kty::Ec, crv: Crv::P256, x: URL_SAFE_NO_PAD.encode(x), y: URL_SAFE_NO_PAD.encode(y) };
+        let public = PublicKey::at(URL_SAFE_NO_PAD.encode(x), URL_SAFE_NO_PAD.encode(y)).map_err(|_| Unspecified)?;
         Ok(Self { private, public })
     }
 
@@ -105,7 +75,7 @@ impl Key {
 
     fn open_as(&self, sealed: &Sealed, info: &str, about: &str, most: usize) -> Option<String> {
         let bytes = |text: &str| URL_SAFE_NO_PAD.decode(text).ok();
-        let (x, y) = (bytes(&sealed.ephemeral_key.x)?, bytes(&sealed.ephemeral_key.y)?);
+        let (x, y) = (bytes(sealed.ephemeral_key.x())?, bytes(sealed.ephemeral_key.y())?);
         (x.len() == COORDINATE && y.len() == COORDINATE).then_some(())?;
         let point = [&[BOTH], x.as_slice(), y.as_slice()].concat();
         let nonce = Nonce::try_assume_unique_for_key(&bytes(&sealed.iv)?).ok()?;
@@ -126,6 +96,7 @@ impl Key {
 #[cfg(test)]
 pub mod tests {
     use aws_lc_rs::rand;
+    use serde::Deserialize as _;
     use serde_json::{Value, json};
 
     use super::*;
@@ -134,7 +105,7 @@ pub mod tests {
     pub fn seal(text: &str, to: &PublicKey, info: &str, about: &str) -> Value {
         let own = Key::new().unwrap();
         let bytes = |text: &str| URL_SAFE_NO_PAD.decode(text).unwrap();
-        let point = [vec![BOTH], bytes(&to.x), bytes(&to.y)].concat();
+        let point = [vec![BOTH], bytes(to.x()), bytes(to.y())].concat();
         let mut iv = [0; 12];
         rand::fill(&mut iv).unwrap();
         let mut sealed = text.as_bytes().to_vec();

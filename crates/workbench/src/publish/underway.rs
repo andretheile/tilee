@@ -19,10 +19,11 @@ use serde::Deserialize;
 use tilee_kit::secrets::random;
 use tilee_kit::{Answer, Refusal, Time};
 use tilee_rules::names::TileName;
+use tilee_rules::triggers::PublishKind;
 use tilee_workspaces::{Need, When};
 use tokio::sync::oneshot;
 
-use super::source::{Kind, Source};
+use super::source::Source;
 
 /// With which commit the workspace took it, or why it did not.
 pub(super) type End = Result<String, NotTaken>;
@@ -93,7 +94,7 @@ pub(super) struct Underway(Mutex<HashMap<String, Publish>>);
 
 struct Publish {
     source: Source,
-    kind: Kind,
+    kind: PublishKind,
     name: TileName,
     since: Time,
     stage: Stage,
@@ -131,7 +132,7 @@ pub(super) struct Going {
 
 impl Underway {
     /// Something of this name begins to arrive. 409 `publish_pending` while another one is on its way.
-    pub fn begin(self: &Arc<Self>, source: &Source, kind: Kind, name: &TileName, now: Time) -> Answer<Going> {
+    pub fn begin(self: &Arc<Self>, source: &Source, kind: PublishKind, name: &TileName, now: Time) -> Answer<Going> {
         let mut all = self.all();
         if all.values().any(|publish| publish.is(&source.account, kind, name)) {
             return Err(pending());
@@ -142,12 +143,12 @@ impl Underway {
         Ok(Going { all: Arc::clone(self), id, ended, _done: None })
     }
 
-    pub fn has(&self, account: &str, kind: Kind, name: &str) -> bool {
+    pub fn has(&self, account: &str, kind: PublishKind, name: &str) -> bool {
         self.all().values().any(|publish| publish.is(account, kind, name))
     }
 
     /// What a workspace was sent with this id: what it is, where it lies, and who published it.
-    pub fn sent(&self, account: &str, id: &str) -> Option<(Kind, PathBuf, Source)> {
+    pub fn sent(&self, account: &str, id: &str) -> Option<(PublishKind, PathBuf, Source)> {
         let all = self.all();
         let publish = all.get(id).filter(|publish| *publish.source.account == *account)?;
         Some((publish.kind, publish.file()?.to_owned(), publish.source.clone()))
@@ -189,7 +190,7 @@ impl Underway {
         let need = |publish: &Publish| Need {
             account: Arc::clone(&publish.source.account),
             when: When::Now,
-            what: format!("a publish waits for the workspace ({} {}, since {})", publish.kind.name(), publish.name, publish.since),
+            what: format!("a publish waits for the workspace ({} {}, since {})", publish.kind.as_str(), publish.name, publish.since),
         };
         self.all().values().filter(arrived).map(need).collect()
     }
@@ -200,7 +201,7 @@ impl Underway {
 }
 
 impl Publish {
-    fn is(&self, account: &str, kind: Kind, name: &str) -> bool {
+    fn is(&self, account: &str, kind: PublishKind, name: &str) -> bool {
         *self.source.account == *account && self.kind == kind && *self.name == *name
     }
 }

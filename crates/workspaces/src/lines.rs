@@ -173,8 +173,8 @@ impl Lines {
 
     /// Tells the runner something, and waits for nothing. `false` when it is not connected.
     pub fn tell(&self, id: &str, trigger: Trigger) -> bool {
-        if trigger.names_itself() {
-            return self.line(id).map(|line| line.tell(&trigger.event(None))).is_some();
+        if let Some(its) = &trigger.known_as {
+            return self.line(id).map(|line| line.tell(&trigger.event(its))).is_some();
         }
         // A runner takes nothing without an id, and says how it went.
         self.ask(id, trigger).is_some()
@@ -242,7 +242,7 @@ impl Lines {
     /// Sends the question, and keeps who takes its answer; its id, and whose runner it is.
     fn put<T>(&self, id: &str, trigger: &Trigger, takes: T, among: impl FnOnce(&mut Runner) -> &mut HashMap<String, Waiting<T>>) -> Option<(String, Arc<str>)> {
         let question = trigger.known_as.clone().unwrap_or_else(secrets::random_id);
-        let event = trigger.event(Some(&question));
+        let event = trigger.event(&question);
         let again = trigger.only_asks.then(|| event.clone());
         let (line, account) = self.with(id, |runner| {
             let line = runner.open.as_ref()?.line.clone();

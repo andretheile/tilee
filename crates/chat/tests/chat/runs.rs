@@ -14,11 +14,10 @@ use tilee_chat::{Conversation, FileShown, HasFiles, Notice, OfferCard, Routine, 
 use tilee_kit::{Answer, By, Caller, Everyone, RunKind, secrets};
 use tilee_rules::internet::Level;
 use tilee_rules::say;
-use tilee_storage::Json;
 use tokio::sync::oneshot;
 use tokio::time::timeout;
 
-use crate::hub::{Agents, Chosen, Hub, Internet, NOW, Page, Settings, access, routine, said};
+use crate::hub::{Agents, Chosen, Hub, Internet, NOW, Page, Settings, access, keep_run, kept_run, routine, said};
 
 /// The next run that the workspace gets.
 async fn next_run(runner: &mut Page) -> Value {
@@ -544,9 +543,9 @@ async fn an_agent_that_is_offered_no_more_does_nothing_nor_another_in_its_place(
     next_run(&mut runner).await;
     let waits = hub.run("assistant", "two").await;
     let of_cursor = hub.change(move |_, own| {
-        let mut run: Value = own.run(&waits)?.unwrap().read()?;
+        let mut run: Value = kept_run(own, &waits)?;
         run["agent"] = json!("cursor");
-        Ok(own.keep_run(Some(&Json::of(&run)?), &[])?)
+        keep_run(own, &run)
     });
     of_cursor.await;
     hub.has("anna", Agents(json!({ "agents": { "codex": { "installed": true, "signedIn": true } }, "at": NOW }))).await;
@@ -564,9 +563,9 @@ async fn a_run_that_cannot_be_read_holds_up_no_other() {
     let token = next_run(&mut runner).await["runToken"].as_str().unwrap().to_owned();
     let of = run.clone();
     let strange = hub.change(move |_, own| {
-        let mut other: Value = own.run(&of)?.unwrap().read()?;
+        let mut other: Value = kept_run(own, &of)?;
         (other["id"], other["conversation"]) = (json!("run_strange"), json!("something"));
-        Ok(own.keep_run(Some(&Json::of(&other)?), &[])?)
+        keep_run(own, &other)
     });
     strange.await;
     // The hub starts with it.

@@ -30,7 +30,7 @@ pub(crate) const REQUEST: usize = 2000;
 const NEXT: usize = 80;
 
 /// Something said in a conversation, as it is kept and as a page gets it.
-#[derive(Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Message {
     /// One in an archive has none, and gets another here.
@@ -40,7 +40,7 @@ pub(crate) struct Message {
     pub conversation: Conversation,
     pub role: Role,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    notice: Option<Notice>,
+    pub notice: Option<Notice>,
     pub text: String,
     /// The code of `text`, where it is the hub's.
     #[serde(default, skip_serializing_if = "Option::is_none")]

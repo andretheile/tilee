@@ -159,7 +159,7 @@ impl Tile {
 
     /// The frames in which its person meets it.
     pub fn views(&self, board: &Board<'_>) -> Vec<View> {
-        let mut views = frames::views(self.word("style"), self.word("density") == "compact", self.size);
+        let mut views = frames::views(self.word("style"), self.word("density") == "compact", self.size, self.manifest.opens);
         for view in views.iter_mut().filter(|view| view.shows == Shows::Line) {
             view.says.push(self.theme_on_a_line(board));
         }

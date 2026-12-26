@@ -26,6 +26,7 @@ use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, Deleted, Everyone, Going as Working, Kit, Refusal, Sent, aside};
 use tilee_rules::names::{PublishedFrom, TileName};
 use tilee_rules::site;
+use tilee_rules::triggers::{self, PublishKind};
 use tilee_sites::{Site, Sites};
 use tilee_workspaces::{Arrived, Reachable, Trigger, Why as WokenFor, Workspaces};
 use tokio::sync::{Notify, oneshot};
@@ -33,7 +34,7 @@ use tokio::time::timeout;
 
 use arriving::{Arrival, Parcel, Room, Shelf};
 use counts::Counted;
-use source::{Did, Kind, Source};
+use source::{Did, Source};
 use underway::{End, Going, Underway, Why};
 
 pub(crate) use routes::routes;
@@ -61,7 +62,7 @@ pub(crate) struct Publishing {
 /// Something that a source published, whole and checked.
 struct Published {
     source: Source,
-    kind: Kind,
+    kind: PublishKind,
     name: TileName,
     parcel: Parcel,
 }
@@ -119,12 +120,12 @@ impl Publishing {
     /// Whether a tile of this name is on its way to the account's workspace. Only once it is there the hub knows whose page
     /// it is.
     pub fn is_arriving(&self, account: &str, tile: &str) -> bool {
-        self.underway.has(account, Kind::Tile, tile)
+        self.underway.has(account, PublishKind::Tile, tile)
     }
 
     /// Takes in what a source publishes and hands it to the workspace. Each step that can refuse it costs more than the one
     /// before, and nothing of what was sent is read before the hub has a place for it.
-    async fn publish(self: &Arc<Self>, source: Source, kind: Kind, name: TileName, sent: Sent) -> Answer<Went> {
+    async fn publish(self: &Arc<Self>, source: Source, kind: PublishKind, name: TileName, sent: Sent) -> Answer<Went> {
         self.can_be_brought(&source).await?;
         let mut going = self.underway.begin(&source, kind, &name, self.kit.clock.now())?;
         let most = sent.at_most(arriving::most(kind));
@@ -139,14 +140,14 @@ impl Publishing {
         };
         let counted = counted.await?;
         match kind {
-            Kind::Tile => self.replaces_its_own_tile(&source, &name).await?,
-            Kind::Site => self.replaces_its_own_site(&source, &name).await?,
+            PublishKind::Tile => self.replaces_its_own_tile(&source, &name).await?,
+            PublishKind::Site => self.replaces_its_own_site(&source, &name).await?,
         }
         let arrival = Arrival::begin(sent, kind, self.time_for(kind), counted, place)?;
         let arrives = async {
             match kind {
-                Kind::Tile => arrival.tile(&source, &self.shelf).await,
-                Kind::Site => arrival.site(&source, &self.shelf).await,
+                PublishKind::Tile => arrival.tile(&source, &self.shelf).await,
+                PublishKind::Site => arrival.site(&source, &self.shelf).await,
             }
         };
         let parcel = tokio::select! {
@@ -218,10 +219,10 @@ impl Publishing {
     }
 
     /// How long a body may take to come in whole.
-    fn time_for(&self, kind: Kind) -> Duration {
+    fn time_for(&self, kind: PublishKind) -> Duration {
         match kind {
-            Kind::Tile => self.kit.tuning.wait("publish-widget-body", A_MINUTE),
-            Kind::Site => self.kit.tuning.wait("publish-site-body", 5 * A_MINUTE),
+            PublishKind::Tile => self.kit.tuning.wait("publish-widget-body", A_MINUTE),
+            PublishKind::Site => self.kit.tuning.wait("publish-site-body", 5 * A_MINUTE),
         }
     }
 
@@ -238,7 +239,7 @@ impl Publishing {
                 Ok(data) => end.map(|commit| Went::Taken { commit, data }).map_err(|not| not.why),
                 Err(error) => {
                     let account = format_args!("@{}", published.source.account);
-                    this.kit.log.warn("publish.not-kept", &[("account", &account), ("kind", &published.kind.name()), ("name", &published.name), ("error", &error)]);
+                    this.kit.log.warn("publish.not-kept", &[("account", &account), ("kind", &published.kind.as_str()), ("name", &published.name), ("error", &error)]);
                     Err(Why::Failed)
                 }
             };
@@ -263,17 +264,16 @@ impl Publishing {
             }
         }
         let within = match kind {
-            Kind::Tile => self.kit.tuning.wait("publish-widget", 2 * A_MINUTE),
-            Kind::Site => self.kit.tuning.wait("publish-site", 10 * A_MINUTE),
+            PublishKind::Tile => self.kit.tuning.wait("publish-widget", 2 * A_MINUTE),
+            PublishKind::Site => self.kit.tuning.wait("publish-site", 10 * A_MINUTE),
         };
         let says = async {
             loop {
                 let arrived = self.arrived.notified();
-                let trigger = Trigger::new("publish").with("id", &going.id).with("kind", kind).with("name", name);
-                let trigger = trigger.with("source", &source.name).with("version", &parcel.version).with("place", source.places);
+                let publish = triggers::Publish { kind: *kind, name: name.clone(), source: source.name.clone(), version: parcel.version.clone(), place: source.places };
                 // It may come for it before this goes on.
                 going.is_sent(&parcel.file);
-                if self.workspaces.tell(&source.account, trigger) {
+                if self.workspaces.tell(&source.account, Trigger::new(publish).known_as(&going.id)) {
                     return going.ended().await;
                 }
                 // It went away just now, and is told when it is back.
@@ -295,7 +295,7 @@ impl Publishing {
         match end {
             Ok(commit) => {
                 did.commit = Some(commit.clone());
-                if *kind == Kind::Tile {
+                if *kind == PublishKind::Tile {
                     let (source, name) = (source.clone(), name.clone());
                     let origin = Origin::Source { id: source.id.to_string(), name: source.name.to_string() };
                     self.kit.change_all(move |everyone| origins::note(everyone, &source.account, &name, &origin)).await?;
@@ -322,12 +322,12 @@ impl Publishing {
 
     /// Takes what a tile of the source is to hold from now on.
     async fn store(&self, source: Source, name: TileName, sent: Sent) -> Answer<()> {
-        if self.underway.has(&source.account, Kind::Tile, &name) {
+        if self.underway.has(&source.account, PublishKind::Tile, &name) {
             return Err(underway::pending());
         }
         let _place = self.room.take(&source.account, sent.at_most(Data::MOST))?;
         let of = source.clone();
-        self.kit.change_all(move |everyone| counts::count(everyone, &of, Kind::Tile)).await?;
+        self.kit.change_all(move |everyone| counts::count(everyone, &of, PublishKind::Tile)).await?;
         let published = self.boards.board(&source.account, View::Published).await?;
         if !published.tiles.contains_key(&name) {
             return Err(Refusal::missing("not_published", "this source has not published a widget of this name yet: publish the widget first"));
@@ -371,7 +371,7 @@ impl Publishing {
 impl Published {
     fn did(&self, outcome: &str) -> Did {
         let version = Some(self.parcel.version.to_string());
-        Did { kind: self.kind.name().to_owned(), name: self.name.to_string(), version, outcome: outcome.to_owned(), commit: None, message: None }
+        Did { kind: self.kind.as_str().to_owned(), name: self.name.to_string(), version, outcome: outcome.to_owned(), commit: None, message: None }
     }
 }
 

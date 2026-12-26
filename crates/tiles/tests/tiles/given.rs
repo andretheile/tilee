@@ -12,7 +12,7 @@ use tilee_kit::clients::Client;
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Deleted, Kit, Time, secrets};
 use tilee_stand_ins::TelegramStandIn;
-use tilee_storage::{Json, Visitor};
+use tilee_storage::Visitor;
 use tilee_tiles::ShownAnew;
 
 use crate::hub::{Got, Hub, TILES, tile};
@@ -410,8 +410,9 @@ async fn the_chat_shows_what_an_answer_names() {
     let cover = gives_to_tile(&hub, "todo", "cover", PNG).await.1["id"].as_str().unwrap().to_owned();
     let text = format!("Here: ![plot](file:{plot}), file:{table}, file:{plot}, file:{cover} and file:{}", "0".repeat(24));
     let said = |id: &str, role: &str| json!({ "id": id, "conversation": "assistant", "role": role, "text": text, "at": Time(0), "run": null });
-    let messages = [said("msg_1", "user"), said("msg_2", "agent")].map(|message| Json::of(&message).unwrap());
-    hub.kit.change("anna", move |own| Ok(own.keep_run(None, &messages)?)).await.unwrap();
+    let messages = [said("msg_1", "user"), said("msg_2", "agent")];
+    let keep = "INSERT INTO messages (id, conversation, role, message) SELECT ?1 ->> '$.id', ?1 ->> '$.conversation', ?1 ->> '$.role', ?1";
+    hub.kit.change("anna", move |own| Ok(messages.iter().try_for_each(|message| own.db().execute(keep, [message.to_string()]).map(drop))?)).await.unwrap();
 
     let reads = async || {
         let (status, state) = hub.asks("anna", "GET", "/api/chat?conversation=assistant", "").await;

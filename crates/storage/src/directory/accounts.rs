@@ -25,6 +25,15 @@ pub enum State {
     Deleted,
 }
 
+/// An account in the list of all.
+#[derive(Debug)]
+pub struct Listed {
+    pub account: Profile,
+    pub has_token: bool,
+    /// When its workspace was last there.
+    pub last_seen: Option<String>,
+}
+
 /// How many accounts there are, without those that are being deleted: their places are free already.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Count {
@@ -50,8 +59,16 @@ pub struct Terms {
     pub at: String,
 }
 
-/// The columns of [`Profile::read`].
-pub(super) const PROFILE: &str = "id, handle, name, created_at, kind, workspace_mode";
+/// The address that a person proved is theirs.
+#[derive(Debug)]
+pub struct Address {
+    /// As it is compared.
+    pub lookup: String,
+    /// As it was typed, which mails go to.
+    pub display: String,
+}
+
+const PROFILE: &str = Profile::COLUMNS;
 
 impl Everyone<'_> {
     pub fn account(&self, id: &str) -> Result<Option<Profile>> {
@@ -66,6 +83,25 @@ impl Everyone<'_> {
     pub fn called(&self, handle: &str) -> Result<Option<Profile>> {
         let mut account = self.db.prepare_cached(&format!("SELECT {PROFILE} FROM users WHERE handle = ?"))?;
         Ok(account.query_one([handle], |row| Profile::read(row, 0)).optional()?)
+    }
+
+    /// Every account, by its handle.
+    pub fn accounts(&self) -> Result<Vec<Listed>> {
+        let mut accounts = self.db.prepare(&format!(
+            "SELECT {PROFILE}, EXISTS (SELECT 1 FROM workspace_tokens t WHERE t.user_id = u.id), (SELECT s.last_seen_at FROM workspace_state s WHERE s.user_id = u.id)
+             FROM users u ORDER BY handle"
+        ))?;
+        let accounts = accounts.query_map([], |row| Ok(Listed { account: Profile::read(row, 0)?, has_token: row.get(6)?, last_seen: row.get(7)? }))?;
+        Ok(accounts.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The page accounts that a person manages, by their names.
+    pub fn managed_by(&self, person: &str) -> Result<Vec<Profile>> {
+        let mut managed = self.db.prepare_cached(&format!(
+            "SELECT {PROFILE} FROM users WHERE kind = 'page' AND id IN (SELECT account_id FROM page_managers WHERE manager_id = ?) ORDER BY name COLLATE NOCASE, handle"
+        ))?;
+        let managed = managed.query_map([person], |row| Profile::read(row, 0))?;
+        Ok(managed.collect::<rusqlite::Result<_>>()?)
     }
 
     /// What an account is called, also while it is being deleted.
@@ -86,10 +122,6 @@ impl Everyone<'_> {
             (true, false) if served => State::Served,
             (true, false) => State::Suspended,
         })
-    }
-
-    pub(super) fn is_being_deleted(&self, id: &str) -> Result<bool> {
-        Ok(self.db.prepare_cached("SELECT 1 FROM account_deletions WHERE user_id = ?")?.exists([id])?)
     }
 
     pub fn count(&self) -> Result<Count> {
@@ -147,6 +179,12 @@ impl Everyone<'_> {
         Ok(self.db.prepare_cached("UPDATE users SET timezone = ?2 WHERE id = ?1 AND timezone IS NOT ?2")?.execute([account, timezone])? > 0)
     }
 
+    /// The e-mail address of an account, if it has one.
+    pub fn address(&self, account: &str) -> Result<Option<Address>> {
+        let mut address = self.db.prepare_cached("SELECT address, display FROM account_addresses WHERE user_id = ?")?;
+        Ok(address.query_one([account], |row| Ok(Address { lookup: row.get(0)?, display: row.get(1)? })).optional()?)
+    }
+
     /// Puts these in the place of what the account chose, or of nothing.
     pub fn restore_choices(&self, account: &str, language: Option<Language>, timezone: Option<&str>) -> Result<()> {
         let mut choices = self.db.prepare_cached("UPDATE users SET language = ?2, timezone = ?3 WHERE id = ?1")?;
@@ -172,16 +210,6 @@ impl Everyone<'_> {
         })
     }
 
-    /// Whether a new person may use the builder.
-    pub fn builder_for_new(&self) -> Result<bool> {
-        Ok(self.db.prepare_cached("SELECT new_builder_off = 0 FROM hub_settings WHERE id = 1")?.query_one([], |row| row.get(0)).optional()?.unwrap_or(true))
-    }
-
-    pub fn set_builder_for_new(&self, on: bool) -> Result<()> {
-        self.db.execute("UPDATE hub_settings SET new_builder_off = ? WHERE id = 1", [!on])?;
-        Ok(())
-    }
-
     /// Suspending an account ends its sessions, and that others act for it. Nothing else of it is deleted. False when it
     /// was so already, or there is no such account.
     pub fn suspend(&self, account: &str, suspended: bool) -> Result<bool> {
@@ -201,10 +229,5 @@ impl Everyone<'_> {
         let mut suspended = self.db.prepare_cached("SELECT id, suspended_at FROM users WHERE suspended_at >= ? ORDER BY suspended_at")?;
         let suspended = suspended.query_map([Text(moment)], |row| Ok((row.get(0)?, row.get::<_, Text>(1)?.0)))?;
         Ok(suspended.collect::<rusqlite::Result<_>>()?)
-    }
-
-    pub(super) fn nobody_acts_for(&self, account: &str) -> Result<()> {
-        self.db.execute("UPDATE sessions SET acting_as = NULL WHERE acting_as = ?", [account])?;
-        Ok(())
     }
 }

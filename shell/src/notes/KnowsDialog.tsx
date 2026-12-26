@@ -104,8 +104,8 @@ export function KnowsDialog({ set: first, onClose }: { set: SetKey; onClose: () 
         {/* What belongs to one assistant starts anew with another. */}
         {path === null ? (
           <div className="knows-parts" key={set ?? ''}>
-            <section className="share-section" aria-labelledby={`${titleId}-wish`}>
-              <h3 className="share-heading" id={`${titleId}-wish`}>
+            <section className="dialog-part" aria-labelledby={`${titleId}-wish`}>
+              <h3 className="dialog-part-title" id={`${titleId}-wish`}>
                 {t('How it should be')}
               </h3>
               {error ? (
@@ -150,8 +150,8 @@ function BuilderWrote({ set }: { set: string }) {
   const headingId = useId();
   const folder = board ? folderByKey(board.board.pinned, set) : null;
   return (
-    <section className="share-section" aria-labelledby={headingId} data-testid="knows-instructions">
-      <h3 className="share-heading" id={headingId}>
+    <section className="dialog-part" aria-labelledby={headingId} data-testid="knows-instructions">
+      <h3 className="dialog-part-title" id={headingId}>
         {t('Instructions from your builder')}
       </h3>
       <InstructionsOf tiles={folder ? folder.subTiles.map((sub) => sub.widget) : [set]} titled={folder !== null} />

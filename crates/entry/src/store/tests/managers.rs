@@ -1,8 +1,8 @@
-use tilee_storage::managers::Limits;
-use tilee_storage::{Outcome, Profile, Refusal, Time};
+use tilee_storage::{Profile, Time};
 
-use super::sign_in::acting;
-use super::{DAY, HOUR, NOW, Server, later};
+use super::{DAY, HOUR, NOW, Server, acting, later};
+use crate::store::managers::{self, Limits};
+use crate::store::{Outcome, Refusal};
 
 /// So many page accounts of a person's, and nothing else counts.
 pub const fn at_most(managed: i64) -> Limits {
@@ -13,16 +13,16 @@ impl Server {
     /// Makes a page account of this name for a person. Its id is the name with an `!` after it.
     pub fn makes(&self, now: Time, person: &'static str, handle: &'static str, limits: Limits) -> Result<(), Refusal> {
         let id = format!("{handle}!");
-        self.at(now, move |everyone| everyone.create_page_account(&id, handle, "A name", person, limits, false)).map(|made| assert_eq!(made.unwrap().handle, handle))
+        self.at(now, move |everyone| managers::create_page_account(everyone, &id, handle, "A name", person, limits, false)).map(|made| assert_eq!(made.unwrap().handle, handle))
     }
 
     pub fn owner(&self, account: &'static str) -> Option<String> {
-        self.now(|everyone| everyone.owner(account))
+        self.now(|everyone| managers::owner(everyone, account))
     }
 
     /// Later than whoever made it.
     pub fn adds_manager(&self, account: &'static str, person: &'static str, most: i64) -> Outcome<bool> {
-        self.at(later(HOUR), move |everyone| everyone.add_manager(account, person, most))
+        self.at(later(HOUR), move |everyone| managers::add_manager(everyone, account, person, most))
     }
 
     /// A program of a person's publishes tiles to the page account.
@@ -41,12 +41,12 @@ fn whoever_makes_a_page_account_owns_it() {
     let server = Server::with_people();
     server.makes(NOW, "2", "club", at_most(3)).unwrap();
     assert_eq!(server.owner("club!").as_deref(), Some("2"));
-    let manages = |person: &'static str, account: &'static str| server.now(move |everyone| everyone.manages(person, account));
+    let manages = |person: &'static str, account: &'static str| server.now(move |everyone| managers::manages(everyone, person, account));
     assert!(manages("2", "club!") && !manages("1", "club!") && !manages("2", "1"));
     assert_eq!((server.adds_manager("club!", "1", 1), server.adds_manager("club!", "3", 9)), (Err(Refusal::TooMany), Err(Refusal::NotAPerson)));
     assert_eq!((server.adds_manager("club!", "1", 2), server.adds_manager("club!", "1", 2)), (Ok(true), Ok(false)));
-    let only_annas = || handles(server.now(|everyone| everyone.only_managed_by("1")));
-    assert_eq!(handles(server.now(|everyone| everyone.managers("club!"))), ["berta", "anna"]);
+    let only_annas = || handles(server.now(|everyone| managers::only_managed_by(everyone, "1")));
+    assert_eq!(handles(server.now(|everyone| managers::managers(everyone, "club!"))), ["berta", "anna"]);
     assert_eq!(handles(server.now(|everyone| everyone.managed_by("1"))), ["club", "choir"]);
     assert_eq!(only_annas(), ["choir"]);
 
@@ -89,7 +89,7 @@ fn a_manager_may_leave_and_only_the_owner_takes_another_off() {
 
     // The sources that ended with it.
     let remove = |person: &'static str, asker: &'static str| {
-        let removed = server.now(move |everyone| everyone.remove_manager("3", person, asker));
+        let removed = server.now(move |everyone| managers::remove_manager(everyone, "3", person, asker));
         removed.map(|sources| sources.into_iter().map(|source| source.id).collect::<Vec<_>>())
     };
     assert_eq!((remove("2", "5"), remove("1", "2")), (Err(Refusal::NotOwner), Err(Refusal::NotOwner)));

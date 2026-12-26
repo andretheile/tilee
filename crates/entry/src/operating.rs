@@ -7,6 +7,7 @@ use tilee_kit::{Commands, Failed, Order, columns, moment};
 use tilee_net::Net;
 use tilee_storage::{Kind, State};
 
+use crate::store::ways_in;
 use crate::{deletion, invitations, page_accounts, passkeys};
 
 /// `net` is the way out to other machines.
@@ -90,7 +91,7 @@ async fn reset_password(order: Order) -> Result<(), Failed> {
     let account = order.account().await?;
     let (handle, code) = (account.handle, random_secret());
     let kept = hash(&code);
-    if !order.kit.change_all(move |everyone| Ok(everyone.start_reset(&account.id, &kept)?)).await? {
+    if !order.kit.change_all(move |everyone| Ok(ways_in::start_reset(everyone, &account.id, &kept)?)).await? {
         return Err(Failed::Because(format!("\"{handle}\" is a page account: it has no password, and nobody signs in to it")));
     }
     order.out(format!("{}/reset/{code}", order.kit.settings.origin));
@@ -124,7 +125,7 @@ async fn unsuspend(order: Order) -> Result<(), Failed> {
 
 async fn sign_out_everyone(order: Order) -> Result<(), Failed> {
     let [] = order.words()?;
-    let ended = order.kit.change_all(|everyone| Ok(everyone.sign_out_everyone()?)).await?;
+    let ended = order.kit.change_all(|everyone| Ok(ways_in::sign_out_everyone(everyone)?)).await?;
     order.say(format!(
         "Signed everyone out: ended {}, the notifications of {}, {} for a new password, the access of {} and the tokens of {}. Everybody signs in again, allows \
          notifications again, lets their apps in again (Settings, Apps with access) and makes their connectors a new token. The workspaces' tokens stay.",
@@ -141,7 +142,7 @@ async fn sign_out_everyone(order: Order) -> Result<(), Failed> {
 async fn remove_address(order: Order) -> Result<(), Failed> {
     let account = order.account().await?;
     let handle = account.handle;
-    order.say(if order.kit.change_all(move |everyone| Ok(everyone.remove_address(&account.id)?)).await? {
+    order.say(if order.kit.change_all(move |everyone| Ok(ways_in::remove_address(everyone, &account.id)?)).await? {
         format!("Removed the e-mail address of \"{handle}\". It signs in with its handle; a new password comes from reset-password.")
     } else {
         format!("\"{handle}\" has no e-mail address; nothing to remove.")

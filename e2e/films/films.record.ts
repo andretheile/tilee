@@ -215,7 +215,7 @@ test('day', async ({ world, server, browser }) => {
     await film.show(2600);
     film.say('Tick it off where it stands.');
     await film.press(page.locator('.today-tick').first(), { hold: 1500 });
-    film.say('Every tile is a small app with its own data.');
+    film.say('Every tile is an app with its own data.');
     await film.press(frame(page, 'todo').locator('.t-check').first(), { hold: 700 });
     await film.press(page.locator(pinned('budget')).locator('.tile-title').first(), { hold: 2200 });
     await page.keyboard.press('Escape');

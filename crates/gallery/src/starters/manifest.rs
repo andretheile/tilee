@@ -3,6 +3,7 @@
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use tilee_rules::Language;
+use tilee_rules::manifest::Opens;
 use tilee_rules::secrets::SecretName;
 
 use super::is_words;
@@ -20,6 +21,7 @@ pub(super) struct Manifest {
     /// The starter whose page and strings it has, where it has none of its own.
     pub page: Option<String>,
     size: Size,
+    opens: Option<Opens>,
     data_version: u32,
     /// What the assistant can put into the tile from a file or a picture; in English only.
     takes: Option<String>,
@@ -90,6 +92,8 @@ struct Widget<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     takes: Option<&'a str>,
     size: Size,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    opens: Option<Opens>,
     data_version: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     refresh: Option<&'a Refresh>,
@@ -184,6 +188,7 @@ impl Manifest {
             description: &self.en.description,
             takes: self.takes.as_deref(),
             size: self.size,
+            opens: self.opens,
             data_version: self.data_version,
             refresh: self.refresh.as_ref(),
             connect: self.connect.as_ref().map(|connect| WidgetConnect {
@@ -264,6 +269,7 @@ mod tests {
     fn a_tile_gets_the_scripts_with_their_secrets_and_the_steps_to_set_it_up() {
         let manifest = with(|starter| {
             starter["people"] = true.into();
+            starter["opens"] = "wide".into();
             starter["takes"] = "A receipt".into();
             starter["refresh"] = json!({ "command": "./refresh.mjs", "every": "30m", "secrets": ["FEED_ADDRESS"] });
             starter["connect"] = json!({ "command": "./connect.mjs" });
@@ -276,7 +282,7 @@ mod tests {
         let widget = manifest.widget_json("st_budget", "Example");
         let read: Value = serde_json::from_str(&widget).unwrap();
         assert_eq!(read["takes"], "A receipt");
-        assert_eq!(read["people"], true);
+        assert_eq!((&read["people"], &read["opens"]), (&json!(true), &json!("wide")));
         assert_eq!(read["refresh"], json!({ "command": "./refresh.mjs", "every": "30m", "secrets": ["FEED_ADDRESS"] }));
         assert_eq!(read["connect"], json!({ "command": "./connect.mjs", "title": "Add a feed" }));
         assert_eq!(read["setup"], json!([{ "id": "add", "title": "Add your feed", "does": "connect" }, { "id": "key", "title": "The key", "does": "secret:FEED_ADDRESS" }]));

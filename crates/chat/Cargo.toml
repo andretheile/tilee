@@ -15,7 +15,6 @@ rusqlite.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-serde_path_to_error.workspace = true
 thiserror.workspace = true
 tilee-boards.workspace = true
 tilee-channels.workspace = true

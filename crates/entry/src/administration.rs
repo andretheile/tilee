@@ -10,13 +10,13 @@ use serde::{Deserialize, Serialize};
 use tilee_chat::Chat;
 use tilee_kit::typed::{Body, delete, get, put};
 use tilee_kit::{Answer, Asks, Confirmed, Everyone, Place, Refusal, Routes, Who};
-use tilee_storage::overview::{Came, Confirmed as ConfirmedAddress, Details, WithoutTerms};
 use tilee_storage::{Kind, Profile, Refusal as NotDone, State as Stands, WorkspaceMode};
 use tilee_workspaces::{Removal, Setup, SleepState, Workspaces};
 
 use crate::deletion::{Asker, Goes, Sure, another_handle, unknown};
 use crate::entry::{Administrator, Entry, handle_in};
 use crate::joining::Joining;
+use crate::store::overview::{self, Came, Confirmed as ConfirmedAddress, Details, WithoutTerms};
 
 const BODY: usize = 4096;
 /// Of those who did not accept the terms of use yet, so many are named.
@@ -151,8 +151,8 @@ impl Administration {
     }
 
     fn all(&self, everyone: &Everyone<'_>) -> Answer<All> {
-        let accounts = everyone.details()?.into_iter().map(|account| self.row(everyone, account)).collect::<Answer<_>>()?;
-        let terms = self.entry.texts.terms.as_ref().map(|terms| everyone.without_terms(terms, NAMED)).transpose()?;
+        let accounts = overview::details(everyone)?.into_iter().map(|account| self.row(everyone, account)).collect::<Answer<_>>()?;
+        let terms = self.entry.texts.terms.as_ref().map(|terms| overview::without_terms(everyone, terms, NAMED)).transpose()?;
         Ok(All { accounts, max_accounts: self.joining.accounts, removals: Workspaces::removals(everyone)?, terms })
     }
 

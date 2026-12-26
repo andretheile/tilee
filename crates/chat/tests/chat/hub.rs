@@ -19,7 +19,7 @@ use tilee_channels::Channels;
 use tilee_chat::{Chat, Ended, NoAgent, Routine, Run, Settled, SettledSince, Standing};
 use tilee_kit::live::Topic;
 use tilee_kit::settings::Env;
-use tilee_kit::{Answer, Caller, Clock, Kit, Log, Own, Record, Routes, Tuning, secrets};
+use tilee_kit::{Account, Answer, Caller, Clock, Kit, Log, Own, Record, Routes, Tuning, secrets};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts};
 use tilee_stand_ins::TelegramStandIn;
@@ -92,6 +92,35 @@ pub fn routine() -> Routine {
 pub fn said(state: &Value) -> Vec<(&str, &str)> {
     let messages = state["messages"].as_array().unwrap();
     messages.iter().map(|message| (message["notice"].as_str().or(message["role"].as_str()).unwrap(), message["text"].as_str().unwrap())).collect()
+}
+
+/// A run as it is kept.
+pub fn kept_run(own: &Account<'_>, run: &str) -> Answer<Value> {
+    let kept: String = own.db().query_one("SELECT run FROM runs WHERE id = ?", [run], |row| row.get(0))?;
+    Ok(serde_json::from_str(&kept)?)
+}
+
+/// Keeps a run that a hub of another version may have written, or an earlier one with a change.
+pub fn keep_run(own: &Own<'_>, run: &Value) -> Answer<()> {
+    let keep =
+        "INSERT INTO runs (id, conversation, status, routine, ended_at, run) SELECT ?1 ->> '$.id', ?1 ->> '$.conversation', ?1 ->> '$.status', ?1 ->> '$.routine.id', NULL, ?1
+        WHERE true ON CONFLICT (id) DO UPDATE SET run = excluded.run";
+    own.db().execute(keep, [run.to_string()])?;
+    Ok(())
+}
+
+/// The messages of a conversation as they are kept, the oldest first.
+pub fn kept_messages(own: &Account<'_>, conversation: &str) -> Answer<Vec<Value>> {
+    let mut kept = own.db().prepare("SELECT message FROM messages WHERE conversation = ? ORDER BY seq")?;
+    let kept = kept.query_map([conversation], |row| row.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(kept.iter().map(|message| serde_json::from_str(message)).collect::<Result<_, _>>()?)
+}
+
+/// Keeps a message with this key.
+pub fn keep_message(own: &Own<'_>, message: &Value, key: Option<&str>) -> Answer<()> {
+    let keep = "INSERT INTO messages (id, conversation, role, notice, run, key, message) SELECT ?1 ->> '$.id', ?1 ->> '$.conversation', ?1 ->> '$.role', ?1 ->> '$.notice', ?1 ->> '$.run', ?2, ?1";
+    own.db().execute(keep, (message.to_string(), key))?;
+    Ok(())
 }
 
 impl Hub {

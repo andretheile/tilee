@@ -36,10 +36,11 @@ use tilee_kit::{Answer, Deleted, Everyone, Kit, Refusal, Suspended};
 use tilee_meaning::Meaning;
 use tilee_rules::Language;
 use tilee_rules::clock::Zone;
-use tilee_rules::hash::{Sha256, sha256};
+use tilee_rules::hash::Sha256;
 use tilee_rules::names::TileName;
 use tilee_rules::projects;
 use tilee_rules::taken::{EXAMPLE, File, PLAYBOOK, Tile, is_file};
+use tilee_rules::triggers::Instructions;
 use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 
@@ -119,14 +120,7 @@ pub struct ShownWhole<'a> {
     hash: Sha256,
     /// What it would have the reader's assistant do, for them to agree to.
     #[serde(skip_serializing_if = "Option::is_none")]
-    instructions: Option<Instructions<'a>>,
-}
-
-#[derive(Clone, Serialize, JsonSchema)]
-#[schemars(inline)]
-struct Instructions<'a> {
-    text: &'a str,
-    sha256: String,
+    instructions: Option<Instructions>,
 }
 
 /// What whoever reads the library has to do with it.
@@ -145,9 +139,9 @@ impl Whole {
 
     /// What it would have the assistant of whoever takes it do, if that has one. Only what the product's own gallery has was
     /// looked at by its maintainers.
-    fn instructions(&self) -> Option<Instructions<'_>> {
+    fn instructions(&self) -> Option<Instructions> {
         let is_known = matches!(&self.entry.of, Of::Gallery(gallery, _) if gallery.is_product());
-        self.file(PLAYBOOK).filter(|_| is_known).map(|text| Instructions { text, sha256: sha256(text) })
+        self.file(PLAYBOOK).filter(|_| is_known).map(|text| Instructions { text: text.to_owned(), sha256: Sha256::of(text) })
     }
 
     /// The files that a take writes.

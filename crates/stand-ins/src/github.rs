@@ -225,11 +225,6 @@ impl GitHubStandIn {
         self.state().lives = Duration::from_secs(seconds);
     }
 
-    /// The tokens that hold.
-    pub fn tokens(&self) -> Vec<String> {
-        self.state().tokens.clone()
-    }
-
     /// Ends every token.
     pub fn end_tokens(&self) {
         self.state().tokens.clear();

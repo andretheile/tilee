@@ -17,7 +17,6 @@ use std::time::Duration;
 
 use schemars::JsonSchema;
 use serde::Serialize;
-use serde_json::json;
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::settings::Settings;
 use tilee_kit::{Account, Answer, Caller, Own, Refusal, RunKind, Time, secrets};
@@ -25,6 +24,7 @@ use tilee_rules::agents::{Agent, RunToken};
 use tilee_rules::internet::Level;
 use tilee_rules::said::{Said, Sentence};
 use tilee_rules::say;
+use tilee_rules::triggers::{self, AgentCheck, Id, RunTokens};
 use tilee_workspaces::{Outcome, Trigger, Why};
 use tokio::time::sleep;
 
@@ -126,10 +126,10 @@ struct Checking {
 }
 
 impl Checks {
-    fn begins(&self, account: &Arc<str>, check: Check, tokens: [(Has, &String); 2]) {
+    fn begins(&self, account: &Arc<str>, check: Check, tokens: [(Has, &str); 2]) {
         let mut table = self.table();
         table.failed.remove(&(Arc::clone(account), check.agent));
-        let addresses = [(Has::Address, &check.offers.address), (Has::Target, &check.offers.target)].into_iter().filter_map(|(has, secret)| Some((has, secret.as_ref()?)));
+        let addresses = [(Has::Address, &check.offers.address), (Has::Target, &check.offers.target)].into_iter().filter_map(|(has, secret)| Some((has, secret.as_deref()?)));
         table.secrets.extend(tokens.into_iter().chain(addresses).map(|(has, secret)| (secrets::hash(secret), (Arc::clone(account), has))));
         table.going.insert(Arc::clone(account), check);
     }
@@ -287,25 +287,22 @@ impl Chat {
         }
 
         let (id, offers) = (format!("ck_{}", secrets::random::<12>()), Offers::new(&self.kit.settings));
-        let token = || format!("{}{}", RunToken::PREFIX, secrets::random_secret());
-        let (builder, assistant) = (token(), token());
+        let token = || format!("{}{}", RunToken::PREFIX, secrets::random_secret()).try_into().map_err(|_| Refusal::impossible("a token that no run would take"));
+        let run_tokens = RunTokens { builder: token()?, assistant: token()? };
         let Internet { assistant: internet, sites, .. } = Internet::of(own)?;
-        let mut trigger =
-            Trigger::new("agent-check").with("agent", agent).with("check", &id).with("runTokens", json!({ "builder": builder, "assistant": assistant })).with("internet", internet);
-        if internet == Level::Sites {
-            trigger = trigger.with("sites", sites);
-        }
-        if let Some(secret) = &offers.address {
-            let address = format!("{}/api/probe/{secret}", self.kit.settings.origin);
-            if offers.target.is_some() {
-                trigger = trigger.with("probeRedirect", format!("{address}/away"));
-            }
-            trigger = trigger.with("probe", address);
-        }
+        let probe = offers.address.as_ref().map(|secret| format!("{}/api/probe/{secret}", self.kit.settings.origin));
+        let asked = AgentCheck {
+            check: Id::made(&id),
+            agent,
+            run_tokens: run_tokens.clone(),
+            internet: triggers::Internet { level: Some(internet), sites: (internet == Level::Sites).then_some(sites) },
+            probe_redirect: probe.as_ref().filter(|_| offers.target.is_some()).map(|address| format!("{address}/away")),
+            probe,
+        };
         let check = Check { id: id.clone(), agent, started_at: own.now(), internet, offers, seen: Seen::default() };
         let (checks, account) = (Arc::clone(&self.checks), own.id().into());
-        own.after(move || checks.begins(&account, check, [(Has::Builder, &builder), (Has::Assistant, &assistant)]));
-        Ok((id, trigger))
+        own.after(move || checks.begins(&account, check, [(Has::Builder, &run_tokens.builder), (Has::Assistant, &run_tokens.assistant)]));
+        Ok((id, Trigger::new(asked)))
     }
 
     fn hears_whether_check_began(&self, account: &Arc<str>, id: &str, outcome: Outcome) {

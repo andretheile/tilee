@@ -28,6 +28,15 @@ const MARKED = `<!doctype html><html lang="en"><head><meta charset="utf-8">${STY
 
 const PLAIN = `<!doctype html><html lang="en"><head><meta charset="utf-8">${STYLE}</head><body><p id="all">all of it</p><button id="press" type="button">Press</button></body></html>`;
 
+// A tile that moves inside its own page, with a link to a part of it and with its script: both are entries of its frame
+// in the browser's history.
+const PAGED = `<!doctype html><html lang="en"><head><meta charset="utf-8">${STYLE}</head><body>
+<a href="#part">Part</a> <button id="next" type="button">Next</button><p id="part">first</p>
+<script>
+  document.getElementById('next').addEventListener('click', function () { history.pushState(null, ''); document.getElementById('part').textContent = 'second'; });
+</script>
+</body></html>`;
+
 function files(): Record<string, string> {
   return {
     'board.json': JSON.stringify({
@@ -230,8 +239,9 @@ test('an empty tile opened says so in the upper third of the sheet, not in the m
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/opened-empty-1440.png`, animations: 'disabled' });
 });
 
-test('a tile shared with me opens as a sheet over "Shared with me", at its address there', async ({ world, server }) => {
-  const theo = await world.user('sheetowner', { name: 'Theo Example', files });
+test('a tile shared with me opens as a sheet over "Shared with me", at its address there and as wide as it asks for', async ({ world, server }) => {
+  const wide = { 'widgets/note/widget.json': JSON.stringify({ version: 1, title: 'Note', size: { w: 4, h: 2 }, opens: 'wide' }) };
+  const theo = await world.user('sheetowner', { name: 'Theo Example', files: () => ({ ...files(), ...wide }) });
   await theo.runner.connect();
   await theo.page.goto('/');
   expect(await apiCall(theo.page, server, 'PUT', '/api/shares/note', { lists: [], instance: 'view' })).toBe(200);
@@ -243,6 +253,7 @@ test('a tile shared with me opens as a sheet over "Shared with me", at its addre
   await expect(sheet(page)).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/shared/${theo.handle}/note$`));
   await expect(page.frameLocator('.tile-sheet iframe').locator('#view')).toHaveText('open');
+  expect((await sheet(page).boundingBox())!.width).toBe(1180);
   await openDialogs(page, 1);
   await page.keyboard.press('Escape');
   await expect(sheet(page)).toHaveCount(0);
@@ -750,3 +761,30 @@ test("a press on a free spot of a folder's cover tile opens the folder", async (
   await expect(page.locator('h1.board-title')).toHaveText('Shelf');
   await expect(sheet(page)).toHaveCount(0);
 });
+
+for (const phone of [false, true]) {
+  test(`a tile that moved inside its own page closes at one press${phone ? ', on a phone' : ''}`, async ({ world }) => {
+    const { page, runner } = await world.user('tspaged', {
+      files: () => ({ ...files(), 'widgets/plain/index.html': PAGED }),
+      ...(phone ? { viewport: { width: 390, height: 844 }, touch: true } : { viewport: { width: 1280, height: 860 } }),
+    });
+    await runner.connect();
+    await page.goto('/');
+    const tile = opened(page, 'plain');
+    const move = async () => {
+      await titleButton(page, 'plain', 'Plain').click();
+      await tile.getByRole('link', { name: 'Part' }).click();
+      await tile.getByRole('button', { name: 'Next' }).click();
+      await expect(tile.locator('#part')).toHaveText('second');
+    };
+
+    await move();
+    await page.locator(phone ? '.tile-sheet-back' : '.tile-sheet-close').click();
+    await expect(sheet(page, 'Plain')).toBeHidden();
+    expect(new URL(page.url()).pathname).toBe('/');
+
+    await move();
+    await page.keyboard.press('Escape');
+    await expect(sheet(page, 'Plain')).toBeHidden();
+  });
+}

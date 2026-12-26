@@ -25,7 +25,7 @@ pub struct TileChat {
     pub(crate) thread_id: Option<i64>,
     /// While there is none: from when on one is made, or `None` as the person has no chat with the bot.
     pub(crate) topic_from: Option<Time>,
-    /// The agent's session that was told which tile it is about.
+    /// Who was told last which tile it is about: an agent, and the chat's session, which each agent has one of its own for.
     pub introduced_session: Option<String>,
 }
 

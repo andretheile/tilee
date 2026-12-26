@@ -1,10 +1,9 @@
 //! A tile's instructions for the assistant, which the person reads and says yes to on the page.
 
-use serde::Deserialize;
-use serde_json::{Map, Value};
 use tilee_rules::hash::Sha256;
 use tilee_rules::names::TileName;
 use tilee_rules::playbook::{MAX_BYTES, problems};
+use tilee_rules::triggers::{self, PlaybookSet};
 
 use super::NotMade;
 use crate::board::Board;
@@ -13,20 +12,13 @@ use crate::said::say;
 use crate::triggers::Answer;
 
 /// The text that the person said yes to, which its hash names.
-#[derive(Debug, Deserialize)]
-#[serde(try_from = "Sent")]
+#[derive(Debug)]
 pub struct Instructions(String);
 
-#[derive(Deserialize)]
-struct Sent {
-    text: String,
-    sha256: Sha256,
-}
-
-impl TryFrom<Sent> for Instructions {
+impl TryFrom<triggers::Instructions> for Instructions {
     type Error = String;
 
-    fn try_from(Sent { text, sha256 }: Sent) -> Result<Self, String> {
+    fn try_from(triggers::Instructions { text, sha256 }: triggers::Instructions) -> Result<Self, String> {
         if Sha256::of(&text) != sha256 {
             return Err("the instructions are not those of the hash".into());
         }
@@ -47,21 +39,12 @@ pub fn path(tile: &TileName) -> String {
     format!("playbooks/{tile}.md")
 }
 
-/// Whether they are on, and what they are then.
-#[derive(Deserialize)]
-pub struct Set {
-    widget: TileName,
-    on: bool,
-    /// What is switched on.
-    #[serde(flatten)]
-    instructions: Map<String, Value>,
-}
-
 impl Board {
-    pub(super) async fn set_playbook(self, Set { widget, on, instructions }: Set) -> Answer {
-        let instructions = match on.then(|| Instructions::deserialize(Value::Object(instructions))).transpose() {
+    pub(super) async fn set_playbook(self, PlaybookSet { widget, on, text, sha256 }: PlaybookSet) -> Answer {
+        let sent = text.zip(sha256).map(|(text, sha256)| triggers::Instructions { text, sha256 });
+        let instructions = match on.then(|| sent.ok_or_else(|| "there are no instructions to switch on".to_owned())?.try_into()).transpose() {
             Ok(instructions) => instructions,
-            Err(error) => return Answer::failed(error.to_string()),
+            Err(why) => return Answer::failed(why),
         };
         let turn = self.turn().await;
         let made = match &instructions {
@@ -107,15 +90,15 @@ mod tests {
 
     const TEXT: &str = "# Clock\n\nSay the time when somebody asks for it.\n";
 
-    fn sent(text: &str, hash_of: &str) -> Result<Instructions, serde_json::Error> {
-        serde_json::from_value(json!({ "text": text, "sha256": Sha256::of(hash_of) }))
+    fn sent(text: &str, hash_of: &str) -> Result<Instructions, String> {
+        triggers::Instructions { text: text.to_owned(), sha256: Sha256::of(hash_of) }.try_into()
     }
 
     #[test]
     fn only_what_the_person_read_is_taken() {
         assert_eq!(sent(TEXT, TEXT).unwrap().0, TEXT);
         for (text, hash_of, why) in [(TEXT, "another", "not those of the hash"), ("\ttab\n", "\ttab\n", "not of their form: a tab")] {
-            let error = sent(text, hash_of).unwrap_err().to_string();
+            let error = sent(text, hash_of).unwrap_err();
             assert!(error.contains(why), "{error}");
         }
     }

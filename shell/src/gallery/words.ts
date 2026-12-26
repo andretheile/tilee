@@ -1,6 +1,7 @@
 // What the gallery says of an entry, in the page's language.
 
 import { language, t } from '../i18n/index.ts';
+import { sentencesOf } from '../parts/sentences.ts';
 import type { LibraryEntry, LookAfter, ProposalState, ProposalView } from '../server/index.ts';
 import { othersPageSentence } from '../words/taken-tiles.ts';
 import { PRODUCT_GALLERY } from './rules.ts';
@@ -24,8 +25,7 @@ export const madeFrom = ({ title, credit }: LookAfter): string => (credit ? t('M
 
 /** The first sentence of what a tile says of itself: what its card shows while it is not open. */
 export function firstSentence(text: string): string {
-  const [first] = new Intl.Segmenter(language(), { granularity: 'sentence' }).segment(text);
-  return first?.segment.trim() ?? text;
+  return sentencesOf(text, language())[0] ?? text;
 }
 
 /**

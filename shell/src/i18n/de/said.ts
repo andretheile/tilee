@@ -594,6 +594,8 @@ export const said = {
     '"people" ist true (die Kachel ist dafür gemacht, die Menschen zu kennen, mit denen sie geteilt ist; ihre Besitzerin oder ihr Besitzer schaltet das im Teilen-Dialog ein) oder fehlt; so wird es ignoriert',
   '"takes" is one line of at most {n} characters that says what the assistant can put into the tile from a file or a picture; it is ignored':
     '"takes" ist eine Zeile mit höchstens {n} Zeichen, die sagt, was der Assistent aus einer Datei oder einem Bild in die Kachel übernehmen kann; es wird ignoriert',
+  '"opens" is "wide" (the tile opens in a wider window) or left out; it is ignored':
+    '"opens" ist "wide" (die Kachel öffnet sich in einem breiteren Fenster) oder fehlt; es wird ignoriert',
   'only a tile with a page of its own can know its people; "people" is ignored': 'nur eine Kachel mit einem eigenen Dokument kann ihre Menschen kennen; "people" wird ignoriert',
   "runsAt is the name of one of your connectors (lower-case letters, digits and -, starting with a letter, at most 40 characters); the refresh script runs nowhere until it is": "runsAt ist der Name eines deiner Connectoren (Kleinbuchstaben, Ziffern und -, am Anfang ein Buchstabe, höchstens 40 Zeichen); das Refresh-Skript läuft nirgends, bis es so ist",
   "runsAt says where a refresh script runs, and this tile has none; it is ignored": "runsAt sagt, wo ein Refresh-Skript läuft, und diese Kachel hat keins; es wird ignoriert",

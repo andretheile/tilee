@@ -35,7 +35,7 @@ const conversation = () => partWith('chat-topics-when');
 const settings = () => partWith('settings-unfold');
 const notesOpened = () => partWith('knows-wish');
 /** Everything that comes soon after the board: also the windows of sharing, the workbench and the gallery, and a tile's history. */
-const comesSoon = () => [conversation(), settings(), notesOpened(), ...['share-more-body', 'connect-code-form', 'tile-update', 'history-built'].map(partWith)];
+const comesSoon = () => [conversation(), settings(), notesOpened(), ...['share-fold-body', 'connect-code-form', 'tile-update', 'history-built'].map(partWith)];
 
 /** The scripts of the build that the part called `name` cannot run without: itself, what it imports, and what those import. */
 function neededBy(name: string): Set<string> {

@@ -4,6 +4,8 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tilee_kit::limits::Wait;
+use tilee_rules::agents::Agent;
+use tilee_rules::triggers::{Resume, Sync};
 use tilee_workspaces::{PageOpen, Reachable, Trigger, When, Why};
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
@@ -39,9 +41,9 @@ async fn a_workspace_that_nobody_needs_is_stopped_and_one_that_is_needed_started
 
     // Two who need it wait for the same start, and are heard in their order.
     let [workspaces, others] = [(); 2].map(|()| place.hub.workspaces.clone());
-    let run = tokio::spawn(async move { workspaces.ask("anna", Trigger::new("agent-run").wakes(Why::Chat)).await });
+    let run = tokio::spawn(async move { workspaces.ask("anna", Trigger::new(Sync {}).wakes(Why::Chat)).await });
     let start = place.is_to_start("anna").await;
-    let sign_in = tokio::spawn(async move { others.ask("anna", Trigger::new("login-start").wakes(Why::SignIn)).await });
+    let sign_in = tokio::spawn(async move { others.ask("anna", Trigger::new(Resume { agent: Agent::Claude }).wakes(Why::SignIn)).await });
     assert_eq!(page.hears("workspace").await["sleep"]["state"], "waking");
     place.main.accepts(&start).await;
     place.main.reports(&start, started()).await;
@@ -50,7 +52,7 @@ async fn a_workspace_that_nobody_needs_is_stopped_and_one_that_is_needed_started
     place.comes("anna").await;
     assert!(run.await.unwrap().is_ok() && sign_in.await.unwrap().is_ok());
     let runner = place.runners.get_mut("anna").unwrap();
-    assert_eq!([runner.hears("trigger").await["type"].take(), runner.hears("trigger").await["type"].take()], ["agent-run", "login-start"]);
+    assert_eq!([runner.hears("trigger").await["type"].take(), runner.hears("trigger").await["type"].take()], ["sync", "resume"]);
     assert_eq!(page.hears("workspace").await["sleep"]["state"], "awake");
     assert_eq!(place.woke_for("anna").await, ["chat"]);
     assert!(place.hub.mails().await.is_empty());

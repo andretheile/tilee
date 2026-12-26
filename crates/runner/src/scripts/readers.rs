@@ -11,6 +11,7 @@
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
+use tilee_rules::triggers::{Intake, Upload};
 
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderMap, HeaderValue, Method};
@@ -31,7 +32,7 @@ use crate::hub::{Hub, HubFailure, Id, Passed};
 use crate::person::Person;
 use crate::repo::Repository;
 use crate::triggers::{Answer, Kinds};
-use crate::uploads::{Upload, Uploads};
+use crate::uploads::Uploads;
 use crate::users::{Command, User, Users};
 
 const HELPER: &str = "/opt/board/runner/exec/board-intake";
@@ -120,17 +121,8 @@ impl Readers {
 
     /// The person hands a file to a tile.
     pub fn answer(&self, kinds: &mut Kinds) {
-        #[derive(Deserialize)]
-        struct Intake {
-            #[serde(rename = "widget")]
-            tile: TileName,
-            name: String,
-            /// The hub has it, or it is in the file space already.
-            upload: Option<Upload>,
-            file: Option<String>,
-        }
         let this = self.clone();
-        kinds.add_answering("intake", move |id, Intake { tile, name, upload, file }: Intake| {
+        kinds.add_answering(move |id, Intake { widget: tile, name, upload, file }| {
             let this = this.clone();
             async move {
                 let said = match this.read_for_person(&id, &tile, &name, upload, file).await {

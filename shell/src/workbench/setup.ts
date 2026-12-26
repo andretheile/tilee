@@ -3,11 +3,11 @@
 // tile runs at, says the key is stored. The step of its project's settings is done only as the hub knows it, never by the
 // tile's data: every required setting has a value and the person saved them once.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { accountMark } from '../parts/account-mark.ts';
 import { useLoaded, type TileRunInfo, type WidgetSetupStep } from '../server/index.ts';
 import { settingsStepDone, setupAction, setupDone } from '../shared/index.ts';
-import { ensureData, subscribeData, useBoard } from '../tile/index.ts';
+import { useBoard, useTileData } from '../tile/index.ts';
 import { connectors } from './connectors.ts';
 import { useProject } from './projects.ts';
 import { secrets } from './secrets.ts';
@@ -38,26 +38,6 @@ interface Setting {
   project?: string;
 }
 
-/** What a tile's data says of itself; null while it is not known. */
-function useTileData(tile: string, wanted: boolean): { value: unknown } | null {
-  const [data, setData] = useState<{ value: unknown } | null>(null);
-  useEffect(() => {
-    if (!wanted) return;
-    let live = true;
-    const off = subscribeData(tile, (entry) => live && setData({ value: entry.data }));
-    ensureData(tile).then(
-      (entry) => live && setData({ value: entry.data }),
-      // Data that cannot be read says nothing is done; the card then shows, never an error.
-      () => live && setData((now) => now ?? { value: null }),
-    );
-    return () => {
-      live = false;
-      off();
-    };
-  }, [tile, wanted]);
-  return data;
-}
-
 /** The names of the keys that are stored where the tile's script runs; `wanted`: only while somebody needs them. */
 function useStoredKeys(runsAt: TileRunInfo | undefined, wanted: boolean): ReadonlySet<string> {
   const own = useLoaded(secrets, wanted && !runsAt).value?.secrets;
@@ -72,7 +52,7 @@ export function useTileSetup({ tile, steps = [], runsAt, project }: Setting): Ti
   const does = (kind: string) => steps.some((step) => setupAction(step.does)?.kind === kind);
   const [chosen, setChosen] = useState(() => has && pageChosen(handle, tile));
   const [asked, setAsked] = useState(0);
-  const data = useTileData(tile, has);
+  const holds = useTileData(has ? tile : null);
   const stored = useStoredKeys(runsAt, does('secret'));
   const settings = project !== undefined && does('settings');
   const its = useProject(settings ? project : undefined);
@@ -86,14 +66,14 @@ export function useTileSetup({ tile, steps = [], runsAt, project }: Setting): Ti
     setAsked((n) => n + 1);
   }, [handle, tile]);
   if (!has) return null;
-  const fromData = setupDone(data?.value);
+  const fromData = setupDone(holds?.data);
   const isDone = (step: WidgetSetupStep) => {
     const action = setupAction(step.does);
     if (action?.kind === 'settings') return settingsStepDone(its?.settings);
     return fromData.has(step.id) || (action?.kind === 'secret' && stored.has(action.name));
   };
   const done = new Set(steps.filter(isDone).map(({ id }) => id));
-  const known = data !== null && (!settings || its !== undefined);
+  const known = holds !== null && (!settings || its !== undefined);
   const open = known && done.size < steps.length;
   return { steps, done, known, open, card: open && !chosen, asked, showTile, showCard };
 }

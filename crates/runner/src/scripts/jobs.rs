@@ -8,6 +8,7 @@ use std::convert::Infallible;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
+use tilee_rules::triggers::{JobStart, JobStop};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -92,16 +93,6 @@ enum Cut {
     Runner,
 }
 
-/// What the hub asks for.
-#[derive(Deserialize)]
-struct Asked {
-    widget: TileName,
-    job: String,
-    /// Of what the page showed.
-    digest: String,
-    input: Option<String>,
-}
-
 /// How a job ended.
 struct End {
     /// Whether it went well; nothing when its person stopped it.
@@ -177,9 +168,9 @@ impl Jobs {
 
     pub fn answer(&self, kinds: &mut Kinds) {
         let this = self.clone();
-        kinds.add_answering("job-start", move |id, asked| this.clone().start(id, asked));
+        kinds.add_answering(move |id, asked: JobStart| this.clone().start(id, asked));
         let this = self.clone();
-        kinds.add_answering("job-stop", move |id, _: serde::de::IgnoredAny| std::future::ready(this.stop_one(&id)));
+        kinds.add_answering(move |id, JobStop {}| std::future::ready(this.stop_one(&id)));
     }
 
     /// Tells the hub of the ones that ended with the last runner. Nothing is to be done for them after that.
@@ -218,7 +209,7 @@ impl Jobs {
         Answer::yes()
     }
 
-    async fn start(self, id: Id, asked: Asked) -> Answer {
+    async fn start(self, id: Id, asked: JobStart) -> Answer {
         match self.begin(&id, &asked).await {
             Ok((script, stop)) => {
                 tokio::spawn(async move { self.run(&id, &asked, &script, stop).await });
@@ -235,7 +226,7 @@ impl Jobs {
     }
 
     /// Takes the place of the job that runs, or says why this one does not start.
-    async fn begin(&self, id: &Id, asked: &Asked) -> Result<(LongScript, watch::Receiver<Option<Cut>>), End> {
+    async fn begin(&self, id: &Id, asked: &JobStart) -> Result<(LongScript, watch::Receiver<Option<Cut>>), End> {
         let _one = self.0.beginning.lock().await;
         if let Some(why) = self.refusal() {
             return Err(End::no(why));
@@ -264,7 +255,7 @@ impl Jobs {
         }
     }
 
-    async fn run(&self, id: &Id, asked: &Asked, script: &LongScript, mut stop: watch::Receiver<Option<Cut>>) {
+    async fn run(&self, id: &Id, asked: &JobStart, script: &LongScript, mut stop: watch::Receiver<Option<Cut>>) {
         let Inner { starter, log, .. } = &*self.0;
         let begun = tokio::time::Instant::now();
         let turn = self.0.turn.lock().await;
@@ -284,7 +275,7 @@ impl Jobs {
         tokio::join!(settles, self.tell_end(id, &end));
     }
 
-    async fn run_to_its_end(&self, id: &Id, Asked { widget: tile, input, .. }: &Asked, job: &LongScript, stop: &mut watch::Receiver<Option<Cut>>) -> End {
+    async fn run_to_its_end(&self, id: &Id, JobStart { widget: tile, input, .. }: &JobStart, job: &LongScript, stop: &mut watch::Receiver<Option<Cut>>) -> End {
         let starter = &self.0.starter;
         let ready = async { if job.script.uses_database { starter.database.ensure().await } else { Ok(()) } };
         let ready = tokio::select! {

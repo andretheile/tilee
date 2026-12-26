@@ -17,6 +17,7 @@ use tilee_rules::say;
 use tilee_rules::snapshot::{LOOKS_MAX, Path, TILES_MAX};
 use tilee_rules::taken::File;
 use tilee_rules::theme::Theme;
+use tilee_rules::triggers::{self, BoardEdit, Instructions, LibraryTake, Needed, Restore};
 use tilee_workspaces::{Trigger, Why};
 
 use crate::Both;
@@ -65,48 +66,52 @@ pub struct Take {
     pub files: Vec<File>,
     /// Whether it is to stand on the board at once.
     pub place: bool,
-    /// What a workspace needs for it besides, as its runner takes it: the project that it uses, its playbook.
-    pub besides: Map<String, Value>,
+    /// The project that it uses. Only a workspace can have one.
+    pub project: Option<Needed>,
+    /// What its person would have their assistant do with it.
+    pub playbook: Option<Instructions>,
 }
 
 impl Take {
     /// What the pages know of it.
-    pub(crate) fn known(&self) -> Trigger {
-        Trigger::new("library-take").known_as(&self.id).for_pages(json!({ "entry": self.origin.reference() }))
+    pub(crate) fn names(&self) -> Value {
+        json!({ "entry": self.origin.reference() })
     }
 }
 
 impl Edit {
     /// As a workspace is asked for it, which is woken for what a person does on their board. `kept` are the names that a new tile is not to have.
     pub(crate) fn trigger(&self, kept: &[String]) -> Answer<Trigger> {
-        let edit = |edit: &str| Trigger::new("board-edit").for_pages(json!({ "edit": edit })).wakes(Why::Edit);
+        let edit = |edit: BoardEdit, names: Value| Trigger::new(edit).for_pages(names).wakes(Why::Edit);
         Ok(match self {
-            Self::Layout(layout) => edit("layout").with("layout", json!({ "pinned": layout })),
-            Self::Page(order) => edit("page").with("page", order.as_ref().map(|order| json!({ "pinned": order }))),
-            Self::Theme(theme) => edit("theme").with("theme", theme),
+            Self::Layout(layout) => edit(BoardEdit::Layout(json!({ "pinned": layout })), json!({ "edit": "layout" })),
+            Self::Page(order) => edit(BoardEdit::Page(order.as_ref().map_or(Value::Null, |order| json!({ "pinned": order }))), json!({ "edit": "page" })),
+            Self::Theme(theme) => edit(BoardEdit::Theme(written(theme)), json!({ "edit": "theme" })),
             Self::Look { name, text, wear } => {
-                let look = Trigger::new("board-edit").for_pages(json!({ "edit": "look", "look": name })).wakes(Why::Edit);
-                let mut its = json!({ "name": name, "text": text });
-                if let Some(theme) = wear {
-                    its["wear"] = json!(theme);
-                }
-                look.with("look", its)
+                let look = triggers::Look { name: name.clone(), text: text.clone(), wear: wear.as_ref().map(|theme| written(theme)) };
+                edit(BoardEdit::Look(look), json!({ "edit": "look", "look": name }))
             }
             Self::Take(take) => {
-                let trigger = take.known().with("entry", take.origin.reference()).with("version", take.version).with("title", &take.title).with("name", &take.name);
-                let trigger = trigger.with("avoid", kept).with("files", &take.files).with("place", take.place);
-                take.besides.iter().fold(trigger, |trigger, (name, what)| trigger.with(name, what))
+                let Take { id, origin, version, title, name, files, place, project, playbook } = take.clone();
+                let entry = origin.reference().to_owned();
+                let asked = LibraryTake { entry, version, title, name, avoid: kept.iter().cloned().collect(), files, project, place, playbook };
+                Trigger::new(asked).known_as(&id).for_pages(take.names())
             }
             Self::Restore { state, tile } => {
-                let restore = Trigger::new("restore").with("sha", state).wakes(Why::Restore);
+                let restore = Trigger::new(Restore { sha: state.clone(), widget: tile.clone() }).wakes(Why::Restore);
                 match tile {
                     None => restore.for_pages(json!({ "sha": state })),
-                    Some(tile) => restore.with("widget", tile).for_pages(json!({ "sha": state, "widget": tile })),
+                    Some(tile) => restore.for_pages(json!({ "sha": state, "widget": tile })),
                 }
             }
             Self::Remove(_) => return Err(in_a_workspace()),
         })
     }
+}
+
+/// A theme as a runner takes it.
+fn written(theme: &Theme) -> Map<String, Value> {
+    if let Value::Object(theme) = json!(theme) { theme } else { Map::new() }
 }
 
 /// A change that the hub is to make itself.

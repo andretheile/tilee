@@ -6,10 +6,11 @@ use std::time::Duration;
 
 use tilee_kit::{Answer, Everyone, Time};
 use tilee_rules::mails::Report;
+use tilee_rules::provisioning::Kind;
 
 use super::kept::{Kept, count_wake};
 use super::{Says, Sleep, SleepState, Sleeping, Trouble, Why};
-use crate::jobs::{Job, Kind, State};
+use crate::jobs::{Job, State};
 use crate::needs::{Needed, SOON};
 use crate::stand::Status;
 use crate::{Outcome, bell, holds};
@@ -192,7 +193,7 @@ impl<'a> Now<'a> {
         let page = (self.memory(&kept.account).pages > 0).then(|| "a page of the account is open".to_owned());
         // It is no use of a workspace that it is started; what it was started for is.
         let job = job.filter(|job| matches!(job.kind, Kind::Create | Kind::Remove));
-        let job = job.map(|job| format!("a {} job of this workspace is open ({})", job.kind.word(), job.id));
+        let job = job.map(|job| format!("a {} job of this workspace is open ({})", job.kind, job.id));
         let uses = needed.uses(&kept.account, self.everyone.now() + SOON).map(ToOwned::to_owned);
         page.into_iter().chain(uses).chain(job).collect()
     }
@@ -254,7 +255,7 @@ impl<'a> Now<'a> {
                 self.memory(&account).wanted = Some(why);
                 return self.keep(&kept);
             }
-            Err(open) => return self.fails(kept, Trouble::Start, &format!("a {} job of this workspace is open ({})", open.kind.word(), open.id), why),
+            Err(open) => return self.fails(kept, Trouble::Start, &format!("a {} job of this workspace is open ({})", open.kind, open.id), why),
         };
         let memory = self.memory(&account);
         memory.wanted = None;
@@ -406,7 +407,7 @@ impl<'a> Now<'a> {
                 self.waits(account, self.all.0.times.stop);
                 Ok(())
             }
-            Err(open) => self.stays_awake(kept, &format!("a {} job of this workspace is open ({})", open.kind.word(), open.id)),
+            Err(open) => self.stays_awake(kept, &format!("a {} job of this workspace is open ({})", open.kind, open.id)),
         }
     }
 

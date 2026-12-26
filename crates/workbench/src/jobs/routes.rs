@@ -16,6 +16,7 @@ use tilee_kit::{Account, Answer, By, Caller, Own, Refusal, Routes, RunKind, Sent
 use tilee_rules::jobs::Ask;
 use tilee_rules::names::TileName;
 use tilee_rules::text;
+use tilee_rules::triggers::{JobStart, JobStop};
 use tilee_workspaces::{Status, Trigger, Why};
 
 use super::Jobs;
@@ -240,12 +241,10 @@ impl Jobs {
             }
             own.put(&kept)?;
             let run = &kept.run;
-            let mut trigger = Trigger::new("job-start").with("id", &run.id).with("widget", &run.widget).with("job", &run.job).with("digest", digest);
-            if let Some(input) = run.input() {
-                trigger = trigger.with("input", input);
-            }
+            let widget = crate::tile_name(&run.widget)?;
+            let start = JobStart { widget, job: run.job.clone(), digest, input: run.input().map(str::to_owned) };
             // The last thing that can refuse it: nothing is kept of a job of which no runner was told.
-            if !this.workspaces.tell(own.id(), trigger) {
+            if !this.workspaces.tell(own.id(), Trigger::new(start).known_as(&run.id)) {
                 return Err(Refusal::workspace_offline());
             }
             this.changes(own);
@@ -270,7 +269,7 @@ async fn stop(State(this): This, caller: Caller, Path(id): Path<String>) -> Answ
         if !kept.run.is_going() {
             return Err(Refusal::conflict("not_running", "this job is not running"));
         }
-        if this.workspaces.tell(own.id(), Trigger::new("job-stop").with("id", &kept.run.id)) {
+        if this.workspaces.tell(own.id(), Trigger::new(JobStop {}).known_as(&kept.run.id)) {
             kept.stops();
             own.put(&kept)?;
         } else {

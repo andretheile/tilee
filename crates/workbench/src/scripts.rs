@@ -4,6 +4,7 @@
 //! Only the person writes one. It runs with what the other scripts of their board have, so whoever may not have the
 //! builder change their board writes none either.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,6 +20,7 @@ use tilee_kit::{Answer, Caller, Kit, Refusal, Routes, Who};
 use tilee_rules::abilities::Ability;
 use tilee_rules::hash::Sha256;
 use tilee_rules::own_script::{CODE_MAX, OwnScript, Shown};
+use tilee_rules::triggers::{ScriptRead, ScriptWrite};
 use tilee_workspaces::{Trigger, Why, Workspaces};
 
 use crate::Told;
@@ -57,8 +59,8 @@ impl Scripts {
     }
 
     /// The pages hear which tile it became.
-    async fn write(&self, account: &str, trigger: Trigger, script: &OwnScript) -> Answer<(StatusCode, Json<Told>)> {
-        let asked = self.workspaces.ask(account, trigger.with("script", script)).await?;
+    async fn write(&self, account: &str, trigger: Trigger) -> Answer<(StatusCode, Json<Told>)> {
+        let asked = self.workspaces.ask(account, trigger).await?;
         Ok((StatusCode::ACCEPTED, Json(Told { trigger: asked.id })))
     }
 }
@@ -88,7 +90,8 @@ async fn new(State(this): This, caller: Caller, sent: Body<New>) -> Answer<(Stat
     let script = script(&sent)?;
     // The name of a tile that is gone is not given again while its contents are kept.
     let avoid = this.kit.look(&caller.account, |own| Ok(own.tiles_with_data()?)).await?;
-    this.write(&caller.account, Trigger::new("script-write").with("avoid", avoid).for_pages(json!({})), &script).await
+    let write = ScriptWrite { script: json!(script), avoid: avoid.into_iter().collect(), widget: None, base: None };
+    this.write(&caller.account, Trigger::new(write).for_pages(json!({}))).await
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -106,14 +109,15 @@ async fn change(State(this): This, caller: Caller, Path(tile): Path<String>, sen
     this.may(&caller).await?;
     let Change { script: sent, base } = sent.json(BODY).await?;
     let script = script(&sent)?;
-    let trigger = Trigger::new("script-write").with("widget", &tile).with("base", base).for_pages(json!({ "widget": tile }));
-    this.write(&caller.account, trigger, &script).await
+    let names = json!({ "widget": tile });
+    let trigger = Trigger::new(ScriptWrite { script: json!(script), avoid: BTreeSet::new(), widget: Some(tile), base: Some(base) }).for_pages(names);
+    this.write(&caller.account, trigger).await
 }
 
 async fn show(State(this): This, caller: Caller, Path(tile): Path<String>) -> Answer<([(HeaderName, &'static str); 1], Json<Shown>)> {
     let tile = crate::tile_name(&tile)?;
     this.may(&caller).await?;
-    let outcome = this.workspaces.ask(&caller.account, Trigger::new("script-read").with("widget", tile).only_asks()).await?.outcome().await;
+    let outcome = this.workspaces.ask(&caller.account, Trigger::new(ScriptRead { widget: tile }).only_asks()).await?.outcome().await;
     if outcome.timed_out {
         return Err(Refusal::workspace_offline());
     }

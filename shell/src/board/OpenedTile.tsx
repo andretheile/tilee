@@ -32,6 +32,7 @@ export function OpenedTile({ tile: opened, folder, list, drawn, acting, placesOf
   const full = isFullSearch(search);
   if (!tile) return null;
   const { board } = drawn;
+  const manifest = board.widgets[tile]?.manifest;
   const close = () => closeSheet(folder === null ? '/' : `/folder/${folder}`);
   return (
     <TileSheet
@@ -40,7 +41,7 @@ export function OpenedTile({ tile: opened, folder, list, drawn, acting, placesOf
       open={opened !== null}
       labelledBy={titleId}
       full={full}
-      wide={board.widgets[tile]?.manifest.kind === 'memory' || graphShown(search, board, acting, tile)}
+      wide={manifest?.kind === 'memory' || manifest?.opens === 'wide' || graphShown(search, board, acting, tile)}
       onLeaveFull={() => setSheetFull(false)}
       onBeside={list ? (x, y) => openLineAt(x, y, list, opened, folder) : undefined}
       onClose={close}

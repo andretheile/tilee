@@ -14,7 +14,7 @@ use hyper::header::{ACCEPT, AUTHORIZATION, CONNECTION, CONTENT_TYPE, HOST};
 use hyper::{Method, Request, Response};
 use hyper_util::rt::TokioIo;
 use serde::{Deserialize, Serialize};
-use tilee_rules::provisioning::ProvisionerToken;
+use tilee_rules::provisioning::{self, Command, Conflict, Printed, ProvisionerToken};
 use tokio::net::UnixStream;
 
 use crate::settings::Settings;
@@ -38,14 +38,14 @@ impl Answer {
         self.status == 200
     }
 
-    /// Whether the job is in another state at the hub than the report is for, and in which.
-    pub fn is(&self, code: &str) -> bool {
-        self.status == 409 && self.code == code
+    /// Whether the hub did not take a report for this reason.
+    pub fn is(&self, why: Conflict) -> bool {
+        self.status == 409 && self.code == why.as_str()
     }
 
     /// Whether the hub has no such job, or has ended it.
     pub(crate) fn job_is_over(&self) -> bool {
-        self.status == 404 || self.is("job_ended")
+        self.status == 404 || self.is(Conflict::JobEnded)
     }
 
     pub(super) async fn read(response: Response<Incoming>) -> Self {
@@ -70,7 +70,7 @@ impl Client {
 
     /// The jobs of this machine, as a stream that stays open.
     pub async fn jobs(&self) -> Result<Response<Incoming>> {
-        self.request(Method::GET, "/api/provisioner/jobs", Bytes::new()).await
+        self.request(Method::GET, provisioning::JOBS, Bytes::new()).await
     }
 
     pub async fn send(&self, method: Method, path: &str, body: &impl Serialize) -> Result<Answer> {
@@ -78,11 +78,11 @@ impl Client {
         in_time(Duration::from_secs(30), answered).await
     }
 
-    pub async fn command(&self, arguments: &[&str]) -> Result<Option<CommandsAnswer>> {
-        let command = serde_json::json!({ "args": arguments });
+    pub async fn command(&self, arguments: &[&str]) -> Result<Option<Printed>> {
+        let command = serde_json::to_vec(&Command { args: arguments.iter().copied().map(Into::into).collect() })?;
         // The hub may wake a workspace for it.
         in_time(Duration::from_secs(100), async {
-            let response = self.request(Method::POST, "/api/provisioner/admin", command.to_string().into()).await?;
+            let response = self.request(Method::POST, provisioning::COMMANDS, command.into()).await?;
             let is_answer = response.status() == 200;
             let body = body_of(response).await?;
             Ok(serde_json::from_slice(&body).ok().filter(|_| is_answer))
@@ -107,14 +107,6 @@ impl Client {
         tokio::spawn(connection);
         Ok(sender.send_request(request).await?)
     }
-}
-
-/// How a command ended at the hub, and what it wrote.
-#[derive(Deserialize)]
-pub(crate) struct CommandsAnswer {
-    pub code: u8,
-    pub out: Vec<String>,
-    pub err: Vec<String>,
 }
 
 async fn in_time<T>(within: Duration, answered: impl Future<Output = Result<T>>) -> Result<T> {

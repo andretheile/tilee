@@ -35,7 +35,6 @@ url.workspace = true
 http-body-util.workspace = true
 tilee-mail.workspace = true
 tilee-net.workspace = true
-tilee-views = { path = "../views" }
 tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }
 tower-service = "0.3"
 

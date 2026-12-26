@@ -95,7 +95,7 @@ export function FolderShareDialog({ folder, name, onClose }: { folder: PinnedFol
     <dialog {...modal} className="dialog folder-dialog folder-share-dialog" aria-labelledby={titleId} data-testid="folder-share">
       <div className="dialog-body">
         <Head id={titleId} title={t('Share the tiles of “{folder}”', { folder: name })} hint={<><p>{t('Each of your tiles in it is shared with the people you choose, as if you shared it on its own. The folder itself is not shared.')}</p><p>{t('Each tile keeps what it is shared with besides. To stop sharing a tile, open its own Share.')}</p></>} onClose={onClose} />
-        <section className="share-section" aria-label={t('People')}>
+        <section className="dialog-part" aria-label={t('People')}>
           {done === null && (
             // Only chosen here: whether a handle typed by hand is somebody's is said when it is shared.
             <PersonField
@@ -148,7 +148,7 @@ export function FolderShareDialog({ folder, name, onClose }: { folder: PinnedFol
 
 function WhatGoes({ tiles: { own, left } }: { tiles: Sorted }) {
   return (
-    <section className="share-section folder-share-tiles" aria-label={t('Tiles')}>
+    <section className="dialog-part folder-share-tiles" aria-label={t('Tiles')}>
       <p className="copy-subhead">{own.length > 0 ? t('It shares:') : t('None of the tiles in it can be shared this way.')}</p>
       {own.length > 0 && (
         <ul className="folder-share-list" data-testid="folder-share-own">

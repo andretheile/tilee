@@ -10,8 +10,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::convert::Infallible;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
+use tilee_rules::triggers::BoardEdit;
 
-use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tilee_rules::board::{self, Document, Entry, Merged, NoBoard, layout_from_page, order_from_page};
 use tilee_rules::json;
@@ -21,7 +21,6 @@ use tokio::sync::Notify;
 use tokio::time::Instant;
 
 use super::NotMade;
-use super::look::Look;
 use crate::board::Board;
 use crate::repo::{NO_FILE, Place, Turn};
 use crate::reports::Kind;
@@ -35,19 +34,8 @@ const LATEST: Duration = Duration::from_secs(10 * 60);
 /// So long after a tile went up, the page has shown it.
 const SHOWN_AFTER: Duration = Duration::from_secs(3);
 
-/// What the page asks for with a `board-edit`.
-#[derive(Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Change {
-    /// The file of a look, which is a commit of its own.
-    Look(Look),
-    #[serde(untagged)]
-    Edit(Edit),
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Edit {
+/// An arrangement of the person's, which waits for its commit.
+enum Edit {
     Layout(Value),
     /// The order of the public page, or nothing to take its own one away.
     Page(Value),
@@ -190,11 +178,15 @@ impl Edits {
 }
 
 impl Board {
-    pub(super) async fn change(self, change: Change) -> Answer {
-        match change {
-            Change::Look(look) => self.put_look(look).await,
-            Change::Edit(edit) => self.edit(edit).await,
-        }
+    pub(super) async fn change(self, edit: BoardEdit) -> Answer {
+        let edit = match edit {
+            // The file of a look is a commit of its own.
+            BoardEdit::Look(look) => return self.put_look(look).await,
+            BoardEdit::Layout(layout) => Edit::Layout(layout),
+            BoardEdit::Page(order) => Edit::Page(order),
+            BoardEdit::Theme(theme) => Edit::Theme(theme),
+        };
+        self.edit(edit).await
     }
 
     async fn edit(self, edit: Edit) -> Answer {

@@ -2440,7 +2440,7 @@ export type LibraryEntryFull = {
   /** What it would have the reader's assistant do, for them to agree to. */
   instructions?: {
     text: string;
-    sha256: string;
+    sha256: Sha256;
   };
 };
 
@@ -2730,6 +2730,7 @@ export type MailboxHeld = {
 
 /** The name of the server, and beside it the user name and the password for the runner alone. */
 export type MailboxSignIn = {
+  /** The page's half of the exchange, which it made for this one thing. */
   ephemeralKey: PublicKey;
   iv: string;
   ciphertext: string;
@@ -4461,6 +4462,7 @@ export type ProjectRequest = {
   };
 });
 
+/** Whether a project is new, or goes to another version. */
 export type ProjectRequestKind = 'add' | 'update';
 
 export type ProjectRequestStatus = 'pending' | 'applied' | 'declined' | 'failed' | 'expired' | 'applying';
@@ -4754,7 +4756,7 @@ export type ProviderSignIn = {
   invite?: string;
 };
 
-/** The key for which a page encrypts, of an exchange over the curve P-256. */
+/** The public half of a key, of an exchange over the curve P-256. */
 export type PublicKey = {
   kty: 'EC';
   crv: 'P-256';
@@ -5201,8 +5203,9 @@ export type ScriptKind = 'refresh' | 'connect' | 'job';
 
 export type ScriptLanguage = 'python' | 'javascript' | 'shell';
 
-/** What a page encrypted. */
+/** Something that a page encrypted. */
 export type Sealed = {
+  /** The page's half of the exchange, which it made for this one thing. */
   ephemeralKey: PublicKey;
   iv: string;
   ciphertext: string;
@@ -5582,7 +5585,7 @@ export type TableFacts = {
 /** The name of a table that can be asked for. */
 export type TableName = string;
 
-/** What an assistant may do to the rows of a table. */
+/** What an assistant's run may be allowed to do to a table, besides reading it. */
 export type TableRight = 'insert' | 'update' | 'delete';
 
 /** A take, by the version of the look that the person was shown. */
@@ -6362,6 +6365,8 @@ export type WidgetManifest = {
   version: 1;
   title: string;
   size: WidgetSize;
+  /** How it opens over the board. One that does not say opens at the usual size. */
+  opens?: WidgetOpens;
   /** The version of the form of its contents, counted by the tile itself. */
   dataVersion: number;
   /** Its words in English and in German, for a tile that has both. */
@@ -6393,6 +6398,9 @@ export type WidgetManifest = {
   setup?: Array<WidgetSetupStep>;
   runsAt?: WidgetRunsAt;
 };
+
+/** The size of an opened tile, where it is not the usual one. */
+export type WidgetOpens = 'wide';
 
 /** One statement that reads. */
 export type WidgetQuery = {

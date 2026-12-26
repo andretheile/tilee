@@ -105,7 +105,9 @@ describe('the script of a tile', () => {
       ['outside', tile('outside', 'true', { command: '../../bin/board help' }), /must be inside widgets\/outside\//],
       ['worded', tile('worded', 'true', { secrets: ['lower'] }), /"refresh\.secrets": "lower" is not usable/],
     ];
-    await workspace.sh(wrong.map(([, script]) => script).join('\n'));
+    // Each comes to the board whole, by one move: a script that is made wrong there has run by chance before.
+    const made = wrong.map(([, script]) => script).join('\n');
+    await workspace.sh(`mkdir -p widgets; board=$PWD; cd "$(mktemp -d -p .git)"\n${made}\nmv widgets/* "$board/widgets/"`);
     for (const [name, , why] of wrong) {
       const now = await waitFor(async () => [await state(name)].find((now) => now?.message));
       expect(now).toMatchObject({ ok: false, lastRun: null, nextRun: null, message: expect.stringMatching(why) });

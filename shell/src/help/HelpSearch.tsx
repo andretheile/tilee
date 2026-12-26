@@ -6,6 +6,7 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { SearchIcon } from '../parts/icons.tsx';
 import { linkTo } from '../parts/hooks.ts';
+import { isOfInputMethod } from '../parts/shortcut.ts';
 import type { HelpPartId } from '../i18n/help/parts.ts';
 import type { HelpText } from '../i18n/help/writing.ts';
 import { t } from '../i18n/index.ts';
@@ -24,7 +25,7 @@ export function HelpSearch({ text, base, part, onTop }: { text: HelpText; base: 
 
   const links = () => [...(box.current?.querySelectorAll<HTMLAnchorElement>('.help-hit') ?? [])];
   const onKeyDown = (event: KeyboardEvent) => {
-    if (!shown) return;
+    if (!shown || isOfInputMethod(event.nativeEvent)) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       setQuery('');

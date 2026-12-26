@@ -47,6 +47,7 @@ mod routes;
 mod run;
 mod settings;
 mod shown;
+mod store;
 mod tile_chats;
 mod tiles;
 mod told;
@@ -300,7 +301,7 @@ impl Chat {
             None => Conversation::Assistant,
         };
         let kept = Kept::doing(RoutineRef { id, title }, prompt, quiet, conversation, agent.as_str(), own.now());
-        own.keep_run(Some(&Json::of(&kept)?), &[])?;
+        store::keep_run(own, &kept)?;
         drop(self.will_go(own, kept.run.id.clone()));
         Ok(Ok(kept.run))
     }
@@ -368,7 +369,7 @@ impl Chat {
     /// A run as it stands once it went, or was found to wait. For whoever asks after the change in which it was started.
     pub async fn stands(&self, account: &Arc<str>, run: String) -> Answer<Run> {
         self.go_on(account).await;
-        self.kit.look(account, move |own| own.run(&run)?.map_or_else(|| Err(routes::gone(own, &run)?), |kept| run::shown(&kept))).await
+        self.kit.look(account, move |own| store::run(own, &run)?.map_or_else(|| Err(routes::gone(own, &run)?), |kept| run::shown(&kept))).await
     }
 
     /// Somebody came to `<the tiles' origin>/probe/<secret>`. Whether that is where a check of an agent was led that goes now.
@@ -389,7 +390,7 @@ impl Chat {
         let offers = self.kit.change_as(caller, move |own| {
             let Some((mut kept, _)) = Underway::of(own)?.take_going(&run) else { return Err(routes::gone(own, &run)?) };
             kept.under.offers = ideas;
-            Ok(own.keep_run(Some(&Json::of(&kept)?), &[])?)
+            store::keep_run(own, &kept)
         });
         offers.await
     }
@@ -463,9 +464,9 @@ impl Chat {
     /// workspace says something of one, or an agent comes with a token.
     async fn take_up(&self) -> Answer<()> {
         let takes = async || {
-            for found in self.kit.runs_underway().await? {
-                let (going, account, all) = (Arc::clone(&self.going), Arc::<str>::from(found.account), found.runs.len());
-                let unread = all - Underway::read(found.runs).all().count();
+            for (account, runs) in self.kit.where_runs_go(store::underway).await? {
+                let (going, account, all) = (Arc::clone(&self.going), Arc::<str>::from(account), runs.len());
+                let unread = all - Underway::read(runs).all().count();
                 if unread > 0 {
                     self.kit.log.warn("runs-unread", &[("account", &format_args!("@{account}")), ("count", &unread)]);
                 }
@@ -516,7 +517,7 @@ impl Chat {
     /// that says so.
     fn start_anew(&self, own: &Own<'_>, conversation: Conversation) -> Answer<Json> {
         let divider = Message::notice(conversation, Notice::Conversation, say!("chat.new_conversation"), own.now());
-        let stands = own.new_session(&new_session(), Json::of(&divider)?)?;
+        let stands = store::start_anew(own, &divider)?;
         // Asked for twice, there is one.
         if stands.read::<Message>()?.id == divider.id {
             self.show_message(own, &divider);
@@ -526,9 +527,11 @@ impl Chat {
 
     /// Writes what became of a run, and what is said with that.
     fn say(&self, own: &Own<'_>, kept: Option<&Kept>, messages: &[Message]) -> Answer<()> {
-        let texts = messages.iter().map(Json::of).collect::<Result<Vec<_>, _>>()?;
-        own.keep_run(kept.map(Json::of).transpose()?.as_ref(), &texts)?;
+        if let Some(kept) = kept {
+            store::keep_run(own, kept)?;
+        }
         for message in messages {
+            store::say(own, message)?;
             self.show_message(own, message);
         }
         Ok(())
@@ -561,9 +564,4 @@ fn run_event(own: &Account<'_>, run: &Run) -> Answer<Event> {
     event["conversation"] = json!(run.conversation);
     event["run"] = json!(run);
     Ok(Event::new("chat", &event))
-}
-
-/// A name for a new agent session.
-fn new_session() -> String {
-    format!("cv_{}", tilee_kit::secrets::random::<12>())
 }

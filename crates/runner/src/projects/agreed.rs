@@ -7,121 +7,43 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use tilee_rules::hash::Sha256;
 use tilee_rules::json;
-use tilee_rules::projects::{Address, Commit, FetchSecret, Hosts, Name, Packages};
+use tilee_rules::projects::Name;
+use tilee_rules::projects::agreed::{Of, Project, Repository};
+use tilee_rules::triggers::{ProjectApply, Step};
 use tilee_workspace::projects::Holds;
 
-/// A project that the person agreed to.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-pub struct Project {
-    pub name: Name,
-    /// The hosts that its programs reach.
-    pub hosts: Hosts,
-    pub purpose: String,
-    #[serde(flatten)]
-    pub of: Of,
-}
-
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(tag = "source", rename_all = "lowercase")]
-pub enum Of {
-    Repository(Repository),
-    Packages(Packages),
-}
-
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Repository {
-    #[serde(rename = "url")]
-    pub address: Address,
-    pub commit: Commit,
-    /// The one secret that may go to the repository's host.
-    pub fetch_secret: Option<FetchSecret>,
-}
-
-impl Project {
-    /// What it is a version of, in words for whoever builds.
-    pub fn shown(&self) -> String {
-        match &self.of {
-            Of::Repository(Repository { address, .. }) => address.to_string(),
-            Of::Packages(packages) => format!("{} {}", packages.main().name, packages.main().version),
-        }
-    }
-
-    /// Its version, as the log has it.
-    pub fn version(&self) -> String {
-        match &self.of {
-            Of::Repository(Repository { commit, .. }) => short(commit).to_owned(),
-            Of::Packages(packages) => short(&packages.lock().sha256()).to_owned(),
-        }
-    }
-
-    pub fn packages(&self) -> Option<&Packages> {
-        if let Of::Packages(packages) = &self.of { Some(packages) } else { None }
-    }
-
-    pub fn repository(&self) -> Option<&Repository> {
-        if let Of::Repository(repository) = &self.of { Some(repository) } else { None }
-    }
-
-    /// Whether a folder holds this version of it.
-    pub fn is_in(&self, holds: &Holds) -> bool {
-        match &self.of {
-            Of::Repository(repository) => holds.commit.as_ref() == Some(&repository.commit),
-            Of::Packages(packages) => holds.lock.as_ref() == Some(&packages.lock().sha256()) && holds.env.is_some(),
-        }
-    }
-
-    /// Whether it is of the same version as another.
-    pub fn is_as(&self, other: &Self) -> bool {
-        match (&self.of, &other.of) {
-            (Of::Repository(one), Of::Repository(two)) => one.commit == two.commit,
-            (Of::Packages(one), Of::Packages(two)) => one.lock() == two.lock(),
-            _ => false,
-        }
+/// What a project is a version of, in words for whoever builds.
+pub fn shown(project: &Project) -> String {
+    match &project.of {
+        Of::Repository(Repository { address, .. }) => address.to_string(),
+        Of::Packages(packages) => format!("{} {}", packages.main().name, packages.main().version),
     }
 }
 
-/// A change that the person agreed to.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Change {
-    pub kind: ChangeKind,
-    /// How the project is after it.
-    #[serde(flatten)]
-    pub project: Project,
-    /// Where it was when they agreed.
-    pub from_commit: Option<Commit>,
-    pub from_lock_sha256: Option<Sha256>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ChangeKind {
-    Add,
-    Update,
-}
-
-impl ChangeKind {
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Add => "add",
-            Self::Update => "update",
-        }
+/// Its version, as the log has it.
+pub fn version(project: &Project) -> String {
+    match &project.of {
+        Of::Repository(Repository { commit, .. }) => short(commit).to_owned(),
+        Of::Packages(packages) => short(&packages.lock().sha256()).to_owned(),
     }
 }
 
-impl Change {
-    /// Why it is no change of the project as it is `now`, if it is none.
-    pub fn problem(&self, now: &Project) -> Option<String> {
-        let name = &self.project.name;
-        match (&self.project.of, &now.of) {
-            (Of::Repository(_), Of::Repository(now)) if self.from_commit.as_ref() == Some(&now.commit) => None,
-            (Of::Packages(_), Of::Packages(now)) if self.from_lock_sha256.as_ref() == Some(&now.lock().sha256()) => None,
-            (Of::Repository(_), _) => Some(format!("{name} is not at {} any more", self.from_commit.as_ref().map_or("", |commit| short(commit)))),
-            (Of::Packages(_), _) => Some(format!("{name} is not at that lock any more")),
-        }
+/// Whether a folder holds this version of it.
+pub fn is_in(project: &Project, holds: &Holds) -> bool {
+    match &project.of {
+        Of::Repository(repository) => holds.commit.as_ref() == Some(&repository.commit),
+        Of::Packages(packages) => holds.lock.as_ref() == Some(&packages.lock().sha256()) && holds.env.is_some(),
+    }
+}
+
+/// Why something is no change of the project as it is `now`, if it is none.
+pub fn problem(ProjectApply { name, step, .. }: &ProjectApply, now: &Project) -> Option<String> {
+    match (step, &now.of) {
+        (Step::Repository { from, .. }, Of::Repository(now)) if from.as_ref() == Some(&now.commit) => None,
+        (Step::Packages { from, .. }, Of::Packages(now)) if from.as_ref() == Some(&now.lock().sha256()) => None,
+        (Step::Repository { from, .. }, _) => Some(format!("{name} is not at {} any more", from.as_ref().map_or("", |commit| short(commit)))),
+        (Step::Packages { .. }, _) => Some(format!("{name} is not at that lock any more")),
     }
 }
 
@@ -171,51 +93,47 @@ impl Agreed {
 
     /// The copy of it that the repository has.
     pub fn copy(&self) -> String {
-        let projects: Map<_, _> = self.projects.values().map(|project| (project.name.to_string(), project.copy())).collect();
+        let projects: Map<_, _> = self.projects.values().map(|project| (project.name.to_string(), copy(project))).collect();
         let note = "Written by the runner from what the person agreed to on the board page; edits here change nothing.";
         json::stringify_indented(&json!({ "version": 1, "note": note, "projects": projects })) + "\n"
     }
 }
 
-impl Project {
-    /// What whoever builds is told of it.
-    pub fn listed(&self) -> Value {
-        let Self { name, hosts, purpose, of } = self;
-        match of {
-            Of::Repository(Repository { address, commit, fetch_secret }) => {
-                json!({ "source": "repository", "name": name, "url": address, "commit": commit, "hosts": hosts, "purpose": purpose, "fetchSecret": fetch_secret })
-            }
-            Of::Packages(packages) => {
-                let (main, lock) = (packages.main(), packages.lock());
-                json!({
-                    "source": "packages",
-                    "name": name,
-                    "package": main.name,
-                    "version": main.version,
-                    "packages": lock.packages().len(),
-                    "lockSha256": lock.sha256(),
-                    "hosts": hosts,
-                    "purpose": purpose,
-                })
-            }
+/// What whoever builds is told of a project.
+pub fn listed(Project { name, hosts, purpose, of }: &Project) -> Value {
+    match of {
+        Of::Repository(Repository { address, commit, fetch_secret }) => {
+            json!({ "source": "repository", "name": name, "url": address, "commit": commit, "hosts": hosts, "purpose": purpose, "fetchSecret": fetch_secret })
+        }
+        Of::Packages(packages) => {
+            let (main, lock) = (packages.main(), packages.lock());
+            json!({
+                "source": "packages",
+                "name": name,
+                "package": main.name,
+                "version": main.version,
+                "packages": lock.packages().len(),
+                "lockSha256": lock.sha256(),
+                "hosts": hosts,
+                "purpose": purpose,
+            })
         }
     }
+}
 
-    fn copy(&self) -> Value {
-        let Self { hosts, purpose, of, .. } = self;
-        match of {
-            Of::Packages(packages) => {
-                let main = packages.main();
-                json!({ "package": main.name, "version": main.version, "lockSha256": packages.lock().sha256(), "hosts": hosts, "purpose": purpose })
+fn copy(Project { hosts, purpose, of, .. }: &Project) -> Value {
+    match of {
+        Of::Packages(packages) => {
+            let main = packages.main();
+            json!({ "package": main.name, "version": main.version, "lockSha256": packages.lock().sha256(), "hosts": hosts, "purpose": purpose })
+        }
+        Of::Repository(Repository { address, commit, fetch_secret }) => {
+            let mut copy = json!({ "url": address, "commit": commit, "hosts": hosts });
+            if let Some(secret) = fetch_secret {
+                copy["fetchSecret"] = json!(secret);
             }
-            Of::Repository(Repository { address, commit, fetch_secret }) => {
-                let mut copy = json!({ "url": address, "commit": commit, "hosts": hosts });
-                if let Some(secret) = fetch_secret {
-                    copy["fetchSecret"] = json!(secret);
-                }
-                copy["purpose"] = json!(purpose);
-                copy
-            }
+            copy["purpose"] = json!(purpose);
+            copy
         }
     }
 }
@@ -248,7 +166,7 @@ pub mod tests {
         let agreed = agreed(odd);
         assert_eq!(agreed.projects.keys().map(|name| &**name).collect::<Vec<_>>(), ["coach", "own"]);
         assert_eq!(agreed.unreadable.iter().map(|name| &**name).collect::<Vec<_>>(), ["newer"]);
-        assert_eq!((agreed.projects["coach"].shown().as_str(), agreed.projects["own"].shown().as_str()), ("coach-tool 1.0", "https://githost.test/a/b"));
+        assert_eq!((shown(&agreed.projects["coach"]).as_str(), shown(&agreed.projects["own"]).as_str()), ("coach-tool 1.0", "https://githost.test/a/b"));
     }
 
     #[test]
@@ -275,8 +193,8 @@ pub mod tests {
             project.as_object_mut().unwrap().extend(from.as_object().unwrap().clone());
             project["kind"] = json!("update");
             project["id"] = json!("r1");
-            let change: Change = serde_json::from_value(project).unwrap();
-            change.problem(&now.projects[&change.project.name])
+            let change: ProjectApply = serde_json::from_value(project).unwrap();
+            problem(&change, &now.projects[&change.name])
         };
         let sha = now.projects["coach"].packages().unwrap().lock().sha256();
         assert_eq!(change(repository("own", 'd'), json!({ "fromCommit": "c".repeat(40) })), None);

@@ -914,7 +914,7 @@ test('with the keyboard alone: choose a filter, search, add a starter, take anot
   await page.keyboard.press('Enter');
   const offer = page.getByRole('dialog', { name: 'Share “Echo”' });
   await expect(offer).toBeVisible();
-  await tabTo(offer.locator('details.share-more > summary'), 12);
+  await tabTo(offer.locator('details.share-fold > summary'), 12);
   await page.keyboard.press('Enter');
   await tabTo(offer.getByTestId('server-consent').getByRole('checkbox'), 40);
   await page.keyboard.press('Space');

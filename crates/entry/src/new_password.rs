@@ -13,12 +13,13 @@ use tilee_kit::secrets::hash;
 use tilee_kit::typed::{Body, get, post};
 use tilee_kit::{Answer, Everyone, Password, Refusal, Routes, Who};
 use tilee_rules::mails::{Ended, Mail, SetWith};
-use tilee_storage::{PasswordSet, State as Standing};
+use tilee_storage::State as Standing;
 use tilee_workspaces::MovedToHub;
 
 use crate::codes::{Claim, Codes, Wants, Whose, no_challenge};
 use crate::entry::{Entry, FromOutside, SignedIn, Way, WithCookies, suspended};
 use crate::passwords::{Chosen, Passwords};
+use crate::store::ways_in::{self, PasswordSet};
 
 const BODY: usize = 16 * 1024;
 
@@ -65,8 +66,8 @@ impl NewPasswords {
         let signed_in = this.set(move |everyone| {
             let Claim { address, language, .. } = &proven.claim;
             // Since the code was sent the address may have become another's, and the account may have been suspended.
-            let is_theirs = everyone.person_at(&address.lookup())?.is_some_and(|now| *now == *person) && everyone.state(&person)? == Standing::Served;
-            let set = if is_theirs { everyone.set_password(&person, &password)? } else { None }.ok_or_else(no_challenge)?;
+            let is_theirs = ways_in::person_at(everyone, &address.lookup())?.is_some_and(|now| *now == *person) && everyone.state(&person)? == Standing::Served;
+            let set = if is_theirs { ways_in::set_password(everyone, &person, &password)? } else { None }.ok_or_else(no_challenge)?;
             if let Some(account) = everyone.account(&person)? {
                 let ended = Ended::of(set.passkeys_removed, set.identities_removed);
                 let language = entry.language(everyone, &person)?.unwrap_or(*language);
@@ -78,7 +79,7 @@ impl NewPasswords {
     }
 
     async fn show_link(State(this): State<Arc<Self>>, Path(code): Path<String>) -> Answer<Json<Link>> {
-        let find = this.entry.kit.look_at_all(move |everyone| Ok(everyone.reset(&hash(&code))?.map(|person| everyone.account(&person)).transpose()?.flatten()));
+        let find = this.entry.kit.look_at_all(move |everyone| Ok(ways_in::reset(everyone, &hash(&code))?.map(|person| everyone.account(&person)).transpose()?.flatten()));
         let handle = find.await?.map(|account| account.handle);
         Ok(Json(Link { valid: handle.is_some(), handle }))
     }
@@ -87,7 +88,7 @@ impl NewPasswords {
         /// The person whom the link is for, if they may sign in.
         fn person(everyone: &Everyone<'_>, code: &str) -> Answer<Arc<str>> {
             let invalid = || Refusal::missing("invalid_reset", "this link is not valid: it may have been used or have expired");
-            let person = everyone.reset(code)?.ok_or_else(invalid)?;
+            let person = ways_in::reset(everyone, code)?.ok_or_else(invalid)?;
             if everyone.state(&person)? == Standing::Suspended { Err(suspended()) } else { Ok(person.into()) }
         }
         let code = hash(&code);
@@ -99,7 +100,7 @@ impl NewPasswords {
         let entry = Arc::clone(&this.entry);
         let signed_in = this.set(move |everyone| {
             let person = person(everyone, &code)?;
-            let set = everyone.finish_reset(&code, &password)?.ok_or_else(suspended)?;
+            let set = ways_in::finish_reset(everyone, &code, &password)?.ok_or_else(suspended)?;
             if let Some(ended) = Ended::of(set.passkeys_removed, set.identities_removed) {
                 entry.tell(everyone, &person, |handle| Mail::PasswordSet { handle, with: SetWith::Link(ended) })?;
             }

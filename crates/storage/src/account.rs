@@ -4,6 +4,7 @@ use std::ops::Deref;
 use rusqlite::Connection;
 use tilee_clock::Time;
 
+use crate::error::Result;
 use crate::file::File;
 use crate::pending::After;
 use crate::store::Options;
@@ -28,8 +29,15 @@ impl Account<'_> {
         self.now
     }
 
-    pub(crate) fn db(&self) -> &Connection {
+    /// The file, for a part that has tables of its own in it.
+    #[must_use]
+    pub fn db(&self) -> &Connection {
         self.file.db()
+    }
+
+    /// Whether there is a run that waits or goes.
+    pub(crate) fn runs_any(&self) -> Result<bool> {
+        Ok(self.db().prepare_cached("SELECT EXISTS (SELECT 1 FROM runs WHERE ended_at IS NULL)")?.query_one([], |row| row.get(0))?)
     }
 }
 
@@ -51,6 +59,11 @@ impl<'a> Own<'a> {
     /// thread, and so has to be quick.
     pub fn after(&self, what: impl FnOnce() + Send + 'static) {
         self.after.add(what);
+    }
+
+    /// Writes the file's log back and empties it once the change is kept, as it holds what was deleted.
+    pub fn empty_log(&self) -> Result<()> {
+        self.file.empty_log().map(drop)
     }
 }
 

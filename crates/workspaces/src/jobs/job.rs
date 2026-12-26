@@ -1,27 +1,17 @@
 //! A job as it is kept, in the table `workspace_jobs`.
 
+use rusqlite::types::FromSqlError;
 use rusqlite::{Params, Row, params};
 use tilee_kit::{Answer, Everyone, Time, secrets};
+use tilee_rules::provisioning::{Code, Kind, Mark};
 use tilee_storage::{Profile, Text, WorkspaceMode};
 
 use crate::machines::Placed;
 use crate::words::words;
 
-/// How much of a job's token the one who accepts it names: so many hexadecimal characters of its hash.
-const TOKEN_NAMED: usize = 16;
-
 words! {
-    /// What is to be done with a workspace.
-    pub(crate) enum Kind { Create = "create", Remove = "remove", Start = "start", Stop = "stop" }
-
     pub(crate) enum State { Queued = "queued", Sent = "sent", Held = "held", Accepted = "accepted", Done = "done", Failed = "failed" }
-
-    /// How far a provisioner is with a job.
-    pub(crate) enum Step { Accepted = "accepted", Network = "network", Volumes = "volumes", Prepare = "prepare", Start = "start" }
 }
-
-/// What a provisioner says when one more workspace that is awake does not fit into its machine's memory.
-pub(super) const NO_MEMORY: &str = "memory_budget";
 
 #[derive(Clone, Debug)]
 pub(crate) struct Job {
@@ -32,7 +22,8 @@ pub(crate) struct Job {
     pub state: State,
     /// When it became what it is.
     pub since: Time,
-    pub step: Option<Step>,
+    /// How far its provisioner is with it, once that accepted it.
+    pub step: Option<String>,
     /// Why it failed, the last time.
     pub code: Option<String>,
     /// What the provisioner said, which is only for those who run the server.
@@ -65,7 +56,7 @@ impl Job {
         Ok(Self {
             id: row.get(0)?,
             handle: row.get(1)?,
-            kind: row.get(2)?,
+            kind: row.get_ref(2)?.as_str()?.parse().map_err(FromSqlError::other)?,
             state: row.get(3)?,
             since: row.get::<_, Text>(4)?.0,
             step: row.get(5)?,
@@ -153,7 +144,7 @@ impl Job {
     pub(crate) fn queue_other(everyone: &Everyone<'_>, handle: &str, kind: Kind, machine: Option<&str>) -> Answer<String> {
         let (id, now) = (Self::new_id(), Text(everyone.now()));
         let queue = "INSERT INTO workspace_jobs (id, handle, type, state, machine, created_at, updated_at) VALUES (?1, ?2, ?3, 'queued', ?4, ?5, ?5)";
-        everyone.db().prepare_cached(queue)?.execute(params![id, handle, kind, machine, now])?;
+        everyone.db().prepare_cached(queue)?.execute(params![id, handle, kind.as_str(), machine, now])?;
         Ok(id)
     }
 
@@ -199,7 +190,7 @@ impl Job {
 
     /// Whether it makes a workspace that no machine had memory for.
     pub fn waits_for_room(&self) -> bool {
-        self.kind == Kind::Create && self.state == State::Queued && self.code.as_deref() == Some(NO_MEMORY)
+        self.kind == Kind::Create && self.state == State::Queued && self.code.as_deref() == Some(Code::MemoryBudget.as_str())
     }
 
     pub fn is_open(&self) -> bool {
@@ -208,9 +199,9 @@ impl Job {
 
     /// Whether whoever accepts it has the token that it was sent with last, by the first characters of its hash. A job that
     /// brings none is accepted without.
-    pub(crate) fn is_named_by(&self, token: Option<&str>) -> bool {
+    pub(crate) fn is_named_by(&self, token: Option<&Mark>) -> bool {
         match (self.kind, token) {
-            (Kind::Create, Some(named)) => self.token.as_ref().is_some_and(|token| secrets::is_same(&named.to_ascii_lowercase(), &token[..TOKEN_NAMED])),
+            (Kind::Create, Some(named)) => self.token.as_ref().is_some_and(|token| secrets::is_same(&named.to_ascii_lowercase(), &token[..named.len()])),
             (Kind::Create, None) => false,
             (_, token) => token.is_none(),
         }

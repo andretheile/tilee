@@ -14,6 +14,7 @@ use tilee_kit::{Account, Answer, Own, Refusal, Time, secrets};
 use tilee_rules::Language;
 use tilee_rules::projects::Name;
 use tilee_rules::projects::contract::{FromAccount, Kind, Origin, Setting, SettingName, Settings};
+use tilee_rules::triggers::{ProjectSettings, ProjectValues};
 use tilee_storage::Record;
 use tilee_workspaces::Trigger;
 
@@ -27,7 +28,7 @@ struct Kept {
     project: Name,
     /// When the person saved them for the first time.
     saved_at: Option<Time>,
-    values: BTreeMap<String, Set>,
+    values: BTreeMap<SettingName, Set>,
     /// One of each setting waits at most.
     proposals: BTreeMap<String, Proposal>,
 }
@@ -123,8 +124,8 @@ impl Kept {
         Ok(self.list() != before.list())
     }
 
-    fn list(&self) -> BTreeMap<&str, &str> {
-        self.values.iter().filter_map(|(name, set)| Some((name.as_str(), set.value.as_deref()?))).collect()
+    fn list(&self) -> BTreeMap<SettingName, String> {
+        self.values.iter().filter_map(|(name, set)| Some((name.clone(), set.value.clone()?))).collect()
     }
 }
 
@@ -182,12 +183,12 @@ pub(super) fn save(own: &Own<'_>, project: &str, typed: Map<String, Value>) -> A
         // What the person set stands. What was proposed for it waits no longer.
         now.proposals.remove(&name);
         let (Some(value), Some(setting)) = (value, settings.get(&name)) else {
-            now.values.remove(&name);
+            now.values.remove(&*name);
             continue;
         };
         let is_the_same = |set: &Set| set.value.as_ref() == Some(&value) && set.change.how == How::Person && set.declared == *setting;
-        if !before.values.get(&name).is_some_and(is_the_same) {
-            now.values.insert(name, Set { value: Some(value), declared: setting.clone(), change: Change { how: How::Person, at: own.now(), package: None } });
+        if !before.values.get(&*name).is_some_and(is_the_same) {
+            now.values.insert(setting.name.clone(), Set { value: Some(value), declared: setting.clone(), change: Change { how: How::Person, at: own.now(), package: None } });
         }
     }
     now.keep(own, &before)
@@ -271,8 +272,8 @@ pub(super) fn accept(own: &Own<'_>, project: &str, id: &str) -> Answer<bool> {
         Proposer::Builder => How::BuilderProposed,
         Proposer::Assistant => How::AssistantProposed,
     };
-    for (name, value) in change {
-        now.values.insert(name, Set { value, declared: setting.clone(), change: Change { how, at: own.now(), package: None } });
+    for value in change.into_values() {
+        now.values.insert(setting.name.clone(), Set { value, declared: setting.clone(), change: Change { how, at: own.now(), package: None } });
     }
     now.keep(own, &before)
 }
@@ -350,20 +351,15 @@ pub(super) fn are_others(own: &Own<'_>) -> Answer<()> {
 
 /// What the workspace is told of all values. None: the account never had any, and has no project that could.
 pub(super) fn list(own: &Account<'_>) -> Answer<Option<Trigger>> {
-    #[derive(Serialize)]
-    struct Values<'a> {
-        name: &'a Name,
-        values: BTreeMap<&'a str, &'a str>,
-    }
     let version = own.get::<Version>("")?;
     if version.is_none() && !own.all::<Project>()?.iter().any(|project| matches!(project.of, Of::Packages(_))) {
         return Ok(None);
     }
     let mut kept: Vec<Kept> = own.all()?;
     kept.sort_by(|a, b| a.project.cmp(&b.project));
-    let values: Vec<_> = kept.iter().map(|kept| Values { name: &kept.project, values: kept.list() }).filter(|project| !project.values.is_empty()).collect();
-    let trigger = Trigger::new("project-settings").with("version", version.unwrap_or_default().version);
-    Ok(Some(trigger.with("projects", values)))
+    let version = version.unwrap_or_default().version;
+    let projects = kept.into_iter().map(|kept| ProjectValues { values: kept.list(), name: kept.project }).filter(|project| !project.values.is_empty()).collect();
+    Ok(Some(Trigger::new(ProjectSettings { version, projects })))
 }
 
 /// The main package and its version.

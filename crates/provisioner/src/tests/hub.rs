@@ -151,7 +151,7 @@ pub fn workspace_token(number: usize) -> String {
 }
 
 fn mark(token: usize) -> String {
-    tilee_rules::provisioning::WorkspaceToken::try_from(&*workspace_token(token)).unwrap().mark()
+    tilee_rules::provisioning::WorkspaceToken::try_from(&*workspace_token(token)).unwrap().mark().into()
 }
 
 fn says(status: u16, code: &str) -> Response {

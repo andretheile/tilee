@@ -20,9 +20,6 @@ impl Tables {
     /// `hub.sqlite`.
     pub const HUB: Self = Self { oldest: 77, first: &[include_str!("hub.sql"), LIBRARIES], steps: &[include_str!("looks.sql")] };
 
-    /// `tile-libraries.sqlite`, for a hub without accounts, on a person's own computer.
-    pub const TILE_LIBRARIES: Self = Self { oldest: 2, first: &["CREATE TABLE users (id TEXT PRIMARY KEY) STRICT;", LIBRARIES], steps: &[] };
-
     /// The oldest version a file may have.
     pub const fn oldest(&self) -> i32 {
         self.oldest
@@ -217,14 +214,12 @@ mod tests {
     /// Files of these versions are there: what they were made with, and the steps they took, are fixed.
     #[test]
     fn what_files_were_made_with_has_not_changed() {
-        for (tables, oldest, made_with) in [(Tables::HUB, 77, 0xb563_1716_736c_38c0), (Tables::TILE_LIBRARIES, 2, 0x458f_b15c_6aae_f447)] {
-            assert_eq!(tables.oldest, oldest);
-            assert!(tables.steps.iter().all(|step| !step.trim().is_empty()));
-            let (_dir, file) = file();
-            Tables { steps: &[], ..tables }.bring(&file).unwrap();
-            // FNV-1a.
-            let digest = content(&file).bytes().fold(0xcbf2_9ce4_8422_2325, |hash: u64, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3));
-            assert_eq!(digest, made_with, "a change of a table is a step at the end of `steps`: {digest:#x}");
-        }
+        assert_eq!(Tables::HUB.oldest, 77);
+        assert!(Tables::HUB.steps.iter().all(|step| !step.trim().is_empty()));
+        let (_dir, file) = file();
+        Tables { steps: &[], ..Tables::HUB }.bring(&file).unwrap();
+        // FNV-1a.
+        let digest = content(&file).bytes().fold(0xcbf2_9ce4_8422_2325, |hash: u64, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3));
+        assert_eq!(digest, 0xb563_1716_736c_38c0, "a change of a table is a step at the end of `steps`: {digest:#x}");
     }
 }

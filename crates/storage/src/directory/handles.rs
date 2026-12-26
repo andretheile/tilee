@@ -1,4 +1,4 @@
-//! Which handles a new account may have.
+//! The handles of deleted accounts, and those of workspaces that are on machines.
 //!
 //! A handle is not given to somebody else as soon as its account is gone: people still know the old one by it, and
 //! its workspace may still be on a machine. What is kept of a deleted account's handle is an HMAC of it.
@@ -7,10 +7,11 @@ use std::fmt;
 
 use aws_lc_rs::hmac;
 use rusqlite::{Connection, OptionalExtension, params};
-use tilee_rules::addresses::{Handle, RESERVED_HANDLES};
+use serde::{Deserialize, Serialize};
+use tilee_clock::Time;
+use tilee_rules::addresses::RESERVED_HANDLES;
 
 use super::Everyone;
-use super::refusal::Refusal;
 use crate::error::Result;
 use crate::time::Text;
 
@@ -19,6 +20,14 @@ use crate::time::Text;
 pub struct ListedWorkspace {
     pub machine: String,
     pub reported_at: Option<String>,
+}
+
+/// A handle's HMAC, and when its account was deleted.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Retired {
+    pub hash: String,
+    pub retired_at: Time,
 }
 
 /// How long a deleted account's handle is nobody's.
@@ -58,28 +67,6 @@ impl fmt::Debug for RetiredKey {
 }
 
 impl Everyone<'_> {
-    /// Why no new account can have a handle. The one that an open invitation is for is taken, but not for that
-    /// invitation (`invite`). So is that of a workspace that a machine still has, so that a new account never meets
-    /// what another left there: only an invitation for this very handle and an administrator (`listed`) can say that
-    /// the workspace is the new account's own.
-    pub fn handle_problem(&self, handle: &str, invite: Option<&str>, listed: bool) -> Result<Option<Refusal>> {
-        match Handle::try_from(handle) {
-            Err(_) => return Ok(Some(Refusal::Invalid)),
-            Ok(handle) if !handle.is_for_accounts() => return Ok(Some(Refusal::Reserved)),
-            Ok(_) => {}
-        }
-        let mut taken = self.db.prepare_cached(
-            "WITH invited AS (SELECT hash FROM invites WHERE handle = ?1 AND used_at IS NULL AND withdrawn_at IS NULL AND expires_at > ?2)
-             SELECT EXISTS (SELECT 1 FROM users WHERE handle = ?1)
-               OR EXISTS (SELECT 1 FROM account_deletions WHERE handle = ?1)
-               OR EXISTS (SELECT 1 FROM workspace_removals WHERE handle = ?1)
-               OR EXISTS (SELECT 1 FROM invited WHERE hash IS NOT ?3)
-               OR NOT (?4 OR EXISTS (SELECT 1 FROM invited WHERE hash = ?3)) AND EXISTS (SELECT 1 FROM listed_workspaces WHERE handle = ?1)",
-        )?;
-        let taken = taken.query_one(params![handle, Text(self.now), invite, listed], |row| row.get(0))? || self.is_retired(handle)?;
-        Ok(taken.then_some(Refusal::Taken))
-    }
-
     /// Whether the account of this handle was deleted, as far as that is still known.
     pub fn was_deleted(&self, handle: &str) -> Result<bool> {
         Ok(self.is_retired(handle)? || self.db.prepare_cached("SELECT 1 FROM workspace_removals WHERE handle = ?")?.exists([handle])?)
@@ -90,21 +77,43 @@ impl Everyone<'_> {
         Ok(retired.exists(params![self.settings.retired.hash(handle), self.retired_since()])?)
     }
 
-    pub(super) fn retire(&self, handle: &str) -> Result<()> {
+    /// Has it be nobody's for a while, as its account is deleted.
+    pub fn retire(&self, handle: &str) -> Result<()> {
         let mut retire = self.db.prepare_cached("INSERT INTO retired_handles (hash, retired_at) VALUES (?, ?) ON CONFLICT DO UPDATE SET retired_at = excluded.retired_at")?;
         retire.execute(params![self.settings.retired.hash(handle), Text(self.now)])?;
         Ok(())
     }
 
     /// When the account whose handle this was, was deleted.
-    pub(super) fn retired_at(&self, handle: &str) -> Result<Option<String>> {
+    pub fn retired_at(&self, handle: &str) -> Result<Option<String>> {
         let mut retired = self.db.prepare_cached("SELECT retired_at FROM retired_handles WHERE hash = ? AND retired_at > ?")?;
         Ok(retired.query_one(params![self.settings.retired.hash(handle), self.retired_since()], |row| row.get(0)).optional()?)
     }
 
     /// A handle that was retired before this can be had again.
-    pub(super) fn retired_since(&self) -> Text {
+    fn retired_since(&self) -> Text {
         Text(self.now.days_before(RETIRED_DAYS))
+    }
+
+    /// Adds the retired handles that a copy outside of the file has, and answers with all.
+    pub fn keep_retired(&self, retired: &[Retired]) -> Result<Vec<Retired>> {
+        self.change(|| {
+            let mut keep = self.db.prepare_cached(
+                "INSERT INTO retired_handles (hash, retired_at) SELECT ?1, ?2 WHERE ?2 > ?3 ON CONFLICT DO UPDATE SET retired_at = MAX(retired_at, excluded.retired_at)",
+            )?;
+            for Retired { hash, retired_at } in retired {
+                keep.execute(params![hash, Text(*retired_at), self.retired_since()])?;
+            }
+            let mut all = self.db.prepare_cached("SELECT hash, retired_at FROM retired_handles WHERE retired_at > ? ORDER BY hash")?;
+            let all = all.query_map([self.retired_since()], |row| Ok(Retired { hash: row.get(0)?, retired_at: row.get::<_, Text>(1)?.0 }))?;
+            Ok(all.collect::<rusqlite::Result<_>>()?)
+        })
+    }
+
+    /// Deletes those that can be had again.
+    pub fn forget_retired(&self) -> Result<()> {
+        self.db.execute("DELETE FROM retired_handles WHERE retired_at <= ?", [self.retired_since()])?;
+        Ok(())
     }
 
     /// The machine that says that it has a workspace of this name.

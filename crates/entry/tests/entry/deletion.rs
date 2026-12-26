@@ -258,7 +258,7 @@ async fn whoever_reads_the_database_holds_up_only_what_is_wiped() {
     world.handles();
     assert_eq!(world.browser_of("anna").leaves("anna", &["choir"]).await.status, 202);
     world.finishes().await;
-    let marks = world.kit.look_at_all(|everyone| Ok(everyone.deletions()?.len())).await.unwrap();
+    let marks = world.finds::<i64>("SELECT count(*) FROM account_deletions");
     assert_eq!(marks, 0);
     let wiped = async |world: &World| {
         let mut said = BTreeMap::new();

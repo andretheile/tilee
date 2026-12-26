@@ -35,6 +35,7 @@ use tilee_storage::State as Standing;
 
 use crate::entry::{Entry, FromOutside, WithCookies, address_of, language_of};
 use crate::joining::Joining;
+use crate::store::ways_in;
 use challenge::{Challenge, Gets, LIFE};
 use limits::Limits;
 
@@ -367,14 +368,14 @@ fn live<'a>(claimed: &'a mut Claimed, holder: &Holder, now: Time) -> Answer<&'a 
 /// Whose account has an address, if they may sign in to it. The same is asked whatever is found, so that the time it takes
 /// tells nothing.
 fn whose(everyone: &Everyone<'_>, address: &EmailAddress) -> Answer<Option<Whose>> {
-    let person = everyone.person_at(&address.lookup())?.unwrap_or_default();
+    let person = ways_in::person_at(everyone, &address.lookup())?.unwrap_or_default();
     let (state, account) = (everyone.state(&person)?, everyone.account(&person)?);
     Ok(account.filter(|_| state == Standing::Served).map(|account| Whose { person: person.into(), handle: account.handle }))
 }
 
 /// What an address gets for somebody who wants an account with it. Whoever is suspended learns nothing.
 fn gets(everyone: &Everyone<'_>, address: &EmailAddress) -> Answer<Gets> {
-    let person = everyone.person_at(&address.lookup())?;
+    let person = ways_in::person_at(everyone, &address.lookup())?;
     let state = everyone.state(person.as_deref().unwrap_or_default())?;
     Ok(match (person, state) {
         (None, _) => Gets::Code,

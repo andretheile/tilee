@@ -18,7 +18,7 @@ use tilee_rules::agents::RunToken;
 use tilee_rules::names::TileName;
 use tilee_rules::passed_files::ATTACHED_PER_MESSAGE;
 use tilee_rules::text::{code_points, trim};
-use tilee_storage::{Json as Stored, State as Stands};
+use tilee_storage::State as Stands;
 
 use crate::coming::{self, Brought, Received};
 use crate::conversation::{Conversation, NoConversation};
@@ -27,8 +27,7 @@ use crate::going::Its;
 use crate::heard::Batch;
 use crate::message::{REQUEST, Suggestion, UNDER, Voice, no_next_step};
 use crate::run::{Run, Status, Underway};
-use crate::shown;
-use crate::{Chat, Standing};
+use crate::{Chat, Standing, shown, store};
 
 /// How long a message may be, as a person counts.
 const TEXT: usize = 8000;
@@ -97,7 +96,7 @@ async fn signed_in(chat: Chat, Token { secret, .. }: Token) -> Answer<Caller> {
 /// agent has written down of any other is of no use to anybody.
 async fn conversations(State(chat): State<Chat>, caller: Caller) -> Answer<Json<Value>> {
     let look = chat.kit.look(&caller.account, |own| {
-        let kept = own.sessions()?.into_iter().map(|kept| kept.session);
+        let kept = store::sessions(own)?.into_iter().map(|kept| kept.session);
         let conversations: BTreeSet<_> = kept.chain(Underway::of(own)?.all().map(|kept| kept.session)).collect();
         Ok(Json(json!({ "conversations": conversations })))
     });
@@ -123,7 +122,7 @@ async fn read(State(chat): State<Chat>, caller: Caller, Query(Which { conversati
         chat.is_there(own, &conversation)?;
         let underway = Underway::of(own)?;
         let mut state = json!(underway.shown(&conversation));
-        state["messages"] = json!(own.messages(Some(&conversation.to_string()), SHOWN)?);
+        state["messages"] = json!(store::messages(own, Some(&conversation), SHOWN)?);
         state["conversation"] = json!(conversation);
         state["run"] = underway.going_in(&conversation).map_or(Value::Null, |run| {
             let mut shown = json!(chat.going.so_far(&run.id));
@@ -278,7 +277,7 @@ async fn cancel(State(chat): State<Chat>, caller: Caller, Path(run): Path<String
 
 /// Why something cannot be done with a run that does not go.
 pub(crate) fn gone(own: &Account<'_>, run: &str) -> Answer<Refusal> {
-    Ok(match own.run(run)? {
+    Ok(match store::run(own, run)? {
         Some(_) => Refusal::conflict("run_ended", "this run is already over"),
         None => Refusal::missing("unknown_run", "there is no such run"),
     })
@@ -331,7 +330,7 @@ async fn next(State(chat): State<Chat>, caller: Caller, Path(run): Path<String>,
             return Ok(json!({ "shown": false, "reason": "channel", "channel": channel }));
         }
         kept.under.next = texts;
-        own.keep_run(Some(&Stored::of(&kept)?), &[])?;
+        store::keep_run(own, &kept)?;
         let mut answer = json!({ "shown": true });
         // What a routine says may go there as well, without them.
         let routine = kept.run.routine.map(|routine| of.standing(own, &routine.id)).transpose()?.flatten();
@@ -361,7 +360,7 @@ async fn suggestion(State(chat): State<Chat>, caller: Caller, Path(run): Path<St
     let change = chat.kit.change_as(&caller, move |own| {
         let Some((mut kept, _)) = Underway::of(own)?.take_going(&run) else { return Err(gone(own, &run)?) };
         kept.under.suggestion = Some(Suggestion { request });
-        own.keep_run(Some(&Stored::of(&kept)?), &[])?;
+        store::keep_run(own, &kept)?;
         Ok(Json(json!({ "ok": true })))
     });
     change.await

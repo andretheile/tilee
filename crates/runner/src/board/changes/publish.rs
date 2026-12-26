@@ -6,6 +6,7 @@
 
 use std::collections::BTreeSet;
 use std::time::Duration;
+use tilee_rules::triggers::{Publish, PublishKind};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -30,24 +31,6 @@ const TILE_MAX: usize = 6 * PUBLISHED_MAX_BYTES;
 const SITE_MAX: usize = site::MAX_BYTES as usize + (256 << 10) + 1;
 /// The hub gives up on a publish that it hears nothing of.
 const TELLING: Patience = Patience { least: Duration::from_secs(1), most: Duration::from_secs(4), tries: 3 };
-
-#[derive(Deserialize)]
-pub struct Publish {
-    kind: Kind,
-    /// Of the tile's folder, or the site's.
-    name: TileName,
-    source: TileName,
-    version: SourceVersion,
-    /// Whether the source may put a new tile on the board.
-    place: bool,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum Kind {
-    Widget,
-    Site,
-}
 
 /// Why it is not taken, by a word that the hub knows and in English for whoever wrote the program.
 struct NotTaken {
@@ -114,13 +97,13 @@ impl Board {
 
     /// Returns the commit that has it.
     async fn take_publish(&self, at: &str, publish: &Publish) -> Result<String, NotTaken> {
-        let most = if publish.kind == Kind::Widget { TILE_MAX } else { SITE_MAX };
-        let content = publish.read(&self.hub.get_bytes(at, most).await?)?;
+        let most = if publish.kind == PublishKind::Tile { TILE_MAX } else { SITE_MAX };
+        let content = read(publish, &self.hub.get_bytes(at, most).await?)?;
         let turn = self.turn().await;
-        let edits = publish.may_write(&turn, &content).await?;
+        let edits = may_write(publish, &turn, &content).await?;
         // From here on it cannot be ended any more.
         self.hub.post(&format!("{at}/take"), &json!({})).await?;
-        let commit = publish.write(&turn, content, edits).await?;
+        let commit = commit(publish, &turn, content, edits).await?;
         self.show(turn).await;
         Ok(commit)
     }
@@ -141,103 +124,101 @@ struct Listed {
     size: usize,
 }
 
-impl Publish {
-    fn read(&self, body: &[u8]) -> Result<Content, NotTaken> {
-        let folder = format!("{}/{}", if self.kind == Kind::Widget { "widgets" } else { "sites" }, self.name);
-        match self.kind {
-            Kind::Widget => self.read_tile(folder, body),
-            Kind::Site => self.read_site(folder, body),
-        }
+fn read(publish: &Publish, body: &[u8]) -> Result<Content, NotTaken> {
+    let folder = format!("{}/{}", if publish.kind == PublishKind::Tile { "widgets" } else { "sites" }, publish.name);
+    match publish.kind {
+        PublishKind::Tile => read_tile(publish, folder, body),
+        PublishKind::Site => read_site(publish, folder, body),
     }
+}
 
-    fn read_tile(&self, folder: String, body: &[u8]) -> Result<Content, NotTaken> {
-        #[derive(Deserialize)]
-        struct Sent {
-            files: Vec<File>,
-        }
-        let Sent { files } = serde_json::from_slice(body).map_err(invalid)?;
-        let mut sent = Map::new();
-        for File { path, content } in files {
-            let content = if path == MANIFEST { without_from(&content)? } else { content };
-            sent.insert(path, content.into());
-        }
-        // This writes anew who published it.
-        let body = json!({ "files": sent, "version": self.version }).to_string();
-        let tile = published_tile(body.as_bytes(), &self.source).map_err(|refused| invalid(refused.message))?;
-        let manifest = tile.files.iter().find(|file| file.path == MANIFEST).map(|file| &*file.content);
-        Ok(Content { size: size_in(manifest), files: tile.files.iter().map(|file| write(&self.name, file)).collect(), title: String::new(), folder })
+fn read_tile(publish: &Publish, folder: String, body: &[u8]) -> Result<Content, NotTaken> {
+    #[derive(Deserialize)]
+    struct Sent {
+        files: Vec<File>,
     }
-
-    fn read_site(&self, folder: String, body: &[u8]) -> Result<Content, NotTaken> {
-        let end = body.iter().position(|&byte| byte == b'\n').ok_or_else(|| invalid("the site has no first line"))?;
-        let Line { site, files, .. } = serde_json::from_slice(&body[..end]).map_err(invalid)?;
-        let sent = Line { version: self.version.clone(), site: without_from(&site)?, files };
-        // As above.
-        let checked = published_site(&serde_json::to_vec(&sent).map_err(invalid)?, &self.source).map_err(|refused| invalid(refused.message))?;
-        let Line { site, files, .. } = serde_json::from_str(&checked.header).map_err(invalid)?;
-        let title = json::parse(&site).ok().and_then(|site| Some(site.get("title")?.as_str()?.to_owned())).unwrap_or_default();
-        let mut writes = vec![Write::shared(format!("{folder}/{}", site::MANIFEST), site)];
-        let mut rest = &body[end + 1..];
-        for Listed { path, size } in files {
-            let (content, after) = rest.split_at_checked(size).ok_or_else(|| invalid("the site ends before its last file"))?;
-            writes.push(Write::shared(format!("{folder}/{path}"), content));
-            rest = after;
-        }
-        if !rest.is_empty() {
-            return Err(invalid("the site has more bytes than its files"));
-        }
-        Ok(Content { folder, files: writes, title, size: Size { w: 12, h: 8 } })
+    let Sent { files } = serde_json::from_slice(body).map_err(invalid)?;
+    let mut sent = Map::new();
+    for File { path, content } in files {
+        let content = if path == MANIFEST { without_from(&content)? } else { content };
+        sent.insert(path, content.into());
     }
+    // This writes anew who published it.
+    let body = json!({ "files": sent, "version": publish.version }).to_string();
+    let tile = published_tile(body.as_bytes(), &publish.source).map_err(|refused| invalid(refused.message))?;
+    let manifest = tile.files.iter().find(|file| file.path == MANIFEST).map(|file| &*file.content);
+    Ok(Content { size: size_in(manifest), files: tile.files.iter().map(|file| write(&publish.name, file)).collect(), title: String::new(), folder })
+}
 
-    /// What of the folder has to go before it is written, when the source may write there at all.
-    async fn may_write(&self, turn: &Turn<'_>, Content { folder, .. }: &Content) -> Result<Vec<Edit>, NotTaken> {
-        let (is_a, manifest) = if self.kind == Kind::Widget { ("widget", MANIFEST) } else { ("site", site::MANIFEST) };
-        let head = turn.head().await?;
-        let latest = Place::Commit(&head);
-        if turn.find(latest, &[folder]).await?.is_empty() {
-            if !turn.find(Place::Folder, &[folder]).await?.is_empty() {
-                return Err(not("not_yours", format!("{folder} holds something that is not committed and that this source did not publish")));
+fn read_site(publish: &Publish, folder: String, body: &[u8]) -> Result<Content, NotTaken> {
+    let end = body.iter().position(|&byte| byte == b'\n').ok_or_else(|| invalid("the site has no first line"))?;
+    let Line { site, files, .. } = serde_json::from_slice(&body[..end]).map_err(invalid)?;
+    let sent = Line { version: publish.version.clone(), site: without_from(&site)?, files };
+    // As above.
+    let checked = published_site(&serde_json::to_vec(&sent).map_err(invalid)?, &publish.source).map_err(|refused| invalid(refused.message))?;
+    let Line { site, files, .. } = serde_json::from_str(&checked.header).map_err(invalid)?;
+    let title = json::parse(&site).ok().and_then(|site| Some(site.get("title")?.as_str()?.to_owned())).unwrap_or_default();
+    let mut writes = vec![Write::shared(format!("{folder}/{}", site::MANIFEST), site)];
+    let mut rest = &body[end + 1..];
+    for Listed { path, size } in files {
+        let (content, after) = rest.split_at_checked(size).ok_or_else(|| invalid("the site ends before its last file"))?;
+        writes.push(Write::shared(format!("{folder}/{path}"), content));
+        rest = after;
+    }
+    if !rest.is_empty() {
+        return Err(invalid("the site has more bytes than its files"));
+    }
+    Ok(Content { folder, files: writes, title, size: Size { w: 12, h: 8 } })
+}
+
+/// What of the folder has to go before it is written, when the source may write there at all.
+async fn may_write(publish: &Publish, turn: &Turn<'_>, Content { folder, .. }: &Content) -> Result<Vec<Edit>, NotTaken> {
+    let (is_a, manifest) = if publish.kind == PublishKind::Tile { ("widget", MANIFEST) } else { ("site", site::MANIFEST) };
+    let head = turn.head().await?;
+    let latest = Place::Commit(&head);
+    if turn.find(latest, &[folder]).await?.is_empty() {
+        if !turn.find(Place::Folder, &[folder]).await?.is_empty() {
+            return Err(not("not_yours", format!("{folder} holds something that is not committed and that this source did not publish")));
+        }
+        if publish.kind == PublishKind::Site {
+            let sites = turn.find(latest, &["sites/*"]).await?;
+            if sites.iter().filter(|site| site.is_folder() && TileName::try_from(site.name()).is_ok()).count() >= site::SITES_MAX {
+                return Err(not("too_many_sites", format!("an account has at most {} sites", site::SITES_MAX)));
             }
-            if self.kind == Kind::Site {
-                let sites = turn.find(latest, &["sites/*"]).await?;
-                if sites.iter().filter(|site| site.is_folder() && TileName::try_from(site.name()).is_ok()).count() >= site::SITES_MAX {
-                    return Err(not("too_many_sites", format!("an account has at most {} sites", site::SITES_MAX)));
-                }
-            }
-            return Ok(Vec::new());
         }
-        let manifest = turn.text(latest, &format!("{folder}/{manifest}"), snapshot::FILE_MAX_BYTES as u64).await?;
-        if manifest.and_then(|text| publisher(&text)).as_ref() != Some(&self.source) {
-            return Err(not("not_yours", format!("{folder}/ holds a {is_a} this source did not publish")));
-        }
-        if !turn.is_committed(folder).await? {
-            return Err(Refusal::new(CHANGED, "").into());
-        }
-        Ok(vec![Edit::Remove(folder.clone())])
+        return Ok(Vec::new());
     }
+    let manifest = turn.text(latest, &format!("{folder}/{manifest}"), snapshot::FILE_MAX_BYTES as u64).await?;
+    if manifest.and_then(|text| publisher(&text)).as_ref() != Some(&publish.source) {
+        return Err(not("not_yours", format!("{folder}/ holds a {is_a} this source did not publish")));
+    }
+    if !turn.is_committed(folder).await? {
+        return Err(Refusal::new(CHANGED, "").into());
+    }
+    Ok(vec![Edit::Remove(folder.clone())])
+}
 
-    async fn write(&self, turn: &Turn<'_>, Content { files, title, size, .. }: Content, mut edits: Vec<Edit>) -> Result<String, NotTaken> {
-        let is_new = edits.is_empty();
-        edits.extend(files.into_iter().map(Edit::Write));
-        let mut tile = (is_new && self.place).then(|| self.name.clone());
-        let (what, message) = match self.kind {
-            Kind::Widget => ("publish", format!("Publish {} from {} ({})", self.name, self.source, self.version)),
-            Kind::Site => ("site", format!("Publish site {} from {} ({})", self.name, self.source, self.version)),
-        };
-        if let (Kind::Site, Some(wanted)) = (self.kind, &tile) {
-            // A site is seen in a tile.
-            tile = free_name(turn, wanted, &BTreeSet::new()).await?;
-            let manifest = json!({ "version": 1, "title": title, "kind": "site", "site": self.name });
-            let file = File { path: MANIFEST.into(), content: json::stringify_indented(&manifest) + "\n" };
-            edits.extend(tile.iter().map(|tile| Edit::Write(write(tile, &file))));
-        }
-        let commit = match &tile {
-            Some(tile) => commit_with_place(turn, edits, tile, size, what, &message).await?.0,
-            None => turn.commit(&edits, what, &message).await?,
-        };
-        // It may be what was there already.
-        Ok(commit.unwrap_or(turn.head().await?))
+async fn commit(publish: &Publish, turn: &Turn<'_>, Content { files, title, size, .. }: Content, mut edits: Vec<Edit>) -> Result<String, NotTaken> {
+    let is_new = edits.is_empty();
+    edits.extend(files.into_iter().map(Edit::Write));
+    let mut tile = (is_new && publish.place).then(|| publish.name.clone());
+    let (what, message) = match publish.kind {
+        PublishKind::Tile => ("publish", format!("Publish {} from {} ({})", publish.name, publish.source, publish.version)),
+        PublishKind::Site => ("site", format!("Publish site {} from {} ({})", publish.name, publish.source, publish.version)),
+    };
+    if let (PublishKind::Site, Some(wanted)) = (publish.kind, &tile) {
+        // A site is seen in a tile.
+        tile = free_name(turn, wanted, &BTreeSet::new()).await?;
+        let manifest = json!({ "version": 1, "title": title, "kind": "site", "site": publish.name });
+        let file = File { path: MANIFEST.into(), content: json::stringify_indented(&manifest) + "\n" };
+        edits.extend(tile.iter().map(|tile| Edit::Write(write(tile, &file))));
     }
+    let made = match &tile {
+        Some(tile) => commit_with_place(turn, edits, tile, size, what, &message).await?.0,
+        None => turn.commit(&edits, what, &message).await?,
+    };
+    // It may be what was there already.
+    Ok(made.unwrap_or(turn.head().await?))
 }
 
 /// A manifest as it was before the hub wrote into it who published it.
@@ -265,15 +246,15 @@ mod tests {
     }
 
     /// The files that are written of what the hub sent, or why there are none.
-    fn read(kind: &str, body: &[u8]) -> Result<Vec<(String, String)>, String> {
-        let content = publish(kind).read(body).map_err(|refused| format!("{}: {}", refused.why, refused.message))?;
+    fn read_as(kind: &str, body: &[u8]) -> Result<Vec<(String, String)>, String> {
+        let content = read(&publish(kind), body).map_err(|refused| format!("{}: {}", refused.why, refused.message))?;
         Ok(content.files.into_iter().map(|file| (file.path, String::from_utf8(file.data).unwrap())).collect())
     }
 
     #[test]
     fn a_tile_is_checked_again_and_says_who_published_it() {
         let sent = |manifest: Value| json!({ "files": [{ "path": "index.html", "content": "<p>" }, { "path": "widget.json", "content": manifest.to_string() }] }).to_string();
-        let files = read("widget", sent(json!({ "title": "Blog", "from": { "source": "somebody", "version": "v1" } })).as_bytes()).unwrap();
+        let files = read_as("widget", sent(json!({ "title": "Blog", "from": { "source": "somebody", "version": "v1" } })).as_bytes()).unwrap();
         let manifest: Value = serde_json::from_str(&files.iter().find(|(path, _)| path == "widgets/blog/widget.json").unwrap().1).unwrap();
         assert_eq!((files.len(), &manifest["from"], &manifest["title"]), (2, &json!({ "source": "my-project", "version": "v2" }), &json!("Blog")));
         assert_eq!(publisher(&manifest.to_string()), Some("my-project".try_into().unwrap()));
@@ -282,7 +263,7 @@ mod tests {
             (json!({ "files": [{ "path": "index.html", "content": "<p>" }] }).to_string(), "the widget cannot be published as it is"),
             ("[]".into(), "invalid"),
         ] {
-            let refused = read("widget", body.as_bytes()).unwrap_err();
+            let refused = read_as("widget", body.as_bytes()).unwrap_err();
             assert!(refused.starts_with("invalid: ") && refused.contains(why), "{refused}");
         }
     }
@@ -294,17 +275,17 @@ mod tests {
             format!("{}\n{rest}", json!({ "version": "v2", "site": site, "files": files })).into_bytes()
         };
         let two = json!([{ "path": "a/b.css", "size": 3 }, { "path": "index.html", "size": 4 }]);
-        let files = read("site", &body(two.clone(), "h1{<h1>")).unwrap();
+        let files = read_as("site", &body(two.clone(), "h1{<h1>")).unwrap();
         let manifest: Value = serde_json::from_str(&files[0].1).unwrap();
         assert_eq!((files[0].0.as_str(), publisher(&files[0].1), &manifest["title"]), ("sites/blog/site.json", Some("my-project".try_into().unwrap()), &json!("Blog")));
         assert_eq!(files[1..], [("sites/blog/a/b.css".into(), "h1{".into()), ("sites/blog/index.html".into(), "<h1>".to_owned())]);
-        assert_eq!(read("site", &body(two.clone(), "h1{<h1")).unwrap_err(), "invalid: the site ends before its last file");
-        assert_eq!(read("site", &body(two, "h1{<h1> more")).unwrap_err(), "invalid: the site has more bytes than its files");
+        assert_eq!(read_as("site", &body(two.clone(), "h1{<h1")).unwrap_err(), "invalid: the site ends before its last file");
+        assert_eq!(read_as("site", &body(two, "h1{<h1> more")).unwrap_err(), "invalid: the site has more bytes than its files");
         for path in ["../index.html", "CLAUDE.md", ".git/config"] {
-            let refused = read("site", &body(json!([{ "path": "index.html", "size": 0 }, { "path": path, "size": 0 }]), "")).unwrap_err();
+            let refused = read_as("site", &body(json!([{ "path": "index.html", "size": 0 }, { "path": path, "size": 0 }]), "")).unwrap_err();
             assert!(refused.starts_with("invalid: "), "{refused}");
         }
-        assert_eq!(read("site", b"{}").unwrap_err(), "invalid: the site has no first line");
+        assert_eq!(read_as("site", b"{}").unwrap_err(), "invalid: the site has no first line");
     }
 
     #[tokio::test]
@@ -314,7 +295,7 @@ mod tests {
         let turn = workspace.repository.turn().await;
         let may = async |kind: &str| {
             let folder = if kind == "site" { "sites/blog" } else { "widgets/blog" }.to_owned();
-            let edits = publish(kind).may_write(&turn, &Content { folder, files: Vec::new(), title: String::new(), size: Size::default() }).await;
+            let edits = may_write(&publish(kind), &turn, &Content { folder, files: Vec::new(), title: String::new(), size: Size::default() }).await;
             edits.map(|edits| edits.len()).map_err(|refused| refused.why)
         };
         assert_eq!((may("widget").await, may("site").await), (Ok(0), Ok(0)));

@@ -15,7 +15,6 @@ tilee-document.workspace = true
 tilee-kit.workspace = true
 tilee-net.workspace = true
 tilee-rules.workspace = true
-tilee-storage.workspace = true
 tilee-views.workspace = true
 tokio = { workspace = true, features = ["rt", "sync", "time"] }
 

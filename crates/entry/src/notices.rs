@@ -9,6 +9,7 @@ use tilee_kit::{Answer, Everyone};
 use tilee_storage::Kind;
 
 use crate::entry::Entry;
+use crate::store::overview;
 use crate::texts::ToAccept;
 
 /// What the entries say.
@@ -48,7 +49,7 @@ impl Entry {
             }
         }
         if let Some(terms) = self.texts.terms.as_ref().filter(|_| asker.is_admin && !asker.only_waiting) {
-            let without = everyone.without_terms(terms, 0)?.count;
+            let without = overview::without_terms(everyone, terms, 0)?.count;
             if without > 0 {
                 notices.push(Notice::for_admins(format!("admin-terms:{terms}"), &Facts::AdminTerms { count: without }));
             }

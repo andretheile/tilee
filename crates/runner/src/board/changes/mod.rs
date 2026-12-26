@@ -14,11 +14,11 @@ mod publish;
 mod restore;
 mod take;
 
-use serde::de::DeserializeOwned;
 use tilee_rules::names::TileName;
 use tilee_rules::said::Sentence;
 use tilee_rules::snapshot::FILE_MAX_BYTES;
 use tilee_rules::taken::{File, Tile};
+use tilee_rules::triggers::{Carried, Export};
 use tilee_workspace::refusal::{Refusal, Result};
 
 use super::Board;
@@ -66,27 +66,27 @@ fn reason(why: &impl ToString) -> String {
 impl Board {
     /// Says what the runner does for each kind of change.
     pub fn answer(&self, kinds: &mut Kinds) {
-        self.on(kinds, "board-edit", Self::change);
-        self.on(kinds, "restore", Self::restore);
-        self.on(kinds, "library-take", Self::take);
-        self.on(kinds, "library-update-check", Self::check_update);
-        self.on(kinds, "library-update", Self::update);
-        self.on(kinds, "library-update-merge", Self::lay_out);
-        self.on(kinds, "memory-tile", Self::add_memory);
-        self.on(kinds, "script-write", Self::write_script);
-        self.on(kinds, "script-read", Self::read_script);
-        self.on(kinds, "playbook-set", Self::set_playbook);
+        self.on(kinds, Self::change);
+        self.on(kinds, Self::restore);
+        self.on(kinds, Self::take);
+        self.on(kinds, Self::check_update);
+        self.on(kinds, Self::update);
+        self.on(kinds, Self::lay_out);
+        self.on(kinds, Self::add_memory);
+        self.on(kinds, Self::write_script);
+        self.on(kinds, Self::read_script);
+        self.on(kinds, Self::set_playbook);
         let board = self.clone();
-        kinds.add_answering("publish", move |id, publish| board.clone().publish(id, publish));
+        kinds.add_answering(move |id, publish| board.clone().publish(id, publish));
         let board = self.clone();
-        kinds.add_answering("library-update-page", move |id, merged| board.clone().show_merged(id, merged));
+        kinds.add_answering(move |id, merged| board.clone().show_merged(id, merged));
         let board = self.clone();
-        kinds.add_answering("export", move |id, _: serde::de::IgnoredAny| board.clone().export(id));
+        kinds.add_answering(move |id, Export {}| board.clone().export(id));
     }
 
-    fn on<T: DeserializeOwned, F: Future<Output = Answer> + Send + 'static>(&self, kinds: &mut Kinds, kind: &'static str, run: impl Fn(Self, T) -> F + Send + Sync + 'static) {
+    fn on<T: Carried, F: Future<Output = Answer> + Send + 'static>(&self, kinds: &mut Kinds, run: impl Fn(Self, T) -> F + Send + Sync + 'static) {
         let board = self.clone();
-        kinds.add(kind, move |asked| run(board.clone(), asked));
+        kinds.add(move |asked| run(board.clone(), asked));
     }
 
     /// To be the only one in the runner who changes the repository, with what the person arranged before in a commit of its

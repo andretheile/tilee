@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::io;
 use std::path::PathBuf;
+use tilee_rules::triggers::{ProjectSettings, ProjectValues};
 
 use serde::{Deserialize, Serialize};
 use tilee_log::Log;
@@ -17,19 +18,6 @@ use crate::own_file::OwnFile;
 use crate::said::say;
 
 pub type Set = BTreeMap<SettingName, String>;
-
-/// As the hub sends them.
-#[derive(Deserialize)]
-pub struct Sent {
-    version: u64,
-    projects: Vec<One>,
-}
-
-#[derive(Deserialize)]
-struct One {
-    name: Name,
-    values: Set,
-}
 
 pub struct Values {
     kept: Kept,
@@ -51,8 +39,8 @@ impl Values {
     }
 
     /// The hub's word is the last one, also when its number is lower: the hub may have been restored.
-    pub fn are(&mut self, Sent { version, projects }: Sent) {
-        let projects: BTreeMap<_, _> = projects.into_iter().map(|One { name, values }| (name, values)).collect();
+    pub fn are(&mut self, ProjectSettings { version, projects }: ProjectSettings) {
+        let projects: BTreeMap<_, _> = projects.into_iter().map(|ProjectValues { name, values }| (name, values)).collect();
         let (names, count) = (projects.keys().map(|name| &**name).collect::<Vec<_>>().join(","), projects.values().map(Set::len).sum::<usize>());
         self.log.info("projects.settings", &[("version", &version), ("projects", &names), ("values", &count)]);
         self.change(Kept { version, projects });

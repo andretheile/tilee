@@ -2,20 +2,15 @@
 //! `hub.sqlite`, as much of it changes for several accounts at once.
 
 mod accounts;
-pub mod deleting;
 mod handles;
 #[cfg(feature = "heard")]
 mod heard;
-pub mod joining;
-pub mod managers;
-pub mod overview;
 pub mod pages;
 mod people;
 mod refusal;
 pub mod sharing;
 mod sign_in;
 mod tables;
-mod ways_in;
 mod workspaces;
 
 use std::cell::RefCell;
@@ -31,16 +26,13 @@ use crate::pending::{After, Pending};
 use crate::time::Text;
 use crate::worker::{Reply, Watch, Worker};
 
-pub use accounts::{Choices, Count, State, Terms};
-pub use handles::{ListedWorkspace, RetiredKey};
-pub use joining::NewAddress;
-pub use overview::Listed;
+pub use accounts::{Address, Choices, Count, Listed, State, Terms};
+pub use handles::{ListedWorkspace, Retired, RetiredKey};
 pub use people::{Kind, Known, Named, Profile, WorkspaceMode};
 pub use refusal::{Outcome, Refusal};
 pub use sharing::{Access, Admission, Visitor, Way};
 pub use sign_in::{Acts, SESSION, SignedIn, TokenOf};
 pub use tables::Tables;
-pub use ways_in::{Address, Identity, PasswordSet, SignedOut, WithoutPassword};
 pub use workspaces::{Back, Moved, Moving, Places, Removal, WorkspaceRequest, WorkspaceToken};
 
 /// What an answer depends on that is not in the file.
@@ -208,6 +200,14 @@ impl<'a> Everyone<'a> {
         empty_log(self.db)
     }
 
+    /// Has what is deleted meanwhile overwritten also where a whole page of the file gets free.
+    pub fn erasing<T, E: From<Error>>(&self, steps: impl FnOnce() -> std::result::Result<T, E>) -> std::result::Result<T, E> {
+        self.db.execute_batch("PRAGMA secure_delete = ON").map_err(Error::from)?;
+        let done = steps();
+        self.db.execute_batch("PRAGMA secure_delete = FAST").map_err(Error::from)?;
+        done
+    }
+
     /// Another number once somebody else wrote into the file, such as an operator's command, which is a process of its own.
     pub fn others_changed(&self) -> Result<i64> {
         Ok(self.db.prepare_cached("SELECT data_version FROM pragma_data_version")?.query_one([], |row| row.get(0))?)
@@ -217,15 +217,6 @@ impl<'a> Everyone<'a> {
     /// told, and not at all when it is not. It is done on the directory's thread, and so has to be quick.
     pub fn after(&self, what: impl FnOnce() + Send + 'static) {
         self.after.add(what);
-    }
-
-    /// Deletes what is kept only for a time, once that is over: sessions, invitations, links for a new password, and the
-    /// handles of deleted accounts.
-    pub fn forget_ended(&self) -> Result<()> {
-        self.forget_sessions()?;
-        self.forget_invitations()?;
-        self.forget_resets()?;
-        self.forget_retired()
     }
 
     /// Makes a change of several steps, of which nothing stays when one fails. It begins as a writer, so that
