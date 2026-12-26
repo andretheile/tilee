@@ -12,18 +12,10 @@
 // only as the hub knows it (every required setting has a value, and the person saved them once),
 // never by the tile's data.
 
-
 /** A step's id: a short lower-case name. */
 export const SETUP_ID_PATTERN = /^[a-z][a-z0-9-]{0,23}$/;
 /** The most characters of a step's title. */
 export const SETUP_TITLE_MAX = 80;
-
-export interface WidgetSetupStep {
-  id: string;
-  title: string;
-  /** What it does, as widget.json writes it: `connect`, `job:<name>`, `secret:<NAME>` or `settings` (setupAction reads it). */
-  does: string;
-}
 
 /** What a step starts: the tile's connect script, one of its jobs, the field of one of its secrets, or its project's settings. */
 type SetupAction = { kind: 'connect' } | { kind: 'job'; job: string } | { kind: 'secret'; name: string } | { kind: 'settings' };

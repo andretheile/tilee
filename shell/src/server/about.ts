@@ -3,9 +3,11 @@
 // nobody's own, so it stays when the person signs out.
 
 import { useSyncExternalStore } from 'react';
-import { DEFAULT_APP_NAME } from '../shared/types.ts';
 import type { SigninOptions } from './api.ts';
 import { ask } from './ask.ts';
+
+/** What the app is called while the server has no other name for it (APP_NAME), and until the page knows. */
+const DEFAULT_APP_NAME = 'Tilee'; // i18n-ignore
 
 let known: SigninOptions | null = null;
 let asking: Promise<SigninOptions> | null = null;

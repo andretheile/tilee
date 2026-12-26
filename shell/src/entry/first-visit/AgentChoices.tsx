@@ -1,6 +1,12 @@
 // The AIs to pick from, one of them, each by its subscription's name: on /welcome and on the First steps card.
 
-import { AGENT_SERVICES, ONBOARDING_AGENTS, type AgentName } from '../../shared/index.ts';
+import { AGENT_SERVICES, type AgentName } from '../../shared/index.ts';
+
+/**
+ * The agents /welcome offers: those with a guided sign-in, in the page's
+ * order. e2e/api/chat checks them against the vendors' sign-in hosts.
+ */
+export const ONBOARDING_AGENTS: readonly AgentName[] = ['claude', 'codex', 'copilot', 'antigravity', 'grok'];
 
 export function AgentChoices({ agents = ONBOARDING_AGENTS, picked, name, labelledBy, onPick }: { agents?: readonly AgentName[]; picked: AgentName | null; name: string; labelledBy: string; onPick: (agent: AgentName) => void }) {
   return (

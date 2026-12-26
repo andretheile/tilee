@@ -7,9 +7,13 @@ import { useReveal } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { cannotText, levelName } from '../internet.ts';
 import { kept, useKept, type InternetSettings } from '../server/index.ts';
-import { AGENT_SERVICES, INTERNET_KINDS, INTERNET_LEVELS, internetFit, type AgentName, type InternetKind, type InternetLevel } from '../shared/index.ts';
+import { AGENT_SERVICES, INTERNET_LEVELS, internetFit, type AgentName, type InternetLevel } from '../shared/index.ts';
 import { agentOf, agents, setInternet } from './agents.ts';
 import { SiteList } from './SiteList.tsx';
+
+/** The kinds of run that have a level of internet (INTERNET_LEVELS). */
+const INTERNET_KINDS = ['assistant', 'routine'] as const;
+type InternetKind = (typeof INTERNET_KINDS)[number];
 
 const INTERNET_KIND_NAMES: Record<InternetKind, () => string> = { assistant: () => t('Assistant'), routine: () => t('Routines') };
 

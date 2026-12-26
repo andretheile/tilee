@@ -17,10 +17,13 @@ import { useAnswer } from '../parts/use-answer.ts';
 import { HubError } from '../request.ts';
 import { savedAt } from '../restored.ts';
 import { ask, type ContentsWriter, type EarlierContents, type EarlierContentsResponse, useHeard } from '../server/index.ts';
-import { EARLIER_CONTENTS_DAYS, EARLIER_CONTENTS_PER_TILE } from '../shared/index.ts';
 import { useAround } from './around.ts';
 import { changeLine, writerWords } from './contents-words.ts';
 import { subscribeData } from './data.ts';
+
+/** A tile's earlier contents are kept this long after they were replaced, and at most so many per tile. */
+const EARLIER_CONTENTS_DAYS = 30;
+const EARLIER_CONTENTS_PER_TILE = 20;
 
 /** This many lines show at first; the rest on a press, so that how the tile is built is not far below. */
 const SHOWN = 5;

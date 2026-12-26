@@ -9,11 +9,12 @@ import type { Jobs, NoticeEntry, ProposedContents, WorkspaceSetup, BoardResponse
 import { openSettings as openWindow } from '../../parts/settings-window.ts';
 import { toChat } from '../../parts/to-chat.ts';
 import type { ShownEntry } from '../../settings-place.ts';
-import { folderOf, type NoticeFacts, type NoticeKind } from '../../shared/index.ts';
+import { folderOf } from '../../shared/index.ts';
 import { askShare } from '../../sharing/index.ts';
 import { openOnBoard } from '../../sheet.ts';
 import { showWhenThere } from '../../show-place.ts';
 import { shownTitle, tileNameOutside, type Task, type TileTrouble } from '../../tile/index.ts';
+import type { NoticeFacts, NoticeKind } from './facts.ts';
 
 /** What words and buttons are made of, besides the entry's own facts. */
 export interface Around {

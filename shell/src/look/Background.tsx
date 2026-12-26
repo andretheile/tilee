@@ -9,8 +9,12 @@ import { ImageIcon, SpinnerIcon, TrashIcon } from '../components/icons.tsx';
 import { errorSentence } from '../error-sentence.ts';
 import { formatNumber, t } from '../i18n/index.ts';
 import { HubError } from '../request.ts';
-import { BACKGROUND_BLUR_MAX, BACKGROUND_DIM_MAX, GRADIENT_PRESETS, TILE_OPACITY_MIN, type GradientPreset, type ThemeBackground, type ThemeFile } from '../shared/index.ts';
+import { GRADIENT_PRESETS, type GradientPreset, type ThemeBackground, type ThemeFile } from '../shared/index.ts';
 import { removePicture, uploadPicture, usePicture } from './picture.ts';
+
+const BACKGROUND_DIM_MAX = 0.7;
+const BACKGROUND_BLUR_MAX = 24;
+const TILE_OPACITY_MIN = 0.6;
 
 const GRADIENT_NAMES: Record<GradientPreset, () => string> = {
   travertine: () => t('Travertine'),

@@ -2,8 +2,10 @@
 // link's and a preview's (WidgetFrame.tsx, Preview.tsx). A module of its own, so that a preview's
 // frame needs nothing of frames.ts, which answers the person's own widgets.
 
-import { FRAME_LOCALE_PATTERN } from '../shared/index.ts';
 import { language, locale } from '../i18n/index.ts';
+
+/** The page's locale in a tile frame's address (`locale=`): one of the page's languages, perhaps with its region. */
+const FRAME_LOCALE_PATTERN = /^(en|de)(-[A-Za-z0-9]{1,8}){0,3}$/;
 
 /**
  * A tile frame's address: the document's address with the page's locale in its query (`locale=`,

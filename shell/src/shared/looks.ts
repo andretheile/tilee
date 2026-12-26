@@ -14,7 +14,7 @@ import { LEAF_FONTS, LEAF_TILE } from './looks/leaf.ts';
 import { LINES_FONTS, LINES_TILE } from './looks/lines.ts';
 import { TERMINAL_FONTS, TERMINAL_TILE } from './looks/terminal.ts';
 import type { ThemeTokens } from './theme.ts';
-import type { ThemeFile, ThemePattern, ThemeStyle } from './types.ts';
+import type { ThemeFile, ThemePattern, ThemeStyle } from './theme-file.ts';
 
 /** A setting of theme.json that a look may bring itself. */
 export type LookSetting = 'palette' | 'accent' | 'font' | 'radius' | 'density' | 'background';

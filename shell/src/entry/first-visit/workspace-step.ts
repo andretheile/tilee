@@ -1,9 +1,8 @@
 // Where the account's workspace is, for the offer of the First steps card and the mark in the page's head.
 
 import { useServerOptions } from '../../parts/Foot.tsx';
-import { useKept, type FirstVisit, type Me, type SigninOptions, type WorkspacePairing, type WorkspaceSetup } from '../../server/index.ts';
+import { useKept, type FirstVisit, type Me, type SigninOptions, type WorkspacePairing, type WorkspaceSetup, type WorkspaceStatus } from '../../server/index.ts';
 import { offersOwnWorkspace } from '../../settings-place.ts';
-import type { WorkspaceStatus } from '../../shared/index.ts';
 import { useWorkspace } from '../../workspace/index.ts';
 import { useAccount } from '../account.ts';
 import { ownWorkspace } from '../own-workspace.ts';

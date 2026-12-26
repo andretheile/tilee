@@ -4,8 +4,10 @@ import { WithHint } from '../components/Hint.tsx';
 import { PlusIcon, SpinnerIcon, TrashIcon } from '../components/icons.tsx';
 import { t, tx } from '../i18n/index.ts';
 import { levelName } from '../internet.ts';
-import { INTERNET_SITES_MAX } from '../shared/index.ts';
 import { setInternet } from './agents.ts';
+
+/** At most this many sites in the list. */
+const INTERNET_SITES_MAX = 50;
 
 /** The sites of the level `sites`: host names, a leading `*.` for a host and its subdomains. */
 export function SiteList({ sites, used }: { sites: string[]; used: boolean }) {

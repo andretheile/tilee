@@ -23,9 +23,3 @@ export interface TileScript {
   /** The names of the secrets it gets. */
   secrets: string[];
 }
-
-/** What the page shows of a tile's script to change it: the script, and the hash of the files it is from (crates/rules/src/taken.rs). */
-export interface ShownScript {
-  script: TileScript;
-  base: string;
-}

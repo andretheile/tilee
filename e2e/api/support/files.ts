@@ -2,7 +2,7 @@
 // what has to agree with it and is not part of it.
 
 import { execFileSync } from 'node:child_process';
-import type { Problem, WidgetManifest } from '../../../shell/src/shared/types.ts';
+import type { Problem, WidgetManifest } from '../../../shell/src/server/api.ts';
 import { built } from './trial.ts';
 
 const asked = <T>(question: Record<string, unknown>): T =>

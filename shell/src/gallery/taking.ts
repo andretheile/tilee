@@ -5,8 +5,7 @@ import { language } from '../i18n/index.ts';
 import { boardAgain } from '../parts/edits.ts';
 import { held, useHeld } from '../parts/held.ts';
 import { HubError } from '../request.ts';
-import { askOnce, outcomeOf, type TakeRequest, type TakeResponse, type TileUpdateRequest } from '../server/index.ts';
-import type { TriggerOutcome } from '../shared/index.ts';
+import { askOnce, outcomeOf, type TakeRequest, type TakeResponse, type TileUpdateRequest, type TriggerOutcome } from '../server/index.ts';
 
 /** The packages of a project are installed before the tile comes, for up to the hub's twenty minutes. */
 const INSTALLING_MS = 22 * 60_000;

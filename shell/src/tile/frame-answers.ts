@@ -6,10 +6,11 @@
 // in stale.ts.
 
 import type { PeopleState } from '../server/index.ts';
-import { nowLinesOf, tileLook, type ShellToWidgetMessage, type ThemeTokens, type WidgetToShellMessage } from '../shared/index.ts';
+import { nowLinesOf, tileLook, type ThemeTokens } from '../shared/index.ts';
 import { sendFonts } from '../looks/fonts.ts';
 import { HubError } from '../request.ts';
 import type { DataSource, PeopleChange } from './data-source.ts';
+import type { ShellToWidgetMessage, WidgetToShellMessage } from './frame-messages.ts';
 import { askOthers, frameMarks, openGraph } from './frame-presses.ts';
 import { stateOf, type FrameNow, type FrameTalk, type FrameTerms, type Said } from './frame-talk.ts';
 import { frameWrites, type FrameWrites } from './frame-writes.ts';

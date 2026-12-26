@@ -8,8 +8,8 @@ import type { Told } from '../i18n/said.ts';
 import { encryptLoginCode, EncryptionError } from '../login-crypto.ts';
 import { UnreachableError } from '../reach.ts';
 import { HubError } from '../request.ts';
-import { ask, hear, whenMissed, whenSignedOut, type ConnectTold, type PublicKey } from '../server/index.ts';
-import type { Said, TriggerOutcome } from '../shared/index.ts';
+import { ask, hear, whenMissed, whenSignedOut, type ConnectTold, type PublicKey, type TriggerOutcome } from '../server/index.ts';
+import type { Said } from '../shared/index.ts';
 
 /** A script as its dialog shows it. */
 export interface Connecting {

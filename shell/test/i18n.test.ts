@@ -8,7 +8,6 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { de } from '../src/i18n/de.ts';
 import { formatDate, formatFixed, formatNumber, formatRelative, loadGerman, setLanguage, t, tx } from '../src/i18n/index.ts';
 import { ERROR_SENTENCES, secretNameText } from '../src/i18n/errors.ts';
-import { secretNameProblem } from '../src/shared/index.ts';
 import { englishOf, placesOf, scanShell, type Found } from './i18n-scan.ts';
 
 // The German catalog is a file of its own in the page; here it is loaded once, before the first switch to German.
@@ -132,10 +131,13 @@ describe('a sentence in each language', () => {
 
   it('says what the hub’s shared checks say, in English the same words', () => {
     setLanguage('en');
-    for (const name of ['', 'lower_case', 'NODE_OPTIONS', 'PATH', 'WEATHER_API_KEY', 'A']) expect(secretNameText(name), name).toBe(secretNameProblem(name));
+    const form = 'The name of a key is 2 to 64 capital letters, digits and underscores, starting with a letter, such as WEATHER_API_KEY.';
+    const prefix = "The name of a key may not start with NODE_: such a name could change how the server's tools run.";
+    const reserved = "PATH cannot be the name of a key: it would change how the server's tools run.";
+    expect(['', 'lower_case', 'NODE_OPTIONS', 'PATH', 'WEATHER_API_KEY', 'A'].map(secretNameText)).toEqual([form, form, prefix, reserved, null, form]);
     setLanguage('de');
     expect(secretNameText('NODE_OPTIONS')).toContain('NODE_');
-    expect(secretNameText('NODE_OPTIONS')).not.toBe(secretNameProblem('NODE_OPTIONS'));
+    expect(secretNameText('NODE_OPTIONS')).not.toBe(prefix);
   });
 
   it('puts elements in their places with tx', () => {

@@ -1,8 +1,9 @@
 // What the page and one tile's frame talk about: what the page shows the frame with (FrameProps), and what each of the
 // page's answers works with (FrameTalk). The answers are in frame-answers.ts.
 
-import type { FrameAsks, ShellToWidgetMessage, ThemeTokens, TileAskRequest, WidgetDataState, WidgetToShellMessage } from '../shared/index.ts';
+import type { FrameAsks, ThemeTokens, TileAskRequest } from '../shared/index.ts';
 import type { DataEntry, DataSource, WriteHow } from './data-source.ts';
+import type { ShellToWidgetMessage, WidgetDataState, WidgetToShellMessage } from './frame-messages.ts';
 
 type TileView = 'cover' | 'open';
 

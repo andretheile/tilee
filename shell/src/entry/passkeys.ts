@@ -8,7 +8,16 @@ import { t } from '../i18n/index.ts';
 import { UnreachableError } from '../reach.ts';
 import { HubError } from '../request.ts';
 import type { PasskeyInfo } from '../server/index.ts';
-import { PASSKEY_NAME_MAX, type PasskeyRefusal } from '../shared/index.ts';
+import { PASSKEY_NAME_MAX } from '../shared/index.ts';
+
+/**
+ * Why a new passkey was refused, `400 passkey_refused` with `reason`:
+ * the device did no check of its own (`not_verified`), made a passkey it cannot find by itself
+ * (`not_discoverable`), uses an algorithm the server does not take (`algorithm`) or an RSA key of
+ * another size (`key_size`), sent an attestation the server did not ask for (`attestation`), or
+ * anything else that is not right, a passkey stored already included (`invalid`).
+ */
+type PasskeyRefusal = 'not_verified' | 'not_discoverable' | 'algorithm' | 'key_size' | 'attestation' | 'invalid';
 
 /** Whether this browser can use passkeys at all. */
 export function passkeysSupported(): boolean {

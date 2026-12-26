@@ -11,10 +11,15 @@ import { waitingWord } from '../components/Waking.tsx';
 import { t } from '../i18n/index.ts';
 import type { Told } from '../i18n/said.ts';
 import type { MailboxHeld } from '../server/index.ts';
-import { MAIL_SERVER_PATTERN } from '../shared/index.ts';
 import { useWaking } from '../workspace/index.ts';
 import { PROVIDERS, type Provider } from './mail-providers.ts';
 import { connectMailbox, mailboxErrorText } from './mailbox.ts';
+
+/**
+ * A server's name as a mailbox takes it, checked before it is sent: a host name with a letter in its last
+ * part, in lower case (no address, no wildcard, no port: the port is 993 with TLS).
+ */
+const MAIL_SERVER_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 interface FormProps {
   /** The mailbox that this one takes the place of; one whose sign-in the server refused is asked for anew. */

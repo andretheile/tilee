@@ -10,13 +10,13 @@ import { consentText, galleryProjectConsentText, galleryProposalConsentText } fr
 import { canShareWithEveryone, needsScriptStep, needsTakeStep, pageFile, scriptFiles, secretsItGets } from '../src/gallery/needs.ts';
 import { chooseLive } from '../src/gallery/previews.ts';
 import { fixRequest, prepareRequest } from '../src/gallery/requests.ts';
+import { GALLERY_PROPOSAL_CONSENT_VERSION, LIBRARY_CONSENT_VERSION, libraryStartFromLine } from '../src/gallery/rules.ts';
 import { entriesFor, FILLER_WORDS, ideaMatches, ideasFor, searchWords } from '../src/gallery/search.ts';
 import { gallerySource } from '../src/gallery/words.ts';
 import { changeRequest } from '../src/words/taken-tiles.ts';
 import { loadGerman, setLanguage } from '../src/i18n/index.ts';
 import { visibleSegments } from '../src/rules/text.ts';
 import type { EntryProjectView, GalleryIdea, LibraryEntry } from '../src/server/index.ts';
-import { GALLERY_PROPOSAL_CONSENT_VERSION, LIBRARY_CONSENT_VERSION, libraryStartFromLine } from '../src/shared/index.ts';
 
 /** What the hub holds as the page does. */
 const alike = JSON.parse(fs.readFileSync(new URL('../../docs/test-vectors/gallery.json', import.meta.url), 'utf8')) as {

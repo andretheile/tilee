@@ -5,7 +5,8 @@ import type { ReactNode } from 'react';
 import { AlertIcon, BackIcon, ChevronIcon, CloseIcon, ExpandIcon, FolderIcon, ShrinkIcon } from '../../components/icons.tsx';
 import { initials } from '../../components/people.ts';
 import { t } from '../../i18n/index.ts';
-import { isFarOwner, type AccountUser } from '../../shared/index.ts';
+import type { AccountUser } from '../../server/index.ts';
+import { isFarOwner } from '../../shared/index.ts';
 import { wall } from '../../wall.ts';
 import type { Standing } from './standing.ts';
 
