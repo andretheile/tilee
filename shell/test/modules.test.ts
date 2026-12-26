@@ -150,4 +150,15 @@ describe('the parts of the page', () => {
     const doors = inside.filter(({ to }) => ORDER.includes(to.split('/')[0] as Part));
     expect(doors.map(({ from, to }) => `${from} > ${to}`)).toEqual([]);
   });
+
+  it("the parts' styles stand in styles.css, in the order of the parts, and are brought by nothing else", () => {
+    const listed = [...fs.readFileSync(path.join(SHELL_SRC, 'styles.css'), 'utf8').matchAll(/^@import '\.\/([^']+)';$/gm)].map(([, file]) => file!);
+    const own = ORDER.flatMap((part) => (fs.existsSync(path.join(SHELL_SRC, part)) ? fs.readdirSync(path.join(SHELL_SRC, part)) : []).filter((file) => file.endsWith('.css')).map((file) => `${part}/${file}`));
+    expect(listed.toSorted()).toEqual(own.toSorted());
+    // These two change what the areas say.
+    expect(listed.slice(-2)).toEqual(['look/older-styles.css', 'parts/small-screens.css']);
+    const order = listed.slice(0, -2).map((file) => ORDER.indexOf(file.split('/')[0] as Part));
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+    expect(files.filter((file) => /^import .*\.css';$/m.test(fs.readFileSync(path.join(SHELL_SRC, file), 'utf8')))).toEqual(['main.tsx']);
+  });
 });

@@ -1,0 +1,1375 @@
+/*
+ * What an assistant knows: the notes as a list and as a picture.
+ */
+
+/* ---------------------------------------------------------------- what an assistant knows (Knows.tsx) */
+
+/* On a phone it is the sheet every dialog is. */
+@media (min-width: 721px) {
+  .knows-dialog {
+    width: min(640px, calc(100vw - 24px));
+  }
+}
+
+.knows-parts {
+  display: grid;
+  gap: 26px;
+}
+
+/* The way back within the window, above the name of what is shown. */
+.knows-back {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 5px;
+  margin: -4px 0 4px -8px;
+  padding: 5px 12px 5px 8px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--board-muted);
+  font: inherit;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+
+.knows-back:hover {
+  background: var(--hover);
+  color: var(--board-fg);
+}
+
+.knows-dialog textarea.input {
+  height: auto;
+  min-height: 72px;
+  padding: 9px 11px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.knows-wish,
+.knows-edit {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.knows-wish-foot {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.knows-wish-foot .button {
+  flex: none;
+}
+
+.knows-failed {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.knows-failed .form-error {
+  justify-self: stretch;
+}
+
+.knows-done-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.knows-edit .knows-done-actions {
+  justify-content: flex-end;
+}
+
+.knows-done .form-error {
+  flex-basis: 100%;
+}
+
+.knows-search {
+  position: relative;
+  color: var(--board-muted);
+}
+
+.knows-search svg {
+  position: absolute;
+  top: 50%;
+  left: 11px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.knows-search .input {
+  padding-left: 32px;
+}
+
+/* The pages, one card to the list and a line between them. */
+.knows-list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+  list-style: none;
+}
+
+.knows-list > li + li {
+  border-top: 1px solid var(--board-border);
+}
+
+.knows-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.knows-entry:hover {
+  background: var(--hover);
+}
+
+.knows-entry:focus-visible {
+  outline: 2px solid var(--board-accent);
+  outline-offset: -2px;
+}
+
+.knows-entry-title {
+  align-self: center;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+
+.knows-entry-meta {
+  align-self: center;
+  margin: 0;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.knows-entry-about {
+  grid-column: 1 / -1;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+  overflow-wrap: anywhere;
+}
+
+.knows-left {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 8px 8px 12px;
+}
+
+.knows-left > span {
+  display: grid;
+  min-width: 0;
+}
+
+.knows-left .knows-entry-meta {
+  align-self: start;
+}
+
+.knows-older {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.knows-older > .knows-list {
+  justify-self: stretch;
+}
+
+:is(.knows-older, .knows-from, .knows-instructions) > h4 {
+  margin: 0;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+}
+
+.knows-more,
+.knows-clear {
+  justify-self: start;
+}
+
+.knows-clear {
+  margin-top: 6px;
+}
+
+.knows-instructions {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* One page. */
+.knows-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+/* The way back is a touch target of its own height, close to what it stands above. */
+.knows-page > .knows-back {
+  margin: -10px 0 -10px -8px;
+}
+
+.knows-page-head h4 {
+  margin: 0;
+}
+
+.knows-page-head h3 {
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+
+.knows-page-head .knows-entry-meta {
+  margin-top: 2px;
+}
+
+.knows-text {
+  margin: 0;
+  font-size: var(--fs-l);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.knows-facts {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.knows-fact {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 11px 6px 6px 12px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+}
+
+.knows-fact > .knows-text,
+.knows-fact > .knows-links {
+  padding-right: 6px;
+}
+
+.knows-fact > .knows-edit {
+  padding: 0 6px 6px 0;
+}
+
+/* What somebody else wrote is quoted. */
+.knows-fact[data-other] > .knows-text {
+  padding-left: 14px;
+  color: var(--board-muted);
+}
+
+.knows-fact-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.knows-fact-foot .knows-entry-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  min-width: 0;
+  padding-bottom: 5px;
+  overflow-wrap: anywhere;
+}
+
+.knows-fact-actions {
+  display: flex;
+  flex: none;
+}
+
+.knows-source {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentcolor 45%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.knows-source:hover {
+  color: var(--board-fg);
+  text-decoration-color: currentcolor;
+}
+
+.knows-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.knows-link {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 3px 11px;
+  border: 1px solid var(--board-border);
+  border-radius: 14px;
+  background: var(--board-surface);
+  color: var(--board-fg);
+  font: inherit;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+button.knows-link {
+  cursor: pointer;
+}
+
+button.knows-link:hover {
+  background: var(--hover);
+}
+
+/* A tile, not a page. */
+.knows-link[data-tile] {
+  border-radius: var(--radius-s);
+}
+
+.knows-link[data-theirs] {
+  border-style: dashed;
+  border-color: var(--board-muted);
+}
+
+.knows-link[data-missing] {
+  border-style: dashed;
+  color: var(--board-muted);
+}
+
+.knows-link-why {
+  color: var(--board-muted);
+  font-weight: var(--fw-regular);
+}
+
+.knows-from {
+  display: grid;
+  gap: 8px;
+}
+
+/* Who else sees the page, and below each note who sees that one (ShowNotes.tsx). */
+.note-readers {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.note-readers > .field-hint {
+  margin: 0;
+}
+
+.note-readers > .knows-now {
+  justify-self: stretch;
+  margin-right: 0;
+}
+
+.note-reader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  margin: 0 6px 0 0;
+  padding: 3px 0 2px;
+  border-top: 1px solid var(--board-border);
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  overflow-wrap: anywhere;
+}
+
+.note-reader > .knows-source {
+  color: var(--board-fg);
+}
+
+.note-reader[data-seen] > span {
+  color: var(--board-fg);
+  font-weight: var(--fw-strong);
+}
+
+.show-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+}
+
+.show-who > h3 {
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+
+.show-who > h3:focus {
+  outline: none;
+}
+
+.show-who > .button {
+  margin-left: auto;
+}
+
+.show-ticks .share-option {
+  align-items: flex-start;
+}
+
+.show-ticks input {
+  flex: none;
+  margin-top: 4px;
+}
+
+.show-preview {
+  display: grid;
+  gap: 10px;
+  max-height: 44vh;
+  padding: 14px;
+  overflow: auto;
+  border: 1.5px dashed color-mix(in srgb, var(--board-fg) 45%, var(--board-surface));
+  border-radius: var(--radius-xl);
+}
+
+.show-hints {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+/* The notes may be many: the way to go on is always there. */
+.show-dialog .dialog-foot {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  margin-bottom: -18px;
+  padding-bottom: 18px;
+  background: var(--board-surface);
+}
+
+/* What others show, on the page "Shared with me". */
+.notes-shared-person {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.notes-shared-person + .notes-shared-person {
+  margin-top: 22px;
+}
+
+.notes-shared-person > :is(.owner-head, .knows-list, .rows) {
+  justify-self: stretch;
+  margin-bottom: 0;
+}
+
+.notes-shared-person > .sub-text {
+  margin: 0;
+}
+
+.knows-page-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--board-border);
+}
+
+.knows-now {
+  padding: 8px 11px;
+  border-radius: var(--radius-l);
+  background: var(--subtle);
+}
+
+.knows-tile-says {
+  display: grid;
+  gap: 4px;
+  margin-right: 6px;
+}
+
+.knows-tile-says > .knows-done-actions {
+  margin-top: 4px;
+}
+
+.knows-now .knows-text {
+  max-height: 30vh;
+  overflow: auto;
+}
+
+/* What is to be checked (ToCheck.tsx): a card for each question. */
+.to-check {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.to-check-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-self: stretch;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+:is(.to-check-list, .to-check-row, .tidy-offer):focus {
+  outline: none;
+}
+
+.to-check-ask {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+}
+
+.to-check-ask > :is(.field-hint, .form-error) {
+  margin: 0;
+}
+
+.to-check-ask > .knows-entry-meta {
+  margin-top: -5px;
+}
+
+.to-check-question {
+  margin: 0;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+}
+
+.to-check-both {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 8px;
+}
+
+.to-check-choice {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+  background: var(--board-surface);
+  color: var(--board-fg);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.to-check-choice:hover {
+  border-color: var(--board-accent);
+  background: var(--hover);
+}
+
+.to-check-choice:focus-visible {
+  outline: 2px solid var(--board-accent);
+  outline-offset: 1px;
+}
+
+.to-check-choice > .knows-entry-meta {
+  align-self: start;
+}
+
+.to-check-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.to-check-foot > .knows-links {
+  align-items: center;
+}
+
+.to-check-answers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* The offer of the routine that makes the suggestions. */
+.tidy-offer {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-l);
+  background: var(--subtle);
+}
+
+.tidy-offer > * {
+  margin: 0;
+}
+
+.tidy-offer > h4 {
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+}
+
+@media (pointer: coarse), (max-width: 720px) {
+  .knows-dialog .button,
+  :is(.to-check, .tidy-offer) .button,
+  .knows-back,
+  .knows-link {
+    min-height: 44px;
+  }
+
+  .knows-link {
+    padding: 6px 14px;
+    border-radius: 22px;
+  }
+
+  .knows-source {
+    min-height: 44px;
+  }
+
+  .knows-dialog .knows-fact-actions .icon-button,
+  .knows-left .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-width: 480px) {
+  .knows-wish-foot {
+    display: grid;
+  }
+
+  .knows-wish-foot .button {
+    justify-self: end;
+    min-height: 44px;
+  }
+}
+
+/* ---------------------------------------------------------------- what the assistant knows, as a picture (Memory.tsx) */
+
+/*
+ * A page is a dot: its mark, and its name under it, or above it in the upper half of the picture. The
+ * looks change the mark's colours and form here and in their own files (looks/); what a page is about is
+ * always told by the mark's form and what stands in it, never by a colour alone.
+ */
+.memory-rest,
+.memory,
+.memory-example {
+  --memory-mark-bg: color-mix(in srgb, var(--board-accent) 11%, var(--board-surface));
+  --memory-mark-fg: var(--board-fg);
+  --memory-mark-line: color-mix(in srgb, var(--board-accent) 38%, var(--board-surface));
+  --memory-centre-bg: var(--board-accent);
+  --memory-centre-fg: var(--board-accent-fg);
+  --memory-link: color-mix(in srgb, var(--board-accent) 62%, var(--board-surface));
+  --memory-side: color-mix(in srgb, var(--board-fg) 24%, var(--board-surface));
+  --memory-field: color-mix(in srgb, var(--board-accent) 7%, var(--board-surface));
+  --memory-theirs-line: color-mix(in srgb, var(--board-fg) 62%, var(--board-surface));
+}
+
+:root[data-style='contrast'] :is(.memory-rest, .memory, .memory-example) {
+  --memory-mark-line: var(--board-accent);
+  --memory-link: var(--board-accent);
+  --memory-side: color-mix(in srgb, var(--board-fg) 60%, var(--board-surface));
+}
+
+.memory-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--mark);
+  height: var(--mark);
+  border: 1px solid var(--memory-mark-line);
+  border-radius: 28%;
+  background: var(--memory-mark-bg);
+  color: var(--memory-mark-fg);
+  font-size: calc(var(--mark) * 0.42);
+  font-weight: var(--fw-strong);
+  line-height: 1;
+}
+
+.memory-mark[data-kind='person'] {
+  border-radius: 50%;
+}
+
+.memory-mark svg {
+  width: 56%;
+  height: 56%;
+}
+
+/* A small tile: wider than high, with its bar. It takes the room of any other mark. */
+.memory-mark[data-kind='tile'] {
+  height: calc(var(--mark) * 0.76);
+  margin-block: calc(var(--mark) * 0.12);
+  border-top-width: max(3px, calc(var(--mark) * 0.2));
+  border-radius: 12% / 16%;
+}
+
+/* What the person wrote themselves, with an assistant's page of that name or without. */
+.memory-mark[data-own] {
+  border-width: 2px;
+  border-color: var(--memory-link);
+}
+
+.memory-mark[data-kind='note'] {
+  background: var(--board-surface);
+}
+
+/* The sign of a folder is a picture in its own colours. */
+.memory-icon {
+  font-size: 1.15em;
+  font-weight: 400;
+}
+
+.memory-dot[data-centre] > .memory-mark {
+  border-color: transparent;
+  background: var(--memory-centre-bg);
+  color: var(--memory-centre-fg);
+}
+
+.memory-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.memory-lines line {
+  stroke: var(--memory-link);
+  stroke-width: 1.75;
+}
+
+.memory-lines .memory-side {
+  stroke: var(--memory-side);
+  stroke-width: 1.25;
+}
+
+.memory-behind {
+  fill: var(--memory-side);
+}
+
+/* From one graph to another: broken, and thicker than any other. */
+.memory-lines .memory-far {
+  stroke: var(--memory-link);
+  stroke-width: 2;
+  stroke-dasharray: 7 5;
+}
+
+/* Another graph has a field of its own, with whose it is above it, and its marks a broken outline. */
+.memory-theirs {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 7px 12px;
+  border-radius: var(--radius-xl);
+  background: var(--memory-field);
+  pointer-events: none;
+}
+
+/* Over the lines, as the names of the pages are. */
+.memory-theirs > bdi {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  overflow: hidden;
+  background: var(--memory-field);
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memory-sky-field > .memory-theirs {
+  right: 8px;
+  left: 8px;
+}
+
+:is(.memory-dot, .knows-entry)[data-theirs] > .memory-mark {
+  border: 1.5px dashed var(--memory-theirs-line);
+  background: var(--board-surface);
+  color: var(--board-fg);
+}
+
+.memory-dot[data-theirs] > .memory-name {
+  background: var(--memory-field);
+}
+
+.memory-dot[data-centre][data-theirs] > .memory-mark {
+  border-width: 2.5px;
+  border-color: var(--memory-centre-bg);
+}
+
+.memory-arrow {
+  fill: var(--memory-link);
+}
+
+/* The place given to a dot is the middle of its mark. */
+.memory-dot {
+  --mark: 28px;
+  --edge: 4px;
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: max-content;
+  min-width: 44px;
+  max-width: min(128px, 33%);
+  margin: 0;
+  padding: var(--edge);
+  border: 0;
+  border-radius: var(--radius-l);
+  background: none;
+  color: var(--board-fg);
+  font: inherit;
+  text-align: center;
+  transform: translate(-50%, calc(var(--mark) / -2 - var(--edge)));
+}
+
+.memory-dot[data-name='above'] {
+  flex-direction: column-reverse;
+  transform: translate(-50%, calc(-100% + var(--mark) / 2 + var(--edge)));
+}
+
+.memory-name {
+  display: -webkit-box;
+  overflow: hidden;
+  max-width: 100%;
+  padding: 0 4px;
+  border-radius: var(--radius-s);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  background: var(--board-surface);
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+  line-height: 1.25;
+  text-wrap: balance;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+
+.memory-dot[data-centre] > .memory-name {
+  font-size: var(--fs-l);
+}
+
+button.memory-dot {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  button.memory-dot:hover {
+    z-index: 2;
+  }
+
+  button.memory-dot:hover > .memory-mark {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--memory-link) 45%, transparent);
+  }
+}
+
+button.memory-dot:focus-visible {
+  z-index: 3;
+  outline: 2px solid var(--board-accent);
+  outline-offset: 0;
+}
+
+/* At rest: the newest note, a small picture, and how much is new; the lower the tile, the less of it. */
+.memory-rest {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  container: memory-rest / size;
+  padding: 0 14px 12px;
+}
+
+.memory-rest[data-opens] {
+  cursor: pointer;
+}
+
+.memory-rest > p {
+  flex: none;
+  margin: 0;
+}
+
+.memory-line {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-strong);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.memory-count,
+.memory-quiet {
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
+.memory-rest > .memory-quiet {
+  margin: auto;
+  max-width: 34ch;
+  text-align: center;
+}
+
+.memory-short {
+  display: none;
+  overflow: hidden;
+  font-size: var(--fs-m);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memory-small {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.memory-small .memory-dot {
+  max-width: 34%;
+  pointer-events: none;
+}
+
+.memory-small .memory-dot[data-centre] {
+  --mark: 42px;
+}
+
+.memory-small .memory-name {
+  font-size: var(--fs-s);
+  font-weight: var(--fw-regular);
+}
+
+.memory-small .memory-dot[data-centre] > .memory-name {
+  font-weight: var(--fw-strong);
+}
+
+@container memory-rest (max-height: 330px) {
+  .memory-small .memory-name {
+    -webkit-line-clamp: 1;
+  }
+}
+
+@container memory-rest (max-height: 250px) {
+  .memory-rest > .memory-small {
+    display: none;
+  }
+
+  .memory-rest > .memory-line {
+    margin-top: auto;
+  }
+
+  .memory-rest > .memory-count {
+    margin-bottom: auto;
+  }
+}
+
+@container memory-rest (max-height: 84px) {
+  .memory-rest > :is(.memory-line, .memory-count) {
+    display: none;
+  }
+
+  .memory-rest > .memory-short {
+    display: block;
+    margin: auto 0;
+  }
+}
+
+/* Opened: the picture, and beside it, or under it where there is no room, the page in its middle. */
+.memory {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  container: memory / inline-size;
+  overflow: auto;
+}
+
+.memory-tools {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 12px 16px;
+}
+
+.memory-find {
+  position: relative;
+  flex: 1 1 260px;
+  max-width: 360px;
+  color: var(--board-muted);
+}
+
+.memory-find > svg {
+  position: absolute;
+  top: 50%;
+  left: 11px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.memory-find > .input {
+  width: 100%;
+  padding-left: 32px;
+}
+
+.memory-found {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 100%;
+  max-height: 60vh;
+  overflow: auto;
+  border-radius: var(--radius-l);
+  background: var(--board-surface);
+  box-shadow: var(--shadow-raised);
+  color: var(--board-fg);
+}
+
+.memory-found > .field-hint {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+}
+
+.memory-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+:root .memory .memory-views > .button[aria-pressed='true'] {
+  border-color: var(--board-accent);
+  background: color-mix(in srgb, var(--board-accent) 12%, var(--board-surface));
+  color: var(--board-fg);
+}
+
+.to-check-count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The questions in the opened tile, in the width of the window that has them too. */
+.memory-checks {
+  flex: none;
+  width: min(640px, 100%);
+  margin-inline: auto;
+  padding: 4px 16px 24px;
+}
+
+.memory > .tidy-offer {
+  flex: none;
+  width: min(608px, 100% - 32px);
+  margin: 0 auto 12px;
+}
+
+.memory-trouble {
+  margin: 0 16px 8px;
+}
+
+.memory-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  max-width: 44ch;
+  margin: auto;
+  padding: 24px;
+  color: var(--board-muted);
+  text-align: center;
+}
+
+.memory-parts {
+  flex: none;
+}
+
+.memory-picture {
+  display: flex;
+  flex-direction: column;
+  height: 410px;
+}
+
+/* Another graph below the page's own. */
+.memory-picture[data-fields] {
+  height: 560px;
+}
+
+/* Above the picture and never in it, and as high without them, so that the picture stays where it is. */
+.memory-ways {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 44px;
+  padding: 0 16px 0 12px;
+}
+
+.memory-ways > .knows-back {
+  margin: 0;
+}
+
+.memory-more {
+  margin-left: auto;
+}
+
+.memory-field {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.memory-page {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+  padding: 8px 16px 24px;
+}
+
+.memory-page .knows-page-head h3 {
+  font-size: var(--fs-4xl);
+  hyphens: auto;
+  line-height: 1.25;
+}
+
+.memory-page .knows-page-head h3:focus {
+  outline: none;
+}
+
+.memory-links {
+  display: grid;
+  gap: 8px;
+}
+
+.memory-links > h4 {
+  margin: 0;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+}
+
+.memory-links > .field-hint {
+  margin: 0;
+}
+
+.memory-links .knows-entry {
+  --mark: 26px;
+  grid-template-columns: var(--mark) minmax(0, 1fr) auto;
+}
+
+.memory-links .knows-entry > .memory-mark {
+  align-self: center;
+}
+
+.memory :is(.memory-links, .memory-found) .knows-entry-title {
+  hyphens: auto;
+}
+
+.memory-links .knows-entry-meta {
+  max-width: 20ch;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.memory-links .knows-entry-about {
+  grid-column: 2 / -1;
+}
+
+.memory-links + .memory-links {
+  margin-top: 4px;
+}
+
+.memory-older {
+  justify-self: start;
+}
+
+@container memory (min-width: 760px) {
+  .memory-parts {
+    display: grid;
+    flex: 1;
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
+    min-height: 0;
+  }
+
+  .memory-picture,
+  .memory-picture[data-fields] {
+    height: auto;
+    min-height: 0;
+    padding-bottom: 12px;
+  }
+
+  .memory-page {
+    overflow: auto;
+    border-left: 1px solid var(--board-border);
+    padding: 12px 20px 24px;
+  }
+}
+
+/* Everything at once. A dot is as large as a button; its mark says how much it is linked with. */
+.memory-sky {
+  flex: 1 0 360px;
+  padding: 0 0 16px;
+}
+
+.memory-sky > .field-hint {
+  padding: 0 16px;
+}
+
+.memory-sky-field {
+  position: relative;
+}
+
+.memory-star {
+  --edge: 0px;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
+
+.memory-star > .memory-name {
+  position: absolute;
+  top: calc(50% + var(--mark) / 2 + 1px);
+  max-width: 120px;
+  width: max-content;
+  font-size: var(--fs-s);
+  -webkit-line-clamp: 1;
+  overflow-wrap: normal;
+}
+
+.memory-star[data-name='hover']:not(:hover, :focus-visible) > .memory-name {
+  display: none;
+}
+
+.memory-star > .memory-mark {
+  border-color: var(--memory-link);
+}
+
+/* Too small for a sign: the form alone, and the name with the pointer or the focus on it. */
+.memory-star[data-name='hover'] > .memory-mark {
+  font-size: 0;
+}
+
+.memory-star[data-name='hover'] svg {
+  display: none;
+}
+
+/*
+ * The graph in the place of an opened notebook (NotebookGraph.tsx). The tile's own page stays behind it as
+ * it is, out of sight and out of reach, so that nothing of it is lost.
+ */
+.notebook-graph {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: var(--board-surface);
+}
+
+.notebook-graph:focus {
+  outline: none;
+}
+
+.own-note {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.knows-page-head > .own-note {
+  margin: 12px 0 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-m);
+}
+
+.own-note-head {
+  display: grid;
+  gap: 2px;
+}
+
+.own-note-text {
+  width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The card in the gallery. */
+.gallery-preview > .memory-example {
+  padding: 6px;
+}
+
+.memory-example > .memory-small {
+  height: 100%;
+}
+
+@media (pointer: coarse), (max-width: 720px) {
+  .memory :is(.button, .input, .knows-back) {
+    min-height: 44px;
+  }
+
+  .memory .knows-fact-actions .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-width: 720px) {
+  .memory-find {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .memory-back + .memory-find {
+    flex-basis: 180px;
+  }
+
+  .memory-views {
+    margin-left: 0;
+  }
+}

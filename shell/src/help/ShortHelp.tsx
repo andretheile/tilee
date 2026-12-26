@@ -64,7 +64,7 @@ function Overview({ text, facts, base }: { text: HelpText; facts: HelpFacts; bas
   ));
   return (
     <>
-      {/* On a narrow screen, where the parts stand below one another (styles.css): the way to each group. */}
+      {/* On a narrow screen, where the parts stand below one another (help.css): the way to each group. */}
       <nav className="help-jump" aria-label={t('Contents')} data-testid="help-jump">
         {HELP_GROUPS.map((group) => (
           <a key={group.id} href={`#help-group-${group.id}`}>

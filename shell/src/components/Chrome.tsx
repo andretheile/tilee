@@ -61,7 +61,7 @@ interface TopBarProps {
  * the heading, then one row: the workspace while it is being made or wakes, the connection while it
  * is not live, the chat in a look that has it here, the "+" with every way to a new tile (AddTile.tsx),
  * the bell of the notices and the person's button. On a wide screen it stays in view, smaller once the
- * page scrolls; on a phone it scrolls away and the heading goes under it (styles.css). The person's menu
+ * page scrolls; on a phone it scrolls away and the heading goes under it (board.css). The person's menu
  * holds the page's own entries, the help and First steps, and the person's; a board without accounts has
  * a "…" in its place, and no "+".
  */
@@ -122,7 +122,7 @@ export function BackToBoard({ board }: { board: BoardResponse }) {
 
 /**
  * Marks the top bar `data-scrolled` while the page is scrolled down: on a wide screen, where the bar
- * stays in view, it takes its smaller form then (styles.css). Set on the element itself, so that a
+ * stays in view, it takes its smaller form then (board.css). Set on the element itself, so that a
  * scroll does not render the board again.
  *
  * The smaller bar leaves the room of the full one to the page (`--bar-rest`, the difference, below
@@ -178,7 +178,7 @@ function usePinnedBar(bar: React.RefObject<HTMLElement | null>): void {
 
 /**
  * "Back to the top", in the lower right corner, at every width. It shows once the top bar is out of
- * sight; where the bar stays in view (a wide screen, usePinnedBar and styles.css), once the page has
+ * sight; where the bar stays in view (a wide screen, usePinnedBar and board.css), once the page has
  * scrolled a screen's height. It brings the page to the top, at once where the person asked for less
  * motion, and the keyboard's focus to the bar's first thing, so that it is not lost with the button.
  */

@@ -491,6 +491,7 @@ flowchart LR
 - **It hears of changes on one stream** (`GET /api/events`) and never talks to a workspace.
 - **It stands between a tile and everything else.** A tile has `window.board`, a small script the hub puts into every tile's document, which talks to the page by `postMessage`. The page reads and writes the tile's data at the hub. The tile never sees the session, nor who is looking.
 - **Every look** is a set of values and one style sheet ([`DESIGN.md`](../../DESIGN.md)); **every text** is there in English and German (`shell/src/i18n/`).
+- **Its styles** are a file for each part, in the part's folder. `shell/src/styles.css` lists them in the order of the parts, because of two equally strong rules the later one wins; what changes the parts afterwards (the older styles, narrow and touch screens, the looks) comes after them.
 
 **Its parts** know what lies below them, and an area never knows the area beside it: `shell/test/modules.test.ts` has the parts in their order and holds this. An area is one folder with one door, its `index.ts`. So far the day is one (`shell/src/day`: Today, the routines, what must fit), and so is the help (`shell/src/help`). The other areas still lie in `shell/src/components` and reach each other and the hub through `client.ts`, which every area that gets its folder makes smaller; the test counts what is left to undo, and the count only goes down.
 
