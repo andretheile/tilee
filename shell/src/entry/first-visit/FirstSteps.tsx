@@ -90,6 +90,91 @@ function useSignInWhenReady(ws: WorkspaceStep, stuck: boolean, reachable: boolea
   }, [chosen, ended, reachable, signingIn]);
 }
 
+/** Nothing on the board can change: it waits for the person's own computer, or its workspace could not be made. */
+const isStuck = (ws: WorkspaceStep): boolean => ws.kind === 'waiting' || (ws.kind === 'making' && !beingMade(ws));
+
+/** `choosing`: the person is choosing their first tiles. `offered`: the offer stood after the steps in this load. */
+function viewOf({ steps, focus }: FirstStepsCard, { choosing, offered, chosen }: { choosing: boolean; offered: boolean; chosen: boolean }): View {
+  if (isStuck(steps.workspace)) return 'ai';
+  if (choosing || focus?.part === 'tiles') return 'tiles';
+  const over = steps.agent && steps.asked ? 'end' : 'ai';
+  if (focus?.part === 'ai' || chosen) return over;
+  if (!steps.tile) return 'tiles';
+  return !steps.look && !offered ? 'look' : over;
+}
+
+/** What the card shows, and whether both steps are done. */
+function useView(card: FirstStepsCard): { view: View; stepsDone: boolean; setChoosing: (choosing: boolean) => void } {
+  const { steps } = card;
+  // The card holds the first step until the person added tiles or skipped it.
+  const [choosing, setChoosing] = useState(false);
+  // A look that can be stored only now does not take the place of the offer.
+  const [offered, setOffered] = useState(false);
+  const { chosen } = useSignIn();
+  const view = viewOf(card, { choosing, offered, chosen: Boolean(chosen) });
+  const stepsDone = steps.tile && (steps.look || offered);
+  const settled = !isStuck(steps.workspace) && steps.workspace.kind !== 'loading';
+  useEffect(() => {
+    if (view === 'ai' && stepsDone && settled) setOffered(true);
+  }, [view, stepsDone, settled]);
+  return { view, stepsDone, setChoosing };
+}
+
+/** Asked for: the heading, or the offer's, takes the focus, which brings it into view; from the settings, once their window is gone. */
+function useFocusWhenAsked(focus: FirstStepsCard['focus'], covered: boolean) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const offer = useRef<HTMLHeadingElement>(null);
+  const focused = useRef<typeof focus>(null);
+  useEffect(() => {
+    if (!focus || covered || focused.current === focus) return;
+    focused.current = focus;
+    (focus.part === 'ai' ? (offer.current ?? heading.current) : heading.current)?.focus();
+  }, [focus, covered]);
+  return { heading, offer };
+}
+
+interface StepProps {
+  card: FirstStepsCard;
+  /** Says what the step brought, above the next thing that the card shows. */
+  bring: (text: string, from: View) => void;
+}
+
+function TilesStep({ card, bring, setChoosing }: StepProps & { setChoosing: (choosing: boolean) => void }) {
+  const { kind } = card.steps.workspace;
+  return (
+    <Step n={null} state="open" next title={t('Choose your first tiles')}>
+      <FirstTiles
+        workspaceReady={kind === 'ready' || kind === 'making'}
+        making={kind === 'making'}
+        onChoosing={() => setChoosing(true)}
+        onSkip={() => {
+          setChoosing(false);
+          card.skip();
+        }}
+        onAdded={(titles) => {
+          bring(t('Added 1 tile. Press it to make your first entry.|Added {n} tiles. Press one to make your first entry.', { n: titles.length }), 'tiles');
+          setChoosing(false);
+          card.leave('tiles');
+        }}
+      />
+    </Step>
+  );
+}
+
+function LookStep({ card, bring, onDone }: StepProps & { onDone: () => void }) {
+  return (
+    <Step n={null} state="open" next title={t('Choose your look')}>
+      <FirstLook
+        onDone={(look) => {
+          if (look) bring(t('Your board has the look {look} now.', { look }), 'look');
+          card.lookAnswered();
+          onDone();
+        }}
+      />
+    </Step>
+  );
+}
+
 interface Props {
   card: FirstStepsCard;
   /** The settings window stands over the board. */
@@ -101,60 +186,20 @@ interface Props {
 }
 
 export function FirstSteps({ card, covered, onWorkspaceSettings, onBuilder }: Props) {
-  const { steps, focus } = card;
+  const { workspace, agent } = card.steps;
   const headingId = useId();
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  const offerRef = useRef<HTMLHeadingElement>(null);
-  // The person is choosing their first tiles: the card holds that step until they added or skipped.
-  const [choosing, setChoosing] = useState(false);
-  // The offer stood after the steps in this load: a look that can be stored only now does not take its place.
-  const [offered, setOffered] = useState(false);
-
-  // Asked for: the heading, or the offer's, takes the focus, which brings it into view; from the
-  // settings, once their window is gone.
-  const focused = useRef<typeof focus>(null);
-  useEffect(() => {
-    if (!focus || covered || focused.current === focus) return;
-    focused.current = focus;
-    (focus.part === 'ai' ? (offerRef.current ?? headingRef.current) : headingRef.current)?.focus();
-  }, [focus, covered]);
-
-  const ws = steps.workspace;
-  const reachable = canReach(useWorkspace());
-  // Nothing on the board can change: it waits for the person's own computer, or its workspace could not be made.
-  const stuck = ws.kind === 'waiting' || (ws.kind === 'making' && !beingMade(ws));
-  const { chosen } = useSignIn();
-  const over: View = steps.agent && steps.asked ? 'end' : 'ai';
-  const view: View = stuck
-    ? 'ai'
-    : choosing || focus?.part === 'tiles'
-      ? 'tiles'
-      : focus?.part === 'ai' || chosen
-        ? over
-        : !steps.tile
-          ? 'tiles'
-          : !steps.look && !offered
-            ? 'look'
-            : over;
+  const { heading, offer } = useFocusWhenAsked(card.focus, covered);
+  const { view, stepsDone, setChoosing } = useView(card);
   const step = STEPS.indexOf(view);
-  const stepsDone = steps.tile && (steps.look || offered);
-
-  useEffect(() => {
-    if (view === 'ai' && stepsDone && !stuck && ws.kind !== 'loading') setOffered(true);
-  }, [view, stepsDone, stuck, ws.kind]);
-
   const [brought, bring] = useBrought(view);
-  useSignInWhenReady(ws, stuck, reachable);
-
-  const tilesOver = () => {
-    setChoosing(false);
-    card.leave('tiles');
-  };
+  const reachable = canReach(useWorkspace());
+  useSignInWhenReady(workspace, isStuck(workspace), reachable);
+  const toHeading = () => heading.current?.focus();
 
   return (
     <section className="first-steps" aria-labelledby={headingId} data-testid="first-steps">
       <div className="tile-bar first-steps-bar">
-        <h2 className="tile-title" id={headingId} tabIndex={-1} ref={headingRef}>
+        <h2 className="tile-title" id={headingId} tabIndex={-1} ref={heading}>
           {t('First steps')}
         </h2>
         {step >= 0 && <span className="first-steps-count">{t('Step {n} of {total}', { n: step + 1, total: STEPS.length })}</span>}
@@ -175,17 +220,15 @@ export function FirstSteps({ card, covered, onWorkspaceSettings, onBuilder }: Pr
         )}
         {view === 'ai' && (
           <AiOffer
-            workspace={ws}
+            workspace={workspace}
             reachable={reachable}
-            agent={steps.agent}
-            headingRef={offerRef}
+            agent={agent}
+            headingRef={offer}
             // Asked for before the steps were done: back to them. Else the card has done its work.
             onNotNow={() => {
-              if (stepsDone) card.hide();
-              else {
-                card.leave('ai');
-                headingRef.current?.focus();
-              }
+              if (stepsDone) return card.hide();
+              card.leave('ai');
+              toHeading();
             }}
             onWorkspaceSettings={onWorkspaceSettings}
             onWrite={onBuilder}
@@ -193,34 +236,8 @@ export function FirstSteps({ card, covered, onWorkspaceSettings, onBuilder }: Pr
         )}
         {step >= 0 && (
           <ol className="first-steps-list" aria-label={t('Steps')} start={step + 1}>
-            {view === 'tiles' && (
-              <Step n={null} state="open" next title={t('Choose your first tiles')}>
-                <FirstTiles
-                  workspaceReady={ws.kind === 'ready' || ws.kind === 'making'}
-                  making={ws.kind === 'making'}
-                  onChoosing={() => setChoosing(true)}
-                  onSkip={() => {
-                    setChoosing(false);
-                    card.skip();
-                  }}
-                  onAdded={(titles) => {
-                    bring(t('Added 1 tile. Press it to make your first entry.|Added {n} tiles. Press one to make your first entry.', { n: titles.length }), 'tiles');
-                    tilesOver();
-                  }}
-                />
-              </Step>
-            )}
-            {view === 'look' && (
-              <Step n={null} state="open" next title={t('Choose your look')}>
-                <FirstLook
-                  onDone={(look) => {
-                    if (look) bring(t('Your board has the look {look} now.', { look }), 'look');
-                    card.lookAnswered();
-                    headingRef.current?.focus();
-                  }}
-                />
-              </Step>
-            )}
+            {view === 'tiles' && <TilesStep card={card} bring={bring} setChoosing={setChoosing} />}
+            {view === 'look' && <LookStep card={card} bring={bring} onDone={toHeading} />}
           </ol>
         )}
         <a className="first-steps-help" href={HELP_PATH} onClick={linkTo(HELP_PATH)}>
