@@ -235,7 +235,7 @@ test('what an open chat needs comes soon after the board, before anybody opens t
   await visitor.waitForLoadState('load');
   expect(events).not.toContain(`ask ${conversation()}`);
 
-  const { page } = await claudeReady(world, 'chatsoon');
+  const { page } = await claudeReady(world, 'soon');
   const own = watchScripts(page);
   await page.reload();
   await expect(page.getByRole('button', { name: 'Chat' })).toBeVisible();
@@ -247,7 +247,7 @@ test('what an open chat needs comes soon after the board, before anybody opens t
 });
 
 test('a chat opened before what it needs has come shows its head at once, then says that it did not come, and the next try brings it', async ({ world }) => {
-  const { page } = await claudeReady(world, 'chatlate');
+  const { page } = await claudeReady(world, 'late');
   let blocked = true;
   await page.route(`**/assets/${conversation()}`, async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 600));
@@ -275,7 +275,7 @@ test('a chat opened before what it needs has come shows its head at once, then s
 });
 
 test('a chat that comes late takes the cursor only from whoever has gone nowhere else', async ({ world }) => {
-  const { page } = await claudeReady(world, 'chatcursor');
+  const { page } = await claudeReady(world, 'cursor');
   const waiting: (() => void)[] = [];
   await page.route(`**/assets/${conversation()}`, async (route) => {
     await new Promise<void>((resolve) => waiting.push(resolve));
