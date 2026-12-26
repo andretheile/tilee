@@ -31,7 +31,7 @@ export interface LookFont {
 export interface StyleLook {
   /**
    * A style from before the looks. In the settings it is the variant of this name of the look given
-   * here, with Today on a card and the chat floating (shell/src/theme-file.ts); a board that names it
+   * here, with Today on a card and the chat floating (shell/src/look/theme-file.ts); a board that names it
    * is drawn as it always was.
    */
   variantOf?: ThemeStyle;
@@ -61,7 +61,7 @@ export interface StyleLook {
   today?: 'headline' | 'titled';
   /**
    * The day is the grid's first tile, at the top left and this many columns wide (all of them below
-   * 1000 pixels); what it covers moves down (shell/src/layout.ts, besideDay). Only for showing: the
+   * 1000 pixels); what it covers moves down (shell/src/board/layout.ts, besideDay). Only for showing: the
    * places in board.json stay, and arranging shows them without it.
    */
   dayColumns?: number;
@@ -77,7 +77,7 @@ export interface StyleLook {
   /**
    * The board is a list: every tile is one line of it, in the phone's order, and a few that are about
    * today stand open beside it (below 1000 pixels before it), chosen when the board loads and at
-   * midnight (shell/src/list.ts). A tile opens beside the list. Arranging orders the list, on a wide
+   * midnight (shell/src/board/list.ts). A tile opens beside the list. Arranging orders the list, on a wide
    * screen too. The places in board.json stay as they are.
    */
   list?: true;

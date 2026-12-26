@@ -9,19 +9,19 @@ import { useId, useState } from 'react';
 import { useAction } from '../action.ts';
 import { SpinnerIcon } from '../components/icons.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
-import { confirmationFor } from '../entry/index.ts';
+import { confirmationFor, requestWorkspace, useAccount } from '../entry/index.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
-import { useLoaded, type WorkspacePairing, type WorkspaceToken } from '../server/index.ts';
+import { useLoaded, useSigninOptions, type WorkspacePairing, type WorkspaceToken } from '../server/index.ts';
+import { offersOwnWorkspace } from '../settings-place.ts';
 import { HandoverLeft, HandoverWaits } from './Handover.tsx';
 import { OwnComputer, PairedToken, type TokenAction } from './OwnComputer.tsx';
 import { usePasswordStep } from './password-step.tsx';
-import { useSurroundings } from './surroundings.ts';
 import { createWorkspaceToken, pairing, revokeWorkspaceToken } from './workspace.ts';
 
 /** `leaving`: opened to give up a workspace of one's own, at the step that asks for the password. */
 export function WorkspaceSettings({ leaving }: { leaving: boolean }) {
-  const { offersOwn, runOnServer } = useSurroundings();
+  const offersOwn = offersOwnWorkspace({ me: useAccount(), options: useSigninOptions() });
   const { value } = useLoaded(pairing, offersOwn);
   const [created, setCreated] = useState<WorkspaceToken | null>(null);
   // Back from confirming through a sign-in: the step that was open.
@@ -52,7 +52,7 @@ export function WorkspaceSettings({ leaving }: { leaving: boolean }) {
           asked={managed.busy !== null}
           onRun={() => {
             step.clear();
-            void managed.run(runOnServer);
+            void managed.run(requestWorkspace);
           }}
         />
       )}

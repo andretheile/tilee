@@ -48,22 +48,23 @@ interface CodeFormProps {
   restart(message?: string): void;
 }
 
-/** "Code from the e-mail" with "Continue", sending again, and what the answer says. */
-export function CodeForm({ purpose, address, sent, app, verify, resend, again, restart }: CodeFormProps) {
+/** The code as it is typed, and the three things that can be asked of the hub with it: whether it is right, the same one again, a new one. */
+function useCode({ sent, app, verify, resend, again, restart }: CodeFormProps, onWrong: () => void) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [state, setState] = useState(sent);
-  const wait = useSecondsUntil(state.resendAt);
-  const late = useAfter(HINT_AFTER_MS);
-  const id = useId();
-  const input = useRef<HTMLInputElement>(null);
   const over = codeIsOver(failed);
   useEffect(() => setState(sent), [sent]);
 
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
+  /** The hub knows of no code any more: back to the address, which says why. */
+  const gone = (error: unknown): boolean => {
+    if (!(error instanceof HubError) || error.code !== 'no_challenge') return false;
+    restart(mailMessage(error, 'code', app));
+    return true;
+  };
+  const submit = async () => {
     if (busy || over) return;
     setBusy(true);
     setFailed(null);
@@ -71,10 +72,10 @@ export function CodeForm({ purpose, address, sent, app, verify, resend, again, r
     try {
       await verify(code);
     } catch (error) {
-      if (error instanceof HubError && error.code === 'no_challenge') return restart(mailMessage(error, 'code', app));
+      if (gone(error)) return;
       setFailed(error);
       setBusy(false);
-      input.current?.select();
+      onWrong();
     }
   };
   const sendAgain = async () => {
@@ -84,8 +85,7 @@ export function CodeForm({ purpose, address, sent, app, verify, resend, again, r
       setState(await resend());
       setNotice(t('We sent the same code again.'));
     } catch (error) {
-      if (error instanceof HubError && error.code === 'no_challenge') return restart(mailMessage(error, 'code', app));
-      setFailed(error);
+      if (!gone(error)) setFailed(error);
     }
   };
   const newCode = async () => {
@@ -101,9 +101,46 @@ export function CodeForm({ purpose, address, sent, app, verify, resend, again, r
       setBusy(false);
     }
   };
+  const type = (typed: string) => {
+    setCode(typed);
+    if (!over) setFailed(null);
+  };
+  return { code, type, busy, failed, notice, over, resendAt: state.resendAt, sendsLeft: state.sendsLeft, submit, sendAgain, newCode };
+}
 
+function SendAgain({ at, onSend }: { at: string | null; onSend: () => void }) {
+  const wait = useSecondsUntil(at);
   return (
-    <form className="auth-form" onSubmit={(e) => void submit(e)} noValidate>
+    <button type="button" className="link-button" disabled={wait > 0} onClick={onSend}>
+      {wait > 0 ? t('Send the code again in {n} second|Send the code again in {n} seconds', { n: wait }) : t('Send the code again')}
+    </button>
+  );
+}
+
+/** What may be wrong when no mail has come for a while. */
+function NoMailYet({ purpose }: { purpose: Exclude<CodePurpose, 'address'> }) {
+  if (!useAfter(HINT_AFTER_MS)) return null;
+  return (
+    <p className="auth-note" data-testid="code-hint">
+      {purpose === 'signup'
+        ? t('No e-mail yet? Look in your spam folder, and check the address for typos. If the e-mail says this address already has a board, sign in instead.')
+        : t('No e-mail yet? Look in your spam folder. Codes only go to addresses that belong to a board here.')}
+    </p>
+  );
+}
+
+/** "Code from the e-mail" with "Continue", sending again, and what the answer says. */
+export function CodeForm(props: CodeFormProps) {
+  const { purpose, address, app, restart } = props;
+  const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const { code, type, busy, failed, notice, over, resendAt, sendsLeft, submit, sendAgain, newCode } = useCode(props, () => input.current?.select());
+  const onSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    void submit();
+  };
+  return (
+    <form className="auth-form" onSubmit={onSubmit} noValidate>
       <label className="field" htmlFor={id}>
         <span className="field-label">{t('Code from the e-mail')}</span>
         <input
@@ -121,10 +158,7 @@ export function CodeForm({ purpose, address, sent, app, verify, resend, again, r
           required
           autoFocus
           value={code}
-          onChange={(e) => {
-            setCode(e.target.value);
-            if (!over) setFailed(null);
-          }}
+          onChange={(e) => type(e.target.value)}
         />
         <span className="field-hint">{purpose === 'address' ? tx('We sent it to {address}. It works for 10 minutes.', { address: <strong>{address}</strong> }) : t('8 digits. It works for 10 minutes, and only on this page.')}</span>
       </label>
@@ -147,22 +181,12 @@ export function CodeForm({ purpose, address, sent, app, verify, resend, again, r
         <SubmitButton busy={busy}>{purpose === 'address' ? t('Confirm') : t('Continue')}</SubmitButton>
       )}
       <div className="auth-links">
-        {!over && state.sendsLeft > 0 && (
-          <button type="button" className="link-button" disabled={wait > 0} onClick={() => void sendAgain()}>
-            {wait > 0 ? t('Send the code again in {n} second|Send the code again in {n} seconds', { n: wait }) : t('Send the code again')}
-          </button>
-        )}
+        {!over && sendsLeft > 0 && <SendAgain at={resendAt} onSend={() => void sendAgain()} />}
         <button type="button" className="link-button" onClick={() => restart()}>
           {t('Use a different address')}
         </button>
       </div>
-      {late && purpose !== 'address' && (
-        <p className="auth-note" data-testid="code-hint">
-          {purpose === 'signup'
-            ? t('No e-mail yet? Look in your spam folder, and check the address for typos. If the e-mail says this address already has a board, sign in instead.')
-            : t('No e-mail yet? Look in your spam folder. Codes only go to addresses that belong to a board here.')}
-        </p>
-      )}
+      {purpose !== 'address' && <NoMailYet purpose={purpose} />}
     </form>
   );
 }

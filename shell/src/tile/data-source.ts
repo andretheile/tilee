@@ -1,5 +1,5 @@
-// What a tile's frame (WidgetFrame.tsx) reads and writes through: the signed-in client on the board
-// (client.ts), a class of a few lines on the pages for visitors.
+// What a tile's frame (WidgetFrame.tsx) reads and writes through: data.ts on a signed-in person's
+// pages, a class of a few lines on those for visitors.
 
 import type { PeopleState, TileMark } from '../server/index.ts';
 import type { DataBy, NowLineInput, QueryAnswer, QueryParam } from '../shared/index.ts';

@@ -12,9 +12,9 @@ import { t } from '../i18n/index.ts';
 import type { Told } from '../i18n/said.ts';
 import type { MailboxHeld } from '../server/index.ts';
 import { MAIL_SERVER_PATTERN } from '../shared/index.ts';
+import { useWaking } from '../workspace/index.ts';
 import { PROVIDERS, type Provider } from './mail-providers.ts';
 import { connectMailbox, mailboxErrorText } from './mailbox.ts';
-import { useSurroundings, useWaking } from './surroundings.ts';
 
 interface FormProps {
   /** The mailbox that this one takes the place of; one whose sign-in the server refused is asked for anew. */
@@ -25,7 +25,6 @@ interface FormProps {
 
 export function MailboxForm({ held, onCancel, onDone }: FormProps) {
   const id = useId();
-  const { untilThere } = useSurroundings();
   const [server, setServer] = useState(held?.server ?? PROVIDERS[0]!.server ?? '');
   const [user, setUser] = useState('');
   const [password, setPassword] = useState('');
@@ -43,7 +42,7 @@ export function MailboxForm({ held, onCancel, onDone }: FormProps) {
     // The password leaves the page's state now; it lives on only until it is sealed.
     setPassword('');
     void run(async () => {
-      const said = await connectMailbox(host, user, password, untilThere);
+      const said = await connectMailbox(host, user, password);
       setUser('');
       onDone(said);
     });

@@ -9,7 +9,7 @@ import { t } from '../i18n/index.ts';
 import type { OwnScript, ScriptLanguage } from '../server/index.ts';
 import { settingsPlace } from '../settings-place.ts';
 import { SCRIPT_CODE_MAX, SCRIPT_LANGUAGES, SCRIPT_TIMES, SCRIPT_TITLE_MAX } from '../shared/index.ts';
-import { useWaking } from './surroundings.ts';
+import { useWaking } from '../workspace/index.ts';
 
 const languageName = (language: ScriptLanguage): string => ({ python: 'Python', javascript: 'JavaScript', shell: t('Shell (bash)') })[language]; // i18n-ignore
 

@@ -1,10 +1,10 @@
 // What the notes are called and say of themselves, wherever they are shown: whose they are, what a page is about, where a
 // note comes from, and its day.
 
-import { allPinnedWidgets, folderByKey, folderName, parseWidgetRef, type BoardResponse } from '../shared/index.ts';
+import { allPinnedWidgets, folderByKey, folderName, parseWidgetRef } from '../shared/index.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { tileIn, type Thing } from '../rules/note-tiles.ts';
-import type { Conversation, NoteFactShown, NoteRun, PageKind } from '../server/index.ts';
+import type { Conversation, NoteFactShown, NoteRun, PageKind, BoardResponse } from '../server/index.ts';
 import { shownTitle } from '../tile/index.ts';
 import { farIn, type SetKey } from './pages.ts';
 import type { Surroundings } from './surroundings.ts';

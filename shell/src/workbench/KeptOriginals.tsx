@@ -9,8 +9,8 @@ import { formatDate, t } from '../i18n/index.ts';
 import { RefusedError } from '../request.ts';
 import type { KeptFileInfo, NoKeptFiles } from '../server/index.ts';
 import { sizeText } from '../words/storage.ts';
+import { useWorkspace } from '../workspace/index.ts';
 import { databaseError, KEPT_PAGE, loadKept, removeKept, useLookedUp, useTablesAndKeptStamp, verifyKept, type KeptPage } from './database.ts';
-import { useSurroundings } from './surroundings.ts';
 
 const KEPT_REASONS: Record<NoKeptFiles, () => string> = {
   workspace_offline: () => t('Your AI is offline. The kept originals show once it is back.'),
@@ -45,7 +45,7 @@ function Original({ file, chosen, disabled, onToggle }: { file: KeptFileInfo; ch
 export function KeptOriginals() {
   const [offset, setOffset] = useState(0);
   const stamp = useTablesAndKeptStamp();
-  const { workspace } = useSurroundings();
+  const workspace = useWorkspace();
   const { value: page, error, busy, again } = useLookedUp(() => loadKept(offset), `${offset} ${stamp} ${workspace?.online}`);
   // While a check of the checksums goes on, the list is asked again now and then.
   useEffect(() => {

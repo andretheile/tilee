@@ -11,6 +11,7 @@ import { fullTime } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { useKept, type AskStop, type MyAnswer } from '../server/index.ts';
 import { widgetRef } from '../shared/index.ts';
+import { answerPeople } from '../tile/index.ts';
 import { askStops, unstopAsks } from './asks.ts';
 import { answers, clearOwnMarks } from './shares.ts';
 import { useSurroundings } from './surroundings.ts';
@@ -96,7 +97,7 @@ function valueText(value: unknown): string {
 }
 
 function AnswerRow({ row }: { row: MyAnswer }) {
-  const { handle, answerTile } = useSurroundings();
+  const { handle } = useSurroundings();
   const own = row.owner.handle === handle;
   const { busy, error, run } = useAction();
   const yes = row.answer === 'yes';
@@ -109,7 +110,7 @@ function AnswerRow({ row }: { row: MyAnswer }) {
             type="button"
             className="button button-small"
             disabled={busy !== null}
-            onClick={() => void run(() => answerTile(own ? row.widget : widgetRef(row.owner.handle, row.widget), yes ? 'no' : 'yes'), 'answer')}
+            onClick={() => void run(() => answerPeople(own ? row.widget : widgetRef(row.owner.handle, row.widget), yes ? 'no' : 'yes'), 'answer')}
           >
             {busy === 'answer' ? <SpinnerIcon size={12} /> : null} {yes ? t('Use it without my name') : t('Show my name')}
           </button>

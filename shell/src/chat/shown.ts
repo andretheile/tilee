@@ -1,10 +1,10 @@
 // Which conversation the chat shows and whether it is open, and what there is to say of the conversations that it does not
 // show: something new in one, a run that goes, and how the person's last run ended.
 
+import { session } from '../entry/index.ts';
 import { held } from '../parts/held.ts';
 import type { Conversation } from '../server/index.ts';
 import { DEFAULT_CONVERSATION } from '../shared/index.ts';
-import { around } from './around.ts';
 
 interface Shown {
   isOpen: boolean;
@@ -85,6 +85,6 @@ export function onlyThese(there: ReadonlySet<Conversation>): void {
 }
 
 // Without the builder the chat shows the assistant.
-around.subscribe(() => {
-  if (around.get().noBuilder && shown.get().tab === 'builder') choose(DEFAULT_CONVERSATION);
+session.subscribe(() => {
+  if (session.get().noBuilder && shown.get().tab === 'builder') choose(DEFAULT_CONVERSATION);
 });

@@ -127,7 +127,7 @@ describe('the page keeps the catalog and the help out of its main script', () =>
     };
     walk(SHELL_SRC);
     // `import { x } from '…/de.ts'`, also over several lines; `import type` and `import('…')` are fine.
-    const asValue = /^import\s+(?!type\b)[^;]*?from\s+'(?:[^']*\/)?(?:i18n\/de|help\/de|help\/en|\.\/de|said-table)\.ts';/ms;
+    const asValue = /^import\s+(?!type\b)[^;]*?from\s+'(?:[^']*\/)?(?:i18n\/de(?:\/\w+)?|help\/de|help\/en|\.\/de|said-table)\.ts';/ms;
     const found = files.filter((file) => asValue.test(fs.readFileSync(file, 'utf8'))).map((file) => path.relative(SHELL_SRC, file));
     expect(found).toEqual([]);
   });

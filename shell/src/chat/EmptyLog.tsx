@@ -1,11 +1,11 @@
 // A conversation in which nothing was said yet: whom one talks to, and first requests, which go into the input as they are.
 
 import type { ReactNode } from 'react';
+import { session } from '../entry/index.ts';
 import { linkTo } from '../hooks.ts';
 import { noBuilderSentence } from '../i18n/errors.ts';
 import { t } from '../i18n/index.ts';
 import type { ChatMode } from '../shared/index.ts';
-import { useAround } from './around.ts';
 import { Suggests } from './Suggests.tsx';
 import type { ChatStatus } from './use-standing.ts';
 
@@ -17,7 +17,7 @@ interface Props {
 }
 
 export function EmptyLog({ mode, tileTitle, status, onSuggest }: Props) {
-  const { onHub, noBuilder } = useAround();
+  const { onHub, noBuilder } = session.use();
   const says = (title: string, more?: ReactNode) => (
     <>
       <p className="chat-empty-title">{title}</p>

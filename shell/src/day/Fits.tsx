@@ -7,6 +7,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { useAction } from '../action.ts';
 import { AlertIcon, CheckIcon, CloseIcon, FitsIcon, RefreshIcon, SpinnerIcon, TrashIcon, WarningIcon } from '../components/icons.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
+import { session } from '../entry/index.ts';
 import { errorSentence } from '../error-sentence.ts';
 import { navigate } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
@@ -153,7 +154,7 @@ export function repairRule(onHub: boolean, rule: { id: string; say: string }): (
 
 /** The settings' "What must fit": the person's rules and the proposals that wait. */
 export function FitsPanel() {
-  const { onHub } = useSurroundings();
+  const { onHub } = session.use();
   const { value, error } = useKept(fits);
   const [busy, setBusy] = useState(false);
   useEffect(() => void fits.load(), []);
@@ -207,8 +208,8 @@ function Watched({ info, busy, onBusy }: { info: FitRuleInfo; busy: boolean; onB
   const { id, rule, tiles, result, on } = info;
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const around = useSurroundings();
-  const repair = result?.can === false ? repairRule(around.onHub, { id, say: rule.say }) : null;
+  const { onHub } = session.use();
+  const repair = result?.can === false ? repairRule(onHub, { id, say: rule.say }) : null;
   const last = lastCheck(info);
   const act = async (action: () => Promise<void>) => {
     onBusy(true);

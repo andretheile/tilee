@@ -2,9 +2,10 @@
 // people who have it, and the step that asks for the person's name.
 
 import { useState } from 'react';
+import { session } from '../entry/index.ts';
 import type { OwnTile, TileAddition } from '../parts/tile-additions.ts';
-import { useKept } from '../server/index.ts';
-import type { ShareAccess, TileAskRequest } from '../shared/index.ts';
+import { useKept, type ShareAccess } from '../server/index.ts';
+import type { TileAskRequest } from '../shared/index.ts';
 import { wall } from '../wall.ts';
 import { useAsks, useFrameAsks, usePreparedAsks, waitsForMe, type AskStart } from './asks.ts';
 import { AudienceBadge, audienceTitle, isShared } from './who-sees.tsx';
@@ -33,7 +34,8 @@ export function useWhoSees({ name, board, info }: OwnTile): TileAddition {
  * and not on a wall (wall.ts), where whoever stands in front of it would ask or answer for its account.
  */
 export function useQuestions(tile: string, title: string, access?: ShareAccess) {
-  const { board, acting } = useSurroundings();
+  const { board } = useSurroundings();
+  const { acting } = session.use();
   const audience = audienceIn(useKept(shares).value, tile);
   const named = access === undefined ? Boolean(audience.persons?.length || audience.lists.length > 0) : access === 'edit';
   const mayAsk = !wall && board.mode === 'server' && named && !acting;

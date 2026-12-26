@@ -1,18 +1,13 @@
-// What the day looks at that other areas have: whose board it is, and which tiles are on it. The page gives it
-// (page/day.tsx) as long as those areas' answers have no types from the hub; then the day asks for them itself, as for its
-// own.
+// What the day looks at that other areas have: whose board it is, which tiles are on it, and who sees them. The page gives
+// it (page/day.tsx).
 
 import { createContext, useContext } from 'react';
-import type { WorkspaceStatus } from '../shared/index.ts';
 
 export interface Surroundings {
   /** What the server is called here. */
   appName: string;
   /** The person's account; null on a hub without accounts, which has no notices and no channels. */
   account: string | null;
-  /** The board lives on the hub: the person has no AI yet. */
-  onHub: boolean;
-  workspace: WorkspaceStatus | null;
   /** The person's own tiles, by their titles. */
   tiles: readonly { name: string; title: string }[];
   /** Who sees a tile of theirs, in a sentence. */

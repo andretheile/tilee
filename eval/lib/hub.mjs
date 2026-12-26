@@ -1,4 +1,4 @@
-// A hub driven over HTTP the way the page drives it (shell/src/client.ts): signed in with a handle
+// A hub driven over HTTP the way the page drives it (shell/src/server): signed in with a handle
 // and a password (POST /api/session), the session cookie on every request, and an Origin equal to
 // the hub's own on every request that changes something (the hub refuses a signed-in change
 // without it). One event stream (GET /api/events) is held open while the benchmark runs: it

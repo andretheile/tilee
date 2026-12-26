@@ -1,4 +1,4 @@
-// A stand-in for a person's open board (shell/src/client.ts), through the path a browser takes:
+// A stand-in for a person's open board (shell/src/page/session.ts), through the path a browser takes:
 // it signs in with the handle and the password (POST /api/session), and at load asks what the board
 // asks (the board, then the event stream, the account, the assets, the shares, the agents, the
 // connections, the jobs and the onboarding), then for every tile its document from the second
@@ -28,7 +28,7 @@ const ENDED = new Set(['done', 'failed', 'cancelled']);
 const RUN_WAIT_MS = 120_000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const SEARCH_WORDS = ['birthday', 'list', 'money', 'week', 'reading', 'chores', 'contract', 'habit'];
-/** The page's wait after a `notices` event: random, up to this long (NOTICES_SPREAD_MS in shell/src/client.ts). */
+/** The page's wait after a `notices` event: random, up to this long (`within` in shell/src/server/kept.ts). */
 const NOTICES_SPREAD_MS = 3000;
 
 export class StandInPage {

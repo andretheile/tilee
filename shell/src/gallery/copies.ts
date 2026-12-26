@@ -4,8 +4,8 @@
 import { useAction } from '../action.ts';
 import { language } from '../i18n/index.ts';
 import { held, useHeld } from '../parts/held.ts';
+import { toChat } from '../parts/to-chat.ts';
 import { ask, askOnce, endedRun, hear, type ChatEvent, type CopyStanding, type LibraryEntryFull, type PreparedOffer } from '../server/index.ts';
-import { useSurroundings } from './surroundings.ts';
 
 /** The copy as it is now, judged by the hub; 404 `not_prepared` when there is none. */
 export const preparedCopy = (tile: string): Promise<PreparedOffer> => ask('GET /api/library/prepared/{tile}', { tile, query: { lang: language() } });
@@ -43,12 +43,11 @@ export interface CopyAsk {
 
 /** The builder's work on a tile's copy, as every part of the page that shows the copy sees it. */
 export function useCopyAsk(tile: string): CopyAsk {
-  const { startBuilder } = useSurroundings();
   const { busy, error, run } = useAction();
   const asked = useHeld(asks)[tile];
   const start = async (request: string) => {
-    const id = await startBuilder(request);
-    if (id) asks.set({ ...asks.get(), [tile]: { run: id, ended: false } });
+    const { run } = await toChat.send(request, 'builder');
+    if (run) asks.set({ ...asks.get(), [tile]: { run: run.id, ended: false } });
   };
   return {
     working: busy !== null || asked?.ended === false,

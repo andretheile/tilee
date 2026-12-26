@@ -4,7 +4,7 @@
 // only, follows the widget live, and says so as soon as the link stops working.
 
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { StandardBackdrop } from '../components/Backdrop.tsx';
+import { StandardBackdrop } from '../look/index.ts';
 import { type Connection, ConnectionIndicator } from '../components/Connection.tsx';
 import { BoardMark, LockIcon } from '../components/icons.tsx';
 import { useApplyTheme, useThemeTokens } from '../hooks.ts';
