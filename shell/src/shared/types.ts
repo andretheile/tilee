@@ -1963,8 +1963,8 @@ export type TriggerType =
   | 'restore' | 'refresh' | 'sync' | 'sleep' | 'logout' | 'login-start' | 'login-code' | 'login-cancel' | 'agent-run'
   | 'run-cancel' | 'board-edit' | 'access-set' | 'pause' | 'resume' | 'agent-check' | 'secret-set' | 'secret-delete'
   | 'mail-set' | 'mail-test' | 'mail-delete' | 'connect-start' | 'connect-code' | 'connect-cancel' | 'library-take'
-  | 'memory-tile' | 'script-write' | 'script-read' | 'library-update-check' | 'library-update' | 'playbook-set'
-  | 'kept-verify' | 'tiles';
+  | 'memory-tile' | 'script-write' | 'script-read' | 'library-update-check' | 'library-update-page'
+  | 'library-update-merge' | 'library-update' | 'playbook-set' | 'kept-verify' | 'tiles';
 
 /**
  * How a trigger ended: answered by the runner, or failed after 60 seconds without an answer. It
@@ -3233,6 +3233,8 @@ export interface ChatMessage {
    * tile's copy is older than this answer, says that it changed since and offers to make a new copy.
    */
   changedOffered?: string[];
+  /** The tiles the builder made one of with their newer version: the page has a button that shows each. */
+  merged?: string[];
   /**
    * On a builder's answer: the tiles whose instructions for the assistant (`playbooks/<widget>.md`)
    * the run wrote, changed or removed, at most three. The page says so under the answer, with a way

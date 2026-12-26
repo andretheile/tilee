@@ -64,8 +64,13 @@ impl Turn<'_> {
     /// [`CHANGED`](super::CHANGED) where it would replace what somebody changed there and did not commit. `what` is the word
     /// for it in git's own record.
     pub async fn commit(&self, edits: &[Edit], what: &str, message: &str) -> Result<Option<String>> {
-        let made = self.git.commit_and_make(edits, what, message).await?;
-        self.adopt(edits.iter().map(Edit::path)).await;
+        self.commit_each(&[(edits, message)], what).await
+    }
+
+    /// The same with several changes, each in a commit of its own: either all of them are made, or none.
+    pub async fn commit_each(&self, changes: &[(&[Edit], &str)], what: &str) -> Result<Option<String>> {
+        let made = self.git.commit_and_make(changes, what).await?;
+        self.adopt(changes.iter().flat_map(|(edits, _)| edits.iter().map(Edit::path))).await;
         Ok(made)
     }
 

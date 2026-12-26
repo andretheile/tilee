@@ -4,7 +4,7 @@
 
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
-import { ChangedOffer, FoundTiles, PreparedCopy, usePageChat } from '../components/Chat.tsx';
+import { ChangedOffer, FoundTiles, MergedTile, PreparedCopy, usePageChat } from '../components/Chat.tsx';
 import { BackToBoard, EditNotice, firstSteps, openSettingsFrom, TopBar, ToTop } from '../components/Chrome.tsx';
 import { FirstTiles } from '../components/FirstSteps.tsx';
 import { PageFoot } from '../components/Foot.tsx';
@@ -14,7 +14,7 @@ import { ActingBanner } from '../components/PageAccounts.tsx';
 import { settingsSections } from '../components/settings-entries.ts';
 import { CopiesForOthers, useSharing } from '../components/ShareDialog.tsx';
 import { tileOffers } from '../components/Tile.tsx';
-import { ChangedHint, ChatCopy, GalleryPage, OfferCards, ProposalsSettings, ShareCopies, ShareLook, SuggestTiles, SurroundingsProvider, TileUpdateDialog, type Surroundings } from '../gallery/index.ts';
+import { ChangedHint, ChatCopy, GalleryPage, MergedHint, OfferCards, ProposalsSettings, ShareCopies, ShareLook, SuggestTiles, SurroundingsProvider, TileUpdateDialog, type Surroundings } from '../gallery/index.ts';
 import { navigate } from '../hooks.ts';
 import { LookForOthers } from '../parts/look-for-others.ts';
 import { withFocus, type OwnTile, type TileAddition } from '../parts/tile-additions.ts';
@@ -29,6 +29,7 @@ FirstTiles.fill(SuggestTiles);
 FoundTiles.fill(OfferCards);
 PreparedCopy.fill(ChatCopy);
 ChangedOffer.fill(ChangedHint);
+MergedTile.fill(MergedHint);
 CopiesForOthers.fill(ShareCopies);
 LookForOthers.fill(ShareLook);
 settingsSections.add({ entry: 'proposals', Content: ProposalsSettings });
@@ -53,6 +54,7 @@ function toFirstSteps(part: 'tiles' | 'ai'): void {
 const DOES: Omit<Surroundings, 'board' | 'tokens' | 'theme' | 'triedLook' | 'onHub' | 'noBuilder' | 'admin' | 'myName' | 'askWhatFits'> = {
   refreshBoard: () => client.refreshBoard(),
   tryLook: (look) => client.tryLook(look),
+  contentsOf: (tile) => client.contentsOf(tile),
   showTile: (tile) => client.showTile(tile),
   showCopies: (tile) => client.askShare(tile),
   // The settings have every way to one; a server that offers none has no such entry, and the card says so.

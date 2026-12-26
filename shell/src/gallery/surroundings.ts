@@ -24,6 +24,8 @@ export interface Surroundings {
   triedLook: string | null;
   /** Shows the page in a look, one of their own by its name; null goes back. The page says how to keep it. */
   tryLook: (look: string | OfferedLook | null) => void;
+  /** What a tile of the person's holds now. */
+  contentsOf: (tile: string) => Promise<unknown>;
   /** The board goes to the tile, as soon as it shows. */
   showTile: (tile: string) => void;
   /** Leads to the tile's copies for others, where it is shared. */

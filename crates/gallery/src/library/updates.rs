@@ -2,7 +2,8 @@
 //!
 //! The person reads first what that changes, from the tile as it is now, which only its workspace knows, to the new version.
 //! Their yes names both, so that nothing is written that they did not read, and nothing they changed meanwhile is lost.
-//! What a tile holds stays. A board on the hub has nobody who could write it, so a tile there is taken anew.
+//! What a tile holds stays. When they changed the tile, their changes can stay too: the workspace merges both, or their builder
+//! does, and what comes of it is seen before the yes. A board on the hub has nobody who could write it, so a tile there is taken anew.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -19,9 +20,10 @@ use tilee_kit::{Answer, Caller, Refusal};
 use tilee_rules::hash::Sha256;
 use tilee_rules::manifest::TakenFrom;
 use tilee_rules::names::TileName;
-use tilee_rules::taken::{Facts, File, Tile};
+use tilee_rules::said::Sentence;
+use tilee_rules::taken::{FILE_MAX_BYTES, Facts, File, Tile, merged};
 use tilee_workbench::projects::{Standing, standing};
-use tilee_workspaces::{Trigger, Why};
+use tilee_workspaces::{Outcome, Trigger, Why};
 
 use super::arriving::{Coming, OnItsWay};
 use super::changes::{Change, Changes};
@@ -40,10 +42,22 @@ pub struct Yes {
     agreed: Agreed,
     /// The hash of the tile as it was when they read what changes.
     base: Sha256,
+    /// The hash of the merged tile that they saw, when their own changes are to stay.
+    merged: Option<Sha256>,
     /// The hash of the instructions that the assistant followed then, or null. Missing when none were shown.
     #[serde(default, deserialize_with = "there")]
     #[schemars(with = "Option<Sha256>", extend("null" = true))]
     playbook_base: Option<Option<Sha256>>,
+}
+
+/// The two that the builder is to merge, as the person was shown them.
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "TileMergeRequest")]
+pub struct ToMerge {
+    /// The hash of the new version.
+    hash: Sha256,
+    /// The hash of the tile as it was.
+    base: Sha256,
 }
 
 /// Tells null from nothing at all.
@@ -69,12 +83,44 @@ pub struct Update {
     /// The scripts that come or change, when somebody else wrote them.
     script_files: Vec<File>,
     project: Option<SetsUp>,
-    /// Somebody changed the tile since it was taken, and that would be gone.
+    /// Somebody changed the tile since it was taken. That would be gone with the new version alone.
     edited: bool,
+    /// The tile with both, what they changed and what is new. Null when nobody changed it, and when its workspace is too old to
+    /// merge them.
+    merge: Option<Merge>,
     /// What the yes names: the new version, and the tile as it is.
     hash: String,
     base: String,
     playbook: Option<ShownPlaybook>,
+}
+
+/// How far a tile that somebody changed and its new version are one.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "TileUpdateMerge")]
+struct Merge {
+    /// What came of it. Null while there is something that the builder has to settle.
+    tile: Option<Merged>,
+    /// The builder merged them.
+    by_builder: bool,
+    /// The files in which both changed the same.
+    both: Vec<String>,
+    /// Nobody knows how the tile was when it was taken, so nobody can tell what was changed in it.
+    unknown: bool,
+    /// The builder has what it needs to merge them.
+    laid_out: bool,
+}
+
+/// A tile with what its person changed in it and with what is new.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "TileUpdateMerged")]
+struct Merged {
+    /// What the yes names.
+    hash: String,
+    /// Where it is shown.
+    preview: Option<String>,
+    /// What it changes of the tile as it is now.
+    changes: Changes,
 }
 
 /// What a tile was taken from: something that somebody here offers, a starter, or an idea of a gallery.
@@ -116,6 +162,16 @@ struct ShownPlaybook {
 }
 
 /// The newest version of what a tile was taken from.
+struct Newest {
+    board: Arc<Board>,
+    /// What the tile says of where it is from.
+    from: TakenFrom,
+    whole: Whole,
+    /// What is written.
+    copy: Tile,
+}
+
+/// The same with all that it changes.
 struct Next {
     /// What the tile is called now, and what it says of where it is from.
     title: String,
@@ -145,7 +201,7 @@ impl Library {
     /// What the newest version changes in a tile, before its person says yes.
     pub async fn update(&self, reader: &Reader, tile: &TileName) -> Answer<Update> {
         let next = self.next(reader, tile).await?;
-        let now = self.as_it_is(&reader.account, tile, &next.from.entry).await?;
+        let (now, both) = self.as_it_is(&reader.account, tile, &next).await?;
         let Next { title, from, whole, copy, facts, project, playbook, .. } = next;
         let changes = Changes::between(&now, &facts);
         let is_strange = whole.is_a_strangers(&reader.account);
@@ -154,6 +210,13 @@ impl Library {
             Id::Offer(_) | Id::LookOffer(_) => (IsFrom::Entry, false),
             Id::Idea(..) | Id::Project(..) | Id::Look(..) => (IsFrom::Idea, false),
         };
+        let merge = both.map(|merged::Told { tile: both, by_builder, both: files, unknown, laid_out }| Merge {
+            tile: both.map(|both| Merged { preview: self.preview_of_merged(reader, tile, &both.hash), changes: Changes::between(&now, &both), hash: both.hash }),
+            by_builder,
+            both: files,
+            unknown,
+            laid_out,
+        });
         let source: Shown<'_> = whole.entry.shown(reader, None, Vec::new(), None);
         Ok(Update {
             widget: tile.clone(),
@@ -166,6 +229,7 @@ impl Library {
             changes,
             project,
             edited: from.hash.as_ref() != Some(&now.hash),
+            merge,
             hash: facts.hash,
             base: now.hash,
             playbook,
@@ -186,6 +250,7 @@ impl Library {
         let id = random_id();
         let known = Trigger::new("library-update").known_as(&id).for_pages(json!({ "widget": tile, "entry": from.entry }));
         let trigger = known.clone().with("widget", tile).with("entry", &from.entry).with("version", version).with("base", &yes.base).with("files", copy.files());
+        let trigger = yes.merged.iter().fold(trigger, |trigger, merged| trigger.with("merged", merged));
         let trigger = whole.runs().into_iter().fold(trigger, |trigger, project| trigger.with("project", project));
         let trigger = match comes {
             Some(Comes::Asked | Comes::Without { is_own: false }) => {
@@ -212,19 +277,52 @@ impl Library {
         self.arrives(caller, coming, sends, move |why| workspaces.gives_up(&account, known, why)).await
     }
 
+    /// Gives the builder of a tile's person what it needs to merge the tile with its new version, as they were shown both.
+    pub async fn lay_out(&self, reader: &Reader, tile: &TileName, ToMerge { hash, base }: &ToMerge) -> Answer<()> {
+        let next = self.next(reader, tile).await?;
+        if next.facts.hash != **hash {
+            return Err(changed("what this tile was taken from changed since the update was shown; show it again".into()));
+        }
+        let ask = Trigger::new("library-update-merge").with("widget", tile).with("entry", &next.from.entry).with("base", base).with("files", next.copy.files());
+        self.is_done(&reader.account, ask).await.map(drop)
+    }
+
+    /// The page of a tile of this account that is merged with its newest version, when its hash still begins so.
+    pub(super) async fn merged_page(&self, account: &Arc<str>, tile: &TileName, hash: &str) -> Answer<Option<String>> {
+        #[derive(Deserialize)]
+        struct Shows {
+            merged: Option<Page>,
+        }
+        #[derive(Deserialize)]
+        struct Page {
+            hash: Sha256,
+            page: String,
+        }
+        // What cannot be updated any more has no such page either.
+        let Ok(Newest { from, copy, .. }) = self.newest(account, tile).await else { return Ok(None) };
+        let ask = Trigger::new("library-update-page").with("widget", tile).with("entry", &from.entry).with("files", copy.files()).only_asks().wakes(Why::Take);
+        let Shows { merged } = self.workspaces.ask_for(account, ask).await?;
+        Ok(merged.filter(|merged| merged.hash.starts_with(hash) && merged.page.len() <= FILE_MAX_BYTES).map(|merged| merged.page))
+    }
+
+    /// The newest version of what a tile was taken from.
+    async fn newest(&self, account: &Arc<str>, name: &TileName) -> Answer<Newest> {
+        let board = self.boards.board(account, View::Draft).await?;
+        let no_source = || Refusal::missing("no_source", "this tile has no record of where it was taken from, so it cannot be updated");
+        let (id, from) = board.tiles.get(name).and_then(source).map(|(id, from)| (id, from.clone())).ok_or_else(no_source)?;
+        let gone = || Refusal::new(StatusCode::GONE, "source_gone", "what this tile was taken from is not in the gallery any more");
+        let whole = self.stock.whole(id).await?.ok_or_else(gone)?;
+        let copy = whole.copy(&self.stock.sources).ok_or_else(gone)?;
+        Ok(Newest { board, from, whole, copy })
+    }
+
     /// The newest version for a tile of the reader's, if there is one that they do not have.
     async fn next(&self, reader: &Reader, name: &TileName) -> Answer<Next> {
         let account = &reader.account;
         if self.is_on_hub(account).await? {
             return Err(needs_workspace("an update of a tile is made in a workspace; this board lives on the hub"));
         }
-        let board = self.boards.board(account, View::Draft).await?;
-        let of = |tile| Some((tile, source(tile)?));
-        let (tile, (id, from)) =
-            board.tiles.get(name).and_then(of).ok_or_else(|| Refusal::missing("no_source", "this tile has no record of where it was taken from, so it cannot be updated"))?;
-        let gone = || Refusal::new(StatusCode::GONE, "source_gone", "what this tile was taken from is not in the gallery any more");
-        let whole = self.stock.whole(id).await?.ok_or_else(gone)?;
-        let copy = whole.copy(&self.stock.sources).ok_or_else(gone)?;
+        let Newest { board, from, whole, copy } = self.newest(account, name).await?;
         let facts = copy.facts();
         let is_newer = match whole.entry.id {
             Id::Starter(_) => from.hash.as_ref() != Some(&facts.hash),
@@ -235,7 +333,8 @@ impl Library {
         }
         let project = self.sets_up(reader, &whole).await?;
         let (playbook, comes) = self.follows_then(account, name, &board, &whole, project.is_some()).await?;
-        Ok(Next { title: tile.manifest.title_in(reader.language).to_owned(), from: from.clone(), whole, copy, facts, project, playbook, comes })
+        let title = board.tiles.get(name).map(|tile| tile.manifest.title_in(reader.language).to_owned()).unwrap_or_default();
+        Ok(Next { title, from, whole, copy, facts, project, playbook, comes })
     }
 
     /// What has to be done in the workspace for the project of a new version.
@@ -306,20 +405,22 @@ impl Library {
         Ok((shown, comes))
     }
 
-    /// What a tile is made of at this moment, which its workspace says.
-    async fn as_it_is(&self, account: &Arc<str>, tile: &TileName, entry: &str) -> Answer<Facts> {
-        let ask = Trigger::new("library-update-check").with("widget", tile).with("entry", entry).only_asks().wakes(Why::Take);
+    /// What a tile is made of at this moment, which its workspace says, and how far it and the new version are one when
+    /// somebody changed it.
+    async fn as_it_is(&self, account: &Arc<str>, tile: &TileName, Next { from, copy, .. }: &Next) -> Answer<(Facts, Option<merged::Told>)> {
+        let ask = Trigger::new("library-update-check").with("widget", tile).with("entry", &from.entry).with("files", copy.files()).only_asks().wakes(Why::Take);
+        let outcome = self.is_done(account, ask).await?;
+        let (now, both) = (outcome.said("tile"), outcome.said("merged"));
+        Ok((now.ok_or_else(|| refused(outcome.message))?, both))
+    }
+
+    /// Asks a workspace for something. What it refuses is refused here in its words.
+    async fn is_done(&self, account: &str, ask: Trigger) -> Answer<Outcome> {
         let outcome = self.workspaces.ask(account, ask).await?.outcome().await;
         if outcome.timed_out {
             return Err(Refusal::workspace_offline());
         }
-        outcome.said::<Facts>("tile").filter(|_| outcome.ok).ok_or_else(|| {
-            let refusal = Refusal::new(StatusCode::UNPROCESSABLE_ENTITY, "refused", outcome.message.text);
-            match outcome.message.said {
-                Some(said) => refusal.saying(said),
-                None => refusal,
-            }
-        })
+        if outcome.ok { Ok(outcome) } else { Err(refused(outcome.message)) }
     }
 
     /// Tells the chat what became of the instructions of a tile that has a new version now.
@@ -337,6 +438,14 @@ impl Library {
         if let Err(error) = noted.await {
             self.kit.log.warn("library.take-answer", &[("account", &format_args!("@{account}")), ("error", &error)]);
         }
+    }
+}
+
+fn refused(Sentence { text, said }: Sentence) -> Refusal {
+    let refusal = Refusal::new(StatusCode::UNPROCESSABLE_ENTITY, "refused", text);
+    match said {
+        Some(said) => refusal.saying(said),
+        None => refusal,
     }
 }
 

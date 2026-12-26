@@ -173,6 +173,20 @@ export type ChangedFile = {
   removed: number | null;
 };
 
+export type Changes = {
+  /** Its page is another one. */
+  page: boolean;
+  scripts: Array<TileUpdateScript>;
+  secretsAdded: Array<string>;
+  secretsRemoved: Array<string>;
+  hostsAdded: Array<string>;
+  /** It keeps what it holds in another form. */
+  dataVersion: {
+    from: number;
+    to: number;
+  } | null;
+};
+
 /** A way to reach a person. Several are always named in this order. */
 export type ChannelName = 'telegram' | 'mail' | 'device';
 
@@ -2963,6 +2977,14 @@ export type ThemeFont = 'atelier' | 'system' | 'serif' | 'mono' | 'rounded';
 
 export type ThemeStyle = 'day' | 'glaze' | 'leaf' | 'lines' | 'terminal' | 'calm' | 'atelier' | 'clean' | 'paper' | 'contrast' | 'soft' | 'neon';
 
+/** The two that the builder is to merge, as the person was shown them. */
+export type TileMergeRequest = {
+  /** The hash of the new version. */
+  hash: Sha256;
+  /** The hash of the tile as it was. */
+  base: Sha256;
+};
+
 /** A tile's name, `widgets/<name>/` in a workspace. A folder of a board, a site and a source that publishes are named by the same rule. */
 export type TileName = string;
 
@@ -3058,12 +3080,38 @@ export type TileUpdate = {
     change: 'added' | 'changed' | 'removed';
     view: EntryProjectView;
   } | null;
-  /** Somebody changed the tile since it was taken, and that would be gone. */
+  /** Somebody changed the tile since it was taken. That would be gone with the new version alone. */
   edited: boolean;
+  /** The tile with both, what they changed and what is new. Null when nobody changed it, and when its workspace is too old to merge them. */
+  merge: TileUpdateMerge | null;
   /** What the yes names: the new version, and the tile as it is. */
   hash: string;
   base: string;
   playbook: TileUpdatePlaybook | null;
+};
+
+/** How far a tile that somebody changed and its new version are one. */
+export type TileUpdateMerge = {
+  /** What came of it. Null while there is something that the builder has to settle. */
+  tile: TileUpdateMerged | null;
+  /** The builder merged them. */
+  byBuilder: boolean;
+  /** The files in which both changed the same. */
+  both: Array<string>;
+  /** Nobody knows how the tile was when it was taken, so nobody can tell what was changed in it. */
+  unknown: boolean;
+  /** The builder has what it needs to merge them. */
+  laidOut: boolean;
+};
+
+/** A tile with what its person changed in it and with what is new. */
+export type TileUpdateMerged = {
+  /** What the yes names. */
+  hash: string;
+  /** Where it is shown. */
+  preview: string | null;
+  /** What it changes of the tile as it is now. */
+  changes: Changes;
 };
 
 /** What becomes of the instructions that the assistant follows for the tile. */
@@ -3095,6 +3143,8 @@ export type TileUpdateRequest = {
   playbook?: Sha256 | 'no';
   /** The hash of the tile as it was when they read what changes. */
   base: Sha256;
+  /** The hash of the merged tile that they saw, when their own changes are to stay. */
+  merged?: Sha256;
   /** The hash of the instructions that the assistant followed then, or null. Missing when none were shown. */
   playbookBase?: Sha256 | null;
 };
@@ -3331,6 +3381,7 @@ export interface Routes {
   'GET /api/library/standing/{tile}': { answer: CopyStanding };
   'GET /api/library/updates/{tile}': { query: LibraryAsked; answer: TileUpdate };
   'POST /api/library/updates/{tile}': { query: LibraryAsked; body: TileUpdateRequest; answer: OnItsWay };
+  'POST /api/library/updates/{tile}/merge': { query: LibraryAsked; body: TileMergeRequest; answer: Done };
   'DELETE /api/library/{id}': { answer: Done };
   'GET /api/library/{id}': { query: LibraryAsked; answer: LibraryEntryFull };
   'GET /api/library/{id}/contribution': { answer: ContributionStanding };

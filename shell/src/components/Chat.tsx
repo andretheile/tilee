@@ -116,6 +116,8 @@ export const FoundTiles = place<{ run: string; offers: readonly OfferCard[]; ori
 export const PreparedCopy = place<{ name: string; title: string; latest: boolean }>();
 /** That the run changed a tile which others can take, at the time of the answer. */
 export const ChangedOffer = place<{ name: string; title: string; at: string }>();
+/** That the run made one tile of the person's and its newer version, for them to look at. */
+export const MergedTile = place<{ name: string; title: string }>();
 
 const TEXT_MAX = 8000;
 const NO_MESSAGES: readonly ChatMessage[] = [];
@@ -1408,12 +1410,15 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
   // changed a tile in the gallery has the hint.
   const lastCopy = new Map<string, string>();
   const lastChange = new Map<string, string>();
+  // The latest answer that made one tile of theirs and its newer version leads to it.
+  const lastMerge = new Map<string, string>();
   // A look of the person's own has its card under the latest answer that made or changed it.
   const lastLook = new Map<string, string>();
   for (const message of chat?.messages ?? []) {
     if (message.role !== 'agent') continue;
     for (const name of message.prepared ?? []) lastCopy.set(name, message.id);
     for (const name of message.changedOffered ?? []) lastChange.set(name, message.id);
+    for (const name of message.merged ?? []) lastMerge.set(name, message.id);
     for (const name of message.looks ?? []) lastLook.set(name, message.id);
   }
   // The agent's next steps stand under the newest answer only, while nothing newer was said there
@@ -1667,13 +1672,14 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                   {message.role === 'agent' && !state.noBuilder && (message.prepared ?? []).map((name) => (
                     <PreparedCopy key={name} name={name} title={titleOf(name)} latest={lastCopy.get(name) === message.id} />
                   ))}
-                  {message.role === 'agent' && ((!state.noBuilder && (message.changedOffered ?? []).some((name) => lastChange.get(name) === message.id)) || message.id === nextUnder || message.id === longUnder) && (
+                  {message.role === 'agent' && ((!state.noBuilder && ((message.changedOffered ?? []).some((name) => lastChange.get(name) === message.id) || (message.merged ?? []).some((name) => lastMerge.get(name) === message.id))) || message.id === nextUnder || message.id === longUnder) && (
                     // The next steps: the page's own first, then the agent's suggestions, one look; last, a new conversation.
                     <div className="chat-next" role="group" aria-label={t('Next steps')} data-run={message.run}>
                       {!state.noBuilder &&
                         (message.changedOffered ?? [])
                           .filter((name) => lastChange.get(name) === message.id)
                           .map((name) => <ChangedOffer key={name} name={name} title={titleOf(name)} at={message.at} />)}
+                      {!state.noBuilder && (message.merged ?? []).filter((name) => lastMerge.get(name) === message.id).map((name) => <MergedTile key={name} name={name} title={titleOf(name)} />)}
                       {message.id === nextUnder &&
                         message.next?.map((text) => (
                           // Exactly this text goes as the person's message: shown as text, never as markup.
