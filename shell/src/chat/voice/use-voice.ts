@@ -1,10 +1,9 @@
 // Voice in a chat: what of it a conversation draws, and what its composer tells it.
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { errorSentence } from '../../error-sentence.ts';
 import { language, t } from '../../i18n/index.ts';
-import { still } from '../../lite.ts';
-import { askWithBytes, type ChatMessage, type SpokenMessage } from '../../server/index.ts';
+import { still } from '../../parts/lite.ts';
+import { askWithBytes, errorSentence, type ChatMessage, type SpokenMessage } from '../../server/index.ts';
 import type { ChatView } from '../conversations.ts';
 import { canSpeak, onVoices, primeSpeech, readAloud } from './aloud.ts';
 import { answerTo } from './answer.ts';

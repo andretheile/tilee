@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { presses, type Pressed } from '../src/press.ts';
+import { presses, type Pressed } from '../src/parts/press.ts';
 
 /** An action that ends when the test says so. */
 function open() {
@@ -23,7 +23,7 @@ function part() {
   return { run, seen, busy: () => now.busy, failed: () => now.failed };
 }
 
-describe('what a press asks of the hub (useAction in shell/src/action.ts)', () => {
+describe('what a press asks of the hub (useAction in shell/src/parts/action.ts)', () => {
   it('is busy with its key until the action is over, and says whether it worked', async () => {
     const { run, busy, failed, seen } = part();
     const saving = open();

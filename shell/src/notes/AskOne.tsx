@@ -1,7 +1,7 @@
 // One question "To check" (ToCheck.tsx), as the person sees it.
 
 import { useId } from 'react';
-import { ChatIcon, CheckIcon, TrashIcon } from '../components/icons.tsx';
+import { ChatIcon, CheckIcon, TrashIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import type { CheckedNote, NoteCheckReason } from '../server/index.ts';
 import type { Question } from './checks.ts';

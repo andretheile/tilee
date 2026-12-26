@@ -5,8 +5,7 @@
 // is gone from here as well.
 
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
-import { errorSentence } from '../error-sentence.ts';
-import type { AccountUser, NotesFromOthers, ShownAnswer, ShownNotePage } from '../server/index.ts';
+import { errorSentence, type AccountUser, type NotesFromOthers, type ShownAnswer, type ShownNotePage } from '../server/index.ts';
 import { kept } from '../server/index.ts';
 import { answerShownNotes, loadNotesFromOthers, shownStampNow, useShownStamp } from './hub.ts';
 

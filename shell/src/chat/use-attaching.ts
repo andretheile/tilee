@@ -1,10 +1,9 @@
 // Attaching files to the message of one conversation: whether that is possible now, and what to say when it is not.
 
 import { useEffect, useRef, useState } from 'react';
-import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
 import { useHeld } from '../parts/held.ts';
-import { ask, type Conversation } from '../server/index.ts';
+import { ask, errorSentence, type Conversation } from '../server/index.ts';
 import { unavailableText, UPLOADS_PER_MESSAGE, type AttachedFile, type Attachments } from './attachments.ts';
 import { given } from './input.ts';
 import type { Standing } from './use-standing.ts';

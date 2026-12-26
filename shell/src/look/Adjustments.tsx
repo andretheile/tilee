@@ -2,8 +2,8 @@
 // and corners, each only where the look leaves it open.
 
 import { useId } from 'react';
-import { WithHint } from '../components/Hint.tsx';
-import { prefersDark } from '../hooks.ts';
+import { WithHint } from '../parts/Hint.tsx';
+import { prefersDark } from '../parts/hooks.ts';
 import { formatNumber, t } from '../i18n/index.ts';
 import { Segmented } from '../parts/Segmented.tsx';
 import { FONT_STACKS, presetOf, STYLE_LOOKS, themeScheme, variantsOf, type ThemeFile, type ThemeFont } from '../shared/index.ts';

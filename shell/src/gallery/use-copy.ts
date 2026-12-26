@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { errorSentence } from '../error-sentence.ts';
 import { t, useLanguage } from '../i18n/index.ts';
-import { HubError } from '../request.ts';
-import type { OwnEntryState, PreparedOffer } from '../server/index.ts';
+import { errorSentence, HubError, type OwnEntryState, type PreparedOffer } from '../server/index.ts';
 import { preparedCopy } from './copies.ts';
 import { useCopyNews } from './news.ts';
 

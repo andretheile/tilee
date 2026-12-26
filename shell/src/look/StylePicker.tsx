@@ -8,12 +8,12 @@
 import { useEffect, type ReactNode } from 'react';
 import type { OwnLook } from '../server/index.ts';
 import { lookTones, STYLE_LOOKS, THEME_PATTERNS, THEME_STYLES, themeCssVariables, themeScheme, variantsOf, type ThemeFile, type ThemePattern, type ThemeStyle, type ThemeVariant } from '../shared/index.ts';
-import { prefersDark } from '../hooks.ts';
+import { prefersDark } from '../parts/hooks.ts';
 import { formatDate, language, t } from '../i18n/index.ts';
-import { drawnTheme } from '../lite.ts';
-import { lookFonts } from '../looks/fonts.ts';
+import { drawnTheme } from '../parts/lite.ts';
+import { lookFonts } from '../parts/fonts.ts';
 import { chosenVariant, lookStyle } from './theme-file.ts';
-import { CheckIcon } from '../components/icons.tsx';
+import { CheckIcon } from '../parts/icons.tsx';
 import { Ornament } from './Ornament.tsx';
 
 interface LookText {

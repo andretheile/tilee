@@ -2,17 +2,17 @@
 // behind the bell; Bell.tsx puts them together, and the compiler says when a kind has none.
 
 import type { Session } from '../../entry/index.ts';
-import { navigate } from '../../hooks.ts';
+import { navigate } from '../../parts/hooks.ts';
 import { t } from '../../i18n/index.ts';
 import type { NoticeAction, NoticeWords, OpensWindow } from '../../parts/notice.ts';
 import type { Jobs, NoticeEntry, ProposedContents, WorkspaceSetup, BoardResponse } from '../../server/index.ts';
 import { openSettings as openWindow } from '../../parts/settings-window.ts';
 import { toChat } from '../../parts/to-chat.ts';
-import type { ShownEntry } from '../../settings-place.ts';
+import type { ShownEntry } from '../../words/settings-place.ts';
 import { folderOf } from '../../shared/index.ts';
 import { askShare } from '../../sharing/index.ts';
-import { openOnBoard } from '../../sheet.ts';
-import { showWhenThere } from '../../show-place.ts';
+import { openOnBoard } from '../../parts/sheet.ts';
+import { showWhenThere } from '../../parts/show-place.ts';
 import { shownTitle, tileNameOutside, type Task, type TileTrouble } from '../../tile/index.ts';
 
 /** What words and buttons are made of, besides the entry's own facts. */

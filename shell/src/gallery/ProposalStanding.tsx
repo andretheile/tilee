@@ -1,12 +1,10 @@
 // Where a person's proposal for everyone stands: on their card in the gallery, and among their tile's copies for others.
 
-import { useAction } from '../action.ts';
-import { SpinnerIcon } from '../components/icons.tsx';
+import { useAction } from '../parts/action.ts';
+import { SpinnerIcon } from '../parts/icons.tsx';
 import { useAccount } from '../entry/index.ts';
-import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
-import { HubError } from '../request.ts';
-import type { ProposalView } from '../server/index.ts';
+import { errorSentence, HubError, type ProposalView } from '../server/index.ts';
 import { ProblemList } from './ProblemList.tsx';
 import { proposalStateText } from './words.ts';
 

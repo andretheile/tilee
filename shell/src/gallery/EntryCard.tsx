@@ -2,19 +2,18 @@
 // withdraw it and share its copy further.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { useAction } from '../action.ts';
-import { CheckIcon, SpinnerIcon } from '../components/icons.tsx';
-import { waitingWord } from '../components/Waking.tsx';
+import { useAction } from '../parts/action.ts';
+import { CheckIcon, SpinnerIcon } from '../parts/icons.tsx';
+import { waitingWord } from '../parts/Waking.tsx';
 import { goToFirstSteps, session, useAccount } from '../entry/index.ts';
-import { linkTo, navigate } from '../hooks.ts';
+import { linkTo, navigate } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { openSettings } from '../parts/settings-window.ts';
 import { toBoard } from '../parts/to-board.ts';
 import { toChat } from '../parts/to-chat.ts';
-import { HubError } from '../request.ts';
-import type { LibraryEntry, LibraryEntryFull, TakenTile } from '../server/index.ts';
+import { HubError, type LibraryEntry, type LibraryEntryFull, type TakenTile } from '../server/index.ts';
 import { useSigninOptions } from '../server/index.ts';
-import { offersOwnWorkspace } from '../settings-place.ts';
+import { offersOwnWorkspace } from '../words/settings-place.ts';
 import { changeRequest, updateLabel } from '../words/taken-tiles.ts';
 import { CardFace, type CardsHere } from './CardFace.tsx';
 import { loadFull, withdrawEntry } from './library.ts';

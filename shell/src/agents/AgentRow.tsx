@@ -1,10 +1,10 @@
 // One agent in the settings: how it stands, and what can be done with it.
 
-import type { Action } from '../action.ts';
-import { agentRuns } from '../agent-names.ts';
-import { AlertIcon, ClockIcon, KeyIcon, SpinnerIcon } from '../components/icons.tsx';
-import { waitingWord } from '../components/Waking.tsx';
-import { fullTime } from '../hooks.ts';
+import type { Action } from '../parts/action.ts';
+import { agentRuns } from '../words/agent-names.ts';
+import { AlertIcon, ClockIcon, KeyIcon, SpinnerIcon } from '../parts/icons.tsx';
+import { waitingWord } from '../parts/Waking.tsx';
+import { fullTime } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { useHeld } from '../parts/held.ts';

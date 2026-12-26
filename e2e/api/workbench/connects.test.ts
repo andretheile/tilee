@@ -2,7 +2,7 @@
 // a link, asks for what they got there, which the page encrypts for the runner, and says how it ended.
 
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { encryptLoginCode } from '../../../shell/src/login-crypto.ts';
+import { encryptLoginCode } from '../../../shell/src/server/login-crypto.ts';
 import { triggers } from '../support/connector-world.ts';
 import { refusal, separates, upload } from '../support/database-world.ts';
 import { fakeEncrypted, runnerKey } from '../support/runner-key.ts';

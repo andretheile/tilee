@@ -2,10 +2,8 @@
 // that scripts and jobs keep. Each is asked for by the part of the settings that shows it.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
-import { HubError } from '../request.ts';
-import { ask, kept, type Answer, type AssistantGrant, type AssistantGrants, type Database } from '../server/index.ts';
+import { ask, errorSentence, HubError, kept, type Answer, type AssistantGrant, type AssistantGrants, type Database } from '../server/index.ts';
 import { stamp } from './stamp.ts';
 
 /** How much of its limits the account's data takes, with the workspace's files and database. */

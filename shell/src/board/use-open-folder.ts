@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { navigate, usePath } from '../hooks.ts';
+import { navigate, usePath } from '../parts/hooks.ts';
 import { folderByKey, folderOf, type PinnedEntry, type PinnedFolder } from '../shared/index.ts';
-import { tileAddress, WIDGET_ROUTE } from '../sheet.ts';
+import { tileAddress, WIDGET_ROUTE } from '../parts/sheet.ts';
 
 /**
  * The folder whose page is open, in place of the board's tiles, whose frames go meanwhile. `key`: the one that the address

@@ -4,9 +4,8 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { t } from '../i18n/index.ts';
-import { pageOutdated, subscribePageBuild } from '../page-build.ts';
-import { hubDown, subscribeReach } from '../reach.ts';
-import { askSigninOptionsOnce, knownSigninOptions, subscribeSigninOptions } from '../server/index.ts';
+import { pageOutdated, subscribePageBuild } from './page-build.ts';
+import { askSigninOptionsOnce, hubDown, knownSigninOptions, subscribeReach, subscribeSigninOptions } from '../server/index.ts';
 import { ReloadIcon, SpinnerIcon } from './icons.tsx';
 
 /** How a page's live stream from the hub stands. */

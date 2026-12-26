@@ -2,12 +2,10 @@
 // again (an account without one confirms through its sign-in, as everywhere the password is asked again), or no.
 
 import { useEffect, useId, useState } from 'react';
-import { SpinnerIcon, WarningIcon } from '../../components/icons.tsx';
-import { errorSentence } from '../../error-sentence.ts';
+import { SpinnerIcon, WarningIcon } from '../../parts/icons.tsx';
 import { t } from '../../i18n/index.ts';
-import { HubError } from '../../request.ts';
-import { askOnce, type AuthorizationView } from '../../server/index.ts';
-import { settingsPlace } from '../../settings-place.ts';
+import { askOnce, errorSentence, HubError, type AuthorizationView } from '../../server/index.ts';
+import { settingsPlace } from '../../words/settings-place.ts';
 import { usePasswordAgain } from '../password-again.tsx';
 import { AuthLayout } from '../signing-in/AuthLayout.tsx';
 import { AppFacts } from './AppFacts.tsx';

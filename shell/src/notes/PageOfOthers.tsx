@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from 'react';
-import { useAction } from '../action.ts';
-import { SpinnerIcon } from '../components/icons.tsx';
+import { useAction } from '../parts/action.ts';
+import { SpinnerIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import type { AccountUser } from '../server/index.ts';
 import { useOthersNotes } from './from-others.ts';

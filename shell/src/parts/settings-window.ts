@@ -1,8 +1,8 @@
 // Opens and closes the settings window, from wherever on the page. It shows over the board while the address is one of its
 // own; who draws it is no matter here.
 
-import { navigate, pushedEntry, SETTINGS_ENTRY } from '../hooks.ts';
-import { settingsOfPath, settingsPath, type SettingsFocus, type ShownEntry } from '../settings-place.ts';
+import { navigate, pushedEntry, SETTINGS_ENTRY } from './hooks.ts';
+import { settingsOfPath, settingsPath, type SettingsFocus, type ShownEntry } from '../words/settings-place.ts';
 import { store } from './store.ts';
 
 /** The part of an entry that the window shows first. */

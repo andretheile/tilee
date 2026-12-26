@@ -5,10 +5,9 @@
 // is in frame-writes.ts, what it gets only after a press in it in frame-presses.ts, when it asks a sleeping workspace again
 // in stale.ts.
 
-import type { PeopleState } from '../server/index.ts';
+import { HubError, type PeopleState } from '../server/index.ts';
 import { nowLinesOf, tileLook, type ThemeTokens } from '../shared/index.ts';
-import { sendFonts } from '../looks/fonts.ts';
-import { HubError } from '../request.ts';
+import { sendFonts } from '../parts/fonts.ts';
 import type { DataSource, PeopleChange } from './data-source.ts';
 import type { ShellToWidgetMessage, WidgetToShellMessage } from './frame-messages.ts';
 import { askOthers, frameMarks, openGraph } from './frame-presses.ts';

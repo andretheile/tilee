@@ -3,11 +3,11 @@
 // the assistant. Closed, the reading goes on: what it proposes waits under the bell.
 
 import { useId, useRef } from 'react';
-import { CloseButton } from '../components/CloseButton.tsx';
-import { SpinnerIcon } from '../components/icons.tsx';
+import { CloseButton } from '../parts/CloseButton.tsx';
+import { SpinnerIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { useHeld } from '../parts/held.ts';
-import { useWindow } from '../windows.ts';
+import { useWindow } from '../parts/windows.ts';
 import { useTitleOf } from './around.ts';
 import { askAboutReading, closeReading, fileReading, quoted, readingWords, type FileReading } from './file-reading.ts';
 import { NotKnown, ProposedLook } from './Proposed.tsx';

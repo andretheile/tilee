@@ -1,4 +1,4 @@
-import { MoveDownIcon, MoveUpIcon } from '../components/icons.tsx';
+import { MoveDownIcon, MoveUpIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 
 /**

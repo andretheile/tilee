@@ -2,7 +2,7 @@
 // to be corrected here, a note of the person's own, or a page that somebody shows them.
 
 import type { ReactNode } from 'react';
-import { Facts } from '../components/Facts.tsx';
+import { Facts } from '../parts/Facts.tsx';
 import type { PageKind } from '../server/index.ts';
 import { DoneNotice, type Done } from './Done.tsx';
 import { useNews } from './hub.ts';

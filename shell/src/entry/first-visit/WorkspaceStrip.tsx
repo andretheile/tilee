@@ -1,7 +1,7 @@
 // Where the person's workspace is, in plain words, while it is not ready: on /welcome and on the First steps card.
 
-import { AlertIcon, ClockIcon, SpinnerIcon } from '../../components/icons.tsx';
-import { useNowUntil } from '../../hooks.ts';
+import { AlertIcon, ClockIcon, SpinnerIcon } from '../../parts/icons.tsx';
+import { useNowUntil } from '../../parts/hooks.ts';
 import { t } from '../../i18n/index.ts';
 import { useServerOptions } from '../../parts/Foot.tsx';
 import type { WorkspaceSetup } from '../../server/index.ts';

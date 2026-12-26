@@ -1,13 +1,13 @@
 // The form in which the person writes a script of their own, and changes it.
 
 import { useId, useState } from 'react';
-import { useAction } from '../action.ts';
-import { SpinnerIcon } from '../components/icons.tsx';
-import { waitingWord } from '../components/Waking.tsx';
+import { useAction } from '../parts/action.ts';
+import { SpinnerIcon } from '../parts/icons.tsx';
+import { waitingWord } from '../parts/Waking.tsx';
 import { secretNameText } from '../i18n/errors.ts';
 import { t } from '../i18n/index.ts';
 import type { OwnScript, ScriptLanguage } from '../server/index.ts';
-import { settingsPlace } from '../settings-place.ts';
+import { settingsPlace } from '../words/settings-place.ts';
 import { SCRIPT_CODE_MAX, SCRIPT_LANGUAGES, SCRIPT_TIMES, SCRIPT_TITLE_MAX } from '../shared/index.ts';
 import { useWaking } from '../workspace/index.ts';
 

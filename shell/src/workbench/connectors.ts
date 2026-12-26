@@ -2,10 +2,8 @@
 // one's tiles and keys, making and removing one, and the yes to what a tile runs there.
 
 import { t } from '../i18n/index.ts';
-import { encryptSecretValue } from '../login-crypto.ts';
-import { HubError } from '../request.ts';
-import { ask, askOnce, kept, type Connector, type ConnectorToken, type TileRun } from '../server/index.ts';
-import { settingsPlace } from '../settings-place.ts';
+import { ask, askOnce, encryptSecretValue, HubError, kept, type Connector, type ConnectorToken, type TileRun } from '../server/index.ts';
+import { settingsPlace } from '../words/settings-place.ts';
 import { done, valueToStore } from './runner.ts';
 import { secretErrorText } from './secrets.ts';
 import { stamp } from './stamp.ts';

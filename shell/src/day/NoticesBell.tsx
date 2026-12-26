@@ -4,8 +4,8 @@
 // gallery, and a routine's words, are strangers' text: they are shown as text, never as markup.
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { BellIcon } from '../components/icons.tsx';
-import { replaceSearch, searchWith, useNow, useSearch } from '../hooks.ts';
+import { BellIcon } from '../parts/icons.tsx';
+import { replaceSearch, searchWith, useNow, useSearch } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import type { NoticeWords, OpensWindow, PageProblem } from '../parts/notice.ts';
 import { useKept, type NoticeEntry } from '../server/index.ts';

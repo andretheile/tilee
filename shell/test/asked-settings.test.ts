@@ -5,8 +5,8 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { stepsOf } from '../src/chat/asked-settings.ts';
-import { parseMarkdown } from '../src/markdown.ts';
-import { settingsOfPath, settingsPath } from '../src/settings-place.ts';
+import { parseMarkdown } from '../src/parts/markdown.ts';
+import { settingsOfPath, settingsPath } from '../src/words/settings-place.ts';
 import type { AgentName, AskedChange, Models, BoardResponse } from '../src/server/index.ts';
 import { keyPlaces } from '../src/workbench/asked-keys.ts';
 
@@ -80,7 +80,7 @@ describe('the pages of the settings', () => {
       expect(settingsPath(entry)).toBe(`/settings/${page}`);
     }
     // And there is none that neither list has: a new page is to be named there, or left out on purpose.
-    const source = fs.readFileSync(new URL('../src/settings-place.ts', import.meta.url), 'utf8');
+    const source = fs.readFileSync(new URL('../src/words/settings-place.ts', import.meta.url), 'utf8');
     const slugs = [.../const SLUGS[^{]*\{([^}]*)\}/.exec(source)![1]!.matchAll(/: '([a-z-]+)'/g)].map((m) => m[1]!);
     expect(slugs.toSorted()).toEqual(all.toSorted());
   });

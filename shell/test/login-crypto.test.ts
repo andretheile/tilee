@@ -1,4 +1,4 @@
-// The shell's encryption of a pasted sign-in code (shell/src/login-crypto.ts, Web Crypto), checked
+// The shell's encryption of a pasted sign-in code (shell/src/server/login-crypto.ts, Web Crypto), checked
 // against the shared test vector docs/test-vectors/login-code.json, and decrypted here with
 // node:crypto as the runner does: two independent implementations of one encryption.
 
@@ -6,7 +6,7 @@ import { createDecipheriv, createPrivateKey, createPublicKey, diffieHellman, hkd
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { base64url, encryptLoginCode, encryptSecretValue, fromBase64url, isLoginPublicJwk, type EncryptedLoginCode } from '../src/login-crypto.ts';
+import { base64url, encryptLoginCode, encryptSecretValue, fromBase64url, isLoginPublicJwk, type EncryptedLoginCode } from '../src/server/login-crypto.ts';
 
 interface Vector {
   testOnly: boolean;

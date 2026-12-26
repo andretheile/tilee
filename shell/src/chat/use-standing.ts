@@ -2,7 +2,7 @@
 
 import { agentOf, agents, availability, canRun, deadlines, useSignIn, type Availability } from '../agents/index.ts';
 import { session } from '../entry/index.ts';
-import { useNow, useNowUntil } from '../hooks.ts';
+import { useNow, useNowUntil } from '../parts/hooks.ts';
 import { canReach, isWaking } from '../rules/workspace.ts';
 import { useKept, type AgentName, type Agents } from '../server/index.ts';
 import { AGENT_NAMES, AGENT_SERVICES } from '../shared/index.ts';

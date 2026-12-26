@@ -1,9 +1,8 @@
 // With which model, and at which thinking level, one agent does one kind of run.
 
 import { useEffect, useRef, useState } from 'react';
-import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
-import type { Models, RunSetting } from '../server/index.ts';
+import { errorSentence, type Models, type RunSetting } from '../server/index.ts';
 import { AGENT_SERVICES, MODEL_NAME_MAX, modelNameProblem, type AgentName, type RunKind } from '../shared/index.ts';
 import { setModel } from './agents.ts';
 

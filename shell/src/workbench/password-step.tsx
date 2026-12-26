@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useAction } from '../action.ts';
+import { useAction } from '../parts/action.ts';
 import { usePasswordAgain } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import type { ConfirmPlace } from '../server/index.ts';

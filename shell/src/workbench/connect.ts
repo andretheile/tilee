@@ -2,13 +2,9 @@
 // open and at times asks for what the service showed. One runs at a time, and its dialog shows over whatever page is open.
 
 import { useSyncExternalStore } from 'react';
-import { errorSentence, notWoken, notWokenSentence, offlineSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
 import type { Told } from '../i18n/said.ts';
-import { encryptLoginCode, EncryptionError } from '../login-crypto.ts';
-import { UnreachableError } from '../reach.ts';
-import { HubError } from '../request.ts';
-import { ask, hear, whenMissed, whenSignedOut, type ConnectTold, type PublicKey, type TriggerOutcome } from '../server/index.ts';
+import { ask, EncryptionError, encryptLoginCode, errorSentence, hear, HubError, notWoken, notWokenSentence, offlineSentence, UnreachableError, whenMissed, whenSignedOut, type ConnectTold, type PublicKey, type TriggerOutcome } from '../server/index.ts';
 import type { Said } from '../shared/index.ts';
 
 /** A script as its dialog shows it. */

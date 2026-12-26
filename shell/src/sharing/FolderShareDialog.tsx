@@ -5,9 +5,9 @@
 // its share as before.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { useAction } from '../action.ts';
-import { CheckIcon, SpinnerIcon } from '../components/icons.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
+import { useAction } from '../parts/action.ts';
+import { CheckIcon, SpinnerIcon } from '../parts/icons.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
 import { useAccount } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { Head, useModal } from '../parts/Dialog.tsx';

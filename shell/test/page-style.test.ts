@@ -44,7 +44,7 @@ describe('the page', () => {
   });
 
   it('has no star among its icons', () => {
-    expect([...read('components/icons.tsx').matchAll(/export const (\w+)/g)].map((m) => m[1]).filter((name) => /spark|star|magic/i.test(name!))).toEqual([]);
+    expect([...read('parts/icons.tsx').matchAll(/export const (\w+)/g)].map((m) => m[1]).filter((name) => /spark|star|magic/i.test(name!))).toEqual([]);
   });
 
   it('joins no words with "·"', () => {

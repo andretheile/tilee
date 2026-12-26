@@ -1,9 +1,7 @@
 // The sentences of the invitations and of the places for new accounts.
 
-import { errorSentence } from '../../error-sentence.ts';
 import { formatDate, t } from '../../i18n/index.ts';
-import { HubError } from '../../request.ts';
-import type { Invitation, Places, Registration } from '../../server/index.ts';
+import { errorSentence, HubError, type Invitation, type Places, type Registration } from '../../server/index.ts';
 
 /** "4 people have a board, 1 invitation is waiting, 3 places are left". */
 export function placesText(places: Places): string {

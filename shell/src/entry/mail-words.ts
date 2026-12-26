@@ -1,7 +1,7 @@
 // What the page says about addresses, codes and the room for new boards.
 
 import { t } from '../i18n/index.ts';
-import { HubError } from '../request.ts';
+import { HubError } from '../server/index.ts';
 import { messageFor, PASSWORD_MIN } from './forms.tsx';
 
 /** Where an error happened: the same code has other words on the address step and on the code step. */

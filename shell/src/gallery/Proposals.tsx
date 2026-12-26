@@ -3,8 +3,8 @@
 // that is opened is in ProposalOpened.tsx.
 
 import { useEffect } from 'react';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { fullTime, relativeTime, useNow } from '../hooks.ts';
+import { LoadingRows } from '../parts/Skeleton.tsx';
+import { fullTime, relativeTime, useNow } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { useHeld } from '../parts/held.ts';
 import { useAnswer } from '../parts/use-answer.ts';

@@ -3,7 +3,7 @@
 // one and Cancel change nothing; the focus goes back to what opened it.
 
 import { useId, useState } from 'react';
-import { FolderIcon, PlusIcon } from '../components/icons.tsx';
+import { FolderIcon, PlusIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { Head, useModal } from '../parts/Dialog.tsx';
 import { FolderNameField } from '../parts/FolderNameField.tsx';

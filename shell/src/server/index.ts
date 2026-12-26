@@ -12,8 +12,15 @@ export { endedRun, type ChatEvent } from './chat-event.ts';
 export { kept, useKept, useLoaded, useOf, type Kept, type Seen } from './kept.ts';
 export { outcomeOf, outcomeThere, type TriggerOutcome } from './outcomes.ts';
 export { hear, onceUp, useHeard, whenFirstUp, whenMissed } from './stream.ts';
+export { askQuery, errorFrom, HubError, RefusedError, send, type QueryAnswer, type QueryParam } from './request.ts';
+export { errorSentence, NOT_THERE, NOT_WOKEN, notThereSentence, notWoken, notWokenSentence, offlineSentence } from './error-sentence.ts';
+export { EncryptionError, encryptLoginCode, encryptMailbox, encryptSecretValue } from './login-crypto.ts';
 export { leaving, onceForgotten, signedIn, whenLeaving, whenSignedIn, whenSignedOut } from './session.ts';
 
+// Whether the hub is there.
+export { hubDown, hubFetch, hubFetchWatched, hubGet, reconnectPause, subscribeReach, UnreachableError, whenBack } from './reach.ts';
+
 // For whoever has the session (page/session.ts).
+export { sentBefore } from './reach.ts';
 export { sendsBy, signedOut } from './session.ts';
 export { closeStream, openStream, streamOpen, type StreamHolder } from './stream.ts';

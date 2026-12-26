@@ -11,12 +11,12 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { agentOf, agents, chooseForLater } from '../../agents/index.ts';
-import { navigate } from '../../hooks.ts';
+import { navigate } from '../../parts/hooks.ts';
 import { useServerOptions } from '../../parts/Foot.tsx';
 import { held, useHeld } from '../../parts/held.ts';
 import { canReach } from '../../rules/workspace.ts';
 import { useKept, whenSignedOut, type Agents, type BoardResponse } from '../../server/index.ts';
-import { offersOwnWorkspace } from '../../settings-place.ts';
+import { offersOwnWorkspace } from '../../words/settings-place.ts';
 import { AGENT_NAMES, type AgentName, type ThemeFile } from '../../shared/index.ts';
 import { isStandardLook } from '../../look/index.ts';
 import { useWorkspace } from '../../workspace/index.ts';

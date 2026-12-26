@@ -1,14 +1,13 @@
 // Server mode: the settings of the person's public page: whether it shows, what it says about them, and who may find it.
 
 import { useEffect, useId, useState } from 'react';
-import { errorSentence } from '../error-sentence.ts';
-import { loadPage } from '../hooks.ts';
+import { loadPage } from '../parts/hooks.ts';
 import { t, tx } from '../i18n/index.ts';
-import { ask, kept, type PageChosen, type PageSettings, useKept } from '../server/index.ts';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { CheckIcon, ExternalIcon, SpinnerIcon } from '../components/icons.tsx';
-import { SwitchRow } from '../components/SwitchRow.tsx';
-import { useUnsaved } from '../components/settings-foot.tsx';
+import { ask, errorSentence, kept, useKept, type PageChosen, type PageSettings } from '../server/index.ts';
+import { LoadingRows } from '../parts/Skeleton.tsx';
+import { CheckIcon, ExternalIcon, SpinnerIcon } from '../parts/icons.tsx';
+import { SwitchRow } from '../parts/SwitchRow.tsx';
+import { useUnsaved } from '../parts/settings-foot.tsx';
 
 const ABOUT_MAX = 160;
 /** What is left of a field is said from here on: before, nobody has to count. */

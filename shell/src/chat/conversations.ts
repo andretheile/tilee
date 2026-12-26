@@ -4,8 +4,7 @@
 import { useEffect } from 'react';
 import { account, session } from '../entry/index.ts';
 import { held, useHeld } from '../parts/held.ts';
-import { HubError } from '../request.ts';
-import { ask, hear, kept, whenMissed, type ChatEvent, type ChatMessage, type Conversation, type CurrentRun, type TileChat } from '../server/index.ts';
+import { ask, hear, HubError, kept, whenMissed, type ChatEvent, type ChatMessage, type Conversation, type CurrentRun, type TileChat } from '../server/index.ts';
 import { CONVERSATIONS, conversationMode, type ChatMode } from '../shared/index.ts';
 import { shownBoard } from './around.ts';
 import { noteReport } from './reports.ts';

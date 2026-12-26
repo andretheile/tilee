@@ -1,12 +1,11 @@
 // The theme that the page shows: the board's own, one that is on its way there, one that the Look settings show before
 // anything is sent, or the board's with a look that the person only tries.
 
-import { RefusedError } from '../request.ts';
 import { t } from '../i18n/index.ts';
-import { holdReload } from '../page-build.ts';
+import { holdReload } from '../parts/page-build.ts';
 import { boardAgain, edits, type Pending } from '../parts/edits.ts';
 import { madeOf, store, type Read } from '../parts/store.ts';
-import { askOnce, outcomeOf, whenSignedOut, type BoardResponse, type OwnLook } from '../server/index.ts';
+import { askOnce, outcomeOf, RefusedError, whenSignedOut, type BoardResponse, type OwnLook } from '../server/index.ts';
 import type { ThemeFile } from '../shared/index.ts';
 import { sentTheme, withLook, type OfferedLook } from './theme-file.ts';
 

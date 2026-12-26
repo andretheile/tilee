@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { SwitchRow } from '../components/SwitchRow.tsx';
+import { SwitchRow } from '../parts/SwitchRow.tsx';
 import { t } from '../i18n/index.ts';
 import type { WorkspaceStatus } from '../server/index.ts';
 

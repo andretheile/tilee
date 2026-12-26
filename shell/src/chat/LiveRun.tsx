@@ -1,7 +1,7 @@
 // The run that goes: the answer as it is written, what the AI does, and the way to stop it.
 
-import { CheckIcon, SpinnerIcon, StopIcon } from '../components/icons.tsx';
-import { Markdown } from '../components/Markdown.tsx';
+import { CheckIcon, SpinnerIcon, StopIcon } from '../parts/icons.tsx';
+import { Markdown } from '../parts/Markdown.tsx';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import type { CurrentRun } from '../server/index.ts';

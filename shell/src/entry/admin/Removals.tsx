@@ -1,8 +1,8 @@
 // The workspaces of deleted accounts that no provisioner removed: each waits for the administrator with its command.
 
 import { useEffect, useRef, useState } from 'react';
-import { useAction } from '../../action.ts';
-import { CheckIcon, CopyIcon, SpinnerIcon, TrashIcon } from '../../components/icons.tsx';
+import { useAction } from '../../parts/action.ts';
+import { CheckIcon, CopyIcon, SpinnerIcon, TrashIcon } from '../../parts/icons.tsx';
 import { t } from '../../i18n/index.ts';
 import { ask, kept, type WorkspaceRemoval } from '../../server/index.ts';
 import { actionText, shortDay } from './words.ts';

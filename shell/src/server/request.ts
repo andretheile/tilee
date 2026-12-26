@@ -2,8 +2,8 @@
 // signed-in person's (server/ask.ts), and those for visitors, which load without that. What an error says
 // to a person is in error-sentence.ts.
 
-import { saidOf, type Said } from './shared/index.ts';
-import { t } from './i18n/index.ts';
+import { saidOf, type Said } from '../shared/index.ts';
+import { t } from '../i18n/index.ts';
 import { hubFetch, hubGet, UnreachableError, whenBack } from './reach.ts';
 
 /** A value a widget passes to its query: checked against the declared kind before anything is sent. */

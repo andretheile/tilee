@@ -1,10 +1,8 @@
 // The sentences of the administrators' list of accounts.
 
-import { errorSentence } from '../../error-sentence.ts';
-import { fullTime, relativeTime } from '../../hooks.ts';
+import { fullTime, relativeTime } from '../../parts/hooks.ts';
 import { formatDate, t } from '../../i18n/index.ts';
-import { HubError } from '../../request.ts';
-import type { AdminAccount } from '../../server/index.ts';
+import { errorSentence, HubError, type AdminAccount } from '../../server/index.ts';
 
 export function cameText(account: AdminAccount): string {
   const came = account.came;

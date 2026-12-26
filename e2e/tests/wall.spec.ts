@@ -1,4 +1,4 @@
-// The wall mode (shell/src/wall.ts, page/Wall.tsx): a tablet that shows the board all day. Only
+// The wall mode (shell/src/parts/wall.ts, page/Wall.tsx): a tablet that shows the board all day. Only
 // the tiles, kept in this browser by `?wall=1`; the way out by a touch and two presses, or the
 // keyboard; the start and the times in the settings; black at night, and the touch that ends it
 // reaches no tile; the state's age while the hub is away, for hours, and the way back; the reload

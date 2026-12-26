@@ -4,11 +4,11 @@ import { useEffect, useMemo, type ReactNode } from 'react';
 import { newFolderOf, saveLayout, useWithEachBoard } from '../board/index.ts';
 import { useAccount } from '../entry/index.ts';
 import { loadGallery, ShareCopies } from '../gallery/index.ts';
-import { useSoon } from '../hooks.ts';
+import { useSoon } from '../parts/hooks.ts';
 import { kept, type BoardResponse } from '../server/index.ts';
 import { asks, loadSharing, movesWithAsks, otherServers, PeopleStep, shares, SurroundingsProvider, useQuestions, useWhoSees, withWindows, type Surroundings } from '../sharing/index.ts';
 import { PeopleStep as PlaceOfPeopleStep, tileOffers, tileQuestions } from '../tile/index.ts';
-import { wall } from '../wall.ts';
+import { wall } from '../parts/wall.ts';
 
 tileOffers.add(useWhoSees);
 withWindows.add(loadGallery);

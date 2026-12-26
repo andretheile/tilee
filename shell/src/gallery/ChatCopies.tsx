@@ -12,7 +12,7 @@
 // tile waits for the person: they look at it and take it in the window of the update.
 
 import { useState } from 'react';
-import { ExpandIcon, SpinnerIcon, WrenchIcon } from '../components/icons.tsx';
+import { ExpandIcon, SpinnerIcon, WrenchIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { useAnswer } from '../parts/use-answer.ts';
 import { copyOutdated, copyStanding, useCopyAsk } from './copies.ts';

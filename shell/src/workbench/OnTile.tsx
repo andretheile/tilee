@@ -2,7 +2,7 @@
 // script, the question whether it may run at home), the commands in its menu, and the windows those open.
 
 import { useState } from 'react';
-import { JobIcon, PencilIcon, PlugIcon, SettingsIcon, WrenchIcon } from '../components/icons.tsx';
+import { JobIcon, PencilIcon, PlugIcon, SettingsIcon, WrenchIcon } from '../parts/icons.tsx';
 import { session } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { withFocus, type OwnTile, type TileAddition, type TileCommand } from '../parts/tile-additions.ts';

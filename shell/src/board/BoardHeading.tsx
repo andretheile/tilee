@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import { BackIcon, BoardMark, FolderIcon } from '../components/icons.tsx';
-import { dayText, useToday } from '../hooks.ts';
+import { BackIcon, BoardMark, FolderIcon } from '../parts/icons.tsx';
+import { dayText, useToday } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
-import { closeFolder } from '../sheet.ts';
+import { closeFolder } from '../parts/sheet.ts';
 
 /** In the top bar of the board: its name and the day. */
 export function BoardHeading({ title }: { title: string }) {

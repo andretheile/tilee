@@ -5,8 +5,8 @@
 // own ("At home: home").
 
 import { useId } from 'react';
-import { littleLeft, WithHint } from '../components/Hint.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
+import { littleLeft, WithHint } from '../parts/Hint.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
 import { session } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { canReach } from '../rules/workspace.ts';

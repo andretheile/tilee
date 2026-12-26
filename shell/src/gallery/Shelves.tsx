@@ -2,9 +2,9 @@
 // and the search, and a section of cards. The actions are each gallery's own, and nothing here leads to them.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { WithHint } from '../components/Hint.tsx';
-import { SearchIcon, SpinnerIcon } from '../components/icons.tsx';
-import { replaceSearch, searchWith, useSearch } from '../hooks.ts';
+import { WithHint } from '../parts/Hint.tsx';
+import { SearchIcon, SpinnerIcon } from '../parts/icons.tsx';
+import { replaceSearch, searchWith, useSearch } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import type { GalleryFilter } from './search.ts';
 

@@ -3,9 +3,9 @@
 // beside the text the list of all parts and the page's headings, folded over it on a narrower screen.
 
 import type { ReactNode, RefObject } from 'react';
-import { BackIcon, BoardMark } from '../components/icons.tsx';
-import { Markdown } from '../components/Markdown.tsx';
-import { linkTo, useMedia } from '../hooks.ts';
+import { BackIcon, BoardMark } from '../parts/icons.tsx';
+import { Markdown } from '../parts/Markdown.tsx';
+import { linkTo, useMedia } from '../parts/hooks.ts';
 import { HELP_GROUPS, HELP_PARTS, type HelpPartId } from '../i18n/help/parts.ts';
 import type { HelpFacts, HelpText } from '../i18n/help/writing.ts';
 import { t, tx } from '../i18n/index.ts';

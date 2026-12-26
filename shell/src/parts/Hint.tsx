@@ -3,7 +3,7 @@
 // know first (what cannot be undone, who will see something, why a control is off): that is said in sight.
 
 import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
-import { useDismiss } from '../hooks.ts';
+import { useDismiss } from './hooks.ts';
 import { t } from '../i18n/index.ts';
 
 /** Space to the button and to the edges of the screen. */

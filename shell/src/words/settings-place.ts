@@ -3,7 +3,7 @@
 // `settingsPlace`, so that it names the entry exactly as the window's list does. Nothing here needs
 // the browser, so that the help's texts can use it where they are checked outside one.
 
-import { t } from './i18n/index.ts';
+import { t } from '../i18n/index.ts';
 
 export type SettingsEntry =
   | 'look'

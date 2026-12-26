@@ -2,13 +2,12 @@
 // shows.
 
 import { useId, useRef } from 'react';
-import { useAction } from '../action.ts';
+import { useAction } from '../parts/action.ts';
 import { GRADIENTS } from './Backdrop.tsx';
-import { Hint } from '../components/Hint.tsx';
-import { ImageIcon, SpinnerIcon, TrashIcon } from '../components/icons.tsx';
-import { errorSentence } from '../error-sentence.ts';
+import { Hint } from '../parts/Hint.tsx';
+import { ImageIcon, SpinnerIcon, TrashIcon } from '../parts/icons.tsx';
+import { errorSentence, HubError } from '../server/index.ts';
 import { formatNumber, t } from '../i18n/index.ts';
-import { HubError } from '../request.ts';
 import { GRADIENT_PRESETS, type GradientPreset, type ThemeBackground, type ThemeFile } from '../shared/index.ts';
 import { removePicture, uploadPicture, usePicture } from './picture.ts';
 

@@ -2,8 +2,8 @@
 // lets a run that was steered do, and what the page says of a level an agent cannot give. The
 // settings and the routines both show them.
 
-import { internetFit, isInternetLevel, type InternetLevel } from './shared/index.ts';
-import { language, t } from './i18n/index.ts';
+import { internetFit, isInternetLevel, type InternetLevel } from '../shared/index.ts';
+import { language, t } from '../i18n/index.ts';
 
 // The levels of internet in the page's words. The hub's INTERNET_LEVEL_TEXT and
 // cannotSentence say what each level lets a run do and what an agent does with a level it cannot

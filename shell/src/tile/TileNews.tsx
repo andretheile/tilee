@@ -4,12 +4,12 @@
 // visit begins (crates/sharing), and the line stays as it is until the page is left: what changes
 // meanwhile shows by itself, and a tile does not move under the hand that uses it. Not on a wall (wall.ts).
 
-import { CloseIcon } from '../components/icons.tsx';
+import { CloseIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { useHeld } from '../parts/held.ts';
 import type { TileSwitch } from '../parts/TileMenuPopover.tsx';
 import type { TileNews, BoardResponse } from '../server/index.ts';
-import { wall } from '../wall.ts';
+import { wall } from '../parts/wall.ts';
 import { useAround } from './around.ts';
 import { joinAnd } from './names.ts';
 import { news, setTileNews, tellsNews, tileOpened } from './news.ts';

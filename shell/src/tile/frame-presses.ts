@@ -4,9 +4,9 @@
 // What the shell tells a widget's code is for its developer, the agent, and stays English; what the person sees on the tile
 // is the page's own sentence.
 
-import { cameInByItself } from '../focus-guard.ts';
+import { cameInByItself } from '../parts/focus-guard.ts';
 import { t } from '../i18n/index.ts';
-import { HubError } from '../request.ts';
+import { HubError } from '../server/index.ts';
 import type { FrameTalk, Said } from './frame-talk.ts';
 import { pressedOn } from './frames.ts';
 

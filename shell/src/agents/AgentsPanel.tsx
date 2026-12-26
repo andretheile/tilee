@@ -2,10 +2,10 @@
 // whether it is kept from its own login (Separation.tsx).
 
 import { useEffect, useState } from 'react';
-import { useAction } from '../action.ts';
-import { PlugIcon, SpinnerIcon } from '../components/icons.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { useNow, useNowUntil } from '../hooks.ts';
+import { useAction } from '../parts/action.ts';
+import { PlugIcon, SpinnerIcon } from '../parts/icons.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
+import { useNow, useNowUntil } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { canReach, isWaking } from '../rules/workspace.ts';
 import { useKept, type WorkspaceStatus } from '../server/index.ts';

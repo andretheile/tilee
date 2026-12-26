@@ -2,7 +2,7 @@
 // which its only manager always is. Not while the session acts for a page account.
 
 import { useState } from 'react';
-import { TrashIcon } from '../../components/icons.tsx';
+import { TrashIcon } from '../../parts/icons.tsx';
 import { t } from '../../i18n/index.ts';
 import { askOnce, kept, type PageAccount } from '../../server/index.ts';
 import { Confirm, type DeletionKept } from '../Confirm.tsx';

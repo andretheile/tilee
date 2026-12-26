@@ -2,7 +2,7 @@
 // with the person any more, and the tile Memory, which the notes draw.
 
 import { useState } from 'react';
-import { LockIcon, SearchIcon, SpinnerIcon } from '../../components/icons.tsx';
+import { LockIcon, SearchIcon, SpinnerIcon } from '../../parts/icons.tsx';
 import { t } from '../../i18n/index.ts';
 import { saidText } from '../../i18n/said.ts';
 import { useHeld } from '../../parts/held.ts';
@@ -11,7 +11,7 @@ import { hasAssistantHere } from '../../rules/assistants.ts';
 import { canReach } from '../../rules/workspace.ts';
 import type { BoardResponse } from '../../server/index.ts';
 import { hasPinnedWidget } from '../../shared/index.ts';
-import { wall } from '../../wall.ts';
+import { wall } from '../../parts/wall.ts';
 import { around, useAround } from '../around.ts';
 import { endedSentence, endedText, endedTitle, shownTitle } from '../names.ts';
 import { tasks } from '../tasks.ts';

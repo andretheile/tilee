@@ -3,8 +3,7 @@
 
 import { t } from '../i18n/index.ts';
 import { held } from '../parts/held.ts';
-import { HubError } from '../request.ts';
-import { ask, hear, kept, type PeopleAnswer, type PeopleState, type TileMark, whenMissed, whenSignedOut } from '../server/index.ts';
+import { ask, hear, HubError, kept, whenMissed, whenSignedOut, type PeopleAnswer, type PeopleState, type TileMark } from '../server/index.ts';
 import { parseWidgetRef } from '../shared/index.ts';
 import { around, titleOf } from './around.ts';
 import type { MarkAnswer, MarkChange, PeopleChange } from './data-source.ts';

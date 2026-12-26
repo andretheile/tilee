@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { SpinnerIcon } from '../components/icons.tsx';
+import { SpinnerIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 
 /** The field for other words: of one note, or of the whole page. `now`: what stands there by now, where that is not what the person began with. */

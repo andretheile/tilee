@@ -1,4 +1,4 @@
-// Was die Bausteine sagen, aus denen alle Bereiche gemacht sind (parts/, components/). Wie wir schreiben, steht in ../de.ts.
+// Was die Bausteine sagen, aus denen alle Bereiche gemacht sind (parts/). Wie wir schreiben, steht in ../de.ts.
 
 export const parts = {
   'About “{title}”': 'Mehr zu „{title}“',

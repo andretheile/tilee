@@ -1,6 +1,6 @@
 // An answer as one would read it to somebody: its sentences, without what only the eye can use.
 
-import { parseMarkdown, type Block, type Inline } from '../../markdown.ts';
+import { parseMarkdown, type Block, type Inline } from '../../parts/markdown.ts';
 
 /** Longer parts are given to the device's voice in pieces: some browsers stop in the middle of a long one. */
 const LONGEST = 220;

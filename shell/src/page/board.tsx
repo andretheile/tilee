@@ -5,16 +5,16 @@ import { aboutSharing, Board, putOnBoard, ShareFolder, ShareLikeFolder, showTile
 import { chunk } from '../chunks.ts';
 import { TodayPart, useLinesAway } from '../day/index.ts';
 import { opensChat, PasskeyNotice, showFirstSteps } from '../entry/index.ts';
-import { useChunk, usePath, useSoon } from '../hooks.ts';
+import { useChunk, usePath, useSoon } from '../parts/hooks.ts';
 import { closeSettings, openSettings, settingsFocus } from '../parts/settings-window.ts';
 import { toBoard } from '../parts/to-board.ts';
-import { settingsOfPath } from '../settings-place.ts';
+import { settingsOfPath } from '../words/settings-place.ts';
 import type { BoardResponse } from '../server/index.ts';
 import { SettingsFrame, SettingsWaits, type SettingsWindowProps } from '../settings/index.ts';
 import type { ThemeTokens } from '../shared/index.ts';
 import { FolderShareDialog, ShareDialogs, sharedUnlikeFolder, ShareLikeFolderDialog } from '../sharing/index.ts';
 import { loadHistory } from '../tile/index.ts';
-import { wall } from '../wall.ts';
+import { wall } from '../parts/wall.ts';
 import { today } from './day.tsx';
 import { connection } from './session.ts';
 

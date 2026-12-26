@@ -1,8 +1,8 @@
 // Where the person writes: the files of the message, the field with its buttons, and under it only what matters now.
 
 import { useRef, type KeyboardEvent } from 'react';
-import { Facts } from '../components/Facts.tsx';
-import { CloseIcon, FileIcon, PaperclipIcon, SendIcon, SpinnerIcon } from '../components/icons.tsx';
+import { Facts } from '../parts/Facts.tsx';
+import { CloseIcon, FileIcon, PaperclipIcon, SendIcon, SpinnerIcon } from '../parts/icons.tsx';
 import { formatNumber, t } from '../i18n/index.ts';
 import { COMMAND_TEXT } from '../i18n/said.ts';
 import { sizeText } from '../i18n/sizes.ts';

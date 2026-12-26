@@ -1,6 +1,6 @@
 // How a tile's instructions for the assistant stand, in words.
 
-import { fullTime } from '../hooks.ts';
+import { fullTime } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import type { PlaybookInfo } from '../server/index.ts';
 

@@ -1,7 +1,7 @@
 // What stands in a tile's place when its page cannot be shown.
 
 import type { ReactNode } from 'react';
-import { AlertIcon, ReloadIcon } from '../../components/icons.tsx';
+import { AlertIcon, ReloadIcon } from '../../parts/icons.tsx';
 import { t } from '../../i18n/index.ts';
 
 interface TileErrorProps {

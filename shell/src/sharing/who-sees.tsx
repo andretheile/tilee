@@ -1,6 +1,6 @@
 // Who sees one of the person's own tiles, in words and as the badge in its bar.
 
-import { GlobeIcon, LinkIcon, PageIcon, UsersIcon } from '../components/icons.tsx';
+import { GlobeIcon, LinkIcon, PageIcon, UsersIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import type { Audience, GivenAway } from '../server/index.ts';
 import { joinAnd } from '../tile/index.ts';

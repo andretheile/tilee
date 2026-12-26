@@ -2,7 +2,7 @@
 // to the newest" while it is scrolled up from its end. Which mark is the current one follows the scroll.
 
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { MoveDownIcon } from '../components/icons.tsx';
+import { MoveDownIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import type { ChatMessage } from '../server/index.ts';
 import { TopicList } from './TopicList.tsx';

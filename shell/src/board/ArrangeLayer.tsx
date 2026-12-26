@@ -2,7 +2,7 @@
 // tile's frame never sees them, and has the corner that sizes the tile.
 
 import type { ComponentProps } from 'react';
-import { RemoveIcon, ResizeIcon } from '../components/icons.tsx';
+import { RemoveIcon, ResizeIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { isFolder, type PinnedEntry } from '../shared/index.ts';
 import { describePlace } from './layout.ts';

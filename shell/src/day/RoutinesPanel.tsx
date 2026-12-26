@@ -2,17 +2,16 @@
 
 import { useEffect, useState } from 'react';
 import { availability, chooseAgent, models, untilText } from '../agents/index.ts';
-import { littleLeft } from '../components/Hint.tsx';
-import { PlusIcon } from '../components/icons.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
+import { littleLeft } from '../parts/Hint.tsx';
+import { PlusIcon } from '../parts/icons.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
 import { session } from '../entry/index.ts';
-import { errorSentence } from '../error-sentence.ts';
-import { useNow } from '../hooks.ts';
+import { useNow } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
-import { cannotText } from '../internet.ts';
+import { cannotText } from '../words/internet.ts';
 import { canReach } from '../rules/workspace.ts';
-import { useKept, type Agents, type Routine, type Routines } from '../server/index.ts';
-import { settingsPlace } from '../settings-place.ts';
+import { errorSentence, useKept, type Agents, type Routine, type Routines } from '../server/index.ts';
+import { settingsPlace } from '../words/settings-place.ts';
 import { AGENT_SERVICES } from '../shared/index.ts';
 import { useWorkspace } from '../workspace/index.ts';
 import { channels } from './channels.ts';

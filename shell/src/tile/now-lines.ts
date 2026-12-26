@@ -4,7 +4,7 @@
 import type { TilePhone } from '../parts/TileMenuPopover.tsx';
 import { ask, whenSignedOut, type BoardResponse } from '../server/index.ts';
 import type { NowLineInput } from '../shared/index.ts';
-import { wall } from '../wall.ts';
+import { wall } from '../parts/wall.ts';
 import { around } from './around.ts';
 
 /** A tile's lines go to the hub at most this often. */

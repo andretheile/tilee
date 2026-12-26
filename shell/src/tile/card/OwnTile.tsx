@@ -6,7 +6,7 @@ import { useAsksForKey } from '../../parts/asking.ts';
 import { useHeld } from '../../parts/held.ts';
 import type { BoardResponse, EmbedInfo, SiteInfo } from '../../server/index.ts';
 import { hasOwnPage, type ThemeTokens } from '../../shared/index.ts';
-import { wall } from '../../wall.ts';
+import { wall } from '../../parts/wall.ts';
 import { putData, waitingTiles } from '../data.ts';
 import { EmbedBody, EmbedNote } from '../Embed.tsx';
 import { EmbedConsentDialog } from '../EmbedConsent.tsx';

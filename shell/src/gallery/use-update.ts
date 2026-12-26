@@ -4,8 +4,7 @@
 // tile of both first.
 
 import { useEffect, useRef, useState } from 'react';
-import { HubError } from '../request.ts';
-import { askOnce, type TileUpdate, type TileUpdateRequest } from '../server/index.ts';
+import { askOnce, HubError, type TileUpdate, type TileUpdateRequest } from '../server/index.ts';
 import { useBuilderAsk } from './builder-asks.ts';
 import { askWhatItGets } from './needs.ts';
 import { combineRequest } from './requests.ts';

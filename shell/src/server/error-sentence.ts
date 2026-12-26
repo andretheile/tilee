@@ -1,11 +1,11 @@
 // What an error of the hub (request.ts) says to a person, as one sentence in the page's language.
 
-import { errorText } from './i18n/errors.ts';
-import { t } from './i18n/index.ts';
-import { saidText } from './i18n/said.ts';
+import { errorText } from '../i18n/errors.ts';
+import { t } from '../i18n/index.ts';
+import { saidText } from '../i18n/said.ts';
 import { UnreachableError } from './reach.ts';
 import { HubError, RefusedError } from './request.ts';
-import { settingsPlace } from './settings-place.ts';
+import { settingsPlace } from '../words/settings-place.ts';
 
 /** The mark of a request whose wake failed, among a HubError's details (#call). */
 export const NOT_WOKEN = 'pageNotWoken';

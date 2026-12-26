@@ -1,6 +1,5 @@
-import { errorSentence, notWoken } from '../error-sentence.ts';
+import { errorSentence, HubError, notWoken } from '../server/index.ts';
 import { t } from '../i18n/index.ts';
-import { HubError } from '../request.ts';
 
 /** Why a restore did not begin. */
 export const restoreFailure = (error: unknown): string =>

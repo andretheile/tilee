@@ -7,7 +7,7 @@
 
 import { by, label as b, plain, type HelpFacts, type HelpWriter } from './writing.ts';
 import { t } from '../index.ts';
-import { settingsPlace as at } from '../../settings-place.ts';
+import { settingsPlace as at } from '../../words/settings-place.ts';
 
 const p = (...paragraphs: (string | false | null | undefined)[]) => paragraphs.filter(Boolean).join('\n\n');
 const list = (...items: (string | false | null | undefined)[]) => items.filter(Boolean).map((item) => `- ${item}`).join('\n');

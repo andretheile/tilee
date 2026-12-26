@@ -2,9 +2,9 @@
 // with the title, the way to more about it, and the close button.
 
 import { useEffect, useRef } from 'react';
-import { CloseButton } from '../components/CloseButton.tsx';
-import { WithHint } from '../components/Hint.tsx';
-import { useWindow } from '../windows.ts';
+import { CloseButton } from './CloseButton.tsx';
+import { WithHint } from './Hint.tsx';
+import { useWindow } from './windows.ts';
 
 /** A modal dialog that is open while it is mounted, and gives the focus back to what had it. */
 export function useModal(onClose: () => void) {

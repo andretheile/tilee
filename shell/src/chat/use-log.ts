@@ -1,7 +1,7 @@
 // What the scroll of a conversation says, and ways to move it.
 
 import { useEffect, useState, type RefObject } from 'react';
-import { still } from '../lite.ts';
+import { still } from '../parts/lite.ts';
 import { AT_END, watchContents, type Follow } from './use-follow.ts';
 
 export interface LogSeen {

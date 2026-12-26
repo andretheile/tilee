@@ -1,8 +1,7 @@
 // What a tile's page and the board say to each other: the messages of the tile base (crates/document/src/sdk/widget-sdk.js).
 
-import type { FrameFont } from '../looks/font-store.ts';
-import type { QueryAnswer, QueryParam } from '../request.ts';
-import type { PeopleState, TileMark, TileWriter } from '../server/index.ts';
+import type { FrameFont } from '../parts/font-store.ts';
+import type { PeopleState, QueryAnswer, QueryParam, TileMark, TileWriter } from '../server/index.ts';
 import type { FrameAsks, ThemeTokens, TileAskRequest } from '../shared/index.ts';
 
 /**

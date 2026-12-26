@@ -2,8 +2,8 @@
 // the last run printed, and its card in the gallery, which opens the window it is written in (ScriptDialog.tsx).
 
 import { useState } from 'react';
-import { CheckIcon } from '../components/icons.tsx';
-import { linkTo } from '../hooks.ts';
+import { CheckIcon } from '../parts/icons.tsx';
+import { linkTo } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { toBoard } from '../parts/to-board.ts';
@@ -60,7 +60,7 @@ function CardActions({ titleId }: { titleId: string }) {
 }
 
 /**
- * The card in the gallery (components/OwnCards.tsx), for a board with a workspace that runs scripts, and for whoever may
+ * The card in the gallery (gallery/OwnCards.tsx), for a board with a workspace that runs scripts, and for whoever may
  * have their board changed. A board has as many scripts as the person likes.
  */
 export const scriptCard = {

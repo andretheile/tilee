@@ -2,7 +2,7 @@
 // computer's sleep. What others changed since the last one is news then. A wall (wall.ts) has no visits, as nobody comes to it.
 
 import { whenMissed, whenSignedOut } from '../server/index.ts';
-import { wall } from '../wall.ts';
+import { wall } from '../parts/wall.ts';
 import { beginVisit, board, loadBoard } from './loaded.ts';
 
 /** Out of sight for this long, the page begins a new visit when it shows again. */

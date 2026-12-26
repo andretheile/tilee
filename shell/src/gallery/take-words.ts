@@ -1,11 +1,9 @@
 // How a take or an update went, in the page's language.
 
-import { errorSentence, notWoken, offlineSentence } from '../error-sentence.ts';
 import { formatNumber, t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
-import { HubError } from '../request.ts';
-import type { TakenTile, TileUpdateScript, TriggerOutcome } from '../server/index.ts';
-import { settingsPlace } from '../settings-place.ts';
+import { errorSentence, HubError, notWoken, offlineSentence, type TakenTile, type TileUpdateScript, type TriggerOutcome } from '../server/index.ts';
+import { settingsPlace } from '../words/settings-place.ts';
 
 /** Why it did not start or did not happen, by the hub's code; `own`: what the take, or the update, says of its own codes. */
 function refusal(error: unknown, own: Readonly<Record<string, () => string>>): string {

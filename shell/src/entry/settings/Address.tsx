@@ -1,11 +1,10 @@
 // Settings, "E-mail address": the address, and adding or changing it with the password, then the code.
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { CheckIcon, SpinnerIcon } from '../../components/icons.tsx';
-import { useUnsaved } from '../../components/settings-foot.tsx';
+import { CheckIcon, SpinnerIcon } from '../../parts/icons.tsx';
+import { useUnsaved } from '../../parts/settings-foot.tsx';
 import { t } from '../../i18n/index.ts';
-import { HubError } from '../../request.ts';
-import type { CodeStarted } from '../../server/index.ts';
+import { HubError, type CodeStarted } from '../../server/index.ts';
 import { resendAddress, startAddress, useAccount, verifyAddress } from '../account.ts';
 import { CodeForm } from '../CodeForm.tsx';
 import { FormError, PasswordField } from '../forms.tsx';

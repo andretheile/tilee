@@ -2,7 +2,7 @@
 // opened one (reader.ts), and only while one of them is there.
 
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
-import { errorSentence } from '../error-sentence.ts';
+import { errorSentence } from '../server/index.ts';
 import { t } from '../i18n/index.ts';
 import { notesClient, useNews } from './hub.ts';
 import type { KnownPage, Pages, SetKey } from './pages.ts';

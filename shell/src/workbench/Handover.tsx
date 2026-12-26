@@ -1,6 +1,6 @@
 // What the settings say while the person's own computer takes over the board, and of what it did not take.
 
-import { fullTime } from '../hooks.ts';
+import { fullTime } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import type { WorkspacePairing } from '../server/index.ts';
 

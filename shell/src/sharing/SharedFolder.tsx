@@ -1,7 +1,7 @@
 // Several tiles that somebody shared with the person in one go, made into a folder of the person's own.
 
 import { useId, useState } from 'react';
-import { SpinnerIcon } from '../components/icons.tsx';
+import { SpinnerIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { Head, useModal } from '../parts/Dialog.tsx';
 import { FolderNameField } from '../parts/FolderNameField.tsx';

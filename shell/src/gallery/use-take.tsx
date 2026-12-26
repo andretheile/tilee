@@ -6,9 +6,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n/index.ts';
-import { HubError } from '../request.ts';
 import { isWaking } from '../rules/workspace.ts';
-import type { LibraryEntry, LibraryEntryFull, TakeRequest } from '../server/index.ts';
+import { HubError, type LibraryEntry, type LibraryEntryFull, type TakeRequest } from '../server/index.ts';
 import { useWorkspace } from '../workspace/index.ts';
 import { libraryEntry } from './library.ts';
 import { askWhatItGets, needsScriptStep, needsTakeStep } from './needs.ts';

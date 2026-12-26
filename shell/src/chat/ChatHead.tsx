@@ -2,7 +2,7 @@
 // can be done with the conversation.
 
 import { useRef, type KeyboardEvent, type ReactNode } from 'react';
-import { BackIcon, ChatIcon, CloseIcon, PlusIcon, SpinnerIcon, TermsIcon, WrenchIcon } from '../components/icons.tsx';
+import { BackIcon, ChatIcon, CloseIcon, PlusIcon, SpinnerIcon, TermsIcon, WrenchIcon } from '../parts/icons.tsx';
 import { session } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { useHeld } from '../parts/held.ts';

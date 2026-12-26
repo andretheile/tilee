@@ -2,8 +2,8 @@
 // contentWindow of the frame the shell created for that widget.
 
 import type { TileAskRequest } from '../shared/index.ts';
-import { keyboardSeenAt } from '../focus-guard.ts';
-import type { QueryParam } from '../request.ts';
+import { keyboardSeenAt } from '../parts/focus-guard.ts';
+import type { QueryParam } from '../server/index.ts';
 import type { WidgetToShellMessage } from './frame-messages.ts';
 
 type Handler = (message: WidgetToShellMessage) => void;

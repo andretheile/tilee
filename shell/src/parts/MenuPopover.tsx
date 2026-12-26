@@ -2,7 +2,7 @@
 // the chat is about. A tile's own menu is TileMenuPopover.tsx.
 
 import { Fragment, useEffect, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
-import { linkTo, useDismiss } from '../hooks.ts';
+import { linkTo, useDismiss } from './hooks.ts';
 
 export interface MenuEntry {
   key: string;

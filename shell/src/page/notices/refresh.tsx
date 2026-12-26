@@ -3,7 +3,7 @@
 import { joinAnd, useBoard, WidgetHistoryDialog } from '../../tile/index.ts';
 import { clockOrDay } from '../../day/index.ts';
 import { TileUpdateDialog } from '../../gallery/index.ts';
-import { fullTime, relativeTime } from '../../hooks.ts';
+import { fullTime, relativeTime } from '../../parts/hooks.ts';
 import { t } from '../../i18n/index.ts';
 import { saidText } from '../../i18n/said.ts';
 import type { NoticeAction, NoticeWords } from '../../parts/notice.ts';

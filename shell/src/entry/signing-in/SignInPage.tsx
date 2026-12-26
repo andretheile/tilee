@@ -2,11 +2,10 @@
 // shows this.
 
 import { useState } from 'react';
-import { linkTo } from '../../hooks.ts';
+import { linkTo } from '../../parts/hooks.ts';
 import { t } from '../../i18n/index.ts';
 import { toldText, type Told } from '../../i18n/said.ts';
-import { HubError } from '../../request.ts';
-import type { SigninOptions } from '../../server/index.ts';
+import { HubError, type SigninOptions } from '../../server/index.ts';
 import { FormError, messageFor, SubmitButton, useSigninAnswer, useSubmit } from '../forms.tsx';
 import { boardsLeft, noBoardLeft } from '../mail-words.ts';
 import { justDeleted, signIn } from '../session.ts';

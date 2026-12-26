@@ -3,10 +3,10 @@
 // A question's text and answers are somebody else's words, or a tile's: shown as text and nothing else.
 
 import { useId, useState } from 'react';
-import { useAction, type Action } from '../action.ts';
-import { Facts } from '../components/Facts.tsx';
-import { SpinnerIcon } from '../components/icons.tsx';
-import { fullTime, useNowUntil } from '../hooks.ts';
+import { useAction, type Action } from '../parts/action.ts';
+import { Facts } from '../parts/Facts.tsx';
+import { SpinnerIcon } from '../parts/icons.tsx';
+import { fullTime, useNowUntil } from '../parts/hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { Head, useModal } from '../parts/Dialog.tsx';
 import type { Ask } from '../server/index.ts';

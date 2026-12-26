@@ -7,16 +7,16 @@
 // not be made, a server without a place for one, and, once an AI is connected, the way to the first request.
 
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
-import { useAction } from '../../action.ts';
+import { useAction } from '../../parts/action.ts';
 import { agentOf, agents, beginAtOnce, chooseForLater, useSignIn } from '../../agents/index.ts';
-import { ArrowIcon } from '../../components/icons.tsx';
-import { LoadingRows } from '../../components/Skeleton.tsx';
-import { Onward } from '../../components/Steps.tsx';
-import { linkTo } from '../../hooks.ts';
+import { ArrowIcon } from '../../parts/icons.tsx';
+import { LoadingRows } from '../../parts/Skeleton.tsx';
+import { Onward } from '../../parts/Steps.tsx';
+import { linkTo } from '../../parts/hooks.ts';
 import { t } from '../../i18n/index.ts';
-import { still } from '../../lite.ts';
+import { still } from '../../parts/lite.ts';
 import { useKept } from '../../server/index.ts';
-import { settingsPlace } from '../../settings-place.ts';
+import { settingsPlace } from '../../words/settings-place.ts';
 import { AGENT_SERVICES, type AgentName } from '../../shared/index.ts';
 import { useAccount } from '../account.ts';
 import { requestWorkspace } from '../own-workspace.ts';

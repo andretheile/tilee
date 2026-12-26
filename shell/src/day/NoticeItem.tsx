@@ -1,9 +1,9 @@
 // One entry of the list behind the bell: its words, its answers or its buttons, its time, and how it is put away.
 
 import { useId } from 'react';
-import { useAction } from '../action.ts';
-import { CloseIcon, SpinnerIcon } from '../components/icons.tsx';
-import { fullTime } from '../hooks.ts';
+import { useAction } from '../parts/action.ts';
+import { CloseIcon, SpinnerIcon } from '../parts/icons.tsx';
+import { fullTime } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import type { NoticeAction } from '../parts/notice.ts';
 import { timeText, type Dot, type Entry } from './notice-entries.ts';

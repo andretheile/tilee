@@ -1,10 +1,10 @@
 // One's own page at its address while it is off.
 
-import { BackIcon, PageIcon } from '../components/icons.tsx';
-import { loadPage } from '../hooks.ts';
+import { BackIcon, PageIcon } from '../parts/icons.tsx';
+import { loadPage } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { ask } from '../server/index.ts';
-import { settingsPath } from '../settings-place.ts';
+import { settingsPath } from '../words/settings-place.ts';
 import { whoIsHere } from './Visitor.tsx';
 
 /** `waiting`: how many tiles are marked "On my page". */

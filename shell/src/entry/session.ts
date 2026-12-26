@@ -1,6 +1,6 @@
 // Coming in and going: signing in, whichever way, signing out, going on with a page account, and deleting an account.
 
-import { loadPage, navigate } from '../hooks.ts';
+import { loadPage, navigate } from '../parts/hooks.ts';
 import { languageMeant } from '../i18n/index.ts';
 import { held } from '../parts/held.ts';
 import { ask, askOnce, kept, leaving, signedIn, signedOut, whenSignedOut, type Me, type PasskeyInfo } from '../server/index.ts';

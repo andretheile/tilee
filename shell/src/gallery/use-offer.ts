@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import { HubError } from '../request.ts';
 import { t } from '../i18n/index.ts';
-import type { LibraryEntryFull, LibraryProblem, PreparedOffer } from '../server/index.ts';
+import { HubError, type LibraryEntryFull, type LibraryProblem, type PreparedOffer } from '../server/index.ts';
 import { offerCopy } from './copies.ts';
 import { LIBRARY_CONSENT_VERSION } from './rules.ts';
 import { judgedErrorText, type ShownCopy } from './use-copy.ts';

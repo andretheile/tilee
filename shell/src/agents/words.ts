@@ -1,11 +1,9 @@
 // What the page says of an AI and of its sign-in: how it stands, for how long it is there, whose site its sign-in happens
 // on, and what is different where a vendor has words of its own.
 
-import { errorSentence, notWoken, offlineSentence } from '../error-sentence.ts';
-import { relativeTime } from '../hooks.ts';
+import { relativeTime } from '../parts/hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
-import { HubError } from '../request.ts';
-import type { AgentInfo } from '../server/index.ts';
+import { errorSentence, HubError, notWoken, offlineSentence, type AgentInfo } from '../server/index.ts';
 import { AGENT_SERVICES, AGENT_VENDORS, type AgentName } from '../shared/index.ts';
 import { atText, leftText, untilText, type Availability } from './availability.ts';
 

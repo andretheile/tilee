@@ -1,7 +1,7 @@
 // For whoever wants them: each agent's version and its checks, where the workspace runs, and the way to a terminal.
 
 import { useEffect, useState } from 'react';
-import { LockIcon } from '../components/icons.tsx';
+import { LockIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import type { Agents } from '../server/index.ts';
 import { AGENT_LABELS, AGENT_NAMES, AGENT_SERVICES, SEPARATION_POINTS, type AgentName } from '../shared/index.ts';

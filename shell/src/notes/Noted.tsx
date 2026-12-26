@@ -2,14 +2,13 @@
 // and what cannot be shown; for the board the assistants of the tiles too.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { useAction } from '../action.ts';
-import { Facts } from '../components/Facts.tsx';
-import { ChatIcon, SearchIcon, TrashIcon } from '../components/icons.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { WaitingForWorkspace } from '../components/Waking.tsx';
-import { errorSentence } from '../error-sentence.ts';
+import { useAction } from '../parts/action.ts';
+import { Facts } from '../parts/Facts.tsx';
+import { ChatIcon, SearchIcon, TrashIcon } from '../parts/icons.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
+import { WaitingForWorkspace } from '../parts/Waking.tsx';
 import { t } from '../i18n/index.ts';
-import type { AssistantWish, NoteLeft, NoteListed, NotesOutline } from '../server/index.ts';
+import { errorSentence, type AssistantWish, type NoteLeft, type NoteListed, type NotesOutline } from '../server/index.ts';
 import { useWaking } from '../workspace/index.ts';
 import { checksCount, checksOf, offersTidying } from './checks.ts';
 import { askAssistant, type Done } from './Done.tsx';

@@ -7,9 +7,9 @@
 // board lives on the hub is told that it has no connector, and why.
 
 import { useId, useState } from 'react';
-import { PlugIcon, SpinnerIcon } from '../components/icons.tsx';
-import { useUnsaved } from '../components/settings-foot.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
+import { PlugIcon, SpinnerIcon } from '../parts/icons.tsx';
+import { useUnsaved } from '../parts/settings-foot.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
 import { confirmationFor } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { useLoaded, type ConnectorToken } from '../server/index.ts';

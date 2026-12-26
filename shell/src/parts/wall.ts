@@ -4,7 +4,7 @@
 // keeps it, `?wall=0` drops it, the settings and the wall's own way out load the page with one of them,
 // and it is decided once, when the page loads. A browser that refuses storage follows the address.
 
-import { t } from './i18n/index.ts';
+import { t } from '../i18n/index.ts';
 
 const STORAGE_KEY = 'board-wall';
 const NIGHT_KEY = 'board-wall-night';

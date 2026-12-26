@@ -4,7 +4,7 @@
 // to its place as in the settings: encrypted on this page, and never through the chat.
 
 import { useId, useState } from 'react';
-import { CheckIcon, KeyIcon } from '../components/icons.tsx';
+import { CheckIcon, KeyIcon } from '../parts/icons.tsx';
 import { session } from '../entry/index.ts';
 import { tx } from '../i18n/index.ts';
 import { canReach } from '../rules/workspace.ts';

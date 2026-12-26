@@ -1,14 +1,14 @@
 // The form in which the person makes a routine or changes one.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { Field } from '../components/Hint.tsx';
-import { SpinnerIcon } from '../components/icons.tsx';
-import { SettingsFoot, useUnsaved } from '../components/settings-foot.tsx';
-import { SwitchRow } from '../components/SwitchRow.tsx';
+import { Field } from '../parts/Hint.tsx';
+import { SpinnerIcon } from '../parts/icons.tsx';
+import { SettingsFoot, useUnsaved } from '../parts/settings-foot.tsx';
+import { SwitchRow } from '../parts/SwitchRow.tsx';
 import { t } from '../i18n/index.ts';
-import { inlineLevelName, levelName } from '../internet.ts';
+import { inlineLevelName, levelName } from '../words/internet.ts';
 import type { Routine, RoutineInput } from '../server/index.ts';
-import { settingsPlace } from '../settings-place.ts';
+import { settingsPlace } from '../words/settings-place.ts';
 import { EVENT_GAP_MINUTES, EVENT_RUNS_DEFAULT, EVENT_RUNS_MAX, INTERNET_LEVELS, type InternetLevel } from '../shared/index.ts';
 import { errorText } from './routine-words.ts';
 import { RoutineWhen, scheduleOf, whenOf, type When } from './RoutineWhen.tsx';

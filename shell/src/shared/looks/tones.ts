@@ -1,6 +1,6 @@
 // Colours a look draws the page with besides the board's own (theme.ts): made of the tokens in effect,
 // so that they follow the person's accent and light or dark, each at the contrast the look keeps. The
-// page sets them as variables on the root (shell/src/hooks.ts), next to the `--board-*` ones.
+// page sets them as variables on the root (shell/src/parts/hooks.ts), next to the `--board-*` ones.
 
 import { ensureContrast, hexToRgb, rgbToHex, STYLE_PRESETS, type ThemeTokens } from '../theme.ts';
 import type { ThemeStyle } from '../theme-file.ts';

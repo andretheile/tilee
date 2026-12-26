@@ -4,10 +4,10 @@
 // by the page: the tile is for its owner alone, so it is no entry of the library, which others take from.
 
 import { useState } from 'react';
-import { useAction } from '../action.ts';
-import { CheckIcon, SpinnerIcon } from '../components/icons.tsx';
-import { waitingWord } from '../components/Waking.tsx';
-import { linkTo } from '../hooks.ts';
+import { useAction } from '../parts/action.ts';
+import { CheckIcon, SpinnerIcon } from '../parts/icons.tsx';
+import { waitingWord } from '../parts/Waking.tsx';
+import { linkTo } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { toBoard } from '../parts/to-board.ts';
 import { hasAssistantHere } from '../rules/assistants.ts';

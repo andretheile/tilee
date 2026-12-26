@@ -1,14 +1,12 @@
 // Settings, "Sign-ins": the services that sign the person in; adding one with the password, removing one after asking.
 
 import { useState } from 'react';
-import { PlusIcon, SpinnerIcon, TrashIcon, WarningIcon } from '../../components/icons.tsx';
-import { LoadingRows } from '../../components/Skeleton.tsx';
-import { errorSentence } from '../../error-sentence.ts';
+import { PlusIcon, SpinnerIcon, TrashIcon, WarningIcon } from '../../parts/icons.tsx';
+import { LoadingRows } from '../../parts/Skeleton.tsx';
 import { formatDate, t, tx } from '../../i18n/index.ts';
 import { useServerOptions } from '../../parts/Foot.tsx';
-import { HubError } from '../../request.ts';
-import { ask, askOnce, useLoaded, type IdentityInfo, type IdentityProvider } from '../../server/index.ts';
-import { settingsPlace } from '../../settings-place.ts';
+import { ask, askOnce, errorSentence, HubError, useLoaded, type IdentityInfo, type IdentityProvider } from '../../server/index.ts';
+import { settingsPlace } from '../../words/settings-place.ts';
 import { identities, useAccount } from '../account.ts';
 import { leaveFor } from '../leaving-for.ts';
 import { confirmationFor, usePasswordAgain } from '../password-again.tsx';

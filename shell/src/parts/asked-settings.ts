@@ -2,7 +2,7 @@
 
 import { t } from '../i18n/index.ts';
 import type { AskedSetting } from '../server/index.ts';
-import { entryName } from '../settings-place.ts';
+import { entryName } from '../words/settings-place.ts';
 import type { RunKind } from '../shared/index.ts';
 
 const MODEL_OF: Record<RunKind, () => string> = {

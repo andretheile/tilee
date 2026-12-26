@@ -1,7 +1,7 @@
 // What stands in the place of the tiles while there are none.
 
-import { SpinnerIcon } from '../components/icons.tsx';
-import { linkTo } from '../hooks.ts';
+import { SpinnerIcon } from '../parts/icons.tsx';
+import { linkTo } from '../parts/hooks.ts';
 import { noBuilderSentence } from '../i18n/errors.ts';
 import { t, tx } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';

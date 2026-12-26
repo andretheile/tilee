@@ -2,7 +2,7 @@
 // its settings; and what the builder asks to add or change.
 
 import { useEffect, useRef } from 'react';
-import { useAction } from '../action.ts';
+import { useAction } from '../parts/action.ts';
 import { session } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { Hosts, MainPackage, PackagesList } from '../parts/ProjectParts.tsx';

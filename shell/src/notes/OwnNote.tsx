@@ -1,8 +1,8 @@
 // A note of the person's own beside the picture (NotebookGraph.tsx): it is read here, and changed in its tile.
 
 import { useMemo } from 'react';
-import { Facts } from '../components/Facts.tsx';
-import { Markdown } from '../components/Markdown.tsx';
+import { Facts } from '../parts/Facts.tsx';
+import { Markdown } from '../parts/Markdown.tsx';
 import { formatDate, t } from '../i18n/index.ts';
 import { readable } from './notebook.ts';
 import type { OwnNote } from './pages.ts';

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckIcon, CopyIcon } from '../components/icons.tsx';
+import { CheckIcon, CopyIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 
 /** A line to copy, with its button. `says` is what the button says; without it "Copy", and `label` tells it apart for whoever hears the page. */

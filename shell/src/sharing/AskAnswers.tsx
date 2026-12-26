@@ -2,7 +2,7 @@
 //
 // A question's text and answers are somebody else's words, or a tile's: shown as text and nothing else.
 
-import { SpinnerIcon } from '../components/icons.tsx';
+import { SpinnerIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import type { Ask } from '../server/index.ts';
 import { ASK_NEED_ALL } from '../shared/index.ts';

@@ -1,10 +1,10 @@
 // The settings of the board's look: light or dark, the looks and the person's own ones, the background, the size of the
 // text, and what else may be changed of a look.
 
-import { WithHint } from '../components/Hint.tsx';
-import { PlugIcon } from '../components/icons.tsx';
-import { WaitingForWorkspace } from '../components/Waking.tsx';
-import { prefersDark } from '../hooks.ts';
+import { WithHint } from '../parts/Hint.tsx';
+import { PlugIcon } from '../parts/icons.tsx';
+import { WaitingForWorkspace } from '../parts/Waking.tsx';
+import { prefersDark } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { waitsForWake } from '../parts/edits.ts';
 import { Segmented } from '../parts/Segmented.tsx';

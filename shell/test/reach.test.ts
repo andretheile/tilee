@@ -1,4 +1,4 @@
-// A read of the hub that somebody sent before the page's own code was there (src/early.ts, src/reach.ts).
+// A read of the hub that somebody sent before the page's own code was there (src/early.ts, src/server/reach.ts).
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,8 +11,8 @@ vi.stubGlobal('fetch', (address: string) => {
 });
 const kept = new Map<string, string>();
 vi.stubGlobal('localStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) });
-const { hubGet, sentBefore } = await import('../src/reach.ts');
-const { askedFirst, askFirst, boardShownLast, forgetFirst, keepBoardShown } = await import('../src/board-shown.ts');
+const { hubGet, sentBefore } = await import('../src/server/reach.ts');
+const { askedFirst, askFirst, boardShownLast, forgetFirst, keepBoardShown } = await import('../src/page/board-shown.ts');
 
 const says = (what: string) => () => Promise.resolve(Response.json({ what }));
 const read = async (address: string) => ((await (await hubGet(address)).json()) as { what: string }).what;

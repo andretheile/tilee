@@ -5,17 +5,15 @@
 //   other person as soon as they see the page that it leads to.
 
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
-import { Facts } from '../components/Facts.tsx';
-import { SpinnerIcon } from '../components/icons.tsx';
-import { initials } from '../components/people.ts';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { errorSentence } from '../error-sentence.ts';
-import { aboutHealth } from '../health-words.ts';
+import { Facts } from '../parts/Facts.tsx';
+import { SpinnerIcon } from '../parts/icons.tsx';
+import { initials } from '../parts/people.ts';
+import { LoadingRows } from '../parts/Skeleton.tsx';
+import { aboutHealth } from '../words/health-words.ts';
 import { t } from '../i18n/index.ts';
 import { Head, useModal } from '../parts/Dialog.tsx';
 import { place as placeFor } from '../parts/offers.ts';
-import { HubError } from '../request.ts';
-import type { AccountUser, NoteFactShown, NoteLinkShown, NotePage, NotePageShown, NoteReader } from '../server/index.ts';
+import { errorSentence, HubError, type AccountUser, type NoteFactShown, type NoteLinkShown, type NotePage, type NotePageShown, type NoteReader } from '../server/index.ts';
 import { loadNotePage, loadShownNotes } from './hub.ts';
 import { LinkWords, LookedAt } from './LookedAt.tsx';
 import type { SetKey } from './pages.ts';

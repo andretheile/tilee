@@ -1,10 +1,8 @@
 // The steps of a tile's Share dialog: one at a time, each applied and logged by the hub at once.
 
 import { useEffect, useState } from 'react';
-import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
-import { HubError } from '../request.ts';
-import { useKept, type ShareAccess } from '../server/index.ts';
+import { errorSentence, HubError, useKept, type ShareAccess } from '../server/index.ts';
 import { audienceIn, finishedTiles, setAudience, shares } from './shares.ts';
 
 const notFinished = (error: unknown): boolean => error instanceof HubError && error.code === 'not_published';

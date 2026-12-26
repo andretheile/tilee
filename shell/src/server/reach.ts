@@ -9,7 +9,7 @@
 // reads retry quietly, writes that are safe to repeat are sent again, and a chat message is sent
 // again with the key it had, so that the hub stores it once even if it arrived the first time.
 
-import { t } from './i18n/index.ts';
+import { t } from '../i18n/index.ts';
 
 /** The hub did not answer: the server is restarting, or the network is gone. */
 export class UnreachableError extends Error {

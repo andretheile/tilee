@@ -1,11 +1,11 @@
 // What was typed in the settings and is not saved: whatever would leave it asks first, at the window's foot.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { SettingsShell } from '../components/settings-foot.tsx';
+import type { SettingsShell } from '../parts/settings-foot.tsx';
 import { t } from '../i18n/index.ts';
 
 interface Unsaved {
-  /** What the forms of an entry have of the window (components/settings-foot.tsx). */
+  /** What the forms of an entry have of the window (parts/settings-foot.tsx). */
   shell: SettingsShell;
   /** Where a form puts its buttons. */
   setFoot: (foot: HTMLElement | null) => void;

@@ -1,4 +1,4 @@
-import { CheckIcon, SpinnerIcon } from '../components/icons.tsx';
+import { CheckIcon, SpinnerIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 
 export type StageState = 'done' | 'open' | 'waits' | 'later';

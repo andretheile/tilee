@@ -1,9 +1,9 @@
 // The files that the workspace gave the person, in the chat or as a tile's pictures: how much of their room they take, where
 // each one is, and deleting one.
 
-import { useAction } from '../action.ts';
-import { littleLeft, WithHint } from '../components/Hint.tsx';
-import { FileIcon, ImageIcon, SpinnerIcon, TrashIcon } from '../components/icons.tsx';
+import { useAction } from '../parts/action.ts';
+import { littleLeft, WithHint } from '../parts/Hint.tsx';
+import { FileIcon, ImageIcon, SpinnerIcon, TrashIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { ask, kept, useLoaded, type GivenFile } from '../server/index.ts';
 import { sizeText } from '../words/storage.ts';

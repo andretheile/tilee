@@ -4,14 +4,13 @@
 // it. The settings list the rules with what each reads, what it found last, a switch and "Delete".
 
 import { Fragment, useEffect, useState } from 'react';
-import { useAction } from '../action.ts';
-import { AlertIcon, CheckIcon, CloseIcon, FitsIcon, RefreshIcon, SpinnerIcon, TrashIcon, WarningIcon } from '../components/icons.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
+import { useAction } from '../parts/action.ts';
+import { AlertIcon, CheckIcon, CloseIcon, FitsIcon, RefreshIcon, SpinnerIcon, TrashIcon, WarningIcon } from '../parts/icons.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
 import { session } from '../entry/index.ts';
-import { errorSentence } from '../error-sentence.ts';
 import { t, tx } from '../i18n/index.ts';
-import { useKept, type FitRuleInfo } from '../server/index.ts';
-import { settingsPlace } from '../settings-place.ts';
+import { errorSentence, useKept, type FitRuleInfo } from '../server/index.ts';
+import { settingsPlace } from '../words/settings-place.ts';
 import { asksForText, doubts, leavesOutText, looksAtText, resultTexts } from './fit-words.ts';
 import { deleteRule, fits, switchRule, watchRule } from './fits.ts';
 import { repairRule } from './repair-rule.ts';

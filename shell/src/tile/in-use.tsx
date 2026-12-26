@@ -3,10 +3,10 @@
 // (Embed.tsx) and a site's own files (Site.tsx).
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { ownWidgetVerdict, pressedToUse, takeKeyboard, type Evidence, type Verdict } from '../focus-guard.ts';
-import { useLabelClear } from '../float-clear.ts';
+import { ownWidgetVerdict, pressedToUse, takeKeyboard, type Evidence, type Verdict } from '../parts/focus-guard.ts';
+import { useLabelClear } from '../parts/float-clear.ts';
 import { t } from '../i18n/index.ts';
-import { KeyboardIcon } from '../components/icons.tsx';
+import { KeyboardIcon } from '../parts/icons.tsx';
 
 /** In place of a frame that took the keyboard by itself: one line, and the person's way to bring it back. */
 export function FrameStopped({ onShowAgain }: { onShowAgain: () => void }) {

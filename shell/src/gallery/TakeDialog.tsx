@@ -6,12 +6,12 @@
 // assistant shows their whole text, with an unticked box.
 
 import { useId, useRef, useState } from 'react';
-import { CloseButton } from '../components/CloseButton.tsx';
-import { AlertIcon } from '../components/icons.tsx';
+import { CloseButton } from '../parts/CloseButton.tsx';
+import { AlertIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { ShownText } from '../parts/ShownText.tsx';
 import type { LibraryEntryFull, LibraryFile } from '../server/index.ts';
-import { useWindow } from '../windows.ts';
+import { useWindow } from '../parts/windows.ts';
 import { TakeInstructions } from './Instructions.tsx';
 import { madeForPeople, needsScriptStep, pageFile, scriptFiles } from './needs.ts';
 import { ScriptFiles, ScriptNotes, scriptSentence } from './ScriptParts.tsx';

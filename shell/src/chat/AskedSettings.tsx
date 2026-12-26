@@ -5,15 +5,13 @@
 
 import { useEffect } from 'react';
 import { agents, setModel } from '../agents/index.ts';
-import { ChangeCard } from '../components/ChangeCard.tsx';
-import { CheckIcon, CloseIcon, SettingsIcon } from '../components/icons.tsx';
+import { ChangeCard } from '../parts/ChangeCard.tsx';
+import { CheckIcon, CloseIcon, SettingsIcon } from '../parts/icons.tsx';
 import { chooseLanguage, setTimezone } from '../entry/index.ts';
-import { errorSentence } from '../error-sentence.ts';
 import { LANGUAGE_NAMES, t, type Language } from '../i18n/index.ts';
 import { zoneLabel } from '../i18n/zones.ts';
 import { askedLabel } from '../parts/asked-settings.ts';
-import { HubError } from '../request.ts';
-import { ask, kept, useKept, type AgentName, type AskedChange, type AskedSetting, type AskedSettings as Asked, type ChannelName } from '../server/index.ts';
+import { ask, errorSentence, HubError, kept, useKept, type AgentName, type AskedChange, type AskedSetting, type AskedSettings as Asked, type ChannelName } from '../server/index.ts';
 import { AGENT_SERVICES } from '../shared/index.ts';
 import { joinAnd } from '../tile/index.ts';
 import { setSleep } from '../workspace/index.ts';

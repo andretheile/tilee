@@ -4,9 +4,9 @@
 
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { EmbedInfo } from '../server/index.ts';
-import { guardFrame } from '../focus-guard.ts';
+import { guardFrame } from '../parts/focus-guard.ts';
 import { t, tx } from '../i18n/index.ts';
-import { FrameIcon, ReloadIcon } from '../components/icons.tsx';
+import { FrameIcon, ReloadIcon } from '../parts/icons.tsx';
 import { FrameStopped, useInUse } from './in-use.tsx';
 
 /** The embed hosts the shell's policy allows for this load; null when no policy says (dev mode). */

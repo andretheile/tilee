@@ -1,4 +1,4 @@
-import { linkTo } from '../hooks.ts';
+import { linkTo } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 
 /**

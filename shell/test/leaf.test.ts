@@ -1,8 +1,8 @@
-// What a calendar's leaf says besides the date (shell/src/calendar.ts): the week, the days left and
+// What a calendar's leaf says besides the date (shell/src/parts/calendar.ts): the week, the days left and
 // the moon.
 
 import { describe, expect, it } from 'vitest';
-import { daysLeft, moonAt, moonOn, weekNumber, weekRule } from '../src/calendar.ts';
+import { daysLeft, moonAt, moonOn, weekNumber, weekRule } from '../src/parts/calendar.ts';
 import { dueTokens, folderTokens, lookTones, contrastRatio, resolveTheme, themeBase } from '../src/shared/index.ts';
 
 const day = (text: string): Date => {

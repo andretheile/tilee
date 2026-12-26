@@ -5,14 +5,14 @@
 // sentence a take of another person's entry says: the same step in the arrange tray.
 
 import { useId, useRef, useState } from 'react';
-import { CloseButton } from '../components/CloseButton.tsx';
-import { CheckIcon, PinIcon, RemoveIcon, SpinnerIcon } from '../components/icons.tsx';
-import { waitingWord } from '../components/Waking.tsx';
+import { CloseButton } from '../parts/CloseButton.tsx';
+import { CheckIcon, PinIcon, RemoveIcon, SpinnerIcon } from '../parts/icons.tsx';
+import { waitingWord } from '../parts/Waking.tsx';
 import { t } from '../i18n/index.ts';
 import { canReach, isWaking } from '../rules/workspace.ts';
 import type { BoardResponse } from '../server/index.ts';
 import { hasPinnedWidget } from '../shared/index.ts';
-import { useWindow } from '../windows.ts';
+import { useWindow } from '../parts/windows.ts';
 import { othersPageSentence } from '../words/taken-tiles.ts';
 import { putOnBoard, takeOffBoard } from './arrangement.ts';
 import { showTile } from './new-tiles.ts';

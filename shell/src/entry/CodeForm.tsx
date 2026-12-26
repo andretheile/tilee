@@ -2,10 +2,9 @@
 // proves that an address is the person's; signing in stays the address or the handle with the password.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { SpinnerIcon } from '../components/icons.tsx';
+import { SpinnerIcon } from '../parts/icons.tsx';
 import { t, tx } from '../i18n/index.ts';
-import { HubError } from '../request.ts';
-import type { CodePurpose, CodeResent, CodeStarted } from '../server/index.ts';
+import { HubError, type CodePurpose, type CodeResent, type CodeStarted } from '../server/index.ts';
 import { FormError, SubmitButton } from './forms.tsx';
 import { codeIsOver, mailMessage } from './mail-words.ts';
 

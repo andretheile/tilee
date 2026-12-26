@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react';
 import { store } from '../parts/store.ts';
 import { whenSignedOut } from '../server/index.ts';
 import { allPinnedWidgets, folderOf, hasPinnedWidget, isFolder, type PinnedEntry } from '../shared/index.ts';
-import { showWhenThere } from '../show-place.ts';
+import { showWhenThere } from '../parts/show-place.ts';
 import { newTiles } from './came.ts';
 
 /** How long a new tile stays marked once it is on the screen. */

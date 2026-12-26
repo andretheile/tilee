@@ -5,9 +5,9 @@
 // they are answered. The hub keeps what was put away, the page's own problems too, so that it holds on every device.
 
 import { useCallback, useEffect, useId, useRef } from 'react';
-import { useAction } from '../action.ts';
-import { BackIcon, SpinnerIcon } from '../components/icons.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
+import { useAction } from '../parts/action.ts';
+import { BackIcon, SpinnerIcon } from '../parts/icons.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
 import { t } from '../i18n/index.ts';
 import type { NoticeGroup } from '../server/index.ts';
 import { GROUPS, type Entry } from './notice-entries.ts';

@@ -4,7 +4,7 @@
 // its container. What the server keeps of a project see ../api/workbench/projects.test.ts.
 
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { encryptSecretValue } from '../../shell/src/login-crypto.ts';
+import { encryptSecretValue } from '../../shell/src/server/login-crypto.ts';
 import type { AgentsResponse, BoardResponse, JobsResponse, ProjectsResponse, SecretsResponse } from '../api/support/types.ts';
 import { waitFor } from './support/wait.ts';
 import { closeWorlds, type World } from '../api/support/world.ts';

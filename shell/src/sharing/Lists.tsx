@@ -1,10 +1,10 @@
 // The person's lists of people to share with, the lists of others that they are on, and what goes between servers.
 
 import { useEffect, useState } from 'react';
-import { useAction } from '../action.ts';
-import { Hint, WithHint } from '../components/Hint.tsx';
-import { PlusIcon, SpinnerIcon, UsersIcon } from '../components/icons.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
+import { useAction } from '../parts/action.ts';
+import { Hint, WithHint } from '../parts/Hint.tsx';
+import { PlusIcon, SpinnerIcon, UsersIcon } from '../parts/icons.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
 import { t } from '../i18n/index.ts';
 import { useKept, type MemberOf } from '../server/index.ts';
 import { joinAnd } from '../tile/index.ts';

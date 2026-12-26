@@ -3,10 +3,7 @@
 
 import { t } from '../i18n/index.ts';
 import { held } from '../parts/held.ts';
-import { hubDown, hubFetch, hubFetchWatched, hubGet, UnreachableError, whenBack } from '../reach.ts';
-import { askQuery, errorFrom, HubError, type QueryAnswer, type QueryParam } from '../request.ts';
-import { errorSentence } from '../error-sentence.ts';
-import { hear, onceForgotten, onceUp, signedOut, whenFirstUp, whenLeaving, whenMissed, whenSignedOut, type Me, type PutDataResponse, type TileHolds, type TileWriter } from '../server/index.ts';
+import { askQuery, errorFrom, errorSentence, hear, hubDown, HubError, hubFetch, hubFetchWatched, hubGet, onceForgotten, onceUp, signedOut, UnreachableError, whenBack, whenFirstUp, whenLeaving, whenMissed, whenSignedOut, type Me, type PutDataResponse, type QueryAnswer, type QueryParam, type TileHolds, type TileWriter } from '../server/index.ts';
 import { parseWidgetRef } from '../shared/index.ts';
 import { around, knownTitle } from './around.ts';
 import { ChangedError, ReplacedError, type DataEntry, type WriteHow } from './data-source.ts';

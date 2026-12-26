@@ -4,11 +4,10 @@
 // that makes the folder and proposes exactly it.
 
 import { useState } from 'react';
-import { SpinnerIcon } from '../components/icons.tsx';
+import { SpinnerIcon } from '../parts/icons.tsx';
 import { useAccount } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
-import { HubError } from '../request.ts';
-import type { ContributionProject, LibraryEntryFull, LibraryFile, LibraryProblem } from '../server/index.ts';
+import { HubError, type ContributionProject, type LibraryEntryFull, type LibraryFile, type LibraryProblem } from '../server/index.ts';
 import { EveryoneConsent } from './Consents.tsx';
 import { ChangeTheCopy } from './CopyView.tsx';
 import { cardReady, cardText, firstCard, ideaOf, proposalError } from './idea-card.ts';

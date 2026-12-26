@@ -11,16 +11,14 @@
 // said in words too, and then "Look" is the button that stands out.
 
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { CloseButton } from '../components/CloseButton.tsx';
-import { CheckIcon, CloseIcon, PencilIcon, SpinnerIcon, WarningIcon } from '../components/icons.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { errorSentence } from '../error-sentence.ts';
-import { useThemeTokens } from '../hooks.ts';
+import { CloseButton } from '../parts/CloseButton.tsx';
+import { CheckIcon, CloseIcon, PencilIcon, SpinnerIcon, WarningIcon } from '../parts/icons.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
+import { useThemeTokens } from '../parts/hooks.ts';
 import { t, tx } from '../i18n/index.ts';
-import { HubError } from '../request.ts';
-import { ask, kept, type ProposedContents, type RunProposed, type Unsure, useKept } from '../server/index.ts';
+import { ask, errorSentence, HubError, kept, useKept, type ProposedContents, type RunProposed, type Unsure } from '../server/index.ts';
 import { parseWidgetRef, tokensForAnotherAccount } from '../shared/index.ts';
-import { useWindow } from '../windows.ts';
+import { useWindow } from '../parts/windows.ts';
 import { useAround, useTitleOf } from './around.ts';
 import { proposedThings, proposedWords, toldWhole } from './contents-words.ts';
 import { quoted, readProposedAgain, unsureWords } from './file-reading.ts';

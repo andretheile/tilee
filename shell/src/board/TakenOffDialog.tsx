@@ -1,8 +1,8 @@
 // The list "Taken off the board" of the bar's "+" (AddMenu.tsx), from which a tile goes back to a free place.
 
 import { useId, useState } from 'react';
-import { useAction } from '../action.ts';
-import { linkTo, navigate } from '../hooks.ts';
+import { useAction } from '../parts/action.ts';
+import { linkTo, navigate } from '../parts/hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { Head, useModal } from '../parts/Dialog.tsx';
 import { canReach } from '../rules/workspace.ts';

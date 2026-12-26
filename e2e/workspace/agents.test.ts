@@ -2,7 +2,7 @@
 // also when its time to stay signed in is up. Their programs are stand-ins (./support/agents.ts).
 
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { encryptLoginCode } from '../../shell/src/login-crypto.ts';
+import { encryptLoginCode } from '../../shell/src/server/login-crypto.ts';
 import type { AgentInfo, AgentName, AgentsResponse, LoginEvent } from '../api/support/types.ts';
 import { waitFor } from './support/wait.ts';
 import { closeWorlds, createWorld, type World } from '../api/support/world.ts';

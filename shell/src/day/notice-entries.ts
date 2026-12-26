@@ -1,6 +1,6 @@
 // The entries of the list behind the bell: the hub's, with the page's words, and the problems that only the page knows.
 
-import { fullTime, relativeTime } from '../hooks.ts';
+import { fullTime, relativeTime } from '../parts/hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import type { NoticeWords, PageProblem } from '../parts/notice.ts';
 import type { NoticeEntry, NoticeGroup } from '../server/index.ts';

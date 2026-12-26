@@ -5,9 +5,9 @@
 // change until it connects.
 
 import { useEffect, useId, useRef } from 'react';
-import { WithHint } from '../components/Hint.tsx';
-import { KeyIcon, PlugIcon, SpinnerIcon, TrashIcon } from '../components/icons.tsx';
-import { Step } from '../components/Steps.tsx';
+import { WithHint } from '../parts/Hint.tsx';
+import { KeyIcon, PlugIcon, SpinnerIcon, TrashIcon } from '../parts/icons.tsx';
+import { Step } from '../parts/Steps.tsx';
 import { t } from '../i18n/index.ts';
 import type { WorkspacePairing, WorkspaceToken } from '../server/index.ts';
 import { SOURCE_REPOSITORY_URL } from '../shared/index.ts';

@@ -1,7 +1,7 @@
 // What was shared with other servers, taken from them and ended: both sides keep it for a year.
 
-import { CloseIcon, UsersIcon } from '../components/icons.tsx';
-import { fullTime, relativeTime, useNow } from '../hooks.ts';
+import { CloseIcon, UsersIcon } from '../parts/icons.tsx';
+import { fullTime, relativeTime, useNow } from '../parts/hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { useKept, type GivenAway, type TakenIn } from '../server/index.ts';
 import { sharedTitle } from '../tile/index.ts';

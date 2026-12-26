@@ -6,7 +6,7 @@ import { withNames } from './folders.ts';
 import { waitsForWake } from '../parts/edits.ts';
 import { kept, useKept, type BoardResponse } from '../server/index.ts';
 import { isFolder, parseWidgetRef, type PinnedEntry, type PinnedTile } from '../shared/index.ts';
-import { closeFolder, folderOfPath } from '../sheet.ts';
+import { closeFolder, folderOfPath } from '../parts/sheet.ts';
 import { backToOwnOrder, saveLayout, savePageLayout, useLayoutOnItsWay, usePageLayoutOnItsWay } from './arrangement.ts';
 import { defaultPageOrder, reachesPage } from './page-order.ts';
 import { useStagedLayout } from './use-staged-layout.ts';

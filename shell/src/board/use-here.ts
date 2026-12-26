@@ -3,13 +3,13 @@
 
 import { useMemo } from 'react';
 import { session } from '../entry/index.ts';
-import { useNarrow, usePath } from '../hooks.ts';
+import { useNarrow, usePath } from '../parts/hooks.ts';
 import { useLook } from '../look/index.ts';
 import { canReach } from '../rules/workspace.ts';
 import type { BoardResponse } from '../server/index.ts';
 import { folderName, type ThemeTokens } from '../shared/index.ts';
-import { boardSheetOf, folderPageOf } from '../sheet.ts';
-import { wall } from '../wall.ts';
+import { boardSheetOf, folderPageOf } from '../parts/sheet.ts';
+import { wall } from '../parts/wall.ts';
 import { withoutOwnersTiles } from './folders.ts';
 import { useTitleOf } from './titles.ts';
 import { useArrangement } from './use-arrangement.ts';

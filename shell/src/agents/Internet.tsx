@@ -1,12 +1,11 @@
 // How much internet the assistant and the routines have.
 
 import { useRef, useState } from 'react';
-import { WithHint } from '../components/Hint.tsx';
-import { errorSentence } from '../error-sentence.ts';
-import { useReveal } from '../hooks.ts';
+import { WithHint } from '../parts/Hint.tsx';
+import { useReveal } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
-import { cannotText, levelName } from '../internet.ts';
-import { kept, useKept, type InternetSettings } from '../server/index.ts';
+import { cannotText, levelName } from '../words/internet.ts';
+import { errorSentence, kept, useKept, type InternetSettings } from '../server/index.ts';
 import { AGENT_SERVICES, INTERNET_LEVELS, internetFit, type AgentName, type InternetLevel } from '../shared/index.ts';
 import { agentOf, agents, setInternet } from './agents.ts';
 import { SiteList } from './SiteList.tsx';

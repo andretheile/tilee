@@ -1,7 +1,7 @@
 // The list of the tiles' instructions for the assistant in the settings, and under a builder's answer those it changed.
 
 import { useState } from 'react';
-import { LoadingRows } from '../components/Skeleton.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
 import { t } from '../i18n/index.ts';
 import { canReach } from '../rules/workspace.ts';
 import type { PlaybookInfo } from '../server/index.ts';

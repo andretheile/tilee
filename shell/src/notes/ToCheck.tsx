@@ -11,9 +11,8 @@
 //   in its place to say what was done, and takes the focus.
 
 import { useRef, useState, type RefObject } from 'react';
-import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
-import type { CheckedNote } from '../server/index.ts';
+import { errorSentence, type CheckedNote } from '../server/index.ts';
 import { AskOne } from './AskOne.tsx';
 import { questionsOf, type ChecksOfSet, type Question } from './checks.ts';
 import { askAssistant, changePage, DoneNotice, type Done } from './Done.tsx';

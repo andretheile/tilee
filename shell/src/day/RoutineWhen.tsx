@@ -1,6 +1,6 @@
 // When a routine runs, as its form asks it: at times of a day, every few minutes, or once a month.
 
-import { PlusIcon, TrashIcon } from '../components/icons.tsx';
+import { PlusIcon, TrashIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { Segmented } from '../parts/Segmented.tsx';
 import type { RoutineSchedule, Weekday } from '../server/index.ts';

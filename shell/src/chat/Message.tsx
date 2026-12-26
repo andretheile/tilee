@@ -1,8 +1,8 @@
 // What somebody said in a conversation: the person, their AI, or a routine.
 
-import { CheckIcon, ClockIcon, FileIcon, WrenchIcon } from '../components/icons.tsx';
-import { Markdown } from '../components/Markdown.tsx';
-import { fullTime } from '../hooks.ts';
+import { CheckIcon, ClockIcon, FileIcon, WrenchIcon } from '../parts/icons.tsx';
+import { Markdown } from '../parts/Markdown.tsx';
+import { fullTime } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { sizeText } from '../i18n/sizes.ts';

@@ -2,10 +2,10 @@
 // switches of what goes there, and "Unpair".
 
 import { useState } from 'react';
-import { useAction, type Action } from '../action.ts';
-import { WithHint } from '../components/Hint.tsx';
-import { CheckIcon, ExternalIcon, SpinnerIcon, TrashIcon } from '../components/icons.tsx';
-import { fullTime, useNow } from '../hooks.ts';
+import { useAction, type Action } from '../parts/action.ts';
+import { WithHint } from '../parts/Hint.tsx';
+import { CheckIcon, ExternalIcon, SpinnerIcon, TrashIcon } from '../parts/icons.tsx';
+import { fullTime, useNow } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import type { TelegramChannel, TelegramPairingResponse } from '../server/index.ts';
 import { AsksSwitch, AssistantSwitch, Way } from './ChannelParts.tsx';

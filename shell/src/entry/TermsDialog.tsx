@@ -2,14 +2,13 @@
 // text the server has now.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { CloseButton } from '../components/CloseButton.tsx';
-import { SpinnerIcon } from '../components/icons.tsx';
-import { Markdown } from '../components/Markdown.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { errorSentence } from '../error-sentence.ts';
+import { CloseButton } from '../parts/CloseButton.tsx';
+import { SpinnerIcon } from '../parts/icons.tsx';
+import { Markdown } from '../parts/Markdown.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
 import { t } from '../i18n/index.ts';
-import { ask, type Terms } from '../server/index.ts';
-import { useWindow } from '../windows.ts';
+import { ask, errorSentence, type Terms } from '../server/index.ts';
+import { useWindow } from '../parts/windows.ts';
 import { acceptTerms } from './account.ts';
 import { termsChanged } from './signing-in/terms.tsx';
 

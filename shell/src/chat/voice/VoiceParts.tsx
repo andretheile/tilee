@@ -4,7 +4,7 @@
 import { t } from '../../i18n/index.ts';
 import type { TalkState } from './talk.ts';
 import type { VoiceInChat } from './use-voice.ts';
-import { CloseIcon, MicrophoneIcon, SpeakerIcon } from '../../components/icons.tsx';
+import { CloseIcon, MicrophoneIcon, SpeakerIcon } from '../../parts/icons.tsx';
 
 function stateText(state: TalkState, sendsItself: boolean): string {
   switch (state) {

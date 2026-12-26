@@ -1,7 +1,7 @@
 // Shown while the session acts for a page account: whose board this is, and the way back.
 
 import { useState } from 'react';
-import { FlagIcon, SpinnerIcon, SwitchIcon } from '../components/icons.tsx';
+import { FlagIcon, SpinnerIcon, SwitchIcon } from '../parts/icons.tsx';
 import { t, tx } from '../i18n/index.ts';
 import { useAccount } from './account.ts';
 import { actAs } from './session.ts';

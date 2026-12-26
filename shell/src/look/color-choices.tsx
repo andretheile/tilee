@@ -1,7 +1,7 @@
 // The colours that may be changed of a look, in the settings: its colour plate and its accent.
 
 import type { CSSProperties } from 'react';
-import { WithHint } from '../components/Hint.tsx';
+import { WithHint } from '../parts/Hint.tsx';
 import { t } from '../i18n/index.ts';
 import { COLOR_PLATES, presetAccent, presetOf, STYLE_LOOKS, THEME_PALETTES, type themeScheme, type ThemeFile, type ThemePalette } from '../shared/index.ts';
 import { lookText } from './StylePicker.tsx';

@@ -1,7 +1,7 @@
 // What the tile says at rest. It stands on a board that others may see over a shoulder: so nothing about somebody's health
 // is said there, nor anything that somebody else wrote. Opened, the tile says all of it.
 
-import { aboutHealth } from '../health-words.ts';
+import { aboutHealth } from '../words/health-words.ts';
 import type { NoteFactShown, NotePageShown } from '../server/index.ts';
 import { byWeight, compare, type KnownPage, type Pages } from './pages.ts';
 

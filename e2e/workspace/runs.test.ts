@@ -2,7 +2,7 @@
 // changes there comes back. The programs of the agents are stand-ins, which do what a message says in [fake:…].
 
 import { afterEach, describe, expect, test } from 'vitest';
-import { encryptSecretValue } from '../../shell/src/login-crypto.ts';
+import { encryptSecretValue } from '../../shell/src/server/login-crypto.ts';
 import type { AgentName, AgentsResponse, BoardResponse, NowResponse, SecretsResponse } from '../api/support/types.ts';
 import { waitFor } from './support/wait.ts';
 import { closeWorlds, type World } from '../api/support/world.ts';

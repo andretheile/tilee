@@ -7,9 +7,9 @@
 // - Nothing moves by itself. A page that is pressed slides to the middle once, where motion is wanted.
 
 import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
-import { BackIcon } from '../components/icons.tsx';
+import { BackIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
-import { lite } from '../lite.ts';
+import { lite } from '../parts/lite.ts';
 import { around, type Box, type Spot } from './around.ts';
 import { called, Line, Mark, markSize, place } from './Mark.tsx';
 import type { KnownPage, PageLink, Pages } from './pages.ts';

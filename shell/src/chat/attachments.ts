@@ -3,12 +3,10 @@
 // then names those that arrived. They are there as long as the chat is open.
 
 import { useRef, useState } from 'react';
-import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
 import { sizeText } from '../i18n/sizes.ts';
 import { uploadFile } from '../parts/upload.ts';
-import { HubError } from '../request.ts';
-import type { Conversation, Uploads } from '../server/index.ts';
+import { errorSentence, HubError, type Conversation, type Uploads } from '../server/index.ts';
 
 /** At most this much per file, and this many files per message. */
 const UPLOAD_MAX_BYTES = 25 * 1024 * 1024;

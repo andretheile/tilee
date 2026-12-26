@@ -3,9 +3,9 @@
 // one or one of the gallery (SignedIn.tsx). Trying is this page's alone: nothing is sent before "Use
 // this look".
 
-import { useAction } from '../action.ts';
-import { CheckIcon, EyeIcon, SpinnerIcon } from '../components/icons.tsx';
-import { revealNextLook } from '../hooks.ts';
+import { useAction } from '../parts/action.ts';
+import { CheckIcon, EyeIcon, SpinnerIcon } from '../parts/icons.tsx';
+import { revealNextLook } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import type { OwnLook } from '../server/index.ts';
 import type { ThemeFile } from '../shared/index.ts';

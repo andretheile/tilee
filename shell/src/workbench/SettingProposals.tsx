@@ -2,12 +2,10 @@
 // the value cut, and first on the project's card in Settings, Projects, the whole value. [Set] makes it the person's own
 // value; [Not now] puts it away.
 
-import { useAction } from '../action.ts';
-import { SpinnerIcon } from '../components/icons.tsx';
-import { errorSentence } from '../error-sentence.ts';
+import { useAction } from '../parts/action.ts';
+import { SpinnerIcon } from '../parts/icons.tsx';
 import { t, tx } from '../i18n/index.ts';
-import { HubError } from '../request.ts';
-import { useKept, type ProjectSettingProposal } from '../server/index.ts';
+import { errorSentence, HubError, useKept, type ProjectSettingProposal } from '../server/index.ts';
 import { answerSetting, projects } from './projects.ts';
 import { proposedValue, settingName } from './setting-words.ts';
 

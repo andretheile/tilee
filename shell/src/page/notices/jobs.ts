@@ -4,7 +4,7 @@ import { notices } from '../../day/index.ts';
 import { t } from '../../i18n/index.ts';
 import { saidText } from '../../i18n/said.ts';
 import type { NoticeAction } from '../../parts/notice.ts';
-import { boardPathOf } from '../../sheet.ts';
+import { boardPathOf } from '../../parts/sheet.ts';
 import { jobErrorText, putAwayJob, startJob, startRequested } from '../../workbench/index.ts';
 import { goTo, onTheTile, tileTitle, type Around, type Notice, type WordsOf } from './words.ts';
 

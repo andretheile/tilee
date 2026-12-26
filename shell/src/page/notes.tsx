@@ -7,14 +7,14 @@ import { beginAnew, openOn, openOnMessage, openTileChat, send } from '../chat/in
 import { chunk } from '../chunks.ts';
 import { session } from '../entry/index.ts';
 import { ownCards } from '../gallery/index.ts';
-import { useSoon } from '../hooks.ts';
+import { useSoon } from '../parts/hooks.ts';
 import { memoryCard, MemoryTile, SurroundingsProvider, type Surroundings } from '../notes/index.ts';
 import { KnowsWindow } from '../parts/knows-window.ts';
 import { latePart, lateWindow } from '../parts/Late.tsx';
 import { kept, useKept, type BoardResponse } from '../server/index.ts';
 import { MemoryBody, shownTitle, TileGraph } from '../tile/index.ts';
 import { shared, sharedSections } from '../sharing/index.ts';
-import { wall } from '../wall.ts';
+import { wall } from '../parts/wall.ts';
 
 const loadOpened = chunk(() => import('./notes-opened.tsx'));
 

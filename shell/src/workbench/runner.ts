@@ -4,8 +4,7 @@
 import { SECRET_VALUE_MAX_BYTES } from '../shared/index.ts';
 import { secretNameText } from '../i18n/errors.ts';
 import { t } from '../i18n/index.ts';
-import { HubError, RefusedError } from '../request.ts';
-import { outcomeOf, type PublicKey, type Trigger } from '../server/index.ts';
+import { HubError, outcomeOf, RefusedError, type PublicKey, type Trigger } from '../server/index.ts';
 import { untilThere } from '../workspace/index.ts';
 
 /** What the hub knows of the workspace's runner, with what it keeps. */

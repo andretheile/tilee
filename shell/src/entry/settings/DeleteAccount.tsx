@@ -2,12 +2,11 @@
 // handle typed again, and one last button. Once deleted, the page is signed out and the sign-in page says so once.
 
 import { useId, useState } from 'react';
-import { WithHint } from '../../components/Hint.tsx';
-import { TrashIcon } from '../../components/icons.tsx';
-import { navigate } from '../../hooks.ts';
+import { WithHint } from '../../parts/Hint.tsx';
+import { TrashIcon } from '../../parts/icons.tsx';
+import { navigate } from '../../parts/hooks.ts';
 import { t } from '../../i18n/index.ts';
-import { HubError } from '../../request.ts';
-import { kept, useLoaded, type Me, type PageAccount } from '../../server/index.ts';
+import { HubError, kept, useLoaded, type Me, type PageAccount } from '../../server/index.ts';
 import { Confirm } from '../Confirm.tsx';
 import { confirmationFor } from '../password-again.tsx';
 import { deleteAccount } from '../session.ts';

@@ -2,7 +2,7 @@
 // another takes its place, and the one it came from is there again, as it was left, once it closes.
 // The browser stacks them by itself and keeps what is under the top one out of reach; what this adds is
 // that nobody sees two (`data-under` in parts.css), and that the upper one knows that something is
-// behind it, so that its close button is a way back (components/CloseButton.tsx).
+// behind it, so that its close button is a way back (parts/CloseButton.tsx).
 
 import { useEffect } from 'react';
 

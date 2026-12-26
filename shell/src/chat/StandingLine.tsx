@@ -2,8 +2,8 @@
 
 import type { ReactNode } from 'react';
 import { atText, startLogin, untilText, useSignIn } from '../agents/index.ts';
-import { AgentIcon, ClockIcon, KeyIcon, PlugIcon, SpinnerIcon } from '../components/icons.tsx';
-import { notThereSentence } from '../error-sentence.ts';
+import { AgentIcon, ClockIcon, KeyIcon, PlugIcon, SpinnerIcon } from '../parts/icons.tsx';
+import { notThereSentence } from '../server/index.ts';
 import { t } from '../i18n/index.ts';
 import { AGENT_SERVICES } from '../shared/index.ts';
 import { whyNotThere } from '../workspace/index.ts';

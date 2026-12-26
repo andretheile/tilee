@@ -3,12 +3,12 @@
 // "Remove", and the form.
 
 import { useState } from 'react';
-import { useAction } from '../action.ts';
+import { useAction } from '../parts/action.ts';
 import { agentOf, agents } from '../agents/index.ts';
-import { CheckIcon, MailIcon, SpinnerIcon, TrashIcon } from '../components/icons.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { waitingWord } from '../components/Waking.tsx';
-import { fullTime, relativeTime, useNow } from '../hooks.ts';
+import { CheckIcon, MailIcon, SpinnerIcon, TrashIcon } from '../parts/icons.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
+import { waitingWord } from '../parts/Waking.tsx';
+import { fullTime, relativeTime, useNow } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { toldText, type Told } from '../i18n/said.ts';
 import { canReach } from '../rules/workspace.ts';

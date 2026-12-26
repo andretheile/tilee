@@ -1,8 +1,8 @@
 // Settings, "Time zone": the account's, which routines that run at a time of day keep.
 
 import { useRef, useState } from 'react';
-import { useAction } from '../../action.ts';
-import { ClockIcon } from '../../components/icons.tsx';
+import { useAction } from '../../parts/action.ts';
+import { ClockIcon } from '../../parts/icons.tsx';
 import { t } from '../../i18n/index.ts';
 import { browserTimeZone, setTimezone, useAccount } from '../account.ts';
 import { FormError, messageFor } from '../forms.tsx';

@@ -3,16 +3,14 @@
 // somebody else's whose visitor has a board here (VisitorBoard.tsx).
 
 import { beginVisit, countVisits, leaveBoard, loadBoard, whenBoardCame } from '../board/index.ts';
-import { askedFirst, forgetFirst } from '../board-shown.ts';
-import type { Connection } from '../components/Connection.tsx';
+import { askedFirst, forgetFirst } from './board-shown.ts';
+import type { Connection } from '../parts/Connection.tsx';
 import { account, firstVisit, followAccount, followFirstVisit } from '../entry/index.ts';
-import { heardPageBuild } from '../page-build.ts';
+import { heardPageBuild } from '../parts/page-build.ts';
 import { store } from '../parts/store.ts';
-import { sentBefore } from '../reach.ts';
-import { HubError, send } from '../request.ts';
-import { closeStream, hear, openStream, sendsBy, signedOut, streamOpen, whenSignedIn, whenSignedOut, type StreamHolder } from '../server/index.ts';
+import { closeStream, hear, HubError, openStream, send, sendsBy, sentBefore, signedOut, streamOpen, whenSignedIn, whenSignedOut, type StreamHolder } from '../server/index.ts';
 import { visitBegins } from '../tile/index.ts';
-import { wall } from '../wall.ts';
+import { wall } from '../parts/wall.ts';
 import { sayingWhy } from '../workspace/index.ts';
 
 /** Whether somebody is: `unknown` until the first answer, and always `signed-in` on a board without accounts. */

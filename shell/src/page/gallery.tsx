@@ -3,10 +3,10 @@
 
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { board as ownBoard, SaidOverBoard, TopBar, ToTop } from '../board/index.ts';
-import { DownloadIcon } from '../components/icons.tsx';
+import { DownloadIcon } from '../parts/icons.tsx';
 import { GalleryPage, loadGallery, SuggestTiles, type Surroundings, SurroundingsProvider, TileUpdateDialog } from '../gallery/index.ts';
 import { ActingBanner, FirstTiles } from '../entry/index.ts';
-import { useSoon } from '../hooks.ts';
+import { useSoon } from '../parts/hooks.ts';
 import { useChosenTheme } from '../look/index.ts';
 import { PageFoot } from '../parts/Foot.tsx';
 import { withFocus, type OwnTile, type TileAddition } from '../parts/tile-additions.ts';
@@ -16,7 +16,7 @@ import { askShare, ShareDialogs } from '../sharing/index.ts';
 import type { ThemeTokens } from '../shared/index.ts';
 import { updateLabel } from '../words/taken-tiles.ts';
 import { tileOffers } from '../tile/index.ts';
-import { wall } from '../wall.ts';
+import { wall } from '../parts/wall.ts';
 import { connection } from './session.ts';
 
 FirstTiles.fill(SuggestTiles);

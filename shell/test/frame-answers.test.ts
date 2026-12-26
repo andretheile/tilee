@@ -18,7 +18,7 @@ vi.stubGlobal('navigator', { userActivation: activation, language: 'en', languag
 
 /** Whether the keyboard came into the frame otherwise than by a press or key inside it. */
 let cameIn = false;
-vi.mock('../src/focus-guard.ts', () => ({ cameInByItself: () => cameIn, keyboardSeenAt: () => Number.NEGATIVE_INFINITY }));
+vi.mock('../src/parts/focus-guard.ts', () => ({ cameInByItself: () => cameIn, keyboardSeenAt: () => Number.NEGATIVE_INFINITY }));
 
 const { DEFAULT_THEME, resolveTheme } = await import('../src/shared/index.ts');
 const { ChangedError } = await import('../src/tile/data-source.ts');

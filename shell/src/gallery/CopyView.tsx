@@ -2,7 +2,7 @@
 // to change first. A new version is told as what changed since the one offered last.
 
 import { useState } from 'react';
-import { AlertIcon, KeyIcon, PlugIcon, WrenchIcon } from '../components/icons.tsx';
+import { AlertIcon, KeyIcon, PlugIcon, WrenchIcon } from '../parts/icons.tsx';
 import { joinAnd, PreviewFrame } from '../tile/index.ts';
 import { t } from '../i18n/index.ts';
 import { Hosts, MainPackage, PackagesList } from '../parts/ProjectParts.tsx';

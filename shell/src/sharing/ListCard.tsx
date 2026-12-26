@@ -1,13 +1,11 @@
 // One of the person's lists: its name, what it sees, who is on it, and what can be done with it.
 
 import { useEffect, useState } from 'react';
-import { useAction, type Action } from '../action.ts';
-import { CloseIcon, PencilIcon, PlusIcon, SpinnerIcon, TrashIcon } from '../components/icons.tsx';
-import { initials } from '../components/people.ts';
-import { errorSentence } from '../error-sentence.ts';
+import { useAction, type Action } from '../parts/action.ts';
+import { CloseIcon, PencilIcon, PlusIcon, SpinnerIcon, TrashIcon } from '../parts/icons.tsx';
+import { initials } from '../parts/people.ts';
 import { t } from '../i18n/index.ts';
-import { HubError } from '../request.ts';
-import { useKept, type OwnedList } from '../server/index.ts';
+import { errorSentence, HubError, useKept, type OwnedList } from '../server/index.ts';
 import { PERSON_ADDRESS_MAX } from '../shared/index.ts';
 import { joinAnd, shownTitle } from '../tile/index.ts';
 import { unknownSentence } from './PersonField.tsx';

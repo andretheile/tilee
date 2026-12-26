@@ -1,8 +1,8 @@
 // The part of a tile's Share dialog about the person's lists, and everyone on this server.
 
-import { WithHint } from '../components/Hint.tsx';
-import { SpinnerIcon } from '../components/icons.tsx';
-import { linkTo } from '../hooks.ts';
+import { WithHint } from '../parts/Hint.tsx';
+import { SpinnerIcon } from '../parts/icons.tsx';
+import { linkTo } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import type { OwnedList } from '../server/index.ts';
 import { ListRows } from './Audience.tsx';

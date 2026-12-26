@@ -4,11 +4,11 @@
 // in SignedIn.tsx. Both load on their own (chunks.ts), so that a visitor's page does without them.
 
 import { useEffect } from 'react';
-import { boardFailure, loadBoard, shownBoard } from './board/index.ts';
+import { boardFailure, loadBoard, shownBoard } from '../board/index.ts';
 import { keepBoardShown } from './board-shown.ts';
-import { chunk } from './chunks.ts';
-import { BoardBackdrop, StandardBackdrop } from './look/index.ts';
-import { BoardStatus, Part, PartFailed } from './components/Part.tsx';
+import { chunk } from '../chunks.ts';
+import { BoardBackdrop, StandardBackdrop } from '../look/index.ts';
+import { BoardStatus, Part, PartFailed } from '../parts/Part.tsx';
 import {
   AUTHORIZE_ROUTE,
   AuthorizePage,
@@ -23,18 +23,17 @@ import {
   SignupPage,
   waitingAuthorization,
   welcome as welcomePage,
-} from './entry/index.ts';
-import { GALLERY_ROUTE, StartersToTry, VisitorGalleryPage } from './gallery/index.ts';
-import { errorSentence } from './error-sentence.ts';
-import { navigate, useApplyTheme, useThemeTokens, WAITING_THEME } from './hooks.ts';
-import { t } from './i18n/index.ts';
-import { wall } from './wall.ts';
-import { auth, connection, followSession } from './page/session.ts';
-import { useBoardNotice } from './parts/board-notice.ts';
-import { useHeld } from './parts/held.ts';
-import { askSigninOptionsOnce, useKept, useOfSigninOptions } from './server/index.ts';
-import type { ThemeTokens } from './shared/index.ts';
-import { LOGIN_ROUTE } from './words/login-path.ts';
+} from '../entry/index.ts';
+import { GALLERY_ROUTE, StartersToTry, VisitorGalleryPage } from '../gallery/index.ts';
+import { navigate, useApplyTheme, useThemeTokens, WAITING_THEME } from '../parts/hooks.ts';
+import { t } from '../i18n/index.ts';
+import { wall } from '../parts/wall.ts';
+import { auth, connection, followSession } from './session.ts';
+import { useBoardNotice } from '../parts/board-notice.ts';
+import { useHeld } from '../parts/held.ts';
+import { askSigninOptionsOnce, errorSentence, useKept, useOfSigninOptions } from '../server/index.ts';
+import type { ThemeTokens } from '../shared/index.ts';
+import { LOGIN_ROUTE } from '../words/login-path.ts';
 
 const signedInPart = chunk(() => import('./SignedIn.tsx'));
 

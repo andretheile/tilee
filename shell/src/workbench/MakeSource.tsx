@@ -2,11 +2,11 @@
 // board, and an end.
 
 import { useId, useState, type InputHTMLAttributes } from 'react';
-import { useAction } from '../action.ts';
-import { WithHint } from '../components/Hint.tsx';
-import { PlusIcon, SpinnerIcon } from '../components/icons.tsx';
-import { useUnsaved } from '../components/settings-foot.tsx';
-import { SwitchRow } from '../components/SwitchRow.tsx';
+import { useAction } from '../parts/action.ts';
+import { WithHint } from '../parts/Hint.tsx';
+import { PlusIcon, SpinnerIcon } from '../parts/icons.tsx';
+import { useUnsaved } from '../parts/settings-foot.tsx';
+import { SwitchRow } from '../parts/SwitchRow.tsx';
 import { t } from '../i18n/index.ts';
 import type { MadeSource } from '../server/index.ts';
 import { WIDGET_NAME_PATTERN } from '../shared/index.ts';

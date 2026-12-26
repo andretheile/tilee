@@ -2,10 +2,10 @@
 // page (page/settings.tsx). Until that is there, or when it does not come, the frame says so and closes by itself.
 
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
-import { CloseIcon } from '../components/icons.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
+import { CloseIcon } from '../parts/icons.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
 import { t } from '../i18n/index.ts';
-import { useWindow } from '../windows.ts';
+import { useWindow } from '../parts/windows.ts';
 
 /** What the window does, once it is there, with what comes to its dialog. */
 export interface FrameActs {

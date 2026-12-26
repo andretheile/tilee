@@ -1,9 +1,9 @@
 import { Fragment, type MouseEventHandler, type ReactNode } from 'react';
-import { AlertIcon, FolderIcon } from '../components/icons.tsx';
-import { useNarrow } from '../hooks.ts';
+import { AlertIcon, FolderIcon } from '../parts/icons.tsx';
+import { useNarrow } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { folderTiles, GRID_GAP, GRID_ROW_HEIGHT, phoneOrder, STYLE_LOOKS, type PinnedFolder, type PinnedTile, type ThemeTokens } from '../shared/index.ts';
-import { openFolder } from '../sheet.ts';
+import { openFolder } from '../parts/sheet.ts';
 import { FolderNewsLine, LineWords, Tile, TileLine, tileWrong } from '../tile/index.ts';
 import { tileProps, type Drawn } from './drawn.ts';
 

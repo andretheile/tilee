@@ -1,12 +1,12 @@
 // The list of the settings' entries, each under its heading, with the search over them.
 
 import { useId, useRef, useState } from 'react';
-import { ChevronIcon, LeaveIcon, SearchIcon } from '../components/icons.tsx';
+import { ChevronIcon, LeaveIcon, SearchIcon } from '../parts/icons.tsx';
 import { useAccount } from '../entry/index.ts';
-import { searchWords } from '../fold.ts';
+import { searchWords } from '../rules/fold.ts';
 import { LANGUAGE_NAMES, t, useLanguage } from '../i18n/index.ts';
 import { zoneLabel } from '../i18n/zones.ts';
-import { entryName, isLeaving, settingsPath, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
+import { entryName, isLeaving, settingsPath, type SettingsEntry, type ShownEntry } from '../words/settings-place.ts';
 import { entryHeading, entryIcon, HEADING_NAMES, HEADING_ORDER, matchingEntries, type SettingsHeading } from './entries.ts';
 import { offeredEntries, type Here } from './offered.ts';
 import { StorageNote } from './StorageNote.tsx';

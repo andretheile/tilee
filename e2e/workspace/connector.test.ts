@@ -2,7 +2,7 @@
 // home that it names and with nothing else. What the server makes of it, see ../api/workbench/connector-*.test.ts.
 
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { encryptSecretValue } from '../../shell/src/login-crypto.ts';
+import { encryptSecretValue } from '../../shell/src/server/login-crypto.ts';
 import { Connector, PASSWORD } from '../api/support/connector-world.ts';
 import type { ConnectorsResponse } from '../api/support/types.ts';
 import { waitFor } from './support/wait.ts';

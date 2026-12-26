@@ -4,7 +4,7 @@
 
 import { memo, useRef, useState } from 'react';
 import { t, useLanguage } from '../i18n/index.ts';
-import { renderMarkdown, type CodeBlockProps } from '../markdown-render.ts';
+import { renderMarkdown, type CodeBlockProps } from './markdown-render.ts';
 import { CheckIcon, CopyIcon } from './icons.tsx';
 
 function CodeBlock({ lang, text }: CodeBlockProps) {

@@ -2,7 +2,7 @@
 // the person signs out. Other parts of the page put something into it too: nothing of that is sent by itself.
 
 import { held } from '../parts/held.ts';
-import { holdReload } from '../page-build.ts';
+import { holdReload } from '../parts/page-build.ts';
 import type { Conversation } from '../server/index.ts';
 import { outbox, whenDelivered } from './sending.ts';
 import { choose } from './shown.ts';

@@ -2,8 +2,8 @@
 // over them.
 
 import { useEffect, useRef, type ReactNode } from 'react';
-import type { Connection } from '../components/Connection.tsx';
-import { EyeIcon } from '../components/icons.tsx';
+import type { Connection } from '../parts/Connection.tsx';
+import { EyeIcon } from '../parts/icons.tsx';
 import { FirstSteps, showFirstSteps, useFirstStepsAsked } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { PageFoot } from '../parts/Foot.tsx';
@@ -13,9 +13,9 @@ import type { Read } from '../parts/store.ts';
 import { toChat } from '../parts/to-chat.ts';
 import type { BoardResponse } from '../server/index.ts';
 import type { ThemeTokens } from '../shared/index.ts';
-import { closeFolder } from '../sheet.ts';
+import { closeFolder } from '../parts/sheet.ts';
 import { boardTitle } from '../tile/index.ts';
-import { wall } from '../wall.ts';
+import { wall } from '../parts/wall.ts';
 import { ArrangeBar } from './ArrangeBar.tsx';
 import { BoardHeading, FolderHeading } from './BoardHeading.tsx';
 import { useDrawn } from './drawn.ts';

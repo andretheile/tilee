@@ -2,7 +2,7 @@
 // its proposal stands. A proposal whose send failed because the gallery has the version already waits with that said, and
 // is proposed again here as the next version, which replaces the waiting one.
 
-import { LoadingRows } from '../components/Skeleton.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
 import { t } from '../i18n/index.ts';
 import type { LibraryEntryFull, ProposalView } from '../server/index.ts';
 import { EveryoneForm } from './EveryoneForm.tsx';

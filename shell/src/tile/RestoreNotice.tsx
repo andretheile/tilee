@@ -1,5 +1,5 @@
-import { AlertIcon, CheckIcon, CloseIcon } from '../components/icons.tsx';
-import { fullTime } from '../hooks.ts';
+import { AlertIcon, CheckIcon, CloseIcon } from '../parts/icons.tsx';
+import { fullTime } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { putAway, type Task } from './tasks.ts';

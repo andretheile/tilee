@@ -2,11 +2,10 @@
 // failed there (`/?signin=<code>`). Only where the server offers such sign-ins.
 
 import { useEffect, useState } from 'react';
-import { SpinnerIcon } from '../../components/icons.tsx';
-import { errorSentence } from '../../error-sentence.ts';
+import { SpinnerIcon } from '../../parts/icons.tsx';
 import { t } from '../../i18n/index.ts';
-import { askOnce, type IdentityProvider, type Registration } from '../../server/index.ts';
-import { settingsPlace } from '../../settings-place.ts';
+import { askOnce, errorSentence, type IdentityProvider, type Registration } from '../../server/index.ts';
+import { settingsPlace } from '../../words/settings-place.ts';
 import { leaveFor, useLeaving } from '../leaving-for.ts';
 import { forgetConfirmation } from '../password-again.tsx';
 

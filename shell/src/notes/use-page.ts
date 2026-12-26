@@ -3,10 +3,8 @@
 // the field.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
-import { HubError } from '../request.ts';
-import type { NoteFactShown, NotePage } from '../server/index.ts';
+import { errorSentence, HubError, type NoteFactShown, type NotePage } from '../server/index.ts';
 import { askAssistant, changePage, type Done } from './Done.tsx';
 import { loadNotePage, useShownStamp } from './hub.ts';
 import type { SetKey } from './pages.ts';

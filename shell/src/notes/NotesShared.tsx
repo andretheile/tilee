@@ -3,9 +3,9 @@
 // all the same.
 
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { useAction } from '../action.ts';
-import { WithHint } from '../components/Hint.tsx';
-import { initials } from '../components/people.ts';
+import { useAction } from '../parts/action.ts';
+import { WithHint } from '../parts/Hint.tsx';
+import { initials } from '../parts/people.ts';
 import { t } from '../i18n/index.ts';
 import type { AccountUser, NotesFromOthers, ShownToPerson } from '../server/index.ts';
 import { useOthersNotes } from './from-others.ts';

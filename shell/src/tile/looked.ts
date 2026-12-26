@@ -8,7 +8,7 @@
 // to be looked at again.
 
 import { useEffect, type RefObject } from 'react';
-import { wall } from '../wall.ts';
+import { wall } from '../parts/wall.ts';
 import { around } from './around.ts';
 import { subscribeData } from './data.ts';
 import { tileOpened, tileSeen } from './news.ts';

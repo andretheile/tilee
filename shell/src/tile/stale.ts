@@ -6,7 +6,7 @@
 // back (another person's widget, a page, a public link), every 2 minutes from the stale answer on. At most 10 times in all
 // (the reconnect's is the first), and then not until something changes: an answer that is not stale, or new data.
 
-import type { QueryAnswer } from '../request.ts';
+import type { QueryAnswer } from '../server/index.ts';
 
 const STALE_AGAIN_MS = 2 * 60_000;
 const STALE_AGAIN_MOST = 10;

@@ -3,10 +3,10 @@
 // a field. Under a switch for health data stands the platform's sentence about it.
 
 import { useId, type ReactNode } from 'react';
-import { navigate, SETTINGS_ENTRY } from '../hooks.ts';
+import { navigate, SETTINGS_ENTRY } from '../parts/hooks.ts';
 import { LANGUAGE_NAMES, t, type Language } from '../i18n/index.ts';
 import type { ProjectSetting } from '../server/index.ts';
-import { settingsOfPath, settingsPath, settingsPlace, type ShownEntry } from '../settings-place.ts';
+import { settingsOfPath, settingsPath, settingsPlace, type ShownEntry } from '../words/settings-place.ts';
 import { changeLine, packageWords, settingName } from './setting-words.ts';
 
 /** Opens the settings at an entry: in place where the window is open, else as the window. */

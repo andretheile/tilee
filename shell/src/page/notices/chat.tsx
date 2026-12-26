@@ -4,7 +4,7 @@ import { signIn, startLogin } from '../../agents/index.ts';
 import { joinAnd, ProposedAnswers, proposedLine, ProposedLook, ProposedThings } from '../../tile/index.ts';
 import { askedLabel } from '../../parts/asked-settings.ts';
 import { toChat } from '../../parts/to-chat.ts';
-import { navigate } from '../../hooks.ts';
+import { navigate } from '../../parts/hooks.ts';
 import { formatDate, t } from '../../i18n/index.ts';
 import { AGENT_SERVICES } from '../../shared/index.ts';
 import { tileTitle, type WordsOf } from './words.ts';

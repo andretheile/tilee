@@ -1,11 +1,11 @@
 // The formatter of the chat's answers, with hostile input. It
-// lives in the shell (shell/src/markdown.ts and markdown-render.ts) and has no DOM, so it is tested
+// lives in the shell (shell/src/parts/markdown.ts and markdown-render.ts) and has no DOM, so it is tested
 // here on the elements it makes: no HTML is ever set, raw HTML stays text, links have checked
 // addresses and name their host, images are never loaded, and hostile text cannot make it slow.
 
 import { describe, expect, it } from 'vitest';
-import { parseMarkdown, safeHref } from '../src/markdown.ts';
-import { renderMarkdown } from '../src/markdown-render.ts';
+import { parseMarkdown, safeHref } from '../src/parts/markdown.ts';
+import { renderMarkdown } from '../src/parts/markdown-render.ts';
 
 interface Found {
   /** Every element, with its type: a tag name, or a component's name. */

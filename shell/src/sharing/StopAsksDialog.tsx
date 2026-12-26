@@ -1,12 +1,12 @@
 // "No more questions", from the tile or from whoever asks.
 
 import { useId } from 'react';
-import { useAction } from '../action.ts';
-import { SpinnerIcon } from '../components/icons.tsx';
+import { useAction } from '../parts/action.ts';
+import { SpinnerIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { Head, useModal } from '../parts/Dialog.tsx';
 import type { Ask } from '../server/index.ts';
-import { settingsPlace } from '../settings-place.ts';
+import { settingsPlace } from '../words/settings-place.ts';
 import { stopAsks } from './asks.ts';
 
 /** No more questions: from this tile, or from whoever asked; what waits from there goes. */

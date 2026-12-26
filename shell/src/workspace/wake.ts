@@ -1,10 +1,8 @@
 // Waking the workspace, and waiting until it is there. The hub wakes it by itself for whatever is sent to it; this is for
 // what the page does before it sends something.
 
-import { NOT_WOKEN } from '../error-sentence.ts';
-import { HubError } from '../request.ts';
 import { sleeps, wakeFailure } from '../rules/workspace.ts';
-import { ask } from '../server/index.ts';
+import { ask, HubError, NOT_WOKEN } from '../server/index.ts';
 import { workspace } from './state.ts';
 
 /** A wake that does not end within this time has failed. */

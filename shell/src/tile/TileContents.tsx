@@ -8,15 +8,13 @@
 // another form than the tile reads now.
 
 import { useEffect, useRef, useState } from 'react';
-import { WithHint } from '../components/Hint.tsx';
-import { AlertIcon, SpinnerIcon } from '../components/icons.tsx';
-import { errorSentence } from '../error-sentence.ts';
-import { fullTime, relativeTime, useNow } from '../hooks.ts';
+import { WithHint } from '../parts/Hint.tsx';
+import { AlertIcon, SpinnerIcon } from '../parts/icons.tsx';
+import { fullTime, relativeTime, useNow } from '../parts/hooks.ts';
 import { formatNumber, t } from '../i18n/index.ts';
 import { useAnswer } from '../parts/use-answer.ts';
-import { HubError } from '../request.ts';
-import { savedAt } from '../restored.ts';
-import { ask, type ContentsWriter, type EarlierContents, type EarlierContentsResponse, useHeard } from '../server/index.ts';
+import { savedAt } from '../parts/restored.ts';
+import { ask, errorSentence, HubError, useHeard, type ContentsWriter, type EarlierContents, type EarlierContentsResponse } from '../server/index.ts';
 import { useAround } from './around.ts';
 import { changeLine, writerWords } from './contents-words.ts';
 import { subscribeData } from './data.ts';

@@ -4,11 +4,11 @@
 // the settings shows the same form as the project's card under Settings, Projects.
 
 import { useId } from 'react';
-import { useAction } from '../action.ts';
-import { PlayIcon, PlugIcon, SpinnerIcon } from '../components/icons.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { Step, type StepState } from '../components/Steps.tsx';
-import { waitingWord } from '../components/Waking.tsx';
+import { useAction } from '../parts/action.ts';
+import { PlayIcon, PlugIcon, SpinnerIcon } from '../parts/icons.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
+import { Step, type StepState } from '../parts/Steps.tsx';
+import { waitingWord } from '../parts/Waking.tsx';
 import { session } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { canReach } from '../rules/workspace.ts';

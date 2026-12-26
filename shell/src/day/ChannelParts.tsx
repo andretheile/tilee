@@ -1,8 +1,8 @@
 // What the ways to reach a person have in common in Settings, Notifications.
 
 import { useId, type ReactNode } from 'react';
-import { littleLeft, WithHint } from '../components/Hint.tsx';
-import { SwitchRow } from '../components/SwitchRow.tsx';
+import { littleLeft, WithHint } from '../parts/Hint.tsx';
+import { SwitchRow } from '../parts/SwitchRow.tsx';
 import { t } from '../i18n/index.ts';
 
 interface WayProps {

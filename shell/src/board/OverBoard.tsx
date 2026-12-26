@@ -1,13 +1,13 @@
 // What the page says over the board, under its bar.
 
-import { CloseIcon, EyeIcon, WarningIcon } from '../components/icons.tsx';
+import { CloseIcon, EyeIcon, WarningIcon } from '../parts/icons.tsx';
 import { ActingBanner, signinFailureText, useSigninFailure } from '../entry/index.ts';
 import { t, tx } from '../i18n/index.ts';
 import { toldText, type Told } from '../i18n/said.ts';
 import { dropBoardNotice, useBoardNotice } from '../parts/board-notice.ts';
 import { useServerOptions } from '../parts/Foot.tsx';
 import { MarkNotice } from '../tile/index.ts';
-import { wall } from '../wall.ts';
+import { wall } from '../parts/wall.ts';
 import { showView } from './loaded.ts';
 
 interface Props {

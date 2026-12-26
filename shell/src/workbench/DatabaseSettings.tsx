@@ -3,14 +3,13 @@
 // view opens; the allowance is the runner's last report. Below them the tables that the assistant may write, the originals
 // that are kept, and what the workspace gave the person, each loaded on its own.
 
-import { ReloadIcon, SpinnerIcon, WarningIcon } from '../components/icons.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { WaitingForWorkspace } from '../components/Waking.tsx';
+import { ReloadIcon, SpinnerIcon, WarningIcon } from '../parts/icons.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
+import { WaitingForWorkspace } from '../parts/Waking.tsx';
 import { session } from '../entry/index.ts';
-import { notWokenSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
 import { wakeFailure } from '../rules/workspace.ts';
-import { useKept, type Database, type NoDatabase, type WorkspaceUsage } from '../server/index.ts';
+import { notWokenSentence, useKept, type Database, type NoDatabase, type WorkspaceUsage } from '../server/index.ts';
 import { sizeText } from '../words/storage.ts';
 import { useWorkspace, useWaking } from '../workspace/index.ts';
 import { AssistantTables } from './AssistantTables.tsx';

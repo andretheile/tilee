@@ -3,8 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { t } from '../i18n/index.ts';
-import { HubError } from '../request.ts';
-import type { ContributionRequest, ContributionStanding, EntryProjectView, LibraryEntryFull } from '../server/index.ts';
+import { HubError, type ContributionRequest, type ContributionStanding, type EntryProjectView, type LibraryEntryFull } from '../server/index.ts';
 import { contributionStanding } from './proposals.ts';
 import { GALLERY_PROJECT_PURPOSE_MAX } from './rules.ts';
 

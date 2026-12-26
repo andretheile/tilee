@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { errorSentence } from './error-sentence.ts';
+import { errorSentence } from '../server/index.ts';
 import { presses, type Action, type Pressed } from './press.ts';
 
 export type { Action };

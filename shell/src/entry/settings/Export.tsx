@@ -4,12 +4,11 @@
 // saying what is missing from that.
 
 import { useId, useState, type MouseEvent } from 'react';
-import { WithHint } from '../../components/Hint.tsx';
-import { DownloadIcon, SpinnerIcon } from '../../components/icons.tsx';
-import { errorSentence, notWoken } from '../../error-sentence.ts';
+import { WithHint } from '../../parts/Hint.tsx';
+import { DownloadIcon, SpinnerIcon } from '../../parts/icons.tsx';
+import { errorSentence, HubError, notWoken } from '../../server/index.ts';
 import { t, tx } from '../../i18n/index.ts';
-import { HubError } from '../../request.ts';
-import { settingsPath } from '../../settings-place.ts';
+import { settingsPath } from '../../words/settings-place.ts';
 import { session } from '../account.ts';
 import { downloadTiles } from './download.ts';
 

@@ -1,12 +1,11 @@
 // "Shared with me": what others offer from other servers, and the tiles that others share, by whose they are.
 
 import { useEffect, type ComponentType, type ReactNode } from 'react';
-import { LoadingCards } from '../components/Skeleton.tsx';
-import { initials } from '../components/people.ts';
-import { errorSentence } from '../error-sentence.ts';
+import { LoadingCards } from '../parts/Skeleton.tsx';
+import { initials } from '../parts/people.ts';
 import { t } from '../i18n/index.ts';
 import { offers } from '../parts/offers.ts';
-import { useKept, type SharedWidget } from '../server/index.ts';
+import { errorSentence, useKept, type SharedWidget } from '../server/index.ts';
 import { isFarOwner } from '../shared/index.ts';
 import { GiveBack, Offers } from './FarTaken.tsx';
 import { otherServers } from './other-servers.ts';

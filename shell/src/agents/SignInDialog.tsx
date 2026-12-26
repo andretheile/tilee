@@ -1,14 +1,14 @@
 // The guided sign-in of an AI as a dialog. It asks first how long the agent stays signed in, and says where the login is kept.
 
 import { useRef, useState } from 'react';
-import { CloseButton } from '../components/CloseButton.tsx';
-import { WithHint } from '../components/Hint.tsx';
-import { AlertIcon, CheckIcon } from '../components/icons.tsx';
+import { CloseButton } from '../parts/CloseButton.tsx';
+import { WithHint } from '../parts/Hint.tsx';
+import { AlertIcon, CheckIcon } from '../parts/icons.tsx';
 import { t, useLanguage } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import type { StaySignedIn } from '../server/index.ts';
 import { AGENT_SERVICES, AGENT_VENDORS, STAY_SIGNED_IN, type AgentName } from '../shared/index.ts';
-import { useWindow } from '../windows.ts';
+import { useWindow } from '../parts/windows.ts';
 import { STAY_LABELS } from './availability.ts';
 import { beginLogin, closeLogin, hasEnded, startLogin, type LoginView } from './sign-in.ts';
 import { SignInProgress } from './SignInProgress.tsx';

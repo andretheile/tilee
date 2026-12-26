@@ -1,4 +1,4 @@
-// How often the page looks where the keyboard is (shell/src/focus-guard.ts), without a browser: forty
+// How often the page looks where the keyboard is (shell/src/parts/focus-guard.ts), without a browser: forty
 // times a second, and on a slow device or a wall (lookLessAtRest) twice a second while nobody does
 // anything, since on an old tablet those looks alone keep the processor busy. Whatever a person does
 // ends the rest at once; there is none while the pointer is elsewhere than in the frame that has the
@@ -97,7 +97,7 @@ beforeEach(async () => {
   vi.stubGlobal('requestAnimationFrame', () => 0);
   vi.stubGlobal('navigator', { userActivation: activation });
   vi.spyOn(performance, 'now').mockImplementation(() => clock);
-  guard = (await import('../src/focus-guard.ts')) as unknown as Guard;
+  guard = (await import('../src/parts/focus-guard.ts')) as unknown as Guard;
   one = new FakeFrame();
   two = new FakeFrame();
 });

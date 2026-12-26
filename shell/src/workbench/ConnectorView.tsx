@@ -1,10 +1,10 @@
 // One connector in the settings: connected or not, its tiles, a new token, and removing it.
 
 import { useId, useState } from 'react';
-import { littleLeft } from '../components/Hint.tsx';
-import { KeyIcon, SpinnerIcon, TrashIcon } from '../components/icons.tsx';
+import { littleLeft } from '../parts/Hint.tsx';
+import { KeyIcon, SpinnerIcon, TrashIcon } from '../parts/icons.tsx';
 import { confirmationFor } from '../entry/index.ts';
-import { fullTime, relativeTime, useNow } from '../hooks.ts';
+import { fullTime, relativeTime, useNow } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import type { Connector, ConnectorToken } from '../server/index.ts';
 import { newConnectorToken, removeConnector } from './connectors.ts';

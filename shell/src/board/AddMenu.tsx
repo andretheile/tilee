@@ -3,8 +3,8 @@
 // the person's own tiles that are not on the board wait in a list, from which they go back onto it.
 
 import { useCallback, useRef, useState } from 'react';
-import { GalleryIcon, PencilIcon, PlusIcon, RemoveIcon, UsersIcon } from '../components/icons.tsx';
-import { navigate } from '../hooks.ts';
+import { GalleryIcon, PencilIcon, PlusIcon, RemoveIcon, UsersIcon } from '../parts/icons.tsx';
+import { navigate } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { type MenuEntry, MenuPopover } from '../parts/MenuPopover.tsx';
 import { toChat } from '../parts/to-chat.ts';

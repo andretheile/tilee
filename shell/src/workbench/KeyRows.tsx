@@ -2,12 +2,12 @@
 // field, one that is stored, and the form for one more. No field is ever filled with a stored value.
 
 import { useId, useState } from 'react';
-import { useAction } from '../action.ts';
-import { WithHint } from '../components/Hint.tsx';
-import { CheckIcon, KeyIcon, PlusIcon, SpinnerIcon, TrashIcon } from '../components/icons.tsx';
-import { useUnsaved } from '../components/settings-foot.tsx';
-import { waitingWord } from '../components/Waking.tsx';
-import { fullTime } from '../hooks.ts';
+import { useAction } from '../parts/action.ts';
+import { WithHint } from '../parts/Hint.tsx';
+import { CheckIcon, KeyIcon, PlusIcon, SpinnerIcon, TrashIcon } from '../parts/icons.tsx';
+import { useUnsaved } from '../parts/settings-foot.tsx';
+import { waitingWord } from '../parts/Waking.tsx';
+import { fullTime } from '../parts/hooks.ts';
 import { secretNameText } from '../i18n/errors.ts';
 import { t } from '../i18n/index.ts';
 import type { Secrets } from '../server/index.ts';

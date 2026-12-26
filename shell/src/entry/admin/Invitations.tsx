@@ -1,9 +1,9 @@
 // The rows of the invitations: the link just made, the waiting ones, the used ones, and the ones that ended.
 
 import { useEffect, useRef, useState } from 'react';
-import { CheckIcon, CopyIcon, LinkIcon, SpinnerIcon } from '../../components/icons.tsx';
-import { initials } from '../../components/people.ts';
-import { fullTime } from '../../hooks.ts';
+import { CheckIcon, CopyIcon, LinkIcon, SpinnerIcon } from '../../parts/icons.tsx';
+import { initials } from '../../parts/people.ts';
+import { fullTime } from '../../parts/hooks.ts';
 import { t } from '../../i18n/index.ts';
 import type { Invitation, NewInvitation } from '../../server/index.ts';
 import { dayText, endedText, joinedText } from './invitation-words.ts';

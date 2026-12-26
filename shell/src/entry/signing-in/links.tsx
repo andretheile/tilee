@@ -2,11 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useServerOptions } from '../../parts/Foot.tsx';
-import { handlesFromName } from '../../handle-from-name.ts';
-import { navigate } from '../../hooks.ts';
+import { handlesFromName } from '../../rules/handle-from-name.ts';
+import { navigate } from '../../parts/hooks.ts';
 import { t, tx } from '../../i18n/index.ts';
-import { HubError } from '../../request.ts';
-import { ask } from '../../server/index.ts';
+import { ask, HubError } from '../../server/index.ts';
 import { LOGIN_PATH } from '../../words/login-path.ts';
 import { FormError, messageFor, PASSWORD_MIN, PASSWORD_TOO_SHORT, PasswordField, SubmitButton, useSubmit } from '../forms.tsx';
 import { acceptInvite, resetPassword } from '../session.ts';

@@ -7,12 +7,12 @@
 //   What they wrote has a thicker line, whether an assistant has a page of that name or not.
 
 import { useRef, useState } from 'react';
-import { BackIcon } from '../components/icons.tsx';
-import { LoadingRows } from '../components/Skeleton.tsx';
-import { WaitingForWorkspace } from '../components/Waking.tsx';
+import { BackIcon } from '../parts/icons.tsx';
+import { LoadingRows } from '../parts/Skeleton.tsx';
+import { WaitingForWorkspace } from '../parts/Waking.tsx';
 import { t } from '../i18n/index.ts';
 import type { NotesOutline } from '../server/index.ts';
-import { openFromTile } from '../sheet.ts';
+import { openFromTile } from '../parts/sheet.ts';
 import { useWaking } from '../workspace/index.ts';
 import { checksCount, checksIn, offersTidying } from './checks.ts';
 import type { Done } from './Done.tsx';

@@ -1,8 +1,8 @@
 // Files that the AI hands over with a message: pictures stand in it, others are there to download, and one that is no longer
 // kept says so.
 
-import { Facts } from '../components/Facts.tsx';
-import { FileIcon } from '../components/icons.tsx';
+import { Facts } from '../parts/Facts.tsx';
+import { FileIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { sizeText } from '../i18n/sizes.ts';
 import type { ChatMessage } from '../server/index.ts';

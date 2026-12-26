@@ -1,12 +1,12 @@
 // One routine in the settings' list: when it runs, how its last run went, what it asks, and what can be done with it.
 
 import { useState } from 'react';
-import { Hint, littleLeft } from '../components/Hint.tsx';
-import { AlertIcon, CheckIcon, ClockIcon, GlobeIcon, PencilIcon, PlayIcon, RefreshIcon, SpinnerIcon, TrashIcon, UsersIcon, WarningIcon } from '../components/icons.tsx';
-import { waitingWord } from '../components/Waking.tsx';
-import { fullTime, relativeTime } from '../hooks.ts';
+import { Hint, littleLeft } from '../parts/Hint.tsx';
+import { AlertIcon, CheckIcon, ClockIcon, GlobeIcon, PencilIcon, PlayIcon, RefreshIcon, SpinnerIcon, TrashIcon, UsersIcon, WarningIcon } from '../parts/icons.tsx';
+import { waitingWord } from '../parts/Waking.tsx';
+import { fullTime, relativeTime } from '../parts/hooks.ts';
 import { t, tx } from '../i18n/index.ts';
-import { levelName, levelText } from '../internet.ts';
+import { levelName, levelText } from '../words/internet.ts';
 import { canReach, isWaking } from '../rules/workspace.ts';
 import { useKept, type Routine, type RoutineRunEntry, type RoutineWanted } from '../server/index.ts';
 import { ROUTINE_WAIT_MINUTES } from '../shared/index.ts';

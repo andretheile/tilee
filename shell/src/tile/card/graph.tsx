@@ -1,8 +1,8 @@
 import { useState, type ReactNode, type RefObject } from 'react';
-import { focusByPage } from '../../focus.ts';
-import { useSearch } from '../../hooks.ts';
+import { focusByPage } from '../../parts/focus.ts';
+import { useSearch } from '../../parts/hooks.ts';
 import type { BoardResponse } from '../../server/index.ts';
-import { graphHere, graphShown, setSheetGraph } from '../../sheet.ts';
+import { graphHere, graphShown, setSheetGraph } from '../../parts/sheet.ts';
 import { useAround } from '../around.ts';
 import { TileGraph } from './places.ts';
 
