@@ -23,7 +23,7 @@ use tilee_rules::theme::{OwnLook, Theme};
 use crate::followed::{Kept, LooksChanged, StoredLook};
 use crate::ids::{GalleryId, Id};
 use crate::library::{Offers, Sources};
-use crate::proposals::Proposals;
+use crate::proposals::{GivesLook, Proposals, SharedLook, Thing, Told};
 
 pub use offers::{LookOffer, LookOffers};
 pub use routes::routes;
@@ -259,12 +259,13 @@ impl Looks {
         let is_theirs = |entry: &&Entry| matches!(&entry.of, Of::Account(account, mine) if *account == caller.account && mine.name == name);
         // Other words for what they share already are fine.
         if !all.iter().filter(is_theirs).any(|entry| is_same(&entry)) && all.iter().any(|entry| is_same(&entry)) {
-            return Err(Refusal::conflict("look_known", "the gallery has a look with the very same colours and forms already"));
+            return Err(known());
         }
-        let made_from = own.taken().and_then(|taken| all.iter().find(|entry| entry.id.to_string() == taken.entry)).map(|entry| After {
-            title: entry.look.words.en.title.clone(),
-            // Nobody outside this server learns who somebody here is.
-            credit: entry.look.credit.clone().filter(|_| matches!(entry.of, Of::Gallery(..))),
+        // What is public already is named. Of a look that somebody shares here only what that was made from is.
+        let taken_from = own.taken().and_then(|taken| all.iter().find(|entry| entry.id.to_string() == taken.entry));
+        let made_from = taken_from.and_then(|Entry { of, look, .. }| match of {
+            Of::Gallery(..) => Some(After { title: look.words.en.title.clone(), credit: look.credit.clone() }),
+            Of::Account(..) => look.after.clone(),
         });
         let look = Look::new(&name, 1, None, made_from, words, own.values()).map_err(|problems| {
             let why = "something is wrong with what is written for the look; nobody can wave a fault through";
@@ -298,9 +299,43 @@ impl Looks {
         self.kit.live.tell_everybody(&Event::changed(CHANGED));
         if let Some(proposals) = &self.proposals {
             // What was proposed of it waits no more.
-            proposals.changed(Some(&caller.account));
+            proposals.changed(Thing::Look, Some(&caller.account));
         }
         Ok(())
+    }
+
+    /// Proposes a look to the product's gallery that the person shares here.
+    pub async fn propose(self: &Arc<Self>, caller: &Caller, id: Id, gives: GivesLook) -> Answer<Told> {
+        let proposals = self.proposals()?;
+        let (all, id) = (self.whatever_there_is().await?, id.to_string());
+        let shared = all.iter().find_map(|entry| match &entry.of {
+            Of::Account(account, mine) if entry.id.to_string() == id && *account == caller.account => Some((&entry.look, mine)),
+            _ => None,
+        });
+        let (look, mine) = shared.ok_or_else(unknown)?;
+        if mine.is_removed {
+            return Err(Refusal::conflict("entry_removed", "an administrator removed this look; it cannot be shared with everyone"));
+        }
+        let values = look.own.values().sha256();
+        if all.iter().any(|entry| matches!(&entry.of, Of::Gallery(gallery, _) if gallery.is_product()) && entry.look.own.values().sha256() == values) {
+            return Err(known());
+        }
+        proposals.propose_look(caller, SharedLook { id, name: mine.name.clone(), look: Arc::clone(look) }, gives).await
+    }
+
+    /// Takes back what the person proposed, while it waits.
+    pub async fn take_back(&self, caller: &Caller, id: Id) -> Answer<()> {
+        let Id::LookOffer(id) = id else { return Err(unknown()) };
+        let (account, one) = (Arc::clone(&caller.account), id.clone());
+        let is_theirs = self.kit.look_at_all(move |everyone| Ok(LookOffers::of(everyone).one(&one)?.is_some_and(|offer| offer.account == account))).await?;
+        if !is_theirs {
+            return Err(unknown());
+        }
+        self.proposals()?.withdraw_look(caller, id).await
+    }
+
+    fn proposals(&self) -> Answer<&Arc<Proposals>> {
+        self.proposals.as_ref().ok_or_else(|| Refusal::missing("not_found", "nothing can be proposed to a gallery from this server"))
     }
 
     /// The looks on a board that were taken from here, by what they were taken from.
@@ -343,6 +378,10 @@ fn free_name(name: &str, board: &Board) -> Answer<TileName> {
     let name = TileName::try_from(name).map_err(|_| unknown())?;
     let mut choices = name.choices();
     choices.find(|name| !board.looks.has(name)).ok_or_else(taken)
+}
+
+fn known() -> Refusal {
+    Refusal::conflict("look_known", "the gallery has a look with the very same colours and forms already")
 }
 
 fn unknown() -> Refusal {

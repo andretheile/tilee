@@ -35,6 +35,10 @@ pub struct NoId;
 impl GalleryId {
     pub(crate) const PRODUCT: &str = "product";
 
+    pub(crate) fn product() -> Self {
+        Self(Self::PRODUCT.into())
+    }
+
     pub(crate) fn as_str(&self) -> &str {
         &self.0
     }

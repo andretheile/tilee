@@ -12,7 +12,8 @@ use tokio::time::timeout;
 use super::Proposals;
 use super::change::{Changes, NotSent, branch};
 use super::folder::judge;
-use super::stored::{Failure, Files, Proposal, State};
+use super::looks::{self, ChangedLook};
+use super::stored::{Failure, Files, Proposal, State, Thing};
 
 /// So long all of a send may take: less than the time after which another one may begin ([`super::stored::LEASE`]).
 const PATIENCE: Duration = Duration::from_mins(3);
@@ -40,12 +41,15 @@ impl Proposals {
             Ok((is_there.then(|| stored.files(&claimed)).transpose()?, proposal))
         });
         let (files, proposal) = claim.await?;
-        self.changed(proposal.account.as_ref());
+        self.changed(proposal.told.of, proposal.account.as_ref());
         let Some(files) = files else { return Err(super::stored::unknown()) };
         let (files, problems) = {
-            let (name, project) = (proposal.told.name.clone(), proposal.project.as_ref().map(|project| project.name.clone()));
+            let (of, name, project) = (proposal.told.of, proposal.told.name.clone(), proposal.project.as_ref().map(|project| project.name.clone()));
             let judged = aside(move || {
-                let problems = judge(&name, &files.files, project.as_deref().map(|project| (project, &*files.project)));
+                let problems = match of {
+                    Thing::Tile => judge(&name, &files.files, project.as_deref().map(|project| (project, &*files.project))),
+                    Thing::Look => looks::judge(&files.files),
+                };
                 Ok((files, problems))
             });
             judged.await?
@@ -63,9 +67,13 @@ impl Proposals {
     }
 
     async fn to_gallery(&self, proposal: &Proposal, files: &Files) -> Result<Sent, NotSent> {
-        let main = self.repository.main().await?;
+        let (main, host) = (self.repository.main().await?, self.kit.settings.origin.host());
+        if proposal.told.of == Thing::Look {
+            let change = ChangedLook::of(proposal, files, &main).await?;
+            return Ok(Sent { pull: change.propose(&main, host).await?, replaces: change.replaces });
+        }
         let changes = Changes::of(proposal, files, &main).await?;
-        Ok(Sent { pull: changes.propose(&main, self.kit.settings.origin.host()).await?, replaces: changes.replaces })
+        Ok(Sent { pull: changes.propose(&main, host).await?, replaces: changes.replaces })
     }
 
     async fn sent(&self, proposal: &Proposal, Sent { pull, replaces }: Sent) -> Answer<Proposal> {
@@ -80,7 +88,7 @@ impl Proposals {
         for replaced in before {
             self.close(&replaced, &proposal.told.id).await?;
         }
-        self.changed(proposal.account.as_ref());
+        self.changed(proposal.told.of, proposal.account.as_ref());
         Ok(now)
     }
 
@@ -92,18 +100,18 @@ impl Proposals {
             stored.one(&id)
         });
         let now = now.await?;
-        self.changed(proposal.account.as_ref());
+        self.changed(proposal.told.of, proposal.account.as_ref());
         Ok(now)
     }
 
     async fn not_sent(&self, proposal: Proposal, failure: RepositoryFailure) -> Answer<Proposal> {
         let id = proposal.told.id.clone();
         self.kit.log.info("gallery.proposal-not-sent", &[("proposal", &id), ("why", &failure)]);
-        let (account, failure) = (proposal.account.clone(), self.failed(failure).await?);
+        let (of, account, failure) = (proposal.told.of, proposal.account.clone(), self.failed(failure).await?);
         let kept = failure.clone();
         let now = self.change(move |stored| if stored.back(&id, Some(&kept))? { stored.one(&id) } else { Ok(proposal) });
         let now = now.await?;
-        self.changed(account.as_ref());
+        self.changed(of, account.as_ref());
         Err(not_done("send_failed", &failure, &now))
     }
 
@@ -133,7 +141,7 @@ impl Proposals {
         let now = now.await?;
         // It may have been merged or closed there meanwhile.
         self.ask();
-        self.changed(proposal.account.as_ref());
+        self.changed(proposal.told.of, proposal.account.as_ref());
         Err(not_done("merge_failed", &failure, &now))
     }
 
@@ -155,7 +163,7 @@ impl Proposals {
         let (id, by) = (proposal.told.id.clone(), replaced_by.map(str::to_owned));
         let has_ended = self.change(move |stored| Ok(stored.stands(&id, state, by.as_deref())?)).await?;
         if has_ended || proposal.check_failed_at.is_some() {
-            self.changed(proposal.account.as_ref());
+            self.changed(proposal.told.of, proposal.account.as_ref());
         }
         if has_ended {
             self.kit.log.info("gallery.proposal-ended", &[("proposal", &proposal.told.id), ("state", &format_args!("{state:?}"))]);

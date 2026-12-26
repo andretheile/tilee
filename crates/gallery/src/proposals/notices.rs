@@ -53,7 +53,7 @@ impl Proposals {
         let mut all: Vec<_> = news
             .take(TOLD)
             .map(|(Proposal { told, title, .. }, at)| {
-                let facts = json!({ "kind": "proposal", "proposal": told.id, "title": title, "version": told.version, "state": told.state, "reason": told.reason });
+                let facts = json!({ "kind": "proposal", "of": told.of, "proposal": told.id, "title": title, "version": told.version, "state": told.state, "reason": told.reason });
                 Notice::news(format!("proposal:{}:{}", told.id, told.state.as_str()), &facts).at(at)
             })
             .collect();
@@ -63,13 +63,13 @@ impl Proposals {
             let board = boards.board(&asker.account, View::Draft).await?;
             for (Proposal { told, title, tile, .. }, has, at) in failed {
                 let shown = tile.as_deref().and_then(|tile| Some(json!({ "widget": tile, "title": board.tiles.get(tile)?.manifest.title_in(asker.language) })));
-                let facts = json!({ "kind": "proposal-failed", "proposal": told.id, "title": title, "has": has, "tile": shown });
+                let facts = json!({ "kind": "proposal-failed", "of": told.of, "proposal": told.id, "title": title, "has": has, "tile": shown });
                 all.push(Notice::problem(format!("proposal-failed:{}:{at}", told.id), &facts).at(at));
             }
         }
         if asker.is_admin {
             for Proposal { told, title, handle, .. } in self.look(|stored| Ok(stored.waiting()?)).await?.into_iter().take(TOLD) {
-                let facts = json!({ "kind": "admin-proposal", "proposal": told.id, "title": title, "handle": handle });
+                let facts = json!({ "kind": "admin-proposal", "of": told.of, "proposal": told.id, "title": title, "handle": handle });
                 all.push(Notice::for_admins(format!("admin-proposal:{}", told.id), &facts).at(told.made_at));
             }
             if let App { failure: Some(failure), .. } = self.kit.look_at_all(App::of).await? {

@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::os::unix::fs::symlink;
+use std::path::Path;
 
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -11,7 +12,7 @@ use crate::hub::{Hub, product};
 /// Ben's board wears the look that he takes.
 const THEME: &str = r#"{ "version": 1, "style": "day", "mode": "dark", "look": "whatever the page has" }"#;
 
-fn colours(paper: &str) -> Value {
+pub fn colours(paper: &str) -> Value {
     json!({
         "base": "day",
         "light": { "bg": paper, "surface": "#fffaf0", "fg": "#2b1a10", "muted": "#5a4332", "border": "#dccdb3" },
@@ -20,7 +21,7 @@ fn colours(paper: &str) -> Value {
 }
 
 /// A look as a gallery has it.
-fn in_gallery(name: &str, version: u32, title: &str, paper: &str) -> Value {
+pub fn in_gallery(name: &str, version: u32, title: &str, paper: &str) -> Value {
     json!({
         "name": name, "version": version, "licence": "Apache-2.0", "credit": "Mira",
         "en": { "title": title, "description": "Warm paper." }, "de": { "title": format!("{title} (de)"), "description": "Warmes Papier." }, "look": colours(paper),
@@ -28,17 +29,17 @@ fn in_gallery(name: &str, version: u32, title: &str, paper: &str) -> Value {
 }
 
 /// A look as its person has it.
-fn own(title: &str, paper: &str) -> Value {
+pub fn own(title: &str, paper: &str) -> Value {
     let mut look = colours(paper);
     look["title"] = title.into();
     look
 }
 
 /// The gallery of a product that has the starters of ours, these looks and no ideas.
-struct Gallery(TempDir);
+pub struct Gallery(TempDir);
 
 impl Gallery {
-    fn new(looks: &[Value]) -> Self {
+    pub fn new(looks: &[Value]) -> Self {
         let gallery = Self(TempDir::new().unwrap());
         for from_us in ["starters", "ideas.json"] {
             symlink(product().join(from_us), gallery.0.path().join(from_us)).unwrap();
@@ -52,23 +53,27 @@ impl Gallery {
         fs::write(self.0.path().join("shared/looks.json"), json!({ "format": 1, "looks": looks }).to_string()).unwrap();
     }
 
+    pub fn path(&self) -> &Path {
+        self.0.path()
+    }
+
     async fn hub(&self) -> Hub {
-        Hub::with(self.0.path()).await
+        Hub::with(self.path()).await
     }
 }
 
 impl Hub {
-    async fn has_looks(&self, person: &str, looks: &[(&str, &Value)]) {
+    pub async fn has_looks(&self, person: &str, looks: &[(&str, &Value)]) {
         let mut files: serde_json::Map<_, _> = looks.iter().map(|(name, look)| (format!("looks/{name}.json"), json!(look.to_string()))).collect();
         files.insert("board.json".into(), json!(r#"{ "version": 1, "pinned": [] }"#));
         self.does(&format!("bw_{person}"), "PUT", "/api/workspace/snapshot/draft", json!({ "commit": "abc1234", "files": files })).await;
     }
 
-    async fn looks(&self, who: &str) -> Vec<Value> {
+    pub async fn looks(&self, who: &str) -> Vec<Value> {
         self.gets(who, "/api/gallery/looks").await["looks"].as_array().unwrap().clone()
     }
 
-    async fn shares(&self, who: &str, look: &str, title: &str) -> (u16, Value) {
+    pub async fn shares(&self, who: &str, look: &str, title: &str) -> (u16, Value) {
         let words = json!({ "title": title, "description": "Made for the kitchen." });
         self.asks(who, "POST", "/api/gallery/looks", json!({ "look": look, "consent": "1", "en": words, "de": words })).await
     }
@@ -143,7 +148,7 @@ async fn a_newer_version_replaces_a_look_once_its_person_wants_that() {
     hub.has_looks("ben", &[("cookbook", &taken)]).await;
 
     gallery.has(&[in_gallery("cookbook", 2, "Cookbook", "#f6eedf")]);
-    let hub = hub.again(gallery.0.path()).await;
+    let hub = hub.again(gallery.path()).await;
     let looks = hub.looks("ben").await;
     assert_eq!((&looks[0]["version"], &looks[0]["onBoard"][0]["version"], &looks[0]["onBoard"][0]["changed"]), (&json!(2), &json!(1), &json!(false)));
     let mut runner = hub.runner("ben").await;
@@ -248,14 +253,14 @@ async fn a_look_that_was_taken_is_shared_only_once_it_is_another_one() {
     let id = hub.shares("anna", "changed", "White cookbook").await.1["id"].clone();
     assert_eq!(hub.looks("ben").await[0]["after"], json!({ "title": "Cookbook", "credit": "Mira" }));
 
-    // What Ben makes of hers says so too, and nothing goes round to say who she is.
+    // What Ben makes of hers names the look of the gallery too, and never hers.
     let mut bens = own("Whiter", "#ffffff");
     bens["radius"] = 4.into();
     bens["from"] = json!({ "entry": id, "version": 1, "sha256": taken["from"]["sha256"] });
     hub.has_looks("ben", &[("whiter", &bens)]).await;
     assert_eq!(hub.shares("ben", "whiter", "Whiter").await.0, 201);
     let bens = hub.looks("ben").await.into_iter().find(|look| look["title"] == "Whiter").unwrap();
-    assert_eq!(bens["after"], json!({ "title": "White cookbook" }));
+    assert_eq!(bens["after"], json!({ "title": "Cookbook", "credit": "Mira" }));
 }
 
 #[tokio::test]

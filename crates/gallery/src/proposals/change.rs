@@ -52,7 +52,16 @@ impl From<RepositoryFailure> for NotSent {
 
 /// The branch that the hub makes for a proposal, and for no other.
 pub fn branch(Proposal { told, hash, .. }: &Proposal) -> String {
-    format!("tile-{}-v{}-{}", told.name, told.version, &hash[..12])
+    format!("{}-{}-v{}-{}", told.of.as_str(), told.name, told.version, &hash[..12])
+}
+
+/// The version that the gallery has of something, whose file at this path says it. It has to be a lower one.
+pub(super) async fn replaces(main: &Main<'_>, path: &str, version: u32) -> Result<Option<u32>, NotSent> {
+    let there = main.file(path).await?.as_deref().and_then(version_in);
+    match there.filter(|there| *there >= version) {
+        Some(there) => Err(has_version(Failure::VERSION, there)),
+        None => Ok(there),
+    }
 }
 
 /// The version that a file of the gallery says, if it says one.
@@ -67,11 +76,7 @@ fn has_version(code: &'static str, version: u32) -> NotSent {
 impl<'a> Changes<'a> {
     pub async fn of(proposal: &'a Proposal, files: &'a Files, main: &Main<'_>) -> Result<Self, NotSent> {
         let told = &proposal.told;
-        let card = main.file(&format!("{}/{}", tile_path(&told.name), Card::FILE)).await?;
-        let replaces = card.as_deref().and_then(version_in);
-        if let Some(there) = replaces.filter(|there| *there >= told.version) {
-            return Err(has_version(Failure::VERSION, there));
-        }
+        let replaces = replaces(main, &format!("{}/{}", tile_path(&told.name), Card::FILE), told.version).await?;
         let project = match &proposal.project {
             Some(project) => Some((project, There::of(project, &files.project, &told.name, main).await?)),
             None => None,
@@ -86,7 +91,7 @@ impl<'a> Changes<'a> {
         }
         let mut folders = vec![folder(tile_path(&self.proposal.told.name), &self.files.files)];
         folders.extend(self.sent_project().map(|project| folder(project_path(&project.name), &self.files.project)));
-        main.propose(&Change { branch: &branch(self.proposal), message: &self.message(host), text: &self.text(host), folders }).await
+        main.propose(&Change { branch: &branch(self.proposal), message: &self.message(host), text: &self.text(host), folders, files: Vec::new() }).await
     }
 
     /// The project that goes with the tile.

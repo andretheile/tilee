@@ -19,7 +19,7 @@ use tilee_rules::theme::OwnLook;
 use super::{Entry, Looks, Mine, Of, OnBoard, Shares, Took, Wanted, unknown};
 use crate::ids::Id;
 use crate::library::{Reader, only_a_person};
-use crate::proposals::Proposed;
+use crate::proposals::{GivesLook, Proposed, Told};
 
 /// A take with a board's theme, and what somebody writes for a look.
 const SMALL: usize = 8 * 1024;
@@ -32,6 +32,7 @@ pub fn routes(looks: &Arc<Looks>) -> Routes {
         .at("/api/gallery/looks", Who::PERSON, get(list).post(share).with_state(on()))
         .at("/api/gallery/looks/{id}", Who::PERSON, tilee_kit::typed::delete(withdraw).with_state(on()))
         .at("/api/gallery/looks/{id}/take", Who::PERSON, post(take).with_state(on()))
+        .at("/api/gallery/looks/{id}/proposal", Who::PERSON, post(propose).delete(take_back).with_state(on()))
 }
 
 /// What stands behind the `?` of a request.
@@ -220,6 +221,25 @@ async fn withdraw(State(looks): On, caller: Caller, Path(id): Path<String>) -> A
     only_a_person(&caller, "taking a shared look back is its owner's, on the page")?;
     looks.withdraw(&caller, named(&id)?).await?;
     Ok(Json(Done::IT_IS))
+}
+
+/// A proposal, as its person is told of it.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "LookProposalMade")]
+struct Made {
+    proposal: Told,
+}
+
+async fn propose(State(looks): On, caller: Caller, Path(id): Path<String>, sent: Body<GivesLook>) -> Answer<(StatusCode, Json<Made>)> {
+    only_a_person(&caller, "sharing a look with everyone is its owner's, on the page")?;
+    let proposal = looks.propose(&caller, named(&id)?, sent.json(SMALL).await?).await?;
+    Ok((StatusCode::CREATED, Json(Made { proposal })))
+}
+
+async fn take_back(State(looks): On, caller: Caller, Path(id): Path<String>) -> Answer<StatusCode> {
+    only_a_person(&caller, "a proposal is its owner's, on the page")?;
+    looks.take_back(&caller, named(&id)?).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 fn named(id: &str) -> Answer<Id> {
