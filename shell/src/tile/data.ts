@@ -4,10 +4,10 @@
 import { t } from '../i18n/index.ts';
 import { held } from '../parts/held.ts';
 import { hubDown, hubFetch, hubFetchWatched, hubGet, UnreachableError, whenBack } from '../reach.ts';
-import { askQuery, errorFrom, HubError } from '../request.ts';
+import { askQuery, errorFrom, HubError, type QueryAnswer, type QueryParam } from '../request.ts';
 import { errorSentence } from '../error-sentence.ts';
-import { hear, onceForgotten, signedOut, whenFirstUp, whenLeaving, whenMissed, whenSignedOut, type Me, type PutDataResponse } from '../server/index.ts';
-import { parseWidgetRef, type ChangedResponse, type DataBy, type DataResponse, type QueryAnswer, type QueryParam } from '../shared/index.ts';
+import { hear, onceForgotten, signedOut, whenFirstUp, whenLeaving, whenMissed, whenSignedOut, type Me, type PutDataResponse, type TileHolds, type TileWriter } from '../server/index.ts';
+import { parseWidgetRef } from '../shared/index.ts';
 import { around, knownTitle } from './around.ts';
 import { ChangedError, ReplacedError, type DataEntry, type WriteHow } from './data-source.ts';
 import { tellsNews } from './news.ts';
@@ -52,7 +52,7 @@ function read(name: string): Promise<DataEntry> {
     try {
       const res = await hubGet(dataPath(name));
       if (res.ok) {
-        const { data, updatedAt, by } = (await res.json()) as DataResponse;
+        const { data, updatedAt, by } = (await res.json()) as TileHolds;
         apply(name, { data, updatedAt, by: by ?? null });
       } else if (res.status === 401) signedOut();
     } catch {
@@ -151,7 +151,7 @@ async function send({ name, data, base, now }: Parameters<WritesAround['send']>[
       return { as: 'stored', entry: { data, updatedAt, by: by ?? null } };
     }
     if (res.status === 409) {
-      const body = (await res.json().catch(() => null)) as ChangedResponse | null;
+      const body = (await res.json().catch(() => null)) as (TileHolds & { error?: { code: string; message: string } }) | null;
       if (body?.error?.code === 'changed') return { as: 'changed', error: new ChangedError(body.error.message, { data: body.data, updatedAt: body.updatedAt, by: body.by ?? null }) };
     }
     const error = await errorFrom(res);
@@ -211,7 +211,7 @@ export function whenWorkspaceBack(key: string, fn: (online: boolean) => void): (
   });
 }
 
-type Said = { data: unknown; updatedAt: string; by?: DataBy };
+type Said = { data: unknown; updatedAt: string; by?: TileWriter | null };
 hear<Said & { name: string }>('data', ({ name, data, updatedAt, by }) => apply(name, { data, updatedAt, by: by ?? null }));
 hear<Said & { ref: string }>('shared-data', ({ ref, data, updatedAt, by }) => apply(ref, { data, updatedAt, by: by ?? null }));
 // Something was shared, or is no longer: a tile that is shared again starts from what the hub says then.

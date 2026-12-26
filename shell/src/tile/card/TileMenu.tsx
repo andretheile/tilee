@@ -6,7 +6,7 @@ import { ChatIcon, ExternalIcon, HelpIcon, HistoryIcon, MoreIcon, PaperclipIcon,
 import { t } from '../../i18n/index.ts';
 import { TILE_COMMANDS, withFocus, type TileCommand } from '../../parts/tile-additions.ts';
 import { TileMenuPopover, type TileMenuEntry, type TilePhone, type TileRefresh, type TileSwitch } from '../../parts/TileMenuPopover.tsx';
-import type { PublishedFrom } from '../../shared/index.ts';
+import type { PublishedFrom } from '../../server/index.ts';
 
 interface TileMenuProps {
   title: string;

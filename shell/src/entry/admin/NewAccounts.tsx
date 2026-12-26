@@ -13,7 +13,7 @@ import { SwitchRow } from '../../components/SwitchRow.tsx';
 import { useNow } from '../../hooks.ts';
 import { t } from '../../i18n/index.ts';
 import { ask, askOnce, kept, useLoaded, type NewInvitation, type Places, type Registration } from '../../server/index.ts';
-import { INVITATION_NOTE_MAX } from '../../shared/index.ts';
+import { NOTE_MAX } from '../../shared/index.ts';
 import { errorText, placesText, registrationText } from './invitation-words.ts';
 import { Ended, NewLink, UsedRow, WaitingRow } from './Invitations.tsx';
 
@@ -91,7 +91,7 @@ function NewInvitationForm({ places, registration, busy, run, made, onMade }: Fo
             id={noteId}
             className="input"
             placeholder={t('For example: Anna, climbing club')}
-            maxLength={INVITATION_NOTE_MAX}
+            maxLength={NOTE_MAX}
             autoComplete="off"
             value={note}
             onChange={(event) => setNote(event.target.value)}

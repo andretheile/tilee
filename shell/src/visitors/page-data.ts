@@ -2,8 +2,8 @@
 
 import type { DataEntry, DataSource } from '../tile/index.ts';
 import { hubGet } from '../reach.ts';
-import { askQuery } from '../request.ts';
-import type { DataResponse, QueryAnswer, QueryParam } from '../shared/index.ts';
+import type { TileHolds } from '../server/index.ts';
+import { askQuery, type QueryAnswer, type QueryParam } from '../request.ts';
 
 export class PageData implements DataSource {
   readonly #base: string;
@@ -37,7 +37,7 @@ export class PageData implements DataSource {
       request = (async () => {
         try {
           const res = await hubGet(`${this.#base}${encodeURIComponent(name)}${this.#query}`, { headers: { Accept: 'application/json' } });
-          if (res.ok) this.apply(name, (await res.json()) as DataResponse);
+          if (res.ok) this.apply(name, (await res.json()) as TileHolds);
         } catch {
           // The widget starts with null and catches up with the stream.
         }

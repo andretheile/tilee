@@ -3,8 +3,8 @@
 import { useId } from 'react';
 import { t } from '../i18n/index.ts';
 import type { EntryProjectView } from '../server/index.ts';
-import { GALLERY_PROPOSAL_CONSENT_VERSION, LIBRARY_CONSENT_VERSION } from '../shared/index.ts';
 import { consentText, galleryProjectConsentText, galleryProposalConsentText } from './consents.ts';
+import { GALLERY_PROPOSAL_CONSENT_VERSION, LIBRARY_CONSENT_VERSION } from './rules.ts';
 import type { Offer } from './use-offer.ts';
 
 /** To this server's gallery. `problems`: something of the copy has to change first; `blocked`: it cannot be offered now, for that or another reason. */

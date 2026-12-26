@@ -10,7 +10,7 @@ export { askSigninOptions, askSigninOptionsOnce, knownAppName, knownSigninOption
 export { ask, askLeaving, askOnce, askWithBytes, type Answer } from './ask.ts';
 export { endedRun, type ChatEvent } from './chat-event.ts';
 export { kept, useKept, useLoaded, type Kept, type Seen } from './kept.ts';
-export { outcomeOf, outcomeThere } from './outcomes.ts';
+export { outcomeOf, outcomeThere, type TriggerOutcome } from './outcomes.ts';
 export { hear, useHeard, whenFirstUp, whenMissed } from './stream.ts';
 export { leaving, onceForgotten, signedIn, whenLeaving, whenSignedIn, whenSignedOut } from './session.ts';
 

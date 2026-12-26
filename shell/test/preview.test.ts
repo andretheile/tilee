@@ -7,8 +7,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PREVIEW_DATA_MAX_BYTES, previewAnswerer } from '../src/tile/preview.ts';
-import { PREVIEW_UPDATED_AT, type ThemeTokens } from '../src/shared/index.ts';
+import { PREVIEW_DATA_MAX_BYTES, PREVIEW_UPDATED_AT, previewAnswerer } from '../src/tile/preview.ts';
+import type { ThemeTokens } from '../src/shared/index.ts';
 
 const SHELL = path.resolve(import.meta.dirname, '..', 'src');
 const THEME = { mode: 'dark', style: 'calm', bg: '#000', surface: '#111', fg: '#fff', muted: '#999', border: '#222', accent: '#4f7cff', accentFg: '#fff', danger: '#f00', warning: '#fa0', success: '#0f0', font: 'sans-serif', density: 'comfortable', radius: 14, gap: 16 } as unknown as ThemeTokens;
@@ -112,7 +112,9 @@ describe('the code that answers previews stays apart from the code that answers 
   const imports = (file: string) => [...fs.readFileSync(path.join(SHELL, file), 'utf8').matchAll(/^import[^'"]*['"]([^'"]+)['"]/gm)].map((m) => m[1]);
 
   it('preview.ts and the preview\'s frame make no request of any kind', () => {
-    expect(imports('tile/preview.ts')).toEqual(['../shared/index.ts']);
+    // What the frame and the page say to each other is types alone.
+    expect(imports('tile/preview.ts')).toEqual(['../shared/index.ts', './frame-messages.ts']);
+    expect(fs.readFileSync(path.join(SHELL, 'tile/frame-messages.ts'), 'utf8')).not.toMatch(/^(?:import (?!type )|export (?!type |interface ))/m);
     for (const file of ['tile/preview.ts', 'tile/Preview.tsx', 'focus-guard.ts']) {
       const source = fs.readFileSync(path.join(SHELL, file), 'utf8').replace(/^\s*\/\/.*$/gm, '');
       for (const word of ['fetch(', 'XMLHttpRequest', 'new EventSource', 'WebSocket', 'sendBeacon', 'localStorage', 'sessionStorage', 'window.open', 'document.cookie']) {
@@ -124,12 +126,12 @@ describe('the code that answers previews stays apart from the code that answers 
   it('the preview\'s frame uses preview.ts and a listener of its own, never what the board reads its data with, frames.ts or WidgetFrame', () => {
     const used = imports('tile/Preview.tsx');
     expect(used).toContain('./preview.ts');
-    expect(used.filter((m) => m?.startsWith('.')).sort()).toEqual(['../components/icons.tsx', '../focus-guard.ts', '../i18n/index.ts', '../looks/fonts.ts', '../shared/index.ts', './frame-address.ts', './preview.ts']);
+    expect(used.filter((m) => m?.startsWith('.')).sort()).toEqual(['../components/icons.tsx', '../focus-guard.ts', '../i18n/index.ts', '../looks/fonts.ts', '../shared/index.ts', './frame-address.ts', './frame-messages.ts', './preview.ts']);
     // The fonts of the look the page shows: files of the page itself, the same for everyone, and nothing told to anyone.
     expect(imports('looks/fonts.ts')).toEqual(['../shared/index.ts', './font-store.ts']);
     expect(imports('looks/font-store.ts')).toEqual(['../shared/index.ts']);
     // The frame's address, shared with the board's frames, knows only the page's language.
-    expect(imports('tile/frame-address.ts')).toEqual(['../shared/index.ts', '../i18n/index.ts']);
+    expect(imports('tile/frame-address.ts')).toEqual(['../i18n/index.ts']);
     // The watch of the keyboard talks to nobody either.
     expect(imports('focus-guard.ts')).toEqual([]);
     for (const forbidden of ['./data.ts', './frames.ts', './frame-answers.ts', './WidgetFrame.tsx', '../reach.ts']) expect(used).not.toContain(forbidden);

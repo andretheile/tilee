@@ -1,5 +1,5 @@
 import { t } from '../i18n/index.ts';
-import type { ProposalFailure } from '../shared/index.ts';
+import type { ProposalFailure } from '../server/index.ts';
 
 /** Why the gallery's host did not do it, in one sentence with its status; never more of what it said than its own message. */
 export function hostFailure(failure: ProposalFailure): string {

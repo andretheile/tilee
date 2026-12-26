@@ -1,6 +1,6 @@
 // Which assistant is whose: a board has one of its own, and each of its tiles has one, those of a folder one together.
 
-import { folderOf, type PinnedEntry } from '../shared/types.ts';
+import { folderOf, type PinnedEntry } from './board-rules.ts';
 
 interface Board {
   mode: string;

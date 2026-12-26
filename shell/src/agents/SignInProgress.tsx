@@ -11,9 +11,9 @@ import { CheckIcon, CopyIcon, ExternalIcon, LockIcon, SpinnerIcon } from '../com
 import { waitingWord } from '../components/Waking.tsx';
 import { t } from '../i18n/index.ts';
 import { toldText } from '../i18n/said.ts';
-import { AGENT_SERVICES } from '../shared/index.ts';
+import { AGENT_SERVICES, AGENT_VENDORS } from '../shared/index.ts';
 import { hasEnded, submitLoginCode, type LoginView } from './sign-in.ts';
-import { DEVICE_TEXT, SIGN_IN_TEXT, VENDORS } from './words.ts';
+import { DEVICE_TEXT, SIGN_IN_TEXT } from './words.ts';
 
 function hostOf(url: string | null): string {
   if (!url) return '';
@@ -170,7 +170,7 @@ function PasteStep({ login, host }: { login: LoginView; host: string }) {
         <input
           ref={field}
           className="input"
-          aria-label={t('Code from {source}', { source: own?.codeFrom ?? (host || VENDORS[login.agent]) })}
+          aria-label={t('Code from {source}', { source: own?.codeFrom ?? (host || AGENT_VENDORS[login.agent]) })}
           placeholder={t('Paste the code here')}
           autoComplete="off"
           autoCapitalize="none"

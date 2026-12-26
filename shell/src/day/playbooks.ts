@@ -4,8 +4,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { errorSentence } from '../error-sentence.ts';
 import { saidText } from '../i18n/said.ts';
-import { ask, kept, outcomeOf, useKept, whenSignedOut, type PlaybookInfo } from '../server/index.ts';
-import type { TriggerOutcome } from '../shared/index.ts';
+import { ask, kept, outcomeOf, useKept, whenSignedOut, type PlaybookInfo, type TriggerOutcome } from '../server/index.ts';
 
 const playbooks = kept('GET /api/playbooks');
 

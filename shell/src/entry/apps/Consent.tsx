@@ -8,10 +8,10 @@ import { t, tx } from '../../i18n/index.ts';
 import { HubError } from '../../request.ts';
 import { askOnce, type AppScope, type AuthorizationView } from '../../server/index.ts';
 import { settingsPlace } from '../../settings-place.ts';
-import { APP_SCOPES } from '../../shared/index.ts';
 import { confirmationFor, usePasswordAgain } from '../password-again.tsx';
 import { AuthLayout } from '../signing-in/AuthLayout.tsx';
 import { useLeave } from './leave.ts';
+import { APP_SCOPES } from './scopes.ts';
 
 const SCOPE_TEXT: Record<AppScope, () => string> = {
   'board:read': () => t('Read your tiles and their data, the tiles shared with you, Today and your routines'),

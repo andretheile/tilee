@@ -2,9 +2,9 @@
 // and what keeps it: the folder commands, moving up and down, and putting back.
 
 import { describe, expect, it } from 'vitest';
-import { addToFolder, moveIntoFolder, newFolderWith, takeOutOfFolder, withFolderTiles, withoutTile } from '../src/board/folders.ts';
+import { addToFolder, moveIntoFolder, newFolderWith, normalizePinnedEntry, takeOutOfFolder, withFolderTiles, withoutTile } from '../src/board/folders.ts';
 import { movedOnPhone } from '../src/board/layout.ts';
-import { normalizePinnedEntry, phoneOrder, type PinnedEntry } from '../src/shared/index.ts';
+import { phoneOrder, type PinnedEntry } from '../src/shared/index.ts';
 
 const t = (widget: string, x: number, y: number, phone?: number) => ({ widget, x, y, w: 4, h: 2, ...(phone === undefined ? {} : { phone }) });
 const names = (entries: readonly PinnedEntry[]) => entries.map((e) => ('folder' in e ? e.folder : e.widget));
