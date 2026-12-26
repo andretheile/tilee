@@ -3,7 +3,7 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import './as-page.ts';
-import { chosenTheme, previewTheme, removeLook, saveTheme, themeSeen, tryLook } from '../src/look/theme.ts';
+import { chosenTheme, keepLook, previewTheme, removeLook, saveTheme, themeSeen, triedLook, tryLook } from '../src/look/theme.ts';
 import { sendsBy, signedOut, type BoardResponse, type OwnLook } from '../src/server/index.ts';
 import { DEFAULT_THEME, type ThemeFile } from '../src/shared/index.ts';
 
@@ -46,6 +46,28 @@ describe('the theme as the person chose it', () => {
   it('is not the look that they only try', () => {
     tryLook('cookbook');
     expect(chosenTheme(boardOf(DEFAULT_THEME))).toBe(DEFAULT_THEME);
+  });
+});
+
+describe('the look that is tried', () => {
+  it('is sent as the board’s where it is one of the person’s own', async () => {
+    tryLook('cookbook');
+    const kept = keepLook({ ...large, look: 'cookbook' });
+    expect([sent[0], triedLook.get()]).toMatchObject([{ route: 'PUT /api/theme', body: { look: 'cookbook' } }, null]);
+    sent[0]!.answer({ trigger: '1', outcome: { id: '1', type: 'board-edit', ok: true, message: '' } });
+    await kept;
+  });
+
+  it('is taken where it is one of the gallery, and goes on showing when it did not come', async () => {
+    let comes = false;
+    const taken: ThemeFile[] = [];
+    const offered = { look: { ...cookbook, name: 'lk_product_cookbook' }, take: async (theme: ThemeFile) => void (comes ? taken.push(theme) : await Promise.reject(new Error('the disk is full'))) };
+    tryLook(offered);
+    await expect(keepLook(large)).rejects.toThrow('the disk is full');
+    expect(triedLook.get()).toBe(offered);
+    comes = true;
+    await keepLook(large);
+    expect([taken, triedLook.get(), sent]).toEqual([[large], null, []]);
   });
 });
 

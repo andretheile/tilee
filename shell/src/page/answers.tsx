@@ -1,9 +1,9 @@
 // What the areas have under an answer in the chat. It loads with the conversation (page/chat.tsx), as nothing else shows it.
 
 import { board } from '../board/index.ts';
-import { ChangedOffer, FoundTiles, PreparedCopy, underAnswer } from '../chat/index.ts';
+import { ChangedOffer, FoundTiles, MergedTile, PreparedCopy, underAnswer } from '../chat/index.ts';
 import { FitCards, fits, PlaybooksChanged, RoutineCards, routines } from '../day/index.ts';
-import { ChangedHint, ChatCopy, OfferCards } from '../gallery/index.ts';
+import { ChangedHint, ChatCopy, MergedHint, OfferCards } from '../gallery/index.ts';
 import { canReach } from '../rules/workspace.ts';
 import { PreparedAskCards } from '../sharing/index.ts';
 import { ContentsChanged, ProposedChanges } from '../tile/index.ts';
@@ -36,3 +36,4 @@ underAnswer.add({ at: 'keys', OfAnswer: AskedKeys });
 FoundTiles.fill(OfferCards);
 PreparedCopy.fill(ChatCopy);
 ChangedOffer.fill(ChangedHint);
+MergedTile.fill(MergedHint);

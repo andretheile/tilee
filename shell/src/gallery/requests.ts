@@ -8,6 +8,11 @@ export function prepareRequest(name: string): string {
   return t('Prepare my tile widgets/{name}/ for the gallery.', { name });
 }
 
+/** To make one tile of the person's, which they changed, and its newer version. The workspace has written what is open. */
+export function combineRequest(name: string): string {
+  return t('Combine my changes to widgets/{name}/ with its newer version: updates/{name}/open.md says how.', { name });
+}
+
 /** To change a copy that cannot be offered as it is. */
 export function fixRequest(name: string): string {
   return t('Change the gallery copy offers/{name}/ so that it can be offered: its check lists what is wrong with it.', { name });

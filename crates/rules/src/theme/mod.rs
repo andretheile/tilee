@@ -9,6 +9,7 @@ mod colour;
 mod looks;
 mod own;
 mod tokens;
+mod values;
 mod words;
 
 use std::borrow::Cow;
@@ -27,8 +28,9 @@ use crate::said::Sentence;
 use colour::Colour;
 use looks::Preset;
 
-pub use own::{Looks, MAX_BYTES as LOOK_MAX_BYTES, OwnLook};
+pub use own::{Looks, MAX_BYTES as LOOK_MAX_BYTES, OwnLook, Taken as LookTaken};
 pub use tokens::Tokens;
+pub use values::{Moved, Values as LookValues};
 use words::{Chat, Density, Font, FontSize, Gradient, Mode, Pattern, Plate, Style, Today, Variant};
 
 const FILE: &str = "theme.json";

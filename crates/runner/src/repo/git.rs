@@ -80,9 +80,9 @@ const ENVIRONMENT: [(&str, &str); 15] = [
     ("GIT_ASKPASS", ""),
 ];
 
-/// These never read a file of the folder, so no filter can apply. Whatever writes an index does: git then reads each file
-/// again that may have changed within the same second.
-const READS_NO_FILE: [&str; 7] = ["rev-parse", "ls-tree", "cat-file", "config", "init", "fast-import", "update-ref"];
+/// These never read a file of the folder, or only as it is, so no filter can apply. Whatever writes an index does: git then
+/// reads each file again that may have changed within the same second.
+const READS_NO_FILE: [&str; 8] = ["rev-parse", "ls-tree", "cat-file", "config", "init", "fast-import", "update-ref", "merge-file"];
 /// So deep repositories inside the repository are looked through for names. Git is not run where there are deeper ones.
 const DEEPEST: usize = 3;
 

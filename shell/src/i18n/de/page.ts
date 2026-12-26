@@ -8,6 +8,7 @@ export const page = {
   'From @{address}.': 'Von @{address}.',
   // --- Jobs on a tile and in the chat (Jobs) -------------------------------------------------------
   'Put this result away': 'Dieses Ergebnis ausblenden',
+  'A look by @{handle}.': 'Ein Look von @{handle}.',
   // --- The gallery and the library (Gallery, Offer, OfferCards, Take) --
   // The notebook came onto a board that was there before it (page/notices/gallery.tsx).
   'New on your board: {title}': 'Neu auf deinem Board: {title}',

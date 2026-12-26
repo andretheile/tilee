@@ -88,13 +88,16 @@ pub struct Left {
     pub put_back: PutBack,
 }
 
-/// The names of the tiles, of the prepared copies, of the tiles' playbooks and of the looks that the builder changed.
+/// The names of the tiles, of the prepared copies, of the tiles that it merges with a newer version, of the tiles' playbooks
+/// and of the looks that the builder changed.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Built {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub widgets: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub offers: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub updates: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub playbooks: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]

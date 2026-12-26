@@ -31,6 +31,7 @@ use tokio::sync::{Mutex, Semaphore};
 use tokio::time::{Instant, timeout};
 
 use self::loads::{Loads, Missing};
+pub use self::tile::Of;
 use self::tile::{Board, Tile};
 use crate::hub::{Hub, HubFailure};
 use crate::person::Person;
@@ -134,22 +135,22 @@ impl Sees {
     }
 
     /// Has a tile drawn, and says where the picture is.
-    pub async fn look(&self, name: &TileName, with: With) -> Result<Look, Failure> {
+    pub async fn look(&self, name: &TileName, of: Of, with: With) -> Result<Look, Failure> {
         let begun = Instant::now();
-        let looked = self.draw(name, with).await;
+        let looked = self.draw(name, of, with).await;
         let how = looked.as_ref().map_or_else(|failure| failure.code.as_str(), |look| if look.errors.is_empty() { "drawn" } else { "drawn, with errors" });
         self.0.parts.log.info("see.looked", &[("widget", name), ("how", &how), ("ms", &begun.elapsed().as_millis())]);
         looked
     }
 
-    async fn draw(&self, name: &TileName, with: With) -> Result<Look, Failure> {
+    async fn draw(&self, name: &TileName, of: Of, with: With) -> Result<Look, Failure> {
         let Parts { repository, secrets, users, person, reports, hub, .. } = &self.0.parts;
         if !users.are_apart() {
             return Err(no_answer("no_fence", "this workspace has no fenced user for a browser, so it draws no tile; it needs an update by the administrator"));
         }
         let _look = self.0.looks.try_acquire().map_err(|_| no_answer("busy", format!("{WAITING} tiles are being drawn or wait already; try again in a moment")))?;
         let _turn = self.0.turn.lock().await;
-        let tile = Tile::read(repository, &secrets.values(), name).await?;
+        let tile = Tile::read(repository, &secrets.values(), name, of).await?;
         // The hub answers the tile's queries as they are in the draft that it has.
         reports.sent(reports::Kind::Draft).await;
         let away = |failure: HubFailure| no_answer("hub_away", format!("what is in the tile could not be read from the hub: {failure}"));

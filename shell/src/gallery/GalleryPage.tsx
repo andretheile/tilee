@@ -1,8 +1,9 @@
-// /gallery: what a board can hold, to take from and to get ideas from. Four kinds of card: what people of this server
+// /gallery: what a board can hold, to take from and to get ideas from. Five kinds of card: what people of this server
 // offered (first), the starters that come with the product, the ideas of the galleries this server follows (each marked
-// with its gallery), and ideas in words, which are a request in a person's words without code. A card of an entry or a
+// with its gallery), looks for the whole board (LooksShelf.tsx), and ideas in words, which are a request in a person's
+// words without code. A card of an entry or a
 // starter shows the widget itself, live, fed with its example (preview.ts answers it and nothing else does). The search
-// field asks the hub; ideas are filtered by their words here.
+// field asks the hub for tiles; looks and ideas are filtered by their words here.
 
 import { useCallback, useEffect, useId, useState } from 'react';
 import { chosenTile, forgetChosenTile, goToFirstSteps, session } from '../entry/index.ts';
@@ -19,17 +20,18 @@ import { showWhenThere } from '../show-place.ts';
 import type { CardsHere } from './CardFace.tsx';
 import { EntryCard } from './EntryCard.tsx';
 import { galleryIdeas, libraryEntries } from './library.ts';
+import { LooksShelf } from './LooksShelf.tsx';
 import { useLibraryNews } from './news.ts';
 import { useOwnCards } from './OwnCards.tsx';
 import { useLivePreviews, useStale } from './previews.ts';
-import { entriesFor, ideasFor, type GalleryFilter } from './search.ts';
+import { entriesFor, ideasFor, NO_TILES, type GalleryFilter } from './search.ts';
 import { FoundShelf, GalleriesShelf, GalleryTools, Shelf, StartersShelf, useGalleryView } from './Shelves.tsx';
 import { useSurroundings } from './surroundings.ts';
 
 /** How long the search waits after the last key before it asks the hub. */
 const SEARCH_DELAY_MS = 350;
 /** The filter's kinds, in their order. */
-const KINDS: readonly GalleryFilter[] = ['all', 'starters', 'people', 'galleries', 'ideas'];
+const KINDS: readonly GalleryFilter[] = ['all', 'starters', 'people', 'galleries', 'looks', 'ideas'];
 
 export function GalleryPage() {
   const { board, tokens } = useSurroundings();
@@ -77,8 +79,8 @@ export function GalleryPage() {
           {error}
         </p>
       )}
-      {!listed && !error && <LoadingCards n={8} headed />}
-      {listed && q && filter !== 'ideas' && (
+      {!listed && !error && !NO_TILES.has(filter) && <LoadingCards n={8} headed />}
+      {listed && q && !NO_TILES.has(filter) && (
         <FoundShelf q={q} count={entries.length + own.length}>
           {own}
           {cardsOf(entries)}
@@ -107,6 +109,7 @@ export function GalleryPage() {
           </GalleriesShelf>
         </>
       )}
+      <LooksShelf filter={filter} q={q} />
       {!noBuilder && <Ideas filter={filter} q={q} />}
     </>
   );

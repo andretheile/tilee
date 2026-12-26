@@ -6,6 +6,7 @@ mod followed;
 mod forget;
 mod ids;
 mod library;
+mod looks;
 mod proposals;
 mod starters;
 mod takedowns;
@@ -35,6 +36,7 @@ pub use takedowns::{Down, Subject, Was, lift, take_down};
 
 use followed::Followed;
 use library::{Library, Sources};
+use looks::Looks;
 use proposals::Proposals;
 
 /// The gallery of one hub. A copy of it is the same one.
@@ -42,6 +44,8 @@ use proposals::Proposals;
 pub struct Gallery {
     /// One person's own hub has none, as there is nobody to offer something to.
     library: Option<Arc<Library>>,
+    /// The same.
+    looks: Option<Arc<Looks>>,
 }
 
 /// What a gallery builds on: the areas that it uses, and the way out to other galleries.
@@ -66,17 +70,20 @@ impl Gallery {
             kit.log.warn("gallery.starter-failed", &[("why", fault)]);
         }
         if kit.settings.is_local() {
-            return Ok(Self { library: None });
+            return Ok(Self { library: None, looks: None });
         }
         let sources = Sources { starters: Arc::new(starters), followed: followed.into(), product: kit.settings.name.as_str().into() };
-        let library = Library::new(env, on, sources.clone(), Proposals::new(env, on)?)?;
+        let proposals = Proposals::new(env, on)?;
+        let looks = Looks::new(kit, on.boards, sources.clone(), proposals.clone());
+        let library = Library::new(env, on, sources.clone(), proposals)?;
         takedowns::begin(kit, &sources.starters);
         followed::begin(kit, Net::clone(net), &sources.followed, folder.join("shared"));
-        Ok(Self { library: Some(library) })
+        Ok(Self { library: Some(library), looks: Some(looks) })
     }
 
     pub fn routes(&self) -> Routes {
-        self.library.as_ref().map(library::routes).unwrap_or_default()
+        let looks = self.looks.as_ref().map(looks::routes).unwrap_or_default();
+        self.library.as_ref().map(library::routes).unwrap_or_default().and(looks)
     }
 
     /// Whether an account is taking this entry just now. Only once its workspace says that it has the tile, the hub knows

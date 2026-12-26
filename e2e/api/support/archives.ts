@@ -91,7 +91,7 @@ export const lived = (file: Archive): Archive => ({
       },
       {
         ...{ conversation: 'builder', role: 'agent', text: 'It is mended.', at: '2026-12-01T11:01:00.000Z', model: 'sonnet', offers: [{ entry: 'st_todo', sentence: 'A list to tick off.' }] },
-        ...{ prepared: ['todo'], changedOffered: ['clock'], playbooks: ['todo'], next: ['Show me tomorrow'], long: true },
+        ...{ prepared: ['todo'], changedOffered: ['clock'], merged: ['todo'], playbooks: ['todo'], next: ['Show me tomorrow'], long: true },
       },
       { conversation: 'assistant', role: 'agent', text: 'Rain from 15:00.', at: '2026-12-01T11:02:00.000Z', routine: { id: 'r_morning', title: 'Morning briefing' }, suggestion: { request: 'Build an umbrella tile' } },
       { conversation: 'assistant', role: 'notice', text: 'Welcome', at: '2026-12-01T11:03:00.000Z', notice: 'welcome', textSaid: { code: 'chat.welcome' }, suggestions: ['What can you do?'], suggestionsSaid: [{ code: 'chat.welcome.ask' }] },

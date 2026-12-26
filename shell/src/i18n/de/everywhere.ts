@@ -171,6 +171,8 @@ export const everywhere = {
   'Search for 1 to 500 characters.': 'Such nach 1 bis 500 Zeichen.',
   Show: 'Anzeigen',
   'Change {name}: ': 'Ändere {name}: ',
+  'This look is still as you took it. Once you have changed its colours, its corners or its font, you can share yours.':
+    'Dieser Look ist noch so, wie du ihn genommen hast. Wenn du seine Farben, seine Ecken oder seine Schrift geändert hast, kannst du deinen teilen.',
   'Added.': 'Hinzugefügt.',
   'Open my board': 'Mein Board öffnen',
   'Add to my board': 'Hinzufügen',

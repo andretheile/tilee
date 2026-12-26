@@ -93,8 +93,19 @@ export function LookCards({ theme, label, onPick }: { theme: ThemeFile; label: s
   );
 }
 
-/** The looks of the person's own, each with the button that removes it: `asked` is the one whose removal is being asked about. */
-export function OwnLookCards({ looks, theme, asked, onPick, onRemove }: { looks: readonly OwnLook[]; theme: ThemeFile; asked: string | undefined; onPick: (look: OwnLook) => void; onRemove: (look: OwnLook) => void }) {
+interface OwnLookCardsProps {
+  looks: readonly OwnLook[];
+  theme: ThemeFile;
+  /** The one whose removal is being asked about. */
+  asked: string | undefined;
+  onPick: (look: OwnLook) => void;
+  /** Left out where there is nobody to share with. */
+  onShare?: (look: OwnLook) => void;
+  onRemove: (look: OwnLook) => void;
+}
+
+/** The looks of the person's own, each with the buttons that share and remove it. */
+export function OwnLookCards({ looks, theme, asked, onPick, onShare, onRemove }: OwnLookCardsProps) {
   return (
     <ul className="style-cards own-looks" aria-label={t('Your looks')}>
       {looks.map((look) => {
@@ -104,9 +115,16 @@ export function OwnLookCards({ looks, theme, asked, onPick, onRemove }: { looks:
             <StyleCard name={title} selected={theme.look === look.name} onPick={() => onPick(look)}>
               <StyleSample drawn={{ style: look.base, wears: look.wears }} theme={theme} />
             </StyleCard>
-            <button type="button" className="link-button" aria-label={t('Remove {title}', { title })} aria-expanded={asked === look.name} onClick={() => onRemove(look)}>
-              {t('Remove')}
-            </button>
+            <div className="own-look-actions">
+              {onShare && (
+                <button type="button" className="link-button" aria-label={t('Share the look “{title}”…', { title })} aria-haspopup="dialog" onClick={() => onShare(look)}>
+                  {t('Share…')}
+                </button>
+              )}
+              <button type="button" className="link-button" aria-label={t('Remove {title}', { title })} aria-expanded={asked === look.name} onClick={() => onRemove(look)}>
+                {t('Remove')}
+              </button>
+            </div>
           </li>
         );
       })}
@@ -148,6 +166,15 @@ export function PatternCards({ theme, boardName, onPick }: { theme: ThemeFile; b
     </div>
   );
 }
+
+/** A look in light and in dark, whichever of the two the board is in now. */
+export const LookSamples = ({ look, theme }: { look: OwnLook; theme: ThemeFile }) => (
+  <div className="look-samples">
+    {(['light', 'dark'] as const).map((mode) => (
+      <StyleSample key={mode} drawn={{ style: look.base, wears: look.wears }} theme={{ ...theme, mode }} />
+    ))}
+  </div>
+);
 
 /** A press on the one that shows changes nothing: what the person adjusted stays. */
 function StyleCard({ name, text, selected, onPick, children }: { name: string; text?: string; selected: boolean; onPick: () => void; children: ReactNode }) {

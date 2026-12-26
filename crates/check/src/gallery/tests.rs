@@ -158,14 +158,19 @@ fn what_an_index_describes_wrongly_is_left_out_alone() {
         let (_, problem) = problem.message.split_once("as it should: ").unwrap();
         (not.name.clone(), problem.to_owned())
     };
-    let ideas: [(Change, &str); 15] = [
+    let ideas: [(Change, &str); 17] = [
         (&|idea| idea["version"] = json!(0), "\"version\" must be a whole number from 1"),
         (&|idea| idea["version"] = json!(1_000_001), "\"version\" must be a whole number from 1"),
         (&|idea| idea["hidden"] = json!(true), "it has a field \"hidden\", which the index does not have for an idea"),
         (&|idea| _ = idea.as_object_mut().unwrap().remove("en"), "\"en\" is required: the card's title and description in English"),
         (&|idea| idea["de"] = json!("Wasser"), "\"de\" must be { \"title\", \"description\" }"),
         (&|idea| idea["en"]["title"] = json!(" "), "\"en\".title must be 1 to 80 characters"),
-        (&|idea| idea["en"]["title"] = json!("Wa\u{202e}ter"), "\"en\".title has a control character or one that changes the direction of text"),
+        (&|idea| idea["en"]["title"] = json!("Wa\u{202e}ter"), "\"en\".title has a control character, one that changes the direction of text, or another that does not show"),
+        (&|idea| idea["en"]["title"] = json!("\u{3164}"), "\"en\".title has a control character, one that changes the direction of text, or another that does not show"),
+        (
+            &|idea| idea["en"]["description"] = json!("Wa\u{ad}ter"),
+            "\"en\".description has a control character, one that changes the direction of text, or another that does not show",
+        ),
         (&|idea| idea["files"] = json!([]), "\"files\" must list 1 to 8 files"),
         (&|idea| idea["files"][0]["mode"] = json!(1), "each file is { \"path\", \"sha256\", \"size\" }"),
         (&|idea| idea["files"][0]["path"] = json!("tiles/other/idea.json"), "\"tiles/other/idea.json\" is not in its folder, tiles/water/"),
@@ -245,7 +250,7 @@ fn a_card_has_its_fields_and_no_other() {
         ("licence", json!("Apache 2"), licence),
         ("credit", json!(1), "\"credit\" must be a name, or left out"),
         ("credit", json!("x".repeat(61)), "\"credit\" must be 1 to 60 characters, or left out"),
-        ("credit", json!("Mi\u{200f}ra"), "\"credit\" has a control character or one that changes the direction of text"),
+        ("credit", json!("Mi\u{200f}ra"), "\"credit\" has a control character, one that changes the direction of text, or another that does not show"),
         ("credit", json!("@mira"), credit),
         ("credit", json!("mira.dev"), credit),
         ("colour", json!("red"), "it has a field \"colour\", which idea.json does not have"),

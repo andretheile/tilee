@@ -14,6 +14,7 @@ export const said = {
   'I have a suggestion for the builder.': 'Ich habe einen Vorschlag für den Builder.',
   'I found something in the gallery that may fit.': 'Ich habe in der Galerie etwas gefunden, das passen könnte.',
   'The copy for others is ready.': 'Die Kopie für andere ist fertig.',
+  'Your changes and the new version are one tile now.': 'Deine Änderungen und die neue Version sind jetzt eine Kachel.',
   'I changed what is in a tile.': 'Ich habe geändert, was in einer Kachel steht.',
   'I prepared a change of a tile. It is not in the tile until you take it over on your board.':
     'Ich habe eine Änderung für eine Kachel vorbereitet. Sie steht erst in der Kachel, wenn du sie auf deinem Board übernimmst.',
@@ -833,6 +834,13 @@ export const said = {
   'A script of the page imports a module from elsewhere. A tile shared with everyone loads code from elsewhere only with <script src>, at an exact version and with integrity.': 'Ein Skript der Seite importiert ein Modul von anderswo. Eine Kachel, die mit allen geteilt wird, lädt Code von anderswo nur mit <script src>, in einer genauen Version und mit integrity.',
   'The page loads {address} without an exact version. A tile shared with everyone names one, such as …@1.2.3/…, never a range, latest or a branch (from GitHub: a full commit).': 'Die Seite lädt {address} ohne genaue Version. Eine Kachel, die mit allen geteilt wird, nennt eine, etwa …@1.2.3/…, nie einen Bereich, latest oder einen Branch (von GitHub: einen ganzen Commit).',
   "The page loads {address} without its hash. A tile shared with everyone adds integrity=\"sha384-…\" and crossorigin=\"anonymous\" to that <script>: the value is the file's SHA-384, written in base64.": 'Die Seite lädt {address} ohne seinen Hash. Eine Kachel, die mit allen geteilt wird, gibt diesem <script> integrity="sha384-…" und crossorigin="anonymous": Der Wert ist der SHA-384 der Datei, in Base64 geschrieben.',
+  "{name} is not a look's file: lowercase letters, digits and hyphens, at most 40 characters, and .json.": '{name} ist keine Datei eines Looks: Kleinbuchstaben, Ziffern und Bindestriche, höchstens 40 Zeichen, und .json.',
+  'The look is not accepted as it is: {problem}': 'Der Look wird so nicht angenommen: {problem}',
+  "The product's gallery takes looks under Apache-2.0 only; this one says {licence}.": 'Die Galerie des Produkts nimmt Looks nur unter Apache-2.0; bei diesem steht {licence}.',
+  'The gallery offers version {version} of this look, lower than version {listed}, which this server lists; it keeps that one.':
+    'Die Galerie bietet Version {version} dieses Looks an, niedriger als Version {listed}, die dieser Server zeigt; er behält diese.',
+  'An email address is in what the look says of itself.': 'In den Texten des Looks steht eine E-Mail-Adresse.',
+  'Something in what the look says of itself looks like a key or a password.': 'Etwas in den Texten des Looks sieht aus wie ein Schlüssel oder ein Passwort.',
   "widget.json names the project {name}, which the gallery does not have in projects/{name}/.": "widget.json nennt das Projekt {name}, das die Galerie nicht in projects/{name}/ hat.",
   "widget.json names the project {name} of the gallery, which does not pass its check.": "widget.json nennt das Projekt {name} der Galerie, das seine Prüfung nicht besteht.",
   "{name} is not a project's name: lowercase letters, digits and _, starting with a letter, at most 32 characters, and none of public, board, information_schema and pg_….": "{name} ist kein Name eines Projekts: Kleinbuchstaben, Ziffern und _, mit einem Buchstaben vorn, höchstens 32 Zeichen, und keiner von public, board, information_schema und pg_….",

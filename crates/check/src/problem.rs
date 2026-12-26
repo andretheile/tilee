@@ -73,6 +73,7 @@ pub enum Reason {
     Licence,
     ProjectJson,
     Lock,
+    LookJson,
     // What stands in a text.
     Email,
     LooksLikeKey,

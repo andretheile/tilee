@@ -2,11 +2,12 @@
 // update in its menu. It also gives the gallery what other areas know.
 
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { SaidOverBoard, TopBar, ToTop } from '../board/index.ts';
+import { board as ownBoard, SaidOverBoard, TopBar, ToTop } from '../board/index.ts';
 import { DownloadIcon } from '../components/icons.tsx';
 import { GalleryPage, loadGallery, SuggestTiles, type Surroundings, SurroundingsProvider, TileUpdateDialog } from '../gallery/index.ts';
 import { ActingBanner, FirstTiles } from '../entry/index.ts';
 import { useSoon } from '../hooks.ts';
+import { useChosenTheme } from '../look/index.ts';
 import { PageFoot } from '../parts/Foot.tsx';
 import { withFocus, type OwnTile, type TileAddition } from '../parts/tile-additions.ts';
 import { toChat } from '../parts/to-chat.ts';
@@ -39,7 +40,9 @@ interface Props {
 /** Everything of a signed-in person's page, with the gallery in it. */
 export function WithGallery({ board, tokens, children }: Props & { children: ReactNode }) {
   useSoon(loadGallery, board.mode === 'server' && !wall);
-  const around = useMemo((): Surroundings => ({ board, tokens, showCopies: (tile) => askShare(tile, true) }), [board, tokens]);
+  // As the hub has it: a look that the person only tries is not the board's.
+  const theme = useChosenTheme(ownBoard.use()) ?? board.theme;
+  const around = useMemo((): Surroundings => ({ board, tokens, theme, showCopies: (tile) => askShare(tile, true) }), [board, tokens, theme]);
   return <SurroundingsProvider value={around}>{children}</SurroundingsProvider>;
 }
 

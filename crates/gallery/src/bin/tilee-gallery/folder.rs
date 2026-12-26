@@ -9,13 +9,14 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use tilee_check::Problem;
-use tilee_check::gallery::{Files, Idea, Index, LICENCE, Listed, Project};
+use tilee_check::gallery::{Files, Idea, Index, LICENCE, Listed, Look, Looks, Project};
 use tilee_rules::taken::PLAYBOOK;
 
 use crate::Stopped;
 
 const TILES: &str = "tiles";
 const PROJECTS: &str = "projects";
+const LOOKS: &str = "looks";
 /// What a repository has at its top besides, with whatever begins with a dot.
 const OWN: [&str; 2] = ["README.md", "LICENSE"];
 /// No file of a gallery is as large, so nothing beyond this is read.
@@ -26,6 +27,7 @@ pub struct Gallery {
     folder: PathBuf,
     ideas: Vec<Listed>,
     projects: Vec<Listed>,
+    looks: Vec<Look>,
 }
 
 /// What there is to say about a gallery that is no fault.
@@ -37,16 +39,18 @@ pub struct Remarks {
 }
 
 impl Gallery {
-    /// Reads all of a folder. `beside` names files that may stand next to the ideas and projects.
+    /// Reads all of a folder. `beside` names files that may stand next to the ideas, projects and looks.
     pub fn read(folder: &Path, beside: &[&str], remarks: &mut Remarks) -> Result<Self, Stopped> {
         let mut faults = Vec::new();
         for Found { name, kind, .. } in found(folder).map_err(Stopped::at(folder))? {
-            let belongs = name.starts_with('.') || OWN.contains(&name.as_str()) || beside.contains(&name.as_str()) || (kind.is_dir() && [TILES, PROJECTS].contains(&name.as_str()));
+            let belongs =
+                name.starts_with('.') || OWN.contains(&name.as_str()) || beside.contains(&name.as_str()) || (kind.is_dir() && [TILES, PROJECTS, LOOKS].contains(&name.as_str()));
             if !belongs && kind.is_dir() {
                 faults.push(format!("{name}/ is at the top of the gallery: the folder of an idea belongs into {TILES}/ ({TILES}/{name}/), and that of a project into {PROJECTS}/"));
             } else if !belongs {
                 faults.push(format!(
-                    "{name} is at the top of the gallery, which has only {TILES}/, {PROJECTS}/, {} and what begins with a dot: the files of an idea belong into {TILES}/<name>/",
+                    "{name} is at the top of the gallery, which has only {TILES}/, {PROJECTS}/, {LOOKS}/, {} and what begins with a dot: the files of an idea belong into \
+                     {TILES}/<name>/, and a look into {LOOKS}/",
                     OWN.join(", ")
                 ));
             }
@@ -100,11 +104,11 @@ impl Gallery {
             faults.extend(unnamed.iter().map(|project| format!("{PROJECTS}/{project}: no idea runs this project; a gallery has a project only for its ideas")));
         }
 
-        let gallery = Self { folder: folder.to_owned(), ideas, projects: projects.into_values().flatten().collect() };
-        if faults.is_empty()
-            && let Err(problem) = Index::read(gallery.index().as_bytes())
-        {
-            faults.push(problem);
+        let looks = looks(folder, remarks, &mut faults)?;
+        let gallery = Self { folder: folder.to_owned(), ideas, projects: projects.into_values().flatten().collect(), looks };
+        if faults.is_empty() {
+            faults.extend(Index::read(gallery.index().as_bytes()).err());
+            faults.extend(gallery.look_list().and_then(|looks| Looks::read(looks.as_bytes(), None).err()));
         }
         if faults.is_empty() { Ok(gallery) } else { Err(Stopped::Faults(faults)) }
     }
@@ -114,9 +118,25 @@ impl Gallery {
         Index::text(&self.ideas, &self.projects)
     }
 
-    /// Makes `other` have the ideas and projects of this one, with their index, and no others.
+    /// The text of its `looks.json`, which a gallery without looks does not have.
+    pub fn look_list(&self) -> Option<String> {
+        (!self.looks.is_empty()).then(|| Looks::text(&self.looks))
+    }
+
+    /// Writes its `index.json` and its `looks.json` into this folder.
+    pub fn write_lists_to(&self, folder: &Path) -> Result<(), Stopped> {
+        let (index, looks) = (folder.join(Index::FILE), folder.join(Looks::FILE));
+        fs::write(&index, self.index()).map_err(Stopped::at(&index))?;
+        match self.look_list() {
+            Some(list) => fs::write(&looks, list).map_err(Stopped::at(&looks)),
+            None if looks.exists() => fs::remove_file(&looks).map_err(Stopped::at(&looks)),
+            None => Ok(()),
+        }
+    }
+
+    /// Makes `other` have the ideas, projects and looks of this one, with the lists of them, and no others.
     pub fn write_to(&self, other: &Path) -> Result<(), Stopped> {
-        for kind in [TILES, PROJECTS] {
+        for kind in [TILES, PROJECTS, LOOKS] {
             let old = other.join(kind);
             if old.exists() {
                 fs::remove_dir_all(&old).map_err(Stopped::at(&old))?;
@@ -130,16 +150,21 @@ impl Gallery {
                 fs::copy(self.folder.join(&address), other.join(&address)).map_err(Stopped::at(&other.join(&address)))?;
             }
         }
-        fs::create_dir_all(other).map_err(Stopped::at(other))?;
-        let index = other.join(Index::FILE);
-        fs::write(&index, self.index()).map_err(Stopped::at(&index))
+        let folder = if self.looks.is_empty() { other.to_owned() } else { other.join(LOOKS) };
+        fs::create_dir_all(&folder).map_err(Stopped::at(&folder))?;
+        for look in &self.looks {
+            let address = Look::address(&look.name);
+            fs::copy(self.folder.join(&address), other.join(&address)).map_err(Stopped::at(&other.join(&address)))?;
+        }
+        self.write_lists_to(other)
     }
 }
 
 impl Display for Gallery {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let count = |all: &[Listed], what: &str| format!("{} {what}{}", all.len(), if all.len() == 1 { "" } else { "s" });
-        write!(f, "{}: {} and {}, no faults", self.folder.display(), count(&self.ideas, "idea"), count(&self.projects, "project"))
+        let count = |all: usize, what: &str| format!("{all} {what}{}", if all == 1 { "" } else { "s" });
+        let (ideas, projects, looks) = (count(self.ideas.len(), "idea"), count(self.projects.len(), "project"), count(self.looks.len(), "look"));
+        write!(f, "{}: {ideas}, {projects} and {looks}, no faults", self.folder.display())
     }
 }
 
@@ -168,6 +193,43 @@ fn found(folder: &Path) -> io::Result<Vec<Found>> {
     Ok(found)
 }
 
+/// The looks of a gallery that are as they should be. Its folder of them has a file for each, and nothing else.
+fn looks(gallery: &Path, remarks: &mut Remarks, faults: &mut Vec<String>) -> Result<Vec<Look>, Stopped> {
+    let all = gallery.join(LOOKS);
+    if !fs::symlink_metadata(&all).is_ok_and(|all| all.is_dir()) {
+        return Ok(vec![]);
+    }
+    let mut looks = Vec::new();
+    for file in found(&all).map_err(Stopped::at(&all))? {
+        if !file.kind.is_file() {
+            faults.push(format!("{LOOKS}/{}: {LOOKS}/ has only files, {LOOKS}/<name>.json", file.name));
+            continue;
+        }
+        match Look::of_file(&file.name, &read(&file.path)?, Some(LICENCE)) {
+            Ok(look) => {
+                let mut note = |what: String| remarks.notes.push(format!("{}: {what}", Look::address(&look.name)));
+                if look.words.de.is_none() {
+                    note("it has no German title and description; the product's gallery wants both languages".into());
+                }
+                for moved in look.own.moved() {
+                    note(format!("{} is shown as {}, because {} cannot be read at 7:1", moved.field, moved.to, moved.from));
+                }
+                looks.push(look);
+            }
+            // The problem names the file, with its folder where that is certain.
+            Err(problems) => faults.extend(problems.iter().map(|problem| format!("{LOOKS}/{}: {}", problem.file.trim_start_matches("looks/"), problem.message))),
+        }
+    }
+    Ok(looks)
+}
+
+/// The bytes of a file, as far as any file of a gallery may go.
+fn read(file: &Path) -> Result<Vec<u8>, Stopped> {
+    let mut bytes = Vec::new();
+    File::open(file).and_then(|open| open.take(FILE_MAX).read_to_end(&mut bytes)).map_err(Stopped::at(file))?;
+    Ok(bytes)
+}
+
 /// The folders in one of the two that a gallery has, each with its files. What is something else is a fault, and
 /// nothing of it is read.
 fn folders(gallery: &Path, kind: &str, faults: &mut Vec<String>) -> Result<Vec<(String, Files)>, Stopped> {
@@ -184,9 +246,7 @@ fn folders(gallery: &Path, kind: &str, faults: &mut Vec<String>) -> Result<Vec<(
         let mut files = Files::new();
         for file in found(&path).map_err(Stopped::at(&path))? {
             if file.kind.is_file() {
-                let mut bytes = Vec::new();
-                File::open(&file.path).and_then(|open| open.take(FILE_MAX).read_to_end(&mut bytes)).map_err(Stopped::at(&file.path))?;
-                files.insert(file.name, bytes);
+                files.insert(file.name, read(&file.path)?);
             } else {
                 faults.push(format!("{kind}/{name}/{}: this folder has files only, no folders and no links", file.name));
             }

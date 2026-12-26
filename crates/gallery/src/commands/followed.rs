@@ -16,8 +16,8 @@ pub fn commands() -> Commands {
     Commands::new()
         .at(
             "galleries",
-            "The galleries this hub follows (GALLERIES): each one's address, when it was last asked and last answered, why not, how many of its ideas are listed and \
-             how many failed; then every idea that failed, with each fault.",
+            "The galleries this hub follows (GALLERIES): each one's address, when it was last asked and last answered, why not, how many of its ideas \
+             and looks are listed and how many failed; then every one that failed, with each fault.",
             list,
         )
         .at("galleries fetch", "Ask the hub to fetch every gallery with an address now; it does so within 30 seconds, and `galleries` shows how it went.", fetch)
@@ -36,9 +36,9 @@ async fn list(order: Order) -> Result<(), Failed> {
     let look = order.kit.look_at_all(move |everyone| {
         let kept = Kept::of(everyone);
         let states = all.iter().map(|one| Ok((one.clone(), kept.state(&one.id)?))).collect::<Result<Vec<_>, tilee_kit::Refusal>>()?;
-        Ok((states, kept.not_taken(Kind::Idea, &all)?, kept.not_taken(Kind::Project, &all)?, kept.ideas(&all)?))
+        Ok((states, kept.not_taken(Kind::Idea, &all)?, kept.not_taken(Kind::Project, &all)?, kept.not_taken(Kind::Look, &all)?, kept.ideas(&all)?))
     });
-    let (states, ideas, projects, listed) = look.await?;
+    let (states, ideas, projects, looks, listed) = look.await?;
     for (Followed { id, address }, state) in states {
         let place = match (id.is_product(), address) {
             (true, Some(address)) => format!("the product's own gallery, {address}"),
@@ -47,6 +47,9 @@ async fn list(order: Order) -> Result<(), Failed> {
         };
         order.out(format!("{id}  {place}{}", marks([mark(state.hidden, "HIDDEN")])));
         order.out(format!("  ideas: {} listed, {} failed", state.listed, state.failed));
+        if state.looks != (0, 0) {
+            order.out(format!("  looks: {} listed, {} failed", state.looks.0, state.looks.1));
+        }
         let Some(asked) = state.asked else { continue };
         let at = |time: &Option<String>| moment(time.as_deref());
         let wanted = if asked.wanted.is_some() { format!(", a round asked for {}", at(&asked.wanted)) } else { String::new() };
@@ -58,6 +61,7 @@ async fn list(order: Order) -> Result<(), Failed> {
     }
     say_not_taken(&order, &ideas, ["idea was", "ideas were"], "");
     say_not_taken(&order, &projects, ["project was", "projects were"], "projects/");
+    say_not_taken(&order, &looks, ["look was", "looks were"], "");
     let left: Vec<_> = listed.iter().filter_map(|idea| Some((idea, left_out(idea.left_out?, idea.project.as_deref()?)))).collect();
     if !left.is_empty() {
         order.out(format!("\n{} left out for their project:", count(left.len(), "idea is", "ideas are")));
@@ -97,10 +101,15 @@ fn say_not_taken(order: &Order, all: &[NotTaken], [one, more]: [&str; 2], folder
         let beside = if not.beside_listed { "; an earlier version stays listed" } else { "" };
         order.out(format!("  {} ({}{version}), judged {}{beside}{}:", not.id(), not.source, moment(Some(&not.at)), marks([mark(not.hidden, "HIDDEN")])));
         for fault in not.faults.iter().take(FAULTS) {
-            // A fault of all of it is one of its folder.
-            let file = if fault.file == "." { String::new() } else { format!("/{}", fault.file) };
+            let file = match &*fault.file {
+                // A look is one file.
+                file if not.kind == Kind::Look => file.to_owned(),
+                // A fault of all of it is one of its folder.
+                "." => format!("{folder}{}", not.name),
+                file => format!("{folder}{}/{file}", not.name),
+            };
             let line = fault.line.map(|line| format!(":{line}")).unwrap_or_default();
-            order.out(visible(&format!("    {folder}{}{file}{line}: {}", not.name, fault.message)));
+            order.out(visible(&format!("    {file}{line}: {}", fault.message)));
         }
     }
 }
@@ -119,7 +128,7 @@ async fn fetch(order: Order) -> Result<(), Failed> {
 async fn hide(order: Order) -> Result<(), Failed> {
     let gallery = gallery(&order)?;
     takes_down(&order, Subject::Gallery(gallery.clone())).await?;
-    order.say(format!("Hid the gallery {gallery}: none of its ideas is shown to anyone now, across fetches and updates."));
+    order.say(format!("Hid the gallery {gallery}: none of its ideas and looks is shown to anyone now, across fetches and updates."));
     Ok(())
 }
 

@@ -26,7 +26,8 @@ import { errorSentence } from '../error-sentence.ts';
 import { relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { useAnswer } from '../parts/use-answer.ts';
-import { copyOutdated, useCopyAsk, type CopyAsk } from './copies.ts';
+import type { BuilderAsk } from './builder-asks.ts';
+import { copyOutdated, useCopyAsk } from './copies.ts';
 import { CopyView } from './CopyView.tsx';
 import { EveryoneStage } from './EveryoneStage.tsx';
 import { libraryEntry } from './library.ts';
@@ -86,7 +87,7 @@ function useOfferedEntry(id: string | null, version: number) {
 }
 
 /** The three stages of a tile's copy for others, or the one step of its new version, as they are now. */
-function Path({ tile, title, place, ask, shown }: PathProps & { ask: CopyAsk; shown: ShownCopy }) {
+function Path({ tile, title, place, ask, shown }: PathProps & { ask: BuilderAsk; shown: ShownCopy }) {
   const { board } = useSurroundings();
   const proposals = board.galleryProposals === true;
   const now = useNow();
@@ -153,7 +154,7 @@ function Path({ tile, title, place, ask, shown }: PathProps & { ask: CopyAsk; sh
 }
 
 /** The tile is another one than its copy: the builder makes a new one. `offered`: the version in the gallery, when that is the copy as it is now. */
-function Outdated({ ask, making, offered, onAsk }: { ask: CopyAsk; making: string; offered: number | null; onAsk: () => void }) {
+function Outdated({ ask, making, offered, onAsk }: { ask: BuilderAsk; making: string; offered: number | null; onAsk: () => void }) {
   return (
     <div className="copy-outdated" data-testid="copy-outdated">
       <p>{offered === null ? t('Your tile changed since this copy was made.') : t('Your tile changed since you offered version {version}.', { version: offered })}</p>
@@ -169,7 +170,7 @@ function Outdated({ ask, making, offered, onAsk }: { ask: CopyAsk; making: strin
   );
 }
 
-function AskForCopy({ ask, making, onAsk }: { ask: CopyAsk; making: string; onAsk: () => void }) {
+function AskForCopy({ ask, making, onAsk }: { ask: BuilderAsk; making: string; onAsk: () => void }) {
   if (ask.working) return <BuilderWorks>{making}</BuilderWorks>;
   return (
     <>
