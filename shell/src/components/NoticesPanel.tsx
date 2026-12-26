@@ -12,6 +12,7 @@
 // hub keeps what was put away, the page's own problems too, so that it holds on every device.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { startLogin, useSignIn } from '../agents/index.ts';
 import { AGENT_SERVICES, failureWords, folderOf, hasOwnPage, hasPinnedWidget, parseWidgetRef, refreshCause, repairOffered, type AccountUser, type Ask, type BoardResponse, type Notice, type NoticeGroup, type PreparedAsk, type ProposedContents } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { outcomeText } from '../ask-words.ts';
@@ -98,6 +99,8 @@ interface Context {
   openDialog: (dialog: PanelDialog) => void;
   /** The tiles on the open page that ask for their missing key themselves: no notice says it again. */
   asking: ReadonlySet<string>;
+  /** A sign-in of an AI shows on the page already. */
+  signingIn: boolean;
 }
 
 const GROUP_TITLES: Record<NoticeGroup, () => string> = {
@@ -332,7 +335,7 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
         sentence: notice.ended
           ? t('Sign in again to use the chat.')
           : t('Sign in again before {date}, so that the chat keeps working.', { date: formatDate(notice.expiresAt, { day: 'numeric', month: 'long' }) }),
-        action: { label: t('Sign in again'), disabled: state.login !== null, run: () => client.startLogin(notice.agent) },
+        action: { label: t('Sign in again'), disabled: ctx.signingIn, run: () => startLogin(notice.agent) },
       };
     }
     case 'terms':
@@ -856,7 +859,7 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
   const [dialog, setDialog] = useState<PanelDialog | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const now = useNow();
-  const ctx: Context = { board, state, client, now, openDialog: setDialog, asking: useAskingTiles() };
+  const ctx: Context = { board, state, client, now, openDialog: setDialog, asking: useAskingTiles(), signingIn: useSignIn().login !== null };
   const entries = entriesOf(ctx);
   const dot = dotOf(entries);
   // A tile's mark asks for the panel; the count it had when this bar came is no ask.

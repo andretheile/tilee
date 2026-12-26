@@ -13,6 +13,7 @@
 // name (APP_NAME) in place of "Tilee".
 
 import { useEffect, useRef, useState } from 'react';
+import { useKept } from '../server/index.ts';
 import {
   AGENT_SERVICES,
   ONBOARDING_AGENTS,
@@ -22,11 +23,10 @@ import {
   type StaySignedIn,
   type WorkspaceSetup,
 } from '../shared/index.ts';
-import { STAY_LABELS } from '../availability.ts';
-import { errorSentence, type BoardClient, type ClientState, type LoginView } from '../client.ts';
+import { agents, beginLogin, closeLogin, hasEnded, SIGN_IN_TEXT, SignInProgress, startLogin, STAY_LABELS, STAY_NOTE, useSignIn, VENDORS, type LoginView } from '../agents/index.ts';
+import { errorSentence, isWaking, type BoardClient, type ClientState } from '../client.ts';
 import { useNowUntil } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
-import { SignInProgress, SIGN_IN_TEXT, STAY_NOTE, VENDORS } from './Agents.tsx';
 import { HelpMark, PageFoot } from './Foot.tsx';
 import { WithHint } from './Hint.tsx';
 import { AlertIcon, CheckIcon, ClockIcon, LockIcon, SpinnerIcon } from './icons.tsx';
@@ -57,7 +57,7 @@ type View = 'choose' | 'none' | 'sign-in' | 'connected';
 
 export function WelcomePage({ board, state, client }: WelcomeProps) {
   const onboarding = state.onboarding!;
-  const login = state.login;
+  const { login } = useSignIn();
   const connected = state.welcome?.connected ?? null;
   const appName = board.appName;
   // With mail set up and an address, the page says that a mail follows.
@@ -207,7 +207,7 @@ function Choice({ appName, workspace, mailed, chosen, headingRef, client, onNone
     setError(null);
     try {
       await client.chooseOnboardingAgent(picked);
-      client.startLogin(picked);
+      startLogin(picked);
     } catch (failure) {
       setError(errorSentence(failure));
       setBusy(false);
@@ -328,27 +328,28 @@ function SignInStep({ login, board, state, client, headingRef }: SignInStepProps
   const own = SIGN_IN_TEXT[login.agent];
   const appName = board.appName;
   const choosing = login.phase === 'choose';
-  const ended = login.phase === 'done' || login.phase === 'error';
+  const ended = hasEnded(login);
   const [stay, setStay] = useState<StaySignedIn>(login.stay);
   /** "Start sign-in" was pressed before the workspace's runner connected: it starts by itself once it has. */
   const [waiting, setWaiting] = useState<StaySignedIn | null>(null);
   const [skipping, setSkipping] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const online = board.workspace?.online ?? state.agents?.workspace.online ?? false;
+  const { value: reported } = useKept(agents);
+  const online = board.workspace?.online ?? reported?.workspace.online ?? false;
   const failed = state.onboarding?.workspace.state === 'failed';
 
   const start = (choice: StaySignedIn) => {
     setError(null);
-    if (online) void client.beginLogin(login.agent, choice);
+    if (online) void beginLogin(login.agent, choice);
     else setWaiting(choice);
   };
   // The `workspace` event says the runner is there: the sign-in starts by itself.
   useEffect(() => {
     if (waiting !== null && online) {
       setWaiting(null);
-      void client.beginLogin(login.agent, waiting);
+      void beginLogin(login.agent, waiting);
     }
-  }, [waiting, online, client, login.agent]);
+  }, [waiting, online, login.agent]);
 
   const skip = async () => {
     setSkipping(true);
@@ -412,7 +413,7 @@ function SignInStep({ login, board, state, client, headingRef }: SignInStepProps
         </form>
       )}
 
-      {!choosing && <SignInProgress login={login} client={client} />}
+      {!choosing && <SignInProgress login={login} waking={isWaking(board.workspace)} />}
 
       {ended && (
         <div className="signin-outcome" role="alert">
@@ -436,7 +437,7 @@ function SignInStep({ login, board, state, client, headingRef }: SignInStepProps
       <div className="onb-foot">
         {choosing ? (
           <>
-            <button type="button" className="button" onClick={() => client.closeLogin()}>
+            <button type="button" className="button" onClick={closeLogin}>
               {t('Back')}
             </button>
             <button type="submit" form="welcome-stay-form" className="button button-primary" disabled={waiting !== null || failed}>
@@ -449,17 +450,17 @@ function SignInStep({ login, board, state, client, headingRef }: SignInStepProps
             <button type="button" className="button" disabled={skipping} onClick={() => void skip()}>
               {t('Skip for now')}
             </button>
-            <button type="button" className="button" onClick={() => client.closeLogin()}>
+            <button type="button" className="button" onClick={closeLogin}>
               {t('Choose another')}
             </button>
-            <button type="button" className="button button-primary" onClick={() => (online ? start(login.stay) : client.startLogin(login.agent))}>
+            <button type="button" className="button button-primary" onClick={() => (online ? start(login.stay) : startLogin(login.agent))}>
               {t('Try again')}
             </button>
           </div>
         ) : (
           <>
             <span className="signin-note">{t('The sign-in stops by itself after 10 minutes.')}</span>
-            <button type="button" className="button" onClick={() => client.closeLogin()}>
+            <button type="button" className="button" onClick={closeLogin}>
               {t('Cancel sign-in')}
             </button>
           </>

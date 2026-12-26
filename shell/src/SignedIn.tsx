@@ -5,9 +5,9 @@
 
 import { useEffect } from 'react';
 import { folderByKey, folderName, lookOf, type ThemeTokens } from './shared/index.ts';
+import { SignInDialog, useSignIn } from './agents/index.ts';
 import { client } from './board-client.ts';
 import type { ClientState } from './client.ts';
-import { SignInDialog } from './components/Agents.tsx';
 import { Backdrop } from './components/Backdrop.tsx';
 import { Board } from './components/Board.tsx';
 import { ConnectDialog } from './components/Connect.tsx';
@@ -19,9 +19,11 @@ import { WelcomePage } from './components/Welcome.tsx';
 import { GALLERY_ROUTE } from './gallery.ts';
 import { TodayPart, useLinesAway } from './day/index.ts';
 import { LookInUse } from './look.ts';
+import { useAgentsLoaded } from './page/agents.tsx';
 import { today, WithDay } from './page/day.tsx';
 import { WithNotes } from './page/notes.tsx';
 import './page/workbench.tsx';
+import { isWaking } from './rules/workspace.ts';
 import { boardSheetOf, folderOfPath, SHARED_WIDGET_ROUTE } from './sheet.ts';
 import { boardTitle, shownTitle } from './tile-names.ts';
 import { wall } from './wall.ts';
@@ -53,6 +55,9 @@ export function SignedIn({ path, board, tokens, state }: Props) {
     document.title = [widgetTitle, folderTitle, boardTitle(board.board.title), board.appName].filter(Boolean).join(' · ');
   }, [board, sheet, sharingPage, path]);
 
+  const { login } = useSignIn();
+  useAgentsLoaded(board);
+
   // Every page of the board stands on the board's own background: the board, a tile's full view, the
   // welcome, the gallery, the lists and what is shared.
   const backdrop = <Backdrop background={board.theme.background} tokens={tokens} pictureUrl={state.assets?.background?.url ?? null} ownLook={board.theme.wears !== undefined} />;
@@ -67,7 +72,7 @@ export function SignedIn({ path, board, tokens, state }: Props) {
   }
 
   // The guided sign-in shows over whatever page is open, also after a reload, but not on a wall (wall.ts).
-  const signIn = !wall && board.mode === 'server' && state.login ? <SignInDialog key={state.login.agent} login={state.login} client={client} /> : null;
+  const signIn = !wall && board.mode === 'server' && login ? <SignInDialog key={login.agent} login={login} waking={isWaking(board.workspace)} /> : null;
   // So does a widget's connect script.
   const connect = !wall && board.mode === 'server' && state.connect ? <ConnectDialog key={state.connect.widget} connect={state.connect} client={client} /> : null;
   // And a file that a tile's own reader reads.

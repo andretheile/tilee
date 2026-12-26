@@ -3,7 +3,8 @@
 // then the day asks for them itself, as for its own.
 
 import { createContext, useContext } from 'react';
-import type { AgentName, AgentsResponse, ChannelsResponse, InternetLevel, WorkspaceStatus } from '../shared/index.ts';
+import type { Agents } from '../server/index.ts';
+import type { AgentName, ChannelsResponse, InternetLevel, WorkspaceStatus } from '../shared/index.ts';
 
 export interface Surroundings {
   /** What the server is called here. */
@@ -11,7 +12,7 @@ export interface Surroundings {
   /** The board lives on the hub: the person has no AI yet. */
   onHub: boolean;
   workspace: WorkspaceStatus | null;
-  agents: AgentsResponse | null;
+  agents: Agents | null;
   chooseAgent: (agent: AgentName) => Promise<void>;
   /** The person's level of internet for routines, which one without its own follows. */
   level: InternetLevel | null;

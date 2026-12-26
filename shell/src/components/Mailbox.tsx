@@ -6,7 +6,9 @@
 // page's memory once it is sealed. It is never shown again: no field is ever filled with it.
 
 import { useEffect, useId, useState } from 'react';
-import { AGENT_SERVICES, MAIL_SERVER_PATTERN, type AgentName, type MailboxAnswer, type MailboxResponse } from '../shared/index.ts';
+import { agentOf, agents } from '../agents/index.ts';
+import { useKept } from '../server/index.ts';
+import { AGENT_NAMES, AGENT_SERVICES, MAIL_SERVER_PATTERN, type AgentName, type MailboxAnswer, type MailboxResponse } from '../shared/index.ts';
 import { canReach, mailboxErrorText, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
@@ -102,9 +104,10 @@ export function MailboxSettings({ state, client }: { state: ClientState; client:
   const [unfolded, setUnfolded] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null);
+  const { value: reported } = useKept(agents);
   if (!view) return <LoadingRows />;
 
-  const signedIn = (Object.keys(state.agents?.agents ?? {}) as AgentName[]).filter((name) => state.agents?.agents[name]?.signedIn === true);
+  const signedIn = AGENT_NAMES.filter((name) => agentOf(name, reported)?.signedIn === true);
   // With only agents whose vendor brings mail, the form waits behind "Connect here anyway".
   const vendorOnly = signedIn.length > 0 && signedIn.every((name) => VENDOR_MAIL[name]);
   const wakes = view.available && !view.workspace.online && canReach(state.board?.workspace ?? view.workspace);

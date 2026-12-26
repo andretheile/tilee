@@ -7,11 +7,12 @@ import { describe, expect, it } from 'vitest';
 import { keyPlaces, stepsOf } from '../src/asked-settings.ts';
 import { parseMarkdown } from '../src/markdown.ts';
 import { settingsOfPath, settingsPath } from '../src/settings-place.ts';
-import type { AgentName, AgentRunSettings, AskedChange, BoardResponse } from '../src/shared/index.ts';
+import type { Models } from '../src/server/index.ts';
+import type { AgentName, AskedChange, BoardResponse } from '../src/shared/index.ts';
 
 const change = (name: AskedChange['name'], value: string, agent?: AgentName): AskedChange => ({ name, value, now: null, ...(agent && { agent }) });
 const own = { model: null, effort: null };
-const MODELS = { claude: { builder: own, assistant: { model: 'opus', effort: 'low' }, routine: own } as AgentRunSettings } as Record<AgentName, AgentRunSettings>;
+const MODELS = { claude: { builder: own, assistant: { model: 'opus', effort: 'low' }, routine: own } } as Models['settings'];
 
 describe('a yes to changes of the settings', () => {
   it('sets what was shown, and the language last', () => {

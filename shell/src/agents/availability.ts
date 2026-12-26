@@ -3,8 +3,9 @@
 // because the time was up, or simply not signed in. The agents panel, the chat and the sign-in
 // dialog all ask this one function, so that they never disagree.
 
-import type { AgentInfo, StaySignedIn } from './shared/index.ts';
-import { formatDate, t } from './i18n/index.ts';
+import type { AgentInfo } from '../server/index.ts';
+import type { StaySignedIn } from '../shared/index.ts';
+import { formatDate, t } from '../i18n/index.ts';
 
 export type Availability =
   /** Signed in; `until` is when the time the user chose ends, null for always. */

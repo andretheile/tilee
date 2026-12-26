@@ -13,8 +13,8 @@ import { SHELL_SRC } from './i18n-scan.ts';
  */
 const PARTS = {
   rules: 'chunks fold handle-from-name line-diff rules/* shared/*',
-  words: 'agent-names availability health-words i18n/* internet settings-place',
-  server: 'error-sentence page-build reach request',
+  words: 'agent-names health-words i18n/* internet settings-place',
+  server: 'error-sentence login-crypto page-build reach request',
   parts: `
     action calendar float-clear focus focus-guard focus-keep hooks lite looks/font-store looks/fonts markdown markdown-render press restored sheet shortcut show-place
     wall windows components/CalendarLeaf components/ChangeCard components/CloseButton components/Connection components/Facts components/Hint
@@ -24,6 +24,8 @@ const PARTS = {
   look: `
     look looks/* theme-file components/Backdrop components/ChooseLook components/Ornament components/StylePicker components/TryLook
   `,
+  // Which AI a person has, and what it can do now: every area may ask that.
+  agents: '',
   // What every area still shares: it goes, piece by piece, to the areas.
   client: 'client',
 
@@ -33,7 +35,7 @@ const PARTS = {
     components/TileContents components/TileFiles components/TileNews components/WidgetFrame
   `,
   entry: `
-    arriving chosen-tile first-steps login-crypto login-path signin-options components/Account components/AccountMenu components/Accounts components/Apps
+    arriving chosen-tile first-steps login-path signin-options components/Account components/AccountMenu components/Accounts components/Apps
     components/ArriveExamples components/AuthLayout components/Authorize components/DeleteAccount components/Export components/FamilyWeek
     components/FirstSteps components/Foot components/FrontPage components/Mail components/NewAccounts components/PageAccounts components/Passkeys
     components/SignIns components/Terms components/Welcome
@@ -48,8 +50,8 @@ const PARTS = {
     device-push components/Channels components/NoticesPanel components/Playbooks
   `,
   chat: `
-    asked-settings asking attachments chat-reports voice/* components/Agents components/AiOffer components/Chat
-    components/ChatCopies components/ChatTopics components/OfferCards components/Separation components/SettingsCards components/SuggestTiles
+    asked-settings asking attachments chat-reports voice/* components/AiOffer components/Chat
+    components/ChatCopies components/ChatTopics components/OfferCards components/SettingsCards components/SuggestTiles
     components/Voice
   `,
   notes: '',
@@ -82,16 +84,16 @@ const BESIDE: readonly Part[] = ['board', 'day', 'chat', 'notes', 'sharing', 'ga
 const LEFT: Readonly<Record<string, number>> = {
   'board > chat': 3, 'board > client': 9, 'board > day': 1, 'board > gallery': 2, 'board > page': 1, 'board > settings': 1,
   'board > sharing': 7,
-  'chat > board': 3, 'chat > client': 12, 'chat > day': 1, 'chat > gallery': 6, 'chat > settings': 2, 'chat > sharing': 1,
+  'chat > board': 3, 'chat > client': 10, 'chat > day': 1, 'chat > gallery': 6, 'chat > settings': 1, 'chat > sharing': 1,
   'chat > workbench': 3,
-  'client > board': 3, 'client > chat': 2, 'client > day': 1, 'client > entry': 2, 'client > tile': 4,
+  'client > board': 3, 'client > chat': 2, 'client > day': 1, 'client > entry': 1, 'client > tile': 4,
   'day > board': 2, 'day > chat': 2, 'day > client': 3, 'day > gallery': 2, 'day > notes': 1, 'day > sharing': 4, 'day > workbench': 2,
-  'entry > board': 1, 'entry > chat': 3, 'entry > client': 17, 'entry > gallery': 3,
+  'entry > board': 1, 'entry > chat': 2, 'entry > client': 17, 'entry > gallery': 3,
   'gallery > board': 1, 'gallery > chat': 2, 'gallery > client': 8, 'gallery > sharing': 1, 'gallery > workbench': 1,
   'look > client': 2, 'look > tile': 1,
   'page > client': 3,
   'parts > client': 5, 'parts > entry': 1,
-  'settings > board': 2, 'settings > chat': 1, 'settings > client': 3, 'settings > day': 2, 'settings > gallery': 1, 'settings > sharing': 1,
+  'settings > board': 2, 'settings > client': 3, 'settings > day': 2, 'settings > gallery': 1, 'settings > sharing': 1,
   'settings > workbench': 8,
   'sharing > board': 6, 'sharing > chat': 1, 'sharing > client': 12, 'sharing > gallery': 3, 'sharing > page': 1,
   'tile > board': 3, 'tile > chat': 1, 'tile > client': 7,

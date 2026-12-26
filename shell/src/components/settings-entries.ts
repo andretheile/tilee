@@ -8,7 +8,7 @@ import { fold } from '../fold.ts';
 import { t } from '../i18n/index.ts';
 import { offers } from '../parts/offers.ts';
 import { kept } from '../server/index.ts';
-import { entryName, offersAccountSettings, offersOwnWorkspace, settingsPlace, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
+import { entryName, offersAccountSettings, offersOwnWorkspace, settingsPlace, type SettingsEntry, type SettingsFocus, type ShownEntry } from '../settings-place.ts';
 import {
   AgentIcon,
   ArrangeIcon,
@@ -43,10 +43,14 @@ import { valueNote } from './Secrets.tsx';
 export interface SettingsSection {
   entry: ShownEntry;
   Content: ComponentType<{
+    /** What of the entry to show first. */
+    focus: SettingsFocus;
     /** Goes on to another entry. */
     onOpen: (entry: ShownEntry) => void;
     /** The title over the content, in place of the entry's own; null for that one. */
     onTitle: (title: string | null) => void;
+    /** Closes the settings, over the First steps card. */
+    onFirstSteps: () => void;
   }>;
 }
 

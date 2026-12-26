@@ -2,6 +2,7 @@
 // the settings. It also gives the day what other areas know.
 
 import { useEffect, useMemo, type ReactNode } from 'react';
+import { agents, chooseAgent, models } from '../agents/index.ts';
 import { client } from '../board-client.ts';
 import { underAnswer } from '../components/Chat.tsx';
 import { givenOf } from '../components/OtherServers.tsx';
@@ -9,6 +10,7 @@ import { settingsSections } from '../components/settings-entries.ts';
 import { audienceSentence } from '../components/Tile.tsx';
 import { ArrangeMorning, FitCards, fits, FitsPanel, RoutineCards, routines, RoutinesPanel, SurroundingsProvider, Today, type Surroundings } from '../day/index.ts';
 import { useLanguage } from '../i18n/index.ts';
+import { useKept } from '../server/index.ts';
 import { parseWidgetRef } from '../shared/index.ts';
 import { shownTitle } from '../tile-names.ts';
 
@@ -29,16 +31,18 @@ settingsSections.add({ entry: 'fits', Content: FitsPanel });
 
 /** What does not change with the state. */
 const DOES: Pick<Surroundings, 'chooseAgent' | 'askAssistant' | 'loadAgents' | 'loadLevel' | 'loadChannels'> = {
-  chooseAgent: (agent) => client.setActiveAgent(agent),
+  chooseAgent,
   askAssistant: (text) => client.askAssistant(text),
   // A board on the hub has no agents, and one without accounts no channels.
-  loadAgents: () => void (client.getState().workspaceMode !== 'hub' && client.loadAgents()),
-  loadLevel: () => void client.loadModels(),
+  loadAgents: () => void (client.getState().workspaceMode !== 'hub' && agents.load()),
+  loadLevel: () => void models.load(),
   loadChannels: () => void (client.getState().board?.mode === 'server' && client.loadChannels()),
 };
 
 function useAround(state: State): Surroundings {
-  const { board, workspaceMode, agents, models, channels, shares, otherServers } = state;
+  const { board, workspaceMode, channels, shares, otherServers } = state;
+  const { value: ais } = useKept(agents);
+  const level = useKept(models).value?.internet.routine ?? null;
   // A tile's title is in the page's language.
   const language = useLanguage();
   return useMemo(
@@ -47,8 +51,8 @@ function useAround(state: State): Surroundings {
       appName: board?.appName ?? '',
       onHub: workspaceMode === 'hub',
       workspace: board?.workspace ?? null,
-      agents,
-      level: models?.internet.routine ?? null,
+      agents: ais,
+      level,
       channels,
       tiles: Object.entries(board?.widgets ?? {})
         .filter(([name]) => !parseWidgetRef(name))
@@ -56,7 +60,7 @@ function useAround(state: State): Surroundings {
         .sort((a, b) => a.title.localeCompare(b.title)),
       audienceOf: (tile) => audienceSentence(shares?.widgets[tile], givenOf({ otherServers }, tile)),
     }),
-    [board, workspaceMode, agents, models, channels, shares, otherServers, language],
+    [board, workspaceMode, ais, level, channels, shares, otherServers, language],
   );
 }
 

@@ -8,6 +8,8 @@
 // this page, and never through the chat.
 
 import { useEffect, useId, useState, useSyncExternalStore } from 'react';
+import { agents } from '../agents/index.ts';
+import { useKept, type AgentName } from '../server/index.ts';
 import { AGENT_SERVICES, type AskedChange, type AskedSetting, type Language, type RunKind } from '../shared/index.ts';
 import { keyPlaces, type KeyPlace } from '../asked-settings.ts';
 import { canReach, errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
@@ -66,9 +68,9 @@ function valueText(name: AskedSetting, value: string): string {
 }
 
 /** The label with the AI it is for, where that is not the one that answers the chat now. */
-function changeLabel({ name, agent }: AskedChange, state: ClientState): string {
+function changeLabel({ name, agent }: AskedChange, active: AgentName | null): string {
   const label = askedLabel(name);
-  return agent && agent !== state.agents?.active ? t('{setting}, {agent}', { setting: label, agent: AGENT_SERVICES[agent] }) : label;
+  return agent && agent !== active ? t('{setting}, {agent}', { setting: label, agent: AGENT_SERVICES[agent] }) : label;
 }
 
 /** Refusals that say it stands otherwise than the page showed: the list was just read again and says how. */
@@ -81,13 +83,14 @@ function askedError(failure: unknown): string {
 export function AskedSettingsCard({ run, client, state }: { run: string; client: BoardClient; state: ClientState }) {
   // Asked for anew with every card that comes: the settings may have changed since the list was read.
   useEffect(() => void client.loadAskedSettings(), [client, run]);
+  const active = useKept(agents).value?.active ?? null;
   const asked = state.askedSettings?.proposals.find((one) => one.run === run);
   if (!asked) return null;
   const waiting = asked.became === null;
   const data = { 'data-testid': 'asked-settings', 'data-run': run, 'data-became': asked.became ?? 'waits' } as const;
   if (!waiting) {
-    const names = joinAnd(asked.changes.map((change) => changeLabel(change, state)));
-    const what = joinAnd(asked.changes.map((change) => t('{setting}: {value}', { setting: changeLabel(change, state), value: valueText(change.name, change.value) })));
+    const names = joinAnd(asked.changes.map((change) => changeLabel(change, active)));
+    const what = joinAnd(asked.changes.map((change) => t('{setting}: {value}', { setting: changeLabel(change, active), value: valueText(change.name, change.value) })));
     return (
       <div className="routine-proposal" data-state={asked.became === 'set' ? 'allowed' : 'declined'} {...data}>
         <p className="routine-proposal-head">
@@ -102,7 +105,7 @@ export function AskedSettingsCard({ run, client, state }: { run: string; client:
   return (
     <ChangeCard
       name={t('Proposed change of your settings')}
-      rows={asked.changes.map((change) => ({ key: change.name, label: changeLabel(change, state), before: change.now === null ? t('off') : valueText(change.name, change.now), after: valueText(change.name, change.value) }))}
+      rows={asked.changes.map((change) => ({ key: change.name, label: changeLabel(change, active), before: change.now === null ? t('off') : valueText(change.name, change.now), after: valueText(change.name, change.value) }))}
       blocked={gone ? t('This can no longer be changed.') : null}
       onChange={() => client.setAskedSettings(asked)}
       onRefuse={() => client.refuseAskedSettings(run)}

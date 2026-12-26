@@ -3,7 +3,8 @@
 // components/SettingsCards.tsx. An agent's own words are in none of it: a change is one of the names below
 // with a value the hub checked, and a key shows only where a tile of the person's own names it.
 
-import type { AgentName, AgentRunSettings, AskedChange, BoardResponse, Language, RunKind, RunSetting, WidgetManifest } from './shared/index.ts';
+import type { Models, RunSetting } from './server/index.ts';
+import type { AgentName, AskedChange, BoardResponse, Language, RunKind, WidgetManifest } from './shared/index.ts';
 
 type Channel = 'telegram' | 'mail' | 'device';
 
@@ -25,7 +26,7 @@ export function ofAgent({ name }: AskedChange): boolean {
  * level, as the other one stands in `models` now, and the switches of one way to the person. The language
  * comes last, since it changes the page.
  */
-export function stepsOf(changes: readonly AskedChange[], models: Record<AgentName, AgentRunSettings> | null): AskedStep[] {
+export function stepsOf(changes: readonly AskedChange[], models: Models['settings'] | null): AskedStep[] {
   const steps: AskedStep[] = [];
   let language: AskedStep | null = null;
   for (const change of changes) {
