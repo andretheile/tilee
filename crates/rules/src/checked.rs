@@ -10,7 +10,7 @@ pub struct Not(pub(crate) &'static str);
 macro_rules! checked_text {
     ($(#[$about:meta])* $name:ident, $check:path, $error:ty) => {
         $(#[$about])*
-        #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+        #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
         #[serde(try_from = "String", into = "String")]
         pub struct $name(String);
 
@@ -63,8 +63,8 @@ macro_rules! checked_text {
 /// error of another word: "not a language of Tilee's".
 macro_rules! words {
     ($(#[$about:meta])* $name:ident, $what:literal { $($(#[$one:meta])* $variant:ident = $word:literal),+ $(,)? }) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
         $(#[$about])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
         pub enum $name {
             $($(#[$one])* #[serde(rename = $word)] $variant),+
         }

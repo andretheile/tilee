@@ -10,30 +10,26 @@
 // says so as the routines panel does, and has no switch.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { CHANNEL_NAMES, type ChannelName, type ChannelsResponse, type Routine } from '../shared/index.ts';
-import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
+import { WithHint } from '../components/Hint.tsx';
+import { SpinnerIcon } from '../components/icons.tsx';
+import { SettingsFoot, useUnsaved } from '../components/settings-foot.tsx';
+import { LoadingRows } from '../components/Skeleton.tsx';
+import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
+import { useKept, type Routine, type Routines } from '../server/index.ts';
 import { settingsPlace } from '../settings-place.ts';
-import { WithHint } from './Hint.tsx';
-import { SpinnerIcon } from './icons.tsx';
-import { scheduleText } from './Routines.tsx';
-import { SettingsFoot, useUnsaved } from './settings-foot.tsx';
-import { LoadingRows } from './Skeleton.tsx';
+import type { ChannelName } from '../shared/index.ts';
+import { CHANNEL_TEXT, usableChannels } from './channels.ts';
+import { scheduleText } from './routine-words.ts';
+import { createRoutine, routines, updateRoutine } from './routines.ts';
+import { useSurroundings, type Surroundings } from './surroundings.ts';
 
 /** The time first offered, in the account's time zone. */
 const FIRST_TIME = '07:00';
 
-const CHANNEL_TEXT: Record<ChannelName, () => string> = { telegram: () => t('Telegram'), mail: () => t('Mail'), device: () => t('My devices') };
-
-/** The channels the person can be told on: Telegram once paired, mail once switched on, their devices once one is allowed. */
-function usableChannels(channels: ChannelsResponse | null): ChannelName[] {
-  return CHANNEL_NAMES.filter((name) => (name === 'telegram' ? channels?.telegram?.paired === true : name === 'mail' ? channels?.mail?.on === true : (channels?.device?.devices.length ?? 0) > 0));
-}
-
 /** Why no routine can arrange the board here, in the routines panel's words; null when one can. */
-function unavailable(state: ClientState): string | null {
-  if (state.workspaceMode === 'hub') return t("Routines run with your own AI, which you don't have here yet.");
-  const agents = state.agents;
+function unavailable({ onHub, agents }: Surroundings): string | null {
+  if (onHub) return t("Routines run with your own AI, which you don't have here yet.");
   if (!agents) return null;
   if (agents.active === null) return t('Connect your AI first.');
   if (agents.agents[agents.active]?.signedIn === false) return t('Connect your AI again first.');
@@ -45,14 +41,10 @@ function morningPrompt(): string {
   return t('Write me a short message about today: what is in my calendar, what stands in Today and what is due. Keep it brief.');
 }
 
-interface EntryProps {
-  state: ClientState;
-  client: BoardClient;
-  /** Opens Settings, Routines. */
-  onRoutines: () => void;
-}
-
-export function ArrangeMorningEntry({ state, client, onRoutines }: EntryProps) {
+/** `onRoutines`: opens Settings, Routines. */
+export function ArrangeMorning({ onRoutines }: { onRoutines: () => void }) {
+  const around = useSurroundings();
+  const { value: data, error: unread } = useKept(routines);
   const stateId = useId();
   const switchRef = useRef<HTMLInputElement>(null);
   const [asking, setAsking] = useState(false);
@@ -61,13 +53,13 @@ export function ArrangeMorningEntry({ state, client, onRoutines }: EntryProps) {
   // The routine whose mark was just taken away: it stays, and the entry says so.
   const [left, setLeft] = useState<string | null>(null);
   useEffect(() => {
-    void client.loadRoutines();
-    if (state.workspaceMode !== 'hub') void client.loadAgents();
-    void client.loadChannels();
-  }, [client]);
+    void routines.load();
+    around.loadAgents();
+    around.loadChannels();
+    // Asked for once, when the entry opens.
+  }, []);
 
-  const data = state.routines;
-  const why = unavailable(state);
+  const why = unavailable(around);
   if (why) {
     return (
       <div className="settings-body arrange-morning" data-testid="arrange-morning">
@@ -77,7 +69,7 @@ export function ArrangeMorningEntry({ state, client, onRoutines }: EntryProps) {
       </div>
     );
   }
-  if (!data) return state.routinesError ? <p className="share-hint settings-body">{state.routinesError}</p> : <LoadingRows n={1} />;
+  if (!data) return unread ? <p className="share-hint settings-body">{errorSentence(unread)}</p> : <LoadingRows n={1} />;
   const marked = data.routines.find((routine) => routine.arranges) ?? null;
   const on = marked !== null;
 
@@ -85,7 +77,7 @@ export function ArrangeMorningEntry({ state, client, onRoutines }: EntryProps) {
     setBusy(true);
     setError(null);
     try {
-      await client.updateRoutine(routine.id, { arranges: false });
+      await updateRoutine(routine.id, { arranges: false });
       setLeft(routine.title);
     } catch (failure) {
       setError(errorSentence(failure));
@@ -152,10 +144,8 @@ export function ArrangeMorningEntry({ state, client, onRoutines }: EntryProps) {
       </section>
       {asking && !marked && (
         <SwitchOn
-          state={state}
-          client={client}
-          routines={data.routines}
-          timezone={data.timezone}
+          data={data}
+          channels={usableChannels(around.channels)}
           onClose={() => {
             setAsking(false);
             switchRef.current?.focus();
@@ -167,11 +157,10 @@ export function ArrangeMorningEntry({ state, client, onRoutines }: EntryProps) {
 }
 
 interface SwitchOnProps {
-  state: ClientState;
-  client: BoardClient;
-  routines: readonly Routine[];
-  /** The time zone the routines' times are in. */
-  timezone: string;
+  /** Their routines, and the time zone the routines' times are in. */
+  data: Routines;
+  /** Where the message can go besides the board. */
+  channels: readonly ChannelName[];
   onClose: () => void;
 }
 
@@ -179,16 +168,15 @@ interface SwitchOnProps {
  * Switching it on: the time and the channels for a new routine "Morning", or one of the person's
  * routines that arranges too. "Switch on" makes or marks it, with the session.
  */
-function SwitchOn({ state, client, routines, timezone, onClose }: SwitchOnProps) {
+function SwitchOn({ data, channels, onClose }: SwitchOnProps) {
   const form = useRef<HTMLFormElement>(null);
   const formId = useId();
   const timeId = useId();
   // A routine of theirs may arrange too once it runs: allowed and switched on.
-  const theirs = routines.filter((routine) => routine.approved && routine.enabled);
+  const theirs = data.routines.filter((routine) => routine.approved && routine.enabled);
   const [choice, setChoice] = useState<'new' | string>('new');
   const chosen = choice === 'new' ? null : (theirs.find((routine) => routine.id === choice) ?? null);
   const [time, setTime] = useState(FIRST_TIME);
-  const usable = usableChannels(state.channels);
   // The channels ticked, per choice: a routine of theirs starts from its own.
   const [tells, setTells] = useState<Record<string, ChannelName[]>>({});
   const toldNow = tells[choice] ?? chosen?.tell ?? [];
@@ -203,9 +191,9 @@ function SwitchOn({ state, client, routines, timezone, onClose }: SwitchOnProps)
     setBusy(true);
     setError(null);
     try {
-      if (chosen) await client.updateRoutine(chosen.id, { arranges: true, tell: toldNow });
+      if (chosen) await updateRoutine(chosen.id, { arranges: true, tell: toldNow });
       else {
-        await client.createRoutine({
+        await createRoutine({
           title: t('Morning#routine'),
           prompt: morningPrompt(),
           schedule: { kind: 'daily', times: [time] },
@@ -251,7 +239,7 @@ function SwitchOn({ state, client, routines, timezone, onClose }: SwitchOnProps)
       )}
       {!chosen && (
         <div className="field">
-          <WithHint about={t('Time of day')} hint={t('Every day, in {zone}.', { zone: timezone.replace(/_/g, ' ') })}>
+          <WithHint about={t('Time of day')} hint={t('Every day, in {zone}.', { zone: data.timezone.replace(/_/g, ' ') })}>
             <label className="field-label" htmlFor={timeId}>
               {t('Time of day')}
             </label>
@@ -261,10 +249,10 @@ function SwitchOn({ state, client, routines, timezone, onClose }: SwitchOnProps)
       )}
       <fieldset className="field arrange-morning-tell">
         <legend className="field-label">{t('The morning message')}</legend>
-        {usable.length > 0 ? (
+        {channels.length > 0 ? (
           <>
             <span className="field-hint">{t('It comes in the assistant’s conversation, and also:')}</span>
-            {usable.map((name) => (
+            {channels.map((name) => (
               <label key={name} className="arrange-morning-choice">
                 <input
                   type="checkbox"

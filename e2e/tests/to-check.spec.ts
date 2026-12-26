@@ -11,7 +11,7 @@
 
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import type { Routine, RoutinesResponse } from '../../shell/src/shared/types.ts';
+import type { Routine, Routines } from '../../shell/src/server/api.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { family, many, suggested, training } from '../support/known-pages.ts';
 import { tileMenuEntry, workspaceOffline } from '../support/menu.ts';
@@ -80,7 +80,7 @@ async function api<T>(page: Page, method: string, url: string, data?: unknown): 
   expect(res.status(), `${method} ${url}`).toBeLessThan(300);
   return (await res.json()) as T;
 }
-const routines = async (page: Page): Promise<Routine[]> => (await api<RoutinesResponse>(page, 'GET', '/api/routines')).routines;
+const routines = async (page: Page): Promise<Routine[]> => (await api<Routines>(page, 'GET', '/api/routines')).routines;
 
 const toCheck = (on: Page): Locator => on.getByTestId('to-check');
 const row = (on: Page, why: string): Locator => toCheck(on).locator(`.to-check-row[data-why="${why}"]`);

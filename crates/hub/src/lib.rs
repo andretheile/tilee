@@ -52,6 +52,14 @@ pub enum NotStarted {
     Port(#[from] io::Error),
 }
 
+/// What the page may ask of a hub, as its `shell/src/server/api.ts`.
+pub fn api(env: &Env, parts: Parts) -> Result<String, NotStarted> {
+    let kit = Kit::open(env, parts.tuning, parts.clock, parts.log)?;
+    let (net, page) = (way_out(env, parts.net)?, Page::read(env, &kit.settings)?);
+    let Areas { routes, .. } = kit.makes(|| Areas::make(&kit, env, &net, &page))?;
+    Ok(routes.as_typescript())
+}
+
 /// A hub at work.
 pub struct Hub {
     kit: Arc<Kit>,

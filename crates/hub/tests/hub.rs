@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, Mutex};
 
 use tempfile::TempDir;
-use tilee_hub::{Hub, NotStarted, Parts, admin, image};
+use tilee_hub::{Hub, NotStarted, Parts, admin, api, image};
 use tilee_kit::settings::Env;
 use tilee_kit::{Clock, Console, Log, Tuning};
 use tilee_storage::Tables;
@@ -44,10 +44,14 @@ impl World {
         all.iter().chain(more).copied().collect()
     }
 
-    async fn start(&self, more: &[(&str, &str)]) -> Result<Hub, NotStarted> {
+    fn parts(&self) -> Parts {
         let lines = Arc::clone(&self.log);
         let log = Log::new(Box::new(move |line| lines.lock().unwrap().push(line)));
-        Hub::start(&self.env(more), Parts { tuning: Tuning::default(), clock: Clock::new(), log, net: tilee_net::Parts::default() }).await
+        Parts { tuning: Tuning::default(), clock: Clock::new(), log, net: tilee_net::Parts::default() }
+    }
+
+    async fn start(&self, more: &[(&str, &str)]) -> Result<Hub, NotStarted> {
+        Hub::start(&self.env(more), self.parts()).await
     }
 
     /// The whole answer, as it comes over the wire.
@@ -65,6 +69,17 @@ fn build(folder: &Path) {
     fs::create_dir_all(folder.join("assets")).unwrap();
     fs::write(folder.join("index.html"), "<head><title>Tilee</title></head>").unwrap();
     fs::write(folder.join("assets/a-1.js"), "tilee()").unwrap();
+}
+
+#[tokio::test]
+async fn the_page_knows_what_it_may_ask() {
+    let known = concat!(env!("CARGO_MANIFEST_DIR"), "/../../shell/src/server/api.ts");
+    let world = World::new().await;
+    let api = api(&world.env(&[]), world.parts()).unwrap();
+    if std::env::var_os("WRITE_API").is_some() {
+        fs::write(known, &api).unwrap();
+    }
+    assert!(fs::read_to_string(known).unwrap_or_default() == api, "shell/src/server/api.ts is not as the hub's routes are; `pnpm api:types` writes it anew");
 }
 
 #[tokio::test]

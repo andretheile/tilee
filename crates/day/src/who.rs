@@ -1,13 +1,15 @@
 //! Who does something to Today: a person on the page, or something that acts for them.
 
 use axum::http::{HeaderMap, header};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tilee_chat::{Chat, Conversation, Status};
 use tilee_kit::{Account, Answer, By, Caller, Kit, RunKind};
 
 /// Who put something into Today.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "NowActor")]
 pub(crate) enum Actor {
     User,
     /// In a chat, or an app that the person let in, which may do what the assistant may.

@@ -1,31 +1,13 @@
+// One line of Today, with what can be done with it.
+
 import { useCallback, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import type { NowLine } from '../shared/index.ts';
-import type { BoardClient } from '../client.ts';
+import { CheckIcon, ChevronIcon, ClockIcon, CloseIcon, MoreIcon } from '../components/icons.tsx';
 import { focusByPage } from '../focus.ts';
 import { t } from '../i18n/index.ts';
-import type { TodayDone } from '../today.ts';
-import { CheckIcon, ChevronIcon, ClockIcon, CloseIcon, MoreIcon } from './icons.tsx';
-import { TileMenuPopover, type TileMenuEntry } from './PushAddress.tsx';
-
-/** One line of Today: where it comes from and what it says, as shown. */
-export interface TodayLine {
-  key: string;
-  widget: string;
-  text: string;
-  /** Who placed it, when it was placed by someone other than the person. */
-  by: string | null;
-  /** A line the tile said itself; a placed entry has none. */
-  said: NowLine | null;
-  /** The person finished it a moment ago: it stays, struck through, while it can be undone. */
-  finished: TodayDone['state'] | null;
-  /** It can be taken back now. */
-  undo: boolean;
-  /** Until when "Tomorrow" puts it off; null where nothing of it is left to show then. */
-  tomorrow: string | null;
-  /** Overdue 0, due today 1, else 2 (dueRank). */
-  rank: 0 | 1 | 2;
-}
+import { TileMenuPopover, type TileMenuEntry } from '../parts/TileMenuPopover.tsx';
+import type { TodayLine } from './today-lines.ts';
+import type { Today } from './today.ts';
 
 const NO_HOVER = '(hover: none)';
 
@@ -47,20 +29,20 @@ const tomorrowHint = () => t('Hides this line until tomorrow. Nothing changes in
  * the line away, "Tomorrow" and "Hide": under the pointer or the focus, on the row of the name, so
  * that no text moves for them; on a screen without hover always there, behind one "⋯" when there are
  * two. A line finished here keeps its place, ticked and struck through, with "Undo", until
- * client.finishInToday lets it go.
+ * today.finish lets it go.
  */
-export function TodayLineItem({ line, name, client, onOpen }: { line: TodayLine; name: string; client: BoardClient; onOpen: () => void }) {
+export function TodayLineItem({ line, name, today, onOpen }: { line: TodayLine; name: string; today: Today; onOpen: () => void }) {
   const noHover = useNoHover();
   const tick = useRef<HTMLButtonElement>(null);
   const { said, finished, tomorrow } = line;
   const done = finished === 'sending' || finished === 'done';
   const why = [line.text, line.by].filter(Boolean).join(', ');
-  const hide = () => client.hideInToday(said ? { kind: 'line', widget: line.widget, text: line.text } : { kind: 'placed', widget: line.widget });
-  const later = () => tomorrow !== null && client.hideInToday({ kind: 'later', widget: line.widget, text: line.text, until: tomorrow });
+  const hide = () => today.hide(said ? { kind: 'line', widget: line.widget, text: line.text } : { kind: 'placed', widget: line.widget });
+  const later = () => tomorrow !== null && today.hide({ kind: 'later', widget: line.widget, text: line.text, until: tomorrow });
   const undo = () => {
     // "Undo" goes with the press: the focus stays on the line.
     if (tick.current) focusByPage(tick.current, { preventScroll: true });
-    if (said) void client.unfinishInToday(said);
+    if (said) void today.unfinish(said);
   };
   return (
     <li className="today-line" data-finished={done ? '' : undefined} data-overdue={line.rank === 0 && !done ? '' : undefined} {...(said ? { 'data-now-said': line.widget } : { 'data-now-line': line.widget })}>
@@ -73,7 +55,7 @@ export function TodayLineItem({ line, name, client, onOpen }: { line: TodayLine;
           className="today-tick"
           aria-label={t('Done: {text}', { text: line.text })}
           title={done ? undefined : t('Done#step')}
-          onClick={() => (done ? undo() : void client.finishInToday(said))}
+          onClick={() => (done ? undo() : void today.finish(said))}
         >
           <span className="today-tick-ring">{done && <CheckIcon size={12} />}</span>
         </button>
@@ -98,8 +80,8 @@ export function TodayLineItem({ line, name, client, onOpen }: { line: TodayLine;
             type="button"
             className="link-button today-line-undo"
             onClick={undo}
-            onPointerEnter={() => client.holdToday(true)}
-            onPointerLeave={() => client.holdToday(false)}
+            onPointerEnter={() => today.hold(true)}
+            onPointerLeave={() => today.hold(false)}
           >
             {t('Undo')}
           </button>

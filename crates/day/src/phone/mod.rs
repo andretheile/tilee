@@ -13,12 +13,12 @@ use std::time::Duration;
 
 use axum::Json;
 use axum::extract::{Path, State};
-use axum::routing::put;
 use futures_util::{StreamExt as _, stream};
+use schemars::JsonSchema;
 use serde::Serialize;
-use serde_json::{Value, json};
 use tilee_boards::{TileId, View};
 use tilee_channels::{Channels, PhoneGone, TileLine};
+use tilee_kit::typed::put;
 use tilee_kit::{Account, Answer, By, Caller, Deleted, Own, Refusal, Routes, Time, Who};
 use tilee_rules::board::TileRef;
 use tokio::sync::OnceCell;
@@ -91,12 +91,19 @@ pub(crate) fn routes(day: &Day) -> Routes {
     Routes::new().at("/api/tile-phone/{*tile}", Who::PERSON, put(switch_on).delete(switch_off).with_state(day.clone()))
 }
 
-async fn switch_on(State(day): State<Day>, caller: Caller, Path(tile): Path<String>) -> Answer<Json<Value>> {
-    day.goes_to_phone(&caller, by_the_person(&caller, &tile)?).await?;
-    Ok(Json(json!({ "on": true })))
+/// Whether a tile's lines go to the person's phone.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "TileOnPhone")]
+struct OnIt {
+    on: bool,
 }
 
-async fn switch_off(State(day): State<Day>, caller: Caller, Path(tile): Path<String>) -> Answer<Json<Value>> {
+async fn switch_on(State(day): State<Day>, caller: Caller, Path(tile): Path<String>) -> Answer<Json<OnIt>> {
+    day.goes_to_phone(&caller, by_the_person(&caller, &tile)?).await?;
+    Ok(Json(OnIt { on: true }))
+}
+
+async fn switch_off(State(day): State<Day>, caller: Caller, Path(tile): Path<String>) -> Answer<Json<OnIt>> {
     let tile = by_the_person(&caller, &tile)?;
     let on = day.clone();
     let off = day.0.kit.change_as(&caller, move |own| {
@@ -107,7 +114,7 @@ async fn switch_off(State(day): State<Day>, caller: Caller, Path(tile): Path<Str
     });
     off.await?;
     day.finds_on_phone(&caller.account).await?;
-    Ok(Json(json!({ "on": false })))
+    Ok(Json(OnIt { on: false }))
 }
 
 fn by_the_person(caller: &Caller, tile: &str) -> Answer<TileRef> {

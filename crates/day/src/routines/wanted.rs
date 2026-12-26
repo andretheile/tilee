@@ -3,6 +3,7 @@
 //! The person decides what a routine does and may do. What an agent makes, or changes of what one does, waits for them;
 //! a builder can ask them to let it do more, and an assistant cannot even that. Everybody may take something away.
 
+use schemars::JsonSchema;
 use serde_json::Value;
 use tilee_channels::Channel;
 use tilee_chat::{Chat, Conversation, Status};
@@ -17,17 +18,21 @@ use super::routine::{Does, Routine};
 use super::schedule::{At, Schedule};
 
 /// What is to be another than it is. The person's answers to what a builder asked are among it.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, JsonSchema)]
+#[schemars(rename = "RoutineWanted", rename_all = "camelCase")]
 pub(crate) struct Wanted {
     pub title: Option<String>,
     pub prompt: Option<String>,
     pub schedule: Option<Schedule>,
     pub quiet: Option<bool>,
+    #[schemars(extend("null" = true))]
     pub widget: Option<Option<TileName>>,
+    #[schemars(extend("null" = true))]
     pub internet: Option<Option<Level>>,
     pub enabled: Option<bool>,
     pub approved: Option<bool>,
     /// The run that wants it.
+    #[schemars(skip)]
     pub proposed_run: Option<Option<String>>,
     pub writes: Option<Vec<TileName>>,
     pub on_event: Option<bool>,
@@ -38,6 +43,17 @@ pub(crate) struct Wanted {
     pub wants_tell: Option<Vec<Channel>>,
     pub arranges: Option<bool>,
     pub tidies: Option<bool>,
+}
+
+/// A routine that somebody wants: the first three it needs, and what else is wanted of it.
+#[derive(JsonSchema)]
+#[schemars(rename = "RoutineInput")]
+pub(crate) struct New {
+    #[schemars(flatten)]
+    pub wanted: Wanted,
+    pub title: String,
+    pub prompt: String,
+    pub schedule: Schedule,
 }
 
 /// Who wants something of a routine.
@@ -221,19 +237,10 @@ const LAST_DAY: i64 = 28;
 const TILES: usize = 50;
 const OF_ITS_TILE: i64 = 24;
 
-/// All that a routine needs to be made, besides what else is wanted of it.
-pub(crate) fn read_new(sent: &Value) -> Read<(Does, Wanted)> {
+pub(crate) fn read_new(sent: &Value) -> Read<New> {
     let sent = Place::whole(sent)?;
-    let does = Does {
-        title: sent.needs("title", title)?,
-        prompt: sent.needs("prompt", words)?,
-        schedule: sent.needs("schedule", schedule)?,
-        // It speaks when it has something to say, unless somebody wants it otherwise.
-        quiet: true,
-        widget: None,
-        internet: None,
-    };
-    Ok((does, read(&sent)?))
+    let (title, prompt, schedule) = (sent.needs("title", title)?, sent.needs("prompt", words)?, sent.needs("schedule", schedule)?);
+    Ok(New { wanted: read(&sent)?, title, prompt, schedule })
 }
 
 pub(crate) fn read_change(sent: &Value) -> Read<Wanted> {

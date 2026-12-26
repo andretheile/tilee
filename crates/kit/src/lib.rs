@@ -61,6 +61,7 @@ mod sent;
 pub mod settings;
 mod tuning;
 mod turns;
+pub mod typed;
 mod work;
 
 use std::any::Any;

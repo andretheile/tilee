@@ -1,6 +1,7 @@
 //! What is put into Today beside the tiles' own lines: entries, each of which brings a tile up there for a while, and
 //! the assistant's note above them. Both are kept in one text of the account.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tilee_kit::{Answer, Own, Time};
@@ -21,7 +22,8 @@ pub(crate) struct Placed {
     pub note: Option<Note>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "NowEntry")]
 pub(crate) struct Entry {
     pub widget: TileRef,
     /// Empty when there is none.

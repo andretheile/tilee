@@ -18,6 +18,7 @@ import { outcomeText } from '../ask-words.ts';
 import { useAskingTiles } from '../asking.ts';
 import { canReach, errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, navigate, relativeTime, replaceSearch, SETTINGS_ENTRY, useNow, useSearch } from '../hooks.ts';
+import { repairRule, uncheckedText } from '../day/index.ts';
 import { formatDate, formatNumber, language, t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { settingsPath, settingsPlace, type ShownEntry } from '../settings-place.ts';
@@ -28,7 +29,6 @@ import { AskAnswers, askedNote, AsksDialog, StopAsksDialog } from './AskOthers.t
 import { PreparedAskWindow } from './AskPrepared.tsx';
 import { BackIcon, BellIcon, CloseIcon, SpinnerIcon } from './icons.tsx';
 import { SharedFolderDialog } from './FolderShare.tsx';
-import { repairRule, uncheckedText } from './Fits.tsx';
 import { jobErrorText } from './Jobs.tsx';
 import { askProposal, failureText } from './Proposals.tsx';
 import { ProposedAnswers, proposedLine, ProposedLook, ProposedThings } from './Proposed.tsx';
@@ -392,7 +392,7 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
     case 'rule-unchecked': {
       const { rule } = notice;
       const look: Action = { label: t('Look at it'), run: () => openSettings('fits', `.routine-row[data-rule="${CSS.escape(rule.id)}"]`) };
-      const repair = repairRule(state, client, rule);
+      const repair = repairRule({ onHub: state.workspaceMode === 'hub', askAssistant: (text) => client.askAssistant(text) }, rule);
       return {
         title: t('{app} can no longer check “{rule}”', { app: board.appName, rule: rule.say }),
         sentence: uncheckedText({ why: notice.why, tile: tileTitle(board, notice.tile) }),

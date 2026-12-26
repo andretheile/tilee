@@ -2,10 +2,12 @@
 // search words, who is offered which, and the search. Their names and addresses are in
 // settings-place.ts. The window (SettingsWindow.tsx) lists them.
 
-import type { ReactNode } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import type { ClientState } from '../client.ts';
 import { fold } from '../fold.ts';
 import { t } from '../i18n/index.ts';
+import { offers } from '../parts/offers.ts';
+import { kept } from '../server/index.ts';
 import { entryName, offersAccountSettings, settingsPlace, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
 import {
   AgentIcon,
@@ -37,6 +39,19 @@ import {
 } from './icons.tsx';
 import { valueNote } from './Secrets.tsx';
 import { offersOwnWorkspace } from './WorkspaceSettings.tsx';
+
+/** An entry whose content is another area's: the page puts it here (page/). */
+export interface SettingsSection {
+  entry: ShownEntry;
+  Content: ComponentType<{
+    /** Goes on to another entry. */
+    onOpen: (entry: ShownEntry) => void;
+    /** The title over the content, in place of the entry's own; null for that one. */
+    onTitle: (title: string | null) => void;
+  }>;
+}
+
+export const settingsSections = offers<SettingsSection>();
 
 /**
  * `advanced`: what few boards need, folded in the list. `admin`: an administrator's entries, about the
@@ -98,9 +113,9 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     heading: 'agent',
     icon: ClockIcon,
     // The time zone the routines' times are in, once the routines are known.
-    lead: (state) => {
+    lead: () => {
       const lead = t('Prompts your assistant runs by itself on a schedule. Their answers appear in the assistant’s conversation.');
-      const zone = state.routines?.timezone;
+      const zone = kept('GET /api/routines').get().value?.timezone;
       return zone ? `${lead} ${t('Times are in {zone}.', { zone: zone.replace(/_/g, ' ') })}` : lead;
     },
     words: () => t('schedule daily every day repeat automatic prompt reminder remind alarm#search'),
