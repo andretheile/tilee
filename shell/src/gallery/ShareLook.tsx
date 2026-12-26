@@ -175,6 +175,11 @@ function ShareForm({ look, mine, label, onShared }: { look: OwnLook; mine: Share
   const consent = useConsent(LOOK_CONSENTS.server);
   const [problems, setProblems] = useState<readonly LibraryProblem[]>([]);
   const { busy, error, run } = useAction(lookError);
+  const write = (change: Partial<WordsText>) => {
+    setText({ ...text, ...change });
+    // What was wrong is of the words before.
+    setProblems([]);
+  };
   const share = async () => {
     setProblems([]);
     try {
@@ -190,7 +195,7 @@ function ShareForm({ look, mine, label, onShared }: { look: OwnLook; mine: Share
   return (
     <div className="copy-everyone">
       <div className="copy-fields">
-        <WordsFields value={text} onChange={(change) => setText({ ...text, ...change })} titleMax={TITLE_MAX} />
+        <WordsFields value={text} onChange={write} titleMax={TITLE_MAX} />
       </div>
       <small className="field-hint">{t('Write the title and the description in English. People whose page is in German see the German ones, if there are any.')}</small>
       {problems.length > 0 && <ProblemList problems={problems} noFile />}

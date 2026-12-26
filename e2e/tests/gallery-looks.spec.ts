@@ -180,6 +180,7 @@ test('one\'s own look goes to the people here, and then to everyone: its words a
   await share.click();
   await expect(here).toContainText('An email address is in what the look says of itself.');
   await here.getByLabel('Description', { exact: true }).fill('Paper and ink, a kitchen from long ago.');
+  await expect(here).not.toContainText('An email address is in what the look says of itself.');
   await shot(page, 'share-look-desk');
   await share.click();
   await expect(here).toHaveAttribute('data-state', 'done');
