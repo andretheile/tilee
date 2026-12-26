@@ -6,7 +6,17 @@ import { hear, kept, whenSignedOut, type WorkspaceStatus } from '../server/index
 
 /** It comes with the board, and the live news brings every change; null for a board without one, and until there is a board. */
 export const workspace = store<WorkspaceStatus | null>(null);
-hear<WorkspaceStatus>('workspace', workspace.set);
+const hearers: (() => void)[] = [];
+
+/** The hub says how it stands now. */
+export function workspaceIs(now: WorkspaceStatus | null): void {
+  workspace.set(now);
+  for (const hearer of hearers) hearer();
+}
+/** `then` runs whenever the hub says so, also when nothing is new: what was refused because the workspace was away for a moment may go now. */
+export const whenWorkspaceSaid = (then: () => void): void => void hearers.push(then);
+
+hear('workspace', workspaceIs);
 whenSignedOut(() => workspace.set(null));
 
 /** The same in a component. */

@@ -2,7 +2,7 @@
 // gallery, and over any page while a tile connects a service.
 
 import { useEffect } from 'react';
-import { board } from '../board/index.ts';
+import { board, useWithEachBoard } from '../board/index.ts';
 import { underAnswer } from '../chat/index.ts';
 import type { BoardResponse } from '../server/index.ts';
 import { ownCards } from '../gallery/index.ts';
@@ -28,6 +28,8 @@ underAnswer.add({ at: 'jobs', OfRun: JobRequestCards, atOnce: true });
 underAnswer.add({ at: 'project-settings', load: () => void (board.get()?.mode === 'server' && loadProjects()), OfRun: SettingProposalsOf });
 underAnswer.add({ at: 'keys', OfAnswer: AskedKeys });
 
+const needJobs = () => void jobs.need();
+
 /** What a signed-in person's page has of it from the start, and the window of a script that connects a tile's service, which shows over any page. */
 export function Workbench({ board }: { board: BoardResponse }) {
   const server = board.mode === 'server';
@@ -36,8 +38,6 @@ export function Workbench({ board }: { board: BoardResponse }) {
     if (server) void lookForConnect();
   }, [server]);
   // Every page has the jobs: a tile shows its own, and the notices name them. Tried again with each board until they are there.
-  useEffect(() => {
-    if (server) void jobs.need();
-  }, [server, board]);
+  useWithEachBoard(needJobs, server);
   return !wall && server && <ConnectScript />;
 }

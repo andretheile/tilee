@@ -1,10 +1,11 @@
 // The board as the hub has it. It is asked for again as long as live news says that it is another one; whoever draws from
 // it reads it here.
 
+import { useEffect } from 'react';
 import { editsAreOf } from '../parts/edits.ts';
 import { store } from '../parts/store.ts';
 import { ask, hear, whenFirstUp, whenSignedOut, type BoardResponse, type BoardView, type RefreshStatus } from '../server/index.ts';
-import { workspace } from '../workspace/index.ts';
+import { workspace, workspaceIs } from '../workspace/index.ts';
 import { boardCame } from './came.ts';
 
 /**
@@ -32,11 +33,21 @@ export interface Came {
   visit: boolean;
 }
 
-const hearers: ((came: Came) => void)[] = [];
+const hearers = new Set<(came: Came) => void>();
 
-/** `then` runs with every answer from now on, once the page has it. A part of the page that is loaded after the board misses the first ones. */
-export function whenBoardCame(then: (came: Came) => void): void {
-  hearers.push(then);
+/** `then` runs with every answer from now on, once the page has it, until what this answers is called. A part of the page that is loaded after the board misses the first ones. */
+export function whenBoardCame(then: (came: Came) => void): () => void {
+  hearers.add(then);
+  return () => void hearers.delete(then);
+}
+
+/** While `wanted`, `then` runs at once and with every answer after that, also one that says what is known: for what is asked for again with the next board where the hub did not give it. */
+export function useWithEachBoard(then: () => void, wanted: boolean): void {
+  useEffect(() => {
+    if (!wanted) return;
+    then();
+    return whenBoardCame(then);
+  }, [then, wanted]);
 }
 
 let requests = 0;
@@ -61,7 +72,8 @@ export const beginVisit = (): void => void (visitDue = true);
 
 /**
  * An answer that says what the one before did is that one, so that nothing on the page is drawn again for it: the page asks
- * once more than it has to (after a gap, or as the stream begins), and mostly nothing happened. When a workspace that can be
+ * once more than it has to (after a gap, or as the stream begins), and mostly nothing happened. Whoever needs every answer
+ * hears it by `whenBoardCame`. When a workspace that can be
  * reached was last heard is another time in each answer, and shows nowhere until it is offline, which the hub says.
  */
 function theSame(before: BoardResponse | null, now: BoardResponse): BoardResponse {
@@ -88,7 +100,7 @@ export async function loadBoard(): Promise<void> {
     const now = theSame(before, sinceAsked.reduce<BoardResponse>((changed, change) => change(changed), answer));
     board.set(now);
     boardCame(before, now);
-    workspace.set(now.workspace ?? null);
+    workspaceIs(now.workspace ?? null);
     boardFailure.set(null);
     if (visit) visitDue = false;
     has = known;
