@@ -38,7 +38,8 @@ export async function openSettings(page: Page): Promise<Locator> {
   if (!(await window.isVisible())) {
     const menu = await accountMenu(page);
     await menu.locator('.menu-item[data-entry="settings"]').click();
-    await expect(window).toBeVisible();
+    // The window loads soon after the board: opened before that, its frame stands there first.
+    await expect(settingsList(page)).toBeVisible();
     // Measured after the window's opening has played, at its own size.
     await window.evaluate((dialog) => Promise.all(dialog.getAnimations({ subtree: true }).map((animation) => animation.finished)));
   }

@@ -67,7 +67,7 @@ describe('which code a page loads', () => {
 
   it('what a settings window shows comes after the page too, but not who is offered which entry', () => {
     const page = brought('SignedIn.tsx');
-    expect([...page]).toEqual(expect.arrayContaining(['settings/SettingsWaits.tsx', 'settings/offered.ts']));
+    expect([...page]).toEqual(expect.arrayContaining(['settings/SettingsFrame.tsx', 'settings/offered.ts']));
     for (const file of ['page/settings.tsx', 'settings/SettingsWindow.tsx', 'settings/entries.ts', 'look/LookSettings.tsx', 'day/RoutinesPanel.tsx', 'entry/admin/Accounts.tsx']) expect(page).not.toContain(file);
     expect([...brought('page/settings.tsx')]).toEqual(expect.arrayContaining(['settings/SettingsWindow.tsx', 'look/LookSettings.tsx', 'day/RoutinesPanel.tsx']));
   });

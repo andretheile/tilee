@@ -33,11 +33,6 @@
   overflow: hidden;
 }
 
-/* The window took the place of its own frame (SettingsWaits.tsx), which came in already. */
-.settings-dialog[data-still] {
-  animation: none;
-}
-
 .settings-shell {
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr);

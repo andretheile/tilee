@@ -17,10 +17,10 @@ import { loadPage, navigate } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { kept, useKept, useSigninOptions, type BoardResponse } from '../server/index.ts';
 import { entryName, isLeaving, type LeavingEntry, type SettingsEntry, type SettingsFocus, type ShownEntry } from '../settings-place.ts';
-import { useWindow } from '../windows.ts';
 import { entryLead } from './entries.ts';
 import { EntryList, useEntryList, type EntriesListed } from './EntryList.tsx';
 import { hereWith, type Here } from './offered.ts';
+import type { Frame, FrameActs } from './SettingsFrame.tsx';
 import { UnsavedQuestion, useUnsavedForms } from './unsaved.tsx';
 
 /** The width at which the window fills the screen and shows the list or an entry, not both. */
@@ -72,7 +72,6 @@ function goOut(entry: LeavingEntry, user: string): void {
 }
 
 interface OpenedProps {
-  dialog: RefObject<HTMLDialogElement | null>;
   content: RefObject<HTMLElement | null>;
   list: EntriesListed;
   /** The entry on the right. */
@@ -84,13 +83,12 @@ interface OpenedProps {
 }
 
 /**
- * Opens the window and puts the focus where the person goes on: at the list's entry, or at the content where the list is
+ * Puts the focus where the person goes on, once: at the list's entry, or at the content where the list is
  * not shown. What this answers says where it goes after the next step.
  */
-function useOpened({ dialog, content, list, entry, waiting, atContent }: OpenedProps): (next: 'content' | SettingsEntry | null) => void {
+function useOpened({ content, list, entry, waiting, atContent }: OpenedProps): (next: 'content' | SettingsEntry | null) => void {
   const focused = useRef(false);
   useLayoutEffect(() => {
-    if (dialog.current && !dialog.current.open) dialog.current.showModal();
     if (focused.current || waiting) return;
     focused.current = true;
     if (atContent) return content.current?.focus();
@@ -98,7 +96,6 @@ function useOpened({ dialog, content, list, entry, waiting, atContent }: OpenedP
     const link = list.linkOf(list.stopWith(entry));
     if (link) focusByPage(link);
   });
-  useWindow(dialog);
   // After an entry is chosen with the keyboard (or at a phone's width), the focus goes to its content;
   // back at the list, to the entry it came from.
   const then = useRef<'content' | SettingsEntry | null>(null);
@@ -125,6 +122,8 @@ interface ContentProps {
 export type SettingsContents = Readonly<Record<ShownEntry, ComponentType<ContentProps>>>;
 
 export interface SettingsWindowProps {
+  /** The dialog that the window is in. */
+  frame: Frame;
   contents: SettingsContents;
   board: BoardResponse;
   /** The entry the address names, or null for none in particular. */
@@ -135,14 +134,11 @@ export interface SettingsWindowProps {
   onClose: () => void;
   /** Shows the First steps card, from Your AI without a workspace. */
   onFirstSteps: () => void;
-  /** It takes the place of its own frame (SettingsWaits.tsx), and stands there without coming in again. */
-  still: boolean;
 }
 
-export function SettingsWindow({ contents, board, asked, focus, onChoose, onClose, onFirstSteps, still }: SettingsWindowProps) {
-  const ref = useRef<HTMLDialogElement>(null);
+export function SettingsWindow({ frame, contents, board, asked, focus, onChoose, onClose, onFirstSteps }: SettingsWindowProps) {
   const contentRef = useRef<HTMLDivElement>(null);
-  const ids = { side: useId(), title: useId() };
+  const titleId = useId();
   const phone = usePhone();
   const here = useHere(board);
   const list = useEntryList(here, asked);
@@ -161,7 +157,9 @@ export function SettingsWindow({ contents, board, asked, focus, onChoose, onClos
     if (asked !== null && !offered && !waiting) onChoose(null);
   });
 
-  const focusThen = useOpened({ dialog: ref, content: contentRef, list, entry, waiting, atContent: phone && view === 'entry' });
+  // Before the focus goes to a part that did not show yet.
+  useLayoutEffect(() => frame.show(view, view === 'entry' && entry ? titleId : frame.side));
+  const focusThen = useOpened({ content: contentRef, list, entry, waiting, atContent: phone && view === 'entry' });
 
   const close = () => typed.leave(onClose);
   const open = (each: SettingsEntry, keyboard: boolean) => {
@@ -180,51 +178,45 @@ export function SettingsWindow({ contents, board, asked, focus, onChoose, onClos
       onChoose(null);
     });
 
-  return (
-    <dialog
-      ref={ref}
-      className="dialog settings-dialog"
-      aria-labelledby={view === 'entry' && entry ? ids.title : ids.side}
-      data-view={view}
-      data-still={still ? '' : undefined}
-      onClose={onClose}
-      onCancel={(event) => {
-        // Escape: a search with text in it is cleared first; at a phone's width an entry goes back to the list.
+  const acts: FrameActs = {
+    // Escape: a search with text in it is cleared first; at a phone's width an entry goes back to the list.
+    onEscape: () => {
+      if (typed.asked) typed.asked.keep();
+      else if (document.activeElement === list.box.current && list.query) list.search('');
+      else if (phone && current !== null) back();
+      else close();
+    },
+    onBeside: close,
+    onKeyDown: (event) => {
+      if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !typing(event.target)) {
         event.preventDefault();
-        if (typed.asked) typed.asked.keep();
-        else if (document.activeElement === list.box.current && list.query) list.search('');
-        else if (phone && current !== null) back();
-        else close();
-      }}
-      onClick={(event) => {
-        if (event.target === ref.current) close();
-      }}
-      onKeyDown={(event) => {
-        if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !typing(event.target)) {
-          event.preventDefault();
-          list.box.current?.focus();
-        }
-      }}
-    >
-      <div className="dialog-body settings-shell">
-        <div className="settings-side">
-          <header className="settings-side-head">
-            <h2 id={ids.side}>{t('Settings')}</h2>
-            <button type="button" className="icon-button settings-side-close" aria-label={t('Close')} onClick={close}>
-              <CloseIcon size={14} />
-            </button>
-          </header>
-          <EntryList list={list} here={here} user={user} chosen={entry} marked={view === 'entry'} onOpen={open} />
-        </div>
-        <SettingsShellContext value={typed.shell}>
-          <Entry Content={entry && contents[entry]} entry={entry} here={here} focus={focus} contentRef={contentRef} titleId={ids.title} onBack={phone ? back : undefined} onClose={close} onOpen={(each) => open(each, false)} onFirstSteps={onFirstSteps}>
-            {/* A form's own buttons (components/settings-foot.tsx); empty, it takes no room. */}
-            <footer className="dialog-foot" ref={typed.setFoot} hidden={typed.asked !== null} />
-            {typed.asked && <UnsavedQuestion onKeep={typed.asked.keep} onDiscard={typed.asked.discard} />}
-          </Entry>
-        </SettingsShellContext>
+        list.box.current?.focus();
+      }
+    },
+  };
+  useLayoutEffect(() => {
+    frame.acts.current = acts;
+  });
+
+  return (
+    <div className="dialog-body settings-shell">
+      <div className="settings-side">
+        <header className="settings-side-head">
+          <h2 id={frame.side}>{t('Settings')}</h2>
+          <button type="button" className="icon-button settings-side-close" aria-label={t('Close')} onClick={close}>
+            <CloseIcon size={14} />
+          </button>
+        </header>
+        <EntryList list={list} here={here} user={user} chosen={entry} marked={view === 'entry'} onOpen={open} />
       </div>
-    </dialog>
+      <SettingsShellContext value={typed.shell}>
+        <Entry Content={entry && contents[entry]} entry={entry} here={here} focus={focus} contentRef={contentRef} titleId={titleId} onBack={phone ? back : undefined} onClose={close} onOpen={(each) => open(each, false)} onFirstSteps={onFirstSteps}>
+          {/* A form's own buttons (components/settings-foot.tsx); empty, it takes no room. */}
+          <footer className="dialog-foot" ref={typed.setFoot} hidden={typed.asked !== null} />
+          {typed.asked && <UnsavedQuestion onKeep={typed.asked.keep} onDiscard={typed.asked.discard} />}
+        </Entry>
+      </SettingsShellContext>
+    </div>
   );
 }
 

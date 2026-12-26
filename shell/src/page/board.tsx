@@ -1,7 +1,7 @@
 // The board with everything of the other areas that stands on it or opens over it: Today, what sharing gives the tiles and
 // the folders, and the settings window.
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { aboutSharing, Board, putOnBoard, ShareFolder, ShareLikeFolder, showTile } from '../board/index.ts';
 import { chunk, loadSoon } from '../chunks.ts';
 import { TodayPart, useLinesAway } from '../day/index.ts';
@@ -11,7 +11,7 @@ import { closeSettings, openSettings, settingsFocus } from '../parts/settings-wi
 import { toBoard } from '../parts/to-board.ts';
 import { settingsOfPath } from '../settings-place.ts';
 import type { BoardResponse } from '../server/index.ts';
-import { SettingsWaits, type SettingsWindowProps } from '../settings/index.ts';
+import { SettingsFrame, SettingsWaits, type SettingsWindowProps } from '../settings/index.ts';
 import type { ThemeTokens } from '../shared/index.ts';
 import { FolderShareDialog, ShareDialogs, sharedUnlikeFolder, ShareLikeFolderDialog } from '../sharing/index.ts';
 import { wall } from '../wall.ts';
@@ -26,11 +26,14 @@ toBoard.fill({ showTile, putOnBoard });
 
 const loadSettings = chunk(() => import('./settings.tsx'));
 
-/** The settings window, or its frame until it is there. */
-function Settings(props: Omit<SettingsWindowProps, 'contents' | 'still'>) {
+/** The settings window; its frame alone until the rest is there. */
+function Settings(props: Omit<SettingsWindowProps, 'contents' | 'frame'>) {
   const { part, failed, retry } = useChunk(loadSettings);
-  const [isLate] = useState(part === null);
-  return part ? <part.Settings {...props} still={isLate} /> : <SettingsWaits failed={failed} onRetry={retry} onClose={props.onClose} />;
+  return (
+    <SettingsFrame onClose={props.onClose}>
+      {(frame) => (part ? <part.Settings {...props} frame={frame} /> : <SettingsWaits frame={frame} failed={failed} onRetry={retry} onClose={props.onClose} />)}
+    </SettingsFrame>
+  );
 }
 
 interface Props {
