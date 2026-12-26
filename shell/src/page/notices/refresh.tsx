@@ -1,8 +1,6 @@
 // A tile whose data does not come: what is probably the matter (shared/refresh-trouble.ts), and what helps first.
 
-import { useSyncExternalStore } from 'react';
-import { client } from '../../board-client.ts';
-import { joinAnd, WidgetHistoryDialog } from '../../tile/index.ts';
+import { joinAnd, useBoard, WidgetHistoryDialog } from '../../tile/index.ts';
 import { clockOrDay } from '../../day/index.ts';
 import { TileUpdateDialog } from '../../gallery/index.ts';
 import { fullTime, relativeTime } from '../../hooks.ts';
@@ -10,21 +8,23 @@ import { t } from '../../i18n/index.ts';
 import { saidText } from '../../i18n/said.ts';
 import type { NoticeAction, NoticeWords } from '../../parts/notice.ts';
 import { canReach } from '../../rules/workspace.ts';
-import { failureWords, hasOwnPage, refreshCause, repairOffered, type RefreshStatus } from '../../shared/index.ts';
+import type { RefreshStatus } from '../../server/index.ts';
+import { failureWords, hasOwnPage, refreshCause, repairOffered } from '../../shared/index.ts';
+import { useWorkspace } from '../../workspace/index.ts';
 import { askBuilder, openSettings, showTile, tileTitle, type Around, type Notice, type WordsOf } from './words.ts';
 
 type Failed = Notice<'refresh-failed'>;
 
 /** The tile's history, as the board stands while it is open. */
 function History({ widget, title, onClose }: { widget: string; title: string; onClose: () => void }) {
-  const { board } = useSyncExternalStore(client.subscribe, client.getState);
+  const manifest = useBoard()?.widgets[widget]?.manifest;
   return (
     <WidgetHistoryDialog
       name={widget}
       title={title}
-      online={canReach(board?.workspace ?? null)}
+      online={canReach(useWorkspace())}
       onClose={onClose}
-      contents={hasOwnPage(board?.widgets[widget]?.manifest)}
+      contents={hasOwnPage(manifest)}
     />
   );
 }
@@ -40,7 +40,7 @@ function repairAction({ tile: { widget: name } }: Failed, around: Around, allThe
   const status = info?.refresh;
   if (!status?.failing || status.ok !== false || !info?.manifest.refresh || !repairOffered(status.failing, info.manifest.refresh.every)) return null;
   // Without a workspace there is no builder's run and no script.
-  if (around.state.workspaceMode === 'hub') return null;
+  if (around.session.onHub) return null;
   const n = status.failing.times;
   const request = status.lastSuccess
     ? t('The tile {name} last refreshed on {when}; since then its script has failed {n} times in a row. Repair it and change only this tile.', { name, when: fullTime(status.lastSuccess), n })

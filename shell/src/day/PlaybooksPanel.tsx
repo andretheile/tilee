@@ -5,10 +5,10 @@ import { LoadingRows } from '../components/Skeleton.tsx';
 import { t } from '../i18n/index.ts';
 import { canReach } from '../rules/workspace.ts';
 import type { PlaybookInfo } from '../server/index.ts';
+import { useWorkspace } from '../workspace/index.ts';
 import { stateSentence } from './playbook-words.ts';
 import { PlaybookDialog, usePlaybookSwitch } from './Playbook.tsx';
 import { usePlaybooks } from './playbooks.ts';
-import { useSurroundings } from './surroundings.ts';
 
 /** Settings, "Instructions for the assistant": every tile's, with its state and switch. */
 export function PlaybooksPanel() {
@@ -40,7 +40,7 @@ export function PlaybooksPanel() {
 
 /** One tile's line in the settings' list. */
 function PlaybookRow({ playbook, onRead }: { playbook: PlaybookInfo; onRead: () => void }) {
-  const reachable = canReach(useSurroundings().workspace);
+  const reachable = canReach(useWorkspace());
   const { control, problem } = usePlaybookSwitch(playbook);
   return (
     <li className="secret-row playbook-row" data-widget={playbook.widget} data-state={playbook.state}>

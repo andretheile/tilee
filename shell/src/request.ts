@@ -1,5 +1,5 @@
 // One request to the hub, and the error it answers with. Every part of the page asks this way: the
-// signed-in client (client.ts), and the pages for visitors, which load without it. What an error says
+// signed-in person's (server/ask.ts), and those for visitors, which load without that. What an error says
 // to a person is in error-sentence.ts.
 
 import { saidOf, type QueryAnswer, type QueryParam, type Said } from './shared/index.ts';

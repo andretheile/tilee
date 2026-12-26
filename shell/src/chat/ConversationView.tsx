@@ -4,6 +4,7 @@
 import { Fragment, useState, type DragEvent } from 'react';
 import { PaperclipIcon } from '../components/icons.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
+import { session } from '../entry/index.ts';
 import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
 import { useHeld } from '../parts/held.ts';
@@ -12,7 +13,7 @@ import type { ChatMessage, Conversation } from '../server/index.ts';
 import { conversationMode } from '../shared/index.ts';
 import { shownTitle } from '../tile/index.ts';
 import { lastOfRuns, newestAnswer, passedRequest, passedText, waitingIn } from './answers.ts';
-import { useAround } from './around.ts';
+import { useShownBoard } from './around.ts';
 import type { Attachments } from './attachments.ts';
 import { ChatTopics } from './ChatTopics.tsx';
 import { Composer } from './Composer.tsx';
@@ -50,7 +51,7 @@ export interface ConversationProps extends Pick<ChatDockOptions, 'onAgents' | 'o
 
 /** What a tile is called in the page's language; its name where the board has none of it. */
 function useTitles(): (tile: string) => string {
-  const { board } = useAround();
+  const board = useShownBoard();
   return (tile) => shownTitle(board?.widgets[tile]?.manifest) ?? tile;
 }
 
@@ -95,7 +96,7 @@ interface SaidProps {
 
 /** Everything that was said, the oldest first, and what stands under it. */
 function Said({ conversation, view, standing: { blocked }, asking, follow, field, offersOf, onSuggest, onClose }: SaidProps) {
-  const { noBuilder } = useAround();
+  const { noBuilder } = session.use();
   const titleOf = useTitles();
   const { builder } = useHeld(conversations).views;
   const isOnItsWay = useHeld(outbox)[conversation] !== undefined;

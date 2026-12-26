@@ -7,8 +7,8 @@ import { WarningIcon } from '../components/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { HubError } from '../request.ts';
 import type { AssistantGrant, TableFacts } from '../server/index.ts';
+import { useWorkspace } from '../workspace/index.ts';
 import { allowAssistant, databaseError, declineAssistant, loadGrants, takeBackFromAssistant, useLookedUp, useTablesAndKeptStamp } from './database.ts';
-import { useSurroundings } from './surroundings.ts';
 
 const RIGHTS: Record<string, () => string> = {
   insert: () => t('add rows'),
@@ -37,7 +37,7 @@ const answerError = (error: unknown): string =>
 
 export function AssistantTables() {
   const stamp = useTablesAndKeptStamp();
-  const { workspace } = useSurroundings();
+  const workspace = useWorkspace();
   const { value: view, error: failed, again } = useLookedUp(loadGrants, `${stamp} ${workspace?.online}`);
   const answer = useAction(answerError);
   const act = (table: string, action: () => Promise<void>) => void answer.run(action, table).then(again);

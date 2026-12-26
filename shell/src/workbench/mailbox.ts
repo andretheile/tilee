@@ -29,8 +29,8 @@ function answered({ ok, message, messageSaid, mailbox: held }: MailboxAnswer, re
  * Connects a mailbox, or puts it in the place of the one there; resolves to what the runner said. Never sent again by
  * itself: after a restart the runner has a new key.
  */
-export async function connectMailbox(server: string, user: string, password: string, untilThere: () => Promise<boolean>): Promise<Told | null> {
-  const sealed = await encryptMailbox(server, user, password, await runnerKey(read, untilThere));
+export async function connectMailbox(server: string, user: string, password: string): Promise<Told | null> {
+  const sealed = await encryptMailbox(server, user, password, await runnerKey(read));
   return answered(await askOnce('PUT /api/mailbox', { body: { server, ...sealed } }), () => t('It was not accepted.'));
 }
 

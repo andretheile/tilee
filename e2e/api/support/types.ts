@@ -1,6 +1,6 @@
 // What goes over the wire, as the page has it, and the words and limits it knows.
-import type { ChatMessage, ChatRun, IntakeReading as Reading, LibraryEntry, MessageTaken, NoticeEntry, NoticesResponse as Notices, PreparedOffer as PreparedOfferView, SharedWidget } from '../../../shell/src/server/api.ts';
-import type { NoticeFacts } from '../../../shell/src/shared/types.ts';
+import type { ArrangedShown, ChatMessage, ChatRun, IntakeReading as Reading, LibraryEntry, MessageTaken, NoticeEntry, NoticesResponse as Notices, NowNote, PreparedOffer as PreparedOfferView, SharedWidget } from '../../../shell/src/server/api.ts';
+import { AGENT_NAMES, type NoticeFacts, type NowBy, type NowLine } from '../../../shell/src/shared/types.ts';
 export * from '../../../shell/src/shared/types.ts';
 // Of what the hub writes itself (`pnpm api:types`), under the names it has here.
 export type {
@@ -17,13 +17,17 @@ export type {
   Ask,
   AskablePeople as AskPeopleResponse,
   Asks as AsksResponse,
+  AssetsResponse,
   AssistantWishes as AssistantWishesResponse,
   Audience,
   BehindLink as PublicResponse,
+  BoardResponse,
+  BoardView,
   ChannelsResponse,
   Chat as ChatResponse,
   ChatMessage,
   ChatRun,
+  CheckResponse,
   CodeStarted,
   Connectors as ConnectorsResponse,
   Connects as ConnectsResponse,
@@ -32,6 +36,7 @@ export type {
   Conversation,
   Database as DbResponse,
   DeviceAllowedResponse,
+  EarlierContentsResponse,
   FinishedLine as NowDoneResponse,
   FirstVisit as OnboardingResponse,
   FitRuleInfo,
@@ -39,6 +44,7 @@ export type {
   GivenAway,
   GivenFileShown as GivenFileRef,
   HandleCheck,
+  HistoryResponse,
   Invitation,
   Jobs as JobsResponse,
   LibraryEntry,
@@ -69,10 +75,12 @@ export type {
   PublishSource,
   PushAddresses as PushAddressesResponse,
   PutDataResponse,
+  RefreshStatus,
   Routine,
   Routines as RoutinesResponse,
   Sealed as EncryptedCode,
   Secrets as SecretsResponse,
+  ShareAccess,
   SharedWidget,
   SharedWidgets as SharedResponse,
   ShareLogEntry,
@@ -86,12 +94,14 @@ export type {
   TelegramPairingResponse,
   TileChat,
   TileChats as TileChatsResponse,
+  TileNews,
   TileRun as TileRunResponse,
   TileUpdate,
   Trigger as ScriptWrittenResponse,
   Uploads as UploadsResponse,
   VisitorGalleryResponse,
   WidgetHistoryResponse,
+  WidgetInfo,
   WorkspaceSetup,
 } from '../../../shell/src/server/api.ts';
 export type { ChatEvent } from '../../../shell/src/server/chat-event.ts';
@@ -128,3 +138,99 @@ export interface SearchResponse {
     | { kind: 'entry'; entry: LibraryEntry; score: number | null }
   )[];
 }
+
+/** The most orders the arranging routine may send for one person in a day. */
+export const ARRANGE_WRITES_PER_DAY = 6;
+
+/** A tile's or folder's state in the summary of the board that the arranging run reads, as far as the hub knows it. */
+interface ArrangeTileState {
+  /** Data is stored for it (a folder: for one of its own tiles at least); left out for a shared tile, whose data is another person's. */
+  data?: boolean;
+  /** Its refresh script's last run: ok or failed, and when; left out without a refresh script or for a shared tile. */
+  refresh?: { ok: boolean | null; at: string | null };
+  /** A step of its set-up is not done. */
+  setupWaits?: true;
+}
+
+/**
+ * One top-level entry of the board in the summary (`GET /api/workspace/arrange`): its key (`<tile>`,
+ * `@owner/name`, `folder:<key>`), its title and the start of its description, its size, for a
+ * folder the titles of its tiles, what the hub knows of its state, its entry and lines in Today (the
+ * tile's own text, a shared tile's marked with its owner), and the person's `collapsed` choice.
+ * Never a tile's data.
+ */
+interface ArrangeEntry extends ArrangeTileState {
+  key: string;
+  title: string;
+  description?: string;
+  size: { w: number; h: number };
+  /** A shared tile: its owner's name. */
+  owner?: string;
+  /** A folder: its tiles' titles, in the order a person reads them. */
+  tiles?: string[];
+  /** It waits for the person (a set-up that waits, a failed refresh): the hub puts it first. */
+  waits: boolean;
+  /** Its entry in Today, with who set it. */
+  today?: { reason: string; until: string; by: NowBy };
+  /** Its lines in Today that are not hidden, a shared tile's with its owner's name (as `bin/board now` has them). */
+  lines?: { text: string; from?: string; until: string; owner?: string }[];
+  /** The person's choice: true collapsed, false opened; left out when it follows its page. */
+  collapsed?: boolean;
+}
+
+/** `GET /api/workspace/arrange`, which the workspace asks: the summary of the person's board for the arranging run. */
+export interface ArrangeSummary {
+  /** Today's date in the account's time zone, and that zone. */
+  today: string;
+  timezone: string;
+  /** Every top-level entry, in the person's own order (`phoneOrder`). */
+  entries: ArrangeEntry[];
+  /** Today's order, if one was sent. */
+  arranged: ArrangedShown | null;
+  /** How many more orders may be sent today. */
+  writesLeft: number;
+}
+
+/** `PUT /api/workspace/runs/:run/arrange`: the order stored, and the entries that wait for the person, put first whatever was sent. */
+export interface ArrangeResponse {
+  arranged: ArrangedShown;
+  movedFirst: string[];
+  writesLeft: number;
+}
+
+/** One entry of `GET /api/now`. */
+export interface NowItem {
+  widget: string;
+  /** Empty when there is none. */
+  reason: string;
+  until: string;
+  by: NowBy;
+  /** When the entry was set. */
+  at: string;
+}
+
+/** The answer to `PUT /api/now` and `DELETE /api/now/:widget`; `GET /api/now` adds the lines (NowRead). */
+export interface NowResponse {
+  entries: NowItem[];
+}
+
+/** `GET /api/now`: the placed entries, and the lines of the tiles on the board as the person sees them in Today. */
+export interface NowRead extends NowResponse {
+  /** The assistant's note at the top, or null. */
+  note: NowNote | null;
+  /** A shared tile's line carries its owner's name. */
+  lines: Array<NowLine & { owner?: string }>;
+}
+
+/** A P-256 public key as a JWK, and nothing else. */
+export interface PublicJwk {
+  kty: 'EC';
+  crv: 'P-256';
+  x: string;
+  y: string;
+}
+
+/** The refusal's sentence for a name that is not an agent's: 'agents are "claude", "codex", … and "opencode"'. */
+export const AGENT_NAMES_TEXT = `agents are ${AGENT_NAMES.slice(0, -1)
+  .map((name) => `"${name}"`)
+  .join(', ')} and "${AGENT_NAMES.at(-1)}"`;

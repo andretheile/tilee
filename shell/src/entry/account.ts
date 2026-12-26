@@ -2,6 +2,7 @@
 // knows that.
 
 import { chooseLanguage as showLanguage, languageMeant, setLanguage, type Language } from '../i18n/index.ts';
+import { madeOf } from '../parts/store.ts';
 import { ask, askSigninOptions, kept, useKept, type AddressStarted, type CodeResent, type Me } from '../server/index.ts';
 
 /** What the hub says of whoever is signed in. */
@@ -11,6 +12,18 @@ export const account = kept('GET /api/me');
 export const identities = kept('GET /api/me/identities');
 
 export const useAccount = (): Me | null => useKept(account).value;
+
+/** What most areas ask of it: whatever is not known yet is not the case. */
+export interface Session {
+  /** The person acts for a page account of theirs. */
+  acting: boolean;
+  /** The board is kept on the hub: there is no workspace, and so nobody to answer or to build. */
+  onHub: boolean;
+  /** An administrator switched the builder off: no Builder tab, and nothing that only leads to the builder. */
+  noBuilder: boolean;
+}
+
+export const session = madeOf([account], ({ value: me }): Session => ({ acting: Boolean(me?.actor), onHub: me?.workspaceMode === 'hub', noBuilder: me?.noBuilder === true }));
 
 /** The time zone of this browser, or null when it does not say. */
 export function browserTimeZone(): string | null {

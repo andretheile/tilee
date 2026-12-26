@@ -1,5 +1,5 @@
 // One page in the middle and what it is linked with around it: where each stands, worked out and not drawn (Picture.tsx
-// and SmallPicture.tsx draw it). Places follow a rule and nothing is simulated: the same notes give the same picture every
+// and Mark.tsx draw it). Places follow a rule and nothing is simulated: the same notes give the same picture every
 // time.
 
 import type { AccountUser } from '../server/index.ts';

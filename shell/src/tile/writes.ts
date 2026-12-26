@@ -16,8 +16,8 @@ export type WriteAnswer =
   /** Anything else: it is not tried again. */
   | { as: 'refused'; error: unknown };
 
-/** What this needs of the client. */
-export interface WritesClient {
+/** What this needs of the page. */
+export interface WritesAround {
   /** Whose board the page shows; null on a hub without accounts. */
   account(): string | null;
   /** Whether the hub still knows this browser as `account`; null when that could not be asked. */
@@ -39,7 +39,7 @@ export interface WritesClient {
   waiting(names: readonly string[]): void;
   /** A write was refused for another reason than newer data. `waited`: the person may long look elsewhere. */
   refused(name: string, error: unknown, waited: boolean): void;
-  /** Somebody else is signed in by now: nothing that waited was sent. The client calls `dropAll`. */
+  /** Somebody else is signed in by now: nothing that waited was sent. The page calls `dropAll`. */
   notTheirs(): void;
 }
 
@@ -90,7 +90,7 @@ const ASK_AGAIN_MS = 1000;
  * - What waited is never sent for another account than the one it was made for.
  */
 export class TileWrites {
-  readonly #client: WritesClient;
+  readonly #around: WritesAround;
   /** Counts the writes, and the newest one stored per tile: a replacing write never overtakes a newer one. */
   #count = 0;
   readonly #stored = new Map<string, number>();
@@ -102,8 +102,8 @@ export class TileWrites {
   /** The writes by the promise their frame was given (WriteHow, `after`). */
   readonly #of = new WeakMap<Promise<string>, Write>();
 
-  constructor(client: WritesClient) {
-    this.#client = client;
+  constructor(around: WritesAround) {
+    this.#around = around;
   }
 
   /**
@@ -124,7 +124,7 @@ export class TileWrites {
       after: (how.after && this.#of.get(how.after)) ?? null,
       waits: how.waits,
       n: ++this.#count,
-      account: this.#client.account(),
+      account: this.#around.account(),
       pressed,
       sent: false,
       waited: false,
@@ -172,7 +172,7 @@ export class TileWrites {
     line.splice(at < 0 ? line.length : at, 0, write);
     this.#lines.set(write.name, line);
     write.place();
-    if (this.#client.down()) this.#waitForHub(write);
+    if (this.#around.down()) this.#waitForHub(write);
     if (!running) void this.#sendLine(write.name, line);
   }
 
@@ -192,21 +192,21 @@ export class TileWrites {
         await before.placed;
         continue;
       }
-      if (this.#client.down()) {
+      if (this.#around.down()) {
         checked = false;
         for (const one of line) this.#waitForHub(one);
-        await this.#client.back();
+        await this.#around.back();
         continue;
       }
       if (!checked) {
         // Meanwhile somebody else may have signed in, in another tab: what waited is not theirs to send.
-        const same = await this.#client.isStill(write.account);
+        const same = await this.#around.isStill(write.account);
         if (same === null) {
           await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS));
           continue;
         }
         checked = true;
-        if (!same) this.#client.notTheirs();
+        if (!same) this.#around.notTheirs();
         continue;
       }
       const newer = write.waited && write.base === undefined && ((this.#stored.get(name) ?? 0) > write.n || line.some((other) => other !== write && other.base === undefined));
@@ -226,14 +226,14 @@ export class TileWrites {
     const { name, after } = write;
     if (after && after.stored === null) {
       // It was made of a write that was refused: board.update makes it anew of what is stored now.
-      this.#end(write, new ChangedError(t('A newer change replaced this one.'), after.current ?? this.#client.stored(name)));
+      this.#end(write, new ChangedError(t('A newer change replaced this one.'), after.current ?? this.#around.stored(name)));
       return true;
     }
     const again = write.sent;
     write.sent = true;
     let answer: WriteAnswer | null;
     try {
-      answer = await this.#client.send({ name, data: write.data, base: after ? after.stored : write.base, now: write.pressed && !write.waited });
+      answer = await this.#around.send({ name, data: write.data, base: after ? after.stored : write.base, now: write.pressed && !write.waited });
     } catch (error) {
       answer = { as: 'refused', error };
     }
@@ -241,18 +241,18 @@ export class TileWrites {
     if (write.ended) return true;
     if (!answer) return false;
     if (answer.as === 'stored') {
-      this.#client.heard(name, answer.entry);
+      this.#around.heard(name, answer.entry);
       this.#end(write, null, answer.entry.updatedAt);
     } else if (answer.as === 'changed') {
       const { current } = answer.error;
       // Every frame of the tile sees what is stored now, the one that wrote included.
-      this.#client.heard(name, current);
+      this.#around.heard(name, current);
       // Sent again although it had arrived the first time, only its answer was lost: it met itself.
       const itself = again && current.updatedAt !== null && (current.by?.id ?? null) === write.account && JSON.stringify(current.data) === JSON.stringify(write.data);
       this.#end(write, itself ? null : answer.error, itself ? current.updatedAt : null);
     } else {
       this.#end(write, answer.error);
-      this.#client.refused(name, answer.error, write.waited);
+      this.#around.refused(name, answer.error, write.waited);
     }
     return true;
   }
@@ -290,6 +290,6 @@ export class TileWrites {
   #wait(names: readonly string[]): void {
     if (names.length === 0 && this.#waiting.length === 0) return;
     this.#waiting = names;
-    this.#client.waiting(names);
+    this.#around.waiting(names);
   }
 }

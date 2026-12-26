@@ -9,7 +9,8 @@ import { useHeld } from '../../parts/held.ts';
 import { KnowsWindow } from '../../parts/knows-window.ts';
 import { hasAssistantHere } from '../../rules/assistants.ts';
 import { canReach } from '../../rules/workspace.ts';
-import { hasPinnedWidget, type BoardResponse } from '../../shared/index.ts';
+import type { BoardResponse } from '../../server/index.ts';
+import { hasPinnedWidget } from '../../shared/index.ts';
 import { wall } from '../../wall.ts';
 import { around, useAround } from '../around.ts';
 import { endedSentence, endedText, endedTitle, shownTitle } from '../names.ts';
@@ -114,7 +115,7 @@ export function NotSharedTile({ name, board, at }: Props) {
 /**
  * What the assistant knows, for the person alone. So nothing is
  * offered here that would hand a tile on, put something into it or tell somebody else of it; and a
- * wall, which has taken it off its board already (Board.tsx), draws nothing of it either.
+ * wall, which has taken it off its board already (board/Board.tsx), draws nothing of it either.
  */
 export function MemoryTile({ name, board, at }: Props) {
   const onHub = useAround((page) => page.onHub());

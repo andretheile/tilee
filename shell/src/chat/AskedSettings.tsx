@@ -7,6 +7,7 @@ import { useEffect } from 'react';
 import { agents, setModel } from '../agents/index.ts';
 import { ChangeCard } from '../components/ChangeCard.tsx';
 import { CheckIcon, CloseIcon, SettingsIcon } from '../components/icons.tsx';
+import { chooseLanguage, setTimezone } from '../entry/index.ts';
 import { errorSentence } from '../error-sentence.ts';
 import { LANGUAGE_NAMES, t } from '../i18n/index.ts';
 import { zoneLabel } from '../i18n/zones.ts';
@@ -15,7 +16,8 @@ import { HubError } from '../request.ts';
 import { ask, kept, useKept, type AgentName, type AskedChange, type AskedSetting, type AskedSettings as Asked, type ChannelName } from '../server/index.ts';
 import { AGENT_SERVICES, type Language } from '../shared/index.ts';
 import { joinAnd } from '../tile/index.ts';
-import { page } from './around.ts';
+import { setSleep } from '../workspace/index.ts';
+import { page, shownBoard } from './around.ts';
 import { ofAgent, stepsOf, type AskedStep } from './asked-settings.ts';
 import type { OfAnswer } from './cards.ts';
 
@@ -56,15 +58,15 @@ const SET_CHANNEL: Record<ChannelName, (body: Record<string, boolean>) => Promis
 function make(step: AskedStep): Promise<unknown> {
   switch (step.set) {
     case 'timezone':
-      return page.setTimezone(step.to);
+      return setTimezone(step.to);
     case 'model':
       return setModel(step.agent, step.kind, step.to);
     case 'sleep':
-      return page.setSleep(step.to);
+      return setSleep(step.to);
     case 'channel':
       return SET_CHANNEL[step.channel](step.to);
     case 'language':
-      return page.setLanguage(step.to);
+      return chooseLanguage(step.to, shownBoard.get()?.mode === 'server');
   }
 }
 

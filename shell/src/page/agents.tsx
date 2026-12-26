@@ -1,20 +1,22 @@
 // Puts the person's AIs where the page shows them: their entries in the settings.
 
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect } from 'react';
 import { agents, AgentSettings, AgentsPanel } from '../agents/index.ts';
-import { client } from '../board-client.ts';
-import { settingsSections } from '../components/settings-entries.ts';
-import type { BoardResponse } from '../shared/index.ts';
+import { settingsSections } from '../settings/index.ts';
+import { session } from '../entry/index.ts';
+import type { BoardResponse } from '../server/index.ts';
+import { setSleep, useWorkspace } from '../workspace/index.ts';
 
 settingsSections.add({
   entry: 'agents',
   Content: ({ onOpen, onFirstSteps }) => {
-    const { board, workspaceMode } = useSyncExternalStore(client.subscribe, client.getState);
+    const workspace = useWorkspace();
+    const { onHub } = session.use();
     return (
       <AgentsPanel
-        workspace={board?.workspace ?? null}
-        noWorkspace={workspaceMode === 'hub'}
-        onSleep={(on) => client.setSleep(on)}
+        workspace={workspace}
+        noWorkspace={onHub}
+        onSleep={setSleep}
         onModels={() => onOpen('agent')}
         onFirstSteps={onFirstSteps}
       />
@@ -24,7 +26,7 @@ settingsSections.add({
 
 settingsSections.add({
   entry: 'agent',
-  Content: ({ focus }) => <AgentSettings noBuilder={useSyncExternalStore(client.subscribe, client.getState).noBuilder} atInternet={focus === 'internet'} />,
+  Content: ({ focus }) => <AgentSettings noBuilder={session.use().noBuilder} atInternet={focus === 'internet'} />,
 });
 
 /** The page has the AIs from its first board on. Where the hub did not give them, the next board tries again. */

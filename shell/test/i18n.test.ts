@@ -64,6 +64,16 @@ describe('the German catalog', () => {
     expect(stale, 'in the catalog, but no file of the page has it').toEqual([]);
   });
 
+  it('has each sentence in one of its files only, where the last would hide the others', async () => {
+    const files = import.meta.glob<Record<string, Record<string, string>>>('../src/i18n/de/*.ts', { eager: true });
+    const at = new Map<string, string[]>();
+    for (const [file, sentences] of Object.entries(files)) {
+      for (const key of Object.values(sentences).flatMap((part) => Object.keys(part))) at.set(key, [...(at.get(key) ?? []), file]);
+    }
+    expect([...at].filter(([, where]) => where.length > 1)).toEqual([]);
+    expect([...at.keys()].sort()).toEqual(Object.keys(catalog).sort());
+  });
+
   it('has a sentence of the page for the error codes it knows, in both languages', () => {
     for (const [code, sentence] of Object.entries(ERROR_SENTENCES)) {
       setLanguage('en');

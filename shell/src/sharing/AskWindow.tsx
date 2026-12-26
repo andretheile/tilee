@@ -10,10 +10,12 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useAction } from '../action.ts';
 import { Facts } from '../components/Facts.tsx';
 import { CloseIcon, PlusIcon, SpinnerIcon } from '../components/icons.tsx';
+import { useAccount } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { Head, useModal } from '../parts/Dialog.tsx';
 import type { AskChange } from '../server/index.ts';
 import { ASK_ANSWER_MAX, ASK_ANSWERS_MAX, ASK_ANSWERS_MIN, ASK_DAYS, ASK_NEED_ALL, ASK_PEOPLE_MAX, ASK_TEXT_MAX, askText, changedItemName, changedValues, type ItemChange } from '../shared/index.ts';
+import { ensureData } from '../tile/index.ts';
 import { draftOf, localField, questionOf, type Draft } from './ask-draft.ts';
 import { changeText, entersName, needText } from './ask-words.ts';
 import { dropPrepared, sendAsk, type AskStart } from './asks.ts';
@@ -151,16 +153,15 @@ function useStart(start: AskStart) {
 
 /** What the change says before the press, read from what is in the tile now. */
 function useChange(dataKey: string, change: ItemChange | null) {
-  const { contentsOf } = useSurroundings();
   const [item, setItem] = useState<string | null>(null);
   useEffect(() => {
     if (!change) return;
     let here = true;
-    void contentsOf(dataKey).then((contents) => here && setItem(changedItemName(contents, change)));
+    void ensureData(dataKey).then(({ data }) => here && setItem(changedItemName(data, change)));
     return () => {
       here = false;
     };
-  }, [contentsOf, dataKey, change]);
+  }, [dataKey, change]);
   return change && item !== null ? { item, values: changedValues(change) } : null;
 }
 
@@ -231,7 +232,7 @@ function Settled({ need, count, yes, until, onChange, id }: { need: number; coun
 
 /** The question as the others see it, who sees the answers, and what a yes enters. `knows`: the tile knows its people. */
 function Preview({ draft, title, mine, knows, change, yes, id }: { draft: Draft; title: string; mine: boolean; knows: boolean; change: Pick<AskChange, 'item' | 'values'> | null; yes: string; id: string }) {
-  const { name } = useSurroundings();
+  const name = useAccount()?.user.name ?? null;
   return (
     <section className="share-section" aria-labelledby={`${id}-seen`}>
       <h3 className="share-heading" id={`${id}-seen`}>

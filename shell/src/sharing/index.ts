@@ -10,6 +10,7 @@ export { FolderShareDialog } from './FolderShareDialog.tsx';
 export { Lists } from './Lists.tsx';
 export { givenIn, otherServers } from './other-servers.ts';
 export { useQuestions, useWhoSees } from './OnTile.tsx';
+export { PageSettingsPanel } from './PageSettings.tsx';
 export { PeopleSettings } from './PeopleSettings.tsx';
 export { PeopleStep } from './PeopleStep.tsx';
 export { PersonField } from './PersonField.tsx';

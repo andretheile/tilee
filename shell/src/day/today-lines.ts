@@ -3,7 +3,8 @@
 
 import { t } from '../i18n/index.ts';
 import { lineShows } from '../rules/now-lines.ts';
-import { dueRank, type BoardResponse, type NowBy, type NowLine } from '../shared/index.ts';
+import type { BoardResponse } from '../server/index.ts';
+import { dueRank, type NowBy, type NowLine } from '../shared/index.ts';
 import { isHidden, withFinished, type TodayDone, type TodayHidden } from './today.ts';
 
 /** One line of Today: where it comes from and what it says, as shown. */

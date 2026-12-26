@@ -3,10 +3,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Around } from '../src/page/notices/words.ts';
 import type { NoticeWords } from '../src/parts/notice.ts';
-import type { NoticeEntry } from '../src/server/index.ts';
-import type { BoardResponse } from '../src/shared/index.ts';
+import type { NoticeEntry, BoardResponse } from '../src/server/index.ts';
 
-// The page's address and what it listens to, as the client reads them once.
+// The page's address and what it listens to, as the page reads them once.
 vi.stubGlobal('document', { querySelector: () => null, addEventListener: () => {} });
 vi.stubGlobal('window', { location: { search: '' }, addEventListener: () => {} });
 const { dotOf, entryOf, entryOfPage } = await import('../src/day/notice-entries.ts');
@@ -51,7 +50,8 @@ describe('the problems that only the page knows', () => {
   const problem = (file: string, message: string, code?: string) => ({ file, message, level: 'error', ...(code && { messageSaid: { code } }) });
   const around = (problems: ReturnType<typeof problem>[], of: Partial<Around> = {}): Around => ({
     board: { mode: 'server', board: { pinned: [] }, widgets: { plants: { manifest: { title: 'Plants' } } }, problems } as unknown as BoardResponse,
-    state: { noBuilder: false } as Around['state'],
+    session: { acting: false, onHub: false, noBuilder: false },
+    making: null,
     troubles: {},
     tasks: [],
     proposed: [],

@@ -16,7 +16,8 @@
 // size changes the address in place, so that Back closes the tile from either size and a reload or a
 // link keeps the size. `?graph` is the same for the graph of its notes, which stands in its place.
 
-import { folderOf, OWNER_PATTERN, parseWidgetRef, type BoardResponse, type PinnedEntry } from './shared/index.ts';
+import type { BoardResponse } from './server/index.ts';
+import { folderOf, OWNER_PATTERN, parseWidgetRef, type PinnedEntry } from './shared/index.ts';
 import { navigate, pushedEntry, replaceSearch, searchWith } from './hooks.ts';
 import { wall } from './wall.ts';
 

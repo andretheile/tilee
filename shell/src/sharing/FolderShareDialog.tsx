@@ -8,14 +8,15 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useAction } from '../action.ts';
 import { CheckIcon, SpinnerIcon } from '../components/icons.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
+import { useAccount } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { Head, useModal } from '../parts/Dialog.tsx';
-import { useKept, type ShareAccess, type SharedWidgets } from '../server/index.ts';
-import { parseWidgetRef, tileReach, type BoardResponse, type PinnedFolder } from '../shared/index.ts';
+import { useKept, type ShareAccess, type SharedWidgets, type BoardResponse } from '../server/index.ts';
+import { parseWidgetRef, tileReach, type PinnedFolder } from '../shared/index.ts';
 import { shownTitle } from '../tile/index.ts';
 import { ListRows, PersonRows } from './Audience.tsx';
 import { PersonField } from './PersonField.tsx';
-import { lists, shared, shareTiles, useKnownPeople } from './shares.ts';
+import { finishedTiles, lists, shared, shareTiles, useKnownPeople } from './shares.ts';
 import { useSurroundings } from './surroundings.ts';
 
 /** What a folder's Share does with each of its tiles: shares it, or leaves it, with why. */
@@ -45,7 +46,7 @@ function sortTiles(folder: PinnedFolder, board: BoardResponse, ofOthers: SharedW
 
 /** The tiles of a folder, sorted; `known`: which of them the builder finished. */
 function useSorted(folder: PinnedFolder): Sorted & { known: boolean } {
-  const { board, finishedTiles } = useSurroundings();
+  const { board } = useSurroundings();
   const ofOthers = useKept(shared).value;
   const [finished, setFinished] = useState<ReadonlySet<string> | null>(null);
   useEffect(() => {
@@ -59,13 +60,13 @@ function useSorted(folder: PinnedFolder): Sorted & { known: boolean } {
     return () => {
       here = false;
     };
-  }, [finishedTiles]);
+  }, []);
   return { ...sortTiles(folder, board, ofOthers, finished), known: finished !== null };
 }
 
 /** The folder's Share: one choice of people, then each of the person's own tiles in it is shared with them. */
 export function FolderShareDialog({ folder, name, onClose }: { folder: PinnedFolder; name: string; onClose: () => void }) {
-  const { server } = useSurroundings();
+  const server = useAccount()?.server ?? null;
   const modal = useModal(onClose);
   const titleId = useId();
   const [chosen, setChosen] = useState<{ id: string; access: ShareAccess }[]>([]);
