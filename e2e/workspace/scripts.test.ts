@@ -150,14 +150,15 @@ describe('through bin/board a script', () => {
     expect([soon(waiting), waiting.windowEnded]).toEqual([5 * 60_000, undefined]);
     await workspace.sh('touch here');
     await asksFor('paper');
-    const ended = await waitFor(async () => [await state('paper')].find((now) => now?.windowEnded));
-    expect(soon(ended!)).toBe(6 * 60 * 60_000);
+    // Its hours have ended already while the script still goes, but the times are of this run only once that is over.
+    const ended = await hasRun('paper', waiting.lastRun!);
+    expect([soon(ended), ended.windowEnded]).toEqual([6 * 60 * 60_000, expect.any(String)]);
     // For today also after a restart.
     await workspace.stop();
     await workspace.start();
     await workspace.sh('rm here');
     await asksFor('paper');
-    expect(soon(await hasRun('paper', ended!.lastRun!))).toBe(6 * 60 * 60_000);
+    expect(soon(await hasRun('paper', ended.lastRun!))).toBe(6 * 60 * 60_000);
   });
 
   test("gives its tile a picture, and hears why its tile's routine does not run", async () => {
