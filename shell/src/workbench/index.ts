@@ -4,7 +4,6 @@
 
 export { AskedKeys } from './AskedKeys.tsx';
 export { lookForConnect } from './connect.ts';
-export { ConnectScript } from './ConnectDialog.tsx';
 export { ConnectorsSettings } from './ConnectorsSettings.tsx';
 export { DatabaseSettings } from './DatabaseSettings.tsx';
 export { JobRequestCards } from './JobRequests.tsx';
@@ -19,3 +18,4 @@ export { SettingProposalsOf } from './SettingProposals.tsx';
 export { SourcesSettings } from './SourcesSettings.tsx';
 export { TileRunDialog } from './TileRunCard.tsx';
 export { WorkspaceSettings } from './WorkspaceSettings.tsx';
+export { ConnectScript, useWorkbenchSoon } from './windows.tsx';

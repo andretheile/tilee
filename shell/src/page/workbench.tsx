@@ -18,6 +18,7 @@ import {
   scriptCard,
   SettingProposalsOf,
   useOnTile,
+  useWorkbenchSoon,
 } from '../workbench/index.ts';
 
 tileOffers.add(useOnTile);
@@ -31,6 +32,7 @@ underAnswer.add({ at: 'keys', OfAnswer: AskedKeys });
 /** What a signed-in person's page has of it from the start, and the window of a script that connects a tile's service, which shows over any page. */
 export function Workbench({ board }: { board: BoardResponse }) {
   const server = board.mode === 'server';
+  useWorkbenchSoon(server && !wall);
   // A script that is under way shows its dialog again after a reload.
   useEffect(() => {
     if (server) void lookForConnect();
