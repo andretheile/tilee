@@ -13,11 +13,9 @@ export type AgentName = (typeof AGENT_NAMES)[number];
  * commands, its file tools, its own web tools.
  */
 export const SEPARATION_POINTS = ['commands', 'tools', 'network'] as const;
-export type SeparationPoint = (typeof SEPARATION_POINTS)[number];
 
 /** "Stay signed in": always, or for this many hours. */
 export const STAY_SIGNED_IN = ['always', 1, 4, 12, 24] as const;
-export type StaySignedIn = (typeof STAY_SIGNED_IN)[number];
 
 /**
  * How much internet the CLI's own web tools have in an assistant or routine run, from the strictest:

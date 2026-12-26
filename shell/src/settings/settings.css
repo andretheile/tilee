@@ -93,6 +93,14 @@
   font-size: var(--fs-m);
 }
 
+/*
+ * Words for a screen reader are positioned: they scroll with the list or the entry they stand in. Without this they
+ * would stand below the window's edge, and the whole window could scroll up inside itself.
+ */
+:is(.settings-nav, .settings-content) {
+  position: relative;
+}
+
 .settings-nav {
   flex: 1 1 auto;
   min-height: 0;

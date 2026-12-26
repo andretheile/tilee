@@ -160,6 +160,8 @@ test('on a phone, in German', async ({ world }) => {
   await ran(runner, 'disk', { ok: true, output: `/dev/sda1   100G   61G   39G   61 %   /\n${'x'.repeat(200)}` });
   await expect(output(page)).toContainText('61 %');
   await fitsWidth(page);
+  // As high as its three rows on a wide screen, less its bar, and not only as high as its text.
+  expect(Math.round((await tile(page).locator('.tile-body').boundingBox())!.height)).toBe(3 * 88 + 2 * 16 - 46);
   await shot(page, 'script-tile-390-de');
   await (await tileMenuEntry(tile(page), 'Skript ändern …')).click();
   await expect(form(page).getByRole('heading')).toHaveText('Skript von „Disk“');

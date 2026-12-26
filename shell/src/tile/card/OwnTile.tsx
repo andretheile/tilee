@@ -80,7 +80,7 @@ export function OwnTile({ name, board, info, tokens, at, folder, onSecrets, onPr
   const changesWait = useHeld(waitingTiles).includes(name);
   const telling = changesWait || upkeep.strip !== null || added.strips.length > 0 || Boolean(upkeep.alert);
   const { quiet, onEmpty } = useSelfCollapse(handle, name, collapse, framed && !telling && !questions.waits);
-  const fit = fitOf(shows, board);
+  const fit = fitOf(shows, info, board);
   const { ref: bodyRef, report } = useFit(handle, name, zone !== 'pinned' || fit !== 'frame' ? null : line === undefined ? 'band' : 'line');
   // A key it misses is asked for by its strip alone.
   const asksForKey = upkeep.strip?.kind === 'secrets' && !collapsed && line === undefined;
@@ -181,10 +181,14 @@ function useNoted(name: string, { stopped, threw }: PageTrouble): void {
   useEffect(() => () => noteTrouble(name, null), [name]);
 }
 
-/** While it is not known yet what stands there the frame is about to show: its band from last time. */
-function fitOf(shows: Shows, { mode }: BoardResponse): BodyFit {
-  if (shows === 'page' || shows === 'unknown') return 'frame';
-  return (shows === 'embed' || shows === 'site') && mode === 'server' ? 'full' : 'card';
+/**
+ * How high its body is in a phone's column. A tile without a page of its own is as high as on a wide screen. Every other
+ * is as high as what its frame draws, or as the card in its place; while it is not known yet which of the two, the frame
+ * is about to show, with its band from last time.
+ */
+function fitOf(shows: Shows, { manifest }: TileInfo, { mode }: BoardResponse): BodyFit {
+  if (!hasOwnPage(manifest)) return mode === 'server' ? 'full' : 'card';
+  return shows === 'page' || shows === 'unknown' ? 'frame' : 'card';
 }
 
 interface InPlaceProps {
