@@ -3,21 +3,21 @@
 
 export { AskAnswers, askedNote } from './AskAnswers.tsx';
 export { outcomeText } from './ask-words.ts';
+export { audienceSentence } from './who-sees.tsx';
 export { AsksDialog } from './AsksDialog.tsx';
-export { answerAsk, asks, dropPrepared, movesWithAsks, useAsks, useFrameAsks, usePreparedAsks, waitsForMe, type AskStart } from './asks.ts';
+export { answerAsk, asks, dropPrepared, movesWithAsks } from './asks.ts';
 export { FolderShareDialog } from './FolderShareDialog.tsx';
 export { Lists } from './Lists.tsx';
-export { farPerson, givenIn, otherServers } from './other-servers.ts';
+export { givenIn, otherServers } from './other-servers.ts';
+export { useQuestions, useWhoSees } from './OnTile.tsx';
 export { PeopleSettings } from './PeopleSettings.tsx';
 export { PeopleStep } from './PeopleStep.tsx';
 export { PersonField } from './PersonField.tsx';
 export { PreparedAskCards, PreparedAskWindow } from './PreparedAsk.tsx';
+export { askShare, ShareDialogs } from './ShareDialogs.tsx';
 export { SharedFolderDialog } from './SharedFolder.tsx';
 export { SharedTiles, sharedSections } from './SharedTiles.tsx';
 export { sharedUnlikeFolder, ShareLikeFolderDialog } from './ShareLikeFolder.tsx';
-export { shared, shares } from './shares.ts';
+export { audienceIn, shared, shares } from './shares.ts';
 export { StopAsksDialog } from './StopAsksDialog.tsx';
 export { SurroundingsProvider, type Surroundings } from './surroundings.ts';
-export { TileAsks } from './TileAsks.tsx';
-export { UnprovenMark } from './UnprovenMark.tsx';
-export { askShare, useSharing } from './use-sharing.tsx';

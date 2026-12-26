@@ -31,11 +31,13 @@ standOn({
   me: () => 'mira',
   actor: () => null,
   onHub: () => false,
+  hasBuilder: () => true,
   show: (board) => {
     page.board = board;
     for (const hearer of [...page.hearers]) hearer();
   },
   refresh: async () => void page.refreshed++,
+  takeOff: async () => {},
   say: (message) => void page.said.push(typeof message === 'function' ? message() : (message as { text: string }).text),
   signedOut,
   giveFiles: async () => {},

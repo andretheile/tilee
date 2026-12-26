@@ -1,7 +1,6 @@
-import type { NoticeEntry, NoticesResponse as Notices, SharedWidget } from '../../../shell/src/server/api.ts';
-import type { NoticeFacts } from '../../../shell/src/shared/types.ts';
 // What goes over the wire, as the page has it, and the words and limits it knows.
-import type { ChatMessage, ChatRun, LibraryEntry, MessageTaken, PreparedOffer as PreparedOfferView } from '../../../shell/src/server/api.ts';
+import type { ChatMessage, ChatRun, IntakeReading as Reading, LibraryEntry, MessageTaken, NoticeEntry, NoticesResponse as Notices, PreparedOffer as PreparedOfferView, SharedWidget } from '../../../shell/src/server/api.ts';
+import type { NoticeFacts } from '../../../shell/src/shared/types.ts';
 export * from '../../../shell/src/shared/types.ts';
 // Of what the hub writes itself (`pnpm api:types`), under the names it has here.
 export type {
@@ -56,8 +55,10 @@ export type {
   PreparedAsk,
   Projects as ProjectsResponse,
   ProposalView,
+  ProposedResponse,
   PublishSource,
   PushAddresses as PushAddressesResponse,
+  PutDataResponse,
   Routine,
   Routines as RoutinesResponse,
   Sealed as EncryptedCode,
@@ -79,6 +80,7 @@ export type {
   Trigger as ScriptWrittenResponse,
   Uploads as UploadsResponse,
   VisitorGalleryResponse,
+  WidgetHistoryResponse,
 } from '../../../shell/src/server/api.ts';
 export type { ChatEvent } from '../../../shell/src/server/chat-event.ts';
 
@@ -90,6 +92,9 @@ export type ChatCommandResponse = Extract<MessageTaken, { notice: ChatMessage }>
 export interface WorkspaceSharedResponse {
   widgets: Omit<SharedWidget, 'url'>[];
 }
+
+/** How it goes with a file that a tile reads, with what any of its states says. */
+export type IntakeReading = Pick<Reading, 'id' | 'tile' | 'name' | 'state'> & { proposal?: number; said?: string };
 
 /** An entry behind the bell with the facts of its kind. */
 export type Notice = NoticeEntry & NoticeFacts;

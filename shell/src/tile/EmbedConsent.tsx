@@ -1,15 +1,23 @@
 // The owner's consent to a site shown in a tile (Embed.tsx), asked on the board only.
 
 import { useRef, useState } from 'react';
-import type { EmbedInfo } from '../shared/index.ts';
-import { errorSentence } from '../error-sentence.ts';
-import { t, tx } from '../i18n/index.ts';
-import { useWindow } from '../windows.ts';
 import { CloseButton } from '../components/CloseButton.tsx';
 import { FrameIcon, SpinnerIcon } from '../components/icons.tsx';
+import { errorSentence } from '../error-sentence.ts';
+import { t, tx } from '../i18n/index.ts';
+import { ask } from '../server/index.ts';
+import type { EmbedInfo } from '../shared/index.ts';
+import { useWindow } from '../windows.ts';
+
+/** Allows embeds from `host` for this account. The page then loads again, so that its policy lets the frame in. */
+async function allowHost(host: string): Promise<void> {
+  const { hosts } = await ask('GET /api/me/embed-hosts');
+  if (!hosts.includes(host)) await ask('PUT /api/me/embed-hosts', { body: { hosts: [...hosts, host] } });
+  window.location.reload();
+}
 
 /** Asks before an account allows a host: the site sees everyone who sees the tile. */
-export function EmbedConsentDialog({ embed, allow, onClose }: { embed: EmbedInfo; allow: (host: string) => Promise<void>; onClose: () => void }) {
+export function EmbedConsentDialog({ embed, onClose }: { embed: EmbedInfo; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -18,7 +26,7 @@ export function EmbedConsentDialog({ embed, allow, onClose }: { embed: EmbedInfo
     setBusy(true);
     setError(null);
     try {
-      await allow(embed.host);
+      await allowHost(embed.host);
     } catch (failure) {
       setError(errorSentence(failure));
       setBusy(false);

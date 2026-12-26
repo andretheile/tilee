@@ -16,6 +16,7 @@ import { t } from '../i18n/index.ts';
 import type { PageAuthor, PeopleAnswer, TilePeople } from '../server/index.ts';
 import { settingsPlace } from '../settings-place.ts';
 import type { AccountUser } from '../shared/index.ts';
+import { useSurroundings } from './surroundings.ts';
 
 /** Who wrote a page that is not the owner's own builder's, in one sentence. */
 function authorSentence(author: PageAuthor): string {
@@ -30,21 +31,22 @@ function authorSentence(author: PageAuthor): string {
 }
 
 interface StepProps {
+  /** The tile as this person's board names it. */
+  tile: string;
   title: string;
   /** Whose tile it is; null for the user's own. */
   owner: AccountUser | null;
-  /** The name the person chose, which the tile would be given. */
-  myName: string | null;
   info: TilePeople;
-  onAnswer: (answer: PeopleAnswer) => Promise<void>;
 }
 
 /** The step before a tile that knows its people, in the tile's place, until the person answers. */
-export function PeopleStep({ title, owner, myName, info, onAnswer }: StepProps) {
+export function PeopleStep({ tile, title, owner, info }: StepProps) {
+  // The name the person chose, which the tile would be given.
+  const { name: myName, answerTile } = useSurroundings();
   const headId = useId();
   const textId = useId();
   const { busy, error, run } = useAction();
-  const answer = (value: PeopleAnswer) => run(() => onAnswer(value), value);
+  const answer = (value: PeopleAnswer) => run(() => answerTile(tile, value), value);
   // Besides the owner, for anyone else; everyone it is shared with, for the owner.
   const rest = owner ? info.others - 1 : info.others;
   // The two answers stand at the step's foot, always in the tile; what they answer takes the room left

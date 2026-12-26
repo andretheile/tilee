@@ -19,11 +19,15 @@ export interface Around {
   readonly actor: () => AccountUser | null;
   /** The board lives on the hub, without a workspace and so without an assistant. */
   readonly onHub: () => boolean;
+  /** There is a builder to ask, who changes tiles: not without a workspace, nor where an administrator switched it off. */
+  readonly hasBuilder: () => boolean;
 
   /** Shows the board so from here on, until the hub's next answer. */
   readonly show: (board: BoardResponse) => void;
   /** Asks the hub for the board. */
   readonly refresh: () => Promise<void>;
+  /** Takes a tile off the board, on its own or out of its folder; what is in it stays. */
+  readonly takeOff: (tile: string) => Promise<void>;
   /** Says something on the board, outside every tile. */
   readonly say: (message: Told, tone?: 'info') => void;
   /** The hub knows this browser no more. */

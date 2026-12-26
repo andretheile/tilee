@@ -13,6 +13,8 @@ export interface Surroundings {
   /** This server's name, as it stands in a person's full address; null where it has none. */
   server: string | null;
   board: BoardResponse;
+  /** They act for a page account, whose tiles these are. */
+  acting: boolean;
   /** They have a builder, whose work it is to make copies of a tile. */
   hasBuilder: boolean;
   /** What is in a tile of their board, or in one of somebody else's that they see. */

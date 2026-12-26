@@ -56,7 +56,7 @@ export function showTile(board: BoardResponse, widget: string): void {
 /** The tile's Share dialog at its copies for others, over the board, or over the gallery that has it too. */
 export function showCopies(widget: string): void {
   if (window.location.pathname !== '/gallery') navigate('/');
-  askShare(widget);
+  askShare(widget, true);
 }
 
 /** A tile's title as an entry says it: the hub's, the board's, else its name; with its folder's name for a tile in one. */

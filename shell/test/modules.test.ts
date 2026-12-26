@@ -39,9 +39,8 @@ const PARTS = {
   `,
 
   board: `
-    collapse folders layout list new-tiles show-new-tiles components/AddTile components/Arrange components/Board
-    components/Chrome components/FolderDialogs components/History components/TakenOff components/Tile
-    components/TileMenu components/TileSheet components/Wall
+    folders layout list new-tiles show-new-tiles components/AddTile components/Arrange components/Board
+    components/Chrome components/FolderDialogs components/History components/TakenOff components/TileSheet components/Wall
   `,
   day: '',
   chat: '',
@@ -65,7 +64,7 @@ const BESIDE: readonly Part[] = ['board', 'day', 'chat', 'notes', 'sharing', 'vi
 
 /** How many imports still go where none may, by direction. Lower a number when some are gone; never raise one. */
 const LEFT: Readonly<Record<string, number>> = {
-  'board > client': 7, 'board > page': 1, 'board > settings': 1, 'board > sharing': 2,
+  'board > client': 6, 'board > page': 1, 'board > settings': 1, 'board > sharing': 1,
   'client > board': 3, 'client > entry': 1, 'client > tile': 1,
   'entry > client': 16,
   'look > client': 2, 'look > tile': 1,

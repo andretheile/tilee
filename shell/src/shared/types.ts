@@ -2745,11 +2745,6 @@ export interface PageAccountsResponse {
   max: number;
 }
 
-/** `GET` and `PUT /api/me/embed-hosts` */
-export interface EmbedHostsResponse {
-  hosts: string[];
-}
-
 /** A tile as an entry names it: its name, and its title while the hub has the board (null otherwise). */
 export interface NoticeTile {
   widget: string;

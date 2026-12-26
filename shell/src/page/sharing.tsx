@@ -1,4 +1,4 @@
-// Puts sharing where the page shows it: in the settings, and under the answers in the chat. It also gives sharing what
+// Puts sharing where the page shows it: at the tiles, in the settings, and under the answers in the chat. It also gives sharing what
 // other areas know. Its pages are in SharingPages.tsx.
 
 import { useEffect, useMemo, type ReactNode } from 'react';
@@ -9,13 +9,16 @@ import { newFolderOf } from '../folders.ts';
 import { ShareCopies } from '../gallery/index.ts';
 import { kept } from '../server/index.ts';
 import type { BoardResponse } from '../shared/index.ts';
-import { asks, movesWithAsks, PeopleSettings, PreparedAskCards, shares, SurroundingsProvider, type Surroundings } from '../sharing/index.ts';
-import { ensureData } from '../tile/index.ts';
+import { asks, movesWithAsks, PeopleSettings, PeopleStep, PreparedAskCards, shares, SurroundingsProvider, useQuestions, useWhoSees, type Surroundings } from '../sharing/index.ts';
+import { ensureData, PeopleStep as PlaceOfPeopleStep, tileOffers, tileQuestions } from '../tile/index.ts';
 
 type State = ReturnType<typeof client.getState>;
 
 settingsSections.add({ entry: 'people', Content: PeopleSettings });
 underAnswer.add({ at: 'asks', OfRun: PreparedAskCards });
+tileOffers.add(useWhoSees);
+tileQuestions.fill({ useQuestions });
+PlaceOfPeopleStep.fill(PeopleStep);
 // A question that the person dealt with goes from their notices too.
 movesWithAsks.add(() => kept('GET /api/notices').load());
 
@@ -27,7 +30,7 @@ const DOES: Pick<Surroundings, 'contentsOf' | 'finishedTiles' | 'answerTile' | '
   Copies: ShareCopies,
 };
 
-function useAround(board: BoardResponse, { me, server, workspaceMode, noBuilder }: State): Surroundings {
+function useAround(board: BoardResponse, { me, actor, server, workspaceMode, noBuilder }: State): Surroundings {
   return useMemo(
     () => ({
       ...DOES,
@@ -35,10 +38,11 @@ function useAround(board: BoardResponse, { me, server, workspaceMode, noBuilder 
       name: me?.name ?? null,
       server,
       board,
+      acting: actor !== null,
       hasBuilder: workspaceMode !== 'hub' && !noBuilder,
       makeFolder: (name, tiles) => client.saveLayout(newFolderOf(board, tiles, name)),
     }),
-    [board, me, server, workspaceMode, noBuilder],
+    [board, me, actor, server, workspaceMode, noBuilder],
   );
 }
 

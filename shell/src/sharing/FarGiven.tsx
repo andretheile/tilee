@@ -11,7 +11,7 @@ import { HubError } from '../request.ts';
 import type { GivenAway, ShareProposal } from '../server/index.ts';
 import { sharedTitle } from '../tile/index.ts';
 import { confirmFar, farPerson, proposeFar, stopFar } from './other-servers.ts';
-import { UnprovenMark } from './UnprovenMark.tsx';
+import { UnprovenMark } from '../parts/UnprovenMark.tsx';
 
 /**
  * The second step of sharing with another server: what the code in `proposal` confirms, in words, and the

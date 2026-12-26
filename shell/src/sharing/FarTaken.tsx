@@ -9,7 +9,7 @@ import { useKept, type TakenIn } from '../server/index.ts';
 import { sharedTitle } from '../tile/index.ts';
 import { leaveFar, otherServers, takeFar } from './other-servers.ts';
 import { shared } from './shares.ts';
-import { UnprovenMark } from './UnprovenMark.tsx';
+import { UnprovenMark } from '../parts/UnprovenMark.tsx';
 
 /**
  * On "Shared with me": the tiles offered from other servers, to take or to decline, and the taken ones

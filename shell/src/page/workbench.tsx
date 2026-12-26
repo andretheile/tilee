@@ -6,9 +6,9 @@ import { client } from '../board-client.ts';
 import { underAnswer } from '../chat/index.ts';
 import { settingsSections } from '../components/settings-entries.ts';
 import { usePasswordAgain } from '../components/SignIns.tsx';
-import { tileOffers } from '../components/Tile.tsx';
 import { ownCards } from '../gallery/index.ts';
 import { offersOwnWorkspace } from '../settings-place.ts';
+import { tileOffers } from '../tile/index.ts';
 import {
   AskedKeys,
   ConnectorsSettings,

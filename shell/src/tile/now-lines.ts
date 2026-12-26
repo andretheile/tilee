@@ -1,8 +1,9 @@
 // What a tile says for Today while its page is open (`board.now`), on the way to the hub, and whether it goes to the
 // person's phone too.
 
+import type { TilePhone } from '../parts/TileMenuPopover.tsx';
 import { ask } from '../server/index.ts';
-import type { NowLineInput } from '../shared/index.ts';
+import type { BoardResponse, NowLineInput } from '../shared/index.ts';
 import { wall } from '../wall.ts';
 import { around } from './around.ts';
 
@@ -57,7 +58,7 @@ function sendNow(key: string, one: Said): void {
 export const heardUnseen = (key: string): boolean => !wall || around().board()?.phone?.on.includes(key) === true;
 
 /** A tile's lines in Today also to the person's phone (Telegram), or not; the board shows the switch at once. */
-export async function setPhone(tile: string, on: boolean): Promise<void> {
+async function setPhone(tile: string, on: boolean): Promise<void> {
   const { board, show, refresh } = around();
   const now = board();
   if (now?.phone) {
@@ -69,4 +70,15 @@ export async function setPhone(tile: string, on: boolean): Promise<void> {
   } finally {
     void refresh();
   }
+}
+
+/**
+ * The switch that sends a tile's lines in Today to the person's phone too: on their own board, while
+ * Telegram is paired (the board says which tiles are on), for a tile that can say lines (not an embed
+ * or a site).
+ */
+export function phoneSwitch({ phone, view = 'draft' }: BoardResponse, key: string, noLines: boolean): TilePhone | undefined {
+  if (!phone || noLines || view !== 'draft') return undefined;
+  const on = phone.on.includes(key);
+  return { on, held: phone.held.includes(key), toggle: () => void setPhone(key, !on).catch(() => {}) };
 }

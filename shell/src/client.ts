@@ -33,7 +33,6 @@ import {
   type IdentityInfo,
   type OidcStartResponse,
   type SignupIdentityResponse,
-  type EmbedHostsResponse,
   type HistoryResponse,
   type NewAccountsResponse,
   type AdminAccountsResponse,
@@ -1807,16 +1806,6 @@ export class BoardClient {
   }
 
   // --- embed hosts -----------------------------------------------------------------------
-
-  /**
-   * Allows embeds from `host` for this account. The page then loads again, so that the shell's
-   * policy lets the frame in.
-   */
-  async allowEmbedHost(host: string): Promise<void> {
-    const { hosts } = await this.#call<EmbedHostsResponse>('GET', '/api/me/embed-hosts');
-    if (!hosts.includes(host)) await this.#call('PUT', '/api/me/embed-hosts', { hosts: [...hosts, host] });
-    window.location.reload();
-  }
 
   // --- what another part of the page puts into the chat ------------------------------------
 

@@ -9,7 +9,6 @@ import { BarOrnament } from '../components/Ornament.tsx';
 import { ActingBanner } from '../components/PageAccounts.tsx';
 import { PlaceButton } from '../components/Place.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
-import { SharedTile } from '../components/Tile.tsx';
 import { TileSheet, useHeldSheet } from '../components/TileSheet.tsx';
 import { errorSentence } from '../error-sentence.ts';
 import { linkTo, useSearch } from '../hooks.ts';
@@ -20,7 +19,7 @@ import { kept, useKept, type SharedWidget } from '../server/index.ts';
 import { type BoardResponse, type ThemeTokens } from '../shared/index.ts';
 import { Lists, SharedTiles } from '../sharing/index.ts';
 import { closeSheet, isFullSearch, openTile, setSheetFull } from '../sheet.ts';
-import { endedSentence, endedText, MarkNotice, shownTitle, waitingTiles } from '../tile/index.ts';
+import { endedSentence, endedText, MarkNotice, SharedTile, shownTitle, waitingTiles, type TileOfAnother } from '../tile/index.ts';
 
 interface PageProps {
   board: BoardResponse;
@@ -76,24 +75,10 @@ function SubPage({ board, tokens, state, current, children, sheet = null, sheetO
   );
 }
 
-/** What a tile of somebody else's has of it, at rest and opened. */
-function propsOf(tile: SharedWidget, { board, tokens, state }: PageProps) {
-  return {
-    client,
-    dataKey: tile.ref,
-    name: tile.name,
-    title: shownTitle(tile.manifest),
-    owner: tile.owner,
-    server: tile.server,
-    revision: tile.revision,
-    url: tile.url,
-    tokens,
-    access: tile.access,
-    viewer: board.user,
-    people: tile.people,
-    onPeopleAnswer: (answer: Parameters<typeof client.answerPeople>[1]) => client.answerPeople(tile.ref, answer),
-    myName: state.me?.name ?? null,
-  };
+/** A tile of somebody else's as the page draws it, at rest and opened. */
+function tileOf({ ref, name, manifest, owner, server, revision, url, access, people }: SharedWidget): TileOfAnother {
+  const embed = manifest.kind === 'embed' && manifest.embed ? { url, host: new URL(url).host, allowed: true } : undefined;
+  return { ref, name, title: shownTitle(manifest), owner, server, revision, url, embed, access, people };
 }
 
 /**
@@ -127,10 +112,9 @@ export function SharedView({ sheet: asked, ...page }: PageProps & { sheet: { own
       <SharedTiles
         tileAs={(tile) => (
           <SharedTile
-            {...propsOf(tile, page)}
-            zone="shared"
-            onOpen={() => openTile(tile.ref, 'shared')}
-            embed={tile.manifest.kind === 'embed' && tile.manifest.embed ? { url: tile.url, host: new URL(tile.url).host, allowed: true } : undefined}
+            tile={tileOf(tile)}
+            tokens={page.tokens}
+            at={{ zone: 'shared', onOpen: () => openTile(tile.ref, 'shared') }}
             place={<PlaceButton widgetRef={tile.ref} title={shownTitle(tile.manifest)} ownerName={tile.owner.name} size={tile.manifest.size} state={state} client={client} />}
           />
         )}
@@ -147,7 +131,7 @@ function OpenedTile({ tileRef, tile, open, children, ...page }: PageProps & { ti
   return (
     <TileSheet name={tileRef} open={open} labelledBy={titleId} full={full} onLeaveFull={() => setSheetFull(false)} onClose={close}>
       {tile ? (
-        <SharedTile {...propsOf(tile, page)} zone="full" onClose={close} titleId={titleId} full={{ on: full, toggle: () => setSheetFull(!full) }} />
+        <SharedTile tile={tileOf(tile)} tokens={page.tokens} at={{ zone: 'full', onClose: close, titleId, full: { on: full, toggle: () => setSheetFull(!full) } }} />
       ) : (
         <NoTile board={page.board} tileRef={tileRef} titleId={titleId} onClose={close} />
       )}

@@ -6,7 +6,6 @@ import { client } from '../board-client.ts';
 import { underAnswer } from '../chat/index.ts';
 import { inBar } from '../components/Chrome.tsx';
 import { settingsSections } from '../components/settings-entries.ts';
-import { audienceSentence } from '../components/Tile.tsx';
 import {
   ArrangeMorning,
   ChannelsPanel,
@@ -28,7 +27,7 @@ import { useLanguage } from '../i18n/index.ts';
 import { useKept, whenLeaving } from '../server/index.ts';
 import { parseWidgetRef } from '../shared/index.ts';
 import { shownTitle } from '../tile/index.ts';
-import { givenIn, otherServers, shares } from '../sharing/index.ts';
+import { audienceIn, audienceSentence, givenIn, otherServers, shares } from '../sharing/index.ts';
 import { Bell } from './notices/Bell.tsx';
 
 type State = ReturnType<typeof client.getState>;
@@ -74,7 +73,7 @@ function useAround(state: State): Surroundings {
         .filter(([name]) => !parseWidgetRef(name))
         .map(([name, info]) => ({ name, title: shownTitle(info.manifest) }))
         .sort((a, b) => a.title.localeCompare(b.title)),
-      audienceOf: (tile) => audienceSentence(shared?.widgets[tile], givenIn(away, tile)),
+      audienceOf: (tile) => audienceSentence({ audience: audienceIn(shared, tile), away: givenIn(away, tile) }),
     }),
     [board, workspaceMode, shared, away, language],
   );

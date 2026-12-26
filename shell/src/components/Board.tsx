@@ -32,7 +32,6 @@ import {
 } from '../shared/index.ts';
 import { addToFolder, dissolved, withCollapsed, folderKeyFor, moveIntoFolder, newFolderWith, putBackAt, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames, withoutOwnersTiles, withoutTile } from '../folders.ts';
 import { besideDay, movedOnPhone, openPlaces, wholeRows, type Rect } from '../layout.ts';
-import { lastEmpty, useQuiet } from '../collapse.ts';
 import { useNewTiles } from '../show-new-tiles.ts';
 import { canReach, editWaits, type BoardClient, type ClientState } from '../client.ts';
 import { dayText, linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNarrow, useNowUntil, usePath, useSearch, useToday } from '../hooks.ts';
@@ -43,7 +42,7 @@ import { toChat } from '../parts/to-chat.ts';
 import { hasAssistantHere } from '../rules/assistants.ts';
 import { KnowsWindow } from '../parts/knows-window.ts';
 import { boardSheetOf, closeFolder, closeSheet, folderOfPath, folderPageOf, graphShown, isFullSearch, openFolder, openInstead, setSheetFull, tileAddress, WIDGET_ROUTE } from '../sheet.ts';
-import { boardTitle, FolderNewsLine, MarkNotice, nameWithout, shownTitle, type Task, tasks, type TileTrouble, troubles, waitingTiles } from '../tile/index.ts';
+import { boardTitle, chatAbout, FolderNewsLine, lastEmpty, LineWords, MarkNotice, nameWithout, shownTitle, type Task, tasks, Tile, TileLine, TileMenu, type TileTrouble, tileWrong, troubles, useQuiet, waitingTiles } from '../tile/index.ts';
 import { openEntries, openRows, saidNow, tilesDueToday, type LineAway } from '../list.ts';
 import { useLook } from '../look.ts';
 import { noBuilderSentence } from '../i18n/errors.ts';
@@ -58,9 +57,7 @@ import { settingsOfPath, settingsPath, type SettingsFocus, type ShownEntry } fro
 import { SettingsWindow } from './SettingsWindow.tsx';
 import { PasskeyNotice } from './Passkeys.tsx';
 import { signinFailureText, useSigninFailure } from './SignIns.tsx';
-import { FolderShareDialog, sharedUnlikeFolder, ShareLikeFolderDialog, useSharing } from '../sharing/index.ts';
-import { chatAbout, LineWords, Tile, TileLine, tileWrong } from './Tile.tsx';
-import { TileMenu } from './TileMenu.tsx';
+import { FolderShareDialog, ShareDialogs, sharedUnlikeFolder, ShareLikeFolderDialog } from '../sharing/index.ts';
 import { TakenOffNotice, type TakenOff } from './TakenOff.tsx';
 import { DissolveFolderDialog, PutIntoFolderDialog, RenameFolderDialog } from './FolderDialogs.tsx';
 import { TileSheet, useHeldSheet } from './TileSheet.tsx';
@@ -268,7 +265,6 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
   // No workspace at all: the board is on the hub.
   const noWorkspace = server && state.workspaceMode === 'hub';
   const audiences = useKept(kept('GET /api/shares')).value;
-  const sharing = useSharing(pagesOn ? () => openSettings('page') : undefined);
   const openSecrets = useCallback(() => openSettings('secrets'), [openSettings]);
   // At a project's card, from a tile's menu ("Settings of the project").
   const openProjects = useCallback(
@@ -285,13 +281,10 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
   const zone = {
     board,
     tokens,
-    client,
     tasks: useHeld(tasks),
     trouble: useHeld(troubles),
-    tileProps: sharing.tileProps,
     onSecrets: server ? openSecrets : undefined,
     onProjects: server ? openProjects : undefined,
-    onHub: state.workspaceMode === 'hub',
     titleOf,
   };
 
@@ -773,7 +766,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
         hub has no settings and none of the operator's texts: its language switch is here, kept in this browser.
       */}
       {!wall && <PageFoot language={!server} options={server ? state.mailOptions : null} />}
-      {sharing.dialog}
+      <ShareDialogs onPageSettings={pagesOn ? () => openSettings('page') : undefined} />
       {!wall && <TakenOffNotice taken={takenNow} onUndo={undoTakeOff} onEnd={endTaken} />}
       {/* What a folder's command did, said where arranging does not say it. */}
       {!arranging && (
@@ -854,13 +847,9 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
             full={{ on: sheetFull, toggle: () => setSheetFull(!sheetFull) }}
             board={board}
             tokens={tokens}
-            client={client}
-            tasks={zone.tasks}
             zone="full"
-            {...sharing.tileProps(sheetTile)}
             onSecrets={zone.onSecrets}
             onProjects={zone.onProjects}
-            onHub={zone.onHub}
             onClose={closeTile}
             titleId={sheetTitleId}
             // Arranging from an opened tile arranges the page behind it, and taking it off leaves nothing
@@ -910,18 +899,13 @@ interface ZoneProps<T> {
   titleOf: (name: string) => string;
   board: BoardResponse;
   tokens: ThemeTokens;
-  client: BoardClient;
   tasks: readonly Task[];
   /** What went wrong in the frames of the person's tiles, for the marks of folders' covers. */
   trouble: Readonly<Record<string, TileTrouble>>;
-  /** Server mode: the share action and badge for the user's own tiles. */
-  tileProps: ReturnType<typeof useSharing>['tileProps'];
   /** Server mode: opens the settings at Secrets. */
   onSecrets?: () => void;
   /** Server mode: opens the settings at Projects. */
   onProjects?: (project?: string) => void;
-  /** The board lives on the hub. */
-  onHub?: boolean;
 }
 
 /** Over the lines of a list the day has one column of lines, as in a narrow tile. */
@@ -1031,7 +1015,7 @@ interface PinnedProps extends ZoneProps<PinnedEntry> {
 const NO_TILES: ReadonlySet<string> = new Set();
 
 /** The board's tiles and folders at their places, or a folder's tiles on its page. */
-function PinnedGrid({ entries, board, tokens, client, tasks, trouble, tileProps, onSecrets, onProjects, onHub, titleOf, label, folder, arranging, removes, newOf, narrow, list = null, opened = null, dayKeys, day = null, due = NO_TILES, onArrange, placesOf, folderMenu, onInto, collapse }: PinnedProps) {
+function PinnedGrid({ entries, board, tokens, tasks, trouble, onSecrets, onProjects, titleOf, label, folder, arranging, removes, newOf, narrow, list = null, opened = null, dayKeys, day = null, due = NO_TILES, onArrange, placesOf, folderMenu, onInto, collapse }: PinnedProps) {
   const nameOf = (entry: PinnedEntry) => (isFolder(entry) ? folderName(entry, titleOf) : titleOf(entry.widget));
   // The same grid and cells in arrange mode, so that no widget frame reloads. On a narrow screen
   // nothing is dragged on the grid: the column is ordered with buttons (PhoneMoves).
@@ -1069,7 +1053,7 @@ function PinnedGrid({ entries, board, tokens, client, tasks, trouble, tileProps,
   const open = mosaic && !arranging && !narrow ? openPlaces(dayRect ? [dayRect, ...placed] : placed) : [];
   const onDue = useMemo(() => dueTokens(tokens) ?? tokens, [tokens]);
   const onFolder = useMemo(() => folderTokens(tokens), [tokens]);
-  const zone = { board, tokens, client, tasks, trouble, tileProps, onSecrets, onProjects, onHub, titleOf };
+  const zone = { board, tokens, tasks, trouble, onSecrets, onProjects, titleOf };
   const gridRef = arrange.gridRef;
   /** The entry that moved last on a phone and which way, so that the focus stays with it. */
   const [moved, setMoved] = useState<{ key: string; by: -1 | 1 } | null>(null);
@@ -1144,14 +1128,10 @@ function PinnedGrid({ entries, board, tokens, client, tasks, trouble, tileProps,
                   board={board}
                   tokens={line !== undefined ? onLine : isDue ? onDue : tokens}
                   line={line}
-                  client={client}
-                  tasks={tasks}
                   zone="pinned"
                   folder={folder}
-                  {...tileProps(entry.widget)}
                   onSecrets={onSecrets}
                   onProjects={onProjects}
-                  onHub={onHub}
                   places={placesOf(entry.widget, folder)}
                   collapse={collapse && !arranging ? { collapsed, disabled: !collapse.online, onToggle: () => collapse.onChange(entry.widget, !collapsed === quiet(entry.widget) ? null : !collapsed) } : undefined}
                 />
@@ -1255,7 +1235,7 @@ function PhoneMoves({ entryKey, title, folder, first, last, onMove }: { entryKey
  * folder shows its cover tile's form of one line, or the names of its tiles (`line`).
  */
 function FolderCover({ folder, name, zone, menu, line }: { folder: PinnedFolder; name: string; zone: Omit<ZoneProps<never>, 'entries'>; menu: ReactNode; line?: string }) {
-  const { board, tokens, client, titleOf } = zone;
+  const { board, tokens, titleOf } = zone;
   // On a narrow screen the folder's tiles in its column's order, its cover tile still first.
   const narrow = useNarrow();
   const tiles = narrow ? phoneCover(folder) : folderTiles(folder);
@@ -1280,13 +1260,9 @@ function FolderCover({ folder, name, zone, menu, line }: { folder: PinnedFolder;
         name={folder.cover}
         board={board}
         tokens={tokens}
-        client={client}
-        tasks={zone.tasks}
         zone="pinned"
-        {...zone.tileProps(folder.cover)}
         onSecrets={zone.onSecrets}
         onProjects={zone.onProjects}
-        onHub={zone.onHub}
         folderCover={{ name, open, foot, news, menu, wrong }}
         line={line}
       />
@@ -1322,7 +1298,7 @@ function FolderCover({ folder, name, zone, menu, line }: { folder: PinnedFolder;
                 </span>
               )}
             </div>
-            <TileLine name={tile.widget} board={board} tokens={tokens} client={client} />
+            <TileLine name={tile.widget} board={board} tokens={tokens} />
           </div>
         ))}
         {rest.length > 0 && <p className="folder-also">{lines.length > 0 ? t('Also: {names}', { names: rest.join(', ') }) : rest.join(', ')}</p>}

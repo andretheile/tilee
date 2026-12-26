@@ -12,16 +12,16 @@ import { DownloadIcon } from '../components/icons.tsx';
 import { BarOrnament } from '../components/Ornament.tsx';
 import { ActingBanner } from '../components/PageAccounts.tsx';
 import { settingsSections } from '../components/settings-entries.ts';
-import { tileOffers } from '../components/Tile.tsx';
 import { ChangedHint, ChatCopy, GalleryPage, OfferCards, ProposalsSettings, SuggestTiles, SurroundingsProvider, TileUpdateDialog, type Surroundings } from '../gallery/index.ts';
 import { navigate } from '../hooks.ts';
 import { withFocus, type OwnTile, type TileAddition } from '../parts/tile-additions.ts';
 import { toChat } from '../parts/to-chat.ts';
 import { ask } from '../server/index.ts';
 import { offersOwnWorkspace } from '../settings-place.ts';
-import { askShare, useSharing } from '../sharing/index.ts';
+import { askShare, ShareDialogs } from '../sharing/index.ts';
 import type { BoardResponse, ThemeTokens } from '../shared/index.ts';
 import { updateLabel } from '../words/taken-tiles.ts';
+import { tileOffers } from '../tile/index.ts';
 
 type State = ReturnType<typeof client.getState>;
 
@@ -51,7 +51,7 @@ function toFirstSteps(part: 'tiles' | 'ai'): void {
 const DOES: Omit<Surroundings, 'board' | 'tokens' | 'onHub' | 'noBuilder' | 'admin' | 'myName' | 'askWhatFits'> = {
   refreshBoard: () => client.refreshBoard(),
   showTile: (tile) => client.showTile(tile),
-  showCopies: askShare,
+  showCopies: (tile) => askShare(tile, true),
   // The settings have every way to one; a server that offers none has no such entry, and the card says so.
   connectAi: () => (offersOwnWorkspace(client.getState()) ? openSettingsFrom('workspace') : toFirstSteps('ai')),
   askBuilder: (text) => toChat.askBuilder(text),
@@ -95,7 +95,6 @@ export function WithGallery({ board, tokens, state, children }: Props & { childr
 export function GalleryView({ board, tokens, state }: Props) {
   const bar = useRef<HTMLElement>(null);
   const chat = toChat.usePageDock({ tokens });
-  const sharing = useSharing();
   return (
     <div className="page page-sub gallery-page" data-has-dock={chat.inBar ? undefined : ''} data-chat-open={chat.open ? '' : undefined}>
       <TopBar bar={bar} board={board} state={state} client={client} place="gallery" heading={<BackToBoard board={board} />} ornament={<BarOrnament board={board} tokens={tokens} />} chat={chat.bar} onFirstSteps={firstSteps(state, client)} />
@@ -108,7 +107,7 @@ export function GalleryView({ board, tokens, state }: Props) {
       <ToTop bar={bar} />
       {!chat.inBar && chat.dock}
       {chat.panel}
-      {sharing.dialog}
+      <ShareDialogs />
     </div>
   );
 }
