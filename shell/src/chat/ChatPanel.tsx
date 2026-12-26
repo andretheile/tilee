@@ -69,7 +69,7 @@ export function ChatPanel({ onClose, still, onIn, under, ...options }: ChatPanel
   // Read once, as the panel is drawn in its place.
   const [stands] = useState(still);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the panel is in
-  useEffect(() => onIn(), []);
+  useEffect(() => void onIn(), []);
   // The conversations, the agents as they are now, and what the cards under an answer show (kept current from then on).
   useEffect(() => {
     void loadAll();

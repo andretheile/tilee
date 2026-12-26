@@ -122,7 +122,7 @@ export function useChatDock({ onShow, tokens, ...options }: ChatDockOptions): Ch
         </nav>
       </div>
     ),
-    panel: there && open && <ChatPanel {...options} tokens={tokens} onClose={close} still={cameIn.current} onIn={() => (cameIn.current = true)} />,
+    panel: there && open && <ChatPanel {...options} tokens={tokens} onClose={close} still={cameIn.current} onIn={() => void (cameIn.current = true)} />,
   };
 }
 
