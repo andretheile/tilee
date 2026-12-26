@@ -3,7 +3,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { revealNextLook } from '../hooks.ts';
-import { DEFAULT_THEME, type OwnLook, type ThemeFile } from '../shared/index.ts';
+import type { OwnLook } from '../server/index.ts';
+import { DEFAULT_THEME, type ThemeFile } from '../shared/index.ts';
 import { tidyTheme, withoutLook } from './theme-file.ts';
 import { chosenTheme, previewTheme, removeLook, saveTheme, tryLook, type HasLook } from './theme.ts';
 

@@ -4,7 +4,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { chosenVariant, isAdjusted, isStandardLook, layoutOf, lookStyle, sentTheme, tidyTheme, unadjusted, withLayout, withLook, withoutLook, withStyle, withVariant } from '../src/look/theme-file.ts';
-import { DEFAULT_THEME, lookOf, presetOf, resolveTheme, STYLE_LOOKS, THEME_PATTERNS, THEME_STYLES, themeBase, variantsOf, type OwnLook, type ThemeFile } from '../src/shared/index.ts';
+import type { OwnLook } from '../src/server/index.ts';
+import { DEFAULT_THEME, lookOf, presetOf, resolveTheme, STYLE_LOOKS, THEME_PATTERNS, THEME_STYLES, themeBase, variantsOf, type ThemeFile } from '../src/shared/index.ts';
 
 const day: ThemeFile = { ...DEFAULT_THEME, mode: 'auto', fontSize: 'large' };
 const earlier = THEME_STYLES.filter((style) => STYLE_LOOKS[style].variantOf);

@@ -5,7 +5,8 @@ import { useAction } from '../action.ts';
 import { lookText, OwnLookCards, ownLookTitle } from './StylePicker.tsx';
 import { SpinnerIcon, WrenchIcon } from '../components/icons.tsx';
 import { t } from '../i18n/index.ts';
-import type { OwnLook, ThemeFile } from '../shared/index.ts';
+import type { OwnLook } from '../server/index.ts';
+import type { ThemeFile } from '../shared/index.ts';
 
 interface OwnLooksProps {
   looks: readonly OwnLook[];

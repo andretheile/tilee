@@ -4,8 +4,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import './as-page.ts';
 import { chosenTheme, previewTheme, removeLook, saveTheme, themeSeen, tryLook } from '../src/look/theme.ts';
-import { sendsBy, signedOut, type BoardResponse } from '../src/server/index.ts';
-import { DEFAULT_THEME, type OwnLook, type ThemeFile } from '../src/shared/index.ts';
+import { sendsBy, signedOut, type BoardResponse, type OwnLook } from '../src/server/index.ts';
+import { DEFAULT_THEME, type ThemeFile } from '../src/shared/index.ts';
 
 const cookbook: OwnLook = { name: 'cookbook', title: { en: 'Cookbook', de: 'Kochbuch' }, base: 'tilee', wears: {} } as unknown as OwnLook;
 const boardOf = (theme: ThemeFile, looks: OwnLook[] = [cookbook]) => ({ theme, looks }) as unknown as BoardResponse;

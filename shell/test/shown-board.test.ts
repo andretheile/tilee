@@ -5,9 +5,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import './as-page.ts';
 import { board, boardView, saveLayout, savePageLayout, shownBoard } from '../src/board/index.ts';
 import { chosenTheme, saveTheme, tryLook, triedLook } from '../src/look/index.ts';
-import type { BoardResponse } from '../src/server/index.ts';
+import type { BoardResponse, OwnLook } from '../src/server/index.ts';
 import { sendsBy, signedOut } from '../src/server/index.ts';
-import { DEFAULT_THEME, type OwnLook, type PinnedTile, type ThemeFile } from '../src/shared/index.ts';
+import { DEFAULT_THEME, type PinnedTile, type ThemeFile } from '../src/shared/index.ts';
 import { withLook } from '../src/look/theme-file.ts';
 
 /** A look with this page colour; the others do not matter here. */

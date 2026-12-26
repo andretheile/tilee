@@ -650,18 +650,6 @@ export interface OwnLookValues {
   font: ThemeFont;
 }
 
-/** A look of the person's own that can be worn. */
-export interface OwnLook {
-  /** The name of its file. */
-  name: string;
-  title: string;
-  /** The title in a language, where it has another one there. */
-  titles?: Partial<Record<Language, string>>;
-  /** The look it is laid over. */
-  base: ThemeStyle;
-  wears: OwnLookValues;
-}
-
 /**
  * theme.json, as validated. `variant`, `palette`, `accent`, `radius` and `font`
  * are left out when the file does not set them: the style's own value applies then, and an explicit
@@ -828,12 +816,6 @@ export interface WidgetReach {
 /** The most characters of a gallery's project's purpose, in each language (project.json `purpose`). */
 export const GALLERY_PROJECT_PURPOSE_MAX = 300;
 
-/** A package and its exact version, as the hub read them from a lock. */
-export interface PackageVersion {
-  name: string;
-  version: string;
-}
-
 /** `from` in a published widget's widget.json or a published site's site.json. */
 export interface PublishedFrom {
   source: string;
@@ -887,80 +869,10 @@ export const MAIL_SERVER_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[
 
 // --- connectors (server mode) -----------------------------------------------------------------
 
-/**
- * Where a tile that runs at a connector stands, for the board and the connector's settings:
- * - `no_connector`: the account has no connector of the name its `runsAt` gives;
- * - `refused`: the tile declares what a connector does not run, or the connector holds as many
- *   tiles as it may already (a problem of the board says which);
- * - `no_files`: the workspace has not sent the tile's files yet;
- * - `waits`: the person has not said yes to these files;
- * - `changed`: the person said yes to other files, which no longer run;
- * - `approved`: the person said yes to exactly these files.
- */
-export type TileRunState = 'no_connector' | 'refused' | 'no_files' | 'waits' | 'changed' | 'approved';
-
-/**
- * Why a tile is `refused`, as a problem of the board says it: the hub's sentence and its code
- * (`problem.runs_at_database`, `problem.connector_too_many`, `problem.connector_page_account`, or
- * several joined). Only with the state `refused`.
- */
-export interface TileRunReason {
-  message: string;
-  messageSaid?: Said;
-}
-
-/** `WidgetInfo.runsAt`: the owner's own board only. */
-export interface TileRunInfo {
-  /** The name `runsAt` gives. */
-  connector: string;
-  /** The account's connector of that name; null when it has none. */
-  connectorId: string | null;
-  /** Whether that connector is connected now. */
-  online: boolean;
-  state: TileRunState;
-  /** Why, with the state `refused`. */
-  reason?: TileRunReason;
-}
-
-/** What the shell needs to show an embed tile. */
-export interface EmbedInfo {
-  /** The https address the frame shows. */
-  url: string;
-  /** Its host as an allowed host names it: `host`, or `host:port` for a port other than 443. */
-  host: string;
-  /** Whether the widget's owner allowed that host. Until then the tile waits for their consent. */
-  allowed: boolean;
-}
-
-/** The two snapshots the hub keeps per user in server mode. */
-export type BoardView = 'draft' | 'published';
 /** A script that failed at its last run and those before it: how many in a row, and when the first of them started. */
 export interface RefreshFailing {
   times: number;
   since: string;
-}
-
-/** State of a widget's refresh script, as the runner reports it. */
-export interface RefreshStatus {
-  /** Whether the last run succeeded; null when the script has not run yet. */
-  ok: boolean | null;
-  lastRun: string | null;
-  lastSuccess: string | null;
-  nextRun: string | null;
-  /** The end of the script's error output when it failed, otherwise empty. */
-  message: string;
-  /** The code of `message` when it is the runner's own sentence, not the script's output. */
-  messageSaid?: Said;
-  /** The end of what the last run printed, of a script whose tile shows it (`"kind": "script"`); left out otherwise. */
-  output?: string;
-  /** Declared secrets that were not set for the last run; left out when none. */
-  missingSecrets?: string[];
-  /** When the script last ended its refresh window for the day (`bin/board window end`); left out when never. */
-  windowEnded?: string;
-  /** Only while `ok` is false, and only from a runner or connector that counts (an older one does not). */
-  failing?: RefreshFailing;
-  /** The script runs again, or is about to, because the person entered a secret it declares; left out otherwise. */
-  retrying?: boolean;
 }
 
 export interface WorkspaceStatus {
@@ -1013,36 +925,11 @@ export interface WorkspaceSleep {
  */
 export const SITE_FRAME_SANDBOX = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox';
 
-/** What the page needs to show a site's tile. */
-export interface SiteInfo {
-  /** The folder under `sites/`. */
-  name: string;
-  /** Its public address, `{WIDGET_ORIGIN}/sites/<handle>/<name>/`, while the account shows the tile on its page; else null. */
-  public: string | null;
-  /** The owner's board only: the source that published the site, from its site.json. */
-  from?: PublishedFrom;
-}
-
 /** What a tile is called, as its manifest says it: only the parts that name it. */
 export interface SharedTitle {
   title: string;
   en?: { title: string };
   de?: { title: string };
-}
-
-/** A tile of another account on the user's board that they may no longer see: who shared it, and its title when the board last showed it. */
-export interface EndedShare {
-  owner: AccountUser;
-  title: SharedTitle;
-  /** Not over: the tile is on another server, which has not sent it yet or was not heard for days. */
-  waits?: true;
-}
-
-/** Today's order of the board as the owner's page gets it: the entries' keys, the routine's title then, and when. */
-export interface ArrangedShown {
-  order: string[];
-  routine: string;
-  at: string;
 }
 
 export interface AccountUser {
@@ -1249,7 +1136,7 @@ export interface ChangedResponse extends DataResponse {
 }
 
 /** Things of one list that had the same done to them: how many, and the names of the first that have one. */
-export interface ChangedThings {
+interface ChangedThings {
   count: number;
   names: string[];
 }
@@ -1274,58 +1161,6 @@ export interface DataChanges {
 /** A tile's earlier contents are kept this long after they were replaced, and at most so many per tile. */
 export const EARLIER_CONTENTS_DAYS = 30;
 export const EARLIER_CONTENTS_PER_TILE = 20;
-
-/**
- * What wrote a tile's contents, by how its request signed in: a person in a browser, the run of an
- * assistant in a chat, of a routine or of the builder, an app a person let in, a script (a tile's own or
- * a job, also at a connector), another system (a push address, a source that publishes), or unknown:
- * written before the hub kept it, or by a hub in local mode, which cannot tell.
- */
-export type ContentsWriterKind = 'person' | 'assistant' | 'routine' | 'builder' | 'app' | 'script' | 'push' | 'unknown';
-
-export interface ContentsWriter {
-  kind: ContentsWriterKind;
-  /** The tile's owner, or what acts for them; false for somebody the tile is shared with, and for their assistant. */
-  own: boolean;
-  /** The person, where one is known and may be named; a tile that knows its people names them by its own id. */
-  by: DataBy;
-}
-
-/** Contents a tile had before, with the change that replaced them. The contents themselves are in no answer. */
-export interface EarlierContents {
-  id: number;
-  /** When they were stored, and what wrote them. */
-  storedAt: string;
-  writer: ContentsWriter;
-  /** The `dataVersion` the tile had when they were written; null when the hub does not know it. */
-  dataVersion: number | null;
-  /** They may have another form than the tile reads now: putting them back needs `otherVersion: true`. */
-  otherVersion: boolean;
-  /** The change that replaced them. */
-  change: {
-    /** Its first write and its last: writes of one person shortly after each other, and all of a run in a row, are one change. */
-    at: string;
-    until: string;
-    writer: ContentsWriter;
-    /** It put earlier contents back: when those had been stored. */
-    putBack: string | null;
-    /** What it changed; null when that could not be told. */
-    changes: DataChanges | null;
-  };
-}
-
-/** `GET /api/widgets/:widget/contents`: the owner's page alone. */
-export interface EarlierContentsResponse {
-  widget: string;
-  /** The version of the contents now, the `base` for putting earlier ones back; null while the tile has none. */
-  updatedAt: string | null;
-  /** The tile's `dataVersion` now. */
-  dataVersion: number | null;
-  /** Who wrote what is there now, and which of `earlier` it replaced (null: none that is kept); null when that is not known. */
-  present: { writer: ContentsWriter; replaced: number | null } | null;
-  /** The newest first. */
-  earlier: EarlierContents[];
-}
 
 /**
  * How a proposed change stands: `open`; `changed` while it still waits, but the tile changed since it was
@@ -1439,9 +1274,6 @@ function checkedSaid(value: unknown, depth: number, used: { values: number; text
 
 // --- sharing (server mode) --------------------------------------------------------------------
 
-/** What a list, or everyone on the server, may do with a shared widget. */
-export type ShareAccess = 'view' | 'edit';
-
 // --- other Tilee servers (docs/between-servers.md) ------------------------------------------------
 
 /** What is known of another server: it says that it runs an official release, it does not say, or it says that it was changed. */
@@ -1474,31 +1306,6 @@ export interface TakenIn extends FarShare {
 }
 
 // --- a tile that knows its people ---------------------------------------------------------------
-
-/** A person's answer to whether the tile may show their name, kept by the hub for that person and that tile. */
-export type PeopleAnswer = 'yes' | 'no';
-/**
- * Who wrote a tile's page when it was not the owner's own builder, by the hub's own
- * record: the person who offered the gallery entry it was taken from, or the source that publishes it;
- * `unknown` where the page says it came from elsewhere and the hub has no such record.
- * A starter of the gallery is the server's own and names nobody.
- */
-export type PageAuthor = { kind: 'gallery'; name: string } | { kind: 'source'; name: string } | { kind: 'unknown' };
-
-/**
- * What the page needs to put the step that asks a person before a tile that knows its people, for one of them: in
- * `GET /api/board` (the owner's own tile, or a reference) and `GET /api/shared`.
- */
-export interface TilePeople {
-  /** This person's answer; null until they gave one. */
-  answer: PeopleAnswer | null;
-  /** How many people the tile is shared with besides this person (the owner among them, for anyone else). */
-  others: number;
-  /** Who wrote the tile's page, when that was not the owner's own builder. */
-  author?: PageAuthor;
-  /** Where else the tile is shown without its people: on the owner's page, by a public link. */
-  alsoShown?: ('page' | 'link')[];
-}
 
 /**
  * A person of a tile as the tile is told: only those who said yes, each by an id of that
@@ -1839,23 +1646,6 @@ export const ROUTINE_TIMES_MAX = 12;
 
 /** Why a routine did not run when it was due; `unavailable`: its agent is paused or its time is up. */
 export type RoutineSkip = 'offline' | 'busy' | 'limit' | 'no_agent' | 'unavailable' | 'took_over';
-export interface RoutineLastRun {
-  at: string;
-  /** null while the run is going. */
-  ok: boolean | null;
-  /** null when the routine was skipped. */
-  run: string | null;
-  skipped?: RoutineSkip;
-  /** Why it failed or was skipped, for the page. */
-  message?: string;
-  /** The code of `message`; kept with it. */
-  messageSaid?: Said;
-  /**
-   * The level of internet it was started with, and what the runner said it gave, once it has
-   * ended; left out when the runner said nothing of it.
-   */
-  internet?: { asked: InternetLevel; given: InternetLevel | null };
-}
 
 /** How long a routine that came due waits for its turn behind another routine's run before it is skipped. */
 export const ROUTINE_WAIT_MINUTES = 30;
@@ -1894,19 +1684,6 @@ export function cleanEventNote(note: string): string | null {
     .replace(/\s+/gu, ' ')
     .trim();
   return clean === '' ? null : clean;
-}
-
-/** On a widget in `GET /api/board`: the routine that keeps it current. */
-export interface WidgetRoutine {
-  id: string;
-  title: string;
-  enabled: boolean;
-  /** False while it waits for the user to allow it. */
-  approved: boolean;
-  lastRun: RoutineLastRun | null;
-  nextRun: string | null;
-  /** Since when it waits for its turn behind another routine's run; left out when it does not. */
-  waitingSince?: string;
 }
 
 // --- pages, page accounts and embeds (server mode) --------------------------------------------

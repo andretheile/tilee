@@ -4,8 +4,8 @@
 import { useState } from 'react';
 import { session } from '../entry/index.ts';
 import type { OwnTile, TileAddition } from '../parts/tile-additions.ts';
-import { useKept } from '../server/index.ts';
-import type { ShareAccess, TileAskRequest } from '../shared/index.ts';
+import { useKept, type ShareAccess } from '../server/index.ts';
+import type { TileAskRequest } from '../shared/index.ts';
 import { wall } from '../wall.ts';
 import { useAsks, useFrameAsks, usePreparedAsks, waitsForMe, type AskStart } from './asks.ts';
 import { AudienceBadge, audienceTitle, isShared } from './who-sees.tsx';

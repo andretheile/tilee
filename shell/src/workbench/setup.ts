@@ -5,8 +5,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { accountMark } from '../parts/account-mark.ts';
-import { useLoaded } from '../server/index.ts';
-import { settingsStepDone, setupAction, setupDone, type TileRunInfo, type WidgetSetupStep } from '../shared/index.ts';
+import { useLoaded, type TileRunInfo } from '../server/index.ts';
+import { settingsStepDone, setupAction, setupDone, type WidgetSetupStep } from '../shared/index.ts';
 import { ensureData, subscribeData, useBoard } from '../tile/index.ts';
 import { connectors } from './connectors.ts';
 import { useProject } from './projects.ts';

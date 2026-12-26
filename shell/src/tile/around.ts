@@ -3,8 +3,8 @@
 
 import { useSyncExternalStore } from 'react';
 import type { Told } from '../i18n/said.ts';
-import { kept, useKept, type BoardResponse } from '../server/index.ts';
-import { parseWidgetRef, type AccountUser, type BoardView } from '../shared/index.ts';
+import { kept, useKept, type BoardResponse, type BoardView } from '../server/index.ts';
+import { parseWidgetRef, type AccountUser } from '../shared/index.ts';
 import { shownTitle } from './names.ts';
 
 export interface Around {
