@@ -56,6 +56,12 @@ describe('a call', () => {
     expect(await switched).toEqual({ id: 'a/b c' });
   });
 
+  it('asks with what its query names, and leaves out what has no value', () => {
+    void askOnce('GET /api/library', { query: { lang: 'de', q: 'to do & more' } });
+    void askOnce('GET /api/library', { query: { lang: 'en', q: undefined } });
+    expect(sent.map(({ url }) => url)).toEqual(['/api/library?lang=de&q=to%20do%20%26%20more', '/api/library?lang=en']);
+  });
+
   it('is sent once where it may not be sent again', () => {
     void ask('POST /api/routines/{id}/run', { id: 'a' });
     void askOnce('POST /api/routines/{id}/run', { id: 'a' });
@@ -162,6 +168,37 @@ describe('an answer that is kept', () => {
     void rules.load();
     await sent[2]!.answer(answer('of the next one'));
     expect(known()).toEqual(['of the next one']);
+  });
+
+  it('is there only while somebody shows it, where the page keeps it no longer than that', async () => {
+    const secrets = kept('GET /api/secrets');
+    openStream(HOLDER);
+    Stream.now.says('secrets');
+    expect(sent).toHaveLength(0);
+    const leave = [secrets.subscribe(() => {}), secrets.subscribe(() => {})];
+    void secrets.load();
+    await sent[0]!.answer({ secrets: [] });
+    leave[0]!();
+    Stream.now.says('secrets');
+    await sent[1]!.answer({ secrets: [{ name: 'KEY' }] });
+    expect(secrets.get().value?.secrets).toEqual([{ name: 'KEY' }]);
+    Stream.now.says('secrets');
+    leave[1]!();
+    expect(secrets.get().value).toBeNull();
+    await sent[2]!.answer({ secrets: [] });
+    expect(secrets.get().value).toBeNull();
+    Stream.now.says('secrets');
+    expect(sent).toHaveLength(3);
+  });
+
+  it('is tried again by the next news where every page has it and the first try failed', async () => {
+    const jobs = kept('GET /api/jobs');
+    openStream(HOLDER);
+    void jobs.load();
+    await sent[0]!.refuse(new Error('away'));
+    Stream.now.says('jobs');
+    await sent[1]!.answer({ jobs: [] });
+    expect(jobs.get().value).toEqual({ jobs: [] });
   });
 });
 

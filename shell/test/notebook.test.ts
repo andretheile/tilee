@@ -1,11 +1,11 @@
-// The person's own notes in the picture of what their assistants know (shell/src/notebook.ts): what is
+// The person's own notes in the picture of what their assistants know (shell/src/notes/notebook.ts): what is
 // read out of a tile's data, however it looks; a note and an assistant's page of one title are one dot;
 // links lead both ways, to notes and to pages; and the assistants' pages as given stay as they were.
 
 import { describe, expect, it } from 'vitest';
-import { EMPTY_OUTLINE, type NoteListed } from '../src/rules/note-types.ts';
-import { byWeight, knownPages, newestPage, pageKey } from '../src/memory-map.ts';
-import { noteKey, notesIn, pageAt, readable, withNotebook } from '../src/notebook.ts';
+import { noteKey, notesIn, pageAt, readable, withNotebook } from '../src/notes/notebook.ts';
+import { byWeight, EMPTY_OUTLINE, knownPages, newestPage, pageKey } from '../src/notes/pages.ts';
+import type { NoteListed } from '../src/server/index.ts';
 
 const page = (path: string, title: string, links: string[] = [], more: Partial<NoteListed> = {}): NoteListed => ({
   path, page: true, id: null, title, kind: 'topic', about: '', facts: 1, others: 0, newest: '2026-12-01', tiles: [], ...more,

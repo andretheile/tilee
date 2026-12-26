@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use axum::http::StatusCode;
 use rusqlite::{OptionalExtension as _, params};
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_kit::limits::Wait;
 use tilee_kit::{Answer, Everyone, Kit, Refusal, Time};
@@ -19,8 +20,9 @@ const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 const BYTES: &str = "bytes";
 
 /// The most of everything, as the page says it to the person who makes a source.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "PublishLimits")]
 pub(super) struct Limits {
     sources_per_account: usize,
     pub widgets_per_source: usize,

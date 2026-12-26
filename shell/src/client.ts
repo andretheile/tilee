@@ -10,7 +10,6 @@ import {
   conversationMode,
   DEFAULT_CONVERSATION,
   parseWidgetRef,
-  tileOfConversation,
   TILE_CHATS_MAX,
   widgetRef,
   type Said,
@@ -47,7 +46,6 @@ import {
   type TermsResponse,
   type SigninOptions,
   type SpokenMessage,
-  type VisitorGalleryResponse,
   type PasskeyInfo,
   type PasskeyOptionsResponse,
   type PasskeysResponse,
@@ -104,18 +102,9 @@ import {
   type ProjectsResponse,
   type ProjectSettingsBody,
   type ProjectSettingsResponse,
-  type AssistantWish,
-  type AssistantWishesResponse,
-  type NoteChange,
-  type NotePageResponse,
-  type NoteReadersResponse,
   type ScriptWrittenResponse,
   type ShownScript,
   type TileScript,
-  type NotePageShown,
-  type NotesFromOthersResponse,
-  type NotesListResponse,
-  type NotesOutline,
   type PageSettingsResponse,
   type PinnedEntry,
   type PostMessageResponse,
@@ -162,8 +151,6 @@ import {
   type OtherServersResponse,
   type ShareProposal,
   type TakenIn,
-  type ShownAnswer,
-  type ShownNotesResponse,
   type ShareAccess,
   type StaySignedIn,
   type ThemeFile,
@@ -172,32 +159,14 @@ import {
   type WorkspaceStatus,
   type AccountSettingsResponse,
   type WakeResponse,
-  type GalleryIdea,
-  type GalleryIdeasResponse,
-  type LibraryEntryFull,
-  type LibraryListResponse,
-  type ContributionRequest,
-  type ContributionStanding,
-  type AdminProposal,
-  type AdminProposalFull,
-  type ProposalRequest,
-  type ProposalsResponse,
-  type ProposalView,
-  type ContributionResponse,
-  type PreparedOffer,
   type PreparedSendRequest,
-  type CopyStanding,
-  type TakeRequest,
-  type TakeResponse,
-  type TileUpdate,
-  type TileUpdateRequest,
-  LIBRARY_CONSENT_VERSION,
   SECRET_VALUE_MAX_BYTES,
   hasPinnedWidget,
   type PinnedTile,
   type OwnLook,
 } from './shared/index.ts';
 import { ofAgent, stepsOf } from './asked-settings.ts';
+import type { Connection } from './components/Connection.tsx';
 import { withoutTile } from './folders.ts';
 import { ChangedError, ReplacedError, type DataEntry, type DataSource, type MarkAnswer, type MarkChange, type PeopleChange, type WriteHow } from './data-source.ts';
 import { errorSentence, notThereSentence, notWoken, notWokenSentence, NOT_THERE, NOT_WOKEN, offlineSentence } from './error-sentence.ts';
@@ -221,14 +190,11 @@ import { TileWrites, type WriteAnswer, type WritesClient } from './tile-writes.t
 import { wall } from './wall.ts';
 import { rememberDevice, setIconBadge, thisDevice, unsubscribeHere } from './device-push.ts';
 import { loadPage } from './hooks.ts';
-import type { NotesNews } from './notes-reader.ts';
 
 // What an error of the client's calls is and says: whoever calls the client gets it here too.
 export { errorSentence, HubError, notWoken, notWokenSentence, offlineSentence, UnreachableError };
 export { canReach, isWaking, wakeFailure };
 export type { DataEntry, DataSource, MarkAnswer, MarkChange, PeopleChange, WriteHow };
-
-export type Connection = 'connecting' | 'live' | 'reconnecting' | 'offline';
 
 /** `unknown` until the first answer; a local hub is always `signed-in`. */
 type Auth = 'unknown' | 'signed-in' | 'signed-out';
@@ -458,10 +424,6 @@ export interface ClientState {
   connectors: ConnectorsResponse | null;
   /** Server mode: counts the `connectors` events, so that an open yes card loads its tile again. */
   connectorsStamp: number;
-  /** Server mode: what may have changed the assistants' notes last (a run of one ended, the person changed them), so that what shows them asks again. */
-  notesNews: NotesNews | null;
-  /** Server mode: counts the `shown-notes` events, so that what shows others' notes, or who sees the person's own, asks again. */
-  shownNotesStamp: number;
   /** Server mode, MCP: the apps the person let in and the board's address for them, once Apps with access was opened. */
   apps: AppGrantsResponse | null;
   /** Server mode: a widget's connect script the dialog shows, if any. */
@@ -537,20 +499,8 @@ export interface ClientState {
    * notice that says why; null when there are none, or once it is closed.
    */
   passkeyNotice: PasskeyInfo[] | null;
-  /**
-   * Server mode: counts the `library` events, and every reconnection of the stream, so that an open
-   * gallery and open offer cards load again.
-   */
-  libraryStamp: number;
-  /** Server mode: the last `offers` event: a prepared copy changed or went away. */
-  offersStamp: { widget: string; n: number } | null;
   /** Server mode: counts the `assistant-grants` and `kept` events, so that an open Database view loads them again. */
   tablesAndKeptStamp: number;
-  /**
-   * The copies for others this page asked the builder for, by widget: the run of the request, and
-   * whether it ended. The tile's Share dialog says the builder works meanwhile.
-   */
-  copyAsks: Readonly<Record<string, { run: string; ended: boolean }>>;
   /** A tile's Share dialog was asked for at its copies for others (a notice): the board, or the gallery, opens it. */
   shareAsked: { widget: string; n: number } | null;
   /**
@@ -578,11 +528,6 @@ export interface ClientState {
    * the card starts its sign-in once the workspace is there. For this page only.
    */
   aiChosen: AgentName | null;
-  /**
-   * The entry or starter a take of this page waits for (an account has one take at a time): every
-   * button that takes waits meanwhile.
-   */
-  taking: string | null;
   /** Server mode: the account's notices as the hub lists them, once loaded (NoticesPanel.tsx). */
   notices: Notice[] | null;
   /** Server mode: the keys of the page's own problems the account put away, as the hub keeps them. */
@@ -1082,8 +1027,6 @@ function firstState(): ClientState {
     mailbox: null,
     connectors: null,
     connectorsStamp: 0,
-    notesNews: null,
-    shownNotesStamp: 0,
     apps: null,
     connect: null,
     pushAddresses: null,
@@ -1110,9 +1053,6 @@ function firstState(): ClientState {
     noPassword: false,
     noBuilder: false,
     passkeyNotice: null,
-    libraryStamp: 0,
-    offersStamp: null,
-    copyAsks: {},
     shareAsked: null,
     tablesAndKeptStamp: 0,
     chatDraft: null,
@@ -1123,7 +1063,6 @@ function firstState(): ClientState {
     tileToShow: null,
     firstStepsAsked: null,
     aiChosen: null,
-    taking: null,
     notices: null,
     noticesPageDismissed: [],
     noticesWaiting: 0,
@@ -1456,7 +1395,6 @@ export class BoardClient implements DataSource {
       void this.loadConnectors();
       if (Object.values(this.#state.board?.widgets ?? {}).some((w) => w.runsAt)) this.#boardMoved();
     });
-    hear('shown-notes', () => this.#set({ shownNotesStamp: this.#state.shownNotesStamp + 1 }));
     hear<ConnectEvent>('connect', (event) => this.#connectEvent(event));
     // The first visit and the workspace; for administrators, new accounts and the accounts.
     hear<OnboardingResponse>('onboarding', (view) => {
@@ -1468,8 +1406,6 @@ export class BoardClient implements DataSource {
     hear('builder', () => void this.#builderChanged());
     // The library and the gallery: an entry was offered or withdrawn, or one of the account's
     // prepared copies changed.
-    hear('library', () => this.#set({ libraryStamp: this.#state.libraryStamp + 1 }));
-    hear<{ widget: string }>('offers', ({ widget }) => this.#set({ offersStamp: { widget, n: (this.#state.offersStamp?.n ?? 0) + 1 } }));
     // The assistant's tables, or the kept originals, changed.
     hear('assistant-grants', () => this.#set({ tablesAndKeptStamp: this.#state.tablesAndKeptStamp + 1 }));
     hear('kept', () => this.#set({ tablesAndKeptStamp: this.#state.tablesAndKeptStamp + 1 }));
@@ -1528,8 +1464,8 @@ export class BoardClient implements DataSource {
     if (this.#state.workspacePairing !== null) void this.loadWorkspacePairing().catch(() => {});
     this.#reloadAdmin();
     // Whatever shows the library, a connector's tiles, or the assistant's tables and the kept originals loads them again.
-    const { libraryStamp, connectorsStamp, tablesAndKeptStamp } = this.#state;
-    this.#set({ libraryStamp: libraryStamp + 1, connectorsStamp: connectorsStamp + 1, tablesAndKeptStamp: tablesAndKeptStamp + 1 });
+    const { connectorsStamp, tablesAndKeptStamp } = this.#state;
+    this.#set({ connectorsStamp: connectorsStamp + 1, tablesAndKeptStamp: tablesAndKeptStamp + 1 });
     window.clearTimeout(this.#restSoon);
     this.#restSoon = window.setTimeout(() => this.#resyncRest(), Math.random() * RESYNC_REST_MS);
   }
@@ -1565,7 +1501,7 @@ export class BoardClient implements DataSource {
     this.#data.clear();
     this.#people.clear();
     // The first state; the two stamps go on counting, so that an open view still sees the next change.
-    this.#set({ ...firstState(), auth: 'signed-out', libraryStamp: this.#state.libraryStamp, tablesAndKeptStamp: this.#state.tablesAndKeptStamp });
+    this.#set({ ...firstState(), auth: 'signed-out', tablesAndKeptStamp: this.#state.tablesAndKeptStamp });
     signedOut();
     if (lost) this.#set({ editNotice: { edit: 'data', message: () => t('Your last changes in a tile were not saved: this browser was signed out before they could be sent.') } });
     this.#visitDue = !wall;
@@ -2011,11 +1947,6 @@ export class BoardClient implements DataSource {
   /** What the pages without a session are offered: addresses, codes, the operator's texts, registration. */
   signinOptions(): Promise<SigninOptions> {
     return askSigninOptions();
-  }
-
-  /** The gallery for a visitor without an account, on a hub with open registration; the same answer for everyone. */
-  visitorGallery(lang: Language): Promise<VisitorGalleryResponse> {
-    return send<VisitorGalleryResponse>('GET', `/api/visitors/gallery?lang=${lang}`);
   }
 
   /**
@@ -3587,15 +3518,6 @@ export class BoardClient implements DataSource {
       const ofTile = Object.values(this.#state.board?.widgets ?? {}).some((w) => w.routine?.id === routine);
       if (!ofTile) this.#noteReport(conversation, event.message.at);
     }
-    // A run asked for a copy for others ended: the Share dialog stops saying the builder works.
-    if ('run' in event && typeof event.run === 'object' && event.run.status !== 'queued' && event.run.status !== 'running') {
-      const run = event.run.id;
-      const asked = Object.entries(this.#state.copyAsks).find(([, ask]) => ask.run === run && !ask.ended);
-      if (asked) this.#set({ copyAsks: { ...this.#state.copyAsks, [asked[0]]: { run, ended: true } } });
-    }
-    // Whatever an assistant wrote down is in its files when its run has ended: a tile's or a folder's in
-    // its own notes and in no others, the board's perhaps in anybody's.
-    if ('run' in event && typeof event.run === 'object' && event.run.status !== 'queued' && event.run.status !== 'running') this.#set({ notesNews: { set: tileOfConversation(conversation) ?? undefined } });
     const chat = this.#state.chats[conversation];
     if ('run' in event && typeof event.run === 'object' && event.run.origin !== 'routine') {
       const { status } = event.run;
@@ -3978,59 +3900,6 @@ export class BoardClient implements DataSource {
     await this.#call('POST', '/api/kept/verify', {});
   }
 
-  // --- what the assistants know --------------------------------------------------------------
-
-  /** One set of notes: a tile's or a folder's by its key, the board's for null. None of it is kept here, but for the page the person changed last (`notesNews`). */
-  async loadNotes(set: string | null): Promise<NotesOutline> {
-    return (await this.#call<NotesListResponse>('POST', '/api/notes/list', { set })).outline;
-  }
-
-  async loadNotePage(set: string | null, path: string): Promise<NotePageResponse> {
-    return this.#call<NotePageResponse>('POST', '/api/notes/page', { set, path });
-  }
-
-  /** Changes a page; refused with `notes_changed` when it is another one now, which the error's details then hold. */
-  async changeNotes(set: string | null, change: NoteChange): Promise<NotePageResponse> {
-    const changed = await this.#call<NotePageResponse>('POST', '/api/notes/change', { set, change });
-    this.#set({ notesNews: 'path' in change ? { set, page: { path: change.path, now: changed } } : { set } });
-    return changed;
-  }
-
-  /**
-   * `person` sees these notes of a page, in the words it has here (`shown`): exactly these, or with
-   * `beside` these as well as what they see of it already (and its new title and first words, with `head`).
-   */
-  async showNotes(set: string | null, shown: NotePageResponse & { page: NotePageShown }, show: { person: string; facts: string[]; beside?: { head: boolean } }): Promise<NotePageResponse> {
-    const { path, sha } = shown.page;
-    const { readers } = await this.#call<NoteReadersResponse>('POST', '/api/notes/show', { set, path, sha, ...show });
-    const now = { ...shown, readers };
-    // Whether somebody still sees older words stands with the notes, which are read again.
-    this.#set({ notesNews: { set, page: { path, now } } });
-    return now;
-  }
-
-  /** `person` sees a note no more, or with a page's id all of that page; null is everything. It needs no workspace. */
-  async unshowNotes(person: string, entry: string | null, set?: string | null): Promise<void> {
-    await this.#call('POST', '/api/notes/unshow', { person, entry });
-    this.#set({ notesNews: { set } });
-  }
-
-  /** Whom the person shows notes to, and whom else they know. Kept by whoever asks, as all of the notes. */
-  async loadShownNotes(): Promise<ShownNotesResponse> {
-    return this.#call<ShownNotesResponse>('GET', '/api/notes/shown');
-  }
-
-  /** What others show the person of their notes, and who asks to. */
-  async loadNotesFromOthers(): Promise<NotesFromOthersResponse> {
-    return this.#call<NotesFromOthersResponse>('GET', '/api/shown-notes');
-  }
-
-  async answerShownNotes(owner: string, answer: ShownAnswer): Promise<NotesFromOthersResponse> {
-    const now = await this.#call<NotesFromOthersResponse>('PUT', `/api/shown-notes/${encodeURIComponent(owner)}`, { answer });
-    void this.loadNotices();
-    return now;
-  }
-
   /** Puts a script of the person's own on the board: the name of its tile, once the workspace wrote it. */
   addScript(script: TileScript): Promise<string> {
     return this.#writeScript('POST', '/api/scripts', { script });
@@ -4052,15 +3921,6 @@ export class BoardClient implements DataSource {
     if (!outcome.ok || !outcome.widget) throw new RefusedError(outcome.message || t('The script could not be saved.'), outcome.message ? (outcome.messageSaid ?? null) : null);
     await this.refreshBoard();
     return outcome.widget;
-  }
-
-  async loadWishes(): Promise<AssistantWish[]> {
-    return (await this.#call<AssistantWishesResponse>('GET', '/api/notes/wishes')).wishes;
-  }
-
-  /** How an assistant should be, in the person's words; an empty text takes them away. */
-  async setWish(set: string | null, text: string): Promise<AssistantWish[]> {
-    return (await this.#call<AssistantWishesResponse>('PUT', '/api/notes/wish', { set, text })).wishes;
   }
 
   /** Opens the chat on one conversation. */
@@ -4757,146 +4617,7 @@ export class BoardClient implements DataSource {
   // --- data ------------------------------------------------------------------------------
 
   /** The widget's data, fetched once and then kept current by the event stream. */
-  // --- the library and the gallery -------------------------------------------------------
-
-  /**
-   * Every entry and starter (people's newest first, then the starters), or with `q` the gallery's
-   * search. A starter, an idea and their examples come in `lang`, the page's language.
-   */
-  library(lang: Language, q?: string): Promise<LibraryListResponse> {
-    return this.#call<LibraryListResponse>('GET', `/api/library?lang=${lang}${q === undefined ? '' : `&q=${encodeURIComponent(q)}`}`);
-  }
-
-  /** One entry or starter with its files and its example; 404 `unknown_entry` when it is gone. */
-  libraryEntry(id: string, lang: Language): Promise<LibraryEntryFull> {
-    return this.#call<LibraryEntryFull>('GET', `/api/library/${encodeURIComponent(id)}?lang=${lang}`);
-  }
-
-  async galleryIdeas(lang: Language): Promise<GalleryIdea[]> {
-    return (await this.#call<GalleryIdeasResponse>('GET', `/api/gallery/ideas?lang=${lang}`)).ideas;
-  }
-
-  /**
-   * Takes an entry or a starter into the workspace, in the version the person saw,
-   * and resolves with how it went: the runner's answer, with the name it chose as `widget`, or the
-   * hub's when the workspace did not answer. A starter comes in `lang`, as the page showed it. One
-   * at a time: while one waits, another is refused here as the hub would refuse it.
-   */
-  async takeEntry(id: string, body: TakeRequest, lang: Language, onProject?: (project: 'installing' | 'there') => void): Promise<TriggerOutcome> {
-    // i18n-ignore: never shown, take_pending has the page's sentence
-    if (this.#state.taking !== null) throw new HubError('a take is under way', 'take_pending', 409);
-    this.#set({ taking: id });
-    try {
-      const res = await this.#call<TakeResponse & { outcome?: TriggerOutcome }>('POST', `/api/library/${encodeURIComponent(id)}/take?lang=${lang}`, body, false);
-      if (res.outcome) {
-        void this.refreshBoard();
-        return res.outcome;
-      }
-      if (res.project) onProject?.(res.project);
-      // The packages of a project are installed first, for up to the hub's twenty minutes.
-      const wait = res.project === 'installing' ? 22 * 60_000 : 75_000;
-      return await this.#outcomeOf(res.trigger, wait, () => ({ id: res.trigger, type: 'library-take', ok: false, message: '', entry: id }));
-    } finally {
-      this.#set({ taking: null });
-    }
-  }
-
-  /** What an update of a taken tile to the newest version of its source changes; the hub asks the workspace for the tile as it is now. */
-  tileUpdate(widget: string, lang: Language): Promise<TileUpdate> {
-    return this.#call<TileUpdate>('GET', `/api/library/updates/${encodeURIComponent(widget)}?lang=${lang}`, undefined, false);
-  }
-
-  /**
-   * The person's yes to an update of a taken tile, naming what the dialog showed; resolves with how it
-   * went, as a take does. It counts as a take: one at a time.
-   */
-  async updateTile(widget: string, body: TileUpdateRequest, lang: Language, onProject?: (project: 'installing' | 'there') => void): Promise<TriggerOutcome> {
-    // i18n-ignore: never shown, take_pending has the page's sentence
-    if (this.#state.taking !== null) throw new HubError('a take is under way', 'take_pending', 409);
-    this.#set({ taking: widget });
-    try {
-      const res = await this.#call<TakeResponse>('POST', `/api/library/updates/${encodeURIComponent(widget)}?lang=${lang}`, body, false);
-      if (res.project) onProject?.(res.project);
-      const wait = res.project === 'installing' ? 22 * 60_000 : 75_000;
-      const outcome = await this.#outcomeOf(res.trigger, wait, () => ({ id: res.trigger, type: 'library-update', ok: false, message: '', widget }));
-      if (outcome.ok) void this.refreshBoard();
-      return outcome;
-    } finally {
-      this.#set({ taking: null });
-    }
-  }
-
-  /** Before the folder of one's own entry is made: whether its project goes with it, and the gallery's purpose of it. */
-  contributionStanding(id: string): Promise<ContributionStanding> {
-    return this.#call<ContributionStanding>('GET', `/api/library/${encodeURIComponent(id)}/contribution`, undefined, false);
-  }
-
-  /**
-   * Makes the folder of an idea for the product's gallery from one's own entry, after the consent of
-   * `body.consent`'s version; the hub answers its files and their hash, and sends nothing
-   * anywhere. 422 `not_shareable` carries `problems` and `files`.
-   */
-  contribute(id: string, body: ContributionRequest): Promise<ContributionResponse> {
-    return this.#call<ContributionResponse>('POST', `/api/library/${encodeURIComponent(id)}/contribution`, body, false);
-  }
-
-  /**
-   * On a hub with the gallery's App: proposes the folder the contribution answered, with its hash,
-   * for the administrator to send. 409 `changed` when the files are not the ones shown.
-   */
-  async propose(id: string, body: ProposalRequest): Promise<ProposalView> {
-    return (await this.#call<{ proposal: ProposalView }>('POST', `/api/library/${encodeURIComponent(id)}/proposal`, body, false)).proposal;
-  }
-
-  /** Takes back the proposal of one's own entry while it waits. */
-  async withdrawProposal(id: string): Promise<void> {
-    await this.#call('DELETE', `/api/library/${encodeURIComponent(id)}/proposal`, undefined, false);
-  }
-
-  /** Administrators: the proposals for everyone, and how the App stands. */
-  adminProposals(): Promise<ProposalsResponse> {
-    return this.#call<ProposalsResponse>('GET', '/api/admin/proposals');
-  }
-
-  /** Administrators: one proposal with its files, its example and its preview. */
-  adminProposal(id: string): Promise<AdminProposalFull> {
-    return this.#call<AdminProposalFull>('GET', `/api/admin/proposals/${encodeURIComponent(id)}`);
-  }
-
-  /** Administrators: send, merge or decline a proposal; 409 `send_failed`/`merge_failed` carries `failure` and `proposal`. */
-  async proposalAction(id: string, action: 'send' | 'merge' | 'decline', reason?: string): Promise<AdminProposal> {
-    const body = action === 'decline' ? (reason ? { reason } : {}) : undefined;
-    return (await this.#call<{ proposal: AdminProposal }>('POST', `/api/admin/proposals/${encodeURIComponent(id)}/${action}`, body, false)).proposal;
-  }
-
-  /** Withdraws one's own entry; copies others took stay with them. */
-  async withdrawEntry(id: string): Promise<void> {
-    await this.#call('DELETE', `/api/library/${encodeURIComponent(id)}`);
-  }
-
-  /** The owner's prepared copy of a widget, judged now; 404 `not_prepared` when there is none. */
-  preparedOffer(widget: string, lang: Language): Promise<PreparedOffer> {
-    return this.#call<PreparedOffer>('GET', `/api/library/prepared/${encodeURIComponent(widget)}?lang=${lang}`);
-  }
-
-  /** Where a tile of the person's stands in this server's gallery, without its copy (nothing is judged). */
-  copyStanding(widget: string): Promise<CopyStanding> {
-    return this.#call<CopyStanding>('GET', `/api/library/standing/${encodeURIComponent(widget)}`);
-  }
-
-  /** Offers the copy whose hash the dialog showed, with the consent of `consent`'s version. */
-  offerWidget(widget: string, shown: string, consent: string = LIBRARY_CONSENT_VERSION): Promise<LibraryEntryFull> {
-    return this.#call<LibraryEntryFull>('POST', '/api/library', { widget, consent, shown }, false);
-  }
-
-  /**
-   * The names of the secrets the workspace has set, for the script step of a take; null when the hub
-   * says the list is not available.
-   */
-  async secretNames(): Promise<string[] | null> {
-    const secrets = await this.#call<SecretsResponse>('GET', '/api/secrets');
-    return secrets.available ? secrets.secrets.map((s) => s.name) : null;
-  }
+  // --- what another part of the page puts into the chat ------------------------------------
 
   /**
    * Puts `text` into the builder's input and has the board open the chat there;
@@ -4940,15 +4661,14 @@ export class BoardClient implements DataSource {
   #drafts = 0;
 
   /**
-   * Asks the builder for a copy of a tile for others, or to change that copy: the hub posts `text` to
-   * the builder as the person's message and starts its run, as if it had been typed into the chat. The
-   * run is kept by widget (`copyAsks`) until it ends.
+   * Asks the builder for something as the person's message, as if it had been typed into the chat, wherever the page is.
+   * The answer is the run that it began, by its id, if it began one.
    */
-  async askBuilderFor(widget: string, text: string): Promise<void> {
+  async startBuilder(text: string): Promise<string | null> {
     const answer = await this.#call<PostMessageResponse | ChatCommandResponse>('POST', '/api/chat/messages', { text, conversation: 'builder', key: newKey() }, false);
     const chat = this.#state.chats.builder;
     if (chat && !chat.messages.some((m) => m.id === answer.message.id)) this.#setChat('builder', { ...chat, messages: [...chat.messages, answer.message].slice(-CHAT_KEEP) }, false);
-    if (answer.run) this.#set({ copyAsks: { ...this.#state.copyAsks, [widget]: { run: answer.run.id, ended: false } } });
+    return answer.run?.id ?? null;
   }
 
   /** Has the board (or the gallery) open a tile's Share dialog at its copies for others. */

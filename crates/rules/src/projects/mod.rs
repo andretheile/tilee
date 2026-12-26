@@ -71,8 +71,9 @@ impl Host {
 
 /// The hosts that a project's programs reach, in the order a person is shown them, each once. Two lists of the same
 /// hosts are equal, whatever their order.
-#[derive(Clone, Debug, Default, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(try_from = "Vec<Host>")]
+#[schemars(inline)]
 pub struct Hosts(Vec<Host>);
 
 impl Hosts {
@@ -121,8 +122,9 @@ fn check_commit(commit: &str) -> Result<(), Not> {
 }
 
 /// Where a repository is: `https://<host>/<owner>/<repository>`, written in one way however somebody typed it.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(try_from = "String", into = "String")]
+#[schemars(rename = "RepositoryAddress")]
 pub struct Address(String);
 
 /// Why a text is no address of a repository, in words for whoever builds with it.

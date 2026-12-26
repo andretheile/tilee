@@ -32,13 +32,14 @@ import {
   type ChatMode,
   type Conversation,
   type JobRequest,
+  type OfferCard,
   type PreparedAsk,
   type ProjectSettingProposal,
   type ThemeTokens,
   type TileChat,
 } from '../shared/index.ts';
 import { useAction } from '../action.ts';
-import { makePreview, MAX_FILE_BYTES, MAX_FILES, sizeText, unavailableText, uploadErrorText, uploadFile, type PendingFile } from '../attachments.ts';
+import { makePreview, MAX_FILE_BYTES, MAX_FILES, unavailableText, uploadErrorText, uploadFile, type PendingFile } from '../attachments.ts';
 import { atText, availability, canRun, deadlines, untilText } from '../availability.ts';
 import { canReach, errorSentence, HubError, isWaking, neverConnected, notWoken, SUGGESTION_PREFIX, UnreachableError, type BoardClient, type ChatView, type ClientState } from '../client.ts';
 import { movedByItself } from '../fit.ts';
@@ -49,19 +50,19 @@ import { formatNumber, t } from '../i18n/index.ts';
 import { COMMAND_TEXT, saidText } from '../i18n/said.ts';
 import { Markdown } from './Markdown.tsx';
 import { useLook } from '../look.ts';
-import { offers } from '../parts/offers.ts';
+import { KnowsWindow } from '../parts/knows-window.ts';
+import { offers, place } from '../parts/offers.ts';
 import { settingsOfPath } from '../settings-place.ts';
+import { hasAssistantHere } from '../rules/assistants.ts';
 import { underSheet } from '../sheet.ts';
 import { chatShortcutLabel, useChatShortcut } from '../shortcut.ts';
 import { useVoice } from '../voice/use-voice.ts';
+import { sizeText } from '../i18n/sizes.ts';
 import { PreparedAskCard } from './AskPrepared.tsx';
 import { JobRequestCard } from './Jobs.tsx';
 import { SettingProposalCard } from './ProjectSettings.tsx';
 import { AskedKey, AskedPages, AskedSettingsCard } from './SettingsCards.tsx';
-import { OfferCards } from './OfferCards.tsx';
-import { ChangedHint, ChatCopy } from './ChatCopies.tsx';
 import { ChatLook } from './TryLook.tsx';
-import { hasAssistantHere, KnowsDialog } from './Knows.tsx';
 import { PlaybooksChanged } from './Playbooks.tsx';
 import { ContentsChanged } from './ChatContents.tsx';
 import { ProposedChanges } from './Proposed.tsx';
@@ -102,6 +103,13 @@ export const underAnswer = offers<{
   load: () => void;
   Card: ComponentType<{ run: string; titleOf: (tile: string) => string }>;
 }>();
+
+/** Under the builder's answers, what it found in the gallery instead of building. `original`: the request it answered, as long as it is in the conversation; `live`: the tiles can be tried. */
+export const FoundTiles = place<{ run: string; offers: readonly OfferCard[]; original: string | null; live: boolean }>();
+/** A tile's copy for others that the run made. `latest`: no later answer has one of this tile. */
+export const PreparedCopy = place<{ name: string; title: string; latest: boolean }>();
+/** That the run changed a tile which others can take, at the time of the answer. */
+export const ChangedOffer = place<{ name: string; title: string; at: string }>();
 
 const TEXT_MAX = 8000;
 const NO_MESSAGES: readonly ChatMessage[] = [];
@@ -825,7 +833,7 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
         </div>
         <div className="chat-head-actions">
           {/* What this assistant knows: the board's, or the tile's or folder's whose chat this is. */}
-          {mode === 'assistant' && hasAssistantHere(board, state) && (
+          {mode === 'assistant' && hasAssistantHere(board, state.workspaceMode === 'hub') && (
             <button type="button" className="icon-button" aria-label={knows} title={knows} aria-haspopup="dialog" onClick={() => setKnowsOpen(true)} data-testid="chat-knows">
               <TermsIcon size={15} />
             </button>
@@ -886,7 +894,7 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
         tokens={tokens}
         draftKey={draftKey.conversation === tab ? draftKey.n : 0}
       />
-      {knowsOpen && <KnowsDialog set={tileChat?.widget ?? null} client={client} onClose={() => setKnowsOpen(false)} />}
+      {knowsOpen && <KnowsWindow set={tileChat?.widget ?? null} onClose={() => setKnowsOpen(false)} />}
     </aside>
   );
 }
@@ -1677,15 +1685,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                     </div>
                   )}
                   {message.offers && message.offers.length > 0 && message.role === 'agent' && !state.noBuilder && (
-                    <OfferCards
-                      run={message.run ?? message.id}
-                      offers={message.offers}
-                      original={message.run ? (requestOf.get(message.run) ?? null) : null}
-                      client={client}
-                      tokens={tokens}
-                      live={message.id === lastOffers}
-                      libraryStamp={state.libraryStamp}
-                    />
+                    <FoundTiles run={message.run ?? message.id} offers={message.offers} original={message.run ? (requestOf.get(message.run) ?? null) : null} live={message.id === lastOffers} />
                   )}
                   {message.role === 'agent' && message.playbooks && message.playbooks.length > 0 && <PlaybooksChanged names={message.playbooks} titleOf={titleOf} client={client} />}
                   {looks && looks.length > 0 && (
@@ -1696,7 +1696,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                     </div>
                   )}
                   {message.role === 'agent' && !state.noBuilder && (message.prepared ?? []).map((name) => (
-                    <ChatCopy key={name} name={name} title={titleOf(name)} client={client} state={state} tokens={tokens} latest={lastCopy.get(name) === message.id} />
+                    <PreparedCopy key={name} name={name} title={titleOf(name)} latest={lastCopy.get(name) === message.id} />
                   ))}
                   {message.role === 'agent' && ((!state.noBuilder && (message.changedOffered ?? []).some((name) => lastChange.get(name) === message.id)) || message.id === nextUnder || message.id === longUnder) && (
                     // The next steps: the page's own first, then the agent's suggestions, one look; last, a new conversation.
@@ -1704,7 +1704,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                       {!state.noBuilder &&
                         (message.changedOffered ?? [])
                           .filter((name) => lastChange.get(name) === message.id)
-                          .map((name) => <ChangedHint key={name} name={name} title={titleOf(name)} at={message.at} client={client} state={state} />)}
+                          .map((name) => <ChangedOffer key={name} name={name} title={titleOf(name)} at={message.at} />)}
                       {message.id === nextUnder &&
                         message.next?.map((text) => (
                           // Exactly this text goes as the person's message: shown as text, never as markup.

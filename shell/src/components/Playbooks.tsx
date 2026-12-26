@@ -1,5 +1,5 @@
 // Server mode: the tiles' instructions for the assistant (their playbooks, `playbooks/<widget>.md`).
-// The window with what a tile's assistant knows holds its tile's (Knows.tsx), the settings list them all
+// The window with what a tile's assistant knows holds its tile's (notes/KnowsDialog.tsx), the settings list them all
 // (PlaybooksSettings), and one tile's open from there and from a builder's answer that changed them (PlaybookDialog). The text is shown exactly as the assistant
 // reads it, as plain text; the switch turns them off, or on again by the SHA-256 of the text shown.
 // Only their owner's page ever gets them (GET /api/playbooks).

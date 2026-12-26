@@ -8,12 +8,14 @@ use std::time::Duration;
 use axum::Json;
 use axum::extract::State;
 use axum::response::IntoResponse;
-use axum::routing::{get, put};
+use axum::routing::put;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tilee_channels::{Channels, Notice};
 use tilee_kit::limits::Rate;
 use tilee_kit::live::{Event, Topic};
+use tilee_kit::typed;
 use tilee_kit::{Account, Answer, Caller, Kit, Refusal, Routes, Sent, Who};
 use tilee_storage::{Record, Time};
 
@@ -21,8 +23,9 @@ use crate::notices::List;
 use crate::secrets::Secrets;
 
 /// In bytes.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "WorkspaceUsage")]
 pub struct Usage {
     files: u64,
     database: u64,
@@ -92,7 +95,7 @@ const REPORTS_A_MINUTE: usize = 30;
 
 /// What a page asks. A hub without accounts answers it too.
 pub(crate) fn of_page(kit: &Arc<Kit>) -> Routes {
-    Routes::new().at("/api/me/storage", Who::PERSON, get(room).with_state(Arc::clone(kit)))
+    Routes::new().at("/api/me/storage", Who::PERSON, typed::get(room).with_state(Arc::clone(kit)))
 }
 
 pub(crate) fn routes(kit: &Arc<Kit>, secrets: &Arc<Secrets>) -> Routes {
@@ -102,7 +105,8 @@ pub(crate) fn routes(kit: &Arc<Kit>, secrets: &Arc<Secrets>) -> Routes {
 }
 
 /// How much room everything of an account takes: what its tiles hold, which the hub keeps, and its workspace.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "StorageUse")]
 struct Room {
     used: i64,
     limit: u64,

@@ -156,7 +156,8 @@ export const de = {
   'Set password and sign in': 'Passwort festlegen und anmelden',
   // The panel beside the card (AuthLayout), the front page (FrontPage.tsx) and the picture of both (FamilyWeek.tsx).
   'Personal apps you can change until they fit.': 'Persönliche Apps, die du änderst, bis sie passen.',
-  'Share them with your family, team or club, and they just use them.': 'Teile sie mit Familie, Team oder Verein, und alle benutzen sie einfach.',
+  'They run on {app}, so there is nothing to host. Share them with your family, team or club, and they just use them.':
+    'Sie laufen auf {app}, du musst also nichts selbst hosten. Teile sie mit Familie, Team oder Verein, und alle benutzen sie einfach.',
   'More about {app}': 'Mehr über {app}',
   'Try the tiles': 'Kacheln ausprobieren',
   'An example: from Kim’s shifts and Alex’s calendar, a tile works out who takes Emil to daycare. On Thursday nobody can collect him, so it asks Grandma.':
@@ -5757,7 +5758,7 @@ export const de = {
     '{n} weitere Seite steht nicht im Bild. Finde sie über ihren Namen.|{n} weitere Seiten stehen nicht im Bild. Finde sie über ihre Namen.',
   'It is for you alone.': 'Sie ist nur für dich.',
   'On your board.': 'Auf deinem Board.',
-  // The same picture in the place of an opened notebook, with the person's own notes (NotebookGraph.tsx).
+  // The same picture in the place of an opened notebook, with the person's own notes (notes/NotebookGraph.tsx).
   'Graph of your notes': 'Graph deiner Notizen',
   'Your note': 'Deine Notiz',
   'Your assistant': 'Dein Assistent',
@@ -5771,7 +5772,7 @@ export const de = {
   'Choir#example': 'Chor',
   'Hike#example': 'Wanderung',
   'Reading#example': 'Lesen',
-  // Notes shown to others, and those others show (ShowNotes.tsx, OthersNotes.tsx).
+  // Notes shown to others, and those others show (notes/ShowDialog.tsx, notes/NotesOfDialog.tsx).
   'Only you see this page.': 'Nur du siehst diese Seite.',
   '{names} see notes on this page.': '{names} sehen Notizen auf dieser Seite.',
   '{name} sees {n} of {all} notes on this page.': '{name} sieht {n} von {all} Notizen auf dieser Seite.',

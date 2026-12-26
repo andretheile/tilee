@@ -1,0 +1,15 @@
+// The gallery: tiles to take, one's own to give to others, and what the administrators decide of it. The page puts it
+// where it shows (page/gallery.tsx); no other area knows it.
+
+export { ChangedHint, ChatCopy } from './ChatCopies.tsx';
+export { GalleryPage } from './GalleryPage.tsx';
+export { OfferCards } from './OfferCards.tsx';
+export { ownCards, type OwnCard } from './OwnCards.tsx';
+export { ProposalsSettings } from './Proposals.tsx';
+export { ShareCopies } from './ShareCopies.tsx';
+export { GALLERY_ROUTE } from './Shelves.tsx';
+export { StartersToTry } from './StartersToTry.tsx';
+export { SuggestTiles } from './SuggestTiles.tsx';
+export { SurroundingsProvider, type Surroundings } from './surroundings.ts';
+export { TileUpdateDialog } from './TileUpdate.tsx';
+export { VisitorGalleryPage } from './VisitorGallery.tsx';

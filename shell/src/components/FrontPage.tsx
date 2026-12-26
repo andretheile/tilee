@@ -1,11 +1,10 @@
-// What a stranger sees first at `/` of a server on which anyone may make a board: what this is in one
-// sentence and one picture, the way to a board of one's own, and three tiles to try. Whoever has a board goes
+// What a stranger sees first at `/` of a server on which anyone may make a board: what this is in a
+// few words and one picture, the way to a board of one's own, and three tiles to try. Whoever has a board goes
 // on to the sign-in page at LOGIN_PATH. Everywhere else, and where something waits for the person's sign-in or
 // is to be told there, `/` is the sign-in page itself (SignInPage in Account.tsx decides).
 
 import { useEffect } from 'react';
-import { SOURCE_REPOSITORY_URL, type SigninOptions, type ThemeTokens } from '../shared/index.ts';
-import type { BoardClient } from '../client.ts';
+import { SOURCE_REPOSITORY_URL, type SigninOptions } from '../shared/index.ts';
 import { linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { LOGIN_PATH } from '../login-path.ts';
@@ -13,9 +12,12 @@ import { FamilyWeek } from './FamilyWeek.tsx';
 import { HELP_PATH, PageFoot } from './Foot.tsx';
 import { BoardMark } from './icons.tsx';
 import { boardsLeft, noBoardLeft } from './Mail.tsx';
-import { STARTERS_TO_TRY_ID, StartersToTry } from './StartersToTry.tsx';
 
-export function FrontPage({ client, tokens, options }: { client: BoardClient; tokens: ThemeTokens; options: SigninOptions }) {
+/** The tiles' place in the page, for the link to them. */
+const TILES_ID = 'starters-to-try';
+
+/** `tiles`: the three tiles to try, given their place in the page. */
+export function FrontPage({ options, tiles }: { options: SigninOptions; tiles: (id: string) => React.ReactNode }) {
   const app = options.appName;
   // The browser's title says what this is, as a search engine shows it too (crates/hub/src/page/search_engines.rs).
   const what = t('Personal apps you can change until they fit.').replace(/\.$/, '');
@@ -50,7 +52,7 @@ export function FrontPage({ client, tokens, options }: { client: BoardClient; to
         <div className="front-hero">
           <div>
             <h1 className="front-title">{t('Personal apps you can change until they fit.')}</h1>
-            <p className="front-text">{t('Share them with your family, team or club, and they just use them.')}</p>
+            <p className="front-text">{t('They run on {app}, so there is nothing to host. Share them with your family, team or club, and they just use them.', { app })}</p>
             <div className="front-steps">
               {!full && (
                 <a className="button button-primary" href="/signup" onClick={linkTo('/signup')}>
@@ -69,7 +71,7 @@ export function FrontPage({ client, tokens, options }: { client: BoardClient; to
           </div>
           <FamilyWeek />
         </div>
-        <StartersToTry client={client} tokens={tokens} />
+        {tiles(TILES_ID)}
       </main>
       <PageFoot language />
     </div>
@@ -78,7 +80,7 @@ export function FrontPage({ client, tokens, options }: { client: BoardClient; to
 
 /** To the tiles further down; where they did not come, the link leads to the gallery as it says. */
 function toTiles(event: React.MouseEvent<HTMLAnchorElement>): void {
-  const part = document.getElementById(STARTERS_TO_TRY_ID);
+  const part = document.getElementById(TILES_ID);
   if (!part || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return linkTo('/gallery')(event);
   event.preventDefault();
   const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;

@@ -2,6 +2,7 @@
 
 use crate::notices::List;
 use axum::http::StatusCode;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tilee_channels::Notice;
@@ -17,7 +18,7 @@ const OF_A_RUN: usize = 5;
 const KEPT: usize = 50;
 
 /// As the pages see it.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Request {
     id: String,
@@ -55,8 +56,9 @@ pub(super) struct Kept {
     digest: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "JobRequestState")]
 pub(super) enum State {
     Waiting,
     Started,
