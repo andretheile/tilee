@@ -50,8 +50,11 @@ const WATCH_MS = 8000;
  */
 const about = (ms: number): number => ms * (1 - Math.random() / 2);
 
-/** How long a page waits, once the hub answers, before it opens anew an event stream that the browser gave up. */
-export const reconnectPause = (): number => about(3000);
+/**
+ * How long a page waits, once the hub answers, before it opens anew an event stream that the browser gave up: after each
+ * one that did not come up either (`refused`) twice as long, up to a minute.
+ */
+export const reconnectPause = (refused = 0): number => about(Math.min(3000 * 2 ** refused, 60_000));
 
 /** Asks the hub whether it is there: it answers itself, within a few seconds. */
 async function answers(): Promise<boolean> {

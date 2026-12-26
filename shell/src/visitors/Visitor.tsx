@@ -2,16 +2,15 @@
 // (PublicPage.tsx), the page of an account (PageView.tsx) and Explore. Nothing here leads to the board or
 // to its client, so that a visitor's page loads without them.
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { StandardBackdrop } from '../look/index.ts';
-import type { Connection } from '../parts/Connection.tsx';
 import { AlertIcon, ReloadIcon } from '../parts/icons.tsx';
 import { LoadingRows } from '../parts/Skeleton.tsx';
 import { useThemeTokens } from '../parts/hooks.ts';
 import { setLanguage, t } from '../i18n/index.ts';
-import { heardPageBuild } from '../parts/page-build.ts';
 import { HelpMark } from '../parts/Foot.tsx';
-import { HubError, hubGet, reconnectPause, type Me } from '../server/index.ts';
+import { HubError, hubGet, type Me } from '../server/index.ts';
+import { follow, type Followed, type Found } from './follow.ts';
 
 /** Why there is nothing to show: no such page or link, too many requests, or an error. */
 export type Refusal = { kind: 'gone' } | { kind: 'limited' } | { kind: 'error'; error: unknown };
@@ -21,65 +20,23 @@ export function refusalOf(error: unknown): Refusal {
   return status === 404 ? { kind: 'gone' } : status === 429 ? { kind: 'limited' } : { kind: 'error', error };
 }
 
+/** The same for whoever follows it. */
+export const foundNothing = (refusal: Refusal): Found => (refusal.kind === 'gone' ? 'gone' : 'unsaid');
+
 /** What a page that could not load says, in the page's language as it is now. */
 function loadErrorText(error: unknown): string {
   if (error instanceof HubError) return t('The server answered {status}.', { status: String(error.status) });
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Document addresses are valid 12 hours; a fresh page is fetched well before. */
-const REFRESH_MS = 60 * 60 * 1000;
-
 /**
- * A visitor's live stream, of a page or of a public link: opened once the first load worked, with
- * the connection's state. Each time it is up, `reopened` loads again: what changed between the
- * first load and the first open, or while the stream was down (the hub restarted, or closed a
- * stream that fell behind), was not heard. The stream ends when the page is switched off or the
- * link revoked: on an error it asks at once whether it still works, and gives up if not, or opens a
- * new stream after a moment if the browser closed this one. `listen` adds the stream's own events;
- * a page build is heard on every stream. The page is loaded again every REFRESH_MS, for its
- * documents' addresses. `listen` and `reopened` are kept by the caller (useCallback), since a new
- * one opens a new stream.
+ * Follows a page or a public link (follow.ts). `load`, `catchUp` and `listen` are kept by the caller (useCallback), since
+ * a new one opens a new stream. Returns what starts all of it again, for a page that could not be loaded.
  */
-export function useVisitorStream(address: string, load: () => Promise<boolean>, setConnection: (connection: Connection) => void, listen: (stream: EventSource) => void, reopened: () => void): void {
-  useEffect(() => {
-    let stopped = false;
-    let events: EventSource | null = null;
-    let retry: number | undefined;
-    const connect = (): void => {
-      if (stopped) return;
-      const stream = new EventSource(address);
-      events = stream;
-      stream.onopen = () => {
-        setConnection('live');
-        reopened();
-      };
-      listen(stream);
-      stream.addEventListener('build', (event) => heardPageBuild((JSON.parse((event as MessageEvent<string>).data) as { id: string }).id));
-      stream.onerror = () => {
-        setConnection('reconnecting');
-        void load().then((works) => {
-          if (stopped || events !== stream) return;
-          if (!works) {
-            stream.close();
-            events = null;
-            setConnection('offline');
-          } else if (stream.readyState === EventSource.CLOSED) {
-            events = null;
-            retry = window.setTimeout(connect, reconnectPause());
-          }
-        });
-      };
-    };
-    void load().then((works) => works && connect());
-    const refresh = window.setInterval(() => void load(), REFRESH_MS);
-    return () => {
-      stopped = true;
-      events?.close();
-      window.clearTimeout(retry);
-      window.clearInterval(refresh);
-    };
-  }, [address, load, setConnection, listen, reopened]);
+export function useFollowed({ address, load, catchUp, listen, setConnection }: Followed): () => void {
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => follow({ address, load, catchUp, listen, setConnection }), [address, load, catchUp, listen, setConnection, attempt]);
+  return useCallback(() => setAttempt((n) => n + 1), []);
 }
 
 /**

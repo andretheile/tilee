@@ -13,10 +13,11 @@ use tilee_storage::{Admission, Visitor};
 
 use crate::Sharing;
 
-/// How many may have one page or link open at once.
-const OPEN: usize = 20;
-/// How many of these one client may have, so that no one has all of them.
-const OF_CLIENT: usize = 3;
+/// How many may have one page or link open at once and hear at once what changes there. It is for one that is told of in a
+/// post, too. Whoever comes beyond them asks for it again now and then.
+const OPEN: usize = 200;
+/// How many of these one client may have, so that no one has all of them. Those of a whole office may be one client.
+const OF_CLIENT: usize = 10;
 
 type OfPages = Arc<Mutex<HashMap<Arc<str>, Vec<Arc<Visit>>>>>;
 
