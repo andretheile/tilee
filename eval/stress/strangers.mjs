@@ -17,7 +17,7 @@ import { failureOf } from '../load/stats.mjs';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const PASSWORD = 'a password of ten and more';
-/** The tiles that the front page offers to try (TO_TRY in shell/src/components/StartersToTry.tsx). */
+/** The tiles that the front page offers to try (TO_TRY in shell/src/gallery/StartersToTry.tsx). */
 const TO_TRY = ['st_shopping', 'st_owes', 'st_chores'];
 /** How many tiles of the gallery are in sight before anybody scrolls. */
 const IN_SIGHT = 8;

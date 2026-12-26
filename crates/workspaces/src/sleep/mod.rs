@@ -25,6 +25,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_kit::limits::Wait;
 use tilee_kit::settings::{Env, Wrong};
@@ -97,7 +98,8 @@ impl Known {
 }
 
 /// How a workspace sleeps, for its account's pages.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(rename = "WorkspaceSleep")]
 pub struct Sleeping {
     pub state: SleepState,
     pub since: Time,

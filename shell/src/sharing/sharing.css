@@ -1224,7 +1224,7 @@
   margin: 0 8px 6px;
 }
 
-/* A prepared question's card (AskPrepared.tsx), with a second line under some of its facts. */
+/* A prepared question's card (PreparedAsk.tsx), with a second line under some of its facts. */
 .prepared-ask {
   overflow-wrap: anywhere;
 }

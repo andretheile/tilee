@@ -83,7 +83,8 @@ pub struct List {
 
 /// An entry as the page gets it.
 #[derive(Serialize, JsonSchema)]
-#[schemars(rename = "NoticeEntry")]
+// The facts of each kind have names of their own.
+#[schemars(rename = "NoticeEntry", extend("additionalProperties" = true))]
 struct Entry<'a> {
     #[serde(flatten)]
     #[schemars(with = "Facts")]
@@ -101,6 +102,7 @@ struct Entry<'a> {
 
 /// What an entry is about. The others of its facts are those of its kind.
 #[derive(JsonSchema)]
+#[schemars(extend("additionalProperties" = true))]
 #[expect(dead_code, reason = "it only says what every area's facts have")]
 struct Facts {
     kind: String,

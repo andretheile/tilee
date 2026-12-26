@@ -10,8 +10,8 @@ mod routes;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use schemars::JsonSchema;
 use serde::Serialize;
-use serde_json::{Value, json};
 use tilee_boards::{Address, Board, TileId, View};
 use tilee_kit::{Answer, Everyone};
 use tilee_rules::addresses::Tile;
@@ -43,7 +43,8 @@ pub(crate) struct Look {
     pub site: Option<Site>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(rename = "SiteInfo")]
 pub(crate) struct Site {
     pub name: TileName,
     /// Where everybody finds it, once it is published.
@@ -66,16 +67,24 @@ pub(crate) struct Theirs {
 }
 
 /// In which ways somebody has a tile.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(untagged)]
+#[schemars(inline)]
 pub(crate) enum Via {
     Here(Vec<Way>),
-    Elsewhere([&'static str; 1]),
+    Elsewhere([Elsewhere; 1]),
+}
+
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(inline)]
+pub(crate) enum Elsewhere {
+    Server,
 }
 
 impl Via {
     /// Somebody on another server gave it to them.
-    pub const SERVER: Self = Self::Elsewhere(["server"]);
+    pub const SERVER: Self = Self::Elsewhere([Elsewhere::Server]);
 }
 
 impl Theirs {
@@ -163,9 +172,22 @@ impl Sharing {
     }
 }
 
-/// How a tile of somebody else's shows another site. It is there only when its owner allowed that site.
-pub(crate) fn frame(embed: &Embed) -> Value {
-    json!({ "url": embed.url, "host": embed.host(), "allowed": true })
+/// How a tile of somebody else's shows another site.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "EmbedShown")]
+pub(crate) struct Frame {
+    url: String,
+    /// As it is allowed: with its port, when that is not 443.
+    host: String,
+    /// The tile is there only when its owner allowed that site.
+    #[schemars(extend("const" = true))]
+    allowed: bool,
+}
+
+impl Frame {
+    pub fn of(embed: &Embed) -> Self {
+        Self { url: embed.url.clone(), host: embed.host(), allowed: true }
+    }
 }
 
 /// `None` whatever the reason that the viewer does not have it.

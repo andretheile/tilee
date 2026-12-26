@@ -3,11 +3,9 @@
 
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
-import { underAnswer, underMessage } from '../components/Chat.tsx';
+import { underAnswer } from '../chat/index.ts';
 import { inBar } from '../components/Chrome.tsx';
-import { givenOf } from '../components/OtherServers.tsx';
 import { settingsSections } from '../components/settings-entries.ts';
-import { audienceSentence } from '../components/Tile.tsx';
 import {
   ArrangeMorning,
   ChannelsPanel,
@@ -26,9 +24,10 @@ import {
   type Surroundings,
 } from '../day/index.ts';
 import { useLanguage } from '../i18n/index.ts';
-import { whenLeaving } from '../server/index.ts';
+import { useKept, whenLeaving } from '../server/index.ts';
 import { parseWidgetRef } from '../shared/index.ts';
-import { shownTitle } from '../tile-names.ts';
+import { shownTitle } from '../tile/index.ts';
+import { audienceIn, audienceSentence, givenIn, otherServers, shares } from '../sharing/index.ts';
 import { Bell } from './notices/Bell.tsx';
 
 type State = ReturnType<typeof client.getState>;
@@ -39,9 +38,9 @@ export const today = new Today({
   refresh: () => client.refreshBoard(),
 });
 
-underAnswer.add({ load: () => void routines.load(), Card: RoutineCards });
-underAnswer.add({ load: () => void fits.load(), Card: FitCards });
-underMessage.add(({ message: { playbooks }, titleOf }) => playbooks && playbooks.length > 0 && <PlaybooksChanged names={playbooks} titleOf={titleOf} />);
+underAnswer.add({ at: 'routines', load: () => void routines.load(), OfRun: RoutineCards });
+underAnswer.add({ at: 'rules', load: () => void fits.load(), OfRun: FitCards });
+underAnswer.add({ at: 'playbooks', OfAnswer: ({ message: { playbooks }, titleOf }) => playbooks && playbooks.length > 0 && <PlaybooksChanged names={playbooks} titleOf={titleOf} /> });
 
 inBar.add(Bell);
 
@@ -57,37 +56,26 @@ whenLeaving(() => {
   return forgetThisDevice([board?.user, me?.handle].filter((account) => account !== undefined));
 });
 
-/** What does not change with the state. */
-const DOES: Pick<Surroundings, 'chooseAgent' | 'askAssistant' | 'loadAgents' | 'loadLevel'> = {
-  chooseAgent: (agent) => client.setActiveAgent(agent),
-  askAssistant: (text) => client.askAssistant(text),
-  // A board on the hub has no agents.
-  loadAgents: () => void (client.getState().workspaceMode !== 'hub' && client.loadAgents()),
-  loadLevel: () => void client.loadModels(),
-};
-
 const accountOf = (board: State['board']): string | null => (board?.mode === 'server' ? board.user : null);
 
 function useAround(state: State): Surroundings {
-  const { board, workspaceMode, agents, models, shares, otherServers } = state;
+  const { board, workspaceMode } = state;
+  const [shared, away] = [useKept(shares).value, useKept(otherServers).value];
   // A tile's title is in the page's language.
   const language = useLanguage();
   return useMemo(
     () => ({
-      ...DOES,
       appName: board?.appName ?? '',
       account: accountOf(board),
       onHub: workspaceMode === 'hub',
       workspace: board?.workspace ?? null,
-      agents,
-      level: models?.internet.routine ?? null,
       tiles: Object.entries(board?.widgets ?? {})
         .filter(([name]) => !parseWidgetRef(name))
         .map(([name, info]) => ({ name, title: shownTitle(info.manifest) }))
         .sort((a, b) => a.title.localeCompare(b.title)),
-      audienceOf: (tile) => audienceSentence(shares?.widgets[tile], givenOf({ otherServers }, tile)),
+      audienceOf: (tile) => audienceSentence({ audience: audienceIn(shared, tile), away: givenIn(away, tile) }),
     }),
-    [board, workspaceMode, agents, models, shares, otherServers, language],
+    [board, workspaceMode, shared, away, language],
   );
 }
 

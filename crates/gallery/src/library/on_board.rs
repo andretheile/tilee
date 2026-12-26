@@ -7,9 +7,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 
 use futures_util::future::BoxFuture;
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::json;
-use tilee_boards::{Board, Part, Shown, Tile, To, View};
+use tilee_boards::{Board, Part, Shown, Tile, To, Types, View};
 use tilee_channels::{Asker, Notice};
 use tilee_kit::Answer;
 use tilee_rules::Language;
@@ -25,18 +26,22 @@ use crate::ids::Id;
 const COPIES_TOLD: usize = 50;
 
 /// A tile of the reader's that was taken from an entry: "On your board" on its card.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(rename = "TakenTile")]
 pub struct OnBoard {
     widget: TileName,
     title: String,
     /// The version that was taken. The number of a starter says nothing of its files, so it is left out.
     version: Option<u32>,
+    /// There is a newer version that it can be updated to.
     newer: bool,
 }
 
 /// There is something new for a tile: this version, or other files of a starter.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(inline)]
 pub struct Newer {
+    /// The files of a starter have no version.
     to: Option<u32>,
 }
 
@@ -114,8 +119,14 @@ impl Library {
     }
 }
 
-/// What the library adds to a board: that there is something new for a tile (`update`).
+/// What the library adds to a board: that there is something new for a tile.
 pub struct SaysNewer(pub Weak<Library>);
+
+#[derive(Serialize, JsonSchema)]
+struct OnTile {
+    /// What it was taken from has something newer.
+    update: Newer,
+}
 
 impl Part for SaysNewer {
     fn adds<'a>(&'a self, shown: &'a mut Shown) -> BoxFuture<'a, Answer<()>> {
@@ -125,9 +136,13 @@ impl Part for SaysNewer {
                 return Ok(());
             }
             for (name, _, newer) in library.news_for(&shown.caller.account, &shown.board).await? {
-                shown.tiles.entry(name.to_string()).or_default().set("update", newer);
+                shown.tiles.entry(name.to_string()).or_default().add(OnTile { update: newer });
             }
             Ok(())
         })
+    }
+
+    fn says(&self, types: &mut Types<'_>) {
+        types.tiles_may_have::<OnTile>();
     }
 }

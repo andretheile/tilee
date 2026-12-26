@@ -1,8 +1,7 @@
 // Projects, the database, and the scripts that run at home.
 
-import { client } from '../../board-client.ts';
-import { TileRunDialog } from '../../components/TileRun.tsx';
 import { language, t } from '../../i18n/index.ts';
+import { TileRunDialog } from '../../workbench/index.ts';
 import { openSettings, tileTitle, type WordsOf } from './words.ts';
 
 export const workbenchNotices: WordsOf<'project-request' | 'setting-proposal' | 'table-grant' | 'tile-run' | 'storage-over'> = {
@@ -35,7 +34,7 @@ export const workbenchNotices: WordsOf<'project-request' | 'setting-proposal' | 
         label: t('Look at it'),
         run: () =>
           connectorId
-            ? opens((close) => <TileRunDialog client={client} connectorId={connectorId} connector={connector} widget={widget} title={title} onClose={close} />)
+            ? opens((close) => <TileRunDialog connectorId={connectorId} connector={connector} tile={widget} title={title} onClose={close} />)
             : openSettings('connectors'),
       },
     };

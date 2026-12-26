@@ -10,6 +10,7 @@ mod signing;
 
 use std::sync::Arc;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tilee_channels::{self as channels, Asker, TileChat};
@@ -54,8 +55,10 @@ struct Chosen {
     by: ChosenBy,
 }
 
-#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+/// How the agent that answers the chat was chosen.
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
+#[schemars(rename = "AgentChosenBy")]
 pub(crate) enum ChosenBy {
     User,
     /// It was the only one that was signed in.

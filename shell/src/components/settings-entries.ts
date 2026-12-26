@@ -8,7 +8,7 @@ import { fold } from '../fold.ts';
 import { t } from '../i18n/index.ts';
 import { offers } from '../parts/offers.ts';
 import { kept } from '../server/index.ts';
-import { entryName, offersAccountSettings, settingsPlace, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
+import { entryName, offersAccountSettings, offersOwnWorkspace, settingsPlace, type SettingsEntry, type SettingsFocus, type ShownEntry } from '../settings-place.ts';
 import {
   AgentIcon,
   ArrangeIcon,
@@ -37,21 +37,27 @@ import {
   UserIcon,
   UsersIcon,
 } from './icons.tsx';
-import { valueNote } from './Secrets.tsx';
-import { offersOwnWorkspace } from './WorkspaceSettings.tsx';
 
 /** An entry whose content is another area's: the page puts it here (page/). */
 export interface SettingsSection {
   entry: ShownEntry;
   Content: ComponentType<{
+    /** What of the entry to show first. */
+    focus: SettingsFocus;
     /** Goes on to another entry. */
     onOpen: (entry: ShownEntry) => void;
     /** The title over the content, in place of the entry's own; null for that one. */
     onTitle: (title: string | null) => void;
+    /** Closes the settings, over the First steps card. */
+    onFirstSteps: () => void;
   }>;
 }
 
 export const settingsSections = offers<SettingsSection>();
+
+// Which entries there are depends on them: whoever lists the entries shows them again when these change (SettingsWindow.tsx).
+const account = kept('GET /api/me');
+const identities = kept('GET /api/me/identities');
 
 /**
  * `advanced`: what few boards need, folded in the list. `admin`: an administrator's entries, about the
@@ -144,7 +150,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   secrets: {
     heading: 'data',
     icon: KeyIcon,
-    lead: () => `${t('Keys and passwords that your tiles’ scripts need. A script gets only the ones its tile names.')} ${valueNote()}`,
+    lead: () => `${t('Keys and passwords that your tiles’ scripts need. A script gets only the ones its tile names.')} ${t('The value is encrypted on this page. The server passes it on and cannot read it, and nobody can see it here again.')}`,
     words: () => t('key secret token password API credentials#search'),
   },
   // Where the server offers it: the mailbox the assistant reads in the workspace.
@@ -165,7 +171,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   projects: {
     heading: 'advanced',
     icon: FileIcon,
-    lead: (state) => t('A project is a program from a repository or as packages from PyPI, such as your own sync or someone’s open-source tool, that tiles can use. Each runs as a user of its own and reaches only the hosts listed here. Nothing is added or changed without your yes here; at most {n} projects.', { n: String(state.projects?.slots ?? 4) }),
+    lead: () => t('A project is a program from a repository or as packages from PyPI, such as your own sync or someone’s open-source tool, that tiles can use. Each runs as a user of its own and reaches only the hosts listed here. Nothing is added or changed without your yes here; at most {n} projects.', { n: String(kept('GET /api/projects').get().value?.slots ?? 4) }),
     words: () => t('repository packages PyPI Python settings Einstellungen#search'),
   },
   // Sources that publish into the account from outside.
@@ -266,8 +272,8 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   'sign-ins': {
     heading: 'account',
     icon: LinkIcon,
-    lead: (state) =>
-      state.noPassword
+    lead: () =>
+      account.get().value?.noPassword
         ? t('You sign in to your board with an account you have at another service. That service learns that you signed in here, and when; this board keeps only which service it is and the id it gives you.')
         : t('Sign in with an account you have at another service instead of typing your password. That service learns that you signed in here, and when; this board keeps only which service it is and the id it gives you. Your password stays and works as before; a new password removes every sign-in with another service and every passkey.'),
     words: () => t('password sign in service account login security#search'),
@@ -381,7 +387,7 @@ export function offeredEntries(state: ClientState, asked: ShownEntry | null = nu
     'page-accounts': true,
     lists: true,
     // Once a tile asked, or a person was told not to ask again.
-    people: server && ((state.peopleAnswers?.length ?? 0) > 0 || (state.askStops?.length ?? 0) > 0),
+    people: server && ((kept('GET /api/me/people').get().value?.answers.length ?? 0) > 0 || (kept('GET /api/me/ask-stops').get().value?.stops.length ?? 0) > 0),
     // Administrators only.
     'new-accounts': state.admin,
     // Not while acting for a page account: that session is no administrator's for the hub.
@@ -389,13 +395,13 @@ export function offeredEntries(state: ClientState, asked: ShownEntry | null = nu
     proposals: state.admin && state.board?.galleryProposals === true,
     language: true,
     // Where mail is set up, or the account has an address already.
-    address: state.mailOptions?.codes === true || Boolean(state.address),
+    address: state.mailOptions?.codes === true || Boolean(account.get().value?.address),
     timezone: true,
     // The person's own, where the server has passkeys on; not while acting for a page account.
     passkeys: state.mailOptions?.passkeys === true && !state.actor,
     // The person's own, where the server offers sign-ins through other services or the account has
     // one; not while acting for a page account.
-    'sign-ins': ((state.mailOptions?.providers?.length ?? 0) > 0 || (state.identities?.length ?? 0) > 0) && !state.actor,
+    'sign-ins': ((state.mailOptions?.providers?.length ?? 0) > 0 || (identities.get().value?.identities.length ?? 0) > 0) && !state.actor,
     // The person's own, where the server lets apps in; not while acting for a page account.
     apps: state.mailOptions?.apps === true && !state.actor,
     // The download for every account, deleting for the person's own.

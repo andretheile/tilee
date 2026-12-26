@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::json;
 use tilee_boards::{Attempt, Board, Boards, Rest, Stored, TileId, View};
@@ -57,8 +58,9 @@ pub(crate) struct Connectors {
 }
 
 /// The connector of a tile, and where the tile stands there.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "TileRunInfo")]
 pub(crate) struct Placed {
     /// The name that the tile gives.
     connector: String,

@@ -2,16 +2,15 @@
 
 import { useSyncExternalStore } from 'react';
 import { client } from '../../board-client.ts';
-import { TileUpdateDialog } from '../../components/TileUpdate.tsx';
-import { WidgetHistoryDialog } from '../../components/WidgetHistory.tsx';
+import { joinAnd, WidgetHistoryDialog } from '../../tile/index.ts';
 import { clockOrDay } from '../../day/index.ts';
+import { TileUpdateDialog } from '../../gallery/index.ts';
 import { fullTime, relativeTime } from '../../hooks.ts';
 import { t } from '../../i18n/index.ts';
 import { saidText } from '../../i18n/said.ts';
 import type { NoticeAction, NoticeWords } from '../../parts/notice.ts';
 import { canReach } from '../../rules/workspace.ts';
 import { failureWords, hasOwnPage, refreshCause, repairOffered, type RefreshStatus } from '../../shared/index.ts';
-import { joinAnd } from '../../tile-names.ts';
 import { askBuilder, openSettings, showTile, tileTitle, type Around, type Notice, type WordsOf } from './words.ts';
 
 type Failed = Notice<'refresh-failed'>;
@@ -23,7 +22,6 @@ function History({ widget, title, onClose }: { widget: string; title: string; on
     <WidgetHistoryDialog
       name={widget}
       title={title}
-      client={client}
       online={canReach(board?.workspace ?? null)}
       onClose={onClose}
       contents={hasOwnPage(board?.widgets[widget]?.manifest)}
@@ -87,7 +85,7 @@ function helps(notice: Failed, { board, now, opens }: Around, show: NoticeAction
     case 'update':
       return {
         sentence: t('There is a newer version of this tile, which may help.'),
-        action: { label: t('Look at the update'), run: () => opens((close) => <TileUpdateDialog client={client} widget={widget} title={title} onClose={close} />) },
+        action: { label: t('Look at the update'), run: () => opens((close) => <TileUpdateDialog widget={widget} title={title} onClose={close} />) },
       };
     case 'script':
       return null;

@@ -1,11 +1,11 @@
-// The second step of the First steps card (FirstSteps.tsx): the looks as in the Look settings, without
+// The second step of the First steps card (entry/first-visit/): the looks as in the Look settings, without
 // the styles from before them. A press shows a look on the board behind the card at once and stores
 // nothing (client.previewTheme); "Continue with this look" stores it, "Skip" keeps the one the board has. Who
 // leaves the step without either finds the board as it was.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ThemeFile, ThemeStyle } from '../shared/index.ts';
-import type { BoardClient } from '../client.ts';
+import { boardWithEdits, editWaits, type BoardClient } from '../client.ts';
 import { revealNextLook } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { tidyTheme, withStyle } from '../theme-file.ts';
@@ -15,17 +15,26 @@ import { WaitingForWorkspace } from './Waking.tsx';
 
 interface Props {
   client: BoardClient;
+  /** The person took a look, by its name, or skipped (null). */
+  onDone: (look: string | null) => void;
+}
+
+export function ChooseLook({ client, onDone }: Props) {
+  const state = useSyncExternalStore(client.subscribe, client.getState);
+  const own = state.board?.theme;
+  return own && <Choice client={client} own={own} shown={boardWithEdits(state)?.theme ?? own} waiting={editWaits(state, 'theme')} onDone={onDone} />;
+}
+
+interface ChoiceProps extends Props {
   /** The board's own theme. */
   own: ThemeFile;
   /** What the page shows: the same, the look the person tries, or the one on its way to the board. */
   shown: ThemeFile;
   /** The look on its way waits for the workspace to wake. */
   waiting: boolean;
-  /** The person took a look, by its name, or skipped (null). */
-  onDone: (look: string | null) => void;
 }
 
-export function ChooseLook({ client, own, shown, waiting, onDone }: Props) {
+function Choice({ client, own, shown, waiting, onDone }: ChoiceProps) {
   const [saving, setSaving] = useState(false);
   // Left without an answer, the step takes back what it showed.
   useEffect(() => () => client.previewTheme(null), [client]);

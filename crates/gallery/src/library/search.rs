@@ -8,6 +8,8 @@ use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
+use schemars::JsonSchema;
+use serde::Serialize;
 use tilee_boards::{Board, Tile, View};
 use tilee_document::in_language;
 use tilee_kit::Answer;
@@ -29,6 +31,15 @@ pub struct Search {
     near: Option<Near>,
     shelf: Arc<Shelf>,
     own: Option<Arc<Board>>,
+}
+
+/// How it was searched.
+#[derive(Clone, Copy, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline)]
+pub enum By {
+    Meaning,
+    Words,
 }
 
 /// Something that fits.
@@ -64,9 +75,8 @@ impl Library {
 }
 
 impl Search {
-    /// How it was searched.
-    pub const fn by(&self) -> &'static str {
-        if self.near.is_some() { "meaning" } else { "words" }
+    pub const fn by(&self) -> By {
+        if self.near.is_some() { By::Meaning } else { By::Words }
     }
 
     /// How well a match fits, as far as that says something to others: by words it is only an order.

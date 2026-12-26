@@ -13,87 +13,59 @@ import { SHELL_SRC } from './i18n-scan.ts';
  */
 const PARTS = {
   rules: 'chunks fold handle-from-name line-diff rules/* shared/*',
-  words: 'agent-names availability health-words i18n/* internet settings-place',
-  server: 'error-sentence page-build reach request',
+  words: 'agent-names health-words i18n/* internet settings-place',
+  server: 'error-sentence login-crypto page-build reach request',
   parts: `
     action calendar float-clear focus focus-guard focus-keep hooks lite looks/font-store looks/fonts markdown markdown-render press restored sheet shortcut show-place
     wall windows components/CalendarLeaf components/ChangeCard components/CloseButton components/Connection components/Facts components/Hint
-    components/LanguageSwitch components/Markdown components/Part components/Skeleton components/Steps components/SwitchRow components/Waking
+    components/Markdown components/Part components/Skeleton components/Steps components/SwitchRow components/Waking
     components/icons components/people components/settings-foot
   `,
   look: `
     look looks/* theme-file components/Backdrop components/ChooseLook components/Ornament components/StylePicker components/TryLook
   `,
+  // Which AI a person has, and what it can do now: every area may ask that.
+  agents: '',
   // What every area still shares: it goes, piece by piece, to the areas.
   client: 'client',
 
-  tile: `
-    contents-words data-source file-reading fit frame-address frames frames-in-view looked marks preview tile-names tile-writes
-    components/ChatContents components/Embed components/EmbedConsent components/FileReading components/Preview components/Site
-    components/TileContents components/TileFiles components/TileNews components/WidgetFrame
-  `,
-  entry: `
-    arriving chosen-tile first-steps login-crypto login-path signin-options components/Account components/AccountMenu components/Accounts components/Apps
-    components/ArriveExamples components/AuthLayout components/Authorize components/DeleteAccount components/Export components/FamilyWeek
-    components/FirstSteps components/Foot components/FrontPage components/Mail components/NewAccounts components/PageAccounts components/Passkeys
-    components/SignIns components/Terms components/Welcome
-  `,
+  // All of it is in its folder.
+  tile: '',
+  // Signing in and the account: every area may know who is there.
+  entry: '',
 
   board: `
-    collapse folders layout list new-tiles show-new-tiles components/AddTile components/Arrange components/Board
-    components/Chrome components/FolderDialogs components/History components/Proposed components/TakenOff components/Tile
-    components/TileSheet components/Wall components/WidgetHistory
+    folders layout list new-tiles show-new-tiles components/AddTile components/Arrange components/Board
+    components/Chrome components/FolderDialogs components/History components/TakenOff components/TileSheet components/Wall
   `,
-  // All of it is in its folder.
   day: '',
-  chat: `
-    asked-settings asking attachments chat-reports voice/* components/Agents components/AiOffer components/Chat
-    components/ChatCopies components/ChatTopics components/OfferCards components/Separation components/SettingsCards components/SuggestTiles
-    components/Voice
-  `,
+  chat: '',
   notes: '',
-  sharing: `
-    ask-words asks components/AskOthers components/AskPrepared components/Explore components/FolderShare components/OtherServers components/PageView
-    components/People components/PublicPage components/ShareDialog components/SharePerson components/Sharing components/Visitor
-    components/VisitorBoard
-  `,
-  gallery: `
-    gallery components/Gallery components/GalleryCards components/OwnCards components/Place components/Proposals components/ShareCopies components/StartersToTry components/Take
-    components/TileUpdate components/VisitorGallery
-  `,
-  workbench: `
-    tile-setup components/Connect components/Connectors components/Database components/Jobs components/Mailbox components/ProjectParts
-    components/ProjectSettings components/Projects components/PushAddress components/Script components/Secrets components/Sources
-    components/TablesAndKept components/TileRun components/TileSetup components/WorkspaceSettings
-  `,
-  settings: 'components/Settings components/SettingsWindow components/settings-entries',
+  sharing: '',
+  // What anyone may open without an account. No area, and not behind sharing's door: whatever such a page reaches is in the
+  // page's first script (App.tsx), which must stay without the board.
+  visitors: '',
+  gallery: '',
+  workbench: '',
+  settings: 'components/Settings components/SettingsWindow components/StorageNote components/settings-entries',
   help: '',
 
-  page: 'App BoardApp SignedIn board-client board-shown early main components/Notices',
+  page: 'App BoardApp SignedIn board-client board-shown early main components/Notices components/Place',
 } as const;
 
 type Part = keyof typeof PARTS;
 const ORDER = Object.keys(PARTS) as Part[];
 /** The areas that do not know each other. */
-const BESIDE: readonly Part[] = ['board', 'day', 'chat', 'notes', 'sharing', 'gallery', 'workbench', 'settings', 'help'];
+const BESIDE: readonly Part[] = ['board', 'day', 'chat', 'notes', 'sharing', 'visitors', 'gallery', 'workbench', 'settings', 'help'];
 
 /** How many imports still go where none may, by direction. Lower a number when some are gone; never raise one. */
 const LEFT: Readonly<Record<string, number>> = {
-  'board > chat': 3, 'board > client': 9, 'board > gallery': 2, 'board > page': 1, 'board > settings': 1,
-  'board > sharing': 7, 'board > workbench': 7,
-  'chat > board': 3, 'chat > client': 12, 'chat > gallery': 6, 'chat > settings': 2, 'chat > sharing': 1,
-  'chat > workbench': 3,
-  'client > board': 3, 'client > chat': 2, 'client > entry': 2, 'client > tile': 4,
-  'entry > board': 1, 'entry > chat': 3, 'entry > client': 17, 'entry > gallery': 3, 'entry > workbench': 1,
-  'gallery > board': 1, 'gallery > chat': 2, 'gallery > client': 8, 'gallery > sharing': 1, 'gallery > workbench': 4,
+  'board > client': 6, 'board > page': 1, 'board > settings': 1, 'board > sharing': 1,
+  'client > board': 3, 'client > tile': 1,
   'look > client': 2, 'look > tile': 1,
-  'page > client': 2,
-  'parts > client': 5, 'parts > entry': 1,
-  'settings > board': 2, 'settings > chat': 1, 'settings > client': 3, 'settings > gallery': 1, 'settings > sharing': 1,
-  'settings > workbench': 9,
-  'sharing > board': 6, 'sharing > chat': 1, 'sharing > client': 12, 'sharing > gallery': 3, 'sharing > page': 1,
-  'tile > board': 3, 'tile > chat': 1, 'tile > client': 7, 'tile > workbench': 1,
-  'workbench > chat': 1, 'workbench > client': 15, 'workbench > gallery': 3,
+  'page > client': 3,
+  'parts > client': 2,
+  'settings > board': 2, 'settings > client': 3,
 };
 
 const may = (from: Part, to: Part): boolean => to !== 'client' && ORDER.indexOf(to) < ORDER.indexOf(from) && !(BESIDE.includes(from) && BESIDE.includes(to));

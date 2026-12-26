@@ -59,6 +59,7 @@ use crate::Language;
 use crate::checked::words;
 use crate::clock::Zone;
 
+pub use form::Plain;
 pub use said::listed;
 
 /// What must fit, in its one form: what is read from the JSON of somebody else ([`TryFrom`], whose error is a sentence

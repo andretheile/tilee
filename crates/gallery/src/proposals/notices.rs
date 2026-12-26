@@ -4,8 +4,10 @@
 use std::sync::{Arc, Weak};
 
 use futures_util::future::BoxFuture;
+use schemars::JsonSchema;
+use serde::Serialize;
 use serde_json::json;
-use tilee_boards::{Boards, Part, Shown, To, View};
+use tilee_boards::{Boards, Part, Shown, To, Types, View};
 use tilee_channels::{Asker, Notice};
 use tilee_kit::Answer;
 
@@ -26,17 +28,29 @@ pub fn begin(proposals: &Arc<Proposals>, On { channels, boards, .. }: &On<'_>) {
     });
 }
 
-/// Tells a page that tiles can be proposed (`galleryProposals`).
+/// Tells a page that tiles can be proposed.
 struct SaysThatOneCan;
+
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct OnBoard {
+    /// The person can propose tiles to the gallery.
+    #[schemars(extend("const" = true))]
+    gallery_proposals: bool,
+}
 
 impl Part for SaysThatOneCan {
     fn adds<'a>(&'a self, shown: &'a mut Shown) -> BoxFuture<'a, Answer<()>> {
         Box::pin(async move {
             if let To::Page { .. } = shown.to {
-                shown.answer.set("galleryProposals", true);
+                shown.answer.add(OnBoard { gallery_proposals: true });
             }
             Ok(())
         })
+    }
+
+    fn says(&self, types: &mut Types<'_>) {
+        types.answer_may_have::<OnBoard>();
     }
 }
 

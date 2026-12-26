@@ -16,6 +16,7 @@ use std::sync::LazyLock;
 
 use indexmap::IndexMap;
 use regex::Regex;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use url::Url;
@@ -51,8 +52,9 @@ const VERSION_MAX: u32 = 1_000_000;
 
 /// A tile's `widget.json`, in which everything is right. What it does not have, the file did not say, or not rightly. As
 /// JSON it is what a board tells its owner of a tile.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "WidgetManifest")]
 pub struct Manifest {
     version: Version,
     pub title: String,
@@ -88,6 +90,7 @@ pub struct Manifest {
     pub project: Option<projects::Name>,
     /// It is made to know the people it is shared with. That is its word alone: it switches nothing on.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(extend("const" = true))]
     pub people: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refresh: Option<Refresh>,
@@ -108,7 +111,8 @@ pub struct Manifest {
 }
 
 /// Columns and rows of the grid.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WidgetSize")]
 pub struct Size {
     pub w: u32,
     pub h: u32,
@@ -122,14 +126,16 @@ impl Default for Size {
 }
 
 /// Another site in a frame.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(rename = "WidgetEmbed")]
 pub struct Embed {
     /// An https address without a name and a password.
     pub url: String,
 }
 
 /// A tile's words in one language; one that is left out is the tile's own.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(rename = "ManifestWords")]
 pub struct Words {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -144,7 +150,8 @@ pub struct Words {
 }
 
 /// `from` of a copy: the entry of the library, the starter or the idea it was taken from.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(rename = "WidgetFrom")]
 pub struct TakenFrom {
     pub entry: String,
     pub version: u32,

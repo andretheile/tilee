@@ -10,6 +10,7 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -35,7 +36,7 @@ const CONTRAST: f64 = 7.0;
 const BASES: [Style; 3] = [Style::Day, Style::Lines, Style::Terminal];
 
 /// A look of a person's own that can be worn.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 pub struct OwnLook {
     title: String,
     /// The title in a language, where it has another one there.

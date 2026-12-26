@@ -41,6 +41,7 @@ pub struct Hub {
     /// What the hub's program calls of the area.
     pub area: Tiles,
     page: Router,
+    routes: Routes,
     tiles: Router,
     log: Arc<Mutex<Vec<String>>>,
     data: Arc<TempDir>,
@@ -114,8 +115,8 @@ impl Hub {
             Gallery::new(&env, &tilee_gallery::On { kit: &kit, net: &net, channels: &channels, workspaces: &workspaces, boards: &boards, workbench: &workbench, chat: &chat })
                 .unwrap();
         let tiles = Tiles::new(&env, &On { kit: &kit, channels: &channels, boards: &boards, chat: &chat, scripts: &scripts, gallery: &gallery }).unwrap();
-        let page = tiles.routes().and(boards.routes()).and(chat.routes()).and(gallery.routes()).and(tokens()).serve(&kit);
-        Self { page, tiles: tiles.serve(Routes::new()), area: tiles, kit, boards, channels, clock, log, data }
+        let routes = tiles.routes().and(boards.routes()).and(chat.routes()).and(gallery.routes()).and(tokens());
+        Self { page: routes.clone().serve(&kit), routes, tiles: tiles.serve(Routes::new()), area: tiles, kit, boards, channels, clock, log, data }
     }
 
     pub async fn sql(&self, sql: &str) {
@@ -177,10 +178,15 @@ impl Hub {
         self.area.is_host_of_a_site()(host)
     }
 
-    /// The status and the JSON of what is asked for at the page's address by a person, or by their workspace (`bw_anna`).
+    /// The status and the JSON of what is asked for at the page's address by a person, or by their workspace (`bw_anna`). It is
+    /// what its route says that it gives.
     pub async fn asks(&self, who: &str, method: &str, path: &str, body: impl Into<Body>) -> (u16, Value) {
         let got = self.answers(who, method, path, body).await;
-        (got.status, serde_json::from_slice(&got.body).unwrap_or_else(|_| got.text().into()))
+        let body = serde_json::from_slice(&got.body).unwrap_or_else(|_| got.text().into());
+        if (200..300).contains(&got.status) {
+            self.routes.gives(method, path, &body).unwrap_or_else(|why| panic!("{method} {path}: {why}"));
+        }
+        (got.status, body)
     }
 
     pub async fn answers(&self, who: &str, method: &str, path: &str, body: impl Into<Body>) -> Got {

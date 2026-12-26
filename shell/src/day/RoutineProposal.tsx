@@ -3,6 +3,7 @@
 
 import { useEffect, type ReactNode } from 'react';
 import { useAction } from '../action.ts';
+import { models } from '../agents/index.ts';
 import { ChangeCard } from '../components/ChangeCard.tsx';
 import { CheckIcon, GlobeIcon, SpinnerIcon, TrashIcon, WarningIcon } from '../components/icons.tsx';
 import { t, tx } from '../i18n/index.ts';
@@ -11,7 +12,7 @@ import { useKept, type Routine } from '../server/index.ts';
 import { APP_PROPOSED } from '../shared/index.ts';
 import { differences, errorText, proposalWhen, routineChanges, routineInternet, scheduleText, whereToChange } from './routine-words.ts';
 import { deleteRoutine, refuseChange, routines, takeChange, updateRoutine } from './routines.ts';
-import { useSurroundings } from './surroundings.ts';
+import { useRunner } from './runner.ts';
 
 /**
  * What a run proposes that a routine the user allowed does instead, in the chat under its answer and in
@@ -47,15 +48,15 @@ interface ProposalProps {
  * its whole prompt. Allow lets it run; Discard deletes it.
  */
 export function RoutineProposal({ routine, titleOf, place }: ProposalProps) {
-  const around = useSurroundings();
+  const runner = useRunner();
   const { busy, error, run } = useAction(errorText);
   // The level the routine runs at needs the user's level for routines.
-  const levelKnown = around.level !== null;
+  const levelKnown = runner.level !== null;
   useEffect(() => {
-    if (!levelKnown) around.loadLevel();
+    if (!levelKnown) void models.load();
     // Asked for once, when the card is first shown.
   }, []);
-  const internet = routineInternet(around, routine);
+  const internet = routineInternet(runner, routine);
   const act = (which: 'allow' | 'discard') => run(() => (which === 'allow' ? updateRoutine(routine.id, { approved: true }) : deleteRoutine(routine.id)), which);
   if (routine.approved) return <Allowed routine={routine} />;
   return (

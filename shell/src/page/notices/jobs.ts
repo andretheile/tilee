@@ -1,17 +1,16 @@
 // The jobs of the person's tiles.
 
-import { client } from '../../board-client.ts';
-import { jobErrorText } from '../../components/Jobs.tsx';
 import { notices } from '../../day/index.ts';
 import { t } from '../../i18n/index.ts';
 import { saidText } from '../../i18n/said.ts';
 import type { NoticeAction } from '../../parts/notice.ts';
 import { boardPathOf } from '../../sheet.ts';
+import { jobErrorText, putAwayJob, startJob, startRequested } from '../../workbench/index.ts';
 import { goTo, onTheTile, tileTitle, type Around, type Notice, type WordsOf } from './words.ts';
 
 /** The job an entry is about, and its last run where that is the one the entry is about. */
-function jobOf({ state }: Around, notice: { tile: { widget: string }; job: string; run?: string }) {
-  const job = state.jobs?.jobs.find((one) => one.widget === notice.tile.widget && one.job === notice.job);
+function jobOf({ jobs }: Around, notice: { tile: { widget: string }; job: string; run?: string }) {
+  const job = jobs?.jobs.find((one) => one.widget === notice.tile.widget && one.job === notice.job);
   return { job, run: job?.run?.id === notice.run ? job?.run : null, title: job?.title || notice.job };
 }
 
@@ -24,16 +23,16 @@ function startAgain(notice: Notice<'job-failed'>, around: Around): NoticeAction 
   if (run?.code === 'job_changed') {
     return { label: t('Look at it'), run: () => goTo(boardPathOf(board.board.pinned, widget), `article.tile[data-widget="${CSS.escape(widget)}"] .tile-menu-button`) };
   }
-  return { label: t('Start again'), stays: true, run: () => client.startJob(widget, notice.job, job.digest, run?.input ?? undefined) };
+  return { label: t('Start again'), stays: true, run: () => startJob(job, run?.input ?? undefined) };
 }
 
 export const jobNotices: WordsOf<'job-request' | 'job-failed' | 'job-done'> = {
   'job-request': (notice, around) => {
-    const request = around.state.jobs?.requests.find(({ id }) => id === notice.request);
+    const request = around.jobs?.requests.find(({ id }) => id === notice.request);
     return {
       title: t('The builder asks to start {job}', { job: request?.title || jobOf(around, notice).title }),
       sentence: t('On the tile “{tile}”. Nothing runs until you start it.', { tile: tileTitle(around.board, notice.tile) }),
-      action: { label: t('Start'), stays: true, run: () => client.answerJobRequest(notice.request, true, request?.input ?? undefined) },
+      action: { label: t('Start'), stays: true, run: () => startRequested(notice.request, request?.input ?? undefined) },
       errorText: jobErrorText,
     };
   },
@@ -48,7 +47,7 @@ export const jobNotices: WordsOf<'job-request' | 'job-failed' | 'job-done'> = {
         label: t('Put this result away'),
         name: t('Put the result of {job} away', { job }),
         run: async () => {
-          await client.putAwayJob(notice.run);
+          await putAwayJob(notice.run);
           await notices.load();
         },
       },

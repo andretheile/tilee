@@ -3,6 +3,7 @@
 
 use std::fmt;
 
+use schemars::JsonSchema;
 use serde::{Serialize, Serializer};
 use serde_json::{Map, Value};
 
@@ -22,8 +23,9 @@ const JOB_LONGEST: u64 = 12 * HOUR;
 const PLACES_MAX: usize = 8;
 
 /// The script that fetches the tile's contents again and again.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "WidgetRefresh")]
 pub struct Refresh {
     pub command: String,
     pub every: Every,
@@ -31,20 +33,23 @@ pub struct Refresh {
     pub secrets: Vec<SecretName>,
     /// Outside its window too it runs while nobody looks: a workspace that sleeps is woken for it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(extend("const" = true))]
     pub while_asleep: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub window: Option<Window>,
 }
 
 /// A span of time as the file writes it: a number and `m`, `h` or `d`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, JsonSchema)]
+#[schemars(inline, with = "String")]
 pub struct Every {
     text: String,
     ms: u64,
 }
 
 /// The script that connects a service, which only the person starts.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(rename = "WidgetConnect")]
 pub struct Connect {
     pub command: String,
     /// What the button says.
@@ -54,7 +59,8 @@ pub struct Connect {
 }
 
 /// A long script that the person starts.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[schemars(rename = "WidgetJob")]
 pub struct Job {
     pub command: String,
     pub title: String,
@@ -68,14 +74,16 @@ pub struct Job {
 }
 
 /// The refresh script runs at a connector of the account and never in the workspace.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "WidgetRunsAt")]
 pub struct RunsAt {
     pub connector: ConnectorName,
     /// What it wants to reach there; the person gives the addresses.
     pub reaches: Vec<Place>,
     /// The tile has something that a connector does not run, so its script runs nowhere.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(extend("const" = true))]
     refused: bool,
     /// The codes of the problems that say what.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -83,7 +91,8 @@ pub struct RunsAt {
 }
 
 /// A place in a home's network.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(rename = "WidgetReach")]
 pub struct Place {
     /// The script finds the address in `BOARD_REACH_<NAME>`.
     pub name: String,

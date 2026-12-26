@@ -4,6 +4,7 @@
 //! of each publish by a source, and believes a tile only as far as the two agree.
 
 use rusqlite::{OptionalExtension as _, params};
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_kit::{Answer, Everyone};
 use tilee_rules::manifest::Manifest;
@@ -51,8 +52,9 @@ pub struct Whose {
 }
 
 /// Who is said to have made a page.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "camelCase")]
+#[schemars(rename = "PageAuthor")]
 pub enum Author {
     Gallery {
         name: String,

@@ -3,7 +3,7 @@
 // the two is right.
 
 import { useEffect, useState } from 'react';
-import type { DataEntry } from '../data-source.ts';
+import type { DataEntry } from '../tile/index.ts';
 import { t } from '../i18n/index.ts';
 import { stampOf, thingIn, tileIn, type Thing, type TileAddress } from '../rules/note-tiles.ts';
 import type { NoteFactShown } from '../server/index.ts';

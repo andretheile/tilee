@@ -4,10 +4,11 @@ use std::collections::BTreeMap;
 
 use axum::extract::State;
 use axum::response::Json;
-use axum::routing::get;
-use serde::{Deserialize, Deserializer};
-use serde_json::{Map, Value, json};
-use tilee_kit::{Account, Answer, Caller, Refusal, Routes, Sent, Who};
+use schemars::{JsonSchema, Schema};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Map, Value};
+use tilee_kit::typed::{Body, get};
+use tilee_kit::{Account, Answer, Caller, Refusal, Routes, Who};
 use tilee_rules::agents::{Agent, NoModelName};
 use tilee_rules::internet::{Level, Site};
 
@@ -21,34 +22,121 @@ pub(crate) fn of(chat: &Chat) -> Routes {
     Routes::new().at("/api/agents/models", Who::PERSON, get(read).put(change).with_state(chat.clone()))
 }
 
-async fn read(State(chat): State<Chat>, caller: Caller) -> Answer<Json<Value>> {
+type OfAgents<T> = BTreeMap<&'static str, T>;
+
+/// What was chosen, for every agent there may be.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "ModelsChosen")]
+struct Chosen {
+    /// How much of the internet the runs of the assistant and of routines have.
+    internet: Internet,
+    #[schemars(with = "BTreeMap<Agent, Kinds>", transform = all_are_there)]
+    settings: OfAgents<Kinds>,
+}
+
+/// The same, with what there is to choose from.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "Models")]
+struct All {
+    #[schemars(with = "BTreeMap<Agent, Choices>", transform = all_are_there)]
+    choices: OfAgents<Choices>,
+    #[schemars(with = "BTreeMap<Agent, Kinds>", transform = all_are_there)]
+    defaults: OfAgents<Kinds>,
+    internet: Internet,
+    internet_defaults: Defaults,
+    #[schemars(with = "BTreeMap<Agent, Kinds>", transform = all_are_there)]
+    settings: OfAgents<Kinds>,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "ModelChoices")]
+struct Choices {
+    /// The levels at which it can think, the lowest first; none where its CLI has none.
+    efforts: &'static [&'static str],
+    /// Its person may type another name.
+    models: Vec<String>,
+}
+
+/// The levels of who chose none.
+#[derive(Serialize, JsonSchema)]
+#[schemars(inline)]
+struct Defaults {
+    assistant: Level,
+    routine: Level,
+}
+
+/// Says of a map, and of those in it, that it has something for each of its names.
+fn all_are_there(schema: &mut Schema) {
+    let Some(named) = schema.get_mut("properties").and_then(Value::as_object_mut) else { return };
+    let names = named.keys().cloned().collect::<Vec<_>>();
+    named.values_mut().filter_map(|each| each.try_into().ok()).for_each(all_are_there);
+    schema.insert("required".to_owned(), names.into());
+}
+
+async fn read(State(chat): State<Chat>, caller: Caller) -> Answer<Json<All>> {
     let look = chat.kit.look(&caller.account, |own| {
-        let choices = Agent::ALL.into_iter().map(|agent| Ok((agent.as_str(), json!({ "models": models(own, agent)?, "efforts": efforts(agent) }))));
+        let choices = Agent::ALL.into_iter().map(|agent| Ok((agent.as_str(), Choices { efforts: efforts(agent), models: models(own, agent)? })));
         let defaults = Agent::ALL.map(|agent| (agent.as_str(), Kind::ALL.map(|kind| (kind, kind.default_of(agent))).into()));
         let Internet { assistant, routine, .. } = Internet::default();
-        let mut settings = stand(own)?;
-        settings["defaults"] = json!(BTreeMap::<_, Kinds>::from(defaults));
-        settings["choices"] = json!(choices.collect::<Answer<BTreeMap<_, _>>>()?);
-        settings["internetDefaults"] = json!({ "assistant": assistant, "routine": routine });
-        Ok(Json(settings))
+        let Chosen { internet, settings } = Chosen::of(own)?;
+        Ok(Json(All { choices: choices.collect::<Answer<_>>()?, defaults: defaults.into(), internet, internet_defaults: Defaults { assistant, routine }, settings }))
     });
     look.await
 }
 
-async fn change(State(chat): State<Chat>, caller: Caller, sent: Sent) -> Answer<Json<Value>> {
-    let choice = Choice::read(sent.json(16 * 1024).await?)?;
+async fn change(State(chat): State<Chat>, caller: Caller, sent: Body<Wanted>) -> Answer<Json<Chosen>> {
+    let choice = Choice::read(sent.sent().json(16 * 1024).await?)?;
     let kit = chat.kit.clone();
     let change = kit.change_as(&caller, move |own| {
         chat.chooses(own, choice)?;
-        Ok(Json(stand(own)?))
+        Ok(Json(Chosen::of(own)?))
     });
     change.await
 }
 
-/// What was chosen, for every agent there may be.
-fn stand(own: &Account<'_>) -> Answer<Value> {
-    let settings = Agent::ALL.into_iter().map(|agent| Ok((agent.as_str(), all_chosen(own, agent)?))).collect::<Answer<BTreeMap<_, _>>>()?;
-    Ok(json!({ "settings": settings, "internet": Internet::of(own)? }))
+impl Chosen {
+    fn of(own: &Account<'_>) -> Answer<Self> {
+        let settings = Agent::ALL.into_iter().map(|agent| Ok((agent.as_str(), all_chosen(own, agent)?)));
+        Ok(Self { internet: Internet::of(own)?, settings: settings.collect::<Answer<_>>()? })
+    }
+}
+
+/// What a page sends to choose anew, as [`Choice::read`] reads it: some kinds of an agent's runs, how much of the internet
+/// runs have, or both. All that it does not name stays.
+#[derive(JsonSchema)]
+#[expect(dead_code, reason = "it only says so to the page")]
+#[schemars(rename = "ModelsChoice")]
+struct Wanted {
+    agent: Option<Agent>,
+    /// Null goes back to the default.
+    #[schemars(extend("null" = true))]
+    builder: Option<WantedSetting>,
+    #[schemars(extend("null" = true))]
+    assistant: Option<WantedSetting>,
+    #[schemars(extend("null" = true))]
+    routine: Option<WantedSetting>,
+    internet: Option<WantedInternet>,
+}
+
+#[derive(JsonSchema)]
+#[expect(dead_code, reason = "it only says so to the page")]
+#[schemars(rename = "RunSettingChoice")]
+struct WantedSetting {
+    #[schemars(extend("null" = true))]
+    model: Option<String>,
+    #[schemars(extend("null" = true))]
+    effort: Option<String>,
+}
+
+#[derive(JsonSchema)]
+#[expect(dead_code, reason = "it only says so to the page")]
+#[schemars(rename = "InternetChoice")]
+struct WantedInternet {
+    assistant: Option<Level>,
+    routine: Option<Level>,
+    /// The whole list.
+    sites: Option<Vec<String>>,
 }
 
 /// The levels as they are sent. One that is there is a level, and never nothing.

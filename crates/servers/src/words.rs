@@ -1,5 +1,6 @@
 //! What servers say to each other, as it stands in the bodies of their messages (docs/between-servers.md).
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
@@ -22,7 +23,8 @@ pub struct Person {
 }
 
 /// What a tile is called, in each language it has a name in, as its manifest writes it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "SharedTitle")]
 pub struct Titles {
     pub title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -31,7 +33,8 @@ pub struct Titles {
     pub de: Option<Title>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(inline)]
 pub struct Title {
     pub title: String,
 }

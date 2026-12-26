@@ -14,13 +14,14 @@ use std::time::Duration;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::response::IntoResponse;
 use axum::routing::post;
+use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 use tilee_kit::limits::Rate;
 use tilee_kit::live::{Event, Topic};
+use tilee_kit::typed::{self, Body};
 use tilee_kit::{Answer, Caller, Deleting, Kit, Own, Refusal, Routes, Sent, Time, Who, moment, secrets};
 use tilee_rules::said::{Said, Sentence};
 use tilee_rules::text::one_line;
@@ -28,6 +29,7 @@ use tilee_workspaces::{Left, Need, Outcome, Trigger, When, Why, Workspaces};
 use tokio::sync::oneshot;
 use tokio::time::sleep;
 
+use crate::Told;
 use crate::sealed::{Limit, PublicKey, Sealed};
 
 /// Something of this kind, and what it is called.
@@ -102,9 +104,10 @@ const MESSAGE: usize = 500;
 const GIVEN: Limit = Limit { most: 2048, too_large: ("code_too_large", "the encrypted text may have at most 2048 bytes"), invalid: "invalid_code" };
 
 /// What a runner says of it, and a page gets.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "step", rename_all = "kebab-case", rename_all_fields = "camelCase")]
-enum Step<L, Q> {
+#[schemars(inline)]
+pub enum Step<L, Q> {
     Link(L),
     /// The person pastes something, which the page encrypts for this key. Each key is for one.
     NeedCode {
@@ -124,9 +127,10 @@ enum Step<L, Q> {
 type StepOf<G> = Step<<G as Guide>::Link, <G as Guide>::Question>;
 
 /// What a program says, as one line of at most so many characters.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(from = "String")]
-pub(crate) struct Line<const MOST: usize>(String);
+#[schemars(inline)]
+pub struct Line<const MOST: usize>(String);
 
 impl<const MOST: usize> From<String> for Line<MOST> {
     fn from(text: String) -> Self {
@@ -403,13 +407,7 @@ impl<G: Guide> Guided<G> {
 
     /// What goes on, for a page that opens in the middle of it.
     pub fn now(&self, account: &str) -> Option<Value> {
-        let table = self.table();
-        let Going { id, of, started_at, step, link, .. } = table.going.get(account)?;
-        let mut now = json!({ "id": id, G::OF: of, "startedAt": started_at, "step": step });
-        if G::LINK_STAYS {
-            now["link"] = json!(link);
-        }
-        Some(now)
+        self.table().going.get(account).map(stands)
     }
 
     /// How the account's last one ended, for a page that did not hear it.
@@ -427,14 +425,30 @@ impl<G: Guide> Guided<G> {
     pub fn routes(self: &Arc<Self>, pages: &str, runners: &str) -> Routes {
         let state = || Arc::clone(self);
         Routes::new()
-            .at(&format!("{pages}/{{id}}/code"), Who::PERSON, post(give::<G>).with_state(state()))
-            .at(&format!("{pages}/{{id}}/cancel"), Who::PERSON, post(cancel::<G>).with_state(state()))
+            .at(&format!("{pages}/{{id}}/code"), Who::PERSON, typed::post(give::<G>).with_state(state()))
+            .at(&format!("{pages}/{{id}}/cancel"), Who::PERSON, typed::post(cancel::<G>).with_state(state()))
             .at(&format!("{runners}/{{id}}/steps"), Who::WORKSPACE, post(step::<G>).with_state(state()))
     }
 }
 
 fn done<L, Q>(ok: bool, Sentence { text, said }: Sentence) -> Step<L, Q> {
     Step::Done { ok, message: text.into(), message_said: said }
+}
+
+/// One that goes on, as a page gets it that opens in the middle of it.
+fn stands<G: Guide>(Going { id, of, started_at, step, link, .. }: &Going<G>) -> Value {
+    let mut stands = json!({ "id": id, G::OF: of, "startedAt": started_at, "step": step });
+    if G::LINK_STAYS {
+        stands["link"] = json!(link);
+    }
+    stands
+}
+
+/// Both that a page gets of one that has come to this step, for a test of what an area says that they are.
+#[doc(hidden)]
+pub fn written<G: Guide>(of: G::Of, step: StepOf<G>) -> [Value; 2] {
+    let going = Going::<G> { id: "id".into(), of, started_at: Time(0), step: Some(step.clone()), link: None, waits_for_code: false, follows: Arc::new(|_| Ok(())) };
+    [stands(&going), told(&going, &step)]
 }
 
 /// A step, as a page gets it.
@@ -451,17 +465,25 @@ fn about<G: Guide>(kind: &'static str, id: &str) -> Trigger {
 
 type This<G> = State<Arc<Guided<G>>>;
 
-async fn give<G: Guide>(State(this): This<G>, caller: Caller, Path(id): Path<String>, sent: Sent) -> Answer<impl IntoResponse> {
-    let given = Sealed::read(sent, &GIVEN).await?;
-    let trigger = this.hands(&caller.account, &id, given).await?;
-    Ok((StatusCode::ACCEPTED, Json(json!({ "trigger": trigger }))))
+/// What came of a cancel: what the runner was asked, if it is there, or that it was over already.
+#[derive(Serialize, JsonSchema)]
+#[serde(untagged)]
+enum Cancelled {
+    Now { trigger: Option<String> },
+    Before { ok: bool },
 }
 
-async fn cancel<G: Guide>(State(this): This<G>, caller: Caller, Path(id): Path<String>) -> Answer<impl IntoResponse> {
+async fn give<G: Guide>(State(this): This<G>, caller: Caller, Path(id): Path<String>, sent: Body<Sealed>) -> Answer<(StatusCode, Json<Told>)> {
+    let given = Sealed::read(sent, &GIVEN).await?;
+    let trigger = this.hands(&caller.account, &id, given).await?;
+    Ok((StatusCode::ACCEPTED, Json(Told { trigger })))
+}
+
+async fn cancel<G: Guide>(State(this): This<G>, caller: Caller, Path(id): Path<String>) -> Answer<(StatusCode, Json<Cancelled>)> {
     match this.cancels(&caller.account, &id).await {
-        Ok(trigger) => Ok((StatusCode::ACCEPTED, Json(json!({ "trigger": trigger })))),
+        Ok(trigger) => Ok((StatusCode::ACCEPTED, Json(Cancelled::Now { trigger }))),
         // It is over, as they wish.
-        Err(refusal) if refusal.status() == StatusCode::CONFLICT => Ok((StatusCode::OK, Json(json!({ "ok": true })))),
+        Err(refusal) if refusal.status() == StatusCode::CONFLICT => Ok((StatusCode::OK, Json(Cancelled::Before { ok: true }))),
         Err(refusal) => Err(refusal),
     }
 }

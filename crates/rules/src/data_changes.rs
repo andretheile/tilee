@@ -11,6 +11,7 @@
 //! characters.
 
 use indexmap::IndexMap;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -45,13 +46,15 @@ enum Id<'a> {
 }
 
 /// Things of one list that had the same done to them: how many, and the names of the first that have one.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "ChangedThings")]
 pub struct Told {
     count: usize,
     names: Vec<String>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "ListChanges")]
 pub struct List {
     /// The list's key in the contents; empty when the contents are the list.
     list: String,
@@ -67,7 +70,8 @@ pub struct List {
     changed: Option<Told>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "DataChanges")]
 pub struct Changes {
     lists: Vec<List>,
     /// Something changed that `lists` does not say.

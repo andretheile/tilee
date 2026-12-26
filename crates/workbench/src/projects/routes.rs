@@ -1,15 +1,18 @@
 //! Where a person sees and answers what their workspace asks for, sees their projects and sets what these need, where an
 //! assistant proposes a value, and where a runner asks and says how it went.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::routing::{delete, get, post, put};
+use axum::routing::{get, post, put};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use tilee_kit::typed::{self, Body, Done};
 use tilee_kit::{Answer, By, Caller, Own, Refusal, Routes, RunKind, Sent, Who};
 use tilee_rules::projects;
 use tilee_workspaces::Why;
@@ -32,13 +35,13 @@ type This = State<Arc<Projects>>;
 pub(crate) fn routes(this: &Arc<Projects>) -> Routes {
     let state = || Arc::clone(this);
     Routes::new()
-        .at("/api/projects", Who::PERSON, get(all).with_state(state()))
-        .at("/api/projects/requests/{request}/approve", Who::PERSON, post(approve).with_state(state()))
-        .at("/api/projects/requests/{request}/decline", Who::PERSON, post(decline).with_state(state()))
-        .at("/api/projects/{project}", Who::PERSON, delete(remove).with_state(state()))
-        .at("/api/projects/{project}/settings", Who::PERSON, get(settings_of).put(save).with_state(state()))
-        .at("/api/projects/{project}/settings/proposals/{proposal}/set", Who::PERSON, post(accept).with_state(state()))
-        .at("/api/projects/{project}/settings/proposals/{proposal}", Who::PERSON, delete(put_away).with_state(state()))
+        .at("/api/projects", Who::PERSON, typed::get(all).with_state(state()))
+        .at("/api/projects/requests/{request}/approve", Who::PERSON, typed::post(approve).with_state(state()))
+        .at("/api/projects/requests/{request}/decline", Who::PERSON, typed::post(decline).with_state(state()))
+        .at("/api/projects/{project}", Who::PERSON, typed::delete(remove).with_state(state()))
+        .at("/api/projects/{project}/settings", Who::PERSON, typed::get(settings_of).put(save).with_state(state()))
+        .at("/api/projects/{project}/settings/proposals/{proposal}/set", Who::PERSON, typed::post(accept).with_state(state()))
+        .at("/api/projects/{project}/settings/proposals/{proposal}", Who::PERSON, typed::delete(put_away).with_state(state()))
         .at("/api/workspace/projects", Who::WORKSPACE, get(followed).with_state(state()))
         .at("/api/workspace/projects/state", Who::WORKSPACE, put(report).with_state(state()))
         .at("/api/workspace/projects/requests", Who::WORKSPACE, post(ask).with_state(state()))
@@ -46,11 +49,8 @@ pub(crate) fn routes(this: &Arc<Projects>) -> Routes {
         .at("/api/workspace/projects/{project}/settings/proposals", Who::WORKSPACE, post(propose).with_state(state()))
 }
 
-fn ok() -> Json<Value> {
-    Json(json!({ "ok": true }))
-}
-
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "Projects")]
 struct Shown {
     projects: Vec<record::Shown>,
     requests: Vec<request::Shown>,
@@ -76,17 +76,17 @@ async fn all(State(this): This, caller: Caller) -> Answer<Json<Shown>> {
     Ok(Json(Shown { projects, requests, slots: projects::MAX, workspace }))
 }
 
-async fn approve(State(this): This, caller: Caller, Path(id): Path<String>) -> Answer<impl IntoResponse> {
+async fn approve(State(this): This, caller: Caller, Path(id): Path<String>) -> Answer<(StatusCode, Json<Done>)> {
     let asked = id.clone();
     this.kit.look(&caller.account, move |own| Request::waiting(own, &asked)?.trigger(own).map(|_| ())).await?;
     // Only for one that nothing refuses.
     this.workspaces.wake(&caller.account, Why::Project).await;
     let projects = Arc::clone(&this);
     this.kit.change_as(&caller, move |own| projects.carry_out(own, Request::waiting(own, &id)?)).await?;
-    Ok((StatusCode::ACCEPTED, ok()))
+    Ok((StatusCode::ACCEPTED, Json(Done::IT_IS)))
 }
 
-async fn decline(State(this): This, caller: Caller, Path(id): Path<String>) -> Answer<Json<Value>> {
+async fn decline(State(this): This, caller: Caller, Path(id): Path<String>) -> Answer<Json<Done>> {
     let projects = Arc::clone(&this);
     let declines = this.kit.change_as(&caller, move |own| {
         Request::waiting(own, &id)?.answer(own, Status::Declined, None)?;
@@ -94,13 +94,13 @@ async fn decline(State(this): This, caller: Caller, Path(id): Path<String>) -> A
         Ok(())
     });
     declines.await?;
-    Ok(ok())
+    Ok(Json(Done::IT_IS))
 }
 
-async fn remove(State(this): This, caller: Caller, Path(project): Path<String>) -> Answer<Json<Value>> {
+async fn remove(State(this): This, caller: Caller, Path(project): Path<String>) -> Answer<Json<Done>> {
     let projects = Arc::clone(&this);
     this.kit.change_as(&caller, move |own| projects.remove(own, &project)).await?;
-    Ok(ok())
+    Ok(Json(Done::IT_IS))
 }
 
 async fn settings_of(State(this): This, caller: Caller, Path(project): Path<String>) -> Answer<Json<settings::Shown>> {
@@ -135,22 +135,35 @@ impl Projects {
     }
 }
 
-#[derive(Deserialize)]
+/// By the names of the settings: a text, a number, a switch's true or false, a list of choices, or null for the default.
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "ProjectSettingValues")]
 struct Values {
+    #[schemars(with = "BTreeMap<String, Option<Typed>>")]
     values: Map<String, Value>,
 }
 
-async fn save(State(this): This, caller: Caller, Path(project): Path<String>, sent: Sent) -> Answer<impl IntoResponse> {
+#[derive(JsonSchema)]
+#[expect(dead_code, reason = "it only says so to the page")]
+#[schemars(untagged, inline)]
+enum Typed {
+    Text(String),
+    Number(f64),
+    Switch(bool),
+    Choices(Vec<String>),
+}
+
+async fn save(State(this): This, caller: Caller, Path(project): Path<String>, sent: Body<Values>) -> Answer<Json<settings::Shown>> {
     let Values { values } = sent.json(VALUES).await?;
     this.change_settings(&caller, project, move |own, project| settings::save(own, project, values)).await
 }
 
-async fn accept(State(this): This, caller: Caller, Path((project, id)): Path<(String, String)>) -> Answer<impl IntoResponse> {
+async fn accept(State(this): This, caller: Caller, Path((project, id)): Path<(String, String)>) -> Answer<Json<settings::Shown>> {
     this.change_settings(&caller, project, move |own, project| settings::accept(own, project, &id)).await
 }
 
-async fn put_away(State(this): This, caller: Caller, Path((project, id)): Path<(String, String)>) -> Answer<Json<Value>> {
+async fn put_away(State(this): This, caller: Caller, Path((project, id)): Path<(String, String)>) -> Answer<Json<Done>> {
     let projects = Arc::clone(&this);
     let puts = this.kit.change_as(&caller, move |own| {
         settings::put_away(own, &project, &id)?;
@@ -158,7 +171,7 @@ async fn put_away(State(this): This, caller: Caller, Path((project, id)): Path<(
         Ok(())
     });
     puts.await?;
-    Ok(ok())
+    Ok(Json(Done::IT_IS))
 }
 
 #[derive(Deserialize)]
@@ -219,11 +232,11 @@ async fn followed(State(this): This, caller: Caller) -> Answer<Json<Value>> {
     Ok(Json(json!({ "projects": look.await? })))
 }
 
-async fn report(State(this): This, caller: Caller, sent: Sent) -> Answer<Json<Value>> {
+async fn report(State(this): This, caller: Caller, sent: Sent) -> Answer<Json<Done>> {
     let report = sent.json(REPORT).await?;
     let projects = Arc::clone(&this);
     this.kit.change_as(&caller, move |own| projects.hears(own, report)).await?;
-    Ok(ok())
+    Ok(Json(Done::IT_IS))
 }
 
 async fn ask(State(this): This, caller: Caller, sent: Sent) -> Answer<impl IntoResponse> {
@@ -239,14 +252,14 @@ async fn ask(State(this): This, caller: Caller, sent: Sent) -> Answer<impl IntoR
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Done {
+struct Ended {
     ok: bool,
     message: Option<String>,
 }
 
-async fn done(State(this): This, caller: Caller, Path(id): Path<String>, sent: Sent) -> Answer<Json<Value>> {
-    let Done { ok: went_well, message } = sent.json(ENDED).await?;
+async fn done(State(this): This, caller: Caller, Path(id): Path<String>, sent: Sent) -> Answer<Json<Done>> {
+    let Ended { ok: went_well, message } = sent.json(ENDED).await?;
     let projects = Arc::clone(&this);
     this.kit.change_as(&caller, move |own| projects.ended(own, &id, went_well, message.as_deref())).await?;
-    Ok(ok())
+    Ok(Json(Done::IT_IS))
 }

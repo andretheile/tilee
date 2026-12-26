@@ -8,7 +8,7 @@ import { boardWithEdits, canReach, errorSentence, type BoardClient, type ClientS
 import { cameByKey } from '../focus.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
-import { shownTitle } from '../tile-names.ts';
+import { shownTitle } from '../tile/index.ts';
 import type { PutBack } from './AddTile.tsx';
 import { Head, useModal } from '../parts/Dialog.tsx';
 

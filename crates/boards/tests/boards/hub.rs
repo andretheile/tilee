@@ -33,6 +33,7 @@ pub struct Hub {
     news: Arc<Mutex<Vec<String>>>,
     log: Arc<Mutex<Vec<String>>>,
     router: Router,
+    routes: Routes,
     data: TempDir,
     env: HashMap<String, String>,
 }
@@ -109,8 +110,8 @@ impl Hub {
         let post = Post::open(&kit, &env, &Net::new(Parts::default()).unwrap()).unwrap();
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
-        let router = boards.routes().and(workspaces.routes()).and(tokens()).serve(&kit);
-        Self { kit, boards, clock, news, log, router, data, env: settings }
+        let routes = boards.routes().and(workspaces.routes()).and(tokens());
+        Self { router: routes.clone().serve(&kit), routes, kit, boards, clock, news, log, data, env: settings }
     }
 
     pub async fn sql(&self, sql: &str) {
@@ -182,7 +183,8 @@ impl Hub {
         self.data.path()
     }
 
-    /// The status, and the JSON.
+    /// The status, and the JSON. It is what its route says that it gives, where it is not
+    /// nested too deep to be read.
     pub async fn asks(&self, who: &str, method: &str, path: &str, body: impl Into<Body>) -> (u16, Value) {
         self.asks_with(who, method, path, &[], body).await
     }
@@ -190,9 +192,15 @@ impl Hub {
     /// The same with more headers.
     pub async fn asks_with(&self, who: &str, method: &str, path: &str, headers: &[(&str, &str)], body: impl Into<Body>) -> (u16, Value) {
         let response = self.sends(who, method, path, headers, body).await;
-        let status = response.status().as_u16();
+        let status = response.status();
         let body = to_bytes(response.into_body(), 10_000_000).await.unwrap();
-        (status, serde_json::from_slice(&body).unwrap_or_else(|_| String::from_utf8_lossy(&body).into()))
+        let Ok(body) = serde_json::from_slice(&body) else {
+            return (status.as_u16(), String::from_utf8_lossy(&body).into());
+        };
+        if status.is_success() {
+            self.routes.gives(method, path, &body).unwrap_or_else(|why| panic!("{method} {path}: {why}"));
+        }
+        (status.as_u16(), body)
     }
 
     /// `who`: a token of the workspace, a run, a connector or an app of Anna's (`bw_…`), or whose session it is.

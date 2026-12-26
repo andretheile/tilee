@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_kit::Time;
 use tilee_rules::names::TileName;
@@ -21,7 +22,8 @@ pub(crate) struct Faults(Mutex<HashMap<Key, Vec<Fault>>>);
 
 type Key = (Arc<str>, View);
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, JsonSchema)]
+#[schemars(rename = "RuntimeError")]
 pub(crate) struct Fault {
     #[serde(rename = "widget")]
     tile: TileName,

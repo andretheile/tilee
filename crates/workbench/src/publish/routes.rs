@@ -7,14 +7,16 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post, put};
-use serde::Deserialize;
+use axum::routing::{get, post, put};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
+use tilee_kit::typed::{self, Body};
 use tilee_kit::{Answer, Caller, Refusal, Routes, Sent, Who, bearer};
 use tilee_rules::names::TileName;
 use tilee_rules::text;
 
-use super::counts::LIMITS;
+use super::counts::{LIMITS, Limits};
 use super::source::{self, Kind, NewSource, Shown, Source};
 use super::underway::{End, Why};
 use super::{Publishing, Went, changes, invalid_token};
@@ -27,8 +29,8 @@ const BODY: usize = 16 * 1024;
 pub(crate) fn routes(this: &Arc<Publishing>) -> Routes {
     let state = || Arc::clone(this);
     Routes::new()
-        .at("/api/sources", Who::PERSON, get(all).post(make).with_state(state()))
-        .at("/api/sources/{id}", Who::PERSON, delete(end).with_state(state()))
+        .at("/api/sources", Who::PERSON, typed::get(all).post(make).with_state(state()))
+        .at("/api/sources/{id}", Who::PERSON, typed::delete(end).with_state(state()))
         .at("/api/publish/widgets/{name}", Who::SOURCE, put(tile).with_state(state()))
         .at("/api/publish/widgets/{name}/data", Who::SOURCE, put(data).with_state(state()))
         .at("/api/publish/sites/{name}", Who::SOURCE, put(site).with_state(state()))
@@ -39,14 +41,22 @@ pub(crate) fn routes(this: &Arc<Publishing>) -> Routes {
 
 // --- its person ---------------------------------------------------------------------------------------------------------
 
-async fn all(State(this): This, caller: Caller) -> Answer<impl IntoResponse> {
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "Sources")]
+struct All {
+    sources: Vec<Shown>,
+    limits: Limits,
+}
+
+async fn all(State(this): This, caller: Caller) -> Answer<Json<All>> {
     let sources = this.kit.look_at_all(move |everyone| Shown::all(everyone, &caller.account)).await?;
-    Ok(Json(json!({ "sources": sources, "limits": LIMITS })))
+    Ok(Json(All { sources, limits: LIMITS }))
 }
 
 /// A source as its person describes it.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "NewSource")]
 struct Wanted {
     name: TileName,
     #[serde(default)]
@@ -90,8 +100,16 @@ fn is_like_a_day(text: &str) -> bool {
     text.len() == 10 && text.bytes().enumerate().all(|(at, byte)| if matches!(at, 4 | 7) { byte == b'-' } else { byte.is_ascii_digit() })
 }
 
-async fn make(State(this): This, caller: Caller, sent: Sent) -> Answer<impl IntoResponse> {
-    let new = sent.json::<Wanted>(BODY).await?.checked()?;
+/// A source with its token, which is shown this once.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "MadeSource")]
+struct Made {
+    source: Shown,
+    token: String,
+}
+
+async fn make(State(this): This, caller: Caller, sent: Body<Wanted>) -> Answer<(StatusCode, Json<Made>)> {
+    let new = sent.json(BODY).await?.checked()?;
     let kit = Arc::clone(&this.kit);
     let makes = this.kit.change_all(move |everyone| {
         caller.still(everyone)?;
@@ -100,11 +118,11 @@ async fn make(State(this): This, caller: Caller, sent: Sent) -> Answer<impl Into
         Ok(made)
     });
     let (source, token) = makes.await?;
-    Ok((StatusCode::CREATED, Json(json!({ "source": source, "token": token }))))
+    Ok((StatusCode::CREATED, Json(Made { source, token })))
 }
 
 /// Its token works no longer, and what it has on its way ends. What it published stays.
-async fn end(State(this): This, caller: Caller, Path(id): Path<String>) -> Answer<impl IntoResponse> {
+async fn end(State(this): This, caller: Caller, Path(id): Path<String>) -> Answer<Json<typed::Done>> {
     let (kit, underway) = (Arc::clone(&this.kit), Arc::clone(&this.underway));
     let ends = this.kit.change_all(move |everyone| {
         caller.still(everyone)?;
@@ -116,7 +134,7 @@ async fn end(State(this): This, caller: Caller, Path(id): Path<String>) -> Answe
         Ok(())
     });
     ends.await?;
-    Ok(Json(json!({ "ok": true })))
+    Ok(Json(typed::Done::IT_IS))
 }
 
 // --- a source -----------------------------------------------------------------------------------------------------------

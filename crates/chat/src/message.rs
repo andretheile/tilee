@@ -1,3 +1,4 @@
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tilee_channels::Channel;
@@ -15,7 +16,7 @@ use crate::files::Preview;
 use crate::given::FileShown;
 use crate::going::ANSWER;
 use crate::run::{RoutineRef, Run};
-use crate::tiles::{Changed, ProposedFor};
+use crate::tiles::{Changed, ChangedShown, ProposedFor};
 
 /// How many of each stand under an answer at most: tiles, ideas, or what the person would likely say next.
 pub(crate) const UNDER: usize = 3;
@@ -29,11 +30,12 @@ pub(crate) const REQUEST: usize = 2000;
 const NEXT: usize = 80;
 
 /// Something said in a conversation, as it is kept and as a page gets it.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Message {
     /// One in an archive has none, and gets another here.
     #[serde(default = "new_id")]
+    #[schemars(description = "")]
     pub id: String,
     pub conversation: Conversation,
     pub role: Role,
@@ -77,7 +79,8 @@ pub(crate) struct Message {
 }
 
 /// A file that goes with a message. What it holds is with the hub until the workspace has it.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "ChatAttachment")]
 pub(crate) struct Attachment {
     pub id: String,
     pub name: String,
@@ -91,8 +94,9 @@ pub(crate) struct Attachment {
 }
 
 /// Somebody spoke a message, and gets the answer so.
-#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "SpokenMessage")]
 pub(crate) enum Voice {
     /// They read it.
     Read,
@@ -100,8 +104,9 @@ pub(crate) enum Voice {
     Aloud,
 }
 
-#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "ChatRole")]
 pub(crate) enum Role {
     User,
     Agent,
@@ -109,7 +114,7 @@ pub(crate) enum Role {
 }
 
 /// What stands under an agent's answer besides its text.
-#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Under {
     /// What the assistant proposes for the builder.
@@ -132,12 +137,14 @@ pub(crate) struct Under {
     pub looks: Vec<TileName>,
     /// The tiles whose contents it changed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(with = "Vec<ChangedShown>")]
     pub contents: Vec<Changed>,
     /// The new contents that it proposed, one for each tile.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub proposed: Vec<ProposedFor>,
     /// The run proposes a change of settings (`settings::proposal`), which is found by the run.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(extend("const" = true))]
     pub settings: bool,
     /// The names of the keys that the person is asked to type.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -150,16 +157,18 @@ pub(crate) struct Under {
     pub next: Vec<String>,
     /// The builder's conversation has grown long, so that a new one would be faster.
     #[serde(default, rename = "long", skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(extend("const" = true))]
     pub is_long: bool,
 }
 
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(inline)]
 pub(crate) struct Suggestion {
     pub request: String,
 }
 
 /// An idea of the gallery with a sentence of the builder's on how well it fits.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct OfferCard {
     pub entry: String,
     pub sentence: String,
@@ -175,8 +184,9 @@ impl OfferCard {
 }
 
 /// What a notice of the hub's in a conversation is about.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
+#[schemars(rename = "ChatNotice")]
 pub enum Notice {
     /// A new conversation begins here.
     Conversation,

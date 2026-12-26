@@ -154,6 +154,25 @@ impl Routes {
         self
     }
 
+    /// Whether what a route answered is what it says that it gives, for the tests of an area. Of one that does not say it
+    /// anything is right.
+    ///
+    /// # Errors
+    /// What is wrong with it.
+    pub fn gives(&self, method: &str, path: &str, answer: &serde_json::Value) -> Result<(), String> {
+        let path = path.split('?').next().unwrap_or_default();
+        let is_at = |route: &&Route| {
+            let (mut asked, mut parts) = (path.split('/'), route.path.split('/'));
+            parts.by_ref().all(|part| part.starts_with("{*") || asked.next().is_some_and(|asked| part == asked || part.starts_with('{')))
+                && (route.path.contains("{*") || asked.next().is_none())
+        };
+        // One that names a part comes before one that takes any.
+        let mut at: Vec<_> = self.routes.iter().filter(is_at).collect();
+        at.sort_by_key(|route| route.path.matches('{').count());
+        let call = at.iter().flat_map(|route| &route.calls).find(|call| call.method.eq_ignore_ascii_case(method));
+        call.map_or(Ok(()), |call| typed::answer(call, answer))
+    }
+
     /// Those of them that say what they take and give ([`crate::typed`]), as the page's `shell/src/server/api.ts`.
     #[must_use]
     pub fn as_typescript(&self) -> String {

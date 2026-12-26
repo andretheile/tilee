@@ -1,9 +1,9 @@
-// What the day looks at that other areas have: whose board it is, which AI does the runs and with how much internet, and
-// on which tiles. The page gives it (page/day.tsx) as long as those areas' answers have no types from the hub;
-// then the day asks for them itself, as for its own.
+// What the day looks at that other areas have: whose board it is, and which tiles are on it. The page gives it
+// (page/day.tsx) as long as those areas' answers have no types from the hub; then the day asks for them itself, as for its
+// own.
 
 import { createContext, useContext } from 'react';
-import type { AgentName, AgentsResponse, InternetLevel, WorkspaceStatus } from '../shared/index.ts';
+import type { WorkspaceStatus } from '../shared/index.ts';
 
 export interface Surroundings {
   /** What the server is called here. */
@@ -13,18 +13,10 @@ export interface Surroundings {
   /** The board lives on the hub: the person has no AI yet. */
   onHub: boolean;
   workspace: WorkspaceStatus | null;
-  agents: AgentsResponse | null;
-  chooseAgent: (agent: AgentName) => Promise<void>;
-  /** The person's level of internet for routines, which one without its own follows. */
-  level: InternetLevel | null;
   /** The person's own tiles, by their titles. */
   tiles: readonly { name: string; title: string }[];
   /** Who sees a tile of theirs, in a sentence. */
   audienceOf: (tile: string) => string;
-  /** Hands a text to the assistant's chat, as the person's. */
-  askAssistant: (text: string) => void;
-  loadAgents: () => void;
-  loadLevel: () => void;
 }
 
 const Around = createContext<Surroundings | null>(null);
