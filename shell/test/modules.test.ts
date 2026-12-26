@@ -38,9 +38,7 @@ const PARTS = {
     components/SignIns components/Terms components/Welcome
   `,
 
-  board: `
-    folders layout list components/TileSheet
-  `,
+  board: '',
   day: '',
   chat: '',
   notes: '',

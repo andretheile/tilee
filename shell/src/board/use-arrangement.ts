@@ -2,7 +2,7 @@
 // they arrange the board or their public page (use-arrange-grid.tsx).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { withNames } from '../folders.ts';
+import { withNames } from './folders.ts';
 import { waitsForWake } from '../parts/edits.ts';
 import { kept, useKept } from '../server/index.ts';
 import { isFolder, parseWidgetRef, type BoardResponse, type PinnedEntry, type PinnedTile } from '../shared/index.ts';

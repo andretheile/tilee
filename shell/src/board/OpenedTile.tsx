@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from 'react';
-import { TileSheet, useHeldSheet } from '../components/TileSheet.tsx';
+import { TileSheet, useHeldSheet } from './TileSheet.tsx';
 import { useSearch } from '../hooks.ts';
 import { useHeld } from '../parts/held.ts';
 import type { TileMenuEntry } from '../parts/TileMenuPopover.tsx';

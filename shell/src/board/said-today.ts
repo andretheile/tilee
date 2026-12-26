@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useNowUntil, useToday } from '../hooks.ts';
-import { openEntries, saidNow, tilesDueToday, type LineAway } from '../list.ts';
+import { openEntries, saidNow, tilesDueToday, type LineAway } from './list.ts';
 import { entryKey, isFolder, parseWidgetRef, type BoardResponse, type PinnedEntry } from '../shared/index.ts';
 import { lastEmpty } from '../tile/index.ts';
 

@@ -7,9 +7,9 @@
 // and comes at the end of its new column; a folder made from a tile takes the tile's. A tile's collapse
 // (`collapsed`) is the tile's own: it goes with the tile into a folder and out of one.
 
-import { collapsedOf, folderByKey, folderName, folderTiles, isFolder, normalizePinnedEntry, tileReach, WIDGET_NAME_PATTERN, type BoardResponse, type PinnedEntry, type PinnedFolder, type PinnedTile } from './shared/index.ts';
+import { collapsedOf, folderByKey, folderName, folderTiles, isFolder, normalizePinnedEntry, tileReach, WIDGET_NAME_PATTERN, type BoardResponse, type PinnedEntry, type PinnedFolder, type PinnedTile } from '../shared/index.ts';
 import { firstFree, place } from './layout.ts';
-import { checkFolderName } from './rules/board-rules.ts';
+import { checkFolderName } from '../rules/board-rules.ts';
 
 /** The board without the tiles that are for its owner alone, on the grid or in a folder: for a wall, which anybody reads. */
 export function withoutOwnersTiles(board: BoardResponse): BoardResponse {

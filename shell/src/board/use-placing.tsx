@@ -3,7 +3,7 @@
 
 import type { ReactNode } from 'react';
 import { ArrangeIcon, FolderIcon, FrameIcon, ImageIcon, LeaveIcon, PencilIcon, RemoveIcon } from '../components/icons.tsx';
-import { addToFolder, takeOutOfFolder, withCover, withTile } from '../folders.ts';
+import { addToFolder, takeOutOfFolder, withCover, withTile } from './folders.ts';
 import { t } from '../i18n/index.ts';
 import type { TileMenuEntry } from '../parts/TileMenuPopover.tsx';
 import { hasAssistantHere } from '../rules/assistants.ts';

@@ -1,7 +1,7 @@
 // Where the tiles stand, on the board and on the person's public page: as the board has it, or as they moved them a moment
 // ago.
 
-import { withoutTile, withTile } from '../folders.ts';
+import { withoutTile, withTile } from './folders.ts';
 import { t } from '../i18n/index.ts';
 import { edits } from '../parts/edits.ts';
 import { madeOf, type Read } from '../parts/store.ts';

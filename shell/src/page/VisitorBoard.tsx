@@ -3,7 +3,7 @@
 
 import { client, useShownState } from '../board-client.ts';
 import { PlaceButton, type PlaceButtonProps } from '../board/index.ts';
-import '../page/tile.ts';
+import './tile.ts';
 
 /** Loads the visitor's board and follows it until the function it answers is called. */
 export function startBoard(): () => void {

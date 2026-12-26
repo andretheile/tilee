@@ -2,8 +2,8 @@
 // board that is a list has its entries in a column of lines and one of open tiles.
 
 import { useCallback, useState, useSyncExternalStore, type CSSProperties } from 'react';
-import { besideDay, openPlaces, wholeRows, type Rect } from '../layout.ts';
-import { openRows } from '../list.ts';
+import { besideDay, openPlaces, wholeRows, type Rect } from './layout.ts';
+import { openRows } from './list.ts';
 import { dayPlaces, entryKey, GRID_COLUMNS, GRID_GAP, GRID_ROW_HEIGHT, stackedPlaces, type GridLength, type PinnedEntry } from '../shared/index.ts';
 
 /** From this width on, a look's day is as wide as its `dayColumns`, and a list has its open tiles beside it; below, the day is as wide as the grid and the open tiles stand before the lines. */

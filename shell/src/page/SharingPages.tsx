@@ -2,12 +2,11 @@
 // stands in them; the bar, the chat and the tiles are other areas'.
 
 import { useCallback, useEffect, useId, useRef, type ReactNode } from 'react';
-import { PlaceButton, SaidOverBoard, TopBar, ToTop } from '../board/index.ts';
 import { client } from '../board-client.ts';
 import { PageFoot } from '../components/Foot.tsx';
 import { ActingBanner } from '../components/PageAccounts.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
-import { TileSheet, useHeldSheet } from '../components/TileSheet.tsx';
+import { PlaceButton, SaidOverBoard, TileSheet, TopBar, ToTop, useHeldSheet } from '../board/index.ts';
 import { errorSentence } from '../error-sentence.ts';
 import { linkTo, useSearch } from '../hooks.ts';
 import { t } from '../i18n/index.ts';

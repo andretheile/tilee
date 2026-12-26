@@ -3,10 +3,9 @@
 
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
-import { saveLayout } from '../board/index.ts';
 import { underAnswer } from '../chat/index.ts';
 import { settingsSections } from '../components/settings-entries.ts';
-import { newFolderOf } from '../folders.ts';
+import { newFolderOf, saveLayout } from '../board/index.ts';
 import { ShareCopies } from '../gallery/index.ts';
 import { kept } from '../server/index.ts';
 import type { BoardResponse } from '../shared/index.ts';

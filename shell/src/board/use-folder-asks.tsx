@@ -1,7 +1,7 @@
 // What the page asks before a folder changes, and what it shows of one: a window at a time, over the board.
 
 import { useState, type ReactNode } from 'react';
-import { dissolved, folderKeyFor, moveIntoFolder, newFolderWith, renamed } from '../folders.ts';
+import { dissolved, folderKeyFor, moveIntoFolder, newFolderWith, renamed } from './folders.ts';
 import { t } from '../i18n/index.ts';
 import { KnowsWindow } from '../parts/knows-window.ts';
 import { kept, useKept } from '../server/index.ts';

@@ -2,8 +2,8 @@
 // page says on a line whose tile has no form of one line. A tile is open or a line by CSS alone, so
 // that no frame reloads when that changes (board/Grid.tsx).
 
-import { dueRank, entryKey, isFolder, type NowEntry, type NowLine, type PinnedEntry } from './shared/index.ts';
-import { lineShows, sameLine, type LineName } from './rules/now-lines.ts';
+import { dueRank, entryKey, isFolder, type NowEntry, type NowLine, type PinnedEntry } from '../shared/index.ts';
+import { lineShows, sameLine, type LineName } from '../rules/now-lines.ts';
 
 /** At most this many tiles stand open. */
 const OPEN_MOST = 4;

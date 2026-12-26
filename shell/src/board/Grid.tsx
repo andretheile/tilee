@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Ornament } from '../components/Ornament.tsx';
 import { t } from '../i18n/index.ts';
-import { movedOnPhone } from '../layout.ts';
+import { movedOnPhone } from './layout.ts';
 import { useLook } from '../look.ts';
 import type { TileMenuEntry } from '../parts/TileMenuPopover.tsx';
 import { dayOrder, dueTokens, folderName, folderTokens, isFolder, lineTokens, phoneOrder, type PinnedEntry, type PinnedFolder } from '../shared/index.ts';

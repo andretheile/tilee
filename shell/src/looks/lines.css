@@ -20,7 +20,7 @@
   --line-field: color-mix(in srgb, var(--board-fg) 60%, var(--board-surface));
   /* The room a tile keeps at its sides, which grows with the text size as its page does. */
   --edge: calc(var(--board-gap) * var(--fs));
-  /* A line of the list (LIST_ROW in list.ts), and what its title takes of it. */
+  /* A line of the list (LIST_ROW in board/list.ts), and what its title takes of it. */
   --line-row: calc(54px * var(--fs));
   --line-title: calc(188px * var(--fs));
   --rule: 2px solid var(--board-fg);

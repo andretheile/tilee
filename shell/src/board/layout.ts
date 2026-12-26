@@ -2,8 +2,8 @@
 // 2 by 1. A tile that is placed onto others pushes them down, as far as needed and no further.
 // On a phone, the order of the one column instead (`phone`, phoneOrder): the grid's places stay.
 
-import { GRID_COLUMNS, overlaps, phoneOrder, type PinnedEntry, type StackedPlace } from './shared/index.ts';
-import { t } from './i18n/index.ts';
+import { GRID_COLUMNS, overlaps, phoneOrder, type PinnedEntry, type StackedPlace } from '../shared/index.ts';
+import { t } from '../i18n/index.ts';
 
 const MIN_W = 2;
 const MIN_H = 1;

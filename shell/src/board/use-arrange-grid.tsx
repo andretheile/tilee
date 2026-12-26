@@ -6,9 +6,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { RemoveIcon, ResizeIcon } from '../components/icons.tsx';
-import { withoutTile } from '../folders.ts';
+import { withoutTile } from './folders.ts';
 import { t } from '../i18n/index.ts';
-import { describePlace, fit, place, type Rect } from '../layout.ts';
+import { describePlace, fit, place, type Rect } from './layout.ts';
 import { GRID_COLUMNS, GRID_ROW_HEIGHT, isFolder, type PinnedEntry } from '../shared/index.ts';
 
 type Gesture = {
