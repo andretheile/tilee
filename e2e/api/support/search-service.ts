@@ -1,5 +1,5 @@
 // A stand-in for the service that turns texts into vectors, on a port of this machine: GET /healthz and
-// POST /v1/embed, as embed/server.py answers them with EMBED_BACKEND=hash. A test can take it down, make it
+// POST /v1/embed, as crates/embed answers them with EMBED_BACKEND=hash. A test can take it down, make it
 // slow or give it another model, and reads what it was sent.
 
 import { createHash } from 'node:crypto';
