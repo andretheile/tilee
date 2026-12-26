@@ -22,6 +22,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::fits::Plain;
 use crate::json::{self, entries, same};
 use crate::text::{code_points, first_units, is_control_or_bidi};
 
@@ -53,8 +54,10 @@ struct Written {
     list: String,
     id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<BTreeMap<String, Plain>>")]
     set: Option<Values>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<BTreeMap<String, BTreeMap<String, Plain>>>")]
     add: Option<BTreeMap<String, Values>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     once: Option<String>,

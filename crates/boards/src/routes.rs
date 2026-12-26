@@ -98,7 +98,7 @@ pub(crate) struct Page<'a> {
     app_name: &'a str,
     mode: Mode,
     /// The handle of the account.
-    user: Option<String>,
+    user: String,
     widget_origin: &'a str,
     #[schemars(with = "Layout")]
     board: &'a Fields,
@@ -166,7 +166,11 @@ async fn board(State(boards): State<Boards>, caller: Caller, Query(Look { view, 
     };
     let (account, workspaces) = (Arc::clone(&caller.account), boards.0.workspaces.clone());
     let mut shown = boards.show(caller, view, To::Page { visit: visit.is_some_and(|visit| visit == "1") }).await?;
-    let (user, workspace) = boards.0.kit.look_at_all(move |everyone| Ok((everyone.handle(&account)?, workspaces.status(everyone, &account)?))).await?;
+    let of_the_account = move |everyone: &Everyone<'_>| -> Answer<_> {
+        let user = everyone.handle(&account)?.ok_or_else(|| Refusal::unknown("not_signed_in", "this account is gone"))?;
+        Ok((user, workspaces.status(everyone, &account)?))
+    };
+    let (user, workspace) = boards.0.kit.look_at_all(of_the_account).await?;
     let problems = shown.wrong();
     let of_a_server = OfServer { view, has_unpublished_changes: !shown.board.is_same_as(&shown.other), workspace, frame_hosts: &shown.frames, pages: settings.pages };
     Ok(typed::Written::<Page<'static>>::json(Page {
