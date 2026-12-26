@@ -20,16 +20,8 @@ import type { TileInfo } from './refresh.tsx';
 import type { Standing } from './standing.ts';
 import { TileMenu } from './TileMenu.tsx';
 
-/**
- * A menu's way into the chat about a tile, or about a folder by its key. None once the account has the most chats of tiles
- * and this is not among them.
- */
-export const chatAbout = (key: string, title: string): (() => void) | undefined => (toChat.canBeAbout(key) ? () => void toChat.about(key, title) : undefined);
-
-/** The same for a tile that stands on the board: one inside a folder talks in the folder's chat, which the folder's own menu offers. */
-function chatAboutTile({ mode, board }: BoardResponse, name: string, title: string): (() => void) | undefined {
-  return mode === 'server' && board.pinned.some((entry) => !isFolder(entry) && entry.widget === name) ? chatAbout(name, title) : undefined;
-}
+/** A tile that stands on the board can have a chat of its own: one inside a folder talks in the folder's, which the folder's own menu offers. */
+const standsAlone = ({ mode, board }: BoardResponse, name: string): boolean => mode === 'server' && board.pinned.some((entry) => !isFolder(entry) && entry.widget === name);
 
 /**
  * "Change this tile…": the chat at the builder, with the request for this tile begun in its field and
@@ -69,7 +61,7 @@ export function useOwnMenu({ name, title, shownTitle, board, info, at, notes, on
       published={info.manifest.published ?? info.site?.from ?? null}
       site={info.site?.public ?? undefined}
       onRefresh={onRefresh}
-      onChat={chatAboutTile(board, name, shownTitle)}
+      chatOf={standsAlone(board, name) ? name : undefined}
       onFile={onFile}
       // A script of the person's own is changed in its form.
       onChange={info.manifest.kind === 'script' ? undefined : changeTile(board, name)}

@@ -140,7 +140,8 @@ export function AskedSettings({ message: { run, settings } }: OfAnswer) {
 
 /** The pages of the settings that a run handed over: a button for each that this session is offered. */
 export function AskedPages({ message: { pages = [] } }: OfAnswer) {
-  const offered = pages.flatMap((name) => page.settingsPage(name) ?? []);
+  const settingsPage = page.useSettingsPage();
+  const offered = pages.flatMap((name) => settingsPage(name) ?? []);
   if (offered.length === 0) return null;
   return (
     <div className="chat-next asked-pages" data-testid="asked-pages">

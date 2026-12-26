@@ -21,7 +21,7 @@ import { useChunk } from '../hooks.ts';
 import type { HelpPartId } from '../i18n/help/parts.ts';
 import type { HelpWriter } from '../i18n/help/writing.ts';
 import { t, useLanguage, type Language } from '../i18n/index.ts';
-import { askSigninOptions, knownAppName, knownSigninOptions, type SigninOptions } from '../server/index.ts';
+import { askSigninOptions, knownSigninOptions, useAppName, type SigninOptions } from '../server/index.ts';
 import { helpAddress } from './address.ts';
 import { Documentation } from './Documentation.tsx';
 import { helpFacts } from './facts.ts';
@@ -44,7 +44,7 @@ function Help({ base, part }: { base: string; part: HelpPartId | null }) {
   const language = useLanguage();
   const { options, facts, text, failed, retry } = useHelpText(language);
   // The product's name as the sign-in pages show it: APP_NAME from the same answer, else the default.
-  const brand = knownAppName();
+  const brand = useAppName();
   const title = part && text ? text.parts[part].title : null;
   useEffect(() => {
     document.title = (part ? [title, t('Documentation'), brand] : [t('Help'), brand]).filter(Boolean).join(' · ');

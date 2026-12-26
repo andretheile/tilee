@@ -53,11 +53,8 @@ export const useSigninOptions = (wanted = true): SigninOptions | null => useSync
 export const useOfSigninOptions = <P>(pick: (options: SigninOptions | null) => P): P => useOf({ subscribe: subscribeSigninOptions, get: knownSigninOptions }, pick);
 
 /**
- * APP_NAME as the sign-in options last said it, for the brand of the pages without a session
- * (AuthLayout): the default name until a page of this visit has loaded them. It asks for nothing:
- * whatever asks for the options (the sign-in page, the foot, the operator's texts, the help) keeps
- * them here, so every page names the product from the same answer.
+ * APP_NAME as the sign-in options last said it, for the brand of the pages without a session (AuthLayout): the default name
+ * until a page of this visit has loaded them. It asks for nothing: whatever asks for the options (the sign-in page, the
+ * foot, the operator's texts, the help) keeps them here, so every page names the product from the same answer.
  */
-export function knownAppName(): string {
-  return knownSigninOptions()?.appName || DEFAULT_APP_NAME;
-}
+export const useAppName = (): string => useOfSigninOptions((options) => options?.appName || DEFAULT_APP_NAME);

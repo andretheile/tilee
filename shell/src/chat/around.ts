@@ -10,6 +10,6 @@ export const shownBoard = held<BoardResponse | null>(null);
 export const useShownBoard = (): BoardResponse | null => useHeld(shownBoard);
 
 export const page = doneElsewhere<{
-  /** What a page of the settings is called and how it opens; null where this person has none of that name. */
-  settingsPage: (name: string) => { entry: ShownEntry; title: string; open: () => void } | null;
+  /** What a page of the settings is called and how it opens, a hook; null where this person has none of that name. */
+  useSettingsPage: () => (name: string) => { entry: ShownEntry; title: string; open: () => void } | null;
 }>();

@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { ChatIcon, ExternalIcon, HelpIcon, HistoryIcon, MoreIcon, PaperclipIcon, PencilIcon, PhoneIcon, RefreshIcon, ShareIcon, TermsIcon, UsersIcon } from '../../components/icons.tsx';
 import { t } from '../../i18n/index.ts';
 import { TILE_COMMANDS, withFocus, type TileCommand } from '../../parts/tile-additions.ts';
+import { toChat } from '../../parts/to-chat.ts';
 import { TileMenuPopover, type TileMenuEntry, type TilePhone, type TileRefresh, type TileSwitch } from '../../parts/TileMenuPopover.tsx';
 import type { PublishedFrom } from '../../server/index.ts';
 
@@ -17,8 +18,8 @@ interface TileMenuProps {
   site?: string;
   /** Runs its script or routine now. */
   onRefresh?: TileRefresh;
-  /** Opens the chat about the tile (or the folder, in a folder's menu), where it can have one. */
-  onChat?: () => void;
+  /** What the chat can be about, by its key: the tile, or the folder in a folder's menu. Not there once the account has the most chats of tiles and this is not among them. */
+  chatOf?: string;
   /** Chooses a file whose contents the assistant reads for the tile. */
   onFile?: () => void;
   /** The builder's chat with a request for this tile begun. */
@@ -48,11 +49,11 @@ type Command = Omit<TileCommand, 'key'>;
 const command = (label: string, icon: TileCommand['icon'], run: Command['run'], more: Partial<Command> = {}): Command => ({ label, icon, run, ...more });
 
 /** What is in the tile, in the menu's order, whoever added it. */
-function insideOf({ title, site, onRefresh, onChat, onFile, onChange, onKnows, onHistory, commands = [] }: TileMenuProps): TileCommand[] {
+function insideOf({ title, site, onRefresh, chatOf, onFile, onChange, onKnows, onHistory, commands = [] }: TileMenuProps): TileCommand[] {
   const own: { [key in TileCommand['key']]?: Command | undefined } = {
     site: site ? command(t('Open as a page'), <ExternalIcon size={14} />, () => {}, { href: site, title: site.replace(/^https?:\/\//, '') }) : undefined,
     refresh: onRefresh && command(onRefresh.label, <RefreshIcon size={14} />, onRefresh.run, { disabled: onRefresh.disabled, title: onRefresh.title }),
-    chat: onChat && command(t('Chat about {title}', { title }), <ChatIcon size={14} />, withFocus(onChat)),
+    chat: chatOf !== undefined && toChat.canBeAbout(chatOf) ? command(t('Chat about {title}', { title }), <ChatIcon size={14} />, withFocus(() => void toChat.about(chatOf, title))) : undefined,
     // The device's own window for files, none of the page's.
     file: onFile && command(t('Add from a file…'), <PaperclipIcon size={14} />, withFocus(onFile)),
     change: onChange && command(t('Change this tile…'), <PencilIcon size={14} />, withFocus(onChange), { title: t('Tell the builder in the chat what should be different') }),

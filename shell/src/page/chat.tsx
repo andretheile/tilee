@@ -4,7 +4,7 @@
 import { shownBoard } from '../board/index.ts';
 import * as chat from '../chat/index.ts';
 import { underAnswer } from '../chat/index.ts';
-import { hereNow, offeredEntries } from '../settings/index.ts';
+import { offeredEntries, useHereWith } from '../settings/index.ts';
 import { goToFirstSteps } from '../entry/index.ts';
 import { openSettings } from '../parts/settings-window.ts';
 import { toChat } from '../parts/to-chat.ts';
@@ -20,10 +20,12 @@ shownBoard.subscribe(tellBoard);
 tellBoard();
 
 chat.page.fill({
-  settingsPage: (name) => {
-    const here = hereNow(shownBoard.get());
-    const entry = settingsOfPath(`/settings/${name}`)?.entry;
-    return entry && offeredEntries(here, entry).includes(entry) ? { entry, title: entryName(entry, here), open: () => openSettings(entry) } : null;
+  useSettingsPage: () => {
+    const here = useHereWith(shownBoard.use());
+    return (name) => {
+      const entry = settingsOfPath(`/settings/${name}`)?.entry;
+      return entry && offeredEntries(here, entry).includes(entry) ? { entry, title: entryName(entry, here), open: () => openSettings(entry) } : null;
+    };
   },
 });
 
