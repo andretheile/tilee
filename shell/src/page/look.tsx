@@ -2,7 +2,7 @@
 // changed, how much it draws and the wall mode.
 
 import { useShownState } from '../board-client.ts';
-import { WallChoice } from '../board/index.ts';
+import { board as ownBoard, WallChoice } from '../board/index.ts';
 import { settingsSections } from '../components/settings-entries.ts';
 import { navigate } from '../hooks.ts';
 import { DrawingChoice, LookSettings } from '../look/index.ts';
@@ -19,7 +19,9 @@ function askBuilder(text: string): void {
 settingsSections.add({
   entry: 'look',
   Content: () => {
-    const { board, workspaceMode, noBuilder } = useShownState();
+    // As the hub has it: a look that the person only tries is no choice of theirs yet.
+    const board = ownBoard.use();
+    const { workspaceMode, noBuilder } = useShownState();
     return (
       <div className="settings-body">
         {board && <LookSettings board={board} boardName={boardTitle(board.board.title)} online={canReach(board.workspace) || workspaceMode === 'hub'} onBuilder={noBuilder ? undefined : askBuilder} />}
