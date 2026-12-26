@@ -71,7 +71,7 @@ describe('which code a page loads', () => {
   });
 
   it('the first script is small: it brings the language rule and the note of a board shown before, nothing else', () => {
-    expect([...brought('early.ts')].sort()).toEqual(['page/board-shown.ts', 'early.ts', 'i18n/which.ts']);
+    expect([...brought('early.ts')].sort()).toEqual(['early.ts', 'i18n/which.ts', 'page/board-shown.ts']);
   });
 });
 

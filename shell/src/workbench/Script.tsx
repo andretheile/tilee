@@ -60,7 +60,7 @@ function CardActions({ titleId }: { titleId: string }) {
 }
 
 /**
- * The card in the gallery (components/OwnCards.tsx), for a board with a workspace that runs scripts, and for whoever may
+ * The card in the gallery (gallery/OwnCards.tsx), for a board with a workspace that runs scripts, and for whoever may
  * have their board changed. A board has as many scripts as the person likes.
  */
 export const scriptCard = {

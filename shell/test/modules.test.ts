@@ -8,22 +8,16 @@ import { describe, expect, it } from 'vitest';
 import { SHELL_SRC } from './i18n-scan.ts';
 
 /**
- * Every part of the page, the lowest first, and the files of it that have no folder of its name yet (`*`: all of a
- * folder). A file in `src/<part>/` is that part's without standing here.
+ * Every part of the page, the lowest first, and the files of it that lie elsewhere (`*`: all of a folder). A file in `src/<part>/` is that part's without standing here.
  */
 const PARTS = {
-  rules: 'chunks fold handle-from-name line-diff rules/* shared/*',
-  words: 'agent-names health-words i18n/* internet settings-place',
-  server: 'error-sentence login-crypto page-build reach request',
-  parts: `
-    action calendar float-clear focus focus-guard focus-keep hooks lite looks/font-store looks/fonts markdown markdown-render press restored sheet shortcut show-place
-    wall windows components/CalendarLeaf components/ChangeCard components/CloseButton components/Connection components/Facts components/Hint
-    components/Markdown components/Part components/Skeleton components/Steps components/SwitchRow components/Waking
-    components/icons components/people components/settings-foot
-  `,
+  rules: 'chunks shared/*',
+  words: 'i18n/*',
+  server: '',
+  parts: '',
   // Where the person's own programs run, and whether they can be reached now.
   workspace: '',
-  look: 'looks/*',
+  look: '',
   // Which AI a person has, and what it can do now: every area may ask that.
   agents: '',
 
@@ -45,7 +39,8 @@ const PARTS = {
   settings: '',
   help: '',
 
-  page: 'App BoardApp SignedIn board-shown early main components/Notices',
+  // The page's two scripts: the first one, and the one that draws it.
+  page: 'early main',
 } as const;
 
 type Part = keyof typeof PARTS;

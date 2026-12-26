@@ -517,6 +517,8 @@ flowchart LR
 | **help** | The help at `/help` and the documentation below it, loaded only there | What this server offers and so what the text says, the search, and going to a place in a text that is still on its way |
 | **page** | The page, put together: it opens the session (`shell/src/page/session.ts`), fills the places, and gives an area what it has to know of the others. For each kind of entry behind the bell its words and its buttons, which lead into every area (`shell/src/page/notices`) | |
 
+Below all of these lie `rules/`, what the page works out without the hub (a few of them are the hub's too, with the same test cases), and `words/`, the names and sentences that more than one area says. **parts** also has what every area is built of: the dialog, the buttons, the icons, the shown text, and the fonts.
+
 ## Inside storage
 
 ```mermaid
