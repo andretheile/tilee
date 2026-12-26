@@ -516,6 +516,28 @@ async fn somebody_else_sleeps_when_the_machine_is_full() {
 }
 
 #[tokio::test]
+async fn whoever_is_away_sleeps_sooner_while_a_new_workspace_waits_for_room() {
+    let mut place = Place::with(&["anna", "carl"]).await;
+    place.hub.sql(&format!("INSERT INTO users (id, handle, name, password, created_at, workspace_mode) VALUES ('emil', 'emil', '', '', '{TIME}', 'provisioned')")).await;
+    let (annas, carls) = (place.opens("anna").await, place.opens("carl").await);
+    place.hub.passes(3 * MINUTE).await;
+    place.closes(carls).await;
+    place.hub.passes(3 * MINUTE).await;
+    assert!(place.is_not_asked("carl").await, "nobody waits yet");
+    place.hub.change("emil", |workspaces, everyone, account| workspaces.make(everyone, account)).await.unwrap();
+    place.main.does(failed("memory_budget")).await;
+    place.hub.passes(0).await;
+    place.is_stopped("carl").await;
+    assert!(place.is_not_asked("anna").await, "Anna is there");
+    place.main.lists(&[("anna", true, true), ("carl", false, true)]).await;
+    assert_eq!(place.main.job().await["handle"], "emil");
+    // Nobody waits any more.
+    place.closes(annas).await;
+    place.hub.passes(3 * MINUTE).await;
+    assert!(place.is_not_asked("anna").await);
+}
+
+#[tokio::test]
 async fn only_whoever_is_on_the_same_machine_makes_room() {
     let mut place = Place::with(&["anna", "carl"]).await;
     let carls = place.opens("carl").await;

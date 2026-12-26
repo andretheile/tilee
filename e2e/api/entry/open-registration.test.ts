@@ -133,7 +133,10 @@ describe('mails to people who asked for none', () => {
   it('they are at most a quarter of what the server sends in an hour, so that others still have theirs', async () => {
     await open({ MAIL_PER_HOUR: '12' });
     for (let i = 0; i < 3; i++) expect(await asks(`s${i}@victims.example`)).toBe('yes');
-    expect(await asks('s3@victims.example')).toBe('503 mail_unavailable');
+    const full = await world.browser().api('POST', '/api/codes', { purpose: 'signup', address: 's3@victims.example' });
+    expect([full.status, full.body.error.code, full.body.minutes, Number(full.headers.get('retry-after')) > 59 * 60]).toEqual([429, 'too_many_mails', 60, true]);
+    // The operator hears it, as nobody else can do something about it.
+    expect(world.logged('mail.hour-full')).toEqual([expect.stringMatching(/for=sign-ups MAIL_PER_HOUR=12 minutes=60/)]);
     await world.person('erin', 'erin@example.org');
     expect((await world.browser().api('POST', '/api/codes', { purpose: 'reset', address: 'erin@example.org' })).status).toBe(202);
     expect(await asks('friend@example.org', undefined, { invite: await invite(world) })).toBe('yes');
