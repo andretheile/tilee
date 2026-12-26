@@ -1,15 +1,16 @@
 // Where everything stands, and how the person changes it by hand: a single change, as from a tile's menu, or several while
-// they arrange the board or their public page (Arrange.tsx).
+// they arrange the board or their public page (use-arrange-grid.tsx).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useStagedLayout, type ArrangeTarget } from '../components/Arrange.tsx';
 import { withNames } from '../folders.ts';
 import { waitsForWake } from '../parts/edits.ts';
 import { kept, useKept } from '../server/index.ts';
 import { isFolder, parseWidgetRef, type BoardResponse, type PinnedEntry, type PinnedTile } from '../shared/index.ts';
 import { closeFolder, folderOfPath } from '../sheet.ts';
 import { backToOwnOrder, saveLayout, savePageLayout, useLayoutOnItsWay, usePageLayoutOnItsWay } from './arrangement.ts';
+import type { ArrangeTarget } from './ArrangeBar.tsx';
 import { defaultPageOrder, reachesPage } from './page-order.ts';
+import { useStagedLayout } from './use-staged-layout.ts';
 
 const shares = kept('GET /api/shares');
 

@@ -81,7 +81,7 @@ const RELOADED_KEY = 'board-wall-reloaded';
 let wallWaitsUntil = 0;
 
 /**
- * The wall's own reload (components/Wall.tsx asks every half minute): only when the hub really hands
+ * The wall's own reload (page/Wall.tsx asks every half minute): only when the hub really hands
  * out the new page now. Loaded while the hub is away, the browser would show its own error page, and
  * nothing would ever bring the board back.
  */

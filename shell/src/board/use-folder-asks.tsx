@@ -1,12 +1,12 @@
 // What the page asks before a folder changes, and what it shows of one: a window at a time, over the board.
 
 import { useState, type ReactNode } from 'react';
-import { DissolveFolderDialog, PutIntoFolderDialog, RenameFolderDialog } from '../components/FolderDialogs.tsx';
 import { dissolved, folderKeyFor, moveIntoFolder, newFolderWith, renamed } from '../folders.ts';
 import { t } from '../i18n/index.ts';
 import { KnowsWindow } from '../parts/knows-window.ts';
 import { kept, useKept } from '../server/index.ts';
 import { folderByKey, folderName, isFolder, type BoardResponse } from '../shared/index.ts';
+import { DissolveFolderDialog, PutIntoFolderDialog, RenameFolderDialog } from './FolderDialogs.tsx';
 import { ShareFolder, ShareLikeFolder, aboutSharing } from './neighbours.ts';
 import type { Arrangement } from './use-arrangement.ts';
 

@@ -1,8 +1,7 @@
 // Where the tiles stand, on the board and on the person's public page: as the board has it, or as they moved them a moment
 // ago.
 
-import { withoutTile } from '../folders.ts';
-import { firstFree } from '../layout.ts';
+import { withoutTile, withTile } from '../folders.ts';
 import { t } from '../i18n/index.ts';
 import { edits } from '../parts/edits.ts';
 import { madeOf, type Read } from '../parts/store.ts';
@@ -41,7 +40,7 @@ const pinnedNow = (): readonly PinnedEntry[] => onBoard.get()?.value ?? board.ge
 /** Puts a tile, such as one that somebody shares (`@owner/name`), in the first free place, at its own size. */
 export async function putOnBoard(tile: string, size: { w: number; h: number }): Promise<void> {
   const pinned = pinnedNow();
-  if (!hasPinnedWidget(pinned, tile)) await saveLayout([...pinned, { widget: tile, ...firstFree(pinned, size) }]);
+  if (!hasPinnedWidget(pinned, tile)) await saveLayout(withTile(pinned, tile, size));
 }
 
 /** Takes a tile off the board, or out of its folder; the tile itself stays where it is. A folder left without a tile goes. */

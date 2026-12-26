@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { WithHint } from '../components/Hint.tsx';
 import { SwitchRow } from '../components/SwitchRow.tsx';
-import { screenHint } from '../components/Wall.tsx';
 import { t } from '../i18n/index.ts';
-import { canStayAwake, chooseWall, keepNight, readNight, type Night } from '../wall.ts';
+import { canStayAwake, chooseWall, keepNight, readNight, screenHint, type Night } from '../wall.ts';
 
 /**
  * The wall mode (wall.ts), in this browser only: when it is black, and the button that starts it. A

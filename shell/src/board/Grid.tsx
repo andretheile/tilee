@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { useQuiet } from '../collapse.ts';
-import { useArrangeGrid } from '../components/Arrange.tsx';
 import { Ornament } from '../components/Ornament.tsx';
 import { Tile } from '../components/Tile.tsx';
 import { t } from '../i18n/index.ts';
@@ -15,6 +14,7 @@ import { useGridPlaces, type DayInGrid } from './grid-places.ts';
 import { PhoneMoves } from './PhoneMoves.tsx';
 import type { ListShown } from './said-today.ts';
 import { keyed, useStandingOrder } from './standing-order.ts';
+import { useArrangeGrid } from './use-arrange-grid.tsx';
 
 interface GridProps {
   entries: readonly PinnedEntry[];

@@ -10865,7 +10865,7 @@ pre.routine-change-before {
   color: var(--board-warning);
 }
 
-/* ---------------------------------------------------------------- a wall (wall.ts, components/Wall.tsx) */
+/* ---------------------------------------------------------------- a wall (wall.ts, page/Wall.tsx) */
 
 /* Only the tiles, as near the screen's edge as they are to each other; a longer board scrolls. */
 .board-page[data-wall] {

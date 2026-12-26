@@ -2,11 +2,10 @@
 // also on a phone, where nothing is dragged.
 
 import type { ReactNode } from 'react';
-import { withWidget } from '../components/Arrange.tsx';
 import { chatAbout } from '../components/Tile.tsx';
 import { TileMenu } from '../components/TileMenu.tsx';
 import { ArrangeIcon, FolderIcon, FrameIcon, ImageIcon, LeaveIcon, PencilIcon, RemoveIcon } from '../components/icons.tsx';
-import { addToFolder, takeOutOfFolder, withCover } from '../folders.ts';
+import { addToFolder, takeOutOfFolder, withCover, withTile } from '../folders.ts';
 import { t } from '../i18n/index.ts';
 import type { TileMenuEntry } from '../parts/TileMenuPopover.tsx';
 import { hasAssistantHere } from '../rules/assistants.ts';
@@ -16,8 +15,6 @@ import { showTile } from './new-tiles.ts';
 import type { Arrangement } from './use-arrangement.ts';
 import { useFolderAsks } from './use-folder-asks.tsx';
 import { useTakenOff } from './use-taken-off.tsx';
-
-const DEFAULT_SIZE = { w: 4, h: 3 };
 
 interface Options {
   board: BoardResponse;
@@ -140,10 +137,11 @@ export function usePlacing({ board, onHub, arrangement, can, online, pages, inCo
 
   const putBack = (tile: string) => {
     const title = titleOf(tile);
+    const size = board.widgets[tile]?.manifest.size;
     if (opened) {
-      place(addToFolder(layout, opened.folder, tile, board.widgets[tile]?.manifest.size ?? DEFAULT_SIZE), t('{title} is in the folder “{folder}”.', { title, folder: folderName(opened, titleOf) }));
+      place(addToFolder(layout, opened.folder, tile, size), t('{title} is in the folder “{folder}”.', { title, folder: folderName(opened, titleOf) }));
       cameInto(tile, opened.folder);
-    } else place(withWidget(board, layout, tile), t('{title} is on the board.', { title }));
+    } else place(withTile(layout, tile, size), t('{title} is on the board.', { title }));
     showTile(tile);
   };
 

@@ -3,13 +3,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import type { BoardClient, ClientState } from '../client.ts';
-import { withCollapsed, withFolderTiles, withoutOwnersTiles } from '../folders.ts';
-import { ArrangeBar, withWidget } from '../components/Arrange.tsx';
 import { FirstSteps, useFirstSteps } from '../components/FirstSteps.tsx';
 import { PageFoot } from '../components/Foot.tsx';
 import { EyeIcon } from '../components/icons.tsx';
 import { ActingBanner } from '../components/PageAccounts.tsx';
 import { signinFailureText, useSigninFailure } from '../components/SignIns.tsx';
+import { withCollapsed, withFolderTiles, withoutOwnersTiles, withTile } from '../folders.ts';
 import { useNarrow, usePath } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import type { LineAway } from '../list.ts';
@@ -22,6 +21,7 @@ import { dayOrder, dueTokens, folderName, isFolder, phoneOrder, type BoardRespon
 import { boardSheetOf, closeFolder, folderOfPath, folderPageOf } from '../sheet.ts';
 import { boardTitle, MarkNotice, tasks, troubles } from '../tile/index.ts';
 import { wall } from '../wall.ts';
+import { ArrangeBar } from './ArrangeBar.tsx';
 import { ArrangedLine } from './ArrangedLine.tsx';
 import { saveLayout } from './arrangement.ts';
 import { BoardHeading, FolderHeading } from './BoardHeading.tsx';
@@ -242,7 +242,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway, s
           online={online}
           waiting={arrangement.waits}
           announcement={arrangement.said}
-          onAdd={(tile) => arrangement.change(withWidget(board, layout, tile), t('{title} is on the page.', { title: titleOf(tile) }))}
+          onAdd={(tile) => arrangement.change(withTile(layout, tile, board.widgets[tile]?.manifest.size), t('{title} is on the page.', { title: titleOf(tile) }))}
           onDone={stopArranging}
           target={arrangement.target}
           onTarget={pages && !narrow ? arrangement.switchTo : undefined}

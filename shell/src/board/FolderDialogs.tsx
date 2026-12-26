@@ -3,11 +3,11 @@
 // one and Cancel change nothing; the focus goes back to what opened it.
 
 import { useId, useState } from 'react';
+import { FolderIcon, PlusIcon } from '../components/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { Head, useModal } from '../parts/Dialog.tsx';
 import { FolderNameField } from '../parts/FolderNameField.tsx';
 import { checkFolderName } from '../rules/board-rules.ts';
-import { FolderIcon, PlusIcon } from './icons.tsx';
 
 /**
  * "Put into folder…": the board's folders but the one the tile is in, each a button, and "New

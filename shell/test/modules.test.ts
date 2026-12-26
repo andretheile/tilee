@@ -39,9 +39,7 @@ const PARTS = {
   `,
 
   board: `
-    collapse folders layout list components/Arrange
-    components/FolderDialogs components/Tile
-    components/TileMenu components/TileSheet components/Wall
+    collapse folders layout list components/Tile components/TileMenu components/TileSheet
   `,
   day: '',
   chat: '',
@@ -73,7 +71,7 @@ const BESIDE: readonly Part[] = ['board', 'day', 'chat', 'notes', 'sharing', 'vi
 
 /** How many imports still go where none may, by direction. Lower a number when some are gone; never raise one. */
 const LEFT: Readonly<Record<string, number>> = {
-  'board > client': 3, 'board > gallery': 2, 'board > page': 1, 'board > sharing': 1,
+  'board > client': 3, 'board > gallery': 2, 'board > sharing': 1,
   'client > board': 1, 'client > entry': 1, 'client > tile': 1,
   'entry > client': 18, 'entry > gallery': 4,
   'gallery > board': 1, 'gallery > client': 11, 'gallery > sharing': 1, 'gallery > workbench': 1,
