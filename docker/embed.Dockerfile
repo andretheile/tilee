@@ -36,18 +36,20 @@ RUN pip install --no-cache-dir --disable-pip-version-check --no-input --root-use
 RUN python -I /tmp/embed/fetch_model.py /tmp/embed/model.json /opt/embed/model
 
 # ---------------------------------------------------------------- the program
-# Without rust-toolchain.toml, which would have rustup fetch the tools for development too.
+# As in hub.Dockerfile, the libraries of others first (docker/rust.sh).
+FROM ${RUST_IMAGE} AS outline
+WORKDIR /src
+COPY Cargo.toml Cargo.lock docker/rust.sh ./
+COPY crates/ crates/
+RUN sh rust.sh outline /outline
+
 FROM ${RUST_IMAGE} AS program
 WORKDIR /src
-COPY Cargo.toml Cargo.lock ./
+COPY --from=outline /outline/ ./
+RUN sh rust.sh libraries tilee-embed
 COPY crates/ crates/
 COPY embed/ embed/
-# A compiler takes up to 1 GB, and other people's workspaces may run beside this: so no more of them at once
-# than there are GB free, or processors.
-RUN free="$(awk '/^MemAvailable:/ {print int($2 / 1000000)}' /proc/meminfo)"; jobs="$(nproc)"; \
-    if [ "$free" -lt "$jobs" ]; then jobs="$free"; fi; \
-    if [ "$jobs" -lt 1 ]; then jobs=1; fi; \
-    cargo build --release --locked --jobs "$jobs" --package tilee-embed
+RUN sh rust.sh programs tilee-embed
 
 # ---------------------------------------------------------------- the service
 FROM ${DEBIAN_IMAGE}
