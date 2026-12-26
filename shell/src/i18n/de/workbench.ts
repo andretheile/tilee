@@ -83,6 +83,24 @@ export const workbench = {
     'Wer die Adresse hat, kann die Daten dieser Kachel ersetzen, auch das, was die Leute sehen, mit denen du sie teilst.',
   'A new address stops the old one at once. At most 60 pushes a minute, 1 MB each.': 'Eine neue Adresse sperrt die alte sofort. Höchstens 60 Pushes pro Minute, je 1 MB.',
   'Create address': 'Adresse erstellen',
+  // Where the tile's script takes what is sent (PushAddress, SetupSteps).
+  'Another system can send this tile data: it posts JSON to the address, and the tile’s script makes of it what the tile shows.':
+    'Ein anderes System kann dieser Kachel Daten schicken: Es sendet JSON an die Adresse, und das Skript der Kachel macht daraus, was sie zeigt.',
+  'Whoever has the address can send data to this tile’s script, and so change what the tile shows, also to the people you share it with.':
+    'Wer die Adresse hat, kann dem Skript dieser Kachel Daten schicken und so ändern, was sie zeigt, auch den Leuten, mit denen du sie teilst.',
+  'Enter this address where the data comes from.': 'Trag diese Adresse dort ein, wo die Daten herkommen.',
+  'This step is done as soon as something has arrived.': 'Dieser Schritt ist erledigt, sobald etwas angekommen ist.',
+  'The app Health Auto Export sends the health data of this iPhone here. Install it, then press the two other buttons: each opens the app with one export filled in. To send by itself, the app needs its paid version.':
+    'Die App Health Auto Export schickt die Gesundheitsdaten dieses iPhones hierher. Installier sie und drück dann die beiden anderen Knöpfe: Jeder öffnet die App mit einem ausgefüllten Export. Damit sie von selbst sendet, braucht die App ihre bezahlte Version.',
+  'Get the app': 'App laden',
+  'Health values': 'Gesundheitswerte',
+  Workouts: 'Trainings',
+  'Send health values': 'Gesundheitswerte senden',
+  'Send workouts': 'Trainings senden',
+  'Open your board on the iPhone that has the health data. This place shows there how the iPhone sends it.':
+    'Öffne dein Board auf dem iPhone, das die Gesundheitsdaten hat. An dieser Stelle steht dort, wie das iPhone sie schickt.',
+  'Health data goes to this server and to this tile’s script; whoever runs the server can read it. You choose on the iPhone which values are sent.':
+    'Die Gesundheitsdaten gehen an diesen Server und an das Skript dieser Kachel; wer den Server betreibt, kann sie lesen. Welche Werte gesendet werden, wählst du auf dem iPhone.',
   // --- Connect: a widget's connect script ----------------------------------------------------------
   'Your tile “{title}” brings a script that connects it to a service. It runs for you alone, and what it stores is never shown here.':
     'Deine Kachel „{title}“ bringt ein Skript mit, das sie mit einem Dienst verbindet. Es läuft nur für dich, und was es speichert, wird hier nie gezeigt.',

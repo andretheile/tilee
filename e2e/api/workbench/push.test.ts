@@ -199,6 +199,24 @@ describe('what is sent there', () => {
     }
   });
 
+  test('goes to the script of a tile that receives it, which alone says what the tile holds', async () => {
+    const receives = { ...PLAN, refresh: { command: './refresh.mjs', every: '1d', receives: 'json' } };
+    await publish(world, 'alice', { ...FILES, 'widgets/plan/widget.json': JSON.stringify(receives) });
+    const url = await made();
+    const away = await push(url, { day: 'Monday' });
+    expect([away.status, away.body.error.code, Number(away.headers.get('retry-after')) > 0]).toEqual([503, 'not_taken', true]);
+    const runner = await world.runner('alice', 'intake, scripts, receive');
+    const sent = push(url, { day: 'Monday' });
+    const trigger = await waitFor(() => triggers(runner, 'refresh')[0]);
+    expect(trigger).toEqual({ id: expect.any(String), type: 'refresh', widget: 'plan', sent: '{"day":"Monday"}' });
+    expect(await world.answer('alice', trigger.id, true)).toBe(200);
+    expect([(await sent).status, await holds('plan')]).toEqual([204, null]);
+    // Its person sees why the script did not take it; whoever sent it does not.
+    const other = push(url, { day: 'Tuesday' });
+    expect(await world.answer('alice', (await waitFor(() => triggers(runner, 'refresh')[1])).id, false, 'the plan has no Tuesday')).toBe(200);
+    expect([(await other).status, (await other).body.error.code, (await other).text.includes('Tuesday')]).toEqual([502, 'not_taken', false]);
+  });
+
   test('is refused with a token of this board, so that no run hands anything on through it', async () => {
     const refused = await push(await made(), { day: 'Sunday' }, { token: 'bw_not_a_token' });
     expect([refused.status, refused.body.error.code]).toEqual([403, 'token_not_allowed']);

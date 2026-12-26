@@ -1,13 +1,16 @@
 //! Push addresses: whoever has the address of a tile sends it new contents, and can do nothing else with it. Such a
 //! change starts no run, reaches no chat, and is of no other tile.
 //!
+//! Where the tile's refresh script receives what is sent (`refresh.receives` in its `widget.json`), it goes to that script
+//! and is not kept here. Whoever sent it hears whether the script took it, and can send it again when not.
+//!
 //! An address is as long good as its tile is published with a page of its own. Of one that does not work nobody is told
 //! why, nor whether there ever was one.
 
 mod archived;
 
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
 use axum::Json;
@@ -19,30 +22,49 @@ use rusqlite::{OptionalExtension as _, params};
 use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_boards::{Base, Board, Boards, Data, Stored, TileId, View, Writer};
-use tilee_kit::limits::Rate;
+use tilee_kit::limits::{Rate, Wait};
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::secrets::{hash, random_secret};
 use tilee_kit::typed::{self, Done};
 use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes, Sent, Who};
+use tilee_rules::abilities::Ability;
 use tilee_rules::manifest;
 use tilee_rules::names::TileName;
+use tilee_rules::triggers::Refresh;
 use tilee_storage::{Text, Time};
+use tilee_workspaces::{Trigger, Why, Workspaces};
 
 pub(crate) use archived::Archived;
 
 /// How often a minute something may be sent to one address.
 const PUSHES: usize = 60;
+/// How much for the scripts of an account may be under way at once, with what one of them takes just now.
+const HANDED: usize = 4;
+/// How long a script may take until it is over, with those that run before it.
+const WITHIN: Duration = Duration::from_secs(2 * 60);
+/// When something is best sent again that no script took, as the workspace is not there.
+const LATER: Wait = Wait(Duration::from_secs(5 * 60));
 
 pub(crate) struct Pushes {
     kit: Arc<Kit>,
+    workspaces: Workspaces,
     boards: Boards,
+    /// Whose turn it is to have something taken by a script, for each account for which there is something. A workspace runs
+    /// one script after the other, and so gets one thing after the other.
+    turns: Mutex<HashMap<Arc<str>, Weak<tokio::sync::Mutex<()>>>>,
     /// By the hash of the address: only of those that there are.
     sent: Rate<String>,
 }
 
 impl Pushes {
-    pub fn new(kit: &Arc<Kit>, boards: &Boards) -> Arc<Self> {
-        let this = Arc::new(Self { kit: Arc::clone(kit), boards: boards.clone(), sent: Rate::new(PUSHES, Duration::from_secs(60)).forgetting() });
+    pub fn new(kit: &Arc<Kit>, workspaces: &Workspaces, boards: &Boards) -> Arc<Self> {
+        let this = Arc::new(Self {
+            kit: Arc::clone(kit),
+            workspaces: workspaces.clone(),
+            boards: boards.clone(),
+            turns: Mutex::default(),
+            sent: Rate::new(PUSHES, Duration::from_secs(60)).forgetting(),
+        });
         let weak = Arc::downgrade(&this);
         kit.on(move |stored: &Stored| {
             if let Some(this) = weak.upgrade().filter(|_| stored.view == View::Published) {
@@ -237,20 +259,68 @@ async fn push(State(this): This, Path(secret): Path<String>, sent: Sent) -> Answ
         StatusCode::BAD_REQUEST => Refusal::invalid("invalid_json", "the body must be JSON: the widget's new data"),
         _ => refusal,
     })?;
+    let receives = published.now().tiles.get(&tile.name).and_then(|tile| tile.manifest.refresh.as_ref()?.receives).is_some();
     // While it arrived, the address may have become another one, or none.
-    let writer = {
+    let may = {
         let (hash, tile) = (hash.clone(), tile.clone());
-        Writer::push(move |everyone| {
+        move |everyone: &Everyone<'_>| {
             let is_good = tile_of(everyone, &hash)?.as_ref() == Some(&tile) && takes(&published.now(), &tile.name);
             if is_good { Ok(()) } else { Err(gone()) }
-        })
+        }
     };
-    let written = this.boards.write(&writer, &tile, Base::Any, data).await?;
-    let at = written.updated_at;
+    let at = if receives {
+        this.hands_over(&tile, &data, may).await?;
+        this.kit.clock.now()
+    } else {
+        this.boards.write(&Writer::push(may), &tile, Base::Any, data).await?.updated_at
+    };
     let notes = this.kit.change_all(move |everyone| {
         everyone.db().prepare_cached("UPDATE push_addresses SET last_used = ? WHERE hash = ?")?.execute(params![Text(at), hash])?;
         Ok(())
     });
     notes.await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+impl Pushes {
+    /// Has the tile's script take what was sent, once those before it are over. A workspace that sleeps is woken.
+    async fn hands_over(&self, tile: &TileId, sent: &Data, may: impl FnOnce(&Everyone<'_>) -> Answer<()> + Send + 'static) -> Answer<()> {
+        let not_taken = |status, why: &'static str| Refusal::new(status, "not_taken", why);
+        let away = || not_taken(StatusCode::SERVICE_UNAVAILABLE, "the board that this is for cannot take it now; send it again later").retry_after(LATER);
+        let account = &tile.owner;
+        let turn = self.turn(account).ok_or_else(|| {
+            let message = "the board takes one thing after the other, and enough wait already; try again in a minute";
+            Refusal::new(StatusCode::TOO_MANY_REQUESTS, "too_many_pushes", message).retry_after(Wait(Duration::from_secs(60)))
+        })?;
+        let _turn = turn.lock().await;
+        self.kit.look_at_all(may).await?;
+        if !self.workspaces.wake(account, Why::Push).await {
+            return Err(away());
+        }
+        if !self.workspaces.can(account, Ability::Receive) {
+            self.kit.log.warn("push.runner-too-old", &[("account", &format_args!("@{account}")), ("widget", &tile.name)]);
+            return Err(away());
+        }
+        let trigger = Trigger::new(Refresh { widget: tile.name.clone(), sent: Some(serde_json::to_string(sent)?) });
+        let asked = self.workspaces.ask(account, trigger.within(self.kit.tuning.wait("push", WITHIN))).await.map_err(|_| away())?;
+        let outcome = asked.outcome().await;
+        if outcome.ok {
+            return Ok(());
+        }
+        // Why is for the tile's person, who sees it at the tile as of any run of its script.
+        Err(if outcome.timed_out {
+            not_taken(StatusCode::GATEWAY_TIMEOUT, "the board did not say in time that it took this; send it again later")
+        } else {
+            not_taken(StatusCode::BAD_GATEWAY, "the tile's script did not take this; its owner sees why on the board")
+        })
+    }
+
+    /// `None` when enough wait for theirs already.
+    fn turn(&self, account: &Arc<str>) -> Option<Arc<tokio::sync::Mutex<()>>> {
+        let mut turns = self.turns.lock().unwrap_or_else(PoisonError::into_inner);
+        turns.retain(|_, turn| turn.strong_count() > 0);
+        let turn = turns.get(account).and_then(Weak::upgrade).unwrap_or_default();
+        turns.insert(Arc::clone(account), Arc::downgrade(&turn));
+        (Arc::strong_count(&turn) <= HANDED).then_some(turn)
+    }
 }

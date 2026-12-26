@@ -138,7 +138,7 @@ async fn refresh(State(this): This, caller: Caller, Path(tile): Path<String>, Qu
         Some(stand) => (this.connectors.refresh(&tile, stand)?, format!("the connector \"{}\"", stand.connector)),
         None => {
             runs_in_workspace(&draft, &tile)?;
-            let trigger = Trigger::new(triggers::Refresh { widget: tile.clone() }).for_pages(json!({ "widget": tile })).wakes(Why::Refresh);
+            let trigger = Trigger::new(triggers::Refresh { widget: tile.clone(), sent: None }).for_pages(json!({ "widget": tile })).wakes(Why::Refresh);
             (this.workspaces.ask(account, trigger).await?, "the workspace".to_owned())
         }
     };

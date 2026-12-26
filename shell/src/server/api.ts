@@ -6484,6 +6484,9 @@ export type WidgetReach = {
   label: string;
 };
 
+/** What the refresh script takes of what is sent to the tile's push address. */
+export type WidgetReceives = 'json' | 'apple-health';
+
 /** The script that fetches the tile's contents again and again. */
 export type WidgetRefresh = {
   command: string;
@@ -6493,6 +6496,8 @@ export type WidgetRefresh = {
   /** Outside its window too it runs while nobody looks: a workspace that sleeps is woken for it. */
   whileAsleep?: true;
   window?: RefreshWindow;
+  /** What is sent to the tile's push address goes to this script, and not into the tile as it is. */
+  receives?: WidgetReceives;
 };
 
 /** What a tile shows of the routine that keeps it current. */

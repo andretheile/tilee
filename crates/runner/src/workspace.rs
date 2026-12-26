@@ -229,7 +229,7 @@ pub async fn run(
     let all = reporter.kinds();
     let mut triggers = Triggers::new(kinds, LINE, hub.clone(), log.clone());
     // A file is read for a tile only where the reader has a user of its own.
-    let abilities: Abilities = if apart { [Ability::Scripts, Ability::Intake].into_iter().collect() } else { [Ability::Scripts].into_iter().collect() };
+    let abilities: Abilities = [Ability::Scripts, Ability::Receive].into_iter().chain(apart.then_some(Ability::Intake)).collect();
     let mut line = hub.line(LINE, &abilities, log.clone());
     log.info("runner.start", &[("dir", &settings.repository.display()), ("hub", &settings.hub)]);
     // What it sends of a board is much to put together, and nothing else is to wait for it.

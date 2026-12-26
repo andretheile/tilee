@@ -178,7 +178,7 @@ sequenceDiagram
     Runner->>Hub: connects, and gets what waited
 ```
 
-A page, a message, a routine or a refresh that is due, or a question of a viewer's that the hub cannot answer from what it holds starts it again. If the memory for workspaces is used up, the one that has been without an open page the longest is stopped first. A workspace on its person's own computer never sleeps.
+A page, a message, a routine or a refresh that is due, something sent to a tile whose script takes it, or a question of a viewer's that the hub cannot answer from what it holds starts it again. If the memory for workspaces is used up, the one that has been without an open page the longest is stopped first. A workspace on its person's own computer never sleeps.
 
 ## 8. A tile goes to somebody on another server
 

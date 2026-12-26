@@ -112,7 +112,7 @@ impl Workbench {
         let projects = Projects::new(kit, workspaces);
         let tables = Tables::new(kit, workspaces, &secrets);
         let publishing = Publishing::new(kit, env, workspaces, boards)?;
-        let pushes = Pushes::new(kit, boards);
+        let pushes = Pushes::new(kit, workspaces, boards);
         let exports = Exports::new(kit, workspaces, boards);
         let kept = Kept::new(kit, workspaces, &secrets);
         let notes = Notes::new(kit, workspaces, boards);

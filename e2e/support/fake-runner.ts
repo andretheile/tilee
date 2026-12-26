@@ -107,6 +107,8 @@ export interface Trigger {
     | 'notes-list'
     | 'notes-page'
     | 'notes-change';
+  /** `refresh`: what was sent to the tile's push address, as JSON. */
+  sent?: string;
   /** `playbook-set`: on or off, and for on the text and its SHA-256. */
   on?: boolean;
   /**
@@ -304,8 +306,8 @@ type ConnectStep =
 export interface FakeRunnerOptions {
   /** Answers the restore of one widget; the default restores it as the real runner does. */
   onWidgetRestore?: (trigger: Trigger, runner: FakeRunner) => Promise<{ ok: boolean; message?: string; messageSaid?: Said }>;
-  /** Runs when a refresh trigger arrives; the default succeeds without doing anything. */
-  onRefresh?: (widget: string, runner: FakeRunner) => Promise<{ ok: boolean; message?: string; messageSaid?: Said }>;
+  /** Runs when a refresh trigger arrives, with what was sent to the tile's push address, if that asked; the default succeeds without doing anything. */
+  onRefresh?: (widget: string, runner: FakeRunner, sent?: string) => Promise<{ ok: boolean; message?: string; messageSaid?: Said }>;
   /** Answers a restore instead of carrying it out (an answer that fails, for a test). */
   onRestore?: (sha: string, runner: FakeRunner) => Promise<{ ok: boolean; message?: string; messageSaid?: Said } | void>;
   /** Waits this long before answering a trigger, so a test can see the pending state. */
@@ -1547,7 +1549,7 @@ export class FakeRunner {
     this.#connected = (async () => {
       const res = await fetch(`${this.hubUrl}/api/workspace/triggers`, {
         // As the real runner says it (crates/runner/src/hub).
-        headers: { authorization: `Bearer ${this.token}`, 'x-board-knows': 'intake, scripts' },
+        headers: { authorization: `Bearer ${this.token}`, 'x-board-knows': 'intake, scripts, receive' },
         signal: controller.signal,
       });
       if (!res.ok || !res.body) throw new Error(`trigger stream answered ${res.status}`);
@@ -1658,7 +1660,7 @@ export class FakeRunner {
         await this.restore(trigger.sha);
         result = { ok: true };
       } else if (trigger.type === 'refresh' && trigger.widget) {
-        result = this.#options.onRefresh ? await this.#options.onRefresh(trigger.widget, this) : { ok: true };
+        result = this.#options.onRefresh ? await this.#options.onRefresh(trigger.widget, this, trigger.sent) : { ok: true };
       } else if (trigger.type === 'board-edit') {
         result = (this.#options.onEdit ? await this.#options.onEdit(trigger, this) : undefined) ?? (await this.applyEdit(trigger));
       } else if (trigger.type === 'library-take') {

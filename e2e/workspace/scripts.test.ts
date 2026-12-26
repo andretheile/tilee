@@ -117,6 +117,27 @@ describe('the script of a tile', () => {
     expect(await hasRun('closed')).toMatchObject({ ok: true });
   });
 
+  test('takes what is sent to its tile, and whoever sent it hears whether it did', async () => {
+    const takes = `[ -n "$BOARD_RECEIVED" ] || exit 0
+      sent="$(cat)"
+      case "$sent" in *litres*) printf '{"meter":%s}' "$sent" | ../../bin/board data set meter - ;; *) echo 'no litres in it' >&2; exit 1 ;; esac`;
+    await workspace.sh(`${tile('meter', takes, { receives: 'json' })} git add --all; git commit --quiet -m 'A meter'`);
+    await hasRun('meter');
+    const { url } = await waitFor(async () => {
+      const made = await world.api<{ url: string }>('POST', '/api/widgets/meter/push-address', { as: 'alice' });
+      return made.status === 201 && made.body;
+    });
+    const sends = (body: unknown) => world.api('POST', url.slice(world.origin.length), { noOrigin: true, body });
+    expect((await sends({ litres: 12 })).status).toBe(204);
+    expect(await data('meter')).toEqual({ meter: { litres: 12 } });
+    const refused = await sends({ gallons: 3 });
+    expect([refused.status, refused.body.error.code]).toEqual([502, 'not_taken']);
+    expect(await waitFor(async () => [await state('meter')].find((now) => now?.message))).toMatchObject({ ok: false, message: 'no litres in it' });
+    expect(await data('meter')).toEqual({ meter: { litres: 12 } });
+    // A log is no place for what was sent.
+    expect(workspace.log.join('\n')).not.toContain('gallons');
+  });
+
   test('of which the tile shows what it prints', async () => {
     await workspace.sh(`${tile('prints', 'echo "Zürich 12°"; echo not this >&2', {}, { kind: 'script' })} rm widgets/prints/index.html`);
     expect(await hasRun('prints')).toMatchObject({ ok: true, output: 'Zürich 12°' });

@@ -251,6 +251,7 @@ pub const HUB: Table = crate::table! {
     "problem.runs_at_queries": "the queries of a tile that runs at a connector read your database, which its script at the connector cannot write",
     "problem.runs_at_database": "a connector has no database, so a tile that runs there cannot use one (refresh.database); its script runs nowhere until that goes",
     "problem.runs_at_files": "a connector has no file space, so a tile that runs there cannot write one (refresh.files); its script runs nowhere until that goes",
+    "problem.runs_at_receives": "a connector gets nothing that is sent to a push address, so a tile that runs there cannot take it (refresh.receives); its script runs nowhere until that goes",
     "problem.runs_at_project": "a connector runs no project, so a tile that runs there cannot name one; its script runs nowhere until that goes",
     "problem.runs_at_connect": "a connector runs refresh scripts only, so a tile that runs there cannot have a connect script yet; its script runs nowhere until that goes",
     "problem.runs_at_jobs": "a connector runs refresh scripts only, so a tile that runs there cannot have jobs yet; its script runs nowhere until they go",

@@ -7,6 +7,7 @@ import { session } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { withFocus, type OwnTile, type TileAddition, type TileCommand } from '../parts/tile-additions.ts';
 import { canReach } from '../rules/workspace.ts';
+import type { WidgetReceives } from '../server/index.ts';
 import { hasOwnPage, refreshes } from '../shared/index.ts';
 import { shownConnect } from '../tile/index.ts';
 import { startConnect } from './connect.ts';
@@ -87,15 +88,15 @@ export function useOnTile({ name, title, board, info, onProjects }: OwnTile): Ti
               ? { card: <SetupCard setup={setup} tile={name} manifest={manifest} onProjects={onProjects} runsAt={runsAt} /> }
               : null,
     commands: commands.filter((command): command is TileCommand => Boolean(command)),
-    windows: <Windows open={open} tile={name} title={title} atHome={atHome} onClose={() => setOpen(null)} />,
+    windows: <Windows open={open} tile={name} title={title} receives={manifest.refresh?.receives} atHome={atHome} onClose={() => setOpen(null)} />,
     onPush: page ? () => setOpen('push') : undefined,
   };
 }
 
-function Windows({ open, tile, title, atHome, onClose }: { open: Open | null; tile: string; title: string; atHome: AtHome | null; onClose: () => void }) {
+function Windows({ open, tile, title, receives, atHome, onClose }: { open: Open | null; tile: string; title: string; receives?: WidgetReceives; atHome: AtHome | null; onClose: () => void }) {
   const at = { tile, title, onClose };
   if (open === 'home') return atHome && <TileRunDialog {...atHome} title={title} onClose={onClose} />;
-  if (open === 'push') return <PushAddressDialog {...at} />;
+  if (open === 'push') return <PushAddressDialog {...at} receives={receives} />;
   if (open === 'script') return <ScriptDialog {...at} />;
   return open && <JobsWindow {...at} anchor={open.jobsUnder} />;
 }

@@ -18,6 +18,7 @@ use tilee_rules::own_script::PRINTED_MAX;
 use tilee_rules::said::Sentence;
 use tilee_rules::secrets::SecretName;
 use tilee_rules::text::{last_units, trim};
+use tokio::io::AsyncWriteExt as _;
 use tokio::net::unix::pipe::Receiver;
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
@@ -167,8 +168,9 @@ impl Starter {
         Ok(Started { place, ..self.launcher.start(launch).await? })
     }
 
-    /// Runs the script that fetches a tile's contents to its end, or until its time is over, or `stop`.
-    pub async fn refresh(&self, tile: &TileName, script: &Refreshing, stop: impl Future<Output = ()>) -> Ran {
+    /// Runs the script that fetches a tile's contents to its end, or until its time is over, or `stop`. What was `sent` to
+    /// the tile it reads from its standard input, and it knows by `BOARD_RECEIVED` that there is something.
+    pub async fn refresh(&self, tile: &TileName, script: &Refreshing, sent: Option<String>, stop: impl Future<Output = ()>) -> Ran {
         if let Some(full) = self.allowance.refusal().filter(|_| script.writes_files) {
             return Ran::without(Came::Held(say!("refresh.not_started", reason = full)));
         }
@@ -182,8 +184,9 @@ impl Starter {
                 return NotStarted::Other(why).into();
             }
         }
-        match self.start(tile, Does::Refresh, &script.script, []).await {
-            Ok(started) => started.until_its_end(tile, script.is_shown, stop).await,
+        let received = sent.as_ref().map(|_| ("BOARD_RECEIVED", "1".to_owned()));
+        match self.start(tile, Does::Refresh, &script.script, received).await {
+            Ok(started) => started.until_its_end(tile, script.is_shown, sent, stop).await,
             Err(why) => why.into(),
         }
     }
@@ -199,11 +202,16 @@ impl From<NotStarted> for Ran {
 }
 
 impl Started {
-    /// Waits for the end of a script that fetches a tile's contents, or until its time is over, or `stop`.
-    pub async fn until_its_end(self, tile: &TileName, is_shown: bool, stop: impl Future<Output = ()>) -> Ran {
-        let Self { running: Running { input, out, errors, mut program }, mut given, known: _known, place: _place } = self;
-        // It is asked nothing.
-        drop(input);
+    /// Waits for the end of a script that fetches a tile's contents, or until its time is over, or `stop`. It is given what
+    /// was `sent` to the tile, and is asked nothing.
+    pub async fn until_its_end(self, tile: &TileName, is_shown: bool, sent: Option<String>, stop: impl Future<Output = ()>) -> Ran {
+        let Self { running: Running { mut input, out, errors, mut program }, mut given, known: _known, place: _place } = self;
+        // Beside the wait for its end: it may read nothing of it.
+        let gives = tokio::spawn(async move {
+            if let Some(sent) = sent {
+                _ = input.write_all(sent.as_bytes()).await
+            }
+        });
         let printed = tokio::spawn(last_of(out, if is_shown { PRINTED } else { 0 }));
         let errors = errors_of(errors);
         let is_over_time = tokio::select! {
@@ -212,6 +220,7 @@ impl Started {
             () = stop => false,
         };
         let exit = program.stop().await;
+        gives.abort();
         // Also from one that failed or was stopped: what a service gave it in the place of a token holds all the same.
         given.keep(true, tile);
         let said = |bytes: Vec<u8>| given.taken_out_of(&String::from_utf8_lossy(&bytes));

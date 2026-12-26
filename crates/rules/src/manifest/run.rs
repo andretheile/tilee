@@ -8,7 +8,7 @@ use std::path::{Component, Path, PathBuf};
 
 use serde_json::{Map, Value};
 
-use super::scripts::JOBS_MAX;
+use super::scripts::{JOBS_MAX, Receives};
 use super::window::Window;
 use super::{Every, Kind, project};
 use crate::clock::Zone;
@@ -45,6 +45,8 @@ pub struct Refreshing {
     pub window: Option<Window>,
     /// It writes files, so it does not run in a workspace that is full.
     pub writes_files: bool,
+    /// It gets what is sent to its tile's push address.
+    pub receives: bool,
     /// Its tile shows what it prints.
     pub is_shown: bool,
 }
@@ -75,7 +77,8 @@ impl Refreshing {
         let writes_files = declared.yes_or_no("files", "the script writes the file space")?;
         declared.yes_or_no("whileAsleep", "the script also runs while nobody looks, waking a sleeping workspace for it")?;
         let window = declared.get("window").map(|window| Window::read(window, every.signed())).transpose()?;
-        Ok(Self { script, every, window, writes_files, is_shown: kind == Kind::Script })
+        let receives = declared.get("receives").map(Receives::read).transpose()?.is_some();
+        Ok(Self { script, every, window, writes_files, receives, is_shown: kind == Kind::Script })
     }
 
     /// When it runs next after a run that began at `last`; `ended` is when it last ended its window for the day.

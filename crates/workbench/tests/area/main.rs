@@ -9,6 +9,7 @@ mod mailbox;
 mod notices;
 mod projects;
 mod publish;
+mod push;
 mod queries;
 mod refresh;
 mod secrets;
