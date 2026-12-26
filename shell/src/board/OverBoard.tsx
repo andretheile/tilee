@@ -1,11 +1,43 @@
 // What the page says over the board, under its bar.
 
 import { CloseIcon, EyeIcon, WarningIcon } from '../components/icons.tsx';
+import { ActingBanner, signinFailureText, useSigninFailure } from '../entry/index.ts';
 import { t, tx } from '../i18n/index.ts';
 import { toldText, type Told } from '../i18n/said.ts';
 import { dropBoardNotice, useBoardNotice } from '../parts/board-notice.ts';
+import type { SigninOptions } from '../server/index.ts';
+import { MarkNotice } from '../tile/index.ts';
+import { wall } from '../wall.ts';
+import { showView } from './loaded.ts';
 
-export function PublishedBanner({ onBack }: { onBack: () => void }) {
+interface Props {
+  server: boolean;
+  /** The board as others see it. */
+  published: boolean;
+  options: SigninOptions | null;
+}
+
+export function OverBoard({ server, published, options }: Props) {
+  const [failure, dismiss] = useSigninFailure();
+  return (
+    <>
+      {/* Also on a wall: nobody should use another person's account without seeing it. */}
+      {server && <ActingBanner />}
+      {!wall && (
+        <>
+          {published && <PublishedBanner onBack={() => showView('draft')} />}
+          <SaidOverBoard />
+          {/* Adding a sign-in or confirming through another service that failed there, once. */}
+          {server && failure && <EditNotice message={() => signinFailureText(failure, options?.registration ?? null)} onDismiss={dismiss} />}
+          {/* What the user's tiles marked in their name, said outside the tiles. */}
+          {server && <MarkNotice />}
+        </>
+      )}
+    </>
+  );
+}
+
+function PublishedBanner({ onBack }: { onBack: () => void }) {
   return (
     <div className="view-banner" role="status">
       <EyeIcon size={15} />
@@ -24,7 +56,7 @@ export function SaidOverBoard() {
 }
 
 /** An edit from the page that did not happen: the board went back. */
-export function EditNotice({ message, tone, onDismiss }: { message: Told; tone?: 'info'; onDismiss: () => void }) {
+function EditNotice({ message, tone, onDismiss }: { message: Told; tone?: 'info'; onDismiss: () => void }) {
   return (
     <div className="view-banner edit-notice" role={tone === 'info' ? 'status' : 'alert'} data-tone={tone}>
       {tone === 'info' ? <EyeIcon size={15} /> : <WarningIcon size={15} />}

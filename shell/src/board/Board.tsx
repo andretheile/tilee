@@ -1,64 +1,43 @@
 // The page of the board: its bar, Today, the tiles and the folders, or a folder's page in their place, and the opened tile
 // over them.
 
-import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import type { Connection } from '../components/Connection.tsx';
 import { EyeIcon } from '../components/icons.tsx';
-import { ActingBanner, FirstSteps, firstVisit, showFirstSteps, signinFailureText, useAccount, useFirstSteps, useFirstStepsAsked, useSigninFailure } from '../entry/index.ts';
-import { withCollapsed, withFolderTiles, withoutOwnersTiles, withTile } from './folders.ts';
-import { useNarrow, usePath } from '../hooks.ts';
+import { FirstSteps, showFirstSteps, useFirstStepsAsked } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
-import type { LineAway } from './list.ts';
-import { useLook } from '../look/index.ts';
 import { PageFoot, useServerOptions } from '../parts/Foot.tsx';
-import { useHeld } from '../parts/held.ts';
-import { closeSettings, openSettings } from '../parts/settings-window.ts';
+import type { MenuEntry } from '../parts/MenuPopover.tsx';
+import { openSettings } from '../parts/settings-window.ts';
 import { toChat } from '../parts/to-chat.ts';
-import { canReach } from '../rules/workspace.ts';
-import { useKept, type BoardResponse } from '../server/index.ts';
-import { dayOrder, dueTokens, folderName, isFolder, phoneOrder, type ThemeTokens } from '../shared/index.ts';
-import { boardSheetOf, closeFolder, folderOfPath, folderPageOf } from '../sheet.ts';
-import { boardTitle, MarkNotice, tasks, troubles } from '../tile/index.ts';
+import type { BoardResponse } from '../server/index.ts';
+import type { ThemeTokens } from '../shared/index.ts';
+import { closeFolder } from '../sheet.ts';
+import { boardTitle } from '../tile/index.ts';
 import { wall } from '../wall.ts';
 import { ArrangeBar } from './ArrangeBar.tsx';
-import { ArrangedLine } from './ArrangedLine.tsx';
-import { saveLayout } from './arrangement.ts';
 import { BoardHeading, FolderHeading } from './BoardHeading.tsx';
-import type { Drawn } from './drawn.ts';
-import { EmptyBoard, EmptyWall, WorkspaceWait } from './EmptyBoard.tsx';
-import { Grid } from './Grid.tsx';
-import type { DayInGrid } from './grid-places.ts';
+import { useDrawn } from './drawn.ts';
+import { WorkspaceWait } from './EmptyBoard.tsx';
+import type { LineAway } from './list.ts';
 import { showView } from './loaded.ts';
 import { useNewTiles } from './new-tiles.ts';
 import { OpenedTile } from './OpenedTile.tsx';
-import { EditNotice, PublishedBanner, SaidOverBoard } from './OverBoard.tsx';
-import { useDueTiles, useOpenInList } from './said-today.ts';
-import { useTitleOf } from './titles.ts';
+import { OverBoard } from './OverBoard.tsx';
+import { Tiles } from './Tiles.tsx';
 import { ToTop } from './ToTop.tsx';
 import { TopBar } from './TopBar.tsx';
-import { useArrangement, type Arrangement } from './use-arrangement.ts';
+import type { Arrangement } from './use-arrangement.ts';
 import { useChatHere } from './use-chat-here.ts';
-import { useFolderFocus, useOpenFolder } from './use-open-folder.ts';
-import { usePlacing } from './use-placing.tsx';
-
-/** Where Today stands on the board, and what it is told of it there. */
-interface TodayAt {
-  board: BoardResponse;
-  tokens: ThemeTokens;
-  titleOf: (tile: string) => string;
-  /** The line about whose order the tiles stand in, in a look whose headline is Today's. */
-  arranged: ReactNode;
-  grid: DayInGrid | null;
-  /** The tiles that stand open beside a list. */
-  open: ReadonlySet<string> | null;
-}
+import { useDayHere, type DrawToday } from './use-day-here.tsx';
+import { useFirstStepsHere, useOpeningChat, useWorkspaceWait } from './use-first-steps-here.ts';
+import { useHere, type Here } from './use-here.ts';
 
 interface BoardProps {
   board: BoardResponse;
   tokens: ThemeTokens;
   connection: Connection;
-  /** Draws Today, over the tiles or as the grid's first. */
-  today: (at: TodayAt) => ReactNode;
+  today: DrawToday;
   /** The lines the person put away or finished in Today a moment ago. */
   linesAway: readonly LineAway[];
   /** Whether the chat opens by itself now, or would if the page had nothing else to show first (`later`). */
@@ -69,140 +48,28 @@ interface BoardProps {
   children: ReactNode;
 }
 
-/** Over the lines of a list the day has one column of lines, as in a narrow tile. */
-const LIST_DAY_COLUMNS = 4;
-
 const showAiOffer = () => showFirstSteps('ai');
-const openSecrets = () => openSettings('secrets');
-/** At a project's card, from a tile's menu ("Settings of the project"). */
-const openProjects = (project?: string) => openSettings('projects', project ? { project } : null);
 
 export function Board({ board: whole, tokens, connection, today, linesAway, opensChat, covered, children }: BoardProps) {
-  // A wall is read by whoever passes: what the assistant knows is not on it.
-  const board = useMemo(() => (wall ? withoutOwnersTiles(whole) : whole), [whole]);
-  const { now, pinned } = board.board;
-  const title = boardTitle(board.board.title);
-  const empty = now.length === 0 && pinned.length === 0;
-  const server = board.mode === 'server';
-  // The person's own board, as they change it, or as others see it.
-  const published = server && board.view === 'published';
-  const own = server && !published;
-  // Pages exist only when the instance has them (PAGES): otherwise nothing here offers them.
-  const pages = server && board.pages === true;
-  const me = useAccount();
-  const onHub = me?.workspaceMode === 'hub';
-  // A change of the board wakes a sleeping workspace, or runs directly on the hub.
-  const online = canReach(board.workspace) || onHub;
-  const acting = Boolean(me?.actor);
-  const noBuilder = me?.noBuilder === true;
-
-  const path = usePath();
-  // The tile opened over the board or a folder, as a sheet, at its own address, and the folder whose page is open.
-  const sheet = boardSheetOf(path);
-  const folderKey = folderPageOf(path)?.key ?? null;
-  const titleOf = useTitleOf(board);
-  const look = useLook(tokens);
-  // On a narrow screen the entries stand in one column, whose own order is arranged there with buttons.
-  const narrow = useNarrow();
-
-  const arrangement = useArrangement({ board, can: own && !wall, pages, narrow, titleOf });
-  const { layout, on: arranging, ofPage, stop: stopArranging } = arrangement;
-  // A look whose board is a list has the phone's order on every screen, also to arrange it; the person's
-  // own page is arranged on its grid.
-  const listed = look.list === true && !ofPage;
-  const inColumn = narrow || listed;
-  const openedFolder = useOpenFolder(folderKey, pinned, layout);
-  const folder = ofPage ? null : openedFolder;
-  const name = folder && folderName(folder, titleOf);
-  useFolderFocus(folder?.folder ?? null);
-  const placing = usePlacing({ board, onHub, arrangement, can: own && !wall, online, pages, inColumn, folder, titleOf });
-
+  const here = useHere(whole, tokens);
+  const { board, server, own, onHub, titleOf, arrangement, placing, folder, folderKey, name, sheet } = here;
   const chat = useChatHere({ board, tokens, onHub, tile: sheet, folder: folderKey, titleOf, onFirstSteps: showAiOffer });
   useEscape(arrangement, folder !== null, chat.open);
-
-  // The First steps card: on the person's own board, not while acting for a page account, arranging
-  // or in a folder. Asked for, it closes what covers it.
-  const { close: closeChat, show: showChat } = chat;
-  const uncover = useCallback(() => {
-    closeChat();
-    closeSettings();
-    if (folderOfPath(window.location.pathname)) closeFolder();
-    if (arranging) stopArranging();
-  }, [arranging, stopArranging, closeChat]);
-  const firstSteps = useFirstSteps({ user: board.user, board: board.board, eligible: !wall && own && !acting && !arranging && !folder, onAsked: uncover });
-  // The First steps come first, and lead to the builder at their end. Only for a person who put them
-  // away, and until the account's first chat message, the chat opens by itself as the page shows the
-  // board; not on a narrow screen, where it covers the tiles.
-  const stepsFirst = !firstSteps.putAway;
-  useEffect(() => {
-    if (wall || !server) return;
-    if (opensChat(stepsFirst || window.matchMedia('(max-width: 760px)').matches)) showChat();
-  }, [opensChat, server, stepsFirst, showChat]);
-
-  // While the workspace is not ready, a board without tiles says so in their place, unless the First steps
-  // card says it; a board on the hub has no workspace to wait for, also after a request for one that
-  // ended without it.
-  const setup = useKept(firstVisit).value?.workspace;
-  const notReady = !wall && server && setup !== undefined && setup.state !== 'ready' && !onHub && !arranging;
-  // A workspace that could not be made: the hub's sentence.
-  const failure = setup?.message ? { text: setup.message, said: setup.messageSaid } : null;
-  // Said in one place: the card, a board without tiles, or the bar. When the card says that the workspace could not be made,
-  // there is no board to show or to fill below it.
-  const waitShown = notReady && !firstSteps.shown && (failure !== null || empty);
-  const failureInCard = notReady && firstSteps.shown && failure !== null;
-
-  // Today's order of the board, sent by the routine that arranges it: on the owner's own board (the
-  // hub gives it to no other view), in the phone's column and on the wide grid, never while arranging.
-  const todayOrder = board.arranged && own && !arranging ? board.arranged : null;
-  const arrangedLine = !wall && todayOrder && <ArrangedLine arranged={todayOrder} />;
-  // In a list, what the tiles say in Today, and which of them stand open: the board's, or the open folder's.
-  const inOrder = folder ? phoneOrder(folder.subTiles) : todayOrder ? dayOrder(layout, todayOrder.order) : phoneOrder(layout);
-  const list = useOpenInList({ on: listed && !arranging, order: inOrder, place: folder?.folder ?? '', board, linesAway });
-  const due = useDueTiles(board, linesAway, dueTokens(tokens) !== null && own && !arranging);
-  // Today: on the board itself, never while arranging nor in the published view. A look may have it as the first tile of the
-  // grid, and may have it head the board, with the line about the order.
-  const todayShows = !folder && !arranging && !published && !wall;
-  const dayColumns = todayShows && layout.length > 0 ? (look.dayColumns ?? (look.list ? LIST_DAY_COLUMNS : null)) : null;
-  const todayPart = (grid: DayInGrid | null) => today({ board, tokens, titleOf, arranged: look.today ? arrangedLine : null, grid, open: list?.tiles ?? null });
-
+  const firstSteps = useFirstStepsHere(here, chat);
+  useOpeningChat(server, firstSteps, chat, opensChat);
+  const wait = useWorkspaceWait(here, firstSteps);
+  const day = useDayHere(here, today, linesAway);
   const newOf = useNewTiles({
-    layout,
+    layout: arrangement.layout,
     folder: folder?.folder ?? null,
-    active: own && !wall && !arranging && !sheet && !covered,
+    active: own && !wall && !arrangement.on && !sheet && !covered,
     focusElsewhere: toChat.waits(),
     shownElsewhere: useFirstStepsAsked(),
   });
-
-  const drawn: Drawn = {
-    board,
-    tokens,
-    tasks: useHeld(tasks),
-    trouble: useHeld(troubles),
-    titleOf,
-    onSecrets: server ? openSecrets : undefined,
-    onProjects: server ? openProjects : undefined,
-  };
-  const grid = {
-    drawn,
-    arranging,
-    newOf,
-    inColumn,
-    list,
-    opened: sheet,
-    placesOf: placing.ofTile,
-    // Collapsing a tile to its bar, on the board and in a folder: the person's choice, kept with the board where its
-    // arrangement can be saved. Null takes the choice away: the tile follows its page again.
-    collapse: own && !ofPage && !listed ? { online, onChange: (tile: string, collapsed: boolean | null) => void saveLayout(withCollapsed(layout, tile, collapsed)) } : null,
-  };
-  const into = (index: number, key: string) => {
-    const entry = layout[index];
-    if (entry && isFolder(entry)) arrangement.say(t('A folder does not go into a folder.'));
-    else if (entry) placing.putInto(entry.widget, key);
-  };
-
-  const [signinFailure, dismissSigninFailure] = useSigninFailure();
+  const drawn = useDrawn(here);
   const options = useServerOptions(server ? undefined : null);
   const bar = useRef<HTMLElement>(null);
+  const title = boardTitle(board.board.title);
   return (
     <div className="page board-page" data-chat-open={chat.open ? '' : undefined} data-has-dock={server && !wall && !chat.inBar ? '' : undefined} data-wall={wall ? '' : undefined}>
       {/* On a wall (wall.ts) the tiles have the screen: no chat or foot, hardly a notice, and no bar but a folder's name and the way back. */}
@@ -215,100 +82,26 @@ export function Board({ board: whole, tokens, connection, today, linesAway, open
         chat={sheet ? null : chat.bar}
         folder={folder !== null}
         heading={folder ? <FolderHeading board={title} name={name ?? ''} menu={placing.folderMenu(folder, true)} /> : <BoardHeading title={title} />}
-        more={[
-          ...placing.arrange.map(({ run, ...entry }) => ({ ...entry, onSelect: run })),
-          ...(own && board.hasUnpublishedChanges ? [{ key: 'published', label: t('See it as others do'), icon: <EyeIcon size={14} />, onSelect: () => showView('published') }] : []),
-        ]}
-        makingSaid={firstSteps.shown || waitShown}
+        more={inMenu(here)}
+        makingSaid={firstSteps.shown || wait.shown}
         putBack={{ folder: name, run: placing.putBack }}
       />
+      <OverBoard server={server} published={here.published} options={options} />
+      {arrangement.on && <ArrangeBar here={here} />}
 
-      {/* Also on a wall: nobody should use another person's account without seeing it. */}
-      {server && <ActingBanner />}
-      {!wall && (
-        <>
-          {published && <PublishedBanner onBack={() => showView('draft')} />}
-          <SaidOverBoard />
-          {/* Adding a sign-in or confirming through another service that failed there, once. */}
-          {server && signinFailure && <EditNotice message={() => signinFailureText(signinFailure, options?.registration ?? null)} onDismiss={dismissSigninFailure} />}
-          {/* What the user's tiles marked in their name, said outside the tiles. */}
-          {server && <MarkNotice />}
-        </>
-      )}
-
-      {arranging && (
-        <ArrangeBar
-          board={board}
-          layout={folder ? folder.subTiles : layout}
-          folderName={name}
-          online={online}
-          waiting={arrangement.waits}
-          announcement={arrangement.said}
-          onAdd={(tile) => arrangement.change(withTile(layout, tile, board.widgets[tile]?.manifest.size), t('{title} is on the page.', { title: titleOf(tile) }))}
-          onDone={stopArranging}
-          target={arrangement.target}
-          onTarget={pages && !narrow ? arrangement.switchTo : undefined}
-          narrow={inColumn}
-          list={listed}
-          // The column stood in today's order: arranging shows the person's own, and a change ends today's.
-          dayCovers={!narrow && !folder && !ofPage && look.dayColumns !== undefined}
-          dayOrderEnds={inColumn && !folder && !ofPage && own && board.arranged !== undefined}
-          pageWidgets={arrangement.pageTiles()}
-          onFollowBoard={arrangement.followBoard}
-          onCloseGaps={(next, said) => arrangement.change(folder ? withFolderTiles(layout, folder.folder, next) : next, said)}
-        />
-      )}
-
-      <main data-arranging={arranging ? '' : undefined} data-arranging-page={ofPage ? '' : undefined}>
+      <main data-arranging={arrangement.on ? '' : undefined} data-arranging-page={arrangement.ofPage ? '' : undefined}>
         {firstSteps.shown && (
           <FirstSteps
             card={firstSteps}
             covered={covered}
             onWorkspaceSettings={(leave = false) => openSettings('workspace', leave ? 'leave-workspace' : undefined)}
             onBuilder={() => {
-              toChat.choose(noBuilder ? 'assistant' : 'builder');
-              showChat();
+              toChat.choose(here.noBuilder ? 'assistant' : 'builder');
+              chat.show();
             }}
           />
         )}
-        {waitShown ? (
-          <WorkspaceWait message={failure} />
-        ) : failureInCard ? null : folder ? (
-          <Grid
-            key={`folder:${folder.folder}`}
-            {...grid}
-            entries={folder.subTiles}
-            label={name ?? ''}
-            folder={folder.folder}
-            removes={false}
-            onArrange={(next, said) => arrangement.change(withFolderTiles(layout, folder.folder, next), said)}
-          />
-        ) : (
-          <>
-            {todayShows && dayColumns === null && todayPart(null)}
-            {!look.today && arrangedLine}
-            {(layout.length > 0 || arranging) && (
-              <Grid
-                {...grid}
-                entries={layout}
-                label={t('Pinned')}
-                folder={null}
-                removes={ofPage}
-                dayKeys={todayOrder?.order ?? null}
-                day={dayColumns === null ? null : { columns: dayColumns, part: todayPart }}
-                due={due}
-                onArrange={arrangement.change}
-                folderMenu={placing.folderMenu}
-                onInto={into}
-              />
-            )}
-            {wall && empty && <EmptyWall />}
-            {/* On an empty board the First steps card stands in place of the text; once its first step was skipped, the text stays below it, for the way back to that step. */}
-            {!wall && empty && !arranging && (!firstSteps.shown || (firstSteps.skipped && firstSteps.focus?.part !== 'tiles')) && (
-              <EmptyBoard server={server} noWorkspace={onHub} noBuilder={noBuilder} withCard={firstSteps.shown} onConnectAi={showAiOffer} onSuggest={!acting && !published ? () => showFirstSteps('tiles') : undefined} />
-            )}
-          </>
-        )}
+        {wait.shown ? <WorkspaceWait message={wait.failure} /> : !wait.inCard && <Tiles here={here} day={day} drawn={drawn} newOf={newOf} firstSteps={firstSteps} />}
       </main>
       {!wall && !sheet && !chat.inBar && chat.dock}
       {!wall && <ToTop bar={bar} />}
@@ -319,7 +112,7 @@ export function Board({ board: whole, tokens, connection, today, linesAway, open
       {!wall && <PageFoot language={!server} options={options} />}
       {!wall && placing.notice}
       {/* What a folder's command did, said where arranging does not say it. */}
-      {!arranging && (
+      {!arrangement.on && (
         <p className="sr-only" aria-live="polite">
           {arrangement.said}
         </p>
@@ -329,10 +122,10 @@ export function Board({ board: whole, tokens, connection, today, linesAway, open
       <OpenedTile
         tile={sheet}
         folder={folderKey}
-        list={list && inOrder}
+        list={day.list && day.inOrder}
         drawn={drawn}
-        acting={acting}
-        placesOf={(tile) => placing.ofOpened(tile, list ? { folder: folder?.folder ?? null } : null)}
+        acting={here.acting}
+        placesOf={(tile) => placing.ofOpened(tile, day.list ? { folder: folder?.folder ?? null } : null)}
         chat={
           !wall && (
             <>
@@ -345,6 +138,13 @@ export function Board({ board: whole, tokens, connection, today, linesAway, open
       {children}
     </div>
   );
+}
+
+/** What the board adds to the bar's menu: arranging it, and how others see it. */
+function inMenu({ board, own, placing }: Here): MenuEntry[] {
+  const arrange = placing.arrange.map(({ run, ...entry }) => ({ ...entry, onSelect: run }));
+  if (!own || !board.hasUnpublishedChanges) return arrange;
+  return [...arrange, { key: 'published', label: t('See it as others do'), icon: <EyeIcon size={14} />, onSelect: () => showView('published') }];
 }
 
 /** Escape ends arranging, else closes the folder's page; an open dialog (a tile's sheet), the open chat and the notices take it first. */

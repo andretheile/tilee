@@ -8,9 +8,11 @@ import { kept, useKept, type BoardResponse } from '../server/index.ts';
 import { isFolder, parseWidgetRef, type PinnedEntry, type PinnedTile } from '../shared/index.ts';
 import { closeFolder, folderOfPath } from '../sheet.ts';
 import { backToOwnOrder, saveLayout, savePageLayout, useLayoutOnItsWay, usePageLayoutOnItsWay } from './arrangement.ts';
-import type { ArrangeTarget } from './ArrangeBar.tsx';
 import { defaultPageOrder, reachesPage } from './page-order.ts';
 import { useStagedLayout } from './use-staged-layout.ts';
+
+/** What is being arranged: the board, or the page's own arrangement. */
+type ArrangeTarget = 'board' | 'page';
 
 const shares = kept('GET /api/shares');
 

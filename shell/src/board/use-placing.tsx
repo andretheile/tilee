@@ -53,6 +53,23 @@ export interface Placing {
   window: ReactNode;
 }
 
+/** What can be done with a tile on the page of the folder it is in: taking it out, and whether it is the folder's cover. */
+function onFolderPage({ layout, place }: Arrangement, titleOf: Options['titleOf'], tile: string, key: string): TileMenuEntry[] {
+  const folder = folderByKey(layout, key);
+  if (!folder) return [];
+  const [title, name] = [titleOf(tile), folderName(folder, titleOf)];
+  const out: TileMenuEntry = {
+    key: 'take-out',
+    label: t('Take out of {folder}', { folder: name }),
+    icon: <LeaveIcon size={14} />,
+    run: () => place(takeOutOfFolder(layout, tile), t('{title} is on the board again.', { title })),
+  };
+  if (folder.cover !== tile)
+    return [out, { key: 'cover', rare: true, label: t('Show on the cover'), icon: <ImageIcon size={14} />, run: () => place(withCover(layout, key, tile), t('{title} is the cover of “{folder}”.', { title, folder: name })) }];
+  if (!folder.groupTitle) return [out];
+  return [out, { key: 'page-cover', rare: true, label: t('Let the page make the cover'), icon: <FrameIcon size={14} />, run: () => place(withCover(layout, key, null), t('The cover of “{folder}” is made of its tiles.', { folder: name })) }];
+}
+
 export function usePlacing({ board, onHub, arrangement, can, online, pages, inColumn, folder: opened, titleOf }: Options): Placing {
   const { layout, on: arranging, ofPage, place } = arrangement;
   const { ask, putInto, cameInto, window } = useFolderAsks({ board, arrangement, titleOf });
@@ -64,23 +81,9 @@ export function usePlacing({ board, onHub, arrangement, can, online, pages, inCo
 
   const inFolders = (tile: string, key: string | null): TileMenuEntry[] => {
     if (!canPlace) return [];
-    if (key === null) {
-      if (folderOf(layout, tile)) return [];
-      return [{ key: 'into-folder', rare: true, label: t('Put into folder…'), icon: <FolderIcon size={14} />, dialog: true, run: () => ask({ what: 'put', tile }) }];
-    }
-    const folder = folderByKey(layout, key);
-    if (!folder) return [];
-    const [title, name] = [titleOf(tile), folderName(folder, titleOf)];
-    const out: TileMenuEntry = {
-      key: 'take-out',
-      label: t('Take out of {folder}', { folder: name }),
-      icon: <LeaveIcon size={14} />,
-      run: () => place(takeOutOfFolder(layout, tile), t('{title} is on the board again.', { title })),
-    };
-    if (folder.cover !== tile)
-      return [out, { key: 'cover', rare: true, label: t('Show on the cover'), icon: <ImageIcon size={14} />, run: () => place(withCover(layout, key, tile), t('{title} is the cover of “{folder}”.', { title, folder: name })) }];
-    if (!folder.groupTitle) return [out];
-    return [out, { key: 'page-cover', rare: true, label: t('Let the page make the cover'), icon: <FrameIcon size={14} />, run: () => place(withCover(layout, key, null), t('The cover of “{folder}” is made of its tiles.', { folder: name })) }];
+    if (key !== null) return onFolderPage(arrangement, titleOf, tile, key);
+    if (folderOf(layout, tile)) return [];
+    return [{ key: 'into-folder', rare: true, label: t('Put into folder…'), icon: <FolderIcon size={14} />, dialog: true, run: () => ask({ what: 'put', tile }) }];
   };
 
   // Without a tile there is nothing to move; the page's own arrangement is still there.

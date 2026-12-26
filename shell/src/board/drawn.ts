@@ -1,6 +1,8 @@
+import { useHeld } from '../parts/held.ts';
+import { openSettings } from '../parts/settings-window.ts';
 import type { BoardResponse } from '../server/index.ts';
 import type { ThemeTokens } from '../shared/index.ts';
-import type { Task, TileTrouble } from '../tile/index.ts';
+import { tasks, troubles, type Task, type TileTrouble } from '../tile/index.ts';
 
 /** What the tiles and the folders of the board are drawn with, wherever they stand. */
 export interface Drawn {
@@ -18,3 +20,11 @@ export interface Drawn {
 }
 
 export const tileProps = ({ board, tokens, onSecrets, onProjects }: Drawn, name: string) => ({ name, board, tokens, onSecrets, onProjects });
+
+const openSecrets = () => openSettings('secrets');
+/** At a project's card, from a tile's menu ("Settings of the project"). */
+const openProjects = (project?: string) => openSettings('projects', project ? { project } : null);
+
+export function useDrawn({ board, tokens, titleOf, server }: Pick<Drawn, 'board' | 'tokens' | 'titleOf'> & { server: boolean }): Drawn {
+  return { board, tokens, titleOf, tasks: useHeld(tasks), trouble: useHeld(troubles), onSecrets: server ? openSecrets : undefined, onProjects: server ? openProjects : undefined };
+}
