@@ -335,7 +335,7 @@ jobs:
           use: false
           # The same BuildKit as in hub-image.yml and workspace-image.yml, whose cache is read here.
           driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
-      - uses: docker/bake-action@018cb6412ab401ebaa809aa5f85966b74628600f # v7.4.0
+      - uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
         with:
           builder: ${{ steps.buildx.outputs.name }}
           source: .
@@ -379,7 +379,7 @@ jobs:
         with:
           # The same BuildKit as in hub-image.yml and workspace-image.yml, whose cache is read here.
           driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
-      - uses: docker/bake-action@018cb6412ab401ebaa809aa5f85966b74628600f # v7.4.0
+      - uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
         with:
           builder: ${{ steps.buildx.outputs.name }}
           source: .
