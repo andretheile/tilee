@@ -60,7 +60,6 @@ export function ScriptForm({ script, adds, onWritten, onSave }: FormProps) {
     setSecretFault(wrong ?? null);
     if (wrong === undefined) void run(() => onSave({ ...draft, secrets: names }));
   };
-  const times: readonly string[] = (SCRIPT_TIMES as readonly string[]).includes(script.every) ? SCRIPT_TIMES : [script.every, ...SCRIPT_TIMES];
   return (
     <form
       className="script-form"
@@ -73,28 +72,7 @@ export function ScriptForm({ script, adds, onWritten, onSave }: FormProps) {
         <span className="field-label">{t('Title')}</span>
         <input className="input" name="title" required maxLength={SCRIPT_TITLE_MAX} value={draft.title} autoFocus={adds} onChange={(event) => set({ title: event.target.value })} />
       </label>
-      <div className="script-choices">
-        <label className="field">
-          <span className="field-label">{t('Written in')}</span>
-          <select className="input" name="language" value={draft.language} onChange={(event) => set({ language: event.target.value as ScriptLanguage })}>
-            {SCRIPT_LANGUAGES.map((language) => (
-              <option key={language} value={language}>
-                {languageName(language)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span className="field-label">{t('Runs')}</span>
-          <select className="input" name="every" value={draft.every} onChange={(event) => set({ every: event.target.value })}>
-            {times.map((every) => (
-              <option key={every} value={every}>
-                {everyText(every)}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      <Choices draft={draft} kept={script.every} onChange={set} />
       <label className="field">
         <span className="field-label">{t('Script')}</span>
         <textarea
@@ -155,5 +133,34 @@ export function ScriptForm({ script, adds, onWritten, onSave }: FormProps) {
         </button>
       </div>
     </form>
+  );
+}
+
+/** What it is written in, and how often it runs. `kept`: how often it did when the form opened, which stays a choice. */
+function Choices({ draft, kept, onChange }: { draft: OwnScript; kept: string; onChange: (change: Partial<OwnScript>) => void }) {
+  const times: readonly string[] = (SCRIPT_TIMES as readonly string[]).includes(kept) ? SCRIPT_TIMES : [kept, ...SCRIPT_TIMES];
+  return (
+    <div className="script-choices">
+      <label className="field">
+        <span className="field-label">{t('Written in')}</span>
+        <select className="input" name="language" value={draft.language} onChange={(event) => onChange({ language: event.target.value as ScriptLanguage })}>
+          {SCRIPT_LANGUAGES.map((language) => (
+            <option key={language} value={language}>
+              {languageName(language)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span className="field-label">{t('Runs')}</span>
+        <select className="input" name="every" value={draft.every} onChange={(event) => onChange({ every: event.target.value })}>
+          {times.map((every) => (
+            <option key={every} value={every}>
+              {everyText(every)}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
   );
 }

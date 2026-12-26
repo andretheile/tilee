@@ -492,7 +492,7 @@ flowchart LR
 - **It stands between a tile and everything else.** A tile has `window.board`, a small script the hub puts into every tile's document, which talks to the page by `postMessage`. The page reads and writes the tile's data at the hub. The tile never sees the session, nor who is looking.
 - **Every look** is a set of values and one style sheet ([`DESIGN.md`](../../DESIGN.md)); **every text** is there in English and German (`shell/src/i18n/`).
 
-**Its parts** know what lies below them, and an area never knows the area beside it: `shell/test/modules.test.ts` has the parts in their order and holds this. An area is one folder with one door, its `index.ts`. So far there are two: the day (`shell/src/day`: Today, the routines, what must fit) and the notes (`shell/src/notes`: what the assistants know). The other areas still lie in `shell/src/components` and reach each other and the hub through `client.ts`, which every area that gets its folder makes smaller; the test counts what is left to undo, and the count only goes down.
+**Its parts** know what lies below them, and an area never knows the area beside it: `shell/test/modules.test.ts` has the parts in their order and holds this. An area is one folder with one door, its `index.ts`. So far there are three: the day (`shell/src/day`: Today, the routines, what must fit), the notes (`shell/src/notes`: what the assistants know) and the workbench (`shell/src/workbench`: what makes the person's tiles work). The other areas still lie in `shell/src/components` and reach each other and the hub through `client.ts`, which every area that gets its folder makes smaller; the test counts what is left to undo, and the count only goes down.
 
 | Part | Offers | Hides |
 |---|---|---|
@@ -500,6 +500,7 @@ flowchart LR
 | **parts** | `offers`: a place in one area that others fill, such as the cards under an answer in the chat, or an entry of the settings. `place`: the same for one thing alone, such as the graph in the place of a notebook | Who fills it: the area that has the place does not know |
 | **day** | Today, the panels of the routines and of the rules, and their cards | What was hidden or finished a moment ago and can still be taken back, and when the hub learns of it |
 | **notes** | The window with what an assistant knows, the tile Memory and its graph, and the notes that people show each other | How the notes of all assistants become one picture, when they are read again, and what is done to one: put right, forgotten, shown or taken back |
+| **workbench** | What a tile of the person's own has besides its page (its set-up, jobs, script, the yes to run at home), the cards for keys, jobs and projects under an answer, and the settings of all of it: keys, projects, connectors, the mailbox, the database, sources, where the AI runs | Where a value goes and what it is encrypted for, how a script that connects a service goes step by step, and which answers of the hub are kept, for how long |
 | **page** | The page, put together: it fills the places, and gives an area what it has to know of the others | |
 
 ## Inside storage

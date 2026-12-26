@@ -105,11 +105,14 @@ function Address({ address: { url, lastUsed, createdAt }, tile, act: { busy, run
     const timer = window.setTimeout(() => setCopied(false), 2000);
     return () => window.clearTimeout(timer);
   }, [copied]);
-  const copy = () =>
-    void navigator.clipboard.writeText(url).then(
-      () => setCopied(true),
-      () => field.current?.select(),
-    );
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+    } catch {
+      field.current?.select();
+    }
+  };
   return (
     <section className="share-section" aria-labelledby={id}>
       <h3 id={id} className="share-heading">
@@ -118,7 +121,7 @@ function Address({ address: { url, lastUsed, createdAt }, tile, act: { busy, run
       <div className="share-link">
         <input ref={field} className="input" readOnly value={url} aria-label={t('Push address')} onFocus={(event) => event.currentTarget.select()} />
         <div className="share-link-actions">
-          <button type="button" className="button" onClick={copy}>
+          <button type="button" className="button" onClick={() => void copy()}>
             {copied ? <CheckIcon size={13} /> : <CopyIcon size={13} />}
             {copied ? t('Copied') : t('Copy')}
           </button>

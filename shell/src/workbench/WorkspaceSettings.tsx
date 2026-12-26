@@ -67,7 +67,10 @@ export function WorkspaceSettings({ leaving }: { leaving: boolean }) {
             setAsked(action);
           }}
           step={step}
-          onGo={() => step.run(go)}
+          onGo={() => {
+            managed.clear();
+            step.run(go);
+          }}
         />
       )}
       {error && (

@@ -59,6 +59,7 @@ export function TileRunBody({ connectorId, connector, tile, onTakenBack }: BodyP
   };
   const takeBack = async () => {
     setDone(null);
+    setRefused(null);
     await takeBackTile(connectorId, tile);
     onTakenBack?.();
   };
