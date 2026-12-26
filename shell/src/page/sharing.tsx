@@ -1,17 +1,17 @@
-// Puts sharing where the page shows it: at the tiles, and under the answers in the chat. It also gives sharing what
-// other areas know. Its pages are in SharingPages.tsx.
+// Puts sharing where the page shows it, at the tiles, and gives it what other areas know. Its pages are in SharingPages.tsx.
 
 import { useEffect, useMemo, type ReactNode } from 'react';
-import { underAnswer } from '../chat/index.ts';
 import { newFolderOf, saveLayout } from '../board/index.ts';
 import { useAccount } from '../entry/index.ts';
-import { ShareCopies } from '../gallery/index.ts';
+import { loadGallery, ShareCopies } from '../gallery/index.ts';
+import { useSoon } from '../hooks.ts';
 import { kept, type BoardResponse } from '../server/index.ts';
-import { asks, movesWithAsks, otherServers, PeopleStep, PreparedAskCards, shares, SurroundingsProvider, useQuestions, useWhoSees, type Surroundings } from '../sharing/index.ts';
+import { asks, loadSharing, movesWithAsks, otherServers, PeopleStep, shares, SurroundingsProvider, useQuestions, useWhoSees, withWindows, type Surroundings } from '../sharing/index.ts';
 import { PeopleStep as PlaceOfPeopleStep, tileOffers, tileQuestions } from '../tile/index.ts';
+import { wall } from '../wall.ts';
 
-underAnswer.add({ at: 'asks', OfRun: PreparedAskCards });
 tileOffers.add(useWhoSees);
+withWindows.add(loadGallery);
 tileQuestions.fill({ useQuestions });
 PlaceOfPeopleStep.fill(PeopleStep);
 // A question that the person dealt with goes from their notices too.
@@ -36,6 +36,8 @@ export function WithSharing({ board, children }: { board: BoardResponse; childre
     if (board.mode !== 'server') return;
     for (const one of [shares, asks]) void one.need();
   }, [board]);
+  // A wall opens none of its windows.
+  useSoon(loadSharing, board.mode === 'server' && !wall);
   const reachesOthers = useAccount()?.otherServers === true;
   useEffect(() => {
     if (reachesOthers) void otherServers.load();

@@ -1,12 +1,11 @@
 // The board with everything of the other areas that stands on it or opens over it: Today, what sharing gives the tiles and
 // the folders, and the settings window.
 
-import { useEffect } from 'react';
 import { aboutSharing, Board, putOnBoard, ShareFolder, ShareLikeFolder, showTile } from '../board/index.ts';
-import { chunk, loadSoon } from '../chunks.ts';
+import { chunk } from '../chunks.ts';
 import { TodayPart, useLinesAway } from '../day/index.ts';
 import { opensChat, PasskeyNotice, showFirstSteps } from '../entry/index.ts';
-import { useChunk, usePath } from '../hooks.ts';
+import { useChunk, usePath, useSoon } from '../hooks.ts';
 import { closeSettings, openSettings, settingsFocus } from '../parts/settings-window.ts';
 import { toBoard } from '../parts/to-board.ts';
 import { settingsOfPath } from '../settings-place.ts';
@@ -14,6 +13,7 @@ import type { BoardResponse } from '../server/index.ts';
 import { SettingsFrame, SettingsWaits, type SettingsWindowProps } from '../settings/index.ts';
 import type { ThemeTokens } from '../shared/index.ts';
 import { FolderShareDialog, ShareDialogs, sharedUnlikeFolder, ShareLikeFolderDialog } from '../sharing/index.ts';
+import { loadHistory } from '../tile/index.ts';
 import { wall } from '../wall.ts';
 import { today } from './day.tsx';
 import { connection } from './session.ts';
@@ -49,7 +49,8 @@ export function BoardPage({ board, tokens }: Props) {
   const focus = settingsFocus.use();
   const linesAway = useLinesAway(today);
   // There for the first press. A wall has no menu that leads to the settings.
-  useEffect(() => (server && !wall ? loadSoon(loadSettings) : undefined), [server]);
+  useSoon(loadSettings, server && !wall);
+  useSoon(loadHistory, server && !wall);
   return (
     <Board board={board} tokens={tokens} connection={connection.use()} today={(at) => <TodayPart today={today} place={at} />} linesAway={linesAway} opensChat={opensChat} covered={settings !== null}>
       <ShareDialogs onPageSettings={server && board.pages === true ? () => openSettings('page') : undefined} />

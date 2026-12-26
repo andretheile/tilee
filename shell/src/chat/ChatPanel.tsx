@@ -5,26 +5,29 @@
 
 import { useEffect, useState } from 'react';
 import { agentOf, agents, availability, canRun, deadlines } from '../agents/index.ts';
-import { chunk, loadSoon } from '../chunks.ts';
+import { chunk } from '../chunks.ts';
 import { LoadingRows } from '../components/Skeleton.tsx';
-import { useChunk, useNow, useNowUntil } from '../hooks.ts';
+import { useChunk, useNow, useNowUntil, useSoon } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { useHeld } from '../parts/held.ts';
 import { KnowsWindow } from '../parts/knows-window.ts';
 import type { ChatDockOptions } from '../parts/to-chat.ts';
 import { useKept } from '../server/index.ts';
 import { AGENT_SERVICES, conversationMode } from '../shared/index.ts';
-import { underAnswer } from './cards.ts';
+import { underAnswer, withConversation } from './cards.ts';
 import { ChatHead } from './ChatHead.tsx';
 import { ChatScope } from './ChatScope.tsx';
 import { loadAll, tileChats } from './conversations.ts';
 import type { ConversationProps } from './ConversationView.tsx';
 import { shown } from './shown.ts';
 
-const loadConversation = chunk(() => import('./OpenConversation.tsx'));
+const loadConversation = chunk(async () => {
+  const [conversation] = await Promise.all([import('./OpenConversation.tsx'), ...withConversation.all().map((load) => load())]);
+  return conversation;
+});
 
 /** The page can open its chat: what an open chat needs comes soon, and is there for the first press. */
-export const useChatSoon = (canOpen: boolean): void => useEffect(() => (canOpen ? loadSoon(loadConversation) : undefined), [canOpen]);
+export const useChatSoon = (canOpen: boolean): void => useSoon(loadConversation, canOpen);
 
 export interface ChatPanelProps extends Omit<ChatDockOptions, 'onShow'> {
   onClose: () => void;
@@ -75,6 +78,10 @@ function WhoAnswers({ onAgents }: { onAgents: () => void }) {
 function Conversation(props: Omit<ConversationProps, 'attachments' | 'isLate'>) {
   const { part, failed, retry } = useChunk(loadConversation);
   const [isLate] = useState(part === null);
+  // What the cards under an answer show; kept current from then on.
+  useEffect(() => {
+    if (part) for (const { load } of underAnswer.all()) load?.();
+  }, [part]);
   if (part) return <part.OpenConversation {...props} isLate={isLate} />;
   const mode = conversationMode(props.conversation);
   return (
@@ -100,11 +107,10 @@ export function ChatPanel({ onClose, still, onIn, under, ...options }: ChatPanel
   const [stands] = useState(still);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the panel is in
   useEffect(() => void onIn(), []);
-  // The conversations, the agents as they are now, and what the cards under an answer show (kept current from then on).
+  // The conversations, and the agents as they are now.
   useEffect(() => {
     void loadAll();
     void agents.load();
-    for (const { load } of underAnswer.all()) load?.();
   }, []);
   useEscape(onClose);
 

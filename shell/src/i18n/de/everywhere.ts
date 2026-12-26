@@ -47,6 +47,9 @@ export const everywhere = {
   Details: 'Details',
   'This tile stopped': 'Diese Kachel ist stehen geblieben',
   'Try again': 'Nochmal versuchen',
+  // Something the person opened that comes after the board (parts/Late.tsx).
+  'That did not load': 'Das hat nicht geladen',
+  'It could not be loaded. Check your connection, or reload the page.': 'Es konnte nicht geladen werden. Prüf deine Verbindung oder lade die Seite neu.',
   'Your board': 'Dein Board',
   'Your AI is offline': 'Deine KI ist offline',
   // --- Sentences that several parts of the page say --------------------------------------------------
