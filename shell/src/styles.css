@@ -2770,26 +2770,12 @@ button.tile-news-text {
   align-self: end;
 }
 
-/* With tiles to try under the form (StartersToTry.tsx): the first screen is the page as it is
-   without them, its foot with the language switch included, and ends with their heading, so that a person
-   sees there is more below while the tiles themselves, which load only in sight, are out of it. */
-.auth-page:has(> .auth-more) {
-  grid-template-rows: auto auto 1fr;
-}
-
-.auth-page:has(> .auth-more) > .auth-column {
-  min-height: calc(100vh - 148px);
-  min-height: calc(100svh - 148px);
-  align-content: center;
-}
-
+/* Three tiles to try, on the front page (StartersToTry.tsx). */
 .auth-more {
-  align-self: start;
-  width: min(1040px, 100%);
+  scroll-margin-top: 16px;
 }
 
 .auth-more-title {
-  margin-top: 20px;
   font-size: var(--fs-2xl);
   font-weight: var(--fw-strong);
   letter-spacing: -0.01em;
@@ -16300,7 +16286,7 @@ summary.code-file-name {
   margin: 0;
 }
 
-/* ---------------------------------------------------------------- what an assistant knows (Knows.tsx) */
+/* ---------------------------------------------------------------- what an assistant knows (notes/KnowsDialog.tsx) */
 
 /* On a phone it is the sheet every dialog is. */
 @media (min-width: 721px) {
@@ -16680,7 +16666,7 @@ button.knows-link:hover {
   gap: 8px;
 }
 
-/* Who else sees the page, and below each note who sees that one (ShowNotes.tsx). */
+/* Who else sees the page, and below each note who sees that one (notes/Readers.tsx). */
 .note-readers {
   display: grid;
   justify-items: start;
@@ -16825,7 +16811,7 @@ button.knows-link:hover {
   overflow: auto;
 }
 
-/* What is to be checked (ToCheck.tsx): a card for each question. */
+/* What is to be checked (notes/ToCheck.tsx): a card for each question. */
 .to-check {
   display: grid;
   justify-items: start;
@@ -16978,7 +16964,7 @@ button.knows-link:hover {
   }
 }
 
-/* ---------------------------------------------------------------- what the assistant knows, as a picture (Memory.tsx) */
+/* ---------------------------------------------------------------- what the assistant knows, as a picture (notes/MemoryTile.tsx) */
 
 /*
  * A page is a dot: its mark, and its name under it, or above it in the upper half of the picture. The
@@ -17598,7 +17584,7 @@ button.memory-dot:focus-visible {
 }
 
 /*
- * The graph in the place of an opened notebook (NotebookGraph.tsx). The tile's own page stays behind it as
+ * The graph in the place of an opened notebook (notes/NotebookGraph.tsx). The tile's own page stays behind it as
  * it is, out of sight and out of reach, so that nothing of it is lost.
  */
 .notebook-graph {

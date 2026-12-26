@@ -25,7 +25,7 @@ use tilee_rules::addresses::Handle;
 use tilee_sharing::{Document as Shown, Sharing};
 use tilee_web::{Build, Document};
 
-use search_engines::Leave;
+use search_engines::{Leave, SITEMAP};
 
 const ROBOTS: HeaderName = HeaderName::from_static("x-robots-tag");
 
@@ -67,8 +67,12 @@ impl<'a> Shows<'a> {
 
 impl Page {
     pub fn read(env: &Env, settings: &Settings) -> Result<Arc<Self>, Wrong> {
-        let build = Build::new(env.folder("SHELL_DIST_DIR", "shell/dist")?).and("/manifest.webmanifest", "application/manifest+json", manifest(&settings.name));
-        Ok(Arc::new(Self { build, settings: settings.clone(), leave: Leave::read(env, settings)? }))
+        let mut build = Build::new(env.folder("SHELL_DIST_DIR", "shell/dist")?).and("/manifest.webmanifest", "application/manifest+json", manifest(&settings.name));
+        let leave = Leave::read(env, settings)?;
+        if let Some(leave) = &leave {
+            build = build.and("/robots.txt", "text/plain; charset=utf-8", leave.robots()).and(SITEMAP, "application/xml", leave.sitemap());
+        }
+        Ok(Arc::new(Self { build, settings: settings.clone(), leave }))
     }
 
     /// The hub's own routes with the page around them. A file of the build is answered before anything asks who somebody

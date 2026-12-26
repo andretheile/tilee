@@ -4,12 +4,12 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
-use axum::response::IntoResponse;
-use axum::routing::{get, post};
+use axum::routing::post;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tilee_boards::{Seen, TileId, View};
-use tilee_kit::{Answer, Caller, Refusal, Routes, Sent, Who, secrets};
+use tilee_kit::{Answer, Caller, Refusal, Routes, Sent, Who, secrets, typed};
 use tilee_rules::manifest;
 use tilee_rules::names::TileName;
 use tilee_storage::{Time, Visitor};
@@ -31,7 +31,7 @@ pub(crate) fn routes(this: &Arc<Queries>) -> Routes {
         .at("/api/shared/{owner}/{tile}/queries/{query}", Who::PERSON, post(shared).with_state(state()))
         .at("/api/pages/{owner}/queries/{tile}/{query}", Who::STRANGERS, post(on_a_page).with_state(state()))
         .at("/api/public/{token}/queries/{query}", Who::STRANGERS, post(by_a_link).with_state(state()))
-        .at("/api/db", Who::PERSON, get(database).with_state(state()))
+        .at("/api/db", Who::PERSON, typed::get(database).with_state(state()))
 }
 
 #[derive(Deserialize)]
@@ -232,7 +232,7 @@ impl Without {
 }
 
 /// What is in the database, and how much room it takes.
-#[derive(Default, Serialize)]
+#[derive(Default, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct Database {
     available: bool,
@@ -247,14 +247,17 @@ struct Database {
     as_of: Option<Time>,
 }
 
-#[derive(Serialize)]
-#[serde(untagged)]
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "NoDatabase")]
 enum Reason {
+    WorkspaceOffline,
+    Unavailable,
+    #[serde(untagged)]
     Without(Without),
-    Failed(&'static str),
 }
 
-async fn database(State(this): This, caller: Caller) -> Answer<impl IntoResponse> {
+async fn database(State(this): This, caller: Caller) -> Answer<Json<Database>> {
     let account = &caller.account;
     let usage = this.kit.look(account, |own| Ok(own.get::<Usage>("")?)).await?;
     let shown = Database { usage, ..Database::default() };
@@ -269,8 +272,8 @@ async fn database(State(this): This, caller: Caller) -> Answer<impl IntoResponse
             return Ok(Json(Database { present: Some(present), tables: Some(tables), bytes: present.then_some(bytes), as_of: Some(this.kit.clock.now()), ..shown }));
         }
         Err(failure @ (Failure::Busy | Failure::TooOften)) => return Err(failure.for_owner()),
-        Err(Failure::Offline) => "workspace_offline",
-        Err(_) => "unavailable",
+        Err(Failure::Offline) => Reason::WorkspaceOffline,
+        Err(_) => Reason::Unavailable,
     };
-    Ok(Json(Database { reason: Some(Reason::Failed(failed)), ..shown }))
+    Ok(Json(Database { reason: Some(failed), ..shown }))
 }

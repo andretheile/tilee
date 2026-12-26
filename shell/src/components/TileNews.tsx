@@ -11,7 +11,7 @@ import { t } from '../i18n/index.ts';
 import { joinAnd } from '../tile-names.ts';
 import { wall } from '../wall.ts';
 import { CloseIcon } from './icons.tsx';
-import type { TileSwitch } from './PushAddress.tsx';
+import type { TileSwitch } from '../parts/TileMenuPopover.tsx';
 
 /** Whether the person is told what others change in a tile: only where others may change it, and never on a wall. */
 export const tellsNews = (board: BoardResponse | null, key: string): boolean => !wall && board?.widgets[key]?.news?.on === true;

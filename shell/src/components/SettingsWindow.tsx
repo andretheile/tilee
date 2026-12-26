@@ -34,7 +34,6 @@ import { PlaybooksSettings } from './Playbooks.tsx';
 import { SignInsSettings } from './SignIns.tsx';
 import { PeopleSettings } from './People.tsx';
 import { ProjectsSettings } from './Projects.tsx';
-import { ProposalsSettings } from './Proposals.tsx';
 import { SecretsSettings } from './Secrets.tsx';
 import { MailboxSettings } from './Mailbox.tsx';
 import { AgentSettings, LookEntry, PageSettingsPanel } from './Settings.tsx';
@@ -498,8 +497,6 @@ function EntryContent({ entry, state, client, focus, onModels, onOpen, onFirstSt
       return <NewAccountsSettings state={state} client={client} />;
     case 'accounts':
       return <AccountsSettings state={state} client={client} />;
-    case 'proposals':
-      return <ProposalsSettings state={state} client={client} />;
     case 'language':
       return (
         <div className="settings-body">

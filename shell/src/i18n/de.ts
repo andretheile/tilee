@@ -154,17 +154,28 @@ export const de = {
   'for {handle}. You will be signed out everywhere else.': 'für {handle}. Überall sonst wirst du abgemeldet.',
   'New password': 'Neues Passwort',
   'Set password and sign in': 'Passwort festlegen und anmelden',
-  // The panel beside the card (AuthLayout).
-  'Small apps for you and the people around you, built by your own AI.': 'Kleine Apps für dich und die Menschen um dich herum, gebaut von deiner eigenen KI.',
-  'Bins go out tonight, and it’s Grandma’s birthday on Saturday.': 'Heute Abend muss der Müll raus, und am Samstag hat Oma Geburtstag.',
-  'To-do': 'Aufgaben',
-  'Call the landlord': 'Vermieterin anrufen',
-  'Book the train': 'Zug buchen',
-  'Buy a birthday card': 'Geburtstagskarte kaufen',
-  Weather: 'Wetter',
-  Sunny: 'Sonnig',
-  'Trip to Lisbon': 'Reise nach Lissabon',
-  'days to go': 'Tage noch',
+  // The panel beside the card (AuthLayout), the front page (FrontPage.tsx) and the picture of both (FamilyWeek.tsx).
+  'Personal apps you can change until they fit.': 'Persönliche Apps, die du änderst, bis sie passen.',
+  'They run on {app}, so there is nothing to host. Share them with your family, team or club, and they just use them.':
+    'Sie laufen auf {app}, du musst also nichts selbst hosten. Teile sie mit Familie, Team oder Verein, und alle benutzen sie einfach.',
+  'More about {app}': 'Mehr über {app}',
+  'Try the tiles': 'Kacheln ausprobieren',
+  'An example: from Kim’s shifts and Alex’s calendar, a tile works out who takes Emil to daycare. On Thursday nobody can collect him, so it asks Grandma.':
+    'Ein Beispiel: Aus Kims Dienstplan und Alex’ Kalender berechnet eine Kachel, wer Emil in die Kita bringt. Am Donnerstag kann ihn niemand holen, also fragt sie Oma.',
+  'Kim’s shifts': 'Kims Dienstplan',
+  'Alex’s calendar': 'Alex’ Kalender',
+  Early: 'Früh',
+  Late: 'Spät',
+  'Off#shift': 'Frei',
+  'Who takes Emil to daycare, and when do we need Grandma?': 'Wer bringt Emil in die Kita, und wann brauchen wir Oma?',
+  Daycare: 'Kita',
+  'Thursday needs Grandma.': 'Am Donnerstag muss Oma einspringen.',
+  'Kim works late, and Alex has a call.': 'Kim hat Spätdienst, und Alex hat einen Call.',
+  Brings: 'Bringt',
+  Collects: 'Holt',
+  Grandma: 'Oma',
+  'On Grandma’s phone': 'Auf Omas Handy',
+  'Can you collect Emil on Thursday at 16:00?': 'Kannst du Emil am Donnerstag um 16:00 holen?',
   'Source on GitHub': 'Quellcode auf GitHub',
   'Gallery on GitHub': 'Galerie auf GitHub',
   // On the help's page "Who can read what", under the program that watches over the server.
@@ -5319,9 +5330,8 @@ export const de = {
   'See what you can build': 'Sieh dir an, was du bauen kannst',
   'Sign up': 'Registrieren',
   'Sign up to take it': 'Registrieren, um sie zu nehmen',
-  // Die drei Kacheln unter dem Formular der Anmeldeseite (StartersToTry.tsx).
+  // Die drei Kacheln auf der ersten Seite für Fremde (StartersToTry.tsx).
   'Try a few tiles': 'Probier ein paar Kacheln aus',
-  'They show example data, and nothing is saved.': 'Sie zeigen Beispieldaten, und nichts wird gespeichert.',
   'Using tiles needs no AI. To build your own, you connect an AI of yours; a new board here starts without one.':
     'Zum Benutzen brauchst du keine KI. Um eigene Kacheln zu bauen, verbindest du eine eigene KI; ein neues Board startet hier ohne.',
   'See the whole gallery': 'Zur ganzen Galerie',
@@ -5749,7 +5759,7 @@ export const de = {
     '{n} weitere Seite steht nicht im Bild. Finde sie über ihren Namen.|{n} weitere Seiten stehen nicht im Bild. Finde sie über ihre Namen.',
   'It is for you alone.': 'Sie ist nur für dich.',
   'On your board.': 'Auf deinem Board.',
-  // The same picture in the place of an opened notebook, with the person's own notes (NotebookGraph.tsx).
+  // The same picture in the place of an opened notebook, with the person's own notes (notes/NotebookGraph.tsx).
   'Graph of your notes': 'Graph deiner Notizen',
   'Your note': 'Deine Notiz',
   'Your assistant': 'Dein Assistent',
@@ -5763,7 +5773,7 @@ export const de = {
   'Choir#example': 'Chor',
   'Hike#example': 'Wanderung',
   'Reading#example': 'Lesen',
-  // Notes shown to others, and those others show (ShowNotes.tsx, OthersNotes.tsx).
+  // Notes shown to others, and those others show (notes/ShowDialog.tsx, notes/NotesOfDialog.tsx).
   'Only you see this page.': 'Nur du siehst diese Seite.',
   '{names} see notes on this page.': '{names} sehen Notizen auf dieser Seite.',
   '{name} sees {n} of {all} notes on this page.': '{name} sieht {n} von {all} Notizen auf dieser Seite.',

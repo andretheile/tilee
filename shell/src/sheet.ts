@@ -16,8 +16,9 @@
 // size changes the address in place, so that Back closes the tile from either size and a reload or a
 // link keeps the size. `?graph` is the same for the graph of its notes, which stands in its place.
 
-import { folderOf, OWNER_PATTERN, parseWidgetRef, type PinnedEntry } from './shared/index.ts';
+import { folderOf, OWNER_PATTERN, parseWidgetRef, type BoardResponse, type PinnedEntry } from './shared/index.ts';
 import { navigate, pushedEntry, replaceSearch, searchWith } from './hooks.ts';
+import { wall } from './wall.ts';
 
 export const WIDGET_ROUTE = /^\/widget\/([a-z0-9][a-z0-9-]{0,39})\/?$/;
 export const SHARED_WIDGET_ROUTE = new RegExp(`^/shared/(${OWNER_PATTERN.source})/([a-z0-9][a-z0-9-]{0,39})/?$`);
@@ -52,10 +53,12 @@ export function isFullSearch(search: string): boolean {
   return new URLSearchParams(search).has('full');
 }
 
-/** Whether the address's query shows the graph in the opened tile's place: its notes, and what the assistants know (NotebookGraph.tsx). */
-export function isGraphSearch(search: string): boolean {
-  return new URLSearchParams(search).has('graph');
-}
+/** Whether an opened tile can have the graph in its place here: one of the person's own, on their own board. `acting`: for one of their page accounts. */
+export const graphHere = (board: BoardResponse, acting: boolean): boolean => !wall && (board.view ?? 'draft') === 'draft' && !acting;
+
+/** Whether the address's query shows the graph in this opened tile's place: its notes, and what the assistants know. */
+export const graphShown = (search: string, board: BoardResponse, acting: boolean, name: string): boolean =>
+  new URLSearchParams(search).has('graph') && graphHere(board, acting) && !name.startsWith('@') && (board.widgets[name]?.manifest.kind ?? 'widget') === 'widget';
 
 /** The graph in the opened tile's place, or the tile again, in place. */
 export function setSheetGraph(graph: boolean): void {

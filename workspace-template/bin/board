@@ -1571,7 +1571,34 @@ function lintWidget(name, problems) {
     const m = COLOUR_RE.exec(code);
     if (m) report(i + 1, `hard-coded colour "${m[0]}"; use the --board-* CSS variables (color-mix() of them is fine)`);
   });
-  for (const p of phoneNotes(html)) report(p.line, p.message);
+  for (const p of [...phoneNotes(html), ...emptyNotes(html)]) report(p.line, p.message);
+}
+
+/**
+ * A `t-empty` that nothing can hide says "Nothing yet" beside what is there. Told only of one by which the page has nothing
+ * to find it, nor any element around it: no id, no class of its own, no `hidden`, and no word of it in the CSS or a script.
+ */
+function emptyNotes(html) {
+  const inside = (tag) => [...html.matchAll(new RegExp(`<${tag}\\b[^>]*>([^]*?)</${tag}\\s*>`, 'gi'))].map((m) => m[1]).join('\n');
+  if (/t-empty|is-empty/.test(inside('style')) || /t-empty/.test(inside('script'))) return [];
+  // As long as before, so that a place in it is one in the page.
+  const markup = html.replace(/<!--[^]*?-->|<(script|style)\b[^]*?<\/\1\s*>/gi, (text) => text.replace(/[^\n]/g, ' '));
+  const around = [];
+  for (const { 1: end, 2: name, 3: attributes, index } of markup.matchAll(/<(\/?)([a-z][\w-]*)((?:"[^"]*"|'[^']*'|[^"'>])*)>/gi)) {
+    const tag = name.toLowerCase();
+    if (end) {
+      const at = around.findLastIndex((one) => one.tag === tag);
+      if (at >= 0) around.length = at;
+      continue;
+    }
+    const classes = /\bclass\s*=\s*(?:"([^"]*)|'([^']*)|([^\s>]+))/i.exec(attributes)?.slice(1).join('').split(/\s+/).filter(Boolean) ?? [];
+    const isNamed = !['html', 'body'].includes(tag) && (/\b(id|hidden|style)\b/i.test(attributes) || classes.some((one) => !one.startsWith('t-')));
+    if (classes.includes('t-empty') && !isNamed && !around.some((one) => one.isNamed)) {
+      return [{ line: html.slice(0, index).split('\n').length, message: 'nothing hides this t-empty, so it also stands under a filled widget. Give it an id and set its .hidden by whether there is something to show (manual/cover.md)' }];
+    }
+    if (!/^(br|hr|img|input|link|meta)$/.test(tag) && !attributes.endsWith('/')) around.push({ tag, isNamed });
+  }
+  return [];
 }
 
 // A script of a tile that names a project and gives one of the settings its contract declares a fixed

@@ -1,5 +1,6 @@
 //! What a workspace's runner asks its person about a project, on the wire from the runner to the hub.
 
+use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -41,7 +42,7 @@ pub enum Of {
 
 /// A repository at a commit, and what the runner saw of it there. Of a new one that is read with a secret nothing was
 /// seen, because the secret goes nowhere before the yes.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Repository {
     #[serde(rename = "url")]
@@ -97,7 +98,7 @@ pub struct Repository {
 }
 
 /// The person's secret that a repository is read with, and the one host it goes to.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FetchSecret {
     pub name: SecretName,
@@ -105,7 +106,7 @@ pub struct FetchSecret {
 }
 
 /// A repository's licence as it states it: a file and its first line, or a field of its manifest.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Licence {
     #[serde(default, skip_serializing_if = "is_default")]
@@ -116,15 +117,16 @@ pub struct Licence {
     pub spdx: Option<Text<80>>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "CommitSubject")]
 pub struct Subject {
     pub commit: Commit,
     pub subject: Text<200>,
 }
 
 /// A file that differs, with the lines added and removed. None: it is no text.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ChangedFile {
     pub path: Text<300>,
@@ -134,6 +136,7 @@ pub struct ChangedFile {
 
 words! {
     /// Whether a new commit continues the one that a project is at.
+    #[schemars(rename = "RepositoryHistory")]
     History, "a history" {
         Continues = "continues",
         Rewritten = "rewritten",
@@ -157,8 +160,9 @@ words! {
 }
 
 /// A text of at most `MAX` characters that hides none of them. It is one line, unless it may have `LINES`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String", into = "String")]
+#[schemars(inline)]
 pub struct Text<const MAX: usize, const LINES: bool = false>(String);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -170,8 +174,9 @@ pub enum NoText {
 }
 
 /// At most `MAX` of something.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "Vec<T>", bound(deserialize = "T: Deserialize<'de>"))]
+#[schemars(inline)]
 pub struct List<T, const MAX: usize>(Vec<T>);
 
 /// A list with more than it may have.

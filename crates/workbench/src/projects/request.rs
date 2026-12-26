@@ -1,8 +1,9 @@
 //! What a workspace asks its person for: a project, or a change of one. It is a workspace's word, which may be a
 //! stranger's software, so it is kept in measure: one that waits of each project, and the newest that are over.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 use tilee_channels::Notice;
 use tilee_kit::{Account, Answer, Own, Refusal, Time, secrets};
 use tilee_rules::hash::Sha256;
@@ -35,7 +36,7 @@ pub(super) struct Request {
 }
 
 /// What the page is shown of every request, whatever it is about.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Card {
     pub id: String,
@@ -51,15 +52,17 @@ pub(super) struct Card {
     replaced: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "ProjectRequestKind")]
 pub(super) enum Kind {
     Add,
     Update,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "ProjectRequestStatus")]
 pub(super) enum Status {
     Pending,
     /// The person said yes, and the workspace has it in hand.
@@ -361,8 +364,9 @@ impl Of {
 }
 
 /// A request as the page shows it.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "ProjectRequest")]
 pub(super) struct Shown {
     #[serde(flatten)]
     card: Card,
@@ -372,20 +376,37 @@ pub(super) struct Shown {
     of: ShownOf,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(tag = "source", rename_all = "lowercase")]
 enum ShownOf {
-    Repository(Value),
+    Repository {
+        #[serde(flatten)]
+        asked: Box<Repository>,
+        /// The commit that the project is at. Null: the project is new.
+        #[serde(rename = "fromCommit", skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "Option<projects::Commit>", !skip_serializing_if)]
+        is_new: Option<()>,
+    },
     #[serde(rename_all = "camelCase")]
     Packages {
         #[serde(flatten)]
-        named: Value,
+        named: Box<Named>,
         from_lock_sha256: Option<Sha256>,
         #[serde(skip_serializing_if = "Option::is_none")]
         changes: Option<Changes>,
         #[serde(skip_serializing_if = "Option::is_none")]
-        take: Option<Value>,
+        take: Option<ShownTake>,
     },
+}
+
+/// The tile of others that it goes with.
+#[derive(Serialize, JsonSchema)]
+#[schemars(inline)]
+struct ShownTake {
+    entry: String,
+    title: String,
+    /// Who offers it. None: the entry is not in the library any more.
+    by: Option<String>,
 }
 
 /// The requests as the page shows them: first those that wait, then those that are carried out, then those that are over,
@@ -395,17 +416,11 @@ pub(super) fn shown(mut all: Vec<Request>, projects: &[Project], offerers: &Offe
     let shown = all.into_iter().map(|Request { card, of, .. }| {
         let current_hosts = projects.iter().find(|project| project.about.name == card.name).map(|project| project.about.hosts.clone()).unwrap_or_default();
         let of = match of {
-            Of::Repository(asked) => {
-                let mut said = json!(asked);
-                if asked.from.is_none() {
-                    said["fromCommit"] = Value::Null;
-                }
-                ShownOf::Repository(said)
-            }
+            Of::Repository(asked) => ShownOf::Repository { is_new: asked.from.is_none().then_some(()), asked },
             Of::Packages(asked) => {
                 let Packages { packages, from, changes, take } = *asked;
-                let take = take.map(|take| json!({ "entry": take.offer.entry, "title": take.title, "by": take.offer.by(offerers) }));
-                ShownOf::Packages { named: json!(Named::by(&packages)), from_lock_sha256: from, changes, take }
+                let take = take.map(|Take { offer, title, .. }| ShownTake { by: offer.by(offerers).map(str::to_owned), entry: offer.entry, title });
+                ShownOf::Packages { named: Box::new(Named::from(&packages)), from_lock_sha256: from, changes, take }
             }
         };
         Shown { card, current_hosts, of }

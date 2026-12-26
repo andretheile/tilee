@@ -2,7 +2,7 @@
 
 # Tilee
 
-**Small apps for you and the people around you. Your own AI coding agent builds them, and everyone else just uses them.**
+**Personal apps you can change until they fit. Your own AI coding agent builds and changes them, Tilee runs them, and the people you share them with just use them.**
 
 [What it is](#what-it-is) · [What it does](#what-it-does) · [Try it](#try-it-on-your-computer) · [Your AI](#your-ai-and-what-it-costs) · [Run a server](#run-a-server) · [Security](#security-and-privacy) · [Docs](#documentation)
 
@@ -22,6 +22,8 @@ Tilee is a board of **tiles**. A tile is a small app made for one situation in y
 > *"Add a stock section to my sourdough planner and compare it with the bake plan, so I see what to buy before I start."*
 
 ![A clip with made-up data. Someone types this request into the chat of the Builder, next to a sourdough planner on the board. The tile gets a section “Stock”, which marks that 30 g of whole wheat flour have to be bought.](docs/media/build.gif)
+
+**It runs where it is built.** An AI can write an app in minutes. Then the app needs a place to run, somewhere to keep its data and a way for others to open it. A tile has all three as soon as it is saved: Tilee serves it, keeps its data and lets in whom you choose. There is nothing to deploy and no hosting to look for: one server runs them all, [tilee.app](https://tilee.app) or one of your own.
 
 **One person builds, everyone uses.** Only the person who builds needs an AI. The family, club or small team a tile is shared with opens it and uses it without one. Clay Shirky called software made for one particular group [situated software](https://gwern.net/doc/technology/2004-03-30-shirky-situatedsoftware). An agent makes it quick enough to be worth building for five people.
 
@@ -159,6 +161,10 @@ widgets/todo/
 
 In the page, `board.onData(fn)` reads the tile's data, `board.update(fn)` changes it without undoing what someone else changed meanwhile, and CSS variables such as `--board-accent` follow the board's look. The full rules are in [`workspace-template/AGENTS.md`](workspace-template/AGENTS.md), the manual your agent reads.
 
+## Help build it
+
+Tilee needs people who work on its code: the server and the workspaces in Rust, the page in TypeScript. The [good first issues](https://github.com/andretheile/tilee/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) name the files to start in and the tests to run, and [`CONTRIBUTING.md`](CONTRIBUTING.md#your-first-change-to-the-code) takes you from there to a pull request.
+
 ## Documentation
 
 | Document | Read it for |
@@ -175,7 +181,7 @@ In the page, `board.onData(fn)` reads the tile's data, `board.update(fn)` change
 | [`DESIGN.md`](DESIGN.md) | The looks, and what holds for each of them |
 | [`gallery/README.md`](gallery/README.md) | The starters, and the copy of the shared gallery |
 | [`eval/README.md`](eval/README.md) | Comparing agents and models, and the hub under load |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Getting the tree running, the tests, proposing a change |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Your first change, getting the tree running, the tests, proposing a change |
 
 Questions, ideas and bugs are welcome as [issues](https://github.com/andretheile/tilee/issues).
 

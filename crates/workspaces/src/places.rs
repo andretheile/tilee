@@ -1,13 +1,15 @@
 //! For whom the server makes workspaces, and how many: `WORKSPACE_MODE` and `MAX_WORKSPACES`.
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, Everyone};
 use tilee_storage::Places;
 
 /// Who gets a workspace that the server makes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "ServerWorkspaceMode")]
 pub enum Mode {
     /// Whoever is invited.
     Provisioned,

@@ -21,24 +21,25 @@ import { fullTime, navigate, relativeTime, replaceSearch, SETTINGS_ENTRY, useNow
 import { repairRule, uncheckedText } from '../day/index.ts';
 import { formatDate, formatNumber, language, t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
+import { openProposal } from '../parts/open-proposal.ts';
+import { TileUpdateWindow } from '../parts/tile-update-window.ts';
 import { settingsPath, settingsPlace, type ShownEntry } from '../settings-place.ts';
 import { boardPathOf, openOnBoard } from '../sheet.ts';
 import { showWhenThere } from '../show-place.ts';
 import { endedSentence, endedText, joinAnd, sharedTitle, shownTitle, tileNameOutside } from '../tile-names.ts';
+import { hostFailure } from '../words/gallery-host.ts';
 import { AskAnswers, askedNote, AsksDialog, StopAsksDialog } from './AskOthers.tsx';
 import { PreparedAskWindow } from './AskPrepared.tsx';
 import { BackIcon, BellIcon, CloseIcon, SpinnerIcon } from './icons.tsx';
 import { SharedFolderDialog } from './FolderShare.tsx';
 import { jobErrorText } from './Jobs.tsx';
-import { askProposal, failureText } from './Proposals.tsx';
 import { ProposedAnswers, proposedLine, ProposedLook, ProposedThings } from './Proposed.tsx';
-import { NoNotesDialog, NotesOfDialog } from './OthersNotes.tsx';
+import { answerShownNotes, NoNotesDialog, NotesOfDialog } from '../notes/index.ts';
 import { LoadingRows } from './Skeleton.tsx';
 import { askedLabel } from './SettingsCards.tsx';
 import { TermsDialog } from './Terms.tsx';
 import { TileRunDialog } from './TileRun.tsx';
 import { PlaybookDialog } from './Playbooks.tsx';
-import { TileUpdateDialog } from './TileUpdate.tsx';
 import { WidgetHistoryDialog } from './WidgetHistory.tsx';
 
 /** What a button of an entry does: leads somewhere (the panel closes), or acts here (it stays open, for an error). */
@@ -490,7 +491,8 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
           label: t('Look#notes'),
           stays: true,
           run: async () => {
-            await client.answerShownNotes(owner.handle, 'look');
+            await answerShownNotes(owner.handle, 'look');
+            void client.loadNotices();
             ctx.openDialog({ kind: 'notes-of', owner });
           },
         },
@@ -608,7 +610,7 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
           label: t('Open Proposals'),
           run: () => {
             openSettings('proposals');
-            askProposal(notice.proposal);
+            openProposal.set(notice.proposal);
           },
         },
       };
@@ -633,7 +635,7 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
     case 'admin-gallery-account':
       return {
         title: t('The gallery account does not work'),
-        sentence: failureText(notice.failure),
+        sentence: hostFailure(notice.failure),
         action: { label: t('Open Proposals'), run: () => openSettings('proposals') },
       };
   }
@@ -919,13 +921,13 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
       {dialog?.kind === 'tile-run' && (
         <TileRunDialog client={client} connectorId={dialog.connectorId} connector={dialog.connector} widget={dialog.widget} title={dialog.title} onClose={() => setDialog(null)} />
       )}
-      {dialog?.kind === 'update' && <TileUpdateDialog client={client} widget={dialog.widget} title={dialog.title} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'update' && <TileUpdateWindow widget={dialog.widget} title={dialog.title} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'playbook' && <PlaybookDialog widget={dialog.widget} title={dialog.title} client={client} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'asks' && <AsksDialog client={client} dataKey={dialog.widget} title={dialog.title} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'stop-asks' && <StopAsksDialog client={client} ask={dialog.ask} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'prepared-ask' && <PreparedAskWindow client={client} prepared={dialog.prepared} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'notes-of' && <NotesOfDialog client={client} owner={dialog.owner.handle} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'no-notes' && <NoNotesDialog client={client} owner={dialog.owner} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'notes-of' && <NotesOfDialog owner={dialog.owner.handle} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'no-notes' && <NoNotesDialog owner={dialog.owner} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'history' && (
         <WidgetHistoryDialog
           name={dialog.widget}

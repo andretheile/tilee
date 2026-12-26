@@ -2,7 +2,7 @@
 // worked results. How it is chosen is in shell/test/arriving.test.ts.
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { suggest, type Answers } from '../../../shell/src/arriving.ts';
+import { suggest, type Answers } from '../../../shell/src/gallery/arriving.ts';
 import type { LibraryEntry } from '../support/types.ts';
 import { createWorld, type World } from '../support/world.ts';
 

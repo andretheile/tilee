@@ -10,24 +10,25 @@ use std::sync::Arc;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::Json;
-use axum::routing::{get, post};
+use schemars::JsonSchema;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use tilee_chat::Writer;
-use tilee_kit::{Answer, Caller, Refusal, Routes, Sent, Who};
+use tilee_kit::typed::{Body, Done, get, post};
+use tilee_kit::{Answer, Caller, Refusal, Routes, Who};
 use tilee_rules::hash::Sha256;
-use tilee_rules::notes::{self, Change, EntryId, FACT_MAX, FILE_BYTES_MAX, FactId, Far, NotePath, PageEntries, PageShown, PartShown};
+use tilee_rules::json::{OrNull, said};
+use tilee_rules::names::TileName;
+use tilee_rules::notes::{self, Change, EntryId, FACT_MAX, FILE_BYTES_MAX, FactId, Far, NotePath, Outline, PageEntries, PageShown, PartShown};
 use tilee_storage::{Named, Profile, WorkspaceMode};
 use tilee_workspaces::{Trigger, Unanswered, Why};
 
 use super::Asked;
 use super::entry::Set;
 use super::kept::{self, Reader, Reply};
-use super::sight::{Beside, CannotShow, Choice, FACTS, Standing};
+use super::sight::{Beside, CannotShow, Choice, FACTS, PageGiven, Standing};
 use crate::Sharing;
-
-use crate::own::done;
 
 const BODY: usize = 16 * 1024;
 /// A page's text goes up whole, and JSON may write a character of it in six.
@@ -71,8 +72,10 @@ fn refused(why: notes::Refusal) -> Refusal {
 }
 
 /// A page as its owner gets it.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "NotePage")]
 struct PageNow {
+    /// None when it was deleted.
     page: Option<PageShown>,
     /// The runs that wrote its notes, by the marks that the notes have.
     runs: BTreeMap<String, Writer>,
@@ -81,7 +84,9 @@ struct PageNow {
     readers: Vec<PageReader>,
 }
 
-#[derive(Serialize)]
+/// Somebody who sees something of a page, and what.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "NoteReader")]
 struct PageReader {
     #[serde(flatten)]
     named: Named,
@@ -163,19 +168,34 @@ impl Sharing {
     }
 }
 
-/// Reads what may be `null`, but has to be there.
-fn said<'de, D: Deserializer<'de>, T: Deserialize<'de>>(from: D) -> Result<Option<T>, D::Error> {
-    Option::deserialize(from)
-}
-
-#[derive(Deserialize)]
+/// Which set of notes: of the board, or of the chat of a tile or folder.
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "NotesAsked")]
 struct List {
     #[serde(deserialize_with = "said")]
+    #[schemars(with = "OrNull<TileName>")]
     set: Set,
 }
 
-async fn list(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) -> Answer<Json<Value>> {
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "NotesList")]
+struct Listing {
+    outline: OutlineNow,
+}
+
+/// One set of notes, with what the workspace cannot say of it.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "NotesOutline")]
+struct OutlineNow {
+    #[serde(flatten)]
+    outline: Outline,
+    /// The pages, by their files, of which somebody still sees older words.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    older: Vec<String>,
+}
+
+async fn list(State(this): State<Arc<Sharing>>, caller: Caller, sent: Body<List>) -> Answer<Json<Listing>> {
     this.may_look_into_notes(&caller).await?;
     let List { set } = sent.json(BODY).await?;
     let owner = &caller.account;
@@ -184,30 +204,29 @@ async fn list(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) -> A
         notes::Answer::Outline { outline } => outline,
         other => return Err(this.no_notes(owner, other).await?),
     };
-    let mut answer = json!({ "outline": outline });
+    let mut older = Vec::new();
     let asked = this.shown_of(owner, &set).await?;
     if let Some(pages) = this.entries_now(owner, &asked).await {
         this.follow_notes(owner, asked, None, &pages).await?;
         let readers = this.readers(owner).await?;
         // The pages of which somebody still sees older words.
         let is_older = |page: &&PageEntries| readers.iter().filter_map(|reader| reader.sight.standing(&set, page)).any(|sees| sees.is_older());
-        let older: Vec<_> = pages.iter().filter(is_older).map(|page| &page.path).collect();
-        if !older.is_empty() {
-            answer["outline"]["older"] = json!(older);
-        }
+        older = pages.iter().filter(is_older).map(|page| page.path.clone()).collect();
     }
-    Ok(Json(answer))
+    Ok(Json(Listing { outline: OutlineNow { outline, older } }))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "NotePageAsked")]
 struct OnePage {
     #[serde(deserialize_with = "said")]
+    #[schemars(with = "OrNull<TileName>")]
     set: Set,
     path: NotePath,
 }
 
-async fn page(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) -> Answer<Json<PageNow>> {
+async fn page(State(this): State<Arc<Sharing>>, caller: Caller, sent: Body<OnePage>) -> Answer<Json<PageNow>> {
     this.may_look_into_notes(&caller).await?;
     let OnePage { set, path } = sent.json(BODY).await?;
     let owner = &caller.account;
@@ -234,15 +253,17 @@ impl Sharing {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "NoteChangeAsked")]
 struct Changes {
     #[serde(deserialize_with = "said")]
+    #[schemars(with = "OrNull<TileName>")]
     set: Set,
     change: Change,
 }
 
-async fn change(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) -> Answer<Json<PageNow>> {
+async fn change(State(this): State<Arc<Sharing>>, caller: Caller, sent: Body<Changes>) -> Answer<Json<PageNow>> {
     this.may_look_into_notes(&caller).await?;
     let Changes { set, change } = sent.json(CHANGE).await?;
     let owner = &caller.account;
@@ -278,20 +299,39 @@ async fn change(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) ->
     Ok(Json(this.page_now(owner, page, readers).await?))
 }
 
-/// What the hub knows without the workspace: whom the person shows notes to, and whom else they know, to choose from.
-async fn shown(State(this): State<Arc<Sharing>>, caller: Caller) -> Answer<Json<Value>> {
+/// Whom the person shows notes to, and whom else they know, to choose from.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "ShownNotes")]
+struct ToOthers {
+    shown: Vec<Shows>,
+    known: Vec<Named>,
+}
+
+/// Somebody whom the person shows notes to, with the pages.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "ShownToPerson")]
+struct Shows {
+    #[serde(flatten)]
+    named: Named,
+    pages: Vec<PageGiven>,
+}
+
+/// It needs no workspace: the hub knows all of this.
+async fn shown(State(this): State<Arc<Sharing>>, caller: Caller) -> Answer<Json<ToOthers>> {
     let readers = this.readers(&caller.account).await?;
     let mut known = this.kit.look_at_all(move |everyone| Ok(everyone.known(&caller.account)?)).await?;
     known.retain(|person| !readers.iter().any(|reader| reader.known.named.handle == person.handle));
-    let readers = readers.iter().filter(|reader| !reader.sight.is_empty());
-    let shown: Vec<_> = readers.map(|Reader { known, sight }| json!({ "handle": known.named.handle, "name": known.named.name, "pages": sight.overview() })).collect();
-    Ok(Json(json!({ "shown": shown, "known": known })))
+    let readers = readers.into_iter().filter(|reader| !reader.sight.is_empty());
+    let shown = readers.map(|Reader { known, sight }| Shows { named: known.named, pages: sight.overview() }).collect();
+    Ok(Json(ToOthers { shown, known }))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "NotesToShow")]
 struct Show {
     #[serde(deserialize_with = "said")]
+    #[schemars(with = "OrNull<TileName>")]
     set: Set,
     path: NotePath,
     /// Of the file that the person had before them. Their yes is to these words and no others.
@@ -301,7 +341,14 @@ struct Show {
     beside: Option<Beside>,
 }
 
-async fn show(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) -> Answer<Json<Value>> {
+/// Who sees something of the page now.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "NoteReaders")]
+struct Readers {
+    readers: Vec<PageReader>,
+}
+
+async fn show(State(this): State<Arc<Sharing>>, caller: Caller, sent: Body<Show>) -> Answer<Json<Readers>> {
     this.may_look_into_notes(&caller).await?;
     let Show { set, path, sha, person, facts, beside } = sent.json(SHOW).await?;
     if facts.is_empty() && !beside.as_ref().is_some_and(|beside| beside.head) {
@@ -354,20 +401,22 @@ async fn show(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) -> A
     });
     shown.await?;
     let readers = readers_of(this.readers(owner).await?, &set, &page);
-    Ok(Json(json!({ "readers": readers })))
+    Ok(Json(Readers { readers }))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "NotesToHide")]
 struct Unshow {
     person: String,
     /// A fact, or a page with all of its facts; everything when it is `null`.
     #[serde(deserialize_with = "said")]
+    #[schemars(with = "OrNull<EntryId>")]
     entry: Option<EntryId>,
 }
 
 /// It needs no workspace, and is answered alike whoever is named.
-async fn unshow(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) -> Answer<Json<Value>> {
+async fn unshow(State(this): State<Arc<Sharing>>, caller: Caller, sent: Body<Unshow>) -> Answer<Json<Done>> {
     let Unshow { person, entry } = sent.json(BODY).await?;
     let sharing = Arc::clone(&this);
     let ended = this.change_notes(&caller, &caller.account, move |everyone, readers| {
@@ -378,5 +427,5 @@ async fn unshow(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) ->
         Ok(())
     });
     ended.await?;
-    Ok(done())
+    Ok(Json(Done::IT_IS))
 }

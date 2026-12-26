@@ -1,5 +1,5 @@
 // Words that are about somebody's health, in the languages of the page. They decide only what the tile
-// Memory leaves out at rest (memory-map.ts), where a visitor may read it: a word too many costs a line
+// Memory leaves out at rest (notes/at-rest.ts), where a visitor may read it: a word too many costs a line
 // there, one too few tells the visitor. So whoever is in doubt about one adds it. Harmless words that
 // look like one of these stand in the test (shell/test/memory-map.test.ts), as do those that must be known.
 

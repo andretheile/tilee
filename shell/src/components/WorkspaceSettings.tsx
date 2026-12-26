@@ -15,17 +15,12 @@ import { SOURCE_REPOSITORY_URL, type WorkspacePairingResponse, type WorkspaceTok
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
+import { offersOwnWorkspace } from '../settings-place.ts';
 import { WithHint } from './Hint.tsx';
 import { CheckIcon, CopyIcon, KeyIcon, PlugIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { LoadingRows } from './Skeleton.tsx';
 import { Step } from './Steps.tsx';
 import { confirmationFor, usePasswordAgain } from './SignIns.tsx';
-
-/** Whether the page offers a workspace of one's own here: the server's mode, and the person's own account. */
-export function offersOwnWorkspace(state: ClientState): boolean {
-  const serverMode = state.mailOptions?.workspaceMode;
-  return (serverMode === 'byo' || serverMode === 'hybrid') && state.actor === null && state.workspaceMode !== null;
-}
 
 type Action = 'create' | 'rotate' | 'revoke';
 

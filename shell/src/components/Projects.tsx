@@ -13,7 +13,7 @@ import { projectTitle, type ProjectLicence, type PackagesRequestView, type Proje
 import { useAction } from '../action.ts';
 import type { BoardClient, ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';
-import { FromPyPI, Hosts, MainPackage, PackagesList, Reach } from './ProjectParts.tsx';
+import { FromPyPI, Hosts, MainPackage, PackagesList, Reach } from '../parts/ProjectParts.tsx';
 import { ProjectSettingsForm, SettingProposals } from './ProjectSettings.tsx';
 
 /** A project or a request about one as a person reads it: by its main package, a repository by its name. */

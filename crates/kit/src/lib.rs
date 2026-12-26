@@ -85,7 +85,7 @@ use settings::{Env, Settings, Wrong};
 pub use access::{Inside, Routes, Token, Who, bearer};
 pub use caller::{By, Caller, Run, RunKind};
 pub use commands::{Commands, Console, Failed, Order, columns, moment};
-pub use confirm::{Asks, Confirmed, Password, Place};
+pub use confirm::{Asks, Confirmed, Password, Place, WithPassword};
 pub use cookies::{Cookie, SessionCookie};
 pub use news::{Deleted, Deleting, Suspended};
 pub use refusal::{Answer, Broke, Refusal};
