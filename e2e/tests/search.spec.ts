@@ -81,7 +81,7 @@ test('the builder searches the user\'s own widgets by meaning before it builds, 
     expect(searched[1]).toMatchObject({ mode: 'assistant', status: 403, body: { error: { code: 'token_not_allowed' } } });
 
     // The service logged counts and times, never a text.
-    expect(serviceLog).toContain('"event": "embed"');
+    expect(serviceLog).toContain('embed task=query texts=1');
     for (const word of ['forecast', 'Weather', 'rain', 'Build me']) expect(serviceLog).not.toContain(word);
   } finally {
     await runner?.disconnect();
