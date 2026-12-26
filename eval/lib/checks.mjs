@@ -119,7 +119,7 @@ const isRegex = (source) => {
 const listOf = (value, test) => Array.isArray(value) && value.length > 0 && value.every(test);
 const isGroup = (g) => (typeof g === 'string' && g.trim() !== '') || listOf(g, (s) => typeof s === 'string' && s.trim() !== '');
 
-/** The days of a routine's schedule as the hub names them ( WEEKDAYS). */
+/** The days of a routine's schedule as the hub names them (crates/rules/src/clock.rs). */
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
 /** Minutes of a time such as "1h", "60m", "1d"; null for anything else. */
