@@ -43,17 +43,21 @@ ARG NODE_IMAGE=node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f
 ARG RUST_IMAGE=rust:1.97.0-slim-trixie@sha256:686a437ead83701e8f871e66e838c3ec55f46b5fc235b025756396ac823bdc51
 
 # ---------------------------------------------------------------- the runner and the workspace's own programs
+# As in hub.Dockerfile, the libraries of others first (docker/rust.sh).
+FROM ${RUST_IMAGE} AS outline
+WORKDIR /src
+COPY Cargo.toml Cargo.lock docker/rust.sh ./
+COPY crates/ crates/
+RUN sh rust.sh outline /outline
+
 FROM ${RUST_IMAGE} AS programs
 WORKDIR /src
-COPY Cargo.toml Cargo.lock ./
+COPY --from=outline /outline/ ./
+RUN sh rust.sh libraries tilee-runner tilee-workspace
 COPY crates/ crates/
 # The runner gives them to the browser that draws a tile, as the board does (crates/runner/src/see).
 COPY shell/src/looks/fonts/ shell/src/looks/fonts/
-# No more at a time than there is memory for (docker/hub.Dockerfile).
-RUN free="$(awk '/^MemAvailable:/ {print int($2 / 1000000)}' /proc/meminfo)"; jobs="$(nproc)"; \
-    if [ "$free" -lt "$jobs" ]; then jobs="$free"; fi; \
-    if [ "$jobs" -lt 1 ]; then jobs=1; fi; \
-    cargo build --release --locked --jobs "$jobs" --package tilee-runner --package tilee-workspace
+RUN sh rust.sh programs tilee-runner tilee-workspace
 
 # ---------------------------------------------------------------- the workspace
 FROM ${NODE_IMAGE}

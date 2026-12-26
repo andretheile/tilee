@@ -12,6 +12,7 @@ on:
     branches: [dev]
     paths: &paths
       - docker/hub.Dockerfile
+      - docker/rust.sh
       - shell/**
       - gallery/**
       - crates/**
