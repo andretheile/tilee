@@ -101,7 +101,7 @@ interface Props {
   /**
    * "Try it" opens the tile whole, as a press on it does on a board: the document loads once more in its
    * open view, with the fields its cover leaves out, and stays open until the frame goes. The button is
-   * then a small mark that takes a press anywhere on its card (styles.css). Without it the cover is what
+   * then a small mark that takes a press anywhere on its card (tile.css). Without it the cover is what
    * is tried, by a button in words.
    */
   opens?: boolean;

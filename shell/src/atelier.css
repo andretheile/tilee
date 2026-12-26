@@ -84,7 +84,7 @@
 
 /*
  * A lower tile bar for a mouse. On a touch screen the bar keeps the 44 pixels of the touch rule
- * (styles.css), which its buttons have too, so that none of them reaches over the widget's frame.
+ * (parts/base.css), which its buttons have too, so that none of them reaches over the widget's frame.
  */
 @media not all and (pointer: coarse) {
   :root[data-style='atelier'] {
@@ -202,7 +202,7 @@
   gap: 8px;
 }
 
-/* ---------------------------------------------------------------- parts of the page drawn in styles.css */
+/* ---------------------------------------------------------------- parts of the page drawn in the files of the areas */
 
 /* The step in a tile's place carries the people mark in the accent, as the share badge does. */
 :root[data-style='atelier'] .people-step-heading svg {
@@ -495,7 +495,7 @@
   bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px);
 }
 
-/* Spring drawer entrance for ChatPanel; on a phone the chat is the whole screen (styles.css). */
+/* Spring drawer entrance for ChatPanel; on a phone the chat is the whole screen (chat/chat.css). */
 @media (min-width: 721px) {
   :root[data-style='atelier'] .chat-panel {
     border-radius: calc(min(var(--board-radius), 16px) + 2px);
