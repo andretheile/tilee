@@ -50,7 +50,7 @@ import { language, t, useLanguage } from '../i18n/index.ts';
 import { joinAnd } from '../tile-names.ts';
 import { saidText } from '../i18n/said.ts';
 import { showWhenThere } from '../show-place.ts';
-import { sizeText } from '../attachments.ts';
+import { sizeText } from '../i18n/sizes.ts';
 import { AlertIcon, CheckIcon, KeyIcon, PlugIcon, SpinnerIcon, WrenchIcon } from './icons.tsx';
 import { PreviewFrame } from './Preview.tsx';
 import { Hosts, MainPackage, PackagesList } from '../parts/ProjectParts.tsx';

@@ -1,7 +1,7 @@
 // A file for a tile: "Add from a file…" in its menu, or a file dropped on it. One of a kind that the tile
 // reads by itself (`intake` in its widget.json) is read by its own script in the workspace, without the
 // assistant (file-reading.ts). Any other opens the tile's chat with the file attached and a request in the
-// field (client.takeFiles): the person sends it, and the assistant reads it. Either way what was read is
+// field (toChat.takeFiles): the person sends it, and the assistant reads it. Either way what was read is
 // proposed (Proposed.tsx). Nothing here reads the file.
 //
 // A drag over the tile's own frame is the frame's, so the tile base says when a file is over a tile that
@@ -10,7 +10,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { folderByKey, folderName, intakeTakes, type BoardResponse } from '../shared/index.ts';
-import { uploadFile } from '../attachments.ts';
+import { uploadFile } from '../parts/upload.ts';
+import { toChat } from '../parts/to-chat.ts';
 import type { BoardClient } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { shownTitle } from '../tile-names.ts';
@@ -58,8 +59,8 @@ export function useTileFiles(client: BoardClient, board: BoardResponse, name: st
     const [file] = files;
     if (!file) return;
     if (files.length === 1 && intake && intakeTakes(intake, file.name)) {
-      void client.readFile({ tile: name, name: file.name, given: { file, chat }, again: null }, async () => ({ upload: (await uploadFile(file, () => {}).done).id }));
-    } else void client.takeFiles(name, chat, files);
+      void client.readFile({ tile: name, name: file.name, given: { file, chat }, again: null }, async () => ({ upload: (await uploadFile(file).done).id }));
+    } else void toChat.takeFiles(name, chat, files);
   };
   return {
     choose: () => input.current?.click(),

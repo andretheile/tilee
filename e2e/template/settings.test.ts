@@ -2,7 +2,7 @@
 // nothing. Only what Ann presses on her page does.
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { AskedSettingsResponse } from '../../shell/src/shared/types.ts';
+import type { AskedSettingsResponse } from '../api/support/types.ts';
 import { AtWork, type Run } from './support/at-work.ts';
 import { Repository } from './support/repository.ts';
 

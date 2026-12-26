@@ -5,13 +5,10 @@
 // (`@owner/name`), which can never clash with a widget name of the user's own. Also the two
 // conversations of the chat and the time zone.
 
-import { closeLogin, runs, setModel, signIn } from './agents/index.ts';
+import { closeLogin, runs, signIn } from './agents/index.ts';
 import {
-  CONVERSATIONS,
   conversationMode,
-  DEFAULT_CONVERSATION,
   parseWidgetRef,
-  TILE_CHATS_MAX,
   widgetRef,
   type Said,
   type AccountUser,
@@ -21,8 +18,6 @@ import {
   type AskPeopleResponse,
   type AskRequest,
   type AsksResponse,
-  type AskedSettings,
-  type AskedSettingsResponse,
   type AskStop,
   type AskStopsResponse,
   type AuthorizationAnswer,
@@ -31,7 +26,6 @@ import {
   type AssetsResponse,
   type StorageResponse,
   type Audience,
-  type ChatCommandResponse,
   type AudienceUpdate,
   type BoardResponse,
   type NowLineInput,
@@ -44,7 +38,6 @@ import {
   type HandleCheck,
   type TermsResponse,
   type SigninOptions,
-  type SpokenMessage,
   type VisitorGalleryResponse,
   type PasskeyInfo,
   type PasskeyOptionsResponse,
@@ -54,21 +47,13 @@ import {
   type IdentityInfo,
   type OidcStartResponse,
   type SignupIdentityResponse,
-  type ChatEvent,
-  type ChatMessage,
   type ChangedResponse,
-  type ChatResponse,
   type ConnectEvent,
   type ConnectInfo,
   type ConnectStep,
   type ConnectsResponse,
-  type ChatMode,
-  type Conversation,
-  type TileChat,
-  type TileChatsResponse,
   type PlaybookInfo,
   type PlaybooksResponse,
-  type CurrentRun,
   type DataBy,
   type DataResponse,
   type EmbedHostsResponse,
@@ -101,12 +86,10 @@ import {
   type TileScript,
   type PageSettingsResponse,
   type PinnedEntry,
-  type PostMessageResponse,
   type IntakeReading,
   type ProposedContents,
   type ProposedLookResponse,
   type ProposedResponse,
-  type UploadsResponse,
   type PublicJwk,
   type PushAddressesResponse,
   type SourcesResponse,
@@ -175,7 +158,6 @@ import {
   type PinnedTile,
   type OwnLook,
 } from './shared/index.ts';
-import { ofAgent, stepsOf } from './asked-settings.ts';
 import { withoutTile } from './folders.ts';
 import { ChangedError, ReplacedError, type DataEntry, type DataSource, type MarkAnswer, type MarkChange, type PeopleChange, type WriteHow } from './data-source.ts';
 import { errorSentence, notThereSentence, notWoken, notWokenSentence, NOT_THERE, NOT_WOKEN, offlineSentence } from './error-sentence.ts';
@@ -186,12 +168,12 @@ import { tilesNewOnBoard } from './new-tiles.ts';
 import { saidText, toldText, type Told } from './i18n/said.ts';
 import { readingWords, type FileReading } from './file-reading.ts';
 import { EncryptionError, encryptLoginCode, encryptMailbox, encryptSecretValue } from './login-crypto.ts';
-import { readReports, reportsKey, writeReports, type KeptReports } from './chat-reports.ts';
+import { toChat } from './parts/to-chat.ts';
 import { heardPageBuild } from './page-build.ts';
 import { hubDown, hubFetch, hubFetchWatched, hubGet, UnreachableError, whenBack } from './reach.ts';
 import { askQuery, errorFrom, HubError, RefusedError, send } from './request.ts';
 import { canReach, isWaking, wakeFailure } from './rules/workspace.ts';
-import { ask, closeStream, hear, kept, openStream, outcomeOf, outcomeThere, sendsBy, signedOut, streamOpen, type StreamHolder } from './server/index.ts';
+import { ask, closeStream, endedRun, hear, kept, openStream, outcomeOf, outcomeThere, sendsBy, signedOut, streamOpen, type ChatEvent, type StreamHolder } from './server/index.ts';
 import { askSigninOptions } from './signin-options.ts';
 import { sentTheme, withLook } from './theme-file.ts';
 import { shownConnect, shownTitle } from './tile-names.ts';
@@ -266,22 +248,6 @@ export interface ConnectView {
   messageSaid?: Said | null;
 }
 
-/** One conversation of the chat as the panel shows it. */
-export interface ChatView {
-  messages: ChatMessage[];
-  /** The running run, with its answer so far and its activity lines. */
-  run: CurrentRun | null;
-  queued: number;
-  /** The user asked to stop the running run. */
-  stopping: string | null;
-}
-
-/** A run of the person's that ended while the chat was closed: in which conversation, and whether it left an answer. */
-interface ChatEnded {
-  conversation: Conversation;
-  ok: boolean;
-}
-
 /** Where the First steps card is shown from: its heading, the first step (the tiles, also once done), or its offer to connect an AI. */
 export type FirstStepsPart = 'card' | 'tiles' | 'ai';
 
@@ -323,43 +289,13 @@ export interface ClientState {
   peopleAnswers: PeopleAnswersResponse['answers'] | null;
   /** Server mode: the changes of tiles the assistant proposed, as each stands. */
   proposed: ProposedResponse | null;
-  /** Server mode: the changes of the person's settings that runs proposed, once an answer shows one. */
-  askedSettings: AskedSettingsResponse | null;
   /** A file that a tile's own reader reads for this page, and what came of it, in a window (FileReading.tsx). */
   fileReading: FileReading | null;
   /** What the user's frames marked in their name lately. */
   markNotice: MarkNoticeState | null;
   sharedError: string | null;
-  /**
-   * Server mode: the conversations (the assistant, the builder and the chats of tiles), loaded when
-   * the chat is first opened, then kept current.
-   */
-  chats: PerConversation<ChatView | null>;
-  chatError: string | null;
-  /** The conversation the chat panel shows; the assistant by default. */
-  chatTab: Conversation;
-  /** Something happened in a conversation while another one was shown. */
-  chatUnseen: PerConversation<boolean>;
-  /**
-   * The conversations holding a routine's report that this browser has not shown yet, with the
-   * report's time: the Chat button's dot (chat-reports.ts).
-   */
-  chatReports: Readonly<Partial<Record<Conversation, string>>>;
-  /**
-   * The runs going in conversations this page has not loaded (it was loaded again while the agent
-   * worked): the Chat button says so too.
-   */
-  chatRuns: Readonly<Partial<Record<Conversation, string>>>;
-  /** The last run of the person's that ended while the chat was closed, until the chat opens: what the Chat button says. */
-  chatEnded: ChatEnded | null;
-  /** Why the chat of a tile or a folder asked for from its menu (chatAbout) could not be opened. */
-  chatAboutError: string | null;
-  /** Server mode: the chats of tiles, loaded with the chat, then kept current. */
-  tileChats: TileChat[] | null;
   /** The tiles' instructions for the assistant, once asked for (loadPlaybooks): read again whenever they or the board change. */
   playbooks: PlaybookInfo[] | null;
-  /** Runs waiting in each mode's one queue (the assistant's: the board's chat and the tile chats together). */
-  chatQueued: Record<ChatMode, number>;
   /** Server mode: the account's time zone; null until it is known or set. */
   timezone: string | null;
   /** Server mode: the user's background picture. */
@@ -390,13 +326,6 @@ export interface ClientState {
   pageAccounts: PageAccountsResponse | null;
   /** The page's own arrangement sent from the page (null: back to the board's order), until the board has it. */
   pendingPage: PendingEdit<PinnedTile[] | null> | null;
-  /**
-   * A chat message per conversation that the hub has not confirmed: it waits for the server to be
-   * back, or for the workspace after a restart, and goes by itself with the key it had (reach.ts).
-   */
-  outbox: PerConversation<Outgoing | null>;
-  /** The last message the outbox delivered by itself, so that the chat can clear its input. */
-  delivered: { conversation: Conversation; text: string; at: number } | null;
   /** Server mode: the secrets' names, what widgets want, and the runner's key, once loaded. */
   secrets: SecretsResponse | null;
   /** Server mode, MAILBOXES: the mailbox as the hub keeps it and the runner's key, while the Mailbox settings are open. */
@@ -491,17 +420,6 @@ export interface ClientState {
   copyAsks: Readonly<Record<string, { run: string; ended: boolean }>>;
   /** A tile's Share dialog was asked for at its copies for others (a notice): the board, or the gallery, opens it. */
   shareAsked: { widget: string; n: number } | null;
-  /**
-   * Text for the builder's input, from the gallery or an offer card: the board
-   * opens the chat on the builder with it there, and nothing is sent.
-   */
-  chatDraft: { text: string; n: number; to: ChatMode } | null;
-  /** Files for the message of a conversation, from a tile's menu or dropped on a tile (takeFiles): the chat attaches them, and nothing is sent. */
-  chatFiles: { conversation: Conversation; files: readonly File[]; text: string; n: number } | null;
-  /** The message the chat is asked to bring into view (showAnswer), until it did. */
-  chatShow: { conversation: Conversation; message: string } | null;
-  /** Counts the asks of a tile's or a folder's menu to show the chat (chatAbout). */
-  chatAsked: number;
   /** The tiles that came onto the board since the page was loaded, until the person has seen them there (show-new-tiles.ts). */
   newTiles: readonly string[];
   /** The tile the board scrolls to and marks as soon as it stands there. */
@@ -526,24 +444,6 @@ export interface ClientState {
   noticesAsked: number;
   /** The tiles of this page that stopped or ran into an error, with why: the notices list them among the problems. */
   tileTrouble: Readonly<Record<string, TileTrouble>>;
-}
-
-/** A chat message on its way. */
-export interface Outgoing {
-  text: string;
-  key: string;
-  /** What it waits for before it goes again by itself; null while it is being sent. */
-  waiting: 'server' | 'workspace' | null;
-  /** The files it carries: the hub's ids, with the previews this page made. */
-  attachments?: OutgoingAttachment[];
-  /** It was spoken. */
-  voice?: SpokenMessage;
-}
-
-/** A file a message carries: the id of its upload, and a picture's preview. */
-interface OutgoingAttachment {
-  id: string;
-  preview: string | null;
 }
 
 /** What an edit from the page changes: the layout, the look, or the page's arrangement. */
@@ -627,7 +527,7 @@ export function editWaits(state: ClientState, edit: EditKind): boolean {
  * could not make it, or the board waits for the one on the person's own computer. Null for one that
  * has connected before, and for a board on the hub.
  */
-function whyNotThere(state: ClientState): 'making' | 'failed' | 'waiting' | null {
+export function whyNotThere(state: ClientState): 'making' | 'failed' | 'waiting' | null {
   const workspace = state.board?.workspace;
   if (workspace?.online || workspace?.lastSeen) return null;
   if (state.workspaceMode === 'byo') return 'waiting';
@@ -651,21 +551,6 @@ function withRefreshes(board: BoardResponse, statuses: Record<string, RefreshSta
 
 /** After the runner wrote an edit, how long the page waits for the board to show it. */
 const EDIT_SETTLE_MS = 15_000;
-
-/** One value per conversation: the assistant's and the builder's always, a tile chat's once it is known. */
-type PerConversation<T> = Record<ChatMode, T> & Partial<Record<Conversation, T>>;
-
-const NO_CHATS: PerConversation<ChatView | null> = { assistant: null, builder: null };
-const NOTHING_UNSEEN: PerConversation<boolean> = { assistant: false, builder: false };
-
-/** The first line of a request the assistant passes to the builder: words for the agent, in English. */
-export const SUGGESTION_PREFIX = 'Suggested by the assistant:'; // i18n-ignore
-
-/** A key for one message, the same each time it is sent (32 random url-safe characters). */
-function newKey(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(24));
-  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
 
 /** The time zone of this browser, or null when it does not say. */
 export function browserTimeZone(): string | null {
@@ -725,9 +610,6 @@ const NEW_VISIT_MS = 10 * 60 * 1000;
 const NOTICES_SPREAD_MS = 3000;
 /** After the event stream was down, what the page holds beside what the person sees loads again within this time. */
 const RESYNC_REST_MS = 2000;
-/** Messages the chat keeps in memory; the hub keeps the last 500 and sends the last 100. */
-const CHAT_KEEP = 300;
-const ACTIVITY_KEEP = 20;
 
 /** What to tell the user when starting a connect script, or a step of it, failed. */
 function connectErrorText(error: unknown): string {
@@ -878,7 +760,7 @@ type Reload = 'always' | 'server' | 'loaded';
  * `event` is the event after which it loads again, `on` when; `resync` when a resync loads it again,
  * after the event stream was down (none: never).
  */
-type Load = ({ path: string; error?: 'sharedError' } | { load: 'loadTileChats' | 'loadHistory' | 'loadWidgetHistory' | 'loadWidgetContents' }) & {
+type Load = ({ path: string; error?: 'sharedError' } | { load: 'loadHistory' | 'loadWidgetHistory' | 'loadWidgetContents' }) & {
   event?: string;
   on?: Reload;
   resync?: Reload;
@@ -897,12 +779,8 @@ const LOADS = {
   otherServers: { path: '/api/other-servers', resync: 'loaded' },
   // Changes of tiles proposed, taken over or answered, here or in another tab; a tile that changed since moves them too (#proposedMoved).
   proposed: { path: '/api/proposed', event: 'proposed', on: 'always', resync: 'server' },
-  // Changes of the person's settings proposed or answered, here or in another tab.
-  askedSettings: { path: '/api/chat/settings', event: 'asked-settings', on: 'loaded', resync: 'loaded' },
   // Questions about tiles: one asked, answered, settled or gone, here or by anyone they concern.
   asks: { path: '/api/asks', event: 'asks', on: 'always', resync: 'server' },
-  // A tile chat opened or removed, here or in another tab.
-  tileChats: { load: 'loadTileChats', event: 'tile-chats', on: 'loaded', resync: 'loaded' },
   history: { load: 'loadHistory', event: 'history', on: 'loaded', resync: 'loaded' },
   widgetHistory: { load: 'loadWidgetHistory', event: 'history', on: 'loaded', resync: 'loaded' },
   // Its earlier contents: a `data` event of that tile loads them again.
@@ -950,22 +828,11 @@ function firstState(): ClientState {
     askStops: null,
     peopleAnswers: null,
     proposed: null,
-    askedSettings: null,
     fileReading: null,
     markNotice: null,
     otherServers: null,
     sharedError: null,
-    chats: NO_CHATS,
-    chatError: null,
-    chatTab: DEFAULT_CONVERSATION,
-    chatUnseen: NOTHING_UNSEEN,
-    chatReports: {},
-    chatRuns: {},
-    chatEnded: null,
-    chatAboutError: null,
-    tileChats: null,
     playbooks: null,
-    chatQueued: { assistant: 0, builder: 0 },
     timezone: null,
     assets: null,
     themePreview: null,
@@ -979,8 +846,6 @@ function firstState(): ClientState {
     pageSettings: null,
     pageAccounts: null,
     pendingPage: null,
-    outbox: { assistant: null, builder: null },
-    delivered: null,
     secrets: null,
     mailbox: null,
     connectors: null,
@@ -1015,10 +880,6 @@ function firstState(): ClientState {
     copyAsks: {},
     shareAsked: null,
     tablesAndKeptStamp: 0,
-    chatDraft: null,
-    chatFiles: null,
-    chatShow: null,
-    chatAsked: 0,
     newTiles: [],
     tileToShow: null,
     firstStepsAsked: null,
@@ -1039,17 +900,10 @@ function newsOf(board: BoardResponse): Record<string, TileNews> {
 export class BoardClient implements DataSource {
   #state: ClientState = firstState();
   readonly #listeners = new Set<() => void>();
-  /** This load has decided whether /welcome is shown: only the first answer does. */
-  #welcomeDecided = false;
   /** This load has opened the chat by itself once, for the first visit. */
   #firstChatTaken = false;
-  /** The chat panel is open (Chat.tsx): the conversation it shows is read. */
-  #chatShown = false;
-  /** The account whose unread reports the state holds, and what this browser keeps of them. */
-  #reportsOf: string | null = null;
-  #kept: KeptReports = { reports: {}, seen: {} };
-  /** What was typed into the chat and not sent, per conversation, kept while the chat is closed. */
-  #keptChatText: Partial<Record<Conversation, string>> = {};
+  /** This load has decided whether /welcome is shown: only the first answer does. */
+  #welcomeDecided = false;
   readonly #data = new Map<string, DataEntry>();
   readonly #dataListeners = new Map<string, Set<DataListener>>();
   /** The people and marks of tiles that know their people, by data key; null for a refusal. */
@@ -1163,7 +1017,6 @@ export class BoardClient implements DataSource {
     }, 60_000);
     this.#hiddenSince = document.visibilityState === 'visible' ? null : Date.now();
     document.addEventListener('visibilitychange', this.#onVisibility);
-    window.addEventListener('storage', this.#onStorage);
   }
 
   stop(): void {
@@ -1175,15 +1028,9 @@ export class BoardClient implements DataSource {
     window.clearInterval(this.#noticesHourly);
     window.clearInterval(this.#ranLook);
     document.removeEventListener('visibilitychange', this.#onVisibility);
-    window.removeEventListener('storage', this.#onStorage);
     window.clearTimeout(this.#restSoon);
     closeStream();
   }
-
-  /** Another tab of this browser showed a report, or got one: the dot follows it. */
-  readonly #onStorage = (event: StorageEvent): void => {
-    if (this.#reportsOf !== null && event.key === reportsKey(this.#reportsOf)) this.#takeReports(this.#reportsOf);
-  };
 
   /** The tab shows again: what changed while it was hidden may have changed the notices, and after a while it is news. */
   readonly #onVisibility = (): void => {
@@ -1274,7 +1121,6 @@ export class BoardClient implements DataSource {
       // Another tab, or the hub, may have changed how this account's workspace
       // runs (a token made or ended, a request that ended): the Workspace tab asks again.
       if (this.#state.workspacePairing !== null) void this.loadWorkspacePairing().catch(() => {});
-      if (workspace.online) this.#flushOutbox();
       // The runner's key belongs to the runner that is connected: ask for the current one.
       void this.loadSecrets();
     });
@@ -1322,8 +1168,10 @@ export class BoardClient implements DataSource {
       this.#proposedMoved(ref);
     });
 
-    // The chat.
-    hear<ChatEvent>('chat', (event) => this.#chatEvent(event));
+    hear<ChatEvent>('chat', (event) => {
+      const run = endedRun(event);
+      if (run) this.#runOver(run.id);
+    });
     // The tiles' instructions for the assistant: switched, under way, written again or gone; the
     // board says which tiles have them.
     hear('playbooks', () => {
@@ -1407,9 +1255,6 @@ export class BoardClient implements DataSource {
     this.#reloadData();
     for (const key of [...this.#people.keys()]) void this.#reloadPeople(key);
     if (this.#state.peopleAnswers) void this.loadPeopleAnswers();
-    for (const conversation of this.#conversations()) if (this.#state.chats[conversation]) void this.loadChat(conversation);
-    // A run that went in a conversation not loaded yet may have ended meanwhile: loading it tells.
-    for (const conversation of Object.keys(this.#state.chatRuns) as Conversation[]) if (!this.#state.chats[conversation]) void this.loadChat(conversation);
     for (const key of LOAD_KEYS) if (LOAD[key].resync === 'loaded' && this.#due(key, 'loaded')) void this.#load(key);
     if (this.#state.playbooks) void this.loadPlaybooks().catch(() => {});
     void this.#askReading();
@@ -1462,7 +1307,6 @@ export class BoardClient implements DataSource {
     this.#visitDue = !wall;
     this.#welcomeDecided = false;
     this.#firstChatTaken = false;
-    this.#keptChatText = {};
   }
 
   // --- board -----------------------------------------------------------------------------
@@ -1504,9 +1348,7 @@ export class BoardClient implements DataSource {
       this.#boardFailed = 0;
       // An event that changed the board while this answer was on its way may be missing from it: ask once more.
       if (this.#boardHas !== this.#boardHeard) this.#askBoardAgain();
-      if (board.mode === 'server' && board.user) this.#reportsOnBoard(board.user, board.arranged?.at ?? null);
       this.#reconcileEdits();
-      this.#flushOutbox();
       if (firstLoad || !streamOpen()) this.#connect();
       if (board.mode === 'server') {
         if (firstLoad || !this.#state.assets) void this.loadAssets();
@@ -1575,7 +1417,7 @@ export class BoardClient implements DataSource {
     try {
       const { user, timezone, actor, admin, language: chosen, address, server, workspaceMode, terms, noPassword, noBuilder, otherServers } = await send<MeResponse>('GET', '/api/me');
       this.#set({ me: user, timezone, actor: actor ?? null, admin: admin === true, address: address ?? null, server: server ?? null, terms: terms ?? null, workspaceMode: workspaceMode ?? null, noPassword: noPassword === true });
-      this.#setNoBuilder(noBuilder === true);
+      this.#set({ noBuilder: noBuilder === true });
       if (otherServers) void this.#load('otherServers');
       // Whether mail is set up, for the account menu's address; the sign-ins through other services
       // where the server offers them, or where the account has nothing else to confirm with.
@@ -1606,22 +1448,11 @@ export class BoardClient implements DataSource {
     }
   }
 
-  /**
-   * Whether the person has the builder, as /api/me says now. Off: the chat shows the assistant. On
-   * again: the builder's conversation, where the panel had loaded the chats, is read again.
-   */
-  #setNoBuilder(noBuilder: boolean): void {
-    const was = this.#state.noBuilder;
-    if (was === noBuilder) return;
-    this.#set({ noBuilder, ...(noBuilder && this.#state.chatTab === 'builder' ? { chatTab: DEFAULT_CONVERSATION } : {}) });
-    if (!noBuilder && this.#state.chats.assistant) void this.loadChat('builder');
-  }
-
   /** The `builder` event: an administrator switched the person's builder off or on. */
   async #builderChanged(): Promise<void> {
     try {
       const { noBuilder } = await send<MeResponse>('GET', '/api/me');
-      this.#setNoBuilder(noBuilder === true);
+      this.#set({ noBuilder: noBuilder === true });
     } catch {
       // The next load of the page says it.
     }
@@ -1680,7 +1511,6 @@ export class BoardClient implements DataSource {
     this.#visitDue = !wall;
     this.#welcomeDecided = false;
     this.#firstChatTaken = false;
-    this.#keptChatText = {};
     this.#set({ me: user, auth: 'unknown', view: 'draft', onboarding: null, welcome: null, admin: false, noBuilder: false, newAccounts: null, adminAccounts: null, terms: null, workspaceMode: null, workspacePairing: null });
     await this.refreshBoard();
     void this.#loadMe();
@@ -2181,16 +2011,14 @@ export class BoardClient implements DataSource {
    */
   async askProposedAgain({ id, tile, conversation, routine }: ProposedContents): Promise<void> {
     if (routine) await ask('POST /api/routines/{id}/run', { id: routine });
-    const at = routine || conversationMode(conversation) !== 'assistant' || (conversation !== 'assistant' && !this.#state.tileChats?.some((c) => c.conversation === conversation)) ? 'assistant' : conversation;
+    const isThere = conversationMode(conversation) === 'assistant' && kept('GET /api/chat/tiles').get().value?.tileChats.some((chat) => chat.conversation === conversation);
+    const at = !routine && isThere ? conversation : 'assistant';
     if (!routine) {
       const text = t('The tile {name} changed before I took your change over. Read it from the same source again, and propose it for the tile as it is now.', { name: tile });
-      const answer = await this.#call<PostMessageResponse | ChatCommandResponse>('POST', '/api/chat/messages', { text, conversation: at, key: newKey() }, false);
-      const chat = this.#state.chats[at];
-      if (chat && !chat.messages.some((m) => m.id === answer.message.id)) this.#setChat(at, { ...chat, messages: [...chat.messages, answer.message].slice(-CHAT_KEEP) }, false);
+      await toChat.send(text, at);
     }
     await this.#answerProposed(id, 'close', { answer: 'again' });
-    this.setChatTab(at);
-    this.#set({ chatAsked: this.#state.chatAsked + 1 });
+    toChat.open(at);
   }
 
   /** An answer to one, and how they all stand then; also after a refusal, which means that it stands otherwise than the page showed. */
@@ -2203,50 +2031,6 @@ export class BoardClient implements DataSource {
     } finally {
       this.#loadNoticesSoon();
     }
-  }
-
-  // --- changes of the person's settings that a run proposed ---------------------------------
-
-  #askedLoads: Promise<void> | null = null;
-
-  /** How they stand now. Several asks at once are one. */
-  loadAskedSettings(): Promise<void> {
-    this.#askedLoads ??= this.#load('askedSettings').finally(() => (this.#askedLoads = null));
-    return this.#askedLoads;
-  }
-
-  /**
-   * The person's yes, which only a press of theirs calls (SettingsCards.tsx): the page sets exactly what
-   * it showed, as the settings themselves would, and then tells the hub that it is done.
-   */
-  async setAskedSettings({ run, changes }: AskedSettings): Promise<void> {
-    try {
-      const models = changes.some(ofAgent) ? (await ask('GET /api/agents/models')).settings : null;
-      for (const step of stepsOf(changes, models)) {
-        if (step.set === 'timezone') await this.setTimezone(step.to);
-        else if (step.set === 'model') await setModel(step.agent, step.kind, step.to);
-        else if (step.set === 'sleep') await this.setSleep(step.to);
-        else if (step.set === 'channel') await this.setChannel(step.channel, step.to);
-        else await this.chooseLanguage(step.to);
-      }
-      await this.#call('POST', `/api/chat/settings/${encodeURIComponent(run)}`, { set: true });
-    } finally {
-      await this.#askedAnswered();
-    }
-  }
-
-  /** The person's no. */
-  async refuseAskedSettings(run: string): Promise<void> {
-    try {
-      await this.#call('POST', `/api/chat/settings/${encodeURIComponent(run)}`, { set: false });
-    } finally {
-      await this.#askedAnswered();
-    }
-  }
-
-  async #askedAnswered(): Promise<void> {
-    await this.#load('askedSettings');
-    this.#loadNoticesSoon();
   }
 
   // --- a file that a tile's own reader reads ------------------------------------------------
@@ -2283,7 +2067,7 @@ export class BoardClient implements DataSource {
   /** The person's way on when the reader did not take the file: the assistant looks at it, in the tile's chat. */
   async askAboutReading({ tile, given, again }: FileReading): Promise<void> {
     this.closeReading();
-    if (given) await this.takeFiles(tile, given.chat, [given.file]);
+    if (given) await toChat.takeFiles(tile, given.chat, [given.file]);
     else if (again) await this.askProposedAgain(again);
   }
 
@@ -2932,7 +2716,7 @@ export class BoardClient implements DataSource {
   takeFirstChat(later: boolean): boolean {
     if (this.#firstChatTaken || !this.#state.onboarding?.first || this.#state.onboarding.skipped || this.#state.noBuilder) return false;
     this.#firstChatTaken = true;
-    this.setChatTab('builder');
+    toChat.choose('builder');
     return !later;
   }
 
@@ -3001,404 +2785,16 @@ export class BoardClient implements DataSource {
     await send('DELETE', `/api/admin/accounts/${encodeURIComponent(handle)}`, { handle: typed, password, pageAccounts }, false);
   }
 
-  // --- chat (server mode) ----------------------------------------------------------------
-
-  async loadChat(conversation: Conversation): Promise<void> {
-    try {
-      const chat = await this.#call<ChatResponse>('GET', `/api/chat?conversation=${encodeURIComponent(conversation)}`);
-      const before = this.#state.chats[conversation];
-      const stopping = before?.stopping ?? null;
-      const went = before ? (before.run?.origin === 'routine' ? undefined : before.run?.id) : this.#state.chatRuns[conversation];
-      const view: ChatView = {
-        messages: chat.messages,
-        run: chat.run,
-        queued: chat.queued,
-        stopping: stopping && chat.run?.id === stopping ? stopping : null,
-      };
-      this.#set({ chats: { ...this.#state.chats, [conversation]: view }, chatQueued: { ...this.#state.chatQueued, [conversationMode(conversation)]: chat.queuedInMode }, chatError: null });
-      this.#runKnown(conversation, null);
-      // The run this page last heard of ended while it was cut off: its last message tells how.
-      if (went !== undefined && chat.run?.id !== went) {
-        const last = chat.messages.filter((m) => m.run === went && m.role !== 'user' && !m.routine).at(-1);
-        if (last && last.notice !== 'cancelled') this.#runEnded(conversation, !(last.notice === 'failed' || last.notice === 'auth' || last.notice === 'unavailable'));
-      }
-    } catch (error) {
-      // A tile chat removed meanwhile (in another tab, say) is no error here: the list says it went.
-      if (error instanceof HubError && error.code === 'unknown_tile_chat') return;
-      this.#set({ chatError: errorWords(error) });
-    }
-  }
-
-  /** Every conversation the chat shows: the assistant, the builder, and the tile chats known here. */
-  #conversations(): Conversation[] {
-    return [...CONVERSATIONS, ...(this.#state.tileChats ?? []).map((c) => c.conversation)];
-  }
-
-  /** Every conversation, for the chat panel: the tile chats first, then each one's messages. */
-  async loadChats(): Promise<void> {
-    await this.loadTileChats();
-    await Promise.all(this.#conversations().map((c) => this.loadChat(c)));
-  }
-
-  /**
-   * The tile chats. One that is new here is loaded when the panel is open; one that went (removed
-   * here or in another tab) leaves the state, and the panel goes back to the assistant if it showed it.
-   */
-  async loadTileChats(): Promise<void> {
-    let tileChats: TileChat[];
-    try {
-      tileChats = (await this.#call<TileChatsResponse>('GET', '/api/chat/tiles')).tileChats;
-    } catch (error) {
-      this.#set({ chatError: errorWords(error) });
-      return;
-    }
-    const open = new Set<Conversation>([...CONVERSATIONS, ...tileChats.map((c) => c.conversation)]);
-    const keep = <T>(record: PerConversation<T>): PerConversation<T> =>
-      Object.fromEntries(Object.entries(record).filter(([c]) => open.has(c as Conversation))) as PerConversation<T>;
-    const before = new Set((this.#state.tileChats ?? []).map((c) => c.conversation));
-    this.#set({
-      tileChats,
-      chats: keep(this.#state.chats),
-      chatUnseen: keep(this.#state.chatUnseen),
-      chatReports: Object.fromEntries(Object.entries(this.#state.chatReports).filter(([c]) => open.has(c as Conversation))),
-      chatRuns: Object.fromEntries(Object.entries(this.#state.chatRuns).filter(([c]) => open.has(c as Conversation))),
-      chatEnded: this.#state.chatEnded && open.has(this.#state.chatEnded.conversation) ? this.#state.chatEnded : null,
-      outbox: keep(this.#state.outbox),
-      chatTab: open.has(this.#state.chatTab) ? this.#state.chatTab : DEFAULT_CONVERSATION,
-    });
-    for (const conversation of Object.keys(this.#keptChatText) as Conversation[]) if (!open.has(conversation)) delete this.#keptChatText[conversation];
-    // The panel has been opened: a tile chat that is new here is loaded like the others.
-    if (this.#state.chats.assistant) for (const c of tileChats) if (!before.has(c.conversation) && !this.#state.chats[c.conversation]) void this.loadChat(c.conversation);
-  }
-
-  /** Opens the chat of a tile (or finds the one that is open) and shows it. The hub's refusal is thrown. */
-  async openTileChat(widget: string, title?: string): Promise<TileChat> {
-    const { tileChat } = await this.#call<{ tileChat: TileChat }>('POST', '/api/chat/tiles', { widget, ...(title ? { title } : {}) });
-    await this.loadTileChats();
-    if (!this.#state.chats[tileChat.conversation]) await this.loadChat(tileChat.conversation);
-    this.setChatTab(tileChat.conversation);
-    return tileChat;
-  }
-
-  /**
-   * Removes a tile chat: its messages, its runs (waiting or running) and its agent session end on the
-   * hub. The hub's refusal is thrown; the list is read again either way.
-   */
-  async removeTileChat(widget: string): Promise<void> {
-    try {
-      await this.#call('DELETE', `/api/chat/tiles/${encodeURIComponent(widget)}`);
-    } finally {
-      await this.loadTileChats();
-    }
-  }
-
-  /** Shows a conversation in the panel; its dot goes. */
-  setChatTab(conversation: Conversation): void {
-    this.#set({ chatTab: conversation, chatUnseen: { ...this.#state.chatUnseen, [conversation]: false }, chatAboutError: null });
-    if (this.#chatShown) this.#readReports(conversation);
-  }
-
-  /**
-   * Opens the chat of a tile, or of a folder by its key, as the list in the chat's head does, and has
-   * the board show the chat on it (chatAsked). A chat that cannot be opened: the chat shows why.
-   */
-  async chatAbout(widget: string, title: string): Promise<void> {
-    const known = this.#state.tileChats?.find((c) => c.widget === widget);
-    try {
-      if (known) this.setChatTab(known.conversation);
-      else await this.openTileChat(widget, title);
-    } catch (error) {
-      // Said under the assistant's chats, where the list of tile chats is.
-      this.setChatTab('assistant');
-      this.#set({ chatAboutError: errorWords(error) });
-    }
-    this.#set({ chatAsked: this.#state.chatAsked + 1 });
-  }
-
-  /**
-   * Opens the chat about a tile (for a tile in a folder the folder's, `chat`) with `files` attached and a
-   * request in its input for the user to send. Where the account has no room for one more tile chat, the
-   * assistant's; there and in a folder's chat the request names the tile.
-   */
-  async takeFiles(tile: string, chat: { key: string; title: string }, files: readonly File[]): Promise<void> {
-    const chats = this.#state.tileChats ?? [];
-    if (chats.length >= TILE_CHATS_MAX && !chats.some((c) => c.widget === chat.key)) {
-      this.setChatTab('assistant');
-      this.#set({ chatAsked: this.#state.chatAsked + 1 });
-    } else await this.chatAbout(chat.key, chat.title);
-    const conversation = this.#state.chatTab;
-    const about = this.#state.tileChats?.find((c) => c.conversation === conversation)?.widget;
-    const text = about === tile ? t('Take this into the tile.') : t('Take this into the tile {name}.', { name: tile });
-    this.#set({ chatFiles: { conversation, files, text, n: (this.#state.chatFiles?.n ?? 0) + 1 } });
-  }
-
-  /** The chat took the files for its input: they are given once. */
-  takeChatFiles(): ClientState['chatFiles'] {
-    const given = this.#state.chatFiles;
-    if (given) this.#set({ chatFiles: null });
-    return given;
-  }
-
-  /** The chat panel opened or closed (Chat.tsx): opened, the conversation it shows is read. */
-  noteChatShown(shown: boolean): void {
-    this.#chatShown = shown;
-    if (!shown) return;
-    this.#readReports(this.#state.chatTab);
-    if (this.#state.chatEnded) this.#set({ chatEnded: null });
-  }
-
-  /** A run of the person's ended: the Chat button says so until the chat opens, unless it is open now. */
-  #runEnded(conversation: Conversation, ok: boolean): void {
-    if (!this.#chatShown) this.#set({ chatEnded: { conversation, ok } });
-  }
-
-  /** The run going in a conversation this page has not loaded, or none. */
-  #runKnown(conversation: Conversation, run: string | null): void {
-    const { [conversation]: known, ...others } = this.#state.chatRuns;
-    if ((known ?? null) !== run) this.#set({ chatRuns: run === null ? others : { ...others, [conversation]: run } });
-  }
-
-  /** The state holds the account's unread reports as this browser keeps them. */
-  #takeReports(handle: string): void {
-    this.#reportsOf = handle;
-    this.#kept = readReports(handle);
-    this.#set({ chatReports: this.#kept.reports });
-  }
-
-  /**
-   * The board loaded: the account's reports as this browser keeps them. A day's order the arranging
-   * routine sent after the board's conversation was last shown here came with its report there: that
-   * report is unread too, also when it came while no page was open.
-   */
-  #reportsOnBoard(handle: string, arranged: string | null): void {
-    if (this.#reportsOf !== handle) this.#takeReports(handle);
-    if (arranged && arranged > (this.#kept.seen.assistant ?? '') && arranged > (this.#kept.reports.assistant ?? '')) this.#noteReport('assistant', arranged);
-  }
-
-  /** A routine's report arrived in a conversation: unread unless the open chat shows it. */
-  #noteReport(conversation: Conversation, at: string): void {
-    if (this.#reportsOf === null) return;
-    if (this.#chatShown && this.#state.chatTab === conversation) return this.#readReports(conversation);
-    this.#kept = { ...this.#kept, reports: { ...this.#kept.reports, [conversation]: at } };
-    writeReports(this.#reportsOf, this.#kept);
-    this.#set({ chatReports: this.#kept.reports });
-  }
-
-  /** A conversation was shown: its report is read. */
-  #readReports(conversation: Conversation): void {
-    if (this.#reportsOf === null) return;
-    const { [conversation]: read, ...reports } = this.#kept.reports;
-    this.#kept = { reports, seen: { ...this.#kept.seen, [conversation]: new Date().toISOString() } };
-    writeReports(this.#reportsOf, this.#kept);
-    if (read !== undefined) this.#set({ chatReports: reports });
-  }
-
-  #setChat(conversation: Conversation, chat: ChatView, noteworthy: boolean): void {
-    const unseen = noteworthy && conversation !== this.#state.chatTab;
-    this.#set({
-      chats: { ...this.#state.chats, [conversation]: chat },
-      chatUnseen: unseen ? { ...this.#state.chatUnseen, [conversation]: true } : this.#state.chatUnseen,
-    });
-  }
-
-  #chatEvent(event: ChatEvent): void {
-    const conversation = event.conversation ?? 'builder';
-    // A routine's answer is a report for the person, unless its routine keeps a tile current: that
-    // tile shows what it brought.
-    if ('message' in event && event.message.role === 'agent' && event.message.routine) {
-      const routine = event.message.routine.id;
-      const ofTile = Object.values(this.#state.board?.widgets ?? {}).some((w) => w.routine?.id === routine);
-      if (!ofTile) this.#noteReport(conversation, event.message.at);
-    }
-    // A run asked for a copy for others ended: the Share dialog stops saying the builder works.
-    if ('run' in event && typeof event.run === 'object' && event.run.status !== 'queued' && event.run.status !== 'running') {
-      const run = event.run.id;
-      const asked = Object.entries(this.#state.copyAsks).find(([, ask]) => ask.run === run && !ask.ended);
-      if (asked) this.#set({ copyAsks: { ...this.#state.copyAsks, [asked[0]]: { run, ended: true } } });
-    }
-    const chat = this.#state.chats[conversation];
-    if ('run' in event && typeof event.run === 'object' && event.run.origin !== 'routine') {
-      const { status } = event.run;
-      // The person asks for more: what ended before is no longer the news.
-      if ((status === 'queued' || status === 'running') && this.#state.chatEnded?.conversation === conversation) this.#set({ chatEnded: null });
-      if (status === 'done' || status === 'failed') this.#runEnded(conversation, status === 'done');
-    }
-    if (!chat) {
-      if ('event' in event) this.#runKnown(conversation, event.run);
-      else if ('run' in event) this.#runKnown(conversation, event.run.status === 'running' ? event.run.id : null);
-      // A tile chat this page has not loaded yet (opened in another tab, say): it shows a dot.
-      if ('message' in event && conversation !== this.#state.chatTab && this.#state.chats.assistant) {
-        this.#set({ chatUnseen: { ...this.#state.chatUnseen, [conversation]: true } });
-        void this.loadTileChats();
-      }
-      return;
-    }
-    // Three shapes: { message }, { run }, and { run: "<id>", event }.
-    if ('message' in event) {
-      if (chat.messages.some((m) => m.id === event.message.id)) return;
-      this.#setChat(conversation, { ...chat, messages: [...chat.messages, event.message].slice(-CHAT_KEEP) }, true);
-      return;
-    }
-    if ('event' in event) {
-      const run = chat.run;
-      if (run?.id !== event.run) return;
-      const progress = event.event;
-      if (progress.type === 'text') {
-        this.#setChat(conversation, { ...chat, run: { ...run, text: run.text + progress.text } }, false);
-      } else if (progress.label !== run.activity.at(-1)) {
-        // Each line keeps its code, so that it reads in the page's language.
-        const said = run.activitySaid ?? run.activity.map(() => null);
-        this.#setChat(
-          conversation,
-          { ...chat, run: { ...run, activity: [...run.activity, progress.label].slice(-ACTIVITY_KEEP), activitySaid: [...said, progress.labelSaid ?? null].slice(-ACTIVITY_KEEP) } },
-          false,
-        );
-      }
-      return;
-    }
-    const { run } = event;
-    const queued = typeof event.queued === 'number' ? event.queued : chat.queued;
-    if (typeof event.queuedInMode === 'number') this.#set({ chatQueued: { ...this.#state.chatQueued, [conversationMode(conversation)]: event.queuedInMode } });
-    if (run.status === 'running') {
-      const current = chat.run?.id === run.id ? chat.run : { ...run, text: '', activity: [], activitySaid: [] };
-      // A routine that starts by itself is news in a conversation the user is not looking at.
-      this.#setChat(conversation, { ...chat, run: { ...current, ...run }, queued }, chat.run?.id !== run.id && run.origin === 'routine');
-    } else {
-      const ended = chat.run?.id === run.id;
-      this.#setChat(conversation, { ...chat, run: ended ? null : chat.run, queued, stopping: ended ? null : chat.stopping }, false);
-    }
-  }
-
-  /** Sends a message to one conversation; it waits in line when that conversation is busy. */
-  /**
-   * Sends a message. Its key makes it safe to send again after a lost answer: the hub stores and
-   * runs a message with the same key once. When the server does not answer, the message stays in
-   * the outbox and goes by itself once the server (and after a restart the workspace) is back; the
-   * error is still thrown, so that the chat can say so (reach.ts). Resolves with the message as the
-   * hub has it.
-   */
-  async sendMessage(text: string, conversation: Conversation, attachments: OutgoingAttachment[] = [], voice?: SpokenMessage): Promise<ChatMessage> {
-    const current = this.#state.outbox[conversation];
-    const same = current?.text === text && (current.attachments ?? []).map((a) => a.id).join() === attachments.map((a) => a.id).join();
-    const pending: Outgoing = same ? { ...current, waiting: null } : { text, key: newKey(), waiting: null, ...(attachments.length > 0 ? { attachments } : {}), ...(voice ? { voice } : {}) };
-    this.#setOutbox(conversation, pending);
-    try {
-      const message = await this.#postMessage(text, conversation, pending);
-      if (this.#state.outbox[conversation]?.key === pending.key) this.#setOutbox(conversation, null);
-      return message;
-    } catch (error) {
-      if (this.#state.outbox[conversation]?.key !== pending.key) throw error;
-      if (error instanceof UnreachableError) {
-        this.#setOutbox(conversation, { ...pending, waiting: 'server' });
-        void whenBack().then(() => this.#afterBack(conversation, pending.key));
-      } else if (current?.waiting === 'workspace' && error instanceof HubError && error.code === 'workspace_offline') {
-        this.#setOutbox(conversation, { ...pending, waiting: 'workspace' });
-      } else {
-        this.#setOutbox(conversation, null);
-      }
-      throw error;
-    }
-  }
-
-  /** The user changed or dropped the message that waits: it no longer goes by itself. */
-  dropOutbox(conversation: Conversation): void {
-    if (this.#state.outbox[conversation]) this.#setOutbox(conversation, null);
-  }
-
-  #setOutbox(conversation: Conversation, outgoing: Outgoing | null): void {
-    this.#set({ outbox: { ...this.#state.outbox, [conversation]: outgoing } });
-  }
-
-  /** The server answers again: a waiting message goes once the workspace is there too. */
-  #afterBack(conversation: Conversation, key: string): void {
-    const pending = this.#state.outbox[conversation];
-    if (pending?.key !== key) return;
-    this.#setOutbox(conversation, { ...pending, waiting: 'workspace' });
-    this.#flushOutbox();
-  }
-
-  #flushing = false;
-
-  /** Sends the messages that wait for the workspace, while it is online; called again when it comes online. */
-  #flushOutbox(): void {
-    if (this.#flushing || !this.#state.board?.workspace?.online) return;
-    const waiting = this.#conversations().filter((c) => this.#state.outbox[c]?.waiting === 'workspace');
-    if (waiting.length === 0) return;
-    this.#flushing = true;
-    void (async () => {
-      for (const conversation of waiting) {
-        const pending = this.#state.outbox[conversation];
-        if (!pending) continue;
-        try {
-          await this.sendMessage(pending.text, conversation, pending.attachments ?? [], pending.voice);
-          this.#set({ delivered: { conversation, text: pending.text, at: Date.now() } });
-        } catch {
-          // It waits again (the server or the workspace), or it was refused and the chat shows why.
-        }
-      }
-    })().finally(() => {
-      this.#flushing = false;
-    });
-  }
-
-  async #postMessage(text: string, conversation: Conversation, { key, voice, attachments = [] }: Outgoing): Promise<ChatMessage> {
-    // The files it carries, by the ids of their uploads, and the previews of its pictures.
-    const files =
-      attachments.length > 0
-        ? {
-            attachments: attachments.map((a) => a.id),
-            previews: Object.fromEntries(attachments.flatMap((a) => (a.preview ? [[a.id, a.preview]] : []))),
-          }
-        : {};
-    // A chat command the hub answers itself comes back with its answer.
-    const answer = await this.#call<PostMessageResponse | ChatCommandResponse>('POST', '/api/chat/messages', { text, conversation, key, ...(voice ? { voice } : {}), ...files });
-    // Usually the `chat` events were first; this covers a stream that is reconnecting.
-    for (const message of 'notice' in answer && answer.notice ? [answer.message, answer.notice] : [answer.message]) {
-      const chat = this.#state.chats[conversation];
-      if (chat && !chat.messages.some((m) => m.id === message.id)) {
-        this.#setChat(conversation, { ...chat, messages: [...chat.messages, message].slice(-CHAT_KEEP) }, false);
-      }
-    }
-    return answer.message;
+  /** A run asked for a copy for others ended: the Share dialog stops saying the builder works. */
+  #runOver(run: string): void {
+    const asked = Object.entries(this.#state.copyAsks).find(([, ask]) => ask.run === run && !ask.ended);
+    if (asked) this.#set({ copyAsks: { ...this.#state.copyAsks, [asked[0]]: { run, ended: true } } });
   }
 
   /** The words of something the person said (voice/); empty when there are none in the sound. */
   async spokenWords(sound: Int16Array<ArrayBuffer>): Promise<string> {
     const { text } = await this.#call<{ text: string }>('POST', '/api/speech/words', sound);
     return text;
-  }
-
-  // --- the model and thinking level ------------------------------------------------------
-
-  /** Whether files can be attached to a message now, and the limits. */
-  async uploads(): Promise<UploadsResponse> {
-    return this.#call<UploadsResponse>('GET', '/api/chat/uploads');
-  }
-
-  /**
-   * Passes the assistant's suggestion to the builder: the request, after a line that says where it
-   * came from, as a message in the builder conversation, which then shows.
-   */
-  async sendSuggestion(request: string): Promise<void> {
-    await this.sendMessage(`${SUGGESTION_PREFIX}\n\n${request}`, 'builder');
-    this.setChatTab('builder');
-  }
-
-  async cancelRun(id: string, conversation: Conversation): Promise<void> {
-    const chat = this.#state.chats[conversation];
-    if (chat?.run?.id === id) this.#setChat(conversation, { ...chat, stopping: id }, false);
-    try {
-      await this.#call('POST', `/api/chat/runs/${encodeURIComponent(id)}/cancel`);
-    } catch (error) {
-      const current = this.#state.chats[conversation];
-      if (current?.stopping === id) this.#setChat(conversation, { ...current, stopping: null }, false);
-      // A run that just ended needs no stopping.
-      if (!(error instanceof HubError && error.code === 'run_ended')) throw error;
-    }
-  }
-
-  async newConversation(conversation: Conversation): Promise<void> {
-    await this.#call('POST', '/api/chat/new', { conversation });
   }
 
   // --- the tiles' own lines in Now ---------------------------------------------------------
@@ -3597,31 +2993,6 @@ export class BoardClient implements DataSource {
     if (!outcome.ok || !outcome.widget) throw new RefusedError(outcome.message || t('The script could not be saved.'), outcome.message ? (outcome.messageSaid ?? null) : null);
     await this.refreshBoard();
     return outcome.widget;
-  }
-
-  /** Opens the chat on one conversation. */
-  showConversation(conversation: Conversation): void {
-    this.setChatTab(conversation);
-    this.#set({ chatAsked: this.#state.chatAsked + 1 });
-  }
-
-  /** Opens the chat on one message of a conversation. */
-  showAnswer(conversation: Conversation, message: string): void {
-    this.#set({ chatShow: { conversation, message } });
-    this.showConversation(conversation);
-  }
-
-  /** Opens the chat on what a run answered, once the page knows that conversation. */
-  async showAnswerOf(conversation: Conversation, run: string): Promise<void> {
-    this.showConversation(conversation);
-    if (!this.#state.chats[conversation]) await this.loadChat(conversation);
-    const message = this.#state.chats[conversation]?.messages.findLast((m) => m.run === run && m.role === 'agent');
-    if (message) this.#set({ chatShow: { conversation, message: message.id } });
-  }
-
-  /** The chat brought the message into view. */
-  answerShown(): void {
-    this.#set({ chatShow: null });
   }
 
   // --- notices -----------------------------------------------------------------------------
@@ -4435,56 +3806,13 @@ export class BoardClient implements DataSource {
   }
 
   /**
-   * Puts `text` into the builder's input and has the board open the chat there;
-   * nothing is sent. The page that asks goes to the board itself.
-   */
-  askBuilder(text: string): void {
-    this.setChatTab('builder');
-    this.#draft('builder', text);
-  }
-
-  /**
-   * The same from a tile's "Change this tile…" and from "Describe it" (without `request`), which are
-   * one press away on the board: what is typed there and was not sent stays, and `request` goes under
-   * it. Only a request begun in this way and left as it was makes room for the next, itself and nothing
-   * before it. A message that is on its way already is no draft.
-   */
-  tellBuilder(request = ''): void {
-    let typed = this.#state.outbox.builder ? '' : (this.keptChatText('builder') ?? '').trimEnd();
-    if (request) {
-      const begun = this.#begunRequest;
-      if (begun && (typed === begun || typed.endsWith(`\n\n${begun}`))) typed = typed.slice(0, -begun.length).trimEnd();
-      this.#begunRequest = request.trimEnd();
-    }
-    this.askBuilder(typed && request ? `${typed}\n\n${request}` : typed || request);
-  }
-
-  /** The request `tellBuilder` last began in the builder's input, as it stands there while nothing is added to it. */
-  #begunRequest = '';
-
-  /** The same for the assistant, in the board's chat. */
-  askAssistant(text: string): void {
-    this.setChatTab(DEFAULT_CONVERSATION);
-    this.#draft('assistant', text);
-  }
-
-  #draft(to: ChatMode, text: string): void {
-    this.#set({ chatDraft: { text, to, n: ++this.#drafts } });
-  }
-
-  /** Counts the drafts, so that the open chat gives its field the focus for each, also after it took the one before. */
-  #drafts = 0;
-
-  /**
    * Asks the builder for a copy of a tile for others, or to change that copy: the hub posts `text` to
    * the builder as the person's message and starts its run, as if it had been typed into the chat. The
    * run is kept by widget (`copyAsks`) until it ends.
    */
   async askBuilderFor(widget: string, text: string): Promise<void> {
-    const answer = await this.#call<PostMessageResponse | ChatCommandResponse>('POST', '/api/chat/messages', { text, conversation: 'builder', key: newKey() }, false);
-    const chat = this.#state.chats.builder;
-    if (chat && !chat.messages.some((m) => m.id === answer.message.id)) this.#setChat('builder', { ...chat, messages: [...chat.messages, answer.message].slice(-CHAT_KEEP) }, false);
-    if (answer.run) this.#set({ copyAsks: { ...this.#state.copyAsks, [widget]: { run: answer.run.id, ended: false } } });
+    const { run } = await toChat.send(text, 'builder');
+    if (run) this.#set({ copyAsks: { ...this.#state.copyAsks, [widget]: { run: run.id, ended: false } } });
   }
 
   /** Has the board (or the gallery) open a tile's Share dialog at its copies for others. */
@@ -4495,11 +3823,6 @@ export class BoardClient implements DataSource {
   /** The Share dialog that was asked for opened. */
   takeShareAsk(n: number): void {
     if (this.#state.shareAsked?.n === n) this.#set({ shareAsked: null });
-  }
-
-  /** The chat took the draft into its input. */
-  takeChatDraft(n: number): void {
-    if (this.#state.chatDraft?.n === n) this.#set({ chatDraft: null });
   }
 
   /**
@@ -4515,16 +3838,10 @@ export class BoardClient implements DataSource {
     if (this.#state.firstStepsAsked?.n === n) this.#set({ firstStepsAsked: null });
   }
 
-  /**
-   * The chat closes, however (its button, Escape, Cmd+K): what was typed and not sent stays for the
-   * next time it opens on this page, until the account signs out.
-   */
-  /** Something of this page waits unsent: a chat message or its text, an edit of the look or the layout, a tile's change. */
+  /** Something of this page waits unsent: an edit of the look or the layout, a tile's change. */
   readonly waitsUnsent = (): boolean => {
     const s = this.#state;
     return (
-      Object.values(s.outbox).some((o) => o != null) ||
-      Object.values(this.#keptChatText).some((text) => (text ?? '').trim() !== '') ||
       s.themePreview !== null ||
       s.pendingTheme !== null ||
       s.pendingLayout !== null ||
@@ -4532,15 +3849,6 @@ export class BoardClient implements DataSource {
       s.waitingTiles.length > 0
     );
   };
-
-  keepChatText(text: Partial<Record<Conversation, string>>): void {
-    this.#keptChatText = { ...text };
-  }
-
-  keptChatText(conversation: Conversation): string | null {
-    const text = this.#keptChatText[conversation];
-    return text ? text : null;
-  }
 
   ensureData(name: string): Promise<DataEntry> {
     const cached = this.#data.get(name);

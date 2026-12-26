@@ -8,7 +8,7 @@ import { browserTimeZone, type BoardClient } from '../client.ts';
 import { navigate } from '../hooks.ts';
 import { formatFixed, formatNumber, t, tx } from '../i18n/index.ts';
 import { FormError, messageFor } from './Account.tsx';
-import { MenuPopover, type MoreEntry } from './Chrome.tsx';
+import { MenuPopover, type MenuEntry } from '../parts/MenuPopover.tsx';
 import { HELP_PATH } from './Foot.tsx';
 import { ClockIcon, HelpIcon, MoreIcon, PlayIcon, SettingsIcon, SignOutIcon, SpinnerIcon, SwitchIcon } from './icons.tsx';
 import { initials } from './people.ts';
@@ -32,7 +32,7 @@ interface AccountMenuProps {
   serverName?: string | null;
   client: BoardClient;
   /** What belongs to the page the bar is on (Arrange, a folder's Rename…), first. */
-  page?: readonly MoreEntry[];
+  page?: readonly MenuEntry[];
   /** Opens the settings window. */
   onSettings?: () => void;
   /** Shows the First steps card on the board; only on the person's own board. */
@@ -57,9 +57,9 @@ export function AccountMenu({ user, me, serverName = null, client, page = [], on
     button.current?.focus();
   }, []);
   const name = user === null ? null : (me?.name ?? user);
-  const help: MoreEntry = { key: 'help', label: t('Help'), icon: <HelpIcon size={14} />, href: HELP_PATH };
-  const steps: MoreEntry[] = onFirstSteps && !actor ? [{ key: 'first-steps', label: t('First steps'), icon: <PlayIcon size={14} />, onSelect: onFirstSteps }] : [];
-  const person: MoreEntry[] =
+  const help: MenuEntry = { key: 'help', label: t('Help'), icon: <HelpIcon size={14} />, href: HELP_PATH };
+  const steps: MenuEntry[] = onFirstSteps && !actor ? [{ key: 'first-steps', label: t('First steps'), icon: <PlayIcon size={14} />, onSelect: onFirstSteps }] : [];
+  const person: MenuEntry[] =
     user === null
       ? []
       : [
@@ -126,7 +126,7 @@ interface PopoverProps {
   user: string | null;
   serverName: string | null;
   actor: AccountUser | null;
-  groups: readonly (readonly MoreEntry[])[];
+  groups: readonly (readonly MenuEntry[])[];
   onClose: () => void;
   onEscape: () => void;
 }
@@ -215,11 +215,6 @@ function AccountPopover({ ref, name, user, serverName, actor, groups, onClose, o
 }
 
 // --- the time zone ---------------------------------------------------
-
-/** "Europe/Berlin" reads as "Berlin", beside the entry in the settings; the full name is in the entry. */
-export function zoneLabel(timezone: string): string {
-  return (timezone.split('/').at(-1) ?? timezone).replace(/_/g, ' ');
-}
 
 function timeZones(current: string | null): string[] {
   let zones: string[];

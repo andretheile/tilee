@@ -9,7 +9,8 @@
 
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { agentOf, agents, beginAtOnce, chooseForLater, useSignIn } from '../agents/index.ts';
-import { AGENT_SERVICES, DEFAULT_CONVERSATION, ONBOARDING_AGENTS, type AgentName } from '../shared/index.ts';
+import { toChat } from '../parts/to-chat.ts';
+import { AGENT_SERVICES, ONBOARDING_AGENTS, type AgentName } from '../shared/index.ts';
 import { canReach, errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
@@ -43,8 +44,8 @@ interface Props {
 /** The sign-in this card begins, at once or as soon as the workspace is there: once it ends well, the chat opens at the first request. */
 export function signInFromCard(client: BoardClient, agent: AgentName): void {
   beginAtOnce(agent, () => {
-    if (client.getState().noBuilder) client.askAssistant(client.keptChatText(DEFAULT_CONVERSATION) ?? '');
-    else client.tellBuilder();
+    if (client.getState().noBuilder) toChat.askAssistant();
+    else toChat.tellBuilder();
   });
 }
 

@@ -36,7 +36,7 @@ describe('a look that is being tried', () => {
 
   it('is the same board as long as the board and the look are, whatever else changes', () => {
     const first = boardWithEdits(state({ board: stored, tryingLook: 'cookbook' }));
-    expect(boardWithEdits(state({ board: stored, tryingLook: 'cookbook', chatTab: 'builder' }))).toBe(first);
+    expect(boardWithEdits(state({ board: stored, tryingLook: 'cookbook', sharedError: 'not there' }))).toBe(first);
     // Drawn again from the board that shows it, it stays what it is.
     expect(boardWithEdits(state({ board: first, tryingLook: 'cookbook' }))).toBe(first);
     const darker = board(DEFAULT_THEME, [look('cookbook', '#e6d6b8')]);

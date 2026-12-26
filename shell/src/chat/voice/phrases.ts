@@ -35,7 +35,7 @@ const ROOM = { parts: 8, frames: frames(500) };
 
 export interface Heard {
   /** Somebody said this. */
-  phrase(sound: Int16Array): void;
+  phrase(sound: Int16Array<ArrayBuffer>): void;
   /** For how long nobody has spoken, in ms; 0 while somebody does. */
   quiet(ms: number): void;
   /** How loud it is, from 0 for the room to 1. */

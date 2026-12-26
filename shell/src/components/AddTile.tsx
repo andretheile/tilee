@@ -3,11 +3,13 @@
 // the person's own tiles that are not on the board wait in a list, from which they go back onto it.
 
 import { useCallback, useRef, useState } from 'react';
+import { toChat } from '../parts/to-chat.ts';
 import type { BoardResponse } from '../shared/index.ts';
 import type { BoardClient, ClientState } from '../client.ts';
 import { navigate } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
-import { MenuPopover, type BarPlace, type MoreEntry } from './Chrome.tsx';
+import { MenuPopover, type MenuEntry } from '../parts/MenuPopover.tsx';
+import type { BarPlace } from './Chrome.tsx';
 import { GalleryIcon, PencilIcon, PlusIcon, RemoveIcon, UsersIcon } from './icons.tsx';
 import { TakenOffDialog } from './TakenOff.tsx';
 
@@ -26,7 +28,7 @@ export function AddMenu({ board, state, client, place, putBack }: { board: Board
   const close = useCallback(() => setOpen(false), []);
   // What opens after the menu gives the focus back to the "+", not to the menu that is gone.
   const back = useCallback(() => button.current?.focus(), []);
-  const entries: MoreEntry[] = [
+  const entries: MenuEntry[] = [
     { key: 'gallery', label: t('Ready-made'), icon: <GalleryIcon size={14} />, href: '/gallery', current: place === 'gallery', title: t('Tiles to take, and ideas to ask for') },
     ...(state.noBuilder
       ? []
@@ -38,7 +40,7 @@ export function AddMenu({ board, state, client, place, putBack }: { board: Board
             title: t('Tell the builder in the chat what you’d like to see'),
             onSelect: () => {
               back();
-              client.tellBuilder();
+              toChat.tellBuilder();
               if (place !== 'board') navigate('/');
             },
           },

@@ -1,8 +1,8 @@
 // The order of things in a conversation by voice (shell/src/voice/talk.ts), without a microphone or a voice.
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Heard } from '../src/voice/phrases.ts';
-import { Talk, type TalkState } from '../src/voice/talk.ts';
+import type { Heard } from '../src/chat/voice/phrases.ts';
+import { Talk, type TalkState } from '../src/chat/voice/talk.ts';
 
 const PACE = { sends: 1500, rests: 12_000, restsWhileReading: 45_000 };
 const settled = () => new Promise((resolve) => setTimeout(resolve));

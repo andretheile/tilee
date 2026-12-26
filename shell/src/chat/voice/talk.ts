@@ -25,7 +25,7 @@ export interface Device {
   /** Opens the microphone; it rejects when there is none for the page. `lost` says that it went away by itself. */
   open(heard: Heard, lost: () => void): Promise<{ close(): void }>;
   /** The words of a phrase, from the server; empty when there are none in it. */
-  words(sound: Int16Array): Promise<string>;
+  words(sound: Int16Array<ArrayBuffer>): Promise<string>;
   /** Reads an answer aloud; null when the device has no voice for it. */
   read(answer: string): { done: Promise<void>; stop(): void } | null;
   /** The person looks at another page, or types a password: no microphone opens by itself then. */
@@ -199,7 +199,7 @@ export class Talk {
   }
 
   /** A phrase becomes words, after those before it. */
-  #write(sound: Int16Array): void {
+  #write(sound: Int16Array<ArrayBuffer>): void {
     this.#unwritten++;
     this.#writing = this.#writing.then(async () => {
       try {

@@ -1,3 +1,5 @@
+import { toChat } from '../parts/to-chat.ts';
+import { kept, useKept } from '../server/index.ts';
 import { MarkNotice } from './People.tsx';
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import {
@@ -50,7 +52,6 @@ import { t, tx } from '../i18n/index.ts';
 import { PageFoot } from './Foot.tsx';
 import { BarOrnament, Ornament } from './Ornament.tsx';
 import { ArrangeBar, useArrangeGrid, useStagedLayout, withWidget, type ArrangeTarget } from './Arrange.tsx';
-import { chatAboutRun, useChatDock } from './Chat.tsx';
 import { EditNotice, PublishedBanner, ToTop, TopBar } from './Chrome.tsx';
 import { FirstSteps, useFirstSteps } from './FirstSteps.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
@@ -60,7 +61,7 @@ import { PasskeyNotice } from './Passkeys.tsx';
 import { signinFailureText, useSigninFailure } from './SignIns.tsx';
 import { FolderShareDialog, folderAudience, ShareLikeFolderDialog } from './FolderShare.tsx';
 import { useSharing } from './ShareDialog.tsx';
-import { LineWords, Tile, TileLine, tileWrong } from './Tile.tsx';
+import { chatAbout, LineWords, Tile, TileLine, tileWrong } from './Tile.tsx';
 import { FolderNewsLine } from './TileNews.tsx';
 import { TileMenu } from './TileMenu.tsx';
 import { TakenOffNotice, type TakenOff } from './TakenOff.tsx';
@@ -170,6 +171,8 @@ function takeArrange(): ArrangeTarget | null {
 }
 
 
+const tileChats = kept('GET /api/chat/tiles');
+
 export function Board({ board: whole, tokens, client, state, today, linesAway }: BoardProps) {
   // A wall is read by whoever passes: what the assistant knows is not on it.
   const board = useMemo(() => (wall ? withoutOwnersTiles(whole) : whole), [whole]);
@@ -217,20 +220,18 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
   const folderAt = folderPageOf(path);
   const closeTile = useCallback(() => closeSheet(folderAt ? `/folder/${folderAt.key}` : '/'), [folderAt?.key]);
   // Which tiles and folders have a chat of their own: the chat opens on an opened tile's, or its folder's.
-  const chatsKnown = state.tileChats !== null;
+  const chats = useKept(tileChats).value?.tileChats ?? null;
+  const wantsChats = (sheet !== null || folderAt !== null) && board.mode === 'server' && chats === null;
   useEffect(() => {
-    if ((sheet || folderAt) && board.mode === 'server' && !chatsKnown) void client.loadTileChats();
-  }, [sheet, folderAt, board.mode, chatsKnown, client]);
+    if (wantsChats) void tileChats.load();
+  }, [wantsChats]);
   // A tile in a folder talks in the folder's chat.
   const chatKey = folderAt ? folderAt.key : sheet ? (folderOf(board.board.pinned, sheet)?.folder ?? sheet) : null;
   // What lies under the chat, where its way back on a phone leads: the opened tile, else the folder.
   const titleAt = (name: string) => shownTitle(board.widgets[name]?.manifest) ?? shownTitle(state.shared?.widgets.find((w) => w.ref === name)?.manifest) ?? nameWithout(board, name);
   const folderUnder = folderAt ? folderByKey(board.board.pinned, folderAt.key) : null;
   const under = sheet ? titleAt(sheet) : folderUnder ? folderName(folderUnder, titleAt) : undefined;
-  const chat = useChatDock({
-    board,
-    state,
-    client,
+  const chat = toChat.useDock({
     tokens,
     under,
     onAgents: openAgents,
@@ -244,21 +245,15 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
     // workspace anyone to ask: there, as on a folder's page without a chat, it is the board's.
     onShow: chatKey
       ? () => {
-          const known = client.getState().tileChats?.find((c) => c.widget === chatKey);
-          if (known || !sheet || parseWidgetRef(chatKey) || state.workspaceMode === 'hub') return client.setChatTab(known?.conversation ?? 'assistant');
+          const known = chats?.find((c) => c.widget === chatKey);
+          if (known || !sheet || parseWidgetRef(chatKey) || state.workspaceMode === 'hub') return toChat.choose(known?.conversation ?? 'assistant');
           const inFolder = folderByKey(board.board.pinned, chatKey);
-          void client.chatAbout(chatKey, inFolder ? folderName(inFolder, titleAt) : titleAt(chatKey));
+          void toChat.about(chatKey, inFolder ? folderName(inFolder, titleAt) : titleAt(chatKey));
           return true;
         }
       : undefined,
   });
   const { show: showChat, close: closeChat } = chat;
-  // Text for the builder from the gallery or an offer card: the chat opens
-  // on the builder with it in the input.
-  const draft = state.chatDraft;
-  useEffect(() => {
-    if (!wall && draft && board.mode === 'server') showChat();
-  }, [draft, board.mode, showChat]);
   // Adding a sign-in or confirming through another service that failed there, once.
   const [signinFailure, dismissSigninFailure] = useSigninFailure();
   const { now, pinned } = board.board;
@@ -575,7 +570,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
         title={name}
         inHead={inHead}
         // The folder's chat, as the list in the chat's head opens it.
-        onChat={chatAboutRun(client, folder.folder, name)}
+        onChat={chatAbout(folder.folder, name)}
         onKnows={hasAssistantHere(board, state.workspaceMode === 'hub') ? { label: t('What “{title}” knows', { title: name }), open: () => setKnows(folder.folder) } : undefined}
         // Its own tiles shared with the same people in one go; the folder itself is not shared.
         onShare={published ? undefined : ask('share')}
@@ -704,7 +699,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
               if (leave) setSettingsFocus('leave-workspace');
             }}
             onBuilder={() => {
-              client.setChatTab(state.noBuilder ? 'assistant' : 'builder');
+              toChat.choose(state.noBuilder ? 'assistant' : 'builder');
               showChat();
             }}
           />
@@ -817,7 +812,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
       {folderAsk?.kind === 'dissolve' && folderByKey(layout, folderAsk.key) && (
         <DissolveFolderDialog
           name={folderName(folderByKey(layout, folderAsk.key)!, titleOf)}
-          hasChat={(state.tileChats ?? []).some((c) => c.widget === folderAsk.key)}
+          hasChat={(chats ?? []).some((c) => c.widget === folderAsk.key)}
           onDissolve={() => {
             const name = folderName(folderByKey(layout, folderAsk.key)!, titleOf);
             setFolderAsk(null);

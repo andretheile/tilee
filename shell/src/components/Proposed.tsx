@@ -11,7 +11,8 @@
 // said in words too, and then "Look" is the button that stands out.
 
 import { Fragment, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { parseWidgetRef, tokensForAnotherAccount, type ProposedContents, type RunProposed, type Unsure } from '../shared/index.ts';
+import type { RunProposed } from '../server/index.ts';
+import { parseWidgetRef, tokensForAnotherAccount, type ProposedContents, type Unsure } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { quoted, unsureWords } from '../file-reading.ts';
 import { proposedThings, proposedWords, toldWhole } from '../contents-words.ts';

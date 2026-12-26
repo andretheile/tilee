@@ -28,6 +28,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { agentOf, agents, chooseForLater, useSignIn } from '../agents/index.ts';
+import { toChat } from '../parts/to-chat.ts';
 import { useKept, type Agents } from '../server/index.ts';
 import { AGENT_NAMES, type AgentName, type BoardResponse, type ThemeFile, type ThemeTokens, type WorkspaceSetup } from '../shared/index.ts';
 import { canReach, editWaits, type BoardClient, type ClientState, type FirstStepsPart } from '../client.ts';
@@ -121,13 +122,8 @@ export function workspaceBeingMade(board: BoardResponse, state: ClientState): bo
   return beingMade(workspaceStep(board, state));
 }
 
-/** The conversation the first request goes to. */
-function firstConversation(state: ClientState): 'builder' | 'assistant' {
-  return state.noBuilder ? 'assistant' : 'builder';
-}
-
-/** The state of every step, from what the page knows of the account; `ownTheme`: see FirstStepsCard. */
-function firstSteps(board: BoardResponse, state: ClientState, ais: Agents | null, skipped: boolean, askLook: boolean, ownTheme: ThemeFile | null): Steps {
+/** The state of every step, from what the page knows of the account; `written`: the first request was made; `ownTheme`: see FirstStepsCard. */
+function firstSteps(board: BoardResponse, state: ClientState, ais: Agents | null, written: boolean | undefined, skipped: boolean, askLook: boolean, ownTheme: ThemeFile | null): Steps {
   const tile = skipped || board.board.now.length + board.board.pinned.length > 0;
   // A look is stored on the hub, or by a workspace that can be reached.
   const look = !askLook || !ownTheme || !isStandardLook(ownTheme) || !(canReach(board.workspace) || state.workspaceMode === 'hub');
@@ -135,10 +131,8 @@ function firstSteps(board: BoardResponse, state: ClientState, ais: Agents | null
   const ready = workspace.kind === 'ready';
   const signedIn = AGENT_NAMES.filter((name) => agentOf(name, ais)?.installed === true && agentOf(name, ais)?.signedIn === true);
   const agent = !ready ? null : !ais ? undefined : ((ais.active && signedIn.includes(ais.active) ? ais.active : signedIn[0]) ?? null);
-  // Without the builder (switched off by an administrator) the first request goes to the assistant.
-  const builder = state.chats[firstConversation(state)];
   // Known once the workspace is ready, whether or not an AI is connected now.
-  const asked = !ready ? false : builder ? builder.messages.some((message) => message.role === 'user') : undefined;
+  const asked = ready ? written : false;
   const past = tile && ready && asked === true;
   // No tile settles it, and so does a workspace not ready, or the builder's conversation once it is.
   const known = !tile || (workspace.kind !== 'loading' && (!ready || asked !== undefined));
@@ -188,8 +182,10 @@ export function useFirstSteps({ board, state, client, eligible, onAsked }: UseFi
   const [look, setLook] = useState(() => (handle ? firstLookMark(handle) : null));
   const ownTheme = useSyncExternalStore(client.subscribe, () => client.getState().board?.theme ?? null);
   const { value: ais } = useKept(agents);
-  const steps = firstSteps(board, state, ais, skipped, look === 'open', ownTheme);
   const wanted = eligible && (mark === null || opened);
+  // Without the builder (switched off by an administrator) the first request goes to the assistant.
+  const written = toChat.useHasWritten(state.noBuilder ? 'assistant' : 'builder', wanted && workspaceStep(board, state).kind === 'ready');
+  const steps = firstSteps(board, state, ais, written, skipped, look === 'open', ownTheme);
   const shown = eligible && (opened || shownOnce || (mark === null && steps.known && !steps.past));
 
   useEffect(() => {
@@ -217,12 +213,6 @@ export function useFirstSteps({ board, state, client, eligible, onAsked }: UseFi
   useEffect(() => {
     if (needsPairing) void client.loadWorkspacePairing().catch(() => {});
   }, [client, needsPairing]);
-  // What says whether the first request was made: the builder's conversation (the assistant's without the builder), once the workspace is ready.
-  const conversation = firstConversation(state);
-  const needsChat = wanted && steps.workspace.kind === 'ready' && state.chats[conversation] == null;
-  useEffect(() => {
-    if (needsChat) void client.loadChat(conversation);
-  }, [client, needsChat, conversation]);
 
   // Asked for (the account menu, a sentence for an account without an AI): shown again, and no
   // longer hidden on later loads.

@@ -1,7 +1,7 @@
 // The answer that a conversation by voice waits for, among a chat's messages.
 
-import type { ChatView } from '../client.ts';
-import { saidText } from '../i18n/said.ts';
+import { saidText } from '../../i18n/said.ts';
+import type { ChatView } from '../conversations.ts';
 
 /** What the answer to a run says, once the run is over; null before. */
 export function answerTo(run: string, { messages, run: current }: Pick<ChatView, 'messages'> & { run: { id: string } | null }): string | null {

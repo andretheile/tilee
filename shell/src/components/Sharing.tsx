@@ -10,7 +10,7 @@ import { errorSentence, HubError, type BoardClient, type ClientState } from '../
 import { linkTo, useSearch } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { BackToBoard, EditNotice, firstSteps, ToTop, TopBar } from './Chrome.tsx';
-import { usePageChat } from './Chat.tsx';
+import { toChat } from '../parts/to-chat.ts';
 import { PageFoot } from './Foot.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { PlaceButton } from './Place.tsx';
@@ -67,7 +67,7 @@ interface SubPageProps {
 
 function SubPage({ board, tokens, state, client, current, children, sheet = null, sheetOpen = sheet !== null }: SubPageProps) {
   const bar = useRef<HTMLElement>(null);
-  const chat = usePageChat({ board, state, client, tokens });
+  const chat = toChat.usePageDock({ tokens });
   return (
     <div className="page page-sub" data-has-dock={chat.inBar ? undefined : ''} data-chat-open={chat.open ? '' : undefined}>
       <TopBar bar={bar} board={board} state={state} client={client} place={current} heading={<BackToBoard board={board} />} ornament={<BarOrnament board={board} tokens={tokens} />} chat={sheetOpen ? null : chat.bar} onFirstSteps={firstSteps(state, client)} />

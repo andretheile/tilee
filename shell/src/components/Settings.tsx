@@ -6,6 +6,7 @@
 // tokens that widgets' scripts need, which live in the workspace only (Secrets.tsx).
 
 import { useEffect, useId, useRef, useState } from 'react';
+import { toChat } from '../parts/to-chat.ts';
 import {
   BACKGROUND_BLUR_MAX,
   BACKGROUND_DIM_MAX,
@@ -225,7 +226,7 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
 
   /** The builder's chat on the board, with the beginning of the request in its input. */
   const askForLook = () => {
-    client.tellBuilder(t('Make me a look for my board: '));
+    toChat.tellBuilder(t('Make me a look for my board: '));
     navigate('/');
   };
 

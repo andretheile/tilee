@@ -13,10 +13,11 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { startLogin, useSignIn } from '../agents/index.ts';
+import { toChat } from '../parts/to-chat.ts';
 import { AGENT_SERVICES, failureWords, folderOf, hasOwnPage, hasPinnedWidget, parseWidgetRef, refreshCause, repairOffered, type AccountUser, type Ask, type BoardResponse, type Notice, type NoticeGroup, type PreparedAsk, type ProposedContents } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { outcomeText } from '../ask-words.ts';
-import { useAskingTiles } from '../asking.ts';
+import { useAskingTiles } from '../parts/asking.ts';
 import { canReach, errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, navigate, relativeTime, replaceSearch, SETTINGS_ENTRY, useNow, useSearch } from '../hooks.ts';
 import { repairRule, uncheckedText } from '../day/index.ts';
@@ -35,7 +36,7 @@ import { askProposal, failureText } from './Proposals.tsx';
 import { ProposedAnswers, proposedLine, ProposedLook, ProposedThings } from './Proposed.tsx';
 import { answerShownNotes, NoNotesDialog, NotesOfDialog } from '../notes/index.ts';
 import { LoadingRows } from './Skeleton.tsx';
-import { askedLabel } from './SettingsCards.tsx';
+import { askedLabel } from '../parts/asked-settings.ts';
 import { TermsDialog } from './Terms.tsx';
 import { TileRunDialog } from './TileRun.tsx';
 import { PlaybookDialog } from './Playbooks.tsx';
@@ -144,7 +145,7 @@ function askBuilder({ state, client }: Context, label: string, request: string):
   return {
     label,
     run: () => {
-      client.askBuilder(request);
+      toChat.askBuilder(request);
       navigate('/');
     },
   };
@@ -267,7 +268,7 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
           label: t('Look at it'),
           run: () => {
             navigate('/');
-            void client.showAnswerOf(notice.conversation, notice.run);
+            void toChat.showAnswerOf(notice.conversation, notice.run);
           },
         },
       };
@@ -395,7 +396,7 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
     case 'rule-unchecked': {
       const { rule } = notice;
       const look: Action = { label: t('Look at it'), run: () => openSettings('fits', `.routine-row[data-rule="${CSS.escape(rule.id)}"]`) };
-      const repair = repairRule({ onHub: state.workspaceMode === 'hub', askAssistant: (text) => client.askAssistant(text) }, rule);
+      const repair = repairRule({ onHub: state.workspaceMode === 'hub', askAssistant: (text) => toChat.askAssistant(text) }, rule);
       return {
         title: t('{app} can no longer check “{rule}”', { app: board.appName, rule: rule.say }),
         sentence: uncheckedText({ why: notice.why, tile: tileTitle(board, notice.tile) }),

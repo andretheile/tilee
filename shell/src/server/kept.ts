@@ -31,6 +31,8 @@ interface Again {
 const AGAIN = {
   'GET /api/agents': 'agents',
   'GET /api/agents/models': 'models',
+  'GET /api/chat/settings': 'asked-settings',
+  'GET /api/chat/tiles': 'tile-chats',
   'GET /api/connectors': { on: ['connectors'], whileShown: true },
   'GET /api/files': 'given-files',
   'GET /api/jobs': { on: ['jobs'], onEveryPage: true },

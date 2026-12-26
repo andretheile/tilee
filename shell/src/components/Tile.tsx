@@ -23,7 +23,8 @@ import {
   type WidgetRoutine,
 } from '../shared/index.ts';
 import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type DataSource, type TriggerState, type WriteHow } from '../client.ts';
-import { useAsksForKey } from '../asking.ts';
+import { useAsksForKey } from '../parts/asking.ts';
+import { toChat } from '../parts/to-chat.ts';
 import { changeRequest } from '../gallery.ts';
 import { focusByPage } from '../focus.ts';
 import { fullTime, relativeTime, useNow, useSearch } from '../hooks.ts';
@@ -56,7 +57,6 @@ import { EmbedBody, EmbedNote } from './Embed.tsx';
 import { EmbedConsentDialog } from './EmbedConsent.tsx';
 import { SiteBody, siteProblems } from './Site.tsx';
 import { TileMenu } from './TileMenu.tsx';
-import { chatAboutRun } from './Chat.tsx';
 import { WidgetFrame } from './WidgetFrame.tsx';
 import { saidText } from '../i18n/said.ts';
 import { WidgetHistoryDialog } from './WidgetHistory.tsx';
@@ -373,12 +373,14 @@ export function Tile(props: TileProps) {
 }
 
 /**
- * The tile menu's way into the chat about a tile: a tile of the person's standing on the board has one;
- * a tile inside a folder talks in the folder's chat, which the folder's own menu offers.
+ * A menu's way into the chat about a tile, or about a folder by its key. None once the account has the most chats of tiles
+ * and this is not among them.
  */
-function chatAbout(board: BoardResponse, client: BoardClient, name: string, title: string): (() => void) | undefined {
-  if (board.mode !== 'server') return undefined;
-  return board.board.pinned.some((entry) => !isFolder(entry) && entry.widget === name) ? chatAboutRun(client, name, title) : undefined;
+export const chatAbout = (key: string, title: string): (() => void) | undefined => (toChat.canBeAbout(key) ? () => void toChat.about(key, title) : undefined);
+
+/** The same for a tile that stands on the board: one inside a folder talks in the folder's chat, which the folder's own menu offers. */
+function chatAboutTile({ mode, board }: BoardResponse, name: string, title: string): (() => void) | undefined {
+  return mode === 'server' && board.pinned.some((entry) => !isFolder(entry) && entry.widget === name) ? chatAbout(name, title) : undefined;
 }
 
 /**
@@ -387,7 +389,7 @@ function chatAbout(board: BoardResponse, client: BoardClient, name: string, titl
  * on the hub, nor where an administrator switched it off.
  */
 function changeTile(board: BoardResponse, client: BoardClient, name: string): (() => void) | undefined {
-  return changesTiles(board, client) ? () => client.tellBuilder(changeRequest(name)) : undefined;
+  return changesTiles(board, client) ? () => toChat.tellBuilder(changeRequest(name)) : undefined;
 }
 
 /** Whether the person may have a tile of this board changed. */
@@ -682,7 +684,7 @@ function OwnTile({
                       }
                     : undefined
               }
-              onChat={chatAbout(board, client, name, displayTitle)}
+              onChat={chatAboutTile(board, name, displayTitle)}
               onFile={files?.choose}
               // A script of the person's own is changed in its form.
               onChange={script ? undefined : changeTile(board, client, name)}

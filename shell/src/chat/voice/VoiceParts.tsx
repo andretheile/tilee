@@ -1,10 +1,10 @@
 // Voice in a chat's composer: the microphone beside the field, and above the field how a conversation by
 // voice stands, whether answers are read aloud, and its end.
 
-import { t } from '../i18n/index.ts';
-import type { TalkState } from '../voice/talk.ts';
-import type { VoiceInChat } from '../voice/use-voice.ts';
-import { CloseIcon, MicrophoneIcon, SpeakerIcon } from './icons.tsx';
+import { t } from '../../i18n/index.ts';
+import type { TalkState } from './talk.ts';
+import type { VoiceInChat } from './use-voice.ts';
+import { CloseIcon, MicrophoneIcon, SpeakerIcon } from '../../components/icons.tsx';
 
 function stateText(state: TalkState, sendsItself: boolean): string {
   switch (state) {

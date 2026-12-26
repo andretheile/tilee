@@ -4,12 +4,13 @@
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { agents, chooseAgent, models } from '../agents/index.ts';
 import { client } from '../board-client.ts';
-import { underAnswer } from '../components/Chat.tsx';
+import { underAnswer } from '../chat/index.ts';
 import { givenOf } from '../components/OtherServers.tsx';
 import { settingsSections } from '../components/settings-entries.ts';
 import { audienceSentence } from '../components/Tile.tsx';
 import { ArrangeMorning, FitCards, fits, FitsPanel, RoutineCards, routines, RoutinesPanel, SurroundingsProvider, Today, type Surroundings } from '../day/index.ts';
 import { useLanguage } from '../i18n/index.ts';
+import { toChat } from '../parts/to-chat.ts';
 import { useKept } from '../server/index.ts';
 import { parseWidgetRef } from '../shared/index.ts';
 import { shownTitle } from '../tile-names.ts';
@@ -22,8 +23,8 @@ export const today = new Today({
   refresh: () => client.refreshBoard(),
 });
 
-underAnswer.add({ load: () => void routines.load(), Card: RoutineCards });
-underAnswer.add({ load: () => void fits.load(), Card: FitCards });
+underAnswer.add({ at: 'routines', load: () => void routines.load(), OfRun: RoutineCards });
+underAnswer.add({ at: 'rules', load: () => void fits.load(), OfRun: FitCards });
 
 settingsSections.add({ entry: 'arrange', Content: ({ onOpen }) => <ArrangeMorning onRoutines={() => onOpen('routines')} /> });
 settingsSections.add({ entry: 'routines', Content: RoutinesPanel });
@@ -32,7 +33,7 @@ settingsSections.add({ entry: 'fits', Content: FitsPanel });
 /** What does not change with the state. */
 const DOES: Pick<Surroundings, 'chooseAgent' | 'askAssistant' | 'loadAgents' | 'loadLevel' | 'loadChannels'> = {
   chooseAgent,
-  askAssistant: (text) => client.askAssistant(text),
+  askAssistant: (text) => toChat.askAssistant(text),
   // A board on the hub has no agents, and one without accounts no channels.
   loadAgents: () => void (client.getState().workspaceMode !== 'hub' && agents.load()),
   loadLevel: () => void models.load(),

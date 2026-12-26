@@ -1,10 +1,9 @@
-// What an agent asked its person for in the settings, worked out without the page: which changes the
-// person's press makes, and which of their tiles a key is for. The cards are in
-// components/SettingsCards.tsx. An agent's own words are in none of it: a change is one of the names below
-// with a value the hub checked, and a key shows only where a tile of the person's own names it.
+// What an AI asked its person for in the settings, worked out without the page: which changes the person's press makes. The
+// card is in AskedSettings.tsx. An AI's own words are in none of it: a change is one of the names below with a value that
+// the hub checked.
 
-import type { Models, RunSetting } from './server/index.ts';
-import type { AgentName, AskedChange, BoardResponse, Language, RunKind, WidgetManifest } from './shared/index.ts';
+import type { AgentName, AskedChange, Models, RunSetting } from '../server/index.ts';
+import type { Language, RunKind } from '../shared/index.ts';
 
 type Channel = 'telegram' | 'mail' | 'device';
 
@@ -54,29 +53,4 @@ export function stepsOf(changes: readonly AskedChange[], models: Models['setting
     }
   }
   return language ? [...steps, language] : steps;
-}
-
-/** The names of the keys that a tile's scripts get. */
-function keysOf({ refresh, connect, jobs }: WidgetManifest): string[] {
-  return [refresh, connect, ...Object.values(jobs ?? {})].flatMap((script) => script?.secrets ?? []);
-}
-
-/** Where the scripts run that a key is for, and the tiles they belong to. */
-export interface KeyPlace {
-  /** The person's connector of that name; null for where their AI runs. */
-  connector: string | null;
-  tiles: string[];
-}
-
-/** For each place with a tile of the person's that names this key: usually one, and none for a key no tile names. */
-export function keyPlaces(widgets: BoardResponse['widgets'], key: string): KeyPlace[] {
-  const places: KeyPlace[] = [];
-  for (const [name, { manifest }] of Object.entries(widgets)) {
-    if (!keysOf(manifest).includes(key)) continue;
-    const connector = manifest.runsAt?.connector ?? null;
-    const place = places.find((one) => one.connector === connector);
-    if (place) place.tiles.push(name);
-    else places.push({ connector, tiles: [name] });
-  }
-  return places;
 }

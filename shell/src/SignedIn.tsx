@@ -20,6 +20,7 @@ import { GALLERY_ROUTE } from './gallery.ts';
 import { TodayPart, useLinesAway } from './day/index.ts';
 import { LookInUse } from './look.ts';
 import { useAgentsLoaded } from './page/agents.tsx';
+import './page/chat.tsx';
 import { today, WithDay } from './page/day.tsx';
 import { WithNotes } from './page/notes.tsx';
 import './page/workbench.tsx';

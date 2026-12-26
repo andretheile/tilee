@@ -1,11 +1,12 @@
 // Voice in a chat: what of it a conversation draws, and what its composer tells it.
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import type { ChatView } from '../client.ts';
-import { errorSentence } from '../error-sentence.ts';
-import { language, t } from '../i18n/index.ts';
-import { still } from '../lite.ts';
-import type { ChatMessage, SpokenMessage } from '../shared/index.ts';
+import { errorSentence } from '../../error-sentence.ts';
+import { language, t } from '../../i18n/index.ts';
+import { still } from '../../lite.ts';
+import type { ChatMessage, SpokenMessage } from '../../server/index.ts';
+import { page } from '../around.ts';
+import type { ChatView } from '../conversations.ts';
 import { canSpeak, onVoices, primeSpeech, readAloud } from './aloud.ts';
 import { answerTo } from './answer.ts';
 import { canListen, NoMicrophone, openMicrophone } from './microphone.ts';
@@ -72,7 +73,6 @@ interface Of {
   sendsAfter: number;
   chat: ChatView | null;
   text: string;
-  client: { spokenWords(sound: Int16Array): Promise<string> };
   write(words: string): void;
   /** Sends what the field holds; null when it did not go. */
   post(): Promise<ChatMessage | null>;
@@ -94,7 +94,7 @@ export function useVoice(of: Of): VoiceInChat {
       new Talk(
         {
           open: openMicrophone,
-          words: (sound) => latest.current.client.spokenWords(sound),
+          words: (sound) => page.spokenWords(sound),
           read: (answer) => readAloud(answer, language()),
           isElsewhere,
         },
