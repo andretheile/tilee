@@ -42,7 +42,7 @@ test('next steps as buttons under the newest answer: a press sends that text, an
   expect((await api(page, origin, 'PUT', '/api/agents/active', { agent: 'claude' })).status).toBe(200);
   await page.goto('/');
   const chat = page.getByRole('complementary', { name: 'Chat' });
-  await page.getByRole('button', { name: 'Chat' }).click();
+  await page.getByRole('button', { name: 'Chat', exact: true }).click();
   const buttons = chat.getByTestId('next-step');
 
   for (const [tab, label] of [
@@ -129,7 +129,7 @@ test('a builder’s conversation that has grown long: its newest answer offers a
   expect((await api(page, runner.hubUrl, 'PUT', '/api/agents/active', { agent: 'claude' })).status).toBe(200);
   await page.goto('/');
   const chat = page.getByRole('complementary', { name: 'Chat' });
-  await page.getByRole('button', { name: 'Chat' }).click();
+  await page.getByRole('button', { name: 'Chat', exact: true }).click();
   await page.getByRole('tab', { name: 'Builder' }).click();
   const input = page.getByRole('textbox', { name: 'Message to the builder' });
   const say = async (text: string) => {
@@ -195,7 +195,7 @@ test('a routine asks in its tile’s chat with buttons: a press answers it, the 
   const chat = page.getByRole('complementary', { name: 'Chat' });
   const openIt = async () => {
     await page.goto('/');
-    await page.getByRole('button', { name: 'Chat' }).click();
+    await page.getByRole('button', { name: 'Chat', exact: true }).click();
     await chooseChat(chat, 'Weather');
   };
   /** The chat as it is, on a desk in English and on a phone in German, light and dark. */
@@ -205,7 +205,7 @@ test('a routine asks in its tile’s chat with buttons: a press answers it, the 
       expect((await api(page, origin, 'PUT', '/api/me', { language })).status).toBe(200);
       await page.setViewportSize({ width, height });
       await page.goto('/');
-      await page.getByRole('button', { name: 'Chat' }).first().click();
+      await page.getByRole('button', { name: 'Chat', exact: true }).click();
       await chooseChat(chat, 'Weather');
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme });
