@@ -10,5 +10,5 @@ export { BarOrnament, Ornament } from './Ornament.tsx';
 export { loadPicture } from './picture.ts';
 export { LookSamples, ownLookTitle } from './StylePicker.tsx';
 export { isStandardLook, sentTheme, withLook, type OfferedLook } from './theme-file.ts';
-export { chosenTheme, keepLook, previewTheme, removeLook, saveTheme, shownTheme, themeSeen, triedLook, tryLook, useChosenTheme, useThemeOnItsWay, useTriedLook } from './theme.ts';
+export { chosenTheme, saveTheme, shownTheme, themeSeen, triedLook, tryLook, useChosenTheme, useThemeOnItsWay, useTriedLook } from './theme.ts';
 export { ChatLook, TryingLook } from './TryLook.tsx';

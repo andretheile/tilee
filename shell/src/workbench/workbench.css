@@ -648,7 +648,6 @@
   font-family: var(--mono);
 }
 
-.mailbox-server,
 .mailbox-first {
   margin: 0;
 }
@@ -656,11 +655,6 @@
 .mailbox-row .secret-head > svg {
   flex: none;
   color: var(--board-muted);
-}
-
-.mailbox-when,
-.mailbox-calendar {
-  margin: 0;
 }
 
 /* ---------------------------------------------------------------- connect */

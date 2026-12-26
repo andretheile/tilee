@@ -1922,7 +1922,6 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
- "serde_path_to_error",
  "tempfile",
  "thiserror",
  "tilee-boards",
@@ -2387,7 +2386,6 @@ dependencies = [
  "tilee-net",
  "tilee-rules",
  "tilee-stand-ins",
- "tilee-storage",
  "tilee-views",
  "tokio",
 ]
@@ -2468,7 +2466,6 @@ name = "tilee-speech"
 version = "0.1.0"
 dependencies = [
  "axum",
- "rusqlite",
  "serde",
  "serde_json",
  "tempfile",
@@ -2507,7 +2504,6 @@ name = "tilee-storage"
 version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
- "indexmap",
  "rusqlite",
  "rustix",
  "schemars",
@@ -2640,7 +2636,6 @@ dependencies = [
  "tilee-rules",
  "tilee-sites",
  "tilee-storage",
- "tilee-views",
  "tilee-web",
  "tilee-workspaces",
  "tilee-zip",

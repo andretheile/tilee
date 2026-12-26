@@ -18,7 +18,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const FILE_MAX_BYTES = 1024 * 1024;
-export const DATA_MAX_BYTES = 1024 * 1024;
 export const SITE_MAX_BYTES = 16 * 1024 * 1024;
 export const SITE_MAX_FILES = 500;
 export const SITE_PATH_MAX = 200;

@@ -276,14 +276,6 @@ export function themeTokenSet(theme: ThemeFile): ThemeTokenSet {
 }
 
 /**
- * What a public page and other viewers get of a theme: everything but the
- * background, which never leaves the owner's board.
- */
-export function themeWithoutBackground(theme: ThemeFile): ThemeFile {
-  return { ...theme, background: { kind: 'none' }, tileOpacity: 1 };
-}
-
-/**
  * What a tile of another account gets of the viewer's own theme: light or dark, the style preset or
  * its variant, and the text size, which the person may need to read it, and of everything else the preset's own
  * (its palette, accent, radius and font, comfortable spacing, solid tiles). The tile reads its theme,
