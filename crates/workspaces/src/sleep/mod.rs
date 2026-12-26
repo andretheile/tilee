@@ -70,7 +70,7 @@ struct Times {
     wake: Duration,
     /// How long nobody is asked again who just said no, and nothing that is due wakes one that just did not wake.
     again: Duration,
-    /// A runner that connected is not asked for this long.
+    /// A runner that connected is not asked for this long, nor one that is needed for nothing while others wait for room.
     young: Duration,
     /// It is woken at most this often for others than its account.
     others: Duration,
