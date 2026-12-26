@@ -8,6 +8,7 @@
 //! | A job is | until | and then |
 //! |---|---|---|
 //! | `queued` | the provisioner of its machine has a line | it is `sent` |
+//! | `queued`, for a new workspace that no machine had memory for | one says that it has | it is `sent` there |
 //! | `sent` | that accepts it, or says that it is `held` for a while | after 2 minutes, `queued` for its next line |
 //! | `accepted` | that says how it ended, `done` or `failed` | after 10 minutes it failed |
 //! | `done`, for a new workspace | its runner connects, which makes it ready | after 3 minutes it failed |
@@ -35,6 +36,7 @@ use crate::machines::{self, Inventory, Machines, Open, Placed, Workspace};
 use crate::tokens::Tokens;
 use crate::{Ended, Lines, MovedToHub, RequestEnded, SetupChanged, bell, holds, leaving};
 
+use job::NO_MEMORY;
 pub(crate) use job::{Job, Kind, LEFT_SOMETHING, State, Step};
 
 /// How often it is looked whether something is due.
@@ -111,7 +113,7 @@ struct Memory {
 struct Remembered {
     /// The line on which it was sent. It is not sent there again, unless it failed in between.
     on: Option<u64>,
-    /// The machines that had no room for it.
+    /// The machines that had no room for it, as far as they said nothing else since.
     without: HashSet<String>,
     /// It was said that it waits for its workspace's archive.
     is_held: bool,
@@ -356,6 +358,7 @@ impl Jobs {
         let (kit, machine) = (Arc::clone(&self.0.kit), inventory.machine.clone());
         let mut now = self.at(everyone);
         now.memory.machines.has(everyone, inventory, said)?;
+        now.has_room(&machine)?;
         now.go_on()?;
         everyone.after(move || kit.tell(&Listed { machine }));
         Ok(())
@@ -397,7 +400,9 @@ impl Now<'_> {
             let is_over = |wait| now >= job.since + wait;
             match job.state {
                 State::Sent if is_over(waits.sent) => {
+                    // It waits for a line now, and not for what it waited for before it was sent.
                     job.becomes(State::Queued, now);
+                    (job.code, job.message) = (None, None);
                     self.keep(&job)?;
                 }
                 State::Accepted if is_over(waits.accepted) => {
@@ -419,6 +424,23 @@ impl Now<'_> {
         Ok(self.everyone.called(&job.handle)?.is_some_and(|account| self.of.lines.is_open(&account.id)))
     }
 
+    /// A machine said what it has. As many of those that wait for room are sent to it as it has room for, the oldest
+    /// first, and no more: a provisioner begins a job three times a day at most.
+    fn has_room(&mut self, machine: &str) -> Answer<()> {
+        let Memory { machines, jobs } = &mut *self.memory;
+        let room = usize::try_from(machines.room(self.everyone, machine)?).unwrap_or(0);
+        for job in Job::live(self.everyone)?.iter().filter(|job| job.waits_for_room()).take(room) {
+            Self::remembered(jobs, machines, job).without.remove(machine);
+        }
+        Ok(())
+    }
+
+    /// What is known of a job. After a restart, one that waits for room is not sent before a machine says that it has some.
+    fn remembered<'m>(jobs: &'m mut HashMap<String, Remembered>, machines: &Machines, job: &Job) -> &'m mut Remembered {
+        let all = || if job.waits_for_room() { machines.names().map(ToOwned::to_owned).collect() } else { HashSet::new() };
+        jobs.entry(job.id.clone()).or_insert_with(|| Remembered { without: all(), ..Remembered::default() })
+    }
+
     /// Sends what waits for a machine that is connected, the oldest first.
     fn send(&mut self) -> Answer<()> {
         let jobs: Vec<Job> = Job::live(self.everyone)?.into_iter().filter(Job::is_open).collect();
@@ -429,7 +451,7 @@ impl Now<'_> {
                 continue;
             }
             let Memory { machines, jobs, .. } = &mut *self.memory;
-            let remembered = jobs.entry(job.id.clone()).or_default();
+            let remembered = Self::remembered(jobs, machines, &job);
             let Some((machine, open)) = machines.of(self.everyone, job.placed(), &remembered.without)? else { continue };
             if remembered.on == Some(open.place) {
                 continue;
@@ -538,10 +560,19 @@ impl Now<'_> {
     fn fail(&mut self, mut job: Job, code: &str, message: String) -> Answer<()> {
         let account = self.everyone.called(&job.handle)?;
         let is_wanted = job.kind == Kind::Create && account.as_ref().is_some_and(|account| account.workspace_mode == WorkspaceMode::Provisioned);
+        let waited = job.code.as_deref() == Some(NO_MEMORY);
         job.becomes(State::Queued, self.everyone.now());
         (job.code, job.message) = (Some(code.to_owned()), Some(message));
         match code {
-            "full" | "memory_budget" if is_wanted && self.has_room_elsewhere(&job)? => (job.machine, job.step) = (None, None),
+            "full" | NO_MEMORY if is_wanted && self.has_room_elsewhere(&job)? => (job.machine, job.step) = (None, None),
+            // There is room again as soon as a workspace sleeps, so that it waits. Of many that wait, those who run the
+            // server hear once.
+            NO_MEMORY if is_wanted => {
+                if !waited && !Job::live(self.everyone)?.iter().any(Job::waits_for_room) {
+                    self.of.post.report(self.everyone, &Report::WorkspaceWaits { handle: &job.handle, message: job.message.as_deref().unwrap_or_default() })?;
+                }
+                (job.machine, job.step) = (None, None);
+            }
             "docker_error" | "prepare_failed" | "start_failed" | "no_connect" | "timeout"
                 if is_wanted && job.attempts == 0 && !Job::is_other(self.everyone, &job.handle, &job.id)? =>
             {

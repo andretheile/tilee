@@ -319,6 +319,9 @@ export const de = {
   "You've asked for several codes for your address today. Try again tomorrow.": 'Für deine Adresse wurden heute schon mehrere Codes angefordert. Versuch es morgen nochmal.',
   'The code was sent as often as it can be. Use the newest e-mail, or ask for a new code.': 'Der Code wurde so oft verschickt, wie es geht. Nimm die neueste E-Mail, oder fordere einen neuen Code an.',
   'Too many codes were asked for from here. Wait an hour, then try again.': 'Von hier wurden zu viele Codes angefordert. Warte eine Stunde und versuch es dann nochmal.',
+  'Many people are asking for a code right now, more than this server can send. Try again in {n} minute.|Many people are asking for a code right now, more than this server can send. Try again in {n} minutes.':
+    'Gerade fragen viele Leute nach einem Code, mehr als dieser Server verschicken kann. Versuch es in {n} Minute nochmal.|Gerade fragen viele Leute nach einem Code, mehr als dieser Server verschicken kann. Versuch es in {n} Minuten nochmal.',
+  'Many people are asking for a code right now, more than this server can send. Try again in an hour.': 'Gerade fragen viele Leute nach einem Code, mehr als dieser Server verschicken kann. Versuch es in einer Stunde nochmal.',
   "We can't send e-mails right now. Please try again in a few minutes.": 'Wir können gerade keine E-Mails verschicken. Versuch es bitte in ein paar Minuten nochmal.',
   'Too many codes are waiting to be used right now. Try again in a few minutes.': 'Gerade warten zu viele Codes darauf, eingegeben zu werden. Versuch es in ein paar Minuten nochmal.',
   'Wait a moment before the code is sent again.': 'Warte einen Moment, bevor der Code nochmal verschickt wird.',

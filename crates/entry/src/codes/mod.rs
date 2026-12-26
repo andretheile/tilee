@@ -287,7 +287,14 @@ impl Codes {
         };
         match self.entry.post.answer(everyone, address, *language, what, challenge.mail().as_ref())? {
             Posted::Yes => Ok(()),
-            _ => Err(Refusal::new(StatusCode::SERVICE_UNAVAILABLE, "mail_unavailable", "no e-mail can be sent right now; try again in a few minutes")),
+            Posted::Full(wait) => {
+                let minutes = wait.minutes();
+                let message = format!("as many codes were asked for as this server sends in an hour; try again in {minutes} minutes");
+                Err(Refusal::new(StatusCode::TOO_MANY_REQUESTS, "too_many_mails", message).beside("minutes", minutes).retry_after(wait))
+            }
+            Posted::NoAddress | Posted::NotNow => {
+                Err(Refusal::new(StatusCode::SERVICE_UNAVAILABLE, "mail_unavailable", "no e-mail can be sent right now; try again in a few minutes"))
+            }
         }
     }
 

@@ -115,6 +115,7 @@ impl<'a> Now<'a> {
         self.take_machines();
         // Read once for all: there are few of them, and there may be very many workspaces.
         let jobs: HashMap<_, _> = Job::open_ones(self.everyone)?.into_iter().map(|job| (job.handle.clone(), job)).collect();
+        let after = self.sleeps_after(jobs.values());
         for kept in all {
             let is_used = !self.uses_beside(&kept, needed, jobs.get(&kept.handle)).is_empty();
             let memory = self.memory(&kept.account);
@@ -125,7 +126,7 @@ impl<'a> Now<'a> {
                 if let Some(why) = self.due(&kept, needed) {
                     self.wake(&kept.account, why)?;
                 }
-            } else if kept.state == SleepState::Awake && !is_used && self.can_fall_asleep(&kept, needed)? {
+            } else if kept.state == SleepState::Awake && !is_used && self.can_fall_asleep(&kept, needed, after)? {
                 self.fall_asleep(kept)?;
             }
         }
@@ -161,11 +162,17 @@ impl<'a> Now<'a> {
         again_at.is_some_and(|at| at > now)
     }
 
-    /// Whether the workspace, which nothing uses, is asked whether it can stop now.
-    fn can_fall_asleep(&mut self, kept: &Kept, needed: &Needed) -> Answer<bool> {
+    /// How long a workspace is needed for nothing before it sleeps: less than otherwise while a new one waits for room.
+    fn sleeps_after<'j>(&self, mut open: impl Iterator<Item = &'j Job>) -> Duration {
+        let times = &self.all.0.times;
+        if open.any(Job::waits_for_room) { times.after.min(times.young) } else { times.after }
+    }
+
+    /// Whether the workspace, which nothing uses, is asked whether it can stop now. `after`: as [`Self::sleeps_after`] says.
+    fn can_fall_asleep(&mut self, kept: &Kept, needed: &Needed, after: Duration) -> Answer<bool> {
         let (now, times) = (self.everyone.now(), &self.all.0.times);
         let memory = self.memory(&kept.account);
-        let is_idle = !times.after.is_zero() && memory.idle_since.is_some_and(|since| now >= since + times.after);
+        let is_idle = !after.is_zero() && memory.idle_since.is_some_and(|since| now >= since + after);
         let is_young = memory.connected_at.is_none_or(|at| now < at + times.young);
         if !is_idle || is_young || memory.not_before.is_some_and(|at| at > now) || !kept.may_sleep || !self.has_machine(kept) || !self.is_there(kept) {
             return Ok(false);
@@ -409,7 +416,7 @@ impl<'a> Now<'a> {
         if !uses.is_empty() {
             return Ok(Some(uses.join("; ")));
         }
-        let (now, after) = (self.everyone.now(), self.all.0.times.after);
+        let (now, after) = (self.everyone.now(), self.sleeps_after(Job::open_ones(self.everyone)?.iter()));
         let memory = self.memory(&kept.account);
         // Somebody wants it to sleep, however long it was used for nothing.
         let is_wanted = memory.makes_room_for.is_some() || !memory.for_asleep.is_empty();
