@@ -22,8 +22,6 @@ whenSignedOut(() => {
 });
 whenSignedIn(() => (nobody = false));
 
-export const boardNotice = said.get;
-/** The same in a component. */
 export const useBoardNotice = said.use;
 
 export const sayOverBoard = (notice: BoardNotice): void => said.set(notice);

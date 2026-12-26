@@ -28,7 +28,6 @@ import {
   type ThemeTokens,
   themeTokenSet,
   type ThemeVariant,
-  themeWithoutBackground,
   TILE_BACKDROP,
   tileLook,
   tokensForAnotherAccount,
@@ -369,11 +368,6 @@ describe('styles, colour plates, fonts and sizes', () => {
 
   it('local font stacks only', () => {
     for (const stack of Object.values(FONT_STACKS)) expect(stack).not.toMatch(/url\(|https?:|@import/);
-  });
-
-  it('never gives a public page the background', () => {
-    const withImage: ThemeFile = { ...DEFAULT_THEME, style: 'atelier', palette: 'clay', background: { kind: 'image', dim: 0.3 }, tileOpacity: 0.7 };
-    expect(themeWithoutBackground(withImage)).toEqual({ ...withImage, background: { kind: 'none' }, tileOpacity: 1 });
   });
 
   it('gives a tile of another account the viewer\'s light or dark, style and text size, and of everything else the style\'s own, from the hub and from the page alike', () => {

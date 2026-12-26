@@ -2,8 +2,7 @@
 // accounts, the first visit, and the apps that may use the board. Every area may know who is signed in.
 
 export { account, chooseLanguage, followAccount, identities, session, setTimezone, useAccount, type Session } from './account.ts';
-export { createToken, ownWorkspace, requestWorkspace, revokeToken } from './own-workspace.ts';
-export { actAs } from './session.ts';
+export { requestWorkspace } from './own-workspace.ts';
 export { confirmationFor, usePasswordAgain } from './password-again.tsx';
 export { SurroundingsProvider, type Surroundings } from './surroundings.ts';
 

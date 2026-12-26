@@ -12,14 +12,3 @@ export const SECRET_RESERVED_NAMES: readonly string[] = ['PATH', 'HOME', 'USER',
 export const MAX_SECRETS = 50;
 /** A value has at most 8 KB of UTF-8; encrypted, with its 16-byte tag, at most this plus 16. */
 export const SECRET_VALUE_MAX_BYTES = 8 * 1024;
-
-/** Why a name is no secret's: it does not have the form of one, it starts with a reserved prefix, or it is reserved itself. */
-type SecretNameFault = { why: 'form' } | { why: 'prefix'; prefix: string } | { why: 'reserved' };
-
-/** What keeps `name` from being a secret's name, or null when it can be one. */
-export function secretNameFault(name: unknown): SecretNameFault | null {
-  if (typeof name !== 'string' || !SECRET_NAME_PATTERN.test(name)) return { why: 'form' };
-  const prefix = SECRET_RESERVED_PREFIXES.find((p) => name.startsWith(p));
-  if (prefix) return { why: 'prefix', prefix };
-  return SECRET_RESERVED_NAMES.includes(name) ? { why: 'reserved' } : null;
-}
