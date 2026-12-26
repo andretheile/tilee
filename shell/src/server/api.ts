@@ -3456,7 +3456,7 @@ export type NoticeEntry = {
   kind: 'settings-proposal';
   run: string;
   conversation: Conversation;
-  /** Whose work a run is. An account has one run of each at a time, and one queue for each. */
+  /** Whose conversation it is. */
   by: 'assistant' | 'builder';
   settings: Array<AskedSetting>;
 }
