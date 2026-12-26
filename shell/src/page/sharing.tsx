@@ -1,7 +1,7 @@
 // Puts sharing where the page shows it, at the tiles, and gives it what other areas know. Its pages are in SharingPages.tsx.
 
 import { useEffect, useMemo, type ReactNode } from 'react';
-import { newFolderOf, saveLayout } from '../board/index.ts';
+import { newFolderOf, saveLayout, useWithEachBoard } from '../board/index.ts';
 import { useAccount } from '../entry/index.ts';
 import { loadGallery, ShareCopies } from '../gallery/index.ts';
 import { useSoon } from '../hooks.ts';
@@ -29,13 +29,14 @@ function useAround(board: BoardResponse): Surroundings {
   );
 }
 
+function needWhoSees(): void {
+  for (const one of [shares, asks]) void one.need();
+}
+
 /** Everything of a signed-in person's page, with sharing in it. */
 export function WithSharing({ board, children }: { board: BoardResponse; children: ReactNode }) {
   // The badges and the questions at the tiles need both from the start; one that did not come is asked for with the next board.
-  useEffect(() => {
-    if (board.mode !== 'server') return;
-    for (const one of [shares, asks]) void one.need();
-  }, [board]);
+  useWithEachBoard(needWhoSees, board.mode === 'server');
   // A wall opens none of its windows.
   useSoon(loadSharing, board.mode === 'server' && !wall);
   const reachesOthers = useAccount()?.otherServers === true;

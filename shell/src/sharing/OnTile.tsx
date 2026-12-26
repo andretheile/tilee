@@ -4,21 +4,21 @@
 import { useState } from 'react';
 import { session } from '../entry/index.ts';
 import type { OwnTile, TileAddition } from '../parts/tile-additions.ts';
-import { useKept, type ShareAccess } from '../server/index.ts';
+import { useOf, type ShareAccess } from '../server/index.ts';
 import type { TileAskRequest } from '../shared/index.ts';
 import { wall } from '../wall.ts';
 import { useAsks, useFrameAsks, usePreparedAsks, waitsForMe, type AskStart } from './asks.ts';
 import { AudienceBadge, audienceTitle, isShared } from './who-sees.tsx';
 import { givenIn, otherServers } from './other-servers.ts';
-import { audienceIn, shares } from './shares.ts';
+import { useAudience } from './shares.ts';
 import { useSurroundings } from './surroundings.ts';
 import { TileAsks } from './TileAsks.tsx';
 import { askShare } from './ShareDialogs.tsx';
 
 /** For one of the person's own tiles. A script of theirs is never shared, and a board without accounts has no sharing. */
 export function useWhoSees({ name, board, info }: OwnTile): TileAddition {
-  const audience = audienceIn(useKept(shares).value, name);
-  const away = givenIn(useKept(otherServers).value, name);
+  const audience = useAudience(name);
+  const away = useOf(otherServers, ({ value }) => givenIn(value, name));
   if (board.mode !== 'server' || !info) return {};
   const seers = { audience, away };
   const title = isShared(seers) ? audienceTitle(seers) : null;
@@ -36,7 +36,7 @@ export function useWhoSees({ name, board, info }: OwnTile): TileAddition {
 export function useQuestions(tile: string, title: string, access?: ShareAccess) {
   const { board } = useSurroundings();
   const { acting } = session.use();
-  const audience = audienceIn(useKept(shares).value, tile);
+  const audience = useAudience(tile);
   const named = access === undefined ? Boolean(audience.persons?.length || audience.lists.length > 0) : access === 'edit';
   const mayAsk = !wall && board.mode === 'server' && named && !acting;
   const [asking, setAsking] = useState<AskStart | null>(null);

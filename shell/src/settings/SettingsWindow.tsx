@@ -11,15 +11,15 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { WithHint } from '../components/Hint.tsx';
 import { BackIcon, CloseIcon } from '../components/icons.tsx';
 import { SettingsShellContext } from '../components/settings-foot.tsx';
-import { identities, useAccount } from '../entry/index.ts';
+import { identities } from '../entry/index.ts';
 import { focusByPage } from '../focus.ts';
 import { loadPage, navigate } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
-import { kept, useKept, useSigninOptions, type BoardResponse } from '../server/index.ts';
+import { kept, useKept, type BoardResponse } from '../server/index.ts';
 import { entryName, isLeaving, type LeavingEntry, type SettingsEntry, type SettingsFocus, type ShownEntry } from '../settings-place.ts';
 import { entryLead } from './entries.ts';
 import { EntryList, useEntryList, type EntriesListed } from './EntryList.tsx';
-import { hereWith, type Here } from './offered.ts';
+import { useHereWith, type Here } from './offered.ts';
 import type { Frame, FrameActs } from './SettingsFrame.tsx';
 import { UnsavedQuestion, useUnsavedForms } from './unsaved.tsx';
 
@@ -52,7 +52,7 @@ function useHere(board: BoardResponse): Here {
   // The lead of Routines names their time zone, and the one of Projects how many there may be.
   useKept(kept('GET /api/routines'));
   useKept(kept('GET /api/projects'));
-  return hereWith(board, useAccount(), useSigninOptions());
+  return useHereWith(board);
 }
 
 /** Whether a key press goes into something that takes text, where `/` is a character. */

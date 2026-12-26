@@ -7,6 +7,7 @@
 // one row. A line hidden or finished can be brought back for some seconds ("Undo", today.ts).
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { dayOf } from '../calendar.ts';
 import { CalendarLeaf } from '../components/CalendarLeaf.tsx';
 import { CloseIcon } from '../components/icons.tsx';
 import { errorSentence } from '../error-sentence.ts';
@@ -112,7 +113,7 @@ function useLinesNow(today: Today, board: BoardResponse): LinesNow {
   const { hidden, done } = useTodayNow(today);
   const day = useToday();
   const now = useNowUntil(timesOf(board, done, hidden));
-  const lines = linesOf(board, done, hidden, now, day.toLocaleDateString('en-CA'));
+  const lines = linesOf(board, done, hidden, now, dayOf(day));
   // A midnight passed: until when "Tomorrow" would put a line off is the hub's to say anew, once, and not of every open page at the same moment.
   const { passed } = lines;
   useEffect(() => {

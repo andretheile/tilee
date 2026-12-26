@@ -1,5 +1,6 @@
 // What stands in the window that asks before it is sent: what it begins with, and what still keeps it from going.
 
+import { dayOf } from '../calendar.ts';
 import { t } from '../i18n/index.ts';
 import { ASK_ANSWER_MAX, ASK_ANSWERS_MIN, ASK_NEED_ALL, ASK_TEXT_MAX, askText, itemChangeOf, type ItemChange } from '../shared/index.ts';
 import type { AskStart } from './asks.ts';
@@ -8,7 +9,7 @@ import type { AskStart } from './asks.ts';
 export function localField(time: number): string {
   const at = new Date(time);
   const two = (n: number) => String(n).padStart(2, '0');
-  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}:${two(at.getMinutes())}`;
+  return `${dayOf(at)}T${two(at.getHours())}:${two(at.getMinutes())}`;
 }
 
 /** The time a tile or an assistant gave, for the field: a day alone lasts until its end; none when it is over or no time. */

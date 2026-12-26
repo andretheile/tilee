@@ -2,6 +2,7 @@
 // board that is a list.
 
 import { useEffect, useMemo, useState } from 'react';
+import { dayOf } from '../calendar.ts';
 import { useNowUntil, useToday } from '../hooks.ts';
 import { openEntries, saidNow, tilesDueToday, type LineAway } from './list.ts';
 import type { BoardResponse } from '../server/index.ts';
@@ -15,7 +16,7 @@ const NO_LINES: Lines = [];
 function useTimeOf(lines: Lines): { now: number; today: string } {
   const changes = lines.flatMap(({ until, from, later }) => [until, from, later]).map((at) => (at ? Date.parse(at) : NaN));
   const now = useNowUntil(changes.filter(Number.isFinite));
-  return { now, today: useToday().toLocaleDateString('en-CA') };
+  return { now, today: dayOf(useToday()) };
 }
 
 /** How many tiles a look may colour for what is due today (looks.ts, `mosaic`). */

@@ -37,7 +37,7 @@ function SubPage({ board, tokens, current, children, sheet = null, sheetOpen = s
   const chat = toChat.usePageDock({ tokens });
   return (
     <div className="page page-sub" data-has-dock={chat.inBar ? undefined : ''} data-chat-open={chat.open ? '' : undefined}>
-      <TopBar bar={bar} board={board} tokens={tokens} connection={connection.use()} place={current} chat={sheetOpen ? null : chat.bar} />
+      <TopBar bar={bar} board={board} tokens={tokens} connection={connection} place={current} chat={sheetOpen ? null : chat.bar} />
       <ActingBanner />
       <SaidOverBoard />
       <MarkNotice />

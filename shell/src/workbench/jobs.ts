@@ -4,12 +4,12 @@
 import { errorSentence, notWoken, offlineSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
 import { HubError } from '../request.ts';
-import { ask, kept, useKept, type Job, type Jobs } from '../server/index.ts';
+import { ask, kept, useOf, type Job, type Jobs } from '../server/index.ts';
 
 export const jobs = kept('GET /api/jobs');
 
 /** The jobs of a tile, in its own order; none while they are not known. */
-export const useJobsOf = (tile: string): readonly Job[] => useKept(jobs).value?.jobs.filter((job) => job.widget === tile) ?? [];
+export const useJobsOf = (tile: string): readonly Job[] => useOf(jobs, ({ value }) => value?.jobs.filter((job) => job.widget === tile) ?? []);
 
 export const running = ({ run }: Job): boolean => run?.state === 'running';
 

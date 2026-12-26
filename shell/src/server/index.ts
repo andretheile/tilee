@@ -6,10 +6,10 @@
 // api.ts is written from the hub's routes.
 
 export type * from './api.ts';
-export { askSigninOptions, askSigninOptionsOnce, knownAppName, knownSigninOptions, subscribeSigninOptions, useSigninOptions } from './about.ts';
+export { askSigninOptions, askSigninOptionsOnce, knownSigninOptions, subscribeSigninOptions, useAppName, useOfSigninOptions, useSigninOptions } from './about.ts';
 export { ask, askLeaving, askOnce, askWithBytes, type Answer } from './ask.ts';
 export { endedRun, type ChatEvent } from './chat-event.ts';
-export { kept, useKept, useLoaded, type Kept, type Seen } from './kept.ts';
+export { kept, useKept, useLoaded, useOf, type Kept, type Seen } from './kept.ts';
 export { outcomeOf, outcomeThere, type TriggerOutcome } from './outcomes.ts';
 export { hear, onceUp, useHeard, whenFirstUp, whenMissed } from './stream.ts';
 export { leaving, onceForgotten, signedIn, whenLeaving, whenSignedIn, whenSignedOut } from './session.ts';

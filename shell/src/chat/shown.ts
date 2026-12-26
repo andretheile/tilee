@@ -26,7 +26,10 @@ interface Shown {
 
 export const shown = held<Shown>({ isOpen: false, tab: DEFAULT_CONVERSATION, unseen: new Set(), runs: {}, ended: null, notOpened: null, message: null, asked: 0 });
 
-const change = (to: Partial<Shown>) => shown.set({ ...shown.get(), ...to });
+function change(to: Partial<Shown>): void {
+  const now = shown.get();
+  if (Object.entries(to).some(([key, value]) => !Object.is(value, now[key as keyof Shown]))) shown.set({ ...now, ...to });
+}
 
 function without<T>(record: Readonly<Record<Conversation, T>>, conversation: Conversation): Readonly<Record<Conversation, T>> {
   const { [conversation]: _, ...others } = record;
@@ -76,6 +79,7 @@ export const isInView = (): void => change({ message: null });
 /** Only these conversations are there: the chat goes back to the assistant if it showed another one. */
 export function onlyThese(there: ReadonlySet<Conversation>): void {
   const { tab, unseen, runs, ended } = shown.get();
+  if ([tab, ...unseen, ...Object.keys(runs), ...(ended ? [ended.conversation] : [])].every((conversation) => there.has(conversation))) return;
   change({
     tab: there.has(tab) ? tab : DEFAULT_CONVERSATION,
     unseen: new Set([...unseen].filter((conversation) => there.has(conversation))),

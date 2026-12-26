@@ -2,6 +2,7 @@
 // labels are the tile author's text, shown as text only, and only an answer that the question takes starts the job.
 
 import { useId, useState } from 'react';
+import { dayOf } from '../calendar.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import type { JobAsk, JobDefinition, JobRun } from '../server/index.ts';
 import { askDays, checkAnswer } from '../shared/index.ts';
@@ -44,11 +45,8 @@ export function JobDefinitionView({ definition }: { definition: JobDefinition })
   );
 }
 
-/** The person's day, YYYY-MM-DD: what `today` in a job's question means on the page. */
-function localDay(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-}
+/** What `today` in a job's question means on the page: the person's day. */
+const localDay = (): string => dayOf(new Date());
 
 /** The answer to a job's question while the question is shown, and whether the question takes it. */
 export interface JobAnswer {

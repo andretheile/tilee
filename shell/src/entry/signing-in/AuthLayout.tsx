@@ -4,7 +4,7 @@
 import { useEffect } from 'react';
 import { GALLERY_REPOSITORY_URL, SOURCE_REPOSITORY_URL } from '../../shared/index.ts';
 import { t } from '../../i18n/index.ts';
-import { knownAppName } from '../../server/index.ts';
+import { useAppName } from '../../server/index.ts';
 import { FamilyWeek } from './FamilyWeek.tsx';
 import { HelpMark, PageFoot } from '../../parts/Foot.tsx';
 import { BoardMark } from '../../components/icons.tsx';
@@ -13,7 +13,7 @@ import { BoardMark } from '../../components/icons.tsx';
  * `picture`: a page a person arrives on, whose panel shows what a tile can do for them (FamilyWeek.tsx).
  */
 export function AuthLayout({ title, lead, children, wide = false, picture = false }: { title: string; lead?: React.ReactNode; children: React.ReactNode; wide?: boolean; picture?: boolean }) {
-  const app = knownAppName();
+  const app = useAppName();
   useEffect(() => {
     document.title = title;
   }, [title]);

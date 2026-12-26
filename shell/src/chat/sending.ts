@@ -6,7 +6,7 @@ import { held } from '../parts/held.ts';
 import { UnreachableError, whenBack } from '../reach.ts';
 import { HubError } from '../request.ts';
 import { ask, type ChatMessage, type Conversation, type MessageTaken, type SpokenMessage } from '../server/index.ts';
-import { workspace } from '../workspace/index.ts';
+import { whenWorkspaceSaid, workspace } from '../workspace/index.ts';
 import { add } from './conversations.ts';
 
 /** A file that a message carries: the id of its upload, and the preview of a picture that this page made. */
@@ -115,7 +115,7 @@ function flush(): void {
     flushing = false;
   });
 }
-workspace.subscribe(flush);
+whenWorkspaceSaid(flush);
 
 /** Only these conversations are there: nothing goes to another one. */
 export function dropOthers(there: ReadonlySet<Conversation>): void {

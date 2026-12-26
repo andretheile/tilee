@@ -1,6 +1,7 @@
 // A value that the page draws from, for what an area keeps itself. What the hub has is in server/ (kept.ts).
 
 import { useSyncExternalStore } from 'react';
+import { alike } from '../rules/alike.ts';
 
 export interface Read<T> {
   readonly get: () => T;
@@ -35,12 +36,14 @@ export function store<T>(value: T): Store<T> {
 
 type Values<Of extends readonly unknown[]> = { [I in keyof Of]: Of[I] extends Pick<Read<infer T>, 'get'> ? T : never };
 
-/** A value that is made of others: it stays the same object as long as each of them does. */
+/** A value that is made of others. It stays the same object as long as each of them does, and where the new one would hold the same: nothing is drawn again for it. */
 export function madeOf<const Of extends readonly Pick<Read<unknown>, 'get' | 'subscribe'>[], T>(of: Of, make: (...values: Values<Of>) => T): Read<T> {
   let last: { values: readonly unknown[]; made: T } | null = null;
   const get = () => {
     const values = of.map((one) => one.get());
-    if (!last || values.some((value, i) => !Object.is(value, last!.values[i]))) last = { values, made: make(...(values as Values<Of>)) };
+    if (last && values.every((value, i) => Object.is(value, last!.values[i]))) return last.made;
+    const made = make(...(values as Values<Of>));
+    last = { values, made: last && alike(last.made, made) ? last.made : made };
     return last.made;
   };
   const subscribe = (hearer: () => void) => {

@@ -6,6 +6,7 @@ import { Stream } from './as-page.ts';
 import { beginVisit, board, boardFailure, boardTold, boardView, loadBoard, showBoard, showView, whenBoardCame } from '../src/board/loaded.ts';
 import type { BoardResponse } from '../src/server/index.ts';
 import { openStream, sendsBy, signedOut } from '../src/server/index.ts';
+import { whenWorkspaceSaid } from '../src/workspace/index.ts';
 
 const widget = (revision: string, more: object = {}) => ({ revision, manifest: { title: 'A' }, ...more });
 const boardOf = (title: string, widgets: object = {}) => ({ mode: 'server', user: 'ada', view: 'draft', board: { title, pinned: [] }, widgets }) as unknown as BoardResponse;
@@ -137,6 +138,42 @@ describe('an answer', () => {
     await sent[1]!.answer(boardOf('two'));
     expect(came).toEqual([[undefined, true], ['one', false]]);
     expect(sent.map(({ url }) => url)).toEqual(['GET /api/board?visit=1', 'GET /api/board']);
+  });
+});
+
+describe('an answer that says what is known', () => {
+  const at = (workspace: object, title = 'one') => ({ ...boardOf(title), workspace }) as unknown as BoardResponse;
+
+  it('leaves the board as it is, so that nothing is drawn again', async () => {
+    await here(at({ online: true, lastSeen: '2026-01-01T10:00:00Z' }));
+    const first = board.get();
+    void loadBoard();
+    await sent[1]!.answer(at({ online: true, lastSeen: '2026-01-01T10:00:09Z' }));
+    expect(board.get()).toBe(first);
+    void loadBoard();
+    await sent[2]!.answer(at({ online: true, lastSeen: '2026-01-01T10:00:09Z' }, 'two'));
+    expect(titles()).toBe('two');
+  });
+
+  it('says when a workspace that is away was last heard', async () => {
+    await here(at({ online: false, lastSeen: '2026-01-01T10:00:00Z' }));
+    void loadBoard();
+    await sent[1]!.answer(at({ online: false, lastSeen: '2026-01-01T10:00:09Z' }));
+    expect(board.get()!.workspace!.lastSeen).toBe('2026-01-01T10:00:09Z');
+  });
+
+  it('is told of all the same, and so is how the workspace stands', async () => {
+    let [boards, workspaces] = [0, 0];
+    const leave = whenBoardCame(() => void boards++);
+    whenWorkspaceSaid(() => void workspaces++);
+    await here(at({ online: true, lastSeen: null }));
+    void loadBoard();
+    await sent[1]!.answer(at({ online: true, lastSeen: null }));
+    expect([boards, workspaces]).toEqual([2, 2]);
+    leave();
+    void loadBoard();
+    await sent[2]!.answer(at({ online: true, lastSeen: null }));
+    expect([boards, workspaces]).toEqual([2, 3]);
   });
 });
 

@@ -67,7 +67,7 @@ export function useArrangement({ board, can, pages, narrow, titleOf }: Options):
   const [on, setOn] = useState(asked !== null);
   const [target, setTarget] = useState<ArrangeTarget>(asked ?? 'board');
   const [said, say] = useState('');
-  const audiences = useKept(shares).value;
+  const audiences = useKept(shares, on).value;
   const { pinned, page } = board.board;
   const ofPage = on && target === 'page';
   const staged = useStagedLayout(ofPage ? (page?.pinned ?? defaultPageOrder(pinned, audiences)) : pinned, (next) =>

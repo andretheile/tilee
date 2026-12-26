@@ -21,7 +21,9 @@ test('an open page is told of what changes in the folder, by whatever program', 
     const before = page.events.length;
     for (const [name, content] of Object.entries(files)) {
       await fs.mkdir(path.dirname(path.join(folder, name)), { recursive: true });
-      await fs.writeFile(path.join(folder, name), typeof content === 'string' ? content : JSON.stringify(content));
+      // Put there whole: one that is written in its place is empty for a moment, which the page may hear of first.
+      await fs.writeFile(`${folder}.new`, typeof content === 'string' ? content : JSON.stringify(content));
+      await fs.rename(`${folder}.new`, path.join(folder, name));
     }
     return (await waitFor(() => page.events.slice(before).find((heard) => heard.event === event))).data;
   };

@@ -4,7 +4,7 @@ import { useServerOptions } from '../../parts/Foot.tsx';
 import { useKept, type FirstVisit, type Me, type SigninOptions, type WorkspacePairing, type WorkspaceSetup, type WorkspaceStatus } from '../../server/index.ts';
 import { offersOwnWorkspace } from '../../settings-place.ts';
 import { useWorkspace } from '../../workspace/index.ts';
-import { useAccount } from '../account.ts';
+import { account } from '../account.ts';
 import { ownWorkspace } from '../own-workspace.ts';
 import { firstVisit } from './visit.ts';
 
@@ -65,8 +65,10 @@ function workspaceStep(runner: WorkspaceStatus | null, known: Known): WorkspaceS
 /** The server is making the account's workspace: asked for, and its create has not failed. */
 export const beingMade = (step: WorkspaceStep): boolean => step.kind === 'making' && step.setup.state !== 'failed';
 
-export function useWorkspaceStep(): WorkspaceStep {
-  return workspaceStep(useWorkspace(), { me: useAccount(), visit: useKept(firstVisit).value, pairing: useKept(ownWorkspace).value, options: useServerOptions() });
+/** `loading` also while it is not `wanted`: then nothing of it is asked for, nor drawn again. */
+export function useWorkspaceStep(wanted = true): WorkspaceStep {
+  const [me, visit, pairing] = [useKept(account, wanted).value, useKept(firstVisit, wanted).value, useKept(ownWorkspace, wanted).value];
+  return workspaceStep(useWorkspace(), { me, visit, pairing, options: useServerOptions(wanted ? undefined : null) });
 }
 
 /** For the page's head: its mark then says that the workspace is being set up. */

@@ -1,7 +1,13 @@
-// What a calendar's leaf says besides the date: the week's number, the days left in the year and the
-// moon. All of it is calculated from the day in the browser's own time, nothing is asked anywhere.
+// A day as everything writes it, and what a calendar's leaf says besides the date: the week's number, the days left in
+// the year and the moon. All of it is calculated from the day in the browser's own time, nothing is asked anywhere.
 
 const DAY_MS = 86_400_000;
+
+/** The day of a time where the person is, YYYY-MM-DD, as the hub and the notes write days. */
+export function dayOf(at: Date): string {
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+}
 
 /** The day alone, as a number of days: no hour of summer time comes into a difference of two. */
 const dayNumber = (year: number, month: number, day: number): number => Date.UTC(year, month, day) / DAY_MS;

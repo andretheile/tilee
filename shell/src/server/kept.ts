@@ -1,7 +1,8 @@
 // An answer of the hub that stays current by itself. There is one of each route for the whole page, whoever asks
 // for it: an area reads there what another one changes, and neither knows the other.
 
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { alike } from '../rules/alike.ts';
 import { ask, type Answer, type Route, type Sends } from './ask.ts';
 import { whenSignedOut } from './session.ts';
 import { hear, whenFirstUp, whenMissed } from './stream.ts';
@@ -200,7 +201,16 @@ export function kept<R extends Keeps>(route: R): Kept<Answer<R>> {
 }
 
 /** What is known of it now, in a component: drawn again when that changes. It loads nothing. */
-export const useKept = <T>({ subscribe, get }: Kept<T>): Seen<T> => useSyncExternalStore(subscribe, get);
+export const useKept = <T>({ subscribe, get }: Kept<T>, wanted = true): Seen<T> => useSyncExternalStore(wanted ? subscribe : never, wanted ? get : nothing);
+
+/** Only what a component shows of something that is known here, such as one tile's part of an answer about all of them: drawn again when that part is another one. */
+export function useOf<T, P>({ subscribe, get }: { subscribe: (hearer: () => void) => () => void; get: () => T }, pick: (all: T) => P): P {
+  const [same] = useState(() => {
+    let last: P;
+    return (now: P): P => (last = alike(last, now) ? last : now);
+  });
+  return useSyncExternalStore(subscribe, () => same(pick(get())));
+}
 
 const never = () => () => {};
 const nothing = () => NOTHING;

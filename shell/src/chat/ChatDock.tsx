@@ -1,12 +1,13 @@
 // The chat of a page: the dock's button, which says what the closed chat has to say, and the panel that it opens. Cmd+K on
 // Apple systems opens and closes it too.
 
-import { useEffect, useRef, useState, type Ref } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { AlertIcon, ChatIcon, CheckIcon } from '../components/icons.tsx';
 import { t } from '../i18n/index.ts';
 import { useLook } from '../look/index.ts';
 import { useHeld } from '../parts/held.ts';
 import type { ChatDock, ChatDockOptions } from '../parts/to-chat.ts';
+import type { StyleLook } from '../shared/index.ts';
 import { chatShortcutLabel, useChatShortcut } from '../shortcut.ts';
 import { wall } from '../wall.ts';
 import { useShownBoard } from './around.ts';
@@ -64,6 +65,21 @@ function ChatButton({ ref, news, prompt, onOpen }: { ref?: Ref<HTMLButtonElement
   );
 }
 
+/** The dock at its place: on the page, or in an opened tile's sheet, where it is drawn anew. */
+function Dock({ place, news, children }: { place: StyleLook['chat']; news: ChatNews; children: ReactNode }) {
+  const [wrap, setWrap] = useState<HTMLDivElement | null>(null);
+  // A prompt is the foot of the screen, not a part that lies over a tile.
+  useDockGivesWay(place === 'prompt' ? null : wrap);
+  useDockStepsAside(place === 'bar' ? wrap : null, news);
+  return (
+    <div ref={setWrap} className="board-dock-wrap">
+      <nav className="board-dock" data-floats="" aria-label={t('Board controls')}>
+        {children}
+      </nav>
+    </div>
+  );
+}
+
 /** Whether the page can have a chat: not a board without accounts, nor a wall (wall.ts), which has no chat to show. */
 const useCanChat = (): boolean => useShownBoard()?.mode === 'server' && !wall;
 
@@ -99,13 +115,8 @@ export function useChatDock({ onShow, tokens, ...options }: ChatDockOptions): Ch
     if (there) show();
   }, [asked, there, show]);
 
-  // The dock's place: on the page, or in an opened tile's sheet, where it is drawn anew.
-  const [wrap, setWrap] = useState<HTMLDivElement | null>(null);
   const place = useLook(tokens).chat;
   const news = useNews();
-  // A prompt is the foot of the screen, not a part that lies over a tile.
-  useDockGivesWay(place === 'prompt' ? null : wrap);
-  useDockStepsAside(place === 'bar' ? wrap : null, news);
   const inBar = useBarStays() && there && place === 'bar';
   // While the chat is open the dock is not there: the panel has its own close.
   const docked = board?.mode === 'server' && !open;
@@ -117,11 +128,9 @@ export function useChatDock({ onShow, tokens, ...options }: ChatDockOptions): Ch
     inBar,
     bar: inBar && docked ? chatButton : null,
     dock: docked && (
-      <div ref={setWrap} className="board-dock-wrap">
-        <nav className="board-dock" data-floats="" aria-label={t('Board controls')}>
-          {chatButton}
-        </nav>
-      </div>
+      <Dock place={place} news={news}>
+        {chatButton}
+      </Dock>
     ),
     panel: there && open && <ChatPanel {...options} tokens={tokens} onClose={close} still={cameIn.current} onIn={() => void (cameIn.current = true)} />,
   };

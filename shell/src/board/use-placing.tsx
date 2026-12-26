@@ -9,7 +9,7 @@ import type { TileMenuEntry } from '../parts/TileMenuPopover.tsx';
 import { hasAssistantHere } from '../rules/assistants.ts';
 import type { BoardResponse } from '../server/index.ts';
 import { folderByKey, folderName, folderOf, hasPinnedWidget, type PinnedFolder } from '../shared/index.ts';
-import { chatAbout, TileMenu } from '../tile/index.ts';
+import { TileMenu } from '../tile/index.ts';
 import { wall } from '../wall.ts';
 import { showTile } from './new-tiles.ts';
 import type { Arrangement } from './use-arrangement.ts';
@@ -125,7 +125,7 @@ export function usePlacing({ board, onHub, arrangement, can, online, pages, inCo
         title={name}
         inHead={inHead}
         // The folder's chat, as the list in the chat's head opens it.
-        onChat={chatAbout(folder, name)}
+        chatOf={folder}
         onKnows={hasAssistantHere(board, onHub) ? { label: t('What “{title}” knows', { title: name }), open: opens('knows') } : undefined}
         // Its own tiles shared with the same people in one go; the folder itself is not shared.
         onShare={published ? undefined : opens('share')}

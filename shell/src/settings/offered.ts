@@ -1,8 +1,8 @@
 // Which entries of the settings there are for whom. It is apart from what the window shows of them (entries.ts), which loads
 // later: the chat asks it for the pages it leads to.
 
-import { account, identities } from '../entry/index.ts';
-import { kept, knownSigninOptions, type BoardResponse, type Me, type SigninOptions } from '../server/index.ts';
+import { identities, useAccount } from '../entry/index.ts';
+import { kept, useSigninOptions, type BoardResponse, type Me, type SigninOptions } from '../server/index.ts';
 import { offersOwnWorkspace, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
 
 /** What decides which entries there are, and what some of them say: null where it is not known yet. */
@@ -13,8 +13,11 @@ export interface Here {
   options: SigninOptions | null;
 }
 
-export const hereWith = (board: BoardResponse | null, me: Me | null, options: SigninOptions | null): Here => ({ board, me, options: me && options });
-export const hereNow = (board: BoardResponse | null): Here => hereWith(board, account.get().value, knownSigninOptions());
+export function useHereWith(board: BoardResponse | null): Here {
+  const me = useAccount();
+  const options = useSigninOptions();
+  return { board, me, options: me && options };
+}
 
 /** The entries in the list's order, heading by heading. */
 const ENTRY_ORDER: readonly SettingsEntry[] = [

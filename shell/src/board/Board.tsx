@@ -6,9 +6,10 @@ import type { Connection } from '../components/Connection.tsx';
 import { EyeIcon } from '../components/icons.tsx';
 import { FirstSteps, showFirstSteps, useFirstStepsAsked } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
-import { PageFoot, useServerOptions } from '../parts/Foot.tsx';
+import { PageFoot } from '../parts/Foot.tsx';
 import type { MenuEntry } from '../parts/MenuPopover.tsx';
 import { openSettings } from '../parts/settings-window.ts';
+import type { Read } from '../parts/store.ts';
 import { toChat } from '../parts/to-chat.ts';
 import type { BoardResponse } from '../server/index.ts';
 import type { ThemeTokens } from '../shared/index.ts';
@@ -36,7 +37,7 @@ import { useHere, type Here } from './use-here.ts';
 interface BoardProps {
   board: BoardResponse;
   tokens: ThemeTokens;
-  connection: Connection;
+  connection: Read<Connection>;
   today: DrawToday;
   /** The lines the person put away or finished in Today a moment ago. */
   linesAway: readonly LineAway[];
@@ -67,7 +68,6 @@ export function Board({ board: whole, tokens, connection, today, linesAway, open
     shownElsewhere: useFirstStepsAsked(),
   });
   const drawn = useDrawn(here);
-  const options = useServerOptions(server ? undefined : null);
   const bar = useRef<HTMLElement>(null);
   const title = boardTitle(board.board.title);
   return (
@@ -86,7 +86,7 @@ export function Board({ board: whole, tokens, connection, today, linesAway, open
         makingSaid={firstSteps.shown || wait.shown}
         putBack={{ folder: name, run: placing.putBack }}
       />
-      <OverBoard server={server} published={here.published} options={options} />
+      <OverBoard server={server} published={here.published} />
       {arrangement.on && <ArrangeBar here={here} />}
 
       <main data-arranging={arrangement.on ? '' : undefined} data-arranging-page={arrangement.ofPage ? '' : undefined}>
@@ -109,7 +109,7 @@ export function Board({ board: whole, tokens, connection, today, linesAway, open
         The board's foot, after the tiles and above the dock (the page's end has room for it). A local
         hub has no settings and none of the operator's texts: its language switch is here, kept in this browser.
       */}
-      {!wall && <PageFoot language={!server} options={options} />}
+      {!wall && <PageFoot language={!server} options={server ? undefined : null} />}
       {!wall && placing.notice}
       {/* What a folder's command did, said where arranging does not say it. */}
       {!arrangement.on && (
