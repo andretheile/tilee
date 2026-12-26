@@ -1,7 +1,8 @@
 // What the board has of areas beside it, which it does not know: the page puts it in, before anything is drawn (page/board.tsx).
 
 import { doneElsewhere, place } from '../parts/offers.ts';
-import type { BoardResponse, PinnedFolder } from '../shared/index.ts';
+import type { BoardResponse } from '../server/index.ts';
+import type { PinnedFolder } from '../shared/index.ts';
 
 interface FolderShared {
   folder: PinnedFolder;

@@ -2,10 +2,9 @@
 // chat, and its entries in the settings. It also gives the day what other areas know.
 
 import { useEffect, useMemo, type ReactNode } from 'react';
-import { client } from '../board-client.ts';
 import { underAnswer } from '../chat/index.ts';
-import { inBar, loadBoard, showBoard, type Came } from '../board/index.ts';
-import { settingsSections } from '../components/settings-entries.ts';
+import { board, inBar, loadBoard, showBoard, type Came } from '../board/index.ts';
+import { settingsSections } from '../settings/index.ts';
 import {
   ArrangeMorning,
   ChannelsPanel,
@@ -23,17 +22,16 @@ import {
   Today,
   type Surroundings,
 } from '../day/index.ts';
+import { account } from '../entry/index.ts';
 import { useLanguage } from '../i18n/index.ts';
-import { useKept, whenLeaving } from '../server/index.ts';
+import { useKept, whenLeaving, type BoardResponse } from '../server/index.ts';
 import { parseWidgetRef } from '../shared/index.ts';
 import { shownTitle } from '../tile/index.ts';
 import { audienceIn, audienceSentence, givenIn, otherServers, shares } from '../sharing/index.ts';
 import { Bell } from './notices/Bell.tsx';
 
-type State = ReturnType<typeof client.getState>;
-
 export const today = new Today({
-  get: () => client.getState().board,
+  get: board.get,
   show: (now) => showBoard(() => now as Came['board']),
   refresh: loadBoard,
 });
@@ -52,40 +50,36 @@ settingsSections.add({ entry: 'fits', Content: FitsPanel });
 
 // While the session still may say so: a browser that is no longer signed in gets nothing more on its lock screen.
 whenLeaving(() => {
-  const { board, me } = client.getState();
-  return forgetThisDevice([board?.user, me?.handle].filter((account) => account !== undefined));
+  return forgetThisDevice([board.get()?.user, account.get().value?.user.handle].filter((handle) => handle !== undefined));
 });
 
-const accountOf = (board: State['board']): string | null => (board?.mode === 'server' ? board.user : null);
+const accountOf = ({ mode, user }: BoardResponse): string | null => (mode === 'server' ? user : null);
 
-function useAround(state: State): Surroundings {
-  const { board, workspaceMode } = state;
+function useAround(board: BoardResponse): Surroundings {
   const [shared, away] = [useKept(shares).value, useKept(otherServers).value];
   // A tile's title is in the page's language.
   const language = useLanguage();
   return useMemo(
     () => ({
-      appName: board?.appName ?? '',
+      appName: board.appName,
       account: accountOf(board),
-      onHub: workspaceMode === 'hub',
-      workspace: board?.workspace ?? null,
-      tiles: Object.entries(board?.widgets ?? {})
+      tiles: Object.entries(board.widgets)
         .filter(([name]) => !parseWidgetRef(name))
         .map(([name, info]) => ({ name, title: shownTitle(info.manifest) }))
         .sort((a, b) => a.title.localeCompare(b.title)),
       audienceOf: (tile) => audienceSentence({ audience: audienceIn(shared, tile), away: givenIn(away, tile) }),
     }),
-    [board, workspaceMode, shared, away, language],
+    [board, shared, away, language],
   );
 }
 
 /** Everything of a signed-in person's page, with the day in it. */
-export function WithDay({ state, children }: { state: State; children: ReactNode }) {
+export function WithDay({ board, children }: { board: BoardResponse; children: ReactNode }) {
   useEffect(() => {
     today.start();
     return () => today.stop();
   }, []);
-  const account = accountOf(state.board);
+  const account = accountOf(board);
   useEffect(() => (account === null ? undefined : keepNotices()), [account]);
-  return <SurroundingsProvider value={useAround(state)}>{children}</SurroundingsProvider>;
+  return <SurroundingsProvider value={useAround(board)}>{children}</SurroundingsProvider>;
 }

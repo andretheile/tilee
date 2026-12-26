@@ -195,7 +195,7 @@ export const de = {
     'Auf diesem Server ist gerade kein Platz für ein neues Board. Frag die Person, die dir den Link geschickt hat.',
   'The password must have at least {n} characters.': 'Das Passwort muss mindestens {n} Zeichen haben.',
 
-  // --- The account menu and the settings' entries (AccountMenu.tsx, settings-entries.ts) ---------------
+  // --- The account menu and the settings' entries (entry/AccountMenu.tsx, settings-place.ts) ------------
   Account: 'Konto',
   'Page account': 'Seitenkonto',
   'Account: {name}': 'Konto: {name}',
@@ -1657,7 +1657,7 @@ export const de = {
   'What the script stored is listed in {place}.': 'Was das Skript gespeichert hat, findest du unter {place}.',
   'The connection stops by itself after 10 minutes.': 'Die Verbindung endet nach 10 Minuten von selbst.',
 
-  // --- Settings: the window, its list and its search (SettingsWindow.tsx, settings-entries.ts) -----
+  // --- Settings: the window, its list and its search (settings/) --------------------------------------
   // Wo etwas ist, in einem Satz: „Einstellungen, Schlüssel und Passwörter“. Der Name des Eintrags genau wie in der Liste.
   'Settings, {entry}': 'Einstellungen, {entry}',
   'Search the settings': 'Einstellungen durchsuchen',
@@ -3030,7 +3030,7 @@ export const de = {
   // --- Loading the board (App) ---------------------------------------------------------------------
   'Can\'t reach the server': 'Der Server ist nicht erreichbar',
 
-  // --- Messages of the board client (client.ts, reach.ts) ------------------------------------------
+  // --- When something does not reach the server (request.ts, reach.ts) ----------------------------
   'Can\'t reach the server.': 'Der Server ist nicht erreichbar.',
   'The server is restarting. Nothing was changed yet; it is tried again when it is back.':
     'Der Server startet neu. Noch wurde nichts geändert; es wird erneut versucht, sobald er wieder da ist.',

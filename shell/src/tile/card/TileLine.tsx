@@ -1,4 +1,5 @@
-import { hasOwnPage, parseWidgetRef, type BoardResponse, type ThemeTokens } from '../../shared/index.ts';
+import type { BoardResponse } from '../../server/index.ts';
+import { hasOwnPage, parseWidgetRef, type ThemeTokens } from '../../shared/index.ts';
 import { shownTitle } from '../names.ts';
 import { tileSource } from '../source.ts';
 import { WidgetFrame } from '../WidgetFrame.tsx';

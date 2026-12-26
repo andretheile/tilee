@@ -3,8 +3,8 @@
 import { useEffect } from 'react';
 import { openSettings } from '../parts/settings-window.ts';
 import { toChat, type ChatDock } from '../parts/to-chat.ts';
-import { kept, useKept } from '../server/index.ts';
-import { folderByKey, folderName, folderOf, parseWidgetRef, type BoardResponse, type ThemeTokens } from '../shared/index.ts';
+import { kept, useKept, type BoardResponse } from '../server/index.ts';
+import { folderByKey, folderName, folderOf, parseWidgetRef, type ThemeTokens } from '../shared/index.ts';
 
 const tileChats = kept('GET /api/chat/tiles');
 

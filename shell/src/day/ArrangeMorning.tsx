@@ -15,6 +15,7 @@ import { WithHint } from '../components/Hint.tsx';
 import { SpinnerIcon } from '../components/icons.tsx';
 import { SettingsFoot, useUnsaved } from '../components/settings-foot.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
+import { session } from '../entry/index.ts';
 import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
 import { useKept, type Agents, type ChannelName, type Routine, type Routines } from '../server/index.ts';
@@ -44,6 +45,7 @@ function morningPrompt(): string {
 /** `onRoutines`: opens Settings, Routines. */
 export function ArrangeMorning({ onRoutines }: { onRoutines: () => void }) {
   const around = useSurroundings();
+  const { onHub } = session.use();
   const { value: data, error: unread } = useKept(routines);
   const { value: told } = useKept(channels);
   const { value: ais } = useKept(agents);
@@ -57,12 +59,12 @@ export function ArrangeMorning({ onRoutines }: { onRoutines: () => void }) {
   useEffect(() => {
     void routines.load();
     // A board on the hub has no AIs.
-    if (!around.onHub) void agents.load();
+    if (!onHub) void agents.load();
     if (around.account !== null) void channels.load();
     // Asked for once, when the entry opens.
   }, []);
 
-  const why = unavailable(around.onHub, ais);
+  const why = unavailable(onHub, ais);
   if (why) {
     return (
       <div className="settings-body arrange-morning" data-testid="arrange-morning">

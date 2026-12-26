@@ -43,15 +43,15 @@ function brought(from: string): Set<string> {
 }
 
 describe('which code a page loads', () => {
-  it('a visitor of a public link or a page does without the client, the sign-in and the board', () => {
+  it('a visitor of a public link or a page does without the session, the sign-in and the board', () => {
     const main = brought('main.tsx');
     expect([...main]).toEqual(expect.arrayContaining(['App.tsx', 'visitors/PublicPage.tsx', 'visitors/PageView.tsx', 'tile/WidgetFrame.tsx']));
-    for (const file of ['client.ts', 'error-sentence.ts', 'i18n/errors.ts', 'BoardApp.tsx', 'SignedIn.tsx', 'entry/signing-in/SignInPage.tsx', 'board/TopBar.tsx', 'board/Board.tsx', 'help/index.ts']) expect(main).not.toContain(file);
+    for (const file of ['page/session.ts', 'error-sentence.ts', 'i18n/errors.ts', 'BoardApp.tsx', 'SignedIn.tsx', 'entry/signing-in/SignInPage.tsx', 'board/TopBar.tsx', 'board/Board.tsx', 'help/index.ts']) expect(main).not.toContain(file);
   });
 
   it('the sign-in page does without the board, and has the first tiles to try', () => {
     const board = brought('BoardApp.tsx');
-    expect([...board]).toEqual(expect.arrayContaining(['client.ts', 'entry/signing-in/SignInPage.tsx', 'gallery/StartersToTry.tsx']));
+    expect([...board]).toEqual(expect.arrayContaining(['page/session.ts', 'entry/signing-in/SignInPage.tsx', 'gallery/StartersToTry.tsx']));
     for (const file of ['SignedIn.tsx', 'board/Board.tsx', 'tile/card/Tile.tsx', 'chat/ChatPanel.tsx', 'board/TopBar.tsx', 'gallery/GalleryPage.tsx', 'gallery/TakeDialog.tsx', 'look/LookSettings.tsx']) expect(board).not.toContain(file);
   });
 

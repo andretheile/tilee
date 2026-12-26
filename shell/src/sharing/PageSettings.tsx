@@ -1,14 +1,14 @@
 // Server mode: the settings of the person's public page: whether it shows, what it says about them, and who may find it.
 
 import { useEffect, useId, useState } from 'react';
-import { errorSentence, type ClientState } from '../client.ts';
+import { errorSentence } from '../error-sentence.ts';
 import { loadPage } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { ask, kept, type PageChosen, useKept } from '../server/index.ts';
-import { LoadingRows } from './Skeleton.tsx';
-import { CheckIcon, ExternalIcon, SpinnerIcon } from './icons.tsx';
-import { SwitchRow } from './SwitchRow.tsx';
-import { useUnsaved } from './settings-foot.tsx';
+import { LoadingRows } from '../components/Skeleton.tsx';
+import { CheckIcon, ExternalIcon, SpinnerIcon } from '../components/icons.tsx';
+import { SwitchRow } from '../components/SwitchRow.tsx';
+import { useUnsaved } from '../components/settings-foot.tsx';
 
 const ABOUT_MAX = 160;
 /** What is left of a field is said from here on: before, nobody has to count. */
@@ -16,7 +16,8 @@ const FEW_LEFT = 20;
 
 const pageSettings = kept('GET /api/me/page');
 
-export function PageSettingsPanel({ state }: { state: ClientState }) {
+/** `picture`: the board has a picture for its background, which the page can show too. */
+export function PageSettingsPanel({ picture }: { picture: boolean }) {
   // What the user just chose shows at once, until the hub has answered.
   const [chosen, setChosen] = useState<PageChosen>({});
   const known = useKept(pageSettings).value;
@@ -32,7 +33,6 @@ export function PageSettingsPanel({ state }: { state: ClientState }) {
   if (!settings) return <LoadingRows />;
   const shown = about ?? settings.about;
   const left = ABOUT_MAX - [...shown].length;
-  const picture = state.board?.theme.background.kind === 'image';
   const save = async (key: string, patch: PageChosen) => {
     setBusy(key);
     setError(null);

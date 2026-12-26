@@ -21,11 +21,11 @@ const PARTS = {
     components/Markdown components/Part components/Skeleton components/Steps components/SwitchRow components/Waking
     components/icons components/people components/settings-foot
   `,
+  // Where the person's own programs run, and whether they can be reached now.
+  workspace: '',
   look: 'looks/*',
   // Which AI a person has, and what it can do now: every area may ask that.
   agents: '',
-  // What every area still shares: it goes, piece by piece, to the areas.
-  client: 'client',
 
   // All of it is in its folder.
   tile: '',
@@ -42,10 +42,10 @@ const PARTS = {
   visitors: '',
   gallery: '',
   workbench: '',
-  settings: 'components/PageSettings components/SettingsWindow components/StorageNote components/settings-entries',
+  settings: '',
   help: '',
 
-  page: 'App BoardApp SignedIn board-client board-shown early main components/Notices',
+  page: 'App BoardApp SignedIn board-shown early main components/Notices',
 } as const;
 
 type Part = keyof typeof PARTS;
@@ -54,14 +54,9 @@ const ORDER = Object.keys(PARTS) as Part[];
 const BESIDE: readonly Part[] = ['board', 'day', 'chat', 'notes', 'sharing', 'visitors', 'gallery', 'workbench', 'settings', 'help'];
 
 /** How many imports still go where none may, by direction. Lower a number when some are gone; never raise one. */
-const LEFT: Readonly<Record<string, number>> = {
-  'client > board': 1, 'client > tile': 1,
-  'page > client': 2,
-  'parts > client': 2,
-  'settings > client': 3,
-};
+const LEFT: Readonly<Record<string, number>> = {};
 
-const may = (from: Part, to: Part): boolean => to !== 'client' && ORDER.indexOf(to) < ORDER.indexOf(from) && !(BESIDE.includes(from) && BESIDE.includes(to));
+const may = (from: Part, to: Part): boolean => ORDER.indexOf(to) < ORDER.indexOf(from) && !(BESIDE.includes(from) && BESIDE.includes(to));
 
 const files = fs
   .readdirSync(SHELL_SRC, { recursive: true, encoding: 'utf8' })

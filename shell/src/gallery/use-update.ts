@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from 'react';
 import { HubError } from '../request.ts';
 import type { TileUpdate, TileUpdateRequest } from '../server/index.ts';
 import { askWhatItGets } from './needs.ts';
-import { useSurroundings } from './surroundings.ts';
 import { outcomeText, updateErrorText } from './take-words.ts';
 import { tileUpdateOf, updateTile } from './taking.ts';
 
@@ -31,7 +30,6 @@ function agreed({ hash, base, scriptFiles, project, playbook }: TileUpdate, foll
 }
 
 export function useUpdate(widget: string, onUpdated?: () => void) {
-  const around = useSurroundings();
   const [state, setState] = useState<Phase>({ phase: 'loading' });
   /** The box of the instructions for the assistant: unticked for every update shown. */
   const [follow, setFollow] = useState(false);
@@ -44,7 +42,7 @@ export function useUpdate(widget: string, onUpdated?: () => void) {
     set({ phase: 'loading' });
     try {
       const update = await tileUpdateOf(widget);
-      const gets = update.scriptFiles.length === 0 ? [] : await askWhatItGets(update.source.wantsSecrets, around.secretNames);
+      const gets = update.scriptFiles.length === 0 ? [] : await askWhatItGets(update.source.wantsSecrets);
       if (there.current) setFollow(false);
       set({ phase: 'shown', update, gets, again });
     } catch (error) {
@@ -67,7 +65,7 @@ export function useUpdate(widget: string, onUpdated?: () => void) {
   const yes = async (update: TileUpdate, gets: string[] | null) => {
     set({ phase: 'updating', update, gets, installing: false });
     try {
-      const outcome = await updateTile(around, widget, agreed(update, follow), () => set({ phase: 'updating', update, gets, installing: true }));
+      const outcome = await updateTile(widget, agreed(update, follow), () => set({ phase: 'updating', update, gets, installing: true }));
       if (outcome.ok) {
         set({ phase: 'done', update });
         return onUpdated?.();

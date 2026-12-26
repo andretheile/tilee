@@ -11,6 +11,7 @@ import { saidText } from '../../i18n/said.ts';
 import { isWaking } from '../../rules/workspace.ts';
 import { useKept } from '../../server/index.ts';
 import { AGENT_SERVICES, STAY_SIGNED_IN, type StaySignedIn } from '../../shared/index.ts';
+import { useWorkspace } from '../../workspace/index.ts';
 import { useSurroundings } from '../surroundings.ts';
 import { firstVisit, skipWelcome } from './visit.ts';
 import { useMailFollows } from './WorkspaceStrip.tsx';
@@ -88,7 +89,8 @@ function Ended({ login }: { login: LoginView }) {
 export function SignInStep({ login, headingRef }: { login: LoginView; headingRef: RefObject<HTMLHeadingElement | null> }) {
   const label = AGENT_SERVICES[login.agent];
   const own = SIGN_IN_TEXT[login.agent];
-  const { appName, workspace } = useSurroundings();
+  const { appName } = useSurroundings();
+  const workspace = useWorkspace();
   const choosing = login.phase === 'choose';
   const ended = hasEnded(login);
   const [stay, setStay] = useState<StaySignedIn>(login.stay);

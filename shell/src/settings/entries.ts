@@ -3,11 +3,11 @@
 // settings-place.ts. The window (SettingsWindow.tsx) lists them.
 
 import type { ComponentType, ReactNode } from 'react';
-import type { ClientState } from '../client.ts';
+import { account, identities } from '../entry/index.ts';
 import { fold } from '../fold.ts';
 import { t } from '../i18n/index.ts';
 import { offers } from '../parts/offers.ts';
-import { kept } from '../server/index.ts';
+import { kept, knownSigninOptions, type Me, type SigninOptions, type BoardResponse } from '../server/index.ts';
 import { entryName, offersAccountSettings, offersOwnWorkspace, settingsPlace, type SettingsEntry, type SettingsFocus, type ShownEntry } from '../settings-place.ts';
 import {
   AgentIcon,
@@ -36,7 +36,7 @@ import {
   TermsIcon,
   UserIcon,
   UsersIcon,
-} from './icons.tsx';
+} from '../components/icons.tsx';
 
 /** An entry whose content is another area's: the page puts it here (page/). */
 export interface SettingsSection {
@@ -55,9 +55,15 @@ export interface SettingsSection {
 
 export const settingsSections = offers<SettingsSection>();
 
-// Which entries there are depends on them: whoever lists the entries shows them again when these change (SettingsWindow.tsx).
-const account = kept('GET /api/me');
-const identities = kept('GET /api/me/identities');
+/** What decides which entries there are, and what some of them say: null where it is not known yet. */
+export interface Here {
+  board: BoardResponse | null;
+  me: Me | null;
+  /** What the server offers. */
+  options: SigninOptions | null;
+}
+
+export const hereNow = (board: BoardResponse | null): Here => ({ board, me: account.get().value, options: knownSigninOptions() });
 
 /**
  * `advanced`: what few boards need, folded in the list. `admin`: an administrator's entries, about the
@@ -79,7 +85,7 @@ interface EntryText {
   heading: SettingsHeading;
   icon: (props: { size?: number }) => ReactNode;
   /** What stands behind the title's "?"; none where the title says it all. The search looks in it too. */
-  lead?: (state: ClientState) => string;
+  lead?: (here: Here) => string;
   /** A few more words the search finds it by, in the page's language. */
   words: () => string;
 }
@@ -130,7 +136,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   fits: {
     heading: 'agent',
     icon: FitsIcon,
-    lead: (state) => t('Rules you told your assistant, such as “every match has four cars”. {app} checks them by itself, without AI, and says in Today when something does not fit.', { app: state.board?.appName ?? '' }),
+    lead: (here) => t('Rules you told your assistant, such as “every match has four cars”. {app} checks them by itself, without AI, and says in Today when something does not fit.', { app: here.board?.appName ?? '' }),
     words: () => t('rule rules check watch warn conflict missing clash plan plans#search'),
   },
   // The channels through which the hub reaches the person outside the board.
@@ -227,7 +233,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   accounts: {
     heading: 'admin',
     icon: UsersIcon,
-    lead: (state) => t('Only administrators see this list and its e-mail addresses. Invitations and their notes are in {place}.', { place: settingsPlace('new-accounts', state) }),
+    lead: (here) => t('Only administrators see this list and its e-mail addresses. Invitations and their notes are in {place}.', { place: settingsPlace('new-accounts', here) }),
     words: () => t('admin users people members delete mail address handle workspace terms#search'),
   },
   // How new accounts come: registration, the places, and invitations.
@@ -253,7 +259,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   address: {
     heading: 'account',
     icon: MailIcon,
-    lead: (state) => t('Add one to sign in with it, and to set a new password yourself if you ever forget yours. Other people on {app} never see it.', { app: state.board?.appName ?? '' }),
+    lead: (here) => t('Add one to sign in with it, and to set a new password yourself if you ever forget yours. Other people on {app} never see it.', { app: here.board?.appName ?? '' }),
     words: () => t('mail email password change forgotten code login#search'),
   },
   timezone: {
@@ -291,7 +297,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   account: {
     heading: 'account',
     icon: UserIcon,
-    lead: (state) => (offersAccountSettings(state) ? t('Your account on this server: taking your tiles along, and deleting it.') : t('The code of this account’s tiles, to take along.')),
+    lead: (here) => (offersAccountSettings(here) ? t('Your account on this server: taking your tiles along, and deleting it.') : t('The code of this account’s tiles, to take along.')),
     words: () => t('export zip backup data copy leave delete close account privacy#search'),
   },
   'sign-out': {
@@ -348,17 +354,23 @@ export function entryIcon(entry: SettingsEntry): EntryText['icon'] {
   return ENTRY_TEXT[entry].icon;
 }
 
-export function entryLead(entry: ShownEntry, state: ClientState): string | undefined {
-  return ENTRY_TEXT[entry].lead?.(state);
+export function entryLead(entry: ShownEntry, here: Here): string | undefined {
+  return ENTRY_TEXT[entry].lead?.(here);
 }
 
 /**
  * The entries this session is offered, in the list's order. `asked`, the one the address names, is there
  * with nothing in it yet too, and so is every one a search looks for (`searching`).
  */
-export function offeredEntries(state: ClientState, asked: ShownEntry | null = null, searching = false): SettingsEntry[] {
-  const server = state.board?.mode === 'server';
-  const page = state.board?.pages === true;
+export function offeredEntries(here: Here, asked: ShownEntry | null = null, searching = false): SettingsEntry[] {
+  const { board, me, options } = here;
+  const server = board?.mode === 'server';
+  const page = board?.pages === true;
+  const admin = me?.admin === true;
+  /** The person's own account; not one of a page, which they act for. */
+  const own = !me?.actor;
+  // The workspace is a container.
+  const contained = me?.workspaceMode === 'provisioned' || me?.workspaceMode === 'byo';
   const shown: Record<SettingsEntry, boolean> = {
     look: true,
     arrange: true,
@@ -373,15 +385,15 @@ export function offeredEntries(state: ClientState, asked: ShownEntry | null = nu
     secrets: true,
     // Where the server offers it, for an account whose workspace is a container; the person's own, not
     // while acting for a page account, whose workspace every manager's assistant reads.
-    mailbox: state.mailOptions?.mailboxes === true && (state.workspaceMode === 'provisioned' || state.workspaceMode === 'byo') && !state.actor,
+    mailbox: options?.mailboxes === true && contained && own,
     database: true,
     // Only for an account whose workspace is a container.
-    projects: state.workspaceMode === 'provisioned' || state.workspaceMode === 'byo',
+    projects: contained,
     sources: true,
     // A person's own account, on a server that offers it.
-    workspace: offersOwnWorkspace(state),
+    workspace: offersOwnWorkspace(here),
     // A person's own account on a server; never while acting for a page account.
-    connectors: server && state.actor === null,
+    connectors: server && own,
     'your-page': page,
     page,
     'page-accounts': true,
@@ -389,33 +401,33 @@ export function offeredEntries(state: ClientState, asked: ShownEntry | null = nu
     // Once a tile asked, or a person was told not to ask again.
     people: server && ((kept('GET /api/me/people').get().value?.answers.length ?? 0) > 0 || (kept('GET /api/me/ask-stops').get().value?.stops.length ?? 0) > 0),
     // Administrators only.
-    'new-accounts': state.admin,
+    'new-accounts': admin,
     // Not while acting for a page account: that session is no administrator's for the hub.
-    accounts: state.admin && !state.actor,
-    proposals: state.admin && state.board?.galleryProposals === true,
+    accounts: admin && own,
+    proposals: admin && board?.galleryProposals === true,
     language: true,
     // Where mail is set up, or the account has an address already.
-    address: state.mailOptions?.codes === true || Boolean(account.get().value?.address),
+    address: options?.codes === true || Boolean(me?.address),
     timezone: true,
     // The person's own, where the server has passkeys on; not while acting for a page account.
-    passkeys: state.mailOptions?.passkeys === true && !state.actor,
+    passkeys: options?.passkeys === true && own,
     // The person's own, where the server offers sign-ins through other services or the account has
     // one; not while acting for a page account.
-    'sign-ins': ((state.mailOptions?.providers?.length ?? 0) > 0 || (identities.get().value?.identities.length ?? 0) > 0) && !state.actor,
+    'sign-ins': ((options?.providers?.length ?? 0) > 0 || (identities.get().value?.identities.length ?? 0) > 0) && own,
     // The person's own, where the server lets apps in; not while acting for a page account.
-    apps: state.mailOptions?.apps === true && !state.actor,
+    apps: options?.apps === true && own,
     // The download for every account, deleting for the person's own.
     account: server,
     // A session to end: none on a board without accounts.
-    'sign-out': server && state.me !== null,
+    'sign-out': server && me !== null,
   };
   return ENTRY_ORDER.filter((entry) => shown[entry] || (entry === 'people' && (asked === 'people' || searching) && server));
 }
 
 /** How many of the words `entry` has in its name, its lead or its search words. */
-function wordsFound(entry: SettingsEntry, words: readonly string[], state: ClientState): number {
+function wordsFound(entry: SettingsEntry, words: readonly string[], here: Here): number {
   const text = ENTRY_TEXT[entry];
-  const haystack = fold([entryName(entry, state), text.lead?.(state) ?? '', text.words()].join(' '));
+  const haystack = fold([entryName(entry, here), text.lead?.(here) ?? '', text.words()].join(' '));
   return words.filter((word) => haystack.includes(word)).length;
 }
 
@@ -423,12 +435,12 @@ function wordsFound(entry: SettingsEntry, words: readonly string[], state: Clien
  * The entries of `offered` a search finds, in their order: those with every word; where none has
  * them all ("how do I change the font"), those with the most of its longer words.
  */
-export function matchingEntries(offered: readonly SettingsEntry[], words: readonly string[], state: ClientState): SettingsEntry[] {
+export function matchingEntries(offered: readonly SettingsEntry[], words: readonly string[], here: Here): SettingsEntry[] {
   if (words.length === 0) return [...offered];
-  const every = offered.filter((entry) => wordsFound(entry, words, state) === words.length);
+  const every = offered.filter((entry) => wordsFound(entry, words, here) === words.length);
   if (every.length > 0) return every;
   const longer = words.filter((word) => word.length > 3);
-  const counts = offered.map((entry) => wordsFound(entry, longer, state));
+  const counts = offered.map((entry) => wordsFound(entry, longer, here));
   const most = Math.max(0, ...counts);
   return most === 0 ? [] : offered.filter((_, i) => counts[i] === most);
 }

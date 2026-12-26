@@ -45,29 +45,19 @@ export type LeavingEntry = 'your-page' | 'lists';
 /** An entry the window shows on its right. */
 export type ShownEntry = Exclude<SettingsEntry, LeavingEntry>;
 
-/** What a name depends on: the session, as the page's state has it. */
+/** What a name depends on: the board, and the account as the hub says it (`GET /api/me`). */
 export interface NameState {
   board: { mode: string } | null;
-  actor: unknown;
-  me: unknown;
+  me: { actor?: unknown } | null;
 }
 
 /** Whether the settings offer the account itself (its deletion): a person's own session on a server. */
-export function offersAccountSettings(state: NameState): boolean {
-  return state.board?.mode === 'server' && state.actor === null && state.me !== null;
-}
-
-/** What the session is offered of a workspace, as the page's state has it. */
-interface WorkspaceState {
-  actor: unknown;
-  mailOptions: { workspaceMode?: string } | null;
-  workspaceMode: string | null;
-}
+export const offersAccountSettings = ({ board, me }: NameState): boolean => board?.mode === 'server' && me !== null && !me.actor;
 
 /** Whether the settings offer a workspace of one's own: the server's mode, and the person's own account. */
-export function offersOwnWorkspace({ actor, mailOptions, workspaceMode }: WorkspaceState): boolean {
-  const serverMode = mailOptions?.workspaceMode;
-  return (serverMode === 'byo' || serverMode === 'hybrid') && actor === null && workspaceMode !== null;
+export function offersOwnWorkspace({ me, options }: { me: { actor?: unknown; workspaceMode?: string } | null; options: { workspaceMode?: string } | null }): boolean {
+  const offered = options?.workspaceMode === 'byo' || options?.workspaceMode === 'hybrid';
+  return offered && me?.workspaceMode !== undefined && !me.actor;
 }
 
 /** Each entry's name in the list, and the title over it on the right. */
@@ -88,7 +78,7 @@ const NAMES: Record<SettingsEntry, (state: NameState | null) => string> = {
   sources: () => t('Publishing'),
   workspace: () => t('Where your AI runs'),
   connectors: () => t('Connectors'),
-  'your-page': (state) => (state?.actor ? t('Its page') : t('Your page')),
+  'your-page': (state) => (state?.me?.actor ? t('Its page') : t('Your page')),
   page: () => t('Page settings'),
   'page-accounts': () => t('Page accounts'),
   lists: () => t('Your lists'),

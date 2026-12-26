@@ -7,7 +7,8 @@ import { addToFolder, takeOutOfFolder, withCover, withTile } from './folders.ts'
 import { t } from '../i18n/index.ts';
 import type { TileMenuEntry } from '../parts/TileMenuPopover.tsx';
 import { hasAssistantHere } from '../rules/assistants.ts';
-import { folderByKey, folderName, folderOf, hasPinnedWidget, type BoardResponse, type PinnedFolder } from '../shared/index.ts';
+import type { BoardResponse } from '../server/index.ts';
+import { folderByKey, folderName, folderOf, hasPinnedWidget, type PinnedFolder } from '../shared/index.ts';
 import { chatAbout, TileMenu } from '../tile/index.ts';
 import { wall } from '../wall.ts';
 import { showTile } from './new-tiles.ts';

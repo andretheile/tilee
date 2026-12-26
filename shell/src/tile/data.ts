@@ -6,12 +6,12 @@ import { held } from '../parts/held.ts';
 import { hubDown, hubFetch, hubFetchWatched, hubGet, UnreachableError, whenBack } from '../reach.ts';
 import { askQuery, errorFrom, HubError } from '../request.ts';
 import { errorSentence } from '../error-sentence.ts';
-import { hear, type Me, type PutDataResponse, whenFirstUp, whenLeaving, whenMissed, whenSignedOut } from '../server/index.ts';
+import { hear, signedOut, whenFirstUp, whenLeaving, whenMissed, whenSignedOut, type Me, type PutDataResponse } from '../server/index.ts';
 import { parseWidgetRef, type ChangedResponse, type DataBy, type DataResponse, type QueryAnswer, type QueryParam } from '../shared/index.ts';
 import { around, knownTitle } from './around.ts';
 import { ChangedError, ReplacedError, type DataEntry, type WriteHow } from './data-source.ts';
 import { tellsNews } from './news.ts';
-import { TileWrites, type WriteAnswer, type WritesClient } from './writes.ts';
+import { TileWrites, type WriteAnswer, type WritesAround } from './writes.ts';
 
 type Hearer = (entry: DataEntry) => void;
 
@@ -54,7 +54,7 @@ function read(name: string): Promise<DataEntry> {
       if (res.ok) {
         const { data, updatedAt, by } = (await res.json()) as DataResponse;
         apply(name, { data, updatedAt, by: by ?? null });
-      } else if (res.status === 401) around().signedOut();
+      } else if (res.status === 401) signedOut();
     } catch {
       // Offline: the tile starts with null and catches up after reconnecting.
     }
@@ -100,7 +100,7 @@ const writes = new TileWrites({
   waiting: waitingTiles.set,
   refused,
   notTheirs: () => {
-    around().signedOut();
+    signedOut();
     void around().refresh();
   },
 });
@@ -135,8 +135,8 @@ async function isStill(account: string | null): Promise<boolean | null> {
   return null;
 }
 
-/** Sends a tile's data once (WritesClient, `send`). */
-async function send({ name, data, base, now }: Parameters<WritesClient['send']>[0]): Promise<WriteAnswer | null> {
+/** Sends a tile's data once (WritesAround, `send`). */
+async function send({ name, data, base, now }: Parameters<WritesAround['send']>[0]): Promise<WriteAnswer | null> {
   // Whoever changes something in a tile has looked at it; a change that waited for the network was made earlier.
   const looked = now && tellsNews(around().board(), name);
   const params = [...(base === undefined ? [] : [`base=${base === null ? '' : encodeURIComponent(base)}`]), ...(looked ? ['looked=1'] : [])];
@@ -169,7 +169,7 @@ function refused(name: string, error: unknown, waited: boolean): void {
   if (!(error instanceof HubError)) return;
   // Refused while the frame still thought it could edit: the access changed, so the board is asked for again.
   if (parseWidgetRef(name) && (error.code === 'read_only' || error.status === 404)) void around().refresh();
-  if (error.status === 401) around().signedOut();
+  if (error.status === 401) signedOut();
 }
 
 /** A write of a frame that is gone by now was refused: the person is told outside the tile. */

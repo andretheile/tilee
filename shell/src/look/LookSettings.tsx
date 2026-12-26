@@ -2,7 +2,8 @@
 // text, and what else may be changed of a look.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { DEFAULT_THEME, presetOf, themeScheme, type BoardResponse, type OwnLook, type ThemeFile, type ThemeFontSize } from '../shared/index.ts';
+import type { BoardResponse } from '../server/index.ts';
+import { DEFAULT_THEME, presetOf, themeScheme, type OwnLook, type ThemeFile, type ThemeFontSize } from '../shared/index.ts';
 import { LookCards, lookText, ownLookTitle } from './StylePicker.tsx';
 import { WithHint } from '../components/Hint.tsx';
 import { PlugIcon } from '../components/icons.tsx';

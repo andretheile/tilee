@@ -2,6 +2,7 @@
 // in, which texts of the operator there are. Asked for once and shared by every part of the page. It is
 // nobody's own, so it stays when the person signs out.
 
+import { useSyncExternalStore } from 'react';
 import { DEFAULT_APP_NAME } from '../shared/types.ts';
 import type { SigninOptions } from './api.ts';
 import { ask } from './ask.ts';
@@ -41,6 +42,9 @@ export function subscribeSigninOptions(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
+
+/** The same in a component, which does not ask for it. */
+export const useSigninOptions = (): SigninOptions | null => useSyncExternalStore(subscribeSigninOptions, knownSigninOptions);
 
 /**
  * APP_NAME as the sign-in options last said it, for the brand of the pages without a session

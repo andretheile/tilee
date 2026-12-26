@@ -245,7 +245,7 @@ test('the search: every word must be found in a name, a lead or a key word; Ente
 
 /**
  * Words people type for a setting, and the entry each must find (among others, when others have it
- * too). Whoever finds one that leads nowhere adds it here and to the entry's words (settings-entries.ts).
+ * too). Whoever finds one that leads nowhere adds it here and to the entry's words (settings/entries.ts).
  */
 const EVERYDAY: Record<'en' | 'de', Record<string, string[]>> = {
   en: {

@@ -4,7 +4,8 @@
 // (a folder without a name of its own takes its cover tile's), its title alone. A board's own title, and
 // several names in one sentence, are here too.
 
-import { DEFAULT_BOARD_TITLE, folderName, folderOf, manifestConnect, manifestStep, manifestTitle, parseWidgetRef, type BoardResponse, type EndedShare, type SharedTitle, type WidgetManifest, type WidgetSetupStep } from '../shared/index.ts';
+import type { BoardResponse } from '../server/index.ts';
+import { DEFAULT_BOARD_TITLE, folderName, folderOf, manifestConnect, manifestStep, manifestTitle, parseWidgetRef, type EndedShare, type SharedTitle, type WidgetManifest, type WidgetSetupStep } from '../shared/index.ts';
 import { language, t } from '../i18n/index.ts';
 
 /** A tile's title in the page's language: from its widget.json's `en`/`de` where it gives one. */

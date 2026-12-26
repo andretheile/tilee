@@ -11,9 +11,9 @@ import { fullTime } from '../hooks.ts';
 import { secretNameText } from '../i18n/errors.ts';
 import { t } from '../i18n/index.ts';
 import type { Secrets } from '../server/index.ts';
-import { joinAnd } from '../tile/index.ts';
+import { joinAnd, useTitleOf } from '../tile/index.ts';
+import { useWaking } from '../workspace/index.ts';
 import type { KeyPlace } from './key-place.ts';
-import { useTitleOf, useWaking } from './surroundings.ts';
 
 type Wanted = Secrets['wanted'][number];
 type Stored = Secrets['secrets'][number];

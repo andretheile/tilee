@@ -3,26 +3,21 @@
 // settings. It also gives the gallery what other areas know.
 
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { client } from '../board-client.ts';
-import { loadBoard, SaidOverBoard, showTile, TopBar, ToTop } from '../board/index.ts';
+import { SaidOverBoard, TopBar, ToTop } from '../board/index.ts';
 import { ChangedOffer, FoundTiles, PreparedCopy } from '../chat/index.ts';
 import { DownloadIcon } from '../components/icons.tsx';
-import { settingsSections } from '../components/settings-entries.ts';
+import { settingsSections } from '../settings/index.ts';
 import { ChangedHint, ChatCopy, GalleryPage, OfferCards, ProposalsSettings, SuggestTiles, type Surroundings, SurroundingsProvider, TileUpdateDialog } from '../gallery/index.ts';
-import { ActingBanner, FirstTiles, showFirstSteps } from '../entry/index.ts';
-import { navigate } from '../hooks.ts';
+import { ActingBanner, FirstTiles } from '../entry/index.ts';
 import { PageFoot } from '../parts/Foot.tsx';
 import { withFocus, type OwnTile, type TileAddition } from '../parts/tile-additions.ts';
-import { openSettings } from '../parts/settings-window.ts';
 import { toChat } from '../parts/to-chat.ts';
-import { ask } from '../server/index.ts';
-import { offersOwnWorkspace } from '../settings-place.ts';
+import { useSigninOptions, type BoardResponse } from '../server/index.ts';
 import { askShare, ShareDialogs } from '../sharing/index.ts';
-import type { BoardResponse, ThemeTokens } from '../shared/index.ts';
+import type { ThemeTokens } from '../shared/index.ts';
 import { updateLabel } from '../words/taken-tiles.ts';
 import { tileOffers } from '../tile/index.ts';
-
-type State = ReturnType<typeof client.getState>;
+import { connection } from './session.ts';
 
 FirstTiles.fill(SuggestTiles);
 FoundTiles.fill(OfferCards);
@@ -40,69 +35,31 @@ function useTileUpdate({ name, title, info }: OwnTile): TileAddition {
 }
 tileOffers.add(useTileUpdate);
 
-/** Leads to a part of the First steps card, which is on the board. */
-function toFirstSteps(part: 'tiles' | 'ai'): void {
-  showFirstSteps(part);
-  navigate('/');
-}
-
-/** What does not change with the state. */
-const DOES: Omit<Surroundings, 'board' | 'tokens' | 'onHub' | 'noBuilder' | 'admin' | 'myName' | 'askWhatFits'> = {
-  refreshBoard: loadBoard,
-  showTile,
-  showCopies: (tile) => askShare(tile, true),
-  // The settings have every way to one; a server that offers none has no such entry, and the card says so.
-  connectAi: () => (offersOwnWorkspace(client.getState()) ? openSettings('workspace') : toFirstSteps('ai')),
-  askBuilder: (text) => toChat.askBuilder(text),
-  tellBuilder: async (text) => {
-    await toChat.send(text, 'builder');
-  },
-  startBuilder: async (text) => (await toChat.send(text, 'builder')).run?.id ?? null,
-  secretNames: async () => {
-    const { available, secrets } = await ask('GET /api/secrets');
-    return available ? secrets.map((secret) => secret.name) : null;
-  },
-};
-
 interface Props {
   /** The board as the page shows it. */
   board: BoardResponse;
   tokens: ThemeTokens;
-  state: State;
 }
 
 /** Everything of a signed-in person's page, with the gallery in it. */
-export function WithGallery({ board, tokens, state, children }: Props & { children: ReactNode }) {
-  const { workspaceMode, noBuilder, admin, me, actor } = state;
-  const around = useMemo(
-    (): Surroundings => ({
-      ...DOES,
-      board,
-      tokens,
-      onHub: workspaceMode === 'hub',
-      noBuilder,
-      admin,
-      myName: me?.name ?? '',
-      askWhatFits: actor === null ? () => toFirstSteps('tiles') : null,
-    }),
-    [board, tokens, workspaceMode, noBuilder, admin, me, actor],
-  );
+export function WithGallery({ board, tokens, children }: Props & { children: ReactNode }) {
+  const around = useMemo((): Surroundings => ({ board, tokens, showCopies: (tile) => askShare(tile, true) }), [board, tokens]);
   return <SurroundingsProvider value={around}>{children}</SurroundingsProvider>;
 }
 
 /** /gallery of a signed-in person: a page beside the board, with its bar and its chat. A tile's Share window opens over it. */
-export function GalleryView({ board, tokens, state }: Props) {
+export function GalleryView({ board, tokens }: Props) {
   const bar = useRef<HTMLElement>(null);
   const chat = toChat.usePageDock({ tokens });
   return (
     <div className="page page-sub gallery-page" data-has-dock={chat.inBar ? undefined : ''} data-chat-open={chat.open ? '' : undefined}>
-      <TopBar bar={bar} board={board} tokens={tokens} connection={state.connection} place="gallery" chat={chat.bar} />
+      <TopBar bar={bar} board={board} tokens={tokens} connection={connection.use()} place="gallery" chat={chat.bar} />
       <ActingBanner />
       <SaidOverBoard />
       <main className="sub-main">
         <GalleryPage />
       </main>
-      <PageFoot options={state.mailOptions} />
+      <PageFoot options={useSigninOptions()} />
       <ToTop bar={bar} />
       {!chat.inBar && chat.dock}
       {chat.panel}

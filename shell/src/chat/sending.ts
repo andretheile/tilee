@@ -5,8 +5,8 @@
 import { held } from '../parts/held.ts';
 import { UnreachableError, whenBack } from '../reach.ts';
 import { HubError } from '../request.ts';
-import { ask, hear, type ChatMessage, type Conversation, type MessageTaken, type SpokenMessage, type WorkspaceStatus } from '../server/index.ts';
-import { around } from './around.ts';
+import { ask, type ChatMessage, type Conversation, type MessageTaken, type SpokenMessage } from '../server/index.ts';
+import { workspace } from '../workspace/index.ts';
 import { add } from './conversations.ts';
 
 /** A file that a message carries: the id of its upload, and the preview of a picture that this page made. */
@@ -96,7 +96,7 @@ let flushing = false;
 
 /** Sends the messages that wait for the workspace, while it is there. */
 function flush(): void {
-  if (flushing || !around.get().board?.workspace?.online) return;
+  if (flushing || !workspace.get()?.online) return;
   const waiting = Object.keys(outbox.get()).filter((conversation) => outbox.get()[conversation]?.waiting === 'workspace');
   if (waiting.length === 0) return;
   flushing = true;
@@ -115,8 +115,7 @@ function flush(): void {
     flushing = false;
   });
 }
-hear<WorkspaceStatus>('workspace', ({ online }) => online && flush());
-around.subscribe(flush);
+workspace.subscribe(flush);
 
 /** Only these conversations are there: nothing goes to another one. */
 export function dropOthers(there: ReadonlySet<Conversation>): void {

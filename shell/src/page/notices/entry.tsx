@@ -1,10 +1,9 @@
 // The person's account and the place of their AI.
 
-import { client } from '../../board-client.ts';
-import { showFirstSteps, TermsDialog } from '../../entry/index.ts';
-import { navigate } from '../../hooks.ts';
+import { goToFirstSteps, TermsDialog } from '../../entry/index.ts';
 import { t } from '../../i18n/index.ts';
 import { saidText } from '../../i18n/said.ts';
+import { wake } from '../../workspace/index.ts';
 import { openSettings, type WordsOf } from './words.ts';
 
 export const entryNotices: WordsOf<'terms' | 'address' | 'workspace-failed' | 'wake-failed' | 'workspace-offline'> = {
@@ -18,24 +17,15 @@ export const entryNotices: WordsOf<'terms' | 'address' | 'workspace-failed' | 'w
     sentence: t('So that you can set a new password yourself if you forget yours.'),
     action: { label: t('Add one'), run: () => openSettings('address') },
   }),
-  'workspace-failed': (_, { state }) => {
-    const workspace = state.onboarding?.workspace;
-    return {
-      title: t('Your AI’s place on this server could not be set up'),
-      sentence: workspace?.message ? saidText(workspace.message, workspace.messageSaid) : null,
-      action: {
-        label: t('Open First steps'),
-        run: () => {
-          showFirstSteps('ai');
-          navigate('/');
-        },
-      },
-    };
-  },
+  'workspace-failed': (_, { making }) => ({
+    title: t('Your AI’s place on this server could not be set up'),
+    sentence: making?.message ? saidText(making.message, making.messageSaid) : null,
+    action: { label: t('Open First steps'), run: () => goToFirstSteps('ai') },
+  }),
   'wake-failed': (notice) => ({
     title: t('Your AI could not be woken'),
     sentence: notice.reason === 'full' ? t('The server is full at the moment.') : null,
-    action: { label: t('Try again'), stays: true, run: () => client.wakeWorkspace() },
+    action: { label: t('Try again'), stays: true, run: wake },
   }),
   'workspace-offline': (notice) => ({
     title: t('Your AI is offline'),

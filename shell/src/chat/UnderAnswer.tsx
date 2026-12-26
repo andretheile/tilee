@@ -1,10 +1,10 @@
 // Everything under one message: the cards about what its run did, and under the newest answer the next steps.
 
 import { PlusIcon } from '../components/icons.tsx';
+import { session } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import type { ChatMessage } from '../server/index.ts';
 import { isLastWith } from './answers.ts';
-import { useAround } from './around.ts';
 import { cardsInOrder, ChangedOffer, type OfAnswer } from './cards.ts';
 
 interface CardsProps extends OfAnswer {
@@ -34,7 +34,7 @@ interface NextProps {
 
 /** The next steps: the page's own first, then what the AI suggests; last, a new conversation. */
 export function NextSteps({ message, messages, titleOf, isNewest, isLong, blocked, onSend, onBeginAnew }: NextProps) {
-  const { noBuilder } = useAround();
+  const { noBuilder } = session.use();
   const changed = noBuilder ? [] : (message.changedOffered ?? []).filter((name) => isLastWith(messages, message, (of) => of.changedOffered, name));
   const next = (isNewest && message.next) || [];
   const saysLong = isNewest && isLong;

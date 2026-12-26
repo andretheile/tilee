@@ -6,16 +6,17 @@
 import { ReloadIcon, SpinnerIcon, WarningIcon } from '../components/icons.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
 import { WaitingForWorkspace } from '../components/Waking.tsx';
+import { session } from '../entry/index.ts';
 import { notWokenSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
 import { wakeFailure } from '../rules/workspace.ts';
 import { useKept, type Database, type NoDatabase, type WorkspaceUsage } from '../server/index.ts';
 import { sizeText } from '../words/storage.ts';
+import { useWorkspace, useWaking } from '../workspace/index.ts';
 import { AssistantTables } from './AssistantTables.tsx';
 import { loadDatabase, storage, useLookedUp } from './database.ts';
 import { GivenFiles } from './GivenFiles.tsx';
 import { KeptOriginals } from './KeptOriginals.tsx';
-import { useSurroundings, useWaking } from './surroundings.ts';
 
 const REASONS: Record<NoDatabase, () => string> = {
   no_workspace: () => t('No database yet: it comes with your own AI.'),
@@ -26,7 +27,7 @@ const REASONS: Record<NoDatabase, () => string> = {
 };
 
 export function DatabaseSettings() {
-  const { workspace } = useSurroundings();
+  const workspace = useWorkspace();
   const reported = useKept(storage).value?.workspace;
   // The look at the database wakes a sleeping workspace and waits for it, and says so.
   const waking = useWaking();
@@ -53,7 +54,7 @@ export function DatabaseSettings() {
 
 /** The share of the allowance the files and the database take, as a meter with both parts. */
 function Allowance({ usage }: { usage: WorkspaceUsage }) {
-  const { noBuilder } = useSurroundings();
+  const { noBuilder } = session.use();
   const dbPresent = usage.databasePresent;
   const dbBytes = dbPresent ? usage.database : 0;
   const used = usage.files + dbBytes;
@@ -89,7 +90,8 @@ function Allowance({ usage }: { usage: WorkspaceUsage }) {
 
 /** Why nothing of the database is shown. */
 function Why({ reason, busy, onAgain }: { reason: NoDatabase; busy: boolean; onAgain: () => void }) {
-  const { onHub, workspace } = useSurroundings();
+  const { onHub } = session.use();
+  const workspace = useWorkspace();
   const away = reason === 'workspace_offline';
   // The board is on the hub: there is no workspace, nor its database.
   const text = away && onHub ? REASONS.no_workspace() : away && wakeFailure(workspace) !== null ? notWokenSentence() : REASONS[reason]();
@@ -117,7 +119,7 @@ function rowsText(rows: number): string {
 
 /** The tables; `present`: there is a database. */
 function Tables({ tables, present, busy, onAgain }: { tables: NonNullable<Database['tables']>; present: boolean; busy: boolean; onAgain: () => void }) {
-  const { noBuilder } = useSurroundings();
+  const { noBuilder } = session.use();
   return (
     <>
       <div className="database-summary">

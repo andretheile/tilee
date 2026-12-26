@@ -1,11 +1,10 @@
 // Puts the account where the page shows it: its entries in the settings, the First steps card's question about the look,
 // and what signing in needs of the rest of the page.
 
-import { useMemo, useSyncExternalStore, type ReactNode } from 'react';
-import { client, useShownState } from '../board-client.ts';
-import { board as ownBoard } from '../board/index.ts';
+import { useMemo, type ReactNode } from 'react';
+import { board as ownBoard, shownBoard } from '../board/index.ts';
 import { ChooseLook, useThemeOnItsWay } from '../look/index.ts';
-import { settingsSections } from '../components/settings-entries.ts';
+import { settingsSections } from '../settings/index.ts';
 import {
   AccountEntry,
   AccountsSettings,
@@ -23,9 +22,9 @@ import {
   type Surroundings,
 } from '../entry/index.ts';
 import { waitsForWake } from '../parts/edits.ts';
+import type { BoardResponse } from '../server/index.ts';
 import type { ThemeFile } from '../shared/index.ts';
-
-type State = ReturnType<typeof client.getState>;
+import { useWorkspace } from '../workspace/index.ts';
 
 settingsSections.add({ entry: 'language', Content: LanguageChoice });
 settingsSections.add({ entry: 'address', Content: AddressPanel });
@@ -41,28 +40,15 @@ settingsSections.add({ entry: 'new-accounts', Content: NewAccountsSettings });
 
 FirstLook.fill(({ onDone }) => {
   const own = ownBoard.use()?.theme;
-  const { board } = useShownState();
-  const waiting = waitsForWake(useThemeOnItsWay(), board?.workspace);
+  const board = shownBoard.use();
+  const waiting = waitsForWake(useThemeOnItsWay(), useWorkspace());
   return own && board && <ChooseLook own={own as ThemeFile} shown={board.theme} waiting={waiting} onDone={onDone} />;
 });
 
-const downloadTiles: Surroundings['downloadTiles'] = (from) => client.downloadTiles(from);
-
 /** Everything of a signed-in person's page, with what signing in and the account need of it. */
-export function WithEntry({ state, children }: { state: State; children: ReactNode }) {
-  const { board, noBuilder } = state;
+export function WithEntry({ board: { appName, mode }, children }: { board: BoardResponse; children: ReactNode }) {
   // As it is, without a look that is only tried on it.
-  const ownTheme = useSyncExternalStore(client.subscribe, () => client.getState().board?.theme ?? null);
-  const around = useMemo(
-    (): Surroundings => ({
-      appName: board?.appName ?? '',
-      accounts: board?.mode === 'server',
-      workspace: board?.workspace ?? null,
-      ownTheme,
-      noBuilder,
-      downloadTiles,
-    }),
-    [board, ownTheme, noBuilder],
-  );
+  const ownTheme = ownBoard.use()?.theme ?? null;
+  const around = useMemo((): Surroundings => ({ appName, accounts: mode === 'server', ownTheme }), [appName, mode, ownTheme]);
   return <SurroundingsProvider value={around}>{children}</SurroundingsProvider>;
 }

@@ -4,6 +4,7 @@
 import { editsAreOf } from '../parts/edits.ts';
 import { store } from '../parts/store.ts';
 import { ask, hear, whenFirstUp, whenSignedOut, type BoardResponse, type BoardView, type RefreshStatus } from '../server/index.ts';
+import { workspace } from '../workspace/index.ts';
 
 /**
  * The board is asked for once more after news that an answer may not have; one such follow-up starts at most this often. So
@@ -75,6 +76,7 @@ export async function loadBoard(): Promise<void> {
     const before = board.get();
     const now = sinceAsked.reduce<BoardResponse>((changed, change) => change(changed), answer);
     board.set(now);
+    workspace.set(now.workspace ?? null);
     boardFailure.set(null);
     if (visit) visitDue = false;
     has = known;
@@ -175,6 +177,12 @@ hear<{ widgets: Record<string, RefreshStatus> }>('refresh', ({ widgets }) =>
     return { ...now, widgets: { ...now.widgets, ...Object.fromEntries(known.map(([tile, refresh]) => [tile, { ...now.widgets[tile]!, refresh }])) } };
   }, true),
 );
+
+// How the workspace stands is news of its own (workspace/state.ts), and the board says it too.
+workspace.subscribe(() => {
+  const now = workspace.get();
+  if (now && board.get()?.workspace !== now) boardTold((board) => ({ ...board, workspace: now }));
+});
 
 /** The page needs the board no more: nothing of it is asked for by itself. */
 export function leaveBoard(): void {

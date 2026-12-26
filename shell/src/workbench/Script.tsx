@@ -9,13 +9,15 @@ import { linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { Head, useModal } from '../parts/Dialog.tsx';
+import { boardAgain } from '../parts/edits.ts';
+import { toBoard } from '../parts/to-board.ts';
 import { canReach } from '../rules/workspace.ts';
 import type { OwnScript, ShownScript } from '../server/index.ts';
 import type { RefreshStatus } from '../shared/index.ts';
 import { whenWorkspaceBack } from '../tile/index.ts';
+import { useWorkspace } from '../workspace/index.ts';
 import { ScriptForm } from './ScriptForm.tsx';
 import { addScript, changeScript, readScript } from './scripts.ts';
-import { useSurroundings } from './surroundings.ts';
 
 /** What the last run printed, and under it why it failed. It is text, whatever is in it. */
 export function ScriptBody({ status }: { status: RefreshStatus | undefined }) {
@@ -64,7 +66,6 @@ function useShown(tile: string | undefined): { shown: ShownScript | null; unread
 /** The window of a script: a new one, or with `tile` the one of that tile. */
 export function ScriptDialog({ tile, title, onClose, onAdded }: { tile?: string; title?: string; onClose: () => void; onAdded?: (tile: string) => void }) {
   const titleId = useId();
-  const { refreshBoard } = useSurroundings();
   const { shown, unread } = useShown(tile);
   /** Something was written that closing would lose. */
   const [written, setWritten] = useState(false);
@@ -75,10 +76,10 @@ export function ScriptDialog({ tile, title, onClose, onAdded }: { tile?: string;
   const save = async (script: OwnScript) => {
     if (tile !== undefined && shown) {
       await changeScript(tile, script, shown.base);
-      await refreshBoard();
+      await boardAgain();
     } else {
       const added = await addScript(script);
-      await refreshBoard();
+      await boardAgain();
       onAdded?.(added);
     }
     onClose();
@@ -118,7 +119,7 @@ export function ScriptDialog({ tile, title, onClose, onAdded }: { tile?: string;
 }
 
 function CardActions({ titleId }: { titleId: string }) {
-  const { showTile, workspace } = useSurroundings();
+  const workspace = useWorkspace();
   const [open, setOpen] = useState(false);
   const [added, setAdded] = useState<string | null>(null);
   const reachable = canReach(workspace);
@@ -137,7 +138,7 @@ function CardActions({ titleId }: { titleId: string }) {
               href="/"
               onClick={(event) => {
                 linkTo('/')(event);
-                if (event.defaultPrevented) showTile(added);
+                if (event.defaultPrevented) toBoard.showTile(added);
               }}
             >
               {t('Open my board')}

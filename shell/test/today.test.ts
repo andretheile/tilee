@@ -4,8 +4,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { linesOf } from '../src/day/today-lines.ts';
 import { Today } from '../src/day/today.ts';
-import { sendsBy, signedOut } from '../src/server/index.ts';
-import type { BoardResponse, NowEntry, NowLine } from '../src/shared/index.ts';
+import { sendsBy, signedOut, type BoardResponse } from '../src/server/index.ts';
+import type { NowEntry, NowLine } from '../src/shared/index.ts';
 
 const NOW = Date.parse('2026-05-04T09:00:00Z');
 const TODAY = '2026-05-04';

@@ -10,7 +10,8 @@ import { t } from '../i18n/index.ts';
 import type { MenuEntry } from '../parts/MenuPopover.tsx';
 import { offers } from '../parts/offers.ts';
 import { openSettings } from '../parts/settings-window.ts';
-import type { BoardResponse, ThemeTokens } from '../shared/index.ts';
+import type { BoardResponse } from '../server/index.ts';
+import type { ThemeTokens } from '../shared/index.ts';
 import { boardTitle } from '../tile/index.ts';
 import { wall } from '../wall.ts';
 import { AddMenu, type PutBack } from './AddMenu.tsx';
@@ -55,7 +56,7 @@ interface TopBarProps {
 export function TopBar({ bar, board, tokens, connection, place, heading = <BackToBoard board={board} />, chat = null, folder = false, more = [], makingSaid = false, putBack }: TopBarProps) {
   usePinnedBar(bar);
   const me = useAccount();
-  const making = useWorkspaceBeingMade(board.workspace ?? null);
+  const making = useWorkspaceBeingMade();
   // On a wall (wall.ts) the board has no bar; its name stays for a screen reader.
   if (wall && place === 'board') return <header className={folder ? 'wall-folder' : 'sr-only'}>{heading}</header>;
   const server = board.mode === 'server';

@@ -8,13 +8,13 @@
 // or a link opens the page with it. Under the settings window the address is that window's alone.
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { session } from '../entry/index.ts';
 import { pushedEntry, replaceSearch, searchWith, usePath, useSearch } from '../hooks.ts';
 import { useHeld } from '../parts/held.ts';
 import type { Conversation } from '../server/index.ts';
 import { settingsOfPath } from '../settings-place.ts';
 import { isConversation } from '../shared/index.ts';
 import { underSheet } from '../sheet.ts';
-import { around } from './around.ts';
 import { choose, openedOrClosed, shown } from './shown.ts';
 
 /** The marker of the history entry pushed while the chat is the whole screen (a phone). */
@@ -79,7 +79,7 @@ export function useOpening(there: boolean, button: RefObject<HTMLElement | null>
   const [open, setOpen] = useState(linked !== null);
   const opener = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    if (linked) choose(linked === 'builder' && around.get().noBuilder ? 'assistant' : linked);
+    if (linked) choose(linked === 'builder' && session.get().noBuilder ? 'assistant' : linked);
   }, [linked]);
 
   const show = useCallback(() => {

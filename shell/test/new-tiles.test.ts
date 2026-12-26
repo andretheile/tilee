@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import './as-page.ts';
 import { tilesNewOnBoard } from '../src/board/new-tiles.ts';
-import type { BoardResponse, PinnedEntry } from '../src/shared/index.ts';
+import type { BoardResponse } from '../src/server/index.ts';
+import type { PinnedEntry } from '../src/shared/index.ts';
 
 const tile = (widget: string): PinnedEntry => ({ widget, x: 0, y: 0, w: 4, h: 2 });
 const folder = (key: string, ...widgets: string[]): PinnedEntry => ({ folder: key, x: 0, y: 0, w: 4, h: 2, subTiles: widgets.map((widget) => ({ widget, x: 0, y: 0, w: 4, h: 2 })) });

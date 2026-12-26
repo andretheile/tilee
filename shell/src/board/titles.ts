@@ -1,6 +1,5 @@
 import { useCallback } from 'react';
-import { kept, useKept } from '../server/index.ts';
-import type { BoardResponse } from '../shared/index.ts';
+import { kept, useKept, type BoardResponse } from '../server/index.ts';
 import { nameWithout, shownTitle } from '../tile/index.ts';
 
 const shared = kept('GET /api/shared');

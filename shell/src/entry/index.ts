@@ -1,7 +1,7 @@
 // Signing in and the account: every way in, the person's settings of their account, what administrators do with the
 // accounts, the first visit, and the apps that may use the board. Every area may know who is signed in.
 
-export { account, chooseLanguage, followAccount, identities, setTimezone, useAccount } from './account.ts';
+export { account, chooseLanguage, followAccount, identities, session, setTimezone, useAccount, type Session } from './account.ts';
 export { createToken, ownWorkspace, requestWorkspace, revokeToken } from './own-workspace.ts';
 export { actAs } from './session.ts';
 export { confirmationFor, usePasswordAgain } from './password-again.tsx';
@@ -26,7 +26,8 @@ export { TermsDialog } from './TermsDialog.tsx';
 
 // The first visit.
 export { followFirstVisit, firstVisit, welcome } from './first-visit/visit.ts';
-export { showFirstSteps, useFirstSteps, useFirstStepsAsked, type FirstStepsCard, type FirstStepsPart } from './first-visit/card.ts';
+export { goToFirstSteps, showFirstSteps, useFirstSteps, useFirstStepsAsked, type FirstStepsCard, type FirstStepsPart } from './first-visit/card.ts';
+export { opensChat } from './first-visit/first-request.ts';
 export { FirstLook, FirstSteps, FirstTiles } from './first-visit/FirstSteps.tsx';
 export { WelcomePage } from './first-visit/Welcome.tsx';
 export { useWorkspaceBeingMade } from './first-visit/workspace-step.ts';

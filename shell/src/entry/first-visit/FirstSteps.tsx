@@ -21,10 +21,10 @@ import { t } from '../../i18n/index.ts';
 import { HELP_PATH } from '../../parts/Foot.tsx';
 import { place } from '../../parts/offers.ts';
 import { canReach } from '../../rules/workspace.ts';
-import { useSurroundings } from '../surroundings.ts';
-import { useBeginRequest } from './first-request.ts';
+import { useWorkspace } from '../../workspace/index.ts';
 import { AiOffer } from './AiOffer.tsx';
 import type { FirstStepsCard } from './card.ts';
+import { beginRequest } from './first-request.ts';
 import { beingMade, type WorkspaceStep } from './workspace-step.ts';
 
 /** The first step's content, which the page fills (page/): the person chooses tiles and adds them. */
@@ -71,7 +71,6 @@ function busyElsewhere(): boolean {
 
 /** The AI the person chose signs in as soon as its workspace is there; without one, nothing starts by itself any more. */
 function useSignInWhenReady(ws: WorkspaceStep, stuck: boolean, reachable: boolean): void {
-  const beginRequest = useBeginRequest();
   const { chosen, login } = useSignIn();
   const ended = stuck || !(ws.kind === 'making' || ws.kind === 'ready' || ws.kind === 'loading');
   const signingIn = login !== null;
@@ -88,7 +87,7 @@ function useSignInWhenReady(ws: WorkspaceStep, stuck: boolean, reachable: boolea
     start();
     document.addEventListener('visibilitychange', start);
     return () => document.removeEventListener('visibilitychange', start);
-  }, [chosen, ended, reachable, signingIn, beginRequest]);
+  }, [chosen, ended, reachable, signingIn]);
 }
 
 interface Props {
@@ -103,7 +102,6 @@ interface Props {
 
 export function FirstSteps({ card, covered, onWorkspaceSettings, onBuilder }: Props) {
   const { steps, focus } = card;
-  const { workspace: runner } = useSurroundings();
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const offerRef = useRef<HTMLHeadingElement>(null);
@@ -122,7 +120,7 @@ export function FirstSteps({ card, covered, onWorkspaceSettings, onBuilder }: Pr
   }, [focus, covered]);
 
   const ws = steps.workspace;
-  const reachable = canReach(runner);
+  const reachable = canReach(useWorkspace());
   // Nothing on the board can change: it waits for the person's own computer, or its workspace could not be made.
   const stuck = ws.kind === 'waiting' || (ws.kind === 'making' && !beingMade(ws));
   const { chosen } = useSignIn();

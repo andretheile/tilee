@@ -5,8 +5,8 @@
 
 import { useEffect, useRef } from 'react';
 import { store } from '../parts/store.ts';
-import { whenSignedOut } from '../server/index.ts';
-import { allPinnedWidgets, folderOf, hasPinnedWidget, isFolder, type BoardResponse, type PinnedEntry } from '../shared/index.ts';
+import { whenSignedOut, type BoardResponse } from '../server/index.ts';
+import { allPinnedWidgets, folderOf, hasPinnedWidget, isFolder, type PinnedEntry } from '../shared/index.ts';
 import { showWhenThere } from '../show-place.ts';
 import { whenBoardCame } from './loaded.ts';
 

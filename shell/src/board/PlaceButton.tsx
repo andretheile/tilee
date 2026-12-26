@@ -10,7 +10,8 @@ import { CheckIcon, PinIcon, RemoveIcon, SpinnerIcon } from '../components/icons
 import { waitingWord } from '../components/Waking.tsx';
 import { t } from '../i18n/index.ts';
 import { canReach, isWaking } from '../rules/workspace.ts';
-import { hasPinnedWidget, type BoardResponse } from '../shared/index.ts';
+import type { BoardResponse } from '../server/index.ts';
+import { hasPinnedWidget } from '../shared/index.ts';
 import { useWindow } from '../windows.ts';
 import { othersPageSentence } from '../words/taken-tiles.ts';
 import { putOnBoard, takeOffBoard } from './arrangement.ts';

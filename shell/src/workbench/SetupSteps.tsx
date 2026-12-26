@@ -9,11 +9,13 @@ import { PlayIcon, PlugIcon, SpinnerIcon } from '../components/icons.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
 import { Step, type StepState } from '../components/Steps.tsx';
 import { waitingWord } from '../components/Waking.tsx';
+import { session } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { canReach } from '../rules/workspace.ts';
 import { useKept, type Connector, type Project } from '../server/index.ts';
 import { setupAction, SETUP_TITLE_MAX, type TileRunInfo, type WidgetManifest, type WidgetSetupStep } from '../shared/index.ts';
 import { shownStep } from '../tile/index.ts';
+import { useWorkspace, useWaking } from '../workspace/index.ts';
 import { startConnect } from './connect.ts';
 import { connectors, connectorSecretsNotice } from './connectors.ts';
 import { JobAskField, JobDefinitionView, useJobAnswer } from './JobParts.tsx';
@@ -24,7 +26,6 @@ import { ProjectSettingsForm } from './ProjectSettingsForm.tsx';
 import { useProject } from './projects.ts';
 import { secrets, secretsNotice } from './secrets.ts';
 import type { TileSetup } from './setup.ts';
-import { useSurroundings, useWaking } from './surroundings.ts';
 
 export interface SettingUp {
   setup: TileSetup;
@@ -124,7 +125,7 @@ function StepAction({ step, tile, manifest, onConnect, runsAt }: SettingUp & { s
 }
 
 function ConnectAction({ tile, onConnect }: Pick<SettingUp, 'tile' | 'onConnect'>) {
-  const reachable = canReach(useSurroundings().workspace);
+  const reachable = canReach(useWorkspace());
   return (
     <div className="first-step-actions">
       <button
@@ -147,7 +148,7 @@ function ConnectAction({ tile, onConnect }: Pick<SettingUp, 'tile' | 'onConnect'
 /** A job's start, as the list of jobs has it: what it runs, its question, the same checks, the same start. */
 function JobAction({ job: name, tile }: { job: string; tile: string }) {
   const all = useKept(jobs).value;
-  const { workspace } = useSurroundings();
+  const workspace = useWorkspace();
   const { busy, error, run } = useAction(jobErrorText);
   const waking = useWaking();
   const job = useJobsOf(tile).find((one) => one.job === name);
@@ -210,7 +211,8 @@ function KeyField({ name, connector }: { name: string; connector: Connector | nu
 
 function KeyAction({ name }: { name: string }) {
   const keys = useKept(secrets).value;
-  const { onHub, workspace } = useSurroundings();
+  const { onHub } = session.use();
+  const workspace = useWorkspace();
   if (!keys) return <LoadingRows n={1} />;
   const wakes = keys.available && !keys.workspace.online && canReach(workspace);
   const notice = secretsNotice(keys, wakes, onHub);

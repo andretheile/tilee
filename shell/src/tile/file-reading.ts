@@ -8,10 +8,11 @@
 import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
 import { held } from '../parts/held.ts';
+import { toChat } from '../parts/to-chat.ts';
 import { HubError } from '../request.ts';
 import { ask, askOnce, hear, type IntakeFailure, type IntakeReading, type ProposedContents, type Unsure, whenMissed, whenSignedOut } from '../server/index.ts';
 import { around } from './around.ts';
-import { closeProposed, loadProposals } from './proposals.ts';
+import { askForItAgain, closeProposed, loadProposals } from './proposals.ts';
 
 export interface FileReading {
   /** Counts the page's own. */
@@ -109,8 +110,8 @@ export const closeReading = (): void => fileReading.set(null);
 /** The person's way on when the reader did not take the file: the assistant looks at it, in the tile's chat. */
 export async function askAboutReading({ tile, given, again }: FileReading): Promise<void> {
   closeReading();
-  if (given) await around().giveFiles(tile, given.chat, [given.file]);
-  else if (again) await around().readAgain(again);
+  if (given) await toChat.takeFiles(tile, given.chat, [given.file]);
+  else if (again) await askForItAgain(again);
 }
 
 function moved(reading: IntakeReading): void {

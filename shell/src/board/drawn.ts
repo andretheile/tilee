@@ -1,4 +1,5 @@
-import type { BoardResponse, ThemeTokens } from '../shared/index.ts';
+import type { BoardResponse } from '../server/index.ts';
+import type { ThemeTokens } from '../shared/index.ts';
 import type { Task, TileTrouble } from '../tile/index.ts';
 
 /** What the tiles and the folders of the board are drawn with, wherever they stand. */

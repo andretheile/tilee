@@ -139,22 +139,6 @@ export interface NowEntry {
   by?: NowBy;
 }
 
-/** One entry of `GET /api/now`. */
-export interface NowItem {
-  widget: string;
-  /** Empty when there is none. */
-  reason: string;
-  until: string;
-  by: NowBy;
-  /** When the entry was set. */
-  at: string;
-}
-
-/** The answer to `PUT /api/now` and `DELETE /api/now/:widget`; `GET /api/now` adds the lines (NowRead). */
-export interface NowResponse {
-  entries: NowItem[];
-}
-
 /**
  * A tile's own lines in Now (`board.setNow` in the tile base): what is current, in a short line
  * with a time window. At most NOW_LINES_MAX per tile, each of at most NOW_LINE_TEXT_MAX characters
@@ -219,14 +203,6 @@ export interface NowLine extends NowLineInput {
   news?: string;
 }
 
-/** `GET /api/now`: the placed entries, and the lines of the tiles on the board as the person sees them in Today. */
-export interface NowRead extends NowResponse {
-  /** The assistant's note at the top, or null. */
-  note: NowNote | null;
-  /** A shared tile's line carries its owner's name. */
-  lines: Array<NowLine & { owner?: string }>;
-}
-
 /**
  * Characters a line may not hold: control characters, and those that turn the direction of the
  * text or break it into lines, with which a line could seem to stand under another name.
@@ -289,22 +265,6 @@ export function nowLinesOf(value: unknown, now: number, graceMs = 0): { lines: N
     });
   }
   return { lines };
-}
-
-/**
- * The assistant's own note at the top of Today: one line of plain text that belongs to no tile, at
- * most 120 characters (a sentence across a few tiles, in German too, in two lines of a
- * phone), with an end at most NOW_LINE_AHEAD_DAYS days ahead. One at a time: a new one replaces it.
- * Only a run of the assistant (a chat's or a routine's) writes it; the person removes it.
- */
-export const NOW_NOTE_BY = ['assistant', 'routine'] as const;
-
-export interface NowNote {
-  text: string;
-  until: string;
-  by: (typeof NOW_NOTE_BY)[number];
-  /** When it was written. */
-  at: string;
 }
 
 /**
@@ -972,9 +932,6 @@ export interface EmbedInfo {
   allowed: boolean;
 }
 
-/** `local`: one user and a watched folder. `server`: accounts and uploaded snapshots. */
-export type HubMode = 'local' | 'server';
-
 /** The two snapshots the hub keeps per user in server mode. */
 export type BoardView = 'draft' | 'published';
 /** A script that failed at its last run and those before it: how many in a row, and when the first of them started. */
@@ -1045,86 +1002,6 @@ export interface WorkspaceSleep {
   on: boolean;
 }
 
-/** `POST /api/wake`: "Try again"; and `PATCH /api/account` answers the same with `sleep`. */
-export interface WakeResponse {
-  workspace: WorkspaceStatus;
-}
-
-/** `PATCH /api/account`: the account's own settings; today only whether its workspace may sleep. */
-export interface AccountSettingsResponse {
-  /** Whether the account's workspace may sleep (its own choice; on a server without sleeping it changes nothing). */
-  sleep: boolean;
-  workspace: WorkspaceStatus;
-}
-
-export interface WidgetInfo {
-  manifest: WidgetManifest;
-  /** Changes whenever the widget's index.html changes. */
-  revision: string;
-  /** Address of the widget document on the widget origin. */
-  url: string;
-  /** Server mode, widgets with a refresh script only. */
-  refresh?: RefreshStatus;
-  /** A reference to a widget someone else shares with the board's user. */
-  shared?: SharedInfo;
-  /** Server mode: the routine that keeps this widget current. */
-  routine?: WidgetRoutine;
-  /** An embed. Its `url` is the embedded address while its host is allowed, else ''. */
-  embed?: EmbedInfo;
-  /**
-   * A site. Its `url` is the site's address for this board (sealed for the
-   * owner, or its public address), '' while the hub has no files of it in this view.
-   */
-  site?: SiteInfo;
-  /**
-   * The tile knows the people it is shared with, and the board's user is one of
-   * them. Left out for every other widget.
-   */
-  people?: TilePeople;
-  /**
-   * The owner's own widgets only: the published widget is made to know its
-   * people, so the share dialog offers the switch, with whose page it is by the hub's record.
-   * Left out for every other widget.
-   */
-  peopleOffer?: { author?: PageAuthor };
-  /** Server mode, the owner's own board: its refresh script runs at a connector, and where that stands. */
-  runsAt?: TileRunInfo;
-  /**
-   * Server mode, the owner's own board in a workspace: the tile's source has a newer version, its
-   * number (null for a starter, which has none). Left out otherwise.
-   */
-  update?: { to: number | null };
-  /**
-   * Server mode, the owner's own working board in a workspace: the tile has instructions for the
-   * assistant (`playbooks/<widget>.md`), followed or switched off (GET /api/playbooks has their text).
-   * Left out otherwise, and never on a board anybody else is shown.
-   */
-  playbook?: 'on' | 'off';
-  /**
-   * Server mode, the person's own working board: a tile that somebody else may change too, their own or
-   * one shared with them. Whether they want to be told what others changed, and, where the page asked
-   * for it (`?visit=1`), what others changed since they last looked. Left out for every other tile, and
-   * while somebody acts for a page account.
-   */
-  news?: { on: boolean; line?: TileNews };
-}
-
-/**
- * What other people changed in a tile since the person last looked at it (crates/sharing): who and
- * how many things, never which. With nobody in `by` and `others` false the hub does not have it all any
- * more: something changed, and that is all there is to say.
- */
-export interface TileNews {
-  /** The first of them by name, as far as this person may be told. */
-  by: string[];
-  /** Others too, or somebody who may not be named; alone it is "Someone". */
-  others: boolean;
-  /** What all of them did, or `changed` when it was of more than one kind. */
-  did: 'added' | 'removed' | 'ticked' | 'unticked' | 'changed';
-  /** To how many things; null when that cannot be told. */
-  n: number | null;
-}
-
 /**
  * The sandbox of a site in a frame: on the page's frame of it (a tile
  * and the full view, the owner's and everyone else's) and in the policy of the owner's address,
@@ -1146,16 +1023,6 @@ export interface SiteInfo {
   from?: PublishedFrom;
 }
 
-interface SharedInfo {
-  owner: AccountUser;
-  /** Why the user sees it: `person` (shared with them), `list` (they are on a list of the owner's; never which), `instance`, `page`; `server` for a tile from another server. */
-  via: string[];
-  /** Whether the user may change its data, or only see it. */
-  access: ShareAccess;
-  /** Set for a tile from another server. */
-  server?: TileServer;
-}
-
 /** What a tile is called, as its manifest says it: only the parts that name it. */
 export interface SharedTitle {
   title: string;
@@ -1171,131 +1038,11 @@ export interface EndedShare {
   waits?: true;
 }
 
-/** `GET /api/board` */
-export interface BoardResponse {
-  appName: string;
-  /** Which kind of hub answered. The shell shows the account interface only in server mode. */
-  mode: HubMode;
-  /** The handle of the account whose board it is; `local` in local mode. */
-  user: string;
-  widgetOrigin: string;
-  board: BoardFile;
-  theme: ThemeFile;
-  /** The person's own looks (`looks/`), by their names; left out while there is none. */
-  looks?: OwnLook[];
-  /** Only widgets whose manifest and index.html are valid. Broken widgets appear in `problems`. */
-  widgets: Record<string, WidgetInfo>;
-  problems: Problem[];
-  /**
-   * Server mode: by reference (`@owner/name`), the tiles on the board that were shared with the user
-   * and are no longer. A reference the hub never showed on this board is not in it, so that it says
-   * nothing of whether there is such a tile.
-   */
-  ended?: Record<string, EndedShare>;
-  /**
-   * The lines the tiles on the board said (`board.setNow`) for this person, their own and shared
-   * ones, those whose time is not over, the dismissed, finished and put off ones marked; the page shows
-   * those whose window is open, after `board.now`.
-   */
-  nowLines: NowLine[];
-  /** The assistant's note at the top of Today, until its end, or null. */
-  nowNote: NowNote | null;
-  /** Server mode: the snapshot this answer was built from. */
-  view?: BoardView;
-  /** Server mode: the draft and the published snapshot differ. */
-  hasUnpublishedChanges?: boolean;
-  /** Server mode: whether the user's runner is connected. */
-  workspace?: WorkspaceStatus;
-  /**
-   * Server mode: the embed hosts this board frames, which are exactly the
-   * hosts the shell's policy lists as frame sources for it. A host that is missing from the policy
-   * the page was loaded with needs a reload.
-   */
-  frameHosts?: string[];
-  /** Server mode: whether this instance has pages (PAGES). */
-  pages?: boolean;
-  /** Server mode: there, and true, where the server proposes tiles to the gallery through its account there (compose.gallery.yaml). */
-  galleryProposals?: true;
-  /** Server mode, while the person's Telegram is paired: the tiles whose lines also go to the phone. */
-  phone?: PhoneState;
-  /**
-   * Server mode, on the owner's own working board only (a session's, never a view of others or the
-   * published one): the order the arranging routine sent for today, while its day is today in the
-   * account's time zone. Entries it leaves out follow in the person's own order.
-   */
-  arranged?: ArrangedShown;
-}
-
 /** Today's order of the board as the owner's page gets it: the entries' keys, the routine's title then, and when. */
 export interface ArrangedShown {
   order: string[];
   routine: string;
   at: string;
-}
-
-/** The most orders the arranging routine may send for one person in a day. */
-export const ARRANGE_WRITES_PER_DAY = 6;
-/** A tile's or folder's state in the summary of the board that the arranging run reads, as far as the hub knows it. */
-export interface ArrangeTileState {
-  /** Data is stored for it (a folder: for one of its own tiles at least); left out for a shared tile, whose data is another person's. */
-  data?: boolean;
-  /** Its refresh script's last run: ok or failed, and when; left out without a refresh script or for a shared tile. */
-  refresh?: { ok: boolean | null; at: string | null };
-  /** A step of its set-up is not done. */
-  setupWaits?: true;
-}
-
-/**
- * One top-level entry of the board in the summary (`GET /api/workspace/arrange`): its key (`<tile>`,
- * `@owner/name`, `folder:<key>`), its title and the start of its description, its size, for a
- * folder the titles of its tiles, what the hub knows of its state, its entry and lines in Today (the
- * tile's own text, a shared tile's marked with its owner), and the person's `collapsed` choice.
- * Never a tile's data.
- */
-export interface ArrangeEntry extends ArrangeTileState {
-  key: string;
-  title: string;
-  description?: string;
-  size: { w: number; h: number };
-  /** A shared tile: its owner's name. */
-  owner?: string;
-  /** A folder: its tiles' titles, in the order a person reads them. */
-  tiles?: string[];
-  /** It waits for the person (a set-up that waits, a failed refresh): the hub puts it first. */
-  waits: boolean;
-  /** Its entry in Today, with who set it. */
-  today?: { reason: string; until: string; by: NowBy };
-  /** Its lines in Today that are not hidden, a shared tile's with its owner's name (as `bin/board now` has them). */
-  lines?: { text: string; from?: string; until: string; owner?: string }[];
-  /** The person's choice: true collapsed, false opened; left out when it follows its page. */
-  collapsed?: boolean;
-}
-
-/** `GET /api/workspace/arrange`: the summary of the person's board for the arranging run. */
-export interface ArrangeSummary {
-  /** Today's date in the account's time zone, and that zone. */
-  today: string;
-  timezone: string;
-  /** Every top-level entry, in the person's own order (phoneOrder). */
-  entries: ArrangeEntry[];
-  /** Today's order, if one was sent. */
-  arranged: ArrangedShown | null;
-  /** How many more orders may be sent today. */
-  writesLeft: number;
-}
-
-/** `PUT /api/workspace/runs/:run/arrange`: the order stored, and the entries that wait for the person, put first whatever was sent. */
-export interface ArrangeResponse {
-  arranged: ArrangedShown;
-  movedFirst: string[];
-  writesLeft: number;
-}
-
-/** A tile's lines on the phone: the tiles the person switched on, own (`name`) and shared (`@owner/name`). */
-export interface PhoneState {
-  on: string[];
-  /** Those of which a day's limit held a line back today. */
-  held: string[];
 }
 
 export interface AccountUser {
@@ -1437,35 +1184,6 @@ export interface TermsResponse extends PrivacyResponse {
 
 /** `GET /api/<text>` for each of the operator's texts: as its file has it (Markdown); the terms with their hash. */
 export type OperatorTextResponse = PrivacyResponse | TermsResponse;
-
-export interface HistoryCommit {
-  sha: string;
-  message: string;
-  at: string;
-  author: string;
-  /**
-   * The widgets whose folder the commit changed. Left out when the runner could not work them out:
-   * it then sends the board's commits without them, and each widget's history waits for the next change.
-   */
-  widgets?: string[];
-}
-
-/** A widget that one of the reported commits removed. */
-export interface RemovedWidget {
-  /** The commit that removed it. */
-  removed: string;
-  /** The title it last had. */
-  title: string;
-}
-
-/** `GET /api/history` */
-export interface HistoryResponse {
-  head: string | null;
-  commits: HistoryCommit[];
-  workspace: WorkspaceStatus;
-  /** What "Removed widgets" lists, with "Bring back". */
-  removedWidgets: Record<string, RemovedWidget>;
-}
 
 /** What a workspace can be asked for; crates/runner/src/triggers.rs says what goes along with each. */
 export type TriggerType =
@@ -1642,27 +1360,6 @@ export interface ProposedContents {
   unsure?: Unsure;
   /** The tile's own reader made it from a file that the workspace keeps, so it can read it again without the assistant. */
   reader?: true;
-}
-
-export interface RuntimeError {
-  widget: string;
-  message: string;
-  stack: string;
-  at: string;
-  /**
-   * The source of a published widget, whose page's error text is the
-   * source's and is not given (`message` is a fixed sentence then, `stack` empty).
-   */
-  source?: string;
-}
-
-/** `GET /api/check` */
-export interface CheckResponse {
-  ok: boolean;
-  problems: Problem[];
-  runtimeErrors: RuntimeError[];
-  /** How many browsers have the user's board open. With none, nobody can report a runtime error. */
-  viewers: number;
 }
 
 // --- what the hub and the runner say to a person ----------------------------------------------
@@ -2005,11 +1702,6 @@ export interface TileAskRequest {
 
 // --- agents, guided sign-in and chat (server mode) --------------------------------------------
 
-/** The refusal's sentence for a name that is not an agent's: 'agents are "claude", "codex", … and "opencode"'. */
-export const AGENT_NAMES_TEXT = `agents are ${AGENT_NAMES.slice(0, -1)
-  .map((name) => `"${name}"`)
-  .join(', ')} and "${AGENT_NAMES.at(-1)}"`;
-
 /** The programs that answer, by their own names: only where the page says which program runs, and its version. */
 export const AGENT_LABELS: Record<AgentName, string> = {
   claude: 'Claude Code',
@@ -2048,14 +1740,6 @@ function isGoneAgentName(value: unknown): value is GoneAgentName {
 /** The name a person knows the agent of a run by. */
 export function runAgentLabel(agent: string): string {
   return isGoneAgentName(agent) ? GONE_AGENT_LABELS[agent] : (AGENT_SERVICES[agent as AgentName] ?? agent);
-}
-
-/** A P-256 public key as a JWK, and nothing else. */
-export interface PublicJwk {
-  kty: 'EC';
-  crv: 'P-256';
-  x: string;
-  y: string;
 }
 
 /** The kinds of run a model and thinking level are chosen for. */
@@ -2147,16 +1831,6 @@ export const CHAT_COMMANDS = [
 
 // --- routines (server mode) -------------------------------------------------------------------
 
-export const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
-export type Weekday = (typeof WEEKDAYS)[number];
-
-/**
- * `every`: every `minutes` (at least 15). `daily`: at each of `times` (HH:MM, the user's time zone;
- * 1 to ROUTINE_TIMES_MAX, each once, in order), on `days` or every day. `monthly`: at `time` on that
- * `day` of the month, 1 to ROUTINE_DAY_MAX.
- */
-export type RoutineSchedule = { kind: 'every'; minutes: number } | { kind: 'daily'; times: string[]; days?: Weekday[] } | { kind: 'monthly'; day: number; time: string };
-
 /** The last day that every month has. */
 export const ROUTINE_DAY_MAX = 28;
 
@@ -2233,11 +1907,6 @@ export interface WidgetRoutine {
   nextRun: string | null;
   /** Since when it waits for its turn behind another routine's run; left out when it does not. */
   waitingSince?: string;
-}
-
-/** `GET /api/assets`: the user's background picture, or null. */
-export interface AssetsResponse {
-  background: { url: string; updatedAt: string; bytes: number } | null;
 }
 
 // --- pages, page accounts and embeds (server mode) --------------------------------------------

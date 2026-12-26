@@ -3,8 +3,8 @@
 
 import { useMemo, useSyncExternalStore } from 'react';
 import { sameLine, type LineName } from '../rules/now-lines.ts';
-import { ask, askLeaving, hear, whenSignedOut } from '../server/index.ts';
-import type { BoardResponse, NowLine } from '../shared/index.ts';
+import { ask, askLeaving, hear, whenSignedOut, type BoardResponse } from '../server/index.ts';
+import type { NowLine } from '../shared/index.ts';
 
 /** How long a line hidden from Today, or finished there, can be brought back. */
 const UNDO_MS = 8000;

@@ -2,6 +2,7 @@
 // board without accounts has no sharing.
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { session } from '../entry/index.ts';
 import { whenSignedOut } from '../server/index.ts';
 import { hasOwnPage } from '../shared/index.ts';
 import { shownTitle } from '../tile/index.ts';
@@ -43,7 +44,8 @@ function awakeHint(queries: Record<string, { params?: unknown[] }> | undefined):
 
 /** The dialog, once something asks for it. `onPageSettings` opens the settings of the person's page, where they have one. */
 export function ShareDialogs({ onPageSettings }: { onPageSettings?: () => void }) {
-  const { board, hasBuilder } = useSurroundings();
+  const { board } = useSurroundings();
+  const { onHub, noBuilder } = session.use();
   const [open, setOpen] = useState<{ name: string; copies: boolean } | null>(null);
   const close = useCallback(() => setOpen(null), []);
   const wanted = useSyncExternalStore(subscribe, () => asked);
@@ -60,7 +62,7 @@ export function ShareDialogs({ onPageSettings }: { onPageSettings?: () => void }
       name={open.name}
       title={shownTitle(widget?.manifest) ?? open.name}
       // Copies for others are the builder's work: only of a tile with a page of its own.
-      copies={hasOwnPage(widget?.manifest) && hasBuilder ? { at: open.copies } : null}
+      copies={hasOwnPage(widget?.manifest) && !onHub && !noBuilder ? { at: open.copies } : null}
       onClose={close}
       onPageSettings={onPageSettings}
       pages={board.pages === true}

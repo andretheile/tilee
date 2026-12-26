@@ -11,10 +11,10 @@ import { waitingWord } from '../components/Waking.tsx';
 import { t } from '../i18n/index.ts';
 import { saidText, toldText } from '../i18n/said.ts';
 import { settingsPlace } from '../settings-place.ts';
-import { shownConnect, shownTitle } from '../tile/index.ts';
+import { shownConnect, shownTitle, useBoard } from '../tile/index.ts';
 import { useWindow } from '../windows.ts';
+import { useWaking } from '../workspace/index.ts';
 import { closeConnect, sendPasted, startConnect, useConnecting, type Connecting } from './connect.ts';
-import { useSurroundings, useWaking } from './surroundings.ts';
 
 /** The host of an https link without a user name, or null: anything else is never shown or opened. */
 function connectHost(url: string): string | null {
@@ -34,7 +34,7 @@ export function ConnectScript() {
 
 function ConnectDialog({ connect }: { connect: Connecting }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const { widgets } = useSurroundings();
+  const board = useBoard();
   // A start sent while the workspace wakes waits for it at the hub, and says so.
   const waking = useWaking() && connect.phase === 'starting';
   useWindow(ref);
@@ -44,7 +44,7 @@ function ConnectDialog({ connect }: { connect: Connecting }) {
     if (key) ref.current?.querySelector<HTMLInputElement>('.connect-code-form input')?.focus();
   }, [key]);
   const close = () => ref.current?.close();
-  const manifest = widgets[connect.tile]?.manifest;
+  const manifest = board?.widgets[connect.tile]?.manifest;
   const title = shownTitle(manifest) ?? connect.tile;
   const { phase, url } = connect;
   const ended = phase === 'done' || phase === 'error';

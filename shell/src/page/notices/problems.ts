@@ -7,7 +7,8 @@ import { t } from '../../i18n/index.ts';
 import { saidText } from '../../i18n/said.ts';
 import type { NoticeAction, PageProblem } from '../../parts/notice.ts';
 import { settingsPlace } from '../../settings-place.ts';
-import { hasPinnedWidget, parseWidgetRef, type BoardResponse } from '../../shared/index.ts';
+import type { BoardResponse } from '../../server/index.ts';
+import { hasPinnedWidget, parseWidgetRef } from '../../shared/index.ts';
 import { endedSentence, endedText, putAway, tileNameOutside } from '../../tile/index.ts';
 import { askBuilder, openSettings, showTile, tileTitle, type Around } from './words.ts';
 

@@ -14,9 +14,9 @@ import { toldText, type Told } from '../i18n/said.ts';
 import { canReach } from '../rules/workspace.ts';
 import { useKept, useLoaded, type MailboxHeld, type MailboxStands } from '../server/index.ts';
 import { AGENT_NAMES, AGENT_SERVICES, type AgentName } from '../shared/index.ts';
+import { useWorkspace, useWaking } from '../workspace/index.ts';
 import { mailbox, mailboxErrorText, removeMailbox, testMailbox } from './mailbox.ts';
 import { MailboxForm } from './MailboxForm.tsx';
-import { useSurroundings, useWaking } from './surroundings.ts';
 
 /** claude.ai's page of connectors, where Claude Code's mail and calendar are connected. */
 const CLAUDE_CONNECTORS = 'https://claude.ai/settings/connectors';
@@ -45,7 +45,7 @@ function mailboxNotice({ available, reason, publicKey, workspace: { online } }: 
 
 export function MailboxSettings() {
   const { value } = useLoaded(mailbox);
-  const { workspace } = useSurroundings();
+  const workspace = useWorkspace();
   const { value: reported } = useKept(agents);
   const [unfolded, setUnfolded] = useState(false);
   const [replacing, setReplacing] = useState(false);

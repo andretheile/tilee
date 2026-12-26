@@ -2,26 +2,25 @@
 // stands in them; the bar, the chat and the tiles are other areas'.
 
 import { useCallback, useEffect, useId, useRef, type ReactNode } from 'react';
-import { client } from '../board-client.ts';
 import { LoadingRows } from '../components/Skeleton.tsx';
 import { PlaceButton, SaidOverBoard, TileSheet, TopBar, ToTop, useHeldSheet } from '../board/index.ts';
-import { ActingBanner } from '../entry/index.ts';
+import { ActingBanner, session } from '../entry/index.ts';
 import { errorSentence } from '../error-sentence.ts';
 import { linkTo, useSearch } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { PageFoot } from '../parts/Foot.tsx';
 import { useHeld } from '../parts/held.ts';
 import { toChat } from '../parts/to-chat.ts';
-import { kept, useKept, type SharedWidget } from '../server/index.ts';
-import { type BoardResponse, type ThemeTokens } from '../shared/index.ts';
+import { kept, useKept, useSigninOptions, type SharedWidget, type BoardResponse } from '../server/index.ts';
+import { type ThemeTokens } from '../shared/index.ts';
 import { Lists, SharedTiles } from '../sharing/index.ts';
 import { closeSheet, isFullSearch, openTile, setSheetFull } from '../sheet.ts';
 import { endedSentence, endedText, MarkNotice, SharedTile, shownTitle, waitingTiles, type TileOfAnother } from '../tile/index.ts';
+import { connection } from './session.ts';
 
 interface PageProps {
   board: BoardResponse;
   tokens: ThemeTokens;
-  state: ReturnType<typeof client.getState>;
 }
 
 interface SubPageProps extends PageProps {
@@ -33,12 +32,12 @@ interface SubPageProps extends PageProps {
   sheetOpen?: boolean;
 }
 
-function SubPage({ board, tokens, state, current, children, sheet = null, sheetOpen = sheet !== null }: SubPageProps) {
+function SubPage({ board, tokens, current, children, sheet = null, sheetOpen = sheet !== null }: SubPageProps) {
   const bar = useRef<HTMLElement>(null);
   const chat = toChat.usePageDock({ tokens });
   return (
     <div className="page page-sub" data-has-dock={chat.inBar ? undefined : ''} data-chat-open={chat.open ? '' : undefined}>
-      <TopBar bar={bar} board={board} tokens={tokens} connection={state.connection} place={current} chat={sheetOpen ? null : chat.bar} />
+      <TopBar bar={bar} board={board} tokens={tokens} connection={connection.use()} place={current} chat={sheetOpen ? null : chat.bar} />
       <ActingBanner />
       <SaidOverBoard />
       <MarkNotice />
@@ -56,7 +55,7 @@ function SubPage({ board, tokens, state, current, children, sheet = null, sheetO
         {children}
       </main>
       {/* The server's links. */}
-      <PageFoot options={state.mailOptions} />
+      <PageFoot options={useSigninOptions()} />
       <ToTop bar={bar} />
       {!sheetOpen && !chat.inBar && chat.dock}
       {!sheetOpen && chat.panel}
@@ -83,7 +82,8 @@ function tileOf({ ref, name, manifest, owner, server, revision, url, access, peo
  * /shared/<owner>/<name> (`sheet`).
  */
 export function SharedView({ sheet: asked, ...page }: PageProps & { sheet: { owner: string; name: string } | null }) {
-  const { board, state } = page;
+  const { board } = page;
+  const { onHub } = session.use();
   const title = t('Shared with me');
   const sheet = useHeldSheet(asked && `@${asked.owner}/${asked.name}`, useHeld(waitingTiles));
   const sheetOpen = asked !== null;
@@ -112,7 +112,7 @@ export function SharedView({ sheet: asked, ...page }: PageProps & { sheet: { own
             tile={tileOf(tile)}
             tokens={page.tokens}
             at={{ zone: 'shared', onOpen: () => openTile(tile.ref, 'shared') }}
-            place={<PlaceButton widgetRef={tile.ref} title={shownTitle(tile.manifest)} ownerName={tile.owner.name} size={tile.manifest.size} board={board} onHub={state.workspaceMode === 'hub'} />}
+            place={<PlaceButton widgetRef={tile.ref} title={shownTitle(tile.manifest)} ownerName={tile.owner.name} size={tile.manifest.size} board={board} onHub={onHub} />}
           />
         )}
       />

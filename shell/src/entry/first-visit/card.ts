@@ -11,18 +11,21 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { agentOf, agents, chooseForLater } from '../../agents/index.ts';
+import { navigate } from '../../hooks.ts';
 import { useServerOptions } from '../../parts/Foot.tsx';
 import { held, useHeld } from '../../parts/held.ts';
 import { canReach } from '../../rules/workspace.ts';
 import { useKept, whenSignedOut, type Agents } from '../../server/index.ts';
+import { offersOwnWorkspace } from '../../settings-place.ts';
 import { AGENT_NAMES, type AgentName, type BoardFile, type ThemeFile } from '../../shared/index.ts';
 import { isStandardLook } from '../../look/index.ts';
+import { useWorkspace } from '../../workspace/index.ts';
 import { useAccount } from '../account.ts';
 import { ownWorkspace } from '../own-workspace.ts';
 import { useSurroundings } from '../surroundings.ts';
 import { useHasAsked } from './first-request.ts';
 import { firstLookMark, firstStepsMark, firstTilesSkipped, keepFirstLookMark, keepFirstStepsMark, keepFirstTilesSkipped, type FirstStepsMark } from './marks.ts';
-import { offersWorkspace, useWorkspaceStep, type WorkspaceStep } from './workspace-step.ts';
+import { useWorkspaceStep, type WorkspaceStep } from './workspace-step.ts';
 
 /** A part of the card: its heading, the first step also when it is done, or the offer of an AI also before the steps are. */
 export type FirstStepsPart = 'card' | 'tiles' | 'ai';
@@ -33,6 +36,12 @@ whenSignedOut(() => asked.set(null));
 
 /** Shows the card on the person's own board, also after they hid it. */
 export const showFirstSteps = (part: FirstStepsPart = 'card'): void => asked.set({ part });
+
+/** The same from any page: the card is on the board. */
+export function goToFirstSteps(part: FirstStepsPart): void {
+  showFirstSteps(part);
+  navigate('/');
+}
 
 /** Whether the card was asked for and is still to come. */
 export const useFirstStepsAsked = (): boolean => useHeld(asked) !== null;
@@ -119,11 +128,12 @@ export function useFirstSteps({ user, board, eligible, onAsked }: Options): Firs
   const [skipped, setSkipped] = useState(() => (handle ? firstTilesSkipped(handle) : false));
   const [look, setLook] = useState(() => (handle ? firstLookMark(handle) : null));
   const { value: ais } = useKept(agents);
-  const { workspace: runner, ownTheme } = useSurroundings();
+  const { ownTheme } = useSurroundings();
+  const runner = useWorkspace();
   const me = useAccount();
   const options = useServerOptions();
   const pairing = useKept(ownWorkspace);
-  const workspace = useWorkspaceStep(runner);
+  const workspace = useWorkspaceStep();
   const wanted = eligible && (mark === null || opened);
   // Whether the first request was made is asked once the workspace is ready.
   const hasWritten = useHasAsked(wanted && workspace.kind === 'ready');
@@ -160,7 +170,7 @@ export function useFirstSteps({ user, board, eligible, onAsked }: Options): Firs
   }, [eligible, handle, mark, steps.past]);
 
   // What the offer needs: the pairing, on a server that offers a workspace to a board on the hub.
-  const needsPairing = wanted && me?.workspaceMode === 'hub' && offersWorkspace({ me, options }) && pairing.value === null;
+  const needsPairing = wanted && me?.workspaceMode === 'hub' && offersOwnWorkspace({ me, options }) && pairing.value === null;
   useEffect(() => {
     if (needsPairing) void ownWorkspace.load();
   }, [needsPairing]);

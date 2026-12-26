@@ -3,7 +3,8 @@ import { WithHint } from '../components/Hint.tsx';
 import { CheckIcon, PlusIcon } from '../components/icons.tsx';
 import { WaitingForWorkspace } from '../components/Waking.tsx';
 import { t } from '../i18n/index.ts';
-import { closeGaps, hasPinnedWidget, parseWidgetRef, type BoardResponse, type PinnedEntry } from '../shared/index.ts';
+import type { BoardResponse } from '../server/index.ts';
+import { closeGaps, hasPinnedWidget, parseWidgetRef, type PinnedEntry } from '../shared/index.ts';
 import { shownTitle } from '../tile/index.ts';
 
 /** What is being arranged: the board, or the page's own arrangement. */

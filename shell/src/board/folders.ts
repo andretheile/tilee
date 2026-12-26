@@ -7,7 +7,8 @@
 // and comes at the end of its new column; a folder made from a tile takes the tile's. A tile's collapse
 // (`collapsed`) is the tile's own: it goes with the tile into a folder and out of one.
 
-import { collapsedOf, folderByKey, folderName, folderTiles, isFolder, normalizePinnedEntry, tileReach, WIDGET_NAME_PATTERN, type BoardResponse, type PinnedEntry, type PinnedFolder, type PinnedTile } from '../shared/index.ts';
+import type { BoardResponse } from '../server/index.ts';
+import { collapsedOf, folderByKey, folderName, folderTiles, isFolder, normalizePinnedEntry, tileReach, WIDGET_NAME_PATTERN, type PinnedEntry, type PinnedFolder, type PinnedTile } from '../shared/index.ts';
 import { firstFree, place } from './layout.ts';
 import { checkFolderName } from '../rules/board-rules.ts';
 

@@ -6,8 +6,7 @@
 // in the page too (`userActivation`, active for some seconds after it), so the clock asks for that. A
 // browser without it knows only the presses on the page itself.
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { client } from '../board-client.ts';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ReachBanner } from '../components/Connection.tsx';
 import { ExpandIcon, MoreIcon, ShrinkIcon, WarningIcon } from '../components/icons.tsx';
 import { formatDate, t } from '../i18n/index.ts';
@@ -15,6 +14,7 @@ import { reloadWall } from '../page-build.ts';
 import { Head, useModal } from '../parts/Dialog.tsx';
 import { hubFetch } from '../reach.ts';
 import { canStayAwake, chooseWall, isNight, readNight, screenHint } from '../wall.ts';
+import { auth, connection, reconnect } from './session.ts';
 
 /** How long the way out shows after a touch. */
 const BUTTON_MS = 6_000;
@@ -31,8 +31,7 @@ const OLD_MS = 90_000;
 const cameByItself = (): boolean => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload';
 
 export function Wall() {
-  const auth = useSyncExternalStore(client.subscribe, () => client.getState().auth);
-  const connection = useSyncExternalStore(client.subscribe, () => client.getState().connection);
+  const [signedIn, stream] = [auth.use(), connection.use()];
   const [night] = useState(readNight);
   const [button, setButton] = useState(false);
   const [black, setBlack] = useState(false);
@@ -76,11 +75,11 @@ export function Wall() {
 
   // The event stream (re)opened: the page asks for everything again by itself.
   useEffect(() => {
-    if (connection !== 'live') return;
+    if (stream !== 'live') return;
     confirmed.current = Date.now();
     missed.current = false;
     tick.current();
-  }, [connection]);
+  }, [stream]);
 
   useEffect(() => {
     let lock: WakeLockSentinel | null = null;
@@ -94,14 +93,14 @@ export function Wall() {
       else setAwake(lock !== null);
     };
     const hubAnswers = async () => {
-      if (asking || client.getState().auth === 'signed-out') return;
+      if (asking || auth.get() === 'signed-out') return;
       asking = true;
       try {
         const answer = await hubFetch('/api/health', { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
         if (ended || !answer.ok) return;
-        const live = client.getState().connection === 'live' && !missed.current;
+        const live = connection.get() === 'live' && !missed.current;
         if (live) confirmed.current = Date.now();
-        else if (missed.current || Date.now() - confirmed.current > OLD_MS) client.reconnect();
+        else if (missed.current || Date.now() - confirmed.current > OLD_MS) reconnect();
       } catch {
         missed.current = true;
       } finally {
@@ -132,8 +131,8 @@ export function Wall() {
       <button type="button" className="to-top wall-button" data-floats="" data-shown={button ? '' : undefined} aria-label={t('Wall mode')} aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <MoreIcon size={16} />
       </button>
-      {auth === 'signed-in' ? oldSince !== null && <Old since={oldSince} /> : <ReachBanner />}
-      {auth === 'signed-out' && (
+      {signedIn === 'signed-in' ? oldSince !== null && <Old since={oldSince} /> : <ReachBanner />}
+      {signedIn === 'signed-out' && (
         <p className="wall-signed-out" role="status">
           {t('This screen is not signed in. Somebody has to sign in here, then it shows the board again.')}
         </p>

@@ -56,7 +56,7 @@ export function App() {
 function Routes() {
   const path = usePath();
   const publicToken = PUBLIC_ROUTE.exec(path)?.[1];
-  // A public link needs no account: it never starts the signed-in client.
+  // A public link needs no account: it never starts what a signed-in person's page needs.
   if (publicToken) return <PublicPage key={publicToken} token={publicToken} />;
   // Pages need no account either; a signed-in visitor's board is only used to put widgets on it.
   if (EXPLORE_ROUTE.test(path)) return <ExploreView />;
