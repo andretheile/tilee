@@ -17,7 +17,7 @@
 
 ## What it is
 
-Tilee is a board of **tiles**. A tile is a small app made for one situation in your life: a shopping list your household edits together, a budget, a chore plan, a sourdough planner that checks your flour against the next bake. You tell your own AI coding agent in plain words what you want. It writes or changes the tile, and the board shows the change as soon as it is saved:
+Tilee is a board of **tiles**. A tile is an app made for one situation in your life: a shopping list your household edits together, a budget, a chore plan, a sourdough planner that checks your flour against the next bake. It can be one list, or a whole app with a menu, tabs and windows. You tell your own AI coding agent in plain words what you want. It writes or changes the tile, and the board shows the change as soon as it is saved:
 
 > *"Add a stock section to my sourdough planner and compare it with the bake plan, so I see what to buy before I start."*
 
