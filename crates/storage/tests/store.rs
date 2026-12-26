@@ -6,10 +6,26 @@ mod support;
 use std::fs;
 use std::sync::mpsc;
 
-use rusqlite::Connection;
+use rusqlite::{Connection, params};
 use support::{DAY, Hub, by};
 use tilee_storage::tiles::{Archived, ArchivedEntries};
-use tilee_storage::{Error, Forgotten, LargeFile, Person, Scrubbed, Swept, Time};
+use tilee_storage::{Account, Error, Forgotten, LargeFile, Person, Scrubbed, Swept, Time};
+
+impl Hub {
+    /// Keeps a run as the chat does, which waits or goes until it `ended`.
+    fn keeps_run(&self, account: &str, id: &'static str, ended: Option<i64>, run: &'static str) {
+        self.changes(account, move |own| {
+            let keep = "INSERT INTO runs (id, conversation, status, ended_at, run) VALUES (?, 'assistant', '', ?, ?) ON CONFLICT (id) DO UPDATE SET ended_at = excluded.ended_at";
+            Ok(own.db().execute(keep, params![id, ended, run])?)
+        });
+    }
+
+    /// The accounts with runs that wait or go, and how many.
+    fn underway(&self) -> Vec<(String, i64)> {
+        let count = |account: &Account<'_>| Ok(account.db().query_one("SELECT COUNT(*) FROM runs WHERE ended_at IS NULL", [], |row| row.get(0))?);
+        self.store.where_runs_go(count).wait().unwrap()
+    }
+}
 
 #[test]
 fn an_account_that_nobody_wrote_to_has_no_file() {
@@ -187,7 +203,7 @@ fn after_its_end_everything_has_an_error_for_an_answer() {
     // What was asked before the end is answered.
     assert!(asked.into_iter().all(|asked| asked.wait().is_ok()));
     assert!(matches!(hub.store.look("anna", |account| account.size_of_contents()).wait(), Err(Error::Closed)));
-    assert!(matches!(hub.store.underway().wait(), Err(Error::Closed)));
+    assert!(matches!(hub.store.where_runs_go(|_| Ok(())).wait(), Err(Error::Closed)));
     assert!(matches!(hub.sweep(0), Err(Error::Closed)));
     assert!(matches!(hub.forget("bob", &["anna"], false), Err(Error::Closed)));
     hub.close();
@@ -269,6 +285,41 @@ fn rows_name_a_person_by_their_id_and_their_tiles_by_their_handle() {
     let forgotten = hub.store.forget_person(person, [], true).wait().unwrap();
     assert_eq!(forgotten.changed, 2);
     assert!(!hub.has_bytes("anna", "482177305591043") && !hub.has_bytes("anna", "@quentin/") && hub.has_bytes("anna", "@quentina/"));
+}
+
+#[test]
+fn a_deleted_person_is_no_longer_named_as_a_sender() {
+    let hub = Hub::new();
+    hub.keeps_run("anna", "a", Some(1), r#"{ "id": "a", "sentBy": "quentin" }"#);
+    let person = Person { id: "quentin".into(), handle: "quentin".into() };
+    assert_eq!(hub.store.forget_person(person, [], true).wait().unwrap().changed, 1);
+    assert!(!hub.has_bytes("anna", "quentin"));
+}
+
+#[test]
+fn a_store_that_starts_finds_the_runs_in_every_file_and_then_remembers_who_has_some() {
+    let hub = Hub::new();
+    hub.keeps_run("berta", "b", None, "{}");
+    hub.keeps_run("anna", "a", None, "{}");
+    hub.keeps_run("anna", "a", Some(1), "{}");
+    hub.close();
+
+    let hub = Hub::of(hub.folder, |_| {});
+    fs::create_dir_all(hub.file("carla").parent().unwrap()).unwrap();
+    fs::write(hub.file("carla"), "no database, and it holds up no other").unwrap();
+    assert_eq!(hub.underway(), [("berta".into(), 1)]);
+    hub.keeps_run("anna", "again", None, "{}");
+    assert_eq!(hub.underway(), [("anna".into(), 1), ("berta".into(), 1)]);
+    hub.keeps_run("anna", "again", Some(2), "{}");
+    hub.store.delete("berta").wait().unwrap();
+    assert_eq!(hub.underway(), []);
+
+    // Files that nothing happened to are not read again. What another process brings is known once the account is asked.
+    let other = Hub::of(hub.folder.clone(), |_| {});
+    other.keeps_run("dora", "d", None, "{}");
+    assert_eq!(hub.underway(), []);
+    hub.looks("dora", |account| account.contents("todo"));
+    assert_eq!(hub.underway(), [("dora".into(), 1)]);
 }
 
 #[test]

@@ -24,13 +24,13 @@ use tilee_kit::secrets::random;
 use tilee_net::{Ask, Failure, Method, Net, StatusCode, Url, header};
 use tilee_rules::email::EmailAddress;
 use tilee_storage::Time;
-use tilee_storage::joining::NewIdentity;
 use tokio::sync::Mutex as Turns;
 use url::form_urlencoded::{Serializer, byte_serialize};
 
 use super::flows::Flow;
 use super::settings::{Configured, is_reachable};
 use super::token::{Expected, Keys, Token};
+use crate::store::joining::NewIdentity;
 
 /// How long an answer may take, and how large it may be.
 const WITHIN: Duration = Duration::from_secs(10);

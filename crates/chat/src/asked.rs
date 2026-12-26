@@ -6,11 +6,11 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_kit::{Account, Answer, Time};
 
-use crate::Chat;
 use crate::conversation::Conversation;
 use crate::message::Message;
 use crate::routes::SHOWN;
 use crate::run::{Kept, Run, Underway};
+use crate::{Chat, store};
 
 /// How many characters of a run's id stand in a note.
 const MARK: usize = 8;
@@ -47,10 +47,9 @@ impl Chat {
     /// that is gone is left out, and one that could be of two runs.
     pub fn writers(&self, own: &Account<'_>, marks: &BTreeSet<String>) -> Answer<BTreeMap<String, Writer>> {
         let mut found = BTreeMap::new();
-        for marked in own.marked(marks, SHOWN)? {
-            let Kept { run, taken_at, .. } = marked.run.read()?;
+        for (Kept { run, taken_at, .. }, message) in store::marked(own, marks, SHOWN)? {
             let mark = run.id.chars().skip("run_".len()).take(MARK).collect::<String>();
-            let writer = Writer { conversation: run.conversation, message: marked.answer, at: taken_at, routine: run.routine.map(|routine| routine.title) };
+            let writer = Writer { conversation: run.conversation, message, at: taken_at, routine: run.routine.map(|routine| routine.title) };
             found.entry(mark).and_modify(|other| *other = None).or_insert(Some(writer));
         }
         Ok(found.into_iter().filter_map(|(mark, writer)| Some((mark, writer?))).collect())
@@ -65,20 +64,23 @@ impl Chat {
 
     /// The newest answer of each of these routines, with its run, if that ended well and not before `since`.
     pub fn last_answers(&self, own: &Account<'_>, routines: &[String], since: Time) -> Answer<Vec<(Run, String)>> {
-        own.reports(routines, since)?.into_iter().map(|found| Ok((found.run.read::<Kept>()?.run, found.answer.read::<Message>()?.text))).collect()
+        Ok(store::reports(own, routines, since)?.into_iter().map(|(kept, answer)| (kept.run, answer.text)).collect())
+    }
+
+    /// The id of the run that answers the message with this key, while both are kept.
+    pub fn answering(&self, own: &Account<'_>, key: &str) -> Answer<Option<String>> {
+        let run = store::taken(own, key)?.and_then(|taken| taken.run);
+        Ok(run.map(|run| run.read::<Run>()).transpose()?.map(|run| run.id))
     }
 
     /// What became of a run until now; `None` when it is gone, or never was.
     pub fn report(&self, own: &Account<'_>, run: &str) -> Answer<Option<Report>> {
-        let Some(report) = own.report(run)? else { return Ok(None) };
-        let read = |message: Option<tilee_storage::Json>| message.map(|message| message.read::<Message>()).transpose();
-        let (message, answer, failure) = (read(report.message)?, read(report.answer)?, read(report.failure)?);
-        let kept: Kept = report.run.read()?;
+        let Some(store::Report { run: kept, message, key, answer, failure }) = store::report(own, run)? else { return Ok(None) };
         let suggestion = answer.as_ref().and_then(|answer| answer.under.suggestion.clone()).or(kept.under.suggestion);
         Ok(Some(Report {
             run: kept.run,
             app: message.and_then(|message| message.app),
-            key: report.key,
+            key,
             answer: answer.map(|answer| answer.text),
             failure: failure.map(|failure| failure.text),
             suggestion: suggestion.map(|suggestion| suggestion.request),

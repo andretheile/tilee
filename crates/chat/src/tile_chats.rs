@@ -15,10 +15,10 @@ use tilee_rules::names::TileName;
 use tilee_rules::say;
 use tilee_rules::text::{code_points, trim};
 
-use crate::Chat;
 use crate::conversation::Conversation;
 use crate::ending::End;
 use crate::run::{ErrorKind, RunError, Underway};
+use crate::{Chat, store};
 
 /// How many an account may have.
 pub(crate) const MOST: usize = 32;
@@ -75,7 +75,7 @@ impl Chat {
             let why = if is_there { say!("chat.stopped") } else { say!("chat.cancelled_before") };
             self.end(own, kept, Some(RunError::new(ErrorKind::Cancelled, why)), End::default())?;
         }
-        for file in own.end_conversation(&conversation.to_string())? {
+        for file in store::end_conversation(own, conversation)? {
             self.files.delete(own, &file)?;
         }
         Ok(())

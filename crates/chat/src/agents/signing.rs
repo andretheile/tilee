@@ -15,7 +15,7 @@ use tilee_workbench::guided::{Guide, Guided, Step, Stopped};
 use tilee_workspaces::{Trigger, Why};
 
 use super::{Access, Notice, Report, conversations};
-use crate::{Chat, SignedIn};
+use crate::{Chat, SignedIn, store};
 
 pub(crate) type SignIns = Guided<SignIn>;
 
@@ -154,7 +154,7 @@ impl Chat {
     /// answers the chat if it is the only one, and a conversation that waited for that hears of it.
     pub(super) fn is_signed_in(&self, own: &Own<'_>, agent: Agent) -> Answer<()> {
         for conversation in conversations(own)? {
-            if own.last_notice(&conversation.to_string(), &[Notice::Auth, Notice::SignedIn])?.as_deref() == Some("auth") {
+            if store::last_notice(own, &conversation, &[Notice::Auth, Notice::SignedIn])? == Some(Notice::Auth) {
                 self.notice(own, conversation, Notice::SignedIn, say!("chat.signed_in", agent = agent.label()))?;
             }
         }

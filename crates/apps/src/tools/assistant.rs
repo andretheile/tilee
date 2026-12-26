@@ -38,6 +38,9 @@ pub trait Assistant: Send + Sync {
     /// What goes on in the account's workspace right now.
     fn at_work(&self, account: &str) -> Later<Vec<RunKind>>;
 
+    /// The run that does what was asked with this key before, while it is known.
+    fn taken(&self, account: &str, key: &str) -> Later<Option<String>>;
+
     /// Has the assistant do what an app asks, and gives the run that does it. `None` when nothing is left to do for a run.
     fn takes(&self, account: &str, asked: Asked) -> Later<Option<String>>;
 
@@ -162,16 +165,8 @@ async fn ask(call: Call, Ask { message, key, wait_seconds }: Ask) -> Done {
     let (apps, account) = (&call.apps, call.account());
     let is_given = key.is_some();
     let key = call.key() + &key.unwrap_or_else(random::<12>);
-    if is_given {
-        #[derive(Deserialize)]
-        struct Run {
-            id: String,
-        }
-        let key = key.clone();
-        let taken = apps.kit.look(account, move |own| Ok(own.taken(&key)?.and_then(|taken| taken.run).map(|run| run.read::<Run>()).transpose()?)).await?;
-        if let Some(Run { id }) = taken {
-            return told(&call, &id, waits.min(left())).await;
-        }
+    if is_given && let Some(run) = apps.assistant.taken(account, &key).await? {
+        return told(&call, &run, waits.min(left())).await;
     }
     let of = account.to_owned();
     let mode = apps.kit.look_at_all(move |everyone| Ok(everyone.account(&of)?.map(|account| account.workspace_mode))).await?;

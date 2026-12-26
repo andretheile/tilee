@@ -18,9 +18,11 @@ pub struct Profile {
 }
 
 impl Profile {
-    /// From the columns `id`, `handle`, `name`, `created_at`, `kind` and `workspace_mode` of `users`, the first of
-    /// which is the `at`th.
-    pub(super) fn read(row: &Row<'_>, at: usize) -> rusqlite::Result<Self> {
+    /// The columns of `users` that [`Self::read`] reads.
+    pub const COLUMNS: &str = "id, handle, name, created_at, kind, workspace_mode";
+
+    /// From its [columns](Self::COLUMNS), the first of which is the `at`th.
+    pub fn read(row: &Row<'_>, at: usize) -> rusqlite::Result<Self> {
         Ok(Self { id: row.get(at)?, handle: row.get(at + 1)?, name: row.get(at + 2)?, created_at: row.get(at + 3)?, kind: row.get(at + 4)?, workspace_mode: row.get(at + 5)? })
     }
 

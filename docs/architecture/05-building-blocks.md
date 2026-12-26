@@ -181,6 +181,7 @@ A tool asks the board's own routes, inside the program. So whatever holds there 
 |---|---|
 | `routes`: every way in, one's own account, page accounts, and what administrators do about all of them | Which ways in there are. Each ends in the same function, which begins the session, so what holds for a sign-in holds for all of them. How a password, a passkey, a provider's word or a code is checked; that a wrong one costs the same time and gets the same answer whether there is such an account or not; and how often one may try |
 | `commands`: the same for an operator on the server itself, who may do more | That the page and the command refuse the same in the same words, as both ask one place |
+| `add_person`: a person's account in one step, for a server that a test runs | That it comes from an invitation, and how its number is drawn |
 
 Everything else it tells as news of the kit, or as a change of what the kit has: that an account is suspended, that it is being deleted, that it is gone. An operator's command is a process of its own, so the hub looks every few seconds whom one suspended or marked, and tells it then.
 
@@ -304,7 +305,7 @@ An agent can propose a change of its person's settings, ask for a key by its nam
 | Offers | Hides |
 |---|---|
 | `start`: has the assistant do a routine, or says why no agent can now | Whose turn it is, which agent and with which model and how much internet, in which chat it answers, a run's token, a workspace that is away |
-| `takes`: what a person says to their assistant from elsewhere than their page, such as through an app | That it is taken once, that a workspace sleeps, what is a command of the hub's own |
+| `takes`, `answering`: what a person says to their assistant from elsewhere than their page, such as through an app, and the run that answers it | That it is taken once, that a workspace sleeps, what is a command of the hub's own |
 | `underway`, `at_work`, `stop`, `withdraw`: what waits and goes, and its end | That a workspace may not answer, and that a run of which nothing is heard is given up |
 | `stands`, `report`, `writers`, `is_for_the_board`: what is known of a run by its id | How runs, messages and answers are kept |
 | `notice`, `notice_of`, `welcomes`: a line of the hub's own in a conversation | |
@@ -384,6 +385,8 @@ An agent can propose a change of its person's settings, ask for a key by its nam
 
 `crates/storage` has what is stored in databases: a file for each account (`Store`) and one for the accounts themselves and what is between them (`Directory`).
 
+What a single area keeps there, that area reads and writes itself: the chat its messages and runs (`crates/chat/src/store`), the entry its invitations, passwords and the steps of a deletion (`crates/entry/src/store`). Storage answers what every area asks: who an account is and whether it is served, whom a session or a token stands for, who may see a tile, and what is in it.
+
 | Offers | Hides |
 |---|---|
 | `look`: a function that reads | Which thread has the file, how many files are open, when one is made |
@@ -391,6 +394,9 @@ An agent can propose a change of its person's settings, ask for a key by its nam
 | `after`, inside a change: what happens once it is kept | That it does not happen when the change failed |
 | `Record`: a small thing of an account, with its kind, id and when it is due | Its table. A new kind needs no change to the file's form |
 | `due_now`: whose records are due | That no file has to be opened to know it |
+| `state`, `signed_in`, `token`: whether an account is served, and whom a session or a token stands for | What suspending, deleting and managing a page account have to do with it |
+| `sharing`: who may see a tile, for one person or for all of them at once | The ways in which it can be shared |
+| `tiles`: what a tile holds, what it held before, and what is proposed for it | What of it is kept, and for how long |
 | `Clock` | Real time, or that of a test |
 
 [Inside storage](#inside-storage) shows how.
@@ -543,7 +549,7 @@ flowchart TB
 
 - **An account belongs to one of at most four threads.** Everything about it is done there, one after the other, so no two changes of it ever meet. A file that takes long holds up only the accounts of its thread.
 - **The directory has one thread and one file**, because much of it changes for several accounts at once: who there is, who is signed in, who shares what with whom.
-- **A question comes as a function** and not as a message with a name. So an area keeps its SQL to itself, and storage does not grow with every area.
+- **A question comes as a function** and not as a message with a name. So an area keeps its SQL to itself, and storage does not grow with every area. A table that only one area uses is that area's, with every rule about it; storage makes it, as the form of a file is one.
 - **At most 1,000 files are open**, and fewer where the machine lets the hub open few. The one used longest ago is closed first. To open one costs more than most questions to it, so that a hub with more accounts at work than files open spends half of its time on that.
 - **Old goes by itself.** Of a conversation the newest 500 messages stay, and what a tile held before for 30 days; each has a budget, and what is over it goes, the oldest first, without making a write fail.
 

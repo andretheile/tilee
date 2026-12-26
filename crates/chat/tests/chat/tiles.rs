@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use tilee_boards::{Base, Data, TileId, Writer};
 use tilee_kit::{By, Caller, RunKind};
 
-use crate::hub::{Hub, Page, routine};
+use crate::hub::{Hub, Page, kept_messages, routine};
 
 fn items(names: &[&str]) -> Value {
     json!({ "items": names.iter().map(|name| json!({ "id": name, "text": name })).collect::<Vec<_>>() })
@@ -77,7 +77,7 @@ async fn an_answer_says_what_its_run_changed_and_whether_that_stands() {
     let answer = hub.newest("assistant").await;
     assert_eq!(answer["contents"].as_array().unwrap().iter().map(|one| &one["stands"]).collect::<Vec<_>>(), ["back", "gone"]);
     // That is how it stands now, and is asked again each time.
-    let kept = hub.kit.look("anna", |own| Ok(own.messages(Some("assistant"), 9)?.iter().any(|message| message.text().contains("stands"))));
+    let kept = hub.kit.look("anna", |own| Ok(kept_messages(own, "assistant")?.iter().any(|message| message.to_string().contains("stands"))));
     assert!(!kept.await.unwrap());
 }
 

@@ -25,14 +25,15 @@ use tilee_kit::secrets::random_secret;
 use tilee_kit::{Answer, Deleted, Deleting, Everyone, Kit, Password, Time};
 use tilee_rules::email::EmailAddress;
 use tilee_rules::mails::{Mail, Workspace};
-use tilee_storage::deleting::{Begun, By, Deletion, With};
-use tilee_storage::{Kind, Outcome, WorkspaceMode};
+use tilee_storage::{Kind, WorkspaceMode};
 use tilee_workspaces::Workspaces;
 use tokio::task::spawn_blocking;
 use tokio::time::{interval, timeout};
 
 use crate::entry::{Entry, handle_in};
 use crate::invitations::tell_operators;
+use crate::store::Outcome;
+use crate::store::deleting::{self, Begun, By, Deletion, With};
 pub(crate) use by_operator::{Goes, another_handle, command, unknown};
 use retired::Retired;
 use wiping::Wiping;
@@ -146,7 +147,7 @@ impl Done {
 /// of the change in which it is decided. What comes back are all accounts that go, first the one that was asked for.
 pub(crate) fn mark(kit: &Arc<Kit>, everyone: &Everyone<'_>, account: &str, asker: &Asker<'_>, with: &With) -> Answer<Outcome<Vec<String>>> {
     let by = if matches!(asker, Asker::Person) { By::Person } else { By::Admin };
-    let Begun { accounts, taken_off } = match everyone.begin_deletion(account, by, with, true)? {
+    let Begun { accounts, taken_off } = match deleting::begin_deletion(everyone, account, by, with, true)? {
         Ok(begun) => begun,
         Err(refused) => return Ok(Err(refused)),
     };
@@ -218,7 +219,7 @@ impl Deletions {
     /// Looks at every mark, and goes on with those that nobody works on.
     async fn look(self: Arc<Self>) -> Answer<()> {
         let kit = &self.entry.kit;
-        let marks = kit.look_at_all(|everyone| Ok(everyone.deletions()?)).await?;
+        let marks = kit.look_at_all(|everyone| Ok(deleting::deletions(everyone)?)).await?;
         let new: Vec<_> = {
             let mut known = self.known();
             known.retain(|account, known| known.goes_on || marks.iter().any(|mark| mark.user == *account));
@@ -289,10 +290,9 @@ impl Deletions {
     /// Notes that a step is done, with what `work` does in the same change, unless another hub took over.
     async fn notes(self: &Arc<Self>, mark: &Arc<Deletion>, done: Done, work: impl FnOnce(&Self, &Everyone<'_>) -> Answer<()> + Send + 'static) -> Answer<()> {
         let (this, mark) = (Arc::clone(self), Arc::clone(mark));
-        let note = self
-            .entry
-            .kit
-            .change_all(move |everyone| everyone.erasing(|| if everyone.step(&mark.user, &mark.step, done.word(), &this.owner)? { work(&this, everyone) } else { Ok(()) }));
+        let note = self.entry.kit.change_all(move |everyone| {
+            everyone.erasing(|| if deleting::step(everyone, &mark.user, &mark.step, done.word(), &this.owner)? { work(&this, everyone) } else { Ok(()) })
+        });
         note.await
     }
 
@@ -310,8 +310,8 @@ impl Deletions {
         let leave = self.entry.kit.change_all(move |everyone| {
             let Some(profile) = everyone.account(&about.user)? else { return Ok(()) };
             if let Some(job) = this.workspaces.leave(everyone, &profile)? {
-                everyone.keep_job(&about.user, &job)?;
-                everyone.step(&about.user, &about.step, Done::Left.word(), &this.owner)?;
+                deleting::keep_job(everyone, &about.user, &job)?;
+                deleting::step(everyone, &about.user, &about.step, Done::Left.word(), &this.owner)?;
             }
             Ok(())
         });
@@ -330,7 +330,7 @@ impl Deletions {
             if let Some(address) = about.mail_to.as_deref().and_then(EmailAddress::read) {
                 this.entry.post.forget(everyone, &address)?;
             }
-            Ok(everyone.erase(&about)?)
+            Ok(deleting::erase(everyone, &about)?)
         });
         erase.await
     }
@@ -370,10 +370,10 @@ impl Deletions {
                 }
                 _ => 0,
             };
-            if everyone.step(&mark.user, &mark.step, Done::Settled.word(), &this.owner)? && days > 0 {
-                everyone.keep_days(&mark.user, days)?;
+            if deleting::step(everyone, &mark.user, &mark.step, Done::Settled.word(), &this.owner)? && days > 0 {
+                deleting::keep_days(everyone, &mark.user, days)?;
                 // Its place on the server is free now.
-                everyone.keep_job(&mark.user, "removed")?;
+                deleting::keep_job(everyone, &mark.user, "removed")?;
             }
             Ok(())
         });
@@ -403,7 +403,7 @@ impl Deletions {
         let kit = &self.entry.kit;
         let keep = kit.tuning.wait("deletion-keep", KEEP);
         let (this, about) = (Arc::clone(self), Arc::clone(mark));
-        let finish = kit.change_all(move |everyone| Ok(everyone.now() >= about.step_at + keep && everyone.end_deletion(&about.user, &this.owner)?));
+        let finish = kit.change_all(move |everyone| Ok(everyone.now() >= about.step_at + keep && deleting::end_deletion(everyone, &about.user, &this.owner)?));
         if !finish.await? {
             return Ok(());
         }
@@ -445,7 +445,7 @@ impl Working<'_> {
         let (owner, account, lease) = (Arc::clone(&self.all.owner), self.account.to_owned(), self.lease);
         let take = self.all.entry.kit.change_all(move |everyone| {
             let until: Time = everyone.now() + lease;
-            Ok(if everyone.lease(&account, &owner, until)? { everyone.deletion(&account)? } else { None })
+            Ok(if deleting::lease(everyone, &account, &owner, until)? { deleting::deletion(everyone, &account)? } else { None })
         });
         take.await
     }
@@ -466,7 +466,7 @@ impl Working<'_> {
 impl Drop for Working<'_> {
     fn drop(&mut self) {
         let (owner, account) = (Arc::clone(&self.all.owner), self.account.to_owned());
-        drop(self.all.entry.kit.change_all(move |everyone| Ok(everyone.release(&account, &owner)?)));
+        drop(self.all.entry.kit.change_all(move |everyone| Ok(deleting::release(everyone, &account, &owner)?)));
         if let Some(known) = self.all.known().get_mut(self.account) {
             known.goes_on = false;
         }

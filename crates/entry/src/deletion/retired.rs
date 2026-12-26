@@ -6,8 +6,10 @@ use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use tilee_kit::{Answer, Kit};
-use tilee_storage::deleting::Retired as Handle;
+use tilee_storage::Retired as Handle;
 use tokio::task::spawn_blocking;
+
+use crate::store::deleting;
 
 pub struct Retired(PathBuf);
 
@@ -27,7 +29,7 @@ impl Retired {
         });
         let begin = kit.change_all(move |everyone| {
             everyone.keep_retired(&kept)?;
-            for accounts in everyone.delete_again()? {
+            for accounts in deleting::delete_again(everyone)? {
                 let named: Vec<_> = accounts.iter().map(|account| format!("@{account}")).collect();
                 let so = "its handle is retired, so a restored database brought it back; it is deleted again";
                 log.info("account.restored", &[("account", &named.join(" ")), ("so", &so)]);

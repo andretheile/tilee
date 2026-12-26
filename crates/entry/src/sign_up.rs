@@ -20,14 +20,13 @@ use tilee_kit::{Answer, Password, Refusal, Routes, Who};
 use tilee_rules::clock::Zone;
 use tilee_rules::email::EmailAddress;
 use tilee_rules::{Language, own_words, text};
-use tilee_storage::NewAddress;
-use tilee_storage::joining::NewPerson;
 
 use crate::codes::{Claim, Codes, Holder, Proven, Wants, no_challenge};
 use crate::entry::{Entry, FromOutside, SignedIn, WithCookies, language_of};
 use crate::identities::{Identities, Waiting};
 use crate::joining::{Joining, Problem, Unfit};
 use crate::passwords::{Chosen, Passwords};
+use crate::store::joining::{self, NewAddress, NewPerson};
 
 const BODY: usize = 16 * 1024;
 /// Nothing longer is looked at for a handle.
@@ -174,7 +173,7 @@ impl SignUp {
     }
 
     async fn show_invite(State(this): State<Arc<Self>>, Path(code): Path<String>) -> Answer<Json<Link>> {
-        let invitation = this.entry.kit.look_at_all(move |everyone| Ok(everyone.open_invitation(&hash(&code))?)).await?;
+        let invitation = this.entry.kit.look_at_all(move |everyone| Ok(joining::open_invitation(everyone, &hash(&code))?)).await?;
         let is_valid = invitation.is_some();
         Ok(Json(Link { valid: is_valid, handle: invitation.and_then(|invitation| invitation.handle), address: this.entry.post.is_set_up() }))
     }

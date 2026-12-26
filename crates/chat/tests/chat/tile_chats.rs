@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 use tilee_chat::Standing;
 
-use crate::hub::{Hub, Page, TileChat, routine, said, tile_chat};
+use crate::hub::{Hub, Page, TileChat, kept_messages, routine, said, tile_chat};
 
 /// At a place of the board.
 fn at(tile: &str, x: u32) -> Value {
@@ -164,6 +164,6 @@ async fn a_message_whose_chat_went_meanwhile_is_not_answered() {
     hub.change(|_, own| Ok(own.delete::<TileChat>("todo")?)).await;
     hub.ends(&going, "Yes.").await;
     assert_eq!(runner.hears().await["run"], json!(after));
-    let left = hub.change(|_, own| Ok(own.messages(Some("assistant:todo"), 9)?.len())).await;
+    let left = hub.change(|_, own| Ok(kept_messages(own, "assistant:todo")?.len())).await;
     assert_eq!(left, 0);
 }
