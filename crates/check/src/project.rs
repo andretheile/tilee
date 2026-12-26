@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tilee_rules::hash::{Sha256, sha256};
@@ -44,8 +45,9 @@ impl From<Project> for Written {
 }
 
 /// A project as a page shows it, before somebody says yes to it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "EntryProjectView")]
 pub struct ShownProject {
     pub name: Name,
     /// The main package, and its version.
@@ -57,7 +59,7 @@ pub struct ShownProject {
     pub lock_sha256: Sha256,
     pub hosts: Hosts,
     pub purpose: String,
-    /// What the page sends back with the yes: [`Project::yes`].
+    /// What the page sends back with the yes.
     pub digest: String,
 }
 

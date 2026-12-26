@@ -17,6 +17,7 @@ mod project;
 
 use std::collections::{BTreeMap, HashSet};
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tilee_rules::hash::Sha256;
@@ -92,7 +93,8 @@ impl<T> Worded<T> {
 }
 
 /// What a card says of an idea.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "CardWords")]
 pub struct Words {
     pub title: String,
     pub description: String,

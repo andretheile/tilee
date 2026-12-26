@@ -13,7 +13,7 @@ use tempfile::TempDir;
 use tilee_boards::Boards;
 use tilee_channels::Channels;
 use tilee_kit::settings::Env;
-use tilee_kit::{Answer, By, Caller, Clock, Confirmed, Kit, Log, Refusal, Run, RunKind, Token, Tuning, secrets};
+use tilee_kit::{Answer, By, Caller, Clock, Confirmed, Kit, Log, Refusal, Routes, Run, RunKind, Token, Tuning, secrets};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts};
 use tilee_workbench::Workbench;
@@ -29,6 +29,7 @@ pub struct World {
     pub workbench: Workbench,
     pub boards: Boards,
     router: Router,
+    routes: Routes,
     data: TempDir,
 }
 
@@ -91,8 +92,8 @@ impl World {
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
         let workbench = Workbench::new(&kit, &env, &channels, &workspaces, &boards).unwrap();
-        let router = channels.routes().and(workspaces.routes()).and(boards.routes()).and(workbench.routes()).takes("br_", agents).serve(&kit);
-        let world = Self { kit, workbench, boards, router, data };
+        let routes = channels.routes().and(workspaces.routes()).and(boards.routes()).and(workbench.routes()).takes("br_", agents);
+        let world = Self { router: routes.clone().serve(&kit), routes, kit, workbench, boards, data };
         let [anna, ben, club, annas, bens, clubs] = ["anna", "ben", "club", "bw_anna", "bw_ben", "bw_club"].map(secrets::hash);
         world
             .does(&format!(
@@ -157,11 +158,16 @@ impl World {
         std::fs::File::create(self.data.path().join("users").join(account).join("history.json")).unwrap().set_len(bytes).unwrap();
     }
 
+    /// What the hub answers. It is what its route says that it gives.
     pub async fn asks(&self, who: As<'_>, method: &str, path: &str, body: Value) -> Said {
         let response = self.sends(who, method, path, if body.is_null() { Vec::new() } else { serde_json::to_vec(&body).unwrap() }).await;
-        let status = response.status().as_u16();
+        let status = response.status();
         let body = response.into_body().collect().await.unwrap().to_bytes();
-        Said { status, body: serde_json::from_slice(&body).unwrap() }
+        let body = serde_json::from_slice(&body).unwrap();
+        if status.is_success() {
+            self.routes.gives(method, path, &body).unwrap_or_else(|why| panic!("{method} {path}: {why}"));
+        }
+        Said { status: status.as_u16(), body }
     }
 
     pub async fn gets(&self, who: As<'_>, path: &str) -> Said {

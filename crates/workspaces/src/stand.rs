@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use rusqlite::OptionalExtension as _;
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_kit::{Answer, Everyone, Kit, Refusal, Time};
 use tilee_storage::WorkspaceMode;
@@ -10,14 +11,16 @@ use tilee_storage::WorkspaceMode;
 use crate::{SetupChanged, Sleeping};
 
 /// How a workspace stands, as pages are told it (`workspace` in many answers, and the event of that name).
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "WorkspaceStatus")]
 pub struct Status {
     pub online: bool,
     /// When it was last heard from, which is now while it is connected; `None` when it never was.
     pub last_seen: Option<Time>,
     /// It runs on its person's own computer, and not on the server.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(extend("const" = true))]
     pub own_machine: bool,
     /// How it sleeps, on a server that has machines for workspaces.
     #[serde(skip_serializing_if = "Option::is_none")]

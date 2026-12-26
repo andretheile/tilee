@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use rusqlite::{OptionalExtension as _, Params, Row, params};
-use serde::{Serialize, Serializer};
+use schemars::JsonSchema;
+use serde::Serialize;
 use tilee_kit::{Answer, Everyone, Time};
 use tilee_storage::Text;
 
@@ -45,9 +46,14 @@ words! {
         Project = "project",
     }
 
+    #[derive(Serialize, JsonSchema)]
+    #[serde(rename_all = "snake_case")]
     pub enum SleepState { Awake = "awake", FallingAsleep = "falling_asleep", Asleep = "asleep", Waking = "waking" }
 
     /// Why it did not wake, as far as its person is told.
+    #[derive(Serialize, JsonSchema)]
+    #[serde(rename_all = "snake_case")]
+    #[schemars(rename = "WakeTrouble")]
     pub enum Trouble {
         /// Its machine could not start it, or its runner did not come.
         Start = "start",
@@ -61,18 +67,6 @@ impl Why {
     /// is done, nobody else is put to sleep to make room for it, and it is no trouble of its person's when it fails.
     pub(super) const fn is_quiet(self) -> bool {
         matches!(self, Self::Viewer | Self::Publish | Self::ScheduledRefresh)
-    }
-}
-
-impl Serialize for SleepState {
-    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
-        self.word().serialize(to)
-    }
-}
-
-impl Serialize for Trouble {
-    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
-        self.word().serialize(to)
     }
 }
 

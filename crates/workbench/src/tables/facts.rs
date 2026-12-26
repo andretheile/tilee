@@ -2,13 +2,14 @@
 
 use std::collections::BTreeSet;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tilee_rules::hash::Sha256;
 use tilee_rules::projects::List;
 use tilee_rules::text::units;
 
 /// The name of a table that can be asked for.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String")]
 pub(super) struct TableName(String);
 
@@ -30,8 +31,9 @@ impl std::ops::Deref for TableName {
 }
 
 /// What an assistant may do to the rows of a table.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "TableRight")]
 pub(super) enum Right {
     Insert,
     Update,
@@ -39,8 +41,9 @@ pub(super) enum Right {
 }
 
 /// One of them at least, always in the same order.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "BTreeSet<Right>")]
+#[schemars(inline)]
 pub(super) struct Rights(BTreeSet<Right>);
 
 impl TryFrom<BTreeSet<Right>> for Rights {
@@ -58,8 +61,9 @@ impl From<Rights> for BTreeSet<Right> {
 }
 
 /// A text of a workspace, of at most `MAX` characters. A page shows it as it is.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String")]
+#[schemars(inline)]
 pub(super) struct Short<const MAX: usize>(String);
 
 impl<const MAX: usize> TryFrom<String> for Short<MAX> {
@@ -71,8 +75,9 @@ impl<const MAX: usize> TryFrom<String> for Short<MAX> {
 }
 
 /// What the database says of a table. A person reads all of it before they say yes.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "TableFacts")]
 pub(super) struct Facts {
     table: TableName,
     pub exists: bool,
@@ -100,30 +105,34 @@ pub(super) struct Facts {
     shape: Option<Sha256>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "TableColumn")]
 struct Column {
     name: Short<128>,
     r#type: Short<64>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "TableCascade")]
 struct Cascade {
     from: Short<128>,
     on: On,
     action: Action,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(inline)]
 enum On {
     Delete,
     Update,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(inline)]
 enum Action {
     Cascade,
     #[serde(rename = "set null")]

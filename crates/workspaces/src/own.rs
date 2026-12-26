@@ -8,12 +8,11 @@ use std::time::Duration;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use axum::response::IntoResponse;
-use axum::routing::post;
-use serde::{Deserialize, Serialize};
-use serde_json::json;
+use schemars::JsonSchema;
+use serde::Serialize;
 use tilee_kit::limits::Rate;
-use tilee_kit::{Answer, Asks, Caller, Confirmed, Everyone, Password, Place, Refusal, Routes, Sent, Time, Who};
+use tilee_kit::typed::{Body, post};
+use tilee_kit::{Answer, Asks, Caller, Confirmed, Everyone, Place, Refusal, Routes, Time, Who, WithPassword};
 use tilee_rules::mails::Mail;
 use tilee_storage::{self as storage, Profile, WorkspaceMode, WorkspaceRequest};
 
@@ -28,7 +27,7 @@ pub(crate) fn tokens_a_day() -> Rate<Arc<str>> {
 }
 
 /// What a person has chosen for their board, and what else they may choose.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Pairing {
     mode: WorkspaceMode,
@@ -105,15 +104,10 @@ impl Workspaces {
     }
 
     /// Has the person show again that it is them, as whoever has the token has their board.
-    async fn confirms(&self, asks: Asks, sent: Sent) -> Answer<Confirmed> {
-        #[derive(Default, Deserialize)]
-        struct With {
-            #[serde(default)]
-            password: Password,
-        }
+    async fn confirms(&self, asks: Asks, sent: Body<WithPassword>) -> Answer<Confirmed> {
         let (this, caller) = (self.clone(), asks.caller.clone());
         self.kit.look_at_all(move |everyone| this.may_have_own(everyone, &caller)).await?;
-        let With { password } = sent.json_if_any(16 * 1024).await?;
+        let WithPassword { password } = sent.json_if_any(16 * 1024).await?;
         self.kit.confirm(asks, password, Place::Workspace).await
     }
 
@@ -134,8 +128,27 @@ impl Workspaces {
     }
 }
 
+/// The one answer that has the token in it.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "WorkspaceToken")]
+struct Made {
+    token: String,
+    hub_url: String,
+    created_at: Time,
+    mode: WorkspaceMode,
+}
+
+/// Where the board lives from now on.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "WorkspaceMoved")]
+struct Moved {
+    ok: bool,
+    mode: WorkspaceMode,
+}
+
 /// Makes a token for a workspace of the person's own, or a new one. Whoever is connected with the one before goes at once.
-async fn make_token(State(workspaces): State<Workspaces>, asks: Asks, sent: Sent) -> Answer<impl IntoResponse> {
+async fn make_token(State(workspaces): State<Workspaces>, asks: Asks, sent: Body<WithPassword>) -> Answer<(StatusCode, Confirmed, Json<Made>)> {
     let (caller, kit) = (asks.caller.clone(), Arc::clone(&workspaces.kit));
     let confirmed = workspaces.confirms(asks, sent).await?;
     workspaces.made.take(Arc::clone(&caller.account), kit.clock.now()).map_err(|wait| {
@@ -152,12 +165,12 @@ async fn make_token(State(workspaces): State<Workspaces>, asks: Asks, sent: Sent
         Ok((token, everyone.now()))
     });
     let (token, created_at) = made.await?;
-    let made = json!({ "token": token, "hubUrl": kit.settings.origin.as_str(), "createdAt": created_at, "mode": WorkspaceMode::Byo });
+    let made = Made { token, hub_url: kit.settings.origin.as_str().to_owned(), created_at, mode: WorkspaceMode::Byo };
     Ok((StatusCode::CREATED, confirmed, Json(made)))
 }
 
 /// Ends it, and the board is on the hub again.
-async fn end_token(State(workspaces): State<Workspaces>, asks: Asks, sent: Sent) -> Answer<impl IntoResponse> {
+async fn end_token(State(workspaces): State<Workspaces>, asks: Asks, sent: Body<WithPassword>) -> Answer<(Confirmed, Json<Moved>)> {
     let (caller, kit) = (asks.caller.clone(), Arc::clone(&workspaces.kit));
     let confirmed = workspaces.confirms(asks, sent).await?;
     let ended = kit.change_all(move |everyone| {
@@ -174,11 +187,11 @@ async fn end_token(State(workspaces): State<Workspaces>, asks: Asks, sent: Sent)
         Ok(())
     });
     ended.await?;
-    Ok((confirmed, Json(json!({ "ok": true, "mode": WorkspaceMode::Hub }))))
+    Ok((confirmed, Json(Moved { ok: true, mode: WorkspaceMode::Hub })))
 }
 
 /// Has the server make a workspace for the person, while it has places left.
-async fn ask_for_one(State(workspaces): State<Workspaces>, caller: Caller) -> Answer<impl IntoResponse> {
+async fn ask_for_one(State(workspaces): State<Workspaces>, caller: Caller) -> Answer<(StatusCode, Json<Moved>)> {
     let kit = Arc::clone(&workspaces.kit);
     let asked = kit.change_all(move |everyone| {
         let person = workspaces.may_choose(everyone, &caller)?;
@@ -196,7 +209,7 @@ async fn ask_for_one(State(workspaces): State<Workspaces>, caller: Caller) -> An
         Ok(())
     });
     asked.await?;
-    Ok((StatusCode::ACCEPTED, Json(json!({ "ok": true, "mode": WorkspaceMode::Provisioned }))))
+    Ok((StatusCode::ACCEPTED, Json(Moved { ok: true, mode: WorkspaceMode::Provisioned })))
 }
 
 fn not_signed_in() -> Refusal {

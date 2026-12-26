@@ -1,5 +1,6 @@
 //! A job that runs, or ran.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tilee_channels::Notice;
@@ -23,8 +24,9 @@ const MESSAGE: usize = 500;
 const SENT: usize = 4000;
 
 /// As the pages see it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "JobRun")]
 pub(super) struct Run {
     pub id: String,
     pub widget: String,
@@ -54,8 +56,9 @@ pub(super) struct Run {
     pub put_away: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "JobState")]
 enum State {
     Running,
     Done,
@@ -63,8 +66,9 @@ enum State {
     Stopped,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "JobEndCode")]
 enum Why {
     /// The runner did not start it: the job is another one there than the person was shown.
     JobChanged,

@@ -10,10 +10,12 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Answer, Caller, Everyone, Own, Refusal, Time};
 use tilee_rules::board::TileRef;
+use tilee_rules::data_changes::Changes;
 use tilee_rules::intake::Unsure;
 use tilee_rules::text;
 use tilee_storage::Json;
@@ -66,28 +68,56 @@ pub struct Proposed {
 }
 
 /// A proposal as it stands now.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "ProposedContents")]
 pub struct Waiting {
     pub id: i64,
+    /// As the person's board names it.
     pub tile: String,
     pub at: Time,
+    /// What it was made from, such as the name of a file.
     pub from: String,
     pub run: String,
     pub conversation: String,
+    /// The one whose run made it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub routine: Option<String>,
-    /// `open`, or `changed` when the tile changed since. Of one that waits no more, what became of it.
-    pub state: String,
+    pub state: Stands,
+    /// What taking it over changes, or changed; null when that cannot be told, and once the answer was no.
+    #[schemars(with = "Option<Changes>")]
     pub changes: Option<Json>,
     /// It was taken over, and what was there before can be put back.
     #[serde(skip_serializing_if = "is_not")]
+    #[schemars(extend("const" = true))]
     pub undo: bool,
+    /// What the tile's own reader was not sure of in the file.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unsure: Option<Unsure>,
     /// The tile's own reader made it, and can do so again.
     #[serde(skip_serializing_if = "is_not")]
+    #[schemars(extend("const" = true))]
     pub reader: bool,
+}
+
+/// How it stands with a proposal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(rename = "ProposedState")]
+pub enum Stands {
+    Open,
+    /// It waits still, but the tile changed since, so that it can only be made again.
+    Changed,
+    Taken,
+    /// It was taken over, and that was undone.
+    Back,
+    No,
+    /// The person wants it made again.
+    Again,
+    /// A newer one took its place.
+    Replaced,
+    /// It is not kept any longer, or the tile is no longer the person's to change.
+    Gone,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref, reason = "serde gives a reference")]
@@ -96,9 +126,7 @@ fn is_not(flag: &bool) -> bool {
 }
 
 pub(crate) const OPEN: &str = "open";
-const CHANGED: &str = "changed";
 const TAKEN: &str = "taken";
-const GONE: &str = "gone";
 
 /// A tile as the person may change it now.
 struct Now {
@@ -189,7 +217,7 @@ impl Boards {
     /// One that still waits, with the contents, for a person who looks at it.
     pub(crate) async fn proposal(&self, account: &Arc<str>, id: i64) -> Answer<(Waiting, Data)> {
         let (_, data) = self.waits(account, id).await?;
-        let made = self.proposed(account).await?.into_iter().find(|made| made.id == id && made.state != GONE);
+        let made = self.proposed(account).await?.into_iter().find(|made| made.id == id && made.state != Stands::Gone);
         Ok((made.ok_or_else(not_kept)?, data))
     }
 
@@ -261,9 +289,14 @@ impl Boards {
 fn waiting(now: Option<&Now>, made: tiles::Proposal) -> Answer<Waiting> {
     let read: Option<Read> = made.read.as_ref().map(Json::read).transpose()?;
     let state = match (&*made.state, now) {
-        (OPEN, None) => GONE,
-        (OPEN, Some(now)) if now.is_past(made.base, made.data_version) => CHANGED,
-        (state, _) => state,
+        (OPEN, Some(now)) if now.is_past(made.base, made.data_version) => Stands::Changed,
+        (OPEN, Some(_)) => Stands::Open,
+        (TAKEN, _) => Stands::Taken,
+        ("back", _) => Stands::Back,
+        ("no", _) => Stands::No,
+        ("again", _) => Stands::Again,
+        ("replaced", _) => Stands::Replaced,
+        _ => Stands::Gone,
     };
     let is_there_still = |taken: Taken| taken.earlier.is_some() && now.is_some_and(|now| now.updated_at == Some(taken.at));
     let unsure = |Unsure { mut names, count }| {
@@ -273,9 +306,9 @@ fn waiting(now: Option<&Now>, made: tiles::Proposal) -> Answer<Waiting> {
     Ok(Waiting {
         id: made.id,
         at: made.at,
-        undo: state == TAKEN && made.taken.is_some_and(is_there_still),
-        changes: made.changes.filter(|_| state != GONE),
-        state: state.to_owned(),
+        undo: state == Stands::Taken && made.taken.is_some_and(is_there_still),
+        changes: made.changes.filter(|_| state != Stands::Gone),
+        state,
         reader: read.is_some(),
         unsure: read.and_then(|read| read.unsure).map(unsure),
         tile: made.tile,

@@ -16,6 +16,7 @@
 //! The page decides too which files a reader takes (`shell/src/rules/intake.ts`); `docs/test-vectors/intake.json` has the cases for
 //! both.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -35,7 +36,7 @@ const UNSURE_MAX: usize = 40;
 const REFUSAL_MAX: usize = 240;
 
 /// The reader that a tile has.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Intake {
     pub command: String,
     /// The ends of the names of the files that it reads.
@@ -52,7 +53,7 @@ pub enum Answer {
 }
 
 /// What a reader was not sure of: the first of them by name, and how many there are.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Unsure {
     pub names: Vec<String>,
     pub count: usize,
@@ -60,6 +61,7 @@ pub struct Unsure {
 
 words! {
     /// Why a file was not read, which the page says in the person's words.
+    #[schemars(rename = "IntakeFailure")]
     Failure, "a reason why a file is not read" {
         /// The workspace has no closed place in which a reader could run.
         Fence = "fence",

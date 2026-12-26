@@ -42,14 +42,16 @@ use std::time::Duration;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
-use axum::routing::{get, patch, post};
+use axum::routing::{get, post};
 use axum::{Json, Router};
-use serde::Deserialize;
+use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tilee_kit::limits::{Rate, Wait};
 use tilee_kit::live::{Stream, Topic};
 use tilee_kit::settings::{Env, Wrong};
+use tilee_kit::typed::{self, Body};
 use tilee_kit::{Answer, By, Caller, Deleted, Everyone, Kit, Refusal, Routes, Sent, Time, Token, Who, secrets};
 use tilee_mail::Post;
 use tilee_rules::abilities::{Abilities, Ability};
@@ -486,8 +488,8 @@ impl Workspaces {
             .at("/api/workspace/triggers", Who::WORKSPACE, get(line).with_state(self.clone()))
             .at("/api/workspace/triggers/{trigger}/result", Who::LEAVING_WORKSPACE, post(outcome).with_state(self.clone()))
             .and(answers::routes(&self.lines))
-            .at("/api/wake", Who::PERSON, post(try_again).with_state(self.clone()))
-            .at("/api/account", Who::PERSON, patch(allow_sleep).with_state(self.clone()))
+            .at("/api/wake", Who::PERSON, typed::post(try_again).with_state(self.clone()))
+            .at("/api/account", Who::PERSON, typed::patch(allow_sleep).with_state(self.clone()))
             .at("/api/admin/workspaces/{handle}/retry", Who::OPERATOR, post(make_again).with_state(self.clone()))
             .and(own::routes(self))
             .takes("bw_", move |token| signs_in.clone().signed_in(token))
@@ -505,15 +507,22 @@ async fn outcome(State(workspaces): State<Workspaces>, caller: Caller, Path(trig
     workspaces.lines.take_outcome(&caller.account, &trigger, sent).await
 }
 
+/// How the workspace of whoever wants it awake stands now.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "WakeResponse")]
+struct Waking {
+    workspace: Status,
+}
+
 /// "Try again", after the workspace did not wake. The page hears the rest as events.
-async fn try_again(State(workspaces): State<Workspaces>, caller: Caller) -> Answer<(StatusCode, Json<Value>)> {
+async fn try_again(State(workspaces): State<Workspaces>, caller: Caller) -> Answer<(StatusCode, Json<Waking>)> {
     let workspace = workspaces.kit.clone().change_all(move |everyone| {
         if let Some(machines) = &workspaces.machines {
             machines.sleep.try_again(everyone, &caller.account)?;
         }
         workspaces.status(everyone, &caller.account)
     });
-    Ok((StatusCode::ACCEPTED, Json(json!({ "workspace": workspace.await? }))))
+    Ok((StatusCode::ACCEPTED, Json(Waking { workspace: workspace.await? })))
 }
 
 /// Whoever runs the server has a workspace made again that could not be made.
@@ -532,13 +541,23 @@ async fn make_again(State(workspaces): State<Workspaces>, Path(handle): Path<Str
     Ok((StatusCode::ACCEPTED, Json(json!({ "job": queued.await? }))))
 }
 
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "AccountSettings")]
+struct Settings {
+    /// Whether the account's workspace may sleep.
+    sleep: bool,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "AccountSettingsResponse")]
+struct SettingsNow {
+    sleep: bool,
+    workspace: Status,
+}
+
 /// The account lets its workspace sleep, or no longer.
-async fn allow_sleep(State(workspaces): State<Workspaces>, caller: Caller, sent: Sent) -> Answer<Json<Value>> {
-    #[derive(Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Settings {
-        sleep: bool,
-    }
+async fn allow_sleep(State(workspaces): State<Workspaces>, caller: Caller, sent: Body<Settings>) -> Answer<Json<SettingsNow>> {
     let Settings { sleep: on } = sent.json(1024).await?;
     let workspace = workspaces.kit.clone().change_all(move |everyone| {
         match &workspaces.machines {
@@ -548,7 +567,7 @@ async fn allow_sleep(State(workspaces): State<Workspaces>, caller: Caller, sent:
         }
         workspaces.status(everyone, &caller.account)
     });
-    Ok(Json(json!({ "sleep": on, "workspace": workspace.await? })))
+    Ok(Json(SettingsNow { sleep: on, workspace: workspace.await? }))
 }
 
 /// The account's workspace with this token. `leaving`: also while the account is being deleted.

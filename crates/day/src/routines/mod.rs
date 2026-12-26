@@ -17,7 +17,6 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde_json::Value;
 use tilee_boards::{Attempt, Boards, Rest, Stored, View};
 use tilee_channels::Channels;
 use tilee_chat::{Chat, Ended, RoutineRef, Standing, Status};
@@ -29,6 +28,7 @@ use tilee_workspaces::Workspaces;
 
 use crate::arranged::Arranged;
 pub(crate) use archived::Routines as Archived;
+pub(crate) use routine::OnTile;
 use routine::Routine;
 
 /// How many routines a person has at the most.
@@ -105,7 +105,7 @@ impl Routines {
     }
 
     /// What the account's tiles show of the routines that keep them current.
-    pub(crate) fn on_tiles(own: &Account<'_>) -> Answer<BTreeMap<TileName, Value>> {
+    pub(crate) fn on_tiles(own: &Account<'_>) -> Answer<BTreeMap<TileName, OnTile>> {
         Ok(own.all::<Routine>()?.into_iter().filter_map(|routine| Some((routine.does.widget.clone()?, routine.on_its_tile()))).collect())
     }
 

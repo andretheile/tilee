@@ -10,14 +10,16 @@ use std::sync::Arc;
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::response::Json;
-use axum::routing::{delete, get, post, put};
+use axum::{Json, routing};
+use schemars::JsonSchema;
 use serde::de::{Deserializer, Error};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use tilee_boards::TileId;
+use tilee_kit::typed::{self, Body, Done, delete, get, put};
 use tilee_kit::{Answer, By, Caller, Refusal, Routes, Sent, Time, Who};
 use tilee_rules::clock::moment;
+use tilee_rules::json::{OrNull, said};
 use tilee_rules::names::TileName;
 use tilee_rules::text::units;
 
@@ -41,18 +43,18 @@ pub(crate) fn routes(sharing: &Arc<Sharing>) -> Routes {
         .at("/api/asks", Who::PERSON, get(all).post(ask).with_state(this()))
         .at("/api/asks/{ask}", Who::PERSON, delete(remove).with_state(this()))
         .at("/api/asks/{owner}/{tile}/people", Who::PERSON, get(whom).with_state(this()))
-        .at("/api/asks/prepared/{ask}/send", Who::PERSON, post(send_prepared).with_state(this()))
+        .at("/api/asks/prepared/{ask}/send", Who::PERSON, typed::post(send_prepared).with_state(this()))
         .at("/api/asks/prepared/{ask}", Who::PERSON, delete(drop_prepared).with_state(this()))
         .at("/api/asks/{ask}/answer", Who::PERSON, put(answer).with_state(this()))
-        .at("/api/asks/{ask}/again", Who::PERSON, post(again).with_state(this()))
-        .at("/api/asks/{ask}/close", Who::PERSON, post(close).with_state(this()))
-        .at("/api/asks/{ask}/stop", Who::PERSON, post(stop).with_state(this()))
+        .at("/api/asks/{ask}/again", Who::PERSON, typed::post(again).with_state(this()))
+        .at("/api/asks/{ask}/close", Who::PERSON, typed::post(close).with_state(this()))
+        .at("/api/asks/{ask}/stop", Who::PERSON, typed::post(stop).with_state(this()))
         .at("/api/me/ask-stops", Who::PERSON, get(stops).with_state(this()))
         .at("/api/me/ask-stops/{stop}", Who::PERSON, delete(unstop).with_state(this()))
-        .at("/api/workspace/asks", Who::WORKSPACE, get(all_for_run).with_state(this()))
-        .at("/api/workspace/asks/people/{tile}", Who::WORKSPACE, get(whom_for_run).with_state(this()))
-        .at("/api/workspace/asks/people/{owner}/{tile}", Who::WORKSPACE, get(whom_of_others_for_run).with_state(this()))
-        .at("/api/workspace/runs/{run}/asks", Who::WORKSPACE, post(prepare).with_state(this()))
+        .at("/api/workspace/asks", Who::WORKSPACE, routing::get(all_for_run).with_state(this()))
+        .at("/api/workspace/asks/people/{tile}", Who::WORKSPACE, routing::get(whom_for_run).with_state(this()))
+        .at("/api/workspace/asks/people/{owner}/{tile}", Who::WORKSPACE, routing::get(whom_of_others_for_run).with_state(this()))
+        .at("/api/workspace/runs/{run}/asks", Who::WORKSPACE, routing::post(prepare).with_state(this()))
 }
 
 /// Reads a text of a request.
@@ -62,7 +64,8 @@ fn short<'de, D: Deserializer<'de>>(from: D) -> Result<String, D::Error> {
 }
 
 /// The questions that a person asked, is asked, or that others ask about their tiles; and those prepared for them.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "Asks")]
 struct All {
     asks: Vec<Ask>,
     prepared: Vec<Prepared>,
@@ -73,7 +76,8 @@ async fn all(State(this): State<Arc<Sharing>>, caller: Caller) -> Answer<Json<Al
 }
 
 /// Whom somebody may ask about a tile.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "AskablePeople")]
 struct Whom {
     people: Vec<Askable>,
     /// The tile knows its people, so that a change may enter its own id of one.
@@ -105,9 +109,12 @@ impl Sharing {
     }
 }
 
-#[derive(Deserialize)]
+/// A new question, as the person wrote it.
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "AskRequest")]
 struct Asks {
+    /// By their handle.
     #[serde(deserialize_with = "short")]
     owner: String,
     #[serde(deserialize_with = "short")]
@@ -119,15 +126,18 @@ struct Asks {
     /// How many yes settle it, or 0 for everybody.
     need: f64,
     /// It is to be said that there is none.
-    #[serde(deserialize_with = "Option::deserialize")]
+    #[serde(deserialize_with = "said")]
+    #[schemars(with = "OrNull<String>")]
     until: Option<String>,
     /// The ids of those whom it is to go to.
     people: Vec<String>,
+    /// One small change of the tile's contents, which the first yes makes.
     change: Option<Value>,
+    /// The prepared one in whose place this comes, with the change that it carries.
     prepared: Option<String>,
 }
 
-async fn ask(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) -> Answer<(StatusCode, Json<Ask>)> {
+async fn ask(State(this): State<Arc<Sharing>>, caller: Caller, sent: Body<Asks>) -> Answer<(StatusCode, Json<Ask>)> {
     let Asks { owner, widget, text, answers, need, until, people, change, prepared } = sent.refused_as(WRONG).json(BODY).await?;
     let name = TileName::try_from(widget).map_err(|_| Not::Found)?;
     too_fast(&this, &caller.account)?;
@@ -139,32 +149,35 @@ async fn ask(State(this): State<Arc<Sharing>>, caller: Caller, sent: Sent) -> An
     Ok((StatusCode::CREATED, this.question_told(&caller, &question).await?))
 }
 
-#[derive(Deserialize)]
+/// Those to whom the person saw that it would go.
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "PreparedSends")]
 struct Sends {
     people: Vec<String>,
 }
 
-async fn send_prepared(State(this): State<Arc<Sharing>>, caller: Caller, Path(ask): Path<String>, sent: Sent) -> Answer<(StatusCode, Json<Ask>)> {
+async fn send_prepared(State(this): State<Arc<Sharing>>, caller: Caller, Path(ask): Path<String>, sent: Body<Sends>) -> Answer<(StatusCode, Json<Ask>)> {
     let Sends { people } = sent.refused_as(WRONG).json(BODY).await?;
     too_fast(&this, &caller.account)?;
     let question = this.send_prepared(&(&caller).into(), &ask, Some(people)).await??;
     Ok((StatusCode::CREATED, this.question_told(&caller, &question).await?))
 }
 
-async fn drop_prepared(State(this): State<Arc<Sharing>>, caller: Caller, Path(ask): Path<String>) -> Answer<Json<Value>> {
+async fn drop_prepared(State(this): State<Arc<Sharing>>, caller: Caller, Path(ask): Path<String>) -> Answer<Json<Done>> {
     this.drop_prepared(&(&caller).into(), &ask).await??;
-    Ok(done())
+    Ok(Json(Done::IT_IS))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "GivesAnswer")]
 struct Gives {
     /// The number of the answer, from 0.
     answer: i64,
 }
 
-async fn answer(State(this): State<Arc<Sharing>>, caller: Caller, Path(ask): Path<String>, sent: Sent) -> Answer<Json<Ask>> {
+async fn answer(State(this): State<Arc<Sharing>>, caller: Caller, Path(ask): Path<String>, sent: Body<Gives>) -> Answer<Json<Ask>> {
     let Gives { answer } = sent.refused_as(WRONG).json(BODY).await?;
     too_fast(&this, &caller.account)?;
     this.answer(&(&caller).into(), &ask, answer).await??;
@@ -182,32 +195,35 @@ async fn close(State(this): State<Arc<Sharing>>, caller: Caller, Path(ask): Path
     this.question_told(&caller, &ask).await
 }
 
-async fn remove(State(this): State<Arc<Sharing>>, caller: Caller, Path(ask): Path<String>) -> Answer<Json<Value>> {
+async fn remove(State(this): State<Arc<Sharing>>, caller: Caller, Path(ask): Path<String>) -> Answer<Json<Done>> {
     this.close(&(&caller).into(), &ask, true).await??;
-    Ok(done())
+    Ok(Json(Done::IT_IS))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "StopsAsks")]
 struct Stops {
     from: From,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(inline)]
 enum From {
     Tile,
     /// Whoever asked.
     Person,
 }
 
-async fn stop(State(this): State<Arc<Sharing>>, caller: Caller, Path(ask): Path<String>, sent: Sent) -> Answer<Json<Value>> {
+async fn stop(State(this): State<Arc<Sharing>>, caller: Caller, Path(ask): Path<String>, sent: Body<Stops>) -> Answer<Json<Done>> {
     let Stops { from } = sent.refused_as(WRONG).json(BODY).await?;
     this.stop(&(&caller).into(), &ask, matches!(from, From::Person)).await??;
-    Ok(done())
+    Ok(Json(Done::IT_IS))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "AskStops")]
 struct AllStops {
     stops: Vec<Stopped>,
 }
@@ -262,8 +278,4 @@ async fn prepare(State(this): State<Arc<Sharing>>, caller: Caller, Path(run): Pa
     }
     let wish: Wish = sent.refused_as(WRONG).json(BODY).await?;
     Ok((StatusCode::CREATED, Json(this.prepare(&caller, wish).await??)))
-}
-
-fn done() -> Json<Value> {
-    Json(json!({ "ok": true }))
 }

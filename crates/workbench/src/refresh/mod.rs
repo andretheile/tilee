@@ -14,9 +14,10 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use futures_util::future::BoxFuture;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
-use tilee_boards::{Board, Boards, Part, Shown, Stored, To, View};
+use serde_json::json;
+use tilee_boards::{Board, Boards, Part, Shown, Stored, To, Types, View};
 use tilee_channels::Notice;
 use tilee_kit::limits::Rate;
 use tilee_kit::live::{Event, Topic};
@@ -26,10 +27,10 @@ use tilee_rules::names::TileName;
 use tilee_storage::Everyone;
 use tilee_workspaces::{Trigger, Why, Workspaces};
 
-use crate::connectors::{Connectors, itself};
+use crate::connectors::{Connectors, Placed, itself};
 use crate::notices::List;
 use crate::stands::Refreshed;
-use status::{Report, Statuses};
+use status::{Report, Status, Statuses};
 use waking::Wakers;
 
 /// The refresh scripts of these tiles failed. What they said with their last contents may hold no longer.
@@ -270,6 +271,22 @@ impl Part for OnBoard {
             }
         })
     }
+
+    fn says(&self, types: &mut Types<'_>) {
+        types.tiles_may_have::<OnTile<'_>>();
+    }
+}
+
+/// What it says of one.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct OnTile<'a> {
+    /// How its script did.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    refresh: Option<Status>,
+    /// For one whose script runs at a connector.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    runs_at: Option<&'a Placed>,
 }
 
 impl Refreshes {
@@ -303,16 +320,13 @@ impl Refreshes {
         let mut statuses = self.kit.look(account, status::all).await?;
         let stands = self.connectors.shown(account, &mut shown.problems).await?;
         for (name, tile) in &shown.board.tiles {
-            let mut fields = |field: &str, what: Value| shown.tiles.entry(name.to_string()).or_default().set(field, what);
-            if tile.manifest.refresh.is_some() {
-                let status = statuses.remove(name).unwrap_or_default();
-                if shown.to == To::Builder {
-                    status.says_failure(name, &mut shown.problems);
-                }
-                fields("refresh", json!(status));
+            let refresh = tile.manifest.refresh.as_ref().map(|_| statuses.remove(name).unwrap_or_default());
+            if let Some(status) = refresh.as_ref().filter(|_| shown.to == To::Builder) {
+                status.says_failure(name, &mut shown.problems);
             }
-            if let Some(stand) = stands.get(name) {
-                fields("runsAt", json!(stand));
+            let runs_at = stands.get(name);
+            if refresh.is_some() || runs_at.is_some() {
+                shown.tiles.entry(name.to_string()).or_default().add(OnTile { refresh, runs_at });
             }
         }
         Ok(())

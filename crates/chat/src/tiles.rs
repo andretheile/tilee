@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tilee_boards::{Proposed, Standing, TileId, WritingRun, Written};
+use tilee_boards::{Proposed, Standing, Stands, TileId, WritingRun, Written};
 use tilee_channels::{Asker, Notice};
 use tilee_kit::{Answer, Everyone};
 use tilee_rules::board::TileRef;
@@ -90,7 +90,7 @@ impl Chat {
     /// What was proposed to a person and waits for their yes, for their bell.
     pub(crate) async fn waiting_proposals(&self, asker: &Asker) -> Answer<Vec<Notice>> {
         let mut waiting = Vec::new();
-        for proposed in self.boards.proposed(&asker.account).await?.into_iter().filter(|proposed| matches!(&*proposed.state, "open" | "changed")) {
+        for proposed in self.boards.proposed(&asker.account).await?.into_iter().filter(|proposed| matches!(proposed.state, Stands::Open | Stands::Changed)) {
             let title = match TileRef::try_from(&*proposed.tile) {
                 Ok(tile) => self.boards.title(&asker.account, &tile, asker.language).await?,
                 Err(_) => None,

@@ -39,6 +39,7 @@ pub struct Hub {
     pub day: Day,
     log: Arc<Mutex<Vec<String>>>,
     router: Router,
+    routes: Routes,
     _data: TempDir,
 }
 
@@ -134,8 +135,8 @@ impl Hub {
         let workbench = Arc::new(Workbench::new(&kit, &env, &channels, &workspaces, &boards).unwrap());
         let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench);
         let day = Day::new(&kit, &channels, &boards, &workspaces, &workbench, &chat);
-        let router = boards.routes().and(channels.routes()).and(day.routes()).and(acts(&chat, &workspaces)).serve(&kit);
-        Self { kit, boards, clock, day, log, router, _data: data }
+        let routes = boards.routes().and(channels.routes()).and(day.routes()).and(acts(&chat, &workspaces));
+        Self { router: routes.clone().serve(&kit), routes, kit, boards, clock, day, log, _data: data }
     }
 
     /// Everyone's sessions and shares may be changed behind the hub's back.
@@ -163,12 +164,16 @@ impl Hub {
         }
     }
 
-    /// The status, and the JSON.
+    /// The status, and the JSON. It is what its route says that it gives.
     pub async fn asks(&self, who: &str, method: &str, path: &str, body: Value) -> (u16, Value) {
         let response = self.answers(who, method, path, if body.is_null() { Body::empty() } else { body.to_string().into() }).await;
-        let status = response.status().as_u16();
+        let status = response.status();
         let body = to_bytes(response.into_body(), 10_000_000).await.unwrap();
-        (status, serde_json::from_slice(&body).unwrap_or_else(|_| String::from_utf8_lossy(&body).into()))
+        let body = serde_json::from_slice(&body).unwrap_or_else(|_| String::from_utf8_lossy(&body).into());
+        if status.is_success() {
+            self.routes.gives(method, path, &body).unwrap_or_else(|why| panic!("{method} {path}: {why}"));
+        }
+        (status.as_u16(), body)
     }
 
     /// The same for what is to be taken.

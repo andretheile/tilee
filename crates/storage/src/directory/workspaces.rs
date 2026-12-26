@@ -3,6 +3,7 @@
 //! be done is kept with the account.
 
 use rusqlite::{OptionalExtension, params};
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_clock::Time;
 
@@ -78,7 +79,7 @@ pub struct Places {
 }
 
 /// Somebody asked for a workspace that the server makes.
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceRequest {
     pub requested_at: Time,
