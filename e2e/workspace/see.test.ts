@@ -69,11 +69,12 @@ describe("a builder's look at its tile", { timeout: 60_000 }, () => {
     const run = await chat.says('Look at it [fake:run /files/do.sh]');
     const opens = () => workspace.asRoot('setpriv --reuid=claude --regid=claude --init-groups head -c 4 /tmp/board/builder/see/paint.png | tail -c 3').catch(() => '');
     await waitFor(async () => (await opens()) === 'PNG', 30_000);
-    await workspace.sh('touch /files/opened');
+    // Not as the user of the run's commands: the end of the run ends whatever that one has running, and this too.
+    await workspace.asRoot('touch /files/opened');
     await run.answer();
 
     await writes('index.html', PAINT.replace('data.colour', '"#00a000"'));
-    await hears('bin/board see paint');
+    expect(await hears('bin/board see paint')).toContain('exit 0');
     expect((await picture()).tile).toEqual([0, 0xa0, 0]);
   });
 
