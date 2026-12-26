@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chunk, whenBuildServed } from '../src/chunks.ts';
+import { circleOf } from '../vite.config.ts';
 import { SHELL_SRC } from './i18n-scan.ts';
 
 /** The names in the braces of a statement that are more than types, as the other file calls them. */
@@ -82,5 +83,13 @@ describe('a part that loads on its own', () => {
     expect(part.loaded).toBe(loaded);
     expect(await part()).toBe(loaded);
     expect(asked).toBe(2);
+  });
+});
+
+describe('the files of the build', () => {
+  it('may share a file, and are named when they import each other in a circle', () => {
+    expect(circleOf({ page: ['board', 'words'], board: ['words'], words: [] })).toBeNull();
+    expect(circleOf({ page: ['board'], board: ['words'], words: ['stream'], stream: ['board'] })).toEqual(['board', 'words', 'stream']);
+    expect(circleOf({ page: [], board: ['board'] })).toEqual(['board']);
   });
 });
