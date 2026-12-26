@@ -202,7 +202,7 @@ Each of these goes in `.env`, is optional, and reaches the hub through `compose.
 | `MAX_WORKSPACES` | How many workspaces this server runs. A workspace on the server, an account made by an invitation and an open invitation each take a place; with none left, no invitation and no such workspace can be made | `8` |
 | `MAX_ACCOUNTS` | How many accounts the server holds, persons and page accounts together (1 to 100000) | `1000` |
 | `MAX_PEOPLE` | How many people the server holds: persons' accounts, page accounts not counted (1 to 100000, at most `MAX_ACCOUNTS`, which still counts every account). A new person needs room under both | no such limit: `MAX_ACCOUNTS` alone |
-| `MAX_SIGNUPS_PER_DAY` | How many codes open sign-ups may ask for in 24 hours, from everyone together (0 to 1000); besides, at most 5 a day from one client address (an IPv6 /64), at most a fifth of them from one IPv6 /48, and no second code to one address within 10 minutes. `MAIL_PER_HOUR` ([Mail](#mail)) limits them by the hour too | `100` |
+| `MAX_SIGNUPS_PER_DAY` | How many codes open sign-ups may ask for in 24 hours, from everyone together (0 to 1000); besides, at most a twenty-fifth of them, and 5 in any case, from one client address (an IPv6 /64; behind one there may be a whole office), at most a fifth from one IPv6 /48, and no second code to one address within 10 minutes. `MAIL_PER_HOUR` ([Mail](#mail)) limits them by the hour too | `100` |
 | `ACCOUNTS_LEFT_SHOWN` | `on`: with `REGISTRATION=open`, the sign-in page and the first screen of the sign-up say how many people's accounts are left (of `MAX_PEOPLE`, and of `MAX_ACCOUNTS`; "99 boards are left on this server"), and with none left, that none is. This tells anyone how many accounts the server has. `off`: no number. Without open registration it does nothing | `on` |
 | `MAX_PAGE_ACCOUNTS` | How many page accounts (an account for a thing, such as a club) one person may manage | `5` |
 | `PAGES` | `on`: every account may switch on a public page of its own at `https://BOARD_HOST/<handle>` and choose per tile what is on it. Nothing becomes public by this switch alone. `off` again: no page exists, and what accounts chose is kept for when it comes back | `off` |
@@ -249,7 +249,7 @@ With `REGISTRATION=open`, a link to your server in a place that many read brings
 | Asks for a workspace on your server | `MAX_WORKSPACES`, then `PROVISION_MAX_WORKSPACES` and `PROVISION_CREATES_PER_DAY` | `MAX_WORKSPACES` to as many as you want to run for good, and the other two no lower. With no place left, people keep their board on the hub and can connect a workspace of their own |
 | Uses it | `PROVISION_MEMORY_BUDGET` | No more than the machine has beside everything else that runs on it. Beyond the budget, people wait; beyond the machine's memory, the kernel ends programs, and the hub may be one of them |
 
-Behind a proxy, look first that the hub sees each visitor's own address ([Behind Cloudflare](#behind-cloudflare)): if all seem to come from one, 5 can sign up in a day. While they come, `docker logs board-hub 2>&1 | grep -E 'hour-full|signups-full'` shows whether the limits turn anyone away.
+Behind a proxy, look first that the hub sees each visitor's own address ([Behind Cloudflare](#behind-cloudflare)): if all seem to come from one, a twenty-fifth of `MAX_SIGNUPS_PER_DAY` can sign up in a day, or 5. While they come, `docker logs board-hub 2>&1 | grep -E 'hour-full|signups-full'` shows whether the limits turn anyone away.
 
 ### Tiles' libraries
 

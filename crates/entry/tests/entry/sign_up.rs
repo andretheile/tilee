@@ -325,6 +325,21 @@ async fn a_stranger_can_have_little_mail_sent() {
 }
 
 #[tokio::test]
+async fn many_behind_one_address_can_sign_up_on_a_day_for_many() {
+    for (a_day, at_most) in [("100", 5), ("300", 12)] {
+        let world = World::with(&[&OPEN[..], &[("MAX_SIGNUPS_PER_DAY", a_day), ("MAIL_PER_HOUR", "1000")]].concat()).await;
+        let mut all = Vec::new();
+        for n in 0..=at_most {
+            // Within an hour a client is sent ten codes at most.
+            world.later(MINUTE * 10);
+            all.push(world.browser().wants_account(None, &format!("a{n}@example.org")).await.status);
+        }
+        assert_eq!(all, [vec![202; at_most], vec![429]].concat(), "{a_day}");
+        assert_eq!(world.browser().from(2).wants_account(None, "b@example.org").await.status, 202);
+    }
+}
+
+#[tokio::test]
 async fn whoever_has_a_network_of_their_own_leaves_the_day_to_others() {
     let world = World::with(&[&OPEN[..], &[("MAX_SIGNUPS_PER_DAY", "50"), ("MAIL_PER_HOUR", "1000")]].concat()).await;
     let asks = async |from: String, n: usize| world.browser().at(&from).wants_account(None, &format!("a{n}@example.org")).await;
