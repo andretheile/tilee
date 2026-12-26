@@ -18,6 +18,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::json;
 use tilee_boards::{Board, Part, Shown, Stored, View};
@@ -94,37 +95,47 @@ struct Switch {
 }
 
 /// A playbook as its person sees it.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "PlaybookInfo")]
 struct Seen {
     widget: String,
+    /// The tile's, or its name.
     title: String,
     state: OnOff,
     /// It is not so yet: the workspace was asked, or is not there.
     pending: bool,
-    /// None when it has not the form of one, so that something could be hidden in it.
+    /// Null when it has not the form of one, so that something could be hidden in it.
     text: Option<String>,
+    /// Of the text. To switch it on takes this, so that nothing else is switched on than what was read.
     sha256: String,
     off_since: Option<Time>,
+    /// It is off, and the builder wrote it again since: this is the new text.
     rewritten: bool,
+    /// Null for one that the builder wrote.
     taken: Option<SeenTaken>,
 }
 
-#[derive(Clone, Copy, PartialEq, Serialize)]
+#[derive(Clone, Copy, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(inline)]
 enum OnOff {
     On,
     Off,
 }
 
-#[derive(Serialize)]
+/// The idea of the gallery that a playbook came with, and its person's word on it.
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "TakenPlaybook")]
 struct SeenTaken {
     entry: String,
     version: i64,
+    /// When the person said yes to it; null after a no.
     agreed_at: Option<Time>,
     /// It is another one now, and so the person's own.
     edited: bool,
+    /// The hub switched it off by itself.
     stopped: Option<Stopped>,
     /// It cannot be switched on.
     hidden: bool,

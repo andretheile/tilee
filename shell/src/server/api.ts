@@ -78,6 +78,18 @@ export type ChangedFile = {
 /** A way to reach a person. Several are always named in this order. */
 export type ChannelName = 'telegram' | 'mail' | 'device';
 
+/** What a person has switched on, for each way that the server has. */
+export type ChannelsResponse = {
+  /** Null while the server tells no devices, or its address is not one with `https`: there a browser takes nothing. */
+  device: DeviceChannel | null;
+  /** Null while the server sends no mail. */
+  mail: MailChannel | null;
+  /** How many messages go to a person a day on one channel. */
+  perDay: number;
+  /** Null while the server has no bot. */
+  telegram: TelegramChannel | null;
+};
+
 /** What an agent does once: it answers a message, or does a routine. This is what a page sees of it. */
 export type ChatRun = {
   id: string;
@@ -284,6 +296,53 @@ export type DeclaredSetting = {
 } | {
   type: 'language';
 });
+
+export type DeviceAllowedResponse = {
+  channels: ChannelsResponse;
+  /** The device as the hub keeps it. */
+  device: DeviceEntry;
+};
+
+/** Notifications on the person's own devices. */
+export type DeviceChannel = {
+  /** The devices are told of questions from people about a tile. */
+  asks: boolean;
+  assistant: boolean;
+  devices: Array<DeviceEntry>;
+  /** The hub's public key, which a browser wants for its subscription. */
+  key: string;
+  /** How many devices there can be. */
+  max: number;
+  sentToday: number;
+  /** The devices are told when something begins to wait for the person. */
+  waits: boolean;
+};
+
+/** A device as the page sees it: neither its address nor its keys. */
+export type DeviceEntry = {
+  id: string;
+  /** Its browser and system. */
+  label: string;
+  /** When it was allowed. */
+  since: string;
+};
+
+export type DeviceKeys = {
+  p256dh: string;
+  auth: string;
+};
+
+/** A browser's `PushSubscription`. */
+export type DeviceSubscription = {
+  endpoint: string;
+  keys: DeviceKeys;
+};
+
+export type DeviceSwitches = {
+  assistant?: boolean;
+  waits?: boolean;
+  asks?: boolean;
+};
 
 /** The same, of a route that says it in a word. */
 export type Done = {
@@ -792,8 +851,21 @@ export type MadeSource = {
   token: string;
 };
 
+export type MailChannel = {
+  /** The one that the account confirmed; without one mail cannot be switched on. */
+  address: string | null;
+  assistant: boolean;
+  on: boolean;
+  sentToday: number;
+};
+
 /** The server of a mailbox that a person connects for their assistant: a host's name in lower case with a letter at the beginning of its last part. No address of a machine, no wildcard, and no port, which is always 993. */
 export type MailServer = string;
+
+export type MailSwitches = {
+  on?: boolean;
+  assistant?: boolean;
+};
 
 /** The runner's word, and the mailbox as it is after it. */
 export type MailboxAnswer = {
@@ -1168,6 +1240,40 @@ export type NotesToShow = {
 /** The answer of a route that has nothing to say but that it is done. */
 export type Nothing = Record<string, never>;
 
+/** An entry as the page gets it. */
+export type NoticeEntry = {
+  kind: string;
+  /** The same thing in another version, or a problem that happens again, has another one. */
+  key: string;
+  group: NoticeGroup;
+  at: Time | null;
+  /** Only of what is new. */
+  unread?: boolean;
+  /** Whether the person can put it away before what it is about is done. */
+  dismissable: boolean;
+};
+
+/** The parts of the list, in its order: what waits for the person's yes or sign-in, what is broken, what is new, and what is for those who run the server. */
+export type NoticeGroup = 'waiting' | 'problems' | 'new' | 'admin';
+
+export type NoticeKey = {
+  key: string;
+};
+
+export type NoticeKeys = {
+  keys: Array<string>;
+};
+
+/** The list as the page gets it. */
+export type NoticesResponse = {
+  /** Part by part, and the newest first in each. */
+  notices: Array<NoticeEntry>;
+  /** The page's own problems that the person put away. */
+  pageDismissed: Array<string>;
+  /** How much waits for the person. */
+  waiting: number;
+};
+
 /** Who put something into Today. */
 export type NowActor = 'user' | 'builder' | 'routine' | 'assistant' | 'script';
 
@@ -1230,6 +1336,45 @@ export type PageKind = 'person' | 'place' | 'plan' | 'habit' | 'topic';
 
 /** A value that `where` can compare with: no list and no object. */
 export type PlainValue = string | number | boolean | null;
+
+/** A playbook as its person sees it. */
+export type PlaybookInfo = {
+  widget: string;
+  /** The tile's, or its name. */
+  title: string;
+  state: 'on' | 'off';
+  /** It is not so yet: the workspace was asked, or is not there. */
+  pending: boolean;
+  /** Null when it has not the form of one, so that something could be hidden in it. */
+  text: string | null;
+  /** Of the text. To switch it on takes this, so that nothing else is switched on than what was read. */
+  sha256: string;
+  offSince: Time | null;
+  /** It is off, and the builder wrote it again since: this is the new text. */
+  rewritten: boolean;
+  /** Null for one that the builder wrote. */
+  taken: TakenPlaybook | null;
+};
+
+/** Why the hub switched one off by itself. */
+export type PlaybookStopped = 'dropped' | 'hidden';
+
+export type PlaybookSwitch = {
+  on: boolean;
+  /** Of the text that its person read, to switch it on. */
+  sha?: string;
+};
+
+export type PlaybookSwitched = {
+  playbook: PlaybookInfo;
+  /** What the workspace was asked, which it answers later; null when there was nothing to ask. */
+  trigger: string | null;
+};
+
+/** Those of all the person's tiles, by the tiles' names. */
+export type PlaybooksResponse = {
+  playbooks: Array<PlaybookInfo>;
+};
 
 /** Which line somebody pressed something at. */
 export type PressedLine = {
@@ -1940,6 +2085,54 @@ export type TableName = string;
 /** What an assistant may do to the rows of a table. */
 export type TableRight = 'insert' | 'update' | 'delete';
 
+/** The idea of the gallery that a playbook came with, and its person's word on it. */
+export type TakenPlaybook = {
+  entry: string;
+  version: number;
+  /** When the person said yes to it; null after a no. */
+  agreedAt: Time | null;
+  /** It is another one now, and so the person's own. */
+  edited: boolean;
+  /** The hub switched it off by itself. */
+  stopped: PlaybookStopped | null;
+  /** It cannot be switched on. */
+  hidden: boolean;
+};
+
+/** The person's chat with the server's bot. */
+export type TelegramChannel = {
+  /** Questions from people about a tile come here too, with a button for each answer. */
+  asks: boolean;
+  /** What the assistant wants to tell comes here too. */
+  assistant: boolean;
+  /** The bot's name without "@", once Telegram said it. */
+  bot: string | null;
+  paired: boolean;
+  /** Until when the last code can still be sent to the bot. The code itself is shown once, in the answer that made it. */
+  pairingUntil: Time | null;
+  sentToday: number;
+  /** When it was paired. */
+  since: string | null;
+  /** Each chat about a tile has a topic of its own there. */
+  topics: boolean;
+};
+
+/** A code as its person sees it, once. */
+export type TelegramPairingResponse = {
+  code: string;
+  /** It is good until then, and once. */
+  expiresAt: Time;
+  /** The bot's name without "@", once Telegram said it. */
+  bot: string | null;
+  /** Opens the chat with the bot and sends it the code. */
+  link: string | null;
+};
+
+export type TelegramSwitches = {
+  assistant?: boolean;
+  asks?: boolean;
+};
+
 /** A tile's name, `widgets/<name>/` in a workspace. A folder of a board, a site and a source that publishes are named by the same rule. */
 export type TileName = string;
 
@@ -2134,6 +2327,14 @@ export interface Routes {
   'POST /api/agents/logins/{id}/cancel': { answer: Cancelled };
   'POST /api/agents/logins/{id}/code': { body: Sealed; answer: Trigger };
   'DELETE /api/arranged': { answer: ArrangedDropped };
+  'GET /api/channels': { answer: ChannelsResponse };
+  'PATCH /api/channels/device': { body: DeviceSwitches; answer: ChannelsResponse };
+  'POST /api/channels/device': { body: DeviceSubscription; answer: DeviceAllowedResponse };
+  'DELETE /api/channels/device/{device}': { answer: ChannelsResponse };
+  'PATCH /api/channels/mail': { body: MailSwitches; answer: ChannelsResponse };
+  'DELETE /api/channels/telegram': { answer: ChannelsResponse };
+  'PATCH /api/channels/telegram': { body: TelegramSwitches; answer: ChannelsResponse };
+  'POST /api/channels/telegram/pairing': { answer: TelegramPairingResponse };
   'GET /api/connectors': { answer: Connectors };
   'POST /api/connectors': { body: ConnectorAsked; answer: ConnectorToken };
   'DELETE /api/connectors/{id}': { body: WithPassword; answer: Done };
@@ -2178,6 +2379,10 @@ export interface Routes {
   'POST /api/notes/unshow': { body: NotesToHide; answer: Done };
   'PUT /api/notes/wish': { body: AssistantWished; answer: AssistantWishes };
   'GET /api/notes/wishes': { answer: AssistantWishes };
+  'GET /api/notices': { answer: NoticesResponse };
+  'POST /api/notices/clear': { body: NoticeKeys; answer: NoticesResponse };
+  'POST /api/notices/dismiss': { body: NoticeKey; answer: NoticesResponse };
+  'POST /api/notices/seen': { body: NoticeKeys; answer: NoticesResponse };
   'PUT /api/now-lines': { body: SaidByTile; answer: SaidLines };
   'POST /api/now-lines/dismiss': { body: PressedLine; answer: Nothing };
   'POST /api/now-lines/done': { body: PressedLine; answer: FinishedLine };
@@ -2185,6 +2390,8 @@ export interface Routes {
   'POST /api/now-lines/undo': { body: Undo; answer: Nothing };
   'DELETE /api/now-note': { answer: Nothing };
   'DELETE /api/now/{tile}': { answer: NowEntries };
+  'GET /api/playbooks': { answer: PlaybooksResponse };
+  'PUT /api/playbooks/{tile}': { body: PlaybookSwitch; answer: PlaybookSwitched };
   'GET /api/projects': { answer: Projects };
   'POST /api/projects/requests/{request}/approve': { answer: Done };
   'POST /api/projects/requests/{request}/decline': { answer: Done };

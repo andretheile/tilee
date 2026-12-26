@@ -1,12 +1,17 @@
+import type { NoticeEntry, NoticesResponse as Notices } from '../../../shell/src/server/api.ts';
+import type { NoticeFacts } from '../../../shell/src/shared/types.ts';
+
 // What goes over the wire, as the page has it, and the words and limits it knows.
 export * from '../../../shell/src/shared/types.ts';
 // Of what the hub writes itself (`pnpm api:types`), under the names it has here.
 export type {
   AssistantWishes as AssistantWishesResponse,
+  ChannelsResponse,
   Connectors as ConnectorsResponse,
   Connects as ConnectsResponse,
   ConnectTold as ConnectEvent,
   Database as DbResponse,
+  DeviceAllowedResponse,
   FinishedLine as NowDoneResponse,
   FitRuleInfo,
   FitRules as FitRulesResponse,
@@ -19,6 +24,9 @@ export type {
   NoteReader,
   NotesFromOthers as NotesFromOthersResponse,
   NotesList as NotesListResponse,
+  NoticeGroup,
+  PlaybookInfo,
+  PlaybooksResponse,
   Projects as ProjectsResponse,
   PublishSource,
   PushAddresses as PushAddressesResponse,
@@ -28,9 +36,14 @@ export type {
   ShownNotes as ShownNotesResponse,
   SourcePublish,
   Sources as SourcesResponse,
+  TelegramPairingResponse,
   TileRun as TileRunResponse,
   Trigger as ScriptWrittenResponse,
 } from '../../../shell/src/server/api.ts';
+
+/** An entry behind the bell with the facts of its kind. */
+export type Notice = NoticeEntry & NoticeFacts;
+export type NoticesResponse = Omit<Notices, 'notices'> & { notices: Notice[] };
 
 /** `POST /api/notes/tile`, which the page does not ask: the id under which the workspace's answer comes as a `trigger` event. */
 export interface MemoryTileResponse {

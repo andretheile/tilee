@@ -41,7 +41,7 @@ ownCards.add({ key: 'script', ...scriptCard });
 // What the builder asks to start stands there while it still works, too.
 underAnswer.add({ Card: JobRequestCards, below: true, atOnce: true });
 underAnswer.add({ load: () => void (onServer() && loadProjects()), Card: SettingProposalsOf, below: true });
-underMessage.add(AskedKeys);
+underMessage.add({ Card: AskedKeys });
 
 settingsSections.add({ entry: 'secrets', Content: KeysSettings });
 settingsSections.add({ entry: 'mailbox', Content: MailboxSettings });
