@@ -1,8 +1,9 @@
 // What a run of the assistant or the builder proposes, and the sign-in of the person's AI.
 
-import { client } from '../../board-client.ts';
+import { signIn, startLogin } from '../../agents/index.ts';
 import { joinAnd, ProposedAnswers, proposedLine, ProposedLook, ProposedThings } from '../../tile/index.ts';
-import { askedLabel } from '../../components/SettingsCards.tsx';
+import { askedLabel } from '../../parts/asked-settings.ts';
+import { toChat } from '../../parts/to-chat.ts';
 import { navigate } from '../../hooks.ts';
 import { formatDate, t } from '../../i18n/index.ts';
 import { AGENT_SERVICES } from '../../shared/index.ts';
@@ -16,7 +17,7 @@ export const chatNotices: WordsOf<'settings-proposal' | 'proposed-data' | 'signi
       label: t('Look at it'),
       run: () => {
         navigate('/');
-        void client.showAnswerOf(notice.conversation, notice.run);
+        void toChat.showAnswerOf(notice.conversation, notice.run);
       },
     },
   }),
@@ -44,14 +45,14 @@ export const chatNotices: WordsOf<'settings-proposal' | 'proposed-data' | 'signi
       ),
     };
   },
-  signin: (notice, { state }) => {
+  signin: (notice) => {
     const agent = AGENT_SERVICES[notice.agent];
     return {
       title: notice.ended ? t('Your sign-in to {agent} has ended', { agent }) : t('Your sign-in to {agent} ends soon', { agent }),
       sentence: notice.ended
         ? t('Sign in again to use the chat.')
         : t('Sign in again before {date}, so that the chat keeps working.', { date: formatDate(notice.expiresAt, { day: 'numeric', month: 'long' }) }),
-      action: { label: t('Sign in again'), disabled: state.login !== null, run: () => client.startLogin(notice.agent) },
+      action: { label: t('Sign in again'), disabled: signIn.get().login !== null, run: () => startLogin(notice.agent) },
     };
   },
 };

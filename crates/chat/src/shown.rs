@@ -48,8 +48,8 @@ pub(crate) struct Opened {
 #[derive(JsonSchema)]
 #[schemars(rename = "MessageTaken", untagged)]
 pub(crate) enum Taken {
-    Run { message: MessageShown, run: Run },
-    Hub { message: MessageShown, notice: MessageShown, run: () },
+    Run { message: Box<MessageShown>, run: Box<Run> },
+    Hub { message: Box<MessageShown>, notice: Box<MessageShown>, run: () },
 }
 
 /// The notice from which on a new conversation goes.

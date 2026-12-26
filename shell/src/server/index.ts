@@ -6,7 +6,8 @@
 
 export type * from './api.ts';
 export { ask, askLeaving, askOnce, type Answer } from './ask.ts';
-export { kept, useKept, type Kept, type Seen } from './kept.ts';
+export { endedRun, type ChatEvent } from './chat-event.ts';
+export { kept, useKept, useLoaded, type Kept, type Seen } from './kept.ts';
 export { outcomeOf } from './outcomes.ts';
 export { hear, useHeard, whenFirstUp, whenMissed } from './stream.ts';
 export { whenLeaving, whenSignedOut } from './session.ts';

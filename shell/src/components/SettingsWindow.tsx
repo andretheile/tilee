@@ -12,10 +12,10 @@ import type { BoardClient, ClientState } from '../client.ts';
 import { focusByPage } from '../focus.ts';
 import { loadPage, navigate } from '../hooks.ts';
 import { LANGUAGE_NAMES, t, useLanguage } from '../i18n/index.ts';
+import { zoneLabel } from '../i18n/zones.ts';
 import { kept, useKept } from '../server/index.ts';
-import { entryName, isLeaving, offersAccountSettings, settingsPath, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
-import { SignOutPanel, StorageNote, TimezonePanel, useStorage, zoneLabel } from './AccountMenu.tsx';
-import { AgentsPanel } from './Agents.tsx';
+import { entryName, isLeaving, offersAccountSettings, settingsPath, type SettingsEntry, type SettingsFocus, type ShownEntry } from '../settings-place.ts';
+import { SignOutPanel, StorageNote, TimezonePanel, useStorage } from './AccountMenu.tsx';
 import { AppsSettings } from './Apps.tsx';
 import { DatabaseSettings } from './Database.tsx';
 import { AccountSettings } from './DeleteAccount.tsx';
@@ -34,7 +34,7 @@ import { ProjectsSettings } from './Projects.tsx';
 import { ProposalsSettings } from './Proposals.tsx';
 import { SecretsSettings } from './Secrets.tsx';
 import { MailboxSettings } from './Mailbox.tsx';
-import { AgentSettings, LookEntry, PageSettingsPanel } from './Settings.tsx';
+import { LookEntry, PageSettingsPanel } from './Settings.tsx';
 import {
   entryHeading,
   entryIcon,
@@ -77,9 +77,6 @@ function typing(target: EventTarget | null): boolean {
 function modified(event: React.MouseEvent): boolean {
   return event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 }
-
-/** A part of an entry to show first: the internet levels of Models and internet, or a project's card under Projects. */
-export type SettingsFocus = 'internet' | 'leave-workspace' | { project: string } | null;
 
 interface SettingsWindowProps {
   state: ClientState;
@@ -361,7 +358,6 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
                   state={state}
                   client={client}
                   focus={focus}
-                  onModels={() => choose('agent', false)}
                   onOpen={(entry) => choose(entry, false)}
                   onFirstSteps={onFirstSteps}
                   onTitle={setOverride}
@@ -446,7 +442,6 @@ interface EntryContentProps {
   state: ClientState;
   client: BoardClient;
   focus: SettingsFocus;
-  onModels: () => void;
   /** Goes on to another entry. */
   onOpen: (entry: ShownEntry) => void;
   onFirstSteps: () => void;
@@ -454,9 +449,9 @@ interface EntryContentProps {
 }
 
 /** The whole content of an entry, on the right. */
-function EntryContent({ entry, state, client, focus, onModels, onOpen, onFirstSteps, onTitle }: EntryContentProps) {
+function EntryContent({ entry, state, client, focus, onOpen, onFirstSteps, onTitle }: EntryContentProps) {
   const section = settingsSections.all().find((one) => one.entry === entry);
-  if (section) return <section.Content onOpen={onOpen} onTitle={onTitle} />;
+  if (section) return <section.Content focus={focus} onOpen={onOpen} onTitle={onTitle} onFirstSteps={onFirstSteps} />;
   switch (entry) {
     case 'look':
       return <LookEntry state={state} client={client} />;
@@ -466,10 +461,6 @@ function EntryContent({ entry, state, client, focus, onModels, onOpen, onFirstSt
           <BoardHistory state={state} client={client} />
         </div>
       );
-    case 'agents':
-      return <AgentsPanel state={state} client={client} onModels={onModels} onFirstSteps={onFirstSteps} />;
-    case 'agent':
-      return <AgentSettings state={state} client={client} focus={focus === 'internet' ? 'internet' : null} />;
     case 'secrets':
       return <SecretsSettings state={state} client={client} />;
     case 'mailbox':

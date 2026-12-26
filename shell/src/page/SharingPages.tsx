@@ -3,7 +3,6 @@
 
 import { useCallback, useEffect, useId, useRef, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
-import { usePageChat } from '../components/Chat.tsx';
 import { BackToBoard, EditNotice, firstSteps, ToTop, TopBar } from '../components/Chrome.tsx';
 import { PageFoot } from '../components/Foot.tsx';
 import { BarOrnament } from '../components/Ornament.tsx';
@@ -16,6 +15,7 @@ import { errorSentence } from '../error-sentence.ts';
 import { linkTo, useSearch } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { useHeld } from '../parts/held.ts';
+import { toChat } from '../parts/to-chat.ts';
 import { kept, useKept, type SharedWidget } from '../server/index.ts';
 import { type BoardResponse, type ThemeTokens } from '../shared/index.ts';
 import { Lists, SharedTiles } from '../sharing/index.ts';
@@ -39,7 +39,7 @@ interface SubPageProps extends PageProps {
 
 function SubPage({ board, tokens, state, current, children, sheet = null, sheetOpen = sheet !== null }: SubPageProps) {
   const bar = useRef<HTMLElement>(null);
-  const chat = usePageChat({ board, state, client, tokens });
+  const chat = toChat.usePageDock({ tokens });
   return (
     <div className="page page-sub" data-has-dock={chat.inBar ? undefined : ''} data-chat-open={chat.open ? '' : undefined}>
       <TopBar bar={bar} board={board} state={state} client={client} place={current} heading={<BackToBoard board={board} />} ornament={<BarOrnament board={board} tokens={tokens} />} chat={sheetOpen ? null : chat.bar} onFirstSteps={firstSteps(state, client)} />

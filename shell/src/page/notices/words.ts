@@ -6,6 +6,7 @@ import { navigate, SETTINGS_ENTRY } from '../../hooks.ts';
 import { t } from '../../i18n/index.ts';
 import type { NoticeAction, NoticeWords, OpensWindow } from '../../parts/notice.ts';
 import type { NoticeEntry, ProposedContents } from '../../server/index.ts';
+import { toChat } from '../../parts/to-chat.ts';
 import { settingsPath, type ShownEntry } from '../../settings-place.ts';
 import { folderOf, type BoardResponse, type NoticeFacts, type NoticeKind } from '../../shared/index.ts';
 import { askShare } from '../../sharing/index.ts';
@@ -69,7 +70,7 @@ export function askBuilder({ state }: Around, label: string, request: string): N
   return {
     label,
     run: () => {
-      client.askBuilder(request);
+      toChat.askBuilder(request);
       navigate('/');
     },
   };

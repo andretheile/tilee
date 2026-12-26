@@ -13,8 +13,8 @@ import { SHELL_SRC } from './i18n-scan.ts';
  */
 const PARTS = {
   rules: 'chunks fold handle-from-name line-diff rules/* shared/*',
-  words: 'agent-names availability health-words i18n/* internet settings-place',
-  server: 'error-sentence page-build reach request',
+  words: 'agent-names health-words i18n/* internet settings-place',
+  server: 'error-sentence login-crypto page-build reach request',
   parts: `
     action calendar float-clear focus focus-guard focus-keep hooks lite looks/font-store looks/fonts markdown markdown-render press restored sheet shortcut show-place
     wall windows components/CalendarLeaf components/ChangeCard components/CloseButton components/Connection components/Facts components/Hint
@@ -24,13 +24,15 @@ const PARTS = {
   look: `
     look looks/* theme-file components/Backdrop components/ChooseLook components/Ornament components/StylePicker components/TryLook
   `,
+  // Which AI a person has, and what it can do now: every area may ask that.
+  agents: '',
   // What every area still shares: it goes, piece by piece, to the areas.
   client: 'client',
 
   // All of it is in its folder.
   tile: '',
   entry: `
-    arriving chosen-tile first-steps login-crypto login-path signin-options components/Account components/AccountMenu components/Accounts components/Apps
+    arriving chosen-tile first-steps login-path signin-options components/Account components/AccountMenu components/Accounts components/AiOffer components/Apps
     components/ArriveExamples components/AuthLayout components/Authorize components/DeleteAccount components/Export components/FamilyWeek
     components/FirstSteps components/Foot components/FrontPage components/Mail components/NewAccounts components/PageAccounts components/Passkeys
     components/SignIns components/Terms components/Welcome
@@ -39,25 +41,22 @@ const PARTS = {
   board: `
     collapse folders layout list new-tiles show-new-tiles components/AddTile components/Arrange components/Board
     components/Chrome components/FolderDialogs components/History components/TakenOff components/Tile
-    components/TileSheet components/Wall
+    components/TileMenu components/TileSheet components/Wall
   `,
   day: '',
-  chat: `
-    asked-settings asking attachments chat-reports voice/* components/Agents components/AiOffer components/Chat
-    components/ChatCopies components/ChatTopics components/OfferCards components/Separation components/SettingsCards components/SuggestTiles
-    components/Voice
-  `,
+  chat: '',
   notes: '',
   sharing: '',
   // What anyone may open without an account. No area, and not behind sharing's door: whatever such a page reaches is in the
   // page's first script (App.tsx), which must stay without the board.
   visitors: '',
   gallery: `
-    gallery components/Gallery components/GalleryCards components/OwnCards components/Place components/Proposals components/ShareCopies components/StartersToTry components/Take
-    components/TileUpdate components/VisitorGallery
+    gallery components/ChatCopies components/Gallery components/GalleryCards components/OfferCards components/OwnCards components/Place
+    components/Proposals components/ShareCopies components/StartersToTry components/SuggestTiles components/Take components/TileUpdate
+    components/VisitorGallery
   `,
   workbench: `
-    tile-setup components/Connect components/Connectors components/Database components/Jobs components/Mailbox components/ProjectParts
+    asked-keys tile-setup components/AskedKeys components/Connect components/Connectors components/Database components/Jobs components/Mailbox
     components/ProjectSettings components/Projects components/PushAddress components/Script components/Secrets components/Sources
     components/TablesAndKept components/TileRun components/TileSetup components/WorkspaceSettings
   `,
@@ -74,20 +73,16 @@ const BESIDE: readonly Part[] = ['board', 'day', 'chat', 'notes', 'sharing', 'vi
 
 /** How many imports still go where none may, by direction. Lower a number when some are gone; never raise one. */
 const LEFT: Readonly<Record<string, number>> = {
-  'board > chat': 3, 'board > client': 7, 'board > gallery': 2, 'board > page': 1, 'board > settings': 1,
-  'board > sharing': 2, 'board > workbench': 7,
-  'chat > board': 2, 'chat > client': 12, 'chat > gallery': 6, 'chat > settings': 2,
-  'chat > workbench': 3,
-  'client > board': 3, 'client > chat': 2, 'client > entry': 2, 'client > tile': 1,
-  'entry > board': 1, 'entry > chat': 3, 'entry > client': 17, 'entry > gallery': 3, 'entry > workbench': 1,
-  'gallery > board': 1, 'gallery > chat': 2, 'gallery > client': 8, 'gallery > sharing': 1, 'gallery > workbench': 4,
+  'board > client': 7, 'board > gallery': 2, 'board > page': 1, 'board > settings': 1, 'board > sharing': 2,
+  'client > board': 3, 'client > entry': 1, 'client > tile': 1,
+  'entry > client': 18, 'entry > gallery': 4,
+  'gallery > board': 1, 'gallery > client': 11, 'gallery > sharing': 1, 'gallery > workbench': 1,
   'look > client': 2, 'look > tile': 1,
   'page > client': 2,
   'parts > client': 3, 'parts > entry': 1,
-  'settings > board': 2, 'settings > chat': 1, 'settings > client': 3, 'settings > gallery': 1,
-  'settings > workbench': 9,
+  'settings > board': 2, 'settings > client': 3, 'settings > gallery': 1, 'settings > workbench': 8,
   'words > help': 2,
-  'workbench > chat': 1, 'workbench > client': 15, 'workbench > gallery': 3,
+  'workbench > client': 16, 'workbench > gallery': 1,
 };
 
 const may = (from: Part, to: Part): boolean => to !== 'client' && ORDER.indexOf(to) < ORDER.indexOf(from) && !(BESIDE.includes(from) && BESIDE.includes(to));

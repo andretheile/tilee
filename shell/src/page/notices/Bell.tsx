@@ -1,11 +1,12 @@
 // The bell with everything the page knows: each area's words for the hub's entries, and the page's own problems.
 
 import { useSyncExternalStore } from 'react';
-import { useAskingTiles } from '../../asking.ts';
+import { useSignIn } from '../../agents/index.ts';
 import { client } from '../../board-client.ts';
 import { NoticesBell } from '../../day/index.ts';
 import { useNow } from '../../hooks.ts';
 import { useHeld } from '../../parts/held.ts';
+import { useAskingTiles } from '../../parts/asking.ts';
 import type { NoticeWords } from '../../parts/notice.ts';
 import { useKept, type NoticeEntry } from '../../server/index.ts';
 import type { BoardResponse, NoticeKind } from '../../shared/index.ts';
@@ -44,6 +45,8 @@ function wordsOf(entry: NoticeEntry, around: Around): NoticeWords | null {
 export function Bell({ board }: { board: BoardResponse }) {
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const known = { board, state, troubles: useHeld(troubles), tasks: useHeld(tasks), proposed: useKept(proposals).value?.proposed ?? [], now: useNow() };
+  // An AI's entry offers no second sign-in while one shows on the page.
+  useSignIn();
   // The tiles on the open page that ask for their missing key themselves: no notice says it again.
   const asking = useAskingTiles();
   const isSaid = (entry: NoticeEntry): boolean => {

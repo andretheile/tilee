@@ -20,14 +20,15 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import type { EntryProjectView, LibraryEntry, LibraryEntryFull, LibraryFile, TriggerOutcome } from '../shared/index.ts';
 import { errorSentence, HubError, isWaking, notWoken, offlineSentence, type BoardClient } from '../client.ts';
-import { needsScriptStep, needsTakeStep, othersPageSentence, outsidePageSentence, pageFile, playbookSentence, scriptFiles, secretsItGets, visibleSegments } from '../gallery.ts';
+import { needsScriptStep, needsTakeStep, othersPageSentence, outsidePageSentence, pageFile, playbookSentence, scriptFiles, secretsItGets } from '../gallery.ts';
 import { language, t } from '../i18n/index.ts';
 import { joinAnd } from '../tile/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { useWindow } from '../windows.ts';
 import { CloseButton } from './CloseButton.tsx';
 import { AlertIcon, KeyIcon } from './icons.tsx';
-import { FromPyPI, Hosts, MainPackage, PackagesList, Reach } from './ProjectParts.tsx';
+import { FromPyPI, Hosts, MainPackage, PackagesList, Reach } from '../parts/ProjectParts.tsx';
+import { ShownText } from '../parts/ShownText.tsx';
 import { onBoardLine } from './TileUpdate.tsx';
 import { settingsPlace } from '../settings-place.ts';
 
@@ -220,27 +221,6 @@ export function useTake({ client, entry, where, full, onTaken, onGone }: Options
 export function takeLabel(action: TakeAction, where: 'gallery' | 'chat'): string {
   if (action === 'start') return t('Start from this');
   return where === 'gallery' ? t('Add to my board') : t('Take it as it is');
-}
-
-/**
- * Text of a file as it is, with every character that would hide or turn text around shown as its
- * code point in a mark of its own (invisible and direction-changing characters
- * made visible in the views of files).
- */
-export function ShownText({ text }: { text: string }) {
-  return (
-    <>
-      {visibleSegments(text).map((segment, index) =>
-        typeof segment === 'string' ? (
-          segment
-        ) : (
-          <span key={index} className="code-invisible" title={t('An invisible character, or one that changes the direction of text')}>
-            {segment.code}
-          </span>
-        ),
-      )}
-    </>
-  );
 }
 
 interface StepProps {

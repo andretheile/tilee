@@ -28,8 +28,6 @@ export interface Around {
   readonly say: (message: Told, tone?: 'info') => void;
   /** The hub knows this browser no more. */
   readonly signedOut: () => void;
-  /** Keeps a file on the hub, for whoever reads it next; its id. */
-  readonly upload: (file: File) => Promise<string>;
   /** Opens a tile's chat with files for the assistant, for the person to send. */
   readonly giveFiles: (tile: string, chat: { key: string; title: string }, files: readonly File[]) => Promise<void>;
   /** Has the assistant, or the routine, read once more what it proposed for a tile that changed since. */

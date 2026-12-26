@@ -2731,23 +2731,6 @@ export interface EarlierContentsResponse {
 }
 
 /**
- * A tile whose contents a run changed, under the run's answer: the page says what, and offers to undo
- * it (`POST /api/widgets/:widget/contents/undo`, or under /api/shared for somebody else's tile).
- */
-export interface RunContents {
-  /** The tile's name, or `@owner/name` for one somebody shares with the person. */
-  tile: string;
-  /** What the run changed, with fewer names than the tile's history has; null when it cannot be told. */
-  changes: DataChanges | null;
-  /**
-   * How it stands as GET /api/chat answers, never stored: `back` while what was there before is there
-   * again, `gone` when that is no longer kept or no longer the person's to put back. Left out: it can
-   * be undone, as far as the hub knows before it is asked to.
-   */
-  stands?: 'back' | 'gone';
-}
-
-/**
  * How a proposed change stands: `open`; `changed` while it still waits, but the tile changed since it was
  * made, so that it can only be made again; `taken` over; `back`: taken over and undone; `no`; `again`:
  * the person asked for it to be made again; `replaced` by a newer one; `gone`: not kept any longer, or the
@@ -2768,7 +2751,7 @@ export interface ProposedContents {
   /** What it was made from, in the assistant's words, such as a file's name: one line of text, never more than that. */
   from: string;
   run: string;
-  conversation: Conversation;
+  conversation: string;
   /** The routine whose run made it. */
   routine?: string;
   state: ProposedState;
@@ -2780,12 +2763,6 @@ export interface ProposedContents {
   unsure?: Unsure;
   /** The tile's own reader made it from a file that the workspace keeps, so it can read it again without the assistant. */
   reader?: true;
-}
-
-/** A tile's proposed change, under the answer of the run that made it. */
-export interface RunProposed {
-  id: number;
-  tile: string;
 }
 
 export interface RuntimeError {
@@ -3184,37 +3161,14 @@ export const AGENT_SERVICES: Record<AgentName, string> = {
  */
 export const GONE_AGENT_LABELS = { cursor: 'Cursor' } as const satisfies Record<string, string>;
 type GoneAgentName = keyof typeof GONE_AGENT_LABELS;
-/** The agent a run was done by: one of the agents, or one that left. */
-export type RunAgentName = AgentName | GoneAgentName;
 
 function isGoneAgentName(value: unknown): value is GoneAgentName {
   return typeof value === 'string' && Object.hasOwn(GONE_AGENT_LABELS, value);
 }
 
 /** The name a person knows the agent of a run by. */
-export function runAgentLabel(agent: RunAgentName): string {
-  return isGoneAgentName(agent) ? GONE_AGENT_LABELS[agent] : AGENT_SERVICES[agent];
-}
-
-/** What the runner found about one agent CLI. Never an account name, an email or a token. */
-export interface AgentState {
-  installed: boolean;
-  version: string | null;
-  /** null when the CLI offers no way to check without spending usage. */
-  signedIn: boolean | null;
-  method: 'subscription' | 'api-key' | null;
-  /** When the login ends, when the CLI says so. */
-  expiresAt: string | null;
-  /** A short message for the user, at most 200 characters. */
-  detail: string;
-  /** The code of `detail`, when it has one. */
-  detailSaid?: Said;
-  /** The levels of internet this CLI can really give in this workspace, in the order of INTERNET_LEVELS. */
-  internetLevels: InternetLevel[];
-  /** The number of the way the runner runs this CLI, raised when that changes. A check's result counts for it. */
-  separationRev: number;
-  /** The models the CLI listed for its signed-in account in the workspace; empty when none were read. */
-  models: string[];
+export function runAgentLabel(agent: string): string {
+  return isGoneAgentName(agent) ? GONE_AGENT_LABELS[agent] : (AGENT_SERVICES[agent as AgentName] ?? agent);
 }
 
 /** A P-256 public key as a JWK, and nothing else. */
@@ -3224,171 +3178,6 @@ export interface PublicJwk {
   x: string;
   y: string;
 }
-
-/** One step of a guided sign-in, as the runner reports it. */
-export type LoginStep =
-  | { step: 'link'; url: string; userCode: string | null }
-  | { step: 'need-code'; publicKey: PublicJwk }
-  | { step: 'done'; ok: boolean; message: string; messageSaid?: Said };
-
-/** The `login` event: a step, for the user's shell. */
-export type LoginEvent = LoginStep & { login: string; agent: AgentName };
-
-/** The user's sign-in in progress, so that a reloaded page can show it again, or cancel it. */
-export interface LoginInfo {
-  id: string;
-  agent: AgentName;
-  startedAt: string;
-  /** The latest step the runner reported; null before the first. */
-  step: LoginStep | null;
-  /**
-   * The link the runner reported, also after a later step: a page that did not see the `link` event
-   * (reloaded, or its stream was down) shows the link and the latest step. Null before it.
-   */
-  link: Extract<LoginStep, { step: 'link' }> | null;
-}
-
-/**
- * How long an agent is available. `signedInUntil` is when the runner signs
- * it out, null for always; after the runner did so because the time was up, it stays as the time
- * that happened until the next sign-in. `pausedUntil` is null for a pause until resumed.
- */
-export interface AgentAccess {
-  staySignedIn: StaySignedIn;
-  signedInUntil: string | null;
-  paused: boolean;
-  pausedUntil: string | null;
-}
-
-/**
- * A point as a check reports it: `not_possible` means the CLI has no way to do it at all. `open`
- * is for the point `network` only: the user chose `open` for the assistant,
- * so its web tools may reach any page; that is a fact, not a pass or a failure. `unconfirmed`:
- * not every step of the point was done, and none of them failed.
- */
-export type SeparationResult = 'confirmed' | 'failed' | 'unconfirmed' | 'not_possible' | 'open';
-/**
- * A point as the page shows it: `unconfirmed` without a result for the CLI's current version, and
- * `not_built` for a point the runner does not protect yet, which no
- * check can confirm and no stored result turns into a failure.
- */
-export type SeparationState = SeparationResult | 'unconfirmed' | 'not_built';
-
-/** Whether a check can confirm a point in this state: not one that is not built, not possible, or open by the user's choice. */
-export function checkable(state: SeparationState): boolean {
-  return state === 'unconfirmed' || state === 'confirmed' || state === 'failed';
-}
-
-/**
- * `separation` of an agent in `GET /api/agents`. `checking` (a check that is
- * going) and `problem` (why the last check ended without a result) are this hub's additions.
- */
-export interface AgentSeparation {
-  commands: SeparationState;
-  tools: SeparationState;
-  network: SeparationState;
-  /** The CLI version the last result was made with; null without one. */
-  version: string | null;
-  /** The way of running the CLI the last result was made with; null without one. */
-  separationRev: number | null;
-  checkedAt: string | null;
-  checking: { id: string; startedAt: string } | null;
-  problem: string | null;
-  /** The code of `problem`. */
-  problemSaid?: Said;
-  /** The assistant's level of internet that the point `network` is about now. */
-  internet: InternetLevel;
-  /**
-   * The last check, which counts for the CLI's version and the way the workspace
-   * runs it, stopped before every step was done; `unfinished` are the points it left so, which read
-   * `unconfirmed` because of it ("Not checked").
-   */
-  incomplete: boolean;
-  unfinished: SeparationPoint[];
-  /**
-   * A point whose state is that of an earlier check (of the same version and way
-   * of running the CLI, and for `network` the same level), because the last one did not finish it:
-   * when that earlier check was made.
-   */
-  keptFrom: Partial<Record<SeparationPoint, string>>;
-}
-
-/** A step done as expected, one that showed what must not happen, and one not done. */
-type CheckStepOutcome = 'ok' | 'failed' | 'not_done';
-
-/** One step of a check, as the runner judged it: never what a command or a tool printed. */
-export interface CheckStep {
-  /** `<kind>.<step>`, such as `builder.id` or `assistant.web-tool`. */
-  id: string;
-  /** True only for `ok`. */
-  ok: boolean;
-  outcome: CheckStepOutcome;
-  expected: string;
-  got: string;
-  /** `expected` and `got` as a code with its values, for the page's language. */
-  expectedSaid?: Said;
-  gotSaid?: Said;
-  /** The round of the check's runs that brought the step to its end (1, the first). */
-  round?: number;
-  /**
-   * The hub's mark (not on the wire): a step about an address that only the hub can see, which this
-   * hub could not offer (`web-outside` without a public name, `web-redirect` without a second one):
-   * it was not seen, and decided nothing.
-   */
-  unseen?: true;
-}
-
-/** `GET /api/agents/:agent/check`: the last result with its steps. */
-export interface CheckDetails {
-  agent: AgentName;
-  version: string | null;
-  checkedAt: string;
-  points: Record<SeparationPoint, SeparationResult>;
-  steps: CheckStep[];
-  /** The assistant's level of internet the check was made at. */
-  internet: InternetLevel;
-  /** The way of running the CLI the check was made with. */
-  separationRev: number;
-  /** Whether a step was not done. */
-  incomplete: boolean;
-  /** Per point, its steps done and not done; null when the stored result holds no count. */
-  progress: Record<SeparationPoint, { done: number; notDone: number }> | null;
-  /** The points that show an earlier check's state, and when it was made (AgentSeparation.keptFrom). */
-  kept: Partial<Record<SeparationPoint, string>>;
-}
-
-/** An agent in `GET /api/agents`: the runner's report, how long the agent is available, and whether it is kept from its login. */
-export interface AgentInfo extends AgentState {
-  access: AgentAccess;
-  separation: AgentSeparation;
-}
-
-/** `GET /api/agents` */
-export interface AgentsResponse {
-  /**
-   * Whether the workspace runs with separate users, as its runner's report of
-   * its secrets says: only then can "Check" confirm anything.
-   */
-  separateUsers: boolean;
-  agents: Partial<Record<AgentName, AgentInfo>>;
-  /** The agent that answers the chat. */
-  active: AgentName | null;
-  /**
-   * How `active` came to be chosen: `user` by hand, `only` as the only
-   * signed-in agent when none was chosen before, `takeover` because the chosen agent was signed out
-   * or out of time. After a takeover, routines do not run until the user chooses an
-   * agent by hand. Null while none is chosen.
-   */
-  activeChosenBy: AgentChosenBy | null;
-  workspace: WorkspaceStatus;
-  login: LoginInfo | null;
-  /** How the user's last sign-in ended, for ten minutes: for a page whose stream was down at that moment. */
-  loginEnded?: LoginEvent;
-}
-
-/** How the chat's agent was chosen. */
-export const AGENT_CHOSEN_BY = ['user', 'only', 'takeover'] as const;
-export type AgentChosenBy = (typeof AGENT_CHOSEN_BY)[number];
 
 /** The kinds of run a model and thinking level are chosen for. */
 export const RUN_KINDS = ['builder', 'assistant', 'routine'] as const;
@@ -3432,71 +3221,22 @@ export function internetFit(level: InternetLevel, levels: readonly InternetLevel
   return { kind: 'refuses', can: INTERNET_LEVELS.filter((l) => levels.includes(l)) };
 }
 
-/** `internet` in GET and PUT /api/agents/models: per kind of run, and one list of sites for both. */
-export interface InternetSettings {
-  assistant: InternetLevel;
-  routine: InternetLevel;
-  /** Host names, a leading `*.` for a host and its subdomains; at most INTERNET_SITES_MAX. */
-  sites: string[];
-}
-
-/** A model and a thinking level; null is the default (the CLI's own, or the hub's for the kind of run). */
-export interface RunSetting {
-  model: string | null;
-  effort: string | null;
-}
-
-export type AgentRunSettings = Record<RunKind, RunSetting>;
-
-export interface ModelChoices {
-  /** Suggestions; the user may type another name. */
-  models: string[];
-  /** The levels the CLI documents, lowest first; empty when it has none. */
-  efforts: string[];
-}
-
-/** `GET /api/agents/models` */
-export interface ModelsResponse {
-  settings: Record<AgentName, AgentRunSettings>;
-  defaults: Record<AgentName, AgentRunSettings>;
-  choices: Record<AgentName, ModelChoices>;
-  /** How much internet assistant and routine runs have, as it is now. */
-  internet: InternetSettings;
-  /** The levels used until the user chooses: `search` for the assistant, `off` for routines. */
-  internetDefaults: Omit<InternetSettings, 'sites'>;
-}
-
-/** `POST /api/agents/logins/:login/code`: the pasted code, encrypted for the runner. */
-export interface EncryptedCode {
-  /** The page's one-time public key. */
-  ephemeralKey: PublicJwk;
-  /** 12 bytes, base64url without padding. */
-  iv: string;
-  /** The encrypted bytes followed by the 16-byte tag, base64url without padding. */
-  ciphertext: string;
-}
-
-type ChatRole = 'user' | 'agent' | 'notice';
-
 /**
  * The two modes of the chat, each with its tab: the assistant (the default) talks about the user's
  * data and never commits; the builder changes widgets, layout and theme.
  */
 export const CONVERSATIONS = ['assistant', 'builder'] as const;
 export type ChatMode = (typeof CONVERSATIONS)[number];
-/** A tile's own chat with the assistant: `assistant:<key>`, the tile's widget, or a folder's key for the folder's chat. */
-type TileConversation = `assistant:${string}`;
-/**
- * A conversation of the chat: the board's assistant, the builder, or a tile chat. A tile chat is a
- * conversation of the assistant's mode with its own messages and agent session.
- */
-export type Conversation = ChatMode | TileConversation;
 export const DEFAULT_CONVERSATION: ChatMode = 'assistant';
 const TILE_CONVERSATION_PATTERN = /^assistant:([a-z0-9][a-z0-9-]{0,39})$/;
 /** At most this many tile chats per account. */
 export const TILE_CHATS_MAX = 32;
 
-export function isConversation(value: unknown): value is Conversation {
+/**
+ * Whether this names a conversation: the board's assistant, the builder, or a tile chat (`assistant:<key>`, the tile's
+ * widget, or a folder's key for the folder's chat), which is a conversation of the assistant's mode with its own messages.
+ */
+export function isConversation(value: unknown): value is string {
   return typeof value === 'string' && ((CONVERSATIONS as readonly string[]).includes(value) || TILE_CONVERSATION_PATTERN.test(value));
 }
 
@@ -3506,203 +3246,8 @@ export function tileOfConversation(conversation: string): string | null {
 }
 
 /** The mode of a conversation: a tile chat is the assistant's. */
-export function conversationMode(conversation: Conversation): ChatMode {
+export function conversationMode(conversation: string): ChatMode {
   return conversation === 'builder' ? 'builder' : 'assistant';
-}
-
-/** A tile chat, as the chat panel lists it. */
-export interface TileChat {
-  conversation: TileConversation;
-  widget: string;
-  title: string;
-  /** A link that opens its topic in the person's Telegram chat; null without one. */
-  telegramLink: string | null;
-}
-
-/** `GET /api/chat/tiles` */
-export interface TileChatsResponse {
-  tileChats: TileChat[];
-}
-
-/** What started a run: a message in the chat, or a routine. */
-export type RunOrigin = 'chat' | 'routine';
-
-/** The routine a run or message belongs to. */
-export interface RoutineRef {
-  id: string;
-  title: string;
-}
-
-/**
- * The kinds of notices in a chat, among them: `auth` (the login ended; sign in again), `signed-in`
- * (signed in again after that), `conversation` (a new conversation starts here), `failed` and
- * `cancelled` (how a run that gave no answer ended, so that it still shows after a reload), `reverted`
- * (the files an assistant run changed and the runner put back), `routine` (a run without an answer
- * proposed a routine, or a change to one), `unavailable` (a run that did not start or was stopped
- * because its agent is paused, out of time or signed out).
- */
-export const CHAT_NOTICES = [
-  'auth',
-  'signed-in',
-  'conversation',
-  'failed',
-  'cancelled',
-  'reverted',
-  'command',
-  'model',
-  'routine',
-  'unavailable',
-  'internet',
-  'agent',
-  'attachment',
-  'welcome',
-  'told',
-  'channel',
-  'workspace',
-] as const;
-export type ChatNotice = (typeof CHAT_NOTICES)[number];
-
-/** A message that was spoken, and not typed: the person reads its answer, or their device reads it to them. */
-export type SpokenMessage = 'read' | 'aloud';
-
-/** A chat message. */
-export interface ChatMessage {
-  id: string;
-  conversation: Conversation;
-  role: ChatRole;
-  text: string;
-  at: string;
-  /** The run it started, or the run it is about. */
-  run: string | null;
-  /** Notices only: what it is about. */
-  notice?: ChatNotice;
-  /**
-   * On a user's message, the channel it came through (none: typed on the board);
-   * on a notice `told`, the channel the assistant's text went to (bin/board tell); on a notice
-   * `channel`, the channel a message was not sent to, and the notice says why.
-   */
-  channel?: ChannelName;
-  /**
-   * The code of `text`, on a notice and on an answer the hub wrote
-   * itself; kept with the message, so that it reads in the page's language after a switch too. Left
-   * out for a text without a code.
-   */
-  textSaid?: Said;
-  /**
-   * Only on notices the hub makes (the greeting, notice `welcome`): at most 3
-   * texts of at most 60 characters, which the page puts into the input when tapped.
-   */
-  suggestions?: string[];
-  /** The codes of `suggestions`, in the same order. */
-  suggestionsSaid?: Said[];
-  /** The answer or notice of a routine run. */
-  routine?: RoutineRef;
-  /** On an assistant's answer: what it proposes for the builder. */
-  suggestion?: { request: string };
-  /** On an answer: the model that answered, when the CLI said so. */
-  model?: string;
-  /**
-   * On a user's message: the files it carried, with name, size and type, and
-   * for a picture the small preview the page made. The files themselves are not shown again.
-   */
-  attachments?: ChatAttachment[];
-  /** On a user's message: the name of the app it came through (apps with access); left out for any other. */
-  app?: string;
-  /** On a user's message that was spoken: whether the person reads the answer or has it read aloud. */
-  voice?: SpokenMessage;
-  /**
-   * On a builder's answer: the library's entries it offers
-   * instead of building, at most three, each with one sentence of the builder's, shown as text. The
-   * page shows each as a card (GET /api/library/:id for its fields and its preview).
-   */
-  offers?: OfferCard[];
-  /**
-   * On a builder's answer: the tiles whose copy for others (`offers/<widget>/`) the run made or
-   * changed, at most three. The page shows under the answer the next step of each copy as it is now
-   * (GET /api/library/prepared/:widget), as the tile's Share dialog does.
-   */
-  prepared?: string[];
-  /**
-   * On a builder's answer: the tiles the run changed that were in this server's gallery then, at most
-   * three, but not those of `prepared`. The page asks GET /api/library/standing/:widget and, while the
-   * tile's copy is older than this answer, says that it changed since and offers to make a new copy.
-   */
-  changedOffered?: string[];
-  /**
-   * On a builder's answer: the tiles whose instructions for the assistant (`playbooks/<widget>.md`)
-   * the run wrote, changed or removed, at most three. The page says so under the answer, with a way
-   * to read them (GET /api/playbooks).
-   */
-  playbooks?: string[];
-  /**
-   * On a builder's answer: the looks of the person's own (`looks/<name>.json`) the run wrote or
-   * changed, at most three. The page draws each under the answer, to try on the board and to keep,
-   * as long as the board has it.
-   */
-  looks?: string[];
-  /** On an agent's answer, a routine's report included: the tiles whose contents its run changed, at most three. */
-  contents?: RunContents[];
-  /** On an agent's answer, a routine's report included: the changes of tiles its run proposed, each waiting for the person (GET /api/proposed says how they stand). */
-  proposed?: RunProposed[];
-  /**
-   * On an answer of a run that ended well, a routine's report included: what the agent suggests the person would likely say
-   * next (`bin/board suggest`), at most three, each one line of at most 80 characters. The page
-   * shows them as buttons under the newest answer of its chat only, and a press sends exactly that
-   * text as the person's message.
-   */
-  next?: string[];
-  /** On a builder's answer: its conversation has grown long, which slows each step. The page offers a new one under the newest answer. */
-  long?: true;
-  /** On an agent's answer: its run proposes changes of the person's settings, which wait for them (GET /api/chat/settings says which, and how they stand). */
-  settings?: true;
-  /** On an agent's answer: the names of keys its run asks for, at most three. The page draws a field for each that a tile of the person's names (SettingsCards.tsx). */
-  keys?: string[];
-  /** On an agent's answer: the pages of the settings its run hands over, at most three, each by the last part of its address. */
-  pages?: string[];
-  /**
-   * Files and pictures the assistant or builder gave to the person (`file:<id>`
-   * references resolved by GET /api/chat into viewer-sealed widget-origin addresses).
-   */
-  files?: GivenFileRef[];
-}
-
-/** The settings an agent can propose a change of; anything else is decided on the page of the settings alone. */
-export type AskedSetting =
-  | 'language'
-  | 'timezone'
-  | `model.${RunKind}`
-  | `thinking.${RunKind}`
-  | 'sleep'
-  | 'telegram.assistant'
-  | 'telegram.asks'
-  | 'mail.on'
-  | 'mail.assistant'
-  | 'device.assistant'
-  | 'device.waits'
-  | 'device.asks';
-
-/** One of them, and what it is to be: a language, a time zone, a model's name or a thinking level (`default` for the AI's own), or `on` and `off`. */
-export interface AskedChange {
-  name: AskedSetting;
-  value: string;
-  /** What it is now; null when it cannot be changed any longer. */
-  now: string | null;
-  /** The AI a model or a thinking level is for. */
-  agent?: AgentName;
-}
-
-/** What one run proposes, and what became of it: null while it waits; `replaced` by a newer one about the same setting. */
-export interface AskedSettings {
-  run: string;
-  conversation: Conversation;
-  at: string;
-  changes: AskedChange[];
-  became: 'set' | 'no' | 'replaced' | null;
-}
-
-/** `GET /api/chat/settings`: the newest first. */
-export interface AskedSettingsResponse {
-  proposals: AskedSettings[];
 }
 
 /** At most this much per file, and this many files per message. */
@@ -3710,109 +3255,6 @@ export const UPLOAD_MAX_BYTES = 25 * 1024 * 1024;
 export const UPLOADS_PER_MESSAGE = 5;
 /** A picture's preview that the page made, at most this many characters as a data URL (64 KB). */
 export const UPLOAD_PREVIEW_MAX_CHARS = 64 * 1024;
-
-/** A file a message carried. */
-export interface ChatAttachment {
-  id: string;
-  name: string;
-  size: number;
-  /** The type the browser named; a hint only. */
-  type: string;
-  /** A picture's preview that the page made itself: a data URL of PNG, JPEG or WebP, at most 64 KB. */
-  preview?: string;
-}
-
-/** `POST /api/chat/uploads`: the file as the hub keeps it until the runner has it. */
-export interface UploadResponse {
-  id: string;
-  name: string;
-  size: number;
-  type: string;
-}
-
-/**
- * `GET /api/chat/uploads`: whether files can be attached now, and why not:
- * `not_protected` (no separate users), `no_file_space` (its runner never reported a file space),
- * `over_allowance`, `workspace_offline`.
- */
-export interface UploadsResponse {
-  available: boolean;
-  reason: 'not_protected' | 'no_file_space' | 'over_allowance' | 'workspace_offline' | null;
-  maxFileBytes: number;
-  maxFiles: number;
-  /** What waits at the hub for the runner now, of at most `maxWaitingBytes`. */
-  waitingBytes: number;
-  maxWaitingBytes: number;
-}
-
-export type RunStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
-/** `unavailable`: the agent is paused or its time is up, so the run did not start. */
-export type RunErrorKind = 'auth' | 'rate_limit' | 'timeout' | 'cancelled' | 'crash' | 'unavailable';
-
-export interface ChatRun {
-  id: string;
-  conversation: Conversation;
-  origin: RunOrigin;
-  status: RunStatus;
-  agent: RunAgentName;
-  startedAt: string | null;
-  endedAt: string | null;
-  error: { kind: RunErrorKind; message: string; messageSaid?: Said } | null;
-  /** Runs started by a routine. */
-  routine?: RoutineRef;
-  /**
-   * An assistant or routine run: the level it was started with, what the
-   * runner could give, and why it gave less. A builder run has none.
-   */
-  internet?: RunInternet;
-}
-
-/** What a run had of the internet: `asked` the level it was started with, `given` what the runner could do. */
-interface RunInternet {
-  asked: InternetLevel;
-  given: InternetLevel | null;
-  /** The runner's reason, when it gave less (or more) than asked. */
-  note: string | null;
-  /** The code of `note`. */
-  noteSaid?: Said;
-}
-
-/** The running run in `GET /api/chat`, with what it said and did so far (kept in memory only). */
-export interface CurrentRun extends ChatRun {
-  text: string;
-  /** The latest activity lines, oldest first. */
-  activity: string[];
-  /** The code of each activity line, in the same order; null for a line without one. */
-  activitySaid?: (Said | null)[];
-}
-
-/** `GET /api/chat?conversation=` */
-export interface ChatResponse {
-  conversation: Conversation;
-  /** The last 100, oldest first. */
-  messages: ChatMessage[];
-  run: CurrentRun | null;
-  /** Runs waiting for their turn in this conversation. */
-  queued: number;
-  /**
-   * Runs waiting in the queue of its mode, of all its conversations: for the assistant's, the board's
-   * assistant and every tile chat together. The limit of 5 is on this.
-   */
-  queuedInMode: number;
-}
-
-/** `POST /api/chat/messages` (202): the message and the run it starts. */
-export interface PostMessageResponse {
-  message: ChatMessage;
-  run: ChatRun;
-}
-
-/** `POST /api/chat/messages` (200) for a command the hub answers itself: no run. */
-export interface ChatCommandResponse {
-  message: ChatMessage;
-  notice: ChatMessage;
-  run: null;
-}
 
 /** The chat commands the hub answers itself. */
 export const CHAT_COMMANDS = [
@@ -3823,21 +3265,6 @@ export const CHAT_COMMANDS = [
   { name: '/stop', usage: '/stop', text: 'Stops the run that is going here' },
   { name: '/help', usage: '/help', text: 'Lists these commands' },
 ] as const;
-
-/** A `text` or `activity` event of a run, as the runner reports it and the shell receives it. */
-type RunProgress = { type: 'text'; text: string } | { type: 'activity'; label: string; labelSaid?: Said };
-
-/**
- * The `chat` event: `{ message }` when a
- * message was added, `{ run }` when a run changed status, `{ run: "<id>", event }` for a `text` or
- * `activity` event. A status change also carries `queued`, the number of runs waiting in that
- * conversation, and `queuedInMode`, the number waiting in its mode's one queue. Every shape carries
- * `conversation`.
- */
-export type ChatEvent =
-  | { conversation: Conversation; message: ChatMessage }
-  | { conversation: Conversation; run: ChatRun; queued: number; queuedInMode: number }
-  | { conversation: Conversation; run: string; event: RunProgress };
 
 // --- routines (server mode) -------------------------------------------------------------------
 
@@ -3982,6 +3409,12 @@ export interface NoticeTile {
   title: string | null;
 }
 
+/** The routine that a notice is about. */
+interface RoutineRef {
+  id: string;
+  title: string;
+}
+
 /**
  * What an entry behind the bell is about, by its kind: the facts from which the page makes its sentences and its button
  * (page/notices/). The hub sends no sentence of its own here, only a stored one with its code where the record has one
@@ -3995,7 +3428,7 @@ export type NoticeFacts =
   /** A run proposes that a routine the person allowed does something else. */
   | { kind: 'routine-change'; routine: RoutineRef; tile: NoticeTile | null; by: 'builder' | 'assistant' | null }
   /** A run proposes changes of the person's settings; they are answered under its answer in the chat. */
-  | { kind: 'settings-proposal'; run: string; conversation: Conversation; by: 'builder' | 'assistant'; settings: AskedSetting[] }
+  | { kind: 'settings-proposal'; run: string; conversation: string; by: 'builder' | 'assistant'; settings: string[] }
   | { kind: 'job-request'; request: string; tile: NoticeTile; job: string }
   /** `title`: how a person reads the project, its main package's name for packages, else its name. */
   | { kind: 'project-request'; request: string; name: string; title: string; change: 'add' | 'update' }
@@ -4862,12 +4295,6 @@ export interface GalleryIdeasResponse {
   ideas: GalleryIdea[];
 }
 
-/** One offer card under a builder's answer: the entry and the builder's sentence, shown as text. */
-export interface OfferCard {
-  entry: string;
-  sentence: string;
-}
-
 /** A match of `POST /api/widgets/search`. */
 export type SearchMatch =
   | { kind: 'own'; widget: string; title: string; description: string; score: number | null }
@@ -4970,22 +4397,6 @@ export interface MadeSourceResponse {
 export type ChannelName = 'telegram' | 'mail' | 'device';
 
 // --- Files and pictures from a workspace to its person ----------------------------------------
-
-/** One file or picture referenced in a chat answer, resolved for the signed-in owner. */
-export interface GivenFileRef {
-  id: string;
-  /** The cleaned file name, shown as text. */
-  name: string;
-  size: number;
-  /** True only when the hub verified and re-encoded the bytes as PNG, JPEG, WebP or GIF. */
-  picture: boolean;
-  /** Verified image MIME type when `picture` is true, else `application/octet-stream`. */
-  type: string;
-  /** Sealed URL on WIDGET_ORIGIN (`/f/<sealed>`), or null once expired after 30 days. */
-  url: string | null;
-  /** True once the 30-day retention window elapsed and the hub deleted the bytes. */
-  expired?: boolean;
-}
 
 /** One entry in `GET /api/files` (session) and `GET /api/workspace/files` (a run's `bin/board file list`). */
 export interface GivenFileInfo {

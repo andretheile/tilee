@@ -1,13 +1,14 @@
 // Pieces of the page around the tiles: the top bar with its one menu and what other areas have in it (inBar), and in
 // server mode the workspace while it is being made or wakes, "Shared with me" and the draft/published views.
 
-import { Fragment, useEffect, useState, type ComponentType } from 'react';
+import { useEffect, useState, type ComponentType } from 'react';
 import type { BoardResponse, WorkspaceStatus } from '../shared/index.ts';
 import { isWaking, type BoardClient, type ClientState } from '../client.ts';
-import { linkTo, navigate, SETTINGS_ENTRY, useDismiss } from '../hooks.ts';
+import { linkTo, navigate, SETTINGS_ENTRY } from '../hooks.ts';
 import { still } from '../lite.ts';
 import { offers } from '../parts/offers.ts';
 import { t, tx } from '../i18n/index.ts';
+import type { MenuEntry } from '../parts/MenuPopover.tsx';
 import { settingsPath, type ShownEntry } from '../settings-place.ts';
 import { boardTitle } from '../tile/index.ts';
 import { wall } from '../wall.ts';
@@ -47,7 +48,7 @@ interface TopBarProps {
   /** The heading is a folder's, with the way back: on a wall it is all that shows of the bar. */
   folder?: boolean;
   /** The page's own entries, first in the bar's menu. */
-  more?: readonly MoreEntry[];
+  more?: readonly MenuEntry[];
   /** Opens the settings window; on another page than the board, it opens over the board. */
   onSettings?: () => void;
   /** Shows the First steps card; null where it is not offered. */
@@ -216,125 +217,6 @@ export function ToTop({ bar }: { bar: React.RefObject<HTMLElement | null> }) {
   return (
     <button type="button" className="to-top" data-floats="" data-shown={shown ? '' : undefined} aria-label={t('Back to the top')} title={t('Back to the top')} onClick={toTop}>
       <ToTopIcon size={16} />
-    </button>
-  );
-}
-
-/** One entry of the bar's menu, or of the chat's menu of what it is about. */
-export interface MoreEntry {
-  key: string;
-  label: string;
-  icon: React.ReactNode;
-  /** A link's address; otherwise `onSelect` runs. */
-  href?: string;
-  /** The link leads out of the page, into a new tab. */
-  external?: boolean;
-  onSelect?: () => void;
-  disabled?: boolean;
-  /** What it does, or why it cannot now. */
-  title?: string;
-  /** A link to the page the person is on. */
-  current?: boolean;
-  /** One of a choice: whether it is the one chosen. */
-  checked?: boolean;
-  /** The menu stays open while it runs (it says so by being disabled meanwhile). */
-  stays?: boolean;
-}
-
-/**
- * A menu of entries in groups with a hairline between them, below a head when there is one. It takes
- * the focus; arrow up and down, Home and End move through the entries; Escape gives it back.
- */
-export function MenuPopover({
-  ref,
-  label,
-  className,
-  toggle,
-  groups,
-  children,
-  onClose,
-  onEscape,
-}: {
-  ref: React.RefObject<HTMLDivElement | null>;
-  label: string;
-  className: string;
-  /** The selector of the button that opens the menu: a press on it toggles, rather than closes and opens again. */
-  toggle: string;
-  groups: readonly (readonly MoreEntry[])[];
-  /** The menu's head. */
-  children?: React.ReactNode;
-  onClose: () => void;
-  onEscape: () => void;
-}) {
-  useDismiss(ref, onClose, toggle, onEscape);
-  useEffect(() => ref.current?.querySelector<HTMLElement>('[role^="menuitem"]:not(:disabled)')?.focus(), [ref]);
-  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    const items = [...(ref.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])].filter((el) => !(el instanceof HTMLButtonElement && el.disabled));
-    const current = document.activeElement instanceof HTMLElement ? items.indexOf(document.activeElement) : -1;
-    const move = (to: number) => {
-      event.preventDefault();
-      items[(to + items.length) % items.length]?.focus();
-    };
-    if (event.key === 'ArrowDown') move(current + 1);
-    else if (event.key === 'ArrowUp') move(current < 0 ? -1 : current - 1);
-    else if (event.key === 'Home') move(0);
-    else if (event.key === 'End') move(-1);
-  };
-  return (
-    <div className={`menu ${className}`} role="menu" aria-label={label} ref={ref} onKeyDown={onKeyDown}>
-      {children}
-      {groups.map((group, index) => (
-        <Fragment key={group[0]!.key}>
-          {index > 0 && <hr className="menu-divider" role="separator" />}
-          {group.map((entry) => (
-            <MenuEntry key={entry.key} entry={entry} onClose={onClose} />
-          ))}
-        </Fragment>
-      ))}
-    </div>
-  );
-}
-
-/** One entry of a menu: a link inside the page or out of it, or a command. */
-function MenuEntry({ entry, onClose }: { entry: MoreEntry; onClose: () => void }) {
-  if (entry.href) {
-    return (
-      <a
-        role="menuitem"
-        className="menu-item"
-        data-entry={entry.key}
-        href={entry.href}
-        aria-current={entry.current ? 'page' : undefined}
-        title={entry.title}
-        target={entry.external ? '_blank' : undefined}
-        rel={entry.external ? 'noopener noreferrer' : undefined}
-        onClick={(event) => {
-          // Inside the page, which keeps the account's language.
-          if (!entry.external) linkTo(entry.href!)(event);
-          onClose();
-        }}
-      >
-        {entry.icon}
-        {entry.label}
-      </a>
-    );
-  }
-  return (
-    <button
-      type="button"
-      role={entry.checked === undefined ? 'menuitem' : 'menuitemradio'}
-      aria-checked={entry.checked}
-      className="menu-item"
-      data-entry={entry.key}
-      disabled={entry.disabled}
-      title={entry.title}
-      onClick={() => {
-        if (!entry.stays) onClose();
-        entry.onSelect?.();
-      }}
-    >
-      {entry.icon}
-      {entry.label}
     </button>
   );
 }

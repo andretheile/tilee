@@ -6,7 +6,9 @@
 // not to search. Those lines are prompts for the builder and stay English (shared/types.ts).
 
 import { useEffect, useRef, useState } from 'react';
-import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine, type LibraryEntryFull, type OfferCard, type ThemeTokens } from '../shared/index.ts';
+import { toChat } from '../parts/to-chat.ts';
+import type { OfferCard } from '../server/index.ts';
+import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine, type LibraryEntryFull, type ThemeTokens } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { changeRequest, playbookSentence } from '../gallery.ts';
 import { t, useLanguage } from '../i18n/index.ts';
@@ -18,7 +20,7 @@ import { waitingWord } from './Waking.tsx';
 
 interface Props {
   run: string;
-  offers: OfferCard[];
+  offers: readonly OfferCard[];
   /** The person's request that started the run; null when it is no longer in the conversation. */
   original: string | null;
   client: BoardClient;
@@ -40,7 +42,7 @@ export function OfferCards({ run, offers, original, client, tokens, live, librar
     setSending(true);
     setError(null);
     try {
-      await client.sendMessage(text, 'builder');
+      await toChat.send(text, 'builder');
       setSent(what);
     } catch (failure) {
       setError(errorSentence(failure));
@@ -65,7 +67,7 @@ export function OfferCards({ run, offers, original, client, tokens, live, librar
             // The copy by the name the take gave it, never by a text of the entry.
             if (original) void sendToBuilder(`${libraryStartFromLine(widget)}\n\n${original}`, 'start');
             // Without the request that started it: the builder's input, as the gallery does it.
-            else client.askBuilder(changeRequest(widget));
+            else toChat.askBuilder(changeRequest(widget));
           }}
         />
       ))}

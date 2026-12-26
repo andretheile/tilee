@@ -38,7 +38,6 @@ standOn({
   refresh: async () => void page.refreshed++,
   say: (message) => void page.said.push(typeof message === 'function' ? message() : (message as { text: string }).text),
   signedOut,
-  upload: async () => 'upload',
   giveFiles: async () => {},
   readAgain: async () => {},
 });

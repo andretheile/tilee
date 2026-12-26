@@ -52,7 +52,7 @@ describe('which code a page loads', () => {
   it('the sign-in page does without the board, and has the first tiles to try', () => {
     const board = brought('BoardApp.tsx');
     expect([...board]).toEqual(expect.arrayContaining(['client.ts', 'components/Account.tsx', 'components/StartersToTry.tsx']));
-    for (const file of ['SignedIn.tsx', 'components/Board.tsx', 'components/Tile.tsx', 'components/Chat.tsx', 'components/Chrome.tsx', 'components/Gallery.tsx', 'components/Settings.tsx']) expect(board).not.toContain(file);
+    for (const file of ['SignedIn.tsx', 'components/Board.tsx', 'components/Tile.tsx', 'chat/ChatPanel.tsx', 'components/Chrome.tsx', 'components/Gallery.tsx', 'components/Settings.tsx']) expect(board).not.toContain(file);
   });
 
   it('the first script is small: it brings the language rule and the note of a board shown before, nothing else', () => {

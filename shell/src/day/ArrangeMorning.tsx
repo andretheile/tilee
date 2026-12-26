@@ -10,24 +10,25 @@
 // says so as the routines panel does, and has no switch.
 
 import { useEffect, useId, useRef, useState } from 'react';
+import { agents } from '../agents/index.ts';
 import { WithHint } from '../components/Hint.tsx';
 import { SpinnerIcon } from '../components/icons.tsx';
 import { SettingsFoot, useUnsaved } from '../components/settings-foot.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
 import { errorSentence } from '../error-sentence.ts';
 import { t } from '../i18n/index.ts';
-import { useKept, type ChannelName, type Routine, type Routines } from '../server/index.ts';
+import { useKept, type Agents, type ChannelName, type Routine, type Routines } from '../server/index.ts';
 import { settingsPlace } from '../settings-place.ts';
 import { CHANNEL_TEXT, channels, usableChannels } from './channels.ts';
 import { scheduleText } from './routine-words.ts';
 import { createRoutine, routines, updateRoutine } from './routines.ts';
-import { useSurroundings, type Surroundings } from './surroundings.ts';
+import { useSurroundings } from './surroundings.ts';
 
 /** The time first offered, in the account's time zone. */
 const FIRST_TIME = '07:00';
 
 /** Why no routine can arrange the board here, in the routines panel's words; null when one can. */
-function unavailable({ onHub, agents }: Surroundings): string | null {
+function unavailable(onHub: boolean, agents: Agents | null): string | null {
   if (onHub) return t("Routines run with your own AI, which you don't have here yet.");
   if (!agents) return null;
   if (agents.active === null) return t('Connect your AI first.');
@@ -45,6 +46,7 @@ export function ArrangeMorning({ onRoutines }: { onRoutines: () => void }) {
   const around = useSurroundings();
   const { value: data, error: unread } = useKept(routines);
   const { value: told } = useKept(channels);
+  const { value: ais } = useKept(agents);
   const stateId = useId();
   const switchRef = useRef<HTMLInputElement>(null);
   const [asking, setAsking] = useState(false);
@@ -54,12 +56,13 @@ export function ArrangeMorning({ onRoutines }: { onRoutines: () => void }) {
   const [left, setLeft] = useState<string | null>(null);
   useEffect(() => {
     void routines.load();
-    around.loadAgents();
+    // A board on the hub has no AIs.
+    if (!around.onHub) void agents.load();
     if (around.account !== null) void channels.load();
     // Asked for once, when the entry opens.
   }, []);
 
-  const why = unavailable(around);
+  const why = unavailable(around.onHub, ais);
   if (why) {
     return (
       <div className="settings-body arrange-morning" data-testid="arrange-morning">

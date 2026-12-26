@@ -10,11 +10,12 @@ import { LoadingRows } from '../components/Skeleton.tsx';
 import { errorSentence } from '../error-sentence.ts';
 import { navigate } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
+import { toChat } from '../parts/to-chat.ts';
 import { useKept, type FitRuleInfo } from '../server/index.ts';
 import { settingsPlace } from '../settings-place.ts';
 import { asksForText, doubts, leavesOutText, looksAtText, resultTexts } from './fit-words.ts';
 import { deleteRule, fits, switchRule, watchRule } from './fits.ts';
-import { useSurroundings, type Surroundings } from './surroundings.ts';
+import { useSurroundings } from './surroundings.ts';
 
 /** Each on its own line. */
 function Lines({ texts }: { texts: readonly string[] }) {
@@ -142,10 +143,10 @@ export function FitCards({ run }: { run: string }) {
 }
 
 /** What the person sends the assistant to have a rule repaired that cannot be checked any more; null without a workspace, where no assistant is. */
-export function repairRule({ onHub, askAssistant }: Pick<Surroundings, 'onHub' | 'askAssistant'>, rule: { id: string; say: string }): (() => void) | null {
+export function repairRule(onHub: boolean, rule: { id: string; say: string }): (() => void) | null {
   if (onHub) return null;
   return () => {
-    askAssistant(t('My rule “{rule}” ({id}) can no longer be checked. Look at the tile as it is now and propose the rule again so that it can.', { rule: rule.say, id: rule.id }));
+    toChat.askAssistant(t('My rule “{rule}” ({id}) can no longer be checked. Look at the tile as it is now and propose the rule again so that it can.', { rule: rule.say, id: rule.id }));
     navigate('/');
   };
 }
@@ -207,7 +208,7 @@ function Watched({ info, busy, onBusy }: { info: FitRuleInfo; busy: boolean; onB
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const around = useSurroundings();
-  const repair = result?.can === false ? repairRule(around, { id, say: rule.say }) : null;
+  const repair = result?.can === false ? repairRule(around.onHub, { id, say: rule.say }) : null;
   const last = lastCheck(info);
   const act = async (action: () => Promise<void>) => {
     onBusy(true);

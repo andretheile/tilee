@@ -2,8 +2,8 @@
 // last: whoever shows notes asks for them, and they are gone from the page with it.
 
 import { useSyncExternalStore } from 'react';
-import { ask, hear, whenSignedOut, type AssistantWish, type NoteChange, type NotePage, type NotePageShown, type NotesFromOthers, type NotesOutline, type ShownAnswer, type ShownNotes } from '../server/index.ts';
-import { tileOfConversation, type ChatEvent } from '../shared/index.ts';
+import { ask, endedRun, hear, whenSignedOut, type AssistantWish, type ChatEvent, type NoteChange, type NotePage, type NotePageShown, type NotesFromOthers, type NotesOutline, type ShownAnswer, type ShownNotes } from '../server/index.ts';
+import { tileOfConversation } from '../shared/index.ts';
 import type { SetKey } from './pages.ts';
 import type { NotesClient, NotesNews } from './reader.ts';
 
@@ -27,8 +27,8 @@ const changed = (what: NotesNews) => {
 // Whatever an assistant wrote down is in its files when its run has ended: a tile's or a folder's in its own notes and
 // in no others, the board's perhaps in anybody's.
 hear<ChatEvent>('chat', (event) => {
-  if (!('run' in event) || typeof event.run !== 'object' || event.run.status === 'queued' || event.run.status === 'running') return;
-  changed({ set: tileOfConversation(event.conversation ?? 'builder') ?? undefined });
+  const run = endedRun(event);
+  if (run) changed({ set: tileOfConversation(run.conversation) ?? undefined });
 });
 hear('shown-notes', () => {
   shownStamp += 1;

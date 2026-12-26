@@ -5828,7 +5828,7 @@ button.tile-news-text {
   }
 }
 
-/* The panel moved with an opened tile's sheet (Chat.tsx): it stands where it was, in every look. */
+/* The panel moved with an opened tile's sheet (chat/ChatPanel.tsx): it stands where it was, in every look. */
 .chat-panel[data-still],
 :root[data-style] .chat-panel[data-still] {
   animation: none;

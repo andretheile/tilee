@@ -2,8 +2,8 @@
 // be done there for a tile. The tiles themselves know nothing of who gives it (tile/around.ts).
 
 import { useEffect } from 'react';
-import { uploadFile } from '../attachments.ts';
 import { client } from '../board-client.ts';
+import { toChat } from '../parts/to-chat.ts';
 import { loadProposals, standOn } from '../tile/index.ts';
 
 const now = client.getState;
@@ -19,8 +19,7 @@ standOn({
   refresh: () => client.refreshBoard(),
   say: (message, tone) => client.say(message, tone),
   signedOut: () => client.sessionOver(),
-  upload: async (file) => (await uploadFile(file, () => {}).done).id,
-  giveFiles: (tile, chat, files) => client.takeFiles(tile, chat, files),
+  giveFiles: (tile, chat, files) => toChat.takeFiles(tile, chat, files),
   readAgain: (made) => client.askProposedAgain(made),
 });
 

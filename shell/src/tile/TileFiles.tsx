@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PaperclipIcon } from '../components/icons.tsx';
 import { t } from '../i18n/index.ts';
+import { uploadFile } from '../parts/upload.ts';
 import { folderByKey, folderName, intakeTakes, type BoardResponse } from '../shared/index.ts';
 import { around, useAround } from './around.ts';
 import { readFile } from './file-reading.ts';
@@ -59,7 +60,7 @@ export function useTileFiles(board: BoardResponse, name: string, folder: string 
     const [file] = files;
     if (!file) return;
     if (files.length === 1 && intake && intakeTakes(intake, file.name)) {
-      void readFile({ tile: name, name: file.name, given: { file, chat }, again: null }, async () => ({ upload: await around().upload(file) }));
+      void readFile({ tile: name, name: file.name, given: { file, chat }, again: null }, async () => ({ upload: (await uploadFile(file).done).id }));
     } else void around().giveFiles(name, chat, files);
   };
   return {

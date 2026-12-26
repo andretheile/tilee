@@ -50,11 +50,11 @@ import { language, t, useLanguage } from '../i18n/index.ts';
 import { joinAnd, PreviewFrame } from '../tile/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { showWhenThere } from '../show-place.ts';
-import { sizeText } from '../attachments.ts';
+import { sizeText } from '../i18n/sizes.ts';
 import { AlertIcon, CheckIcon, KeyIcon, PlugIcon, SpinnerIcon, WrenchIcon } from './icons.tsx';
-import { Hosts, MainPackage, PackagesList } from './ProjectParts.tsx';
+import { Hosts, MainPackage, PackagesList } from '../parts/ProjectParts.tsx';
 import { LoadingRows } from './Skeleton.tsx';
-import { ShownText } from './Take.tsx';
+import { ShownText } from '../parts/ShownText.tsx';
 import { scriptLine } from './TileUpdate.tsx';
 
 type Copy =

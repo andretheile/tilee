@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
-import { underAnswer } from '../components/Chat.tsx';
+import { underAnswer } from '../chat/index.ts';
 import { settingsSections } from '../components/settings-entries.ts';
 import { ShareCopies } from '../components/ShareCopies.tsx';
 import { newFolderOf } from '../folders.ts';
@@ -15,7 +15,7 @@ import { ensureData } from '../tile/index.ts';
 type State = ReturnType<typeof client.getState>;
 
 settingsSections.add({ entry: 'people', Content: PeopleSettings });
-underAnswer.add({ Card: PreparedAskCards, below: true });
+underAnswer.add({ at: 'asks', OfRun: PreparedAskCards });
 // A question that the person dealt with goes from their notices too.
 movesWithAsks.add(() => kept('GET /api/notices').load());
 

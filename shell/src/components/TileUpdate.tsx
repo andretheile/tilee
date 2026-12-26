@@ -21,7 +21,8 @@ import { saidText } from '../i18n/said.ts';
 import { useWindow } from '../windows.ts';
 import { CloseButton } from './CloseButton.tsx';
 import { AlertIcon, CheckIcon, KeyIcon, SpinnerIcon } from './icons.tsx';
-import { FollowBox, playbookReachSentence, ProjectPart, ShownText } from './Take.tsx';
+import { ShownText } from '../parts/ShownText.tsx';
+import { FollowBox, playbookReachSentence, ProjectPart } from './Take.tsx';
 import { lineDiff } from '../line-diff.ts';
 import { settingsPlace } from '../settings-place.ts';
 

@@ -27,17 +27,20 @@
 // name (APP_NAME) in place of "Tilee", and "tile" for what the code calls a widget.
 
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { agentOf, agents, chooseForLater, useSignIn } from '../agents/index.ts';
+import { toChat } from '../parts/to-chat.ts';
+import { useKept, type Agents } from '../server/index.ts';
 import { AGENT_NAMES, type AgentName, type BoardResponse, type ThemeFile, type ThemeTokens, type WorkspaceSetup } from '../shared/index.ts';
 import { canReach, editWaits, type BoardClient, type ClientState, type FirstStepsPart } from '../client.ts';
 import { firstLookMark, firstStepsMark, firstTilesSkipped, keepFirstLookMark, keepFirstStepsMark, keepFirstTilesSkipped, type FirstStepsMark } from '../first-steps.ts';
 import { linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
-import { AiOffer } from './AiOffer.tsx';
+import { AiOffer, signInFromCard } from './AiOffer.tsx';
 import { ChooseLook } from './ChooseLook.tsx';
 import { HELP_PATH } from './Foot.tsx';
 import { SuggestTiles } from './SuggestTiles.tsx';
 import { Step } from './Steps.tsx';
-import { offersOwnWorkspace } from './WorkspaceSettings.tsx';
+import { offersOwnWorkspace } from '../settings-place.ts';
 import { isStandardLook } from '../theme-file.ts';
 
 /** What the card shows: one of its two steps, the offer to connect an AI, or that everything is done. */
@@ -119,25 +122,17 @@ export function workspaceBeingMade(board: BoardResponse, state: ClientState): bo
   return beingMade(workspaceStep(board, state));
 }
 
-/** The conversation the first request goes to. */
-function firstConversation(state: ClientState): 'builder' | 'assistant' {
-  return state.noBuilder ? 'assistant' : 'builder';
-}
-
-/** The state of every step, from what the page knows of the account; `ownTheme`: see FirstStepsCard. */
-function firstSteps(board: BoardResponse, state: ClientState, skipped: boolean, askLook: boolean, ownTheme: ThemeFile | null): Steps {
+/** The state of every step, from what the page knows of the account; `written`: the first request was made; `ownTheme`: see FirstStepsCard. */
+function firstSteps(board: BoardResponse, state: ClientState, ais: Agents | null, written: boolean | undefined, skipped: boolean, askLook: boolean, ownTheme: ThemeFile | null): Steps {
   const tile = skipped || board.board.now.length + board.board.pinned.length > 0;
   // A look is stored on the hub, or by a workspace that can be reached.
   const look = !askLook || !ownTheme || !isStandardLook(ownTheme) || !(canReach(board.workspace) || state.workspaceMode === 'hub');
   const workspace = workspaceStep(board, state);
   const ready = workspace.kind === 'ready';
-  const agents = state.agents;
-  const signedIn = agents ? AGENT_NAMES.filter((name) => agents.agents[name]?.installed === true && agents.agents[name]?.signedIn === true) : [];
-  const agent = !ready ? null : !agents ? undefined : ((agents.active && signedIn.includes(agents.active) ? agents.active : signedIn[0]) ?? null);
-  // Without the builder (switched off by an administrator) the first request goes to the assistant.
-  const builder = state.chats[firstConversation(state)];
+  const signedIn = AGENT_NAMES.filter((name) => agentOf(name, ais)?.installed === true && agentOf(name, ais)?.signedIn === true);
+  const agent = !ready ? null : !ais ? undefined : ((ais.active && signedIn.includes(ais.active) ? ais.active : signedIn[0]) ?? null);
   // Known once the workspace is ready, whether or not an AI is connected now.
-  const asked = !ready ? false : builder ? builder.messages.some((message) => message.role === 'user') : undefined;
+  const asked = ready ? written : false;
   const past = tile && ready && asked === true;
   // No tile settles it, and so does a workspace not ready, or the builder's conversation once it is.
   const known = !tile || (workspace.kind !== 'loading' && (!ready || asked !== undefined));
@@ -186,8 +181,11 @@ export function useFirstSteps({ board, state, client, eligible, onAsked }: UseFi
   const [skipped, setSkipped] = useState(() => (handle ? firstTilesSkipped(handle) : false));
   const [look, setLook] = useState(() => (handle ? firstLookMark(handle) : null));
   const ownTheme = useSyncExternalStore(client.subscribe, () => client.getState().board?.theme ?? null);
-  const steps = firstSteps(board, state, skipped, look === 'open', ownTheme);
+  const { value: ais } = useKept(agents);
   const wanted = eligible && (mark === null || opened);
+  // Without the builder (switched off by an administrator) the first request goes to the assistant.
+  const written = toChat.useHasWritten(state.noBuilder ? 'assistant' : 'builder', wanted && workspaceStep(board, state).kind === 'ready');
+  const steps = firstSteps(board, state, ais, written, skipped, look === 'open', ownTheme);
   const shown = eligible && (opened || shownOnce || (mark === null && steps.known && !steps.past));
 
   useEffect(() => {
@@ -215,12 +213,6 @@ export function useFirstSteps({ board, state, client, eligible, onAsked }: UseFi
   useEffect(() => {
     if (needsPairing) void client.loadWorkspacePairing().catch(() => {});
   }, [client, needsPairing]);
-  // What says whether the first request was made: the builder's conversation (the assistant's without the builder), once the workspace is ready.
-  const conversation = firstConversation(state);
-  const needsChat = wanted && steps.workspace.kind === 'ready' && state.chats[conversation] == null;
-  useEffect(() => {
-    if (needsChat) void client.loadChat(conversation);
-  }, [client, needsChat, conversation]);
 
   // Asked for (the account menu, a sentence for an account without an AI): shown again, and no
   // longer hidden on later loads.
@@ -241,7 +233,7 @@ export function useFirstSteps({ board, state, client, eligible, onAsked }: UseFi
     setOpened(false);
     setShownOnce(false);
     setFocus(null);
-    client.dropChosenAi();
+    chooseForLater(null);
     // The focus goes to the account menu, which brings the card back.
     document.querySelector<HTMLElement>('.account-button')?.focus();
   }, [handle, client]);
@@ -308,7 +300,7 @@ export function FirstSteps({ board, tokens, state, client, card, covered, onWork
   const reachable = canReach(board.workspace);
   // Nothing on the board can change: it waits for the person's own computer, or its workspace could not be made.
   const stuck = ws.kind === 'waiting' || (ws.kind === 'making' && !beingMade(ws));
-  const chosen = state.aiChosen;
+  const { chosen, login } = useSignIn();
   const over: View = steps.agent && steps.asked ? 'end' : 'ai';
   const view: View = stuck
     ? 'ai'
@@ -337,16 +329,16 @@ export function FirstSteps({ board, tokens, state, client, card, covered, onWork
 
   // The AI the person chose signs in as soon as its workspace is there; without one, nothing starts by itself any more.
   const ended = stuck || !(ws.kind === 'making' || ws.kind === 'ready' || ws.kind === 'loading');
-  const signingIn = state.login !== null;
+  const signingIn = login !== null;
   useEffect(() => {
     if (!chosen) return;
     if (ended) {
-      client.dropChosenAi();
+      chooseForLater(null);
       return;
     }
     if (!reachable || signingIn) return;
     const start = () => {
-      if (!busyElsewhere()) client.signInFromCard(chosen);
+      if (!busyElsewhere()) signInFromCard(client, chosen);
     };
     start();
     document.addEventListener('visibilitychange', start);

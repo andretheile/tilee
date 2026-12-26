@@ -3,6 +3,7 @@
 
 import { useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
+import { beginAnew, openOn, openOnMessage, openTileChat, send } from '../chat/index.ts';
 import { ownCards } from '../components/OwnCards.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
 import { MemoryBody, TileGraph } from '../components/Tile.tsx';
@@ -11,7 +12,6 @@ import { t } from '../i18n/index.ts';
 import { InstructionsOf, KnowsDialog, memoryCard, MemoryTile, NotebookGraph, NotesShared, PersonToShow, SurroundingsProvider, type Surroundings } from '../notes/index.ts';
 import { KnowsWindow } from '../parts/knows-window.ts';
 import { kept, useKept } from '../server/index.ts';
-import type { Conversation } from '../shared/index.ts';
 import { ensureData, shownTitle, subscribeData } from '../tile/index.ts';
 import { PersonField, shared, sharedSections } from '../sharing/index.ts';
 
@@ -50,16 +50,18 @@ function SharedNotes() {
   return useSyncExternalStore(client.subscribe, client.getState).actor === null ? <NotesShared /> : null;
 }
 
+const tileChats = kept('GET /api/chat/tiles');
+
 /** What does not change with the state. */
 const DOES: Omit<Surroundings, 'board' | 'onHub' | 'acting' | 'tileChats' | 'titleOfShared'> = {
-  loadTileChats: () => client.loadTileChats(),
+  loadTileChats: () => tileChats.load(),
   askAssistant: async (set, title, text) => {
-    const conversation = set === null ? 'assistant' : (await client.openTileChat(set, title)).conversation;
-    await client.sendMessage(text, conversation);
-    client.showConversation(conversation);
+    const conversation = set === null ? 'assistant' : (await openTileChat(set, title)).conversation;
+    await send(text, conversation);
+    openOn(conversation);
   },
-  showAnswer: (conversation, message) => client.showAnswer(conversation as Conversation, message),
-  newConversation: (conversation) => client.newConversation(conversation),
+  showAnswer: openOnMessage,
+  newConversation: beginAnew,
   tileData: { hear: subscribeData, load: ensureData },
   putOnBoard: (tile) => client.putOnBoard(tile, client.getState().board!.widgets[tile]!.manifest.size),
   showTile: (tile) => client.showTile(tile),
@@ -68,18 +70,19 @@ const DOES: Omit<Surroundings, 'board' | 'onHub' | 'acting' | 'tileChats' | 'tit
 
 /** Everything of a signed-in person's page, with the notes in it. */
 export function WithNotes({ state, children }: { state: State; children: ReactNode }) {
-  const { board, workspaceMode, actor, tileChats } = state;
+  const { board, workspaceMode, actor } = state;
   const theirs = useKept(shared).value;
+  const chats = useKept(tileChats).value?.tileChats ?? null;
   const around = useMemo(
     (): Surroundings => ({
       ...DOES,
       board,
       onHub: workspaceMode === 'hub',
       acting: actor !== null,
-      tileChats,
+      tileChats: chats,
       titleOfShared: (ref) => shownTitle(theirs?.widgets.find((widget) => widget.ref === ref)?.manifest),
     }),
-    [board, workspaceMode, actor, tileChats, theirs],
+    [board, workspaceMode, actor, chats, theirs],
   );
   return <SurroundingsProvider value={around}>{children}</SurroundingsProvider>;
 }

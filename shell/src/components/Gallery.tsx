@@ -18,7 +18,7 @@ import { showWhenThere } from '../show-place.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { language, t, useLanguage, type Language } from '../i18n/index.ts';
 import { BackToBoard, EditNotice, firstSteps, openSettingsFrom, ToTop, TopBar } from './Chrome.tsx';
-import { usePageChat } from './Chat.tsx';
+import { toChat } from '../parts/to-chat.ts';
 import { PageFoot } from './Foot.tsx';
 import { CardFace, GalleryFilters, GallerySection, SEARCH_MAX, useGalleryView, useLivePreviews } from './GalleryCards.tsx';
 import { ScriptCard, scriptFits } from './Script.tsx';
@@ -32,7 +32,7 @@ import { LoadingCards } from './Skeleton.tsx';
 import { takeLabel, useTake, type TakeAction } from './Take.tsx';
 import { onBoardLine, TileUpdateDialog, updateLabel } from './TileUpdate.tsx';
 import { waitingWord } from './Waking.tsx';
-import { offersOwnWorkspace } from './WorkspaceSettings.tsx';
+import { offersOwnWorkspace } from '../settings-place.ts';
 
 interface Props {
   board: BoardResponse;
@@ -160,7 +160,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
   }, [all]);
   const cardProps = { client, tokens, chosen, live: live.ids, observe: live.observe, onGone: reload, onStale, appName: board.appName, onBoard, noBuilder, admin: state.admin, hubBoard: state.workspaceMode === 'hub' };
   const loading = source === null && !(q ? searchError : allError);
-  const chat = usePageChat({ board, state, client, tokens });
+  const chat = toChat.usePageDock({ tokens });
   const ideaFilter = !noBuilder && (filter === 'all' || filter === 'ideas');
   // Ready-made too, but no entries anybody else could take: the page's own cards. A script is written
   // where there is a workspace that runs it, by whoever may have their board changed.
@@ -373,7 +373,7 @@ function EntryCard({ entry, client, chosen, tokens, live, observe, onGone, onSta
       // "Start from this": the builder's chat on the board, with the request begun and nothing sent;
       // the copy named by the name the take gave it, never by a text of the entry.
       if (action === 'start') {
-        client.askBuilder(changeRequest(widget));
+        toChat.askBuilder(changeRequest(widget));
         navigate('/');
       }
     },
@@ -675,7 +675,7 @@ function IdeaCard({ idea, client }: { idea: GalleryIdea; client: BoardClient }) 
           aria-describedby={titleId}
           onClick={() => {
             // Into the builder's input, as it is; nothing is sent by itself.
-            client.askBuilder(idea.ask);
+            toChat.askBuilder(idea.ask);
             navigate('/');
           }}
         >

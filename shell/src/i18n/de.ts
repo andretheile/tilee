@@ -1482,7 +1482,7 @@ export const de = {
   'Connect {agent} again first.': 'Verbinde zuerst {agent} wieder.',
   'A message may have at most {max} characters.': 'Eine Nachricht darf höchstens {max} Zeichen haben.',
 
-  // --- Chat: files (attachments.ts) ----------------------------------------------------------------
+  // --- Chat: files (chat/attachments.ts) ----------------------------------------------------------------
   'You can attach files once this server is updated. Ask your administrator.':
     'Dateien lassen sich anhängen, sobald dieser Server ein Update hat. Frag deinen Admin.',
   'Your space for files and the database is full. Make room before you attach files.':
@@ -5286,7 +5286,7 @@ export const de = {
     'Die Anweisungen für den Assistenten der Kachel {name} haben sich geändert, seit die Aktualisierung gezeigt wurde, deshalb wurde nichts aktualisiert. Sieh dir die Aktualisierung noch einmal an.',
   'What your assistant follows when it works with “{title}”. They came with the tile from the gallery.':
     'Was dein Assistent befolgt, wenn er mit „{title}“ arbeitet. Sie kamen mit der Kachel aus der Galerie.',
-  // Worum ein Lauf in den Einstellungen bittet: Änderungen, ein Schlüssel, eine Seite (ChangeCard.tsx, SettingsCards.tsx, page/notices/chat.tsx).
+  // Worum ein Lauf in den Einstellungen bittet: Änderungen, ein Schlüssel, eine Seite (ChangeCard.tsx, chat/AskedSettings.tsx, page/notices/chat.tsx).
   'Proposed change of your settings': 'Vorgeschlagene Änderung deiner Einstellungen',
   'A change of your settings waits for your yes': 'Eine Änderung deiner Einstellungen wartet auf dein Ja',
   'Model of the builder': 'Modell des Builders',

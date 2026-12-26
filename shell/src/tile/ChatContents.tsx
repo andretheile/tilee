@@ -4,9 +4,10 @@
 // anything: the line stays where it is.
 
 import { useState } from 'react';
-import { parseWidgetRef, type RunContents } from '../shared/index.ts';
+import { parseWidgetRef } from '../shared/index.ts';
 import { HistoryIcon, SpinnerIcon } from '../components/icons.tsx';
 import { errorSentence } from '../error-sentence.ts';
+import type { RunContents } from '../server/index.ts';
 import { t } from '../i18n/index.ts';
 import { HubError } from '../request.ts';
 import { ask } from '../server/index.ts';

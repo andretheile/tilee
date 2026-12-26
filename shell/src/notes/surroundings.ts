@@ -4,7 +4,8 @@
 import { createContext, useContext, useEffect } from 'react';
 import type { DataEntry } from '../tile/index.ts';
 import { isWaking } from '../rules/workspace.ts';
-import type { BoardResponse, Conversation, TileChat } from '../shared/index.ts';
+import type { Conversation, TileChat } from '../server/index.ts';
+import type { BoardResponse } from '../shared/index.ts';
 import type { SetKey } from './pages.ts';
 
 export interface Surroundings {

@@ -19,13 +19,13 @@ import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { settingsPlace } from '../settings-place.ts';
-import { sizeText } from '../attachments.ts';
+import { sizeText } from '../i18n/sizes.ts';
 import { useWindow } from '../windows.ts';
 import { CloseButton } from './CloseButton.tsx';
 import { CheckIcon, LockIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { LoadingRows } from './Skeleton.tsx';
-import { ShownText } from './Take.tsx';
 import { bodyRoom } from '../tile/index.ts';
+import { ShownText } from '../parts/ShownText.tsx';
 
 /** Below this width or height of the tile's body, the card is one line and opens in a dialog. */
 const COMPACT_WIDTH = 260;
