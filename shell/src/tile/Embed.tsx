@@ -7,7 +7,7 @@ import type { EmbedInfo } from '../shared/index.ts';
 import { guardFrame } from '../focus-guard.ts';
 import { t, tx } from '../i18n/index.ts';
 import { FrameIcon, ReloadIcon } from '../components/icons.tsx';
-import { FrameStopped, useInUse } from './WidgetFrame.tsx';
+import { FrameStopped, useInUse } from './in-use.tsx';
 
 /** The embed hosts the shell's policy allows for this load; null when no policy says (dev mode). */
 function loadedFrameHosts(): Set<string> | null {

@@ -132,9 +132,8 @@ describe('the code that answers previews stays apart from the code that answers 
     expect(imports('tile/frame-address.ts')).toEqual(['../shared/index.ts', '../i18n/index.ts']);
     // The watch of the keyboard talks to nobody either.
     expect(imports('focus-guard.ts')).toEqual([]);
-    for (const forbidden of ['../client.ts', './frames.ts', './WidgetFrame.tsx', '../reach.ts']) expect(used).not.toContain(forbidden);
+    for (const forbidden of ['../client.ts', './frames.ts', './frame-answers.ts', './WidgetFrame.tsx', '../reach.ts']) expect(used).not.toContain(forbidden);
     // And the code that answers the person's widgets knows nothing of previews.
-    expect(imports('tile/frames.ts')).not.toContain('./preview.ts');
-    expect(imports('tile/WidgetFrame.tsx')).not.toContain('./preview.ts');
+    for (const file of ['frames.ts', 'frame-answers.ts', 'frame-presses.ts', 'frame-writes.ts', 'WidgetFrame.tsx']) expect(imports(`tile/${file}`)).not.toContain('./preview.ts');
   });
 });

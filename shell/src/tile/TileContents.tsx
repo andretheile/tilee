@@ -57,54 +57,39 @@ function heldOf({ updatedAt, present, earlier }: EarlierContentsResponse): Held[
   ];
 }
 
-export function TileContents({ name, title }: { name: string; title: string }) {
-  const acting = useAround((page) => page.actor() !== null);
-  const now = useNow();
-  const section = useRef<HTMLElement>(null);
-  const [all, setAll] = useState(false);
-  const [sending, setSending] = useState<number | null>(null);
+/** What the tile held, and what a person does with it here: puts one back, or deletes all of it. */
+function useHeldContents(name: string, now: number) {
+  const [sending, setSending] = useState<number | 'all' | null>(null);
   /** The contents of another form that wait for a second yes. */
   const [asking, setAsking] = useState<number | null>(null);
-  const [deleting, setDeleting] = useState<'asks' | 'sends' | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  /** Where the focus goes back to when a question is cancelled. */
-  const [refocus, setRefocus] = useState<string | null>(null);
+  /** What came of the last press. */
+  const [said, setSaid] = useState<{ notice?: string; error?: string }>({});
 
   const { value: data, error: loadError, again } = useAnswer(() => ask('GET /api/widgets/{tile}/contents', { tile: name }), [name, useHeard()]);
   // What is in the tile is another now: so is what was in it before.
   useEffect(() => subscribeData(name, again), [name, again]);
 
-  useEffect(() => {
-    if (!refocus) return;
-    section.current?.querySelector<HTMLElement>(refocus)?.focus();
-    setRefocus(null);
-  }, [refocus]);
-
-  const held = data ? heldOf(data) : [];
-  const shown = all ? held : held.slice(0, SHOWN);
-
   const putBack = async (one: Held, otherVersion: boolean) => {
     if (one.id === null || !data?.updatedAt) return;
     setSending(one.id);
-    setError(null);
-    setNotice(null);
+    setSaid({});
     try {
       await ask('POST /api/widgets/{tile}/contents/{id}/restore', { tile: name, id: String(one.id), body: { base: data.updatedAt, ...(otherVersion && { otherVersion }) } });
       setAsking(null);
-      setNotice(t('Put back what was there on {time}.', { time: savedAt(Date.parse(one.at), now) }));
+      setSaid({ notice: t('Put back what was there on {time}.', { time: savedAt(Date.parse(one.at), now) }) });
     } catch (failure) {
       const code = failure instanceof HubError ? failure.code : '';
       if (code === 'other_version') setAsking(one.id);
       else {
         setAsking(null);
-        setError(
-          code === 'changed'
-            ? t('The tile changed just now, so nothing was put back. The list below is up to date again.')
-            : code === 'not_kept'
-              ? t('What was there before is no longer kept.')
-              : errorSentence(failure),
-        );
+        setSaid({
+          error:
+            code === 'changed'
+              ? t('The tile changed just now, so nothing was put back. The list below is up to date again.')
+              : code === 'not_kept'
+                ? t('What was there before is no longer kept.')
+                : errorSentence(failure),
+        });
       }
     } finally {
       again();
@@ -113,48 +98,51 @@ export function TileContents({ name, title }: { name: string; title: string }) {
   };
 
   const deleteAll = async () => {
-    setDeleting('sends');
-    setError(null);
-    setNotice(null);
+    setSending('all');
+    setSaid({});
     try {
       await ask('DELETE /api/widgets/{tile}/contents', { tile: name });
       again();
-      setNotice(t('The earlier contents are deleted.'));
+      setSaid({ notice: t('The earlier contents are deleted.') });
     } catch (failure) {
-      setError(errorSentence(failure));
+      setSaid({ error: errorSentence(failure) });
     } finally {
-      setDeleting(null);
+      setSending(null);
     }
   };
 
+  return { data, loadError, held: data ? heldOf(data) : [], sending, asking, setAsking, said, putBack, deleteAll };
+}
+
+export function TileContents({ name, title }: { name: string; title: string }) {
+  const acting = useAround((page) => page.actor() !== null);
+  const now = useNow();
+  const section = useRef<HTMLElement>(null);
+  const [all, setAll] = useState(false);
+  /** The question before all of it is deleted stands open. */
+  const [deleting, setDeleting] = useState(false);
+  /** Where the focus goes back to when a question is cancelled. */
+  const [refocus, setRefocus] = useState<string | null>(null);
+  const { data, loadError, held, sending, asking, setAsking, said, putBack, deleteAll } = useHeldContents(name, now);
+
+  useEffect(() => {
+    if (!refocus) return;
+    section.current?.querySelector<HTMLElement>(refocus)?.focus();
+    setRefocus(null);
+  }, [refocus]);
+
+  const shown = all ? held : held.slice(0, SHOWN);
   return (
     <section className="widget-history-part tile-contents" ref={section} aria-labelledby="widget-history-contents" data-testid="history-contents">
-      <WithHint
-        about={t('Contents')}
-        hint={
-          <>
-            <p>{t('What was in this tile before. Putting something back is a change of its own, which you can undo here too.')}</p>
-            <p>
-              {t('Kept for {days} days, at most {n} changes. What is in your database is not part of this.', {
-                days: formatNumber(EARLIER_CONTENTS_DAYS),
-                n: EARLIER_CONTENTS_PER_TILE,
-              })}
-            </p>
-          </>
-        }
-      >
-        <h3 className="settings-heading" id="widget-history-contents">
-          {t('Contents')}
-        </h3>
-      </WithHint>
-      {notice && (
+      <ContentsHeading />
+      {said.notice && (
         <p className="panel-notice" data-tone="muted" role="status">
-          {notice}
+          {said.notice}
         </p>
       )}
-      {(error !== null || (data && loadError !== null)) && (
+      {(said.error !== undefined || (data && loadError !== null)) && (
         <p className="panel-notice" data-tone="danger" role="alert">
-          {error ?? errorSentence(loadError)}
+          {said.error ?? errorSentence(loadError)}
         </p>
       )}
       {!data ? (
@@ -171,7 +159,7 @@ export function TileContents({ name, title }: { name: string; title: string }) {
               one={one}
               now={now}
               acting={acting}
-              sending={sending}
+              sending={typeof sending === 'number' ? sending : null}
               asking={asking !== null && asking === one.id}
               onPutBack={(yes) => (one.otherVersion && !yes ? setAsking(one.id) : void putBack(one, yes))}
               onCancel={() => {
@@ -189,38 +177,67 @@ export function TileContents({ name, title }: { name: string; title: string }) {
           </button>
         </div>
       )}
-      {deleting !== null ? (
-        <div className="commit-confirm" role="group" aria-label={t('Delete earlier contents')}>
-          <p>{t('Delete all earlier contents of “{title}”? What is in the tile now stays. This cannot be undone.', { title })}</p>
-          <div className="commit-confirm-actions">
-            <button type="button" className="button button-danger" disabled={deleting === 'sends'} onClick={() => void deleteAll()}>
-              {t('Delete earlier contents')}
-            </button>
-            <button
-              type="button"
-              className="button"
-              // The question takes the focus that its button had, on the answer that deletes nothing.
-              autoFocus
-              onClick={() => {
-                setDeleting(null);
-                setRefocus('.history-delete');
-              }}
-            >
-              {t('Cancel')}
-            </button>
-          </div>
-        </div>
+      {deleting ? (
+        <DeleteQuestion
+          title={title}
+          sends={sending === 'all'}
+          onDelete={() => void deleteAll().then(() => setDeleting(false))}
+          onCancel={() => {
+            setDeleting(false);
+            setRefocus('.history-delete');
+          }}
+        />
       ) : (
         data &&
         data.earlier.length > 0 && (
           <div>
-            <button type="button" className="button button-small history-delete" onClick={() => setDeleting('asks')}>
+            <button type="button" className="button button-small history-delete" onClick={() => setDeleting(true)}>
               {t('Delete earlier contents')}
             </button>
           </div>
         )
       )}
     </section>
+  );
+}
+
+function ContentsHeading() {
+  return (
+    <WithHint
+      about={t('Contents')}
+      hint={
+        <>
+          <p>{t('What was in this tile before. Putting something back is a change of its own, which you can undo here too.')}</p>
+          <p>
+            {t('Kept for {days} days, at most {n} changes. What is in your database is not part of this.', {
+              days: formatNumber(EARLIER_CONTENTS_DAYS),
+              n: EARLIER_CONTENTS_PER_TILE,
+            })}
+          </p>
+        </>
+      }
+    >
+      <h3 className="settings-heading" id="widget-history-contents">
+        {t('Contents')}
+      </h3>
+    </WithHint>
+  );
+}
+
+function DeleteQuestion({ title, sends, onDelete, onCancel }: { title: string; sends: boolean; onDelete: () => void; onCancel: () => void }) {
+  return (
+    <div className="commit-confirm" role="group" aria-label={t('Delete earlier contents')}>
+      <p>{t('Delete all earlier contents of “{title}”? What is in the tile now stays. This cannot be undone.', { title })}</p>
+      <div className="commit-confirm-actions">
+        <button type="button" className="button button-danger" disabled={sends} onClick={onDelete}>
+          {t('Delete earlier contents')}
+        </button>
+        {/* The question takes the focus that its button had, on the answer that deletes nothing. */}
+        <button type="button" className="button" autoFocus onClick={onCancel}>
+          {t('Cancel')}
+        </button>
+      </div>
+    </div>
   );
 }
 
