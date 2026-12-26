@@ -5,16 +5,15 @@
 use std::sync::{Arc, Weak};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
-use tilee_boards::{Board, Part, View};
-use tilee_channels::Notice;
+use tilee_boards::{Part, View};
+use tilee_channels::{Notice, NoticeTile};
 use tilee_kit::live::{Event, Stream, Topic};
 use tilee_kit::{Answer, Caller, Refusal, Time};
 use tilee_rules::names::TileName;
 use tilee_storage::Record;
 
 use super::entry::Reader;
-use super::on_board::source;
+use super::on_board::{Entry, Facts, source};
 use super::takes::{Agreed, Wanted};
 use super::{Library, NOTICES};
 use crate::ids::Id;
@@ -113,11 +112,11 @@ impl Library {
     }
 
     /// The notice of a tile that came, for as long as it is new and there.
-    pub(super) async fn notice_of_given(&self, account: &str, board: &Board, shown: impl Fn(&str) -> Option<Value>) -> Answer<Option<Notice>> {
+    pub(super) async fn notice_of_given<'t>(&self, account: &str, title: impl Fn(&str) -> Option<&'t str>) -> Answer<Option<Entry>> {
         let given = self.kit.look(account, |own| Ok(own.get::<Given>(NOTEBOOK)?.filter(|given| given.at >= Notice::new_since(own.now()))));
         let Some(Given { entry, at, tile: Some(tile) }) = given.await? else { return Ok(None) };
-        let is_there = board.tiles.contains_key(&tile);
-        Ok(is_there.then(|| Notice::news(format!("given:{entry}"), &json!({ "kind": "given", "tile": shown(&tile) })).at(at)))
+        let is_there = title(&tile).is_some();
+        Ok(is_there.then(|| Notice::news(format!("given:{entry}"), &Facts::Given { tile: NoticeTile { widget: &tile, title: title(&tile) } }).at(at)))
     }
 }
 

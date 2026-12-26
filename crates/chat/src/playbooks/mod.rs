@@ -22,7 +22,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::json;
 use tilee_boards::{Board, Part, Shown, Stored, Types, View};
-use tilee_channels::{Asker, Notice};
+use tilee_channels::{Asker, Notice, NoticeTile};
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Answer, Caller, Everyone, Refusal, Time};
 use tilee_rules::Language;
@@ -30,9 +30,11 @@ use tilee_rules::playbook::problems;
 use tilee_workspaces::{Trigger, Why};
 
 use crate::Chat;
+use crate::notices::{Entry, Facts};
 
-use kept::{Off, Stopped, Taken};
+use kept::{Off, Taken};
 
+pub(crate) use kept::Stopped;
 pub(crate) use routes::of as routes;
 
 /// How often is looked whether the gallery still has what came with a tile.
@@ -514,7 +516,7 @@ impl Chat {
     }
 
     /// Those of an account that the hub switched off by itself lately, for its person's notices.
-    pub(crate) async fn stopped_playbooks(&self, asker: &Asker) -> Answer<Vec<Notice>> {
+    pub(crate) async fn stopped_playbooks(&self, asker: &Asker) -> Answer<Vec<Entry>> {
         if asker.only_waiting {
             return Ok(Vec::new());
         }
@@ -524,7 +526,7 @@ impl Chat {
         let stopped = taken.iter().filter_map(|(tile, taken)| {
             let (why, at) = taken.stopped.filter(|(_, at)| *at > since)?;
             let title = draft.tiles.get(&**tile)?.manifest.title_in(asker.language);
-            let facts = json!({ "kind": "playbook-stopped", "tile": { "widget": tile, "title": title }, "why": why });
+            let facts = Facts::PlaybookStopped { tile: NoticeTile { widget: tile, title: Some(title) }, why };
             Some(Notice::news(format!("playbook-stopped:{tile}:{at}"), &facts).at(at))
         });
         Ok(stopped.collect())

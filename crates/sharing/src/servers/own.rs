@@ -69,7 +69,7 @@ struct GivenAway {
 
 /// A tile that somebody on another server shares with a person here, or offers to them.
 #[derive(Serialize, JsonSchema)]
-pub(super) struct TakenIn {
+pub(crate) struct TakenIn {
     #[serde(flatten)]
     share: Share,
     #[serde(rename = "ref")]
