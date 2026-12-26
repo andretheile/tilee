@@ -22,9 +22,16 @@ export function whenSignedOut(forget: () => void): void {
   forgets.push(forget);
 }
 
+const says: (() => void)[] = [];
+
+/** `say` runs right after everything was forgotten: what a person is told about that is not forgotten with it. */
+export function onceForgotten(say: () => void): void {
+  says.push(say);
+}
+
 /** The person is signed out. */
 export function signedOut(): void {
-  for (const forget of forgets) forget();
+  for (const one of [...forgets, ...says]) one();
 }
 
 const begins: (() => unknown)[] = [];
