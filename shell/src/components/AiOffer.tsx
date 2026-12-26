@@ -1,18 +1,20 @@
 // What the First steps card (FirstSteps.tsx) shows after its two steps, or when the page asks for it:
 // the offer to connect one's own AI. It is one choice and one press, "Continue with …": the server is
 // asked for the workspace the AI works in, and the sign-in starts by itself as soon as that is there
-// (client.connectAi). "Not now" puts the card away; a board works without an AI.
+// (connectAi). "Not now" puts the card away; a board works without an AI.
 //
 // Also what stands in its place: a board that waits for the workspace on the person's own computer, a
 // workspace that could not be made, a server without a place for one, and, once an AI is connected,
 // the way to the first request.
 
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
-import { AGENT_SERVICES, ONBOARDING_AGENTS, type AgentName } from '../shared/index.ts';
-import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
+import { agentOf, agents, beginAtOnce, chooseForLater, useSignIn } from '../agents/index.ts';
+import { AGENT_SERVICES, DEFAULT_CONVERSATION, ONBOARDING_AGENTS, type AgentName } from '../shared/index.ts';
+import { canReach, errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { still } from '../lite.ts';
+import { useKept } from '../server/index.ts';
 import { settingsPlace } from '../settings-place.ts';
 import type { WorkspaceStep } from './FirstSteps.tsx';
 import { ArrowIcon } from './icons.tsx';
@@ -38,12 +40,31 @@ interface Props {
   onWrite: () => void;
 }
 
+/** The sign-in this card begins, at once or as soon as the workspace is there: once it ends well, the chat opens at the first request. */
+export function signInFromCard(client: BoardClient, agent: AgentName): void {
+  beginAtOnce(agent, () => {
+    if (client.getState().noBuilder) client.askAssistant(client.keptChatText(DEFAULT_CONVERSATION) ?? '');
+    else client.tellBuilder();
+  });
+}
+
+/**
+ * "Continue with …": the sign-in, which needs the workspace. Without one the server is asked for it first, and the
+ * choice waits until it is there. How long the agent stays signed in is not asked here: the choice of before holds.
+ */
+async function connectAi(client: BoardClient, agent: AgentName): Promise<void> {
+  if (client.getState().workspaceMode === 'hub') await client.requestManagedWorkspace();
+  if (canReach(client.getState().board?.workspace)) signInFromCard(client, agent);
+  else chooseForLater(agent);
+}
+
 export function AiOffer({ state, client, app, workspace, reachable, agent, headingRef, onNotNow, onWorkspaceSettings, onWrite }: Props) {
   const headingId = useId();
   const [picked, setPicked] = useState<AgentName | null>(state.onboarding?.agent ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const chosen = state.aiChosen;
+  const { chosen } = useSignIn();
+  const { value: ais } = useKept(agents);
 
   // "Continue with …" goes with the list: the focus goes to the heading, over what happens now.
   const waited = useRef(chosen);
@@ -64,7 +85,7 @@ export function AiOffer({ state, client, app, workspace, reachable, agent, headi
     setBusy(true);
     setError(null);
     try {
-      await client.connectAi(picked);
+      await connectAi(client, picked);
     } catch (failure) {
       setError(errorSentence(failure));
     } finally {
@@ -136,7 +157,7 @@ export function AiOffer({ state, client, app, workspace, reachable, agent, headi
         <>
           <p role="status">{t('Everything is ready for your sign-in.')}</p>
           <div className="first-step-actions">
-            <Onward onClick={() => client.signInFromCard(chosen)}>{t('Connect {agent}', { agent: AGENT_SERVICES[chosen] })}</Onward>
+            <Onward onClick={() => signInFromCard(client, chosen)}>{t('Connect {agent}', { agent: AGENT_SERVICES[chosen] })}</Onward>
           </div>
         </>
       ),
@@ -205,7 +226,7 @@ export function AiOffer({ state, client, app, workspace, reachable, agent, headi
   }
 
   // Of a workspace that has said which agents it has, only those.
-  const reported = workspace.kind === 'ready' ? ONBOARDING_AGENTS.filter((name) => state.agents?.agents[name]?.installed) : [];
+  const reported = workspace.kind === 'ready' ? ONBOARDING_AGENTS.filter((name) => agentOf(name, ais)?.installed) : [];
   return section(
     title,
     <form

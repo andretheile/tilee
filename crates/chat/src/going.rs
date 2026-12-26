@@ -6,6 +6,7 @@ use std::collections::hash_map::Entry;
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use tilee_kit::{RunKind, Time};
 use tilee_rules::said::Said;
@@ -39,13 +40,15 @@ struct One {
 }
 
 /// What a run said and did, for a page that opens in the middle of it.
-#[derive(Clone, Default, Serialize)]
+#[derive(Clone, Default, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SoFar {
     text: String,
     #[serde(skip)]
     units: usize,
+    /// The last lines of what it does, the oldest first.
     activity: VecDeque<String>,
+    /// Their codes, null where a line has none.
     activity_said: VecDeque<Option<Said>>,
 }
 

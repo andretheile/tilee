@@ -29,6 +29,8 @@ interface Again {
 
 /** The answers that are kept, each with the event that says it is another one now, or with more about that. */
 const AGAIN = {
+  'GET /api/agents': 'agents',
+  'GET /api/agents/models': 'models',
   'GET /api/connectors': { on: ['connectors'], whileShown: true },
   'GET /api/files': 'given-files',
   'GET /api/jobs': { on: ['jobs'], onEveryPage: true },

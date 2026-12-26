@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tilee_boards::{Proposed, Standing, TileId, WritingRun, Written};
@@ -21,7 +22,7 @@ use crate::message::{UNDER, Under};
 use crate::run::Underway;
 
 /// A tile whose contents a run changed.
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Changed {
     /// As the account's board names it.
     tile: TileRef,
@@ -29,8 +30,29 @@ pub(crate) struct Changed {
     changes: Option<Changes>,
 }
 
+/// The same as a page gets it.
+#[derive(JsonSchema)]
+#[expect(dead_code, reason = "it only says so to the page")]
+#[schemars(rename = "RunContents")]
+pub(crate) struct ChangedShown {
+    #[schemars(flatten)]
+    changed: Changed,
+    /// Whether it was undone, or can no longer be. Left out while it can, as far as the hub knows.
+    #[schemars(skip_serializing_if = "Option::is_none")]
+    stands: Option<Undone>,
+}
+
+#[derive(JsonSchema)]
+#[expect(dead_code, reason = "it only says so to the page")]
+#[schemars(inline, rename_all = "lowercase")]
+enum Undone {
+    Back,
+    Gone,
+}
+
 /// New contents for a tile that wait for the person's yes.
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "RunProposed")]
 pub(crate) struct ProposedFor {
     id: i64,
     tile: TileRef,

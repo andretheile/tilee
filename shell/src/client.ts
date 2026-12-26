@@ -5,6 +5,7 @@
 // (`@owner/name`), which can never clash with a widget name of the user's own. Also the two
 // conversations of the chat and the time zone.
 
+import { closeLogin, runs, setModel, signIn } from './agents/index.ts';
 import {
   CONVERSATIONS,
   conversationMode,
@@ -14,9 +15,7 @@ import {
   widgetRef,
   type Said,
   type AccountUser,
-  type AgentAccess,
   type AgentName,
-  type AgentsResponse,
   type AppGrantsResponse,
   type Ask,
   type AskPeopleResponse,
@@ -57,7 +56,6 @@ import {
   type ChatEvent,
   type ChatMessage,
   type ChangedResponse,
-  type CheckDetails,
   type ChatResponse,
   type ConnectEvent,
   type ConnectInfo,
@@ -75,7 +73,6 @@ import {
   type EmbedHostsResponse,
   type HistoryResponse,
   type EarlierContentsResponse,
-  type InternetSettings,
   type NewAccountsResponse,
   type AdminAccountsResponse,
   type AdminDeletionPreview,
@@ -86,15 +83,11 @@ import {
   type WorkspacePairingResponse,
   type WorkspaceTokenCreatedResponse,
   type ListsResponse,
-  type LoginEvent,
-  type LoginInfo,
-  type LoginStep,
   type MeResponse,
   type Notice,
   type NoticesResponse,
   NOTICE_SEEN_MAX,
   type TermsToAccept,
-  type ModelsResponse,
   type OwnedList,
   type PageAccount,
   type PageAccountsResponse,
@@ -136,8 +129,6 @@ import {
   type QueryParam,
   type PutDataResponse,
   type RefreshStatus,
-  type RunKind,
-  type RunSetting,
   type SecretsResponse,
   type MailboxAnswer,
   type MailboxResponse,
@@ -152,7 +143,6 @@ import {
   type ShareProposal,
   type TakenIn,
   type ShareAccess,
-  type StaySignedIn,
   type ThemeFile,
   type TriggerOutcome,
   type WidgetHistoryResponse,
@@ -199,13 +189,12 @@ export type { DataEntry, DataSource, MarkAnswer, MarkChange, PeopleChange, Write
 /** `unknown` until the first answer; a local hub is always `signed-in`. */
 type Auth = 'unknown' | 'signed-in' | 'signed-out';
 
-/** A restore, refresh or agent sign-out the owner asked for, until the runner answers or it times out. */
+/** A restore or refresh the owner asked for, until the runner answers or it times out. */
 export interface TriggerState {
   id: string;
-  type: 'restore' | 'refresh' | 'logout' | 'playbook-set';
+  type: 'restore' | 'refresh' | 'playbook-set';
   widget?: string;
   sha?: string;
-  agent?: AgentName;
   status: 'pending' | 'ok' | 'failed';
   message: string;
   /** The code of the runner's `message`, shown in the page's language. */
@@ -226,29 +215,6 @@ interface WidgetContentsView {
   name: string;
   data: EarlierContentsResponse | null;
   error: string | null;
-}
-
-/**
- * A guided sign-in as the dialog shows it. It begins with the question how long
- * the agent stays signed in (`choose`); nothing has started in the workspace then.
- */
-export interface LoginView {
-  /** Null until the hub has answered the start. */
-  id: string | null;
-  agent: AgentName;
-  phase: 'choose' | 'starting' | 'waiting' | 'link' | 'need-code' | 'sending-code' | 'checking' | 'done' | 'error';
-  /** "Stay signed in": the user's last choice for this agent, preselected. */
-  stay: StaySignedIn;
-  url: string | null;
-  userCode: string | null;
-  /** The runner's one-time key, while it waits for the pasted code. */
-  publicKey: PublicJwk | null;
-  /** Why the last code did not work, shown next to the field; read in the page's language when shown. */
-  codeError: Told | null;
-  ok: boolean | null;
-  message: string;
-  /** The code of `message`. */
-  messageSaid?: Said | null;
 }
 
 /**
@@ -343,10 +309,6 @@ export interface ClientState {
   /** What the user's frames marked in their name lately. */
   markNotice: MarkNoticeState | null;
   sharedError: string | null;
-  /** Server mode: the agents the runner reported, the one that answers the chat, a sign-in in progress. */
-  agents: AgentsResponse | null;
-  /** Server mode: the guided sign-in the dialog shows, if any. */
-  login: LoginView | null;
   /**
    * Server mode: the conversations (the assistant, the builder and the chats of tiles), loaded when
    * the chat is first opened, then kept current.
@@ -399,8 +361,6 @@ export interface ClientState {
   waitingTiles: readonly string[];
   /** What others changed since the person last looked, by tile, as it was when this visit began; less what they put away. */
   tileNews: Readonly<Record<string, TileNews>>;
-  /** Server mode: the model and thinking level per kind of run, once loaded. */
-  models: ModelsResponse | null;
   /** Server mode: while the session acts for a page account, the person signed in. */
   actor: AccountUser | null;
   /** Server mode: the page's settings, once loaded. */
@@ -459,11 +419,6 @@ export interface ClientState {
   newAccounts: NewAccountsResponse | null;
   /** Server mode, administrators from their own board: every account and what waits about them, loaded with the entry Accounts. */
   adminAccounts: AdminAccountsResponse | null;
-  /**
-   * A guided sign-in of this agent ended well in this page a moment ago: until the runner reports it
-   * as signed in, the chat says it is getting the agent ready.
-   */
-  justSignedIn: { agent: AgentName; at: number } | null;
   /** Server mode: the confirmed address of the person who signed in, or null. */
   address: string | null;
   /** Server mode: this server's name in full addresses (`tilee.example`); null until `/api/me` has said it. */
@@ -523,11 +478,6 @@ export interface ClientState {
    * the board shows it, at its top or at its offer to connect an AI, with the focus there.
    */
   firstStepsAsked: { part: FirstStepsPart; n: number } | null;
-  /**
-   * The AI the person chose on the First steps card while the workspace it signs in to is being made:
-   * the card starts its sign-in once the workspace is there. For this page only.
-   */
-  aiChosen: AgentName | null;
   /** Server mode: the account's notices as the hub lists them, once loaded (NoticesPanel.tsx). */
   notices: Notice[] | null;
   /** Server mode: the keys of the page's own problems the account put away, as the hub keeps them. */
@@ -741,32 +691,6 @@ const RESYNC_REST_MS = 2000;
 const CHAT_KEEP = 300;
 const ACTIVITY_KEEP = 20;
 
-/** What to tell the user when a sign-in step failed. */
-function loginErrorText(error: unknown): string {
-  if (error instanceof UnreachableError) return error.message;
-  if (notWoken(error)) return notWokenSentence();
-  if (error instanceof HubError) {
-    switch (error.code) {
-      case 'workspace_offline':
-        return offlineSentence(error);
-      case 'too_many_logins':
-        return t('Too many sign-ins were started. Wait 10 minutes, then try again.');
-      case 'not_installed':
-        return t('This AI is not offered here.');
-      case 'not_waiting_for_code':
-        return t('The sign-in is not waiting for a code right now.');
-      case 'code_too_large':
-        return t('That is too long to be a sign-in code. Copy only the code.');
-      case 'unknown_login':
-        return t('This sign-in has ended. Start it again.');
-      default:
-        return errorSentence(error);
-    }
-  }
-  if (error instanceof EncryptionError) return error.message;
-  return t("Can't reach the server. Check your connection.");
-}
-
 /** What to tell the user when starting a connect script, or a step of it, failed. */
 function connectErrorText(error: unknown): string {
   if (error instanceof UnreachableError) return error.message;
@@ -946,7 +870,6 @@ const LOADS = {
   // Its earlier contents: a `data` event of that tile loads them again.
   widgetContents: { load: 'loadWidgetContents', resync: 'loaded' },
   // The model settings, changed in the settings or with a chat command.
-  models: { path: '/api/agents/models', event: 'models', on: 'loaded', resync: 'loaded' },
   storage: { path: '/api/me/storage', event: 'storage', on: 'loaded', resync: 'loaded' },
   // Jobs and the allowance.
   jobs: { path: '/api/jobs', event: 'jobs', on: 'always', resync: 'server' },
@@ -994,8 +917,6 @@ function firstState(): ClientState {
     markNotice: null,
     otherServers: null,
     sharedError: null,
-    agents: null,
-    login: null,
     chats: NO_CHATS,
     chatError: null,
     chatTab: DEFAULT_CONVERSATION,
@@ -1016,7 +937,6 @@ function firstState(): ClientState {
     editNotice: null,
     waitingTiles: [],
     tileNews: {},
-    models: null,
     actor: null,
     pageSettings: null,
     pageAccounts: null,
@@ -1041,7 +961,6 @@ function firstState(): ClientState {
     admin: false,
     newAccounts: null,
     adminAccounts: null,
-    justSignedIn: null,
     address: null,
     server: null,
     terms: null,
@@ -1062,7 +981,6 @@ function firstState(): ClientState {
     newTiles: [],
     tileToShow: null,
     firstStepsAsked: null,
-    aiChosen: null,
     notices: null,
     noticesPageDismissed: [],
     noticesWaiting: 0,
@@ -1090,10 +1008,6 @@ export class BoardClient implements DataSource {
   #kept: KeptReports = { reports: {}, seen: {} };
   /** What was typed into the chat and not sent, per conversation, kept while the chat is closed. */
   #keptChatText: Partial<Record<Conversation, string>> = {};
-  /** Steps of a sign-in that arrived before the hub's answer to starting it. */
-  readonly #earlyLogin = new Map<string, LoginEvent[]>();
-  /** Set while a start is on its way and the user cancelled it already. */
-  #cancelStarting = false;
   readonly #data = new Map<string, DataEntry>();
   readonly #dataListeners = new Map<string, Set<DataListener>>();
   /** The people and marks of tiles that know their people, by data key; null for a refusal. */
@@ -1366,9 +1280,7 @@ export class BoardClient implements DataSource {
       this.#proposedMoved(ref);
     });
 
-    // Agents, sign-in and chat.
-    hear('agents', () => void this.loadAgents());
-    hear<LoginEvent>('login', (event) => this.#loginEvent(event));
+    // The chat.
     hear<ChatEvent>('chat', (event) => this.#chatEvent(event));
     // The tiles' instructions for the assistant: switched, under way, written again or gone; the
     // board says which tiles have them.
@@ -1451,7 +1363,6 @@ export class BoardClient implements DataSource {
     this.#reloadData();
     for (const key of [...this.#people.keys()]) void this.#reloadPeople(key);
     if (this.#state.peopleAnswers) void this.loadPeopleAnswers();
-    if (this.#server) void this.loadAgents();
     for (const conversation of this.#conversations()) if (this.#state.chats[conversation]) void this.loadChat(conversation);
     // A run that went in a conversation not loaded yet may have ended meanwhile: loading it tells.
     for (const conversation of Object.keys(this.#state.chatRuns) as Conversation[]) if (!this.#state.chats[conversation]) void this.loadChat(conversation);
@@ -1557,7 +1468,6 @@ export class BoardClient implements DataSource {
         if (firstLoad || !this.#state.assets) void this.loadAssets();
         if (!this.#state.me) void this.#loadMe();
         if (firstLoad || !this.#state.shares) void this.loadShares();
-        if (firstLoad || !this.#state.agents) void this.loadAgents();
         if (firstLoad) void this.loadConnect();
         if (firstLoad || !this.#state.jobs) void this.loadJobs();
         if (firstLoad || !this.#state.onboarding) void this.loadOnboarding();
@@ -1727,7 +1637,7 @@ export class BoardClient implements DataSource {
     this.#welcomeDecided = false;
     this.#firstChatTaken = false;
     this.#keptChatText = {};
-    this.#set({ me: user, auth: 'unknown', view: 'draft', onboarding: null, welcome: null, admin: false, noBuilder: false, newAccounts: null, adminAccounts: null, justSignedIn: null, terms: null, workspaceMode: null, workspacePairing: null, aiChosen: null });
+    this.#set({ me: user, auth: 'unknown', view: 'draft', onboarding: null, welcome: null, admin: false, noBuilder: false, newAccounts: null, adminAccounts: null, terms: null, workspaceMode: null, workspacePairing: null });
     await this.refreshBoard();
     void this.#loadMe();
   }
@@ -2262,10 +2172,10 @@ export class BoardClient implements DataSource {
    */
   async setAskedSettings({ run, changes }: AskedSettings): Promise<void> {
     try {
-      const models = changes.some(ofAgent) ? (await this.#call<ModelsResponse>('GET', '/api/agents/models')).settings : null;
+      const models = changes.some(ofAgent) ? (await ask('GET /api/agents/models')).settings : null;
       for (const step of stepsOf(changes, models)) {
         if (step.set === 'timezone') await this.setTimezone(step.to);
-        else if (step.set === 'model') await this.setModel(step.agent, step.kind, step.to);
+        else if (step.set === 'model') await setModel(step.agent, step.kind, step.to);
         else if (step.set === 'sleep') await this.setSleep(step.to);
         else if (step.set === 'channel') await this.setChannel(step.channel, step.to);
         else await this.chooseLanguage(step.to);
@@ -2419,8 +2329,8 @@ export class BoardClient implements DataSource {
   #addTrigger(trigger: TriggerState): void {
     const early = outcomeThere(trigger.id);
     const next = early ? { ...trigger, status: early.ok ? ('ok' as const) : ('failed' as const), message: early.message, messageSaid: early.messageSaid ?? null } : trigger;
-    // One entry per widget, agent or kind: a new request replaces the notice of the previous one.
-    const others = this.#state.triggers.filter((t) => !(t.type === next.type && t.widget === next.widget && t.agent === next.agent));
+    // One entry per widget or kind: a new request replaces the notice of the previous one.
+    const others = this.#state.triggers.filter((t) => !(t.type === next.type && t.widget === next.widget));
     this.#set({ triggers: [...others, next] });
   }
 
@@ -2438,22 +2348,6 @@ export class BoardClient implements DataSource {
       }
       return;
     }
-    // The answer to a pasted code: the runner could not use it (it then asks again with a fresh
-    // key, or ends the sign-in), or it typed the code into the CLI.
-    if (outcome.type === 'login-code') {
-      const login = this.#state.login;
-      if (!login || login.id !== outcome.login) return;
-      if (!outcome.ok) {
-        const codeError: Told = outcome.message ? { text: outcome.message, said: outcome.messageSaid } : () => t('The code could not be used.');
-        // A fresh need-code may already have arrived: then the field stays.
-        const phase = login.phase === 'sending-code' || login.phase === 'checking' ? 'waiting' : login.phase;
-        this.#set({ login: { ...login, phase, codeError } });
-      } else if (login.phase === 'sending-code') {
-        this.#set({ login: { ...login, phase: 'checking', codeError: null } });
-      }
-      return;
-    }
-    if (outcome.type === 'logout') void this.loadAgents();
     if (outcome.type === 'board-edit') return void this.#editAnswered(outcome);
     // One that is not known yet is asked for once its request returned (outcomeThere).
     if (!this.#state.triggers.some((t) => t.id === outcome.id)) return;
@@ -2902,260 +2796,6 @@ export class BoardClient implements DataSource {
     await this.loadLists();
   }
 
-  // --- agents and the guided sign-in (server mode) ---------------------------------------
-
-  async loadAgents(): Promise<void> {
-    try {
-      const agents = await this.#call<AgentsResponse>('GET', '/api/agents');
-      // The runner reported the agent of a sign-in that just ended well: it is ready, and a later
-      // report that it is signed out is what it says again.
-      const fresh = this.#state.justSignedIn;
-      const reported = fresh ? agents.agents[fresh.agent] : undefined;
-      this.#set({ agents, ...(reported?.installed && reported.signedIn !== false ? { justSignedIn: null } : {}) });
-      // A sign-in that runs, but that this page does not show (it was reloaded): show it again.
-      const shown = this.#state.login;
-      if (agents.login && !shown) this.#set({ login: this.#viewOf(agents.login) });
-      // The one it shows, with what it did not hear while its stream was down: the link and the
-      // latest step, each only when it is new to the page (a need-code by its fresh key).
-      else if (agents.login && shown && shown.id === agents.login.id && shown.phase !== 'done' && shown.phase !== 'error') {
-        let view = shown;
-        const { link, step } = agents.login;
-        if (link && view.url !== link.url) view = this.#withStep(view, link);
-        if (step?.step === 'need-code' && JSON.stringify(view.publicKey) !== JSON.stringify(step.publicKey)) view = this.#withStep(view, step);
-        if (view !== shown) this.#set({ login: view });
-      }
-      // The one it shows ended while its stream was down; of any other this says nothing here.
-      if (shown?.id && agents.loginEnded) this.#loginEvent(agents.loginEnded);
-    } catch {
-      // The panel shows "Loading…" until this works; the next `agents` event tries again.
-    }
-  }
-
-  #viewOf(info: LoginInfo): LoginView {
-    const view: LoginView = {
-      id: info.id,
-      agent: info.agent,
-      phase: 'waiting',
-      stay: this.#state.agents?.agents[info.agent]?.access?.staySignedIn ?? 'always',
-      url: null,
-      userCode: null,
-      publicKey: null,
-      codeError: null,
-      ok: null,
-      message: '',
-    };
-    const linked = info.link ? this.#withStep(view, info.link) : view;
-    return info.step ? this.#withStep(linked, info.step) : linked;
-  }
-
-  #withStep(view: LoginView, step: LoginStep): LoginView {
-    switch (step.step) {
-      case 'link':
-        return { ...view, phase: view.phase === 'need-code' ? 'need-code' : 'link', url: step.url, userCode: step.userCode };
-      case 'need-code': {
-        // Every need-code carries a fresh key, and the page encrypts with the latest. One after a
-        // code the CLI took means the CLI did not accept it.
-        const codeError: Told | null = view.phase === 'checking' ? () => t('That code did not work. Copy the newest code from the sign-in page and paste it again.') : view.codeError;
-        return { ...view, phase: 'need-code', publicKey: step.publicKey, codeError };
-      }
-      case 'done':
-        return { ...view, phase: 'done', ok: step.ok, message: step.message, messageSaid: step.messageSaid ?? null, publicKey: null };
-    }
-  }
-
-  #loginEvent(event: LoginEvent): void {
-    const login = this.#state.login;
-    if (!login) return;
-    if (login.id === null) {
-      // The start has not come back yet: keep the step for when it does.
-      if (login.agent === event.agent) this.#earlyLogin.set(event.login, [...(this.#earlyLogin.get(event.login) ?? []), event]);
-      return;
-    }
-    if (login.id !== event.login || login.phase === 'done' || login.phase === 'error') return;
-    const view = this.#withStep(login, event);
-    this.#set({ login: view });
-    if (event.step === 'done') this.#signInDone(view);
-  }
-
-  /**
-   * After a sign-in: the runner sends a fresh report. The hub chooses the only signed-in agent itself,
-   * never one whose CLI cannot say whether it is signed in; the page only shows what it chose, and
-   * never chooses by itself.
-   */
-  #signInDone(view: LoginView): void {
-    // Until the runner's report says so, the chat says it is getting the agent ready; on /welcome
-    // the page says the agent is connected.
-    if (view.ok) {
-      const { welcome } = this.#state;
-      this.#set({ justSignedIn: { agent: view.agent, at: Date.now() }, welcome: welcome ? { connected: view.agent } : welcome });
-      // Begun on the First steps card: on to the first request, without a press in between.
-      if (this.#loginFromCard) {
-        this.closeLogin();
-        if (this.#state.noBuilder) this.askAssistant(this.keptChatText(DEFAULT_CONVERSATION) ?? '');
-        else this.tellBuilder();
-      }
-    }
-    void this.loadAgents();
-  }
-
-  /** The sign-in that runs was begun on the First steps card: once it ends well, the chat opens. */
-  #loginFromCard = false;
-
-  /**
-   * "Continue with …" on the First steps card: the sign-in, which needs the workspace. Without one the
-   * server is asked for it first, and the choice waits (`aiChosen`) until it is there. How long the
-   * agent stays signed in is not asked here: the choice of before holds, or "Always".
-   */
-  async connectAi(agent: AgentName): Promise<void> {
-    if (this.#state.workspaceMode === 'hub') await this.requestManagedWorkspace();
-    if (this.#state.board?.workspace?.online || this.#sleeping()) this.signInFromCard(agent);
-    else this.#set({ aiChosen: agent });
-  }
-
-  /** The sign-in the First steps card begins, at once or as soon as the workspace is there. */
-  signInFromCard(agent: AgentName): void {
-    this.#set({ aiChosen: null });
-    this.#loginFromCard = true;
-    void this.beginLogin(agent, this.#state.agents?.agents[agent]?.access?.staySignedIn ?? 'always');
-  }
-
-  /** The person put the card away, or the workspace was not made: no sign-in starts by itself. */
-  dropChosenAi(): void {
-    if (this.#state.aiChosen) this.#set({ aiChosen: null });
-  }
-
-  /**
-   * Opens the sign-in dialog for `agent` at its first question, "Stay signed in", with the user's
-   * last choice for it. Nothing starts in the workspace before `beginLogin`.
-   */
-  startLogin(agent: AgentName): void {
-    const stay = this.#state.agents?.agents[agent]?.access?.staySignedIn ?? 'always';
-    this.#set({ login: { id: null, agent, phase: 'choose', stay, url: null, userCode: null, publicKey: null, codeError: null, ok: null, message: '' } });
-  }
-
-  /** Starts the guided sign-in for `agent`, after the user chose how long it stays signed in; the dialog follows `state.login`. */
-  async beginLogin(agent: AgentName, stay: StaySignedIn): Promise<void> {
-    this.#cancelStarting = false;
-    this.#earlyLogin.clear();
-    const starting: LoginView = { id: null, agent, phase: 'starting', stay, url: null, userCode: null, publicKey: null, codeError: null, ok: null, message: '' };
-    this.#set({ login: starting });
-    try {
-      // The choice first, so that the hub counts from it when the sign-in ends.
-      if (this.#state.agents?.agents[agent]?.access?.staySignedIn !== stay) await this.setStaySignedIn(agent, stay);
-      if (this.#cancelStarting || this.#state.login !== starting) return;
-      const { login: id } = await this.#call<{ login: string }>('POST', `/api/agents/${encodeURIComponent(agent)}/login`);
-      if (this.#cancelStarting || this.#state.login !== starting) {
-        void this.#call('POST', `/api/agents/logins/${encodeURIComponent(id)}/cancel`).catch(() => {});
-        return;
-      }
-      let view: LoginView = { ...starting, id, phase: 'waiting' };
-      for (const event of this.#earlyLogin.get(id) ?? []) view = this.#withStep(view, event);
-      this.#earlyLogin.clear();
-      this.#set({ login: view });
-      if (view.phase === 'done') this.#signInDone(view);
-    } catch (error) {
-      if (this.#state.login !== starting) return;
-      if (error instanceof HubError && error.code === 'login_in_progress') {
-        // Another tab or an earlier visit started one: show that one.
-        this.#set({ login: null });
-        await this.loadAgents();
-        if (this.#state.login) return;
-      }
-      this.#set({ login: { ...starting, phase: 'error', ok: false, message: loginErrorText(error) } });
-    }
-  }
-
-  /** Encrypts the pasted code for the runner and sends it. */
-  async submitLoginCode(code: string): Promise<void> {
-    const login = this.#state.login;
-    if (!login?.id || !login.publicKey || login.phase !== 'need-code') return;
-    this.#set({ login: { ...login, phase: 'sending-code', codeError: null } });
-    try {
-      const encrypted = await encryptLoginCode(code, login.id, login.publicKey);
-      await this.#call('POST', `/api/agents/logins/${encodeURIComponent(login.id)}/code`, encrypted);
-      // The runner answers the trigger; the outcome arrives as a `trigger` event.
-    } catch (error) {
-      const current = this.#state.login;
-      if (current?.id !== login.id || current.phase !== 'sending-code') return;
-      this.#set({ login: { ...current, phase: 'need-code', codeError: () => loginErrorText(error) } });
-    }
-  }
-
-  /** Cancels the sign-in in progress, or closes the dialog of one that ended or never started. */
-  closeLogin(): void {
-    const login = this.#state.login;
-    this.#loginFromCard = false;
-    this.#set({ login: null });
-    if (!login || login.phase === 'done' || login.phase === 'error' || login.phase === 'choose') return;
-    if (!login.id) {
-      this.#cancelStarting = true;
-      return;
-    }
-    void this.#call('POST', `/api/agents/logins/${encodeURIComponent(login.id)}/cancel`).catch(() => {});
-  }
-
-  /** Chooses the agent that answers the chat; the choice shows at once and is undone if refused. */
-  async setActiveAgent(agent: AgentName): Promise<void> {
-    const before = this.#state.agents;
-    if (before) this.#set({ agents: { ...before, active: agent, activeChosenBy: 'user' } });
-    try {
-      await this.#call('PUT', '/api/agents/active', { agent });
-    } catch (error) {
-      const agents = this.#state.agents;
-      if (agents && before && agents.active === agent) this.#set({ agents: { ...agents, active: before.active, activeChosenBy: before.activeChosenBy } });
-      throw error;
-    }
-  }
-
-  // --- how long an agent is available ----------------------------------------------------
-
-  #setAccess(agent: AgentName, access: AgentAccess): void {
-    const agents = this.#state.agents;
-    const current = agents?.agents[agent];
-    if (agents && current) this.#set({ agents: { ...agents, agents: { ...agents.agents, [agent]: { ...current, access } } } });
-  }
-
-  /** "Stay signed in": from now while it is signed in ("Extend" is the same choice again), and for later sign-ins. */
-  async setStaySignedIn(agent: AgentName, staySignedIn: StaySignedIn): Promise<void> {
-    const { access } = await this.#call<{ access: AgentAccess }>('PUT', `/api/agents/${encodeURIComponent(agent)}/access`, { staySignedIn });
-    this.#setAccess(agent, access);
-  }
-
-  /** Stops the agent now, for `hours` or until resumed; a run that is going stops. */
-  async pauseAgent(agent: AgentName, hours: number | null): Promise<void> {
-    const { access } = await this.#call<{ access: AgentAccess }>('POST', `/api/agents/${encodeURIComponent(agent)}/pause`, { hours }, false);
-    this.#setAccess(agent, access);
-  }
-
-  async resumeAgent(agent: AgentName): Promise<void> {
-    const { access } = await this.#call<{ access: AgentAccess }>('POST', `/api/agents/${encodeURIComponent(agent)}/resume`, undefined, true);
-    this.#setAccess(agent, access);
-  }
-
-  // --- "Check": whether an agent is kept from its own login ------------------------------
-
-  /** Starts a check of `agent`; the agents panel follows it in `separation.checking`. Not sent twice. */
-  async startCheck(agent: AgentName): Promise<void> {
-    await this.#call<{ check: string }>('POST', `/api/agents/${encodeURIComponent(agent)}/check`, undefined, false);
-    await this.loadAgents();
-  }
-
-  /** The last check of `agent` with its steps, or null when it has none. */
-  async checkDetails(agent: AgentName): Promise<CheckDetails | null> {
-    try {
-      return await this.#call<CheckDetails>('GET', `/api/agents/${encodeURIComponent(agent)}/check`);
-    } catch (error) {
-      if (error instanceof HubError && error.code === 'no_check') return null;
-      throw error;
-    }
-  }
-
-  /** Runs the CLI's own sign-out in the workspace. */
-  async signOutAgent(agent: AgentName): Promise<void> {
-    const { trigger } = await this.#call<{ trigger: string }>('POST', `/api/agents/${encodeURIComponent(agent)}/logout`);
-    this.#addTrigger({ id: trigger, type: 'logout', agent, status: 'pending', message: '' });
-  }
-
   // --- the first visit -------------------------------------------------------------------
 
   /**
@@ -3195,12 +2835,11 @@ export class BoardClient implements DataSource {
   }
 
   #onboardingEvent(onboarding: OnboardingResponse): void {
-    const { welcome, login } = this.#state;
+    const { welcome } = this.#state;
     this.#set({ onboarding });
     // Finished elsewhere (another tab, another device): this page goes to the board, unless it is in
     // the middle of a sign-in or says that one ended well.
-    const signingIn = login !== null && login.phase !== 'choose' && login.phase !== 'done' && login.phase !== 'error';
-    if (welcome && welcome.connected === null && onboarding.state === 'done' && !signingIn) this.leaveWelcome();
+    if (welcome && welcome.connected === null && onboarding.state === 'done' && !runs(signIn.get().login)) this.leaveWelcome();
   }
 
   /** Keeps the person's choice of the AI, so that a reload or another device comes back to it. */
@@ -3220,11 +2859,15 @@ export class BoardClient implements DataSource {
     this.leaveWelcome();
   }
 
+  /** The sign-in of an AI ended well: /welcome says so. */
+  aiConnected(agent: AgentName): void {
+    if (this.#state.welcome) this.#set({ welcome: { connected: agent } });
+  }
+
   /** From /welcome to the board. */
   leaveWelcome(): void {
-    const { login } = this.#state;
-    const ended = login !== null && (login.phase === 'done' || login.phase === 'error' || login.phase === 'choose');
-    this.#set({ welcome: null, ...(ended ? { login: null } : {}) });
+    this.#set({ welcome: null });
+    if (!runs(signIn.get().login)) closeLogin();
     if (window.location.pathname === '/welcome') {
       window.history.replaceState(null, '', '/');
       window.dispatchEvent(new Event('shell:navigate'));
@@ -3675,28 +3318,6 @@ export class BoardClient implements DataSource {
   /** Whether files can be attached to a message now, and the limits. */
   async uploads(): Promise<UploadsResponse> {
     return this.#call<UploadsResponse>('GET', '/api/chat/uploads');
-  }
-
-  loadModels(): Promise<void> {
-    return this.#load('models');
-  }
-
-  /** Sets one kind's model and thinking level for an agent; null fields are the defaults. */
-  async setModel(agent: AgentName, kind: RunKind, setting: RunSetting): Promise<void> {
-    const { settings } = await this.#call<{ settings: ModelsResponse['settings'] }>('PUT', '/api/agents/models', { agent, [kind]: setting });
-    const models = this.#state.models;
-    if (models) this.#set({ models: { ...models, settings } });
-  }
-
-  /**
-   * Sets how much internet the assistant or routines have, or the whole list of sites. The hub checks
-   * the names; a refusal comes back as a HubError with its sentence.
-   */
-  async setInternet(patch: Partial<InternetSettings>): Promise<InternetSettings> {
-    const { internet } = await this.#call<{ internet: InternetSettings }>('PUT', '/api/agents/models', { internet: patch });
-    const models = this.#state.models;
-    if (models) this.#set({ models: { ...models, internet } });
-    return internet;
   }
 
   /**

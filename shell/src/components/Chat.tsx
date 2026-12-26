@@ -12,6 +12,8 @@
 // Under the answer of a run stand the cards of what it proposed; those of other areas come from there (underAnswer).
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType } from 'react';
+import { agentOf, agents, atText, availability, canRun, chooseAgent, deadlines, resumeAgent, startLogin, untilText, useSignIn } from '../agents/index.ts';
+import { useKept } from '../server/index.ts';
 import {
   AGENT_SERVICES,
   AGENT_NAMES,
@@ -40,7 +42,6 @@ import {
 } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { makePreview, MAX_FILE_BYTES, MAX_FILES, unavailableText, uploadErrorText, uploadFile, type PendingFile } from '../attachments.ts';
-import { atText, availability, canRun, deadlines, untilText } from '../availability.ts';
 import { canReach, errorSentence, HubError, isWaking, neverConnected, notWoken, SUGGESTION_PREFIX, UnreachableError, type BoardClient, type ChatView, type ClientState } from '../client.ts';
 import { movedByItself } from '../fit.ts';
 import { fullTime, linkTo, navigate, pushedEntry, replaceSearch, searchWith, useNow, useNowUntil, usePath, useSearch } from '../hooks.ts';
@@ -719,17 +720,18 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
   const clearFiles = (conversation: Conversation, keys: readonly string[]) =>
     setFiles((f) => ({ ...f, [conversation]: (f[conversation] ?? []).filter((p) => !keys.includes(p.key)) }));
   const chat = state.chats[tab] ?? null;
-  const active: AgentName | null = state.agents?.active ?? null;
-  const activeAgent = active ? state.agents?.agents[active] : undefined;
+  const { value: ais } = useKept(agents);
+  const active: AgentName | null = ais?.active ?? null;
+  const activeAgent = active ? agentOf(active, ais) : undefined;
   const now = Math.max(useNow(30_000), useNowUntil(deadlines(activeAgent)));
   const ready = activeAgent?.signedIn !== false && canRun(availability(activeAgent, now));
-  const signedIn = Object.values(state.agents?.agents ?? {}).filter((agent) => agent.signedIn).length;
+  const signedIn = Object.values(ais?.agents ?? {}).filter((agent) => agent.signedIn).length;
 
   // When the panel opens: the conversations, the agents as they are now, and what the
   // cards under a run's answer show (kept current from then on).
   useEffect(() => {
     void client.loadChats();
-    void client.loadAgents();
+    void agents.load();
     for (const offer of underAnswer.all()) offer.load();
   }, [client]);
 
@@ -1074,16 +1076,17 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
   const [error, setError] = useState<string | null>(null);
   // A message that waits for the server, or for the workspace after a restart (reach.ts).
   const waitingFor = state.outbox[conversation]?.waiting ?? null;
-  const agents = state.agents;
-  const active: AgentName | null = agents?.active ?? null;
-  const activeState = active ? agents?.agents[active] : undefined;
+  const { value: ais } = useKept(agents);
+  const signIn = useSignIn();
+  const active: AgentName | null = ais?.active ?? null;
+  const activeState = active ? agentOf(active, ais) : undefined;
   const label = active ? AGENT_SERVICES[active] : t('your AI');
   const long = text.length > TEXT_MAX - 1000;
   const queued = chat ? state.chatQueued[mode] : 0;
   const named = active ? AGENT_SERVICES[active] : null;
-  const online = board.workspace?.online ?? agents?.workspace.online ?? false;
+  const online = board.workspace?.online ?? ais?.workspace.online ?? false;
   // A sleeping workspace is woken for a message, which waits for it meanwhile.
-  const workspace = board.workspace ?? agents?.workspace;
+  const workspace = board.workspace ?? ais?.workspace;
   const reachable = online || canReach(workspace);
   // The message on its way waits for the workspace's wake: the hub holds it until the runner is there.
   const waitingForWake = state.outbox[conversation]?.waiting === null && isWaking(workspace);
@@ -1091,7 +1094,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
   const now = Math.max(useNow(30_000), useNowUntil(deadlines(activeState)));
   const available = availability(activeState, now);
   // A check of one of the agents is going: the user's runs wait for it.
-  const checkingAgent = agents ? (AGENT_NAMES.find((name) => agents.agents[name]?.separation?.checking) ?? null) : null;
+  const checkingAgent = AGENT_NAMES.find((name) => agentOf(name, ais)?.separation.checking) ?? null;
   const [resuming, setResuming] = useState(false);
 
   // The login ended when the runner says so, or when the last word in the chat about it was
@@ -1099,9 +1102,9 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
   const lastLoginNotice = chat?.messages.filter((m) => m.notice === 'auth' || m.notice === 'signed-in').at(-1);
   const expiredByNotice = lastLoginNotice?.notice === 'auth';
   // A sign-in that ended well here a moment ago, before the runner's report says so.
-  const fresh = state.justSignedIn;
+  const { fresh } = signIn;
   const freshNow = useNowUntil(fresh ? [fresh.at + GETTING_READY_MS] : []);
-  const freshState = fresh ? agents?.agents[fresh.agent] : undefined;
+  const freshState = fresh ? agentOf(fresh.agent, ais) : undefined;
   const gettingReady =
     fresh !== null &&
     freshNow < fresh.at + GETTING_READY_MS &&
@@ -1333,7 +1336,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
   }, [text, voice.isOn]);
 
   const signInAgain = () => {
-    if (active) void client.startLogin(active);
+    if (active) startLogin(active);
   };
 
   const resume = async () => {
@@ -1341,7 +1344,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
     setResuming(true);
     setError(null);
     try {
-      await client.resumeAgent(active);
+      await resumeAgent(active);
     } catch (failure) {
       setError(sendErrorText(failure, named));
     } finally {
@@ -1389,10 +1392,10 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
   // After a takeover, routines wait for the user's own choice. The last
   // notice that another agent took over offers it, while it still applies.
   const lastTakeover = chat?.messages.filter((m) => m.notice === 'agent').at(-1)?.id ?? null;
-  const tookOver = state.agents?.activeChosenBy === 'takeover' ? state.agents.active : null;
+  const tookOver = ais?.activeChosenBy === 'takeover' ? ais.active : null;
   const takeoverActions = tookOver
     ? [
-        { label: t('Choose {agent}', { agent: AGENT_SERVICES[tookOver] }), run: () => void client.setActiveAgent(tookOver).catch(() => {}) },
+        { label: t('Choose {agent}', { agent: AGENT_SERVICES[tookOver] }), run: () => void chooseAgent(tookOver).catch(() => {}) },
         { label: t('Another AI…'), run: onAgents },
       ]
     : null;
@@ -1466,7 +1469,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
     failedRequests.set(message.id, request);
   }
   const others = AGENT_NAMES.filter((name) => {
-    const other = agents?.agents[name];
+    const other = agentOf(name, ais);
     return name !== active && other?.installed === true && other.signedIn === true && canRun(availability(other, now));
   });
   const [resending, setResending] = useState(false);
@@ -1474,7 +1477,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
     setError(null);
     setResending(true);
     try {
-      if (to) await client.setActiveAgent(to);
+      if (to) await chooseAgent(to);
       if (request.attachments && request.attachments.length > 0) {
         // The hub hands a file over once: the text comes back, the files are the person's to attach again.
         setText(request.text);
@@ -1838,7 +1841,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
           <div className="chat-state" data-tone="calm" role="status" data-testid="chat-time-up">
             <KeyIcon size={14} />
             <p>{t('The time you chose for {agent} was up {when}, so it is being signed out. Sign in again to go on.', { agent: label, when: atText(available.at, now) })}</p>
-            <button type="button" className="button button-small button-primary" disabled={state.login !== null} onClick={signInAgain}>
+            <button type="button" className="button button-small button-primary" disabled={signIn.login !== null} onClick={signInAgain}>
               {t('Sign in again')}
             </button>
           </div>
@@ -1852,7 +1855,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                 ? t('{agent} was signed out {when}, when the time you chose was up.', { agent: label, when: atText(available.at, now) })
                 : t('Your sign-in to {agent} has expired.', { agent: label })}
             </p>
-            <button type="button" className="button button-small button-primary" disabled={state.login !== null} onClick={signInAgain}>
+            <button type="button" className="button button-small button-primary" disabled={signIn.login !== null} onClick={signInAgain}>
               {t('Sign in again')}
             </button>
           </div>

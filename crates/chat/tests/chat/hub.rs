@@ -19,7 +19,7 @@ use tilee_channels::Channels;
 use tilee_chat::{Chat, Ended, NoAgent, Routine, Run, Settled, SettledSince, Standing};
 use tilee_kit::live::Topic;
 use tilee_kit::settings::Env;
-use tilee_kit::{Answer, Caller, Clock, Kit, Log, Own, Record, Tuning, secrets};
+use tilee_kit::{Answer, Caller, Clock, Kit, Log, Own, Record, Routes, Tuning, secrets};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts};
 use tilee_stand_ins::TelegramStandIn;
@@ -40,6 +40,7 @@ pub struct Hub {
     pub chat: Chat,
     pub boards: Boards,
     router: Router,
+    routes: Routes,
     ended: Arc<Mutex<Vec<Ended>>>,
     /// How Anna's routines stand, by their ids.
     pub routines: Arc<Mutex<HashMap<&'static str, Standing>>>,
@@ -187,17 +188,8 @@ impl Hub {
         let ended = Arc::new(Mutex::new(Vec::new()));
         let hears = Arc::clone(&ended);
         kit.on(move |news: &Ended| hears.lock().unwrap().push(news.clone()));
-        Self {
-            router: chat.routes().and(channels.routes()).and(workspaces.routes()).and(boards.routes()).and(workbench.routes()).serve(&kit),
-            kit,
-            chat,
-            boards,
-            ended,
-            routines,
-            settled,
-            log,
-            data,
-        }
+        let routes = chat.routes().and(channels.routes()).and(workspaces.routes()).and(boards.routes()).and(workbench.routes());
+        Self { router: routes.clone().serve(&kit), routes, kit, chat, boards, ended, routines, settled, log, data }
     }
 
     pub async fn has<R: Record + Send + 'static>(&self, account: &str, record: R) {
@@ -274,12 +266,17 @@ impl Hub {
         self.router.clone().call(request).await.unwrap()
     }
 
-    /// The status and the JSON of the answer to any request.
+    /// The status and the JSON of the answer to any request. It is what its route says that it gives.
     pub async fn call(&self, request: Request<Body>) -> (u16, Value) {
+        let (method, path) = (request.method().to_string(), request.uri().path().to_owned());
         let response = self.answer(request).await;
-        let status = response.status().as_u16();
+        let status = response.status();
         let body = response.into_body().collect().await.unwrap().to_bytes();
-        (status, serde_json::from_slice(&body).unwrap())
+        let body = serde_json::from_slice(&body).unwrap();
+        if status.is_success() {
+            self.routes.gives(&method, &path, &body).unwrap_or_else(|why| panic!("{method} {path}: {why}"));
+        }
+        (status.as_u16(), body)
     }
 
     /// Anna's workspace connects.

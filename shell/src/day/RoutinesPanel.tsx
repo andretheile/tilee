@@ -1,7 +1,7 @@
 // The settings' Routines: the person's routines, their runs today, and making or changing one.
 
 import { useEffect, useState } from 'react';
-import { availability, untilText } from '../availability.ts';
+import { availability, untilText } from '../agents/index.ts';
 import { littleLeft } from '../components/Hint.tsx';
 import { PlusIcon } from '../components/icons.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
@@ -10,9 +10,9 @@ import { useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { cannotText } from '../internet.ts';
 import { canReach } from '../rules/workspace.ts';
-import { useKept, type Routine, type Routines } from '../server/index.ts';
+import { useKept, type Agents, type Routine, type Routines } from '../server/index.ts';
 import { settingsPlace } from '../settings-place.ts';
-import { AGENT_SERVICES, type AgentsResponse } from '../shared/index.ts';
+import { AGENT_SERVICES } from '../shared/index.ts';
 import { RoutineForm } from './RoutineForm.tsx';
 import { RoutineRow } from './RoutineRow.tsx';
 import { createRoutine, routines, updateRoutine } from './routines.ts';
@@ -106,7 +106,7 @@ function Editing({ routine, all, onDone }: { routine: Routine | null; all: reado
 }
 
 /** Why routines that come due are skipped while the agent is paused or its time is up; null while it is there. */
-function unavailableText(agents: AgentsResponse | null, now: number): string | null {
+function unavailableText(agents: Agents | null, now: number): string | null {
   const active = agents?.active ?? null;
   if (!active) return null;
   const there = availability(agents?.agents[active], now);

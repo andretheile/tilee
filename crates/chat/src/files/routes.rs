@@ -5,11 +5,13 @@ use std::time::Duration;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{Json, Response};
-use axum::routing::{get, post};
+use axum::routing;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
-use serde::Deserialize;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tilee_boards::{Attached, Reading, Source};
+use tilee_kit::typed::{Body, get, post};
 use tilee_kit::{Answer, Caller, Refusal, Routes, Sent, Who};
 use tilee_rules::passed_files::ATTACHED_PER_MESSAGE;
 use tilee_rules::text::{code_points, spaced, trim};
@@ -26,8 +28,9 @@ const WHOLE: Duration = Duration::from_secs(15 * 60);
 
 pub(crate) fn routes(chat: &Chat) -> Routes {
     Routes::new()
-        .at("/api/chat/uploads", Who::PERSON, get(state).post(receive).with_state(chat.clone()))
-        .at("/api/workspace/uploads/{id}", Who::WORKSPACE, get(fetch).delete(fetched).with_state(chat.clone()))
+        .at("/api/chat/uploads", Who::PERSON, get(state).with_state(chat.clone()))
+        .at("/api/chat/uploads", Who::PERSON, routing::post(receive).with_state(chat.clone()))
+        .at("/api/workspace/uploads/{id}", Who::WORKSPACE, routing::get(fetch).delete(fetched).with_state(chat.clone()))
         .at("/api/widgets/{tile}/intake", Who::PERSON, post(has_read).with_state(chat.clone()))
 }
 
@@ -41,18 +44,45 @@ impl Chat {
 }
 
 /// Whether files can be attached, and how many.
-async fn state(State(chat): State<Chat>, caller: Caller) -> Answer<Json<Value>> {
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "Uploads")]
+struct Room {
+    available: bool,
+    max_file_bytes: u64,
+    /// With one message.
+    max_files: usize,
+    max_waiting_bytes: u64,
+    /// Why none can.
+    #[schemars(with = "Option<NoFiles>")]
+    reason: Option<String>,
+    /// What waits for the workspace now.
+    waiting_bytes: u64,
+}
+
+/// The codes with which a file is refused before it comes.
+#[derive(JsonSchema)]
+#[expect(dead_code, reason = "it only says so to the page")]
+#[schemars(inline, rename_all = "snake_case")]
+enum NoFiles {
+    NotProtected,
+    NoFileSpace,
+    OverAllowance,
+    WorkspaceOffline,
+}
+
+async fn state(State(chat): State<Chat>, caller: Caller) -> Answer<Json<Room>> {
     let refusal = chat.refuses_files(&caller.account).await?;
     let files = chat.files.clone();
-    let waiting = chat.kit.look(&caller.account, move |own| files.waiting_of(own)).await?;
-    Ok(Json(json!({
-        "available": refusal.is_none(),
-        "reason": refusal.as_ref().map(Refusal::code),
-        "maxFileBytes": chat.files.most,
-        "maxFiles": ATTACHED_PER_MESSAGE,
-        "waitingBytes": waiting,
-        "maxWaitingBytes": chat.files.waiting,
-    })))
+    let waiting_bytes = chat.kit.look(&caller.account, move |own| files.waiting_of(own)).await?;
+    Ok(Json(Room {
+        available: refusal.is_none(),
+        max_file_bytes: chat.files.most,
+        max_files: ATTACHED_PER_MESSAGE,
+        max_waiting_bytes: chat.files.waiting,
+        reason: refusal.map(|refusal| refusal.code().to_owned()),
+        waiting_bytes,
+    }))
 }
 
 /// Takes a file for a message that is still to come.
@@ -106,15 +136,19 @@ fn kind(sent: &str) -> String {
     if is_kind { kind } else { "application/octet-stream".to_owned() }
 }
 
+/// Which file a tile is to read: one of the two.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "IntakeWanted")]
+struct Asked {
+    /// The id of one that was attached for that.
+    upload: Option<String>,
+    /// It read the file of this before, and is to read it again.
+    proposal: Option<i64>,
+}
+
 /// Has a tile read a file by itself, which is attached for that and goes with no message.
-async fn has_read(State(chat): State<Chat>, caller: Caller, Path(tile): Path<String>, sent: Sent) -> Answer<(StatusCode, Json<Reading>)> {
-    #[derive(Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Asked {
-        upload: Option<String>,
-        /// It read the file of this before, and is to read it again.
-        proposal: Option<i64>,
-    }
+async fn has_read(State(chat): State<Chat>, caller: Caller, Path(tile): Path<String>, sent: Body<Asked>) -> Answer<(StatusCode, Json<Reading>)> {
     let Asked { upload, proposal } = sent.json(1024).await?;
     if upload.is_some() == proposal.is_some() {
         let why = "expected { \"upload\" }, a file attached before, or { \"proposal\" }, one to be read again";

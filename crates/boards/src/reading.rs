@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize, de};
 use serde_json::Value;
 use tilee_kit::live::{Event, Topic};
@@ -49,7 +50,8 @@ pub struct Attached {
 }
 
 /// How it goes with a file that a tile reads.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, JsonSchema)]
+#[schemars(rename = "IntakeReading")]
 pub struct Reading {
     id: String,
     tile: TileName,
@@ -59,7 +61,7 @@ pub struct Reading {
     state: State,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, JsonSchema)]
 #[serde(tag = "state", rename_all = "lowercase")]
 enum State {
     Reading,

@@ -13,8 +13,8 @@ import { SHELL_SRC } from './i18n-scan.ts';
  */
 const PARTS = {
   rules: 'chunks fold handle-from-name line-diff rules/* shared/*',
-  words: 'agent-names availability health-words i18n/* internet settings-place',
-  server: 'error-sentence page-build reach request',
+  words: 'agent-names health-words i18n/* internet settings-place',
+  server: 'error-sentence login-crypto page-build reach request',
   parts: `
     action calendar float-clear focus focus-guard focus-keep hooks lite looks/font-store looks/fonts markdown markdown-render press restored sheet shortcut show-place
     wall windows components/CalendarLeaf components/ChangeCard components/CloseButton components/Connection components/Facts components/Hint
@@ -24,6 +24,8 @@ const PARTS = {
   look: `
     look looks/* theme-file components/Backdrop components/ChooseLook components/Ornament components/StylePicker components/TryLook
   `,
+  // Which AI a person has, and what it can do now: every area may ask that.
+  agents: '',
   // What every area still shares: it goes, piece by piece, to the areas.
   client: 'client',
 
@@ -33,7 +35,7 @@ const PARTS = {
     components/TileContents components/TileFiles components/TileNews components/WidgetFrame
   `,
   entry: `
-    chosen-tile first-steps login-crypto login-path signin-options components/Account components/AccountMenu components/Accounts components/Apps
+    chosen-tile first-steps login-path signin-options components/Account components/AccountMenu components/Accounts components/Apps
     components/AuthLayout components/Authorize components/DeleteAccount components/Export components/FamilyWeek
     components/FirstSteps components/Foot components/FrontPage components/Mail components/NewAccounts components/PageAccounts components/Passkeys
     components/SignIns components/Terms components/Welcome
@@ -48,8 +50,8 @@ const PARTS = {
     device-push components/Channels components/NoticesPanel components/Playbooks
   `,
   chat: `
-    asked-settings asking attachments chat-reports voice/* components/Agents components/AiOffer components/Chat
-    components/ChatTopics components/Separation components/SettingsCards components/Voice
+    asked-settings asking attachments chat-reports voice/* components/AiOffer components/Chat
+    components/ChatTopics components/SettingsCards components/Voice
   `,
   notes: '',
   sharing: `
