@@ -2566,6 +2566,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tilee-entry",
  "tilee-hub",
  "tilee-kit",
  "tilee-net",

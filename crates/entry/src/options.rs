@@ -14,6 +14,7 @@ use tilee_workspaces::{Mode, Workspaces};
 use crate::entry::Entry;
 use crate::identities::{Identities, Offered};
 use crate::joining::{Joining, Registration};
+use crate::store::ways_in;
 
 struct Server {
     entry: Arc<Entry>,
@@ -90,7 +91,7 @@ pub(crate) fn routes(entry: &Arc<Entry>, joining: &Arc<Joining>, identities: &Ar
 async fn show(State(this): State<Arc<Server>>) -> Answer<Json<Options>> {
     let Entry { kit, post, texts, .. } = &*this.entry;
     let joining = Arc::clone(&this.joining);
-    let (addresses, accounts_left) = kit.look_at_all(move |everyone| Ok((everyone.any_address()?, joining.left(everyone)?))).await?;
+    let (addresses, accounts_left) = kit.look_at_all(move |everyone| Ok((ways_in::any_address(everyone)?, joining.left(everyone)?))).await?;
     let set = &kit.settings;
     let offered = kit.offered();
     let offers = |what| offered.contains(what);

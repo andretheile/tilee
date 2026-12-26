@@ -11,7 +11,7 @@ use tilee_rules::agents::{Agent, RunToken, label};
 use tilee_rules::run_paths::RunKind;
 use tilee_rules::say;
 use tilee_rules::triggers::{self, AgentRun, Id, RunCancel, RunNotes};
-use tilee_storage::{Json, State};
+use tilee_storage::State;
 use tilee_workspaces::{Outcome, Trigger};
 
 use crate::agents::{self, held_back};
@@ -22,7 +22,7 @@ use crate::message::{Message, Notice, one_of};
 use crate::run::{ErrorKind, Internet, Kept, Origin, Run, RunError, Status, Underway};
 use crate::settings::{Kind, internet, setting};
 use crate::told::{self, Around, Prompt};
-use crate::{Chat, Settled, SettledSince};
+use crate::{Chat, Settled, SettledSince, store};
 
 /// The run whose turn it is, and what has to be asked elsewhere before it goes.
 struct Ahead {
@@ -203,7 +203,7 @@ impl Chat {
             notes,
             routine: kept.run.routine.as_ref().map(|routine| triggers::Routine { id: routine.id.clone(), title: routine.title.clone(), quiet: kept.quiet }),
         };
-        own.keep_run(Some(&Json::of(&kept)?), &[])?;
+        store::keep_run(own, &kept)?;
         let its = Its { account: own.id().into(), run: kept.run.id.as_str().into(), kind: kept.kind() };
         let going = Arc::clone(&self.going);
         own.after(move || going.begins(its, hash, now));
@@ -246,7 +246,7 @@ impl Chat {
             introduced(own, &kept.run.conversation, None)?;
         }
         (kept.run.status, kept.run.started_at, kept.token, kept.prompt) = (Status::Queued, None, None, prompt);
-        own.keep_run(Some(&Json::of(&kept)?), &[])?;
+        store::keep_run(own, &kept)?;
         let (going, id) = (Arc::clone(&self.going), kept.run.id.clone());
         own.after(move || going.over(&id));
         self.show_run(own, &kept.run)

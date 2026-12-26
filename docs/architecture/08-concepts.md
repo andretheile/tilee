@@ -31,8 +31,8 @@ What holds in every part, so that no part has to decide it again.
 
 | Data | Where | Who opens it |
 |---|---|---|
-| Accounts, sessions and tokens (as hashes), lists and shares, questions about tiles, the library, what waits to be sent | `hub.sqlite` | storage, `Directory` |
-| What an account's tiles hold and held before, proposals, the texts of Today, copies of notes shown to others; its chat and runs; its small things, such as routines, rules, projects, and what its workspace last reported | `users/<number>/data.sqlite` | storage, `Store` |
+| Accounts, sessions and tokens (as hashes), lists and shares, questions about tiles, the library, what waits to be sent | `hub.sqlite` | storage, `Directory`; what only one area keeps there, that area asks for |
+| What an account's tiles hold and held before, proposals, the texts of Today, copies of notes shown to others; its chat and runs; its small things, such as routines, rules, projects, and what its workspace last reported | `users/<number>/data.sqlite` | storage, `Store`; the chat and runs are asked for by the chat |
 | A board's files as the hub serves them: the draft, and what is published | `users/<number>/snapshots/`; what boards have in common once in `snapshots/blobs/` | views |
 | Published sites | `users/<number>/sites/` | sites |
 | The last states of a board without a workspace | `users/<number>/hub-history/` | history |

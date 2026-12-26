@@ -3,9 +3,8 @@
 use serde_json::{Value, json};
 use tilee_chat::{Routine, Settled, Standing};
 use tilee_kit::Time;
-use tilee_storage::Json;
 
-use crate::hub::{Hub, NOW, Page, TileChat, Wish, routine, tile_chat};
+use crate::hub::{Hub, NOW, Page, TileChat, Wish, keep_message, keep_run, kept_messages, kept_run, routine, tile_chat};
 
 const MINUTE: i64 = 60_000;
 
@@ -251,11 +250,12 @@ async fn a_message_from_the_phone_hears_the_chats_about_tiles_too() {
     runner.hears().await;
     let waits = hub.run("assistant", "Better").await;
     hub.change(move |_, own| {
-        let mut run: Value = own.run(&waits)?.unwrap().read()?;
-        let mut message: Value = own.messages(Some("assistant"), 1)?[0].read()?;
+        let mut run: Value = kept_run(own, &waits)?;
+        let mut message: Value = kept_messages(own, "assistant")?.pop().unwrap();
         (run["id"], run["message"]) = (json!("run_phone"), json!("msg_phone"));
         (message["id"], message["run"], message["channel"]) = (json!("msg_phone"), json!("run_phone"), json!("telegram"));
-        Ok(own.post(&Json::of(&message)?, None, Some(&Json::of(&run)?), "")?)
+        keep_message(own, &message, None)?;
+        keep_run(own, &run)
     })
     .await;
     hub.ends(&going, "Yes.").await;

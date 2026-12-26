@@ -75,14 +75,15 @@ impl Account<'_> {
         Ok(self.drop_old_earlier()? + self.drop_old_proposed()?)
     }
 
-    /// A person whose account is deleted is named nowhere in this one any longer, and what was proposed for
-    /// their tiles goes. Answers how many rows changed.
+    /// A person whose account is deleted is named nowhere in this one any longer, also not as who sent the message of a run,
+    /// and what was proposed for their tiles goes. Answers how many rows changed.
     pub fn forget_person(&self, person: &Person) -> Result<usize> {
         self.file.unnamed.borrow_mut().clear();
         self.file.change(|| {
             let (last, earlier) = self.forget_names(std::slice::from_ref(&person.id), None)?;
             let proposed = self.db().prepare_cached("DELETE FROM proposed WHERE substr(tile, 1, length(?1)) = ?1")?.execute([format!("@{}/", person.handle)])?;
-            Ok(last + earlier + proposed + self.forget_sender(&person.id)?)
+            let sent = self.db().prepare_cached("UPDATE runs SET run = json_remove(run, '$.sentBy') WHERE run ->> '$.sentBy' = ?")?.execute([&person.id])?;
+            Ok(last + earlier + proposed + sent)
         })
     }
 }

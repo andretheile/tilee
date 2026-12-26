@@ -7,13 +7,12 @@ use tilee_rules::internet::Level;
 use tilee_rules::said::Said;
 use tilee_rules::say;
 use tilee_rules::text::{first, is_space, one_line, spaced, trim, units};
-use tilee_storage::Json;
 
-use crate::Chat;
 use crate::ending::End;
 use crate::routes::gone;
 use crate::run::{ErrorKind, Kept, RunError, Underway};
 use crate::turns::stop;
+use crate::{Chat, store};
 
 /// How long a line of what a run does may be.
 const LINE: usize = 120;
@@ -186,7 +185,7 @@ impl Chat {
         if given > internet.asked {
             return Ok(true);
         }
-        own.keep_run(Some(&Json::of(kept)?), &[])?;
+        store::keep_run(own, kept)?;
         self.show_run(own, &kept.run)?;
         Ok(false)
     }

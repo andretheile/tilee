@@ -1,14 +1,10 @@
 //! What the directory says of the accounts, asked in a data folder of its own.
 
 mod accounts;
-mod deleting;
 mod handles;
-mod joining;
-mod managers;
 mod pages;
 mod sharing;
 mod sign_in;
-mod ways_in;
 mod workspaces;
 
 use std::sync::mpsc;
@@ -99,11 +95,6 @@ impl Server {
         let done = self.now(work);
         self.clock.set(Some(NOW));
         done
-    }
-
-    /// Deletes what is over by then.
-    pub fn forgets_ended(&self, now: Time) {
-        self.at(now, |everyone| everyone.forget_ended());
     }
 }
 

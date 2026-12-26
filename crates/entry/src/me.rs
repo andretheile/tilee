@@ -16,12 +16,13 @@ use tilee_kit::{Answer, Asks, By, Caller, Confirmed, Everyone, Place, Refusal, R
 use tilee_rules::Language;
 use tilee_rules::clock::Zone;
 use tilee_rules::text::first_units;
-use tilee_storage::deleting::With;
-use tilee_storage::{Kind, LOCAL, Named, Refusal as Refused, WorkspaceMode};
+use tilee_storage::{Kind, LOCAL, Named, WorkspaceMode};
 
 use crate::deletion::{self, Asker, IsDeleted, Sure};
 use crate::entry::{Entry, Person, WithCookies, language_of, no_language, not_signed_in};
 use crate::first_visit::{self, Stage};
+use crate::store::Refusal as Refused;
+use crate::store::deleting::With;
 use crate::texts::{NO_TERMS, ToAccept};
 
 const BODY: usize = 1024;

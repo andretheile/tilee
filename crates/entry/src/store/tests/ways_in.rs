@@ -1,29 +1,32 @@
-use tilee_storage::{Address, Back, Identity, Moved, Outcome, PasswordSet, Refusal, SignedOut, Time, WithoutPassword, WorkspaceMode};
+use tilee_storage::{Address, Back, Moved, Time, WorkspaceMode};
+
+use crate::store::ways_in::{self, Identity, PasswordSet, SignedOut, WithoutPassword};
+use crate::store::{Outcome, Refusal};
 
 use super::joining::{address, identity};
 use super::{DAY, NOW, Server, later};
 
 impl Server {
     fn password(&self, person: &'static str) -> Option<String> {
-        self.now(|everyone| everyone.password(person))
+        self.now(|everyone| ways_in::password(everyone, person))
     }
 
     fn sets_password(&self, person: &'static str) -> Option<PasswordSet> {
-        self.now(|everyone| everyone.set_password(person, "a hash"))
+        self.now(|everyone| ways_in::set_password(everyone, person, "a hash"))
     }
 
     pub fn starts_reset(&self, person: &'static str, code: &'static str) -> bool {
-        self.now(move |everyone| everyone.start_reset(person, code))
+        self.now(move |everyone| ways_in::start_reset(everyone, person, code))
     }
 
     pub fn sets_address(&self, person: &'static str, to: &'static str) -> Outcome<Option<Address>> {
-        self.now(move |everyone| everyone.set_address(person, &address(to)))
+        self.now(move |everyone| ways_in::set_address(everyone, person, &address(to)))
     }
 
     /// The identity a person has then, and whether it is new.
     fn adds_identity(&self, person: &'static str, id: &'static str, provider: &'static str, subject: &'static str) -> Outcome<(Identity, bool)> {
-        let added = self.now(move |everyone| everyone.add_identity(person, &identity(id, provider, subject)));
-        added.map(|added| (added.identity.unwrap(), added.added))
+        let is_new = self.now(move |everyone| ways_in::add_identity(everyone, person, &identity(id, provider, subject)))?;
+        Ok((self.now(move |everyone| ways_in::find_identity(everyone, "issuer", subject)).unwrap(), is_new))
     }
 
     /// Gives a person one of everything that lets somebody, or something, act for them.
@@ -41,8 +44,13 @@ impl Server {
             self.does(sql, &[person]);
         }
         self.gives_token(person, &format!("token of {person}"), true);
-        self.now(move |everyone| everyone.start_reset(person, &format!("link for {person}")));
+        self.now(move |everyone| ways_in::start_reset(everyone, person, &format!("link for {person}")));
         self.adds_identity(person, person, "example", person).unwrap();
+    }
+
+    /// Where a person's board is.
+    fn mode(&self, person: &'static str) -> WorkspaceMode {
+        self.now(|everyone| everyone.account(person)).unwrap().workspace_mode
     }
 
     /// How many of each are left.
@@ -65,11 +73,11 @@ impl Server {
 
     /// Whose password a link sets anew.
     pub fn resets(&self, now: Time, code: &'static str) -> Option<String> {
-        self.at(now, move |everyone| everyone.reset(code))
+        self.at(now, move |everyone| ways_in::reset(everyone, code))
     }
 
     fn finishes_reset(&self, code: &'static str, password: &'static str) -> Option<PasswordSet> {
-        self.now(move |everyone| everyone.finish_reset(code, password))
+        self.now(move |everyone| ways_in::finish_reset(everyone, code, password))
     }
 }
 
@@ -84,7 +92,7 @@ fn a_new_password_ends_every_other_way_in() {
     let back = Some(Moved { from: WorkspaceMode::Byo, to: WorkspaceMode::Hub, back: Some(Back::Taken) });
     let set = server.sets_password("1").unwrap();
     // The person's own workspace is out too, so the board is the hub's again.
-    assert_eq!((set.user.unwrap().workspace_mode, set.passkeys_removed, set.identities_removed), (WorkspaceMode::Hub, 1, 1));
+    assert_eq!((server.mode("1"), set.passkeys_removed, set.identities_removed), (WorkspaceMode::Hub, 1, 1));
     assert_eq!(set.moved, back);
     assert_eq!((server.left("1"), server.left("2")), (vec![0; 11], vec![1; 11]));
     assert_eq!(server.password("1").as_deref(), Some("a hash"));
@@ -100,7 +108,7 @@ fn a_workspace_that_the_server_made_stays_when_its_person_gets_a_new_password() 
     server.does("UPDATE users SET workspace_mode = 'provisioned' WHERE id = ?", &["1"]);
     server.gives_token("1", "t", false);
     let set = server.sets_password("1").unwrap();
-    assert_eq!((set.user.unwrap().workspace_mode, set.moved), (WorkspaceMode::Provisioned, None));
+    assert_eq!((server.mode("1"), set.moved), (WorkspaceMode::Provisioned, None));
     assert_eq!(server.finds::<String>("SELECT hash FROM workspace_tokens"), "t");
 }
 
@@ -131,7 +139,7 @@ fn a_link_for_a_new_password_can_be_used_once_within_a_day() {
 fn an_address_is_one_persons() {
     let server = Server::with_people();
     let of = |account: &'static str| server.now(|everyone| everyone.address(account)).map(|address| (address.lookup, address.display));
-    let at = |address: &'static str| server.now(|everyone| everyone.person_at(address));
+    let at = |address: &'static str| server.now(|everyone| ways_in::person_at(everyone, address));
     assert!(server.sets_address("1", "a@example.org").unwrap().is_none());
     assert_eq!(of("1"), Some(("a@example.org".into(), "A@EXAMPLE.ORG".into())));
     let refused = |person, to| server.sets_address(person, to).err();
@@ -149,17 +157,17 @@ fn a_person_has_one_identity_of_each_provider() {
     assert_eq!((adds("2", "b", "example", "anna"), adds("1", "b", "example", "else")), (Err(Refusal::IdentityTaken), Err(Refusal::ProviderTaken)));
     assert_eq!(adds("1", "b", "other", "else"), Ok(("b".into(), true)));
 
-    let known = || server.now(|everyone| everyone.identity("issuer", "anna")).unwrap();
+    let known = || server.now(|everyone| ways_in::find_identity(everyone, "issuer", "anna")).unwrap();
     assert_eq!((known().user_id, known().created_at, known().last_used_at), ("1".into(), NOW.to_string(), None));
-    server.now(|everyone| everyone.used_identity("a"));
+    server.now(|everyone| ways_in::used_identity(everyone, "a"));
     assert_eq!(known().last_used_at, Some(NOW.to_string()));
-    let remove = |person: &'static str| server.now(|everyone| everyone.remove_identity(person, "a"));
+    let remove = |person: &'static str| server.now(|everyone| ways_in::remove_identity(everyone, person, "a"));
     assert_eq!((remove("2"), remove("1"), remove("1")), (false, true, false));
-    let left = server.now(|everyone| everyone.identities("1"));
+    let left = server.now(|everyone| ways_in::identities(everyone, "1"));
     assert_eq!(left.iter().map(|identity| &*identity.id).collect::<Vec<_>>(), ["b"]);
 
     server.sets_password("2");
-    let without = server.now(|everyone| everyone.without_password());
+    let without = server.now(ways_in::without_password);
     assert_eq!(without, [WithoutPassword { person: "1".into(), identities: vec![("other".into(), "issuer".into())] }]);
 }
 
@@ -168,7 +176,7 @@ fn everyone_can_be_signed_out_at_once() {
     let server = Server::with_people();
     server.lets_in("1");
     server.lets_in("2");
-    let ended = server.now(|everyone| everyone.sign_out_everyone());
+    let ended = server.now(ways_in::sign_out_everyone);
     assert_eq!(ended, SignedOut { sessions: 2, devices: 2, resets: 2, apps: 2, connectors: 2 });
     let left = server.left("1");
     assert_eq!(left, server.left("2"));

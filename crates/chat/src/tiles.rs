@@ -14,13 +14,12 @@ use tilee_channels::{Asker, Notice, NoticeTile};
 use tilee_kit::{Answer, Everyone};
 use tilee_rules::board::TileRef;
 use tilee_rules::data_changes::Changes;
-use tilee_storage::Json;
 use tilee_storage::tiles::RunChanges;
 
-use crate::Chat;
 use crate::message::{UNDER, Under};
 use crate::notices::{Entry, Facts};
 use crate::run::Underway;
+use crate::{Chat, store};
 
 /// A tile whose contents a run changed.
 #[derive(Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -100,7 +99,7 @@ impl Chat {
         let kept = self.kit.change(account, move |own| {
             let Some((mut kept, _)) = Underway::of(own)?.take_going(&run) else { return Ok(()) };
             change(&mut kept.under);
-            Ok(own.keep_run(Some(&Json::of(&kept)?), &[])?)
+            store::keep_run(own, &kept)
         });
         let kit = Arc::clone(&self.kit);
         self.kit.work.begin(async move {

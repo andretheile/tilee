@@ -6,13 +6,14 @@ use std::time::Duration;
 
 use tilee_kit::{Answer, Everyone, Failed, Kit, Order, Refusal};
 use tilee_rules::text::first_units;
-use tilee_storage::deleting::With;
-use tilee_storage::{Kind, Profile, Refusal as Refused, State, WorkspaceMode};
+use tilee_storage::{Kind, Profile, State, WorkspaceMode};
 use tokio::time::{Instant, sleep};
 
 use super::retired::Retired;
 use super::{Asker, Done, mark};
 use crate::entry::handle_in;
+use crate::store::deleting::{self, With};
+use crate::store::{Refusal as Refused, managers};
 
 /// How long the command waits for the running hub, and how often it looks.
 const WAIT: Duration = Duration::from_secs(60);
@@ -35,7 +36,7 @@ impl Goes {
             let message = format!("Refused: \"{handle}\" is named in ADMINS. Take it out of ADMINS and restart the hub first.");
             return Err(Refusal::conflict("administrator", message));
         }
-        let with = if account.kind == Kind::Person { everyone.only_managed_by(&account.id)? } else { Vec::new() };
+        let with = if account.kind == Kind::Person { managers::only_managed_by(everyone, &account.id)? } else { Vec::new() };
         Ok(Self { account, with })
     }
 
@@ -108,7 +109,7 @@ pub(crate) async fn command(mut order: Order) -> Result<(), Failed> {
     let kit = Arc::clone(&order.kit);
     let delete = order.kit.change_all(move |everyone| {
         let going = Goes::of(&kit, everyone, &handle)?.delete(&kit, everyone, &Asker::Command, seen)?;
-        let has_workspace = everyone.deletions()?.into_iter().filter(|mark| mark.kind == Kind::Person && mark.workspace == WorkspaceMode::Provisioned);
+        let has_workspace = deleting::deletions(everyone)?.into_iter().filter(|mark| mark.kind == Kind::Person && mark.workspace == WorkspaceMode::Provisioned);
         Ok((has_workspace.map(|mark| mark.handle).filter(|handle| going.contains(handle)).collect::<Vec<_>>(), going))
     });
     let (workspaces, going) = delete.await.map_err(refused)?;
@@ -121,7 +122,7 @@ pub(crate) async fn command(mut order: Order) -> Result<(), Failed> {
 
     let until = Instant::now() + WAIT;
     loop {
-        let open = order.kit.look_at_all(|everyone| Ok(everyone.deletions()?)).await?.into_iter().filter(|mark| Done::of(mark) < Done::Forgotten);
+        let open = order.kit.look_at_all(|everyone| Ok(deleting::deletions(everyone)?)).await?.into_iter().filter(|mark| Done::of(mark) < Done::Forgotten);
         let open: Vec<_> = open.map(|mark| mark.handle).filter(|handle| going.contains(handle)).collect();
         if open.is_empty() {
             let rest = "A workspace the server made is removed by the provisioner, or waits for you in the administrators' list (Settings, Accounts).";

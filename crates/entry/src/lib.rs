@@ -23,6 +23,7 @@ mod passkeys;
 mod passwords;
 mod sign_up;
 mod start;
+mod store;
 mod suspensions;
 mod texts;
 
@@ -44,6 +45,7 @@ use entry::Entry;
 use joining::{Joining, Registration};
 use passwords::Passwords;
 
+pub use joining::add_person;
 pub use operating::commands;
 
 /// What a hub has that an account needs.

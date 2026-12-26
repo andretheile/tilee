@@ -33,6 +33,7 @@ use tokio::task::spawn_blocking;
 
 use crate::confirmations::Confirmations;
 use crate::entry::{Entry, SignedIn, Way, WithCookies, busy, not_signed_in, suspended, too_many};
+use crate::store::ways_in;
 
 /// How long a new password is, as JavaScript counts it.
 const LENGTHS: RangeInclusive<usize> = 10..=LONGEST;
@@ -118,7 +119,7 @@ impl Login {
 
     /// The account whose confirmed e-mail address it is comes before the one whose address on this server it is.
     fn find(&self, everyone: &Everyone<'_>) -> Answer<Option<Kept>> {
-        let by_email = self.email.as_ref().map(|email| everyone.person_at(email)).transpose()?.flatten();
+        let by_email = self.email.as_ref().map(|email| ways_in::person_at(everyone, email)).transpose()?.flatten();
         let person = match (by_email, &self.handle) {
             (Some(person), _) => person,
             (None, Some(handle)) => match everyone.called(handle)? {
@@ -137,7 +138,7 @@ impl Login {
 impl Kept {
     /// `None` for whoever has no password.
     fn of(everyone: &Everyone<'_>, person: String) -> Answer<Option<Self>> {
-        Ok(everyone.password(&person)?.filter(|hash| !hash.is_empty()).map(|hash| Self { person, hash }))
+        Ok(ways_in::password(everyone, &person)?.filter(|hash| !hash.is_empty()).map(|hash| Self { person, hash }))
     }
 }
 
@@ -169,7 +170,7 @@ impl Passwords {
         let entry = Arc::clone(&this.entry);
         let begin = this.entry.kit.change_all(move |everyone| {
             // It may have been replaced while it was checked, to lock out whoever knew it.
-            if everyone.password(&kept.person)?.is_none_or(|hash| hash != kept.hash) {
+            if ways_in::password(everyone, &kept.person)?.is_none_or(|hash| hash != kept.hash) {
                 return Err(wrong());
             }
             entry.begin_session(everyone, &kept.person, Way::Password)?.ok_or_else(suspended)

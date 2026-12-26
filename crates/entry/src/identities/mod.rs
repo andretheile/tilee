@@ -33,14 +33,16 @@ use tilee_kit::{Answer, Asks, Confirmed, Everyone, Place, Refusal, Routes, Who, 
 use tilee_net::Net;
 use tilee_rules::email::EmailAddress;
 use tilee_rules::mails::Mail;
-use tilee_storage::joining::NewIdentity;
-use tilee_storage::{Identity, Refusal as Refused, State as Standing, Time};
+use tilee_storage::{State as Standing, Time};
 use tokio::sync::Semaphore;
 
 use crate::confirmations::Confirmations;
 use crate::entry::{Entry, FromOutside, Person, Way, WithCookies, too_many};
 use crate::joining::Joining;
 use crate::once::Once;
+use crate::store::joining::NewIdentity;
+use crate::store::ways_in::Identity;
+use crate::store::{Refusal as Refused, ways_in};
 use flows::{FLOW_LIFE, Flow, Found, Newcomer, Purpose, Sealed};
 use provider::{Provider, Somebody};
 use token::LEEWAY;
@@ -268,7 +270,7 @@ impl Identities {
     }
 
     async fn own(State(this): State<Arc<Self>>, _: FromOutside, person: Person) -> Answer<Written<Own<'static>>> {
-        let own = this.entry.kit.look_at_all(move |everyone| Ok(everyone.identities(&person.id)?)).await?;
+        let own = this.entry.kit.look_at_all(move |everyone| Ok(ways_in::identities(everyone, &person.id)?)).await?;
         Ok(Written::json(Own { identities: own.iter().map(|identity| this.info(identity)).collect() }))
     }
 
@@ -285,7 +287,7 @@ impl Identities {
         let WithPassword { password } = sent.json(BODY).await?;
         let (kit, id, wanted) = (&this.entry.kit, Arc::clone(&person.id), Arc::clone(provider));
         let look = kit.look_at_all(move |everyone| {
-            let has_one = everyone.identities(&id)?.iter().any(|identity| identity.provider == wanted.id());
+            let has_one = ways_in::identities(everyone, &id)?.iter().any(|identity| identity.provider == wanted.id());
             let message = || format!("this account has a sign-in with {} already; remove it first to add another", wanted.name());
             if has_one { Err(Refusal::conflict("identity_exists", message())) } else { Ok(()) }
         });
@@ -310,10 +312,10 @@ impl Identities {
         let Return { to: back } = sent.json(BODY).await?;
         let (id, wanted) = (Arc::clone(&person.id), Arc::clone(provider));
         let look = this.entry.kit.look_at_all(move |everyone| {
-            if everyone.password(&id)?.is_none_or(|password| !password.is_empty()) {
+            if ways_in::password(everyone, &id)?.is_none_or(|password| !password.is_empty()) {
                 return Err(Refusal::conflict("has_password", "this account confirms with its password"));
             }
-            let has_one = everyone.identities(&id)?.iter().any(|identity| wanted.knows(&identity.provider, &identity.issuer));
+            let has_one = ways_in::identities(everyone, &id)?.iter().any(|identity| wanted.knows(&identity.provider, &identity.issuer));
             has_one.then_some(()).ok_or_else(|| Refusal::conflict("no_sign_in", format!("this account has no sign-in with {}", wanted.name())))
         });
         look.await?;
@@ -325,14 +327,14 @@ impl Identities {
         let that = Arc::clone(&this);
         let remove = this.entry.kit.change_all(move |everyone| {
             person.still(everyone)?;
-            let own = everyone.identities(&person.id)?;
+            let own = ways_in::identities(everyone, &person.id)?;
             let one = own.iter().find(|one| one.id == id).ok_or_else(|| Refusal::missing("not_found", "there is no such sign-in"))?;
             let signs_in = |one: &Identity| that.of(one).is_some();
-            let has_other = everyone.password(&person.id)?.is_some_and(|password| !password.is_empty()) || own.iter().any(|other| other.id != one.id && signs_in(other));
+            let has_other = ways_in::password(everyone, &person.id)?.is_some_and(|password| !password.is_empty()) || own.iter().any(|other| other.id != one.id && signs_in(other));
             if signs_in(one) && !has_other {
                 return Err(Refusal::conflict("last_sign_in", "this is the last way into this account; add another first"));
             }
-            everyone.remove_identity(&person.id, &one.id)?;
+            ways_in::remove_identity(everyone, &person.id, &one.id)?;
             that.tell(everyone, &person.id, that.name_of(one), |handle, provider| Mail::SignInRemoved { handle, provider })
         });
         remove.await.map(|()| Json(Done::IT_IS))
@@ -406,12 +408,12 @@ impl Identities {
 
     /// Signs in whoever has the identity. Whoever has no account goes to where they can make one, if they can.
     fn signs_in(&self, everyone: &Everyone<'_>, provider: &Provider, Somebody { identity, address, .. }: Somebody, invite: Option<String>) -> Answer<Onward> {
-        if let Some(known) = everyone.identity(&identity.issuer, &identity.subject)? {
+        if let Some(known) = ways_in::find_identity(everyone, &identity.issuer, &identity.subject)? {
             // An account that is being deleted is as one that is not there.
             if !provider.knows(&known.provider, &known.issuer) || matches!(everyone.state(&known.user_id)?, Standing::Deleting | Standing::Deleted) {
                 return Err(stopped("unknown"));
             }
-            everyone.used_identity(&known.id)?;
+            ways_in::used_identity(everyone, &known.id)?;
             let signed_in = self.entry.begin_session(everyone, &known.user_id, Way::Provider)?.ok_or_else(|| stopped("suspended"))?;
             return Ok(Onward { to: "/".to_owned(), keeps: Some(signed_in.cookie) });
         }
@@ -433,10 +435,10 @@ impl Identities {
     }
 
     fn links(&self, everyone: &Everyone<'_>, provider: &Provider, identity: &NewIdentity, person: &str) -> Answer<Onward> {
-        match everyone.add_identity(person, identity)? {
-            Ok(added) if added.added => self.tell(everyone, person, provider.name(), |handle, provider| Mail::SignInAdded { handle, provider })?,
+        match ways_in::add_identity(everyone, person, identity)? {
+            Ok(true) => self.tell(everyone, person, provider.name(), |handle, provider| Mail::SignInAdded { handle, provider })?,
             // They have this very one already.
-            Ok(_) => {}
+            Ok(false) => {}
             Err(Refused::IdentityTaken) => return Err(stopped("taken")),
             Err(_) => return Err(stopped("exists")),
         }
@@ -446,13 +448,13 @@ impl Identities {
     /// Lets a person who has just shown the provider again that it is them do one thing at the place that asked for it. The
     /// flow began then.
     fn confirms(&self, everyone: &Everyone<'_>, provider: &Provider, somebody: &Somebody, (session, person): (&str, &str), back: Place, began: Time) -> Answer<Onward> {
-        let known = everyone.identity(&somebody.identity.issuer, &somebody.identity.subject)?;
+        let known = ways_in::find_identity(everyone, &somebody.identity.issuer, &somebody.identity.subject)?;
         let own = known.filter(|known| known.user_id == person && provider.knows(&known.provider, &known.issuer)).ok_or_else(|| stopped("failed"))?;
         // It was asked to have them sign in anew. Some providers do not say when somebody did.
         if somebody.proved.is_some_and(|proved| proved < began - LEEWAY) {
             return Err(stopped("stale"));
         }
-        everyone.used_identity(&own.id)?;
+        ways_in::used_identity(everyone, &own.id)?;
         Ok(Onward { to: page_of(back).to_owned(), keeps: Some(self.confirmations.add(session, back, everyone.now())) })
     }
 
@@ -508,7 +510,7 @@ impl Identities {
     async fn note_stranded(self: Arc<Self>) {
         let (this, kit) = (Arc::clone(&self), &self.entry.kit);
         let count = kit.look_at_all(move |everyone| {
-            let people = everyone.without_password()?;
+            let people = ways_in::without_password(everyone)?;
             let signs_in = |(provider, issuer): &(String, String)| this.providers.iter().any(|one| one.knows(provider, issuer));
             Ok(people.iter().filter(|person| !person.identities.iter().any(signs_in)).count())
         });

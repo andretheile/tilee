@@ -15,15 +15,16 @@ use tilee_kit::{Answer, Asks, Confirmed, Everyone, Failed, Kit, Order, Place, Re
 use tilee_rules::addresses;
 use tilee_rules::own_words;
 use tilee_rules::text::{first_units, trim};
-use tilee_storage::deleting::With;
-use tilee_storage::managers::Limits;
-use tilee_storage::{Kind, Named, Outcome, Profile, Refusal as Refused, State as Stands};
+use tilee_storage::{Kind, Named, Profile, State as Stands};
 use tilee_workbench::Workbench;
 
 use crate::deletion::{self, Asker, IsDeleted, Sure};
 use crate::entry::{Entry, Person, handle_in, not_signed_in};
 use crate::joining::{Joining, Problem, full};
 use crate::me::Me;
+use crate::store::deleting::With;
+use crate::store::managers::{self, Limits};
+use crate::store::{Outcome, Refusal as Refused};
 
 const BODY: usize = 16 * 1024;
 /// How many a person may make in 24 hours, so that nobody uses up handles by making and deleting them.
@@ -172,7 +173,7 @@ impl PageAccounts {
         let add = Arc::clone(&this.entry.kit).change_all(move |everyone| {
             let account = managed(everyone, &person, &handle)?;
             let named = this.named(everyone, &named)?;
-            match everyone.add_manager(&account.id, &named.id, this.most)? {
+            match managers::add_manager(everyone, &account.id, &named.id, this.most)? {
                 Ok(_) => Managed::of(everyone, account),
                 Err(Refused::TooMany) => Err(Refusal::conflict("too_many_page_accounts", format!("{} manages {} page accounts already", named.handle, this.most))),
                 Err(_) => Err(nobody(&named.handle)),
@@ -203,7 +204,7 @@ impl PageAccounts {
             let account = managed(everyone, &person, &handle)?;
             let no_manager = || Refusal::missing("unknown_user", format!("{} does not manage this page account", first_units(&named, 40)));
             let manager = everyone.called(&named)?.ok_or_else(no_manager)?;
-            let ended = everyone.remove_manager(&account.id, &manager.id, &person.id)?.map_err(|refused| match refused {
+            let ended = managers::remove_manager(everyone, &account.id, &manager.id, &person.id)?.map_err(|refused| match refused {
                 Refused::Last => Refusal::conflict("last_manager", "a page account needs at least one manager; add another one first"),
                 Refused::NotOwner => not_owner(),
                 _ => no_manager(),
@@ -273,7 +274,7 @@ impl PageAccounts {
 
 impl Managed {
     fn of(everyone: &Everyone<'_>, account: Profile) -> Answer<Self> {
-        let (managers, owner) = (everyone.managers(&account.id)?, everyone.owner(&account.id)?);
+        let (managers, owner) = (managers::managers(everyone, &account.id)?, managers::owner(everyone, &account.id)?);
         let owner = managers.iter().find(|manager| Some(&manager.id) == owner.as_ref()).or(managers.first()).map(|manager| manager.handle.clone());
         Ok(Self { account: account.into(), managers: managers.into_iter().map(Named::from).collect(), owner: owner.unwrap_or_default() })
     }
@@ -284,7 +285,7 @@ fn create(kit: &Kit, everyone: &Everyone<'_>, handle: &str, name: &str, person: 
     let mut drawn = 0;
     loop {
         let id = kit.tuning.account_number(handle, drawn);
-        match everyone.create_page_account(&id, handle, name, person, limits, listed)? {
+        match managers::create_page_account(everyone, &id, handle, name, person, limits, listed)? {
             Ok(account) => return account.map(Ok).ok_or_else(|| Refusal::impossible("a new page account is not there")),
             Err(Refused::IdTaken) => drawn += 1,
             Err(refused) => return Ok(Err(refused)),
@@ -310,7 +311,7 @@ pub(crate) async fn command(mut order: Order) -> Result<(), Failed> {
             if account.kind != Kind::Page {
                 return Err(failed(format!("\"{handle}\" is a person's account, not a page account")));
             }
-            let is_new = everyone.add_manager(&account.id, &person.id, most)?.map_err(|_| too_many())?;
+            let is_new = managers::add_manager(everyone, &account.id, &person.id, most)?.map_err(|_| too_many())?;
             let said = if is_new { format!("\"{manager}\" now manages the page account \"{handle}\".") } else { format!("\"{manager}\" manages \"{handle}\" already.") };
             return Ok((None, said));
         }
@@ -339,7 +340,7 @@ pub(crate) async fn command(mut order: Order) -> Result<(), Failed> {
 fn managed(everyone: &Everyone<'_>, person: &Person, handle: &str) -> Answer<Profile> {
     person.still(everyone)?;
     let account = everyone.called(&trim(handle).to_lowercase())?.filter(|account| account.kind == Kind::Page).ok_or_else(unknown)?;
-    let is_theirs = everyone.manages(&person.id, &account.id)? && everyone.state(&account.id)? != Stands::Deleting;
+    let is_theirs = managers::manages(everyone, &person.id, &account.id)? && everyone.state(&account.id)? != Stands::Deleting;
     if is_theirs { Ok(account) } else { Err(unknown()) }
 }
 
@@ -347,10 +348,10 @@ fn may_delete(everyone: &Everyone<'_>, person: &Person, account: &Profile) -> An
     if person.account != person.id {
         return Err(Refusal::conflict("acting_as_page", "you are acting for a page account: stop acting for it first, then delete the page account"));
     }
-    if everyone.owner(&account.id)?.as_deref() != Some(&*person.id) {
+    if managers::owner(everyone, &account.id)?.as_deref() != Some(&*person.id) {
         return Err(not_owner());
     }
-    if everyone.managers(&account.id)?.len() > 1 {
+    if managers::managers(everyone, &account.id)?.len() > 1 {
         let message = "this page account has other managers: it is deleted only by its last manager; remove yourself from its managers instead";
         return Err(Refusal::conflict("other_managers", message));
     }

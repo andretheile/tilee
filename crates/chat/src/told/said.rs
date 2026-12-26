@@ -15,10 +15,8 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
-use serde::Deserialize;
 use tilee_channels::{Channel, Channels, TileChat};
 use tilee_kit::{Account, Answer, Time};
-use tilee_storage::Placed;
 
 use super::Settled;
 use super::quoted::{EACH, Entry, lines, quoted, quoted_within};
@@ -26,6 +24,7 @@ use crate::conversation::Conversation;
 use crate::ending::says_nothing;
 use crate::message::{Message, Role};
 use crate::run::{Kept, RoutineRef};
+use crate::store::{self, Placed};
 
 /// How many reports of routines one of the chat is told of, and how many messages one of a routine: the newest.
 const REPORTS: usize = 5;
@@ -45,19 +44,13 @@ struct Row {
     routine: Option<RoutineRef>,
 }
 
-#[derive(Deserialize)]
-struct By {
-    #[serde(default)]
-    routine: Option<RoutineRef>,
+impl From<Placed> for Row {
+    fn from(Placed { seq, message, of }: Placed) -> Self {
+        Self { seq, routine: message.routine.clone().or(of), message }
+    }
 }
 
 impl Row {
-    fn read(Placed { seq, message, run }: Placed) -> Answer<Self> {
-        let message: Message = message.read()?;
-        let by = run.map(|run| run.read::<By>()).transpose()?.and_then(|by| by.routine);
-        Ok(Self { seq, routine: message.routine.clone().or(by), message })
-    }
-
     fn name(&self) -> String {
         format!("the routine {}", quoted(self.routine.as_ref().map_or("", |routine| &routine.title)))
     }
@@ -76,17 +69,14 @@ impl Row {
 }
 
 /// Each text once, though it went several ways.
-fn once(rows: Vec<Placed>) -> Answer<Vec<Row>> {
+fn once(rows: Vec<Placed>) -> impl Iterator<Item = Row> {
     let mut seen = HashSet::new();
-    let rows = rows.into_iter().map(Row::read).collect::<Answer<Vec<_>>>()?;
-    Ok(rows.into_iter().filter(|row| seen.insert((row.is_persons(), row.message.run.clone(), row.message.text.clone()))).collect())
+    rows.into_iter().map(Row::from).filter(move |row| seen.insert((row.is_persons(), row.message.run.clone(), row.message.text.clone())))
 }
 
 /// Since when what happened is news to a run.
 pub(crate) fn since(own: &Account<'_>, kept: &Kept) -> Answer<Time> {
-    let run = &kept.run;
-    let since = own.news_since(&run.conversation.to_string(), &run.agent, run.routine.as_ref().map(|routine| &routine.id[..]), &run.id)?;
-    Ok(since.unwrap_or(own.now() - LEAST))
+    Ok(store::news_since(own, kept)?.unwrap_or(own.now() - LEAST))
 }
 
 /// What routines wrote that the chat was not told, before the message that a run answers.
@@ -95,12 +85,12 @@ pub(super) fn by_routines(own: &Account<'_>, channels: &Channels, kept: &Kept, m
     let is_from_phone = kept.run.conversation == Conversation::Assistant && message.channel == Some(Channel::Telegram);
     let phone = if is_from_phone { own.all::<TileChat>()? } else { Vec::new() };
     let phone: Vec<_> = phone.into_iter().filter(|chat| channels.address_of_topic(chat).is_none()).collect();
-    let conversations: Vec<_> = phone.iter().map(|chat| Conversation::Tile(chat.tile.clone()).to_string()).collect();
-    let unheard = own.unheard(&kept.run.conversation.to_string(), &kept.run.agent, &message.id, &conversations, own.now() - PHONE, READ)?;
+    let conversations: Vec<_> = phone.iter().map(|chat| Conversation::Tile(chat.tile.clone())).collect();
+    let unheard = store::unheard(own, kept, &message.id, &conversations, own.now() - PHONE, READ)?;
 
     let mut reports = Vec::new();
     for (rows, chat) in [(unheard.here, None)].into_iter().chain(unheard.phone.into_iter().zip(phone.iter().map(Some))) {
-        reports.extend(once(rows)?.into_iter().filter(|row| !says_nothing(&row.message.text)).take(REPORTS).map(|row| (row, chat)));
+        reports.extend(once(rows).filter(|row| !says_nothing(&row.message.text)).take(REPORTS).map(|row| (row, chat)));
     }
     reports.sort_by_key(|(row, _)| -row.seq);
     reports.truncate(REPORTS);
@@ -127,8 +117,8 @@ pub(super) fn by_routines(own: &Account<'_>, channels: &Channels, kept: &Kept, m
 /// since. Of a routine for which `is_closed` it is told that it wrote something and not what, so that it takes no answer to
 /// that for one to itself.
 pub(super) fn since_its_report(own: &Account<'_>, kept: &Kept, routine: &RoutineRef, is_closed: impl Fn(&str) -> Answer<bool>) -> Answer<Option<String>> {
-    let conversation = kept.run.conversation.to_string();
-    let mut wrote = own.by_routine(&conversation, &routine.id, READ)?.into_iter().map(Row::read).collect::<Answer<Vec<_>>>()?;
+    let conversation = &kept.run.conversation;
+    let mut wrote: Vec<_> = store::by_routine(own, conversation, &routine.id, READ)?.into_iter().map(Row::from).collect();
     wrote.retain(|row| !says_nothing(&row.message.text));
     let Some(last) = wrote.first().and_then(|row| row.message.run.clone()) else { return Ok(None) };
     // Everything that this run said is its report: a question that it sent to the phone, and its answer after that.
@@ -140,8 +130,8 @@ pub(super) fn since_its_report(own: &Account<'_>, kept: &Kept, routine: &Routine
 
     let mut entries: Vec<Entry> = Vec::new();
     let mut told = 0;
-    let written = once(own.since_run(&conversation, &last, first, READ)?)?;
-    for row in written.into_iter().filter(|row| row.is_persons() || !says_nothing(&row.message.text)) {
+    let written = once(store::since_run(own, conversation, &last, first, READ)?);
+    for row in written.filter(|row| row.is_persons() || !says_nothing(&row.message.text)) {
         if told == MESSAGES {
             break;
         }

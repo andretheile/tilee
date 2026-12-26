@@ -18,13 +18,14 @@ use tilee_kit::typed::{Body, delete, get, post};
 use tilee_kit::{Answer, Everyone, Failed, Kit, Order, Refusal, Routes, Time, Who};
 use tilee_rules::addresses::Handle;
 use tilee_rules::own_words;
-use tilee_storage::joining::{Invitation, NewInvitation};
-use tilee_storage::{Places, Refusal as Refused};
+use tilee_storage::Places;
 use tilee_workspaces::{Making, RemovalsChanged, SetupChanged, Workspaces};
 
 use crate::codes::Codes;
 use crate::entry::{Entry, Person};
 use crate::joining::{Joining, Problem, Registration};
+use crate::store::Refusal as Refused;
+use crate::store::joining::{self, Invitation, NewInvitation};
 
 const BODY: usize = 4096;
 /// How often it is looked whether an invitation ran out.
@@ -103,7 +104,7 @@ impl Invitations {
         let Switch { builder } = sent.json(BODY).await?;
         let set = Arc::clone(&this.entry.kit).change_all(move |everyone| {
             person.still(everyone)?;
-            everyone.set_builder_for_new(builder)?;
+            joining::set_builder_for_new(everyone, builder)?;
             this.entry.tell_operators(everyone);
             this.now(everyone)
         });
@@ -128,7 +129,7 @@ impl Invitations {
     async fn withdraw(State(this): State<Arc<Self>>, person: Person, Path(id): Path<String>) -> Answer<Json<Withdrawn>> {
         let withdraw = Arc::clone(&this.entry.kit).change_all(move |everyone| {
             person.still(everyone)?;
-            let invitation = everyone.withdraw(&id)?.map_err(|refused| match refused {
+            let invitation = joining::withdraw(everyone, &id)?.map_err(|refused| match refused {
                 Refused::NotFound => Refusal::missing("unknown_invitation", "there is no such invitation"),
                 _ => Refusal::conflict("invitation_ended", "this invitation was used, withdrawn or ran out already"),
             })?;
@@ -141,7 +142,7 @@ impl Invitations {
 
     fn now(&self, everyone: &Everyone<'_>) -> Answer<NewAccounts> {
         let Inviting { registration, making } = self.inviting;
-        Ok(NewAccounts { places: making.places(everyone)?, registration, invitations: everyone.invitations()?, builder: everyone.builder_for_new()? })
+        Ok(NewAccounts { places: making.places(everyone)?, registration, invitations: joining::invitations(everyone)?, builder: joining::builder_for_new(everyone)? })
     }
 }
 
@@ -162,7 +163,7 @@ impl Inviting {
             places: self.making.most,
             listed,
         };
-        Ok(everyone.invite(&invitation)?.map(|invitation| (invitation, code)))
+        Ok(joining::invite(everyone, &invitation)?.map(|invitation| (invitation, code)))
     }
 }
 
@@ -181,7 +182,7 @@ fn tell_what_changes(kit: &Arc<Kit>) {
     kit.work.every("invitations", LOOKS, move || {
         let (kit, looked) = (Arc::clone(&looks), Arc::clone(&looked));
         async move {
-            let any_ran_out = kit.look_at_all(move |everyone| Ok(everyone.any_ran_out(Time(looked.swap(everyone.now().0, Ordering::Relaxed)))?));
+            let any_ran_out = kit.look_at_all(move |everyone| Ok(joining::any_ran_out(everyone, Time(looked.swap(everyone.now().0, Ordering::Relaxed)))?));
             if any_ran_out.await? {
                 tell_operators(&kit.live);
             }
