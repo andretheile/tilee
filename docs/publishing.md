@@ -67,6 +67,7 @@ The data is the person's: the widget's own writes and yours (below) both change 
 | `version` | `1`, or left out |
 | `description` | At most 500 characters, as `title` |
 | `size` | The tile's size the first time it is placed, in grid units: `w` 1 to 12 (columns), `h` 1 to 48 (rows of 88 pixels). 3 by 2 for a single number, 4 by 3 for a list or a small chart, 6 by 4 for a large chart, 12 wide for a whole page |
+| `opens` | `"wide"`, or left out: the opened tile gets a window of up to 1180 pixels in place of 760, for a menu or a list beside what it opens |
 | `dataVersion` | A whole number from 1, for the shape of the data; raise it when the shape changes |
 | `people` | `true`, or left out: the widget is made to know the people it is shared with. It switches nothing on: only the account's person does, when sharing it, and each of those people agrees or not |
 | `en`, `de` | Each `{ "title", "description" }`, as `title` and `description`, either left out: the widget's title and description in English and in German. The page names the tile in its own language where one is given, else by `title` |

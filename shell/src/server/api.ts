@@ -6365,6 +6365,8 @@ export type WidgetManifest = {
   version: 1;
   title: string;
   size: WidgetSize;
+  /** How it opens over the board. One that does not say opens at the usual size. */
+  opens?: WidgetOpens;
   /** The version of the form of its contents, counted by the tile itself. */
   dataVersion: number;
   /** Its words in English and in German, for a tile that has both. */
@@ -6396,6 +6398,9 @@ export type WidgetManifest = {
   setup?: Array<WidgetSetupStep>;
   runsAt?: WidgetRunsAt;
 };
+
+/** The size of an opened tile, where it is not the usual one. */
+export type WidgetOpens = 'wide';
 
 /** One statement that reads. */
 export type WidgetQuery = {
