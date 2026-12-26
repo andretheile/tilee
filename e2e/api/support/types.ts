@@ -1,6 +1,5 @@
 // What goes over the wire, as the page has it, and the words and limits it knows.
-import type { ArrangedShown, ChatMessage, ChatRun, IntakeReading as Reading, LibraryEntry, MessageTaken, NoticeEntry, NoticesResponse as Notices, NowActor, NowLine, NowNote, PreparedOffer as PreparedOfferView, SharedWidget } from '../../../shell/src/server/api.ts';
-import type { NoticeFacts } from '../../../shell/src/page/notices/facts.ts';
+import type { ArrangedShown, ChatMessage, ChatRun, IntakeReading as Reading, LibraryEntry, MessageTaken, NoticeEntry, NowActor, NowLine, NowNote, PreparedOffer as PreparedOfferView, SharedWidget } from '../../../shell/src/server/api.ts';
 import { AGENT_NAMES } from '../../../shell/src/rules/agent-words.ts';
 // Of what the hub writes itself (`pnpm api:types`), under the names it has here.
 export type {
@@ -66,7 +65,9 @@ export type {
   NoteReader,
   NotesFromOthers as NotesFromOthersResponse,
   NotesList as NotesListResponse,
+  NoticeEntry as Notice,
   NoticeGroup,
+  NoticesResponse,
   NowLine,
   OtherServers as OtherServersResponse,
   PeopleState,
@@ -115,7 +116,6 @@ export type {
   WorkspaceStatus,
 } from '../../../shell/src/server/api.ts';
 export type { ChatEvent } from '../../../shell/src/server/chat-event.ts';
-export type { NoticeKind } from '../../../shell/src/page/notices/facts.ts';
 // The words and limits that the page knows too.
 export { GALLERY_PROJECT_PURPOSE_MAX, GALLERY_PROPOSAL_CONSENT_VERSION, LIBRARY_CONSENT_VERSION } from '../../../shell/src/gallery/rules.ts';
 export { runAgentLabel } from '../../../shell/src/rules/agent-words.ts';
@@ -140,9 +140,7 @@ export type IntakeReading = Pick<Reading, 'id' | 'tile' | 'name' | 'state'> & { 
 /** To the session of its person a copy says where its preview is. */
 export type PreparedOffer = PreparedOfferView & { preview: string };
 
-/** An entry behind the bell with the facts of its kind. */
-export type Notice = NoticeEntry & NoticeFacts;
-export type NoticesResponse = Omit<Notices, 'notices'> & { notices: Notice[] };
+export type NoticeKind = NoticeEntry['kind'];
 
 /** `POST /api/notes/tile`, which the page does not ask: the id under which the workspace's answer comes as a `trigger` event. */
 export interface MemoryTileResponse {

@@ -9,7 +9,7 @@ use axum::http::{HeaderMap, StatusCode};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::typed::{Body, delete, get, patch, post};
+use tilee_kit::typed::{Body, Form, delete, get, patch, post};
 use tilee_kit::{Answer, Caller, Everyone, Refusal, Routes, Who};
 use tilee_net::{NotSubscribed, Subscription};
 use tilee_rules::text;
@@ -29,13 +29,17 @@ const KEY_MOST: usize = 200;
 
 pub fn routes(channels: &Channels) -> Routes {
     let on = || channels.clone();
+    let kinds = || {
+        let shared = Arc::clone(&channels.0.shared);
+        move |form: &mut Form| shared.notices.say(form)
+    };
     let routes = Routes::new()
         .at("/api/channels", Who::PERSON, get(channels_of).with_state(on()))
         .at("/api/channels/mail", Who::PERSON, patch(set_mail).with_state(on()))
-        .at("/api/notices", Who::PERSON, get(notices_of).with_state(on()))
-        .at("/api/notices/seen", Who::PERSON, post(see).with_state(on()))
-        .at("/api/notices/dismiss", Who::PERSON, post(put_away).with_state(on()))
-        .at("/api/notices/clear", Who::PERSON, post(clear).with_state(on()));
+        .at("/api/notices", Who::PERSON, get(notices_of).saying(kinds()).with_state(on()))
+        .at("/api/notices/seen", Who::PERSON, post(see).saying(kinds()).with_state(on()))
+        .at("/api/notices/dismiss", Who::PERSON, post(put_away).saying(kinds()).with_state(on()))
+        .at("/api/notices/clear", Who::PERSON, post(clear).saying(kinds()).with_state(on()));
     // The page asks for a code only where there is a bot; whoever asks all the same is told.
     let routes = routes.at("/api/channels/telegram", Who::PERSON, patch(set_telegram).delete(unpair_telegram).with_state(on())).at(
         "/api/channels/telegram/pairing",

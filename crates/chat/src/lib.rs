@@ -41,6 +41,7 @@ mod happened;
 mod heard;
 mod message;
 mod needs;
+mod notices;
 mod playbooks;
 mod routes;
 mod run;
@@ -86,7 +87,7 @@ pub use agents::{NoAgent, commands};
 pub use archived::archive;
 pub use asked::{Report, Writer};
 pub use coming::{Coming, Through, Took};
-pub use conversation::{Conversation, NoConversation};
+pub use conversation::{Conversation, Mode, NoConversation};
 pub use given::{FileShown, HasFiles};
 pub use message::{Notice, OfferCard};
 pub use playbooks::{Came, FromIdea, Idea, Playbook};
@@ -230,10 +231,7 @@ impl Chat {
         let has = chat.clone();
         channels.lists(move |asker| {
             let chat = has.clone();
-            async move {
-                Ok([chat.ending_sign_ins(&asker).await?, chat.waiting_proposals(&asker).await?, chat.waiting_settings(&asker).await?, chat.stopped_playbooks(&asker).await?]
-                    .concat())
-            }
+            async move { chat.notices(&asker).await }
         });
         let (going, checks, switches) = (Arc::clone(&chat.going), Arc::clone(&chat.checks), Arc::clone(&chat.switches));
         kit.on(move |Deleting { account }: &Deleting| {

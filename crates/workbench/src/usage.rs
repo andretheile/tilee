@@ -19,7 +19,7 @@ use tilee_kit::typed;
 use tilee_kit::{Account, Answer, Caller, Kit, Refusal, Routes, Sent, Who};
 use tilee_storage::{Record, Time};
 
-use crate::notices::List;
+use crate::notices::{Facts, List};
 use crate::secrets::Secrets;
 
 /// In bytes.
@@ -70,11 +70,11 @@ impl Record for Usage {
     }
 }
 
-/// The entry of the list behind the bell that says that the workspace takes more than it may.
+/// The key of the entry behind the bell that says that the workspace takes more than it may.
 const OVER: &str = "storage-over";
 
 pub(crate) fn lists(own: &Account<'_>, list: &mut List) -> Answer<()> {
-    list.add(own.get::<Usage>("")?.filter(Usage::is_over).map(|_| Notice::problem(OVER, &json!({ "kind": OVER }))));
+    list.add(own.get::<Usage>("")?.filter(Usage::is_over).map(|_| Notice::problem(OVER, &Facts::StorageOver)));
     Ok(())
 }
 

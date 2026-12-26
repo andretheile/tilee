@@ -3,7 +3,6 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use tilee_channels::Notice;
 use tilee_kit::{Account, Answer, Own, Refusal, Time, secrets};
 use tilee_rules::hash::Sha256;
@@ -14,6 +13,7 @@ use tilee_workspaces::Trigger;
 
 use super::record::{self, Named, Offer, Project};
 use super::taken::{Offerers, TakenTile};
+use crate::notices::{Entry, Facts};
 
 /// How long one waits for its person, and how long the workspace may be silent while it carries one out.
 const WAITS: i64 = 7 * 24 * 60 * 60 * 1000;
@@ -55,7 +55,7 @@ pub(super) struct Card {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 #[schemars(rename = "ProjectRequestKind")]
-pub(super) enum Kind {
+pub(crate) enum Kind {
     Add,
     Update,
 }
@@ -172,11 +172,11 @@ impl Request {
     }
 
     /// As an entry of the list behind the bell.
-    pub fn notice(&self) -> Notice {
+    pub fn notice(&self) -> Entry {
         let Card { id, kind, name, requested_at, .. } = &self.card;
         // A person knows a package by its own name, and not by the one that the workspace gave the project.
         let title = if let Of::Packages(packages) = &self.of { &*packages.packages.main().name } else { &**name };
-        let facts = json!({ "kind": "project-request", "request": id, "name": name, "title": title, "change": kind });
+        let facts = Facts::ProjectRequest { request: id, name, title, change: *kind };
         Notice::waiting(format!("project-request:{id}"), &facts).at(*requested_at)
     }
 

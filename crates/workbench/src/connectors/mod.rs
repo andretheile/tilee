@@ -30,7 +30,7 @@ use tilee_rules::problems::Problems;
 use tilee_storage::{Everyone, Time};
 use tilee_workspaces::{Asked, Heard, How, Lines, Trigger};
 
-use crate::notices::List;
+use crate::notices::{Facts, List, Unallowed};
 use crate::sealed::PublicKey;
 use crate::secrets::Held;
 use files::Folder;
@@ -211,10 +211,13 @@ impl Connectors {
     /// The tiles that wait for a yes to run at a connector, for the list behind the bell.
     pub async fn lists(&self, account: &str, list: &mut List) -> Answer<()> {
         let stands = self.stands(account).await?;
-        let waiting = stands.iter().filter(|(_, stand)| matches!(stand.state, State::Waits | State::Changed)).map(|(tile, Stand { state, connector, .. })| {
-            let state = json!(state);
-            let facts = json!({ "kind": "tile-run", "tile": list.tile(tile), "connector": connector, "state": state });
-            Notice::waiting(format!("tile-run:{tile}:{}", state.as_str().unwrap_or_default()), &facts)
+        let waiting = stands.iter().filter_map(|(tile, Stand { state, connector, .. })| {
+            let (key, state) = match state {
+                State::Waits => ("waits", Unallowed::Waits),
+                State::Changed => ("changed", Unallowed::Changed),
+                State::NoConnector | State::Refused | State::NoFiles | State::Approved => return None,
+            };
+            Some(Notice::waiting(format!("tile-run:{tile}:{key}"), &Facts::TileRun { tile: list.tile(tile), connector, state }))
         });
         let waiting: Vec<_> = waiting.collect();
         list.add(waiting);

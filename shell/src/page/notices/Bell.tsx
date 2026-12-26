@@ -14,14 +14,13 @@ import { administratorNotices } from './administrator.ts';
 import { chatNotices } from './chat.tsx';
 import { dayNotices } from './day.tsx';
 import { entryNotices } from './entry.tsx';
-import type { NoticeKind } from './facts.ts';
 import { galleryNotices } from './gallery.tsx';
 import { jobNotices } from './jobs.ts';
 import { pageProblems } from './problems.ts';
 import { refreshNotices } from './refresh.tsx';
 import { sharingNotices } from './sharing.tsx';
 import { workbenchNotices } from './workbench.tsx';
-import type { Around, Notice, WordsOf } from './words.ts';
+import type { Around, NoticeKind, WordsOf } from './words.ts';
 
 const WORDS: WordsOf<NoticeKind> = {
   ...dayNotices,
@@ -37,7 +36,7 @@ const WORDS: WordsOf<NoticeKind> = {
 
 function wordsOf(entry: NoticeEntry, around: Around): NoticeWords | null {
   // Its facts are those of its kind.
-  const words = WORDS[entry.kind as NoticeKind] as ((notice: NoticeEntry, around: Around) => NoticeWords) | undefined;
+  const words = WORDS[entry.kind] as ((notice: NoticeEntry, around: Around) => NoticeWords) | undefined;
   // A kind that a newer hub has and this page does not know yet is left out.
   return words?.(entry, around) ?? null;
 }
@@ -53,8 +52,7 @@ export function Bell({ board }: { board: BoardResponse }) {
   const asking = useAskingTiles();
   const isSaid = (entry: NoticeEntry): boolean => {
     if (entry.kind !== 'refresh-failed') return false;
-    const { missingSecrets, tile } = entry as Notice<'refresh-failed'>;
-    return missingSecrets.length > 0 && asking.has(tile.widget);
+    return entry.missingSecrets.length > 0 && asking.has(entry.tile.widget);
   };
   return (
     <NoticesBell

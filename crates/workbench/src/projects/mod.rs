@@ -32,7 +32,9 @@ use settings::Theirs;
 use taken::Taken;
 
 pub(crate) use archived::Archived;
+pub(crate) use request::Kind as Change;
 pub(crate) use routes::routes;
+pub(crate) use settings::Proposer;
 pub use taken::{Goes, Made, SetUp, Standing, TakenTile, standing};
 
 /// The projects of all accounts, for whoever sets one up with a tile of others.

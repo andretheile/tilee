@@ -14,7 +14,6 @@ import { askShare } from '../../sharing/index.ts';
 import { openOnBoard } from '../../sheet.ts';
 import { showWhenThere } from '../../show-place.ts';
 import { shownTitle, tileNameOutside, type Task, type TileTrouble } from '../../tile/index.ts';
-import type { NoticeFacts, NoticeKind } from './facts.ts';
 
 /** What words and buttons are made of, besides the entry's own facts. */
 export interface Around {
@@ -34,8 +33,10 @@ export interface Around {
   opens: OpensWindow;
 }
 
-/** The hub sends the facts of each kind with the entry. They have no types from it yet (`NoticeFacts`). */
-export type Notice<K extends NoticeKind> = NoticeEntry & Extract<NoticeFacts, { kind: K }>;
+export type NoticeKind = NoticeEntry['kind'];
+
+/** An entry of one kind, with the facts that the hub sends of it. */
+export type Notice<K extends NoticeKind> = Extract<NoticeEntry, { kind: K }>;
 
 export type WordsOf<K extends NoticeKind> = { [kind in K]: (notice: Notice<kind>, around: Around) => NoticeWords };
 
