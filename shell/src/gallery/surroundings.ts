@@ -3,12 +3,14 @@
 
 import { createContext, useContext } from 'react';
 import type { BoardResponse } from '../server/index.ts';
-import type { ThemeTokens } from '../shared/index.ts';
+import type { ThemeFile, ThemeTokens } from '../shared/index.ts';
 
 export interface Surroundings {
   board: BoardResponse;
   /** The board's look, in which its tiles are drawn. */
   tokens: ThemeTokens;
+  /** The theme that the board has, also while the person tries a look and the page is drawn in that. */
+  theme: ThemeFile;
   /** Leads to the tile's copies for others, where it is shared. */
   showCopies: (tile: string) => void;
 }

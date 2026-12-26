@@ -39,6 +39,7 @@ impl World {
             message: "tiles/tally: version 2\n\nFiles: sha256 abc\n",
             text: "A tile.",
             folders: vec![Folder { path: "tiles/tally".into(), files: files.to_vec() }],
+            files: Vec::new(),
         };
         self.repository.main().await?.propose(&change).await
     }
@@ -74,6 +75,18 @@ async fn a_change_replaces_whole_folders_and_is_proposed_as_one_pull_request() {
     assert_eq!(main.file("tiles/tally/old.css").await, Ok(None));
     assert_eq!(world.repository.remove_branch("tile-tally-v2").await, Ok(true));
     assert_eq!(world.repository.remove_branch("tile-tally-v2").await, Ok(false));
+}
+
+#[tokio::test]
+async fn a_change_of_a_file_leaves_what_stands_beside_it() {
+    let world = World::new().await;
+    world.github.write("looks/harbour.json", "1");
+    world.github.write("looks/kiosk.json", "1");
+    let files = vec![("looks/harbour.json".to_owned(), "2")];
+    let change = Change { branch: "look-harbour-v2", message: "looks/harbour.json: version 2", text: "A look.", folders: Vec::new(), files };
+    world.repository.main().await.unwrap().propose(&change).await.unwrap();
+    let there = world.github.files("look-harbour-v2").unwrap();
+    assert_eq!((&*there["looks/harbour.json"], &*there["looks/kiosk.json"]), ("2", "1"));
 }
 
 #[tokio::test]

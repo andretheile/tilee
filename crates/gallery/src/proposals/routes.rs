@@ -18,7 +18,8 @@ use tilee_rules::text::{is_control_or_bidi, trim, units};
 use super::Proposals;
 use super::app::ShownApp;
 use super::folder::{Beside, ProjectFolder, ShownBeside, ShownFolder, Typed};
-use super::stored::{Files, Proposal, Told};
+use super::looks::Drawn;
+use super::stored::{Files, Proposal, Thing, Told};
 use crate::library::{Reader, What, address, only_a_person};
 
 /// What somebody types, and a reason.
@@ -102,7 +103,8 @@ async fn propose(State(proposals): On, caller: Caller, Path(id): Path<String>, s
 
 async fn withdraw(State(proposals): On, caller: Caller, Path(id): Path<String>) -> Answer<StatusCode> {
     only_a_person(&caller, "a proposal is its owner's, on the page")?;
-    proposals.withdraw(proposals.offer(&caller, id).await?).await?;
+    let offer = proposals.offer(&caller, id).await?;
+    proposals.withdraw(Thing::Tile, offer.id, &offer.account).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -135,14 +137,19 @@ struct Whole {
     /// Where its preview is, for this administrator.
     #[serde(skip_serializing_if = "Option::is_none")]
     preview: Option<String>,
+    /// What a proposal of a look is drawn from, while its file is there.
+    look: Option<Drawn>,
 }
 
 async fn one(State(proposals): On, caller: Caller, Path(id): Path<String>) -> Answer<Json<Whole>> {
     let (proposal, Files { files, project }) = proposals.look(move |stored| Ok((stored.one(&id)?, stored.files(&id)?))).await?;
     let reader = proposals.kit.look_at_all(move |everyone| Reader::of(everyone, &caller, None)).await?;
     let example = files.iter().find(|file| file.path == EXAMPLE).and_then(|file| tilee_rules::json::parse(&file.content).ok());
-    let preview = address(&proposals.kit, &reader, What::proposal(&proposal.told.id, &proposal.hash));
-    Ok(Json(Whole { proposal, files, project_files: project, example: example.unwrap_or_default(), preview }))
+    let (preview, look) = match proposal.told.of {
+        Thing::Tile => (address(&proposals.kit, &reader, What::proposal(&proposal.told.id, &proposal.hash)), None),
+        Thing::Look => (None, Drawn::of(&files)),
+    };
+    Ok(Json(Whole { proposal, files, project_files: project, example: example.unwrap_or_default(), preview, look }))
 }
 
 async fn send(State(proposals): On, Path(id): Path<String>) -> Answer<Json<Changed>> {

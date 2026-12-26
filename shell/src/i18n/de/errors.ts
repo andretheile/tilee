@@ -31,6 +31,11 @@ export const errors = {
   // --- A widget's own history: its versions, and removed widgets (WidgetHistory, History) -------------
   'This is no longer kept.': 'Das ist nicht mehr aufgehoben.',
   'The tile does not read this kind of file by itself any more.': 'Die Kachel liest solche Dateien nicht mehr selbst.',
+  'This look is no longer there.': 'Diesen Look gibt es nicht mehr.',
+  'Your board has as many looks of its own as it can have. Remove one in the settings, under Look, then try again.':
+    'Dein Board hat so viele eigene Looks, wie es haben kann. Entferne einen in den Einstellungen unter Aussehen und versuch es dann noch einmal.',
+  'You changed this look since you took it, so it was not replaced.': 'Du hast diesen Look geändert, seit du ihn genommen hast, darum wurde er nicht ersetzt.',
+  'The gallery has a look with exactly these colours, corners and font already.': 'In der Galerie gibt es schon einen Look mit genau diesen Farben, Ecken und dieser Schrift.',
   // --- Chat: an empty conversation -----------------------------------------------------------------
   'An admin of this server has switched the builder off for your account. The assistant reads and changes your data and Today, and the gallery has tiles to take.':
     'Ein Admin dieses Servers hat den Builder für dein Konto ausgeschaltet. Der Assistent liest und ändert deine Daten und Heute, und in der Galerie gibt es Kacheln zum Übernehmen.',

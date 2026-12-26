@@ -9,8 +9,8 @@ type TriggerType =
   | 'restore' | 'refresh' | 'sync' | 'sleep' | 'logout' | 'login-start' | 'login-code' | 'login-cancel' | 'agent-run'
   | 'run-cancel' | 'board-edit' | 'access-set' | 'pause' | 'resume' | 'agent-check' | 'secret-set' | 'secret-delete'
   | 'mail-set' | 'mail-test' | 'mail-delete' | 'connect-start' | 'connect-code' | 'connect-cancel' | 'library-take'
-  | 'memory-tile' | 'script-write' | 'script-read' | 'library-update-check' | 'library-update' | 'playbook-set'
-  | 'kept-verify' | 'tiles';
+  | 'memory-tile' | 'script-write' | 'script-read' | 'library-update-check' | 'library-update-page'
+  | 'library-update-merge' | 'library-update' | 'playbook-set' | 'kept-verify' | 'tiles';
 
 /**
  * How a trigger ended: answered by the runner, or failed after 60 seconds without an answer. It

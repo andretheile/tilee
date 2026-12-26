@@ -33,9 +33,11 @@ pub enum Edit {
     Page(Option<Vec<Tile>>),
     Theme(Theme),
     /// A look of the person's own: the text of its file, or `None` to take it away. A board that wears it then takes it off.
+    /// `wear` is the board's theme from now on, if that is to be another one as well.
     Look {
         name: TileName,
         text: Option<String>,
+        wear: Option<Box<Theme>>,
     },
     /// A tile from elsewhere, as a copy.
     Take(Take),
@@ -82,9 +84,13 @@ impl Edit {
             Self::Layout(layout) => edit("layout").with("layout", json!({ "pinned": layout })),
             Self::Page(order) => edit("page").with("page", order.as_ref().map(|order| json!({ "pinned": order }))),
             Self::Theme(theme) => edit("theme").with("theme", theme),
-            Self::Look { name, text } => {
+            Self::Look { name, text, wear } => {
                 let look = Trigger::new("board-edit").for_pages(json!({ "edit": "look", "look": name })).wakes(Why::Edit);
-                look.with("look", json!({ "name": name, "text": text }))
+                let mut its = json!({ "name": name, "text": text });
+                if let Some(theme) = wear {
+                    its["wear"] = json!(theme);
+                }
+                look.with("look", its)
             }
             Self::Take(take) => {
                 let trigger = take.known().with("entry", take.origin.reference()).with("version", take.version).with("title", &take.title).with("name", &take.name);
@@ -180,11 +186,14 @@ impl Plan {
         })
     }
 
-    pub fn look(name: TileName, text: Option<String>) -> Self {
+    pub fn look(name: TileName, text: Option<String>, wear: Option<Box<Theme>>) -> Self {
         let message = format!("{} {}", if text.is_some() { "Write" } else { "Remove" }, Path::Look(name.clone()));
         let text: Option<Arc<str>> = text.map(Arc::from);
         Self::new(Kind::BoardEdit, Names { look: Some(name.clone()), ..Names::edit(Part::Look) }, message, move |texts| {
             texts.put_look(&name, text.clone());
+            if let Some(theme) = &wear {
+                texts.dress(theme);
+            }
             if texts.looks() > LOOKS_MAX { Err(too_many_looks().into()) } else { Ok(Vec::new()) }
         })
     }

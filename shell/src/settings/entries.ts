@@ -220,7 +220,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   proposals: {
     heading: 'admin',
     icon: GalleryIcon,
-    lead: () => t('Tiles people of this server propose for the gallery shared with everyone. Look at each before you send it: it is proposed publicly there, named as proposed by its person’s handle.'),
+    lead: () => t('Tiles and looks that people of this server propose for the gallery shared with everyone. Look at each before you send it: it is proposed publicly there, named as proposed by its person’s handle.'),
     words: () => t('admin GitHub gallery pull request#search'),
   },
   // Found by its name in the other language too: whoever has the wrong one looks for that.

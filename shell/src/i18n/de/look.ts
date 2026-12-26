@@ -1,6 +1,8 @@
 // Die deutschen Sätze, die nur look/ zeigt. Wie wir schreiben, steht in ../de.ts.
 
 export const look = {
+  'Share…': 'Teilen …',
+  'Share the look “{title}”…': 'Den Look „{title}“ teilen …',
   // --- Settings: Look ------------------------------------------------------------------------------
   // Ob der Arbeitsbereich schlafen darf, auch in der Agenten-Ansicht
   'Your AI is offline, so the look cannot be changed now. Try again once it is back.':

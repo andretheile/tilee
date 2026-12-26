@@ -63,6 +63,11 @@
   overflow-wrap: anywhere;
 }
 
+.own-look-actions {
+  display: flex;
+  flex-wrap: wrap;
+}
+
 .own-looks .link-button {
   min-height: 28px;
   padding: 0 9px;
@@ -361,11 +366,12 @@
   justify-items: start;
 }
 
-.chat-look-samples {
+.look-samples {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   width: 100%;
+  container-type: inline-size;
 }
 
 .chat-look-worn {

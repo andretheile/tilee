@@ -299,13 +299,13 @@ async fn an_answer_says_which_changed_tiles_are_in_the_gallery() {
     let hub = Hub::new().await;
     let _runner = hub.runner().await;
     hub.chat.asks_offered(|_, account, tile| Ok(account == "anna" && tile != "notes"));
-    let ends = |tiles: &[&str]| json!([{ "type": "end", "ok": true, "text": "Done.", "widgets": tiles, "offers": ["todo"] }]);
+    let ends = |tiles: &[&str]| json!([{ "type": "end", "ok": true, "text": "Done.", "widgets": tiles, "offers": ["todo"], "updates": ["clock"] }]);
     let run = hub.run("builder", "Larger letters").await;
     assert_eq!(hub.says(&run, ends(&["todo", "notes", "a", "b", "c", "d"])).await.0, 200);
     let state = hub.reads("builder").await;
     let answer = state["messages"].as_array().unwrap().last().unwrap();
     // Not the tile whose copy for others was made anew.
-    assert_eq!((&answer["prepared"], &answer["changedOffered"]), (&json!(["todo"]), &json!(["a", "b", "c"])));
+    assert_eq!((&answer["prepared"], &answer["changedOffered"], &answer["merged"]), (&json!(["todo"]), &json!(["a", "b", "c"]), &json!(["clock"])));
 }
 
 #[tokio::test]

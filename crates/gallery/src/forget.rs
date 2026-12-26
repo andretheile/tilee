@@ -9,6 +9,7 @@ pub fn forget(everyone: &Everyone<'_>, account: &str) -> Answer<()> {
     for sql in [
         // Who acted for an account that stays is not named there any more, but that account itself.
         "UPDATE library_versions SET offered_by = (SELECT user_id FROM library_entries e WHERE e.id = entry_id) WHERE offered_by = ?",
+        "UPDATE look_offers SET offered_by = user_id WHERE offered_by = ?",
         "UPDATE gallery_proposals SET made_by = COALESCE(user_id, '') WHERE made_by = ?",
         "DELETE FROM gallery_proposals WHERE user_id = ? AND state IN ('waiting', 'declined', 'refused')",
         "UPDATE gallery_proposals SET user_id = NULL, handle = '', entry_id = NULL, made_by = '', files = '[]',

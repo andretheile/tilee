@@ -19,9 +19,10 @@ import {
   TimezonePanel,
   useAccount,
 } from '../entry/index.ts';
-import { ProposalsSettings } from '../gallery/index.ts';
+import { ProposalsSettings, ShareLook } from '../gallery/index.ts';
 import { navigate } from '../hooks.ts';
 import { DrawingChoice, LookSettings } from '../look/index.ts';
+import { LookForOthers } from '../parts/look-for-others.ts';
 import { toChat } from '../parts/to-chat.ts';
 import { canReach } from '../rules/workspace.ts';
 import { SettingsWindow, type SettingsContents, type SettingsWindowProps } from '../settings/index.ts';
@@ -29,6 +30,8 @@ import { PageSettingsPanel, PeopleSettings } from '../sharing/index.ts';
 import { boardTitle } from '../tile/index.ts';
 import { ConnectorsSettings, DatabaseSettings, KeysSettings, MailboxSettings, ProjectsSettings, SourcesSettings, WorkspaceSettings } from '../workbench/index.ts';
 import { setSleep, useWorkspace } from '../workspace/index.ts';
+
+LookForOthers.fill(ShareLook);
 
 /** The builder's chat on the board, with the beginning of the request in its field. */
 function askBuilder(text: string): void {
@@ -44,7 +47,7 @@ function Look() {
   const online = canReach(useWorkspace()) || onHub;
   return (
     <div className="settings-body">
-      {board && <LookSettings board={board} boardName={boardTitle(board.board.title)} online={online} onBuilder={noBuilder ? undefined : askBuilder} />}
+      {board && <LookSettings board={board} boardName={boardTitle(board.board.title)} shares={board.mode === 'server'} online={online} onBuilder={noBuilder ? undefined : askBuilder} />}
       <DrawingChoice />
       <WallChoice />
     </div>
