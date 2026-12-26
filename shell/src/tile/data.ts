@@ -8,6 +8,7 @@ import { parseWidgetRef } from '../shared/index.ts';
 import { around, knownTitle } from './around.ts';
 import { ChangedError, ReplacedError, type DataEntry, type WriteHow } from './data-source.ts';
 import { tellsNews } from './news.ts';
+import { ensurePeople } from './people.ts';
 import { TileWrites, type WriteAnswer, type WritesAround } from './writes.ts';
 
 type Hearer = (entry: DataEntry) => void;
@@ -17,6 +18,8 @@ const EMPTY: DataEntry = { data: null, updatedAt: null, by: null };
 const entries = new Map<string, DataEntry>();
 const hearers = new Map<string, Set<Hearer>>();
 const inflight = new Map<string, Promise<DataEntry>>();
+/** Counts who signed out here: an answer to one of them is not kept for whoever signs in next. */
+let turn = 0;
 /** The titles of the tiles that wrote: one that is gone from the board can still be named (changeLost). */
 const titles = new Map<string, string>();
 
@@ -45,19 +48,26 @@ function apply(name: string, entry: DataEntry): void {
 function read(name: string): Promise<DataEntry> {
   const running = inflight.get(name);
   if (running) return running;
+  const asked = turn;
   const request = (async () => {
+    let holds: DataEntry | null = null;
+    let isKnown = true;
     try {
       const res = await hubGet(dataPath(name));
       if (res.ok) {
         const { data, updatedAt, by } = (await res.json()) as TileHolds;
-        apply(name, { data, updatedAt, by: by ?? null });
-      } else if (res.status === 401) signedOut();
+        holds = { data, updatedAt, by: by ?? null };
+      } else isKnown = res.status !== 401;
     } catch {
       // Offline: the tile starts with null and catches up after reconnecting.
     }
+    if (asked !== turn) return EMPTY;
+    inflight.delete(name);
+    if (holds) apply(name, holds);
+    if (!isKnown) signedOut();
     if (!entries.has(name)) entries.set(name, EMPTY);
     return entries.get(name) ?? EMPTY;
-  })().finally(() => inflight.delete(name));
+  })();
   inflight.set(name, request);
   return request;
 }
@@ -95,6 +105,7 @@ const writes = new TileWrites({
   down: hubDown,
   back: whenBack,
   send,
+  isTheirs,
   stored: (name) => entries.get(name) ?? EMPTY,
   heard: apply,
   waiting: waitingTiles.set,
@@ -133,6 +144,17 @@ async function isStill(account: string | null): Promise<boolean | null> {
     // As after any other answer that says nothing about the account.
   }
   return null;
+}
+
+/**
+ * Whether `account` is the writer that the hub names. A tile that knows its people names each by an id of its own, and
+ * nobody for whoever has not said yes to it.
+ */
+async function isTheirs(name: string, by: DataEntry['by'], account: string | null): Promise<boolean> {
+  const id = by?.id ?? null;
+  if (id === account) return true;
+  const people = await ensurePeople(name);
+  return people !== null && people.me === id;
 }
 
 /** Sends a tile's data once (WritesAround, `send`). */
@@ -239,7 +261,9 @@ let lost = false;
 whenSignedOut(() => {
   lost = writes.wait;
   writes.dropAll();
+  turn++;
   entries.clear();
+  inflight.clear();
 });
 onceForgotten(() => {
   if (lost) around().say(() => t('Your last changes in a tile were not saved: this browser was signed out before they could be sent.'));

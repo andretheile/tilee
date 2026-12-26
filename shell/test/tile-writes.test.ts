@@ -37,6 +37,7 @@ function world() {
   const around: WritesAround = {
     account: () => 'mira',
     isStill: async (account) => (signedIn === 'unknown' ? null : signedIn === account),
+    isTheirs: async (_, by, account) => (by?.id ?? null) === account,
     down: () => away !== null,
     back: () => (away ? new Promise((resolve) => away!.push(resolve)) : Promise.resolve()),
     async send(write) {
