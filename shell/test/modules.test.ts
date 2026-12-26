@@ -73,6 +73,16 @@ function partOf(file: string): Part | null {
   return placed.find((one) => one.name === name || (one.name.endsWith('/*') && name.startsWith(one.name.slice(0, -1))))?.part ?? null;
 }
 
+/** What each file brings along when it loads: neither types nor what loads later. */
+const brings = new Map(
+  files.map((from) => [
+    from,
+    [...fs.readFileSync(path.join(SHELL_SRC, from), 'utf8').matchAll(/^(?:import|export)\s+(?!type\b)(?:[^;'{]*(?:\{([^}]*)\})?\sfrom\s+)?'(\.[^']+\.tsx?)';/gm)]
+      .filter(([, names]) => names === undefined || names.split(',').some((name) => name.trim() && !name.trim().startsWith('type ')))
+      .map(([, , spec]) => path.posix.join(path.posix.dirname(from), spec!)),
+  ]),
+);
+
 /** Every import in the page's code, of types too, and of what loads later. */
 const imports = files.flatMap((from) =>
   [...fs.readFileSync(path.join(SHELL_SRC, from), 'utf8').matchAll(/(?:^(?:import|export)\s[^;']*?|\bimport\()'(\.[^']+\.tsx?)'/gm)].map(([, spec]) => ({
@@ -103,6 +113,18 @@ describe('the parts of the page', () => {
     const inside = imports.filter(({ from, to }) => partOf(from) !== partOf(to) && fs.existsSync(path.join(SHELL_SRC, to.split('/')[0]!, 'index.ts')) && to !== `${to.split('/')[0]}/index.ts`);
     const doors = inside.filter(({ to }) => ORDER.includes(to.split('/')[0] as Part));
     expect(doors.map(({ from, to }) => `${from} > ${to}`)).toEqual([]);
+  });
+
+  it('no file brings itself along: of two that need each other, one would find the other half made', () => {
+    const [done, circles] = [new Set<string>(), [] as string[]];
+    const visit = (file: string, way: readonly string[]): void => {
+      if (way.includes(file)) return void circles.push([...way.slice(way.indexOf(file)), file].join(' > '));
+      if (done.has(file)) return;
+      for (const next of brings.get(file) ?? []) visit(next, [...way, file]);
+      done.add(file);
+    };
+    for (const file of files) visit(file, []);
+    expect(circles).toEqual([]);
   });
 
   it("the parts' styles stand in styles.css, in the order of the parts, and are brought by nothing else", () => {

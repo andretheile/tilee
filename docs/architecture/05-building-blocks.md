@@ -493,7 +493,7 @@ flowchart LR
 - **Every look** is a set of values and one style sheet ([`DESIGN.md`](../../DESIGN.md)); **every text** is there in English and German (`shell/src/i18n/`).
 - **Its styles** are a file for each part, in the part's folder. `shell/src/styles.css` lists them in the order of the parts, because of two equally strong rules the later one wins; what changes the parts afterwards (the older styles, narrow and touch screens, the looks) comes after them.
 
-**Its parts** know what lies below them, and an area never knows the area beside it: `shell/test/modules.test.ts` has the parts in their order and holds this. An area is one folder with one door, its `index.ts`; a part of the page that loads on its own brings of an area only the files behind the names it takes there. The pages for visitors without an account (`shell/src/visitors`) are a part of their own, so that they load without the board. Each part keeps what it knows in small stores of its own (`shell/src/parts/store.ts`), and nothing holds the state of the whole page.
+**Its parts** know what lies below them, and an area never knows the area beside it: `shell/test/modules.test.ts` has the parts in their order and holds this, and that no file brings itself along. An area is one folder with one door, its `index.ts`; a part of the page that loads on its own brings of an area only the files behind the names it takes there. The pages for visitors without an account (`shell/src/visitors`) are a part of their own, so that they load without the board. Each part keeps what it knows in small stores of its own (`shell/src/parts/store.ts`), and nothing holds the state of the whole page.
 
 | Part | Offers | Hides |
 |---|---|---|

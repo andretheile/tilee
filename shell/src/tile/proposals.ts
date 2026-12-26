@@ -5,7 +5,6 @@ import { t } from '../i18n/index.ts';
 import { ask, hear, kept, type ProposedContents, whenSignedOut } from '../server/index.ts';
 import { toChat } from '../parts/to-chat.ts';
 import { conversationMode } from '../shared/index.ts';
-import { readFile } from './file-reading.ts';
 
 /** How they stand. */
 export const proposals = kept('GET /api/proposed');
@@ -38,15 +37,6 @@ export const undoProposed = (id: number, otherVersion: boolean): Promise<void> =
 
 /** The person does not want it, or has it read once more. */
 export const closeProposed = (id: number, how: 'no' | 'again'): Promise<void> => answer(() => ask('POST /api/proposed/{id}/close', { id: String(id), body: { answer: how } }));
-
-/**
- * Its tile changed since: the person asks for it to be read once more. What the tile's own reader made, it reads again
- * itself, and what comes of that takes the place of this one. Else whoever proposed it reads it again.
- */
-export async function readProposedAgain(made: ProposedContents): Promise<void> {
-  if (made.reader) return readFile({ tile: made.tile, name: made.from, given: null, again: made }, () => Promise.resolve({ proposal: made.id }));
-  await askForItAgain(made);
-}
 
 /**
  * Whoever proposed it reads it once more: the routine, else the chat that it came from, or the assistant's when that one is
