@@ -24,7 +24,7 @@ export { MemoryBody, PeopleStep, TileGraph, tileOffers, tileQuestions } from './
 export { tileWrong } from './card/wrong.ts';
 export { standOn, useBoard, useTitleOf } from './around.ts';
 export { type DataEntry, type DataSource } from './data-source.ts';
-export { changesWait, ensureData, subscribeData, waitingTiles, whenWorkspaceBack } from './data.ts';
+export { changesWait, ensureData, useTileData, waitingTiles, whenWorkspaceBack } from './data.ts';
 export { bodyRoom, movedByItself } from './fit.ts';
 export { type FrameExtent } from './frame-talk.ts';
 export { boardTitle, endedSentence, endedText, joinAnd, nameWithout, sharedTitle, shownConnect, shownStep, shownTitle, tileNameOutside } from './names.ts';
