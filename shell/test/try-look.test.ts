@@ -1,10 +1,10 @@
-// Trying a look of the person's own (client.ts, boardWithEdits): the board the page draws while one is
+// Trying a look, one of the person's own or one of the gallery (client.ts, boardWithEdits): the board the page draws while one is
 // tried, which is the page's alone, and what of the state it is made of.
 
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import type { ClientState } from '../src/client.ts';
 import { DEFAULT_THEME, type BoardResponse, type OwnLook, type ThemeFile } from '../src/shared/index.ts';
-import { withLook } from '../src/theme-file.ts';
+import { withLook, type OfferedLook } from '../src/theme-file.ts';
 
 // The client looks at the page as it is loaded (its build, a wall): here there is none.
 vi.stubGlobal('document', { querySelector: () => null, addEventListener: () => {} });
@@ -41,6 +41,18 @@ describe('a look that is being tried', () => {
     expect(boardWithEdits(state({ board: first, tryingLook: 'cookbook' }))).toBe(first);
     const darker = board(DEFAULT_THEME, [look('cookbook', '#e6d6b8')]);
     expect(boardWithEdits(state({ board: darker, tryingLook: 'cookbook' }))!.theme.wears?.light.bg).toBe('#e6d6b8');
+  });
+
+  it('is one of the gallery, whatever the board has: also beside one of the same name, and until it is taken', () => {
+    const offered: OfferedLook = { look: look('lk_product_cookbook', '#cfe6e6'), take: () => Promise.resolve() };
+    const trying = state({ board: board({ ...DEFAULT_THEME, look: 'cookbook', wears: cookbook.wears }, [cookbook]), tryingLook: offered });
+    expect(triedLook(trying)).toBe(offered.look);
+    expect(boardWithEdits(trying)!.theme.wears?.light.bg).toBe('#cfe6e6');
+    expect(chosenTheme(trying)?.wears?.light.bg).toBe('#f3e9d7');
+    const first = boardWithEdits(trying);
+    expect(boardWithEdits({ ...trying, chatTab: 'builder' })).toBe(first);
+    expect(boardWithEdits({ ...trying, board: first })).toBe(first);
+    expect(triedLook(state({ board: board(DEFAULT_THEME, []), tryingLook: offered }))).toBe(offered.look);
   });
 
   it('is nothing on the published board, and nothing once the board has no such look', () => {

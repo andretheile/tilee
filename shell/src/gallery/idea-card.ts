@@ -37,11 +37,11 @@ export const nameFits = (name: string): boolean => NAME.test(name);
 
 const inGerman = ({ deTitle, deDescription }: WordsText) => deTitle.trim() !== '' || deDescription.trim() !== '';
 
-/** Whether each language that has a word has both its title and its description, and English has. */
-export function wordsReady(text: WordsText): boolean {
-  const { enTitle, enDescription, deTitle, deDescription } = text;
-  return enTitle.trim() !== '' && enDescription.trim() !== '' && (!inGerman(text) || (deTitle.trim() !== '' && deDescription.trim() !== ''));
-}
+/** Whether German has its title without its description, or the other way round. */
+export const halfGerman = (text: WordsText): boolean => inGerman(text) && (text.deTitle.trim() === '' || text.deDescription.trim() === '');
+
+/** Whether English has its title and its description, and German has both or neither. */
+export const wordsReady = (text: WordsText): boolean => text.enTitle.trim() !== '' && text.enDescription.trim() !== '' && !halfGerman(text);
 
 export const cardReady = (text: CardText): boolean => nameFits(text.name) && wordsReady(text);
 

@@ -1173,6 +1173,7 @@ export const de = {
   'Share the new words': 'Neue Texte teilen',
   'Write the title and the description in English. People whose page is in German see the German ones, if there are any.':
     'Schreib Titel und Beschreibung auf Englisch. Wer die Seite auf Deutsch hat, sieht die deutschen, wenn es welche gibt.',
+  'In German it needs both, a title and a description, or neither.': 'Auf Deutsch braucht es beides, einen Titel und eine Beschreibung, oder nichts davon.',
   'The look goes as it is in this server’s gallery, with its words there. This server’s administrator looks at it first.':
     'Der Look geht so, wie er in der Galerie dieses Servers ist, mit seinen Texten dort. Der Admin dieses Servers sieht ihn sich vorher an.',
   'Exactly as you type it, or no name at all.': 'Genau so, wie du ihn schreibst, oder gar kein Name.',

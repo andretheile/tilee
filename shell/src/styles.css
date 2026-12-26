@@ -14883,6 +14883,10 @@ button.ws-offline:hover {
   gap: 12px;
 }
 
+.copy-fields-wide {
+  grid-column: 1 / -1;
+}
+
 .copy-fields textarea.input {
   resize: vertical;
   min-height: 3.5em;

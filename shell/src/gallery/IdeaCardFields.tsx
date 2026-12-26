@@ -1,5 +1,5 @@
 import { t } from '../i18n/index.ts';
-import { nameFits, type CardText, type WordsText } from './idea-card.ts';
+import { halfGerman, nameFits, type CardText, type WordsText } from './idea-card.ts';
 
 const NAME_MAX = 40;
 const TITLE_MAX = 80;
@@ -29,6 +29,7 @@ export function WordsFields({ value, onChange, titleMax }: { value: WordsText; o
         <span className="field-label">{t('Description in German (optional)')}</span>
         <textarea className="input" aria-label={t('Description in German (optional)')} value={value.deDescription} maxLength={DESCRIPTION_MAX} rows={3} onChange={set('deDescription')} />
       </label>
+      {halfGerman(value) && <small className="field-hint copy-fields-wide">{t('In German it needs both, a title and a description, or neither.')}</small>}
     </>
   );
 }
