@@ -2,6 +2,7 @@
 
 import { PlusIcon, TrashIcon } from '../components/icons.tsx';
 import { t } from '../i18n/index.ts';
+import { Segmented } from '../parts/Segmented.tsx';
 import type { RoutineSchedule, Weekday } from '../server/index.ts';
 import { ROUTINE_DAY_MAX, ROUTINE_TIMES_MAX } from '../shared/index.ts';
 import { dayName, WEEK } from './routine-words.ts';
@@ -73,20 +74,17 @@ export function RoutineWhen({ when, onChange }: WhenProps) {
   return (
     <fieldset className="field routine-when">
       <legend className="field-label">{t('When')}</legend>
-      <div className="segmented segmented-wrap" role="radiogroup" aria-label={t('Kind of schedule')}>
-        <label>
-          <input type="radio" name="kind" checked={when.kind === 'daily'} onChange={() => onChange({ kind: 'daily' })} />
-          <span>{t('At a time of day')}</span>
-        </label>
-        <label>
-          <input type="radio" name="kind" checked={when.kind === 'every'} onChange={() => onChange({ kind: 'every' })} />
-          <span>{t('Every few minutes')}</span>
-        </label>
-        <label>
-          <input type="radio" name="kind" checked={when.kind === 'monthly'} onChange={() => onChange({ kind: 'monthly' })} />
-          <span>{t('Once a month')}</span>
-        </label>
-      </div>
+      <Segmented
+        className="segmented-wrap"
+        label={t('Kind of schedule')}
+        value={when.kind}
+        choices={[
+          { value: 'daily', label: t('At a time of day') },
+          { value: 'every', label: t('Every few minutes') },
+          { value: 'monthly', label: t('Once a month') },
+        ]}
+        onChoose={(kind) => onChange({ kind })}
+      />
       <Fields when={when} onChange={onChange} />
     </fieldset>
   );
