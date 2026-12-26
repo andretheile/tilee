@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react';
 import { toChat } from './parts/to-chat.ts';
 import { allPinnedWidgets, folderOf, hasPinnedWidget, isFolder, type PinnedEntry } from './shared/index.ts';
 import type { BoardClient, ClientState } from './client.ts';
+import { useFirstStepsAsked } from './entry/index.ts';
 import { showWhenThere } from './show-place.ts';
 
 /** How long a new tile stays marked once it is on the screen. */
@@ -28,7 +29,7 @@ export function useNewTiles({ client, state, layout, folder, active }: Options):
   const chatOpens = useRef(toChat.waits());
   // Back on the board after a tile was added elsewhere (the gallery, Shared with me): to the one added
   // last, unless the person asked for the First steps card.
-  const stepsAsked = useRef(state.firstStepsAsked !== null);
+  const stepsAsked = useRef(useFirstStepsAsked());
   useEffect(() => {
     if (stepsAsked.current) return;
     const now = client.getState();

@@ -8,6 +8,7 @@ import { underAnswer } from '../chat/index.ts';
 import { boardWithEdits, whyNotThere } from '../client.ts';
 import { openSettingsFrom } from '../components/Chrome.tsx';
 import { offeredEntries } from '../components/settings-entries.ts';
+import { chooseLanguage, setTimezone, showFirstSteps } from '../entry/index.ts';
 import { navigate } from '../hooks.ts';
 import { toChat } from '../parts/to-chat.ts';
 import { canReach } from '../rules/workspace.ts';
@@ -42,9 +43,9 @@ chat.page.fill({
     const entry = settingsOfPath(`/settings/${name}`)?.entry;
     return entry && offeredEntries(state, entry).includes(entry) ? { entry, title: entryName(entry, state), open: () => openSettingsFrom(entry) } : null;
   },
-  setTimezone: (timezone) => client.setTimezone(timezone),
+  setTimezone,
   setSleep: (on) => client.setSleep(on),
-  setLanguage: (language) => client.chooseLanguage(language),
+  setLanguage: (language) => chooseLanguage(language, client.getState().board?.mode === 'server'),
 });
 
 // --- what other areas ask of it ---
@@ -57,7 +58,7 @@ toChat.fill({
       onAgents: () => openSettingsFrom('agents'),
       onInternet: () => openSettingsFrom('agent'),
       onFirstSteps: () => {
-        client.showFirstSteps('ai');
+        showFirstSteps('ai');
         navigate('/');
       },
     }),

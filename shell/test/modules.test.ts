@@ -18,7 +18,7 @@ const PARTS = {
   parts: `
     action calendar float-clear focus focus-guard focus-keep hooks lite looks/font-store looks/fonts markdown markdown-render press restored sheet shortcut show-place
     wall windows components/CalendarLeaf components/ChangeCard components/CloseButton components/Connection components/Facts components/Hint
-    components/LanguageSwitch components/Markdown components/Part components/Skeleton components/Steps components/SwitchRow components/Waking
+    components/Markdown components/Part components/Skeleton components/Steps components/SwitchRow components/Waking
     components/icons components/people components/settings-foot
   `,
   look: `
@@ -31,12 +31,8 @@ const PARTS = {
 
   // All of it is in its folder.
   tile: '',
-  entry: `
-    chosen-tile first-steps login-path signin-options components/Account components/AccountMenu components/Accounts components/AiOffer components/Apps
-    components/AuthLayout components/Authorize components/DeleteAccount components/Export components/FamilyWeek
-    components/FirstSteps components/Foot components/FrontPage components/Mail components/NewAccounts components/PageAccounts components/Passkeys
-    components/SignIns components/Terms components/Welcome
-  `,
+  // Signing in and the account: every area may know who is there.
+  entry: '',
 
   board: `
     folders layout list new-tiles show-new-tiles components/AddTile components/Arrange components/Board
@@ -51,7 +47,7 @@ const PARTS = {
   visitors: '',
   gallery: '',
   workbench: '',
-  settings: 'components/Settings components/SettingsWindow components/settings-entries',
+  settings: 'components/Settings components/SettingsWindow components/StorageNote components/settings-entries',
   help: '',
 
   page: 'App BoardApp SignedIn board-client board-shown early main components/Notices components/Place',
@@ -65,11 +61,10 @@ const BESIDE: readonly Part[] = ['board', 'day', 'chat', 'notes', 'sharing', 'vi
 /** How many imports still go where none may, by direction. Lower a number when some are gone; never raise one. */
 const LEFT: Readonly<Record<string, number>> = {
   'board > client': 6, 'board > page': 1, 'board > settings': 1, 'board > sharing': 1,
-  'client > board': 3, 'client > entry': 1, 'client > tile': 1,
-  'entry > client': 16,
+  'client > board': 3, 'client > tile': 1,
   'look > client': 2, 'look > tile': 1,
   'page > client': 3,
-  'parts > client': 3, 'parts > entry': 1,
+  'parts > client': 2,
   'settings > board': 2, 'settings > client': 3,
 };
 

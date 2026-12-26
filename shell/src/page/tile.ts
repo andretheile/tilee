@@ -4,6 +4,7 @@
 import { useEffect } from 'react';
 import { client } from '../board-client.ts';
 import { toChat } from '../parts/to-chat.ts';
+import { signedOut } from '../server/index.ts';
 import { loadProposals, standOn } from '../tile/index.ts';
 
 const now = client.getState;
@@ -20,7 +21,7 @@ standOn({
   refresh: () => client.refreshBoard(),
   takeOff: (tile) => client.takeOffBoard(tile),
   say: (message, tone) => client.say(message, tone),
-  signedOut: () => client.sessionOver(),
+  signedOut,
   giveFiles: (tile, chat, files) => toChat.takeFiles(tile, chat, files),
   readAgain: (made) => client.askProposedAgain(made),
 });

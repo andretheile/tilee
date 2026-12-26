@@ -5,6 +5,7 @@ import { useEffect, useState, type ComponentType } from 'react';
 import type { BoardResponse, WorkspaceStatus } from '../shared/index.ts';
 import { isWaking, type BoardClient, type ClientState } from '../client.ts';
 import { linkTo, navigate, SETTINGS_ENTRY } from '../hooks.ts';
+import { AccountMenu, showFirstSteps, useWorkspaceBeingMade } from '../entry/index.ts';
 import { still } from '../lite.ts';
 import { offers } from '../parts/offers.ts';
 import { t, tx } from '../i18n/index.ts';
@@ -12,10 +13,8 @@ import type { MenuEntry } from '../parts/MenuPopover.tsx';
 import { settingsPath, type ShownEntry } from '../settings-place.ts';
 import { boardTitle } from '../tile/index.ts';
 import { wall } from '../wall.ts';
-import { AccountMenu } from './AccountMenu.tsx';
 import { AddMenu, type PutBack } from './AddTile.tsx';
 import { ConnectionIndicator } from './Connection.tsx';
-import { workspaceBeingMade } from './FirstSteps.tsx';
 import { BackIcon, CloseIcon, EyeIcon, PlugIcon, SpinnerIcon, ToTopIcon, WarningIcon } from './icons.tsx';
 import { toldText, type Told } from '../i18n/said.ts';
 
@@ -71,8 +70,9 @@ interface TopBarProps {
 export function TopBar({ bar, board, state, client, place, heading, ornament = null, chat = null, folder = false, more = [], onSettings = () => openSettingsFrom(), onFirstSteps, makingSaid = false, putBack }: TopBarProps) {
   const server = board.mode === 'server';
   usePinnedBar(bar);
+  const making = useWorkspaceBeingMade(board.workspace ?? null);
   const connectAi = () => {
-    client.showFirstSteps('ai');
+    showFirstSteps('ai');
     // The First steps card is on the board.
     if (place !== 'board') navigate('/');
   };
@@ -83,7 +83,7 @@ export function TopBar({ bar, board, state, client, place, heading, ornament = n
       <div className="topbar-heading">{heading}</div>
       {ornament}
       <div className="topbar-actions">
-        {server && <WorkspaceIndicator workspace={board.workspace} missing={state.workspaceMode === 'hub'} making={workspaceBeingMade(board, state)} makingSaid={makingSaid} onFirstSteps={connectAi} />}
+        {server && <WorkspaceIndicator workspace={board.workspace} missing={state.workspaceMode === 'hub'} making={making} makingSaid={makingSaid} onFirstSteps={connectAi} />}
         <ConnectionIndicator connection={state.connection} />
         {chat}
         {server && <AddMenu board={board} state={state} client={client} place={place} putBack={putBack} />}
@@ -93,13 +93,9 @@ export function TopBar({ bar, board, state, client, place, heading, ornament = n
         {/* A board without accounts has no person: the same menu behind a "…". */}
         <AccountMenu
           user={server ? board.user : null}
-          me={state.me}
-          serverName={state.server}
-          client={client}
           page={more}
           onSettings={server ? onSettings : undefined}
           onFirstSteps={server ? onFirstSteps : undefined}
-          actor={state.actor}
         />
       </div>
     </header>
@@ -107,10 +103,10 @@ export function TopBar({ bar, board, state, client, place, heading, ornament = n
 }
 
 /** On a page other than the board, the account menu's "First steps": the card is on the board. */
-export function firstSteps(state: ClientState, client: BoardClient): (() => void) | undefined {
+export function firstSteps(state: ClientState): (() => void) | undefined {
   if (state.actor !== null) return undefined;
   return () => {
-    client.showFirstSteps();
+    showFirstSteps();
     navigate('/');
   };
 }

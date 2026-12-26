@@ -6,10 +6,10 @@
 // the gallery stay the way there.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { useServerOptions } from '../components/Foot.tsx';
 import { LoadingCards } from '../components/Skeleton.tsx';
 import { linkTo } from '../hooks.ts';
 import { t, useLanguage } from '../i18n/index.ts';
+import { useServerOptions } from '../parts/Foot.tsx';
 import type { VisitorEntry } from '../server/index.ts';
 import type { ThemeTokens } from '../shared/index.ts';
 import { visitorEntries } from './library.ts';

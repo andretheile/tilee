@@ -5,7 +5,7 @@ import { useEffect, useMemo, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
 import { underAnswer } from '../chat/index.ts';
 import { settingsSections } from '../components/settings-entries.ts';
-import { usePasswordAgain } from '../components/SignIns.tsx';
+import { requestWorkspace } from '../entry/index.ts';
 import { ownCards } from '../gallery/index.ts';
 import { offersOwnWorkspace } from '../settings-place.ts';
 import { tileOffers } from '../tile/index.ts';
@@ -51,12 +51,11 @@ settingsSections.add({ entry: 'workspace', Content: ({ focus }) => <WorkspaceSet
 settingsSections.add({ entry: 'connectors', Content: ConnectorsSettings });
 
 /** What does not change with the state. */
-const DOES: Pick<Surroundings, 'untilThere' | 'runOnServer' | 'refreshBoard' | 'showTile' | 'usePasswordAgain'> = {
+const DOES: Pick<Surroundings, 'untilThere' | 'runOnServer' | 'refreshBoard' | 'showTile'> = {
   untilThere: () => client.untilThere(),
-  runOnServer: () => client.requestManagedWorkspace(),
+  runOnServer: () => requestWorkspace(),
   refreshBoard: () => client.refreshBoard(),
   showTile: (tile) => client.showTile(tile),
-  usePasswordAgain: (back, remember) => usePasswordAgain(client, back, remember),
 };
 
 function useAround(state: State): Surroundings {

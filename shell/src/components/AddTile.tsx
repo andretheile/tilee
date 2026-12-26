@@ -8,7 +8,7 @@ import type { BoardResponse } from '../shared/index.ts';
 import type { BoardClient, ClientState } from '../client.ts';
 import { navigate } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
-import { MenuPopover, type MenuEntry } from '../parts/MenuPopover.tsx';
+import { type MenuEntry, MenuPopover } from '../parts/MenuPopover.tsx';
 import type { BarPlace } from './Chrome.tsx';
 import { GalleryIcon, PencilIcon, PlusIcon, RemoveIcon, UsersIcon } from './icons.tsx';
 import { TakenOffDialog } from './TakenOff.tsx';

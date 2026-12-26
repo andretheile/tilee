@@ -4,15 +4,15 @@ use std::sync::Arc;
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Json};
-use axum::routing::{delete, get, put};
+use axum::response::Json;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 use tilee_chat::Chat;
-use tilee_kit::{Answer, Asks, Everyone, Place, Refusal, Routes, Sent, Who};
-use tilee_storage::overview::{Came, Confirmed, Details, WithoutTerms};
-use tilee_storage::{Kind, Profile, Refusal as Refused, State as Stands, WorkspaceMode};
-use tilee_workspaces::{Removal, Setup, Workspaces};
+use tilee_kit::typed::{Body, delete, get, put};
+use tilee_kit::{Answer, Asks, Confirmed, Everyone, Place, Refusal, Routes, Who};
+use tilee_storage::overview::{Came, Confirmed as ConfirmedAddress, Details, WithoutTerms};
+use tilee_storage::{Kind, Profile, Refusal as NotDone, State as Stands, WorkspaceMode};
+use tilee_workspaces::{Removal, Setup, SleepState, Workspaces};
 
 use crate::deletion::{Asker, Goes, Sure, another_handle, unknown};
 use crate::entry::{Administrator, Entry, handle_in};
@@ -29,41 +29,58 @@ struct Administration {
     chat: Chat,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "AdminAccounts")]
 struct All {
     /// The newest first.
     accounts: Vec<Row>,
     max_accounts: i64,
     /// The workspaces of deleted accounts that are still to be removed by hand.
     removals: Vec<Removal>,
+    /// On a server with terms of use alone.
     #[serde(skip_serializing_if = "Option::is_none")]
     terms: Option<WithoutTerms>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "AdminAccount")]
 struct Row {
     handle: String,
     name: String,
     kind: Kind,
+    /// Of a page account, the owner first.
     managers: Vec<String>,
-    address: Option<Confirmed>,
+    address: Option<ConfirmedAddress>,
     came: Came,
     created_at: String,
     workspace: RowWorkspace,
+    /// When its person last used the page, or somebody last acted for it.
     last_seen: Option<String>,
-    state: &'static str,
+    state: RowState,
+    /// They run this server.
     admin: bool,
     /// Nothing for a page account, for which the persons count who act for it.
     #[serde(skip_serializing_if = "Option::is_none")]
     builder: Option<bool>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Copy, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(rename = "AccountState")]
+enum RowState {
+    Active,
+    Suspended,
+    Deleting,
+}
+
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "AccountWorkspace")]
 struct RowWorkspace {
     mode: WorkspaceMode,
+    #[schemars(with = "Option<SleepState>")]
     sleep: Option<String>,
     runner_seen: Option<String>,
     /// Nothing of a board on the hub, as of the next one.
@@ -71,9 +88,47 @@ struct RowWorkspace {
     agent_connected: Option<bool>,
 }
 
+/// What goes with an account that is deleted, or why it is not to be.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "AccountDeletion")]
+struct Preview {
+    handle: String,
+    kind: Kind,
+    /// The page accounts that nobody else manages.
+    page_accounts: Vec<String>,
+    workspaces: Vec<Going>,
+    /// How many of their tiles somebody else can see.
+    shared_tiles: usize,
+    refusal: Option<Refused>,
+}
+
+/// The workspace of one of these accounts.
+#[derive(Serialize, JsonSchema)]
+#[schemars(inline)]
+struct Going {
+    handle: String,
+    mode: WorkspaceMode,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[schemars(inline)]
+struct Refused {
+    code: String,
+    message: String,
+}
+
+/// The handles of all accounts that are deleted from now on.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "AccountsDeleted")]
+struct Deleted {
+    deleted: Vec<String>,
+}
+
 /// Whether an agent builds for a person.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "BuilderSwitch")]
 struct Switch {
     on: bool,
 }
@@ -115,16 +170,16 @@ impl Administration {
         let is_person = account.kind == Kind::Person;
         let Profile { handle, name, kind, created_at, .. } = account;
         let state = match state {
-            Stands::Suspended => "suspended",
-            Stands::Deleting => "deleting",
-            _ => "active",
+            Stands::Suspended => RowState::Suspended,
+            Stands::Deleting => RowState::Deleting,
+            _ => RowState::Active,
         };
         let admin = is_person && self.entry.kit.settings.is_run_by(&handle);
         Ok(Row { handle, name, kind, managers, address, came, created_at, workspace, last_seen, state, admin, builder: is_person.then_some(builder) })
     }
 
     /// Lets a person's agent build for them, or no longer.
-    async fn lets_build(State(this): State<Arc<Self>>, Administrator(person): Administrator, Path(handle): Path<String>, sent: Sent) -> Answer<Json<All>> {
+    async fn lets_build(State(this): State<Arc<Self>>, Administrator(person): Administrator, Path(handle): Path<String>, sent: Body<Switch>) -> Answer<Json<All>> {
         let (Switch { on }, handle) = (sent.json(BODY).await?, handle_in(&handle));
         let kit = Arc::clone(&this.entry.kit);
         let switch = kit.change_all(move |everyone| {
@@ -132,37 +187,42 @@ impl Administration {
             let account = everyone.called(&handle)?.ok_or_else(|| unknown(&handle))?;
             match this.chat.lets_build(everyone, &account.id, on)? {
                 Ok(_) => this.all(everyone),
-                Err(Refused::NotAPerson) => Err(Refusal::conflict("not_a_person", "a page account has no builder of its own: what counts is the person who acts for it")),
+                Err(NotDone::NotAPerson) => Err(Refusal::conflict("not_a_person", "a page account has no builder of its own: what counts is the person who acts for it")),
                 Err(_) => Err(unknown(&handle)),
             }
         });
         switch.await.map(Json)
     }
 
-    /// What goes with an account, or why it is not to be deleted.
-    async fn preview(State(this): State<Arc<Self>>, _: Administrator, Path(handle): Path<String>) -> Answer<Json<Value>> {
+    async fn preview(State(this): State<Arc<Self>>, _: Administrator, Path(handle): Path<String>) -> Answer<Json<Preview>> {
         let handle = handle_in(&handle);
         let preview = Arc::clone(&this.entry.kit).look_at_all(move |everyone| {
             let account = everyone.called(&handle)?.ok_or_else(|| unknown(&handle))?;
             let (page_accounts, with, refusal) = match Goes::of(&this.entry.kit, everyone, &handle) {
                 Ok(goes) => (goes.page_accounts(), goes.with, None),
-                Err(refusal) if refusal.status().is_client_error() => (Vec::new(), Vec::new(), Some(json!({ "code": refusal.code(), "message": format!("{refusal:#}") }))),
+                Err(refusal) if refusal.status().is_client_error() => (Vec::new(), Vec::new(), Some(Refused { code: refusal.code().to_owned(), message: format!("{refusal:#}") })),
                 Err(broke) => return Err(broke),
             };
             let kind = account.kind;
             let going: Vec<_> = [account].into_iter().chain(with).collect();
-            let mut shared = 0;
+            let mut shared_tiles = 0;
             for account in &going {
-                shared += everyone.audiences(&account.id)?.len();
+                shared_tiles += everyone.audiences(&account.id)?.len();
             }
-            let workspaces: Vec<_> = going.iter().map(|account| json!({ "handle": account.handle, "mode": account.workspace_mode })).collect();
-            Ok(json!({ "handle": handle, "kind": kind, "pageAccounts": page_accounts, "workspaces": workspaces, "sharedTiles": shared, "refusal": refusal }))
+            let workspaces = going.into_iter().map(|Profile { handle, workspace_mode: mode, .. }| Going { handle, mode }).collect();
+            Ok(Preview { handle, kind, page_accounts, workspaces, shared_tiles, refusal })
         });
         preview.await.map(Json)
     }
 
-    async fn delete(State(this): State<Arc<Self>>, Administrator(person): Administrator, asks: Asks, Path(handle): Path<String>, sent: Sent) -> Answer<impl IntoResponse> {
-        let sure: Sure = sent.json(BODY).await?;
+    async fn delete(
+        State(this): State<Arc<Self>>,
+        Administrator(person): Administrator,
+        asks: Asks,
+        Path(handle): Path<String>,
+        sent: Body<Sure>,
+    ) -> Answer<(StatusCode, Confirmed, Json<Deleted>)> {
+        let sure = sent.json(BODY).await?;
         let (handle, with) = (handle_in(&handle), sure.with());
         let (kit, checks, named) = (Arc::clone(&this.entry.kit), Arc::clone(&this.entry.kit), handle.clone());
         let goes = kit.look_at_all(move |everyone| Goes::of(&checks, everyone, &named)).await?;
@@ -176,7 +236,7 @@ impl Administration {
             Goes::of(&kit, everyone, &handle)?.delete(&kit, everyone, &Asker::Administrator(&person.id), with)
         });
         let deleted = delete.await?;
-        Ok((StatusCode::ACCEPTED, confirmed, Json(json!({ "deleted": deleted }))))
+        Ok((StatusCode::ACCEPTED, confirmed, Json(Deleted { deleted })))
     }
 
     /// An administrator removed the workspace of a deleted account by hand.

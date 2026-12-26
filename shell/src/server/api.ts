@@ -1,6 +1,40 @@
 // What the page may ask of the hub, written from the hub's own routes (crates/kit/src/typed). Do not change it here:
 // `pnpm api:types` writes it anew, and a test of the hub fails while it is not as its routes are.
 
+/** How an account came to be here. */
+export type AccountCame = {
+  how: 'page';
+} | {
+  how: 'invitation';
+  by: string | null;
+  recorded: boolean;
+} | {
+  how: 'registration';
+};
+
+/** What the page is told whose person had an account deleted. */
+export type AccountDeleted = {
+  deleted: boolean;
+};
+
+/** What goes with an account that is deleted, or why it is not to be. */
+export type AccountDeletion = {
+  handle: string;
+  kind: AccountKind;
+  /** The page accounts that nobody else manages. */
+  pageAccounts: Array<string>;
+  workspaces: Array<{
+    handle: string;
+    mode: WorkspaceMode;
+  }>;
+  /** How many of their tiles somebody else can see. */
+  sharedTiles: number;
+  refusal: {
+    code: string;
+    message: string;
+  } | null;
+};
+
 export type AccountKind = 'person' | 'page';
 
 /** What a visitor sees of an account's page. */
@@ -31,15 +65,77 @@ export type AccountSettingsResponse = {
   workspace: WorkspaceStatus;
 };
 
+export type AccountState = 'active' | 'suspended' | 'deleting';
+
 /** An account as others are told of it. */
 export type AccountUser = {
   handle: string;
   name: string;
 };
 
+export type AccountWorkspace = {
+  mode: WorkspaceMode;
+  sleep: SleepState | null;
+  runnerSeen: string | null;
+  /** Nothing of a board on the hub, as of the next one. */
+  setup: WorkspaceSetup | null;
+  agentConnected: boolean | null;
+};
+
+/** The handles of all accounts that are deleted from now on. */
+export type AccountsDeleted = {
+  deleted: Array<string>;
+};
+
+export type ActAs = {
+  handle: string;
+};
+
 /** The one that answers it now. */
 export type ActiveAgent = {
   active: AgentName;
+};
+
+export type AddressProven = {
+  address: string;
+};
+
+/** A code is on its way to it. */
+export type AddressStarted = {
+  address: string;
+  expiresAt: Time;
+  /** Null when the code is not sent again. */
+  resendAt: Time | null;
+  sendsLeft: number;
+};
+
+export type AdminAccount = {
+  handle: string;
+  name: string;
+  kind: AccountKind;
+  /** Of a page account, the owner first. */
+  managers: Array<string>;
+  address: ConfirmedAddress | null;
+  came: AccountCame;
+  createdAt: string;
+  workspace: AccountWorkspace;
+  /** When its person last used the page, or somebody last acted for it. */
+  lastSeen: string | null;
+  state: AccountState;
+  /** They run this server. */
+  admin: boolean;
+  /** Nothing for a page account, for which the persons count who act for it. */
+  builder?: boolean;
+};
+
+export type AdminAccounts = {
+  /** The newest first. */
+  accounts: Array<AdminAccount>;
+  maxAccounts: number;
+  /** The workspaces of deleted accounts that are still to be removed by hand. */
+  removals: Array<WorkspaceRemoval>;
+  /** On a server with terms of use alone. */
+  terms?: WithoutTerms;
 };
 
 /** A proposal with what an administrator sees besides. */
@@ -229,6 +325,25 @@ export type AllAskedSettings = {
   /** The newest first. */
   proposals: Array<AskedSettings>;
 };
+
+export type AppGrant = {
+  id: string;
+  app: string;
+  returnsTo: string;
+  scopes: Array<AppScope>;
+  createdAt: Time;
+  lastUsedAt: Time | null;
+};
+
+/** The apps that a person let in. */
+export type AppGrants = {
+  /** Where an app finds the board. */
+  address: string;
+  grants: Array<AppGrant>;
+};
+
+/** One of `RIGHTS`. */
+export type AppScope = 'board:read' | 'board:write' | 'board:assistant';
 
 export type ArrangedDropped = {
   /** There was an order for today. */
@@ -470,6 +585,45 @@ export type AudienceUpdate = {
   people?: boolean;
 };
 
+/** Where the browser goes next, back to the app. */
+export type AuthorizationAnswer = {
+  back: string;
+};
+
+export type AuthorizationDecision = {
+  /** What the app asked for, as the page has it in its address. */
+  query: string;
+  allow: boolean;
+  /** Otherwise all that it asked for. */
+  scopes?: Array<AppScope>;
+  /** A password as a body has it: `#[serde(default)] password: Password`. Nobody can print it. */
+  password?: string;
+};
+
+export type AuthorizationProblem = 'unknown_app' | 'app_unreadable' | 'return_address' | 'request' | 'page_account' | 'too_many';
+
+/** What the page shows of an app's request, or why the person cannot let that one in. */
+export type AuthorizationView = {
+  ok: true;
+  app: {
+    name: string;
+    /** The app is of whoever has this host, as its document is there. */
+    confirmedHost: string | null;
+  };
+  returnsTo: {
+    host: string;
+    /** It is this very computer. */
+    loopback: boolean;
+  };
+  asked: Array<AppScope>;
+} | {
+  ok: false;
+  problem: AuthorizationProblem;
+  message: string;
+  /** Where they go back to, once that can be trusted. */
+  back: string | null;
+};
+
 /** The same as its page gets it. */
 export type BehindLink = {
   appName: string;
@@ -567,6 +721,15 @@ export type BoardResponse = {
 
 /** Which state of a board. */
 export type BoardView = 'draft' | 'published';
+
+export type BuilderForNew = {
+  builder: boolean;
+};
+
+/** Whether an agent builds for a person. */
+export type BuilderSwitch = {
+  on: boolean;
+};
 
 /** What came of a cancel: what the runner was asked, if it is there, or that it was over already. */
 export type Cancelled = {
@@ -829,6 +992,63 @@ export type CloseProposed = {
   answer: 'no' | 'again';
 };
 
+/** What somebody claims, as the page gets it. */
+export type CodeCurrent = {
+  purpose: CodePurpose;
+  address: string;
+  state: CodeState;
+  expiresAt: Time;
+  /** Null when it is not sent again. */
+  resendAt: Time | null;
+  sendsLeft: number;
+  /** Whose account it is, which only the right code tells. */
+  handle: string | null;
+};
+
+/** What a code is for. */
+export type CodePurpose = 'signup' | 'reset' | 'address';
+
+/** It is on its way once more. */
+export type CodeResent = {
+  resendAt: Time | null;
+  sendsLeft: number;
+};
+
+/** A code is on its way, as far as anybody is told. */
+export type CodeStarted = {
+  purpose: CodePurpose;
+  address: string;
+  expiresAt: Time;
+  /** Null when it is not sent again. */
+  resendAt: Time | null;
+  sendsLeft: number;
+};
+
+/** How far a claim is. */
+export type CodeState = 'sent' | 'verified';
+
+/** What is sent with a code: `{"code":"1234 5678"}`. */
+export type CodeTyped = {
+  code: string;
+};
+
+/** It was the right one. */
+export type CodeVerified = {
+  purpose: CodePurpose;
+  address: string;
+  /** Of the account, or the only one that the invitation is for. */
+  handle: string | null;
+};
+
+export type CodeWanted = {
+  /** What somebody wants a code for who is not signed in. */
+  purpose: 'signup' | 'reset';
+  address: string;
+  language?: Language;
+  /** The code of an invitation, for an account. */
+  invite?: string;
+};
+
 /** A commit named in full: the 40 hex digits of a SHA-1, or the 64 of a SHA-256. */
 export type Commit = string;
 
@@ -836,6 +1056,20 @@ export type CommitSubject = {
   commit: Commit;
   /** A text of at most `MAX` characters that hides none of them. It is one line, unless it may have `LINES`. */
   subject: string;
+};
+
+/** Where the page asks for it. What was confirmed for one place does not count for another. */
+export type ConfirmPlace = 'workspace' | 'connectors' | 'address' | 'passkeys' | 'sign-ins' | 'page-accounts' | 'accounts' | 'account' | 'apps';
+
+export type ConfirmReturn = {
+  /** Where the page asked for it. */
+  return: ConfirmPlace;
+};
+
+/** The e-mail address of a person, which is kept only once they have shown that it is theirs. */
+export type ConfirmedAddress = {
+  display: string;
+  confirmedAt: string;
 };
 
 /** The id of what began. */
@@ -1042,6 +1276,12 @@ export type CopyStanding = {
   entry: OwnEntryState | null;
   /** When its copy came, if there is one. */
   preparedAt: string | null;
+};
+
+export type Credentials = {
+  /** A handle, a person's address on this server or, with an `@`, an e-mail address. */
+  login: string;
+  password: string;
 };
 
 /** A run that goes, with what it said and did so far. */
@@ -1291,6 +1531,32 @@ export type FinishedLine = {
   /** What takes it back for some minutes; null when somebody else had just done it. */
   undo: string | null;
 };
+
+/** The first visit as the page shows it. */
+export type FirstVisit = {
+  state: FirstVisitState;
+  /** The one that its person chose. */
+  agent: AgentName | null;
+  /** They went on without one. */
+  skipped: boolean;
+  /** Its person has said nothing in the chat yet. */
+  first: boolean;
+  workspace: WorkspaceSetup;
+};
+
+/** What somebody chose. */
+export type FirstVisitChoice = {
+  agent: AgentName;
+} | {
+  skip: true;
+};
+
+export type FirstVisitChosen = {
+  onboarding: FirstVisit;
+};
+
+/** Where an account is with its first visit. */
+export type FirstVisitState = 'done' | 'agent';
 
 /** What `every` came to: the days it asked for, how many of them have no entry, and how many are left out besides. */
 export type FitDays = {
@@ -1591,6 +1857,20 @@ export type GrantYes = {
   digest: Sha256;
 };
 
+export type HandleCheck = {
+  handle: string;
+  available: boolean;
+  /** Why it is not, for the page, which has its own words for some, and for a person. */
+  problem: HandleProblem | null;
+  message: string | null;
+};
+
+export type HandleProblem = 'taken' | 'invalid' | 'reserved';
+
+export type HandleTyped = {
+  handle: string;
+};
+
 /** `Left` without the texts, which are downloaded. */
 export type HandoverLeft = {
   at: Time;
@@ -1645,6 +1925,38 @@ export type Host = string;
 
 /** Whether the hub is of one board, which is a folder beside it, or has accounts. */
 export type HubMode = 'local' | 'server';
+
+export type Identities = {
+  identities: Array<IdentityInfo>;
+};
+
+/** One of a person's, as the page gets it. */
+export type IdentityInfo = {
+  id: string;
+  /** The provider's id. */
+  provider: string;
+  /** What people know it as. */
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  /** Whether it signs in now. The server may not offer its provider any more. */
+  available: boolean;
+};
+
+/** A provider that the page has a button for. */
+export type IdentityProvider = {
+  id: string;
+  name: string;
+};
+
+/** Somebody who comes from a provider and has no account yet. */
+export type IdentityWaiting = {
+  provider: IdentityProvider;
+  /** Only one that the provider proves. */
+  address: string | null;
+  /** They prove an e-mail address with a code first. */
+  code: boolean;
+};
 
 /** The reader that a tile has. */
 export type Intake = {
@@ -1703,6 +2015,37 @@ export type InternetSettings = {
   /** The sites for the level that has only some. */
   sites: Array<Site>;
 };
+
+/** An invitation as its administrators see it. */
+export type Invitation = {
+  id: string;
+  note: string | null;
+  createdAt: string;
+  expiresAt: string;
+  state: InvitationState;
+  endedAt: string | null;
+  /** The handle of the administrator, while they have an account. */
+  madeBy: string | null;
+  /** The only handle that it can be used for. */
+  handle: string | null;
+  /** The account that it made, while there is one. */
+  account: AccountUser | null;
+};
+
+/** What an invitation's page is told of it. */
+export type InvitationLink = {
+  valid: boolean;
+  /** The only handle that it is for. */
+  handle: string | null;
+  /** Whoever uses it proves an e-mail address with a code first. */
+  address: boolean;
+};
+
+export type InvitationNote = {
+  note?: string;
+};
+
+export type InvitationState = 'open' | 'used' | 'withdrawn' | 'expired';
 
 /** A change, checked. It is written as the tile's author writes it, but for a number's `id`, which is a text. */
 export type ItemChange = {
@@ -2260,6 +2603,14 @@ export type MailboxStands = {
   workspace: WorkspaceStatus;
 };
 
+/** What ended with a manager, and what they may have seen that goes on working: whoever remains can make it anew. */
+export type ManagerRemoved = {
+  /** The programs that publish to the account with a token that this manager made, by name. */
+  sources: Array<string>;
+  /** The tiles that have an address to which others push. */
+  pushAddresses: Array<string>;
+};
+
 /** A tile's words in one language; one that is left out is the tile's own. */
 export type ManifestWords = {
   title?: string;
@@ -2288,6 +2639,33 @@ export type MarksLeft = MarksOfKey | {
 /** The marks under a key as they are now. */
 export type MarksOfKey = {
   marks: Array<TileMark>;
+};
+
+/** The account that a session acts for, and what the page needs to know of it and of its person. */
+export type Me = {
+  /** The page account, while the session acts for one. */
+  user: AccountUser;
+  /** An IANA name; null until it is set. */
+  timezone: string | null;
+  /** Null until its person chose one. */
+  language: Language | null;
+  kind?: AccountKind;
+  actor?: AccountUser;
+  /** They run this server. */
+  admin?: boolean;
+  onboarding?: FirstVisitState;
+  /** Their e-mail address, once they have shown that it is theirs. */
+  address?: string | null;
+  /** This server's name, as it is in addresses. */
+  server?: string;
+  /** Tiles can be shared with people on other servers. */
+  otherServers?: true;
+  /** They came through an identity provider, and confirm with it where others give their password again. */
+  noPassword?: true;
+  /** An administrator lets no agent build for them. */
+  noBuilder?: true;
+  workspaceMode?: WorkspaceMode;
+  terms?: TermsToAccept;
 };
 
 /** A way in which somebody else shares with a person by name. */
@@ -2474,9 +2852,54 @@ export type MyAnswers = {
   answers: Array<MyAnswer>;
 };
 
+/** What somebody chooses: their time zone, their language or both. */
+export type MyChoice = {
+  timezone?: string;
+  language?: Language;
+  /** The language is a page's guess from the browser, which never takes the place of what somebody chose. */
+  ifNone?: boolean;
+};
+
 export type NamedList = {
   id: string;
   name: string;
+};
+
+/** Who somebody says they are. */
+export type NewAccount = {
+  handle: string;
+  name: string;
+  /** None is sent by whoever comes from a provider and signs in with that alone. */
+  password?: string;
+  /** An IANA name. */
+  timezone?: string;
+  language?: Language;
+  /** The hash of the terms of use that they accept, on a server that has some. */
+  terms?: string;
+};
+
+/** What administrators see of the accounts that are still to come. */
+export type NewAccounts = {
+  places: Places;
+  registration: Registration;
+  /** The open ones, and those that ended lately. */
+  invitations: Array<Invitation>;
+  /** Whoever joins may use the builder. */
+  builder: boolean;
+};
+
+export type NewAddress = {
+  address: string;
+  /** A password as a body has it: `#[serde(default)] password: Password`. Nobody can print it. */
+  password?: string;
+  /** Of the mail; otherwise the one that they chose. */
+  language?: Language;
+};
+
+/** The one answer that has the link in it. */
+export type NewInvitation = {
+  invitation: Invitation;
+  link: string;
 };
 
 /** What the page sends to arrange the board, or its person's public page. */
@@ -2492,6 +2915,22 @@ export type NewLayout = {
 
 export type NewLink = {
   url: string;
+};
+
+export type NewPageAccount = {
+  handle: string;
+  name: string;
+};
+
+export type NewPasskey = {
+  name: string;
+  /** What the browser gave, in the words of Web Authentication. */
+  response: unknown;
+};
+
+export type NewPassword = {
+  /** A password as a body has it: `#[serde(default)] password: Password`. Nobody can print it. */
+  password: string;
 };
 
 export type NewPushAddress = {
@@ -2943,6 +3382,19 @@ export type OnItsWay = {
   project?: 'there' | 'installing';
 };
 
+export type OneInvitation = {
+  invitation: Invitation;
+};
+
+export type OnePasskey = {
+  passkey: PasskeyInfo;
+};
+
+export type OperatorText = {
+  /** In Markdown. */
+  text: string;
+};
+
 /** The newest first, with what ended within the last year. */
 export type OtherServers = {
   given: Array<GivenAway>;
@@ -3048,6 +3500,37 @@ export type PackageVersion = {
   version: string;
 };
 
+/** One of them, as those who manage it see it. */
+export type PageAccount = {
+  handle: string;
+  name: string;
+  /** The owner first. */
+  managers: Array<AccountUser>;
+  /** The handle of its longest-standing manager, who alone removes others and deletes it. */
+  owner: string;
+};
+
+export type PageAccountName = {
+  name: string;
+};
+
+/** One of them, as those who manage it see it. */
+export type PageAccountWithoutManager = {
+  handle: string;
+  name: string;
+  /** The owner first. */
+  managers: Array<AccountUser>;
+  /** The handle of its longest-standing manager, who alone removes others and deletes it. */
+  owner: string;
+  removed: ManagerRemoved;
+};
+
+export type PageAccounts = {
+  accounts: Array<PageAccount>;
+  /** How many a person may manage. */
+  max: number;
+};
+
 /** Who is said to have made a page. */
 export type PageAuthor = {
   kind: 'gallery';
@@ -3147,6 +3630,54 @@ export type Palette = {
   shadow: string;
 };
 
+export type PasskeyAnswer = {
+  response: unknown;
+};
+
+export type PasskeyAsked = {
+  options: Record<string, unknown>;
+  /** Whoever answers later is asked anew. */
+  expiresAt: Time;
+};
+
+/** One of a person's, as the page gets it. */
+export type PasskeyInfo = {
+  id: string;
+  /** The person's own words. */
+  name: string;
+  createdAt: Time;
+  lastUsedAt: Time | null;
+  /** The device says that it is on others of the person's too. */
+  synced: boolean;
+  /** The address of the server that it belongs to. */
+  madeFor: string;
+  /** Its name, as `PASSKEY_ALGORITHMS` has it. */
+  algorithm: string;
+  /** Whether it signs in now; if not, `problem` says why. */
+  fits: boolean;
+  problem: PasskeyProblem | null;
+};
+
+export type PasskeyName = {
+  name: string;
+};
+
+/** Why a passkey signs nobody in. */
+export type PasskeyProblem = 'address' | 'algorithm';
+
+/** For a new passkey. */
+export type PasskeyWanted = {
+  options: Record<string, unknown>;
+};
+
+export type Passkeys = {
+  passkeys: Array<PasskeyInfo>;
+  /** So many at most. */
+  max: number;
+  /** What a new one is made for. */
+  address: string;
+};
+
 /** What a person said when they were asked whether a tile may show who they are. */
 export type PeopleAnswer = 'yes' | 'no';
 
@@ -3205,6 +3736,15 @@ export type PinnedTile = {
   phone?: number;
   /** Whether the person collapsed it or opened it; without this, a tile is collapsed while it says that it is empty. */
   collapsed?: boolean;
+};
+
+/** The workspaces that the server has room for. */
+export type Places = {
+  total: number;
+  used: number;
+  /** By invitations that are open. */
+  held: number;
+  left: number;
 };
 
 /** A value that `where` can compare with: no list and no object. */
@@ -3674,6 +4214,17 @@ export type ProposedResponse = {
 /** How it stands with a proposal. */
 export type ProposedState = 'open' | 'taken' | 'no' | 'changed' | 'back' | 'again' | 'replaced' | 'gone';
 
+/** Where the page goes, for the person to sign in there. */
+export type ProviderPage = {
+  url: string;
+};
+
+export type ProviderSignIn = {
+  purpose: 'signin';
+  /** The code of the invitation whose page they are on. */
+  invite?: string;
+};
+
 /** The key for which a page encrypts, of an exchange over the curve P-256. */
 export type PublicKey = {
   kty: 'EC';
@@ -3799,6 +4350,9 @@ export type RefreshWindow = {
   every: string;
 };
 
+/** Who may have an account: `REGISTRATION`. */
+export type Registration = 'invite' | 'open' | 'closed';
+
 export type RemovedWidget = {
   /** The commit that removed it. */
   removed: string;
@@ -3814,6 +4368,13 @@ export type RepositoryHistory = 'continues' | 'rewritten' | 'unknown' | 'gone';
 
 export type RequestedJobStart = {
   input?: string;
+};
+
+/** What is known of a link before a password is set with it. */
+export type ResetLink = {
+  valid: boolean;
+  /** The account that it is for. */
+  handle: string | null;
 };
 
 /** The state that somebody goes back to. */
@@ -4317,6 +4878,42 @@ export type ShownToPerson = {
   pages: Array<NotePageOfReader>;
 };
 
+/** The server, as whoever is about to sign in gets to know it. */
+export type SigninOptions = {
+  /** Somebody here has an e-mail address to sign in with. */
+  addresses: boolean;
+  /** The server sends codes by mail. */
+  codes: boolean;
+  /** It has a privacy notice, and an imprint. */
+  privacy: boolean;
+  imprint: boolean;
+  appName: string;
+  registration: Registration;
+  workspaceMode: ServerWorkspaceMode;
+  /** How many more people it takes. Null where nobody can come by themselves, or the server does not say it. */
+  accountsLeft: number | null;
+  /** People let apps of their own in. */
+  apps?: true;
+  /** It notifies devices. */
+  devices?: true;
+  /** A monitoring program can read what happens on it. */
+  events?: true;
+  /** It proposes tiles to the gallery. */
+  galleryProposals?: true;
+  mailboxes?: true;
+  /** Tiles can be shared with people on other servers. */
+  otherServers?: true;
+  pages?: true;
+  passkeys?: true;
+  telegram?: true;
+  /** It has terms of use, which whoever makes an account accepts. */
+  terms?: true;
+  /** It turns speech into words. */
+  voice?: true;
+  /** The identity providers that one can sign in with, in the order in which the page offers them. */
+  providers?: Array<IdentityProvider>;
+};
+
 /** A site that a person listed: a host's name in lower case, or `*.` and one for it and its subdomains. It is taken as it is or not at all, so that what is stored is what was asked for. */
 export type Site = string;
 
@@ -4372,6 +4969,16 @@ export type StorageUse = {
   used: number;
   limit: number;
   workspace: WorkspaceUsage | null;
+};
+
+/** What somebody sends who has an account deleted: that they mean it, and what goes with it. */
+export type SureToDelete = {
+  /** The handle, typed again. */
+  handle: string;
+  /** A password as a body has it: `#[serde(default)] password: Password`. Nobody can print it. */
+  password?: string;
+  /** The page accounts that nobody else manages. */
+  pageAccounts?: Array<string>;
 };
 
 export type TableCascade = {
@@ -4531,6 +5138,21 @@ export type TelegramSwitches = {
   assistant?: boolean;
   asks?: boolean;
 };
+
+export type Terms = {
+  /** In Markdown. */
+  text: string;
+  /** What somebody who accepts them sends back, so that it is this text that they accept. */
+  hash: string;
+};
+
+export type TermsAccepted = {
+  /** The hash of the text that they saw. */
+  terms: string;
+};
+
+/** Why somebody is to be told of the terms of use. */
+export type TermsToAccept = 'new' | 'changed';
 
 /** The theme of a board. As JSON it is the theme.json that says it. */
 export type Theme = {
@@ -5216,6 +5838,18 @@ export type WithPassword = {
 /** Why tiles have no database. */
 export type Without = 'no_workspace' | 'not_protected' | 'no_database';
 
+/** The persons who did not accept the terms of use. */
+export type WithoutTerms = {
+  count: number;
+  /** The first of them, by their handles. */
+  people: Array<AccountUser>;
+};
+
+/** The job that makes the workspace again. */
+export type WorkspaceJob = {
+  job: string;
+};
+
 /** Where an account's board lives. */
 export type WorkspaceMode = 'hub' | 'provisioned' | 'byo';
 
@@ -5250,11 +5884,40 @@ export type WorkspacePairing = {
   handoverLeft: HandoverLeft | null;
 };
 
+/** The workspace of a deleted account that waits for somebody to remove it by hand. */
+export type WorkspaceRemoval = {
+  handle: string;
+  deletedAt: string;
+  since: string;
+  /** The day until which the person was told it would be gone. */
+  until: string;
+  /** The code of why it waits. */
+  reason: string;
+  /** What does it, on the server. */
+  command: string;
+};
+
 /** Somebody asked for a workspace that the server makes. */
 export type WorkspaceRequest = {
   requestedAt: Time;
   endsAt: Time;
 };
+
+/** Where the workspace of an account is, for its person and for those who run the server. */
+export type WorkspaceSetup = {
+  state: WorkspaceSetupState;
+  /** How far it is while it is made. */
+  step: string | null;
+  /** When the hub was first to have it made. */
+  requestedAt: Time | null;
+  /** Since when it is so, if that is known. */
+  since: Time | null;
+  /** What its person is told when it could not be made, and never why. */
+  message: string | null;
+  messageSaid?: Said;
+};
+
+export type WorkspaceSetupState = 'queued' | 'making' | 'ready' | 'failed' | 'none' | 'starting';
 
 /** How a workspace sleeps, for its account's pages. */
 export type WorkspaceSleep = {
@@ -5300,11 +5963,21 @@ export type WorkspaceUsage = {
 
 export interface Routes {
   'PATCH /api/account': { body: AccountSettings; answer: AccountSettingsResponse };
+  'GET /api/admin/accounts': { answer: AdminAccounts };
+  'DELETE /api/admin/accounts/{handle}': { body: SureToDelete; answer: AccountsDeleted };
+  'PUT /api/admin/accounts/{handle}/builder': { body: BuilderSwitch; answer: AdminAccounts };
+  'GET /api/admin/accounts/{handle}/deletion': { answer: AccountDeletion };
+  'POST /api/admin/invitations': { body: InvitationNote; answer: NewInvitation };
+  'DELETE /api/admin/invitations/{id}': { answer: OneInvitation };
+  'GET /api/admin/new-accounts': { answer: NewAccounts };
+  'PUT /api/admin/new-accounts': { body: BuilderForNew; answer: NewAccounts };
   'GET /api/admin/proposals': { answer: AdminProposalsResponse };
   'GET /api/admin/proposals/{id}': { answer: AdminProposalFull };
   'POST /api/admin/proposals/{id}/decline': { body: ProposalDeclined; answer: ProposalChanged };
   'POST /api/admin/proposals/{id}/merge': { answer: ProposalChanged };
   'POST /api/admin/proposals/{id}/send': { answer: ProposalChanged };
+  'DELETE /api/admin/workspace-removals/{handle}': { answer: AdminAccounts };
+  'POST /api/admin/workspaces/{handle}/retry': { answer: WorkspaceJob };
   'GET /api/agents': { answer: Agents };
   'PUT /api/agents/active': { body: AgentChoice; answer: ActiveAgent };
   'POST /api/agents/logins/{id}/cancel': { answer: Cancelled };
@@ -5356,6 +6029,11 @@ export interface Routes {
   'DELETE /api/chat/tiles/{tile}': { answer: Done };
   'GET /api/chat/uploads': { answer: Uploads };
   'GET /api/check': { answer: CheckResponse };
+  'POST /api/codes': { body: CodeWanted; answer: CodeStarted };
+  'DELETE /api/codes/current': { answer: Done };
+  'GET /api/codes/current': { answer: CodeCurrent };
+  'POST /api/codes/current/resend': { answer: CodeResent };
+  'POST /api/codes/current/verify': { body: CodeTyped; answer: CodeVerified };
   'GET /api/connectors': { answer: Connectors };
   'POST /api/connectors': { body: ConnectorAsked; answer: ConnectorToken };
   'DELETE /api/connectors/{id}': { body: WithPassword; answer: Done };
@@ -5386,7 +6064,10 @@ export interface Routes {
   'GET /api/gallery/ideas': { query: LibraryAsked; answer: GalleryIdeasResponse };
   'GET /api/history': { answer: HistoryResponse };
   'POST /api/history/restore': { body: RestoreAsked; answer: BoardChanged };
+  'GET /api/imprint': { answer: OperatorText };
   'GET /api/intakes/{id}': { answer: IntakeReading };
+  'GET /api/invites/{code}': { answer: InvitationLink };
+  'POST /api/invites/{code}/accept': { body: NewAccount; answer: Me };
   'GET /api/jobs': { answer: Jobs };
   'POST /api/jobs/requests/{request}/decline': { answer: Done };
   'POST /api/jobs/requests/{request}/start': { body: RequestedJobStart; answer: JobStarted };
@@ -5420,14 +6101,25 @@ export interface Routes {
   'GET /api/mailbox': { answer: MailboxStands };
   'PUT /api/mailbox': { body: MailboxSignIn; answer: MailboxAnswer };
   'POST /api/mailbox/test': { answer: MailboxAnswer };
+  'DELETE /api/me': { body: SureToDelete; answer: AccountDeleted };
+  'GET /api/me': { answer: Me };
+  'PUT /api/me': { body: MyChoice; answer: Me };
+  'POST /api/me/address': { body: NewAddress; answer: AddressStarted };
+  'POST /api/me/address/resend': { answer: CodeResent };
+  'POST /api/me/address/verify': { body: CodeTyped; answer: AddressProven };
   'GET /api/me/ask-stops': { answer: AskStops };
   'DELETE /api/me/ask-stops/{stop}': { answer: AskStops };
+  'POST /api/me/confirm/{provider}': { body: ConfirmReturn; answer: ProviderPage };
   'GET /api/me/embed-hosts': { answer: EmbedHosts };
   'PUT /api/me/embed-hosts': { body: EmbedHosts; answer: EmbedHosts };
+  'GET /api/me/identities': { answer: Identities };
+  'DELETE /api/me/identities/{id}': { answer: Done };
+  'POST /api/me/identities/{id}': { body: WithPassword; answer: ProviderPage };
   'GET /api/me/page': { answer: PageSettings };
   'PUT /api/me/page': { body: PageChosen; answer: PageSettings };
   'GET /api/me/people': { answer: MyAnswers };
   'GET /api/me/storage': { answer: StorageUse };
+  'POST /api/me/terms': { body: TermsAccepted; answer: Me };
   'GET /api/me/workspace': { answer: WorkspacePairing };
   'POST /api/me/workspace/request-managed': { answer: WorkspaceMoved };
   'DELETE /api/me/workspace/token': { body: WithPassword; answer: WorkspaceMoved };
@@ -5451,21 +6143,42 @@ export interface Routes {
   'POST /api/now-lines/undo': { body: Undo; answer: Nothing };
   'DELETE /api/now-note': { answer: Nothing };
   'DELETE /api/now/{tile}': { answer: NowEntries };
+  'GET /api/oauth/authorization': { query: string; answer: AuthorizationView };
+  'POST /api/oauth/authorization': { body: AuthorizationDecision; answer: AuthorizationAnswer };
+  'GET /api/oauth/grants': { answer: AppGrants };
+  'DELETE /api/oauth/grants/{id}': { answer: Done };
+  'GET /api/onboarding': { answer: FirstVisit };
+  'PUT /api/onboarding': { body: FirstVisitChoice; answer: FirstVisitChosen };
   'GET /api/other-servers': { answer: OtherServers };
   'POST /api/other-servers/given': { body: FarShareWanted; answer: ShareProposal };
   'POST /api/other-servers/given/confirm': { body: ShareConfirmed; answer: GivenAway };
   'DELETE /api/other-servers/given/{share}': { answer: GivenAway };
   'DELETE /api/other-servers/received/{server}/{share}': { answer: TakenIn };
   'POST /api/other-servers/received/{server}/{share}/accept': { answer: TakenIn };
+  'GET /api/page-accounts': { answer: PageAccounts };
+  'POST /api/page-accounts': { body: NewPageAccount; answer: PageAccount };
+  'DELETE /api/page-accounts/{handle}': { body: SureToDelete; answer: AccountDeleted };
+  'PATCH /api/page-accounts/{handle}': { body: PageAccountName; answer: PageAccount };
+  'DELETE /api/page-accounts/{handle}/managers/{person}': { answer: PageAccountWithoutManager };
+  'PUT /api/page-accounts/{handle}/managers/{person}': { answer: PageAccount };
   'GET /api/pages/{handle}': { query: {
   as?: string;
 }; answer: AccountPage };
+  'GET /api/passkeys': { answer: Passkeys };
+  'POST /api/passkeys': { body: NewPasskey; answer: OnePasskey };
+  'POST /api/passkeys/registration': { body: WithPassword; answer: PasskeyWanted };
+  'DELETE /api/passkeys/{id}': { answer: Done };
+  'PATCH /api/passkeys/{id}': { body: PasskeyName; answer: OnePasskey };
+  'POST /api/password-reset': { body: NewPassword; answer: Me };
+  'GET /api/password-resets/{code}': { answer: ResetLink };
+  'POST /api/password-resets/{code}': { body: NewPassword; answer: Me };
   'GET /api/people/{owner}/{tile}': { answer: PeopleState };
   'PUT /api/people/{owner}/{tile}/answer': { body: SaysToTile; answer: SaysToTile };
   'PUT /api/people/{owner}/{tile}/marks': { body: SetsMark; answer: MarksOfKey };
   'POST /api/people/{owner}/{tile}/marks/clear': { body: ClearsMarks; answer: MarksLeft };
   'GET /api/playbooks': { answer: PlaybooksResponse };
   'PUT /api/playbooks/{tile}': { body: PlaybookSwitch; answer: PlaybookSwitched };
+  'GET /api/privacy': { answer: OperatorText };
   'GET /api/projects': { answer: Projects };
   'POST /api/projects/requests/{request}/approve': { answer: Done };
   'POST /api/projects/requests/{request}/decline': { answer: Done };
@@ -5496,6 +6209,10 @@ export interface Routes {
   'GET /api/secrets': { answer: Secrets };
   'DELETE /api/secrets/{name}': { answer: Trigger };
   'PUT /api/secrets/{name}': { body: Sealed; answer: Trigger };
+  'DELETE /api/session': { answer: Done };
+  'POST /api/session': { body: Credentials; answer: Me };
+  'DELETE /api/session/act-as': { answer: Me };
+  'POST /api/session/act-as': { body: ActAs; answer: Me };
   'GET /api/shared': { answer: SharedWidgets };
   'DELETE /api/shared/{owner}': { answer: Done };
   'POST /api/shared/{owner}/{tile}/contents/undo': { body: UndoRun; answer: PutDataResponse };
@@ -5516,9 +6233,17 @@ export interface Routes {
   'POST /api/shares/{tile}/public-link': { answer: NewLink };
   'GET /api/shown-notes': { answer: NotesFromOthers };
   'PUT /api/shown-notes/{owner}': { body: ShownNotesAnswered; answer: NotesFromOthers };
+  'POST /api/signin/oidc/{provider}': { body: ProviderSignIn; answer: ProviderPage };
+  'GET /api/signin/options': { answer: SigninOptions };
+  'POST /api/signin/passkey': { body: PasskeyAnswer; answer: Me };
+  'POST /api/signin/passkey/options': { answer: PasskeyAsked };
+  'POST /api/signup': { body: NewAccount; answer: Me };
+  'GET /api/signup/handle': { query: HandleTyped; answer: HandleCheck };
+  'GET /api/signup/identity': { answer: IdentityWaiting };
   'GET /api/sources': { answer: Sources };
   'POST /api/sources': { body: NewSource; answer: MadeSource };
   'DELETE /api/sources/{id}': { answer: Done };
+  'GET /api/terms': { answer: Terms };
   'PUT /api/theme': { body: Theme; answer: BoardChanged };
   'POST /api/tile-news/looked': { body: TilesLooked };
   'PUT /api/tile-news/switch': { body: TileNewsSwitch; answer: TileNewsSwitched };

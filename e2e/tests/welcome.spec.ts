@@ -6,7 +6,7 @@
 
 import type { Page } from '@playwright/test';
 import { DEFAULT_THEME } from '../../shell/src/shared/theme.ts';
-import { firstStepsKey } from '../../shell/src/first-steps.ts';
+import { firstStepsKey } from '../../shell/src/entry/first-visit/marks.ts';
 import type { FakeRunner } from '../support/fake-runner.ts';
 import { boardFiles, createAccount, expect, PASSWORD, test, uniqueHandle } from '../support/server.ts';
 import { fitsWidth } from '../support/page.ts';

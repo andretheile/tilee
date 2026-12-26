@@ -4,15 +4,15 @@
 import { useCallback, useEffect, useId, useRef, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
 import { BackToBoard, EditNotice, firstSteps, ToTop, TopBar } from '../components/Chrome.tsx';
-import { PageFoot } from '../components/Foot.tsx';
 import { BarOrnament } from '../components/Ornament.tsx';
-import { ActingBanner } from '../components/PageAccounts.tsx';
 import { PlaceButton } from '../components/Place.tsx';
 import { LoadingRows } from '../components/Skeleton.tsx';
 import { TileSheet, useHeldSheet } from '../components/TileSheet.tsx';
+import { ActingBanner } from '../entry/index.ts';
 import { errorSentence } from '../error-sentence.ts';
 import { linkTo, useSearch } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
+import { PageFoot } from '../parts/Foot.tsx';
 import { useHeld } from '../parts/held.ts';
 import { toChat } from '../parts/to-chat.ts';
 import { kept, useKept, type SharedWidget } from '../server/index.ts';
@@ -41,8 +41,8 @@ function SubPage({ board, tokens, state, current, children, sheet = null, sheetO
   const chat = toChat.usePageDock({ tokens });
   return (
     <div className="page page-sub" data-has-dock={chat.inBar ? undefined : ''} data-chat-open={chat.open ? '' : undefined}>
-      <TopBar bar={bar} board={board} state={state} client={client} place={current} heading={<BackToBoard board={board} />} ornament={<BarOrnament board={board} tokens={tokens} />} chat={sheetOpen ? null : chat.bar} onFirstSteps={firstSteps(state, client)} />
-      <ActingBanner state={state} client={client} />
+      <TopBar bar={bar} board={board} state={state} client={client} place={current} heading={<BackToBoard board={board} />} ornament={<BarOrnament board={board} tokens={tokens} />} chat={sheetOpen ? null : chat.bar} onFirstSteps={firstSteps(state)} />
+      <ActingBanner />
       {state.editNotice && <EditNotice message={state.editNotice.message} tone={state.editNotice.tone} onDismiss={() => client.dismissEditNotice()} />}
       <MarkNotice />
       <nav className="tabs" aria-label={t('Sharing')}>

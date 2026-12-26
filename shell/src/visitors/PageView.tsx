@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'r
 import type { Chunk } from '../chunks.ts';
 import { Backdrop } from '../components/Backdrop.tsx';
 import type { Connection } from '../components/Connection.tsx';
-import { PageFoot } from '../components/Foot.tsx';
+import { PageFoot } from '../parts/Foot.tsx';
 import { LockIcon } from '../components/icons.tsx';
 import { useApplyTheme, useThemeTokens } from '../hooks.ts';
 import { t } from '../i18n/index.ts';

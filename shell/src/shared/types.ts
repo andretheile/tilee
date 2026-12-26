@@ -58,7 +58,7 @@ export function widgetRef(owner: string, name: string): string {
  * The operator's texts: the privacy notice, the imprint and the
  * terms of use. Each is a file the operator names, read at start and shown as written at its addresses,
  * and served by the hub at `GET /api/<text>`. A further text is one more entry here and in the lists
- * that follow from it (crates/hub, shell/src/components/Foot.tsx and Notices.tsx).
+ * that follow from it (crates/hub, shell/src/parts/Foot.tsx and Notices.tsx).
  */
 export const OPERATOR_TEXTS = ['imprint', 'privacy', 'terms'] as const;
 export type OperatorText = (typeof OPERATOR_TEXTS)[number];
@@ -1303,8 +1303,6 @@ export interface AccountUser {
   name: string;
 }
 
-type AccountKind = 'person' | 'page';
-
 /** The languages of the page. */
 const LANGUAGES = ['en', 'de'] as const;
 export type Language = (typeof LANGUAGES)[number];
@@ -1312,244 +1310,10 @@ export type Language = (typeof LANGUAGES)[number];
 /** The page's locale in a tile frame's address (`locale=`): one of the page's languages, perhaps with its region. */
 export const FRAME_LOCALE_PATTERN = /^(en|de)(-[A-Za-z0-9]{1,8}){0,3}$/;
 
-/** `GET /api/me`, and the answer to signing in, accepting an invite or setting a new password. */
-export interface MeResponse {
-  /** The account the requests act for: the page account while the session acts for one. */
-  user: AccountUser;
-  /** The user's IANA time zone; null until it is set. Null in local mode. */
-  timezone: string | null;
-  /** The account's language; null until the person chose one. Null in local mode. */
-  language: Language | null;
-  /** `person`, or `page` while the session acts for a page account. */
-  kind?: AccountKind;
-  /** While the session acts for a page account: the person who signed in. */
-  actor?: AccountUser | null;
-  /**
-   * Server mode: whether the person who signed in is one of ADMINS, also while
-   * the session acts for a page account.
-   */
-  admin?: boolean;
-  /** Server mode: whether the account still has its first visit ahead. */
-  onboarding?: OnboardingState;
-  /**
-   * Server mode: the confirmed address of the person who signed in, as typed, or null.
-   */
-  address?: string | null;
-  /** Server mode: this server's name in full addresses, `tilee.example` in `anna@tilee.example` (rules/addresses.ts). */
-  server?: string;
-  /** Tiles can be shared with people on other servers. */
-  otherServers?: true;
-  /** Server mode: how this account's workspace runs (`hub`, `provisioned`, or `byo`). */
-  workspaceMode?: UserWorkspaceMode;
-  /**
-   * There only where the server has terms of use and the person who
-   * signed in has not accepted the text it has now (also while the session acts for a page account:
-   * the acceptance is the person's); `new` when they never accepted one, `changed` when they accepted
-   * an earlier text. Left out otherwise.
-   */
-  terms?: TermsToAccept;
-  /**
-   * There, and true, only while the person who signed in has no password (an account made through a
-   * provider): a request that asks for the password again then takes a confirmation through one of
-   * the person's providers instead (`POST /api/me/confirm/:provider`). Left out otherwise.
-   */
-  noPassword?: true;
-  /**
-   * There, and true, only while an administrator has switched the builder off for the person who
-   * signed in, also while they act for a page account: they work with the assistant only, and every
-   * way to the builder is refused with `builder_off`. Left out otherwise.
-   */
-  noBuilder?: true;
-}
-
-/** Why a person is told of the terms on their board. */
-export type TermsToAccept = 'new' | 'changed';
-
 // --- invitations and the first visit (server mode) --------------------------------------------
-
-/** REGISTRATION: `open` (self-registration), `invite` (invitations make accounts), or `closed`. */
-export type Registration = 'open' | 'invite' | 'closed';
-
-/** WORKSPACE_MODE: server default for new accounts and workspace provisioning. */
-export type WorkspaceMode = 'provisioned' | 'byo' | 'hybrid';
-
-/** Per-account workspace mode: Hub-native board (no container), managed container, or BYO runner. */
-export type UserWorkspaceMode = 'hub' | 'provisioned' | 'byo';
-
-/** How many workspaces the server holds, and what takes them. */
-export interface Places {
-  /** MAX_WORKSPACES. */
-  total: number;
-  /** Accounts with a workspace token or made by an invitation. */
-  used: number;
-  /** Open invitations. */
-  held: number;
-  /** total - used - held, never below 0. */
-  left: number;
-}
-
-export type InvitationState = 'open' | 'used' | 'withdrawn' | 'expired';
 
 /** An invitation's note: who it is for, for the administrators only. */
 export const INVITATION_NOTE_MAX = 80;
-
-/**
- * Where the workspace of an account is: `none` without a provisioner's job for it (there is no
- * provisioner, or no job made its workspace), which reads as `ready` once a runner has connected.
- */
-type WorkspaceSetupState = 'none' | 'queued' | 'making' | 'starting' | 'ready' | 'failed';
-
-export interface WorkspaceSetup {
-  state: WorkspaceSetupState;
-  /** While `making`: the provisioner's last step. */
-  step: string | null;
-  /** When the first `create` was queued; null without a job. */
-  requestedAt: string | null;
-  /** When the current state began; null when the hub does not know. */
-  since: string | null;
-  /** Only for `failed`, and always the same sentence (the hub's `workspace.failed`): never the provisioner's own. */
-  message: string | null;
-  /** The code of `message`. */
-  messageSaid?: Said;
-}
-
-/** One invitation, as the administrators see it. */
-export interface Invitation {
-  id: string;
-  note: string | null;
-  createdAt: string;
-  expiresAt: string;
-  state: InvitationState;
-  /** When it was used, withdrawn or ran out; null while open. */
-  endedAt: string | null;
-  /** The administrator who made it in the page; null for one made with the admin CLI. */
-  madeBy: string | null;
-  /** The handle it fixes, or null. */
-  handle: string | null;
-  /** Set once used; null again once that account is deleted. */
-  account: AccountUser | null;
-}
-
-/**
- * The workspace of a deleted account that the server made and that no
- * provisioner removed; it waits for an administrator, who removes it on the server and says so.
- */
-export interface WorkspaceRemoval {
-  handle: string;
-  /** When the account's deletion began. */
-  deletedAt: string;
-  /** When the workspace began to wait. */
-  since: string;
-  /** The day the person's mail promised: the workspace is removed by then. */
-  until: string;
-  /** Why no provisioner removed it: `invalid_job` (its removals are off), `no_provisioner`, or another of the provisioner's codes. */
-  reason: string;
-  /** What removes it on the server. */
-  command: string;
-}
-
-/** `GET /api/admin/new-accounts`: how new accounts come to the server. */
-export interface NewAccountsResponse {
-  places: Places;
-  /** REGISTRATION, as the server's environment sets it; the page only shows it. */
-  registration: Registration;
-  /** Every open invitation, oldest first, then at most 50 ended ones, newest first. */
-  invitations: Invitation[];
-  /** Whether new persons start with the builder (`PUT /api/admin/new-accounts` `{ "builder" }`); existing accounts keep theirs. */
-  builder: boolean;
-}
-
-/**
- * How an account came to the server, as far as the hub knows: by an invitation (`by`: the
- * administrator who made it in the page, null for one made with the admin command; `recorded` false
- * where the invitation's record went 90 days after it was used and only the account's onboarding
- * says an invitation made it), by registering itself, or as a page account (made by its first
- * manager, or by the admin command).
- */
-export type AccountCame = { how: 'invitation'; by: string | null; recorded: boolean } | { how: 'registration' } | { how: 'page' };
-
-/** One account on the hub, as the administrators' list "Accounts" shows it. */
-export interface AdminAccount {
-  handle: string;
-  name: string;
-  kind: AccountKind;
-  /** A page account's managers, its owner (the longest-standing) first; empty for a person. */
-  managers: string[];
-  /** The account's address; the hub keeps one only once it is confirmed. Null: none. */
-  address: { display: string; confirmedAt: string } | null;
-  came: AccountCame;
-  createdAt: string;
-  workspace: {
-    mode: UserWorkspaceMode;
-    /** Where the hub knows it (a workspace the server runs, with a provisioner): its state of sleep. */
-    sleep: SleepState | null;
-    /** When its runner was last heard from; null: never. */
-    runnerSeen: string | null;
-    /** Where making it stands (`failed` is what "Try again" is for); null for a board on the hub, which has no workspace. */
-    setup: WorkspaceSetup | null;
-    /** Whether a guided sign-in of the account ever ended well or its runner reported an agent as signed in; null for a board on the hub. */
-    agentConnected: boolean | null;
-  };
-  /** When a session of it (for a page account: one acting for it) was last used; null when none is left. */
-  lastSeen: string | null;
-  state: 'active' | 'suspended' | 'deleting';
-  /** Named in ADMINS. */
-  admin: boolean;
-  /**
-   * A person only: whether the hub starts builder runs for them (false: an administrator switched the
-   * builder off, `PUT /api/admin/accounts/:handle/builder`). A page account has no switch of its own.
-   */
-  builder?: boolean;
-}
-
-/** `GET /api/admin/accounts`: every account on the hub, newest first, and what waits about accounts. */
-export interface AdminAccountsResponse {
-  accounts: AdminAccount[];
-  /** MAX_ACCOUNTS. */
-  maxAccounts: number;
-  /** The workspaces of deleted accounts that wait to be removed, oldest first. */
-  removals: WorkspaceRemoval[];
-  /**
-   * There only where the server has terms of use: the persons who have
-   * not accepted the text it has now (`count`), and the first of them by handle (at most
-   * TERMS_LIST_SHOWN). Suspended persons, and those being deleted, are not counted.
-   */
-  terms?: { count: number; people: AccountUser[] };
-}
-
-/** `GET /api/admin/accounts/:handle/deletion`: what a deletion of the account takes with it, or why it is refused. */
-export interface AdminDeletionPreview {
-  handle: string;
-  kind: AccountKind;
-  /** The page accounts whose last manager it is: they go with it (the admin command's --with-page-accounts). */
-  pageAccounts: string[];
-  /** Its workspace's mode, and the page accounts' (a workspace the server made is removed, or waits in the removals). */
-  workspaces: { handle: string; mode: UserWorkspaceMode }[];
-  /** How many of its tiles (and its page accounts') are shared with others: with lists, everyone on the server, on a page or by a public link. */
-  sharedTiles: number;
-  /** Why the hub refuses it, in the admin command's words; null when it may be deleted. */
-  refusal: { code: string; message: string } | null;
-}
-
-/** `POST /api/admin/invitations` (201): the link is in this answer and nowhere else, ever. */
-export interface NewInvitationResponse {
-  invitation: Invitation;
-  link: string;
-}
-
-type OnboardingState = 'agent' | 'done';
-
-/** `GET /api/onboarding`, and the `onboarding` event. */
-export interface OnboardingResponse {
-  state: OnboardingState;
-  /** The AI the person chose on /welcome, or null. */
-  agent: AgentName | null;
-  /** The person went on without an AI. */
-  skipped: boolean;
-  /** True until the account's first chat message. */
-  first: boolean;
-  workspace: WorkspaceSetup;
-}
 
 /**
  * The agents /welcome offers: those with a guided sign-in, in the page's
@@ -1617,99 +1381,7 @@ export interface WidgetJob {
   ask?: JobAsk;
 }
 
-/** `GET /api/invites/:code` and `GET /api/password-resets/:code` */
-export interface LinkInfo {
-  valid: boolean;
-  /** The handle fixed by the invite, or the account a reset link is for; null otherwise. */
-  handle: string | null;
-  /** An invitation, server mode: whether registering asks for an address and its code. */
-  address?: boolean;
-}
-
 // --- mail and codes (server mode) ------------------------------------------------------------
-
-/** What a code proves an address for. */
-export type CodePurpose = 'signup' | 'reset' | 'address';
-
-/**
- * `GET /api/signin/options`, with `privacy` (a privacy notice exists) and
- * `imprint` (an imprint exists).
- */
-export interface SigninOptions {
-  /** Some account has an address: the sign-in field takes one. */
-  addresses: boolean;
-  /** Mail is set up: codes can be sent. */
-  codes: boolean;
-  /** PRIVACY_FILE is set: every page links /privacy. */
-  privacy: boolean;
-  /** IMPRINT_FILE is set: every page links /imprint. */
-  imprint: boolean;
-  /** APP_NAME, for the sentences of the pages without a session that name it. */
-  appName: string;
-  /** REGISTRATION: `open`, `invite`, or `closed`. */
-  registration: Registration;
-  /** WORKSPACE_MODE: `provisioned`, `byo`, or `hybrid`. */
-  workspaceMode: WorkspaceMode;
-  /**
-   * While REGISTRATION is open and ACCOUNTS_LEFT_SHOWN is on, MAX_ACCOUNTS
-   * less the accounts that count towards it, never below 0: what the next sign-up would meet at that
-   * moment, a promise of nothing. Null otherwise.
-   */
-  accountsLeft: number | null;
-  /**
-   * There, and true, only where the administrator switched passkeys on;
-   * then the sign-in page always offers them. It never says whether anyone has one. Left out while
-   * passkeys are off.
-   */
-  passkeys?: true;
-  /**
-   * There, and true, only where the server has a Telegram bot, so that the help speaks of
-   * Telegram only where a person can pair with it. Never whether
-   * anyone has paired, nor the bot's name.
-   */
-  telegram?: true;
-  /** There, and true, only where the server offers notifications on devices (DEVICE_NOTIFICATIONS, at https). Never whether anyone allowed them. */
-  devices?: true;
-  /** There, and true, only where the server can turn speech into words (SPEECH_URL): the chat then has a microphone. */
-  voice?: true;
-  /** There, and true, only where PAGES is on. */
-  pages?: true;
-  /** There, and true, only where the administrator switched mailboxes on (MAILBOXES). Never whether anyone connected one. */
-  mailboxes?: true;
-  /** There, and true, only where the administrator let people's own apps in (MCP). Never whether anyone did. */
-  apps?: true;
-  /** There, and true, only where the server proposes tiles to the gallery through its account there. */
-  galleryProposals?: true;
-  /** There, and true, only where tiles can be shared with people on other Tilee servers (SERVERS). */
-  otherServers?: true;
-  /** There, and true, only where a monitoring program can read what happens on the server (EVENTS_TOKEN_FILE; docs/events.md). */
-  events?: true;
-  /**
-   * There, and true, only where the server has terms of use (TERMS_FILE):
-   * every page links /terms, and making an account takes their acceptance. Left out without them.
-   */
-  terms?: true;
-  /**
-   * The identity providers the sign-in page offers ("Continue with <name>"), in the operator's
-   * order (OIDC_FILE). Left out while there is none.
-   */
-  providers?: OidcProviderOption[];
-}
-
-/** An identity provider as the pages see it: its id in the paths, and its name. */
-export interface OidcProviderOption {
-  id: string;
-  name: string;
-}
-
-/**
- * A sign-in through a provider (`POST /api/signin/oidc/:provider`) or adding one
- * (`POST /api/me/identities/:provider`): the provider's address, which the page goes to with
- * `location.assign`. The flow's cookie came with the answer.
- */
-export interface OidcStartResponse {
-  url: string;
-}
 
 /**
  * Why a provider's callback did not sign in or add the sign-in: the `signin` of `/?signin=<code>`,
@@ -1741,100 +1413,6 @@ export type OidcCallbackFailure =
   | 'oidc_stale';
 
 /**
- * The places of the page an account without a password comes back to after confirming through a
- * provider (`POST /api/me/confirm/:provider` with `{ return: <key> }`): the settings' entries where
- * the password is asked again. The callback sends the person to the key's path and nowhere else.
- * The key is also the one place the confirmation counts for: a request of another place, such as
- * deleting the account after confirming for a new address, is refused and leaves it.
- */
-export const CONFIRM_RETURNS = {
-  workspace: '/settings/workspace',
-  connectors: '/settings/connectors',
-  address: '/settings/e-mail-address',
-  passkeys: '/settings/passkeys',
-  'sign-ins': '/settings/sign-ins',
-  'page-accounts': '/settings/page-accounts',
-  accounts: '/settings/accounts',
-  account: '/settings/account',
-  // Letting an app in: the consent page, which takes its request back from the browser's storage.
-  apps: '/oauth/authorize',
-} as const;
-
-export type ConfirmReturn = keyof typeof CONFIRM_RETURNS;
-
-/**
- * `GET /api/signup/identity`: the sign-in through a provider that waits in this browser for its
- * account, after a provider's callback sent the person to the sign-up or an invitation's page with
- * `?with=<provider>`. `address` is the provider's address for the person, there only when the
- * provider proves it; `code` is whether the mail code must run first (an open sign-up without such an
- * address, or an invitation on a server with mail).
- */
-export interface SignupIdentityResponse {
-  provider: OidcProviderOption;
-  address: string | null;
-  code: boolean;
-}
-
-/** One way into the person's account through a provider (`GET /api/me/identities`). */
-export interface IdentityInfo {
-  id: string;
-  /** The provider's id. */
-  provider: string;
-  /** The provider's name; its id while the server does not offer the provider. */
-  name: string;
-  createdAt: string;
-  lastUsedAt: string | null;
-  /** Whether it signs in now: false once its provider was taken out of the server's list. */
-  available: boolean;
-}
-
-export interface IdentitiesResponse {
-  identities: IdentityInfo[];
-}
-
-/**
- * Why a stored passkey does not sign in here now. `address`: it was made for
- * another address of the server; `algorithm`: its algorithm left the server's list.
- */
-export type PasskeyProblem = 'address' | 'algorithm';
-
-/** A passkey as its person sees it (`GET /api/passkeys`); its name is text the person gave. */
-export interface PasskeyInfo {
-  id: string;
-  name: string;
-  createdAt: string;
-  lastUsedAt: string | null;
-  /** The authenticator said it is backed up (synced between the person's devices). */
-  synced: boolean;
-  /** The address (the relying party) it was made for. */
-  madeFor: string;
-  /** Its algorithm's name, as PASSKEY_ALGORITHMS writes it. */
-  algorithm: string;
-  /** Whether it signs in here now. */
-  fits: boolean;
-  problem: PasskeyProblem | null;
-}
-
-/** `GET /api/passkeys`. */
-export interface PasskeysResponse {
-  passkeys: PasskeyInfo[];
-  /** At most this many. */
-  max: number;
-  /** The server's address now: what a new passkey is made for. */
-  address: string;
-}
-
-/**
- * `POST /api/passkeys/registration` and `POST /api/signin/passkey/options`: what the browser is to be
- * given, as the WebAuthn library writes it (the page hands it to the browser's side of the library).
- */
-export interface PasskeyOptionsResponse {
-  options: Record<string, unknown>;
-  /** A sign-in's: when its challenge ends; the page asks again before then. */
-  expiresAt?: string;
-}
-
-/**
  * Why a new passkey was refused, `400 passkey_refused` with `reason`:
  * the device did no check of its own (`not_verified`), made a passkey it cannot find by itself
  * (`not_discoverable`), uses an algorithm the server does not take (`algorithm`) or an RSA key of
@@ -1842,52 +1420,6 @@ export interface PasskeyOptionsResponse {
  * anything else that is not right, a passkey stored already included (`invalid`).
  */
 export type PasskeyRefusal = 'not_verified' | 'not_discoverable' | 'algorithm' | 'key_size' | 'attestation' | 'invalid';
-
-/** `POST /api/codes` (202). */
-export interface CodeStarted {
-  purpose: CodePurpose;
-  address: string;
-  expiresAt: string;
-  /** When the code may be sent again; null when it may not be sent again. */
-  resendAt: string | null;
-  sendsLeft: number;
-}
-
-/** `GET /api/codes/current`. */
-export interface CodeCurrent extends CodeStarted {
-  state: 'sent' | 'verified';
-  /** Null until verified; then the invitation's fixed handle (or null) for `signup`, the account's for `reset`. */
-  handle: string | null;
-}
-
-/** `POST /api/codes/current/resend` and `POST /api/me/address/resend` (202). */
-export interface CodeResent {
-  resendAt: string | null;
-  sendsLeft: number;
-}
-
-/** `POST /api/codes/current/verify` (200). */
-export interface CodeVerified {
-  purpose: CodePurpose;
-  address: string;
-  handle: string | null;
-}
-
-/** `GET /api/signup/handle`. */
-export interface HandleCheck {
-  handle: string;
-  available: boolean;
-  problem: 'invalid' | 'reserved' | 'taken' | null;
-  message: string | null;
-}
-
-/** `POST /api/me/address` (202). */
-export interface AddressStarted {
-  address: string;
-  expiresAt: string;
-  resendAt: string | null;
-  sendsLeft: number;
-}
 
 /** `GET /api/privacy`: the privacy notice as its file has it (Markdown). */
 interface PrivacyResponse {
@@ -2710,41 +2242,6 @@ export interface AssetsResponse {
 
 // --- pages, page accounts and embeds (server mode) --------------------------------------------
 
-/** One of the page accounts a user manages. */
-export interface PageAccount {
-  handle: string;
-  name: string;
-  /** The longest-standing manager first: its owner. */
-  managers: AccountUser[];
-  /**
-   * Its owner, the manager whose managing
-   * began first, the only one who removes other managers or deletes it.
-   */
-  owner: string;
-}
-
-/**
- * What removing a manager of a page account did besides: the sources
- * that manager made for it, ended; and the widgets of the account with a push address,
- * which keep working and which the manager may have seen.
- */
-export interface ManagerRemoved {
-  sources: string[];
-  pushAddresses: string[];
-}
-
-/** `DELETE /api/page-accounts/:handle/managers/:user` */
-export interface ManagerRemovedResponse extends PageAccount {
-  removed: ManagerRemoved;
-}
-
-/** `GET /api/page-accounts` */
-export interface PageAccountsResponse {
-  accounts: PageAccount[];
-  /** How many a user may manage. */
-  max: number;
-}
-
 /** A tile as an entry names it: its name, and its title while the hub has the board (null otherwise). */
 export interface NoticeTile {
   widget: string;
@@ -3090,35 +2587,5 @@ export type ChannelName = 'telegram' | 'mail' | 'device';
  * changing it, and messaging their assistant.
  */
 export const APP_SCOPES = ['board:read', 'board:write', 'board:assistant'] as const;
-export type AppScope = (typeof APP_SCOPES)[number];
 /** What stands in `proposedRun` of a routine an app proposed. */
 export const APP_PROPOSED = 'app';
-/** Why the consent page cannot ask: the app, its return address, the request, a page account's session, or too many apps. */
-export type AuthorizationProblem = 'unknown_app' | 'app_unreadable' | 'return_address' | 'request' | 'page_account' | 'too_many';
-/** GET /api/oauth/authorization */
-export type AuthorizationView =
-  | { ok: true; app: { name: string; confirmedHost: string | null }; returnsTo: { host: string; loopback: boolean }; asked: AppScope[] }
-  | { ok: false; problem: AuthorizationProblem; message: string; back: string | null };
-/** POST /api/oauth/authorization */
-export interface AuthorizationDecision {
-  query: string;
-  allow: boolean;
-  scopes?: AppScope[];
-  password?: string;
-}
-export interface AuthorizationAnswer {
-  back: string;
-}
-/** GET /api/oauth/grants */
-export interface AppGrant {
-  id: string;
-  app: string;
-  returnsTo: string;
-  scopes: AppScope[];
-  createdAt: string;
-  lastUsedAt: string | null;
-}
-export interface AppGrantsResponse {
-  address: string;
-  grants: AppGrant[];
-}

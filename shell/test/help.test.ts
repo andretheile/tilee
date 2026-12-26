@@ -8,10 +8,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { SigninOptions } from '../src/shared/index.ts';
 import { helpAddress } from '../src/help/address.ts';
 import { HELP_DEPENDS, helpFacts, UNKNOWN_FACTS } from '../src/help/facts.ts';
 import { helpPlaces, searchHelp, sections } from '../src/help/search.ts';
+import type { SigninOptions } from '../src/server/index.ts';
 import { de } from '../src/i18n/de.ts';
 import { helpDe } from '../src/i18n/help/de.ts';
 import { helpEn } from '../src/i18n/help/en.ts';

@@ -47,7 +47,7 @@ use axum::{Json, Router};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use tilee_kit::limits::{Rate, Wait};
 use tilee_kit::live::{Stream, Topic};
 use tilee_kit::settings::{Env, Wrong};
@@ -490,7 +490,7 @@ impl Workspaces {
             .and(answers::routes(&self.lines))
             .at("/api/wake", Who::PERSON, typed::post(try_again).with_state(self.clone()))
             .at("/api/account", Who::PERSON, typed::patch(allow_sleep).with_state(self.clone()))
-            .at("/api/admin/workspaces/{handle}/retry", Who::OPERATOR, post(make_again).with_state(self.clone()))
+            .at("/api/admin/workspaces/{handle}/retry", Who::OPERATOR, typed::post(make_again).with_state(self.clone()))
             .and(own::routes(self))
             .takes("bw_", move |token| signs_in.clone().signed_in(token))
     }
@@ -525,8 +525,15 @@ async fn try_again(State(workspaces): State<Workspaces>, caller: Caller) -> Answ
     Ok((StatusCode::ACCEPTED, Json(Waking { workspace: workspace.await? })))
 }
 
+/// The job that makes the workspace again.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "WorkspaceJob")]
+struct MadeAgain {
+    job: String,
+}
+
 /// Whoever runs the server has a workspace made again that could not be made.
-async fn make_again(State(workspaces): State<Workspaces>, Path(handle): Path<String>) -> Answer<(StatusCode, Json<Value>)> {
+async fn make_again(State(workspaces): State<Workspaces>, Path(handle): Path<String>) -> Answer<(StatusCode, Json<MadeAgain>)> {
     let queued = workspaces.kit.clone().change_all(move |everyone| {
         let handle = handle.trim().to_lowercase();
         let unknown = || Refusal::missing("unknown_account", format!("there is no account \"{}\"", handle.chars().take(40).collect::<String>()));
@@ -538,7 +545,7 @@ async fn make_again(State(workspaces): State<Workspaces>, Path(handle): Path<Str
         let failed = "the last try to make this workspace has not failed: it is still going, it ended well, or there was none";
         machines.jobs.make_again(everyone, &account)?.ok_or_else(|| Refusal::conflict("not_failed", failed))
     });
-    Ok((StatusCode::ACCEPTED, Json(json!({ "job": queued.await? }))))
+    Ok((StatusCode::ACCEPTED, Json(MadeAgain { job: queued.await? })))
 }
 
 #[derive(Deserialize, JsonSchema)]

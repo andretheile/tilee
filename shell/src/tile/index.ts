@@ -26,7 +26,7 @@ export { MemoryBody, PeopleStep, TileGraph, tileOffers, tileQuestions } from './
 export { tileWrong } from './card/wrong.ts';
 export { standOn } from './around.ts';
 export { type DataEntry, type DataSource } from './data-source.ts';
-export { changesSent, changesWait, ensureData, putData, subscribeData, waitingTiles, whenWorkspaceBack } from './data.ts';
+export { changesWait, ensureData, putData, subscribeData, waitingTiles, whenWorkspaceBack } from './data.ts';
 export { bodyRoom, movedByItself, useFit } from './fit.ts';
 export { type FrameExtent } from './frame-talk.ts';
 export { useLooked } from './looked.ts';
