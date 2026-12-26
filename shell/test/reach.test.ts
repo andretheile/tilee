@@ -1,4 +1,4 @@
-// A read of the hub that somebody sent before the page's own code was there (src/early.ts, src/reach.ts).
+// A read of the hub that somebody sent before the page's own code was there (src/early.ts, src/server/reach.ts).
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
