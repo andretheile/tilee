@@ -1,14 +1,15 @@
 //! Signing in to an agent from the page. The agent's own program signs in, in the workspace, and leads its person to its
 //! vendor ([`Guide`]).
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tilee_kit::live::Event;
-use tilee_kit::{Answer, Own};
+use tilee_kit::{Answer, Own, Time};
 use tilee_rules::agents::Agent;
 use tilee_rules::said::Sentence;
 use tilee_rules::say;
 use tilee_rules::text::units;
-use tilee_workbench::guided::{Guide, Guided, Stopped, Triggers};
+use tilee_workbench::guided::{Guide, Guided, Step, Stopped, Triggers};
 use tilee_workspaces::Why;
 
 use super::{Access, Notice, Report, conversations};
@@ -23,16 +24,18 @@ const URL: usize = 2048;
 const USER_CODE: usize = 20;
 
 /// The page of the vendor that the person opens, and the code that they type there if there is one.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(inline)]
 pub(crate) struct Link {
     url: Address,
     user_code: Option<UserCode>,
 }
 
 /// An address on the `https` web. Whether it is the vendor's is looked at apart.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String")]
+#[schemars(inline)]
 struct Address(String);
 
 impl TryFrom<String> for Address {
@@ -47,8 +50,9 @@ impl TryFrom<String> for Address {
     }
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String")]
+#[schemars(inline)]
 struct UserCode(String);
 
 impl TryFrom<String> for UserCode {
@@ -61,8 +65,44 @@ impl TryFrom<String> for UserCode {
 }
 
 /// Nothing is said beside it: every vendor has its person paste a code.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+#[schemars(inline)]
 pub(crate) struct Question {}
+
+/// One that goes on, so that a page that opens in the middle of it can show it, or cancel it.
+#[derive(JsonSchema)]
+#[expect(dead_code, reason = "it only says so to the page")]
+#[schemars(rename = "LoginGoing", rename_all = "camelCase")]
+pub(super) struct Going {
+    id: String,
+    agent: Agent,
+    started_at: Time,
+    /// The last one; null before the first.
+    step: Option<Step<Link, Question>>,
+    /// The last link, also after other steps; null before it.
+    link: Option<LinkStep>,
+}
+
+#[derive(JsonSchema)]
+#[expect(dead_code, reason = "it only says so to the page")]
+#[schemars(inline)]
+struct LinkStep {
+    #[schemars(extend("const" = "link"))]
+    step: String,
+    #[schemars(flatten)]
+    link: Link,
+}
+
+/// What a page is told of one: each step, and how it ended.
+#[derive(JsonSchema)]
+#[expect(dead_code, reason = "it only says so to the page")]
+#[schemars(rename = "LoginTold")]
+pub(super) struct Told {
+    #[schemars(flatten)]
+    step: Step<Link, Question>,
+    login: String,
+    agent: Agent,
+}
 
 impl Guide for SignIn {
     const NAME: &'static str = "login";

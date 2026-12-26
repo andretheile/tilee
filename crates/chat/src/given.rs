@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Value, json};
 use tilee_kit::live::Event;
@@ -22,7 +23,7 @@ pub trait HasFiles: Send + Sync {
 }
 
 /// A file as a page shows it.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 pub struct FileShown {
     pub id: String,
     pub name: String,
@@ -35,12 +36,14 @@ pub struct FileShown {
     pub kind: String,
     /// Its time is over: the page says that there was one.
     #[serde(rename = "expired", skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(extend("const" = true))]
     pub is_over: bool,
 }
 
 /// A file with its address, which only a session gets.
-#[derive(Serialize)]
-struct Addressed<'a> {
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "GivenFileShown")]
+pub(crate) struct Addressed<'a> {
     #[serde(flatten)]
     file: &'a FileShown,
     url: Option<String>,

@@ -5,6 +5,7 @@ mod routes;
 
 use std::collections::BTreeMap;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tilee_kit::live::Event;
@@ -23,7 +24,8 @@ pub(crate) fn routes(chat: &Chat) -> Routes {
 }
 
 /// The model and the thinking level of a run; the agent's own where there is none.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "RunSetting")]
 pub(crate) struct Setting {
     #[serde(default)]
     pub model: Option<String>,
@@ -32,8 +34,9 @@ pub(crate) struct Setting {
 }
 
 /// A kind of run that is set by itself.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "RunKind")]
 pub(crate) enum Kind {
     Builder,
     Assistant,
@@ -50,7 +53,8 @@ pub(crate) struct Settings {
 type Kinds = BTreeMap<Kind, Setting>;
 
 /// How much of the internet the agents' own tools for the web have. The builder always has all of it.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "InternetSettings")]
 pub(crate) struct Internet {
     pub assistant: Level,
     routine: Level,
