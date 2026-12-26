@@ -9,7 +9,7 @@ import { dayName, WEEK } from './routine-words.ts';
 const EVERY_MIN = 15;
 
 /** What stands in the fields, also in those of the kinds that are not chosen: going back to one finds it as it was. */
-interface When {
+export interface When {
   kind: RoutineSchedule['kind'];
   times: readonly string[];
   days: readonly Weekday[];

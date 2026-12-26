@@ -7,7 +7,7 @@
 // What is switched or chosen is saved at once, so nothing here says "Done". Only something typed waits
 // for its own button: whatever would leave it, asks first, at the window's foot (unsaved.tsx).
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { WithHint } from '../components/Hint.tsx';
 import { BackIcon, CloseIcon } from '../components/icons.tsx';
 import { SettingsShellContext } from '../components/settings-foot.tsx';
@@ -19,7 +19,7 @@ import { kept, useKept, useSigninOptions, type BoardResponse } from '../server/i
 import { entryName, isLeaving, type LeavingEntry, type SettingsEntry, type SettingsFocus, type ShownEntry } from '../settings-place.ts';
 import { useWindow } from '../windows.ts';
 import { entryLead, hereWith, settingsSections, type Here } from './entries.ts';
-import { EntryList, useEntryList } from './EntryList.tsx';
+import { EntryList, useEntryList, type EntriesListed } from './EntryList.tsx';
 import { UnsavedQuestion, useUnsavedForms } from './unsaved.tsx';
 
 /** The width at which the window fills the screen and shows the list or an entry, not both. */
@@ -70,6 +70,45 @@ function goOut(entry: LeavingEntry, user: string): void {
   loadPage(`/${user}`);
 }
 
+interface OpenedProps {
+  dialog: RefObject<HTMLDialogElement | null>;
+  content: RefObject<HTMLElement | null>;
+  list: EntriesListed;
+  /** The entry on the right. */
+  entry: ShownEntry | null;
+  /** It is not known yet whether there is the entry that the address names. */
+  waiting: boolean;
+  /** The list is not shown: the focus begins at the content. */
+  atContent: boolean;
+}
+
+/**
+ * Opens the window and puts the focus where the person goes on: at the list's entry, or at the content where the list is
+ * not shown. What this answers says where it goes after the next step.
+ */
+function useOpened({ dialog, content, list, entry, waiting, atContent }: OpenedProps): (next: 'content' | SettingsEntry | null) => void {
+  const focused = useRef(false);
+  useLayoutEffect(() => {
+    if (dialog.current && !dialog.current.open) dialog.current.showModal();
+    if (focused.current || waiting) return;
+    focused.current = true;
+    if (atContent) return content.current?.focus();
+    // The page chose it: its ring only for a person who came by a key.
+    const link = list.linkOf(list.stopWith(entry));
+    if (link) focusByPage(link);
+  });
+  useWindow(dialog);
+  // After an entry is chosen with the keyboard (or at a phone's width), the focus goes to its content;
+  // back at the list, to the entry it came from.
+  const then = useRef<'content' | SettingsEntry | null>(null);
+  useEffect(() => {
+    const next = then.current;
+    then.current = null;
+    if (next !== null) (next === 'content' ? content.current : list.linkOf(next))?.focus();
+  });
+  return (next) => void (then.current = next);
+}
+
 interface SettingsWindowProps {
   board: BoardResponse;
   /** The entry the address names, or null for none in particular. */
@@ -104,35 +143,14 @@ export function SettingsWindow({ board, asked, focus, onChoose, onClose, onFirst
     if (asked !== null && !offered && !waiting) onChoose(null);
   });
 
-  // The focus on opening: the list's entry, or the content where the list is not shown; for an entry
-  // the address names, once the list has it.
-  const focused = useRef(false);
-  useLayoutEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-    if (focused.current || waiting) return;
-    focused.current = true;
-    if (view === 'entry' && phone) return contentRef.current?.focus();
-    // The page chose it: its ring only for a person who came by a key.
-    const link = list.linkOf(list.stopWith(entry));
-    if (link) focusByPage(link);
-  });
-  useWindow(ref);
-  // After an entry is chosen with the keyboard (or at a phone's width), the focus goes to its content;
-  // back at the list, to the entry it came from.
-  const focusNext = useRef<'content' | SettingsEntry | null>(null);
-  useEffect(() => {
-    const next = focusNext.current;
-    focusNext.current = null;
-    if (next !== null) (next === 'content' ? contentRef.current : list.linkOf(next))?.focus();
-  });
+  const focusThen = useOpened({ dialog: ref, content: contentRef, list, entry, waiting, atContent: phone && view === 'entry' });
 
   const close = () => typed.leave(onClose);
   const open = (each: SettingsEntry, keyboard: boolean) => {
     if (isLeaving(each)) return typed.leave(() => goOut(each, user));
     const go = () => {
       list.moveTo(null);
-      if (keyboard || phone) focusNext.current = 'content';
+      if (keyboard || phone) focusThen('content');
       if (each !== current) onChoose(each);
     };
     if (each === entry) go();
@@ -140,7 +158,7 @@ export function SettingsWindow({ board, asked, focus, onChoose, onClose, onFirst
   };
   const back = () =>
     typed.leave(() => {
-      focusNext.current = current;
+      focusThen(current);
       onChoose(null);
     });
 

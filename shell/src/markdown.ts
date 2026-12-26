@@ -136,165 +136,161 @@ function closer(runs: Runs, c: string, from: number, end: number, fits: (at: num
 }
 
 function parseInline(src: string, depth = 0): Inline[] {
-  const runs = index(src);
-  return inlineRange(src, 0, src.length, runs, depth);
+  return inlineRange(src, 0, src.length, index(src), depth);
 }
 
-function inlineRange(src: string, start: number, end: number, runs: Runs, depth: number): Inline[] {
-  const out: Inline[] = [];
-  let text = '';
+/** A piece of text that is read. */
+interface Piece {
+  src: string;
+  end: number;
+  runs: Runs;
+  depth: number;
   /**
    * No bare address starts before this: a start there would run at least as far as one that was
    * already too long, so it would be too long too. This keeps the search for addresses linear.
    */
-  let noAddressBefore = start;
+  noAddressBefore: number;
+}
+
+/** What stands at one place: things, then text, and where it goes on. */
+interface Found {
+  things?: Inline[];
+  text?: string;
+  next: number;
+}
+
+/** What may begin with a character, by that character; null, or none here: it is text. */
+type Reader = (at: number, piece: Piece) => Found | null;
+
+const asText = (text: string): Inline[] => [{ kind: 'text', text }];
+const isDeep = ({ depth }: Piece): boolean => depth >= MAX_DEPTH;
+
+/** What stands between two places of a piece, one level further in. */
+const within = ({ src, runs, depth }: Piece, from: number, to: number): Inline[] => (depth >= MAX_DEPTH ? asText(src.slice(from, to)) : inlineRange(src, from, to, runs, depth + 1));
+
+const escaped: Reader = (at, { src, end }) => {
+  const next = src[at + 1] ?? '';
+  if (at + 1 >= end) return null;
+  if (next === '\n') return { things: [{ kind: 'break' }], next: at + 2 };
+  return PUNCTUATION.test(next) ? { text: next, next: at + 2 } : null;
+};
+
+const named: Reader = (at, { src }) => {
+  const decoded = entity(src, at);
+  return decoded && { text: decoded.text, next: at + decoded.length };
+};
+
+const codeSpan: Reader = (at, { src, end, runs }) => {
+  const length = runs.lengths.get(at) ?? 1;
+  const close = closer(runs, '`', at + length, end, (_, l) => l === length);
+  if (close < 0) return { text: src.slice(at, at + length), next: at + length };
+  let code = src.slice(at + length, close).replace(/\n/g, ' ');
+  if (code.length > 2 && code.startsWith(' ') && code.endsWith(' ') && code.trim()) code = code.slice(1, -1);
+  return { things: [{ kind: 'code', text: code }], next: close + length };
+};
+
+/** Where the run of markers at `at` finds its end; -1 when they are text. */
+function emphasisEnd(at: number, length: number, { src, end, runs }: Piece): number {
+  const c = src[at] ?? '';
+  const opens = (src[at + length] ?? ' ').trim() !== '' && !(c === '_' && WORD.test(src[at - 1] ?? ' '));
+  if (!opens || (c === '~' ? length !== 2 : length > 3)) return -1;
+  return closer(runs, c, at + length + 1, end, (close, l) => {
+    if (l < length && !(length === 3 && l >= 1)) return false;
+    return (src[close - 1] ?? ' ').trim() !== '' && !(c === '_' && WORD.test(src[close + l] ?? ' '));
+  });
+}
+
+const emphasis: Reader = (at, piece) => {
+  const { src, runs } = piece;
+  const c = src[at] ?? '';
+  const length = runs.lengths.get(at) ?? 1;
+  const close = isDeep(piece) ? -1 : emphasisEnd(at, length, piece);
+  if (close < 0) return { text: src.slice(at, at + length), next: at + length };
+  const closing = runs.lengths.get(close) ?? length;
+  const used = Math.min(closing, length);
+  const children = within(piece, at + used, close);
+  const thing: Inline = c === '~' ? { kind: 'del', children } : used === 3 ? { kind: 'strong', children: [{ kind: 'em', children }] } : { kind: used === 2 ? 'strong' : 'em', children };
+  // What is left of a longer closing run is text.
+  return { things: [thing], text: c.repeat(closing - used), next: close + closing };
+};
+
+const linkOrImage: Reader = (at, piece) => {
+  const { src, end, runs } = piece;
+  const image = src[at] === '!';
+  const open = image ? at + 1 : at;
+  const close = isDeep(piece) || src[open] !== '[' ? undefined : runs.brackets.get(open);
+  if (close === undefined || close >= end || src[close + 1] !== '(') return null;
+  const target = destination(src, close + 2, end);
+  if (!target) return null;
+  const safe = safeHref(target.url);
+  const words = src.slice(open + 1, close);
+  // Not an address a link may have: its words only, as text.
+  if (!safe) return { things: image ? asText(words) : within(piece, open + 1, close), next: target.end };
+  const children = image ? imageLabel(words) : within(piece, open + 1, close);
+  return { things: [{ kind: 'link', href: safe.href, host: safe.host, title: target.title, image, children }], next: target.end };
+};
+
+/** An address that stands in the text as it is, as a link; null for one a link may not have. */
+function plainLink(address: string): Inline[] | null {
+  const safe = safeHref(address);
+  return safe && [{ kind: 'link', href: safe.href, host: safe.host, title: '', image: false, children: asText(address) }];
+}
+
+/** `<https://…>`. Raw HTML is shown as it is. */
+const inBrackets: Reader = (at, { src, end }) => {
+  const auto = /^<((?:https?|mailto):[^\s<>]{1,2040})>/.exec(src.slice(at, Math.min(end, at + MAX_URL + 2)));
+  const link = auto && plainLink(auto[1] ?? '');
+  return link && { things: link, next: at + auto[0].length };
+};
+
+const bareAddress: Reader = (at, piece) => {
+  const { src, end } = piece;
+  if (at < piece.noAddressBefore || WORD.test(src[at - 1] ?? ' ')) return null;
+  // Not cut at `end`: an address that runs past it is no address here.
+  const bare = BARE_URL.exec(src.slice(at, Math.min(src.length, at + URL_WINDOW)))?.[0];
+  if (!bare) return null;
+  if (bare.length > MAX_URL) piece.noAddressBefore = at + bare.length - MAX_URL;
+  const link = bare.length > MAX_URL || at + bare.length > end ? null : plainLink(bare);
+  return link && { things: link, next: at + bare.length };
+};
+
+const READERS: Readonly<Record<string, Reader>> = {
+  '\\': escaped,
+  '\n': (at) => ({ things: [{ kind: 'break' }], next: at + 1 }),
+  '&': named,
+  '`': codeSpan,
+  '*': emphasis,
+  _: emphasis,
+  '~': emphasis,
+  '[': linkOrImage,
+  '!': linkOrImage,
+  '<': inBrackets,
+  h: bareAddress,
+  m: bareAddress,
+};
+
+function inlineRange(src: string, start: number, end: number, runs: Runs, depth: number): Inline[] {
+  const piece: Piece = { src, end, runs, depth, noAddressBefore: start };
+  const out: Inline[] = [];
+  let text = '';
   const flush = () => {
     if (text) out.push({ kind: 'text', text });
     text = '';
   };
-  const nested = (from: number, to: number) => (depth >= MAX_DEPTH ? [{ kind: 'text', text: src.slice(from, to) } as Inline] : inlineRange(src, from, to, runs, depth + 1));
-  let i = start;
-  while (i < end) {
+  for (let i = start; i < end; ) {
     const c = src[i] ?? '';
-    const next = src[i + 1] ?? '';
-
-    if (c === '\\' && i + 1 < end) {
-      if (next === '\n') {
-        flush();
-        out.push({ kind: 'break' });
-        i += 2;
-        continue;
-      }
-      if (PUNCTUATION.test(next)) {
-        text += next;
-        i += 2;
-        continue;
-      }
-    }
-
-    if (c === '\n') {
-      flush();
-      out.push({ kind: 'break' });
-      // Trailing spaces of the line before were for a hard break; the break is there already.
-      text = '';
-      i++;
-      continue;
-    }
-
-    if (c === '&') {
-      const decoded = entity(src, i);
-      if (decoded) {
-        text += decoded.text;
-        i += decoded.length;
-        continue;
-      }
-    }
-
-    if (c === '`') {
-      const length = runs.lengths.get(i) ?? 1;
-      const close = closer(runs, '`', i + length, end, (_, l) => l === length);
-      if (close >= 0) {
-        flush();
-        let code = src.slice(i + length, close).replace(/\n/g, ' ');
-        if (code.length > 2 && code.startsWith(' ') && code.endsWith(' ') && code.trim()) code = code.slice(1, -1);
-        out.push({ kind: 'code', text: code });
-        i = close + length;
-        continue;
-      }
-      text += src.slice(i, i + length);
-      i += length;
-      continue;
-    }
-
-    if (c === '*' || c === '_' || c === '~') {
-      const length = runs.lengths.get(i) ?? 1;
-      const before = src[i - 1] ?? ' ';
-      const after = src[i + length] ?? ' ';
-      const opens = after.trim() !== '' && !(c === '_' && WORD.test(before));
-      const usable = c === '~' ? length === 2 : length <= 3;
-      if (opens && usable && depth < MAX_DEPTH) {
-        const close = closer(runs, c, i + length + 1, end, (at, l) => {
-          if (l < length && !(length === 3 && l >= 1)) return false;
-          const prev = src[at - 1] ?? ' ';
-          const following = src[at + l] ?? ' ';
-          return prev.trim() !== '' && !(c === '_' && WORD.test(following));
-        });
-        if (close >= 0) {
-          const closeLength = Math.min(runs.lengths.get(close) ?? length, length);
-          flush();
-          const inner = nested(i + closeLength, close);
-          if (c === '~') out.push({ kind: 'del', children: inner });
-          else if (closeLength === 3) out.push({ kind: 'strong', children: [{ kind: 'em', children: inner }] });
-          else out.push({ kind: closeLength === 2 ? 'strong' : 'em', children: inner });
-          i = close + closeLength;
-          // What is left of a longer closing run is text.
-          const rest = (runs.lengths.get(close) ?? closeLength) - closeLength;
-          if (rest > 0) {
-            text += c.repeat(rest);
-            i += rest;
-          }
-          continue;
-        }
-      }
-      text += src.slice(i, i + length);
-      i += length;
-      continue;
-    }
-
-    if ((c === '[' || (c === '!' && next === '[')) && depth < MAX_DEPTH) {
-      const image = c === '!';
-      const open = image ? i + 1 : i;
-      const close = runs.brackets.get(open);
-      if (close !== undefined && close < end && src[close + 1] === '(') {
-        const target = destination(src, close + 2, end);
-        if (target) {
-          flush();
-          const label = image ? [{ kind: 'text', text: src.slice(open + 1, close) } as Inline] : nested(open + 1, close);
-          const safe = safeHref(target.url);
-          if (safe) {
-            out.push({ kind: 'link', href: safe.href, host: safe.host, title: target.title, image, children: image ? imageLabel(src.slice(open + 1, close)) : label });
-          } else {
-            // Not an address a link may have: its words only, as text.
-            out.push(...(image ? [{ kind: 'text', text: src.slice(open + 1, close) } as Inline] : label));
-          }
-          i = target.end;
-          continue;
-        }
-      }
-    }
-
-    if (c === '<') {
-      const auto = /^<((?:https?|mailto):[^\s<>]{1,2040})>/.exec(src.slice(i, Math.min(end, i + MAX_URL + 2)));
-      const safe = auto ? safeHref(auto[1] ?? '') : null;
-      if (auto && safe) {
-        flush();
-        out.push({ kind: 'link', href: safe.href, host: safe.host, title: '', image: false, children: [{ kind: 'text', text: auto[1] ?? '' }] });
-        i += auto[0].length;
-        continue;
-      }
-      // Raw HTML is shown as it is.
+    const found = READERS[c]?.(i, piece);
+    if (!found) {
       text += c;
       i++;
       continue;
     }
-
-    if ((c === 'h' || c === 'm') && i >= noAddressBefore && !WORD.test(src[i - 1] ?? ' ')) {
-      // Not cut at `end`: an address that runs past it is no address here.
-      const bare = BARE_URL.exec(src.slice(i, Math.min(src.length, i + URL_WINDOW)));
-      if (bare && bare[0].length > MAX_URL) noAddressBefore = i + bare[0].length - MAX_URL;
-      else if (bare && i + bare[0].length <= end) {
-        const safe = safeHref(bare[0]);
-        if (safe) {
-          flush();
-          out.push({ kind: 'link', href: safe.href, host: safe.host, title: '', image: false, children: [{ kind: 'text', text: bare[0] }] });
-          i += bare[0].length;
-          continue;
-        }
-      }
+    if (found.things) {
+      flush();
+      out.push(...found.things);
     }
-
-    text += c;
-    i++;
+    text += found.text ?? '';
+    i = found.next;
   }
   flush();
   return out;
@@ -384,136 +380,151 @@ function startsBlock(line: string): boolean {
   return FENCE.test(line) || HEADING.test(line) || RULE.test(line) || QUOTE.test(line) || BULLET.test(line) || ORDERED.test(line);
 }
 
-function parseBlocks(lines: string[], depth: number): Block[] {
+/** The lines of a text, and the one that is read next. */
+class Lines {
+  at = 0;
+  readonly #all: readonly string[];
+
+  constructor(all: readonly string[]) {
+    this.#all = all;
+  }
+
+  get over(): boolean {
+    return this.at >= this.#all.length;
+  }
+
+  /** The line `ahead` of the next one; empty after the last. */
+  peek(ahead = 0): string {
+    return this.#all[this.at + ahead] ?? '';
+  }
+
+  take(): string {
+    return this.#all[this.at++] ?? '';
+  }
+
+  /** Every line from here on that fits, without the first that does not. */
+  takeWhile(fits: () => boolean): string[] {
+    const from = this.at;
+    while (!this.over && fits()) this.at++;
+    return this.#all.slice(from, this.at);
+  }
+}
+
+/** A kind of block: reads it where one begins, else leaves the lines alone. */
+type BlockReader = (lines: Lines, depth: number) => Block | null;
+
+/** What stands in a block; as it is where that is nested too deep. */
+const inside = (lines: string[], depth: number): Block[] => (depth < MAX_DEPTH ? parseBlocks(lines, depth + 1) : [{ kind: 'paragraph', children: asText(lines.join('\n')) }]);
+
+const codeBlock: BlockReader = (lines) => {
+  const fence = FENCE.exec(lines.peek());
+  if (!fence) return null;
+  lines.take();
+  const marker = fence[1] ?? '```';
+  const ends = (line: string) => /^ {0,3}(`{3,}|~{3,})\s*$/.test(line) && line.trim().startsWith(marker);
+  const body = lines.takeWhile(() => !ends(lines.peek()));
+  const open = lines.over;
+  if (!open) lines.take();
+  return { kind: 'code', lang: (fence[2] ?? '').replace(/[^\w+#.-]/g, '').slice(0, 24), text: body.join('\n'), open };
+};
+
+const heading: BlockReader = (lines) => {
+  const found = HEADING.exec(lines.peek());
+  if (!found) return null;
+  lines.take();
+  return { kind: 'heading', level: (found[1] ?? '#').length, children: parseInline(found[2] ?? '') };
+};
+
+const rule: BlockReader = (lines) => {
+  if (!RULE.test(lines.peek())) return null;
+  lines.take();
+  return { kind: 'rule' };
+};
+
+const quote: BlockReader = (lines, depth) => {
+  const quoted = lines.takeWhile(() => QUOTE.test(lines.peek()));
+  if (quoted.length === 0) return null;
+  return { kind: 'quote', children: inside(quoted.map((line) => QUOTE.exec(line)?.[1] ?? ''), depth) };
+};
+
+const indentOf = (line: string): number => line.length - line.trimStart().length;
+
+/** An item of a list, with the lines that belong to it; null where none begins. */
+function listItem(lines: Lines, depth: number, ordered: boolean): Extract<Block, { kind: 'list' }>['items'][number] | null {
+  const found = (ordered ? ORDERED : BULLET).exec(lines.peek());
+  if (!found) return null;
+  lines.take();
+  const indent = (found[1] ?? '').length;
+  const [marker, gap, words] = ordered ? [(found[2] ?? '').length + 1, found[4] ?? ' ', found[5] ?? ''] : [1, found[3] ?? ' ', found[4] ?? ''];
+  const contentIndent = indent + marker + Math.max(1, Math.min(gap.length, 4));
+  const box = /^\[([ xX])\][ \t]+/.exec(words);
+  const body = [box ? words.slice(box[0].length) : words];
+  // The item goes on while lines are indented under it, or blank before such a line.
+  const isUnder = (line: string) => !blank(line) && indentOf(line) >= Math.min(contentIndent, indent + 2);
+  while (!lines.over) {
+    const next = lines.peek();
+    if (isUnder(next)) body.push(next.slice(Math.min(indentOf(next), contentIndent)));
+    else if (blank(next) && isUnder(lines.peek(1))) body.push('');
+    // A lazy continuation of the item's paragraph.
+    else if (!blank(next) && !startsBlock(next) && !blank(body.at(-1) ?? '')) body.push(next.trim());
+    else break;
+    lines.take();
+  }
+  return { task: box ? box[1] !== ' ' : null, children: inside(body, depth) };
+}
+
+const list: BlockReader = (lines, depth) => {
+  const numbered = BULLET.test(lines.peek()) ? null : ORDERED.exec(lines.peek());
+  const ordered = numbered !== null;
+  const items = [];
+  for (let item = listItem(lines, depth, ordered); item; item = listItem(lines, depth, ordered)) {
+    items.push(item);
+    // A blank line between items keeps the list going.
+    if (!lines.over && blank(lines.peek()) && (ordered ? ORDERED : BULLET).test(lines.peek(1))) lines.take();
+  }
+  return items.length === 0 ? null : { kind: 'list', ordered, start: numbered ? Number(numbered[2]) : 1, items };
+};
+
+/** A table's head is next, and after it the line that divides it from the rows. */
+const isDivided = (lines: Lines): boolean => lines.peek().includes('|') && DELIMITER.test(lines.peek(1)) && lines.peek(1).includes('-');
+
+const alignOf = (spec: string): Align => (spec.startsWith(':') && spec.endsWith(':') ? 'center' : spec.endsWith(':') ? 'right' : spec.startsWith(':') ? 'left' : null);
+
+/** A table: a row, then a delimiter row with as many cells. */
+const table: BlockReader = (lines) => {
+  if (!isDivided(lines)) return null;
+  const [head, specs] = [cells(lines.peek()), cells(lines.peek(1))];
+  if (specs.length !== head.length) return null;
+  lines.take();
+  lines.take();
+  const rows = lines.takeWhile(() => lines.peek().includes('|')).map((line) => {
+    const row = cells(line);
+    return head.map((_, k) => parseInline(row[k] ?? ''));
+  });
+  return { kind: 'table', align: specs.map(alignOf), head: head.map((h) => parseInline(h)), rows };
+};
+
+/** A paragraph: until a blank line or the start of another block. */
+function paragraph(lines: Lines): Block {
+  const first = lines.take().replace(/^ {0,3}/, '');
+  const more = lines.takeWhile(() => !blank(lines.peek()) && !startsBlock(lines.peek()) && !isDivided(lines));
+  // Trailing spaces were a hard break in Markdown; every line break is one here.
+  return { kind: 'paragraph', children: parseInline([first, ...more.map((line) => line.trimStart())].map((line) => line.replace(/[ \t]+$/, '')).join('\n')) };
+}
+
+const BLOCKS: readonly BlockReader[] = [codeBlock, heading, rule, quote, list, table];
+
+function parseBlocks(all: string[], depth: number): Block[] {
+  const lines = new Lines(all);
   const blocks: Block[] = [];
-  let i = 0;
-  while (i < lines.length) {
-    const line = lines[i] ?? '';
-    if (blank(line)) {
-      i++;
+  while (!lines.over) {
+    if (blank(lines.peek())) {
+      lines.take();
       continue;
     }
-
-    const fence = FENCE.exec(line);
-    if (fence) {
-      const marker = fence[1] ?? '```';
-      const body: string[] = [];
-      i++;
-      let open = true;
-      while (i < lines.length) {
-        const current = lines[i] ?? '';
-        if (current.trim().startsWith(marker[0]!.repeat(marker.length)) && /^ {0,3}(`{3,}|~{3,})\s*$/.test(current) && current.trim()[0] === marker[0]) {
-          open = false;
-          i++;
-          break;
-        }
-        body.push(current);
-        i++;
-      }
-      blocks.push({ kind: 'code', lang: (fence[2] ?? '').replace(/[^\w+#.-]/g, '').slice(0, 24), text: body.join('\n'), open });
-      continue;
-    }
-
-    const heading = HEADING.exec(line);
-    if (heading) {
-      blocks.push({ kind: 'heading', level: (heading[1] ?? '#').length, children: parseInline(heading[2] ?? '') });
-      i++;
-      continue;
-    }
-
-    if (RULE.test(line)) {
-      blocks.push({ kind: 'rule' });
-      i++;
-      continue;
-    }
-
-    if (QUOTE.test(line)) {
-      const inner: string[] = [];
-      while (i < lines.length && QUOTE.test(lines[i] ?? '')) {
-        inner.push(QUOTE.exec(lines[i] ?? '')?.[1] ?? '');
-        i++;
-      }
-      blocks.push({ kind: 'quote', children: depth < MAX_DEPTH ? parseBlocks(inner, depth + 1) : [{ kind: 'paragraph', children: [{ kind: 'text', text: inner.join('\n') }] }] });
-      continue;
-    }
-
-    const bullet = BULLET.exec(line);
-    const ordered = bullet ? null : ORDERED.exec(line);
-    if (bullet || ordered) {
-      const isOrdered = Boolean(ordered);
-      const list: Extract<Block, { kind: 'list' }> = { kind: 'list', ordered: isOrdered, start: ordered ? Number(ordered[2]) : 1, items: [] };
-      while (i < lines.length) {
-        const current = lines[i] ?? '';
-        const item = isOrdered ? ORDERED.exec(current) : BULLET.exec(current);
-        if (!item) break;
-        const indent = (item[1] ?? '').length;
-        const markerWidth = isOrdered ? (item[2] ?? '').length + 1 : 1;
-        const gap = isOrdered ? (item[4] ?? ' ') : (item[3] ?? ' ');
-        const contentIndent = indent + markerWidth + Math.max(1, Math.min(gap.length, 4));
-        let first = (isOrdered ? item[5] : item[4]) ?? '';
-        let task: boolean | null = null;
-        const box = /^\[([ xX])\][ \t]+/.exec(first);
-        if (box) {
-          task = box[1] !== ' ';
-          first = first.slice(box[0].length);
-        }
-        const body = [first];
-        i++;
-        // The item goes on while lines are indented under it, or blank before such a line.
-        while (i < lines.length) {
-          const next = lines[i] ?? '';
-          const spaces = next.length - next.trimStart().length;
-          if (!blank(next) && spaces >= Math.min(contentIndent, indent + 2)) {
-            body.push(next.slice(Math.min(spaces, contentIndent)));
-            i++;
-          } else if (blank(next) && i + 1 < lines.length && !blank(lines[i + 1] ?? '') && (lines[i + 1] ?? '').length - (lines[i + 1] ?? '').trimStart().length >= Math.min(contentIndent, indent + 2)) {
-            body.push('');
-            i++;
-          } else if (!blank(next) && !startsBlock(next) && body.length > 0 && !blank(body.at(-1) ?? '')) {
-            // A lazy continuation of the item's paragraph.
-            body.push(next.trim());
-            i++;
-          } else break;
-        }
-        list.items.push({ task, children: depth < MAX_DEPTH ? parseBlocks(body, depth + 1) : [{ kind: 'paragraph', children: [{ kind: 'text', text: body.join('\n') }] }] });
-        // A blank line between items keeps the list going.
-        if (blank(lines[i] ?? 'x') && (isOrdered ? ORDERED : BULLET).test(lines[i + 1] ?? '')) i++;
-      }
-      blocks.push(list);
-      continue;
-    }
-
-    // A table: a row, then a delimiter row with as many cells.
-    const delimiter = lines[i + 1] ?? '';
-    if (line.includes('|') && DELIMITER.test(delimiter) && delimiter.includes('-')) {
-      const head = cells(line);
-      const spec = cells(delimiter);
-      if (spec.length === head.length) {
-        const align: Align[] = spec.map((s) => (s.startsWith(':') && s.endsWith(':') ? 'center' : s.endsWith(':') ? 'right' : s.startsWith(':') ? 'left' : null));
-        i += 2;
-        const rows: Inline[][][] = [];
-        while (i < lines.length && !blank(lines[i] ?? '') && (lines[i] ?? '').includes('|')) {
-          const row = cells(lines[i] ?? '');
-          rows.push(head.map((_, k) => parseInline(row[k] ?? '')));
-          i++;
-        }
-        blocks.push({ kind: 'table', align, head: head.map((h) => parseInline(h)), rows });
-        continue;
-      }
-    }
-
-    // A paragraph: until a blank line or the start of another block.
-    const text: string[] = [line.replace(/^ {0,3}/, '')];
-    i++;
-    while (i < lines.length) {
-      const next = lines[i] ?? '';
-      if (blank(next) || startsBlock(next)) break;
-      if (next.includes('|') && DELIMITER.test(lines[i + 1] ?? '') && (lines[i + 1] ?? '').includes('-')) break;
-      text.push(next.trimStart());
-      i++;
-    }
-    // Trailing spaces were a hard break in Markdown; every line break is one here.
-    blocks.push({ kind: 'paragraph', children: parseInline(text.map((t) => t.replace(/[ \t]+$/, '')).join('\n')) });
+    let block: Block | null = null;
+    for (const read of BLOCKS) if ((block = read(lines, depth))) break;
+    blocks.push(block ?? paragraph(lines));
   }
   return blocks;
 }

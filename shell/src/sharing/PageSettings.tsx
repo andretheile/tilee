@@ -4,7 +4,7 @@ import { useEffect, useId, useState } from 'react';
 import { errorSentence } from '../error-sentence.ts';
 import { loadPage } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
-import { ask, kept, type PageChosen, useKept } from '../server/index.ts';
+import { ask, kept, type PageChosen, type PageSettings, useKept } from '../server/index.ts';
 import { LoadingRows } from '../components/Skeleton.tsx';
 import { CheckIcon, ExternalIcon, SpinnerIcon } from '../components/icons.tsx';
 import { SwitchRow } from '../components/SwitchRow.tsx';
@@ -22,105 +22,40 @@ export function PageSettingsPanel({ picture }: { picture: boolean }) {
   const [chosen, setChosen] = useState<PageChosen>({});
   const known = useKept(pageSettings).value;
   const settings = known ? { ...known, ...chosen } : null;
-  const [about, setAbout] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const ids = { about: useId() };
   useEffect(() => {
     void pageSettings.load();
   }, []);
-  useUnsaved(busy !== 'about' && about !== null && about !== settings?.about);
   if (!settings) return <LoadingRows />;
-  const shown = about ?? settings.about;
-  const left = ABOUT_MAX - [...shown].length;
-  const save = async (key: string, patch: PageChosen) => {
+  /** Whether it is saved. `key`: what the person changed. */
+  const save = async (key: string, patch: PageChosen): Promise<boolean> => {
     setBusy(key);
     setError(null);
     if (key !== 'about') setChosen(patch);
     try {
       const now = await ask('PUT /api/me/page', { body: patch });
       pageSettings.change(() => now);
-      if (key === 'about') setAbout(null);
+      return true;
     } catch (failure) {
       setError(errorSentence(failure));
+      return false;
     } finally {
       setChosen({});
       setBusy(null);
     }
   };
-  const address = settings.url.replace(/^https?:\/\//, '');
+  /** A switch of the page's. */
+  const row = (key: 'enabled' | 'indexing' | 'background' | 'listed') => ({ checked: settings[key], disabled: busy !== null, onChange: (on: boolean) => void save(key, { [key]: on }) });
   return (
     <div className="settings-body page-settings">
-      {settings.unavailable ? (
-        <p className="dialog-notice" role="status">
-          {tx('Your handle, {address}, is a path of this board, so your account cannot have a page there. Everything else works as before.', { address: <code>{address}</code> })}
-        </p>
-      ) : (
-        <section className="settings-section">
-          <SwitchRow
-            label={t('Show my page')}
-            hint={t('Who sees what is decided per tile, in its share dialog: tiles “On my page” for everyone, and more for the people on your lists who are signed in.')}
-            note={settings.enabled ? undefined : t('Your handle and your name become public.')}
-            checked={settings.enabled}
-            disabled={busy !== null}
-            onChange={(on) => void save('enabled', { enabled: on })}
-          />
-          {settings.enabled && (
-            <a
-              className="page-address"
-              href={settings.url}
-              onClick={(event) => {
-                event.preventDefault();
-                loadPage(settings.url);
-              }}
-            >
-              {address}
-            </a>
-          )}
-        </section>
-      )}
-
-      <section className="settings-section">
-        <h3 className="settings-heading">
-          <label htmlFor={ids.about}>{t('A line about you')}</label>
-          {left <= FEW_LEFT && <span className="settings-value">{t('{n} character left|{n} characters left', { n: left })}</span>}
-        </h3>
-        <form
-          className="page-about"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void save('about', { about: shown });
-          }}
-        >
-          <input
-            id={ids.about}
-            className="input"
-            maxLength={ABOUT_MAX}
-            placeholder={t('Shown under your name')}
-            value={shown}
-            onChange={(event) => setAbout(event.target.value)}
-          />
-          <button type="submit" className="button" disabled={busy !== null || about === null || about === settings.about}>
-            {busy === 'about' ? <SpinnerIcon size={12} /> : <CheckIcon size={12} />}
-            {t('Save')}
-          </button>
-        </form>
-      </section>
-
+      <Shown settings={settings} row={row('enabled')} />
+      <AboutLine about={settings.about} busy={busy} onSave={(about) => save('about', { about })} />
       <section className="settings-section page-options">
-        <SwitchRow label={t('Search engines may index it')} checked={settings.indexing} disabled={busy !== null} onChange={(on) => void save('indexing', { indexing: on })} />
-        {picture && <SwitchRow label={t('Show my background picture')} checked={settings.background} disabled={busy !== null} onChange={(on) => void save('background', { background: on })} />}
-        {settings.explore && (
-          <SwitchRow
-            label={t('List it on Explore')}
-            hint={t('Explore lists the pages of this server whose owners chose so.')}
-            checked={settings.listed}
-            disabled={busy !== null}
-            onChange={(on) => void save('listed', { listed: on })}
-          />
-        )}
+        <SwitchRow label={t('Search engines may index it')} {...row('indexing')} />
+        {picture && <SwitchRow label={t('Show my background picture')} {...row('background')} />}
+        {settings.explore && <SwitchRow label={t('List it on Explore')} hint={t('Explore lists the pages of this server whose owners chose so.')} {...row('listed')} />}
       </section>
-
       {settings.enabled && (
         <div className="page-actions">
           <button type="button" className="button" onClick={() => loadPage(settings.url)}>
@@ -137,5 +72,69 @@ export function PageSettingsPanel({ picture }: { picture: boolean }) {
         </p>
       )}
     </div>
+  );
+}
+
+/** Whether the page shows, and its address. */
+function Shown({ settings, row }: { settings: PageSettings; row: { checked: boolean; disabled: boolean; onChange: (on: boolean) => void } }) {
+  const address = settings.url.replace(/^https?:\/\//, '');
+  if (settings.unavailable) {
+    return (
+      <p className="dialog-notice" role="status">
+        {tx('Your handle, {address}, is a path of this board, so your account cannot have a page there. Everything else works as before.', { address: <code>{address}</code> })}
+      </p>
+    );
+  }
+  return (
+    <section className="settings-section">
+      <SwitchRow
+        label={t('Show my page')}
+        hint={t('Who sees what is decided per tile, in its share dialog: tiles “On my page” for everyone, and more for the people on your lists who are signed in.')}
+        note={settings.enabled ? undefined : t('Your handle and your name become public.')}
+        {...row}
+      />
+      {settings.enabled && (
+        <a
+          className="page-address"
+          href={settings.url}
+          onClick={(event) => {
+            event.preventDefault();
+            loadPage(settings.url);
+          }}
+        >
+          {address}
+        </a>
+      )}
+    </section>
+  );
+}
+
+/** The line about the person, which is saved with its own button. `busy`: what is being saved. */
+function AboutLine({ about, busy, onSave }: { about: string; busy: string | null; onSave: (about: string) => Promise<boolean> }) {
+  const id = useId();
+  const [typed, setTyped] = useState<string | null>(null);
+  useUnsaved(busy !== 'about' && typed !== null && typed !== about);
+  const shown = typed ?? about;
+  const left = ABOUT_MAX - [...shown].length;
+  return (
+    <section className="settings-section">
+      <h3 className="settings-heading">
+        <label htmlFor={id}>{t('A line about you')}</label>
+        {left <= FEW_LEFT && <span className="settings-value">{t('{n} character left|{n} characters left', { n: left })}</span>}
+      </h3>
+      <form
+        className="page-about"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void onSave(shown).then((saved) => saved && setTyped(null));
+        }}
+      >
+        <input id={id} className="input" maxLength={ABOUT_MAX} placeholder={t('Shown under your name')} value={shown} onChange={(event) => setTyped(event.target.value)} />
+        <button type="submit" className="button" disabled={busy !== null || typed === null || typed === about}>
+          {busy === 'about' ? <SpinnerIcon size={12} /> : <CheckIcon size={12} />}
+          {t('Save')}
+        </button>
+      </form>
+    </section>
   );
 }

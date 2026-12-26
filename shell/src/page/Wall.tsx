@@ -6,7 +6,7 @@
 // in the page too (`userActivation`, active for some seconds after it), so the clock asks for that. A
 // browser without it knows only the presses on the page itself.
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { ReachBanner } from '../components/Connection.tsx';
 import { ExpandIcon, MoreIcon, ShrinkIcon, WarningIcon } from '../components/icons.tsx';
 import { formatDate, t } from '../i18n/index.ts';
@@ -30,21 +30,90 @@ const OLD_MS = 90_000;
 /** The page loaded by itself (its reload after an update), not by a person: at night it stays black then. */
 const cameByItself = (): boolean => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload';
 
+/** Runs `does` at once, then as long as the wall is there every half minute, and when it is seen again. */
+function useAsking(does: () => void): void {
+  const latest = useRef(does);
+  latest.current = does;
+  useEffect(() => {
+    const ask = () => latest.current();
+    const onVisible = () => document.visibilityState === 'visible' && ask();
+    ask();
+    const clock = window.setInterval(ask, ASK_MS);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(clock);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
+}
+
+/** Keeps the screen on; says whether the browser does so. It takes that away when the page is hidden, and may refuse it (a low battery). */
+function useStaysAwake(): boolean {
+  const [awake, setAwake] = useState(false);
+  const lock = useRef<WakeLockSentinel | null>(null);
+  const isOver = useRef(false);
+  const stayAwake = async () => {
+    if (!canStayAwake || (lock.current && !lock.current.released) || document.visibilityState !== 'visible') return;
+    lock.current = await navigator.wakeLock.request('screen').catch(() => null);
+    if (isOver.current) void lock.current?.release();
+    else setAwake(lock.current !== null);
+  };
+  useAsking(() => void stayAwake());
+  useEffect(() => {
+    isOver.current = false;
+    return () => {
+      isOver.current = true;
+      void lock.current?.release();
+    };
+  }, []);
+  return awake;
+}
+
+/** When the hub last answered while its event stream was up. It is asked by the way, and the stream opened anew where that is dead. */
+function useConfirmed(loadedAt: number): RefObject<number> {
+  const stream = connection.use();
+  const confirmed = useRef(loadedAt);
+  /** The hub did not answer since: a stream that still looks alive may have died with the network. */
+  const missed = useRef(false);
+  // The event stream (re)opened: the page asks for everything again by itself.
+  useEffect(() => {
+    if (stream !== 'live') return;
+    confirmed.current = Date.now();
+    missed.current = false;
+  }, [stream]);
+  const asking = useRef(false);
+  const hubAnswers = async () => {
+    if (asking.current || auth.get() === 'signed-out') return;
+    asking.current = true;
+    try {
+      const answer = await hubFetch('/api/health', { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
+      if (!answer.ok) return;
+      const live = connection.get() === 'live' && !missed.current;
+      if (live) confirmed.current = Date.now();
+      else if (missed.current || Date.now() - confirmed.current > OLD_MS) reconnect();
+    } catch {
+      missed.current = true;
+    } finally {
+      asking.current = false;
+    }
+  };
+  useAsking(() => void hubAnswers());
+  return confirmed;
+}
+
 export function Wall() {
   const [signedIn, stream] = [auth.use(), connection.use()];
   const [night] = useState(readNight);
   const [button, setButton] = useState(false);
   const [black, setBlack] = useState(false);
   const [open, setOpen] = useState(false);
-  const [awake, setAwake] = useState(false);
   /** Since when what shows is not confirmed any more; null while it is current. */
   const [oldSince, setOldSince] = useState<number | null>(null);
   const [loadedAt] = useState(() => Date.now());
   const touched = useRef(cameByItself() ? 0 : loadedAt);
-  /** When the hub last answered while its event stream was up. */
-  const confirmed = useRef(loadedAt);
-  /** The hub did not answer since: a stream that still looks alive may have died with the network. */
-  const missed = useRef(false);
+  const awake = useStaysAwake();
+  const confirmed = useConfirmed(loadedAt);
+  useAsking(() => void reloadWall(Date.now() - Math.max(touched.current, loadedAt)));
 
   const tick = useRef(() => {});
   tick.current = () => {
@@ -61,9 +130,7 @@ export function Wall() {
     tick.current();
   }, []);
   useEffect(() => {
-    const onTick = () => tick.current();
-    onTick();
-    const clock = window.setInterval(onTick, 1000);
+    const clock = window.setInterval(() => tick.current(), 1000);
     window.addEventListener('pointerdown', touch, true);
     window.addEventListener('keydown', touch, true);
     return () => {
@@ -72,59 +139,8 @@ export function Wall() {
       window.removeEventListener('keydown', touch, true);
     };
   }, [touch]);
-
-  // The event stream (re)opened: the page asks for everything again by itself.
-  useEffect(() => {
-    if (stream !== 'live') return;
-    confirmed.current = Date.now();
-    missed.current = false;
-    tick.current();
-  }, [stream]);
-
-  useEffect(() => {
-    let lock: WakeLockSentinel | null = null;
-    let asking = false;
-    let ended = false;
-    /** The browser takes the lock away when the page is hidden, and may refuse it (a low battery). */
-    const stayAwake = async () => {
-      if (!canStayAwake || (lock && !lock.released) || document.visibilityState !== 'visible') return;
-      lock = await navigator.wakeLock.request('screen').catch(() => null);
-      if (ended) void lock?.release();
-      else setAwake(lock !== null);
-    };
-    const hubAnswers = async () => {
-      if (asking || auth.get() === 'signed-out') return;
-      asking = true;
-      try {
-        const answer = await hubFetch('/api/health', { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
-        if (ended || !answer.ok) return;
-        const live = connection.get() === 'live' && !missed.current;
-        if (live) confirmed.current = Date.now();
-        else if (missed.current || Date.now() - confirmed.current > OLD_MS) reconnect();
-      } catch {
-        missed.current = true;
-      } finally {
-        asking = false;
-      }
-    };
-    const ask = () => {
-      void stayAwake();
-      void hubAnswers();
-      void reloadWall(Date.now() - Math.max(touched.current, loadedAt));
-    };
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') ask();
-    };
-    ask();
-    const clock = window.setInterval(ask, ASK_MS);
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      ended = true;
-      window.clearInterval(clock);
-      document.removeEventListener('visibilitychange', onVisible);
-      void lock?.release();
-    };
-  }, [loadedAt]);
+  // At once, and when the stream comes back, not only with the next second.
+  useEffect(() => tick.current(), [stream]);
 
   return (
     <>
