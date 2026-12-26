@@ -270,7 +270,7 @@ async fn a_board_comes_back_as_it_was_published() {
 async fn a_look_goes_into_the_workspace_and_comes_back() {
     let hub = with_notes().await;
     let look = r##"{ "title": "Slate", "base": "lines", "light": { "bg": "#ffffff", "surface": "#ffffff", "fg": "#101820", "muted": "#303840", "border": "#303840" }, "dark": { "bg": "#101820", "surface": "#101820", "fg": "#ffffff", "muted": "#d0d8e0", "border": "#d0d8e0" } }"##;
-    hub.boards.change(&session("cara"), Edit::Look { name: "slate".try_into().unwrap(), text: Some(look.into()) }).await.unwrap();
+    hub.boards.change(&session("cara"), Edit::Look { name: "slate".try_into().unwrap(), text: Some(look.into()), wear: None }).await.unwrap();
     assert_eq!(hub.asks("cara", "PUT", "/api/theme", r#"{ "version": 1, "style": "lines", "look": "slate" }"#).await.0, 202);
     pairs(&hub).await;
     let handed = handed(&hub).await;

@@ -481,7 +481,7 @@ async fn remove_look(State(boards): State<Boards>, caller: Caller, Path(name): P
     let name: Option<TileName> = name.try_into().ok();
     let draft = boards.board(&caller.account, View::Draft).await?;
     let name = name.filter(|name| draft.looks.has(name)).ok_or_else(|| Refusal::missing("unknown_look", "there is no such look on the board"))?;
-    Ok(boards.change(&caller, Edit::Look { name, text: None }).await?.answer())
+    Ok(boards.change(&caller, Edit::Look { name, text: None, wear: None }).await?.answer())
 }
 
 /// The text of a look's file, before it is on the board: what the board would show of it, or everything that is wrong.

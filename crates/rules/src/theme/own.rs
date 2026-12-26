@@ -90,6 +90,13 @@ impl Looks {
         self.0.get(name)?.as_deref()
     }
 
+    /// The same with this one, in the place of what has the name.
+    #[must_use]
+    pub fn with(mut self, name: TileName, look: OwnLook) -> Self {
+        self.0.insert(name, Some(Arc::new(look)));
+        self
+    }
+
     /// Those that can be worn.
     pub fn iter(&self) -> impl Iterator<Item = (&TileName, &OwnLook)> {
         self.0.iter().filter_map(|(name, look)| Some((name, look.as_deref()?)))

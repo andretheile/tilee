@@ -61,6 +61,15 @@ impl Changed {
         (StatusCode::ACCEPTED, Json(said)).into_response()
     }
 
+    /// The id under which the pages hear how it went.
+    #[must_use]
+    pub fn id(&self) -> &str {
+        match &self.0 {
+            Made::Here { outcome, .. } => &outcome.id,
+            Made::Asked { trigger, .. } => trigger,
+        }
+    }
+
     /// The name of a tile that was taken, once it is on the board; `None` when it did not get there.
     pub async fn tile(self) -> Option<TileName> {
         match self.0 {
@@ -228,7 +237,7 @@ impl Boards {
             Some(Edit::Layout(layout)) => Plan::layout(layout, self.0.placed.unseen(account, self.0.kit.clock.now())),
             Some(Edit::Page(order)) => Plan::page(order),
             Some(Edit::Theme(theme)) => Plan::theme(theme),
-            Some(Edit::Look { name, text }) => Plan::look(name, text),
+            Some(Edit::Look { name, text, wear }) => Plan::look(name, text, wear),
             Some(Edit::Take(take)) => Plan::take(take, texts, &self.0.kit.look(account, |own| Ok(own.tiles_with_data()?)).await?)?,
             Some(Edit::Remove(tile)) => Plan::remove(tile, texts)?,
             Some(Edit::Restore { state, tile }) => self.back_to(account, state, tile).await?,
