@@ -45,8 +45,9 @@ export async function freePorts() {
  * The hub's settings: server mode, this machine only, no outside service (no mail, no Telegram, no
  * embedding service, no gallery but the one the build carries), the provisioner's socket in `dir`
  * (nothing sleeps until a provisioner says in its inventory that it starts and stops workspaces).
+ * `env` goes over all of these, for a scenario whose server is set up in another way.
  */
-export function hubEnv({ dir, dataDir, ports, accounts }) {
+export function hubEnv({ dir, dataDir, ports, accounts, env = {} }) {
   return {
     PATH: process.env.PATH,
     HOME: process.env.HOME,
@@ -67,11 +68,12 @@ export function hubEnv({ dir, dataDir, ports, accounts }) {
     MAX_WORKSPACES: String(Math.min(1000, Math.max(8, accounts + 10))),
     PROVISIONER_SOCKET: path.join(dir, 'hub.sock'),
     SLEEP_AFTER: '1',
+    ...env,
   };
 }
 
 export class HubProcess {
-  /** @param {{ dir: string, dataDir: string, accounts: number, log?: (line: string) => void }} options */
+  /** @param {{ dir: string, dataDir: string, accounts: number, env?: Record<string, string>, log?: (line: string) => void }} options */
   constructor(options) {
     this.options = { log: () => {}, ...options };
     this.child = null;

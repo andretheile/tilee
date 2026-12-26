@@ -5,7 +5,7 @@
 // chosen by `by(fact, yes, unknown, no)`. Every sentence was checked against the product when it was
 // written: a change of what a person sees changes the part that tells of it.
 
-import { by, label as b, plain, type HelpFacts, type HelpWriter } from '../../help.ts';
+import { by, label as b, plain, type HelpFacts, type HelpWriter } from './writing.ts';
 import { t } from '../index.ts';
 import { settingsPlace as at } from '../../settings-place.ts';
 

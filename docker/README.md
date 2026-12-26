@@ -202,7 +202,7 @@ Each of these goes in `.env`, is optional, and reaches the hub through `compose.
 | `MAX_WORKSPACES` | How many workspaces this server runs. A workspace on the server, an account made by an invitation and an open invitation each take a place; with none left, no invitation and no such workspace can be made | `8` |
 | `MAX_ACCOUNTS` | How many accounts the server holds, persons and page accounts together (1 to 100000) | `1000` |
 | `MAX_PEOPLE` | How many people the server holds: persons' accounts, page accounts not counted (1 to 100000, at most `MAX_ACCOUNTS`, which still counts every account). A new person needs room under both | no such limit: `MAX_ACCOUNTS` alone |
-| `MAX_SIGNUPS_PER_DAY` | How many codes open sign-ups may ask for in 24 hours, from everyone together (0 to 1000); besides, at most 5 a day from one client address (an IPv6 /64), and no second code to one address within 10 minutes | `100` |
+| `MAX_SIGNUPS_PER_DAY` | How many codes open sign-ups may ask for in 24 hours, from everyone together (0 to 1000); besides, at most 5 a day from one client address (an IPv6 /64), and no second code to one address within 10 minutes. `MAIL_PER_HOUR` ([Mail](#mail)) limits them by the hour too | `100` |
 | `ACCOUNTS_LEFT_SHOWN` | `on`: with `REGISTRATION=open`, the sign-in page and the first screen of the sign-up say how many people's accounts are left (of `MAX_PEOPLE`, and of `MAX_ACCOUNTS`; "99 boards are left on this server"), and with none left, that none is. This tells anyone how many accounts the server has. `off`: no number. Without open registration it does nothing | `on` |
 | `MAX_PAGE_ACCOUNTS` | How many page accounts (an account for a thing, such as a club) one person may manage | `5` |
 | `PAGES` | `on`: every account may switch on a public page of its own at `https://BOARD_HOST/<handle>` and choose per tile what is on it. Nothing becomes public by this switch alone. `off` again: no page exists, and what accounts chose is kept for when it comes back | `off` |
@@ -237,6 +237,19 @@ Each of these goes in `.env`, is optional, and reaches the hub through `compose.
 | `CLIENT_ADDRESS_HEADER` | Behind a CDN, the header with the visitor's own address (`CF-Connecting-IP`), believed from `TRUSTED_PROXIES` only; with Traefik only together with `TRAEFIK_SOURCE_RANGE` ([Behind Cloudflare](#behind-cloudflare)); never read with Caddy | none |
 
 Fixed for the container and not in `.env`: `MODE=server`, `HOST=0.0.0.0`, `DATA_DIR=/data`, `ALLOWED_HOSTS=hub:4400` (in `compose.yaml`), and `PORT=4400`, `WIDGET_PORT=4401` and where the page and the gallery are (in the image). Where your relay, identity provider or another server has a certificate of your own authority, mount its certificate (PEM) into the hub with a compose file of yours that also sets `EXTRA_CA_FILE` to it: the hub then believes it beside the public ones. The settings of the optional parts are in their sections below; the settings for workspaces made by hand (`BOARD_WS_…`) are in [Workspaces](#workspaces). `e2e/scripts/settings.test.ts` fails when the hub reads a setting that the compose files do not pass, or the other way round.
+
+### Before many people come
+
+With `REGISTRATION=open`, a link to your server in a place that many read brings hundreds of people within an hour. The hub takes that: on 4 processors, 80 new visitors a second kept nobody waiting (`rush` in [`eval/STRESS.md`](../eval/STRESS.md)). What turns people away are the limits, which are low until you set them, and they belong together:
+
+| What a person does | What limits it | What to set |
+|---|---|---|
+| Asks for the code that a sign-up needs | A quarter of `MAIL_PER_HOUR` (15 an hour when not set) and `MAX_SIGNUPS_PER_DAY` | `MAIL_PER_HOUR` to four times as many as may sign up in an hour, as far as your mail service sends that many: ask it for its limit first |
+| Makes the account | `MAX_PEOPLE`, `MAX_ACCOUNTS` | An account whose board is on the hub costs little, so this can be high |
+| Asks for a workspace on your server | `MAX_WORKSPACES`, then `PROVISION_MAX_WORKSPACES` and `PROVISION_CREATES_PER_DAY` | `MAX_WORKSPACES` to as many as you want to run for good, and the other two no lower. With no place left, people keep their board on the hub and can connect a workspace of their own |
+| Uses it | `PROVISION_MEMORY_BUDGET` | No more than the machine has beside everything else that runs on it. Beyond the budget, people wait; beyond the machine's memory, the kernel ends programs, and the hub may be one of them |
+
+Behind a proxy, look first that the hub sees each visitor's own address ([Behind Cloudflare](#behind-cloudflare)): if all seem to come from one, 5 can sign up in a day. While they come, `docker logs board-hub 2>&1 | grep -E 'hour-full|signups-full'` shows whether the limits turn anyone away.
 
 ### Tiles' libraries
 
@@ -296,7 +309,7 @@ scripts/up --no-build
 | `SMTP_USER` | The relay's login | required |
 | `SMTP_TLS` | `starttls` or `tls`; plain connections are never used | `starttls` |
 | `SMTP_PORT` | The relay's port | `587` with `starttls`, `465` with `tls` |
-| `MAIL_PER_HOUR` | Mails per hour in all, codes and notices together. Codes for a new password, which anyone can ask for, take at most half of it; open sign-ups and the channels' mails at most a quarter each | `60` |
+| `MAIL_PER_HOUR` | Mails per hour in all, codes and notices together. Codes for a new password and those for open sign-ups, which anyone can ask for, and the channels' mails take at most a quarter each, so that `60` lets 15 people an hour sign up. Whoever comes when a quarter is used up is told in how many minutes there is room again ([Before many people come](#before-many-people-come)) | `60` |
 | `ADMIN_MAIL` | Where reports to the administrators go, such as a workspace that could not be made | none: no reports |
 
 Mail is set up when `MAIL_FROM`, `SMTP_HOST`, `SMTP_USER` and `SMTP_PASSWORD_FILE` are all set; with only some of them the hub refuses to start.
@@ -313,6 +326,7 @@ docker exec board-hub tilee-hub admin mail-status
 **What the log shows.** `docker logs board-hub 2>&1 | grep -E '^(mail|codes)\.'`:
 
 - at every start `mail.ready <host>:<port> <tls>` or `mail.unreachable … : <step> <code>`, and `mail.no-privacy-notice` while there is none. Mail counts as down only while the relay cannot be reached or refuses the hub's login (`mail.down …`); the hub checks again when a send fails before its message, and every 5 minutes while mail is down. A relay that refuses one message or one recipient takes nothing down;
+- `mail.hour-full for=sign-ups MAIL_PER_HOUR=…` when the mails of the hour, or a quarter of them, are used up and somebody was turned away: raise the setting if they were people;
 - `codes.started <purpose> ref=<8 hex>`, `codes.resent`, `codes.wrong … left=<n>`, `codes.verified`, `codes.expired … by=time|tries`;
 - `mail.code ref=… ok`, or `mail.code ref=… failed: <step> <code> try=<n>`; `mail.refused code reply=<step> <code> try=<n>` when the relay refused the message itself. A code asked for an address without an account sends no mail but takes its turn at the relay all the same and is logged alike, so that the log does not tell which addresses have an account;
 - `mail.sent <kind> ref=… reply=250 …`, `mail.failed <kind> ref=… reply=<step and code> try=<n>`, and `mail.dropped` for a mail not sent within 5 minutes.
@@ -951,7 +965,7 @@ In `.env`, each optional; `scripts/start-provisioner` hands them to the containe
 | `PROVISION_MEMORY`, `PROVISION_CPUS`, `PROVISION_PIDS` | The limits of each workspace it makes (by hand, `scripts/add-workspace` defaults to `2g`) | `1536m`, `2`, `1024` |
 | `PROVISION_ALLOWANCE` | The allowance for each workspace's file space and database | `8g` |
 | `PROVISION_MAX_WORKSPACES` | How many workspace containers this machine holds, those made by hand included | `8` |
-| `PROVISION_MEMORY_BUDGET` | What the memory limits of all workspace containers may come to together, those made by hand included | `12g` |
+| `PROVISION_MEMORY_BUDGET` | What the memory limits of all workspace containers may come to together, those made by hand included. A new workspace that does not fit waits until another one sleeps or goes; while one waits, a workspace sleeps after 2 minutes without use, and `ADMIN_MAIL` hears of the first | `12g` |
 | `PROVISION_CREATES_PER_DAY`, `PROVISION_REMOVES_PER_DAY` | No more creates or removals start within 24 hours; one beyond is held until the window allows it or you `release` it | `10`, `2` |
 | `PROVISION_GRACE_DAYS` | How long the volumes of a removed workspace are kept before they are deleted | `7` |
 | `PROVISION_SLEEP` | `on`: it stops and starts workspaces that sleep, only those it made or that you allowed with `allow-sleep`. `off`: every start and stop job is refused. Wake what sleeps (`wake` in the admin CLI) before you switch it off | `off` |

@@ -39,7 +39,7 @@ export function useGalleryView(values: readonly GalleryFilter[]) {
 /** The filter by kind; `values` are the kinds a page offers. */
 function GalleryFilters({ filter, values, onFilter }: { filter: GalleryFilter; values: readonly GalleryFilter[]; onFilter: (filter: GalleryFilter) => void }) {
   const name = useId();
-  // One row that scrolls sideways on a phone (styles.css): the chosen segment is scrolled into it.
+  // One row that scrolls sideways on a phone (gallery.css): the chosen segment is scrolled into it.
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const box = row.current;

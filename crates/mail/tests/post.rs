@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 use tempfile::TempDir;
+use tilee_kit::limits::Wait;
 use tilee_kit::settings::Env;
 use tilee_kit::{Answer, Clock, Console, Everyone, Kit, Log, Refusal, Time, Tuning, numbers};
 use tilee_mail::{CodeFor, Post, Posted};
@@ -243,7 +244,7 @@ async fn nothing_goes_out_of_a_step_that_is_not_kept() {
     assert_eq!((world.relay.connections(), hub.waiting().await), (1, 0));
     // Nor did it take the hour's one place.
     assert_eq!(hub.answer("anna@example.org", CodeFor::Known, Some(CODE)).await, Posted::Yes);
-    assert_eq!(hub.answer("anna@example.org", CodeFor::Known, Some(CODE)).await, Posted::NotNow);
+    assert_eq!(hub.answer("anna@example.org", CodeFor::Known, Some(CODE)).await, Posted::Full(Wait(Duration::from_secs(60 * 60))));
 }
 
 #[tokio::test]
@@ -398,16 +399,21 @@ async fn nobody_can_tell_a_code_that_goes_to_nobody_from_another() {
 async fn a_quarter_of_the_hour_is_for_what_anybody_can_ask_for() {
     let world = World::new().await;
     let hub = world.hub(&[("MAIL_PER_HOUR", "8")]).await.with("anna", Some("anna@example.org")).await;
+    let full = Posted::Full(Wait(Duration::from_secs(60 * 60)));
+    hub.log();
     for what in [CodeFor::NewPassword, CodeFor::OpenSignUp] {
         // A code that goes to nobody counts too.
         let asked = [hub.answer("a@example.org", what, None).await, hub.answer("b@example.org", what, Some(CODE)).await, hub.answer("c@example.org", what, None).await];
-        assert_eq!(asked, [Posted::Yes, Posted::Yes, Posted::NotNow]);
+        assert_eq!(asked, [Posted::Yes, Posted::Yes, full]);
     }
-    assert_eq!([hub.tell("anna", TOLD).await, hub.tell("anna", TOLD).await, hub.tell("anna", TOLD).await], [Posted::Yes, Posted::Yes, Posted::NotNow]);
+    assert_eq!([hub.tell("anna", TOLD).await, hub.tell("anna", TOLD).await, hub.tell("anna", TOLD).await], [Posted::Yes, Posted::Yes, full]);
     assert_eq!(hub.answer("a@example.org", CodeFor::Known, Some(CODE)).await, Posted::Yes);
     // What has to be said goes out in any case, and counts.
     assert_eq!([hub.tell("anna", ADDED).await, hub.tell("anna", ADDED).await], [Posted::Yes, Posted::Yes]);
-    assert_eq!(hub.answer("a@example.org", CodeFor::Known, Some(CODE)).await, Posted::NotNow);
+    assert_eq!(hub.answer("a@example.org", CodeFor::Known, Some(CODE)).await, full);
+    // Whoever runs the server hears it, but no more than once a minute.
+    let log: Vec<_> = hub.log().into_iter().filter(|line| line.starts_with("mail.hour-full")).collect();
+    assert_eq!(log, ["mail.hour-full for=new-passwords MAIL_PER_HOUR=8 minutes=60"]);
     hub.later(60 * MINUTE).await;
     assert_eq!(hub.answer("a@example.org", CodeFor::NewPassword, Some(CODE)).await, Posted::Yes);
 }

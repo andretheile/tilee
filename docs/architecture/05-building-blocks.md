@@ -492,6 +492,7 @@ flowchart LR
 - **It hears of changes on one stream** (`GET /api/events`) and never talks to a workspace.
 - **It stands between a tile and everything else.** A tile has `window.board`, a small script the hub puts into every tile's document, which talks to the page by `postMessage`. The page reads and writes the tile's data at the hub. The tile never sees the session, nor who is looking.
 - **Every look** is a set of values and one style sheet ([`DESIGN.md`](../../DESIGN.md)); **every text** is there in English and German (`shell/src/i18n/`).
+- **Its styles** are a file for each part, in the part's folder. `shell/src/styles.css` lists them in the order of the parts, because of two equally strong rules the later one wins; what changes the parts afterwards (the older styles, narrow and touch screens, the looks) comes after them.
 
 **Its parts** know what lies below them, and an area never knows the area beside it: `shell/test/modules.test.ts` has the parts in their order and holds this. An area is one folder with one door, its `index.ts`; a part of the page that loads on its own brings of an area only the files behind the names it takes there. The table below names those that have theirs. The other areas still lie in `shell/src/components` and reach each other and the hub through `client.ts`, which every area that gets its folder makes smaller; the test counts what is left to undo, and the count only goes down.
 
@@ -503,6 +504,7 @@ flowchart LR
 | **notes** | The window with what an assistant knows, the tile Memory and its graph, and the notes that people show each other | How the notes of all assistants become one picture, when they are read again, and what is done to one: put right, forgotten, shown or taken back |
 | **gallery** | The page of tiles to take, for visitors too, and the first tiles for a new board. The cards under the builder's answers: what it found there instead of building, and a tile's copy for others. The window of a tile's update, the copies in a tile's Share window, and the administrators' proposals | How a take or an update goes step by step, that there is one at a time, and that the hub hears back by its hash exactly what the person was shown |
 | **workbench** | What a tile of the person's own has besides its page (its set-up, jobs, script, the yes to run at home), the cards for keys, jobs and projects under an answer, and the settings of all of it: keys, projects, connectors, the mailbox, the database, sources, where the AI runs | Where a value goes and what it is encrypted for, how a script that connects a service goes step by step, and which answers of the hub are kept, for how long |
+| **help** | The help at `/help` and the documentation below it, loaded only there | What this server offers and so what the text says, the search, and going to a place in a text that is still on its way |
 | **page** | The page, put together: it fills the places, and gives an area what it has to know of the others. For each kind of entry behind the bell its words and its buttons, which lead into every area (`shell/src/page/notices`) | |
 
 ## Inside storage
