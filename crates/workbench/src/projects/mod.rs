@@ -22,6 +22,7 @@ use std::time::Duration;
 use tilee_kit::limits::Rate;
 use tilee_kit::{Account, Answer, Kit, Own, Refusal};
 use tilee_rules::projects::Name;
+use tilee_rules::triggers::ProjectRemove;
 use tilee_workspaces::{Trigger, Workspaces};
 
 use crate::notices::List;
@@ -32,10 +33,10 @@ use settings::Theirs;
 use taken::Taken;
 
 pub(crate) use archived::Archived;
-pub(crate) use request::Kind as Change;
 pub(crate) use routes::routes;
 pub(crate) use settings::Proposer;
 pub use taken::{Goes, Made, SetUp, Standing, TakenTile, standing};
+pub(crate) use tilee_rules::projects::Kind as Change;
 
 /// The projects of all accounts, for whoever sets one up with a tile of others.
 pub struct Projects {
@@ -129,7 +130,7 @@ impl Projects {
         if had_values {
             self.sends_values(own, true)?;
         }
-        crate::tells(&self.workspaces, own, Trigger::new("project-remove").with("name", name));
+        crate::tells(&self.workspaces, own, Trigger::new(ProjectRemove { name: name.clone() }));
         self.changes(own);
         Ok(())
     }

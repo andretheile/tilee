@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tilee_clock::Clock;
 
-use super::contents::{self, Bound, Grant, Granted};
+use super::contents::{self, Bound, Granted};
 use super::server::{Reach, Server};
 use super::watch::{Sessions, Watch};
 use super::{SOCKETS, say, spaced, volume};
@@ -26,6 +26,7 @@ use crate::ids::Account;
 use crate::refusal::{About as _, Refusal, Result};
 use crate::step::Step;
 use crate::wire;
+use tilee_rules::triggers::Grant;
 
 pub const NONE_YET: &str = "no database yet";
 /// Who may be `db`, such as a script of the administrator's, asks here for a database or for its removal.

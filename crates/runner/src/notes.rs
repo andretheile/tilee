@@ -4,8 +4,8 @@
 
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
+use tilee_rules::triggers::Carried;
 
-use serde::de::DeserializeOwned;
 use tilee_clock::Time;
 use tilee_log::Log;
 use tilee_rules::notes::{Answer, Refusal, Refused};
@@ -38,15 +38,15 @@ impl NotesPage {
     }
 
     pub fn answer(&self, kinds: &mut Kinds) {
-        self.on(kinds, "notes-list", Asked::List);
-        self.on(kinds, "notes-page", Asked::Page);
-        self.on(kinds, "notes-entries", Asked::Entries);
-        self.on(kinds, "notes-change", Asked::Change);
+        self.on(kinds, Asked::List);
+        self.on(kinds, Asked::Page);
+        self.on(kinds, Asked::Entries);
+        self.on(kinds, Asked::Change);
     }
 
-    fn on<T: DeserializeOwned + 'static>(&self, kinds: &mut Kinds, kind: &'static str, asked: fn(T) -> Asked) {
+    fn on<T: Carried + 'static>(&self, kinds: &mut Kinds, asked: fn(T) -> Asked) {
         let this = self.clone();
-        kinds.add_answering(kind, move |id, carried| this.clone().tell(id, asked(carried)));
+        kinds.add_answering(move |id, carried| this.clone().tell(id, asked(carried)));
     }
 
     async fn tell(self, id: Id, asked: Asked) -> triggers::Answer {

@@ -26,7 +26,9 @@ use tilee_channels::{Asker, Notice, NoticeTile};
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Answer, Caller, Everyone, Refusal, Time};
 use tilee_rules::Language;
+use tilee_rules::hash::Sha256;
 use tilee_rules::playbook::problems;
+use tilee_rules::triggers::PlaybookSet;
 use tilee_workspaces::{Trigger, Why};
 
 use crate::Chat;
@@ -299,10 +301,10 @@ impl Chat {
     /// Switches one off, at once as far as the assistant is concerned. The answer has the id of what the workspace is asked,
     /// if it is there.
     async fn switches_off(&self, account: &Arc<str>, tile: &str, why: Option<Stopped>) -> Answer<(Seen, Option<String>)> {
-        let draft = self.boards.board(account, View::Draft).await?;
+        let draft = self.boards.current(account, View::Draft).await?;
         let (chat, of, name) = (self.clone(), Arc::clone(account), tile.to_owned());
         let set = self.kit.change_all(move |everyone| {
-            let draft = chat.boards.here(&of, View::Draft).unwrap_or(draft);
+            let draft = draft.now();
             match (Off::of(everyone, &of, &name)?, draft.playbook(&name).filter(|_| draft.has(&name))) {
                 (Some(_), _) if !draft.has(&name) => return Err(none(&name)),
                 (Some(_), _) if chat.switches.asked(&of, &name) == Some(true) => return Err(busy()),
@@ -334,11 +336,11 @@ impl Chat {
     async fn switches_on(&self, caller: &Caller, tile: &str, sha256: String) -> Answer<(Seen, Option<String>)> {
         let account = &caller.account;
         self.workspaces.wake(account, Why::Setting).await;
-        let draft = self.boards.board(account, View::Draft).await?;
+        let draft = self.boards.current(account, View::Draft).await?;
         let (chat, of, name, still) = (self.clone(), Arc::clone(account), tile.to_owned(), caller.clone());
         let set = self.kit.change_all(move |everyone| {
             still.still(everyone)?;
-            let draft = chat.boards.here(&of, View::Draft).unwrap_or(draft);
+            let draft = draft.now();
             let off = Off::of(everyone, &of, &name)?.filter(|_| draft.has(&name)).ok_or_else(|| none(&name))?;
             if off.sha256 != sha256 {
                 return Err(Refusal::conflict("changed", "the instructions are not the ones shown any more: read them again before you switch them on"));
@@ -366,8 +368,8 @@ impl Chat {
         });
         let (off, draft) = set.await?;
         let mut asked = None;
-        if let Some(Off { text, sha256, .. }) = off {
-            let trigger = Trigger::new("playbook-set").with("widget", tile).with("on", true).with("text", text).with("sha256", sha256);
+        if let Some(Off { text, .. }) = off {
+            let trigger = Trigger::new(PlaybookSet { widget: tile.try_into().map_err(|_| none(tile))?, on: true, sha256: Some(Sha256::of(&text)), text: Some(text) });
             let offline = || Refusal::conflict("workspace_offline", "your workspace is offline, so the instructions stay off; switch them on when it is online");
             asked = Some(self.asks_for_switch(account, tile, true, trigger).await.ok_or_else(offline)?);
             self.shows_playbooks(account);
@@ -379,10 +381,11 @@ impl Chat {
 
     /// Has the workspace delete one that is off, unless it was asked already: the id of that, if it is there.
     async fn deletes(&self, account: &Arc<str>, tile: &str) -> Option<String> {
+        let widget = tile.try_into().ok()?;
         if !self.switches.asks(account, tile, false) {
             return None;
         }
-        self.asks_for_switch(account, tile, false, Trigger::new("playbook-set").with("widget", tile).with("on", false)).await
+        self.asks_for_switch(account, tile, false, Trigger::new(PlaybookSet { widget, on: false, text: None, sha256: None })).await
     }
 
     async fn asks_for_switch(&self, account: &Arc<str>, tile: &str, on: bool, trigger: Trigger) -> Option<String> {
@@ -446,14 +449,14 @@ impl Chat {
         if stored.view != View::Draft {
             return;
         }
-        let (chat, account, draft) = (self.clone(), Arc::clone(&stored.account), Arc::clone(&stored.now));
+        let (chat, account) = (self.clone(), Arc::clone(&stored.account));
         self.kit.work.begin(async move {
-            let (settles, of) = (chat.clone(), Arc::clone(&account));
-            let settled = chat.kit.change_all(move |everyone| {
-                // It may be yet another one by now.
-                let draft = settles.boards.here(&of, View::Draft).unwrap_or(draft);
-                settles.settles(everyone, &of, &draft)
-            });
+            // It may be yet another one by now.
+            let settled = async {
+                let draft = chat.boards.current(&account, View::Draft).await?;
+                let (settles, of) = (chat.clone(), Arc::clone(&account));
+                chat.kit.change_all(move |everyone| settles.settles(everyone, &of, &draft.now())).await
+            };
             match settled.await {
                 Ok(again) => chat.delete_all(&account, again).await,
                 Err(refusal) => chat.kit.log.warn("playbook-not-kept", &[("error", &refusal)]),

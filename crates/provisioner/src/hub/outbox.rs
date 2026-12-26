@@ -126,8 +126,9 @@ mod tests {
         format!("pj_{number:022}").as_str().try_into().unwrap()
     }
 
-    fn accepted(token: &str) -> Report {
-        Report::Accepted { token: Some(token.into()) }
+    /// The acceptance that names the token of this number.
+    fn accepted(token: usize) -> Report {
+        Report::Accepted { token: Some(format!("{token:016}").as_str().try_into().unwrap()) }
     }
 
     fn ended(message: &str) -> Report {
@@ -153,9 +154,9 @@ mod tests {
     fn the_reports_of_a_job_go_in_their_order_and_only_what_still_says_something() {
         let (mut outbox, now) = (Outbox::default(), Instant::now());
         outbox.tell(job(1), Report::Held { until: None });
-        outbox.tell(job(2), accepted("old"));
+        outbox.tell(job(2), accepted(1));
         outbox.tell(job(1), Report::Held { until: Some(tilee_clock::Time(5)) });
-        outbox.tell(job(2), accepted("new"));
+        outbox.tell(job(2), accepted(2));
         outbox.tell(job(2), Report::Step(Step::Network));
         outbox.tell(job(2), ended("a"));
         outbox.tell(job(2), ended("b"));
@@ -167,8 +168,8 @@ mod tests {
     #[test]
     fn a_job_that_the_hub_refuses_waits_longer_each_time_and_holds_up_no_other() {
         let (mut outbox, start) = (Outbox::default(), Instant::now());
-        outbox.tell(job(1), accepted("a"));
-        outbox.tell(job(2), accepted("b"));
+        outbox.tell(job(1), accepted(1));
+        outbox.tell(job(2), accepted(2));
         let mut now = start;
         for wait in [5, 10, 20, 40, 80, 160, 300, 300] {
             let (id, queued) = first(&outbox, now);
@@ -193,7 +194,7 @@ mod tests {
     #[test]
     fn an_answer_to_what_does_not_count_any_more_changes_nothing() {
         let (mut outbox, now) = (Outbox::default(), Instant::now());
-        outbox.tell(job(1), accepted("a"));
+        outbox.tell(job(1), accepted(1));
         let (id, on_its_way) = first(&outbox, now);
         outbox.tell(job(1), ended("cancelled"));
         assert!(!outbox.answered(&id, on_its_way.number) && !outbox.refused(&id, on_its_way.number, now));

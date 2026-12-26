@@ -2,12 +2,10 @@
 // the person has on their board: where the tile says something else by now, the note says so, and the person decides which of
 // the two is right.
 
-import { useEffect, useState } from 'react';
-import type { DataEntry } from '../tile/index.ts';
 import { t } from '../i18n/index.ts';
 import { stampOf, thingIn, tileIn, type Thing, type TileAddress } from '../rules/note-tiles.ts';
 import type { NoteFactShown } from '../server/index.ts';
-import { ensureData, subscribeData } from '../tile/index.ts';
+import { useTileData } from '../tile/index.ts';
 import { thingText } from './words.ts';
 
 /**
@@ -15,23 +13,9 @@ import { thingText } from './words.ts';
  * by, and where nobody can tell (the tile is not on the board, holds nothing yet, or has several such).
  */
 function useTileSays(from: TileAddress | null): { thing: Thing; stamp: string } | 'gone' | null {
-  const [entry, setEntry] = useState<DataEntry | null>(null);
   const tile = from?.thing && from.stamp ? from.tile : null;
-  useEffect(() => {
-    setEntry(null);
-    if (tile === null) return;
-    let here = true;
-    const off = subscribeData(tile, setEntry);
-    ensureData(tile).then(
-      (now) => here && setEntry(now),
-      // Without its contents there is nothing to compare with.
-      () => {},
-    );
-    return () => {
-      here = false;
-      off();
-    };
-  }, [tile]);
+  const entry = useTileData(tile);
+  // Without its contents there is nothing to compare with.
   if (tile === null || !entry || entry.updatedAt === null) return null;
   const thing = thingIn(entry.data, from!.thing!);
   if (typeof thing === 'string') return thing === 'gone' ? 'gone' : null;

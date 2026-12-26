@@ -31,6 +31,7 @@ use tilee_kit::limits::Wait;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, Everyone, Kit, Time, moment};
 use tilee_mail::Post;
+use tilee_rules::triggers;
 use tokio::sync::oneshot;
 use tokio::time::{sleep, timeout};
 
@@ -279,7 +280,7 @@ impl Sleep {
     fn ask_runner(&self, account: Arc<str>, question: u64) {
         let all = self.clone();
         self.0.kit.work.stay(async move {
-            let outcome = match all.0.lines.ask(&account, Trigger::new("sleep")) {
+            let outcome = match all.0.lines.ask(&account, Trigger::new(triggers::Sleep {})) {
                 Some(asked) => Some(asked.outcome().await),
                 None => None,
             };

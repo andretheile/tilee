@@ -15,12 +15,12 @@ use http_body_util::BodyExt as _;
 use hyper::Method;
 use tilee_clock::{Clock, Time};
 use tilee_log::Log;
-use tilee_rules::provisioning::{Delivery, Inventory, JobId, NoJob, Report};
+use tilee_rules::provisioning::{self, Delivery, Inventory, JobId, NoJob, Printed, Report};
 use tokio::sync::{Notify, watch};
 use tokio::time::{sleep, timeout};
 
 use self::client::Client;
-pub(crate) use self::client::{Answer, CommandsAnswer, read_token, store_token};
+pub(crate) use self::client::{Answer, read_token, store_token};
 use self::events::{Event, Events};
 use self::outbox::{Next, Outbox, Queued};
 use crate::settings::Settings;
@@ -58,7 +58,7 @@ pub(crate) struct Hub {
 
 /// One of the hub's own commands for the administrator, for a script on a machine that has no hub. None when the hub
 /// gives no answer that is one.
-pub(crate) async fn ask_hub(settings: &Settings, arguments: &[&str]) -> anyhow::Result<Option<CommandsAnswer>> {
+pub(crate) async fn ask_hub(settings: &Settings, arguments: &[&str]) -> anyhow::Result<Option<Printed>> {
     Client::new(settings).command(arguments).await
 }
 
@@ -109,7 +109,7 @@ impl Hub {
     pub async fn show(&self, inventory: anyhow::Result<Inventory>) {
         let sent = async {
             let inventory = inventory?;
-            let answer = self.client.send(Method::PUT, "/api/provisioner/inventory", &inventory).await?;
+            let answer = self.client.send(Method::PUT, provisioning::INVENTORY, &inventory).await?;
             anyhow::Ok((answer, inventory.workspaces.len()))
         };
         match sent.await {
@@ -177,7 +177,7 @@ impl Hub {
                 Ok(None) => return anyhow::anyhow!("the hub closed the stream"),
                 Ok(Some(Err(error))) => return error.into(),
                 Ok(Some(Ok(frame))) => events.read(frame.data_ref().map_or(&[][..], |bytes| bytes), |event| match event {
-                    Event::Read { name, data } if name == "job" => heard(Heard::Job(Delivery::read(&data))),
+                    Event::Read { name, data } if name == Delivery::EVENT => heard(Heard::Job(Delivery::read(&data))),
                     Event::Read { name, .. } => self.log.warn("hub.event-ignored", &[("event", &name.chars().take(40).collect::<String>())]),
                     Event::GivenUp(reason) => self.log.warn("hub.event-dropped", &[("reason", &reason)]),
                 }),
@@ -217,7 +217,7 @@ impl Hub {
 
     /// False when no request gets through to the hub now, for whatever job.
     async fn send_one(&self, job: &JobId, Queued { number, report }: Queued, heard: &impl Fn(Heard)) -> bool {
-        let answer = match self.client.send(Method::POST, &format!("/api/provisioner/jobs/{job}/events"), &report).await {
+        let answer = match self.client.send(Method::POST, &provisioning::reports(job), &report).await {
             Ok(answer) => answer,
             Err(error) => {
                 self.log.warn("report.failed", &[("id", job), ("error", &format!("{error:#}"))]);

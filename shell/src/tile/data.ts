@@ -1,6 +1,7 @@
 // What is in the tiles on the person's page: read once for all frames of a tile, kept as the hub changes it, and written
 // through the one queue of the page (writes.ts), which holds what the hub cannot take yet.
 
+import { useEffect, useState } from 'react';
 import { t } from '../i18n/index.ts';
 import { held } from '../parts/held.ts';
 import { askQuery, errorFrom, errorSentence, hear, hubDown, HubError, hubFetch, hubFetchWatched, hubGet, onceForgotten, onceUp, signedOut, UnreachableError, whenBack, whenFirstUp, whenLeaving, whenMissed, whenSignedOut, type Me, type PutDataResponse, type QueryAnswer, type QueryParam, type TileHolds, type TileWriter } from '../server/index.ts';
@@ -85,6 +86,23 @@ export function subscribeData(name: string, hearer: Hearer): () => void {
   const all = hearers.get(name) ?? new Set();
   hearers.set(name, all.add(hearer));
   return () => all.delete(hearer);
+}
+
+/** What is in a tile, as it changes: null until that is known, and while no tile is asked for. One that cannot be read holds nothing. */
+export function useTileData(name: string | null): DataEntry | null {
+  const [entry, setEntry] = useState<DataEntry | null>(null);
+  useEffect(() => {
+    setEntry(null);
+    if (name === null) return;
+    let here = true;
+    const off = subscribeData(name, setEntry);
+    void ensureData(name).then((now) => here && setEntry(now));
+    return () => {
+      here = false;
+      off();
+    };
+  }, [name]);
+  return entry;
 }
 
 /**

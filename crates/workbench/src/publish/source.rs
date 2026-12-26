@@ -9,30 +9,12 @@ use tilee_kit::secrets::{hash, random, random_secret};
 use tilee_kit::{Answer, Everyone, Refusal, Time};
 use tilee_rules::clock::{self, Zone};
 use tilee_rules::names::TileName;
+use tilee_rules::triggers::PublishKind;
 use tilee_storage::{Named, Text};
 
 /// How many an account has.
 pub(super) const MOST: usize = 20;
 pub(super) const TOKEN: &str = "bs_";
-
-/// What a source publishes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
-pub(super) enum Kind {
-    /// `widget` is what a tile is called on the wire, and where it is kept.
-    #[serde(rename = "widget")]
-    Tile,
-    #[serde(rename = "site")]
-    Site,
-}
-
-impl Kind {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Tile => "widget",
-            Self::Site => "site",
-        }
-    }
-}
 
 /// A program outside that publishes for an account, known by its token.
 #[derive(Clone, Debug)]
@@ -65,10 +47,10 @@ impl Source {
         Ok(everyone.db().prepare_cached(&format!("SELECT 1 {WORKS} AND s.id = ?"))?.exists(params![Text(everyone.now()), self.id])?)
     }
 
-    pub(crate) fn may_publish(&self, kind: Kind, name: &TileName) -> bool {
+    pub(crate) fn may_publish(&self, kind: PublishKind, name: &TileName) -> bool {
         match kind {
-            Kind::Tile => self.tiles.contains(name),
-            Kind::Site => self.sites.contains(name),
+            PublishKind::Tile => self.tiles.contains(name),
+            PublishKind::Site => self.sites.contains(name),
         }
     }
 }

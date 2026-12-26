@@ -9,12 +9,14 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tilee_channels::Notice;
 use tilee_kit::{Account, Answer, Own, Refusal, Time};
+use tilee_rules::agents::TableRight;
 use tilee_rules::hash::Sha256;
 use tilee_rules::projects::List;
+use tilee_rules::triggers::{AssistantGrants, Grant};
 use tilee_storage::Record;
 use tilee_workspaces::Trigger;
 
-use super::facts::{Facts, Identity, Right, Rights, Short, TableName};
+use super::facts::{Facts, Identity, Rights, Short, TableName};
 use crate::notices::{self, Entry};
 
 /// Of how many tables something is kept for an account.
@@ -89,7 +91,7 @@ impl Record for Table {
 pub(super) struct Shown {
     table: TableName,
     /// Empty while nothing is allowed.
-    privileges: BTreeSet<Right>,
+    privileges: BTreeSet<TableRight>,
     oid: Option<u32>,
     wants: Option<Rights>,
     wants_oid: Option<u32>,
@@ -262,17 +264,14 @@ impl Versions {
 /// What the workspace gets: every table of which something is allowed. `None` for an account that never had one, where
 /// nothing can hold.
 pub(super) fn list(own: &Account<'_>) -> Answer<Option<Trigger>> {
-    #[derive(Serialize)]
-    struct Given {
-        table: TableName,
-        privileges: Rights,
-        #[serde(flatten)]
-        is: Identity,
-    }
     let Some(Versions { version, .. }) = own.get("")? else { return Ok(None) };
-    let given = |table: Table| table.allowed.and_then(|Allowed { privileges, facts }| Some(Given { table: table.table, privileges, is: facts.identity()? }));
+    let given = |Table { table, allowed, .. }: Table| {
+        let Allowed { privileges, facts } = allowed?;
+        let Identity { oid, shape } = facts.identity()?;
+        Some(Grant { table: table.to_string(), oid, privileges: privileges.into(), shape })
+    };
     let grants: Vec<_> = Table::all(own)?.into_iter().filter_map(given).collect();
-    Ok(Some(Trigger::new("db-assistant-grants").with("version", version).with("grants", grants)))
+    Ok(Some(Trigger::new(AssistantGrants { version, grants })))
 }
 
 /// What a workspace says of the list that it got.

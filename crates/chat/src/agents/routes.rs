@@ -14,6 +14,7 @@ use tilee_kit::live::Event;
 use tilee_kit::typed::{Body, get, post, put};
 use tilee_kit::{Answer, Caller, Refusal, Routes, Sent, Who};
 use tilee_rules::agents::{Agent, StaySignedIn};
+use tilee_rules::triggers;
 use tilee_workspaces::{Status, Trigger, Why};
 
 use super::access::{Access, Stand};
@@ -190,7 +191,7 @@ async fn pause(State(chat): State<Chat>, caller: Caller, Path(agent): Path<Strin
         let until = hours.map(|hours| now + Duration::from_millis((hours * 3_600_000.0).round() as u64));
         access.pauses(until);
         // The runner ends what the agent does by itself.
-        Trigger::new("pause").with("agent", agent).with("until", until)
+        Trigger::new(triggers::Pause { agent, until })
     };
     changes(chat, caller, agent, change).await
 }
@@ -199,7 +200,7 @@ async fn resume(State(chat): State<Chat>, caller: Caller, Path(agent): Path<Stri
     let agent = known(&agent)?;
     let change = move |access: &mut Access, _, _| {
         access.resumes();
-        Trigger::new("resume").with("agent", agent)
+        Trigger::new(triggers::Resume { agent })
     };
     changes(chat, caller, agent, change).await
 }
@@ -245,7 +246,7 @@ async fn sign_in(State(chat): State<Chat>, caller: Caller, Path(agent): Path<Str
 
 async fn sign_out(State(chat): State<Chat>, caller: Caller, Path(agent): Path<String>) -> Answer<(StatusCode, Json<tilee_workbench::Told>)> {
     let agent = known(&agent)?;
-    let asked = chat.workspaces.ask(&caller.account, Trigger::new("logout").with("agent", agent).for_pages(json!({ "agent": agent })).wakes(Why::SignOut)).await?;
+    let asked = chat.workspaces.ask(&caller.account, Trigger::new(triggers::Logout { agent }).for_pages(json!({ "agent": agent })).wakes(Why::SignOut)).await?;
     Ok((StatusCode::ACCEPTED, Json(tilee_workbench::Told { trigger: asked.id })))
 }
 

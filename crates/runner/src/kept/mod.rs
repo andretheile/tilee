@@ -13,6 +13,7 @@ use std::path::Path;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
+use tilee_rules::triggers::{KeptList, KeptRemove, KeptVerify};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -158,26 +159,18 @@ impl Kept {
 
     /// What the hub asks of them, for their person.
     pub fn answer(&self, kinds: &mut Kinds) {
-        #[derive(Deserialize)]
-        struct These {
-            refs: BTreeSet<KeptFile>,
-        }
-        #[derive(Deserialize)]
-        struct TheseOrAll {
-            refs: Option<BTreeSet<KeptFile>>,
-        }
         let this = self.clone();
-        kinds.add_answering("kept-list", move |id, span| {
+        kinds.add_answering(move |id, KeptList { offset, limit }| {
             let this = this.clone();
-            async move { this.tell(id, this.list(span).await).await }
+            async move { this.tell(id, this.list(Span { offset, limit }).await).await }
         });
         let this = self.clone();
-        kinds.add_answering("kept-remove", move |id, These { refs }| {
+        kinds.add_answering(move |id, KeptRemove { refs }| {
             let this = this.clone();
-            async move { this.tell(id, this.remove(refs).await).await }
+            async move { this.tell(id, this.remove(refs.into_iter().collect()).await).await }
         });
         let this = self.clone();
-        kinds.add("kept-verify", move |TheseOrAll { refs }| std::future::ready(this.begin_check(refs)));
+        kinds.add(move |KeptVerify { refs }| std::future::ready(this.begin_check(refs.map(|refs| refs.into_iter().collect()))));
     }
 
     /// Puts in order what was cut off when the workspace last ended. Nothing is to be done for them after that.

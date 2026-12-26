@@ -240,7 +240,7 @@ fn on_arrival<T: Send + Sync + 'static>(kit: &Arc<Kit>, this: &Arc<T>, failed: &
 
 /// Tells the account's workspace something, once what is changed here is kept.
 fn tells(workspaces: &Workspaces, own: &Own<'_>, trigger: Trigger) {
-    let (workspaces, account, trigger) = (workspaces.clone(), own.id().to_owned(), trigger.with("id", random_id()));
+    let (workspaces, account, trigger) = (workspaces.clone(), own.id().to_owned(), trigger.known_as(&random_id()));
     own.after(move || _ = workspaces.tell(&account, trigger));
 }
 

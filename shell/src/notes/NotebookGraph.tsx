@@ -7,27 +7,17 @@
 // Somebody the tile is shared with has it without this, and so has a public link. It needs no AI: without
 // one it shows the person's notes.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { DataEntry } from '../tile/index.ts';
+import { useEffect, useMemo, useRef } from 'react';
 import { focusByPage } from '../parts/focus.ts';
 import { t } from '../i18n/index.ts';
-import { ensureData, subscribeData } from '../tile/index.ts';
+import { useTileData } from '../tile/index.ts';
 import { MemoryOpen } from './MemoryOpen.tsx';
 import { notesIn } from './notebook.ts';
 import { forgetPlace, type Notebook } from './way.ts';
 
 export function NotebookGraph({ tile, at, onClose, onOpen }: Omit<Notebook, 'notes'>) {
-  const [entry, setEntry] = useState<DataEntry | null>(null);
+  const entry = useTileData(tile);
   const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    let here = true;
-    const off = subscribeData(tile, setEntry);
-    ensureData(tile).then((first) => here && setEntry(first), () => {});
-    return () => {
-      here = false;
-      off();
-    };
-  }, [tile]);
   // The keyboard was in the tile's page, which is out of reach now.
   useEffect(() => {
     if (root.current) focusByPage(root.current, { preventScroll: true });

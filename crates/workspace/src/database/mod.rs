@@ -21,7 +21,7 @@ use std::time::Duration;
 use tilee_log::Log;
 
 pub use client::{Column, Described, Session, literal};
-pub use contents::{Bound, Grant};
+pub use contents::Bound;
 pub(crate) use supervisor::Supervise;
 pub use supervisor::{Ask, Asked, Said, State};
 pub use watch::Sessions;

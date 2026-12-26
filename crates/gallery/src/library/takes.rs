@@ -16,7 +16,6 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse as _, Response};
 use schemars::JsonSchema;
 use serde::Deserialize;
-use serde_json::{Map, json};
 use tilee_boards::origins::Origin;
 use tilee_boards::{Changed, Edit, Take};
 use tilee_chat::Came;
@@ -280,11 +279,6 @@ impl Library {
             self.may_be_given(&caller.account).await?;
             turn.is_given = true;
         }
-        let mut besides = Map::new();
-        if follows == Some(true) {
-            besides.insert("playbook".to_owned(), json!(whole.instructions()));
-        }
-        besides.extend(whole.runs().map(|project| ("project".to_owned(), project)));
         let id = random_id();
         let take = Take {
             id: id.clone(),
@@ -294,7 +288,8 @@ impl Library {
             name: name.unwrap_or_else(|| whole.entry.name.clone()),
             files: tile.files().to_vec(),
             place,
-            besides,
+            project: whole.runs(),
+            playbook: whole.instructions().filter(|_| follows == Some(true)),
         };
         if is_on_hub {
             let changed = self.boards.change(caller, Edit::Take(take)).await?;
