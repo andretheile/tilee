@@ -12,7 +12,8 @@ import { checkFolderName, folderKeyFor, NEW_FOLDER_SIZE, withoutTile } from '../
 import { firstFree } from '../layout.ts';
 import { t } from '../i18n/index.ts';
 import { CheckIcon, SpinnerIcon } from './icons.tsx';
-import { Head, NameField, useModal } from './FolderDialogs.tsx';
+import { NameField } from './FolderDialogs.tsx';
+import { Head, useModal } from '../parts/Dialog.tsx';
 import { AccessSelect, knownPeople, PersonField, PersonRows } from './SharePerson.tsx';
 import { joinAnd, shownTitle } from '../tile-names.ts';
 import { LoadingRows } from './Skeleton.tsx';

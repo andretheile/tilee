@@ -26,6 +26,7 @@ let missedFirst = false;
 
 const heard: { name: string; listen: (event: Event) => void }[] = [];
 const missed: (() => void)[] = [];
+const firstUp: (() => void)[] = [];
 
 /** `handle` gets every event `name` of the stream, from now on and through every gap, with what it carries. */
 export function hear<T>(name: string, handle: (data: T) => void): void {
@@ -37,6 +38,11 @@ export function hear<T>(name: string, handle: (data: T) => void): void {
 /** `again` runs whenever the stream is up after a gap, in which anything may have changed. */
 export function whenMissed(again: () => void): void {
   missed.push(again);
+}
+
+/** `then` runs when the stream is up the first time since the person signed in, with no gap before. */
+export function whenFirstUp(then: () => void): void {
+  firstUp.push(then);
 }
 
 export const streamOpen = (): boolean => source !== null;
@@ -57,7 +63,7 @@ export function openStream(holder: StreamHolder): void {
     wasUp = true;
     missedFirst = false;
     holder.up(again);
-    if (again) for (const load of missed) load();
+    for (const load of again ? missed : firstUp) load();
   };
   events.onerror = () => {
     if (!wasUp) missedFirst = true;

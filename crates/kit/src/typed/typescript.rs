@@ -65,7 +65,9 @@ fn type_of(schema: &Value) -> String {
     } else if let Some(one_of) = one_of {
         one_of
     } else if let Some(each) = schema.get("items") {
-        format!("Array<{}>", type_of(each))
+        let is_there = format!("Array<{}>", type_of(each));
+        let kinds = schema.get("type").and_then(Value::as_array);
+        if kinds.is_some_and(|kinds| kinds.iter().any(|kind| kind == "null")) { is_there + " | null" } else { is_there }
     } else {
         match schema.get("type") {
             Some(Value::Array(kinds)) => kinds.iter().map(|kind| plain(kind, schema)).collect::<Vec<_>>().join(" | "),
@@ -108,4 +110,18 @@ fn plain(kind: &Value, schema: &Map<String, Value>) -> String {
 
 fn literal(word: &Value) -> String {
     word.as_str().map_or_else(|| word.to_string(), |word| format!("'{word}'"))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::type_of;
+
+    #[test]
+    fn a_list_that_may_be_null_says_so() {
+        let each = json!({ "$ref": "#/$defs/Note" });
+        assert_eq!(type_of(&json!({ "type": "array", "items": each })), "Array<Note>");
+        assert_eq!(type_of(&json!({ "type": ["array", "null"], "items": each })), "Array<Note> | null");
+    }
 }

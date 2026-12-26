@@ -1,9 +1,33 @@
 // What the page may ask of the hub, written from the hub's own routes (crates/kit/src/typed). Do not change it here:
 // `pnpm api:types` writes it anew, and a test of the hub fails while it is not as its routes are.
 
+/** An account as others are told of it. */
+export type AccountUser = {
+  handle: string;
+  name: string;
+};
+
 export type ArrangedDropped = {
   /** There was an order for today. */
   dropped: boolean;
+};
+
+/** How one assistant is to be, in its person's words. */
+export type AssistantWish = {
+  /** The tile or folder that its chat is about; none for the assistant of the board. */
+  set: TileName | null;
+  text: string;
+  at: Time;
+};
+
+export type AssistantWished = {
+  set?: TileName | null;
+  /** An empty one takes away what was there. */
+  text: string;
+};
+
+export type AssistantWishes = {
+  wishes: Array<AssistantWish>;
 };
 
 /** A way to reach a person. Several are always named in this order. */
@@ -26,12 +50,36 @@ export type ChatRun = {
   internet?: RunInternet;
 };
 
+export type CheckedFact = {
+  id: FactId | null;
+  text: string;
+  date: string | null;
+  source: NoteSource | null;
+};
+
+/** A fact, or a page as a whole, that the person is asked about. */
+export type CheckedNote = {
+  path: string;
+  title: string;
+  kind: PageKind;
+  /** The hash of the fact's line, or of the page's file: a change names it. */
+  sha: Sha256;
+  fact: CheckedFact | null;
+};
+
 /** Where a person and an agent write to each other. Each has messages of its own, and an agent session that remembers what was said in it. */
 export type Conversation = string;
 
+/** The same, of a route that says it in a word. */
 export type Done = {
   ok: boolean;
 };
+
+/** The id of a page or of a fact: what somebody else can be shown. */
+export type EntryId = string;
+
+/** The lasting id of a fact: `f-3c8q1dzt`. */
+export type FactId = string;
 
 export type FinishedLine = {
   /** What takes it back for some minutes; null when somebody else had just done it. */
@@ -219,6 +267,323 @@ export type LineForLater = {
   until: Time;
 };
 
+/** The id of a suggestion: `c-3c8q1dzt`. */
+export type MarkId = string;
+
+/** What the person does with their notes. A change names what it was made from: when that is another one by now, nothing is changed. */
+export type NoteChange = {
+  do: 'change';
+  path: NotePath;
+  fact: NoteFactRef;
+  text: string;
+} | {
+  do: 'drop';
+  path: NotePath;
+  fact: NoteFactRef;
+} | {
+  do: 'text';
+  path: NotePath;
+  sha: Sha256 | null;
+  text: string;
+} | {
+  do: 'delete';
+  path: string;
+  sha: Sha256 | null;
+} | {
+  do: 'clear';
+} | {
+  do: 'confirm';
+  path: NotePath;
+  fact: NoteFactRef;
+} | {
+  do: 'keep';
+  id: MarkId;
+  kept: boolean;
+} | {
+  do: 'no-offer';
+} | {
+  do: 'still';
+  path: NotePath;
+  fact: NoteFactRef;
+  stamp: Stamp | null;
+} | {
+  do: 'ids';
+  path: NotePath;
+  sha: Sha256;
+} | {
+  do: 'link';
+  path: NotePath;
+  text: string;
+  to: OthersNote;
+  why: string;
+};
+
+export type NoteChangeAsked = {
+  set: TileName | null;
+  change: NoteChange;
+};
+
+export type NoteCheck = {
+  why: NoteCheckReason;
+  /** The assistant's suggestion; none for what somebody else wrote. */
+  id: MarkId | null;
+  /** One or two. */
+  notes: Array<CheckedNote>;
+  /** Why, in the assistant's words. */
+  says: string;
+};
+
+/** Why the person is asked about a note. They are asked in this order. */
+export type NoteCheckReason = 'clash' | 'over' | 'same' | 'other';
+
+/** What only the person can decide about their notes. */
+export type NoteChecks = {
+  items: Array<NoteCheck>;
+  /** How many more there are. */
+  more: number;
+  /** The person does not want to be offered that an assistant tidies up: the board's set says it for all. */
+  noOffer: boolean;
+};
+
+/** Which fact a change is about: its line as it was read, by its hash, and its id where it had one. */
+export type NoteFactRef = {
+  id: FactId | null;
+  sha: Sha256;
+};
+
+export type NoteFactShown = {
+  id: FactId | null;
+  /** The hash of its line: a change names it. */
+  sha: Sha256;
+  date: string | null;
+  text: string;
+  links: Array<NoteLinkShown>;
+  source: NoteSource | null;
+  /** The first characters of the run that wrote it. */
+  run: string | null;
+  /** Somebody else wrote it. */
+  other: boolean;
+  /** The person said that these words, which somebody else wrote, are right. Left out: they did not. */
+  confirmed?: boolean;
+};
+
+/** What goes along with the first fact of a page that somebody sees. */
+export type NoteHead = {
+  title: string;
+  kind: PageKind;
+  about: string;
+};
+
+/** A file of the notes that is not shown. */
+export type NoteLeft = {
+  path: string;
+  why: NoteLeftWhy;
+};
+
+/** Why a file of the notes is not shown. */
+export type NoteLeftWhy = 'size' | 'link' | 'folder' | 'kind' | 'many' | 'text' | 'closed';
+
+/** A link that leads to a page. */
+export type NoteLinkFrom = {
+  /** The page it is on, by its file. */
+  page: string;
+  title: string;
+  why: string;
+  needs: boolean;
+};
+
+/** A link of a fact. */
+export type NoteLinkListed = {
+  fact: FactId | null;
+  /** A page's file name without `.md`, a page's or a fact's id, the same of somebody else (`Far`), or `tile:<name>`. */
+  to: string;
+  why: string;
+  /** The fact depends on it. */
+  needs: boolean;
+  /** The page of this set that it leads to, by its file. */
+  page: string | null;
+};
+
+/** A link with the page of this set that it leads to, by its file; none when there is none to reach. */
+export type NoteLinkShown = {
+  /** A page's file name without `.md`, a page's or a fact's id, the same of somebody else (`Far`), or `tile:<name>`. */
+  to: string;
+  why: string;
+  /** The fact depends on it. */
+  needs: boolean;
+  page: string | null;
+  title: string | null;
+};
+
+/** An entry of the outline. */
+export type NoteListed = {
+  /** Its file in the set's folder: what a question or a change names it by. */
+  path: string;
+  /** It is a page, and no older note. */
+  page: boolean;
+  id: PageId | null;
+  title: string;
+  kind: PageKind;
+  about: string;
+  /** How many of its facts somebody else wrote. */
+  others: number;
+  /** The day of its newest fact. */
+  newest: string | null;
+  facts: number;
+  /** The first of its links. */
+  links: Array<NoteLinkListed>;
+  /** The tiles its facts come from. */
+  tiles: Array<NotesFromTile>;
+};
+
+/** A page as its owner gets it. */
+export type NotePage = {
+  /** None when it was deleted. */
+  page: NotePageShown | null;
+  /** The runs that wrote its notes, by the marks that the notes have. */
+  runs: Record<string, NoteRun>;
+  /** Who else sees any of it. */
+  readers?: Array<NoteReader>;
+};
+
+export type NotePageAsked = {
+  set: TileName | null;
+  path: NotePath;
+};
+
+/** A page as its owner gets it, who looks what somebody is shown. */
+export type NotePageOfReader = {
+  id: EntryId;
+  set: TileName | null;
+  title: string;
+  kind: PageKind;
+  facts: number;
+};
+
+/** One page or older note, whole. */
+export type NotePageShown = {
+  /** Its file in the set's folder: what a question or a change names it by. */
+  path: string;
+  /** It is a page, and no older note. */
+  page: boolean;
+  id: PageId | null;
+  title: string;
+  kind: PageKind;
+  about: string;
+  /** How many of its facts somebody else wrote. */
+  others: number;
+  /** The day of its newest fact. */
+  newest: string | null;
+  /** The hash of the file: a change names it. */
+  sha: Sha256;
+  /** The file. */
+  text: string;
+  parts: Array<NotePart>;
+  /** The links that lead here: the first of them, should there ever be very many. */
+  from: Array<NoteLinkFrom>;
+};
+
+export type NotePart = {
+  fact: NoteFactShown;
+} | {
+  text: string;
+};
+
+/** A file of a set, as a question or a change may name it: plain names, with at most three folders before the last. */
+export type NotePath = string;
+
+/** Somebody who sees something of a page, and what. */
+export type NoteReader = {
+  handle: string;
+  name: string;
+  /** The head that they still see, when it has other words now. */
+  head: NoteHead | null;
+  /** Each fact that they see, with the older words that they still see, if any. */
+  facts: Record<string, string | null>;
+};
+
+/** Who sees something of the page now. */
+export type NoteReaders = {
+  readers: Array<NoteReader>;
+};
+
+/** The run that wrote something in the notes of an account. */
+export type NoteRun = {
+  conversation: Conversation;
+  /** Its answer, while the chat still shows that. */
+  message: string | null;
+  /** When it was asked for. */
+  at: Time;
+  /** The title of the routine that it did. */
+  routine: string | null;
+};
+
+/** Where a fact comes from: `you`, `corrected`, `mail`, `calendar`, `web`, `table:runs`, `file:/files/a.pdf`, `service:notes`, somebody else's note (`@nora/f-3c8q1dzt`), or a tile:  - `tile:shifts`, one of the person's own, or `tile:@nora/shifts`, one that somebody else shares; - `tile:shifts#w51`, the thing with the id `w51` in it, which is an object with an `id` in a list; - `tile:shifts#w51~0f3a9c1e`, the same, and as its stamp what it held when the note was written. The stamp   says only whether the thing is the same as then: what it held is not kept anywhere.  The page reads these too (`shell/src/rules/note-tiles.ts`), and makes the stamps. */
+export type NoteSource = string;
+
+/** Which set of notes: of the board, or of the chat of a tile or folder. */
+export type NotesAsked = {
+  set: TileName | null;
+};
+
+export type NotesBeside = {
+  /** The page's title, kind and first words are given in their new words too. */
+  head: boolean;
+};
+
+export type NotesFromOthers = {
+  offers: Array<ShownOffer>;
+  from: Array<ShownByPerson>;
+  /** From whom the person wants nothing. */
+  never: Array<AccountUser>;
+};
+
+export type NotesFromTile = {
+  /** The tile's name, or `@owner/name`. */
+  tile: string;
+  /** How many facts come from it. */
+  facts: number;
+};
+
+export type NotesList = {
+  outline: NotesOutline;
+};
+
+/** One set of notes, with what the workspace cannot say of it. */
+export type NotesOutline = {
+  entries: Array<NoteListed>;
+  left: Array<NoteLeft>;
+  /** How many more cannot be shown. */
+  more: number;
+  /** In the board's own set, the other sets that hold anything. */
+  sets: Array<NotesSet> | null;
+  check: NoteChecks;
+  /** The pages, by their files, of which somebody still sees older words. */
+  older?: Array<string>;
+};
+
+export type NotesSet = {
+  /** The name of the tile or folder whose chat it belongs to. */
+  key: string;
+  files: number;
+};
+
+export type NotesToHide = {
+  person: string;
+  /** A fact, or a page with all of its facts; everything when it is `null`. */
+  entry: EntryId | null;
+};
+
+export type NotesToShow = {
+  set: TileName | null;
+  path: NotePath;
+  /** Of the file that the person had before them. Their yes is to these words and no others. */
+  sha: Sha256;
+  person: string;
+  facts: Array<FactId>;
+  beside?: NotesBeside;
+};
+
 /** The answer of a route that has nothing to say but that it is done. */
 export type Nothing = Record<string, never>;
 
@@ -238,6 +603,15 @@ export type NowEntry = {
   /** When it was put there. */
   at: Time;
 };
+
+/** Somebody else's page or fact, as a link names it: `@nora/p-7k2m9xq4`. Whether the person sees it is another question. */
+export type OthersNote = string;
+
+/** The lasting id of a page: `p-7k2m9xq4`. It is drawn at random, never made of a title or a place, and never used twice. */
+export type PageId = string;
+
+/** What a page is about. */
+export type PageKind = 'person' | 'place' | 'plan' | 'habit' | 'topic';
 
 /** A value that `where` can compare with: no list and no object. */
 export type PlainValue = string | number | boolean | null;
@@ -475,6 +849,69 @@ export type SaidLines = {
 
 export type SaidValue = string | number | Said;
 
+/** The SHA-256 of a text or a file, in lower-case hex. */
+export type Sha256 = string;
+
+/** What a person says to being shown notes by somebody. */
+export type ShownAnswer = 'look' | 'stop' | 'never' | 'again';
+
+/** What somebody shows the person, who said that they want to look. */
+export type ShownByPerson = {
+  owner: AccountUser;
+  pages: Array<ShownNotePage>;
+};
+
+export type ShownNoteFact = {
+  id: EntryId;
+  date: string | null;
+  text: string;
+  /** Those that lead to a page that the reader sees. */
+  links: Array<ShownNoteLink>;
+};
+
+export type ShownNoteLink = {
+  to: PageId;
+  why: string;
+  needs: boolean;
+};
+
+/** A page as its reader gets it. */
+export type ShownNotePage = {
+  id: EntryId;
+  title: string;
+  kind: PageKind;
+  about: string;
+  /** From the oldest to the newest. */
+  facts: Array<ShownNoteFact>;
+};
+
+/** Whom the person shows notes to, and whom else they know, to choose from. */
+export type ShownNotes = {
+  shown: Array<ShownToPerson>;
+  known: Array<AccountUser>;
+};
+
+export type ShownNotesAnswered = {
+  answer: ShownAnswer;
+};
+
+/** Somebody wants to show notes. It says how many pages, and nothing of what is on them. */
+export type ShownOffer = {
+  owner: AccountUser;
+  pages: number;
+  at: Time;
+};
+
+/** Somebody whom the person shows notes to, with the pages. */
+export type ShownToPerson = {
+  handle: string;
+  name: string;
+  pages: Array<NotePageOfReader>;
+};
+
+/** What a thing in a tile held, in eight characters. */
+export type Stamp = string;
+
 /** A tile's name, `widgets/<name>/` in a workspace. A folder of a board, a site and a source that publishes are named by the same rule. */
 export type TileName = string;
 
@@ -499,6 +936,14 @@ export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 
 export interface Routes {
   'DELETE /api/arranged': { answer: ArrangedDropped };
+  'POST /api/notes/change': { body: NoteChangeAsked; answer: NotePage };
+  'POST /api/notes/list': { body: NotesAsked; answer: NotesList };
+  'POST /api/notes/page': { body: NotePageAsked; answer: NotePage };
+  'POST /api/notes/show': { body: NotesToShow; answer: NoteReaders };
+  'GET /api/notes/shown': { answer: ShownNotes };
+  'POST /api/notes/unshow': { body: NotesToHide; answer: Done };
+  'PUT /api/notes/wish': { body: AssistantWished; answer: AssistantWishes };
+  'GET /api/notes/wishes': { answer: AssistantWishes };
   'PUT /api/now-lines': { body: SaidByTile; answer: SaidLines };
   'POST /api/now-lines/dismiss': { body: PressedLine; answer: Nothing };
   'POST /api/now-lines/done': { body: PressedLine; answer: FinishedLine };
@@ -515,6 +960,8 @@ export interface Routes {
   'GET /api/rules': { answer: FitRules };
   'DELETE /api/rules/{id}': { answer: Nothing };
   'PATCH /api/rules/{id}': { body: FitPress; answer: FitRuleInfo };
+  'GET /api/shown-notes': { answer: NotesFromOthers };
+  'PUT /api/shown-notes/{owner}': { body: ShownNotesAnswered; answer: NotesFromOthers };
   'DELETE /api/tile-phone/{tile}': { answer: TileOnPhone };
   'PUT /api/tile-phone/{tile}': { answer: TileOnPhone };
 }
