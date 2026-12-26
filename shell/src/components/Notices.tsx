@@ -12,9 +12,9 @@ import type { OperatorText, OperatorTextResponse } from '../shared/index.ts';
 import { linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { send } from '../request.ts';
-import { AuthLayout } from './AuthLayout.tsx';
+import { AuthLayout } from '../entry/index.ts';
 import { StandardLookUnlessBoard } from './Backdrop.tsx';
-import { useServerOptions } from './Foot.tsx';
+import { useServerOptions } from '../parts/Foot.tsx';
 import { Markdown } from './Markdown.tsx';
 
 /** What the page says around each text, in the page's language when it is called. */

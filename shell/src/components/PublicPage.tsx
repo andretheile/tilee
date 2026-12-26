@@ -14,7 +14,7 @@ import { AlertIcon, BoardMark, LockIcon, ReloadIcon } from './icons.tsx';
 import { StandardBackdrop } from './Backdrop.tsx';
 import { ConnectionIndicator, type Connection } from './Connection.tsx';
 import { EmbedBody } from './Embed.tsx';
-import { HelpMark, PageFoot } from './Foot.tsx';
+import { HelpMark, PageFoot } from '../parts/Foot.tsx';
 import { AnsweredError, useVisitorStream, VisitorStatus } from './Visitor.tsx';
 import { WidgetFrame, type FrameExtent } from './WidgetFrame.tsx';
 import { shownTitle } from '../tile-names.ts';

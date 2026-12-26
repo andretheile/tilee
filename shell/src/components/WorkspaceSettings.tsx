@@ -11,7 +11,7 @@
 // of one's own means, and, before the token is made, that the board takes no change until it connects.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { SOURCE_REPOSITORY_URL, type WorkspacePairingResponse, type WorkspaceTokenCreatedResponse } from '../shared/index.ts';
+import { SOURCE_REPOSITORY_URL } from '../shared/index.ts';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
@@ -20,11 +20,10 @@ import { WithHint } from './Hint.tsx';
 import { CheckIcon, CopyIcon, KeyIcon, PlugIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { LoadingRows } from './Skeleton.tsx';
 import { Step } from './Steps.tsx';
-import { confirmationFor, usePasswordAgain } from './SignIns.tsx';
+import { confirmationFor, createToken, ownWorkspace, requestWorkspace, revokeToken, usePasswordAgain } from '../entry/index.ts';
+import { useKept, type WorkspacePairing as Pairing, type WorkspaceToken } from '../server/index.ts';
 
 type Action = 'create' | 'rotate' | 'revoke';
-
-type Pairing = WorkspacePairingResponse;
 
 /**
  * Why the hand-over waits. The workspace's last published upload did not hold
@@ -76,13 +75,13 @@ function HandoverLeft({ left }: { left: NonNullable<Pairing['handoverLeft']> }) 
 
 /** `leaving`: opened to give up a workspace of one's own, at the step that asks for the password. */
 export function WorkspaceSettings({ state, client, leaving = false }: { state: ClientState; client: BoardClient; leaving?: boolean }) {
-  const pairing = state.workspacePairing;
+  const pairing = useKept(ownWorkspace).value;
   const now = useNow(60_000);
   const byoId = useId();
   const managedId = useId();
   const offered = offersOwnWorkspace(state);
 
-  const [created, setCreated] = useState<WorkspaceTokenCreatedResponse | null>(null);
+  const [created, setCreated] = useState<WorkspaceToken | null>(null);
   const [busy, setBusy] = useState<Action | 'managed' | null>(null);
   // Back from confirming through a sign-in: the step that was open.
   const [asking, setConfirmAction] = useState<Action | null>(() => confirmationFor<{ action: Action }>('workspace')?.remember.action ?? (leaving ? 'revoke' : null));
@@ -90,11 +89,11 @@ export function WorkspaceSettings({ state, client, leaving = false }: { state: C
   const confirmAction = asking === 'revoke' && pairing?.hasToken === false ? null : asking;
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const asked = usePasswordAgain(client, 'workspace', () => ({ action: confirmAction ?? undefined }));
+  const asked = usePasswordAgain('workspace', () => ({ action: confirmAction ?? undefined }));
 
   useEffect(() => {
-    if (offered) void client.loadWorkspacePairing().catch(() => {});
-  }, [client, offered]);
+    if (offered) void ownWorkspace.load();
+  }, [offered]);
 
   if (!offered) return <p className="share-hint settings-body">{t('This server sets this up itself: there is nothing to do here.')}</p>;
   if (!pairing) return <LoadingRows />;
@@ -120,10 +119,10 @@ export function WorkspaceSettings({ state, client, leaving = false }: { state: C
     setError(null);
     try {
       if (confirmAction === 'revoke') {
-        await client.revokeWorkspaceToken(password);
+        await revokeToken(password);
         setCreated(null);
       } else {
-        setCreated(await client.createWorkspaceToken(password));
+        setCreated(await createToken(password));
       }
       asked.done();
       setConfirmAction(null);
@@ -140,7 +139,7 @@ export function WorkspaceSettings({ state, client, leaving = false }: { state: C
     setBusy('managed');
     setError(null);
     try {
-      await client.requestManagedWorkspace();
+      await requestWorkspace();
     } catch (failure) {
       setError(errorSentence(failure));
     } finally {
@@ -307,7 +306,7 @@ function CopyLine({ value, label, says }: { value: string; label: string; says: 
 }
 
 // The token is shown once, in the second of the three steps it is for.
-function PairedToken({ created, onDone }: { created: WorkspaceTokenCreatedResponse; onDone: () => void }) {
+function PairedToken({ created, onDone }: { created: WorkspaceToken; onDone: () => void }) {
   const id = useId();
   // The container's start, in a copy of the repository, with the
   // token in its own file (never on a command line); there is no other way to run a workspace.

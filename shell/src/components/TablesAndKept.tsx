@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { AssistantDbGrant, AssistantGrantsResponse, KeptFileInfo, KeptResponse } from '../shared/index.ts';
 import { HubError, type BoardClient, type ClientState } from '../client.ts';
 import { formatDate, t } from '../i18n/index.ts';
-import { sizeText } from './AccountMenu.tsx';
+import { sizeText } from '../words/storage.ts';
 import { WithHint } from './Hint.tsx';
 import { ReloadIcon, SpinnerIcon, WarningIcon } from './icons.tsx';
 

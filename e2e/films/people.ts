@@ -10,7 +10,7 @@ import type { AgentState, FakeRunner, FakeRunnerOptions, Files, Trigger } from '
 import { api } from '../support/page.ts';
 import type { ServerHub } from '../support/hub.ts';
 import { createAccount, expect, signIn, type World } from '../support/server.ts';
-import { firstStepsKey } from '../../shell/src/first-steps.ts';
+import { firstStepsKey } from '../../shell/src/entry/first-visit/marks.ts';
 
 export const DESK = { width: 1040, height: 572 };
 

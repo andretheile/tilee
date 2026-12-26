@@ -6,16 +6,15 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { client } from '../board-client.ts';
 import { ChangedOffer, FoundTiles, PreparedCopy, usePageChat } from '../components/Chat.tsx';
 import { BackToBoard, EditNotice, firstSteps, openSettingsFrom, TopBar, ToTop } from '../components/Chrome.tsx';
-import { FirstTiles } from '../components/FirstSteps.tsx';
-import { PageFoot } from '../components/Foot.tsx';
 import { DownloadIcon } from '../components/icons.tsx';
 import { BarOrnament } from '../components/Ornament.tsx';
-import { ActingBanner } from '../components/PageAccounts.tsx';
 import { settingsSections } from '../components/settings-entries.ts';
 import { CopiesForOthers, useSharing } from '../components/ShareDialog.tsx';
 import { tileOffers } from '../components/Tile.tsx';
+import { ActingBanner, FirstTiles, showFirstSteps } from '../entry/index.ts';
 import { ChangedHint, ChatCopy, GalleryPage, OfferCards, ProposalsSettings, ShareCopies, SuggestTiles, SurroundingsProvider, TileUpdateDialog, type Surroundings } from '../gallery/index.ts';
 import { navigate } from '../hooks.ts';
+import { PageFoot } from '../parts/Foot.tsx';
 import { withFocus, type OwnTile, type TileAddition } from '../parts/tile-additions.ts';
 import { TileUpdateWindow } from '../parts/tile-update-window.ts';
 import { ask } from '../server/index.ts';
@@ -45,7 +44,7 @@ tileOffers.add(useTileUpdate);
 
 /** Leads to a part of the First steps card, which is on the board. */
 function toFirstSteps(part: 'tiles' | 'ai'): void {
-  client.showFirstSteps(part);
+  showFirstSteps(part);
   navigate('/');
 }
 
@@ -100,8 +99,8 @@ export function GalleryView({ board, tokens, state }: Props) {
   const sharing = useSharing(board, state, client);
   return (
     <div className="page page-sub gallery-page" data-has-dock={chat.inBar ? undefined : ''} data-chat-open={chat.open ? '' : undefined}>
-      <TopBar bar={bar} board={board} state={state} client={client} place="gallery" heading={<BackToBoard board={board} />} ornament={<BarOrnament board={board} tokens={tokens} />} chat={chat.bar} onFirstSteps={firstSteps(state, client)} />
-      <ActingBanner state={state} client={client} />
+      <TopBar bar={bar} board={board} state={state} client={client} place="gallery" heading={<BackToBoard board={board} />} ornament={<BarOrnament board={board} tokens={tokens} />} chat={chat.bar} onFirstSteps={firstSteps(state)} />
+      <ActingBanner />
       {state.editNotice && <EditNotice message={state.editNotice.message} tone={state.editNotice.tone} onDismiss={() => client.dismissEditNotice()} />}
       <main className="sub-main">
         <GalleryPage />

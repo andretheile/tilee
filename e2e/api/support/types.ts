@@ -4,20 +4,30 @@ import type { LibraryEntry, PreparedOffer as PreparedOfferView } from '../../../
 export * from '../../../shell/src/shared/types.ts';
 // Of what the hub writes itself (`pnpm api:types`), under the names it has here.
 export type {
+  AdminAccount,
+  AdminAccounts as AdminAccountsResponse,
   AdminProposal,
   AdminProposalFull,
   AdminProposalsResponse as ProposalsResponse,
   AgentInfo,
   Agents as AgentsResponse,
+  AppScope,
   AssistantWishes as AssistantWishesResponse,
+  CodeStarted,
   ContributionResponse,
   FinishedLine as NowDoneResponse,
+  FirstVisit as OnboardingResponse,
   FitRuleInfo,
   FitRules as FitRulesResponse,
+  HandleCheck,
+  Invitation,
   LibraryEntry,
   LibraryEntryFull,
   LoginTold as LoginEvent,
+  Me as MeResponse,
   Models as ModelsResponse,
+  NewAccounts as NewAccountsResponse,
+  NewInvitation as NewInvitationResponse,
   NoteFactShown,
   NotePage as NotePageResponse,
   NoteReader,
@@ -28,8 +38,10 @@ export type {
   Routines as RoutinesResponse,
   Sealed as EncryptedCode,
   ShownNotes as ShownNotesResponse,
+  SigninOptions,
   TileUpdate,
   VisitorGalleryResponse,
+  WorkspaceSetup,
 } from '../../../shell/src/server/api.ts';
 
 /** To the session of its person a copy says where its preview is. */

@@ -26,3 +26,31 @@ export function whenSignedOut(forget: () => void): void {
 export function signedOut(): void {
   for (const forget of forgets) forget();
 }
+
+const begins: (() => unknown)[] = [];
+
+/** `begin` runs whenever somebody signs in on this page; the sign-in is over once what it promises is there. */
+export function whenSignedIn(begin: () => unknown): void {
+  begins.push(begin);
+}
+
+/** Somebody signed in. Another account may have been open here before: nothing of it stays. */
+export async function signedIn(): Promise<void> {
+  signedOut();
+  await Promise.all(begins.map((begin) => begin()));
+}
+
+const parts: { part: () => Promise<unknown>; switching: boolean }[] = [];
+
+/**
+ * `part` runs before the person signs out, while the hub still knows them; with `switching` also before the session goes
+ * on to another account.
+ */
+export function whenLeaving(part: () => Promise<unknown>, { switching = false } = {}): void {
+  parts.push({ part, switching });
+}
+
+/** The person is about to sign out, or to go on with another account (`switching`): each part after the other. None of them keeps the person from it. */
+export async function leaving({ switching = false } = {}): Promise<void> {
+  for (const one of parts) if (!switching || one.switching) await one.part().catch(() => {});
+}

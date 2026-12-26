@@ -117,7 +117,7 @@ export const de = {
   'Your board': 'Dein Board',
   'Your AI is offline': 'Deine KI ist offline',
 
-  // --- Signing in, the invitation page, a new password (Account.tsx) -------------------------------
+  // --- Signing in, the invitation page, a new password (entry/signing-in/) -------------------------------
   'to your board': 'bei deinem Board',
   'Your account @{handle} was deleted.': 'Dein Konto @{handle} wurde gelöscht.',
   Password: 'Passwort',
@@ -183,7 +183,7 @@ export const de = {
   // On the help's last page, "Where this help ends".
   'How Tilee is built, for developers': 'Wie Tilee gebaut ist, für Entwicklerinnen und Entwickler',
 
-  // --- Errors of signing in and of an invitation (Account.tsx) -------------------------------------
+  // --- Errors of signing in and of an invitation (entry/forms.tsx) -------------------------------------
   'The server is restarting. Try again in a moment.': 'Der Server startet gerade neu. Versuch es gleich nochmal.',
   'Too many attempts from here. Wait 15 minutes, then try again.': 'Zu viele Versuche von hier. Warte 15 Minuten und versuch es dann nochmal.',
   'The server is busy checking other sign-ins. Try again in a moment.': 'Der Server prüft gerade andere Anmeldungen. Versuch es gleich nochmal.',
@@ -195,7 +195,7 @@ export const de = {
     'Auf diesem Server ist gerade kein Platz für ein neues Board. Frag die Person, die dir den Link geschickt hat.',
   'The password must have at least {n} characters.': 'Das Passwort muss mindestens {n} Zeichen haben.',
 
-  // --- The account menu and the settings' entries (Account.tsx, settings-entries.ts) ---------------
+  // --- The account menu and the settings' entries (AccountMenu.tsx, settings-entries.ts) ---------------
   Account: 'Konto',
   'Page account': 'Seitenkonto',
   'Account: {name}': 'Konto: {name}',
@@ -225,7 +225,7 @@ export const de = {
   'Not set': 'Nicht festgelegt',
   'Sign out': 'Abmelden',
 
-  // --- Addresses and codes: signing in, registering, a forgotten password, the account's address (Mail.tsx, Account.tsx)
+  // --- Addresses and codes: signing in, registering, a forgotten password, the account's address (entry/)
   'E-mail address or handle': 'E-Mail-Adresse oder Benutzername',
   "That address or handle and that password don't match.": 'Adresse oder Benutzername und Passwort passen nicht zusammen.',
   'Forgot your password?': 'Passwort vergessen?',
@@ -355,7 +355,7 @@ export const de = {
   'See also: {parts}': 'Siehe auch: {parts}',
   'The help could not be loaded. Check your connection, or reload the page.': 'Die Hilfe konnte nicht geladen werden. Prüf deine Verbindung oder lade die Seite neu.',
 
-  // --- The time zone (Account.tsx) -----------------------------------------------------------------
+  // --- The time zone (Timezone.tsx) -----------------------------------------------------------------
   "Use this device's: {zone}": 'Zeitzone dieses Geräts: {zone}',
 
   // --- Shared with me (Sharing.tsx) ----------------------------------------------------------------
@@ -2820,7 +2820,7 @@ export const de = {
   'Add a manager to {account} by handle': 'Jemanden per Benutzername als Verwalter von {account} hinzufügen',
   'Add manager': 'Verwalter hinzufügen',
 
-  // --- Deleting an account: Settings, Account, and a page account (DeleteAccount.tsx) ---
+  // --- Deleting an account: Settings, Account, and a page account (entry/Confirm.tsx) ---
   'Delete your account': 'Dein Konto löschen',
   'You are an administrator of this server, so your account is not deleted from here.': 'Du bist Admin dieses Servers, deshalb wird dein Konto nicht hier gelöscht.',
   'An administrator’s account is not deleted here. The administrator’s guide says how.':

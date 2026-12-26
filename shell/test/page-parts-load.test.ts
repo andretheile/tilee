@@ -38,12 +38,12 @@ describe('which code a page loads', () => {
   it('a visitor of a public link or a page does without the client, the sign-in and the board', () => {
     const main = brought('main.tsx');
     expect([...main]).toEqual(expect.arrayContaining(['App.tsx', 'components/PublicPage.tsx', 'components/PageView.tsx', 'components/WidgetFrame.tsx']));
-    for (const file of ['client.ts', 'error-sentence.ts', 'i18n/errors.ts', 'BoardApp.tsx', 'SignedIn.tsx', 'components/Account.tsx', 'components/Chrome.tsx', 'components/Board.tsx', 'components/Help.tsx']) expect(main).not.toContain(file);
+    for (const file of ['client.ts', 'error-sentence.ts', 'i18n/errors.ts', 'BoardApp.tsx', 'SignedIn.tsx', 'entry/signing-in/SignInPage.tsx', 'components/Chrome.tsx', 'components/Board.tsx', 'components/Help.tsx']) expect(main).not.toContain(file);
   });
 
   it('the sign-in page does without the board, and has the first tiles to try', () => {
     const board = brought('BoardApp.tsx');
-    expect([...board]).toEqual(expect.arrayContaining(['client.ts', 'components/Account.tsx', 'gallery/StartersToTry.tsx']));
+    expect([...board]).toEqual(expect.arrayContaining(['client.ts', 'entry/signing-in/SignInPage.tsx', 'gallery/StartersToTry.tsx']));
     for (const file of ['SignedIn.tsx', 'components/Board.tsx', 'components/Tile.tsx', 'components/Chat.tsx', 'components/Chrome.tsx', 'gallery/GalleryPage.tsx', 'gallery/TakeDialog.tsx', 'components/Settings.tsx']) expect(board).not.toContain(file);
   });
 

@@ -73,11 +73,11 @@ const CHUNKS = [
 ];
 
 /**
- * The door of an area (src/<area>/index.ts), which only names what the area gives: who imports a name through it
- * brings the file behind that name, and not the whole area. Without this the page that signs in, which shows
- * the first tiles to try, would bring all of the gallery.
+ * The door of an area (src/<area>/index.ts), or of what asks the hub (src/server/), only names what lies behind it: who
+ * imports a name through it brings the file behind that name, and not all the others. Without this the page that signs
+ * in, which shows the first tiles to try, would bring all of the gallery.
  */
-export const DOOR = /[\\/]src[\\/](?:tile|entry|board|day|chat|notes|sharing|gallery|workbench|settings|help)[\\/]index\.ts$/;
+export const DOOR = /[\\/]src[\\/](?:server|tile|entry|board|day|chat|notes|sharing|gallery|workbench|settings|help)[\\/]index\.ts$/;
 
 export default defineConfig({
   plugins: [react(), earlyScript(), ...(process.env.HUB ? [behindVite(process.env.HUB)] : [])],

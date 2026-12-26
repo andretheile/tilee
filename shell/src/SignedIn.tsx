@@ -14,16 +14,19 @@ import { ConnectDialog } from './components/Connect.tsx';
 import { FileReadingWindow } from './components/FileReading.tsx';
 import { ListsView, SharedView } from './components/Sharing.tsx';
 import { TryingLook } from './components/TryLook.tsx';
-import { WelcomePage } from './components/Welcome.tsx';
 import { TodayPart, useLinesAway } from './day/index.ts';
+import { firstVisit, welcome, WelcomePage } from './entry/index.ts';
 import { GALLERY_ROUTE } from './gallery/index.ts';
 import { LookInUse } from './look.ts';
 import { useAgentsLoaded } from './page/agents.tsx';
 import { today, WithDay } from './page/day.tsx';
+import { WithEntry } from './page/entry.tsx';
 import { GalleryView, WithGallery } from './page/gallery.tsx';
 import { WithNotes } from './page/notes.tsx';
 import './page/workbench.tsx';
+import { useHeld } from './parts/held.ts';
 import { isWaking } from './rules/workspace.ts';
+import { useKept } from './server/index.ts';
 import { boardSheetOf, folderOfPath, SHARED_WIDGET_ROUTE } from './sheet.ts';
 import { boardTitle, shownTitle } from './tile-names.ts';
 import { wall } from './wall.ts';
@@ -56,18 +59,20 @@ export function SignedIn({ path, board, tokens, state }: Props) {
   }, [board, sheet, sharingPage, path]);
 
   const { login } = useSignIn();
+  const visiting = useHeld(welcome) !== null;
+  const visit = useKept(firstVisit).value;
   useAgentsLoaded(board);
 
   // Every page of the board stands on the board's own background: the board, a tile's full view, the
   // welcome, the gallery, the lists and what is shared.
   const backdrop = <Backdrop background={board.theme.background} tokens={tokens} pictureUrl={state.assets?.background?.url ?? null} ownLook={board.theme.wears !== undefined} />;
   // /welcome shows the guided sign-in as a page of its own.
-  if (board.mode === 'server' && state.welcome) {
+  if (board.mode === 'server' && visiting && visit) {
     return (
-      <>
+      <WithEntry state={state}>
         {backdrop}
-        <WelcomePage board={board} state={state} client={client} />
-      </>
+        <WelcomePage visit={visit} />
+      </WithEntry>
     );
   }
 
@@ -78,20 +83,22 @@ export function SignedIn({ path, board, tokens, state }: Props) {
   // And a file that a tile's own reader reads.
   const reading = !wall && board.mode === 'server' && state.fileReading ? <FileReadingWindow key={state.fileReading.n} asked={state.fileReading} client={client} state={state} /> : null;
   return (
-    <WithDay state={state}>
-      <WithNotes state={state}>
-        <WithGallery board={board} tokens={tokens} state={state}>
-          {backdrop}
-          {!wall && <TryingLook state={state} client={client} />}
-          <LookInUse value={lookOf(board.theme)}>
-            <Page path={path} sharedWidget={sharedWidget} board={board} tokens={tokens} state={state} />
-          </LookInUse>
-          {signIn}
-          {connect}
-          {reading}
-        </WithGallery>
-      </WithNotes>
-    </WithDay>
+    <WithEntry state={state}>
+      <WithDay state={state}>
+        <WithNotes state={state}>
+          <WithGallery board={board} tokens={tokens} state={state}>
+            {backdrop}
+            {!wall && <TryingLook state={state} client={client} />}
+            <LookInUse value={lookOf(board.theme)}>
+              <Page path={path} sharedWidget={sharedWidget} board={board} tokens={tokens} state={state} />
+            </LookInUse>
+            {signIn}
+            {connect}
+            {reading}
+          </WithGallery>
+        </WithNotes>
+      </WithDay>
+    </WithEntry>
   );
 }
 

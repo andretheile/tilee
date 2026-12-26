@@ -16,14 +16,14 @@
 // offers to try again, and the rest of the page is as it was.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { SOURCE_REPOSITORY_URL, type SigninOptions } from '../shared/index.ts';
+import { SOURCE_REPOSITORY_URL } from '../shared/index.ts';
 import { chunk, type Chunk } from '../chunks.ts';
 import { HELP_GROUPS, HELP_PARTS, helpFacts, sections, type HelpFacts, type HelpPartId, type HelpSection, type HelpText, type HelpWriter } from '../help.ts';
 import { linkTo, useChunk, useMedia } from '../hooks.ts';
-import { askSigninOptions, knownAppName, knownSigninOptions } from '../signin-options.ts';
+import { askSigninOptions, knownAppName, knownSigninOptions, type SigninOptions } from '../server/index.ts';
 import { t, tx, useLanguage, type Language } from '../i18n/index.ts';
 import { StandardLookUnlessBoard } from './Backdrop.tsx';
-import { PageFoot } from './Foot.tsx';
+import { PageFoot } from '../parts/Foot.tsx';
 import { HelpClip } from './HelpClip.tsx';
 import { HelpSearch } from './HelpSearch.tsx';
 import { BackIcon, BoardMark } from './icons.tsx';

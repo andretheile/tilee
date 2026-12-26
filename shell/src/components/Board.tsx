@@ -38,6 +38,8 @@ import { lastEmpty, useQuiet } from '../collapse.ts';
 import { useNewTiles } from '../show-new-tiles.ts';
 import { canReach, editWaits, type BoardClient, type ClientState, type TriggerState } from '../client.ts';
 import { dayText, linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNarrow, useNowUntil, usePath, useSearch, useToday } from '../hooks.ts';
+import { ActingBanner, FirstSteps, PasskeyNotice, showFirstSteps, signinFailureText, useFirstSteps, useSigninFailure } from '../entry/index.ts';
+import { PageFoot } from '../parts/Foot.tsx';
 import type { TileMenuEntry } from '../parts/TileMenuPopover.tsx';
 import { hasAssistantHere } from '../rules/assistants.ts';
 import { KnowsWindow } from '../parts/knows-window.ts';
@@ -47,17 +49,12 @@ import { openEntries, openRows, saidNow, tilesDueToday, type LineAway } from '..
 import { useLook } from '../look.ts';
 import { noBuilderSentence } from '../i18n/errors.ts';
 import { t, tx } from '../i18n/index.ts';
-import { PageFoot } from './Foot.tsx';
 import { BarOrnament, Ornament } from './Ornament.tsx';
 import { ArrangeBar, useArrangeGrid, useStagedLayout, withWidget, type ArrangeTarget } from './Arrange.tsx';
 import { chatAboutRun, useChatDock } from './Chat.tsx';
 import { EditNotice, PublishedBanner, ToTop, TopBar } from './Chrome.tsx';
-import { FirstSteps, useFirstSteps } from './FirstSteps.tsx';
-import { ActingBanner } from './PageAccounts.tsx';
 import { settingsOfPath, settingsPath, type SettingsFocus, type ShownEntry } from '../settings-place.ts';
 import { SettingsWindow } from './SettingsWindow.tsx';
-import { PasskeyNotice } from './Passkeys.tsx';
-import { signinFailureText, useSigninFailure } from './SignIns.tsx';
 import { FolderShareDialog, folderAudience, ShareLikeFolderDialog } from './FolderShare.tsx';
 import { useSharing } from './ShareDialog.tsx';
 import { LineWords, Tile, TileLine, tileWrong } from './Tile.tsx';
@@ -69,6 +66,9 @@ import { TileSheet, useHeldSheet } from './TileSheet.tsx';
 import { AlertIcon, ArrangeIcon, BackIcon, BoardMark, EyeIcon, FolderIcon, FrameIcon, ImageIcon, LeaveIcon, MoveDownIcon, MoveUpIcon, PencilIcon, RemoveIcon, SpinnerIcon } from './icons.tsx';
 import { saidText } from '../i18n/said.ts';
 import { wall } from '../wall.ts';
+
+/** The First steps card, at its offer to connect an AI. */
+const showAiOffer = () => showFirstSteps('ai');
 
 interface BoardProps {
   board: BoardResponse;
@@ -206,7 +206,6 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
     } else navigate('/', { replace: true, scroll: false });
   }, []);
   const openAgents = useCallback(() => openSettings('agents'), [openSettings]);
-  const showAiOffer = useCallback(() => client.showFirstSteps('ai'), [client]);
   // The tile opened over the board or a folder, as a sheet, at its own address.
   const sheet = boardSheetOf(path);
   const sheetTile = useHeldSheet(sheet, state.waitingTiles);
@@ -366,9 +365,8 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
     if (arranging) stopArranging();
   }, [arranging, stopArranging, closeSettings, closeChat]);
   const firstSteps = useFirstSteps({
-    board,
-    state,
-    client,
+    user: board.user,
+    board: board.board,
     eligible: !wall && server && !published && state.actor === null && !arranging && !openedFolder,
     onAsked: uncoverFirstSteps,
   });
@@ -644,11 +642,11 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
         onSettings={() => openSettings()}
         makingSaid={firstSteps.shown || waitShown}
         putBack={{ folder: openedName, run: putBack }}
-        onFirstSteps={state.actor === null && !published ? () => client.showFirstSteps() : undefined}
+        onFirstSteps={state.actor === null && !published ? () => showFirstSteps() : undefined}
       />
 
       {/* Also on a wall: nobody should use another person's account without seeing it. */}
-      {server && <ActingBanner state={state} client={client} />}
+      {server && <ActingBanner />}
       {!wall && (
         <>
           {published && <PublishedBanner onBack={() => client.setView('draft')} />}
@@ -693,9 +691,6 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
       <main data-arranging={arranging ? '' : undefined} data-arranging-page={arrangingPage ? '' : undefined}>
         {firstSteps.shown && (
           <FirstSteps
-            board={board}
-            state={state}
-            client={client}
             card={firstSteps}
             covered={settings !== null}
             onWorkspaceSettings={(leave = false) => {
@@ -767,7 +762,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
               </div>
             )}
             {!wall && empty && !arranging && (!firstSteps.shown || (firstSteps.skipped && firstSteps.focus?.part !== 'tiles')) && (
-              <EmptyBoard server={server} noWorkspace={noWorkspace} noBuilder={state.noBuilder} withCard={firstSteps.shown} onConnectAi={showAiOffer} onSuggest={state.actor === null && !published ? () => client.showFirstSteps('tiles') : undefined} />
+              <EmptyBoard server={server} noWorkspace={noWorkspace} noBuilder={state.noBuilder} withCard={firstSteps.shown} onConnectAi={showAiOffer} onSuggest={state.actor === null && !published ? () => showFirstSteps('tiles') : undefined} />
             )}
           </>
         )}
@@ -892,17 +887,7 @@ export function Board({ board: whole, tokens, client, state, today, linesAway }:
         />
       )}
       {/* After a sign-in with the password, the passkeys that no longer sign in here. */}
-      {!wall && server && state.passkeyNotice && !settings && (
-        <PasskeyNotice
-          passkeys={state.passkeyNotice}
-          address={state.passkeys?.address ?? ''}
-          onClose={() => client.closePasskeyNotice()}
-          onSettings={() => {
-            client.closePasskeyNotice();
-            openSettings('passkeys');
-          }}
-        />
-      )}
+      {!wall && server && !settings && <PasskeyNotice onSettings={() => openSettings('passkeys')} />}
     </div>
   );
 }

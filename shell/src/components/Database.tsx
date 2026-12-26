@@ -8,7 +8,8 @@ import { useCallback, useEffect, useState } from 'react';
 import type { DbResponse, GivenFileInfo, WorkspaceUsage } from '../shared/index.ts';
 import { HubError, isWaking, notWokenSentence, wakeFailure, type BoardClient, type ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';
-import { sizeText } from './AccountMenu.tsx';
+import { kept, useKept } from '../server/index.ts';
+import { sizeText } from '../words/storage.ts';
 import { littleLeft, WithHint } from './Hint.tsx';
 import { FileIcon, ImageIcon, ReloadIcon, SpinnerIcon, TrashIcon, WarningIcon } from './icons.tsx';
 import { LoadingRows } from './Skeleton.tsx';
@@ -91,7 +92,9 @@ export function DatabaseSettings({ state, client }: { state: ClientState; client
     void load();
   }, [load, online]);
 
-  const usage = info?.usage ?? state.storage?.workspace ?? null;
+  // What the settings' list shows, until this answer is there.
+  const known = useKept(kept('GET /api/me/storage')).value;
+  const usage = info?.usage ?? known?.workspace ?? null;
   return (
     <div className="settings-body database-settings" data-testid="database">
       {usage && <Allowance usage={usage} noBuilder={state.noBuilder} />}

@@ -45,7 +45,9 @@ import { makePreview, MAX_FILE_BYTES, MAX_FILES, unavailableText, uploadErrorTex
 import { canReach, errorSentence, HubError, isWaking, neverConnected, notWoken, SUGGESTION_PREFIX, UnreachableError, type BoardClient, type ChatView, type ClientState } from '../client.ts';
 import { movedByItself } from '../fit.ts';
 import { fullTime, linkTo, navigate, pushedEntry, replaceSearch, searchWith, useNow, useNowUntil, usePath, useSearch } from '../hooks.ts';
-import { MenuPopover, type MoreEntry, openSettingsFrom } from './Chrome.tsx';
+import { showFirstSteps } from '../entry/index.ts';
+import { MenuPopover, type MoreEntry } from '../parts/MenuPopover.tsx';
+import { openSettingsFrom } from './Chrome.tsx';
 import { noBuilderSentence } from '../i18n/errors.ts';
 import { formatNumber, t } from '../i18n/index.ts';
 import { COMMAND_TEXT, saidText } from '../i18n/said.ts';
@@ -534,13 +536,12 @@ export function useChatDock({ board, state, client, tokens, onAgents, onInternet
  * and the First steps card it points to open on the board.
  */
 export function usePageChat(options: Pick<ChatDockOptions, 'board' | 'state' | 'client' | 'tokens' | 'onShow'>): ChatDock {
-  const { client } = options;
   return useChatDock({
     ...options,
     onAgents: () => openSettingsFrom('agents'),
     onInternet: () => openSettingsFrom('agent'),
     onFirstSteps: () => {
-      client.showFirstSteps('ai');
+      showFirstSteps('ai');
       navigate('/');
     },
   });

@@ -2,7 +2,7 @@
 // depends on, and what the page may know of the server without a session. The texts are each
 // language's own, as Markdown (i18n/help/en.ts and de.ts); the page renders them (components/Help.tsx).
 
-import type { Registration, SigninOptions } from './shared/index.ts';
+import type { Registration, SigninOptions } from './server/index.ts';
 import { fold, searchWords } from './fold.ts';
 
 /**

@@ -18,7 +18,7 @@ const PARTS = {
   parts: `
     action calendar float-clear focus focus-guard focus-keep hooks lite looks/font-store looks/fonts markdown markdown-render press restored sheet shortcut show-place
     wall windows components/CalendarLeaf components/ChangeCard components/CloseButton components/Connection components/Facts components/Hint
-    components/LanguageSwitch components/Markdown components/Part components/Skeleton components/Steps components/SwitchRow components/Waking
+    components/Markdown components/Part components/Skeleton components/Steps components/SwitchRow components/Waking
     components/icons components/people components/settings-foot
   `,
   look: `
@@ -34,12 +34,8 @@ const PARTS = {
     components/ChatContents components/Embed components/EmbedConsent components/FileReading components/Preview components/Site
     components/TileContents components/TileFiles components/TileNews components/WidgetFrame
   `,
-  entry: `
-    chosen-tile first-steps login-path signin-options components/Account components/AccountMenu components/Accounts components/Apps
-    components/AuthLayout components/Authorize components/DeleteAccount components/Export components/FamilyWeek
-    components/FirstSteps components/Foot components/FrontPage components/Mail components/NewAccounts components/PageAccounts components/Passkeys
-    components/SignIns components/Terms components/Welcome
-  `,
+  // Signing in and the account: every area may know who is there.
+  entry: '',
 
   board: `
     collapse folders layout list new-tiles show-new-tiles components/AddTile components/Arrange components/Board
@@ -50,7 +46,7 @@ const PARTS = {
     device-push components/Channels components/NoticesPanel components/Playbooks
   `,
   chat: `
-    asked-settings asking attachments chat-reports voice/* components/AiOffer components/Chat
+    asked-settings asking attachments chat-reports voice/* components/Chat
     components/ChatTopics components/SettingsCards components/Voice
   `,
   notes: '',
@@ -65,7 +61,7 @@ const PARTS = {
     components/ProjectSettings components/Projects components/PushAddress components/Script components/Secrets components/Sources
     components/TablesAndKept components/TileRun components/TileSetup components/WorkspaceSettings
   `,
-  settings: 'components/Settings components/SettingsWindow components/settings-entries',
+  settings: 'components/Settings components/SettingsWindow components/StorageNote components/settings-entries',
   help: 'help components/Help components/HelpClip components/HelpSearch',
 
   page: 'App BoardApp SignedIn board-client board-shown early main components/Notices',
@@ -79,14 +75,13 @@ const BESIDE: readonly Part[] = ['board', 'day', 'chat', 'notes', 'sharing', 'ga
 /** How many imports still go where none may, by direction. Lower a number when some are gone; never raise one. */
 const LEFT: Readonly<Record<string, number>> = {
   'board > chat': 3, 'board > client': 9, 'board > day': 1, 'board > page': 1, 'board > settings': 1, 'board > sharing': 7,
-  'chat > board': 3, 'chat > client': 9, 'chat > day': 1, 'chat > settings': 2, 'chat > sharing': 1, 'chat > workbench': 3,
-  'client > board': 3, 'client > chat': 2, 'client > day': 1, 'client > entry': 2, 'client > tile': 4,
+  'chat > board': 3, 'chat > client': 6, 'chat > day': 1, 'chat > settings': 1, 'chat > sharing': 1, 'chat > workbench': 3,
+  'client > board': 3, 'client > chat': 2, 'client > day': 1, 'client > tile': 4,
   'day > board': 2, 'day > chat': 2, 'day > client': 3, 'day > notes': 1, 'day > sharing': 4, 'day > workbench': 2,
-  'entry > board': 1, 'entry > chat': 2, 'entry > client': 15,
   'look > client': 2, 'look > tile': 1,
   'page > client': 3,
-  'parts > client': 3, 'parts > entry': 1,
-  'settings > board': 2, 'settings > chat': 1, 'settings > client': 3, 'settings > day': 2, 'settings > sharing': 1,
+  'parts > client': 2,
+  'settings > board': 2, 'settings > client': 3, 'settings > day': 2, 'settings > sharing': 1,
   'settings > workbench': 8,
   'sharing > board': 6, 'sharing > chat': 1, 'sharing > client': 10, 'sharing > page': 1,
   'tile > board': 3, 'tile > chat': 1, 'tile > client': 7,

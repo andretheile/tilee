@@ -20,6 +20,7 @@ import { useAskingTiles } from '../asking.ts';
 import { canReach, errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, navigate, relativeTime, replaceSearch, SETTINGS_ENTRY, useNow, useSearch } from '../hooks.ts';
 import { repairRule, uncheckedText } from '../day/index.ts';
+import { retryWorkspace, showFirstSteps, TermsDialog } from '../entry/index.ts';
 import { formatDate, formatNumber, language, t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { openProposal } from '../parts/open-proposal.ts';
@@ -38,7 +39,6 @@ import { ProposedAnswers, proposedLine, ProposedLook, ProposedThings } from './P
 import { answerShownNotes, NoNotesDialog, NotesOfDialog } from '../notes/index.ts';
 import { LoadingRows } from './Skeleton.tsx';
 import { askedLabel } from './SettingsCards.tsx';
-import { TermsDialog } from './Terms.tsx';
 import { TileRunDialog } from './TileRun.tsx';
 import { PlaybookDialog } from './Playbooks.tsx';
 import { WidgetHistoryDialog } from './WidgetHistory.tsx';
@@ -359,7 +359,7 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
         action: {
           label: t('Open First steps'),
           run: () => {
-            client.showFirstSteps('ai');
+            showFirstSteps('ai');
             navigate('/');
           },
         },
@@ -621,7 +621,7 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
       return {
         title: t('The workspace of @{handle} could not be made', { handle: notice.handle }),
         sentence: null,
-        action: { label: t('Try again'), stays: true, run: () => client.retryWorkspace(notice.handle) },
+        action: { label: t('Try again'), stays: true, run: () => retryWorkspace(notice.handle) },
       };
     case 'admin-removal':
       return {
@@ -942,7 +942,7 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
         />
       )}
       {dialog?.kind === 'proposed' && <ProposedLook id={dialog.id} client={client} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'terms' && <TermsDialog client={client} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'terms' && <TermsDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === 'shared-folder' && (
         <SharedFolderDialog owner={dialog.owner} tiles={dialog.tiles} name={dialog.name} board={board} state={state} client={client} onClose={() => setDialog(null)} />
       )}

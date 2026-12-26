@@ -13,24 +13,14 @@ import { focusByPage } from '../focus.ts';
 import { loadPage, navigate } from '../hooks.ts';
 import { LANGUAGE_NAMES, t, useLanguage } from '../i18n/index.ts';
 import { kept, useKept } from '../server/index.ts';
-import { entryName, isLeaving, offersAccountSettings, settingsPath, type SettingsEntry, type SettingsFocus, type ShownEntry } from '../settings-place.ts';
-import { SignOutPanel, StorageNote, TimezonePanel, useStorage, zoneLabel } from './AccountMenu.tsx';
-import { AppsSettings } from './Apps.tsx';
+import { entryName, isLeaving, settingsPath, type SettingsEntry, type SettingsFocus, type ShownEntry } from '../settings-place.ts';
+import { account, identities, useAccount, zoneLabel } from '../entry/index.ts';
 import { ChannelsSettings } from './Channels.tsx';
 import { DatabaseSettings } from './Database.tsx';
-import { AccountSettings } from './DeleteAccount.tsx';
-import { ExportSettings } from './Export.tsx';
 import { WithHint } from './Hint.tsx';
 import { BoardHistory } from './History.tsx';
 import { BackIcon, ChevronIcon, CloseIcon, LeaveIcon, SearchIcon } from './icons.tsx';
-import { AccountsSettings } from './Accounts.tsx';
-import { LanguageChoice } from './LanguageSwitch.tsx';
-import { NewAccountsSettings } from './NewAccounts.tsx';
-import { AddressPanel } from './Mail.tsx';
-import { PageAccountsPanel } from './PageAccounts.tsx';
-import { PasskeysSettings } from './Passkeys.tsx';
 import { PlaybooksSettings } from './Playbooks.tsx';
-import { SignInsSettings } from './SignIns.tsx';
 import { PeopleSettings } from './People.tsx';
 import { ProjectsSettings } from './Projects.tsx';
 import { SecretsSettings } from './Secrets.tsx';
@@ -48,6 +38,7 @@ import {
 } from './settings-entries.ts';
 import { searchWords } from '../fold.ts';
 import { SourcesSettings } from './Sources.tsx';
+import { StorageNote } from './StorageNote.tsx';
 import { WorkspaceSettings } from './WorkspaceSettings.tsx';
 import { ConnectorSettings } from './Connectors.tsx';
 import { SettingsShellContext } from './settings-foot.tsx';
@@ -102,7 +93,6 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
   const contentRef = useRef<HTMLDivElement>(null);
   const ids = { side: useId(), title: useId(), nav: useId() };
   const phone = usePhone();
-  const storage = useStorage(client);
   // "Advanced" opened by hand; a search and an entry in it open it too.
   const [advanced, setAdvanced] = useState(false);
   const [query, setQuery] = useState('');
@@ -157,8 +147,10 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
     if (asked !== null && !shown.includes(asked) && state.mailOptions !== null) onChoose(null);
   });
 
-  // The lead of Routines names their time zone.
+  // The lead of Routines names their time zone; what the account has decides some of the entries.
   useKept(kept('GET /api/routines'));
+  useKept(account);
+  useKept(identities);
   const title = entry === null ? '' : entry === 'routines' && override ? override : entryName(entry, state);
   const found = matchingEntries(offered, words, state);
   const unfolded = advanced || words.length > 0 || (entry !== null && entryHeading(entry) === 'advanced');
@@ -322,7 +314,7 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
                       </li>
                     ))}
                   </ul>
-                  {heading === 'data' && storage && words.length === 0 && <StorageNote storage={storage} />}
+                  {heading === 'data' && words.length === 0 && <StorageNote />}
                 </section>
               );
             })}
@@ -404,8 +396,9 @@ function EntryLink({ entry, state, user, current, tabStop, onFocus, onOpen }: En
   const Icon = entryIcon(entry);
   const leaving = isLeaving(entry);
   const language = useLanguage();
+  const { address, timezone } = useAccount() ?? {};
   const href = entry === 'your-page' ? `/${user}` : entry === 'lists' ? '/lists' : settingsPath(entry);
-  const value = entry === 'address' ? (state.address ?? t('Not set')) : entry === 'timezone' ? (state.timezone ? zoneLabel(state.timezone) : t('Not set')) : entry === 'language' ? LANGUAGE_NAMES[language] : null;
+  const value = entry === 'address' ? (address ?? t('Not set')) : entry === 'timezone' ? (timezone ? zoneLabel(timezone) : t('Not set')) : entry === 'language' ? LANGUAGE_NAMES[language] : null;
   return (
     <a
       className="settings-entry"
@@ -479,43 +472,10 @@ function EntryContent({ entry, state, client, focus, onOpen, onFirstSteps, onTit
       return <ConnectorSettings state={state} client={client} />;
     case 'page':
       return <PageSettingsPanel state={state} client={client} />;
-    case 'page-accounts':
-      return <PageAccountsPanel state={state} client={client} />;
     case 'people':
       return <PeopleSettings state={state} client={client} />;
-    case 'new-accounts':
-      return <NewAccountsSettings state={state} client={client} />;
-    case 'accounts':
-      return <AccountsSettings state={state} client={client} />;
-    case 'language':
-      return (
-        <div className="settings-body">
-          <LanguageChoice client={client} />
-        </div>
-      );
-    case 'address':
-      return <AddressPanel address={state.address} appName={state.board?.appName ?? ''} client={client} />;
-    case 'timezone':
-      return <TimezonePanel timezone={state.timezone} client={client} />;
-    case 'passkeys':
-      return <PasskeysSettings state={state} client={client} />;
-    case 'sign-ins':
-      return <SignInsSettings state={state} client={client} />;
-    case 'apps':
-      return <AppsSettings state={state} client={client} />;
-    case 'account':
-      return (
-        <div className="settings-body account-tab">
-          <ExportSettings state={state} client={client} />
-          {offersAccountSettings(state) && <AccountSettings state={state} client={client} />}
-        </div>
-      );
-    case 'sign-out':
-      return <SignOutPanel client={client} />;
     // Another area's, which the page puts here (settingsSections).
-    case 'arrange':
-    case 'routines':
-    case 'fits':
+    default:
       return null;
   }
 }

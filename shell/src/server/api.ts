@@ -4128,6 +4128,11 @@ export type WithoutTerms = {
   people: Array<AccountUser>;
 };
 
+/** The job that makes the workspace again. */
+export type WorkspaceJob = {
+  job: string;
+};
+
 /** Where an account's board lives. */
 export type WorkspaceMode = 'hub' | 'provisioned' | 'byo';
 
@@ -4254,6 +4259,7 @@ export interface Routes {
   'POST /api/admin/proposals/{id}/merge': { answer: ProposalChanged };
   'POST /api/admin/proposals/{id}/send': { answer: ProposalChanged };
   'DELETE /api/admin/workspace-removals/{handle}': { answer: AdminAccounts };
+  'POST /api/admin/workspaces/{handle}/retry': { answer: WorkspaceJob };
   'GET /api/agents': { answer: Agents };
   'PUT /api/agents/active': { body: AgentChoice; answer: ActiveAgent };
   'POST /api/agents/logins/{id}/cancel': { answer: Cancelled };

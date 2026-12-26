@@ -56,6 +56,10 @@ export interface SettingsSection {
 
 export const settingsSections = offers<SettingsSection>();
 
+// Which entries there are depends on them: whoever lists the entries shows them again when these change (SettingsWindow.tsx).
+const account = kept('GET /api/me');
+const identities = kept('GET /api/me/identities');
+
 /**
  * `advanced`: what few boards need, folded in the list. `admin`: an administrator's entries, about the
  * server and its accounts rather than the person's own board.
@@ -269,8 +273,8 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   'sign-ins': {
     heading: 'account',
     icon: LinkIcon,
-    lead: (state) =>
-      state.noPassword
+    lead: () =>
+      account.get().value?.noPassword
         ? t('You sign in to your board with an account you have at another service. That service learns that you signed in here, and when; this board keeps only which service it is and the id it gives you.')
         : t('Sign in with an account you have at another service instead of typing your password. That service learns that you signed in here, and when; this board keeps only which service it is and the id it gives you. Your password stays and works as before; a new password removes every sign-in with another service and every passkey.'),
     words: () => t('password sign in service account login security#search'),
@@ -392,13 +396,13 @@ export function offeredEntries(state: ClientState, asked: ShownEntry | null = nu
     proposals: state.admin && state.board?.galleryProposals === true,
     language: true,
     // Where mail is set up, or the account has an address already.
-    address: state.mailOptions?.codes === true || Boolean(state.address),
+    address: state.mailOptions?.codes === true || Boolean(account.get().value?.address),
     timezone: true,
     // The person's own, where the server has passkeys on; not while acting for a page account.
     passkeys: state.mailOptions?.passkeys === true && !state.actor,
     // The person's own, where the server offers sign-ins through other services or the account has
     // one; not while acting for a page account.
-    'sign-ins': ((state.mailOptions?.providers?.length ?? 0) > 0 || (state.identities?.length ?? 0) > 0) && !state.actor,
+    'sign-ins': ((state.mailOptions?.providers?.length ?? 0) > 0 || (identities.get().value?.identities.length ?? 0) > 0) && !state.actor,
     // The person's own, where the server lets apps in; not while acting for a page account.
     apps: state.mailOptions?.apps === true && !state.actor,
     // The download for every account, deleting for the person's own.

@@ -3,14 +3,14 @@
 // to its client, so that a visitor's page loads without them.
 
 import { useEffect, useState } from 'react';
-import type { MeResponse } from '../shared/index.ts';
+import type { Me } from '../server/index.ts';
 import { useThemeTokens } from '../hooks.ts';
 import { setLanguage, t } from '../i18n/index.ts';
 import { heardPageBuild } from '../page-build.ts';
 import { hubGet, reconnectPause } from '../reach.ts';
 import { StandardBackdrop } from './Backdrop.tsx';
 import type { Connection } from './Connection.tsx';
-import { HelpMark } from './Foot.tsx';
+import { HelpMark } from '../parts/Foot.tsx';
 import { AlertIcon } from './icons.tsx';
 import { LoadingRows } from './Skeleton.tsx';
 
@@ -139,7 +139,7 @@ export function useVisitorSession(known: boolean | null | undefined): boolean | 
           if (current) setAsked(false);
           return;
         }
-        const { language } = (await me.json()) as MeResponse;
+        const { language } = (await me.json()) as Me;
         if (current && language) setLanguage(language);
         if (current) setAsked(true);
       } catch {

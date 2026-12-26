@@ -5,7 +5,7 @@
 // (`@owner/name`), which can never clash with a widget name of the user's own. Also the two
 // conversations of the chat and the time zone.
 
-import { closeLogin, runs, setModel, signIn } from './agents/index.ts';
+import { setModel } from './agents/index.ts';
 import {
   CONVERSATIONS,
   conversationMode,
@@ -15,8 +15,6 @@ import {
   widgetRef,
   type Said,
   type AccountUser,
-  type AgentName,
-  type AppGrantsResponse,
   type Ask,
   type AskPeopleResponse,
   type AskRequest,
@@ -25,34 +23,14 @@ import {
   type AskedSettingsResponse,
   type AskStop,
   type AskStopsResponse,
-  type AuthorizationAnswer,
-  type AuthorizationDecision,
-  type AuthorizationView,
   type AssetsResponse,
-  type StorageResponse,
   type Audience,
   type ChatCommandResponse,
   type AudienceUpdate,
   type BoardResponse,
   type NowLineInput,
   type BoardView,
-  type AddressStarted,
-  type CodeCurrent,
-  type CodeResent,
-  type CodeStarted,
-  type CodeVerified,
-  type HandleCheck,
-  type TermsResponse,
-  type SigninOptions,
   type SpokenMessage,
-  type PasskeyInfo,
-  type PasskeyOptionsResponse,
-  type PasskeysResponse,
-  type ConfirmReturn,
-  type IdentitiesResponse,
-  type IdentityInfo,
-  type OidcStartResponse,
-  type SignupIdentityResponse,
   type ChatEvent,
   type ChatMessage,
   type ChangedResponse,
@@ -73,24 +51,11 @@ import {
   type EmbedHostsResponse,
   type HistoryResponse,
   type EarlierContentsResponse,
-  type NewAccountsResponse,
-  type AdminAccountsResponse,
-  type AdminDeletionPreview,
-  type LinkInfo,
-  type NewInvitationResponse,
-  type OnboardingResponse,
-  type UserWorkspaceMode,
-  type WorkspacePairingResponse,
-  type WorkspaceTokenCreatedResponse,
   type ListsResponse,
-  type MeResponse,
   type Notice,
   type NoticesResponse,
   NOTICE_SEEN_MAX,
-  type TermsToAccept,
   type OwnedList,
-  type PageAccount,
-  type PageAccountsResponse,
   type PageSettings,
   type ProjectsResponse,
   type ProjectSettingsBody,
@@ -113,8 +78,6 @@ import {
   type ChannelsResponse,
   type DeviceAllowedResponse,
   type TelegramPairingResponse,
-  type ManagerRemoved,
-  type ManagerRemovedResponse,
   type MadeSourceResponse,
   type JobsResponse,
   type DbResponse,
@@ -161,7 +124,7 @@ import { withoutTile } from './folders.ts';
 import { ChangedError, ReplacedError, type DataEntry, type DataSource, type MarkAnswer, type MarkChange, type PeopleChange, type WriteHow } from './data-source.ts';
 import { errorSentence, notThereSentence, notWoken, notWokenSentence, NOT_THERE, NOT_WOKEN, offlineSentence } from './error-sentence.ts';
 import { errorText, secretNameText } from './i18n/errors.ts';
-import { languageMeant, rememberLanguage, setLanguage, t, type Language } from './i18n/index.ts';
+import { chooseLanguage, t } from './i18n/index.ts';
 import { firstFree } from './layout.ts';
 import { tilesNewOnBoard } from './new-tiles.ts';
 import { saidText, toldText, type Told } from './i18n/said.ts';
@@ -172,14 +135,33 @@ import { heardPageBuild } from './page-build.ts';
 import { hubDown, hubFetch, hubFetchWatched, hubGet, UnreachableError, whenBack } from './reach.ts';
 import { askQuery, errorFrom, HubError, RefusedError, send } from './request.ts';
 import { canReach, isWaking, wakeFailure } from './rules/workspace.ts';
-import { ask, closeStream, hear, kept, openStream, outcomeOf, outcomeThere, sendsBy, signedOut, streamOpen, type StreamHolder } from './server/index.ts';
-import { askSigninOptions } from './signin-options.ts';
+import {
+  ask,
+  closeStream,
+  hear,
+  kept,
+  knownSigninOptions,
+  openStream,
+  outcomeOf,
+  outcomeThere,
+  sendsBy,
+  signedOut,
+  streamOpen,
+  subscribeSigninOptions,
+  whenLeaving,
+  whenSignedIn,
+  whenSignedOut,
+  type FirstVisit,
+  type Me,
+  type SigninOptions,
+  type StreamHolder,
+  type WorkspaceMode,
+} from './server/index.ts';
 import { sentTheme, withLook } from './theme-file.ts';
 import { shownConnect, shownTitle } from './tile-names.ts';
 import { TileWrites, type WriteAnswer, type WritesClient } from './tile-writes.ts';
 import { wall } from './wall.ts';
 import { rememberDevice, setIconBadge, thisDevice, unsubscribeHere } from './device-push.ts';
-import { loadPage } from './hooks.ts';
 
 // What an error of the client's calls is and says: whoever calls the client gets it here too.
 export { errorSentence, HubError, notWoken, notWokenSentence, offlineSentence, UnreachableError };
@@ -261,9 +243,6 @@ interface ChatEnded {
   ok: boolean;
 }
 
-/** Where the First steps card is shown from: its heading, the first step (the tiles, also once done), or its offer to connect an AI. */
-export type FirstStepsPart = 'card' | 'tiles' | 'ai';
-
 /** What went wrong in a tile's frame: it stopped (its document failed), or its script threw. */
 export interface TileTrouble {
   stopped: boolean;
@@ -339,8 +318,6 @@ export interface ClientState {
   playbooks: PlaybookInfo[] | null;
   /** Runs waiting in each mode's one queue (the assistant's: the board's chat and the tile chats together). */
   chatQueued: Record<ChatMode, number>;
-  /** Server mode: the account's time zone; null until it is known or set. */
-  timezone: string | null;
   /** Server mode: the user's background picture. */
   assets: AssetsResponse | null;
   /** A theme the Look panel shows before anything is sent. */
@@ -365,8 +342,6 @@ export interface ClientState {
   actor: AccountUser | null;
   /** Server mode: the page's settings, once loaded. */
   pageSettings: PageSettingsResponse | null;
-  /** Server mode: the page accounts the person manages, once loaded. */
-  pageAccounts: PageAccountsResponse | null;
   /** The page's own arrangement sent from the page (null: back to the board's order), until the board has it. */
   pendingPage: PendingEdit<PinnedTile[] | null> | null;
   /**
@@ -384,8 +359,6 @@ export interface ClientState {
   connectors: ConnectorsResponse | null;
   /** Server mode: counts the `connectors` events, so that an open yes card loads its tile again. */
   connectorsStamp: number;
-  /** Server mode, MCP: the apps the person let in and the board's address for them, once Apps with access was opened. */
-  apps: AppGrantsResponse | null;
   /** Server mode: a widget's connect script the dialog shows, if any. */
   connect: ConnectView | null;
   /** Server mode: the user's push addresses, once loaded. */
@@ -400,60 +373,24 @@ export interface ClientState {
   channels: ChannelsResponse | null;
   /** Server mode: the widgets' jobs, the one that runs, and the builder's requests. */
   jobs: JobsResponse | null;
-  /** Server mode: stored widget data and the workspace's file space and database. */
-  storage: StorageResponse | null;
   /**
    * Server mode: the account's first visit and where its workspace is, loaded
    * with the board. The page shows nothing of the board before it is known.
    */
-  onboarding: OnboardingResponse | null;
-  /**
-   * Server mode: /welcome is shown instead of the board, from the load that found the first visit
-   * ahead until the person goes to the board; `connected` is the agent a sign-in on it connected,
-   * which the page then says.
-   */
-  welcome: { connected: AgentName | null } | null;
+  onboarding: FirstVisit | null;
   /** Server mode: the person who signed in is an administrator. */
   admin: boolean;
-  /** Server mode, administrators: registration, the places and the invitations, loaded with the entry New accounts. */
-  newAccounts: NewAccountsResponse | null;
-  /** Server mode, administrators from their own board: every account and what waits about them, loaded with the entry Accounts. */
-  adminAccounts: AdminAccountsResponse | null;
-  /** Server mode: the confirmed address of the person who signed in, or null. */
-  address: string | null;
   /** Server mode: this server's name in full addresses (`tilee.example`); null until `/api/me` has said it. */
   server: string | null;
-  /**
-   * Server mode: the person who signed in has not accepted the terms of use the server has now,
-   * because there were none when the account was made (`new`) or they changed since (`changed`); null
-   * otherwise, and on a server without terms.
-   */
-  terms: TermsToAccept | null;
   /** Server mode: how this account's workspace runs (`hub`, `provisioned`, or `byo`). */
-  workspaceMode: UserWorkspaceMode | null;
-  /** Server mode: workspace pairing and managed-slot status, loaded in Settings → Workspace. */
-  workspacePairing: WorkspacePairingResponse | null;
+  workspaceMode: WorkspaceMode | null;
   /** Server mode: whether mail is set up and what the sign-in page offers, once loaded. */
   mailOptions: SigninOptions | null;
-  /** Server mode: the person's passkeys, loaded with the Passkeys tab. */
-  passkeys: PasskeysResponse | null;
-  /**
-   * Server mode: the person's sign-ins through other services, loaded once the server is known to
-   * offer such sign-ins, or for an account without a password; null until then.
-   */
-  identities: IdentityInfo[] | null;
-  /** Server mode: the person who signed in has no password and confirms through a sign-in instead (`noPassword` of /api/me). */
-  noPassword: boolean;
   /**
    * Server mode: an administrator switched the builder off for the person who signed in (`noBuilder`
    * of /api/me): no Builder tab, and nothing that only leads to the builder. Follows the `builder` event.
    */
   noBuilder: boolean;
-  /**
-   * After a sign-in with the password, the person's passkeys that no longer sign in here, for the
-   * notice that says why; null when there are none, or once it is closed.
-   */
-  passkeyNotice: PasskeyInfo[] | null;
   /** Server mode: counts the `assistant-grants` and `kept` events, so that an open Database view loads them again. */
   tablesAndKeptStamp: number;
   /** A tile's Share dialog was asked for at its copies for others (a notice): the board, or the gallery, opens it. */
@@ -473,11 +410,6 @@ export interface ClientState {
   newTiles: readonly string[];
   /** The tile the board scrolls to and marks as soon as it stands there. */
   tileToShow: string | null;
-  /**
-   * The First steps card was asked for (the account menu, a sentence for an account without an AI):
-   * the board shows it, at its top or at its offer to connect an AI, with the focus there.
-   */
-  firstStepsAsked: { part: FirstStepsPart; n: number } | null;
   /** Server mode: the account's notices as the hub lists them, once loaded (NoticesPanel.tsx). */
   notices: Notice[] | null;
   /** Server mode: the keys of the page's own problems the account put away, as the hub keeps them. */
@@ -627,15 +559,6 @@ export const SUGGESTION_PREFIX = 'Suggested by the assistant:'; // i18n-ignore
 function newKey(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(24));
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-/** The time zone of this browser, or null when it does not say. */
-export function browserTimeZone(): string | null {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
-  } catch {
-    return null;
-  }
 }
 
 type DataListener = (entry: DataEntry) => void;
@@ -819,17 +742,10 @@ function saveFile(file: Blob, name: string): void {
 }
 
 /** The answers of a step that asks for the password again: a 401 that says nothing of the session. */
-const PASSWORD_STEP_REFUSALS = new Set(['bad_credentials', 'confirmation_required']);
+const PASSWORD_STEP_REFUSALS = new Set(['bad_credentials', 'confirmation_required', 'bad_passkey']);
 
-// --- an account just deleted -------------------------------------------------------------
-
-/** The handle of the account this page deleted, until the page loads again or someone signs in. */
-let deletedAccount: string | null = null;
-
-/** The account this page just deleted: the sign-in page says once that it was deleted. */
-export function justDeleted(): string | null {
-  return deletedAccount;
-}
+const ACCOUNT = kept('GET /api/me');
+const FIRST_VISIT = kept('GET /api/onboarding');
 
 /** When a view loads again: always, in server mode only, or only where the page holds it already. */
 type Reload = 'always' | 'server' | 'loaded';
@@ -870,12 +786,10 @@ const LOADS = {
   // Its earlier contents: a `data` event of that tile loads them again.
   widgetContents: { load: 'loadWidgetContents', resync: 'loaded' },
   // The model settings, changed in the settings or with a chat command.
-  storage: { path: '/api/me/storage', event: 'storage', on: 'loaded', resync: 'loaded' },
   // Jobs and the allowance.
   jobs: { path: '/api/jobs', event: 'jobs', on: 'always', resync: 'server' },
   // The page's settings, changed in this or another tab.
   pageSettings: { path: '/api/me/page', event: 'page', on: 'loaded', resync: 'loaded' },
-  pageAccounts: { path: '/api/page-accounts' },
   pushAddresses: { path: '/api/push-addresses', event: 'push-addresses', on: 'loaded', resync: 'loaded' },
   // Notifications: paired, unpaired or switched, also by the bot.
   channels: { path: '/api/channels', event: 'channels', on: 'loaded', resync: 'loaded' },
@@ -928,7 +842,6 @@ function firstState(): ClientState {
     tileChats: null,
     playbooks: null,
     chatQueued: { assistant: 0, builder: 0 },
-    timezone: null,
     assets: null,
     themePreview: null,
     tryingLook: null,
@@ -939,7 +852,6 @@ function firstState(): ClientState {
     tileNews: {},
     actor: null,
     pageSettings: null,
-    pageAccounts: null,
     pendingPage: null,
     outbox: { assistant: null, builder: null },
     delivered: null,
@@ -947,7 +859,6 @@ function firstState(): ClientState {
     mailbox: null,
     connectors: null,
     connectorsStamp: 0,
-    apps: null,
     connect: null,
     pushAddresses: null,
     sources: null,
@@ -955,23 +866,12 @@ function firstState(): ClientState {
     givenFiles: null,
     channels: null,
     jobs: null,
-    storage: null,
     onboarding: null,
-    welcome: null,
     admin: false,
-    newAccounts: null,
-    adminAccounts: null,
-    address: null,
     server: null,
-    terms: null,
     workspaceMode: null,
-    workspacePairing: null,
     mailOptions: null,
-    passkeys: null,
-    identities: null,
-    noPassword: false,
     noBuilder: false,
-    passkeyNotice: null,
     shareAsked: null,
     tablesAndKeptStamp: 0,
     chatDraft: null,
@@ -980,7 +880,6 @@ function firstState(): ClientState {
     chatAsked: 0,
     newTiles: [],
     tileToShow: null,
-    firstStepsAsked: null,
     notices: null,
     noticesPageDismissed: [],
     noticesWaiting: 0,
@@ -997,8 +896,6 @@ function newsOf(board: BoardResponse): Record<string, TileNews> {
 export class BoardClient implements DataSource {
   #state: ClientState = firstState();
   readonly #listeners = new Set<() => void>();
-  /** This load has decided whether /welcome is shown: only the first answer does. */
-  #welcomeDecided = false;
   /** This load has opened the chat by itself once, for the first visit. */
   #firstChatTaken = false;
   /** The chat panel is open (Chat.tsx): the conversation it shows is read. */
@@ -1027,7 +924,7 @@ export class BoardClient implements DataSource {
     waiting: (waitingTiles) => this.#set({ waitingTiles }),
     refused: (name, error, waited) => this.#dataRefused(name, error, waited),
     notTheirs: () => {
-      this.#signedOut();
+      signedOut();
       void this.refreshBoard();
     },
   });
@@ -1086,6 +983,14 @@ export class BoardClient implements DataSource {
 
   constructor() {
     sendsBy((method, url, body, again) => this.#call(method, url, body, again));
+    whenSignedOut(() => this.#forget());
+    whenSignedIn(() => this.#begin());
+    // What a tile still has to send goes first: afterwards it could be sent for nobody, or for another account.
+    whenLeaving(() => this.#changesSent(), { switching: true });
+    // A browser no longer signed in gets nothing more of the account on its lock screen: this device leaves the
+    // account's list first, while the session still may say so.
+    whenLeaving(() => this.#forgetThisDevice());
+    this.#followAccount();
     this.#hears();
   }
 
@@ -1229,9 +1134,6 @@ export class BoardClient implements DataSource {
     });
     hear<WorkspaceStatus>('workspace', (workspace) => {
       this.#setWorkspace(workspace);
-      // Another tab, or the hub, may have changed how this account's workspace
-      // runs (a token made or ended, a request that ended): the Workspace tab asks again.
-      if (this.#state.workspacePairing !== null) void this.loadWorkspacePairing().catch(() => {});
       if (workspace.online) this.#flushOutbox();
       // The runner's key belongs to the runner that is connected: ask for the current one.
       void this.loadSecrets();
@@ -1308,14 +1210,6 @@ export class BoardClient implements DataSource {
       if (Object.values(this.#state.board?.widgets ?? {}).some((w) => w.runsAt)) this.#boardMoved();
     });
     hear<ConnectEvent>('connect', (event) => this.#connectEvent(event));
-    // The first visit and the workspace; for administrators, new accounts and the accounts.
-    hear<OnboardingResponse>('onboarding', (view) => {
-      this.#onboardingHeard++;
-      this.#onboardingEvent(view);
-    });
-    hear('invitations', () => this.#reloadAdmin());
-    // An administrator switched the builder of the person signed in off or on.
-    hear('builder', () => void this.#builderChanged());
     // The library and the gallery: an entry was offered or withdrawn, or one of the account's
     // prepared copies changed.
     // The assistant's tables, or the kept originals, changed.
@@ -1372,8 +1266,6 @@ export class BoardClient implements DataSource {
     void this.loadSecrets();
     void this.loadMailbox();
     void this.loadConnectors();
-    if (this.#state.workspacePairing !== null) void this.loadWorkspacePairing().catch(() => {});
-    this.#reloadAdmin();
     // Whatever shows the library, a connector's tiles, or the assistant's tables and the kept originals loads them again.
     const { connectorsStamp, tablesAndKeptStamp } = this.#state;
     this.#set({ connectorsStamp: connectorsStamp + 1, tablesAndKeptStamp: tablesAndKeptStamp + 1 });
@@ -1385,9 +1277,7 @@ export class BoardClient implements DataSource {
   #resyncRest(): void {
     for (const key of LOAD_KEYS) if (LOAD[key].resync !== 'loaded' && this.#due(key, LOAD[key].resync)) void this.#load(key);
     this.#reloadSharing();
-    if (this.#server) void this.#builderChanged();
     if (this.#server) void this.loadConnect();
-    if (this.#server) void this.loadOnboarding();
     this.#loadNoticesSoon();
   }
 
@@ -1398,11 +1288,17 @@ export class BoardClient implements DataSource {
     if (this.#state.otherServers) void this.#load('otherServers');
   }
 
-  /** The session ended or never existed: forget everything that belongs to the user. */
-  #signedOut(): void {
+  /** The session ended or never existed, or another one begins: forget everything that belongs to the user. */
+  #forget(): void {
     window.clearTimeout(this.#restSoon);
     // A tile's change that still waits is never sent for whoever signs in next; the person is told.
-    const lost = this.#state.waitingTiles.length > 0;
+    const lost: ClientState['editNotice'] =
+      this.#state.waitingTiles.length > 0
+        ? { edit: 'data', message: () => t('Your last changes in a tile were not saved: this browser was signed out before they could be sent.') }
+        : // Said while nobody was signed in, it stays until the person has their board again.
+          this.#state.auth === 'signed-out'
+          ? this.#state.editNotice
+          : null;
     this.#writes.dropAll();
     window.clearTimeout(this.#urlTimer);
     window.clearTimeout(this.#boardAgain);
@@ -1412,11 +1308,8 @@ export class BoardClient implements DataSource {
     this.#data.clear();
     this.#people.clear();
     // The first state; the two stamps go on counting, so that an open view still sees the next change.
-    this.#set({ ...firstState(), auth: 'signed-out', tablesAndKeptStamp: this.#state.tablesAndKeptStamp });
-    signedOut();
-    if (lost) this.#set({ editNotice: { edit: 'data', message: () => t('Your last changes in a tile were not saved: this browser was signed out before they could be sent.') } });
+    this.#set({ ...firstState(), auth: 'signed-out', editNotice: lost, tablesAndKeptStamp: this.#state.tablesAndKeptStamp });
     this.#visitDue = !wall;
-    this.#welcomeDecided = false;
     this.#firstChatTaken = false;
     this.#keptChatText = {};
   }
@@ -1442,7 +1335,7 @@ export class BoardClient implements DataSource {
       // While the server restarts this waits quietly; the banner says so (reach.ts).
       const res = await hubGet(`/api/board${view === 'published' ? '?view=published' : visit ? '?visit=1' : ''}`, { headers: { Accept: 'application/json' } });
       if (res.status === 401) {
-        if (request === this.#boardRequest) this.#signedOut();
+        if (request === this.#boardRequest) signedOut();
         return;
       }
       if (!res.ok) throw await errorFrom(res);
@@ -1466,11 +1359,11 @@ export class BoardClient implements DataSource {
       if (firstLoad || !streamOpen()) this.#connect();
       if (board.mode === 'server') {
         if (firstLoad || !this.#state.assets) void this.loadAssets();
-        if (!this.#state.me) void this.#loadMe();
+        if (!this.#state.me) void ACCOUNT.load();
         if (firstLoad || !this.#state.shares) void this.loadShares();
         if (firstLoad) void this.loadConnect();
         if (firstLoad || !this.#state.jobs) void this.loadJobs();
-        if (firstLoad || !this.#state.onboarding) void this.loadOnboarding();
+        if (firstLoad || !this.#state.onboarding) void FIRST_VISIT.load();
         if (firstLoad) void this.loadNotices();
         if (firstLoad || !this.#state.proposed) void this.#load('proposed');
         if (firstLoad || !this.#state.asks) void this.#load('asks');
@@ -1527,39 +1420,22 @@ export class BoardClient implements DataSource {
 
   // --- account ---------------------------------------------------------------------------
 
-  async #loadMe(): Promise<void> {
-    try {
-      const { user, timezone, actor, admin, language: chosen, address, server, workspaceMode, terms, noPassword, noBuilder, otherServers } = await send<MeResponse>('GET', '/api/me');
-      this.#set({ me: user, timezone, actor: actor ?? null, admin: admin === true, address: address ?? null, server: server ?? null, terms: terms ?? null, workspaceMode: workspaceMode ?? null, noPassword: noPassword === true });
-      this.#setNoBuilder(noBuilder === true);
-      if (otherServers) void this.#load('otherServers');
-      // Whether mail is set up, for the account menu's address; the sign-ins through other services
-      // where the server offers them, or where the account has nothing else to confirm with.
-      void this.signinOptions().then(
-        (mailOptions) => {
-          this.#set({ mailOptions });
-          if ((mailOptions.providers?.length ?? 0) > 0 || noPassword) void this.loadIdentities().catch(() => {});
-        },
-        () => {},
-      );
-      // The account's language; while it has none, the page's (this browser's choice, else its
-      // languages) is saved to it the first time a page learns it: the one it should be in, also when
-      // the German texts did not come and it is in English for now. The hub saves it only while the
-      // account still has none, and answers the one it has: one set meanwhile stays, and is shown.
-      if (chosen) setLanguage(chosen);
-      else
-        void this.#call<MeResponse>('PUT', '/api/me', { language: languageMeant(), ifNone: true }).then(
-          (now) => {
-            if (now.language) setLanguage(now.language);
-          },
-          () => {},
-        );
-      // On first sign-in the time zone is unset: this browser's is the best guess.
-      const guess = browserTimeZone();
-      if (timezone === null && guess) void this.setTimezone(guess).catch(() => {});
-    } catch {
-      // The menu shows the handle until this works.
-    }
+  /** What the areas that are not on their own yet read here: who is signed in, and how far the first visit and the workspace are. */
+  #followAccount(): void {
+    let known = false;
+    const mirror = () => {
+      const me = ACCOUNT.get().value;
+      const arrived = me !== null && !known;
+      known = me !== null;
+      // Signed out, the whole state begins anew.
+      if (!me) return;
+      this.#set({ me: me.user, actor: me.actor ?? null, admin: me.admin === true, server: me.server ?? null, workspaceMode: me.workspaceMode ?? null, mailOptions: knownSigninOptions() });
+      this.#setNoBuilder(me.noBuilder === true);
+      if (arrived && me.otherServers) void this.#load('otherServers');
+    };
+    ACCOUNT.subscribe(mirror);
+    subscribeSigninOptions(mirror);
+    FIRST_VISIT.subscribe(() => this.#set({ onboarding: FIRST_VISIT.get().value }));
   }
 
   /**
@@ -1571,26 +1447,6 @@ export class BoardClient implements DataSource {
     if (was === noBuilder) return;
     this.#set({ noBuilder, ...(noBuilder && this.#state.chatTab === 'builder' ? { chatTab: DEFAULT_CONVERSATION } : {}) });
     if (!noBuilder && this.#state.chats.assistant) void this.loadChat('builder');
-  }
-
-  /** The `builder` event: an administrator switched the person's builder off or on. */
-  async #builderChanged(): Promise<void> {
-    try {
-      const { noBuilder } = await send<MeResponse>('GET', '/api/me');
-      this.#setNoBuilder(noBuilder === true);
-    } catch {
-      // The next load of the page says it.
-    }
-  }
-
-  /**
-   * The switch of the settings: the page changes at once, the choice is kept in this browser, and in
-   * server mode it is saved to the account. In local mode the browser keeps it alone.
-   */
-  async chooseLanguage(next: Language): Promise<void> {
-    rememberLanguage(next);
-    setLanguage(next);
-    if (this.#state.board?.mode === 'server') await this.#call<MeResponse>('PUT', '/api/me', { language: next });
   }
 
   /** The workspace as the hub says it is now, wherever the page keeps it. */
@@ -1622,340 +1478,10 @@ export class BoardClient implements DataSource {
     if (current && sleep) this.#setWorkspace({ ...current, sleep: { ...sleep, on: answer.sleep } });
   }
 
-  /** Sets the account's time zone, which the schedules of routines use. */
-  async setTimezone(timezone: string): Promise<void> {
-    const me = await this.#call<MeResponse>('PUT', '/api/me', { timezone });
-    this.#set({ me: me.user, timezone: me.timezone });
-    const routines = kept('GET /api/routines');
-    if (routines.get().value) void routines.load();
-  }
-
-  async #signedIn(user: AccountUser): Promise<void> {
-    deletedAccount = null;
-    // Another account may have been signed in here before: its first visit is not this one's.
-    this.#visitDue = !wall;
-    this.#welcomeDecided = false;
-    this.#firstChatTaken = false;
-    this.#keptChatText = {};
-    this.#set({ me: user, auth: 'unknown', view: 'draft', onboarding: null, welcome: null, admin: false, noBuilder: false, newAccounts: null, adminAccounts: null, terms: null, workspaceMode: null, workspacePairing: null });
-    await this.refreshBoard();
-    void this.#loadMe();
-  }
-
-  /**
-   * `login` is a handle or an e-mail address. Where the server has passkeys (`passkeys`, from the
-   * sign-in page's options), the person's passkeys that no longer sign in here are looked up
-   * afterwards, for the notice that says why.
-   */
-  async signIn(login: string, password: string, passkeys = false): Promise<void> {
-    const { user } = await send<MeResponse>('POST', '/api/session', { login, password });
-    await this.#signedIn(user);
-    if (passkeys) void this.#passkeysThatNoLongerFit();
-  }
-
-  async #passkeysThatNoLongerFit(): Promise<void> {
-    try {
-      const unfit = (await this.loadPasskeys()).passkeys.filter((passkey) => !passkey.fits);
-      if (unfit.length > 0) this.#set({ passkeyNotice: unfit });
-    } catch {
-      // Nothing to say then; the settings show it when they open.
-    }
-  }
-
-  /** Closes the notice of the passkeys that no longer sign in here. */
-  closePasskeyNotice(): void {
-    this.#set({ passkeyNotice: null });
-  }
-
-  // --- passkeys --------------------------------------------------------------------------
-
-  /**
-   * A challenge for a passkey sign-in, carried by this browser's cookie (the same one again while it
-   * has time left); the options for the browser, and when the challenge ends.
-   */
-  async passkeySignInOptions(): Promise<{ options: Record<string, unknown>; expiresAt: number }> {
-    const answer = await send<PasskeyOptionsResponse>('POST', '/api/signin/passkey/options', undefined, false);
-    const expiresAt = Date.parse(answer.expiresAt ?? '');
-    return { options: answer.options, expiresAt: Number.isFinite(expiresAt) ? expiresAt : Date.now() + 4 * 60_000 };
-  }
-
-  /** Signs in with what the browser's passkey answered. */
-  async passkeySignIn(response: unknown): Promise<void> {
-    const { user } = await send<MeResponse>('POST', '/api/signin/passkey', { response }, false);
-    await this.#signedIn(user);
-  }
-
-  async loadPasskeys(): Promise<PasskeysResponse> {
-    const list = await this.#call<PasskeysResponse>('GET', '/api/passkeys');
-    this.#set({ passkeys: list });
-    return list;
-  }
-
-  /**
-   * The password again, then the options for the browser. Sent as the address path's password
-   * is: a wrong password (401 `bad_credentials`) is said on the page and signs nobody out.
-   */
-  async passkeyRegistrationOptions(password: string): Promise<Record<string, unknown>> {
-    return (await send<PasskeyOptionsResponse>('POST', '/api/passkeys/registration', { password }, false)).options;
-  }
-
-  async addPasskey(name: string, response: unknown): Promise<PasskeyInfo> {
-    const { passkey } = await this.#call<{ passkey: PasskeyInfo }>('POST', '/api/passkeys', { name, response }, false);
-    void this.loadPasskeys().catch(() => {});
-    return passkey;
-  }
-
-  async renamePasskey(id: string, name: string): Promise<void> {
-    await this.#call<{ passkey: PasskeyInfo }>('PATCH', `/api/passkeys/${encodeURIComponent(id)}`, { name });
-    void this.loadPasskeys().catch(() => {});
-  }
-
-  async removePasskey(id: string): Promise<void> {
-    await this.#call('DELETE', `/api/passkeys/${encodeURIComponent(id)}`);
-    const list = this.#state.passkeys;
-    if (list) this.#set({ passkeys: { ...list, passkeys: list.passkeys.filter((passkey) => passkey.id !== id) } });
-    void this.loadPasskeys().catch(() => {});
-  }
-
-  // --- sign-in through another service ---------------------------------------------------
-
-  /**
-   * Starts a sign-in through `provider`, from the sign-in page, the sign-up or an invitation's page
-   * (`invite`): the provider's address, which the page goes to. The flow's cookie came with it.
-   */
-  async startProviderSignIn(provider: string, invite?: string): Promise<string> {
-    const body = invite === undefined ? { purpose: 'signin' } : { purpose: 'signin', invite };
-    return (await send<OidcStartResponse>('POST', `/api/signin/oidc/${encodeURIComponent(provider)}`, body, false)).url;
-  }
-
-  /** The sign-in through another service that waits in this browser for its account; null when none waits. */
-  async signupIdentity(): Promise<SignupIdentityResponse | null> {
-    try {
-      return await send<SignupIdentityResponse>('GET', '/api/signup/identity');
-    } catch (error) {
-      if (error instanceof HubError && (error.code === 'no_identity' || error.code === 'oidc_off')) return null;
-      throw error;
-    }
-  }
-
-  // --- apps with access (MCP) -------------------------------------------------------------
-
-  /**
-   * What the consent page shows for an app's request: `query` is the page's own query string as the
-   * app sent it, without its "?", passed on unchanged. A request the hub cannot ask about is an
-   * answer too (`ok: false`), not an error.
-   */
-  async authorizationView(query: string): Promise<AuthorizationView> {
-    return this.#call<AuthorizationView>('GET', `/api/oauth/authorization?${query}`);
-  }
-
-  /**
-   * The person's answer to an app's request, with the password again (or none, after a confirmation
-   * through a sign-in): where the browser goes next, back to the app. Sent once: a POST that may have
-   * arrived is not sent again. A wrong password (401 `bad_credentials`) signs nobody out.
-   */
-  async decideAuthorization(decision: AuthorizationDecision): Promise<AuthorizationAnswer> {
-    return this.#call<AuthorizationAnswer>('POST', '/api/oauth/authorization', decision, false);
-  }
-
-  async loadAppGrants(): Promise<AppGrantsResponse> {
-    const apps = await this.#call<AppGrantsResponse>('GET', '/api/oauth/grants');
-    this.#set({ apps });
-    return apps;
-  }
-
-  /** Ends an app's access at once: its tokens stop working. */
-  async removeAppGrant(id: string): Promise<void> {
-    await this.#call('DELETE', `/api/oauth/grants/${encodeURIComponent(id)}`);
-    const apps = this.#state.apps;
-    if (apps) this.#set({ apps: { ...apps, grants: apps.grants.filter((grant) => grant.id !== id) } });
-    void this.loadAppGrants().catch(() => {});
-  }
-
-  async loadIdentities(): Promise<IdentityInfo[]> {
-    const { identities } = await this.#call<IdentitiesResponse>('GET', '/api/me/identities');
-    this.#set({ identities });
-    return identities;
-  }
-
-  /**
-   * Adding a sign-in through `provider`: the password again (none for an account without one, which
-   * confirmed first), then the provider's address, which the page goes to. A wrong password (401
-   * `bad_credentials`) is said on the page and signs nobody out.
-   */
-  async addIdentity(provider: string, password: string): Promise<string> {
-    return (await this.#call<OidcStartResponse>('POST', `/api/me/identities/${encodeURIComponent(provider)}`, { password }, false)).url;
-  }
-
-  async removeIdentity(id: string): Promise<void> {
-    await this.#call('DELETE', `/api/me/identities/${encodeURIComponent(id)}`);
-    const list = this.#state.identities;
-    if (list) this.#set({ identities: list.filter((identity) => identity.id !== id) });
-    void this.loadIdentities().catch(() => {});
-  }
-
-  /**
-   * An account without a password confirms through `provider` where the password is asked again:
-   * the provider's address, which the page goes to; the hub sends the person back to `back`'s place.
-   */
-  async confirmWith(provider: string, back: ConfirmReturn): Promise<string> {
-    return (await this.#call<OidcStartResponse>('POST', `/api/me/confirm/${encodeURIComponent(provider)}`, { return: back }, false)).url;
-  }
-
-  // --- deleting an account ---------------------------------------------------------------
-
-  /**
-   * The person's own account, with the password and the handle typed again; `pageAccounts` names the
-   * page accounts whose last manager the person is, which go with it. Sent as the passkeys' password
-   * step is: a wrong password (401 `bad_credentials`) is said in the form and signs nobody out. Once
-   * it went, the page is signed out, and the sign-in page says so once (justDeleted).
-   */
-  async deleteAccount(password: string, handle: string, pageAccounts: readonly string[]): Promise<void> {
-    await send<{ deleted: true }>('DELETE', '/api/me', { password, handle, pageAccounts }, false);
-    deletedAccount = handle;
-    this.#signedOut();
-  }
-
-  /** A page account whose only manager the person is, alone, with the password and its handle typed again. */
-  async deletePageAccount(account: string, password: string, handle: string): Promise<void> {
-    await send<{ deleted: true }>('DELETE', `/api/page-accounts/${encodeURIComponent(account)}`, { password, handle }, false);
-    await this.loadPageAccounts();
-  }
-
-
-  // --- self-service workspace pairing ----------------------------------------------------
-
-  async loadWorkspacePairing(): Promise<WorkspacePairingResponse> {
-    const workspacePairing = await this.#call<WorkspacePairingResponse>('GET', '/api/me/workspace');
-    this.#set({ workspacePairing, workspaceMode: workspacePairing.mode });
-    return workspacePairing;
-  }
-
-  /** Every token, the first one too, asks for the password. */
-  async createWorkspaceToken(password: string): Promise<WorkspaceTokenCreatedResponse> {
-    const created = await this.#call<WorkspaceTokenCreatedResponse>('POST', '/api/me/workspace/token', { password }, false);
-    this.#set({ workspaceMode: created.mode });
-    void this.loadWorkspacePairing().catch(() => {});
-    return created;
-  }
-
-  async revokeWorkspaceToken(password: string): Promise<void> {
-    const answer = await this.#call<{ ok: true; mode: UserWorkspaceMode }>('DELETE', '/api/me/workspace/token', { password }, false);
-    this.#set({ workspaceMode: answer.mode });
-    void this.loadWorkspacePairing().catch(() => {});
-  }
-
-  async requestManagedWorkspace(): Promise<void> {
-    await this.#call<{ ok: true; mode: UserWorkspaceMode }>('POST', '/api/me/workspace/request-managed', {}, false);
-    this.#set({ workspaceMode: 'provisioned' });
-    void this.loadWorkspacePairing().catch(() => {});
-    void this.loadOnboarding().catch(() => {});
-  }
-
-  // --- mail and codes --------------------------------------------------------------------
-
-  /** What the pages without a session are offered: addresses, codes, the operator's texts, registration. */
-  signinOptions(): Promise<SigninOptions> {
-    return askSigninOptions();
-  }
-
-  /**
-   * The hash of the terms of use the server has now, which an acceptance sends
-   * back, so that the hub keeps the text the page showed or nothing.
-   */
-  async termsHash(): Promise<string> {
-    return (await send<TermsResponse>('GET', '/api/terms')).hash;
-  }
-
-  /** The terms of use as the server has them now: their text, and the hash an acceptance sends back. */
-  terms(): Promise<TermsResponse> {
-    return send<TermsResponse>('GET', '/api/terms');
-  }
-
-  /** Asks for a code to `address`; its mail is in the page's language. */
-  startCode(body: { purpose: 'signup'; invite?: string; address: string } | { purpose: 'reset'; address: string }): Promise<CodeStarted> {
-    return send<CodeStarted>('POST', '/api/codes', { ...body, language: languageMeant() });
-  }
-
-  /** The code this browser holds, so that a reloaded page goes on; null when it holds none. */
-  async currentCode(): Promise<CodeCurrent | null> {
-    try {
-      return await send<CodeCurrent>('GET', '/api/codes/current');
-    } catch (error) {
-      if (error instanceof HubError && error.status === 404) return null;
-      throw error;
-    }
-  }
-
-  resendCode(): Promise<CodeResent> {
-    return send<CodeResent>('POST', '/api/codes/current/resend');
-  }
-
-  verifyCode(code: string): Promise<CodeVerified> {
-    return send<CodeVerified>('POST', '/api/codes/current/verify', { code });
-  }
-
-  async endCode(): Promise<void> {
-    await send('DELETE', '/api/codes/current');
-  }
-
-  checkHandle(handle: string): Promise<HandleCheck> {
-    return send<HandleCheck>('GET', `/api/signup/handle?handle=${encodeURIComponent(handle)}`);
-  }
-
-  /**
-   * The account, after the right code; the new account gets the page's language. `terms`
-   * is the ticked box of the terms of use, sent only where the page showed it: the hash of the text
-   * the page has (termsHash).
-   */
-  async signUp(account: { handle: string; name: string; password?: string; terms?: string }): Promise<void> {
-    const { user } = await send<MeResponse>('POST', '/api/signup', { ...account, language: languageMeant() });
-    await this.#signedIn(user);
-  }
-
-  /** A new password after the right code; this browser is signed in. */
-  async setNewPassword(password: string): Promise<void> {
-    const { user } = await send<MeResponse>('POST', '/api/password-reset', { password });
-    await this.#signedIn(user);
-  }
-
-  /** The password, then a code to the new address. */
-  startAddress(address: string, password: string): Promise<AddressStarted> {
-    return send<AddressStarted>('POST', '/api/me/address', { address, password, language: languageMeant() });
-  }
-
-  resendAddress(): Promise<CodeResent> {
-    return send<CodeResent>('POST', '/api/me/address/resend');
-  }
-
-  /**
-   * The person who signed in accepts the terms of use whose hash the page has (termsHash), from the
-   * board's notice; theirs, also while the session acts for a page account. 409 `terms_changed` where
-   * the server has another text now.
-   */
-  async acceptTerms(hash: string): Promise<void> {
-    const { terms } = await this.#call<MeResponse>('POST', '/api/me/terms', { terms: hash });
-    this.#set({ terms: terms ?? null });
-  }
-
-  async verifyAddress(code: string): Promise<string> {
-    const { address } = await send<{ address: string }>('POST', '/api/me/address/verify', { code });
-    this.#set({ address });
-    return address;
-  }
-
-  async signOut(): Promise<void> {
-    // What a tile still has to send goes first: afterwards it could be sent for nobody.
-    await this.#changesSent();
-    // A browser no longer signed in gets nothing more of the account on its lock screen: this device
-    // leaves the account's list first, while the session still may say so. Nothing of it keeps the
-    // person from signing out.
-    await this.#forgetThisDevice();
-    try {
-      await send('DELETE', '/api/session');
-    } finally {
-      this.#signedOut();
-    }
+  /** Somebody signed in: their board loads. */
+  #begin(): Promise<void> {
+    this.#set({ auth: 'unknown', view: 'draft' });
+    return this.refreshBoard();
   }
 
   /** This browser's device of the signed-in account, removed at the hub and in the browser; the icon's number cleared. Never throws. */
@@ -1978,26 +1504,6 @@ export class BoardClient implements DataSource {
     setIconBadge(0);
   }
 
-  inviteInfo(code: string): Promise<LinkInfo> {
-    return send<LinkInfo>('GET', `/api/invites/${encodeURIComponent(code)}`);
-  }
-
-  /** `terms` as for signUp. */
-  async acceptInvite(code: string, account: { handle: string; name: string; password?: string; terms?: string }): Promise<void> {
-    // The new account gets the language its invitation's page was in.
-    const { user } = await send<MeResponse>('POST', `/api/invites/${encodeURIComponent(code)}/accept`, { ...account, language: languageMeant() });
-    await this.#signedIn(user);
-  }
-
-  resetInfo(code: string): Promise<LinkInfo> {
-    return send<LinkInfo>('GET', `/api/password-resets/${encodeURIComponent(code)}`);
-  }
-
-  async resetPassword(code: string, password: string): Promise<void> {
-    const { user } = await send<MeResponse>('POST', `/api/password-resets/${encodeURIComponent(code)}`, { password });
-    await this.#signedIn(user);
-  }
-
   // --- history and triggers --------------------------------------------------------------
 
   async loadHistory(): Promise<void> {
@@ -2005,7 +1511,7 @@ export class BoardClient implements DataSource {
       const history = await send<HistoryResponse>('GET', '/api/history');
       this.#set({ history, historyError: null });
     } catch (error) {
-      if (error instanceof HubError && error.status === 401) this.#signedOut();
+      if (error instanceof HubError && error.status === 401) signedOut();
       else this.#set({ historyError: errorWords(error) });
     }
   }
@@ -2041,7 +1547,7 @@ export class BoardClient implements DataSource {
       const data = await send<WidgetHistoryResponse>('GET', `/api/widgets/${encodeURIComponent(name)}/history`);
       settle({ data, missing: false, error: null });
     } catch (error) {
-      if (error instanceof HubError && error.status === 401) this.#signedOut();
+      if (error instanceof HubError && error.status === 401) signedOut();
       else if (error instanceof HubError && error.code === 'unknown_widget') settle({ data: null, missing: true, error: null });
       else settle({ data: this.#state.widgetHistory?.data ?? null, missing: false, error: errorWords(error) });
     }
@@ -2174,11 +1680,17 @@ export class BoardClient implements DataSource {
     try {
       const models = changes.some(ofAgent) ? (await ask('GET /api/agents/models')).settings : null;
       for (const step of stepsOf(changes, models)) {
-        if (step.set === 'timezone') await this.setTimezone(step.to);
-        else if (step.set === 'model') await setModel(step.agent, step.kind, step.to);
+        if (step.set === 'timezone') {
+          const { user, timezone } = await ask('PUT /api/me', { body: { timezone: step.to } });
+          ACCOUNT.change((me) => ({ ...me, user, timezone }));
+          void kept('GET /api/routines').again();
+        } else if (step.set === 'model') await setModel(step.agent, step.kind, step.to);
         else if (step.set === 'sleep') await this.setSleep(step.to);
         else if (step.set === 'channel') await this.setChannel(step.channel, step.to);
-        else await this.chooseLanguage(step.to);
+        else {
+          void chooseLanguage(step.to);
+          if (this.#server) await ask('PUT /api/me', { body: { language: step.to } });
+        }
       }
       await this.#call('POST', `/api/chat/settings/${encodeURIComponent(run)}`, { set: true });
     } finally {
@@ -2558,7 +2070,7 @@ export class BoardClient implements DataSource {
     });
     if (!res.ok) {
       const error = await errorFrom(res);
-      if (error.status === 401) this.#signedOut();
+      if (error.status === 401) signedOut();
       throw error;
     }
     await this.loadAssets();
@@ -2588,7 +2100,7 @@ export class BoardClient implements DataSource {
     });
     if (!res.ok) {
       const error = await errorFrom(res);
-      if (error.status === 401) this.#signedOut();
+      if (error.status === 401) signedOut();
       throw error;
     }
     const file = await res.blob();
@@ -2611,7 +2123,7 @@ export class BoardClient implements DataSource {
     try {
       return await send<T>(method, url, body, again);
     } catch (error) {
-      if (error instanceof HubError && error.status === 401 && !PASSWORD_STEP_REFUSALS.has(error.code)) this.#signedOut();
+      if (error instanceof HubError && error.status === 401 && !PASSWORD_STEP_REFUSALS.has(error.code)) signedOut();
       if (error instanceof HubError && error.code === 'workspace_offline' && (sleeping || wakeFailure(this.#state.board?.workspace) !== null)) {
         throw new HubError(error.message, error.code, error.status, error.own, { ...error.details, [NOT_WOKEN]: true }, error.said);
       }
@@ -2799,82 +2311,6 @@ export class BoardClient implements DataSource {
   // --- the first visit -------------------------------------------------------------------
 
   /**
-   * The account's first visit and its workspace. The first answer of this load decides whether the
-   * page shows /welcome; later ones only follow what changed.
-   */
-  async loadOnboarding(): Promise<void> {
-    let onboarding: OnboardingResponse;
-    try {
-      onboarding = await this.#askOnboarding(() => this.#call<OnboardingResponse>('GET', '/api/onboarding'));
-    } catch {
-      if (this.#state.onboarding || this.#state.auth === 'signed-out') return;
-      // No answer yet (the hub busy, or not reached): asked again, and the board waits for it.
-      window.setTimeout(() => void this.loadOnboarding(), 2000);
-      return;
-    }
-    if (!this.#welcomeDecided) {
-      this.#welcomeDecided = true;
-      this.#set({ onboarding, welcome: onboarding.state === 'agent' ? { connected: null } : null });
-    } else {
-      this.#onboardingEvent(onboarding);
-    }
-  }
-
-  /** How many times the hub's events told of the first visit and the workspace (`onboarding`). */
-  #onboardingHeard = 0;
-
-  /**
-   * An answer about the first visit. Where an event came while it was on its way, the event knows more
-   * of the workspace: a workspace that could not be made does not go back to being made.
-   */
-  async #askOnboarding(ask: () => Promise<OnboardingResponse>): Promise<OnboardingResponse> {
-    const heard = this.#onboardingHeard;
-    const answer = await ask();
-    const now = this.#state.onboarding;
-    return heard === this.#onboardingHeard || !now ? answer : { ...answer, workspace: now.workspace };
-  }
-
-  #onboardingEvent(onboarding: OnboardingResponse): void {
-    const { welcome } = this.#state;
-    this.#set({ onboarding });
-    // Finished elsewhere (another tab, another device): this page goes to the board, unless it is in
-    // the middle of a sign-in or says that one ended well.
-    if (welcome && welcome.connected === null && onboarding.state === 'done' && !runs(signIn.get().login)) this.leaveWelcome();
-  }
-
-  /** Keeps the person's choice of the AI, so that a reload or another device comes back to it. */
-  async chooseOnboardingAgent(agent: AgentName): Promise<void> {
-    const onboarding = await this.#askOnboarding(async () => (await this.#call<{ onboarding: OnboardingResponse }>('PUT', '/api/onboarding', { agent })).onboarding);
-    this.#set({ onboarding });
-  }
-
-  /** Goes on without an AI: the first visit is over, and the board shows. */
-  async skipOnboarding(): Promise<void> {
-    try {
-      const onboarding = await this.#askOnboarding(async () => (await this.#call<{ onboarding: OnboardingResponse }>('PUT', '/api/onboarding', { skip: true })).onboarding);
-      this.#set({ onboarding });
-    } catch (error) {
-      if (!(error instanceof HubError && error.code === 'onboarding_done')) throw error;
-    }
-    this.leaveWelcome();
-  }
-
-  /** The sign-in of an AI ended well: /welcome says so. */
-  aiConnected(agent: AgentName): void {
-    if (this.#state.welcome) this.#set({ welcome: { connected: agent } });
-  }
-
-  /** From /welcome to the board. */
-  leaveWelcome(): void {
-    this.#set({ welcome: null });
-    if (!runs(signIn.get().login)) closeLogin();
-    if (window.location.pathname === '/welcome') {
-      window.history.replaceState(null, '', '/');
-      window.dispatchEvent(new Event('shell:navigate'));
-    }
-  }
-
-  /**
    * Whether the chat opens by itself as this load shows the board: settled once per load, while `first`
    * is true. Not while something else on the page comes first (`later`); opened by the person it is on
    * the builder then too, whose greeting waits there. Never for a person who went on without an AI,
@@ -2885,71 +2321,6 @@ export class BoardClient implements DataSource {
     this.#firstChatTaken = true;
     this.setChatTab('builder');
     return !later;
-  }
-
-  /** What the administrator's entries hold, again, where they were loaded. */
-  #reloadAdmin(): void {
-    if (this.#state.newAccounts) void this.loadNewAccounts().catch(() => {});
-    if (this.#state.adminAccounts) void this.loadAdminAccounts().catch(() => {});
-  }
-
-  // --- new accounts, for administrators --------------------------------------------------
-
-  async loadNewAccounts(): Promise<void> {
-    const newAccounts = await this.#call<NewAccountsResponse>('GET', '/api/admin/new-accounts');
-    this.#set({ newAccounts });
-  }
-
-  /** Makes an invitation; its link is in this answer only. */
-  async makeInvitation(note: string): Promise<NewInvitationResponse> {
-    const made = await this.#call<NewInvitationResponse>('POST', '/api/admin/invitations', { note }, false);
-    void this.loadNewAccounts().catch(() => {});
-    return made;
-  }
-
-  /** Whether persons who join from now on start with the builder. */
-  async setNewAccountsBuilder(builder: boolean): Promise<void> {
-    this.#set({ newAccounts: await this.#call<NewAccountsResponse>('PUT', '/api/admin/new-accounts', { builder }) });
-  }
-
-  async withdrawInvitation(id: string): Promise<void> {
-    await this.#call('DELETE', `/api/admin/invitations/${encodeURIComponent(id)}`);
-    await this.loadNewAccounts();
-  }
-
-  // --- every account on the hub, for administrators --------------------------------------
-
-  /** Every account, newest first, with its address, and the workspaces to remove and the terms. */
-  async loadAdminAccounts(): Promise<void> {
-    const adminAccounts = await this.#call<AdminAccountsResponse>('GET', '/api/admin/accounts');
-    this.#set({ adminAccounts });
-  }
-
-  /** "Try again" for a workspace that could not be made: in the account's row, and in the bell. */
-  async retryWorkspace(handle: string): Promise<void> {
-    await this.#call('POST', `/api/admin/workspaces/${encodeURIComponent(handle)}/retry`, undefined, false);
-    if (this.#state.adminAccounts) await this.loadAdminAccounts();
-  }
-
-  /** Switches a person's builder on or off; the answer is the list again. */
-  async setAccountBuilder(handle: string, on: boolean): Promise<void> {
-    this.#set({ adminAccounts: await this.#call<AdminAccountsResponse>('PUT', `/api/admin/accounts/${encodeURIComponent(handle)}/builder`, { on }) });
-  }
-
-  /** An administrator removed the workspace of a deleted account on the server. */
-  async workspaceRemoved(handle: string): Promise<void> {
-    this.#set({ adminAccounts: await this.#call<AdminAccountsResponse>('DELETE', `/api/admin/workspace-removals/${encodeURIComponent(handle)}`) });
-  }
-
-  /** What a deletion of the account takes with it, or why the hub refuses it. */
-  adminDeletionPreview(handle: string): Promise<AdminDeletionPreview> {
-    return this.#call<AdminDeletionPreview>('GET', `/api/admin/accounts/${encodeURIComponent(handle)}/deletion`);
-  }
-
-  /** Deletes another account, with the handle typed again, the administrator's password and the page accounts that go with it. */
-  async adminDeleteAccount(handle: string, password: string, typed: string, pageAccounts: readonly string[]): Promise<void> {
-    // Not #call: a wrong password is a 401 that must not sign the administrator out.
-    await send('DELETE', `/api/admin/accounts/${encodeURIComponent(handle)}`, { handle: typed, password, pageAccounts }, false);
   }
 
   // --- chat (server mode) ----------------------------------------------------------------
@@ -3470,19 +2841,6 @@ export class BoardClient implements DataSource {
 
   // --- the page --------------------------------------------------------------------------
 
-  /**
-   * How much of the limit the account's widget data takes, with the workspace's file space and
-   * database; null when it cannot be read.
-   */
-  async storage(): Promise<StorageResponse | null> {
-    await this.loadStorage();
-    return this.#state.storage;
-  }
-
-  loadStorage(): Promise<void> {
-    return this.#load('storage');
-  }
-
   // --- the database and jobs -------------------------------------------------------------
 
   /** What is in the workspace's database, asked of the runner; the hub says why when it cannot. */
@@ -3689,45 +3047,6 @@ export class BoardClient implements DataSource {
 
   async savePageSettings(patch: Partial<PageSettings>): Promise<void> {
     this.#set({ pageSettings: await this.#call<PageSettingsResponse>('PUT', '/api/me/page', patch) });
-  }
-
-  // --- page accounts ---------------------------------------------------------------------
-
-  loadPageAccounts(): Promise<void> {
-    return this.#load('pageAccounts');
-  }
-
-  async createPageAccount(handle: string, name: string): Promise<PageAccount> {
-    const account = await this.#call<PageAccount>('POST', '/api/page-accounts', { handle: handle.trim().toLowerCase(), name });
-    await this.loadPageAccounts();
-    return account;
-  }
-
-  async addPageManager(account: string, handle: string): Promise<void> {
-    await this.#call('PUT', `/api/page-accounts/${encodeURIComponent(account)}/managers/${encodeURIComponent(handle.trim().toLowerCase())}`);
-    await this.loadPageAccounts();
-  }
-
-  /**
-   * Removes a manager; resolves with what that also ended: the sources the manager made for the
-   * account, and the account's push addresses, which keep working.
-   */
-  async removePageManager(account: string, handle: string): Promise<ManagerRemoved> {
-    const answer = await this.#call<ManagerRemovedResponse>('DELETE', `/api/page-accounts/${encodeURIComponent(account)}/managers/${encodeURIComponent(handle)}`);
-    await this.loadPageAccounts();
-    return answer.removed ?? { sources: [], pushAddresses: [] };
-  }
-
-  /**
-   * Switches the session into a page account, or back with null. The whole page loads again: every
-   * stream, cache and policy belongs to the account that was open.
-   */
-  async actAs(handle: string | null): Promise<void> {
-    // A tile's change that waits is the present account's.
-    await this.#changesSent();
-    if (handle === null) await this.#call('DELETE', '/api/session/act-as');
-    else await this.#call('POST', '/api/session/act-as', { handle });
-    loadPage('/');
   }
 
   // --- embed hosts -----------------------------------------------------------------------
@@ -4308,19 +3627,6 @@ export class BoardClient implements DataSource {
   }
 
   /**
-   * Has the board show the First steps card, at its top or at its offer to connect an AI. The page
-   * that asks goes to the board itself.
-   */
-  showFirstSteps(part: FirstStepsPart = 'card'): void {
-    this.#set({ firstStepsAsked: { part, n: (this.#state.firstStepsAsked?.n ?? 0) + 1 } });
-  }
-
-  /** The board showed the card it was asked for. */
-  takeFirstSteps(n: number): void {
-    if (this.#state.firstStepsAsked?.n === n) this.#set({ firstStepsAsked: null });
-  }
-
-  /**
    * The chat closes, however (its button, Escape, Cmd+K): what was typed and not sent stays for the
    * next time it opens on this page, until the account signs out.
    */
@@ -4376,7 +3682,7 @@ export class BoardClient implements DataSource {
           const body = (await res.json()) as DataResponse;
           this.#apply(name, { data: body.data, updatedAt: body.updatedAt, by: body.by ?? null });
         } else if (res.status === 401) {
-          this.#signedOut();
+          signedOut();
         }
       } catch {
         // Offline: the widget starts with null and catches up after reconnecting.
@@ -4458,7 +3764,7 @@ export class BoardClient implements DataSource {
     if (account === null) return true;
     try {
       const res = await hubFetch('/api/me', { headers: { Accept: 'application/json' } });
-      if (res.ok) return ((await res.json()) as MeResponse).user.handle === account;
+      if (res.ok) return ((await res.json()) as Me).user.handle === account;
       if (res.status === 401) return false;
     } catch {
       // As after any other answer that says nothing about the account.
@@ -4501,7 +3807,7 @@ export class BoardClient implements DataSource {
     if (!(error instanceof HubError)) return;
     // Refused while the frame still thought it could edit: the access changed, so the board is fetched again.
     if (parseWidgetRef(name) && (error.code === 'read_only' || error.status === 404)) void this.refreshBoard();
-    if (error.status === 401) this.#signedOut();
+    if (error.status === 401) signedOut();
   }
 
   changeLost(key: string, error: unknown): void {

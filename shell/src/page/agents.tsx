@@ -1,13 +1,10 @@
-// Puts the person's AIs where the page shows them: their entries in the settings, and /welcome, which says that one is
-// connected.
+// Puts the person's AIs where the page shows them: their entries in the settings.
 
 import { useEffect, useSyncExternalStore } from 'react';
-import { agents, AgentSettings, AgentsPanel, whenConnected } from '../agents/index.ts';
+import { agents, AgentSettings, AgentsPanel } from '../agents/index.ts';
 import { client } from '../board-client.ts';
 import { settingsSections } from '../components/settings-entries.ts';
 import type { BoardResponse } from '../shared/index.ts';
-
-whenConnected((agent) => client.aiConnected(agent));
 
 settingsSections.add({
   entry: 'agents',

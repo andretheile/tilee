@@ -8,7 +8,7 @@ import { loadPage, useApplyTheme, useThemeTokens } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { AlertIcon, FlagIcon, LockIcon } from './icons.tsx';
 import { StandardBackdrop } from './Backdrop.tsx';
-import { HelpMark, PageFoot } from './Foot.tsx';
+import { HelpMark, PageFoot } from '../parts/Foot.tsx';
 import { initials } from './people.ts';
 import { LoadingRows } from './Skeleton.tsx';
 import { useVisitorSession } from './Visitor.tsx';

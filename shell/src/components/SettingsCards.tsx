@@ -16,7 +16,7 @@ import { canReach, errorSentence, HubError, type BoardClient, type ClientState }
 import { LANGUAGE_NAMES, t, tx } from '../i18n/index.ts';
 import { entryName, settingsOfPath } from '../settings-place.ts';
 import { joinAnd } from '../tile-names.ts';
-import { zoneLabel } from './AccountMenu.tsx';
+import { zoneLabel } from '../entry/index.ts';
 import { ChangeCard } from './ChangeCard.tsx';
 import { openSettingsFrom } from './Chrome.tsx';
 import { CheckIcon, CloseIcon, KeyIcon, SettingsIcon } from './icons.tsx';

@@ -10,7 +10,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   DataResponse,
-  MeResponse,
   PageResponse,
   PageSettingsResponse,
   PageWidget,
@@ -25,14 +24,15 @@ import type { DataEntry, DataSource } from '../data-source.ts';
 import { hubGet } from '../reach.ts';
 import { loadPage, useApplyTheme, useThemeTokens } from '../hooks.ts';
 import { askQuery } from '../request.ts';
+import type { Me } from '../server/index.ts';
 import { t } from '../i18n/index.ts';
-import { LOGIN_PATH } from '../login-path.ts';
+import { LOGIN_PATH } from '../words/login-path.ts';
 import { Backdrop } from './Backdrop.tsx';
 import { ConnectionIndicator, type Connection } from './Connection.tsx';
 import { EmbedBody, EmbedNote } from './Embed.tsx';
 import { SiteBody, SiteOpenLink } from './Site.tsx';
 import { AlertIcon, ArrangeIcon, BackIcon, BoardMark, EyeIcon, FlagIcon, LockIcon, PageIcon, ReloadIcon } from './icons.tsx';
-import { HelpMark, PageFoot } from './Foot.tsx';
+import { HelpMark, PageFoot } from '../parts/Foot.tsx';
 import { initials } from './people.ts';
 import { AnsweredError, useVisitorSession, useVisitorStream, VisitorStatus } from './Visitor.tsx';
 import { WidgetFrame } from './WidgetFrame.tsx';
@@ -131,7 +131,7 @@ const json = { headers: { Accept: 'application/json' } };
 async function ownPageOff(handle: string): Promise<OwnPage | null> {
   try {
     const me = await hubGet('/api/me', json);
-    if (!me.ok || ((await me.json()) as MeResponse).user.handle !== handle) return null;
+    if (!me.ok || ((await me.json()) as Me).user.handle !== handle) return null;
     const settings = await hubGet('/api/me/page', json);
     if (!settings.ok) return null;
     const page = (await settings.json()) as PageSettingsResponse;

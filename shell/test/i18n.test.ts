@@ -39,7 +39,7 @@ describe('the German catalog', () => {
     const inside = /\b(?:hub|workspaces?|agents?|secrets?|tokens?|notices?|committed|commits?|logins?|Claude Code|Codex|Antigravity|Grok Build)\b/i;
     const insideGerman = /\b(?:Hub|Arbeitsbereich(?:s|e|en)?|Agent(?:en)?|Tokens?|Secrets?|Benachrichtigung(?:en)?|Commits?|committet|Claude Code|Codex|Grok Build)\b/;
     const words = (text: string) => text.replace(/\{\w+\}/g, '').replace(literal, '');
-    const administrators = new Set(['components/Accounts.tsx', 'components/NewAccounts.tsx', 'components/NoticesPanel.tsx', 'i18n/errors.ts']);
+    const administrators = new Set([...['AccountRow.tsx', 'DeletePanel.tsx', 'NewAccounts.tsx', 'Removals.tsx', 'words.ts'].map((file) => `entry/admin/${file}`), 'components/NoticesPanel.tsx', 'i18n/errors.ts']);
     const found = scan.keys
       .filter((f) => !f.text.endsWith('#search') && (inside.test(words(f.text)) || insideGerman.test(words(catalog[f.text]!))))
       .filter((f) => !(administrators.has(f.file) && /workspace/i.test(f.text)));

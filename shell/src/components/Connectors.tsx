@@ -14,7 +14,7 @@ import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { littleLeft } from './Hint.tsx';
 import { CheckIcon, CopyIcon, KeyIcon, PlugIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
-import { confirmationFor, usePasswordAgain } from './SignIns.tsx';
+import { confirmationFor, usePasswordAgain } from '../entry/index.ts';
 import { LoadingRows } from './Skeleton.tsx';
 import { reasonText, TileRunDialog } from './TileRun.tsx';
 import { useUnsaved } from './settings-foot.tsx';
@@ -82,7 +82,7 @@ function MakeConnector({ client, onMade }: { client: BoardClient; onMade: (made:
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const asked = usePasswordAgain(client, 'connectors', () => ({ make: name }));
+  const asked = usePasswordAgain('connectors', () => ({ make: name }));
   useUnsaved(!busy && (name !== DEFAULT_NAME || password !== ''));
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -215,7 +215,7 @@ function ConnectorView({ connector, client, maxTiles, onToken }: ConnectorViewPr
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<ConnectorTile | null>(null);
-  const asked = usePasswordAgain(client, 'connectors', () => ({ connector: connector.id, asking: asking ?? undefined }));
+  const asked = usePasswordAgain('connectors', () => ({ connector: connector.id, asking: asking ?? undefined }));
 
   const status = connector.online
     ? connector.since

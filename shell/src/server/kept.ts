@@ -25,10 +25,14 @@ interface Again {
    * last one that showed it is gone.
    */
   whileShown?: true;
+  /** One of the events that brings the new answer itself: then nobody asks for it. */
+  brings?: string;
 }
 
 /** The answers that are kept, each with the event that says it is another one now, or with more about that. */
 const AGAIN = {
+  'GET /api/admin/accounts': 'invitations',
+  'GET /api/admin/new-accounts': 'invitations',
   'GET /api/agents': 'agents',
   'GET /api/agents/models': 'models',
   'GET /api/connectors': { on: ['connectors'], whileShown: true },
@@ -36,9 +40,18 @@ const AGAIN = {
   'GET /api/jobs': { on: ['jobs'], onEveryPage: true },
   // The key it is sealed for comes with the workspace's report of its keys.
   'GET /api/mailbox': { on: ['mailbox', 'secrets'], whileShown: true },
+  // An administrator switched the person's builder.
+  'GET /api/me': { on: ['builder'], onEveryPage: true },
+  // Nobody but the person changes these, in the window that shows them.
+  'GET /api/me/identities': { on: [] },
+  'GET /api/oauth/grants': { on: [] },
+  'GET /api/page-accounts': { on: [] },
+  'GET /api/passkeys': { on: [] },
   'GET /api/me/storage': 'storage',
   // Another tab, or the hub, may have changed how the account's workspace runs.
   'GET /api/me/workspace': 'workspace',
+  // The first visit goes on, or the workspace is made: the event says how both are now.
+  'GET /api/onboarding': { on: [], brings: 'onboarding', onEveryPage: true },
   'GET /api/projects': 'projects',
   'GET /api/push-addresses': 'push-addresses',
   'GET /api/routines': 'routines',
@@ -72,6 +85,8 @@ export interface Kept<T> {
   readonly again: () => Promise<void>;
   /** Changes the answer at hand by what the hub said to a change of the person's; nothing while there is none. */
   readonly change: (to: (value: T) => T) => void;
+  /** The answer came with something else that was asked: it counts as the newest one, and what is on its way comes too late. */
+  readonly put: (value: T) => void;
 }
 
 const NOTHING: Seen<never> = { value: null, error: null };
@@ -97,7 +112,7 @@ function keep<R extends Keeps>(route: R): Kept<Answer<R>> {
     set(next);
   };
   const said: string | Again = AGAIN[route];
-  const { on, sinceStream, onEveryPage, whileShown }: Again = typeof said === 'string' ? { on: [said] } : said;
+  const { on, sinceStream, onEveryPage, whileShown, brings }: Again = typeof said === 'string' ? { on: [said] } : said;
   // One that is still on its way may be older than what happened meanwhile. What every page has is tried again too.
   const wanted = () => (whileShown ? hearers.size > 0 : seen.value !== null || asked > answered || (onEveryPage && asked > 0));
   const again = () => (wanted() ? load() : Promise.resolve());
@@ -105,7 +120,12 @@ function keep<R extends Keeps>(route: R): Kept<Answer<R>> {
     answered = asked;
     set(NOTHING);
   };
+  const put = (value: Answer<R>) => {
+    answered = ++asked;
+    set({ value, error: null });
+  };
   for (const event of on) hear(event, () => void again());
+  if (brings) hear<Answer<R>>(brings, put);
   if (sinceStream) whenFirstUp(() => void again());
   whenMissed(() => void (onEveryPage ? window.setTimeout(again, Math.random() * MOMENT_MS) : again()));
   whenSignedOut(forget);
@@ -123,6 +143,7 @@ function keep<R extends Keeps>(route: R): Kept<Answer<R>> {
     change: (to) => {
       if (seen.value !== null) set({ ...seen, value: to(seen.value) });
     },
+    put,
   };
 }
 
