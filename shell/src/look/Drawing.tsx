@@ -1,11 +1,10 @@
-import { useId } from 'react';
 import { WithHint } from '../components/Hint.tsx';
 import { t } from '../i18n/index.ts';
 import { chooseLite, lite } from '../lite.ts';
+import { Segmented } from '../parts/Segmented.tsx';
 
 /** "Drawing": full, or lite for slow devices (lite.ts), in this browser only. Choosing loads the page again. */
 export function DrawingChoice() {
-  const name = useId();
   return (
     <section className="settings-section" data-testid="drawing-choice">
       <WithHint
@@ -14,14 +13,15 @@ export function DrawingChoice() {
       >
         <h3 className="settings-heading">{t('Drawing')}</h3>
       </WithHint>
-      <div className="segmented" role="radiogroup" aria-label={t('Drawing')}>
-        {([false, true] as const).map((on) => (
-          <label key={String(on)}>
-            <input type="radio" name={name} checked={lite === on} onChange={() => chooseLite(on)} />
-            <span>{on ? t('Lite') : t('Full')}</span>
-          </label>
-        ))}
-      </div>
+      <Segmented
+        label={t('Drawing')}
+        value={lite}
+        choices={[
+          { value: false, label: t('Full') },
+          { value: true, label: t('Lite') },
+        ]}
+        onChoose={chooseLite}
+      />
     </section>
   );
 }
