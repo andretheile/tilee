@@ -148,7 +148,7 @@ it('what is told to people counts among the mails of the hour, as the codes that
   const anna = await world.signedIn('anna');
   const asks = async (n: number) => (await anna.api('POST', '/api/me/address', { address: `anna${n}@example.org`, password: 'correct horse battery staple' })).body.error?.code;
   for (let n = 0; n < 6; n++) expect(await asks(n)).toBeUndefined();
-  expect(await asks(6)).toBe('mail_unavailable');
+  expect(await asks(6)).toBe('too_many_mails');
 });
 
 it('a mail is in the language of the page that it came from, and says why it came and what to do', async () => {

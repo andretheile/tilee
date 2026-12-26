@@ -377,7 +377,7 @@ impl Channels {
                 Ok(Vec::new())
             }
             Posted::NoAddress => Err(WhyNot::NoAddress),
-            Posted::NotNow => Err(WhyNot::NotAvailable),
+            Posted::NotNow | Posted::Full(_) => Err(WhyNot::NotAvailable),
         })
     }
 
