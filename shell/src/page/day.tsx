@@ -1,17 +1,11 @@
-// Puts the day where the page shows it: Today over the board, the bell in the bar, and its cards under the answers in
-// the chat. It also gives the day what other areas know.
+// Puts the day where the page shows it: Today over the board, and the bell in the bar. It also gives the day what other
+// areas know.
 
 import { useEffect, useMemo, type ReactNode } from 'react';
-import { underAnswer } from '../chat/index.ts';
 import { board, inBar, loadBoard, showBoard, type Came } from '../board/index.ts';
 import {
-  FitCards,
-  fits,
   forgetThisDevice,
   keepNotices,
-  PlaybooksChanged,
-  RoutineCards,
-  routines,
   SurroundingsProvider,
   Today,
   type Surroundings,
@@ -29,10 +23,6 @@ export const today = new Today({
   show: (now) => showBoard(() => now as Came['board']),
   refresh: loadBoard,
 });
-
-underAnswer.add({ at: 'routines', load: () => void routines.load(), OfRun: RoutineCards });
-underAnswer.add({ at: 'rules', load: () => void fits.load(), OfRun: FitCards });
-underAnswer.add({ at: 'playbooks', OfAnswer: ({ message: { playbooks }, titleOf }) => playbooks && playbooks.length > 0 && <PlaybooksChanged names={playbooks} titleOf={titleOf} /> });
 
 inBar.add(Bell);
 

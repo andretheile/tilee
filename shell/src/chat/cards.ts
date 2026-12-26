@@ -1,4 +1,5 @@
-// What stands under an answer. Most of it is another area's, which brings it here (page/), and none of them knows the chat.
+// What stands under an answer. Most of it is another area's, which brings it here (page/answers.tsx), and none of them knows
+// the chat. Only an open conversation shows any of it, so it loads with that.
 
 import type { ComponentType } from 'react';
 import { offers, place } from '../parts/offers.ts';
@@ -35,7 +36,10 @@ export interface UnderAnswer {
 
 export const underAnswer = offers<UnderAnswer>();
 
-/** Everything that stands under answers, in the order of the places. What the page adds is there before anything is drawn. */
+/** What the page loads together with the conversation: whatever brings something here. */
+export const withConversation = offers<() => Promise<unknown>>();
+
+/** Everything that stands under answers, in the order of the places. What the page adds is there before a conversation is drawn. */
 export const cardsInOrder = (): readonly UnderAnswer[] => (inOrder ??= [...underAnswer.all()].sort((a, b) => PLACES.indexOf(a.at) - PLACES.indexOf(b.at)));
 let inOrder: readonly UnderAnswer[] | null = null;
 

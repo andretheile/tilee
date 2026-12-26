@@ -1,11 +1,10 @@
-// Puts the gallery where the page shows it: its page beside the board, the first tiles of a new board, what stands under the
-// builder's answers, and a tile's update in its menu. It also gives the gallery what other areas know.
+// Puts the gallery where the page shows it: its page beside the board, the first tiles of a new board, and a tile's
+// update in its menu. It also gives the gallery what other areas know.
 
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { SaidOverBoard, TopBar, ToTop } from '../board/index.ts';
-import { ChangedOffer, FoundTiles, PreparedCopy } from '../chat/index.ts';
 import { DownloadIcon } from '../components/icons.tsx';
-import { ChangedHint, ChatCopy, GalleryPage, OfferCards, SuggestTiles, type Surroundings, SurroundingsProvider, TileUpdateDialog } from '../gallery/index.ts';
+import { GalleryPage, SuggestTiles, type Surroundings, SurroundingsProvider, TileUpdateDialog } from '../gallery/index.ts';
 import { ActingBanner, FirstTiles } from '../entry/index.ts';
 import { PageFoot } from '../parts/Foot.tsx';
 import { withFocus, type OwnTile, type TileAddition } from '../parts/tile-additions.ts';
@@ -18,9 +17,6 @@ import { tileOffers } from '../tile/index.ts';
 import { connection } from './session.ts';
 
 FirstTiles.fill(SuggestTiles);
-FoundTiles.fill(OfferCards);
-PreparedCopy.fill(ChatCopy);
-ChangedOffer.fill(ChangedHint);
 
 /** The update of a tile whose source has a newer version, in its menu. */
 function useTileUpdate({ name, title, info }: OwnTile): TileAddition {
