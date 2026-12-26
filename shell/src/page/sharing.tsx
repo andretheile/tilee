@@ -7,8 +7,9 @@ import { newFolderOf, saveLayout } from '../board/index.ts';
 import { useAccount } from '../entry/index.ts';
 import { ShareCopies } from '../gallery/index.ts';
 import { kept, type BoardResponse } from '../server/index.ts';
-import { asks, movesWithAsks, otherServers, PeopleStep, PreparedAskCards, shares, SurroundingsProvider, useQuestions, useWhoSees, type Surroundings } from '../sharing/index.ts';
+import { asks, movesWithAsks, otherServers, PeopleStep, PreparedAskCards, shares, SurroundingsProvider, useQuestions, useSharingSoon, useWhoSees, type Surroundings } from '../sharing/index.ts';
 import { PeopleStep as PlaceOfPeopleStep, tileOffers, tileQuestions } from '../tile/index.ts';
+import { wall } from '../wall.ts';
 
 underAnswer.add({ at: 'asks', OfRun: PreparedAskCards });
 tileOffers.add(useWhoSees);
@@ -36,6 +37,8 @@ export function WithSharing({ board, children }: { board: BoardResponse; childre
     if (board.mode !== 'server') return;
     for (const one of [shares, asks]) void one.need();
   }, [board]);
+  // A wall opens none of its windows.
+  useSharingSoon(board.mode === 'server' && !wall);
   const reachesOthers = useAccount()?.otherServers === true;
   useEffect(() => {
     if (reachesOthers) void otherServers.load();

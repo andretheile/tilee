@@ -5,8 +5,9 @@ import { useAction } from '../action.ts';
 import { initials } from '../components/people.ts';
 import { LoadingRows } from '../components/Skeleton.tsx';
 import { t } from '../i18n/index.ts';
-import type { AskablePeople, AskablePerson, PreparedAsk } from '../server/index.ts';
+import type { AskablePeople, PreparedAsk } from '../server/index.ts';
 import { ASK_PEOPLE_MAX } from '../shared/index.ts';
+import { personNote } from './ask-words.ts';
 import { askablePeople } from './asks.ts';
 import { useSurroundings } from './surroundings.ts';
 
@@ -30,12 +31,6 @@ export function useWhomToAsk(dataKey: string, prepared: PreparedAsk | null) {
   }, []);
   const chosen = (whom?.people ?? []).filter((person) => picked.has(person.id)).map((person) => person.id);
   return { whom, error, chosen, choose: (people: Iterable<string>) => setPicked(new Set(people)) };
-}
-
-export function personNote(person: AskablePerson): string | null {
-  if (person.not === 'no') return t('Cannot be asked');
-  if (person.not === 'today') return t('Was asked often enough by you today');
-  return person.owner ? t('The tile’s owner') : null;
 }
 
 export function WhomToAsk({ whom, error, chosen, onChoose, id }: { whom: AskablePeople | null; error: string | null; chosen: readonly string[]; onChoose: (people: string[]) => void; id: string }) {

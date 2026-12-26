@@ -80,6 +80,14 @@ describe('which code a page loads', () => {
     expect([...brought('page/notes-opened.tsx')]).toEqual(expect.arrayContaining(opened));
   });
 
+  it('the windows of sharing come after the page, and what a tile shows of it at once is there', () => {
+    const page = brought('SignedIn.tsx');
+    expect([...page]).toEqual(expect.arrayContaining(['sharing/windows.ts', 'sharing/TileAsks.tsx', 'sharing/who-sees.tsx', 'sharing/like-folder.ts']));
+    const windows = ['sharing/ShareDialog.tsx', 'sharing/FolderShareDialog.tsx', 'sharing/AskWindow.tsx', 'sharing/AsksDialog.tsx', 'sharing/ShareLikeFolder.tsx', 'sharing/Lists.tsx'];
+    for (const file of ['sharing/opened.ts', ...windows]) expect(page).not.toContain(file);
+    expect([...brought('sharing/opened.ts')]).toEqual(expect.arrayContaining(windows));
+  });
+
   it('the first script is small: it brings the language rule and the note of a board shown before, nothing else', () => {
     expect([...brought('early.ts')].sort()).toEqual(['board-shown.ts', 'early.ts', 'i18n/which.ts']);
   });
