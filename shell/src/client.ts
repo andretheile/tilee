@@ -332,7 +332,7 @@ export class BoardClient {
 
   /**
    * A wall found that the hub answers while its stream is gone, or may be dead without the browser
-   * knowing (Wall.tsx): the stream opens anew, or the board that never came is asked for again.
+   * knowing (page/Wall.tsx): the stream opens anew, or the board that never came is asked for again.
    */
   readonly reconnect = (): void => {
     if (!this.#running) return;

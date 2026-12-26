@@ -114,7 +114,7 @@ export function NotSharedTile({ name, board, at }: Props) {
 /**
  * What the assistant knows, for the person alone. So nothing is
  * offered here that would hand a tile on, put something into it or tell somebody else of it; and a
- * wall, which has taken it off its board already (Board.tsx), draws nothing of it either.
+ * wall, which has taken it off its board already (board/Board.tsx), draws nothing of it either.
  */
 export function MemoryTile({ name, board, at }: Props) {
   const onHub = useAround((page) => page.onHub());

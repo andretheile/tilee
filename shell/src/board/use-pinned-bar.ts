@@ -2,7 +2,7 @@ import { useEffect, type RefObject } from 'react';
 
 /**
  * Marks the top bar `data-scrolled` while the page is scrolled down: on a wide screen, where the bar
- * stays in view, it takes its smaller form then (styles.css). Set on the element itself, so that a
+ * stays in view, it takes its smaller form then (board.css). Set on the element itself, so that a
  * scroll does not render the board again.
  *
  * The smaller bar leaves the room of the full one to the page (`--bar-rest`, the difference, below

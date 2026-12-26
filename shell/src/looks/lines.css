@@ -1,7 +1,7 @@
 /*
  * lines, "One line each": two colours, blotting paper and ink. The board is a list with one line a tile;
  * what is about today stands open beside it on a paler ground, and an opened tile takes that side
- * (Board.tsx, list.ts). No third colour: what is late says so in words. Inside the tiles:
+ * (board/said-today.ts, board/list.ts). No third colour: what is late says so in words. Inside the tiles:
  * shell/src/shared/looks/lines.ts. Its fonts: fonts/lines_fonts.py.
  */
 :root[data-style='lines'] {
@@ -74,7 +74,7 @@
   }
 }
 
-/* From here on (DAY_BESIDE in Board.tsx) the list has the left half, and the right half is the open tiles'. */
+/* From here on (DAY_BESIDE in board/grid-places.ts) the list has the left half, and the right half is the open tiles'. */
 @media (min-width: 1000px) {
   :root[data-style='lines'] body:has(.grid[data-list]),
   :root[data-style='lines'] .board-page:has(.grid[data-list]) > .board-bar {

@@ -5,7 +5,7 @@ import { still } from '../lite.ts';
 
 /**
  * "Back to the top", in the lower right corner, at every width. It shows once the top bar is out of
- * sight; where the bar stays in view (a wide screen, use-pinned-bar.ts and styles.css), once the page has
+ * sight; where the bar stays in view (a wide screen, use-pinned-bar.ts and board.css), once the page has
  * scrolled a screen's height. It brings the page to the top, at once where the person asked for less
  * motion, and the keyboard's focus to the bar's first thing, so that it is not lost with the button.
  */

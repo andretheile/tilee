@@ -51,7 +51,7 @@ interface TopBarProps {
  * the heading, then one row: the workspace while it is being made or wakes, the connection while it
  * is not live, the chat in a look that has it here, the "+" with every way to a new tile (AddMenu.tsx),
  * the bell of the notices and the person's button. On a wide screen it stays in view, smaller once the
- * page scrolls; on a phone it scrolls away and the heading goes under it (styles.css). The person's menu
+ * page scrolls; on a phone it scrolls away and the heading goes under it (board.css). The person's menu
  * holds the page's own entries, the help and First steps, and the person's; a board without accounts has
  * a "…" in its place, and no "+".
  */

@@ -507,7 +507,7 @@
   pointer-events: none;
 }
 
-/* A tile that says something due today (Board.tsx, tilesDueToday). */
+/* A tile that says something due today (board/list.ts, tilesDueToday). */
 :root[data-style='leaf'] .cell[data-due] > .tile::before {
   background: var(--red);
 }
