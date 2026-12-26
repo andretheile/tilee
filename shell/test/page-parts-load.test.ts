@@ -8,15 +8,34 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chunk, whenBuildServed } from '../src/chunks.ts';
 import { SHELL_SRC } from './i18n-scan.ts';
 
-/** Every file of the shell that `from` brings along: all it imports as a value, and what those import. */
+/** The names in the braces of a statement that are more than types, as the other file calls them. */
+const named = (braces: string): string[] =>
+  braces
+    .split(',')
+    .map((one) => one.trim())
+    .filter((one) => one && !one.startsWith('type '))
+    .map((one) => one.split(' as ')[0]!);
+
+/**
+ * Every file of the shell that `from` brings along: all it imports as a value, and what those import. Of an area's
+ * index.ts only what is taken there, as the bundler does (vite.config.ts, `moduleSideEffects`).
+ */
 function brought(from: string): Set<string> {
   const seen = new Set<string>();
-  const visit = (file: string) => {
-    if (seen.has(file)) return;
+  const taken = new Set<string>();
+  const visit = (file: string, names?: string[]) => {
+    const door = names && /^\w+\/index\.ts$/.test(file);
+    if (!door && seen.has(file)) return;
     seen.add(file);
     // `import type` goes away in the build and `import()` is a part of its own; `import { type X }` keeps the import.
-    for (const [, spec] of fs.readFileSync(path.join(SHELL_SRC, file), 'utf8').matchAll(/^(?:import|export)\s+(?!type\b)(?:[^;']*?\sfrom\s+)?'(\.[^']+\.tsx?)';/gms)) {
-      visit(path.relative(SHELL_SRC, path.resolve(SHELL_SRC, path.dirname(file), spec!)));
+    for (const [, how, braces, spec] of fs.readFileSync(path.join(SHELL_SRC, file), 'utf8').matchAll(/^(import|export)\s+(?!type\b)(?:(?:[^;'{]*(?:\{([^}]*)\})?)\sfrom\s+)?'(\.[^']+\.tsx?)';/gms)) {
+      const wanted = braces === undefined ? undefined : named(braces);
+      if (door && how === 'export' && wanted && !wanted.some((name) => names.includes(name))) continue;
+      const to = path.relative(SHELL_SRC, path.resolve(SHELL_SRC, path.dirname(file), spec!));
+      const key = `${to} ${wanted?.join() ?? ''}`;
+      if (taken.has(key)) continue;
+      taken.add(key);
+      visit(to, wanted);
     }
   };
   visit(from);
