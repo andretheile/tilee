@@ -46,10 +46,13 @@ use serde::{Deserialize, Serialize};
 use tilee_kit::{Caller, Refusal};
 
 use crate::Actor;
+pub(crate) use about::About;
+pub(crate) use kept::{Stop, is_stopped, note_sent, sent_since, stop};
 pub(crate) use prepared::Prepared;
 pub(crate) use routes::routes;
-pub(crate) use settling::{Asking, begin, follow};
+pub(crate) use settling::{Asking, begin, follow, too_fast};
 pub(crate) use shown::Ask;
+pub(crate) use text::line;
 
 /// `need` of a question that is settled once everybody has answered.
 const EVERYBODY: u32 = 0;
@@ -63,7 +66,7 @@ const PEOPLE: usize = 30;
 const OPEN: usize = 10;
 /// How many questions a person sends within a day at most, and how many to one and the same person.
 const A_DAY: usize = 20;
-const A_DAY_TO_ONE: usize = 10;
+pub(crate) const A_DAY_TO_ONE: usize = 10;
 /// A question without a time ends after this many days, and a time lies at most this many ahead.
 const DAYS: u32 = 14;
 const DAYS_AHEAD: u32 = 90;

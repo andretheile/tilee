@@ -109,6 +109,11 @@ pub fn one(facts: &Value, language: Language) -> Option<Told> {
             let (routine, asked) = (text("/prepared/routine"), text("/prepared/text"));
             (say(format!("“{routine}” prepared a question: {asked}"), format!("„{routine}“ hat eine Frage vorbereitet: {asked}")), of_tile())
         }
+        "wish" => {
+            let (name, wished) = (text("/wish/with/name"), text("/wish/text"));
+            (say(format!("{name} wishes: {wished}"), format!("{name} wünscht sich: {wished}")), of_tile())
+        }
+        "built" => (say(format!("The new version of {title} waits for your yes"), format!("Die neue Version von {title} wartet auf dein Ja")), of_tile()),
         _ => return None,
     };
     Some(Told { tile, text, opens })
@@ -168,6 +173,8 @@ mod tests {
                 "“{routine}” prepared a question: {text}",
                 "/widget/plants",
             ),
+            (json!({ "kind": "wish", "wish": { "with": { "name": "{name}" }, "text": "{text}" }, "tile": tile }), "{name} wishes: {text}", "/widget/plants"),
+            (json!({ "kind": "built", "tile": tile }), "The new version of {tile} waits for your yes", "/widget/plants"),
         ];
         for (facts, english, opens) in cases {
             let said = |language| one(&facts, language).unwrap().text.replace("ChatGPT", "{agent}");

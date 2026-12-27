@@ -176,6 +176,12 @@ impl Board {
         self.is_sent() == other.is_sent() && self.without(|path| matches!(path, Path::Playbook(_))).eq(other.without(|path| matches!(path, Path::Playbook(_))))
     }
 
+    /// Whether the other board has the same files of this tile.
+    pub(crate) fn has_same(&self, other: &Self, tile: &TileName) -> bool {
+        let of = |board: &Self| [TileFile::Manifest, TileFile::Page].map(|file| board.files.as_ref().and_then(|files| files.get(&Path::Tile(tile.clone(), file)).cloned()));
+        of(self) == of(other)
+    }
+
     /// What a page that has shown `before` has to learn of this one.
     pub(crate) fn since(&self, before: &Self) -> Changes<'_> {
         let revised = |name: &TileName, tile: &Tile| before.tiles.get(name).is_some_and(|before| before.revision != tile.revision);

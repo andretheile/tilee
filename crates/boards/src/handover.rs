@@ -170,7 +170,7 @@ impl Boards {
     }
 
     /// Puts a board that a workspace sent in the place of the one before. `takes`: the wait whose board it is made from.
-    pub(crate) async fn take(&self, caller: &Caller, view: View, upload: Upload, takes: Option<String>) -> Answer<()> {
+    pub(crate) async fn take(&self, caller: &Caller, view: View, mut upload: Upload, takes: Option<String>) -> Answer<()> {
         let (boards, caller) = (self.clone(), caller.clone());
         self.to_its_end(async move {
             let turn = boards.0.shelf.turn(&caller.account).await?;
@@ -183,9 +183,12 @@ impl Boards {
                 Some(id) if view == View::Published => boards.end(&turn, &id, &upload).await?,
                 _ => None,
             };
+            let no_longer = if view == View::Published { boards.withholds(&turn, &mut upload).await? } else { Vec::new() };
             boards.0.space.fits(&caller.account, turn.size(view).await?, upload.size()?).await?;
+            let on = boards.clone();
             let ended = boards.put(&turn, vec![(view, upload)], move |everyone| {
                 caller.still(everyone)?;
+                on.withholds_no_longer(everyone, &caller.account, &no_longer)?;
                 Ok(Some(match waits(everyone, &caller.account, takes.as_deref())? {
                     Some(id) if view == View::Published && everyone.handed_over(&caller.account, &id)? => Some(id),
                     _ => None,

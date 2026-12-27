@@ -21,6 +21,7 @@ mod pages;
 mod people;
 mod servers;
 mod tells;
+mod wishes;
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
@@ -152,6 +153,7 @@ impl Sharing {
         others::begin(&this);
         pages::begin(&this);
         asks::begin(&this);
+        wishes::begin(&this);
         notes::begin(&this);
         notices::begin(&this);
         Ok(this)
@@ -164,7 +166,17 @@ impl Sharing {
             return Routes::new();
         }
         let of_servers = self.servers.as_ref().map(OtherServers::routes).unwrap_or_default();
-        let routes = [own::routes(self), others::routes(self), news::routes(self), pages::routes(self), people::routes(self), asks::routes(self), notes::routes(self), of_servers];
+        let routes = [
+            own::routes(self),
+            others::routes(self),
+            news::routes(self),
+            pages::routes(self),
+            people::routes(self),
+            asks::routes(self),
+            wishes::routes(self),
+            notes::routes(self),
+            of_servers,
+        ];
         routes.into_iter().fold(Routes::new(), Routes::and)
     }
 
@@ -229,6 +241,7 @@ impl Sharing {
         own::follow(self, everyone, owner, board, tells)?;
         people::follow(everyone, owner, board, tells)?;
         asks::follow(everyone, owner, board, tells)?;
+        wishes::follow(everyone, owner, board, tells)?;
         news::follow(everyone, owner)
     }
 
