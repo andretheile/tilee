@@ -166,7 +166,9 @@ In the page, `board.onData(fn)` reads the tile's data, `board.update(fn)` change
 
 Tilee needs people who work on its code: the server and the workspaces in Rust, the page in TypeScript. The [good first issues](https://github.com/andretheile/tilee/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) name the files to start in and the tests to run, and [`CONTRIBUTING.md`](CONTRIBUTING.md#your-first-change-to-the-code) takes you from there to a pull request.
 
-![A clip of a change that Tilee has had. Today shows what is due today above what is overdue. Two lines of `today-lines.ts` change that, and the board beside the code follows as soon as the file is saved. The test passes, then the checks of the pull request, and two other boards show what is overdue first. At the end stands a list of issues to begin with.](docs/media/contribute.gif)
+Open source needs strong hosting, and open models that build for it. Three pieces of that are missing here: [connecting an open model on the page](https://github.com/andretheile/tilee/issues/11) instead of in a terminal, [using the model that runs on your own computer](https://github.com/andretheile/tilee/issues/10), and [hosting open source programs that keep running](https://github.com/andretheile/tilee/issues/14).
+
+![A clip with made-up people, in which a stand-in plays the AI. Sam asks for an app for a hack night, and an open model builds it on the board. Noor opens it on a phone and ticks off the projector, and it is ticked on Sam's board too. Then a list says what works today, apps on a server of your own and open models that build them, and which three pieces are still to be built.](docs/media/contribute.gif)
 
 ## Documentation
 

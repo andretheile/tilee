@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { display: grid; grid-template: auto 1fr / 1.25fr 1fr; gap: 14px 24px; overflow: hidden; padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px); }
+  p, ul { margin: 0; padding: 0; list-style: none; }
+  header { grid-column: 1 / -1; }
+  section { min-width: 0; }
+  .t-row { display: flex; align-items: center; gap: 11px; }
+  .t-row > .grow { flex: 1; min-width: 0; }
+  small { display: block; color: var(--board-muted); font-size: var(--t-s); }
+  .time { flex: none; width: 3.2em; font-weight: 650; }
+  .found .grow { color: var(--board-muted); }
+  h2 { margin: 0 0 4px; color: var(--board-muted); font-size: var(--t-s); font-weight: 600; }
+  @media (max-width: 420px) { body { grid-template: auto auto auto / 1fr; gap: 12px; } .t-row { min-height: 0; } .needs { order: 1; } .talks { order: 2; } }
+</style>
+</head>
+<body>
+<header><p class="t-lead" id="lead"></p><p class="t-muted" id="when"></p></header>
+<section class="talks"><h2>Who shows what</h2><ul id="talks"></ul></section>
+<section class="needs"><h2>Still to find</h2><ul id="needs"></ul></section>
+<script>
+  // Data (dataVersion 1): { title, when, talks: [{ time, what, who }], needs: [{ id, what, found }] }.
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text || '' });
+  function talk({ time, what, who }) {
+    const row = el('li', 't-row');
+    const words = el('div', 'grow', what);
+    words.append(el('small', '', who));
+    row.append(el('span', 'time', time), words);
+    return row;
+  }
+  function need({ id, what, found }) {
+    const row = el('li', found ? 't-row found' : 't-row');
+    const tick = el('button', 't-check');
+    tick.type = 'button';
+    tick.setAttribute('role', 'checkbox');
+    tick.setAttribute('aria-checked', String(found));
+    tick.setAttribute('aria-label', what);
+    tick.disabled = board.readOnly;
+    tick.onclick = () => board.update((data) => ({ ...data, needs: data.needs.map((one) => (one.id === id ? { ...one, found: !one.found } : one)) })).catch((error) => console.error(error.message));
+    row.append(tick, el('span', 'grow', what));
+    return row;
+  }
+  board.onData((data) => {
+    if (!data) return;
+    const left = data.needs.filter((one) => !one.found).length;
+    $('lead').textContent = left ? left + (left === 1 ? ' thing' : ' things') + ' to find' : 'All set';
+    $('when').textContent = data.title + ', ' + data.when;
+    $('talks').replaceChildren(...data.talks.map(talk));
+    $('needs').replaceChildren(...data.needs.map(need));
+  });
+</script>
+</body>
+</html>
