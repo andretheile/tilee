@@ -2,13 +2,13 @@
 // picture a run names in its answer is shown under it, from the widget origin, and a file is a line
 // that downloads it; a widget shows the picture kept for it with board.picture(key) under the
 // widget's policy, which admits the widget origin's path of given files and refuses its other paths;
-// a picture replaced under its key reaches the open widget; and Settings, Database lists what was
-// given and deletes it.
+// a picture replaced under its key reaches the open widget; Settings, Database lists what was
+// given and deletes it; and a removed tile that is brought back has its picture again.
 
 import type { Page } from '@playwright/test';
 import type { Trigger } from '../support/fake-runner.ts';
-import { boardFiles, claudeReady, expect, frame, test, type World } from '../support/server.ts';
-import { openSetting } from '../support/menu.ts';
+import { boardFiles, claudeReady, expect, frame, pinned, test, type World } from '../support/server.ts';
+import { boardHistory, openSetting } from '../support/menu.ts';
 
 const PNG_1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWO4q6QEAAMBASIn2HkbAAAAAElFTkSuQmCC', 'base64');
 const PNG_2 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVQImWNQWpWmtCqNAUIBACB2BMlh+Ye5AAAAAElFTkSuQmCC', 'base64');
@@ -88,4 +88,26 @@ test('a run\'s answer shows the picture it names and a file to download; a widge
   await expect(given).toContainText('picture "chart" of the tile chart');
   await given.getByRole('button', { name: 'Delete week.csv' }).click();
   await expect(given.locator('.given-file')).toHaveCount(2);
+});
+
+test('a removed tile keeps its picture for 30 days: Settings says until when, and bringing the tile back shows it again', async ({ world }) => {
+  const { page, runner } = await ready(world, 'gvr');
+  expect((await runner.giveFile(PNG_2, 'chart.png', { widget: 'chart', key: 'chart' })).status).toBe(201);
+  await expect(chart(page).locator('#state')).toHaveText('shown 2x2');
+
+  await runner.commit('Remove the chart', boardFiles(1));
+  await expect(page.locator(pinned('chart'))).toHaveCount(0);
+  await openSetting(page, 'Database');
+  const settings = page.locator('dialog.settings-dialog');
+  await expect(settings.getByTestId('given-files')).toContainText(/picture "chart" of the removed tile chart, until \d+\/\d+\/\d{4}/);
+  // The place and the size stand beside each other, not one over the other.
+  const [place, size] = await settings.locator('.given-file-where > span').evaluateAll((all) => all.map((one) => one.getBoundingClientRect()));
+  expect(size!.left >= place!.right || size!.top >= place!.bottom).toBe(true);
+  await page.keyboard.press('Escape');
+
+  const panel = await boardHistory(page);
+  await panel.getByRole('button', { name: 'Bring back “Chart”' }).click();
+  await expect(panel.getByText('“Chart” is back on your board.')).toBeVisible();
+  await expect(chart(page).locator('#state')).toHaveText('shown 2x2');
+  expect(((await (await page.request.fetch('/api/files')).json()) as { files: unknown[] }).files).toMatchObject([{ key: 'chart', expiresAt: null }]);
 });

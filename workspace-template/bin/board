@@ -3891,7 +3891,9 @@ async function fileList(extra) {
   console.log(`Given files take ${sizeOf(res.used || 0)}; all this workspace keeps on the hub takes ${sizeOf(res.kept ?? res.used ?? 0)} of ${sizeOf(res.limit || 0)}.`);
   for (const f of files) {
     if (!isObj(f)) continue;
-    const what = f.kind === 'widget' ? `picture "${f.key}" of widget ${f.widget}` : f.expired ? 'removed after 30 days' : `${f.picture ? 'picture' : 'download'}, until ${String(f.expiresAt).slice(0, 10)}`;
+    const until = `until ${String(f.expiresAt).slice(0, 10)}`;
+    const what = f.kind === 'widget' ? `picture "${f.key}" of ${f.expiresAt ? `the removed widget ${f.widget}, ${until}` : `widget ${f.widget}`}`
+      : f.expired ? 'removed after 30 days' : `${f.picture ? 'picture' : 'download'}, ${until}`;
     console.log(`${f.ref || f.id}  ${JSON.stringify(String(f.name))}  ${sizeOf(f.size || 0)}  ${what}`);
   }
   return 0;
