@@ -764,8 +764,8 @@ update_workspaces() {
   say "scripts/update-workspaces"
   (cd "$INSTALL" && readable logged scripts/update-workspaces) || code=$?
   case "$code" in
-    0) state_rm workspaces; say "every workspace runs the new image" ;;
-    4) state_put workspaces "$commit busy ones left; tried again at the next run"; say "some workspaces were busy and still run the image before; tried again at the next run" ;;
+    0) state_rm workspaces; say "the workspaces run the new image; the log of scripts/update-workspaces names any that it left as it is" ;;
+    4) state_put workspaces "$commit busy ones left, or asleep without room to wake; tried again at the next run"; say "some workspaces were busy, or asleep without room to wake them, and still run the image before; tried again at the next run" ;;
     5) state_put workspaces "$commit stopped at a workspace (exit code 5); a person looks: docker/README.md, Updating"; say "STOPPED at a workspace (exit code 5):"; logged_tail 10 ;;
     *) state_put workspaces "$commit could not begin (exit code $code); tried again at the next run"; say "scripts/update-workspaces could not begin (exit code $code):"; logged_tail 10 ;;
   esac

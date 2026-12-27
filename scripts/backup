@@ -20,8 +20,13 @@
 # a deployment, which begins with a backup, may be what repairs it. The target folder, everything in
 # it and every archive are readable only by the user who runs this script.
 #
+# What belongs to one workspace never keeps the others, or a deployment, from their backup: what cannot
+# be read, or not in time, is named in the last line, and the script still ends with 0. It ends with 1
+# when the hub's data cannot be read, or nothing at all.
+#
 # Settings (environment): BOARD_HUB_VOLUME (default board-hub-data), BOARD_BACKUP_IMAGE (an image
-# with sh and tar, default board-hub:latest); the file spaces are copied with BOARD_WORKSPACE_IMAGE.
+# with sh, GNU tar and timeout, default board-hub:latest); the file spaces are copied with BOARD_WORKSPACE_IMAGE.
+# BOARD_BACKUP_SECONDS (default 1800): how long one volume or database of a workspace may take.
 # A database comes back with scripts/restore-database; the rest is restored by hand: see
 # docker/README.md.
 set -euo pipefail
@@ -35,6 +40,9 @@ HUB_VOLUME="${BOARD_HUB_VOLUME:-board-hub-data}"
 # On a machine whose hub is on another one there is no image of the hub, but always the workspaces'.
 if hub_is_elsewhere; then BACKUP_IMAGE="${BOARD_BACKUP_IMAGE:-$WORKSPACE_IMAGE}"; else BACKUP_IMAGE="${BOARD_BACKUP_IMAGE:-board-hub:latest}"; fi
 
+SECONDS_EACH="${BOARD_BACKUP_SECONDS:-1800}"
+[[ "$SECONDS_EACH" =~ ^[1-9][0-9]{0,6}$ ]] || die "BOARD_BACKUP_SECONDS=\"$SECONDS_EACH\" is not a number of seconds"
+
 with_files=0
 target_arg=""
 only=()
@@ -47,7 +55,7 @@ for arg in "$@"; do
   esac
 done
 if [[ -z "$target_arg" || "$bad" == 1 ]]; then
-  sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 fi
 # The volumes of one kind (repo, db, files) of the workspaces to back up: all, or those named.
@@ -83,11 +91,20 @@ unpause() {
 }
 trap unpause EXIT
 
+# What of the workspaces is not in this backup, or not whole.
+missing=()
+miss() {
+  echo "  $1: $2" >&2
+  missing+=("$1")
+}
+
 # Archives one volume into $dir/<volume>.tar.gz, with the volume mounted read-only in a container
 # that has no network. It runs as root so that it can read every file; the archive is written with
-# mode 0600 and then given to the user who runs this script.
+# mode 0600 and then given to the user who runs this script. Holes in a file are not read (--sparse),
+# as a file of any size takes no room while it is one hole. With a number of seconds as $3 it ends by
+# then. Fails with a line that says why, and leaves no part of an archive.
 archive() {
-  local volume="$1" container="$2"
+  local volume="$1" container="$2" limit="${3:-0}" code=0
   [[ "$volume" != *-home ]] || die "refusing to archive $volume: home volumes hold agent logins"
   if [[ -n "$container" ]] && container_running "$container"; then
     local tries=0 problem
@@ -97,24 +114,37 @@ archive() {
         paused="$container"
         break
       fi
-      ((++tries < 5)) || die "$container could not be paused: $problem"
+      if ((++tries >= 5)); then
+        echo "  $container could not be paused: $problem" >&2
+        return 1
+      fi
       sleep 0.2
     done
     [[ -n "$paused" ]] || echo "  ($container keeps ending and is started again: $volume is taken as it is)"
   fi
+  # tar ends with 1 when a file changed while it was read, as in a container that could not be paused.
   docker run --rm --network none --user 0 --entrypoint sh \
     --mount "type=volume,source=$volume,target=/source,readonly" \
     --mount "type=bind,source=$dir,target=/backup" \
-    "$BACKUP_IMAGE" -c 'umask 077 && tar -czf "/backup/$1.tar.gz" --exclude=./.board/venvs -C /source . && chown "$2" "/backup/$1.tar.gz" && chmod 600 "/backup/$1.tar.gz"' sh "$volume" "$owner"
+    "$BACKUP_IMAGE" -c 'umask 077
+timeout -k 10 "$3" tar --sparse -czf "/backup/$1.tar.gz" --exclude=./.board/venvs -C /source .
+code=$?
+if [ "$code" -gt 1 ]; then rm -f "/backup/$1.tar.gz"; exit "$code"; fi
+chown "$2" "/backup/$1.tar.gz" && chmod 600 "/backup/$1.tar.gz"' sh "$volume" "$owner" "$limit" </dev/null || code=$?
   unpause
-  chmod 600 "$dir/$volume.tar.gz"
+  if [[ "$code" != 0 ]]; then
+    rm -f "$dir/$volume.tar.gz"
+    if [[ "$code" == 124 || "$code" == 137 ]]; then echo "  $volume was not read within $limit seconds" >&2; fi
+    return 1
+  fi
+  chmod 600 "$dir/$volume.tar.gz" || return 1
   echo "  $volume.tar.gz ($(du -h "$dir/$volume.tar.gz" | cut -f1))"
 }
 
 echo "Backing up into $dir"
 count=0
 if volume_exists "$HUB_VOLUME"; then
-  archive "$HUB_VOLUME" "$HUB_CONTAINER"
+  archive "$HUB_VOLUME" "$HUB_CONTAINER" || die "the hub's data could not be backed up (above is why)"
   count=$((count + 1))
 else
   if hub_is_elsewhere; then echo "  (the hub and its data are on another machine: back them up there)"; else echo "  (no hub volume $HUB_VOLUME)" >&2; fi
@@ -125,8 +155,11 @@ while IFS= read -r volume; do
   [[ -n "$volume" ]] || continue
   handle="${volume#board-ws-}"
   handle="${handle%-repo}"
-  archive "$volume" "board-ws-$handle"
-  count=$((count + 1))
+  if archive "$volume" "board-ws-$handle" "$SECONDS_EACH"; then
+    count=$((count + 1))
+  else
+    miss "$volume" "not in this backup (above is why)"
+  fi
 done < <(workspace_volumes repo)
 
 # Each workspace's database, dumped by its own server while it runs; the files of a
@@ -145,19 +178,23 @@ while IFS= read -r volume; do
   fi
   if container_running "$CONTAINER" && ! container_restarting "$CONTAINER"; then
     out="$dir/$volume.dump"
-    if dump_database >"$out" 2>"$dir/.dump-error"; then
+    if dump_database "$SECONDS_EACH" >"$out" 2>"$dir/.dump-error"; then
       chmod 600 "$out"
       rm -f "$dir/.dump-error"
       echo "  $volume.dump ($(du -h "$out" | cut -f1), by the workspace's own server)"
     else
+      if [[ $? == 124 ]]; then echo "  $volume was not dumped within $SECONDS_EACH seconds" >&2; fi
       rm -f "$out"
-      echo "  $volume: the dump failed: $(head -c 300 "$dir/.dump-error")" >&2
+      miss "$volume" "the dump failed: $(head -c 300 "$dir/.dump-error" | terminal_safe)"
       rm -f "$dir/.dump-error"
       echo "  (its database is not in this backup; start the workspace, or back up the stopped volume)" >&2
       continue
     fi
   else
-    archive "$volume" ""
+    if ! archive "$volume" "" "$SECONDS_EACH"; then
+      miss "$volume" "not in this backup (above is why)"
+      continue
+    fi
     echo "  ($volume was not running: these are the files of the stopped server)"
   fi
   count=$((count + 1))
@@ -168,6 +205,35 @@ done < <(workspace_volumes db)
 # The file spaces, only when asked, into a copy per volume that each run brings up to
 # date: what is new or changed is copied, what was deleted stays in the copy. Read-only, without a
 # network, as root so that every file can be read; the copy then belongs to the user who runs this.
+#
+# cp stops where a file is a folder in the copy or the other way round, writes through a link that the
+# copy has where a file is by now, and passes over what is older than its copy. So whatever stands in
+# its way goes first: what is of another kind by now is kept beside, a link and a newer copy are not.
+make_way='stamp="$1"
+shift
+for name; do
+  copy="/copy/$name"
+  if [ -L "$copy" ]; then rm -f -- "$copy"
+  elif [ -d "$copy" ]; then
+    if [ -L "$name" ] || [ ! -d "$name" ]; then mv -- "$copy" "$copy.before-$stamp"; fi
+  elif [ -e "$copy" ]; then
+    if [ -L "$name" ] || [ -d "$name" ]; then mv -- "$copy" "$copy.before-$stamp"
+    elif [ "$copy" -nt "$name" ]; then rm -f -- "$copy"; fi
+  fi
+done'
+# Kept originals (/files/kept/) are taken first before the rest of /files.
+copy_files='umask 077
+owner="$1" stamp="$2" make_way="$3" limit="$4"
+copy() {
+  cd /source && timeout -k 10 "$limit" find . -mindepth 1 -exec sh -c "$make_way" sh "$stamp" {} + || return 1
+  if [ -d /source/kept ] && [ ! -L /source/kept ]; then
+    mkdir -p /copy/kept && timeout -k 10 "$limit" cp -a --update=older --no-preserve=ownership /source/kept/. /copy/kept/ || return 1
+  fi
+  timeout -k 10 "$limit" cp -a --update=older --no-preserve=ownership /source/. /copy/
+}
+copy
+code=$?
+chown -R -h "$owner" /copy && chmod -R go-rwx /copy && exit "$code"'
 if [[ "$with_files" == 1 ]]; then
   docker image inspect "$WORKSPACE_IMAGE" >/dev/null 2>&1 || die "image $WORKSPACE_IMAGE not found; it copies the file spaces (set BOARD_WORKSPACE_IMAGE)"
   mkdir -p -m 700 "$target/files"
@@ -175,12 +241,14 @@ if [[ "$with_files" == 1 ]]; then
   while IFS= read -r volume; do
     [[ -n "$volume" ]] || continue
     mkdir -p -m 700 "$target/files/$volume"
-    # Kept originals (/files/kept/) are taken first before the rest of /files.
-    docker run --rm --network none --user 0 --entrypoint sh \
+    if docker run --rm --network none --user 0 --entrypoint sh \
       --mount "type=volume,source=$volume,target=/source,readonly" \
       --mount "type=bind,source=$target/files/$volume,target=/copy" \
-      "$WORKSPACE_IMAGE" -c 'umask 077 && { if [ -d /source/kept ] && [ ! -L /source/kept ]; then mkdir -p /copy/kept && cp -a --update=older --no-preserve=ownership /source/kept/. /copy/kept/; fi; } && cp -a --update=older --no-preserve=ownership /source/. /copy/ && chown -R -h "$1" /copy && chmod -R go-rwx /copy' sh "$owner"
-    echo "  $volume -> files/$volume ($(du -sh "$target/files/$volume" | cut -f1) in the copy)"
+      "$WORKSPACE_IMAGE" -c "$copy_files" sh "$owner" "$stamp" "$make_way" "$SECONDS_EACH" </dev/null; then
+      echo "  $volume -> files/$volume ($(du -sh "$target/files/$volume" | cut -f1) in the copy)"
+    else
+      miss "$volume" "not all of it could be copied (above is why); files/$volume may lack what changed"
+    fi
   done < <(workspace_volumes files)
 else
   echo "  (the file spaces are left out; scripts/backup <folder> --files copies them)"
@@ -199,3 +267,4 @@ chmod 600 "$dir/SHA256SUMS"
 wide="$(find "$dir" \( -type d ! -perm 700 \) -o \( -type f ! -perm 600 \) | head -n 3)"
 [[ -z "$wide" ]] || die "readable by others: $wide"
 echo "Wrote $count archive(s) and SHA256SUMS, readable only by you. Copy the folder off this server, together with .env."
+if [[ ${#missing[@]} -gt 0 ]]; then echo "Warning: not in this backup, or not whole (above is why): ${missing[*]}" >&2; fi

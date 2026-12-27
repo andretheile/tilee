@@ -132,15 +132,18 @@ prepare_volumes() {
 # backup, a role that acts as the workspace's own board_rw and that only the Unix user db may log in
 # as, never as db (the server's own role); and only what the workspace made: the schema public, the
 # projects' schemas (each schema under a project's name, which board-db names) and the large objects, without the
-# schema board, its guard and the extensions, which the workspace's own set-up makes. Needs the
-# container running and set_names first.
+# schema board, its guard and the extensions, which the workspace's own set-up makes. It does not wait
+# for what the workspace keeps locked: a table a minute, and the whole no longer than $1 seconds, when
+# given (a lock on a sequence or a view is waited for without an end otherwise). Needs the container
+# running and set_names first.
 dump_database() {
-  local names name schemas=(--schema=public)
-  names="$(docker exec --user db "$CONTAINER" /opt/board/runner/exec/board-db schemas)" || return 1
+  local names name schemas=(--schema=public) limit=()
+  if [[ -n "${1:-}" ]]; then limit=(timeout -k 10 "$1"); fi
+  names="$(docker exec --user db "$CONTAINER" ${limit[@]+"${limit[@]}"} /opt/board/runner/exec/board-db schemas)" || return 1
   while IFS= read -r name; do
     if [[ -n "$name" ]]; then schemas+=("--schema=$name"); fi
   done <<<"$names"
-  docker exec --user db "$CONTAINER" pg_dump --username=backup --dbname=board "${schemas[@]}" --large-objects --format=custom --compress=6
+  docker exec --user db "$CONTAINER" ${limit[@]+"${limit[@]}"} pg_dump --username=backup --dbname=board "${schemas[@]}" --large-objects --format=custom --compress=6 --lock-wait-timeout=60s
 }
 
 # ---------------------------------------------------------------- a workspace as one archive
