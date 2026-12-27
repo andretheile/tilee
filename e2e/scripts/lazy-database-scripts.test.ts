@@ -79,7 +79,7 @@ case "$1" in
     if [[ "$*" == *board-db-presence* ]]; then has look_fails && exit 1; if has cluster; then echo present; else echo absent; fi; exit 0; fi
     if [[ "$*" == *PG_VERSION* ]]; then has cluster && exit 0; exit 1; fi
     if [[ "$*" == *board-db\\ schemas* ]]; then has cluster || exit 1; cat "$S/schemas" 2>/dev/null; exit 0; fi
-    if [[ "$*" == *pg_dump* ]]; then has cluster && { echo DUMP; exit 0; }; exit 1; fi
+    if [[ "$*" == *pg_dump* ]]; then has locked && { echo "pg_dump: error: canceling statement due to statement timeout" >&2; exit 1; }; has cluster && { echo DUMP; exit 0; }; exit 1; fi
     if [[ "$*" == *board-db\\ drop-empty* ]]; then echo dropped >> "$S/dropped"; echo "removed empty database"; exit 0; fi
     if [[ "$*" == *--user\\ work*python3* ]]; then code="\${@: -1}"; python3 -I -c "\${code//\\/workspace\\/widgets/$S/widgets}"; exit $?; fi
     exit 2 ;;
@@ -99,9 +99,17 @@ case "$1" in
     fi
     if [[ "$*" == *board-db-presence* ]]; then has look_fails && exit 1; if has cluster; then echo present; else echo absent; fi; exit 0; fi
     if [[ "$*" == *PG_VERSION* ]]; then has cluster && exit 0; exit 1; fi
-    if [[ "$*" == *tar\\ -czf* ]]; then
-      n=$#; name="\${args[$((n-2))]}"
+    if [[ "$*" == *tar\\ *-czf* ]]; then
+      for ((i = 0; i < \${#args[@]}; i++)); do [[ "\${args[$i]}" == sh && "\${args[$((i-2))]}" == -c ]] && name="\${args[$((i+1))]}"; done
+      for code in 2 124; do has "ends-$code-$name" && { echo "part of it" > "$bind/$name.tar.gz"; exit "$code"; }; done
       touch "$bind/$name.tar.gz"; echo "archived $name" >> "$S/archived"; exit 0
+    fi
+    if [[ "$bind" == */files/* ]]; then
+      # The copy of a file space, by the script's own commands: the volume is the folder "files".
+      volume="\${bind##*/}" here=()
+      has "fails-$volume" && { echo "cp: cannot open" >&2; exit 1; }
+      for a in "\${args[@]: -6}"; do a="\${a//\/source/$S/files}"; here+=("\${a//\/copy/$bind}"); done
+      exec sh -c "\${here[@]}"
     fi
     exit 2 ;;
 esac
@@ -233,11 +241,93 @@ describe('scripts/backup when the look at the database fails', () => {
     }
   });
 
-  it('a workspace that cannot be paused for another reason ends the backup', () => {
-    const w = world({ running: true, unpausable: true, image: true, cluster: true });
+  // A deployment begins with a backup and stops when it ends with an error.
+  it('a workspace that cannot be paused or read, or not in time, or that locks its database, is named and does not keep the others from their backup', () => {
+    const cases: [why: string, missing: string, says: string, options?: Parameters<typeof world>[0]][] = [
+      ['', 'board-ws-ann-repo', 'board-ws-ann could not be paused: Error response from daemon: cannot pause container', { unpausable: true }],
+      ['ends-2-board-ws-ann-repo', 'board-ws-ann-repo', 'board-ws-ann-repo: not in this backup'],
+      ['ends-124-board-ws-ann-repo', 'board-ws-ann-repo', 'board-ws-ann-repo was not read within 1800 seconds'],
+      ['locked', 'board-ws-ann-db', 'board-ws-ann-db: the dump failed: pg_dump: error: canceling statement'],
+      ['ends-2-board-ws-ann-db', 'board-ws-ann-db', 'board-ws-ann-db: not in this backup', { running: false }],
+    ];
+    for (const [why, missing, says, options] of cases) {
+      const w = world({ running: true, image: true, cluster: true, ...options });
+      fs.writeFileSync(path.join(w.state, 'vol-board-ws-bob-repo'), '');
+      if (why) fs.writeFileSync(path.join(w.state, why), '');
+      const target = tmp('rv4-backup-');
+      const r = spawnSync('/bin/bash', [path.join(PR, 'backup'), target], { encoding: 'utf8', env: { PATH: `${w.bin}:/usr/bin:/bin`, HOME: tmp('rv4-home-'), LANG: 'C', FAKE_STATE: w.state } });
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stderr).toContain(says);
+      expect(r.stderr.trim().split('\n').at(-1)).toBe(`Warning: not in this backup, or not whole (above is why): ${missing}`);
+      const dir = path.join(target, fs.readdirSync(target)[0]!);
+      const kept = fs.readdirSync(dir).map((name) => name.replace(/\.(tar\.gz|dump)$/, ''));
+      expect(kept.sort()).toEqual(['SHA256SUMS', 'board-hub-data', 'board-ws-ann-db', 'board-ws-ann-repo', 'board-ws-bob-repo'].filter((name) => name !== missing));
+      const sums = fs.readFileSync(path.join(dir, 'SHA256SUMS'), 'utf8');
+      expect(sums).toContain('board-ws-bob-repo.tar.gz');
+      expect(sums).not.toContain(missing);
+    }
+  });
+
+  it('the hub\'s data that cannot be read ends the backup with an error', () => {
+    const w = world({ running: true, image: true, cluster: true });
+    fs.writeFileSync(path.join(w.state, 'ends-2-board-hub-data'), '');
     const r = backupRun(PR, w);
     expect(r.status).toBe(1);
-    expect(r.stderr).toContain('board-ws-ann could not be paused: Error response from daemon: cannot pause container');
+    expect(r.stderr).toContain("the hub's data could not be backed up");
+  });
+
+  it('brings the copy of a file space up to date whatever stands there by now, and keeps what was deleted', () => {
+    const w = world({ image: true });
+    const [target, files] = [tmp('rv4-backup-'), path.join(w.state, 'files')];
+    const again = () => spawnSync('/bin/bash', [path.join(PR, 'backup'), target, '--files'], { encoding: 'utf8', env: { PATH: `${w.bin}:/usr/bin:/bin`, HOME: tmp('rv4-home-'), LANG: 'C', FAKE_STATE: w.state } });
+    const put = (name: string, text: string, day = 1) => {
+      fs.mkdirSync(path.dirname(path.join(files, name)), { recursive: true });
+      fs.writeFileSync(path.join(files, name), text);
+      fs.utimesSync(path.join(files, name), new Date(2026, 0, day), new Date(2026, 0, day));
+    };
+    const link = (name: string, to: string) => fs.symlinkSync(to, path.join(files, name));
+    const gone = (name: string) => fs.rmSync(path.join(files, name), { recursive: true });
+    put('kept/a', 'original');
+    put('notes/one', 'in a folder');
+    put('trip', 'a file');
+    put('report', 'the report');
+    put('put back', 'newer', 5);
+    put('deleted', 'still there');
+    link('latest', 'report');
+    link('nowhere', '/files/none');
+    const first = again();
+    expect(first.status, first.stderr).toBe(0);
+    // The two would have the same second in their names.
+    for (const name of fs.readdirSync(target)) if (name !== 'files') fs.rmSync(path.join(target, name), { recursive: true });
+
+    for (const name of ['notes', 'trip', 'put back', 'deleted', 'latest', 'nowhere']) gone(name);
+    put('notes', 'a file now', 2);
+    put('trip/day one', 'a folder now', 2);
+    put('put back', 'older', 1);
+    put('latest', 'no link now', 2);
+    put('nowhere', 'here now', 2);
+    const second = again();
+    expect(second.status, second.stderr).toBe(0);
+    const copy = path.join(target, 'files', 'board-ws-ann-files');
+    const text = (name: string) => fs.readFileSync(path.join(copy, name), 'utf8');
+    expect(['kept/a', 'notes', 'trip/day one', 'report', 'put back', 'deleted', 'latest', 'nowhere'].map(text)).toEqual(['original', 'a file now', 'a folder now', 'the report', 'older', 'still there', 'no link now', 'here now']);
+    expect(fs.lstatSync(path.join(copy, 'latest')).isSymbolicLink()).toBe(false);
+    const beside = (name: string) => fs.readdirSync(copy).find((one) => one.startsWith(`${name}.before-`))!;
+    expect([text(`${beside('notes')}/one`), text(beside('trip'))]).toEqual(['in a folder', 'a file']);
+  });
+
+  it('a file space that cannot be copied whole is named, and everything else is backed up', () => {
+    const w = world({ image: true });
+    fs.mkdirSync(path.join(w.state, 'files'));
+    fs.writeFileSync(path.join(w.state, 'vol-board-ws-bob-files'), '');
+    fs.writeFileSync(path.join(w.state, 'fails-board-ws-ann-files'), '');
+    const target = tmp('rv4-backup-');
+    const r = spawnSync('/bin/bash', [path.join(PR, 'backup'), target, '--files'], { encoding: 'utf8', env: { PATH: `${w.bin}:/usr/bin:/bin`, HOME: tmp('rv4-home-'), LANG: 'C', FAKE_STATE: w.state } });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stderr).toContain('Warning: not in this backup, or not whole (above is why): board-ws-ann-files');
+    expect(r.stdout).toContain('board-ws-bob-files -> files/board-ws-bob-files');
+    const [dir] = fs.readdirSync(target).filter((name) => name !== 'files');
+    expect(fs.existsSync(path.join(target, dir!, 'SHA256SUMS'))).toBe(true);
   });
 
   it('the dump of a running workspace takes the schema public and each project\'s schema board-db names, nothing else', () => {
@@ -245,7 +335,7 @@ describe('scripts/backup when the look at the database fails', () => {
     fs.writeFileSync(path.join(w.state, 'schemas'), 'coach\nsleep_log\n');
     expect(backup(PR, w)).toMatch(/board-ws-ann-db\.dump/);
     const dumps = fs.readFileSync(path.join(w.state, 'calls'), 'utf8').split('\n').filter((l) => l.includes('pg_dump'));
-    expect(dumps).toEqual(['docker exec --user db board-ws-ann pg_dump --username=backup --dbname=board --schema=public --schema=coach --schema=sleep_log --large-objects --format=custom --compress=6']);
+    expect(dumps).toEqual(['docker exec --user db board-ws-ann timeout -k 10 1800 pg_dump --username=backup --dbname=board --schema=public --schema=coach --schema=sleep_log --large-objects --format=custom --compress=6 --lock-wait-timeout=60s']);
   });
 });
 
@@ -304,7 +394,7 @@ describe('scripts/restore-database and the projects\' schemas', () => {
     expect(r.out).toContain("not in a dump: a project's environment (its runner builds it again) and its sign-in");
     // A loan a run cut off left is taken back first; tides, which the dump lacks, is looked at; it
     // has no table now, so no line names it; the dump of the database as it was holds the projects' schemas too.
-    expect(r.log.slice(0, 3)).toEqual(['lend back', 'tables of tides', 'pg_dump --username=backup --dbname=board --schema=public --schema=coach --schema=tides --large-objects --format=custom --compress=6']);
+    expect(r.log.slice(0, 3)).toEqual(['lend back', 'tables of tides', 'pg_dump --username=backup --dbname=board --schema=public --schema=coach --schema=tides --large-objects --format=custom --compress=6 --lock-wait-timeout=60s']);
     expect(r.out).not.toMatch(/nothing of project/);
     expect(r.log.slice(3)).toEqual([
       'remove schemas=coach,tides',
