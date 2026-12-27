@@ -19,26 +19,27 @@ const PROGRAM = path.join(REPO, 'target', 'release', 'tilee-hub');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** A port no one listens on now, of 127.0.0.1. */
-export function freePort() {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.on('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address();
-      server.close(() => resolve(port));
-    });
-  });
-}
-
 /** What is to be done first, when the hub is not built yet; else null. */
 export function missing() {
   return fs.existsSync(PROGRAM) ? null : 'the hub is not built: cargo build --release --locked --package tilee-hub, and pnpm native';
 }
 
-/** The ports of a hub: the page's, the tiles' and the one for monitoring programs. */
+/**
+ * The ports of a hub, of 127.0.0.1: the page's, the tiles' and the one for monitoring programs. No one
+ * listens on them now, and each is a different one: all are held open until the last is found. (Asked for
+ * one after another, the system gave the same port twice now and then, and the hub does not start then.)
+ */
 export async function freePorts() {
-  return { page: await freePort(), tiles: await freePort(), metrics: await freePort() };
+  const servers = await Promise.all(
+    Array.from({ length: 3 }, () => new Promise((resolve, reject) => {
+      const server = net.createServer();
+      server.on('error', reject);
+      server.listen(0, '127.0.0.1', () => resolve(server));
+    })),
+  );
+  const [page, tiles, metrics] = servers.map((server) => server.address().port);
+  await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))));
+  return { page, tiles, metrics };
 }
 
 /**
