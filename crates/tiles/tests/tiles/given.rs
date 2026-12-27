@@ -62,6 +62,16 @@ async fn listed(hub: &Hub) -> Value {
     all
 }
 
+/// How many pictures of tiles there are, and in about how many days each of those goes that do.
+async fn left(hub: &Hub) -> (usize, Vec<i64>) {
+    let all = listed(hub).await;
+    let pictures: Vec<_> = all["files"].as_array().unwrap().iter().filter(|file| file["kind"] == "widget").collect();
+    let goes = |file: &&Value| serde_json::from_value::<Option<Time>>(file["expiresAt"].clone()).unwrap();
+    let mut days: Vec<_> = pictures.iter().filter_map(|file| Some((goes(file)?.0 - hub.clock.now().0 + DAY / 2) / DAY)).collect();
+    days.sort_unstable();
+    (pictures.len(), days)
+}
+
 /// The names of the files that are on the disk of an account.
 fn on_disk(hub: &Hub, account: &str) -> Vec<String> {
     let mut names: Vec<_> =
@@ -347,7 +357,7 @@ async fn an_account_gives_so_much_a_day_and_keeps_so_much() {
 }
 
 #[tokio::test]
-async fn a_tile_has_twenty_pictures_and_loses_them_when_it_goes() {
+async fn a_tile_has_twenty_pictures_and_gets_them_back_when_it_is_restored_within_thirty_days() {
     let hub = hub().await;
     for number in 0..20 {
         assert_eq!(gives_to_tile(&hub, "todo", &format!("p{number}"), PNG).await.0, 201);
@@ -358,7 +368,6 @@ async fn a_tile_has_twenty_pictures_and_loses_them_when_it_goes() {
     assert_eq!(gives_to_tile(&hub, "new", "only", PNG).await.0, 201);
     assert_eq!(gives(&hub, &[], b"text").await.0, 201);
 
-    // A tile that is still in the other view keeps them.
     let board = |tiles: &[&str]| {
         let mut files = json!({});
         for tile in tiles {
@@ -371,13 +380,36 @@ async fn a_tile_has_twenty_pictures_and_loses_them_when_it_goes() {
         let answer = hub.asks("bw_anna", "PUT", &format!("/api/workspace/snapshot/{view}"), board(tiles)).await;
         assert_eq!(answer.0, 200, "{answer:?}");
         hub.kit.work.settled().await;
-        listed(&hub).await["files"].as_array().unwrap().len()
+        left(&hub).await
     };
-    assert_eq!(puts("draft", &["new"]).await, 22);
-    assert_eq!(puts("draft", &["todo"]).await, 21);
-    assert_eq!(puts("published", &[]).await, 21);
-    assert_eq!(puts("draft", &[]).await, 1);
-    assert_eq!(on_disk(&hub, "anna").len(), 1);
+    // A tile that is still in the other view is not gone.
+    assert_eq!(puts("draft", &["new"]).await, (21, vec![]));
+    assert_eq!(puts("draft", &["todo"]).await, (21, vec![30]));
+    assert_eq!(puts("published", &[]).await, (21, vec![30]));
+
+    // They take their room, but nobody sees them.
+    let used = listed(&hub).await["used"].clone();
+    hub.clock.move_by(DAY);
+    let shown = picture(&hub, own(OWNER_DRAFT), "p7").await;
+    assert_eq!(hub.gets(&shown, &[]).await.status, 200);
+    assert_eq!(puts("draft", &[]).await, (21, [vec![29], vec![30; 20]].concat()));
+    assert_eq!((refused(&hub.gets(&shown, &[]).await).0, &listed(&hub).await["used"]), (404, &used));
+    // Their time goes on while other things change, and is over once the tile is back.
+    hub.clock.move_by(DAY);
+    assert_eq!(puts("draft", &["other"]).await, (21, [vec![28], vec![29; 20]].concat()));
+    assert_eq!(puts("draft", &["todo"]).await, (21, vec![28]));
+    assert_eq!(hub.gets(&picture(&hub, own(OWNER_DRAFT), "p7").await, &[]).await.status, 200);
+
+    // One that is not back within that time gets none.
+    assert_eq!(puts("draft", &[]).await, (21, [vec![28], vec![30; 20]].concat()));
+    hub.clock.move_by(30 * DAY - HOUR);
+    assert!(hub.kit.work.round("given-files").await);
+    assert_eq!((left(&hub).await, on_disk(&hub, "anna").len()), ((20, vec![0; 20]), 20));
+    hub.clock.move_by(HOUR);
+    assert_eq!(listed(&hub).await["used"], 0);
+    assert!(hub.kit.work.round("given-files").await);
+    assert_eq!((left(&hub).await, on_disk(&hub, "anna")), ((0, vec![]), vec![]));
+    assert_eq!(puts("draft", &["todo"]).await, (0, vec![]));
 }
 
 #[tokio::test]

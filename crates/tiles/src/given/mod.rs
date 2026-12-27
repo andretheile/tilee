@@ -128,7 +128,7 @@ impl Given {
         kit.on(move |stored: &Stored| {
             let Some(kept) = of_tiles.upgrade() else { return };
             let (live, account, now, other) = (live.clone(), Arc::clone(&stored.account), Arc::clone(&stored.now), Arc::clone(&stored.other));
-            kept.keep_only(&stored.account, move |tile| now.has(tile) || other.has(tile), move || tell(&live, &account));
+            kept.follow(&stored.account, move |tile| now.has(tile) || other.has(tile), move || tell(&live, &account));
         });
         let (starts, log) = (Arc::clone(&kept), kit.log.clone());
         kit.work.begin(async move {
@@ -185,7 +185,7 @@ impl Given {
         let says = format!(
             "what this workspace keeps on the hub (its snapshots, sites and history, and the files and pictures it gave) may take {most} ({used} used, {needed} more needed); make room with \
              `bin/board file list` and `bin/board file remove <file:id>`, by replacing a widget picture under its key, by making a site or the board smaller, or ask the person to delete some \
-             in Settings, Database, \"Files given to you\"; a file of the chat also goes by itself after 30 days"
+             in Settings, Database, \"Files given to you\"; a file of the chat also goes by itself after 30 days, and so does a picture of a removed widget"
         );
         Err(Refusal::new(refusal.status(), "workspace_uploads_full", says))
     }

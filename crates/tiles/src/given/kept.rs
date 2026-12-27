@@ -25,7 +25,8 @@ use crate::others::revision_with;
 
 /// So many pictures a tile has.
 const PICTURES: i64 = 20;
-/// A file of the chat is there for so long. Then the chat still says that there was one.
+/// A file of the chat is there for so long. Then the chat still says that there was one. So long are the pictures of a tile
+/// kept that is gone, for when it is restored.
 const STAYS: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 const FOLDER: &str = "given";
@@ -68,6 +69,7 @@ pub struct File {
     /// The tile that has it, and the key by which.
     pub tile: Option<(String, String)>,
     pub created_at: Time,
+    /// When it goes by itself: a file of the chat, and a picture whose tile is gone.
     pub expires_at: Option<Time>,
     /// Its time is over. Only that it was there is still known.
     pub is_over: bool,
@@ -282,37 +284,38 @@ impl Kept {
         look.await
     }
 
-    /// Takes the pictures away from the tiles that an account has no more. It is done before anything that is asked from
-    /// now on. `then` is done if there were some.
-    pub fn keep_only(self: &Arc<Self>, account: &Arc<str>, has: impl Fn(&str) -> bool + Send + 'static, then: impl FnOnce() + Send + 'static) {
-        let (kept, account) = (Arc::clone(self), Arc::clone(account));
+    /// Has the time of the pictures begin whose tile an account has no more, and end where the tile is back. It is done
+    /// before anything that is asked from now on. `then` is done if there were some.
+    pub fn follow(&self, account: &Arc<str>, has: impl Fn(&str) -> bool + Send + 'static, then: impl FnOnce() + Send + 'static) {
+        let account = Arc::clone(account);
         let change = self.kit.change_all(move |everyone| {
-            let mut all = everyone.db().prepare_cached("SELECT id, widget FROM given_files WHERE user_id = ? AND kind = 'widget'")?;
-            let all = all.query_map([&account], |row| Ok((row.get(0)?, row.get(1)?)))?.collect::<rusqlite::Result<Vec<(String, String)>>>()?;
-            let gone: Vec<_> = all.into_iter().filter(|(_, tile)| !has(tile)).map(|(id, _)| id).collect();
-            let mut delete = everyone.db().prepare_cached("DELETE FROM given_files WHERE id = ?")?;
-            for id in &gone {
-                delete.execute([id])?;
+            let mut all = everyone.db().prepare_cached("SELECT id, widget, expires_at IS NOT NULL FROM given_files WHERE user_id = ? AND kind = 'widget'")?;
+            let all = all.query_map([&account], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?.collect::<rusqlite::Result<Vec<(String, String, bool)>>>()?;
+            let other: Vec<_> = all.into_iter().filter(|(_, tile, goes)| has(tile) == *goes).collect();
+            let mut set = everyone.db().prepare_cached("UPDATE given_files SET expires_at = ? WHERE id = ?")?;
+            for (id, _, goes) in &other {
+                set.execute(params![(!goes).then(|| (everyone.now() + STAYS).0), id])?;
             }
-            if !gone.is_empty() {
-                let paths = gone.iter().map(|id| kept.path(&account, id)).collect::<Answer<Vec<_>>>()?;
-                everyone.after(move || {
-                    paths.iter().for_each(|path| _ = tilee_disk::remove(path));
-                    then();
-                });
+            if !other.is_empty() {
+                everyone.after(then);
             }
             Ok(())
         });
         let log = self.kit.log.clone();
         self.kit.work.begin(async move {
             if let Err(error) = change.await {
-                log.warn("given.not-taken-away", &[("error", &error)]);
+                log.warn("given.not-followed", &[("error", &error)]);
             }
         });
     }
 
-    /// Removes the bytes of the files whose time is over.
+    /// Removes the bytes of the files whose time is over. Of a picture nothing is left, and its tile gets none back.
     pub(crate) async fn clear_away(&self) -> Answer<()> {
+        let pictures = self.kit.change_all(|everyone| {
+            let mut gone = everyone.db().prepare_cached("DELETE FROM given_files WHERE kind = 'widget' AND expires_at <= ? RETURNING user_id, id")?;
+            Ok(gone.query_map([everyone.now().0], |row| Ok((row.get(0)?, row.get(1)?)))?.collect::<rusqlite::Result<Vec<(String, String)>>>()?)
+        });
+        self.remove_bytes(&pictures.await?).await?;
         let over = self.kit.look_at_all(|everyone| {
             let mut over =
                 everyone.db().prepare_cached("SELECT user_id, id FROM given_files WHERE kind = 'chat' AND expired = 0 AND expires_at IS NOT NULL AND expires_at <= ?")?;
@@ -322,13 +325,18 @@ impl Kept {
         if over.is_empty() {
             return Ok(());
         }
-        let paths = over.iter().map(|(account, id)| self.path(account, id)).collect::<Answer<Vec<_>>>()?;
-        aside(move || Ok(paths.iter().try_for_each(|path| tilee_disk::remove(path))?)).await?;
+        self.remove_bytes(&over).await?;
         let change = self.kit.change_all(move |everyone| {
             let mut clear = everyone.db().prepare_cached("UPDATE given_files SET expired = 1, size = 0 WHERE id = ?")?;
             over.iter().try_for_each(|(_, id)| Ok(clear.execute([id]).map(drop)?))
         });
         change.await
+    }
+
+    /// Of files, each with its account.
+    async fn remove_bytes(&self, of: &[(String, String)]) -> Answer<()> {
+        let paths = of.iter().map(|(account, id)| self.path(account, id)).collect::<Answer<Vec<_>>>()?;
+        aside(move || Ok(paths.iter().try_for_each(|path| tilee_disk::remove(path))?)).await
     }
 
     /// Removes the files that no row knows, as the hub may have been stopped between the one and the other. For the start,

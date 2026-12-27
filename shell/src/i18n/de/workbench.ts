@@ -403,10 +403,11 @@ export const workbench = {
     'Dein Board wartet auf deinen Computer: Er übernimmt es, sobald er sich zum ersten Mal verbindet. Bis dahin bleibt das Board, wie es war, und Änderungen daran werden nicht gespeichert.',
   'Files given to you': 'Dir gegebene Dateien',
   'picture "{key}" of the tile {widget}': 'Bild „{key}“ der Kachel {widget}',
+  'picture "{key}" of the removed tile {widget}, until {date}': 'Bild „{key}“ der entfernten Kachel {widget}, bis {date}',
   'in the chat, removed after 30 days': 'im Chat, nach 30 Tagen entfernt',
   'in the chat, until {date}': 'im Chat, bis {date}',
-  'Deleting a file takes it out of the chat or the tile for good; a file of the chat goes by itself after 30 days.':
-    'Eine gelöschte Datei ist aus dem Chat oder der Kachel für immer weg; eine Datei des Chats geht nach 30 Tagen von selbst.',
+  'Deleting a file takes it out of the chat or the tile for good; a file of the chat goes by itself after 30 days, and so does a picture of a removed tile.':
+    'Eine gelöschte Datei ist aus dem Chat oder der Kachel für immer weg; eine Datei des Chats geht nach 30 Tagen von selbst, ebenso ein Bild einer entfernten Kachel.',
   // --- Projects: repositories and packages from PyPI ---
   'Licence: the repository states none.': 'Lizenz: Das Repository nennt keine.',
   'Licence, as the repository states it: {what} ({file})': 'Lizenz, wie das Repository sie nennt: {what} ({file})',
