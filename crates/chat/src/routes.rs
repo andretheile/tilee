@@ -63,7 +63,7 @@ pub(crate) fn of(chat: &Chat) -> Routes {
 fn asks_the_model(chat: &Chat) -> Routes {
     let Some(model) = &chat.model else { return Routes::new() };
     let chat = chat.clone();
-    model.routes(move |key| acts(chat.clone(), key.into(), |chat, hash| chat.going.with_model_key(hash)))
+    model.routes(move |key| acts(chat.clone(), key, |chat, hash| chat.going.with_model_key(hash)))
 }
 
 impl Chat {

@@ -1,14 +1,17 @@
-// Settings, "Accounts", for administrators: every account of the server with when it came and was last seen; the workspaces
-// of deleted accounts that wait to be removed on the server; and, where the server has terms of use, who has not accepted
-// the current text. A filter by text stands above a long list, which is shown 50 at a time. It follows the `invitations`
+// Settings, "Accounts", for administrators: who may use the server's own AI, where it has one; every account of the server
+// with when it came and was last seen; the workspaces of deleted accounts that wait to be removed on the server; and, where
+// the server has terms of use, who has not accepted the current text. A filter by text stands above a long list, which is shown 50 at a time. It follows the `invitations`
 // event, which the hub sends to administrators when any of this changes.
 
 import { useId, useState } from 'react';
+import { useAction } from '../../parts/action.ts';
 import { littleLeft } from '../../parts/Hint.tsx';
 import { LoadingRows } from '../../parts/Skeleton.tsx';
+import { SwitchRow } from '../../parts/SwitchRow.tsx';
 import { useNow } from '../../parts/hooks.ts';
 import { t } from '../../i18n/index.ts';
-import { errorSentence, kept, useLoaded, type AdminAccount, type AdminAccounts } from '../../server/index.ts';
+import { ask, errorSentence, kept, useLoaded, type AdminAccount, type AdminAccounts, type ServerModel } from '../../server/index.ts';
+import { AGENT_SERVICES } from '../../shared/index.ts';
 import { useAccount } from '../account.ts';
 import type { DeletionKept } from '../Confirm.tsx';
 import { confirmationFor } from '../password-again.tsx';
@@ -54,6 +57,7 @@ export function AccountsSettings() {
 
   return (
     <div className="settings-body accounts">
+      {data.model && <WhoUsesModel model={data.model} />}
       <section className="settings-section" data-testid="accounts">
         {littleLeft(data.accounts.length, data.maxAccounts) && <p className="dialog-notice">{t('{n} of {max} accounts', { n: data.accounts.length, max: data.maxAccounts })}</p>}
         {data.accounts.length > FILTER_FROM && (
@@ -95,6 +99,7 @@ export function AccountsSettings() {
                 key={account.handle}
                 account={account}
                 own={account.handle === me}
+                choosesModel={data.model?.forChosen === true}
                 now={now}
                 open={open === account.handle}
                
@@ -125,6 +130,29 @@ export function AccountsSettings() {
       {/* Who has not accepted the current terms of use; only where the server has them. */}
       {data.terms && <TermsMissing terms={data.terms} />}
     </div>
+  );
+}
+
+/** Whether every account may use the server's own AI, or those alone that it is given to. */
+function WhoUsesModel({ model: { name, forChosen } }: { model: ServerModel }) {
+  const { busy, error, run } = useAction();
+  return (
+    <section className="settings-section" data-testid="server-model-for">
+      <h3 className="settings-heading">{AGENT_SERVICES.server}</h3>
+      <SwitchRow
+        label={t('Everyone here may use {model}', { model: name })}
+        hint={t('It is the open model of this server. An account that may use it needs no subscription and no sign-in for the chat. All of them share it: when many ask at once, they wait for each other.')}
+        note={forChosen ? t('Only the accounts you choose may use it: open an account below and switch it on there.') : undefined}
+        checked={!forChosen}
+        busy={busy !== null}
+        onChange={(all) => void run(async () => accounts.put(await ask('PUT /api/admin/model', { body: { forChosen: !all } })))}
+      />
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
   );
 }
 

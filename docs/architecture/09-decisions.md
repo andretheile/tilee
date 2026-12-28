@@ -185,6 +185,22 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **It costs** about 350 MB of the image, about 150 MB of memory for two or three seconds at each look, and about nine seconds of a run. One person who compared 30 pairs of tiles preferred the one made with looking 16 times and the other one 9 times ([report](../../eval/REPORT-2026-12-25.md)).
 
+## 20. A server's own model is asked through the hub
+
+**Question.** Whoever runs a server wants an open model on it, for all of its workspaces or some of them. How do the agents reach it?
+
+**Decided.** Through the hub, which stands before the program that has the model. Each run gets a key of its own from the hub, good for as long as the run goes. On the page it is one more AI beside those that people bring, called "Server AI", without a sign-in. An administrator says whether everyone may use it, or whom.
+
+**Why not straight from the workspace to the program.** The workspaces and the program would have to be on one network, where they could reach each other; the program knows nobody and would let everyone ask without end; and taking the model from one person would mean changing networks. Through the hub, who may ask is one question at one place, accounts take turns, and the model may be on any machine that the hub reaches.
+
+**Why not a setting in OpenCode's own configuration.** That file belongs to the person, who may have providers and keys of their own in it. An agent of its own keeps the two apart: the same program, and what each is told is told for the run alone.
+
+**A model is somebody else's program.** llama.cpp's server is in the compose files because it is one program that runs on every card and without one. The hub knows only the address and OpenAI's chat completions, so vLLM or Ollama do as well. Agents that ask in another form, such as Codex, would need that form added here.
+
+**One model for a server**, as a graphics card at home holds one. Which AI a person uses for what is still one choice for the assistant and the builder together.
+
+**It is good at one of the two jobs.** The assistant's, not yet the builder's ([measured](../../eval/REPORT-2026-12-20.md)). The help says so, and people can connect another AI beside it.
+
 ## Put off
 
 | What | Why not now | Look again when |

@@ -39,9 +39,9 @@ const WITHIN: Duration = Duration::from_secs(20 * 60);
 const REFUSED: usize = 64 * 1024;
 const WHY: usize = 300;
 /// The tokens of a conversation when nobody says how many: what fits a graphics card of 16 GB beside a model.
-const CONTEXT: u64 = 32_768;
-/// With less there is no room for what an agent is told before anything is asked of it.
-const CONTEXT_LEAST: u64 = 16_384;
+const CONTEXT: u64 = 65_536;
+/// An agent is told some 15,000 tokens before anything is asked of it, and needs as much again to work in.
+const CONTEXT_LEAST: u64 = 32_768;
 /// One answer has a quarter of them, and never more than this.
 const ANSWER_MOST: u32 = 16_384;
 
@@ -76,6 +76,7 @@ impl Model {
         let places = env.count("MODEL_AT_ONCE", 1, 1000, 1)?;
         let (Ok(context), Ok(places)) = (context.try_into(), places.try_into()) else { unreachable!("they are not that large") };
         let key = env.get("MODEL_KEY_FILE").map(read_key).transpose()?;
+        kit.offers("serverAi");
         let (kit, net) = (Arc::clone(kit), net.clone());
         Ok(Some(Self(Arc::new(Inner { kit, net, at, key, name, context, here: Opened::default(), turns: Turns::default(), places: Arc::new(Semaphore::new(places)) }))))
     }
@@ -113,15 +114,18 @@ impl Model {
 
     async fn says(self, caller: Caller, sent: Sent) -> Answer<Response> {
         let here = self.0.here.open(Arc::clone(&caller.account), AT_ONCE);
-        let here = here.ok_or_else(|| Refusal::new(StatusCode::TOO_MANY_REQUESTS, "too_many_at_once", format!("the server's AI answers {AT_ONCE} requests of one account at once at most")))?;
+        let here = here
+            .ok_or_else(|| Refusal::new(StatusCode::TOO_MANY_REQUESTS, "too_many_at_once", format!("the server's AI answers {AT_ONCE} requests of one account at once at most")))?;
         let asked: Asked = sent.json(ASKED).await?;
         let body = asked.of(&self.0.name, self.answer())?;
         let asks = caller.clone();
-        self.0.kit.look_at_all(move |everyone| {
-            asks.still(everyone)?;
-            if everyone.may_use_model(&asks.account)? { Ok(()) } else { Err(not_yours()) }
-        })
-        .await?;
+        self.0
+            .kit
+            .look_at_all(move |everyone| {
+                asks.still(everyone)?;
+                if everyone.may_use_model(&asks.account)? { Ok(()) } else { Err(not_yours()) }
+            })
+            .await?;
         let beat = self.0.kit.tuning.wait("model", said::BEAT);
         let comes = async move {
             let turn = self.0.turns.at(&caller.account).await;
@@ -155,7 +159,9 @@ impl Model {
             // It still loads the model, or has too much to do.
             StatusCode::SERVICE_UNAVAILABLE | StatusCode::TOO_MANY_REQUESTS => away(),
             // Asking again would not help.
-            _ => Refusal::conflict("model_misconfigured", "the server's AI does not answer as it should; whoever runs this server finds the reason in the hub's log (model.failed)"),
+            _ => {
+                Refusal::conflict("model_misconfigured", "the server's AI does not answer as it should; whoever runs this server finds the reason in the hub's log (model.failed)")
+            }
         })
     }
 }

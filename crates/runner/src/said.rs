@@ -114,7 +114,7 @@ pub const RUNNER: Table = tilee_rules::table! {
     "run.server_ai.away": "The server's own AI is not there at the moment, or is just starting. Send your message again in a few minutes.",
     "run.server_ai.broke_off": "The server's own AI broke off in the middle of its answer. Send your message again.",
     "run.server_ai.not_yours": "The server's own AI is not there for you any longer. Choose another AI in Settings, Your AI.",
-    "run.server_ai.misconfigured": "The server's own AI does not answer as it should. Your administrator finds the reason in the log of the hub.",
+    "run.server_ai.misconfigured": "The server's own AI does not answer as it should. Your administrator finds the reason in the log of the server.",
     "run.server_ai.too_long": "This is more than the server's own AI can read at once. Begin a new conversation, or send less at a time.",
     "run.not_bridged": "This version of {agent} did not keep its file tools apart from its own rights, so the run was stopped. This server needs an update that knows this version; ask your administrator.",
     "run.superseded": "The server went on to the next run, so this one was stopped.",

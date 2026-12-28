@@ -15,6 +15,7 @@ This guide says what to do. [`docs/operator-guide.md`](../docs/operator-guide.md
 | `board-link` | The hub's end of the link to other machines that run workspaces (optional, [Workspaces on other machines](#workspaces-on-other-machines)) | `board-link-state` (its key and the machines it lets in), `board-provision`; network `board-link` |
 | `board-embed` | Search by meaning (optional, [Finding widgets by meaning](#finding-widgets-by-meaning)) | network `board-embed` |
 | `board-speech` | Speaking to the assistant and the builder (optional, [Speaking to Tilee](#speaking-to-tilee)) | network `board-speech` |
+| `board-model` | An open model for the AI in the workspaces (optional, [An open model of the server's own](#an-open-model-of-the-servers-own)) | the folder with the model's file, read-only; network `board-model` |
 
 A "widget" in commands, files and logs is what the page calls a tile. The admin CLI runs inside the hub's container: `docker exec board-hub tilee-hub admin <command>` ([The admin CLI](#the-admin-cli)).
 
@@ -221,6 +222,7 @@ Each of these goes in `.env`, is optional, and reaches the hub through `compose.
 | `GIVEN_FILES_MB_PER_DAY` | How many MB of such files one account may give in a day | `1024` |
 | `PUBLISH_ARRIVING_MB` | How many MB of publishes from other repositories ([`docs/publishing.md`](../docs/publishing.md)) may be on their way into the hub at once, from all accounts together; one account's at most a quarter | `64` |
 | `PUBLISH_MB_PER_DAY` | How many MB of published tiles and sites one account takes in a day | `100` |
+| `MODEL_NAME`, `MODEL_URL`, `MODEL_CONTEXT`, `MODEL_AT_ONCE` | An open model that this server has for the AI in its workspaces: its name, where the program is that has it, how much it reads at once and how many answers it gives at once ([An open model of the server's own](#an-open-model-of-the-servers-own)) | no such model |
 | `GALLERIES` | The galleries of shared tile ideas the hub follows ([Galleries of tile ideas](#galleries-of-tile-ideas)): `product` and https addresses of other galleries, separated by commas, at most 8; `none` for none, and then no idea of any gallery is shown, the build's copy's included | `product` |
 | `PRODUCT_GALLERY_URL` | Where the product's own gallery is published (https), so that the hub gets ideas newer than the copy its build carries | none: the build's copy alone |
 | `TILE_LIBRARIES` | Where the scripts a tile names at `cdn.jsdelivr.net` and `cdnjs.cloudflare.com` come from. `hub`: the hub fetches each one a tile here names, keeps it and serves it from the widget origin, so no viewer's browser asks the code hosts; the hub's container needs to reach them. `direct`: every viewer's browser asks the code hosts, and they learn its address; a privacy notice must then say so ([`docs/operator-guide.md`](../docs/operator-guide.md)); only for a server that cannot reach them. A proxy in front and taking a file down: [Tiles' libraries](#tiles-libraries) | `hub` |
@@ -596,6 +598,88 @@ The hub's `SPEECH_URL` is set by `compose.speech.yaml` (`http://board-speech:808
 
 **Switching it off.** Take `compose.speech.yaml` out of `COMPOSE_FILE`, run `scripts/up --no-build`, then `docker rm -f board-speech && docker network rm board-speech`, and if you like `docker image rm board-speech:latest`.
 
+### An open model of the server's own
+
+A server can have an AI of its own: an open model that the builder, the assistant and the routines work with, for everyone on it or for the accounts you choose. On the page it is called "Server AI". Nobody needs a subscription for it and nobody signs in to it, and people can still connect an AI of their own beside it. The program that has the model is [llama.cpp](https://github.com/ggml-org/llama.cpp)'s server, in a container of its own. In the workspaces OpenCode works with it.
+
+**What to expect of it.** An open model that fits one graphics card is good at the assistant's job and not yet dependable at building tiles. One with 30 billion parameters on a card with 16 GB did the assistant's job in 44 of 45 runs and the builder's in 17 of 24 ([the measurements](../eval/REPORT-2026-12-20.md)). Without a graphics card it works, but nobody would want to wait for it: a model with 4 billion parameters took five minutes for one short answer on 4 processors, as an agent is told some 15,000 tokens before the first word of a person. When the server has no such card but another machine of yours does, see "On another machine" below.
+
+**Switching it on.**
+
+1. **The workspace image needs OpenCode**, which a server's image leaves out unless you ask for it. Then update the workspaces ([Updating](#updating)):
+
+   ```sh
+   docker build -f docker/workspace.Dockerfile --build-arg WITH_OPENCODE=1 -t board-workspace .
+   scripts/update-workspaces
+   ```
+
+   A server that [a deployer](../docs/deployments.md) keeps up to date gets OpenCode with the next commit after `MODEL_NAME` is in its `.env`.
+
+2. **Download a model**, a file in the GGUF format that can call tools, such as from Hugging Face. It has to fit the card's memory with room to spare for what the model keeps of a conversation, which differs from one model to the next: the one above needed 1 GB beside its file of 12.3 GB, at 49,152 tokens. What does not fit is worked out by the processors, which is much slower. Read its licence, and compare the checksum with the one on the file's page:
+
+   ```sh
+   mkdir -p models
+   curl -fL -o models/model.gguf https://huggingface.co/<owner>/<repository>/resolve/main/<file>.gguf
+   sha256sum models/model.gguf
+   chmod 755 models && chmod 644 models/model.gguf    # the program runs as a user of its own
+   ```
+
+3. **Name it in `.env`** and start:
+
+   ```sh
+   # .env:
+   #   COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.model.yaml:compose.model.nvidia.yaml
+   #   MODEL_FILE=model.gguf
+   #   MODEL_NAME=qwen3.5:32b      # what people read on the page
+   scripts/up
+   ```
+
+The last compose file is for the graphics card; leave it out to use the processors.
+
+| Graphics card | Compose file | What the server needs |
+|---|---|---|
+| NVIDIA | `compose.model.nvidia.yaml` | NVIDIA's driver and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html). The image is 2.7 GB to download |
+| AMD, Intel | `compose.model.vulkan.yaml` | The driver that Linux itself has, and `MODEL_CARD_GROUP` in `.env`: the number of the group that may use the card, which `getent group render \| cut -d: -f3` prints |
+
+These two files have not been tried on such a card yet. The measurements above were made with the same program on an AMD card, outside a container. `docker logs board-model` says after each answer how many tokens a second the model read and wrote, by which you see whether the card does the work: that AMD card read about 250 and wrote about 35, 4 processors with the small model 16 and 5.
+
+`scripts/up` does not wait for the model, which may take minutes to load. Until it is there, and whenever it does not answer, a chat with it says that the server's AI is not there at the moment; the hub and everything else work as always.
+
+| Setting | What it does | When not set |
+|---|---|---|
+| `MODEL_NAME` | The name of the model on the page, which the hub also gives to the program at `MODEL_URL`: letters, digits and `. _ : -`, with at most two `/` | needed with a model |
+| `MODEL_CONTEXT` | How many tokens the model reads at once, a conversation with all that was read and done in it. At least 32768; more takes more of the card's memory | `65536` |
+| `MODEL_AT_ONCE` | How many answers it gives at once; the others wait. Two at once take the memory of two conversations and are each slower | `1` |
+| `MODEL_URL` | Where the program is that has the model. `compose.model.yaml` sets it (`http://board-model:8080`); write it into `.env` only for a model on another machine | none: no model |
+
+These are read only with `compose.model.yaml`:
+
+| Setting | What it does | When not set |
+|---|---|---|
+| `MODEL_FILE` | The name of the model's file; of a model in several files, the first | needed |
+| `MODEL_FOLDER` | The folder that it is in | `./models` |
+| `MODEL_MEMORY` | The memory limit of the program, as Docker writes it. It keeps up to 4 GB of conversations at hand, on a card too. Without a card the model is in it as well: one with a file of 2.7 GB took 8.4 GB with 65536 tokens | `16g` |
+| `MODEL_CPUS` | How many processors it may use, a whole number. Without a card, more make it faster | `2` |
+
+**Who may use it.** Everyone, until an administrator (`ADMINS`) switches "Everyone here may use …" off in Settings, Admin, Accounts. Then an account may use it whose own switch, "Server AI for @handle", is on. A change counts at once, also for a run that is going. An account needs a workspace, on this server or on its person's own computer.
+
+**How it is shared.** One account gets one answer at a time, and has at most 4 requests here at once. So whoever asks for much waits for themselves and not everybody for them. When more accounts ask at once than `MODEL_AT_ONCE`, they take turns.
+
+**On another machine.** Any program that answers as OpenAI's chat completions do can have the model: llama.cpp's server, vLLM, Ollama. Leave `compose.model.yaml` out, and write into `.env` where it is, as the hub's container reaches it, and what that program calls the model:
+
+```sh
+# .env:
+#   MODEL_URL=http://10.8.0.7:8080     # no path; the hub adds /v1/chat/completions
+#   MODEL_NAME=qwen3.5:32b
+#   MODEL_CONTEXT=65536                # what the program there gives one conversation
+```
+
+What people write goes over that way, and http hides none of it: use https, or a VPN such as WireGuard between the two machines, and never a port that is open to the internet. When the program asks for a key, put it into the file `model-key` next to `compose.yaml`, as [the relay's password](#mail) is put into its file (`chown 1000`, `chmod 600`), and add `compose.model-key.yaml`, which mounts it and sets the hub's `MODEL_KEY_FILE`. After a new key, `docker restart board-hub`.
+
+**What is reachable, and what is kept.** No workspace reaches the model's program: it is on the network `board-model`, which is internal (no way out of the server) and holds only the hub and the program. A run asks the hub, with a key that was made for this run and ends with it. The program runs as its own user with no capabilities and `no-new-privileges`, publishes no port, and sees its folder read-only. The hub keeps nothing of what is asked and answered and writes none of it into its log, and neither does the log of llama.cpp's server as it is set here. When something is wrong with the model, `docker logs board-hub 2>&1 | grep model.failed` says what, and `docker logs board-model` often why.
+
+**Switching it off.** Take the model's compose files out of `COMPOSE_FILE` (and `MODEL_URL` out of `.env`), run `scripts/up`, then `docker rm -f board-model && docker network rm board-model`. Whoever used it chooses another AI in the settings; what they wrote and built stays.
+
 ### Metrics for Prometheus
 
 The hub can give a [Prometheus](https://prometheus.io) its numbers: how late its own work runs and how long the storage takes, open streams, connected runners, waiting triggers, boards held in memory, its answers by status, refusals by a limit, workspaces by sleep state, and the process's memory and age, all named `tilee_…`. Counts and times only: nothing names an account, a person, a tile, a path or an address. They are what `load` in the admin CLI shows, as a time series. Each counter starts at 0 when the hub starts.
@@ -777,7 +861,7 @@ Each person signs in to their own agent through the vendor's own sign-in: the CL
 | GitHub Copilot CLI (`copilot`) | GitHub's device page and a code | `scripts/ws ann --as copilot copilot login --device-code` | The CLI asks whether to keep the sign-in as a plain file (the container has no keychain); the page answers yes, in a terminal answer `y`. A sign-out removes the file, which also resets the CLI's other state; it does not revoke the sign-in at GitHub (Settings, Applications) |
 | Antigravity CLI (`agy`) | Google's link, then the pasted code | `scripts/ws ann --as agy agy acp --login` | Its sign-in is one file, `~/.gemini/antigravity-cli/antigravity-oauth-token`. While it is signed in, Settings and `/model` suggest the models `agy models` lists for the account (asked as `agy`, at most every 10 minutes, never while the agent is paused, its time is up or a run of it is going). A model whose name ends in a thinking level (`-low`, `-medium`, `-high`, `-xhigh`, `-max`) together with another thinking level is refused by agy; when the account's list has that model at two levels or more, the run uses the name without the ending and the chat says so |
 | Grok Build (`grok`) | A link on cursor.com, without a code: Grok's sign-in goes through Cursor, and the page may say Cursor | `scripts/ws ann --as grok grok login --device-auth`, and on its menu choose "Sign in with Grok" | The image's requirements file makes the program offer that menu (`sign_in_chooser`); the page chooses Grok's row by itself. Its sign-in is one file, `~/.grok/auth.json` (its user guide; not yet seen after a real sign-in). Its runtime (about 390 MB) is in the image, `/opt/grok/runtime`, unpacked once at build and root's: nothing of it goes into the home volume, and the home program removes a `~/.grok/runtime` it finds (the program would otherwise unpack into it, and leave each earlier version's beside the next). An API key in `XAI_API_KEY` on the container is not supported: it would reach every user of the workspace |
-| OpenCode (`opencode`) | None: API keys only, no subscription | `scripts/ws ann --as opencode opencode auth login` | In a server's image only when built with `--build-arg WITH_OPENCODE=1`. A model is always `provider/model` |
+| OpenCode (`opencode`) | None: API keys only, no subscription | `scripts/ws ann --as opencode opencode auth login` | In a server's image only when built with `--build-arg WITH_OPENCODE=1`. A model is always `provider/model`. It also works with [an open model of the server's own](#an-open-model-of-the-servers-own), as an AI of its own beside this one, for which nobody signs in |
 
 The users of Claude Code, Codex, GitHub Copilot CLI, the Antigravity CLI, Grok Build and OpenCode have no shell (Grok Build's may run `/bin/sh` alone, which it starts its background service with): name the command on the same line, as above. The runner checks each CLI's version and sign-in state at its start, after every sign-in or sign-out, and every hour, without using any of the person's allowance, and reports it to the hub; `docker exec board-hub tilee-hub admin agents ann` prints the last report.
 
@@ -831,7 +915,7 @@ How it compares with a workspace on the server (`e2e/scripts/compose.test.ts` co
 
 `tools/own-machine-check [image]`, run from the repository's root on a machine with Docker, builds the image as the compose file does, starts the project once with a made-up token and a hub address nobody answers, and prints what it made: no token in any environment, the token in the runner's file, the limits, rights, network and working folder. It refuses to run while a `workspace-token` file is there, and removes what it made.
 
-A model on a server of one's own (Ollama, LM Studio) is not reachable from the workspace's network as it comes.
+A model on a machine of one's own (Ollama, LM Studio) is not reachable from the workspace's network as it comes. The hub can have it for all its workspaces: [An open model of the server's own](#an-open-model-of-the-servers-own).
 
 ### A connector at home
 
@@ -1201,6 +1285,7 @@ The images are built from fixed versions: the base images by digest, pnpm, and i
 | age (the archives' encryption) | `AGE_VERSION`, `AGE_SHA256_AMD64`, `AGE_SHA256_ARM64` | The release and its files at `github.com/FiloSottile/age` |
 | The embedding service | The ONNX Runtime and its hashes in `embed/requirements.txt`, and `ort` in `crates/embed/Cargo.toml`, which must know that version; `PYTHON_IMAGE` in `docker/embed.Dockerfile`, which only fetches; the model's files, revisions and checksums in `embed/model.json`, and the reference vectors in `embed/reference.json` | The runtime: the wheels for `manylinux` x86_64 and aarch64, Python 3.13, with their `sha256` from `https://pypi.org/pypi/onnxruntime/<version>/json`. Python: the digest of `python:3.13.x-slim-trixie`, as for the base images. The build compares the model's vectors with the reference, and `e2e/scripts/embed-service.test.ts` (with `BOARD_CONTAINER_TEST=1`) tries the finished image. A new model revision is a new `name` in `model.json`, so that the hub embeds everything again; the rule in `crates/gallery` that decides a match was measured for the current model and must be measured again |
 | The speech service | `PYTHON_IMAGE` in `docker/speech.Dockerfile`; the packages and their hashes in `speech/requirements.txt` and `speech/split-requirements.txt`; the model's files, revision and checksums in `speech/model.json` | Packages: the wheels for `manylinux` x86_64 and aarch64, Python 3.13, with their `sha256` from `https://pypi.org/pypi/<name>/<version>/json`; the rest as for the embedding service. `e2e/scripts/speech-service.test.ts` (with `BOARD_CONTAINER_TEST=1`) tries the finished image |
+| llama.cpp's server, for a model of the server's own | `image` in `compose.model.yaml`, `compose.model.nvidia.yaml` and `compose.model.vulkan.yaml`, the same release in all three | `docker buildx imagetools inspect ghcr.io/ggml-org/llama.cpp:server-b<release>`, and the same for `server-cuda-b<release>` and `server-vulkan-b<release>`: the first `Digest`. Not every release has images. Then try a chat with the model |
 
 The Antigravity CLI's installer cannot be told a version, and Grok Build's is not run either: the Dockerfile does their steps itself with the version fixed and the checksum checked; when an installer changes its steps or addresses, read it again before raising that CLI. The other Debian packages (git, Python, curl, the browser in which a builder sees its tile, and the rest) are not fixed: they come from Debian 13's repository at build time, with its security updates. Whether that browser still draws a tile, how long it takes and with how much memory, says `docker/workspace/see-check.mjs`, which GitHub runs in the image for both architectures.
 

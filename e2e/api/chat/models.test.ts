@@ -49,7 +49,7 @@ describe('settings and defaults', () => {
     const { status, body } = await world.api<ModelsResponse>('GET', '/api/agents/models', { as: 'alice' });
     expect(status).toBe(200);
     expect(body.defaults.claude).toEqual({ builder: { model: 'opus', effort: null }, assistant: { model: 'opus', effort: null }, routine: { model: 'haiku', effort: null } });
-    for (const agent of ['codex', 'grok', 'antigravity', 'copilot', 'opencode'] as const) {
+    for (const agent of ['codex', 'grok', 'antigravity', 'copilot', 'opencode', 'server'] as const) {
       expect(body.defaults[agent]).toEqual({ builder: { model: null, effort: null }, assistant: { model: null, effort: null }, routine: { model: null, effort: null } });
     }
     expect(body.settings.claude.builder).toEqual({ model: null, effort: null });
@@ -63,6 +63,8 @@ describe('settings and defaults', () => {
       copilot: { models: expect.arrayContaining(['auto', 'claude-sonnet-5.5', 'gpt-6.2-sol', 'gemini-4-neon']), efforts: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] },
       // OpenCode uses `provider/model` IDs and `--variant` thinking levels.
       opencode: { models: [], efforts: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'] },
+      // The server's own has the one model that the server has.
+      server: { models: [], efforts: [] },
     });
     expect(body.choices.copilot.models[0]).toBe('auto');
     expect(body.choices.copilot.models).toHaveLength(33);

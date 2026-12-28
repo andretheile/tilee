@@ -14,7 +14,14 @@ use tilee_workspace::login::State;
 
 use super::checked::Checked;
 use super::heard::Reader;
-use super::{antigravity::ANTIGRAVITY, claude::CLAUDE, codex::CODEX, copilot::COPILOT, grok::GROK, opencode::{OPENCODE, SERVER}};
+use super::{
+    antigravity::ANTIGRAVITY,
+    claude::CLAUDE,
+    codex::CODEX,
+    copilot::COPILOT,
+    grok::GROK,
+    opencode::{OPENCODE, SERVER},
+};
 use crate::said::say;
 use crate::users::Output;
 

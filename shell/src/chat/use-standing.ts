@@ -5,7 +5,7 @@ import { session } from '../entry/index.ts';
 import { useNow, useNowUntil } from '../parts/hooks.ts';
 import { canReach, isWaking } from '../rules/workspace.ts';
 import { useKept, type AgentName, type Agents } from '../server/index.ts';
-import { AGENT_NAMES, AGENT_SERVICES } from '../shared/index.ts';
+import { AGENT_NAMES, AGENT_SERVICES, hasSignIn } from '../shared/index.ts';
 import { t } from '../i18n/index.ts';
 import { useWorkspace } from '../workspace/index.ts';
 import type { ChatView } from './conversations.ts';
@@ -76,6 +76,8 @@ export function useStanding(view: ChatView | null): Standing {
     if (fresh) return 'getting-ready';
     if (!active || !agent?.installed) return 'no-agent';
     if (available.kind === 'paused' || available.kind === 'time-up') return available.kind;
+    // What the chat last said of a sign-in is of another AI then.
+    if (!hasSignIn(active)) return 'ready';
     return agent.signedIn === false || saysExpired ? 'expired' : 'ready';
   };
   const is = status();

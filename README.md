@@ -107,11 +107,12 @@ This local board has no accounts, chat, gallery, sharing or history, and runs no
 
 ## Your AI and what it costs
 
-Tilee has no AI of its own and costs nothing. Each person connects their own agent and signs in on its vendor's site, with a subscription or an API key.
+Tilee costs nothing. Each person connects their own agent and signs in on its vendor's site, with a subscription or an API key. Or the server has an open model for everyone on it, and then nobody needs either.
 
 - **Agents:** Claude Code, Codex, GitHub Copilot CLI, Grok Build and the Antigravity CLI connect from the page. OpenCode, for API keys of many providers, is signed in [from a terminal](docker/README.md#signing-in-to-an-agent). You can switch at any time, and your tiles and data stay.
 - **When it runs:** when you write to it, and by itself only for routines you set up or allowed. Looking at the board and refreshing tiles use none of your plan.
 - **Open models** work through OpenCode. In our small benchmark two hosted ones built every tile asked for, at about a cent per task ([first results](eval/REPORT.md)). A model on a graphics card at home did the assistant's job well, but is not dependable at building yet ([second results](eval/REPORT-2026-12-20.md)).
+- **A model of the server's own:** whoever runs a server can put an open model on it, or name one on another machine of theirs, and choose who may use it. It wants a graphics card ([how](docker/README.md#an-open-model-of-the-servers-own)).
 - **Vendors' terms** decide whether your subscription may be used on a server that someone else runs, or for routines while you are away. Check them before you sign in. An API key is the way vendors offer for servers.
 
 ## Run a server

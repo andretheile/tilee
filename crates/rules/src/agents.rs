@@ -13,7 +13,8 @@ use crate::said::{Said, Sentence};
 use crate::text::units;
 
 words! {
-    /// An agent, in the order the page lists them. How each is run, the runner's adapters say.
+    /// An agent, in the order the page lists them. How each is run, the runner's adapters say. `server` is the open model that
+    /// the server itself has: nobody signs in to it, and whoever runs the server says who may use it.
     #[schemars(rename = "AgentName")]
     Agent, "an agent" {
         Claude = "claude",
@@ -22,7 +23,6 @@ words! {
         Antigravity = "antigravity",
         Copilot = "copilot",
         Opencode = "opencode",
-        /// The open model that the server itself has. Nobody signs in to it: whoever runs the server says who may use it.
         Server = "server",
     }
 }

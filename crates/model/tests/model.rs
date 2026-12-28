@@ -100,7 +100,7 @@ async fn an_answer_comes_piece_by_piece() {
     assert_eq!(pieces, [HELLO, "data: [DO", "NE]\n\n"]);
     let asked = &service.asked()[0];
     let body: Value = serde_json::from_slice(&asked.body).unwrap();
-    assert_eq!((&asked.path[..], asked.header("authorization"), &body["model"], &body["max_tokens"]), ("/v1/chat/completions", None, &json!("org/glimmer:30b"), &json!(8192)));
+    assert_eq!((&asked.path[..], asked.header("authorization"), &body["model"], &body["max_tokens"]), ("/v1/chat/completions", None, &json!("org/glimmer:30b"), &json!(16_384)));
     assert!(!hub.log.lock().unwrap().join("\n").contains("secret list"));
 }
 
@@ -188,7 +188,7 @@ async fn what_goes_wrong_at_once_has_a_status() {
             other => other,
         };
         match asked.header("authorization") {
-            Some("Bearer long") => error(400, "request (50000 tokens) exceeds the available context size (32768 tokens)"),
+            Some("Bearer long") => error(400, "request (50000 tokens) exceeds the available context size (65536 tokens)"),
             Some("Bearer loads") => error(503, "Loading model"),
             Some("Bearer wrong") => error(401, "Invalid API Key"),
             Some("Bearer whole") => Reply::ok("{}"),
@@ -236,7 +236,7 @@ async fn it_is_set_up_in_full_or_not_at_all() {
         (&[url][..], "MODEL_URL is set without MODEL_NAME"),
         (&[("MODEL_URL", "http://board-model:8080/v1"), ("MODEL_NAME", "x")], "MODEL_URL must be an http address without a path"),
         (&[url, ("MODEL_NAME", "/models/x.gguf")], "MODEL_NAME must be a name"),
-        (&[url, ("MODEL_NAME", "x"), ("MODEL_CONTEXT", "8192")], "MODEL_CONTEXT must be"),
+        (&[url, ("MODEL_NAME", "x"), ("MODEL_CONTEXT", "16384")], "MODEL_CONTEXT must be"),
         (&[url, ("MODEL_NAME", "x"), ("MODEL_AT_ONCE", "0")], "MODEL_AT_ONCE must be"),
         (&[url, ("MODEL_NAME", "x"), ("MODEL_KEY_FILE", "/nowhere")], "MODEL_KEY_FILE /nowhere cannot be read"),
     ] {

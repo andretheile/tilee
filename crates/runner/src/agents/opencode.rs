@@ -84,7 +84,7 @@ fn asks_the_server(ask: &Ask<'_>) -> Asked {
     let model = format!("{HUB}/{}", &**name);
     args.option("--model", Some(&model));
     // Without one it has the model think of a title first, which nobody sees and everybody waits for.
-    args.option("--title", Some("Tilee").filter(|_| ask.session.is_none()));
+    args.option("--title", ask.session.is_none().then_some("Tilee"));
     let of_model = json!({ "name": name, "tool_call": true, "limit": { "context": context, "output": answer } });
     // The hub says by itself that it is still there, and how long an answer may take.
     let options = json!({ "baseURL": format!("{hub}{}", ServedModel::AT), "apiKey": key, "timeout": false, "headerTimeout": false, "chunkTimeout": false });
@@ -241,10 +241,7 @@ mod tests {
         let wrong = Wrong::of(Some(ErrorKind::RateLimit), "slow down");
         let refused = error(json!({ "name": "APIError", "data": { "message": "slow down", "statusCode": 429 } }));
         assert_eq!(word(&[end, refused, error(json!({ "name": "UnknownError" }))]), Some(Err(wrong)));
-        assert_eq!(
-            word(&[error(json!({ "name": "ProviderAuthError" }))]),
-            Some(Err(Wrong::of(Some(ErrorKind::Auth), "OpenCode reported an error (ProviderAuthError)")))
-        );
+        assert_eq!(word(&[error(json!({ "name": "ProviderAuthError" }))]), Some(Err(Wrong::of(Some(ErrorKind::Auth), "OpenCode reported an error (ProviderAuthError)"))));
     }
 
     #[test]

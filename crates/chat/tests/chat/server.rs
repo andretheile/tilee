@@ -115,7 +115,7 @@ async fn nobody_signs_in_to_it_or_chooses_its_model() {
     hub.is_protected().await;
     reports(&hub, &[("claude", false), ("server", true)]).await;
     for (method, path, body) in [("POST", "login", Value::Null), ("POST", "logout", Value::Null), ("PUT", "access", json!({ "staySignedIn": 4 }))] {
-        assert_eq!(hub.refused(method, &format!("/api/agents/server/{path}"), body).await, (409, "no_sign_in".into()), "{path}");
+        assert_eq!(hub.refused(method, &format!("/api/agents/server/{path}"), body).await, (409, "nobody_signs_in".into()), "{path}");
     }
     assert_eq!(hub.refused("POST", "/api/agents/server/check", Value::Null).await, (409, "nothing_to_check".into()));
     let choose = |setting: Value| json!({ "agent": "server", "builder": setting });
@@ -139,13 +139,24 @@ async fn a_run_has_a_key_to_the_model_for_as_long_as_it_goes() {
     let run = hub.run("assistant", "Hello").await;
     let trigger = runner.heard().await.into_iter().find(|trigger| trigger["type"] == "agent-run").unwrap();
     let served = &trigger["servedModel"];
-    assert_eq!((&trigger["agent"], &trigger["model"], &served["name"], &served["context"], &served["answer"]), (&json!("server"), &Value::Null, &json!("org/glimmer:30b"), &json!(32_768), &json!(8192)));
+    assert_eq!(
+        (&trigger["agent"], &trigger["model"], &served["name"], &served["context"], &served["answer"]),
+        (&json!("server"), &Value::Null, &json!("org/glimmer:30b"), &json!(65_536), &json!(16_384))
+    );
     let [key, token] = [&served["key"], &trigger["runToken"]].map(|secret| secret.as_str().unwrap());
     assert_eq!(asks_model(&hub, key).await, (StatusCode::OK, ANSWER.to_owned()));
     // The key opens nothing else, and the run's token is none.
     assert_eq!((hub.gets(key, "/api/board").await.0, asks_model(&hub, token).await.0), (401, StatusCode::FORBIDDEN));
     // Only the hash is kept, by which a hub that starts anew knows it.
-    let kept = hub.kit.look("anna", { let run = run.clone(); move |own| crate::hub::kept_run(own, &run) }).await.unwrap().to_string();
+    let kept = hub
+        .kit
+        .look("anna", {
+            let run = run.clone();
+            move |own| crate::hub::kept_run(own, &run)
+        })
+        .await
+        .unwrap()
+        .to_string();
     assert!(!kept.contains(key) && kept.contains(&tilee_kit::secrets::hash(key)));
     let hub = hub.again_with(model.address).await;
     assert_eq!(asks_model(&hub, key).await.0, StatusCode::OK);

@@ -72,6 +72,11 @@ export type AccountSettingsResponse = {
 
 export type AccountState = 'active' | 'suspended' | 'deleting';
 
+/** Whether an agent builds for a person, or whether an account may use the server's model. */
+export type AccountSwitch = {
+  on: boolean;
+};
+
 /** An account as others are told of it. */
 export type AccountUser = {
   handle: string;
@@ -131,12 +136,16 @@ export type AdminAccount = {
   admin: boolean;
   /** Nothing for a page account, for which the persons count who act for it. */
   builder?: boolean;
+  /** It was given the server's model, which counts where only chosen accounts may use that. Nothing where there is none. */
+  model?: boolean;
 };
 
 export type AdminAccounts = {
   /** The newest first. */
   accounts: Array<AdminAccount>;
   maxAccounts: number;
+  /** On a server with a model of its own alone. */
+  model?: ServerModel;
   /** The workspaces of deleted accounts that are still to be removed by hand. */
   removals: Array<WorkspaceRemoval>;
   /** On a server with terms of use alone. */
@@ -280,8 +289,8 @@ export type AgentInfo = {
   models: Array<string>;
 };
 
-/** An agent, in the order the page lists them. How each is run, the runner's adapters say. */
-export type AgentName = 'claude' | 'codex' | 'grok' | 'antigravity' | 'copilot' | 'opencode';
+/** An agent, in the order the page lists them. How each is run, the runner's adapters say. `server` is the open model that the server itself has: nobody signs in to it, and whoever runs the server says who may use it. */
+export type AgentName = 'claude' | 'codex' | 'grok' | 'antigravity' | 'copilot' | 'opencode' | 'server';
 
 export type AgentPause = {
   /** Null until it is resumed, which has to be said. */
@@ -327,6 +336,8 @@ export type Agents = {
   login: LoginGoing | null;
   /** How the last one ended, for a page that did not hear it, for some minutes. */
   loginEnded?: LoginTold;
+  /** The name of the server's own model, where this account may use it. Then the agent `server` is among them as soon as the workspace has the program for it. */
+  serverModel?: ServedName;
   /** The workspace runs with separate users. Only then a check can confirm anything. */
   separateUsers: boolean;
   workspace: WorkspaceStatus;
@@ -735,11 +746,6 @@ export type BoardView = 'draft' | 'published';
 
 export type BuilderForNew = {
   builder: boolean;
-};
-
-/** Whether an agent builds for a person. */
-export type BuilderSwitch = {
-  on: boolean;
 };
 
 /** What came of a cancel: what the runner was asked, if it is there, or that it was over already. */
@@ -1587,6 +1593,8 @@ export type FirstVisit = {
   skipped: boolean;
   /** Its person has said nothing in the chat yet. */
   first: boolean;
+  /** The name of the server's own model, where they may use it. Then its AI is one to choose. */
+  serverModel?: ServedName;
   workspace: WorkspaceSetup;
 };
 
@@ -2864,6 +2872,7 @@ export type Models = {
     copilot: ModelChoices;
     grok: ModelChoices;
     opencode: ModelChoices;
+    server: ModelChoices;
   };
   defaults: {
     antigravity: {
@@ -2892,6 +2901,11 @@ export type Models = {
       routine: RunSetting;
     };
     opencode: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+    server: {
       assistant: RunSetting;
       builder: RunSetting;
       routine: RunSetting;
@@ -2930,6 +2944,11 @@ export type Models = {
       routine: RunSetting;
     };
     opencode: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+    server: {
       assistant: RunSetting;
       builder: RunSetting;
       routine: RunSetting;
@@ -2978,6 +2997,11 @@ export type ModelsChosen = {
       routine: RunSetting;
     };
     opencode: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+    server: {
       assistant: RunSetting;
       builder: RunSetting;
       routine: RunSetting;
@@ -5263,6 +5287,22 @@ export type SeparationPoint = 'commands' | 'tools' | 'network';
 /** Whether an agent is kept from its login in one of these ways. */
 export type SeparationState = 'confirmed' | 'failed' | 'unconfirmed' | 'not_possible' | 'open' | 'not_built';
 
+/** The name by which the program that runs the server's model knows it, such as `qwen3.5:32b` or `Qwen/Qwen3.5-27B`. People see it, and it is a part of a name in the agent's configuration. */
+export type ServedName = string;
+
+/** The open model that the server itself has. */
+export type ServerModel = {
+  name: ServedName;
+  /** Those accounts alone may use it that it was given to, and otherwise every account. */
+  forChosen: boolean;
+};
+
+/** Who may use the server's model. */
+export type ServerModelFor = {
+  /** Those accounts alone that it is given to. */
+  forChosen: boolean;
+};
+
 export type ServerStanding = 'official' | 'unproven' | 'changed';
 
 /** Who gets a workspace that the server makes. */
@@ -5497,6 +5537,8 @@ export type SigninOptions = {
   otherServers?: true;
   pages?: true;
   passkeys?: true;
+  /** It has an open model of its own, for all of its accounts or for some. */
+  serverAi?: true;
   telegram?: true;
   /** It has terms of use, which whoever makes an account accepts. */
   terms?: true;
@@ -6678,10 +6720,12 @@ export interface Routes {
   'PATCH /api/account': { body: AccountSettings; answer: AccountSettingsResponse };
   'GET /api/admin/accounts': { answer: AdminAccounts };
   'DELETE /api/admin/accounts/{handle}': { body: SureToDelete; answer: AccountsDeleted };
-  'PUT /api/admin/accounts/{handle}/builder': { body: BuilderSwitch; answer: AdminAccounts };
+  'PUT /api/admin/accounts/{handle}/builder': { body: AccountSwitch; answer: AdminAccounts };
   'GET /api/admin/accounts/{handle}/deletion': { answer: AccountDeletion };
+  'PUT /api/admin/accounts/{handle}/model': { body: AccountSwitch; answer: AdminAccounts };
   'POST /api/admin/invitations': { body: InvitationNote; answer: NewInvitation };
   'DELETE /api/admin/invitations/{id}': { answer: OneInvitation };
+  'PUT /api/admin/model': { body: ServerModelFor; answer: AdminAccounts };
   'GET /api/admin/new-accounts': { answer: NewAccounts };
   'PUT /api/admin/new-accounts': { body: BuilderForNew; answer: NewAccounts };
   'GET /api/admin/proposals': { answer: AdminProposalsResponse };

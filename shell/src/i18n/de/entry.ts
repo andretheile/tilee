@@ -373,6 +373,14 @@ export const entry = {
   'With the builder off, a person works with the assistant only: nobody makes or changes tiles for them. Their tiles, data and the builder’s conversation stay.':
     'Ist der Builder aus, arbeitet die Person nur mit dem Assistenten: Niemand baut oder ändert Kacheln für sie. Ihre Kacheln, Daten und die Unterhaltung mit dem Builder bleiben.',
   'Builder for {handle}': 'Builder für {handle}',
+  '{agent} for {handle}': '{agent} für {handle}',
+  'Whether this account may use the open model of this server. Switched off, a run that is going ends, and their other AI answers the chat if they have one.':
+    'Ob dieses Konto das offene Modell dieses Servers nutzen darf. Beim Ausschalten endet ein Lauf, der gerade läuft, und im Chat antwortet die andere KI der Person, wenn sie eine hat.',
+  'Everyone here may use {model}': 'Alle hier dürfen {model} nutzen',
+  'It is the open model of this server. An account that may use it needs no subscription and no sign-in for the chat. All of them share it: when many ask at once, they wait for each other.':
+    'Das ist das offene Modell dieses Servers. Ein Konto, das es nutzen darf, braucht für den Chat kein Abo und keine Anmeldung. Alle teilen es sich: Wenn viele gleichzeitig fragen, warten sie aufeinander.',
+  'Only the accounts you choose may use it: open an account below and switch it on there.':
+    'Nur die Konten, die du auswählst, dürfen es nutzen: Öffne unten ein Konto und schalte es dort ein.',
   'New accounts get the builder': 'Neue Konten bekommen den Builder',
   'Off: everyone who joins from now on starts with the assistant only. Existing accounts keep what they have.':
     'Aus: Wer ab jetzt dazukommt, beginnt nur mit dem Assistenten. Bestehende Konten behalten, was sie haben.',
@@ -531,6 +539,15 @@ export const entry = {
   'This usually takes less than a minute.': 'Das dauert meist weniger als eine Minute.',
   'Which AI do you use?': 'Welche KI nutzt du?',
   '{app} works with an AI subscription you already have.': '{app} arbeitet mit einem KI-Abo, das du schon hast.',
+  '{app} works with an AI subscription you already have, or with an AI of its own.': '{app} arbeitet mit einem KI-Abo, das du schon hast, oder mit einer eigenen KI.',
+  '{model}, an open model of this server. It needs no subscription and no sign-in.': '{model}, ein offenes Modell dieses Servers. Es braucht kein Abo und keine Anmeldung.',
+  'Use {agent}': '{agent} nutzen',
+  '{agent} is almost ready': '{agent} ist fast bereit',
+  'You need no subscription for it and no sign-in. You can wait here a moment, or go to your board now: it answers there as soon as it is ready.':
+    'Du brauchst dafür kein Abo und keine Anmeldung. Du kannst hier kurz warten oder schon zu deinem Board gehen: Im Chat kommen Antworten, sobald alles bereit ist.',
+  '{agent} needs no sign-in: you can write to it as soon as its place is ready.': '{agent} braucht keine Anmeldung: Du kannst schreiben, sobald alles eingerichtet ist.',
+  '{agent} needs no subscription: go back to choose it. {app} also works with your own subscription to one of these: {plans}.':
+    '{agent} braucht kein Abo: Geh zurück, um das zu wählen. {app} arbeitet auch mit deinem eigenen Abo bei einem dieser Anbieter: {plans}.',
   'It works with one of these: {plans}.': 'Es geht mit einem von diesen: {plans}.',
   "I don't have any of these": 'Ich habe keins davon',
   '{list}, or {last}': '{list} oder {last}',

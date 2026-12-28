@@ -139,7 +139,7 @@ async fn an_administrator_decides_who_may_use_the_model_of_the_server() {
     assert_eq!(who(&berta.asks("PUT", MODEL, json!({ "forChosen": true })).await.body), (model(true), vec!["choir".to_owned()]));
     assert_eq!([world.may_use_model("1").await, world.may_use_model("3").await], [false, true]);
     assert_eq!(gives("choir", false).await, (model(true), vec![]));
-    assert_eq!(world.may_use_model("3").await, false);
+    assert!(!world.may_use_model("3").await);
     for (browser, path, body, status, code) in [
         (&berta, format!("{ALL}/nobody/model"), json!({ "on": true }), 404, "unknown_account"),
         (&anna, format!("{ALL}/anna/model"), json!({ "on": true }), 403, "not_admin"),

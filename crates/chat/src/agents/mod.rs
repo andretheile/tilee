@@ -94,7 +94,9 @@ impl Chat {
     /// Has the account's workspace sign out all agents that are signed in, and returns once it did or went away. One that
     /// is not there, or sleeps, is not asked.
     pub async fn signs_out(&self, account: &str) -> Answer<()> {
-        let signed_in = self.kit.look(account, |own| Ok(Report::of(own)?.agents().filter(|(agent, state)| agent.has_sign_in() && state.is_signed_in()).map(|(agent, _)| agent).collect::<Vec<_>>()));
+        let signed_in = self
+            .kit
+            .look(account, |own| Ok(Report::of(own)?.agents().filter(|(agent, state)| agent.has_sign_in() && state.is_signed_in()).map(|(agent, _)| agent).collect::<Vec<_>>()));
         let mut asked = Vec::new();
         for agent in signed_in.await? {
             // It went away.

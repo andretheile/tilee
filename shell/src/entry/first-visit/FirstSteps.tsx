@@ -21,6 +21,7 @@ import { t } from '../../i18n/index.ts';
 import { HELP_PATH } from '../../parts/Foot.tsx';
 import { place } from '../../parts/offers.ts';
 import { canReach } from '../../rules/workspace.ts';
+import { hasSignIn, type AgentName } from '../../shared/index.ts';
 import { useWorkspace } from '../../workspace/index.ts';
 import { AiOffer } from './AiOffer.tsx';
 import type { FirstStepsCard } from './card.ts';
@@ -69,8 +70,11 @@ function busyElsewhere(): boolean {
   return at instanceof HTMLIFrameElement || (at instanceof HTMLElement && at.matches('input:not([type=radio], [type=checkbox]), textarea, select, [contenteditable]'));
 }
 
-/** The AI the person chose signs in as soon as its workspace is there; without one, nothing starts by itself any more. */
-function useSignInWhenReady(ws: WorkspaceStep, stuck: boolean, reachable: boolean): void {
+/**
+ * The AI the person chose signs in as soon as its workspace is there; without one, nothing starts by itself any more. The
+ * server's own is there with the workspace: then it is the `agent` that is connected.
+ */
+function useSignInWhenReady(ws: WorkspaceStep, stuck: boolean, reachable: boolean, agent: AgentName | null | undefined): void {
   const { chosen, login } = useSignIn();
   const ended = stuck || !(ws.kind === 'making' || ws.kind === 'ready' || ws.kind === 'loading');
   const signingIn = login !== null;
@@ -80,6 +84,12 @@ function useSignInWhenReady(ws: WorkspaceStep, stuck: boolean, reachable: boolea
       chooseForLater(null);
       return;
     }
+    if (!hasSignIn(chosen)) {
+      if (!agent) return;
+      chooseForLater(null);
+      if (!busyElsewhere()) beginRequest();
+      return;
+    }
     if (!reachable || signingIn) return;
     const start = () => {
       if (!busyElsewhere()) beginAtOnce(chosen, beginRequest);
@@ -87,7 +97,7 @@ function useSignInWhenReady(ws: WorkspaceStep, stuck: boolean, reachable: boolea
     start();
     document.addEventListener('visibilitychange', start);
     return () => document.removeEventListener('visibilitychange', start);
-  }, [chosen, ended, reachable, signingIn]);
+  }, [chosen, ended, reachable, signingIn, agent]);
 }
 
 /** Nothing on the board can change: it waits for the person's own computer, or its workspace could not be made. */
@@ -193,7 +203,7 @@ export function FirstSteps({ card, covered, onWorkspaceSettings, onBuilder }: Pr
   const step = STEPS.indexOf(view);
   const [brought, bring] = useBrought(view);
   const reachable = canReach(useWorkspace());
-  useSignInWhenReady(workspace, isStuck(workspace), reachable);
+  useSignInWhenReady(workspace, isStuck(workspace), reachable, card.steps.agent);
   const toHeading = () => heading.current?.focus();
 
   return (

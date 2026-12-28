@@ -154,8 +154,7 @@ kinds! {
 
     "logout" Logout { agent: Agent }
 
-    /// The person changed for how long an agent stays signed in, or whoever runs the server who may use its own AI. The runner
-    /// asks for all of it anew.
+    /// The person changed for how long an agent stays signed in. The runner asks for all of it anew.
     "access-set" AccessSet {
         agent: Agent,
         stay_signed_in: StaySignedIn,

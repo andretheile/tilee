@@ -265,5 +265,9 @@ pub(super) fn known(agent: &str) -> Answer<Agent> {
 /// The same, of an agent that a person signs in to.
 fn with_sign_in(agent: &str) -> Answer<Agent> {
     let agent = known(agent)?;
-    if agent.has_sign_in() { Ok(agent) } else { Err(Refusal::conflict("no_sign_in", "nobody signs in to the server's own AI: whoever runs the server decides who may use it")) }
+    if agent.has_sign_in() {
+        Ok(agent)
+    } else {
+        Err(Refusal::conflict("nobody_signs_in", "nobody signs in to the server's own AI: whoever runs the server decides who may use it"))
+    }
 }
