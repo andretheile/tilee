@@ -1,5 +1,5 @@
 //! Questions in people's chats, with buttons below. Another area has the questions: it says what one says when it goes, and
-//! does what a press is for. Whose press it is is decided by the chat it comes from, and never by what it carries.
+//! does what a press is for. Those about [topics] are the hub's own. Whose press it is is decided by the chat it comes from, and never by what it carries.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -11,7 +11,7 @@ use tilee_net::{Button, Press, Words};
 use tilee_storage::{Result, State};
 
 use super::pairing::{account_of, chat_of};
-use super::{OUTBOX, PRESSES, Telegram, words};
+use super::{OUTBOX, PRESSES, Telegram, topics, words};
 use crate::Later;
 use crate::turns::{Turn, Turns};
 
@@ -147,7 +147,13 @@ impl Telegram {
         let failed = |why: &dyn std::fmt::Display| self.shared.kit.log.warn("telegram.press-failed", &[("account", &format_args!("@{account}")), ("error", why)]);
         let answered = match too_many {
             Some(said) => Ok(Some(Answered { said: said.to_owned(), now: None })),
-            None => pressed(Pressed { account: Arc::clone(&account), data: press.data.clone(), chat: press.chat }).await,
+            None => {
+                let theirs = Pressed { account: Arc::clone(&account), data: press.data.clone(), chat: press.chat };
+                match topics::Press::read(&press.data) {
+                    Some(topic) => self.answer_topic(theirs, topic).await,
+                    None => pressed(theirs).await,
+                }
+            }
         };
         match answered {
             Ok(Some(Answered { said, now })) => {
