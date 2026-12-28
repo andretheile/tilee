@@ -17,7 +17,7 @@ from pathlib import Path
 HERMES = Path("/opt/hermes")
 HARNESS = Path("/opt/harness")
 # What Hermes calls its tools, in the words of OpenCode 1.19.
-TOOLS = {"terminal": "bash", "todo": "todowrite"}
+TOOLS = {"terminal": "bash", "todo_list": "todowrite", "web_extract": "webfetch"}
 
 
 def options(args):
@@ -102,6 +102,9 @@ def run(args, out):
     settings = {
         "model": {"default": model["name"], "provider": "custom", "base_url": model["url"], "context_length": model["context"]},
         "terminal": {"backend": "local", "cwd": asked.dir, "home_mode": "real"},
+        # It would put its list of steps behind a search for tools, which pays with dozens of them. With the few that it has here
+        # the search is most of what the model sees, and a small one calls nothing else.
+        "tools": {"tool_search": {"enabled": "off"}},
     }
     (home / "config.yaml").write_text(json.dumps(settings))
     os.environ.update(
