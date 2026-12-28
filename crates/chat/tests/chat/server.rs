@@ -108,6 +108,22 @@ async fn it_is_there_where_its_program_is_and_the_operator_lets_it() {
     assert_eq!((stands(&hub).await.2, stands(&hub).await.3), (vec![], Value::Null));
 }
 
+/// It is in every workspace, as the server's AI works through it. By itself it wants a key, which goes into it from a terminal.
+#[tokio::test]
+async fn opencode_itself_is_there_for_whoever_can_give_it_a_key() {
+    let hub = Hub::new().await;
+    reports(&hub, &[("claude", false), ("opencode", false)]).await;
+    assert_eq!(stands(&hub).await.2, ["claude"]);
+    // Whoever runs the server did so for her.
+    reports(&hub, &[("claude", false), ("opencode", true)]).await;
+    assert_eq!(stands(&hub).await.2, ["claude", "opencode"]);
+    // Her workspace is on her own computer.
+    reports(&hub, &[("claude", false), ("opencode", false)]).await;
+    let moves = hub.kit.change_all(|everyone| Ok(everyone.db().execute("UPDATE users SET workspace_mode = 'byo' WHERE id = 'anna'", [])?));
+    moves.await.unwrap();
+    assert_eq!(stands(&hub).await.2, ["claude", "opencode"]);
+}
+
 #[tokio::test]
 async fn nobody_signs_in_to_it_or_chooses_its_model() {
     let (hub, _model) = with_model().await;

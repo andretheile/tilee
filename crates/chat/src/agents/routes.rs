@@ -97,9 +97,10 @@ struct Shown {
 
 async fn all(State(chat): State<Chat>, caller: Caller) -> Answer<Json<All>> {
     let (asks, account) = (chat.clone(), caller.account.clone());
-    let look = chat.kit.look_at_all(move |everyone| Ok((asks.workspaces.status(everyone, &account)?, asks.model_for(everyone, &account)?.cloned())));
+    let look = chat.kit.look_at_all(move |everyone| Ok((asks.workspaces.status(everyone, &account)?, asks.model_for(everyone, &account)?)));
     let (workspace, server_model) = look.await?;
     let separate_users = chat.workbench.is_protected(&caller.account).await?;
+    let own_machine = workspace.own_machine;
     let (login, login_ended) = (chat.signing.now(&caller.account), chat.signing.last_end(&caller.account));
     let kit = chat.kit.clone();
     let look = kit.look(&caller.account, move |own| {
@@ -107,8 +108,13 @@ async fn all(State(chat): State<Chat>, caller: Caller) -> Answer<Json<All>> {
             let access = Access::of(own, agent)?.stand(own.now());
             Ok((agent.as_str(), Shown { access, separation: chat.separation(own, agent, state)?, state: state.clone() }))
         };
-        // Whoever may not use the server's AI, or has no program for it, has no use for a word on it.
-        let is_offered = |(agent, state): &(Agent, &report::State)| agent.has_sign_in() || server_model.is_some() && state.is_signed_in();
+        let is_offered = |(agent, state): &(Agent, &report::State)| match agent {
+            // Whoever may not use the server's AI, or has no program for it, has no use for a word on it.
+            Agent::Server => server_model.is_some() && state.is_signed_in(),
+            // Its keys are put in from a terminal, which people have on their own computer alone.
+            Agent::Opencode => own_machine || state.is_signed_in(),
+            _ => true,
+        };
         let agents = Report::of(own)?.agents().filter(is_offered).map(shown).collect::<Answer<_>>()?;
         let (active, active_chosen_by) = Chosen::of(own)?.unzip();
         Ok(Json(All { active, active_chosen_by, agents, login, login_ended, server_model, separate_users, workspace }))

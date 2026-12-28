@@ -493,8 +493,7 @@ retag_from() {
 }
 
 # Builds image <kind> of the commit from the tree in <folder>, tagged with the commit, as
-# docker/README.md says for a server: the classic builder; the hub with the commit as REVISION; the workspace
-# with OpenCode when .env names a model of the server's own (MODEL_NAME), which nothing else in it works with.
+# docker/README.md says for a server: the classic builder; the hub with the commit as REVISION.
 #
 # The classic builder keeps an untagged image of every step of every stage: its cache, and nothing
 # else ever removes them (50 of them filled a stage's disk in two days). --force-rm: the container of
@@ -505,7 +504,6 @@ build_image() {
   local kind="$1" commit="$2" src="$3" extra=() code
   if [[ "$kind" != workspace ]]; then extra+=(--label "org.opencontainers.image.revision=$commit"); fi
   if [[ "$kind" == hub ]]; then extra+=(--build-arg "REVISION=$commit"); fi
-  if [[ "$kind" == workspace && -n "$(env_value MODEL_NAME)" ]]; then extra+=(--build-arg WITH_OPENCODE=1); fi
   mkdir -p "$STATE/builds"
   set +e
   readable env DOCKER_BUILDKIT=0 docker build --force-rm --file "$src/docker/$kind.Dockerfile" "${extra[@]}" \

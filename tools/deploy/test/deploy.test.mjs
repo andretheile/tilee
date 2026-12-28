@@ -249,7 +249,6 @@ describe('a deployment', () => {
     assert.ok(hubBuild.args.includes(`org.opencontainers.image.revision=${b}`));
     const wsBuild = builds.find((c) => c.args.some((a) => a.endsWith('docker/workspace.Dockerfile')));
     assert.ok(!wsBuild.args.includes('--label'));
-    assert.ok(!wsBuild.args.includes('WITH_OPENCODE=1'));
     // Built from the deployer's own copy of the tree, not from the folder that runs.
     for (const c of builds) assert.ok(c.args.at(-1).startsWith(path.join(w.state, 'tree.')), c.args.at(-1));
     assert.equal(fs.readdirSync(w.state).filter((f) => f.startsWith('tree.')).length, 0, 'the copy is removed');
@@ -295,17 +294,6 @@ describe('a deployment', () => {
     assert.equal(d.tags['board-speech:latest'], 'sha256:built-speech-b');
     assert.equal(d.images['sha256:built-embed-b'].label, `org.opencontainers.image.revision=${w.commits.b}`);
     assert.equal(d.tags['board-provisioner:latest'], 'sha256:local-prov-a');
-  });
-
-  it('builds the workspaces with OpenCode when .env names a model of the server\'s own', () => {
-    const w = world({ env: 'COMPOSE_FILE=compose.yaml:compose.model.yaml\nMODEL_NAME=qwen3.5:32b # for everyone\n' });
-    w.adopt();
-    w.commit('b');
-    w.request('b');
-    const r = w.deploy(['run']);
-    assert.equal(r.code, 0, r.out);
-    const withIt = w.dockerCalls().filter((c) => c.args[0] === 'build' && c.args.includes('WITH_OPENCODE=1'));
-    assert.deepEqual(withIt.map((c) => c.args[c.args.indexOf('--tag') + 1]), [`board-workspace:${w.commits.b}`]);
   });
 
   it('names the commit at the health address, and counts a hub there that names another as not healthy', () => {
