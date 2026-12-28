@@ -1,0 +1,72 @@
+# The program that makes a computer at home the AI of a server (crates/ai, docker/README.md, "An open model of the server's
+# own"), on the three systems that it is for: the rest of Tilee runs on Linux alone, so nothing else shows that it still
+# builds and starts on Windows and on a Mac. It fetches llama.cpp as it was released for each system and has it answer with a
+# tiny model on the processor, as GitHub's machines have no graphics card.
+#
+# It runs only when something changes that the program is made of. What it built can be downloaded from the run for two weeks,
+# to try a change before it is released; release.yml builds the ones that people get.
+#
+# It runs on `pull_request`, never `pull_request_target`, with a token that can only read and no secret. Every action is
+# pinned to a commit, its tag beside it.
+name: AI at home
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - crates/ai/**
+      - crates/net/**
+      - crates/rules/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .github/actions/ai-at-home/**
+      - .github/workflows/ai-at-home.yml
+  pull_request:
+    branches: [main, dev]
+    # The same as for a push.
+    paths:
+      - crates/ai/**
+      - crates/net/**
+      - crates/rules/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .github/actions/ai-at-home/**
+      - .github/workflows/ai-at-home.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build for ${{ matrix.system }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Windows
+            runner: windows-2025
+          - system: macOS
+            runner: macos-15
+          # The older one, whose C library is as old as that of the systems it is to start on.
+          - system: Linux
+            runner: ubuntu-22.04
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ai-at-home
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tilee-ai-${{ matrix.system }}
+          path: ai/*
+          if-no-files-found: error
+          retention-days: 14

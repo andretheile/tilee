@@ -1832,6 +1832,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-ai"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "aws-lc-rs",
+ "axum",
+ "base64",
+ "bytes",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tilee-kit",
+ "tilee-model",
+ "tilee-net",
+ "tilee-rules",
+ "tilee-stand-ins",
+ "tokio",
+]
+
+[[package]]
 name = "tilee-apps"
 version = "0.1.0"
 dependencies = [
@@ -2266,6 +2287,8 @@ dependencies = [
  "axum",
  "bytes",
  "futures-util",
+ "rusqlite",
+ "schemars",
  "serde",
  "serde_json",
  "tempfile",
@@ -2273,6 +2296,7 @@ dependencies = [
  "tilee-net",
  "tilee-rules",
  "tilee-stand-ins",
+ "tilee-storage",
  "tokio",
  "tower-service",
 ]

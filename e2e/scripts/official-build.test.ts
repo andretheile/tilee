@@ -194,6 +194,14 @@ describe('the release workflow, the script and the hub name the same things', ()
     expect(read('crates/sharing/src/servers/build.rs')).toContain(`"${HUB_NAME}"`);
   });
 
+  it('the page asks for the programs for a computer at home that a release has', () => {
+    const page = read('shell/src/entry/admin/ServerModel.tsx');
+    expect(page).toContain('/releases/download/v${version}/tilee-ai`');
+    for (const name of ['tilee-ai-Windows-x86_64.exe', 'tilee-ai-Darwin-arm64', 'tilee-ai-Linux-x86_64']) expect(workflow).toContain(` ${name}`);
+    expect(page).toContain('${PROGRAM}-Windows-x86_64.exe');
+    expect(page).toContain('${PROGRAM}-$(uname -s)-$(uname -m)');
+  });
+
   it('one BuildKit, whichever workflow builds an image', () => {
     const files = ['release.yml', 'hub-image.yml', 'workspace-image.yml'].map((f) => read(`.github/workflows/${f}`));
     const used = files.flatMap((text) => [...text.matchAll(/image=(moby\/buildkit:\S+)/g)].map((m) => m[1]));
@@ -204,7 +212,7 @@ describe('the release workflow, the script and the hub name the same things', ()
   it('only the jobs that sign may ask for a certificate, and none of them checks out or builds code', () => {
     const jobs = workflow.slice(workflow.indexOf('\njobs:\n')).split(/\n(?= {2}[a-z]+:\n)/).slice(1);
     const signing = jobs.filter((job) => /^ {6}id-token: write$/m.test(job));
-    expect(signing.map((job) => job.trim().split(':')[0])).toEqual(['publish', 'list']);
+    expect(signing.map((job) => job.trim().split(':')[0])).toEqual(['publish', 'list', 'attach']);
     for (const job of signing) expect(job).not.toMatch(/actions\/checkout|build-push-action/);
   });
 });
