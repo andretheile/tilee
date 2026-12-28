@@ -84,6 +84,14 @@ repository others made, under which licence, and what a copy has to carry.
 - **Licence:** the recordings that the voice was made from are Thorsten Müller's
   [Thorsten-Voice](https://www.thorsten-voice.de/) dataset, given to everybody under CC0 1.0.
 
+### The licence of OpenCode
+
+- **Where:** `docker/opencode/LICENSE`, an unchanged copy from
+  [anomalyco/opencode](https://github.com/anomalyco/opencode). The program itself is not in this repository.
+- **Licence:** MIT. **Copyright:** Copyright (c) 2025 opencode
+- **What a copy carries:** the workspace image that a release publishes has OpenCode in it, and this file
+  in `/opt/board/opencode`.
+
 ## Fetched when installing or building, not in this repository
 
 These are not part of this repository. Each comes under its own licence:
@@ -119,4 +127,7 @@ These are not part of this repository. Each comes under its own licence:
   which each carries in its own `*.dist-info` folder in the image.
 - **The base images** named in `docker/*.Dockerfile`, and the Debian packages installed into them.
 - **The coding agents' command-line programs** that `docker/workspace.Dockerfile` installs into the
-  workspace image. Each comes under its vendor's own terms, and a built workspace image contains them.
+  workspace image. Each comes under its vendor's own terms, and a built workspace image contains them. The
+  one that a release publishes has only OpenCode, which is under the MIT licence.
+- **Docker's command-line program and Docker Compose** (Apache License 2.0), copied from Docker's own
+  image into those of the provisioner and of the ready server.

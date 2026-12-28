@@ -23,7 +23,7 @@ export class Machine {
     await docker([
       'run', '--detach', '--privileged', '--name', machine.container, '--hostname', name, '--label', label(run.id),
       // As on any server, /run is empty after a restart.
-      '--tmpfs', '/run', '--publish', '127.0.0.1::443', '--volume', `${run.folder}:/run-of-journeys:ro`,
+      '--tmpfs', '/run', '--publish', '127.0.0.1::443', '--publish', '127.0.0.1::8443', '--volume', `${run.folder}:/run-of-journeys:ro`,
       '--network', run.network, ...hosts.flatMap((host) => ['--network-alias', host]), run.machine,
     ]);
     await machine.#awake();
@@ -57,9 +57,9 @@ export class Machine {
     return to;
   }
 
-  /** The port on this computer that leads to the server's port 443; another one after each restart and each plugIn(). */
-  async port(): Promise<number> {
-    const address = await docker(['port', this.container, '443/tcp']);
+  /** The port on this computer that leads to a port of the server's (443 or 8443); another one after each restart and each plugIn(). */
+  async port(of = 443): Promise<number> {
+    const address = await docker(['port', this.container, `${of}/tcp`]);
     return Number(address.split('\n')[0]!.split(':').at(-1));
   }
 

@@ -125,7 +125,7 @@ describe('scripts/official-build get', () => {
     for (const version of ['latest', '0.6', '0.6.0@sha256', '--quiet', 'sha-0123456789ab']) {
       expect(runScript(scripts, 'official-build', ['get', '--version', version], { docker: d }).stderr, version).toContain('is no version');
     }
-    expect(runScript(scripts, 'official-build', ['get', 'provisioner'], { docker: d }).code).toBe(1);
+    expect(runScript(scripts, 'official-build', ['get', 'link'], { docker: d }).code).toBe(1);
     expect(d.calls()).toEqual([]);
   });
 });
@@ -188,10 +188,26 @@ describe('the release workflow, the script and the hub name the same things', ()
 
   it('the signer the script asks for is the workflow, and its images are the parts it publishes', () => {
     expect(read('scripts/official-build')).toContain('/.github/workflows/release.yml@refs/tags/v$1');
-    expect(workflow).toMatch(/^ {8}part: \[hub, workspace\]$/m);
+    const parts = ['hub', 'provisioner', 'server', 'workspace'];
+    expect(/^ {8}part: \[(.+)\]$/m.exec(workflow)?.[1]?.split(', ').sort()).toEqual(parts);
+    const publish = workflow.slice(workflow.indexOf('\n  publish:\n'), workflow.indexOf('\n  list:\n'));
+    expect([...publish.matchAll(/^ {10}- part: (\w+)$/gm)].map((m) => m[1]).sort()).toEqual(parts);
+    // Each is there for the journeys, and is fetched as a server does.
+    for (const word of ['for part in', 'scripts/official-build get --version "$VERSION"']) {
+      const line = workflow.split('\n').find((one) => one.includes(word) && one.includes('hub workspace'))!;
+      expect(parts.filter((part) => line.includes(` ${part}`)), word).toEqual(parts);
+    }
     expect(workflow).toContain('/tilee-${{ matrix.part }}');
-    expect(read('scripts/official-build')).toContain('hub | workspace) parts+=');
+    expect(read('scripts/official-build')).toContain(`${parts.join(' | ')}) parts+=`);
     expect(read('crates/sharing/src/servers/build.rs')).toContain(`"${HUB_NAME}"`);
+  });
+
+  it('of the agents\' programs only OpenCode is in a published image, with its licence', () => {
+    const args = [...workflow.matchAll(/^ {14}WITH_([A-Z]+)=([01])$/gm)].map((m) => [m[1], m[2]]);
+    expect(args.filter(([, on]) => on === '1')).toEqual([['OPENCODE', '1']]);
+    expect(args.map(([name]) => name).sort()).toEqual(['ANTIGRAVITY', 'CLAUDE', 'CODEX', 'COPILOT', 'GROK', 'OPENCODE']);
+    expect(read('docker/workspace.Dockerfile')).toContain('COPY docker/opencode/LICENSE /opt/board/opencode/');
+    expect(read('docker/opencode/LICENSE')).toMatch(/^MIT License\n\nCopyright /);
   });
 
   it('one BuildKit, whichever workflow builds an image', () => {

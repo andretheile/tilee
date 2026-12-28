@@ -86,10 +86,12 @@ export class Person extends Visitor {
     return person;
   }
 
-  /** Takes the invitation: the form's three fields, and the page that welcomes them. */
+  /** Takes the invitation: the form's three fields, and the page that welcomes them. Some say the handle already. */
   async accept(): Promise<void> {
     await this.page.getByLabel('Your name').fill(this.name);
-    await this.page.getByRole('textbox', { name: /^Your handle/ }).fill(this.handle);
+    const handle = this.page.getByRole('textbox', { name: /^Your handle/ });
+    if (await handle.isEditable()) await handle.fill(this.handle);
+    await expect(handle).toHaveValue(this.handle);
     await this.page.getByLabel('Password').fill(PASSWORD);
     await this.page.getByRole('button', { name: 'Create my board' }).click();
     await expect(this.page).toHaveURL(`${this.tilee.url}/welcome`);
