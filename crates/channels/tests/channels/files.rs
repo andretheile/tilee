@@ -207,7 +207,9 @@ async fn a_file_goes_into_the_topic_of_its_chat() {
     world.telegram.once(|telegram| telegram.asked("getUpdates").pop()).await;
     world.pair(&hub, "bo", BO).await;
     keeps_files(&hub);
+    hub.takes_presses();
     hub.has("bo", TileChat::new("ferns".to_owned().try_into().unwrap(), "Ferns", NOW)).await;
+    world.presses(&hub, BO, "Yes").await;
     let ferns = hub.chat_about("bo", "ferns").await;
     let topic = hub.channels.address_of_topic(&ferns).unwrap().rsplit('/').next().unwrap().parse().unwrap();
     let look = Message::new("Look").said_in(&ferns).with_files(files(&[NOTES]));
