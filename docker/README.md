@@ -600,22 +600,42 @@ The hub's `SPEECH_URL` is set by `compose.speech.yaml` (`http://board-speech:808
 
 ### An open model of the server's own
 
-A server can have an AI of its own: an open model that the builder, the assistant and the routines work with, for everyone on it or for the accounts you choose. On the page it is called "Server AI". Nobody needs a subscription for it and nobody signs in to it, and people can still connect an AI of their own beside it. The program that has the model is [llama.cpp](https://github.com/ggml-org/llama.cpp)'s server, in a container of its own. In the workspaces OpenCode works with it.
+A server can have an AI of its own: an open model that the builder, the assistant and the routines work with, for everyone on it or for the accounts you choose. On the page it is called "Server AI". Nobody needs a subscription for it and nobody signs in to it, and people can still connect an AI of their own beside it. In the workspaces OpenCode works with it. The model is in one of three places:
 
-**What to expect of it.** An open model that fits one graphics card is good at the assistant's job and not yet dependable at building tiles. One with 30 billion parameters on a card with 16 GB did the assistant's job in 44 of 45 runs and the builder's in 17 of 24 ([the measurements](../eval/REPORT-2026-12-20.md)). Without a graphics card it works, but nobody would want to wait for it: a model with 4 billion parameters took five minutes for one short answer on 4 processors, as an agent is told some 15,000 tokens before the first word of a person. When the server has no such card but another machine of yours does, see "On another machine" below.
+- **on a computer at home**, a PC with a graphics card or a Mac, which an administrator connects on the page with one line for its terminal. This needs no change to the server, and is what follows first;
+- [**on the server itself**](#the-model-on-the-server-itself), when it has a graphics card;
+- [**on another machine that the server reaches**](#the-model-on-another-machine-that-the-server-reaches), with a program of your choice.
 
-**Switching it on.**
+**What to expect of it.** An open model that fits one graphics card is good at the assistant's job and not yet dependable at building tiles. One with 30 billion parameters on a card with 16 GB did the assistant's job in 44 of 45 runs and the builder's in 17 of 24 ([the measurements](../eval/REPORT-2026-12-20.md)). Without a graphics card it works, but nobody would want to wait for it: a model with 4 billion parameters took five minutes for one short answer on 4 processors, as an agent is told some 15,000 tokens before the first word of a person.
+**A computer at home.** In Settings, Admin, Accounts, choose "Connect a computer". The page then shows one line, for Windows or for a Mac and Linux. Paste it into a terminal of that computer. It fetches a small program, `tilee-ai`, which
 
-1. **The workspace image needs OpenCode**, which a server's image leaves out unless you ask for it. Then update the workspaces ([Updating](#updating)):
+1. looks at the graphics card and picks the best model of its list that fits (`tilee-ai models` shows the list; `--model <name>` takes another one);
+2. fetches [llama.cpp](https://github.com/ggml-org/llama.cpp) and the model, 3 to 16 GB, checks both against the checksums it was built with, and goes on where it was when the network breaks off;
+3. starts the model, connects to the server, and asks whether it is to start by itself whenever you sign in to that computer. If so, it goes on without that window from then on: in the background on a Mac and on Linux, in a small window of its own on Windows. Started by hand again, it comes back into the terminal and shows what it does.
 
-   ```sh
-   docker build -f docker/workspace.Dockerfile --build-arg WITH_OPENCODE=1 -t board-workspace .
-   scripts/update-workspaces
-   ```
+The page shows how far it is. Then the AI is there for whoever connected it, and for the accounts or for everyone that an administrator lets use it.
 
-   A server that [a deployer](../docs/deployments.md) keeps up to date gets OpenCode with the next commit after `MODEL_NAME` is in its `.env`.
+| Memory of the graphics card | Of a Mac with an M chip | The model it picks |
+|---|---|---|
+| 24 GB | 32 GB | Muse Glimmer 1.5 30B with 4 bits |
+| 16 GB | 24 GB | The same with 3 bits, which is the one measured above |
+| 10 or 12 GB | 16 GB | Qwen3.5 9B |
+| 8 GB | | Qwen3.5 4B |
 
-2. **Download a model**, a file in the GGUF format that can call tools, such as from Hugging Face. It has to fit the card's memory with room to spare for what the model keeps of a conversation, which differs from one model to the next: the one above needed 1 GB beside its file of 12.3 GB, at 49,152 tokens. What does not fit is worked out by the processors, which is much slower. Read its licence, and compare the checksum with the one on the file's page:
+- **It is there while that computer is awake and the program runs.** A computer that goes to sleep takes the AI with it, and the program does not keep it awake: set that in the computer's own settings. A chat then says that the computer is switched off, asleep or not connected, and it goes on by itself once the computer is back.
+- **When nobody has asked for 15 minutes, the graphics card is free again**, for a game for example. The next question loads the model again first, which takes some seconds.
+- **Nothing at home is opened.** The program calls the server over https and asks for questions; nobody can call it. Its model listens on that computer alone. No port, no tunnel and no fixed address is needed.
+- **Whoever has that computer can read what is asked**, and could answer something else: that is every conversation with the server's AI, with what the agent read for it. Connect a computer of somebody whom everyone who uses the AI trusts. The program itself keeps none of it.
+- **The code in the line** works once and for an hour. The program changes it for a key of its own, which it keeps in its folder. "Disconnect" on the page ends that key at once. A new line can connect the same computer again, or another one in its place.
+- **What it leaves on the computer** is one folder (`%LOCALAPPDATA%\Tilee AI`, `~/Library/Application Support/Tilee AI` or `~/.local/share/tilee-ai`; `TILEE_AI_FOLDER` names another place) and the entry by which it starts. `tilee-ai remove` deletes both.
+- **On Linux** it needs the card's driver for Vulkan: `libvulkan1` with `mesa-vulkan-drivers` for AMD and Intel, and NVIDIA's own driver for an NVIDIA card.
+- **Workspaces need OpenCode** in their image, as every image built here has it. One from before that gets it with the next [update](#updating).
+
+#### The model on the server itself
+
+The program that has the model is llama.cpp's server, in a container of its own.
+
+1. **Download a model**, a file in the GGUF format that can call tools, such as from Hugging Face. It has to fit the card's memory with room to spare for what the model keeps of a conversation, which differs from one model to the next: the one above needed 1 GB beside its file of 12.3 GB, at 49,152 tokens. What does not fit is worked out by the processors, which is much slower. Read its licence, and compare the checksum with the one on the file's page:
 
    ```sh
    mkdir -p models
@@ -624,7 +644,9 @@ A server can have an AI of its own: an open model that the builder, the assistan
    chmod 755 models && chmod 644 models/model.gguf    # the program runs as a user of its own
    ```
 
-3. **Name it in `.env`** and start:
+   `tilee-ai fetch --model <name>` does the same for a model of its list, with the checksum compared, and says on its last line where the file is (in the folder that `TILEE_AI_FOLDER` names).
+
+2. **Name it in `.env`** and start:
 
    ```sh
    # .env:
@@ -650,7 +672,7 @@ These two files have not been tried on such a card yet. The measurements above w
 | `MODEL_NAME` | The name of the model on the page, which the hub also gives to the program at `MODEL_URL`: letters, digits and `. _ : -`, with at most two `/` | needed with a model |
 | `MODEL_CONTEXT` | How many tokens the model reads at once, a conversation with all that was read and done in it. At least 32768; more takes more of the card's memory | `65536` |
 | `MODEL_AT_ONCE` | How many answers it gives at once; the others wait. Two at once take the memory of two conversations and are each slower | `1` |
-| `MODEL_URL` | Where the program is that has the model. `compose.model.yaml` sets it (`http://board-model:8080`); write it into `.env` only for a model on another machine | none: no model |
+| `MODEL_URL` | Where the program is that has the model. `compose.model.yaml` sets it (`http://board-model:8080`); write it into `.env` only for a model on another machine | none: a computer may be connected on the page |
 
 These are read only with `compose.model.yaml`:
 
@@ -661,11 +683,13 @@ These are read only with `compose.model.yaml`:
 | `MODEL_MEMORY` | The memory limit of the program, as Docker writes it. It keeps up to 4 GB of conversations at hand, on a card too. Without a card the model is in it as well: one with a file of 2.7 GB took 8.4 GB with 65536 tokens | `16g` |
 | `MODEL_CPUS` | How many processors it may use, a whole number. Without a card, more make it faster | `2` |
 
-**Who may use it.** Everyone, until an administrator (`ADMINS`) switches "Everyone here may use …" off in Settings, Admin, Accounts. Then an account may use it whose own switch, "Server AI for @handle", is on. A change counts at once, also for a run that is going. An account needs a workspace, on this server or on its person's own computer.
+**Who may use it.** Everyone, until an administrator (`ADMINS`) switches "Everyone here may use …" off in Settings, Admin, Accounts. Then an account may use it whose own switch, "Server AI for @handle", is on. With a computer that was connected on the page it begins the other way round: only whoever connected it may use it. A change counts at once, also for a run that is going. An account needs a workspace, on this server or on its person's own computer.
 
 **How it is shared.** One account gets one answer at a time, and has at most 4 requests here at once. So whoever asks for much waits for themselves and not everybody for them. When more accounts ask at once than `MODEL_AT_ONCE`, they take turns.
 
-**On another machine.** Any program that answers as OpenAI's chat completions do can have the model: llama.cpp's server, vLLM, Ollama. Leave `compose.model.yaml` out, and write into `.env` where it is, as the hub's container reaches it, and what that program calls the model:
+#### The model on another machine that the server reaches
+
+Any program that answers as OpenAI's chat completions do can have the model: llama.cpp's server, vLLM, Ollama. Leave `compose.model.yaml` out, and write into `.env` where it is, as the hub's container reaches it, and what that program calls the model:
 
 ```sh
 # .env:
@@ -676,9 +700,11 @@ These are read only with `compose.model.yaml`:
 
 What people write goes over that way, and http hides none of it: use https, or a VPN such as WireGuard between the two machines, and never a port that is open to the internet. When the program asks for a key, put it into the file `model-key` next to `compose.yaml`, as [the relay's password](#mail) is put into its file (`chown 1000`, `chmod 600`), and add `compose.model-key.yaml`, which mounts it and sets the hub's `MODEL_KEY_FILE`. After a new key, `docker restart board-hub`.
 
-**What is reachable, and what is kept.** No workspace reaches the model's program: it is on the network `board-model`, which is internal (no way out of the server) and holds only the hub and the program. A run asks the hub, with a key that was made for this run and ends with it. The program runs as its own user with no capabilities and `no-new-privileges`, publishes no port, and sees its folder read-only. The hub keeps nothing of what is asked and answered and writes none of it into its log, and neither does the log of llama.cpp's server as it is set here. When something is wrong with the model, `docker logs board-hub 2>&1 | grep model.failed` says what, and `docker logs board-model` often why.
+#### What is reachable, and what is kept
 
-**Switching it off.** Take the model's compose files out of `COMPOSE_FILE` (and `MODEL_URL` out of `.env`), run `scripts/up`, then `docker rm -f board-model && docker network rm board-model`. Whoever used it chooses another AI in the settings; what they wrote and built stays.
+No workspace reaches the model's program. On the server it is on the network `board-model`, which is internal (no way out of the server) and holds only the hub and the program. A run asks the hub, with a key that was made for this run and ends with it. The program runs as its own user with no capabilities and `no-new-privileges`, publishes no port, and sees its folder read-only. The hub keeps nothing of what is asked and answered and writes none of it into its log, and neither does the log of llama.cpp's server as it is set here. When something is wrong with the model, `docker logs board-hub 2>&1 | grep model.failed` says what, and `docker logs board-model` often why.
+
+**Switching it off.** Disconnect the computer on the page. Or take the model's compose files out of `COMPOSE_FILE` (and `MODEL_URL` out of `.env`), run `scripts/up`, then `docker rm -f board-model && docker network rm board-model`. Whoever used it chooses another AI in the settings; what they wrote and built stays.
 
 ### Metrics for Prometheus
 
@@ -861,7 +887,7 @@ Each person signs in to their own agent through the vendor's own sign-in: the CL
 | GitHub Copilot CLI (`copilot`) | GitHub's device page and a code | `scripts/ws ann --as copilot copilot login --device-code` | The CLI asks whether to keep the sign-in as a plain file (the container has no keychain); the page answers yes, in a terminal answer `y`. A sign-out removes the file, which also resets the CLI's other state; it does not revoke the sign-in at GitHub (Settings, Applications) |
 | Antigravity CLI (`agy`) | Google's link, then the pasted code | `scripts/ws ann --as agy agy acp --login` | Its sign-in is one file, `~/.gemini/antigravity-cli/antigravity-oauth-token`. While it is signed in, Settings and `/model` suggest the models `agy models` lists for the account (asked as `agy`, at most every 10 minutes, never while the agent is paused, its time is up or a run of it is going). A model whose name ends in a thinking level (`-low`, `-medium`, `-high`, `-xhigh`, `-max`) together with another thinking level is refused by agy; when the account's list has that model at two levels or more, the run uses the name without the ending and the chat says so |
 | Grok Build (`grok`) | A link on cursor.com, without a code: Grok's sign-in goes through Cursor, and the page may say Cursor | `scripts/ws ann --as grok grok login --device-auth`, and on its menu choose "Sign in with Grok" | The image's requirements file makes the program offer that menu (`sign_in_chooser`); the page chooses Grok's row by itself. Its sign-in is one file, `~/.grok/auth.json` (its user guide; not yet seen after a real sign-in). Its runtime (about 390 MB) is in the image, `/opt/grok/runtime`, unpacked once at build and root's: nothing of it goes into the home volume, and the home program removes a `~/.grok/runtime` it finds (the program would otherwise unpack into it, and leave each earlier version's beside the next). An API key in `XAI_API_KEY` on the container is not supported: it would reach every user of the workspace |
-| OpenCode (`opencode`) | None: API keys only, no subscription | `scripts/ws ann --as opencode opencode auth login` | In a server's image only when built with `--build-arg WITH_OPENCODE=1`. A model is always `provider/model`. It also works with [an open model of the server's own](#an-open-model-of-the-servers-own), as an AI of its own beside this one, for which nobody signs in |
+| OpenCode (`opencode`) | None: API keys only, no subscription | `scripts/ws ann --as opencode opencode auth login` | On the page only while it is signed in, or in a workspace on one's own computer. A model is always `provider/model`. It also works with [an open model of the server's own](#an-open-model-of-the-servers-own), as an AI of its own beside this one, for which nobody signs in |
 
 The users of Claude Code, Codex, GitHub Copilot CLI, the Antigravity CLI, Grok Build and OpenCode have no shell (Grok Build's may run `/bin/sh` alone, which it starts its background service with): name the command on the same line, as above. The runner checks each CLI's version and sign-in state at its start, after every sign-in or sign-out, and every hour, without using any of the person's allowance, and reports it to the hub; `docker exec board-hub tilee-hub admin agents ann` prints the last report.
 
@@ -1257,6 +1283,8 @@ gh attestation verify oci://ghcr.io/andretheile/tilee-hub:0.6.7 --repo andrethei
 
 **What it does not prove.** The signature proves where an image comes from, not what a server runs. A hub started from an official build knows its release and the image's checksum and can name them to another server, and one built with `BUILD_SOURCE` says that it is changed; but a changed hub could name the official checksum just as well. Whoever controls the repository or GitHub itself can also publish an official build.
 
+**The program for a computer at home** (`tilee-ai`, [An open model of the server's own](#an-open-model-of-the-servers-own)) is on each release's page as `tilee-ai-Windows-x86_64.exe`, `tilee-ai-Darwin-arm64` and `tilee-ai-Linux-x86_64`, built by the same workflow and signed in the same way. The page of a server gives people the one of its own version. `gh attestation verify <file> --repo andretheile/tilee` checks one.
+
 **The list of releases.** Each release's page holds `checksums.json`, the checksums of its images, and `releases.json`, the same for every release so far, newest first, with its signature beside it (`releases.json.sigstore.json`). The newest list is at `https://github.com/andretheile/tilee/releases/latest/download/releases.json`, without an account. For a while after a new release is published the address answers 404, until its images are built: keep the last list you have.
 
 ### Raising a version
@@ -1286,6 +1314,7 @@ The images are built from fixed versions: the base images by digest, pnpm, and i
 | The embedding service | The ONNX Runtime and its hashes in `embed/requirements.txt`, and `ort` in `crates/embed/Cargo.toml`, which must know that version; `PYTHON_IMAGE` in `docker/embed.Dockerfile`, which only fetches; the model's files, revisions and checksums in `embed/model.json`, and the reference vectors in `embed/reference.json` | The runtime: the wheels for `manylinux` x86_64 and aarch64, Python 3.13, with their `sha256` from `https://pypi.org/pypi/onnxruntime/<version>/json`. Python: the digest of `python:3.13.x-slim-trixie`, as for the base images. The build compares the model's vectors with the reference, and `e2e/scripts/embed-service.test.ts` (with `BOARD_CONTAINER_TEST=1`) tries the finished image. A new model revision is a new `name` in `model.json`, so that the hub embeds everything again; the rule in `crates/gallery` that decides a match was measured for the current model and must be measured again |
 | The speech service | `PYTHON_IMAGE` in `docker/speech.Dockerfile`; the packages and their hashes in `speech/requirements.txt` and `speech/split-requirements.txt`; the model's files, revision and checksums in `speech/model.json` | Packages: the wheels for `manylinux` x86_64 and aarch64, Python 3.13, with their `sha256` from `https://pypi.org/pypi/<name>/<version>/json`; the rest as for the embedding service. `e2e/scripts/speech-service.test.ts` (with `BOARD_CONTAINER_TEST=1`) tries the finished image |
 | llama.cpp's server, for a model of the server's own | `image` in `compose.model.yaml`, `compose.model.nvidia.yaml` and `compose.model.vulkan.yaml`, the same release in all three | `docker buildx imagetools inspect ghcr.io/ggml-org/llama.cpp:server-b<release>`, and the same for `server-cuda-b<release>` and `server-vulkan-b<release>`: the first `Digest`. Not every release has images. Then try a chat with the model |
+| llama.cpp and the models of the program for a computer at home | `RELEASE` and `ARCHIVE` in `crates/ai/src/engine.rs`, the release of the row above, and the list in `crates/ai/src/models.rs` | For each of the four archives the size and `digest` that `gh api repos/ggml-org/llama.cpp/releases/tags/b<number>` gives. For a model, a file at a commit of its repository on Hugging Face: `curl -sI https://huggingface.co/<owner>/<repository>/resolve/<commit>/<file>` answers with `x-linked-size` and, as its SHA-256, `x-linked-etag`. Its need of memory is what llama.cpp says at its start with that context, and some 5 % more. The workflow "AI at home" starts the new release on Windows, macOS and Linux |
 
 The Antigravity CLI's installer cannot be told a version, and Grok Build's is not run either: the Dockerfile does their steps itself with the version fixed and the checksum checked; when an installer changes its steps or addresses, read it again before raising that CLI. The other Debian packages (git, Python, curl, the browser in which a builder sees its tile, and the rest) are not fixed: they come from Debian 13's repository at build time, with its security updates. Whether that browser still draws a tile, how long it takes and with how much memory, says `docker/workspace/see-check.mjs`, which GitHub runs in the image for both architectures.
 

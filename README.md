@@ -112,7 +112,7 @@ Tilee costs nothing. Each person connects their own agent and signs in on its ve
 - **Agents:** Claude Code, Codex, GitHub Copilot CLI, Grok Build and the Antigravity CLI connect from the page. OpenCode, for API keys of many providers, is signed in [from a terminal](docker/README.md#signing-in-to-an-agent). You can switch at any time, and your tiles and data stay.
 - **When it runs:** when you write to it, and by itself only for routines you set up or allowed. Looking at the board and refreshing tiles use none of your plan.
 - **Open models** work through OpenCode. In our small benchmark two hosted ones built every tile asked for, at about a cent per task ([first results](eval/REPORT.md)). A model on a graphics card at home did the assistant's job well, but is not dependable at building yet ([second results](eval/REPORT-2026-12-20.md)).
-- **A model of the server's own:** whoever runs a server can put an open model on it, or name one on another machine of theirs, and choose who may use it. It wants a graphics card ([how](docker/README.md#an-open-model-of-the-servers-own)).
+- **A model at home for everyone on the server:** a PC with a graphics card or a Mac can be the server's AI. An administrator pastes one line into its terminal; it fetches a model that fits and connects by itself, and nothing at home has to be opened. They choose who may use it. The model can be on the server too ([how](docker/README.md#an-open-model-of-the-servers-own)).
 - **Vendors' terms** decide whether your subscription may be used on a server that someone else runs, or for routines while you are away. Check them before you sign in. An API key is the way vendors offer for servers.
 
 ## Run a server

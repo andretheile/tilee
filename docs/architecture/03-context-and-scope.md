@@ -74,8 +74,9 @@ flowchart LR
 | `https://<tiles>` | Tiles' documents, their pictures and libraries, published sites. A second host, best on another domain | Whoever has the address, which the hub signed or sealed |
 | The page and a tile | `postMessage`, through `window.board`. A tile talks to nothing else | The page answers only frames it made |
 | A workspace and the hub | HTTP to `hub:4400` on the workspace's own network, or HTTPS from elsewhere. A stream brings requests from the hub (`GET /api/workspace/triggers`), and everything else the runner sends | A workspace token, for one account |
-| A run and the server's open model | Chat completions in OpenAI's form, streamed (`POST /api/model/v1/chat/completions`). Only with `MODEL_URL` | The key of a run that is going |
 | A connector at home | The same, on paths of its own | A connector's token, for the tiles its person allowed |
+| A run and the server's open model | Chat completions in OpenAI's form, streamed (`POST /api/model/v1/chat/completions`). Only where the server has a model | The key of a run that is going |
+| The computer at home that has the server's open model | JSON, on requests that the computer makes and the hub answers once somebody asks something (`/api/model/computer/…`) | Its token, which it got for a code that works once |
 | `/api/mcp`, `/api/oauth/…` | Tool calls of an app, and its sign-in through a page where the person agrees. Only with `MCP=on` | A token that works there alone |
 | `PUT /api/publish/…` | A tile, its data, a site | A source's token, for exactly the names it was made for |
 | `/api/servers/inbox` | JSON, signed by the server's key ([RFC 9421](https://www.rfc-editor.org/rfc/rfc9421.html)). Only with `SERVERS=on` | A server that may take part |
@@ -87,7 +88,7 @@ flowchart LR
 
 ## What is not part of Tilee
 
-- **An AI model.** Every person brings their own agent and pays its vendor, or the operator puts an open model beside the hub, which other people's programs run ([decision 20](09-decisions.md#20-a-servers-own-model-is-asked-through-the-hub)).
+- **An AI model.** Every person brings their own agent and pays its vendor, or the server has an open model, beside the hub or on a computer at home, which other people's programs run ([decision 20](09-decisions.md#20-a-servers-own-model-is-asked-through-the-hub)).
 - **A dashboard, an alarm, or rules against misuse** for a large server. Tilee gives out numbers and events, and the operator's own program does the rest.
 - **TLS and certificates.** The proxy has them.
 - **Protection from the operator.** Whoever runs a server can read what is on it.

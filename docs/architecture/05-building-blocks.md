@@ -45,6 +45,7 @@ flowchart LR
 | **Link** | Lets a further machine's provisioner and workspaces reach the hub as if they stood beside it | `crates/link` |
 | **Picture** | Draws one picture from a stranger anew and ends, so that a file made to harm a decoder meets nothing of the hub's | `crates/pictures` |
 | **Embedding service** | Turns texts into vectors, for search by meaning, with a small model | `crates/embed`; the model is named in `embed/` |
+| **AI at home** | `tilee-ai`, for a computer with a graphics card: fetches llama.cpp and a model that fits, starts it, and answers what the hub asks. It runs on Windows, macOS and Linux and calls the hub, never the other way round | `crates/ai` |
 | **Speech service** | Turns what somebody said into words, for speaking to the assistant and the builder. Python, with a small model | `speech/` |
 
 Beside the programs:
@@ -244,11 +245,12 @@ A conversation by voice is the page's. It opens the microphone in the person's t
 
 ### Model
 
-`crates/model` lets the agents in the workspaces ask the open model of this server. A program that whoever runs the server chose has the model (`MODEL_URL`); a server without one has none of this area. What it speaks to agents is what most programs for models speak, so no agent is tied to it.
+`crates/model` lets the agents in the workspaces ask the open model of this server. Either a program has the model that whoever runs the server chose (`MODEL_URL`), or a computer that an administrator connected on the page, mostly one at home. What it speaks to agents is what most programs for models speak, so no agent is tied to it.
 
 | Offers | Hides |
 |---|---|
 | `Model::name`, `Model::with`: what it is called, and what a run needs to ask it | How much of a conversation fits, and how long an answer may be |
+| `Model::computer`: the code for a computer, what that computer is doing, and `ComputerChanged` | How a question gets to a computer that nobody can call, how its answer comes back in order, and when it counts as away |
 | Its routes, which ask the chat for whom a run acts by the key it brings | The program and its key, whose turn it is, that one account has one answer at a time, that a line now and then keeps a long wait alive, and what the program says when something is wrong |
 
 To the chat it is an agent of its own, `server`, beside the ones that people sign in to. The runner says whether the program for it is in the workspace, and the hub adds whether the account may use it, so an administrator's change reaches every open page at once. The hub keeps nothing of what is asked and answered, and the log says only that something failed and with which code.
@@ -503,6 +505,8 @@ flowchart LR
 **Provisioner.** `crates/provisioner` takes jobs from the hub and makes them so with Docker, whatever state it finds. From the hub it takes a job's kind, a handle and a token and nothing else: the image, limits, mounts and commands are its own settings, so that a hub in the wrong hands cannot start what it likes.
 
 **Link.** `crates/link` is one program for both ends. `machine` stands in for the hub on another computer: the provisioner finds its socket and the workspaces find `hub:4400` there. `gate` beside the hub lets in the machines the operator added and nobody else. What it carries it does not read.
+
+**AI at home.** `crates/ai` is one program without a window of its own, for somebody who does nothing but paste a line. `models` is the list it chooses from, `fetch` brings a file whole and unchanged or not at all, `engine` is all that is known of llama.cpp, `hub` holds the connection, and `computer` is what differs between the three systems. What it and the hub say to each other is in `crates/rules` (`computer`), with a number that both name, so that an old program is told that it is one.
 
 ## The page
 
