@@ -290,8 +290,8 @@ export const day = {
   'Times a day its tile may start it': 'So oft am Tag darf ihre Kachel sie starten',
   '1 to {max}. They count toward the daily limit of routine runs too.': '1 bis {max}. Diese Läufe zählen auch zum Tageslimit der Routine-Läufe.',
   // --- Proposals for everyone, through the server's App at the gallery's host ----------------------------
-  'Each of your tile chats has a topic of its own there; what you write in General goes to the assistant of your board.':
-    'Jeder deiner Kachel-Chats hat dort ein eigenes Thema; was du in „Allgemein“ schreibst, geht an den Assistenten deines Boards.',
+  'When you open a tile chat, the bot asks you in General whether it gets a topic of its own there; what you write in General goes to the assistant of your board.':
+    'Wenn du einen Kachel-Chat öffnest, fragt dich der Bot in „Allgemein“, ob er dort ein eigenes Thema bekommt; was du in „Allgemein“ schreibst, geht an den Assistenten deines Boards.',
   // --- The notices: the bell in the bar and its panel ---------------------------------------------
   'Notifications: a problem': 'Mitteilungen: ein Problem',
   'Notifications: something waits for you': 'Mitteilungen: etwas wartet auf dich',

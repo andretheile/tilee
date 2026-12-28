@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 use tilee_channels::{Channel, Message, TileChat, TileLine, To, WhyNot};
 use tilee_kit::{Answer, Refusal};
-use tilee_stand_ins::{Device, Trouble};
+use tilee_stand_ins::{Device, Said, Trouble};
 
 use crate::chat_of;
 use crate::hub::{Hub, MINUTE, NOW, World};
@@ -65,6 +65,10 @@ impl Assistant {
     }
 }
 
+fn labels(said: &Said) -> Vec<&str> {
+    said.buttons.iter().flatten().map(|(label, _)| &label[..]).collect()
+}
+
 impl World {
     /// What the bot says in a chat from here on, once there are so many texts in it.
     async fn says(&self, hub: &Hub, chat: i64, all: usize) -> Vec<String> {
@@ -95,6 +99,14 @@ impl World {
         hub.kit.work.settled().await;
     }
 
+    /// Presses a button of what the bot said last in a chat. What came on the screen, and what the message says now.
+    pub async fn presses(&self, hub: &Hub, chat: i64, label: &str) -> (String, Said) {
+        let said = self.telegram.said_to(chat).pop().unwrap();
+        let on_screen = self.telegram.on_screen(self.telegram.press(&said, label)).await;
+        hub.kit.work.settled().await;
+        (on_screen, self.telegram.said_to(chat).into_iter().find(|now| now.number == said.number).unwrap())
+    }
+
     pub async fn pair(&self, hub: &Hub, who: &str, chat: i64) -> String {
         let code = hub.code(who).await;
         self.write(hub, chat, &code).await
@@ -120,6 +132,11 @@ impl Hub {
 
     pub async fn chat_about(&self, who: &str, tile: &'static str) -> TileChat {
         self.kit.look(who, move |own| Ok(own.get(tile)?)).await.unwrap().unwrap()
+    }
+
+    /// Has the buttons below questions count, as they do once an area has the questions of people.
+    pub fn takes_presses(&self) {
+        self.channels.asks(|_, _| std::future::ready(Ok(None)), |_| std::future::ready(Ok(None)));
     }
 }
 
@@ -442,9 +459,14 @@ async fn a_chat_about_a_tile_has_its_topic() {
 
     telegram.with_topics(true);
     let hub = world.hub_with_bot().await;
+    hub.takes_presses();
     let assistant = Assistant::of(&hub);
-    let topic = telegram.once(|telegram| telegram.asked("createForumTopic").pop()).await;
+    // The person is asked first, in the chat itself.
+    let question = telegram.once(|telegram| telegram.said_to(BO).pop().filter(|said| !said.buttons.is_empty())).await;
     hub.kit.work.settled().await;
+    assert_eq!((question.topic, telegram.asked("createForumTopic").len()), (None, 0));
+    world.presses(&hub, BO, "Yes").await;
+    let topic = telegram.asked("createForumTopic").pop().unwrap();
     assert_eq!((&topic["chat_id"], &topic["name"]), (&json!(BO), &json!("Ferns")));
     let address = hub.channels.address_of_topic(&hub.chat_about("bo", "ferns").await).unwrap();
     let topic: i64 = address.strip_prefix("https://t.me/tilee_test_bot/").unwrap().parse().unwrap();
@@ -462,10 +484,14 @@ async fn a_chat_about_a_tile_has_its_topic() {
     world.says(&hub, BO, before + 1).await;
     assert_eq!(telegram.said_to(BO).pop().unwrap().topic, Some(topic));
 
-    // The person deletes it: it is said in the chat itself, and there is a new one.
+    // The person deletes it: it is said in the chat itself, and they are asked whether there is to be a new one.
     telegram.delete_topic(topic);
     hub.tell("bo", CHAT, ferns.clone()).await.unwrap();
-    assert_eq!((telegram.said_to(BO).pop().unwrap().text.as_str(), telegram.asked("createForumTopic").len()), ("Ferns\nWater us.", 2));
+    hub.later(0).await;
+    let [.., told, asked] = &telegram.said_to(BO)[..] else { panic!("two texts") };
+    assert_eq!((told.text.as_str(), asked.text.as_str(), telegram.asked("createForumTopic").len()), ("Ferns\nWater us.", question.text.as_str(), 1));
+    world.presses(&hub, BO, "Yes").await;
+    assert_eq!(telegram.asked("createForumTopic").len(), 2);
     let gone = write_in(topic, "Hello?");
     world.taken(&hub, gone).await;
     let answer = telegram.said_to(BO).pop().unwrap();
@@ -478,17 +504,125 @@ async fn a_chat_about_a_tile_has_its_topic() {
     hub.step(move |channels, everyone| Ok(channels.tile_chat_removed(everyone, "bo", &ferns)?)).await.unwrap();
     assert_eq!(telegram.topic(topic).unwrap().name, "Ferns (removed)");
 
-    // Another chat of the person's gets topics of its own.
-    hub.has("bo", about("bins", "Bins")).await;
-    world.pair(&hub, "bo", NOBODY).await;
+    // Another chat of the person's gets those that they said yes to, and they are asked for the others there.
+    for (tile, title, answer) in [("bins", "Bins", "Yes"), ("pets", "Pets", "No")] {
+        hub.has("bo", about(tile, title)).await;
+        world.presses(&hub, BO, answer).await;
+    }
+    telegram.write(NOBODY, &hub.code("bo").await);
+    telegram.once(|telegram| telegram.said_to(NOBODY).pop()).await;
+    hub.later(0).await;
     let last = telegram.asked("createForumTopic").pop().unwrap();
     assert_eq!((&last["chat_id"], &last["name"]), (&json!(NOBODY), &json!("Bins")));
+    let [paired, asked] = &telegram.said_to(NOBODY)[..] else { panic!("two texts") };
+    assert!(paired.text.starts_with("This chat is now paired") && asked.text.starts_with("Should your tile chat “Pets” get a topic"), "{asked:?}");
     // Without a chat none is made, and none is tried.
     hub.asks("bo", "DELETE", "/api/channels/telegram", Value::Null).await;
     let made = telegram.asked("createForumTopic").len();
     hub.has("bo", about("todo", "To do")).await;
     hub.later(60 * MINUTE).await;
     assert_eq!((telegram.asked("createForumTopic").len(), hub.kit.due_now::<TileChat>().await.unwrap().len()), (made, 0));
+}
+
+/// A server whose bot has topics, and Bo's chat with it.
+async fn with_topics() -> (World, Hub) {
+    let world = World::new().await;
+    world.telegram.with_topics(true);
+    let hub = world.hub_with_bot().await;
+    hub.people().await;
+    hub.takes_presses();
+    world.telegram.once(|telegram| telegram.asked("getUpdates").pop()).await;
+    world.pair(&hub, "bo", BO).await;
+    (world, hub)
+}
+
+#[tokio::test]
+async fn a_topic_is_made_only_after_a_yes() {
+    let (world, hub) = with_topics().await;
+    let made = || world.telegram.asked("createForumTopic").len();
+    let last = || world.telegram.said_to(BO).pop().unwrap();
+    hub.has("bo", chat_of("ferns", "See ferns.example")).await;
+    let question = last();
+    assert_eq!(question.text, "Should your tile chat “See ferns example” get a topic of its own here? Without one, what it tells you comes to General.");
+    assert_eq!((labels(&question), question.topic, made()), (vec!["Yes", "No"], None, 0));
+    // Without an answer none is made, and nobody asks again.
+    hub.later(60 * MINUTE).await;
+    assert_eq!((world.telegram.said_to(BO).len(), made()), (2, 0));
+
+    let (on_screen, now) = world.presses(&hub, BO, "No").await;
+    assert_eq!(on_screen, "“See ferns example” gets no topic here.");
+    assert_eq!(now.text, "“See ferns example” gets no topic here. What this tile chat tells you comes to General.");
+    hub.tell("bo", CHAT, Message::new("Water us.").said_in(&hub.chat_about("bo", "ferns").await)).await.unwrap();
+    assert_eq!((last().text.as_str(), last().topic, made()), ("See ferns.example\nWater us.", None, 0));
+
+    // They change their mind. A no that comes later, from another device, takes nothing away.
+    let late = world.telegram.press(&question, "No");
+    world.telegram.on_screen(late).await;
+    let yes = world.telegram.press(&now, "Make one after all");
+    assert_eq!(world.telegram.on_screen(yes).await, "“See ferns example” gets a topic of its own here.");
+    let late = world.telegram.press(&question, "No");
+    assert_eq!(world.telegram.on_screen(late).await, "“See ferns example” gets a topic of its own here.");
+    hub.kit.work.settled().await;
+    let now = world.telegram.said_to(BO).into_iter().find(|said| said.number == question.number).unwrap();
+    assert_eq!((now.text.as_str(), labels(&now).len(), made()), ("“See ferns example” gets a topic of its own here.", 0, 1));
+
+    // The chat about the tile is gone when they answer, and another chat's button does nothing here.
+    hub.has("bo", chat_of("bins", "Bins")).await;
+    hub.kit.change("bo", |own| Ok(own.delete::<TileChat>("bins")?)).await.unwrap();
+    let (on_screen, now) = world.presses(&hub, BO, "Yes").await;
+    assert_eq!((on_screen.as_str(), now.text.as_str(), labels(&now).len()), ("This tile chat is no longer there.", "This tile chat is no longer there.", 0));
+    world.pair(&hub, "anna", ANNA).await;
+    hub.has("anna", chat_of("todo", "Zu tun")).await;
+    let hers = world.telegram.said_to(ANNA).pop().unwrap();
+    assert_eq!(hers.text, "Soll dein Kachel-Chat „Zu tun“ hier ein eigenes Thema bekommen? Ohne eines kommt in „Allgemein“ an, was er dir schreibt.");
+    let his = world.telegram.press(&Said { chat: BO, ..hers }, "Ja");
+    assert_eq!((world.telegram.on_screen(his).await.as_str(), made()), ("This tile chat is no longer there.", 1));
+}
+
+#[tokio::test]
+async fn several_topics_are_one_question() {
+    let (world, hub) = World::with_bot().await;
+    let telegram = &world.telegram;
+    for (tile, title) in [("bins", "Bins"), ("ferns", "Ferns"), ("todo", "://")] {
+        hub.has("bo", chat_of(tile, title)).await;
+    }
+    world.pair(&hub, "bo", BO).await;
+    hub.kit.close().await;
+    drop(hub);
+
+    telegram.with_topics(true);
+    let hub = world.hub_with_bot().await;
+    hub.takes_presses();
+    let question = telegram.once(|telegram| telegram.said_to(BO).pop().filter(|said| !said.buttons.is_empty())).await;
+    assert!(question.text.starts_with("Which of your tile chats should get a topic of their own here?"), "{question:?}");
+    assert_eq!(labels(&question), ["Bins", "Ferns", "todo"]);
+    let (on_screen, now) = world.presses(&hub, BO, "Ferns").await;
+    assert_eq!((on_screen.as_str(), labels(&now)), ("“Ferns” gets a topic of its own here.", vec!["Bins", "✓ Ferns", "todo"]));
+    let (_, now) = world.presses(&hub, BO, "Bins").await;
+    assert_eq!(labels(&now), ["✓ Bins", "✓ Ferns", "todo"]);
+    hub.later(60 * MINUTE).await;
+    let names: Vec<_> = telegram.asked("createForumTopic").into_iter().map(|topic| topic["name"].clone()).collect();
+    assert_eq!((names, telegram.said_to(BO).len()), (vec![json!("Ferns"), json!("Bins")], 2));
+}
+
+#[tokio::test]
+async fn a_question_about_a_topic_that_does_not_go_comes_later() {
+    let (world, hub) = with_topics().await;
+    let said = || world.telegram.said_to(BO).len();
+    world.telegram.fail("sendMessage", Trouble::Refuse { status: 429, words: "Too Many Requests", retry_after: Some(60) });
+    hub.log();
+    hub.has("bo", chat_of("ferns", "Ferns")).await;
+    assert_eq!((said(), hub.log()), (1, vec!["telegram.topics-not-asked account=@bo reason=\"refused 429 Too Many Requests\"".to_owned()]));
+    hub.later(MINUTE).await;
+    assert_eq!(said(), 2);
+
+    // It counts among the messages of a day, and waits for the next when there were enough.
+    assert_eq!(hub.telegram_of("bo").await["sentToday"], 2);
+    hub.sql("UPDATE channel_days SET sent = 40".into()).await;
+    hub.has("bo", chat_of("bins", "Bins")).await;
+    assert_eq!(said(), 2);
+    hub.later(24 * 60 * MINUTE).await;
+    assert_eq!((said(), &hub.telegram_of("bo").await["sentToday"]), (3, &json!(1)));
 }
 
 #[tokio::test]
@@ -500,7 +634,9 @@ async fn a_topic_that_cannot_be_made_is_tried_again() {
     world.telegram.once(|telegram| telegram.asked("getUpdates").pop()).await;
     world.pair(&hub, "bo", BO).await;
     world.telegram.fail("createForumTopic", Trouble::Refuse { status: 400, words: "Bad Request: not now", retry_after: None });
+    hub.takes_presses();
     hub.has("bo", TileChat::new("ferns".to_owned().try_into().unwrap(), "Ferns", NOW)).await;
+    world.presses(&hub, BO, "Yes").await;
     hub.later(9 * MINUTE).await;
     assert_eq!(telegram(&world), 1);
     hub.later(MINUTE).await;

@@ -29,9 +29,11 @@ async fn the_topics_that_it_replaces_are_called_removed() {
     world.telegram.with_topics(true);
     let hub = world.hub_with_bot().await;
     hub.people().await;
+    hub.takes_presses();
     world.pair(&hub, "bo", BO).await;
     hub.has("bo", TileChat::new("ferns".to_owned().try_into().unwrap(), "Ferns", NOW)).await;
     hub.later(0).await;
+    world.presses(&hub, BO, "Yes").await;
     let ferns = hub.chat_about("bo", "ferns").await;
     let topic = |chat: &TileChat| hub.channels.address_of_topic(chat).unwrap().rsplit('/').next().unwrap().parse::<i64>().unwrap();
     let before = topic(&ferns);
@@ -46,7 +48,10 @@ async fn the_topics_that_it_replaces_are_called_removed() {
     let said = world.telegram.said_to(BO).len();
     archive.read(serde_json::Map::new()).unwrap().put(&hub.kit, How::new(&hub.kit, "bo".into(), true, With::default(), None)).await.unwrap();
     hub.later(1000).await;
-    assert_eq!(world.telegram.said_to(BO)[said..].iter().map(|said| (said.text.as_str(), said.topic)).collect::<Vec<_>>(), [("Good morning.", None)]);
+    let [morning, asked] = &world.telegram.said_to(BO)[said..] else { panic!("what waited, and a question") };
+    assert_eq!((morning.text.as_str(), morning.topic), ("Good morning.", None));
+    assert!(asked.text.starts_with("Should your tile chat “Bins” get a topic"), "{asked:?}");
     assert_eq!(world.telegram.topic(before).unwrap().name, "Ferns (removed)");
+    world.presses(&hub, BO, "Yes").await;
     assert_ne!(topic(&hub.chat_about("bo", "bins").await), before);
 }
