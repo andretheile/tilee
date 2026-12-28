@@ -22,6 +22,8 @@ words! {
         Antigravity = "antigravity",
         Copilot = "copilot",
         Opencode = "opencode",
+        /// The open model that the server itself has. Nobody signs in to it: whoever runs the server says who may use it.
+        Server = "server",
     }
 }
 
@@ -57,8 +59,31 @@ checked_text! {
 }
 
 checked_text! {
+    /// What a run of the server's own AI shows to the hub for each word of the model: `bm_` and 32 random bytes in
+    /// base64url. It ends with the run and opens nothing else, as the program that has it is the agent's.
+    ModelKey, check_model_key, Not
+}
+
+checked_text! {
+    /// The name by which the program that runs the server's model knows it, such as `qwen3.5:32b` or `Qwen/Qwen3.5-27B`.
+    /// People see it, and it is a part of a name in the agent's configuration.
+    ServedName, check_served_name, Not
+}
+
+checked_text! {
     /// The name of a level at which an agent thinks. Which there are, each agent's CLI knows, and the hub.
     Effort, check_effort, Not
+}
+
+/// The model of the server, for one run of [`Agent::Server`].
+#[derive(Clone, Serialize, Deserialize)]
+pub struct ServedModel {
+    pub name: ServedName,
+    /// How many tokens a conversation and its next answer have together.
+    pub context: u32,
+    /// How many of them one answer has at most.
+    pub answer: u32,
+    pub key: ModelKey,
 }
 
 /// The name of a model as one agent takes it ([`Agent::model`]). It is given to the agent's CLI after its own switch,
@@ -82,6 +107,8 @@ pub enum NoModelName {
     SlashOfCodex,
     #[error("OpenCode takes a model as provider/model, such as openrouter/anthropic/claude-sonnet-4")]
     NoProvider,
+    #[error("the server's own AI has the model that the server runs, and no other")]
+    TheServers,
 }
 
 /// Why a run has no answer.
@@ -136,7 +163,13 @@ impl Agent {
             Self::Antigravity => "Google AI",
             Self::Copilot => "GitHub Copilot",
             Self::Opencode => "OpenCode",
+            Self::Server => "Server AI",
         }
+    }
+
+    /// Whether its person signs in to it. The server's own AI is there for whoever may use it.
+    pub fn has_sign_in(self) -> bool {
+        self != Self::Server
     }
 
     /// The model that a name stands for with this agent. A name such as `provider/model` is one only for OpenCode, which
@@ -145,10 +178,11 @@ impl Agent {
         if !(1..=ModelName::MAX).contains(&units(name)) {
             return Err(NoModelName::Length);
         }
-        if name.split('/').count() > ModelName::PARTS || !name.split('/').all(ModelName::is_part) || name.contains("..") || name.contains(":/") {
+        if !ModelName::has_form(name, ModelName::PARTS) {
             return Err(NoModelName::Form);
         }
         match (self, name.split_once('/')) {
+            (Self::Server, _) => Err(NoModelName::TheServers),
             (Self::Opencode, None) => Err(NoModelName::NoProvider),
             (Self::Opencode, Some(_)) | (Self::Codex, Some(("ollama" | "lmstudio", _))) | (_, None) => Ok(ModelName(name.to_owned())),
             (Self::Codex, Some(_)) => Err(NoModelName::SlashOfCodex),
@@ -176,6 +210,10 @@ impl ModelName {
     const MAX: usize = 128;
     /// `openrouter/anthropic/claude-sonnet-4` has three.
     const PARTS: usize = 4;
+
+    fn has_form(name: &str, parts: usize) -> bool {
+        name.split('/').count() <= parts && name.split('/').all(Self::is_part) && !name.contains("..") && !name.contains(":/")
+    }
 
     /// A part never begins as an option does; the brackets are for names such as `sonnet[1m]`.
     fn is_part(part: &str) -> bool {
@@ -230,9 +268,35 @@ impl RunToken {
     pub const PREFIX: &str = "br_";
 }
 
+impl ModelKey {
+    pub const PREFIX: &str = "bm_";
+}
+
+impl ServedModel {
+    /// Where the hub answers for it, as services for models do: `<this>/chat/completions`.
+    pub const AT: &str = "/api/model/v1";
+}
+
 fn check_run_token(text: &str) -> Result<(), Not> {
-    let is_random = |random: &str| random.len() == 43 && random.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
     if text.strip_prefix(RunToken::PREFIX).is_some_and(is_random) { Ok(()) } else { Err(Not("the token of a run")) }
+}
+
+fn check_model_key(text: &str) -> Result<(), Not> {
+    if text.strip_prefix(ModelKey::PREFIX).is_some_and(is_random) { Ok(()) } else { Err(Not("a key for the server's model")) }
+}
+
+fn is_random(text: &str) -> bool {
+    text.len() == 43 && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// An agent has the name of its provider before it, which is one more part.
+fn check_served_name(text: &str) -> Result<(), Not> {
+    let is_name = (1..=ServedName::MAX).contains(&text.len()) && ModelName::has_form(text, ModelName::PARTS - 1);
+    if is_name { Ok(()) } else { Err(Not("the name of a model")) }
+}
+
+impl ServedName {
+    const MAX: usize = 100;
 }
 
 fn check_effort(text: &str) -> Result<(), Not> {
@@ -330,5 +394,19 @@ mod tests {
     fn a_runs_token_is_told_from_every_other() {
         let token = |prefix: &str, length: usize| RunToken::try_from(format!("{prefix}{}", "a".repeat(length))).is_ok();
         assert_eq!([token("br_", 43), token("bw_", 43), token("br_", 42), token("br_", 44), token("", 46)], [true, false, false, false, false]);
+        let key = |prefix: &str| ModelKey::try_from(format!("{prefix}{}", "a".repeat(43))).is_ok();
+        assert_eq!([key("bm_"), key("br_")], [true, false]);
+    }
+
+    #[test]
+    fn the_servers_own_model_is_chosen_by_nobody_and_has_a_plain_name() {
+        assert_eq!(Agent::Server.model("qwen3.5:32b"), Err(NoModelName::TheServers));
+        let is_name = |name: &str| ServedName::try_from(name.to_owned()).is_ok();
+        for good in ["muse-glimmer-1.5-30b", "qwen3.5:32b", "Qwen/Qwen3.5-27B", "org/Qwen/Qwen3.5-27B"] {
+            assert!(is_name(good), "{good}");
+        }
+        for bad in ["", "-x", "a/b/c/d", "a b", "../x", "http://x", "/models/x.gguf", &"a".repeat(101)] {
+            assert!(!is_name(bad), "{bad}");
+        }
     }
 }

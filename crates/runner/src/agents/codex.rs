@@ -18,7 +18,7 @@ pub const CODEX: Cli = Cli {
     env: &[],
     internet: &[Level::Off, Level::Search, Level::Open],
     separation: 2,
-    login: (Call::new("codex", &["login", "status"], 20), login),
+    login: Some((Call::new("codex", &["login", "status"], 20), login)),
     models: None,
     sign_in: Some(SignIn {
         args: &["login", "--device-auth"],
@@ -116,7 +116,7 @@ impl Reader for Lines {
             "turn.completed" => heard.has_answered(""),
             "turn.failed" => {
                 let message = Some(text(&line["error"]["message"])).filter(|message| !message.is_empty()).unwrap_or("the turn failed");
-                heard.has_failed(Wrong { kind: kind_in(message).or(self.trouble), message: message.to_owned() });
+                heard.has_failed(Wrong::of(kind_in(message).or(self.trouble), message));
             }
             _ => {}
         }
@@ -223,7 +223,7 @@ mod tests {
         let word = |lines: &[Value]| hear(Box::<Lines>::default(), lines).1.word;
         let error = |message: &str| json!({ "type": "error", "message": message });
         let failed = json!({ "type": "turn.failed", "error": { "message": "It stopped." } });
-        assert_eq!(word(&[error("unexpected status 401"), failed.clone()]), Some(Err(Wrong { kind: Some(ErrorKind::Auth), message: "It stopped.".into() })));
+        assert_eq!(word(&[error("unexpected status 401"), failed.clone()]), Some(Err(Wrong::of(Some(ErrorKind::Auth), "It stopped."))));
         assert_eq!(word(&[failed]), Some(Err(Wrong::new("It stopped."))));
         assert_eq!(word(&[error("one"), error("two")]), Some(Err(Wrong::new("ChatGPT: two"))));
     }

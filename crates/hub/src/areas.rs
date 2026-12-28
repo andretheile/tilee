@@ -14,6 +14,7 @@ use tilee_kit::archive::Archive;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, Commands, Kit, Refusal, Routes, Who};
 use tilee_mail::Post;
+use tilee_model::Model;
 use tilee_net::Net;
 use tilee_rules::Language;
 use tilee_rules::board::Board as Layout;
@@ -58,7 +59,8 @@ impl Areas {
         let of_boards = boards.clone();
         channels.titles(move |account, tile, language| title(of_boards.clone(), account, tile, language));
         let workbench = Arc::new(Workbench::new(kit, env, &channels, &workspaces, &boards)?);
-        let chat = Chat::new(kit, &workspaces, &boards, &channels, &workbench);
+        let model = Model::read(kit, env, net)?;
+        let chat = Chat::new(kit, &workspaces, &boards, &channels, &workbench, model);
         if let Some(tools) = tilee_apps::tools_at(env, &kit.settings)? {
             chat.keeps_from(tools);
         }

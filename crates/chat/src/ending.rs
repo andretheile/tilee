@@ -177,7 +177,7 @@ impl Chat {
     /// one goes.
     pub(crate) fn end(&self, own: &Own<'_>, mut kept: Kept, error: Option<RunError>, mut end: End) -> Answer<Run> {
         let had_gone = kept.run.status == Status::Running;
-        kept.token = None;
+        (kept.token, kept.model_key) = (None, None);
         kept.run.ended_at = Some(own.now());
         kept.run.status = match error.as_ref().map(|error| error.kind) {
             None => Status::Done,

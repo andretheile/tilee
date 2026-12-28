@@ -6,6 +6,7 @@ mod checks;
 mod operator;
 mod report;
 mod routes;
+mod server;
 mod signing;
 
 use std::sync::Arc;
@@ -93,7 +94,7 @@ impl Chat {
     /// Has the account's workspace sign out all agents that are signed in, and returns once it did or went away. One that
     /// is not there, or sleeps, is not asked.
     pub async fn signs_out(&self, account: &str) -> Answer<()> {
-        let signed_in = self.kit.look(account, |own| Ok(Report::of(own)?.agents().filter(|(_, state)| state.is_signed_in()).map(|(agent, _)| agent).collect::<Vec<_>>()));
+        let signed_in = self.kit.look(account, |own| Ok(Report::of(own)?.agents().filter(|(agent, state)| agent.has_sign_in() && state.is_signed_in()).map(|(agent, _)| agent).collect::<Vec<_>>()));
         let mut asked = Vec::new();
         for agent in signed_in.await? {
             // It went away.
@@ -131,11 +132,14 @@ impl Chat {
         own.put(report)?;
         let mut is_new = !report.is_like(&before);
         for (agent, state) in report.agents() {
-            let mut access = Access::of(own, agent)?;
             let was_signed_in = before.get(agent).is_some_and(|state| state.signed_in == Some(true));
             if state.is_signed_in() && !was_signed_in {
                 self.is_news(own, SignedIn { account: own.id().into(), agent, on_page: false });
             }
+            if !agent.has_sign_in() {
+                continue;
+            }
+            let mut access = Access::of(own, agent)?;
             match state.signed_in {
                 // It signed in without the hub, which may have been away: its time runs from now, and not from when the
                 // runner saw it.
@@ -169,19 +173,32 @@ impl Chat {
     }
 
     /// Has the one agent that is signed in answer, where none was chosen or the chosen one is known to be signed out. An
-    /// agent that cannot say it is never taken so, and stays when its person chose it.
+    /// agent that cannot say it is never taken so, and stays when its person chose it. The server's own AI answers where
+    /// nobody is signed in to another, and until somebody is, unless its person chose it.
     fn chooses_the_only_one(&self, own: &Own<'_>, report: &Report, before: &Report) -> Answer<bool> {
-        let mut signed_in = report.agents().filter(|(_, state)| state.is_signed_in()).map(|(agent, _)| agent);
-        let (Some(only), None) = (signed_in.next(), signed_in.next()) else { return Ok(false) };
-        let chosen = Chosen::of(own)?.map(|(agent, _)| agent);
-        if chosen == Some(only) || chosen.and_then(|agent| report.get(agent)).is_some_and(|state| state.installed && state.signed_in.is_none()) {
-            return Ok(false);
+        let is_there = |agent: Agent| report.get(agent).is_some_and(State::is_signed_in);
+        let mut signed_in = Agent::ALL.into_iter().filter(|agent| agent.has_sign_in() && is_there(*agent));
+        let only = match (signed_in.next(), signed_in.next()) {
+            (Some(only), None) => only,
+            (None, _) if is_there(Agent::Server) => Agent::Server,
+            _ => return Ok(false),
+        };
+        let mut from = None;
+        if let Some((chosen, by)) = Chosen::of(own)? {
+            let cannot_say = report.get(chosen).is_some_and(|state| state.installed && state.signed_in.is_none());
+            if chosen == only || cannot_say || (is_there(chosen) && by == ChosenBy::User) {
+                return Ok(false);
+            }
+            from = Some(chosen).filter(|agent| !is_there(*agent) && before.get(*agent).is_some_and(|state| state.signed_in == Some(true)));
         }
-        let from = chosen.filter(|agent| before.get(*agent).is_some_and(|state| state.signed_in == Some(true)));
         Chosen::is(own, only, if from.is_some() { ChosenBy::Takeover } else { ChosenBy::Only })?;
         if let Some(from) = from {
+            let says = || match from {
+                Agent::Server => say!("chat.server_ai_gone", agent = only.label()),
+                from => say!("chat.took_over", agent = only.label(), from = from.label()),
+            };
             for conversation in conversations(own)? {
-                self.notice(own, conversation, Notice::Agent, say!("chat.took_over", agent = only.label(), from = from.label()))?;
+                self.notice(own, conversation, Notice::Agent, says())?;
             }
         }
         Ok(true)

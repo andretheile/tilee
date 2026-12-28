@@ -24,6 +24,8 @@ pub(crate) struct Details {
     pub state: State,
     /// The person may use the builder.
     pub builder: bool,
+    /// An administrator gave it the server's own model.
+    pub model: bool,
     /// An agent was signed in once in its workspace.
     pub agent_connected: bool,
 }
@@ -78,7 +80,7 @@ pub(crate) fn details(everyone: &Everyone<'_>) -> Result<Vec<Details>> {
            (SELECT s.state FROM workspace_sleep s WHERE s.user_id = u.id), (SELECT s.last_seen_at FROM workspace_state s WHERE s.user_id = u.id),
            CASE u.kind WHEN 'page' THEN g.at ELSE p.at END,
            EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id = u.id), u.suspended_at IS NOT NULL, u.builder_off_at IS NULL,
-           EXISTS (SELECT 1 FROM onboarding o WHERE o.user_id = u.id AND o.connected_at IS NOT NULL)
+           EXISTS (SELECT 1 FROM onboarding o WHERE o.user_id = u.id AND o.connected_at IS NOT NULL), u.model_given_at IS NOT NULL
          FROM users u
          LEFT JOIN account_addresses a ON a.user_id = u.id
          LEFT JOIN invited i ON i.used_by = u.id
@@ -111,6 +113,7 @@ pub(crate) fn details(everyone: &Everyone<'_>) -> Result<Vec<Details>> {
             },
             builder: row.get(16)?,
             agent_connected: row.get(17)?,
+            model: row.get(18)?,
             account,
         })
     })?;

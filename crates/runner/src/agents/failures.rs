@@ -8,6 +8,7 @@ use std::sync::LazyLock;
 use regex::{RegexSet, RegexSetBuilder};
 use serde_json::Value;
 use tilee_rules::agents::{Agent, ErrorKind, RunError};
+use tilee_rules::said::Sentence;
 use tilee_rules::text::{line, trim};
 use tilee_workspace::refusal::Refusal;
 
@@ -82,9 +83,9 @@ pub fn kind_of_status(status: &Value) -> Option<ErrorKind> {
 }
 
 /// What the CLI says went wrong. `errors` is what it printed beside.
-pub fn said(Wrong { kind, message }: Wrong, errors: &str) -> RunError {
-    let kind = kind.or_else(|| kind_in(&message)).or_else(|| kind_in(errors)).unwrap_or(ErrorKind::Crash);
-    RunError { kind, message: line(&message, MESSAGE), message_said: None }
+pub fn said(Wrong { kind, message: Sentence { text, said } }: Wrong, errors: &str) -> RunError {
+    let kind = kind.or_else(|| kind_in(&text)).or_else(|| kind_in(errors)).unwrap_or(ErrorKind::Crash);
+    RunError { kind, message: line(&text, MESSAGE), message_said: said }
 }
 
 /// It ended without a word of what came of it. `said` is what it had said until then.
@@ -147,7 +148,7 @@ mod tests {
 
     #[test]
     fn what_it_printed_beside_may_say_what_kind_it_is() {
-        let wrong = |kind| Wrong { kind, message: "It did not work.".into() };
+        let wrong = |kind| Wrong::of(kind, "It did not work.");
         assert_eq!(said(wrong(None), "quota exceeded").kind, ErrorKind::RateLimit);
         assert_eq!(said(wrong(Some(ErrorKind::Auth)), "quota exceeded").kind, ErrorKind::Auth);
         assert_eq!(said(wrong(None), "").kind, ErrorKind::Crash);

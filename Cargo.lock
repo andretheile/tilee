@@ -1929,6 +1929,7 @@ dependencies = [
  "tilee-disk",
  "tilee-kit",
  "tilee-mail",
+ "tilee-model",
  "tilee-net",
  "tilee-rules",
  "tilee-stand-ins",
@@ -2055,6 +2056,7 @@ dependencies = [
  "tilee-gallery",
  "tilee-kit",
  "tilee-mail",
+ "tilee-model",
  "tilee-net",
  "tilee-rules",
  "tilee-stand-ins",
@@ -2152,6 +2154,7 @@ dependencies = [
  "tilee-gallery",
  "tilee-kit",
  "tilee-mail",
+ "tilee-model",
  "tilee-net",
  "tilee-rules",
  "tilee-scripts",
@@ -2252,6 +2255,24 @@ dependencies = [
  "tilee-stand-ins",
  "tilee-storage",
  "tilee-workspaces",
+ "tokio",
+ "tower-service",
+]
+
+[[package]]
+name = "tilee-model"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tilee-kit",
+ "tilee-net",
+ "tilee-rules",
+ "tilee-stand-ins",
  "tokio",
  "tower-service",
 ]

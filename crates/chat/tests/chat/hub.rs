@@ -21,6 +21,7 @@ use tilee_kit::live::Topic;
 use tilee_kit::settings::Env;
 use tilee_kit::{Account, Answer, Caller, Clock, Kit, Log, Own, Record, Routes, Tuning, secrets};
 use tilee_mail::Post;
+use tilee_model::Model;
 use tilee_net::{Net, Parts};
 use tilee_stand_ins::TelegramStandIn;
 use tilee_storage::Outcome;
@@ -148,6 +149,13 @@ impl Hub {
         (hub, telegram)
     }
 
+    /// The same with a model of the server's own at this address, which Anna's workspace has the program for.
+    pub async fn with_model(at: std::net::SocketAddr) -> Self {
+        let hub = Self::on(Arc::new(tempfile::tempdir().unwrap()), &[], &[("MODEL_URL", &format!("http://{at}")), ("MODEL_NAME", "org/glimmer:30b")]);
+        hub.people().await;
+        hub
+    }
+
     async fn people(&self) {
         let session = secrets::hash("annas");
         let [annas, clubs] = ["bw_anna", "bw_club"].map(secrets::hash);
@@ -185,6 +193,12 @@ impl Hub {
         Self::on(self.data, &[], &[])
     }
 
+    /// The same, with the server's own model at this address.
+    pub async fn again_with(self, model: std::net::SocketAddr) -> Self {
+        self.kit.close().await;
+        Self::on(self.data, &[], &[("MODEL_URL", &format!("http://{model}")), ("MODEL_NAME", "org/glimmer:30b")])
+    }
+
     fn on(data: Arc<TempDir>, waits: &[(&str, u64)], more: &[(&str, &str)]) -> Self {
         let env: Env =
             [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("WIDGET_ORIGIN", TILES)].into_iter().chain(more.iter().copied()).collect();
@@ -203,7 +217,7 @@ impl Hub {
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
         let workbench = Arc::new(Workbench::new(&kit, &env, &channels, &workspaces, &boards).unwrap());
-        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench);
+        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench, Model::read(&kit, &env, &net).unwrap());
         let routines = Arc::<Mutex<HashMap<&'static str, Standing>>>::default();
         let stand = Arc::clone(&routines);
         chat.asks_routines(move |_, id| Ok(Some(stand.lock().unwrap().get(id).cloned().unwrap_or_default())));

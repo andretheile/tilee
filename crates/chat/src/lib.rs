@@ -64,6 +64,7 @@ use tilee_boards::{Board, Boards, Stored};
 use tilee_channels::{Channel, Channels};
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Account, Answer, By, Caller, Deleting, Everyone, Kit, Own, Refusal, Routes, RunKind, Time, Turns};
+use tilee_model::Model;
 use tilee_rules::agents::Agent;
 use tilee_rules::internet::Level;
 use tilee_rules::names::TileName;
@@ -79,7 +80,7 @@ use tokio::time::sleep;
 use agents::{Checks, SignIns};
 use ending::End;
 use files::Files;
-use going::{Going, Its};
+use going::{Going, Its, Secrets};
 use message::Message;
 use playbooks::{OnBoard, Switches};
 use run::{Kept, Underway};
@@ -103,6 +104,8 @@ pub struct Chat {
     boards: Boards,
     channels: Channels,
     workbench: Arc<Workbench>,
+    /// The open model that the server itself has, if it has one.
+    model: Option<Model>,
     files: Arc<Files>,
     asks: Arc<Asks>,
     going: Arc<Going>,
@@ -180,7 +183,7 @@ pub struct Ended {
     pub told_on: Vec<Channel>,
 }
 
-/// News: an agent of the account is signed in.
+/// News: an agent of the account is signed in, or the server's own AI is there for it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SignedIn {
     pub account: Arc<str>,
@@ -202,13 +205,14 @@ const ENDING: Duration = Duration::from_secs(5);
 
 impl Chat {
     #[must_use]
-    pub fn new(kit: &Arc<Kit>, workspaces: &Workspaces, boards: &Boards, channels: &Channels, workbench: &Arc<Workbench>) -> Self {
+    pub fn new(kit: &Arc<Kit>, workspaces: &Workspaces, boards: &Boards, channels: &Channels, workbench: &Arc<Workbench>, model: Option<Model>) -> Self {
         let chat = Self {
             kit: Arc::clone(kit),
             workspaces: workspaces.clone(),
             boards: boards.clone(),
             channels: channels.clone(),
             workbench: Arc::clone(workbench),
+            model,
             files: Files::new(kit, workbench),
             asks: Arc::default(),
             going: Arc::default(),
@@ -473,7 +477,7 @@ impl Chat {
                 let look = self.kit.look(&Arc::clone(&account), move |own| {
                     for kept in Underway::of(own)?.going() {
                         let its = Its { account: Arc::clone(&account), run: kept.run.id.as_str().into(), kind: kept.kind() };
-                        going.went_on(its, kept.token.unwrap_or_default(), own.now());
+                        going.went_on(its, Secrets { token: kept.token.unwrap_or_default(), model_key: kept.model_key }, own.now());
                     }
                     Ok(())
                 });

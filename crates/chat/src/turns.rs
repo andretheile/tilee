@@ -7,7 +7,7 @@ use tilee_boards::{Board, View};
 use tilee_channels::TileChat;
 use tilee_kit::{Account, Answer, Everyone, Own, Refusal, secrets};
 use tilee_rules::Language;
-use tilee_rules::agents::{Agent, RunToken, label};
+use tilee_rules::agents::{Agent, ModelKey, RunToken, label};
 use tilee_rules::run_paths::RunKind;
 use tilee_rules::say;
 use tilee_rules::triggers::{self, AgentRun, Id, RunCancel, RunNotes};
@@ -17,7 +17,7 @@ use tilee_workspaces::{Outcome, Trigger};
 use crate::agents::{self, held_back};
 use crate::conversation::{Conversation, Mode};
 use crate::ending::End;
-use crate::going::Its;
+use crate::going::{Its, Secrets};
 use crate::message::{Message, Notice, one_of};
 use crate::run::{ErrorKind, Internet, Kept, Origin, Run, RunError, Status, Underway};
 use crate::settings::{Kind, internet, setting};
@@ -37,6 +37,8 @@ struct Ahead {
 struct Between {
     run: String,
     has_builder: bool,
+    /// The account may use the model that the server has.
+    has_model: bool,
     language: Option<Language>,
     settled: Vec<Settled>,
 }
@@ -104,7 +106,7 @@ impl Chat {
             account,
             move |everyone| {
                 let may = mode == Mode::Builder || asks.follows_what_it_may(everyone, &of)?;
-                if may { Between::of(everyone, &of, ahead, settled) } else { Ok(None) }
+                if may { asks.between(everyone, &of, ahead, settled) } else { Ok(None) }
             },
             move |own, between| match between {
                 Some(between) => chat.begin(own, mode, &board, &between),
@@ -166,8 +168,16 @@ impl Chat {
         let internet = internet(own, kind, its_own)?;
         kept.run.internet = internet.as_ref().map(|(asked, _)| Internet { asked: *asked, given: None, note: None, note_said: None });
         let (token, now) = (format!("{}{}", RunToken::PREFIX, secrets::random_secret()), own.now());
-        let hash = secrets::hash(&token);
-        kept.token = Some(hash.clone());
+        let made = |_| Refusal::impossible("a secret that no run would take");
+        let served_model = match (&self.model, agent) {
+            (Some(model), Agent::Server) => {
+                let key: ModelKey = format!("{}{}", ModelKey::PREFIX, secrets::random_secret()).try_into().map_err(made)?;
+                Some(model.with(key))
+            }
+            _ => None,
+        };
+        let has = Secrets { token: secrets::hash(&token), model_key: served_model.as_ref().map(|model| secrets::hash(&model.key)) };
+        (kept.token, kept.model_key) = (Some(has.token.clone()), has.model_key.clone());
         (kept.run.status, kept.run.started_at) = (Status::Running, Some(now));
         let prompt = kept.prompt.take();
 
@@ -194,7 +204,7 @@ impl Chat {
             },
             model: kept.setting.model.clone(),
             effort: kept.setting.effort.clone(),
-            run_token: token.try_into().map_err(|_| Refusal::impossible("a token that no run would take"))?,
+            run_token: token.try_into().map_err(made)?,
             internet: internet.map_or_else(Default::default, |(level, sites)| triggers::Internet { level: Some(level), sites }),
             raw: kept.raw,
             own_mcp: self.asks.apps_tools.get().cloned(),
@@ -202,11 +212,12 @@ impl Chat {
             language: between.language,
             notes,
             routine: kept.run.routine.as_ref().map(|routine| triggers::Routine { id: routine.id.clone(), title: routine.title.clone(), quiet: kept.quiet }),
+            served_model,
         };
         store::keep_run(own, &kept)?;
         let its = Its { account: own.id().into(), run: kept.run.id.as_str().into(), kind: kept.kind() };
         let going = Arc::clone(&self.going);
-        own.after(move || going.begins(its, hash, now));
+        own.after(move || going.begins(its, has, now));
         self.show_run(own, &kept.run)?;
         Ok(Begun::Goes(Box::new(Goes { waited: now.0 - kept.taken_at.0, run: kept.run, prompt, introduces, left_out, agent_run: Trigger::new(agent_run) })))
     }
@@ -245,7 +256,8 @@ impl Chat {
         if introduces {
             introduced(own, &kept.run.conversation, None)?;
         }
-        (kept.run.status, kept.run.started_at, kept.token, kept.prompt) = (Status::Queued, None, None, prompt);
+        (kept.run.status, kept.run.started_at, kept.prompt) = (Status::Queued, None, prompt);
+        (kept.token, kept.model_key) = (None, None);
         store::keep_run(own, &kept)?;
         let (going, id) = (Arc::clone(&self.going), kept.run.id.clone());
         own.after(move || going.over(&id));
@@ -302,6 +314,9 @@ fn its_agent(own: &Own<'_>, kept: &Kept, message: Option<&Message>, between: &Be
     if run.conversation == Conversation::Builder && !between.has_builder {
         return Ok(Err(RunError::new(ErrorKind::Cancelled, say!("chat.cancelled_before"))));
     }
+    if agent == Agent::Server && !between.has_model {
+        return Ok(Err(RunError::new(ErrorKind::Unavailable, say!("chat.no_server_ai"))));
+    }
     Ok(match held_back(own, agent)? {
         Some(why) => Err(RunError::new(ErrorKind::Unavailable, say!("chat.not_started", reason = agents::NoAgent::sentence(why)))),
         None => Ok(agent),
@@ -320,14 +335,15 @@ pub(crate) fn introduced(own: &Own<'_>, conversation: &Conversation, listener: O
     Ok(())
 }
 
-impl Between {
+impl Chat {
     /// Nothing for an account that is not served, whose runs do not begin.
-    fn of(everyone: &Everyone<'_>, account: &str, Ahead { run, person, .. }: Ahead, settled: Vec<Settled>) -> Answer<Option<Self>> {
+    fn between(&self, everyone: &Everyone<'_>, account: &str, Ahead { run, person, .. }: Ahead, settled: Vec<Settled>) -> Answer<Option<Between>> {
         if everyone.state(account)? != State::Served {
             return Ok(None);
         }
         let language = everyone.choices(account)?.and_then(|choices| choices.language?.parse().ok());
         let has_builder = everyone.choices(&person)?.is_some_and(|choices| choices.builder);
-        Ok(Some(Self { run, has_builder, language, settled }))
+        let has_model = self.model_for(everyone, account)?.is_some();
+        Ok(Some(Between { run, has_builder, has_model, language, settled }))
     }
 }

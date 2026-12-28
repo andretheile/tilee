@@ -12,6 +12,7 @@ mod playbooks;
 mod proposals;
 mod runs;
 mod settings;
+mod server;
 mod signing;
 mod tile_chats;
 mod tiles;

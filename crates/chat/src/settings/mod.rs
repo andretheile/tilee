@@ -221,7 +221,7 @@ pub(crate) fn models(own: &Account<'_>, agent: Agent) -> Answer<Vec<String>> {
             "gpt-5.3-codex", "mai-code-2", "mai-code-2-flash", "mai-code-1.1-flash", "gemini-4-neon", "gemini-4-hydrogen", "gemini-4-carbon",
             "gemini-4-argon", "gemini-3.8-flash", "grok-4.7", "grok-4.6", "kimi-k3",
         ],
-        Agent::Codex | Agent::Grok | Agent::Antigravity | Agent::Opencode => &[],
+        Agent::Codex | Agent::Grok | Agent::Antigravity | Agent::Opencode | Agent::Server => &[],
     };
     let mut models = Report::of(own)?.get(agent).map(|state| state.models.clone()).unwrap_or_default();
     for model in known {
@@ -240,5 +240,7 @@ pub(crate) fn efforts(agent: Agent) -> &'static [&'static str] {
         Agent::Codex => &["low", "medium", "high", "xhigh", "max", "ultra"],
         Agent::Grok | Agent::Copilot => &["none", "minimal", "low", "medium", "high", "xhigh", "max"],
         Agent::Opencode => &["minimal", "low", "medium", "high", "xhigh", "max"],
+        // Whoever runs the server decides that with the model.
+        Agent::Server => &[],
     }
 }
