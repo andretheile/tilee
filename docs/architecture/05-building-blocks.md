@@ -282,7 +282,7 @@ The commands `sleep`, `wake` and `busy` need what only the running hub knows. Th
 | `ask`: a question to a person in Telegram, with a button for each answer; `asks`: the area that has the questions says what one says, and does what a press is for | That its words are made when it goes, whose press it is, that two of one person come in their order, and somebody who presses without end |
 | `files`: the area that has the files that assistants give says what one is called, and brings it. `Message::with_files` takes them along | What becomes of a file on each way, that a file never holds up a text nor makes one go twice, and turns between accounts |
 | `show_line`, `reaches_phone`: a tile's line for today on a phone | How the hub frames it, and that nobody puts a link into it |
-| `TileChat`, `tile_chat_removed`, `address_of_topic`: a chat about a tile, and its topic in Telegram | When a topic is made, renamed or made anew, and what becomes of it when an archive replaces the chats (`archive`) |
+| `TileChat`, `tile_chat_removed`, `address_of_topic`: a chat about a tile, and its topic in Telegram | That a person is asked before one is made, when it is made, renamed or made anew, and what becomes of it when an archive replaces the chats (`archive`) |
 | `Remark`: news that there is something to read on the board, such as why a message did not arrive | |
 | The routes of Settings, Notifications, and of the bell | Whose browser a device was before, how a code pairs a chat, and what strangers are told |
 

@@ -1,5 +1,5 @@
 //! What is kept of a chat about a tile. It belongs to the chat, but for its topic in the person's chat with the bot, which
-//! is made and followed here.
+//! is asked for, made and followed here.
 
 use serde::{Deserialize, Serialize};
 use tilee_kit::{Record, Time, secrets};
@@ -23,8 +23,12 @@ pub struct TileChat {
     pub created_at: Time,
     /// Its topic in the person's chat with the bot, once there is one.
     pub(crate) thread_id: Option<i64>,
-    /// While there is none: from when on one is made, or `None` as the person has no chat with the bot.
+    /// While there is none: from when on the person is asked for one, or it is made once they said yes. `None` when they
+    /// were asked, or have no chat with the bot.
     pub(crate) topic_from: Option<Time>,
+    /// Whether the person wants a topic for it, once they said so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) topic_wanted: Option<bool>,
     /// Who was told last which tile it is about: an agent, and the chat's session, which each agent has one of its own for.
     pub introduced_session: Option<String>,
 }
@@ -36,7 +40,7 @@ impl TileChat {
         let title = text::spaced(title, |c| text::is_control_or_invisible(c) || text::is_space(c));
         let title = text::trim(text::first(text::trim(&title), TITLE)).to_owned();
         let title = if title.is_empty() { tile.to_string() } else { title };
-        Self { tile, id: format!("tc_{}", secrets::random::<9>()), title, created_at: now, thread_id: None, topic_from: Some(now), introduced_session: None }
+        Self { tile, id: format!("tc_{}", secrets::random::<9>()), title, created_at: now, thread_id: None, topic_from: Some(now), topic_wanted: None, introduced_session: None }
     }
 }
 
@@ -67,6 +71,10 @@ mod tests {
         let chat: TileChat = serde_json::from_value(kept.clone()).unwrap();
         assert_eq!((chat.id(), chat.due()), ("plants", Some(chat.created_at)));
         assert_eq!(json!(chat), kept);
+        let mut decided = kept;
+        (decided["topicFrom"], decided["topicWanted"]) = (json!(null), json!(false));
+        let chat: TileChat = serde_json::from_value(decided.clone()).unwrap();
+        assert_eq!((chat.due(), json!(chat)), (None, decided));
     }
 
     #[test]
