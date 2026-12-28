@@ -108,6 +108,10 @@ Give `WITH_BROWSER=0` with every start of the second: the compose file builds th
 
 In the table, "looked" counts the runs in which the builder asked for a look. The second label has some too: the manual tells every builder to look, and there it hears that it has no browser and goes on without. "Faults" says how many each label left. Then compare the pictures.
 
+### One model in several harnesses
+
+[`harnesses/`](harnesses/README.md) runs the tasks with OpenCode 1.19, OpenCode 2 and Hermes Agent on the same local model, one after the other, each with a hub and a workspace of its own in Docker: one command for a computer with a graphics card, without a server and without a test account to make.
+
 ### When the builder offers the gallery first
 
 The builder's manual (`workspace-template/manual/library.md`) tells it to search the library before it builds and, when an entry fits, to offer it and end its run without building; the page then shows the entries as cards with "Build something new anyway" below them. The benchmark answers such an offer as a person who wants a tile of their own does: it sends what that button sends (the product's `LIBRARY_BUILD_NEW_LINE`, then the original request), once, in the same conversation, and judges the task after that second run. Each of the two runs has the task's time limit; the task's time, and its activity lines, are those of both runs together. A builder that offers again after "Build something new anyway" fails the task (`run-ok`), and nothing more is sent.

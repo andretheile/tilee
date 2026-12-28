@@ -1,0 +1,46 @@
+# A hub and a workspace for the comparison of harnesses (README.md), on one computer and for nothing else. compare.mjs
+# starts it, on top of the compose file of a workspace on one's own computer, whose users, rights and limits it keeps:
+#   docker compose -p tilee-harnesses -f compose.workspace.yaml -f eval/harnesses/compose.yaml …
+
+services:
+  hub:
+    image: tilee-harnesses-hub:local
+    pull_policy: never
+    init: true
+    environment:
+      MODE: server
+      ALLOWED_HOSTS: hub:4400
+      PUBLIC_ORIGIN: http://localhost:4410
+      WIDGET_ORIGIN: http://localhost:4411
+    ports:
+      - "127.0.0.1:4410:4400"
+      - "127.0.0.1:4411:4401"
+    volumes:
+      - hub-data:/data
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - workspace
+
+  workspace:
+    pull_policy: never
+    build: !reset null
+    environment:
+      BOARD_HUB_PLAIN_HTTP_HOST: hub
+    # The model's server is a program of this computer.
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    configs:
+      - source: model
+        target: /opt/harness/model.json
+
+configs:
+  model:
+    content: ${HARNESS_MODEL:-none}
+
+secrets:
+  workspace_token:
+    file: ./eval/harnesses/workspace-token
+
+volumes:
+  hub-data:

@@ -31,6 +31,8 @@ __pycache__/
 /workspace-token
 # The token of a connector at home (compose.connector.yaml).
 /connector-token
+# The token of the comparison of harnesses, while it runs (eval/harnesses/compare.mjs).
+/eval/harnesses/workspace-token
 
 # On a server: the relay's password (compose.mail.yaml), the privacy notice (compose.privacy.yaml),
 # the imprint (compose.imprint.yaml) and the terms of use (compose.terms.yaml).
