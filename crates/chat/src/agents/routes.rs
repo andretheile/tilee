@@ -112,7 +112,7 @@ async fn all(State(chat): State<Chat>, caller: Caller) -> Answer<Json<All>> {
             // Whoever may not use the server's AI, or has no program for it, has no use for a word on it.
             Agent::Server => server_model.is_some() && state.is_signed_in(),
             // Its keys are put in from a terminal, which people have on their own computer alone.
-            Agent::Opencode => own_machine || state.is_signed_in(),
+            Agent::Opencode => own_machine || state.signed_in != Some(false),
             _ => true,
         };
         let agents = Report::of(own)?.agents().filter(is_offered).map(shown).collect::<Answer<_>>()?;

@@ -41,14 +41,15 @@ pub(crate) fn expects(everyone: &Everyone<'_>, code: &str, by: &str, until: Time
 
 /// Who came with a code.
 pub(crate) struct Came {
-    pub made_by: Option<String>,
+    pub made_by: String,
     /// There was no computer before.
     pub is_first: bool,
 }
 
-/// A computer comes with the code of this hash, and takes the place of the one before. `None` where the code does not hold.
+/// A computer comes with the code of this hash, and takes the place of the one before. `None` where the code does not hold,
+/// as whoever made it is gone, too.
 pub(crate) fn takes(everyone: &Everyone<'_>, code: &str, token: &str, name: &str) -> Result<Option<Came>> {
-    let mut found = everyone.db().prepare_cached("SELECT made_by, connected_at IS NULL FROM model_computer WHERE code = ? AND code_ends > ?")?;
+    let mut found = everyone.db().prepare_cached("SELECT made_by, connected_at IS NULL FROM model_computer WHERE code = ? AND code_ends > ? AND made_by IS NOT NULL")?;
     let came = found.query_one(params![code, Text(everyone.now())], |row| Ok(Came { made_by: row.get(0)?, is_first: row.get(1)? })).optional()?;
     if came.is_some() {
         everyone.db().execute(

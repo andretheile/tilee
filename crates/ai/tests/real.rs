@@ -5,11 +5,11 @@ use tilee_ai::engine::{Engine, Start};
 use tilee_ai::fetch::{Source, fetch};
 use tilee_net::{Net, Parts};
 
-/// The smallest that llama.cpp's own tests use. It writes nonsense.
+/// Among the smallest that can read as much as the first question has.
 const TINY: Source<'static> = Source {
-    url: "https://huggingface.co/ggml-org/tiny-llamas/resolve/99dd1a73db5a37100bd4ae633f4cfce6560e1567/stories260K.gguf",
-    size: 1_185_376,
-    sha256: "047bf46455a544931cff6fef14d7910154c56afbc23ab1c5e56a72e69912c04b",
+    url: "https://huggingface.co/unsloth/SmolLM2-135M-Instruct-GGUF/resolve/9e6855bc4be717fca1ef21360a1db4b29d5c559a/SmolLM2-135M-Instruct-Q4_K_M.gguf",
+    size: 105_454_144,
+    sha256: "ed5fa30c487b282ec156c29062f1222e5c20875a944ac98289dbd242e947f747",
 };
 
 #[tokio::test]

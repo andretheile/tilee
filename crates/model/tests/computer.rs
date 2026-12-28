@@ -174,6 +174,10 @@ async fn a_code_connects_one_computer_and_the_next_one_takes_its_place() {
     assert_eq!((hub.model.name(), hub.line(&second, &[]).await.0), (None, 401));
     assert_eq!(*changes.lock().unwrap(), [true]);
     assert_eq!(hub.json("/api/model/computer", "", comes(&unused)).await.0, 403);
+    // Nor does a code hold any longer than the account of whoever made it.
+    let orphan = hub.code().await;
+    hub.kit.change_all(|everyone| Ok(everyone.db().execute("UPDATE model_computer SET made_by = NULL", [])?)).await.unwrap();
+    assert_eq!(hub.json("/api/model/computer", "", comes(&orphan)).await.0, 403);
 }
 
 #[tokio::test]

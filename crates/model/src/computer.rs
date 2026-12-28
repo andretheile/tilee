@@ -247,10 +247,7 @@ impl Computer {
             // At first only whoever connected it uses it: a server may have people whom its owner hardly knows.
             if came.is_first {
                 everyone.set_model_for_chosen(true)?;
-                if let Some(made_by) = &came.made_by {
-                    // It may be gone since.
-                    _ = everyone.give_model(made_by, true)?;
-                }
+                _ = everyone.give_model(&came.made_by, true)?;
             }
             // What the one before had is offered until this one says what it has.
             let has = store::now(everyone)?;
