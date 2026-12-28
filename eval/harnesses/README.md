@@ -23,7 +23,7 @@ On Windows, everything here but the model's server belongs in a WSL terminal wit
 1. **Get the repository** and what the look at the tiles needs:
 
    ```sh
-   git clone https://github.com/andretheile/tilee.git && cd tilee
+   git clone --branch dev https://github.com/andretheile/tilee.git && cd tilee
    pnpm install --frozen-lockfile
    pnpm exec playwright install chromium
    ```
