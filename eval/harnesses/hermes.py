@@ -61,7 +61,9 @@ class Lines:
         line = {"type": kind, "sessionID": self.session, **more}
         if part is not None:
             line["part"] = part
-        print(json.dumps(line), file=self.out, flush=True)
+        # In one piece: Hermes may use several tools at once.
+        self.out.write(f"{json.dumps(line)}\n")
+        self.out.flush()
 
     def begins(self):
         provider, _, name = self.model.partition("/")
