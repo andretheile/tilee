@@ -203,7 +203,7 @@ export const helpEn: HelpWriter = (f) => {
           `If more than one AI is signed in, ${b(t('Chat'))} in the same panel chooses the one that answers the chat. ${b(t('Pause'))} pauses an AI for a while: the chat and routines wait.`,
           f.serverAi !== false && h('server-ai', 'Server AI'),
           f.serverAi !== false &&
-            `${f.serverAi ? 'This server also has an open model of its own' : 'Some servers also have an open model of their own'}, ${b('Server AI')}. It needs no subscription and no sign-in, and it is in ${b(at('agents'))} if whoever runs the server lets your account use it. Everyone who may use it shares it: when many ask at once, your answer waits for its turn. It is mostly better at answering in the ${b(t('Assistant'))} than at making tiles in the ${b(t('Builder'))}, so an AI of your own is worth connecting for that.`,
+            `${f.serverAi ? 'This server also has an open model of its own' : 'Some servers also have an open model of their own'}, ${b('Server AI')}. It needs no subscription and no sign-in, and it is in ${b(at('agents'))} if whoever runs the server lets your account use it. Everyone who may use it shares it: when many ask at once, your answer waits for its turn. It can run on a computer at the home of whoever runs the server; while that computer is switched off or asleep, Server AI is away too, and the chat says so. It is mostly better at answering in the ${b(t('Assistant'))} than at making tiles in the ${b(t('Builder'))}, so an AI of your own is worth connecting for that.`,
           h('runs', 'When your AI works'),
           `Each time your AI works on something is a run. A run uses your own plan with its vendor, or your own key. A larger model and a higher thinking level use more of it; routines run often and by themselves, so they are the place to save. Whether your plan may be used this way is in your terms with the vendor, which are yours to check.`,
           'A run starts by itself only:',
@@ -590,7 +590,7 @@ export const helpEn: HelpWriter = (f) => {
           h('vendor', 'The vendor of your AI'),
           'Your AI works with its vendor’s model over the internet: what it reads to do its work, such as your messages, the files you attach and what it looks at of your board and your data, goes to the vendor, under your account there. What the vendor may do with it is in your terms with them; those are yours to check.',
           f.serverAi !== false &&
-            `${f.serverAi ? '' : 'Where your server has one, '}${b('Server AI')} has no such vendor: what it reads goes to the model that the people who run the server run themselves, and to nobody else's account. They can tell you where that model runs.`,
+            `${f.serverAi ? '' : 'Where your server has one, '}${b('Server AI')} has no such vendor: what it reads goes to the model that the people who run the server run themselves, and to nobody else's account. That model is on the server or on a computer of theirs, whose owner could read it too. They can tell you where it runs.`,
           (f.telegram !== false || f.mail !== false || f.devices !== false) && h('messages', 'Messages and notifications'),
           someChannel &&
             list(

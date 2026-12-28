@@ -19,14 +19,42 @@ use serde_json::json;
 use tilee_kit::{Answer, Refusal};
 use tokio::time::timeout;
 
+use crate::computer::{self, BrokeOff};
+
 /// After so long without a word there is a comment.
 pub(crate) const BEAT: Duration = Duration::from_secs(10);
 /// It is on a line of its own, which readers of events pass over, also in the middle of an event.
 const WAITS: &[u8] = b": waits\n";
 
-/// An answer that has begun.
+/// An answer that has begun, of whatever has the model.
+pub(crate) enum Told {
+    Program(tilee_net::Answer),
+    Computer(computer::Told),
+}
+
+impl Told {
+    async fn piece(&mut self) -> Result<Option<Bytes>, BrokeOff> {
+        match self {
+            Self::Program(answer) => answer.piece().await.map_err(|_| BrokeOff),
+            Self::Computer(answer) => answer.piece().await,
+        }
+    }
+
+    /// The whole of one that is no stream, or as much of it as came, up to `most` bytes.
+    pub async fn all(&mut self, most: usize) -> Vec<u8> {
+        let mut all = Vec::new();
+        while all.len() < most
+            && let Ok(Some(piece)) = self.piece().await
+        {
+            all.extend_from_slice(&piece[..piece.len().min(most - all.len())]);
+        }
+        all
+    }
+}
+
+/// One that the agent is told.
 pub(crate) struct Said {
-    pub answer: tilee_net::Answer,
+    pub answer: Told,
     #[expect(dead_code, reason = "it is held, not read: the turn, which ends with the answer")]
     pub held: Box<dyn Any + Send>,
 }

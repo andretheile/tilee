@@ -381,6 +381,43 @@ export const entry = {
     'Das ist das offene Modell dieses Servers. Ein Konto, das es nutzen darf, braucht für den Chat kein Abo und keine Anmeldung. Alle teilen es sich: Wenn viele gleichzeitig fragen, warten sie aufeinander.',
   'Only the accounts you choose may use it: open an account below and switch it on there.':
     'Nur die Konten, die du auswählst, dürfen es nutzen: Öffne unten ein Konto und schalte es dort ein.',
+  'A computer of yours can be the AI of this server, for you and for everyone you choose: a Windows or Linux computer whose graphics card has 8 GB or more, or a Mac with an M chip and 16 GB. Nobody needs a subscription for it, and nothing has to be opened in your network at home. Whoever has that computer can read what people write to this AI.':
+    'Ein Computer von dir kann die KI dieses Servers sein, für dich und für alle, die du auswählst: ein Computer mit Windows oder Linux, dessen Grafikkarte 8 GB oder mehr hat, oder ein Mac mit M-Chip und 16 GB. Niemand braucht dafür ein Abo, und in deinem Netz zu Hause muss nichts geöffnet werden. Wer diesen Computer hat, kann lesen, was die Leute dieser KI schreiben.',
+  'Connect a computer': 'Computer verbinden',
+  'What the computer runs': 'Was auf dem Computer läuft',
+  'Mac or Linux': 'Mac oder Linux',
+  'Open a terminal on that computer': 'Öffne auf diesem Computer ein Terminal',
+  'Press the Windows key, type “Terminal” and press Enter.': 'Drück die Windows-Taste, tippe „Terminal“ und drück die Eingabetaste.',
+  'On a Mac, press Command and the space bar, type “Terminal” and press Enter.': 'Auf einem Mac drückst du Befehl und die Leertaste, tippst „Terminal“ und drückst die Eingabetaste.',
+  'Paste this line and press Enter': 'Füg diese Zeile ein und drück die Eingabetaste',
+  'The line for that computer': 'Die Zeile für diesen Computer',
+  'Copy line': 'Zeile kopieren',
+  'It works once, until {time}. It is only for you: whoever has it can put their own computer there.':
+    'Sie gilt einmal, bis {time}. Sie ist nur für dich: Wer sie hat, kann den eigenen Computer an diese Stelle setzen.',
+  'Let it work': 'Lass es arbeiten',
+  'It chooses a model that fits, fetches it, 3 to 16 GB, and connects. You see here how far it is. The AI is there for as long as the program runs and the computer is awake.':
+    'Es sucht ein passendes Modell aus, lädt es herunter, 3 bis 16 GB, und verbindet sich. Du siehst hier, wie weit es ist. Die KI ist da, solange das Programm läuft und der Computer wach ist.',
+  'It cannot fetch the model at the moment and tries again in a few minutes. Is it online?':
+    'Er kann das Modell gerade nicht herunterladen und versucht es in ein paar Minuten wieder. Ist er online?',
+  'It has no room for the model on its disk. Make some, and start the program there again.':
+    'Auf seiner Festplatte ist kein Platz für das Modell. Schaff welchen und starte das Programm dort noch einmal.',
+  'The model does not start there. The window of the program on that computer says more.':
+    'Das Modell startet dort nicht. Mehr steht im Fenster des Programms auf diesem Computer.',
+  'It is switched off, asleep or not connected. The AI is there again as soon as it is.':
+    'Er ist ausgeschaltet, im Ruhezustand oder nicht verbunden. Sobald er wieder da ist, ist es auch die KI.',
+  'It has connected and gets ready. When this takes longer than a few minutes, the window of the program there says why.':
+    'Er ist verbunden und macht sich bereit. Dauert das länger als ein paar Minuten, steht im Fenster des Programms dort, warum.',
+  'It fetches the model {model}: {percent} %.': 'Er lädt das Modell {model} herunter: {percent} %.',
+  'It loads the model {model}.': 'Er lädt das Modell {model} in den Speicher.',
+  'It is there and answers with {model}.': 'Er ist da und antwortet mit {model}.',
+  'Connected#computer': 'Verbunden',
+  'Away#computer': 'Nicht da',
+  'Getting ready': 'Macht sich bereit',
+  'Disconnect {name}?': '{name} trennen?',
+  'Whoever uses this AI has none from now on, until a computer is connected with a new line.':
+    'Wer diese KI nutzt, hat ab dann keine mehr, bis ein Computer mit einer neuen Zeile verbunden wird.',
+  Disconnect: 'Trennen',
+  'Connect another computer instead': 'Stattdessen einen anderen Computer verbinden',
   'New accounts get the builder': 'Neue Konten bekommen den Builder',
   'Off: everyone who joins from now on starts with the assistant only. Existing accounts keep what they have.':
     'Aus: Wer ab jetzt dazukommt, beginnt nur mit dem Assistenten. Bestehende Konten behalten, was sie haben.',

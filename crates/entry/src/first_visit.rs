@@ -147,7 +147,7 @@ impl FirstVisits {
         let mut kept = everyone.db().prepare_cached("SELECT agent, skipped, first_message_at IS NULL FROM onboarding WHERE user_id = ?")?;
         let kept = kept.query_one([account], |row| Ok((row.get::<_, Option<String>>(0)?, row.get(1)?, row.get(2)?))).optional()?;
         let (agent, skipped, first) = kept.unwrap_or_default();
-        let server_model = self.chat.model_for(everyone, account)?.cloned();
+        let server_model = self.chat.model_for(everyone, account)?;
         Ok(Visit { state: stage(everyone, account)?, agent: agent.and_then(|agent| agent.parse().ok()), skipped, first, server_model, workspace })
     }
 

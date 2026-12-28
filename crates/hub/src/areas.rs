@@ -60,7 +60,7 @@ impl Areas {
         channels.titles(move |account, tile, language| title(of_boards.clone(), account, tile, language));
         let workbench = Arc::new(Workbench::new(kit, env, &channels, &workspaces, &boards)?);
         let model = Model::read(kit, env, net)?;
-        let chat = Chat::new(kit, &workspaces, &boards, &channels, &workbench, model);
+        let chat = Chat::new(kit, &workspaces, &boards, &channels, &workbench, Some(model));
         if let Some(tools) = tilee_apps::tools_at(env, &kit.settings)? {
             chat.keeps_from(tools);
         }

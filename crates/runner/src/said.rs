@@ -112,6 +112,7 @@ pub const RUNNER: Table = tilee_rules::table! {
     "run.cli_exit": "{agent} exited with code {code}",
     "run.cli_exit_output": "{agent} exited with code {code}: {output}",
     "run.server_ai.away": "The server's own AI is not there at the moment, or is just starting. Send your message again in a few minutes.",
+    "run.server_ai.off": "The computer that has the server's own AI is switched off, asleep or not connected. Send your message again once it is back.",
     "run.server_ai.broke_off": "The server's own AI broke off in the middle of its answer. Send your message again.",
     "run.server_ai.not_yours": "The server's own AI is not there for you any longer. Choose another AI in Settings, Your AI.",
     "run.server_ai.misconfigured": "The server's own AI does not answer as it should. Your administrator finds the reason in the log of the server.",

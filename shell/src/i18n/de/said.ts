@@ -36,6 +36,8 @@ export const said = {
     'Die eigene KI des Servers hat ein Modell, {model}, und denkt so, wie es auf dem Server eingestellt ist.',
   "The server's own AI is not there at the moment, or is just starting. Send your message again in a few minutes.":
     'Die eigene KI des Servers ist gerade nicht da oder startet noch. Schick deine Nachricht in ein paar Minuten noch einmal.',
+  "The computer that has the server's own AI is switched off, asleep or not connected. Send your message again once it is back.":
+    'Der Computer mit der eigenen KI des Servers ist ausgeschaltet, im Ruhezustand oder nicht verbunden. Schick deine Nachricht noch einmal, sobald er wieder da ist.',
   "The server's own AI broke off in the middle of its answer. Send your message again.":
     'Die eigene KI des Servers hat mitten in ihrer Antwort abgebrochen. Schick deine Nachricht noch einmal.',
   "The server's own AI is not there for you any longer. Choose another AI in Settings, Your AI.":

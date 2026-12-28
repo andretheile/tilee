@@ -146,6 +146,10 @@ export type AdminAccounts = {
   maxAccounts: number;
   /** On a server with a model of its own alone. */
   model?: ServerModel;
+  /** The computer that has it, or comes to have it. */
+  computer?: ModelComputer;
+  /** An administrator may connect a computer that has the model: not where whoever runs the server said what has it. */
+  takesComputer: boolean;
   /** The workspaces of deleted accounts that are still to be removed by hand. */
   removals: Array<WorkspaceRemoval>;
   /** On a server with terms of use alone. */
@@ -1089,6 +1093,31 @@ export type CommitSubject = {
   commit: Commit;
   /** A text of at most `MAX` characters that hides none of them. It is one line, unless it may have `LINES`. */
   subject: string;
+};
+
+/** What a computer does. */
+export type ComputerDoes =
+/** It fetches the model, and has so much of it. */
+| {
+  is: 'fetching';
+  model: ServedName;
+  percent: number;
+}
+/** It has the model on its disk, which the program for it loads now. */
+| {
+  is: 'starting';
+  model: ServedName;
+}
+/** It answers. `context` is how many tokens a conversation and its next answer have together. */
+| {
+  is: 'serving';
+  model: ServedName;
+  context: number;
+}
+| {
+  is: 'failing';
+  model: ServedName;
+  why: Trouble;
 };
 
 /** Where the page asks for it. What was confirmed for one place does not count for another. */
@@ -2861,6 +2890,25 @@ export type ModelChoices = {
   efforts: Array<string>;
   /** Its person may type another name. */
   models: Array<string>;
+};
+
+/** The computer as administrators see it. */
+export type ModelComputer = {
+  /** What it is called. */
+  name: string;
+  /** When it was connected with a code. */
+  since: string;
+  /** It is switched on and connected. */
+  there: boolean;
+  /** What it said last. Nothing before it said anything since the hub was started. */
+  does?: ComputerDoes;
+};
+
+/** What a computer is connected with. */
+export type ModelComputerCode = {
+  code: string;
+  /** Until when it can be used. */
+  until: string;
 };
 
 /** The same, with what there is to choose from. */
@@ -6268,6 +6316,9 @@ export type Trigger = {
   trigger: string;
 };
 
+/** Why a computer cannot have the model at the moment. */
+export type Trouble = 'fetch' | 'disk' | 'start';
+
 /** One that was finished, by what its answer gave for that. */
 export type Undo = {
   undo: string;
@@ -6726,6 +6777,8 @@ export interface Routes {
   'POST /api/admin/invitations': { body: InvitationNote; answer: NewInvitation };
   'DELETE /api/admin/invitations/{id}': { answer: OneInvitation };
   'PUT /api/admin/model': { body: ServerModelFor; answer: AdminAccounts };
+  'DELETE /api/admin/model/computer': { answer: AdminAccounts };
+  'POST /api/admin/model/computer': { answer: ModelComputerCode };
   'GET /api/admin/new-accounts': { answer: NewAccounts };
   'PUT /api/admin/new-accounts': { body: BuilderForNew; answer: NewAccounts };
   'GET /api/admin/proposals': { answer: AdminProposalsResponse };

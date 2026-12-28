@@ -64,7 +64,7 @@ use tilee_boards::{Board, Boards, Stored};
 use tilee_channels::{Channel, Channels};
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Account, Answer, By, Caller, Deleting, Everyone, Kit, Own, Refusal, Routes, RunKind, Time, Turns};
-use tilee_model::Model;
+use tilee_model::{ComputerChanged, Model};
 use tilee_rules::agents::Agent;
 use tilee_rules::internet::Level;
 use tilee_rules::names::TileName;
@@ -104,7 +104,7 @@ pub struct Chat {
     boards: Boards,
     channels: Channels,
     workbench: Arc<Workbench>,
-    /// The open model that the server itself has, if it has one.
+    /// The open model that the server itself has, which may come and go. Nothing in a test that has no use for it.
     model: Option<Model>,
     files: Arc<Files>,
     asks: Arc<Asks>,
@@ -244,6 +244,8 @@ impl Chat {
             checks.forget(account);
             switches.forget(account);
         });
+        let offers = chat.clone();
+        kit.on(move |changed: &ComputerChanged| offers.hears_of_computer(changed));
         chat.says_what_happens();
         chat.hears_of_tiles();
         let needs = chat.clone();

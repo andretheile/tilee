@@ -32,7 +32,7 @@ struct Hub {
     data: TempDir,
 }
 
-fn read(data: &TempDir, more: &[(&str, &str)], log: &Arc<Mutex<Vec<String>>>) -> Result<(Arc<Kit>, Option<Model>), Wrong> {
+fn read(data: &TempDir, more: &[(&str, &str)], log: &Arc<Mutex<Vec<String>>>) -> Result<(Arc<Kit>, Model), Wrong> {
     let env: Env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", "https://tilee.example")].into_iter().chain(more.iter().copied()).collect();
     let lines = Arc::clone(log);
     let tuning = Tuning::trial([].into(), [("model".to_owned(), BEAT)].into(), [].into());
@@ -54,7 +54,6 @@ impl Hub {
             Ok(())
         });
         made.await.unwrap();
-        let model = model.unwrap();
         let routes = model.routes(|key| async move {
             match key.trim_start_matches("bm_") {
                 "over" => Err(Refusal::unknown("invalid_key", "its run has ended")),
@@ -230,7 +229,7 @@ async fn what_goes_wrong_later_is_the_last_event() {
 #[tokio::test]
 async fn it_is_set_up_in_full_or_not_at_all() {
     let (data, log) = (tempfile::tempdir().unwrap(), Arc::default());
-    assert!(read(&data, &[("MODEL_NAME", "x")], &log).unwrap().1.is_none());
+    assert_eq!(read(&data, &[("MODEL_NAME", "x")], &log).unwrap().1.name(), None);
     let url = ("MODEL_URL", "http://board-model:8080");
     for (more, wrong) in [
         (&[url][..], "MODEL_URL is set without MODEL_NAME"),

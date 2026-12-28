@@ -8,8 +8,9 @@ use axum::response::Json;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tilee_chat::Chat;
-use tilee_kit::typed::{Body, delete, get, put};
+use tilee_kit::typed::{Body, delete, get, post, put};
 use tilee_kit::{Answer, Asks, Confirmed, Everyone, Place, Refusal, Routes, Who};
+use tilee_model::{Expected, Shown};
 use tilee_rules::agents::ServedName;
 use tilee_storage::{Kind, Profile, Refusal as NotDone, State as Stands, WorkspaceMode};
 use tilee_workspaces::{Removal, Setup, SleepState, Workspaces};
@@ -40,6 +41,11 @@ struct All {
     /// On a server with a model of its own alone.
     #[serde(skip_serializing_if = "Option::is_none")]
     model: Option<Model>,
+    /// The computer that has it, or comes to have it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    computer: Option<Shown>,
+    /// An administrator may connect a computer that has the model: not where whoever runs the server said what has it.
+    takes_computer: bool,
     /// The workspaces of deleted accounts that are still to be removed by hand.
     removals: Vec<Removal>,
     /// On a server with terms of use alone.
@@ -159,7 +165,7 @@ struct ModelFor {
     for_chosen: bool,
 }
 
-/// `/api/admin/accounts`, `/api/admin/model` and `/api/admin/workspace-removals`
+/// `/api/admin/accounts`, `/api/admin/model`, `/api/admin/model/computer` and `/api/admin/workspace-removals`
 pub(crate) fn routes(entry: &Arc<Entry>, joining: &Arc<Joining>, workspaces: &Workspaces, chat: &Chat) -> Routes {
     let all = Arc::new(Administration { entry: Arc::clone(entry), joining: Arc::clone(joining), workspaces: workspaces.clone(), chat: chat.clone() });
     let state = || Arc::clone(&all);
@@ -169,6 +175,8 @@ pub(crate) fn routes(entry: &Arc<Entry>, joining: &Arc<Joining>, workspaces: &Wo
         .at("/api/admin/accounts/{handle}/builder", Who::OPERATOR, put(Administration::lets_build).with_state(state()))
         .at("/api/admin/accounts/{handle}/model", Who::OPERATOR, put(Administration::gives_model).with_state(state()))
         .at("/api/admin/model", Who::OPERATOR, put(Administration::lets_use_model).with_state(state()))
+        .at("/api/admin/model/computer", Who::OPERATOR, post(Administration::expects_computer).with_state(state()))
+        .at("/api/admin/model/computer", Who::OPERATOR, delete(Administration::parts_from_computer).with_state(state()))
         .at("/api/admin/accounts/{handle}/deletion", Who::OPERATOR, get(Administration::preview).with_state(state()))
         .at("/api/admin/workspace-removals/{handle}", Who::OPERATOR, delete(Administration::is_removed).with_state(state()))
 }
@@ -181,8 +189,10 @@ impl Administration {
     fn all(&self, everyone: &Everyone<'_>) -> Answer<All> {
         let accounts = overview::details(everyone)?.into_iter().map(|account| self.row(everyone, account)).collect::<Answer<_>>()?;
         let terms = self.entry.texts.terms.as_ref().map(|terms| overview::without_terms(everyone, terms, NAMED)).transpose()?;
-        let model = self.chat.model_name().map(|name| Ok::<_, Refusal>(Model { name: name.clone(), for_chosen: everyone.model_is_for_chosen()? })).transpose()?;
-        Ok(All { accounts, max_accounts: self.joining.accounts, model, removals: Workspaces::removals(everyone)?, terms })
+        let model = self.chat.model_name().map(|name| Ok::<_, Refusal>(Model { name, for_chosen: everyone.model_is_for_chosen()? })).transpose()?;
+        let computer = self.chat.computer();
+        let (takes_computer, computer) = (computer.is_some(), computer.and_then(|computer| computer.shown()));
+        Ok(All { accounts, max_accounts: self.joining.accounts, model, computer, takes_computer, removals: Workspaces::removals(everyone)?, terms })
     }
 
     fn row(&self, everyone: &Everyone<'_>, found: Details) -> Answer<Row> {
@@ -264,6 +274,28 @@ impl Administration {
         switch.await.map(Json)
     }
 
+    /// Makes a code with which a computer, mostly one at home, becomes the one that has the server's model.
+    async fn expects_computer(State(this): State<Arc<Self>>, Administrator(person): Administrator) -> Answer<Json<Expected>> {
+        let kit = Arc::clone(&this.entry.kit);
+        let made = kit.change_all(move |everyone| {
+            person.still(everyone)?;
+            this.chat.computer().ok_or_else(has_program)?.expects(everyone, &person.id)
+        });
+        made.await.map(Json)
+    }
+
+    async fn parts_from_computer(State(this): State<Arc<Self>>, Administrator(person): Administrator) -> Answer<Json<All>> {
+        let kit = Arc::clone(&this.entry.kit);
+        let (parts, all) = (Arc::clone(&this), this);
+        let part = kit.change_all(move |everyone| {
+            person.still(everyone)?;
+            parts.chat.computer().ok_or_else(has_program)?.leaves(everyone)
+        });
+        part.await?;
+        // The page is told what is there after that.
+        kit.look_at_all(move |everyone| all.all(everyone)).await.map(Json)
+    }
+
     async fn preview(State(this): State<Arc<Self>>, _: Administrator, Path(handle): Path<String>) -> Answer<Json<Preview>> {
         let handle = handle_in(&handle);
         let preview = Arc::clone(&this.entry.kit).look_at_all(move |everyone| {
@@ -319,6 +351,10 @@ impl Administration {
         });
         end.await.map(Json)
     }
+}
+
+fn has_program() -> Refusal {
+    Refusal::conflict("model_set_up", "whoever runs this server set up its model already (MODEL_URL)")
 }
 
 fn no_model() -> Refusal {

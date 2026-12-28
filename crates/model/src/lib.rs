@@ -1,13 +1,16 @@
-//! The open model that this server has itself, for the agents of its workspaces. A program that whoever runs the server
-//! chose has the model (`MODEL_URL`: llama.cpp's server, vLLM, Ollama, or any other that answers as they do), on this
-//! server or on another machine. The hub stands between: no workspace reaches that program, each run comes with a key of
-//! its own, and the hub knows who may use the model and whose turn it is.
+//! The open model that this server has itself, for the agents of its workspaces. Either a program that whoever runs the
+//! server chose has the model (`MODEL_URL`: llama.cpp's server, vLLM, Ollama, or any other that answers as they do), on
+//! this server or on another machine that it reaches; or a computer that an administrator connected ([`Computer`]). The hub
+//! stands between: no workspace reaches either, each run comes with a key of its own, and the hub knows who may use the
+//! model and whose turn it is.
 //!
 //! What it says to agents is what most programs for models speak, OpenAI's chat completions, so that no agent is tied to it.
 //! Nothing of what is asked or answered is kept or logged.
 
 mod asked;
+mod computer;
 mod said;
+mod store;
 
 use std::fs;
 use std::sync::Arc;
@@ -26,7 +29,9 @@ use tilee_rules::text::one_line;
 use tokio::sync::Semaphore;
 
 use asked::Asked;
-use said::Said;
+pub use computer::{Computer, ComputerChanged, Expected, Shown};
+use said::{Said, Told};
+use store::Serves;
 
 /// A conversation with everything that was said and done in it. It is text, of which a token has some four bytes.
 const ASKED: usize = 4 * 1024 * 1024;
@@ -45,28 +50,40 @@ const CONTEXT_LEAST: u64 = 32_768;
 /// One answer has a quarter of them, and never more than this.
 const ANSWER_MOST: u32 = 16_384;
 
-/// The model of this server. A copy of it is the same one.
+/// The model of this server, if it has one. A copy of it is the same one.
 #[derive(Clone)]
 pub struct Model(Arc<Inner>);
 
 struct Inner {
     kit: Arc<Kit>,
-    net: Net,
-    at: Url,
-    /// The header by which the program knows the hub, where it asks for one.
-    key: Option<HeaderValue>,
-    name: ServedName,
-    context: u32,
+    has: Has,
     here: Opened<Arc<str>>,
     /// One account has one answer at a time, so that nobody who asks for much keeps the others waiting.
     turns: Turns,
     places: Arc<Semaphore>,
 }
 
+/// What has the model.
+enum Has {
+    Program(Box<Program>),
+    /// It may have none, or none yet.
+    Computer(Computer),
+}
+
+/// The one that `MODEL_URL` names.
+struct Program {
+    net: Net,
+    at: Url,
+    /// The header by which it knows the hub, where it asks for one.
+    key: Option<HeaderValue>,
+    serves: Serves,
+}
+
 impl Model {
-    /// The model that the server has, if it has one.
-    pub fn read(kit: &Arc<Kit>, env: &Env, net: &Net) -> Result<Option<Self>, Wrong> {
-        let Some(mut at) = env.service("MODEL_URL", "http://board-model:8080")? else { return Ok(None) };
+    /// The model as the operator set it up, and otherwise that of the computer which is connected, or comes to be.
+    pub fn read(kit: &Arc<Kit>, env: &Env, net: &Net) -> Result<Self, Wrong> {
+        let has = |has, places| Self(Arc::new(Inner { kit: Arc::clone(kit), has, here: Opened::default(), turns: Turns::default(), places: Arc::new(Semaphore::new(places)) }));
+        let Some(mut at) = env.service("MODEL_URL", "http://board-model:8080")? else { return Ok(has(Has::Computer(Computer::open(kit)?), 1)) };
         at.set_path("v1/chat/completions");
         let name = env.get("MODEL_NAME").ok_or_else(|| Wrong("MODEL_URL is set without MODEL_NAME, the name of the model that is there, such as qwen3.5:32b".into()))?;
         let name = ServedName::try_from(name).map_err(|_| {
@@ -77,27 +94,40 @@ impl Model {
         let (Ok(context), Ok(places)) = (context.try_into(), places.try_into()) else { unreachable!("they are not that large") };
         let key = env.get("MODEL_KEY_FILE").map(read_key).transpose()?;
         kit.offers("serverAi");
-        let (kit, net) = (Arc::clone(kit), net.clone());
-        Ok(Some(Self(Arc::new(Inner { kit, net, at, key, name, context, here: Opened::default(), turns: Turns::default(), places: Arc::new(Semaphore::new(places)) }))))
+        Ok(has(Has::Program(Box::new(Program { net: net.clone(), at, key, serves: Serves { model: name, context } })), places))
     }
 
-    /// What it is called.
+    /// What it is called, if there is one. That of a computer is there also while that is switched off.
     #[must_use]
-    pub fn name(&self) -> &ServedName {
-        &self.0.name
+    pub fn name(&self) -> Option<ServedName> {
+        self.serves().map(|serves| serves.model)
+    }
+
+    /// The computer that may have it. Nothing where the operator said what does.
+    #[must_use]
+    pub fn computer(&self) -> Option<&Computer> {
+        match &self.0.has {
+            Has::Program(_) => None,
+            Has::Computer(computer) => Some(computer),
+        }
     }
 
     /// What a run needs to use it, with the key that was made for this run.
     #[must_use]
-    pub fn with(&self, key: ModelKey) -> ServedModel {
-        ServedModel { name: self.0.name.clone(), context: self.0.context, answer: self.answer(), key }
+    pub fn with(&self, key: ModelKey) -> Option<ServedModel> {
+        let Serves { model: name, context } = self.serves()?;
+        Some(ServedModel { name, context, answer: answer(context), key })
     }
 
-    fn answer(&self) -> u32 {
-        (self.0.context / 4).min(ANSWER_MOST)
+    fn serves(&self) -> Option<Serves> {
+        match &self.0.has {
+            Has::Program(program) => Some(program.serves.clone()),
+            Has::Computer(computer) => computer.serves(),
+        }
     }
 
-    /// Where agents ask it. `whose` says for whom a run acts by the key that it was given, or refuses it.
+    /// Where agents ask it, and a computer comes to have it. `whose` says for whom a run acts by the key that it was given,
+    /// or refuses it.
     #[must_use]
     pub fn routes<F>(&self, whose: impl Fn(String) -> F + Clone + Send + Sync + 'static) -> Routes
     where
@@ -109,7 +139,8 @@ impl Model {
             let caller = whose(key.to_owned()).await?;
             model.says(caller, sent).await
         };
-        Routes::new().at(&format!("{}/chat/completions", ServedModel::AT), Who::SERVICE, post(asks).with_state(self.clone()))
+        let of_computer = self.computer().map(Computer::routes).unwrap_or_default();
+        of_computer.at(&format!("{}/chat/completions", ServedModel::AT), Who::SERVICE, post(asks).with_state(self.clone()))
     }
 
     async fn says(self, caller: Caller, sent: Sent) -> Answer<Response> {
@@ -117,7 +148,8 @@ impl Model {
         let here = here
             .ok_or_else(|| Refusal::new(StatusCode::TOO_MANY_REQUESTS, "too_many_at_once", format!("the server's AI answers {AT_ONCE} requests of one account at once at most")))?;
         let asked: Asked = sent.json(ASKED).await?;
-        let body = asked.of(&self.0.name, self.answer())?;
+        let Serves { model, context } = self.serves().ok_or_else(away)?;
+        let body = asked.of(&model, answer(context))?;
         let asks = caller.clone();
         self.0
             .kit
@@ -137,25 +169,33 @@ impl Model {
         said::told(Box::pin(comes), beat).await
     }
 
-    /// Asks the program, and gives its answer once that begins.
-    async fn asks(&self, body: Vec<u8>) -> Answer<tilee_net::Answer> {
-        let Inner { net, at, key, kit, .. } = &*self.0;
-        let mut ask = Ask::post(at.clone(), "application/json", body);
-        ask.headers.extend(key.clone().map(|key| (header::AUTHORIZATION, key)));
-        let failed = |why: &str| kit.log.seldom("model.failed", &[("why", &why)]);
-        let answer = net.ask_configured(ask, WITHIN).await.map_err(|failure| {
-            failed(failure.code());
-            away()
-        })?;
-        let status = answer.status;
-        let is_stream = answer.header(header::CONTENT_TYPE).is_some_and(|kind| kind.starts_with("text/event-stream"));
-        if status == StatusCode::OK && is_stream {
+    /// Asks what has the model, and gives its answer once that begins.
+    async fn asks(&self, body: Vec<u8>) -> Answer<Told> {
+        let failed = |why: &str| self.0.kit.log.seldom("model.failed", &[("why", &why)]);
+        let (status, is_events, mut answer) = match &self.0.has {
+            Has::Program(program) => {
+                let Program { net, at, key, .. } = &**program;
+                let mut ask = Ask::post(at.clone(), "application/json", body);
+                ask.headers.extend(key.clone().map(|key| (header::AUTHORIZATION, key)));
+                let answer = net.ask_configured(ask, WITHIN).await.map_err(|failure| {
+                    failed(failure.code());
+                    away()
+                })?;
+                let is_events = answer.header(header::CONTENT_TYPE).is_some_and(|kind| kind.starts_with("text/event-stream"));
+                (answer.status, is_events, Told::Program(answer))
+            }
+            Has::Computer(computer) => {
+                let answer = computer.asks(body).await?;
+                (answer.status, answer.is_events, Told::Computer(answer))
+            }
+        };
+        if status == StatusCode::OK && is_events {
             return Ok(answer);
         }
         failed(&if status == StatusCode::OK { "no_stream".to_owned() } else { format!("status_{}", status.as_u16()) });
         Err(match status {
             // It is about what was asked: mostly that it is longer than the model can read, which an agent can do something about.
-            StatusCode::BAD_REQUEST => Refusal::invalid("model_refused", why(&answer.bytes(REFUSED).await.unwrap_or_default())),
+            StatusCode::BAD_REQUEST => Refusal::invalid("model_refused", why(&answer.all(REFUSED).await)),
             // It still loads the model, or has too much to do.
             StatusCode::SERVICE_UNAVAILABLE | StatusCode::TOO_MANY_REQUESTS => away(),
             // Asking again would not help.
@@ -164,6 +204,11 @@ impl Model {
             }
         })
     }
+}
+
+/// How long one answer can be for a model that reads so much.
+fn answer(context: u32) -> u32 {
+    (context / 4).min(ANSWER_MOST)
 }
 
 fn not_yours() -> Refusal {

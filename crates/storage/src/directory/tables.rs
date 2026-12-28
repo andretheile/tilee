@@ -18,8 +18,11 @@ const LIBRARIES: &str = include_str!("tile_libraries.sql");
 
 impl Tables {
     /// `hub.sqlite`.
-    pub const HUB: Self =
-        Self { oldest: 77, first: &[include_str!("hub.sql"), LIBRARIES], steps: &[include_str!("looks.sql"), include_str!("wishes.sql"), include_str!("model.sql")] };
+    pub const HUB: Self = Self {
+        oldest: 77,
+        first: &[include_str!("hub.sql"), LIBRARIES],
+        steps: &[include_str!("looks.sql"), include_str!("wishes.sql"), include_str!("model.sql"), include_str!("computer.sql")],
+    };
 
     /// The oldest version a file may have.
     pub const fn oldest(&self) -> i32 {

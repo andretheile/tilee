@@ -424,6 +424,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'run.not_bridged': (v) =>
     t('This version of {agent} did not keep its file tools apart from its own rights, so the run was stopped. This server needs an update that knows this version; ask your administrator.', v),
   'run.server_ai.away': () => t("The server's own AI is not there at the moment, or is just starting. Send your message again in a few minutes."),
+  'run.server_ai.off': () => t("The computer that has the server's own AI is switched off, asleep or not connected. Send your message again once it is back."),
   'run.server_ai.broke_off': () => t("The server's own AI broke off in the middle of its answer. Send your message again."),
   'run.server_ai.not_yours': () => t("The server's own AI is not there for you any longer. Choose another AI in Settings, Your AI."),
   'run.server_ai.misconfigured': () => t("The server's own AI does not answer as it should. Your administrator finds the reason in the log of the server."),

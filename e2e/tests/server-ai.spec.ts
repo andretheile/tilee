@@ -1,7 +1,8 @@
 // The AI that a server has of its own, on the page: a new person chooses it at the first visit and signs in nowhere; the
-// settings show it beside the AIs that a person connects, without what belongs to a sign-in; and an administrator says
-// whether everyone may use it, or whom. The fake runner plays the workspace; the hub's own tests hold what a run may ask
-// of the model (crates/model, crates/chat).
+// settings show it beside the AIs that a person connects, without what belongs to a sign-in; an administrator says
+// whether everyone may use it, or whom, and connects a computer at home that has it. The fake runner plays the workspace,
+// and a few lines here that computer; the hub's own tests hold what a run may ask of the model and how the computer answers
+// (crates/model, crates/chat, crates/ai).
 
 import type { Browser } from '@playwright/test';
 import { firstStepsKey } from '../../shell/src/entry/first-visit/marks.ts';
@@ -137,4 +138,88 @@ test('an administrator lets everyone use it, or only the accounts that they choo
 
   await everyone.click();
   await expect(cleo).toBeVisible();
+});
+
+/** What `tilee-ai` does on a computer at home, as far as the page sees it: it comes with a code and then says what it does. */
+async function computer(server: ServerHub, code: string, name: string) {
+  const asks = async (path: string, body: object, token = '', signal?: AbortSignal) => {
+    const answer = await fetch(`${server.url}/api/model/computer${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) },
+      body: JSON.stringify({ ...body, speaks: 1 }),
+      signal,
+    });
+    return { status: answer.status, body: (await answer.json()) as { token: string } };
+  };
+  const came = await asks('', { secret: code.split('/computer/')[1], name });
+  expect(came.status).toBe(200);
+  let line = new AbortController();
+  return {
+    /** Holds a line that says this until it says something else. */
+    does(does: object) {
+      line.abort();
+      line = new AbortController();
+      const { signal } = line;
+      void (async () => {
+        while (!signal.aborted) if ((await asks('/line', { does, answers: [] }, came.body.token, signal)).status !== 200) return;
+      })().catch(() => undefined);
+    },
+    /** What the server says to it now. */
+    line: () => asks('/line', { does: { is: 'starting', model: MODEL }, answers: [] }, came.body.token),
+    off: () => line.abort(),
+  };
+}
+
+test('an administrator connects a computer at home that has the AI, and sees how far it is', async ({ browser }, testInfo) => {
+  const { hub: server, stop } = await startServerHub({ ADMINS: 'chief' });
+  try {
+    await createAccount(server, 'chief', 'Chief Admin');
+    await serverWorld(
+      browser,
+      server,
+      async (world) => {
+        const page = await world.page('chief', { width: 390, height: 844 });
+        await page.goto('/');
+        await openSetting(page, 'Accounts', { exact: true });
+        const own = page.getByTestId('server-model-for');
+        await own.getByRole('button', { name: 'Connect a computer' }).click();
+        const line = own.getByRole('textbox', { name: 'The line for that computer' });
+        await own.getByText('Windows', { exact: true }).click();
+        await expect(line).toHaveValue(/^cmd \/c ".* curl -fLo tilee-ai\.exe https:\/\/\S+\/tilee-ai-Windows-x86_64\.exe && \.\\tilee-ai\.exe http\S+\/computer\/[\w-]{43}"$/);
+        await own.getByText('Mac or Linux').click();
+        await expect(line).toHaveValue(/^cd && curl -fLo tilee-ai https:\/\/\S+\/tilee-ai-\$\(uname -s\)-\$\(uname -m\) && chmod \+x tilee-ai && \.\/tilee-ai http\S+\/computer\/[\w-]{43}$/);
+        await fitsWidth(page);
+
+        // The steps go as soon as somebody followed them, and what the computer does is there instead.
+        const code = (await line.inputValue()).split(' ').at(-1)!;
+        const home = await computer(server, code, 'Chief’s PC');
+        await expect(line).toHaveCount(0);
+        await expect(own.getByTestId('model-computer')).toContainText('Chief’s PC');
+        await expect(own).toContainText('It has connected and gets ready.');
+        home.does({ is: 'fetching', model: MODEL, percent: 42 });
+        await expect(own).toContainText(`It fetches the model ${MODEL}: 42 %.`);
+        await expect(own.getByRole('switch')).toHaveCount(0);
+
+        // At first whoever connected it may use it, and nobody else.
+        home.does({ is: 'serving', model: MODEL, context: 65_536 });
+        await expect(own).toContainText(`It is there and answers with ${MODEL}.`);
+        await expect(own.getByRole('switch', { name: `Everyone here may use ${MODEL}` })).not.toBeChecked();
+        await page.locator('[data-handle="chief"] .account-details > summary').click();
+        await expect(page.getByRole('switch', { name: 'Server AI for @chief' })).toBeChecked();
+        await fitsWidth(page);
+
+        home.off();
+        await expect(own).toContainText('It is switched off, asleep or not connected.', { timeout: 30_000 });
+
+        await own.getByRole('button', { name: 'Disconnect' }).click();
+        await own.getByRole('alertdialog', { name: 'Disconnect Chief’s PC?' }).getByRole('button', { name: 'Disconnect' }).click();
+        await expect(own.getByRole('button', { name: 'Connect a computer' })).toBeVisible();
+        await expect(own.getByRole('switch')).toHaveCount(0);
+        expect((await home.line()).status).toBe(401);
+      },
+      testInfo,
+    );
+  } finally {
+    await stop();
+  }
 });

@@ -217,7 +217,7 @@ impl Hub {
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
         let workbench = Arc::new(Workbench::new(&kit, &env, &channels, &workspaces, &boards).unwrap());
-        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench, Model::read(&kit, &env, &net).unwrap());
+        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench, Some(Model::read(&kit, &env, &net).unwrap()));
         let routines = Arc::<Mutex<HashMap<&'static str, Standing>>>::default();
         let stand = Arc::clone(&routines);
         chat.asks_routines(move |_, id| Ok(Some(stand.lock().unwrap().get(id).cloned().unwrap_or_default())));

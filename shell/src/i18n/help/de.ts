@@ -205,7 +205,7 @@ export const helpDe: HelpWriter = (f) => {
           `Sind mehrere angemeldet, wählt ${b(t('Chat'))} im selben Fenster die KI, die im Chat antwortet. ${b(t('Pause'))} pausiert eine KI für eine Weile: Der Chat und die Routinen warten.`,
           f.serverAi !== false && h('server-ai', 'Server AI'),
           f.serverAi !== false &&
-            `${f.serverAi ? 'Dieser Server hat auch ein eigenes offenes Modell' : 'Manche Server haben auch ein eigenes offenes Modell'}, ${b('Server AI')}. Es braucht kein Abo und keine Anmeldung und steht in ${b(at('agents'))}, wenn dein Konto es nutzen darf; das entscheidet, wer den Server betreibt. Alle, die es nutzen dürfen, teilen es sich: Wenn viele gleichzeitig fragen, wartet deine Antwort, bis sie dran ist. Meist ist es besser darin, als ${b(t('Assistant'))} zu antworten, als mit dem ${b(t('Builder'))} Kacheln zu bauen; dafür lohnt es sich, eine eigene KI zu verbinden.`,
+            `${f.serverAi ? 'Dieser Server hat auch ein eigenes offenes Modell' : 'Manche Server haben auch ein eigenes offenes Modell'}, ${b('Server AI')}. Es braucht kein Abo und keine Anmeldung und steht in ${b(at('agents'))}, wenn dein Konto es nutzen darf; das entscheidet, wer den Server betreibt. Alle, die es nutzen dürfen, teilen es sich: Wenn viele gleichzeitig fragen, wartet deine Antwort, bis sie dran ist. Es kann auf einem Computer bei den Betreibern des Servers zu Hause laufen; ist der ausgeschaltet oder im Ruhezustand, ist auch Server AI nicht da, und der Chat sagt es dir. Meist ist es besser darin, als ${b(t('Assistant'))} zu antworten, als mit dem ${b(t('Builder'))} Kacheln zu bauen; dafür lohnt es sich, eine eigene KI zu verbinden.`,
           h('runs', 'Wann deine KI arbeitet'),
           'Jedes Mal, wenn deine KI an etwas arbeitet, ist das ein Lauf. Ein Lauf verbraucht dein eigenes Abo beim Anbieter oder deinen eigenen Schlüssel. Ein größeres Modell und mehr Denken verbrauchen mehr davon; Routinen laufen oft und von selbst, dort lässt sich also am meisten sparen. Ob dein Abo so genutzt werden darf, steht in deinen Bedingungen mit dem Anbieter; die zu prüfen, ist deine Sache.',
           'Ein Lauf startet nur in diesen Fällen von selbst:',
@@ -592,7 +592,7 @@ export const helpDe: HelpWriter = (f) => {
           h('vendor', 'Der Anbieter deiner KI'),
           'Deine KI arbeitet über das Internet mit dem Modell ihres Anbieters: Was sie für ihre Arbeit liest, etwa deine Nachrichten, die Dateien, die du anhängst, und was sie sich von deinem Board und deinen Daten ansieht, geht an den Anbieter, unter deinem Konto dort. Was der Anbieter damit tun darf, steht in deinen Bedingungen mit ihm; die zu prüfen, ist deine Sache.',
           f.serverAi !== false &&
-            `${f.serverAi ? '' : 'Wo dein Server so etwas hat: '}${b('Server AI')} hat keinen solchen Anbieter: Was es liest, geht an das Modell, das die Betreiber des Servers selbst betreiben, und an kein Konto bei jemand anderem. Wo dieses Modell läuft, können sie dir sagen.`,
+            `${f.serverAi ? '' : 'Wo dein Server so etwas hat: '}${b('Server AI')} hat keinen solchen Anbieter: Was es liest, geht an das Modell, das die Betreiber des Servers selbst betreiben, und an kein Konto bei jemand anderem. Das Modell ist auf dem Server oder auf einem Computer von ihnen, dessen Besitzer es dann auch lesen könnte. Wo es läuft, können sie dir sagen.`,
           (f.telegram !== false || f.mail !== false || f.devices !== false) && h('messages', 'Nachrichten und Mitteilungen'),
           someChannel &&
             list(

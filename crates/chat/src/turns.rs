@@ -172,7 +172,7 @@ impl Chat {
         let served_model = match (&self.model, agent) {
             (Some(model), Agent::Server) => {
                 let key: ModelKey = format!("{}{}", ModelKey::PREFIX, secrets::random_secret()).try_into().map_err(made)?;
-                Some(model.with(key))
+                model.with(key)
             }
             _ => None,
         };

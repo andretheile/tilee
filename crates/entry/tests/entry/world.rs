@@ -127,7 +127,7 @@ impl World {
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
         let channels = Channels::open(&kit, &env, &net, &post).unwrap();
         let workbench = Arc::new(Workbench::new(&kit, &env, &channels, &workspaces, &boards).unwrap());
-        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench, Model::read(&kit, &env, &net).map_err(|wrong| wrong.0)?);
+        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench, Some(Model::read(&kit, &env, &net).map_err(|wrong| wrong.0)?));
         let day = Day::new(&kit, &channels, &boards, &workspaces, &workbench, &chat);
         let on = On { kit: &kit, net: &net, post: &post, channels: &channels, workspaces: &workspaces, boards: &boards, chat: &chat, day: &day };
         let router = tilee_entry::routes(&env, on).map_err(|wrong| wrong.0)?.and(boards.routes()).and(channels.routes()).serve(&kit);

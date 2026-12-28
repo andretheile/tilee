@@ -183,6 +183,7 @@ fn refused(error: &Value) -> Option<Wrong> {
     let hubs = read(&data["responseBody"]).map(|body| body["error"].clone()).or_else(|| read(&data["message"])).filter(|hubs| hubs["message"].is_string())?;
     let (kind, message) = match (text(&hubs["code"]), text(&error["name"])) {
         ("model_away", _) => (ErrorKind::Unavailable, say!("run.server_ai.away")),
+        ("model_computer_off", _) => (ErrorKind::Unavailable, say!("run.server_ai.off")),
         ("model_not_yours", _) => (ErrorKind::Unavailable, say!("run.server_ai.not_yours")),
         ("model_misconfigured", _) => (ErrorKind::Unavailable, say!("run.server_ai.misconfigured")),
         ("model_broke_off", _) => (ErrorKind::Crash, say!("run.server_ai.broke_off")),
