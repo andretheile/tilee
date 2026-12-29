@@ -253,6 +253,17 @@ test('the page of somebody signed in comes in few files, as a phone waits for ea
   expect([...needed].length, [...needed].join(', ')).toBeLessThanOrEqual(16);
 });
 
+test("neither the board nor the plain chat brings the other's session, which says how a page asks the hub as soon as its file is there", () => {
+  // Each session is known by the stream that it opens.
+  const [board, chat] = ['/api/events', '/api/talks/events'].map(partWith);
+  const ofBoard = new Set(['index', 'BoardApp', 'SignedIn'].flatMap((part) => [...neededBy(part)]));
+  expect(ofBoard).toContain(board);
+  expect(ofBoard).not.toContain(chat);
+  const ofChat = new Set(['index', 'TalkApp'].flatMap((part) => [...neededBy(part)]));
+  expect(ofChat).toContain(chat);
+  expect(ofChat).not.toContain(board);
+});
+
 test('what only an opened chat or window shows comes soon after the board, before anybody opens it, and not to who signs in', async ({ world }) => {
   const visitor = await world.anonymous();
   const events = watchScripts(visitor);

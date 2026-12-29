@@ -99,15 +99,15 @@ const inSource = (id: string): string => path.relative(path.resolve(import.meta.
 
 /**
  * The plain chat, a page of its own, has a little in common with nearly every part. A file for each such set would be
- * several more for everybody's board, so it takes a few KB with it that only the board needs. Never the board's session
- * (page/session.ts, which a visitor's board and a wall have too): that begins as soon as its file is there.
+ * several more for everybody's board, so these sets are put together, at the price of a few KB that a page would not need.
+ * What only the chat needs stays by itself, and what it has in common with others is never put to something that it does not
+ * need: page/TalkApp.tsx and page/session.ts each say how the page asks the hub as soon as their file is there, and one
+ * page has one session.
  */
 function withPlainChat(parts: string[]): string[] {
-  const others = parts.filter((part) => part !== 'TalkApp');
-  if (others.length === parts.length || others.length === 1 || others.includes('NoticePage')) return parts;
-  if (others.includes('BoardApp')) return others.includes('VisitorBoard') ? parts : others;
-  // Menus and windows, 2 KB in all.
-  return ['SignedIn', 'TalkApp'];
+  if (!parts.includes('TalkApp') || parts.length === 1 || parts.includes('NoticePage')) return parts;
+  if (parts.includes('index')) return ['SignedIn', 'index', 'NoticePage', 'SelfHostPage', 'TalkApp'];
+  return parts.includes('Wall') ? ['BoardApp', 'SignedIn', 'TalkApp', 'Wall', 'VisitorBoard'] : ['BoardApp', 'SignedIn', 'TalkApp'];
 }
 
 /**
@@ -130,7 +130,11 @@ function chunks() {
     if (!sets.has(name)) sets.set(name, { parts, files: new Set() });
     sets.get(name)!.files.add(file);
   }
-  const shared = [...sets].filter(([name, { parts }]) => parts.length > 1 || name === 'SignedIn' || name === 'BoardApp').sort(([, a], [, b]) => b.parts.length - a.parts.length);
+  // Of sets as large as each other, one that withPlainChat put together comes last: a part of it needs less than its name says.
+  const together = ({ parts }: { parts: string[] }) => Number(parts.includes('TalkApp') && !parts.includes('NoticePage'));
+  const shared = [...sets]
+    .filter(([name, { parts }]) => parts.length > 1 || name === 'SignedIn' || name === 'BoardApp')
+    .sort(([, a], [, b]) => b.parts.length - a.parts.length || together(a) - together(b));
   return [
     { name: 'first', test: /[\\/]src[\\/](?:i18n[\\/]which|page[\\/]board-shown)\.ts$|preload-helper/ },
     { name: 'base', tags: ['$initial' as const], test: (id: string) => !id.endsWith('early.ts') },
