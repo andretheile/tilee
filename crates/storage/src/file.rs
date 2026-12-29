@@ -13,7 +13,7 @@ use crate::error::{Error, Result};
 ///
 /// Times are milliseconds since 1970. What a row says of its contents stands before them, so that it is
 /// read without them.
-const STEPS: [&str; 4] = [TILES, CHAT, RECORDS, TALKS];
+const STEPS: [&str; 5] = [TILES, CHAT, RECORDS, TALKS, TALKS_MODEL];
 
 /// How long a statement waits for another process that writes to the file.
 const BUSY: Duration = Duration::from_secs(2);
@@ -220,6 +220,11 @@ CREATE TABLE talk_lines (
   UNIQUE (talk, id)
 ) STRICT;
 CREATE INDEX talk_lines_talk ON talk_lines (talk, seq);
+";
+
+const TALKS_MODEL: &str = "
+-- Which of the server's models a conversation goes on with, by its name. NULL where none was chosen in it yet.
+ALTER TABLE talks ADD COLUMN model TEXT;
 ";
 
 /// Who wrote last where the file may not say it, for as long as the file is open: only so that one

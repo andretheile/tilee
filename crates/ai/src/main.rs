@@ -220,14 +220,15 @@ async fn goes(wishes: &Wishes, folder: &Folder, net: &Net, asks: bool) -> Result
         entry.make().context("it cannot start by itself on this computer")?;
     }
     let server = match way {
-        // Only now, as another computer may have its place until then, which this one could not take.
+        // Only now, as people see the computer from then on.
         Some(Way::New(code)) => {
-            let token = Hub::connect(net, &code, &computer::name()).await;
+            let was = kept.server.clone().filter(|server| server.origin == code.origin).map(|server| server.token);
+            let token = Hub::connect(net, &code, &computer::name(), was).await;
             if token.is_err() && goes_on_alone && kept.server.is_none() {
                 entry.remove();
             }
             let token = token.with_context(|| format!("{} did not take the code", code.origin))?;
-            println!("This computer is now the one of {}.", code.origin);
+            println!("This computer gives {} an AI now.", code.origin);
             Server { origin: code.origin, token }
         }
         Some(Way::Known(server)) => server,
@@ -303,7 +304,7 @@ async fn goes(wishes: &Wishes, folder: &Folder, net: &Net, asks: bool) -> Result
             (kept.server, kept.starts_by_itself) = (None, None);
             folder.keep(&kept)?;
             bail!(
-                "this computer is not connected to {at} any longer: somebody disconnected it on the page, or connected another one. A new code connects it again, and \"tilee-ai remove\" deletes the model"
+                "this computer is not connected to {at} any longer: somebody disconnected it on the page. A new code connects it again, and \"tilee-ai remove\" deletes the model"
             )
         }
         Over::OtherVersion => bail!("{at} needs a newer version of this program: get it from the page, in Settings, Accounts"),

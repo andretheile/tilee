@@ -15,7 +15,7 @@ use tilee_chat::{Chat, SignedIn, Wrote};
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::typed::{Body, get};
 use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes, Who};
-use tilee_model::{Model, Offer, OfferChanged};
+use tilee_model::{Models, OfferChanged, Offers};
 use tilee_rules::agents::Agent;
 use tilee_workspaces::{Setup, SetupChanged, Workspaces};
 
@@ -25,7 +25,7 @@ use crate::invitations::tell_operators;
 const BODY: usize = 1024;
 
 /// The agents that somebody can sign in to from the page, which is what the first visit leads to. The server's own AI is one
-/// more, where the server has one.
+/// more, for whoever may use one of its models.
 const OFFERED: [Agent; 6] = [Agent::Claude, Agent::Codex, Agent::Copilot, Agent::Antigravity, Agent::Grok, Agent::Opencode];
 
 /// Where an account is with its first visit.
@@ -50,16 +50,15 @@ struct Visit {
     skipped: bool,
     /// Its person has said nothing in the chat yet.
     first: bool,
-    /// The server's own AI, where they may use it. Then it is one to choose.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    server_ai: Option<Offer>,
+    /// The server's own models that they may use. With any, its AI is one to choose.
+    server_ai: Offers,
     workspace: Setup,
 }
 
 struct FirstVisits {
     kit: Arc<Kit>,
     workspaces: Workspaces,
-    model: Model,
+    models: Models,
     chat: Chat,
 }
 
@@ -86,7 +85,7 @@ struct Chosen {
 
 /// `/api/onboarding`
 pub(crate) fn routes(entry: &Entry, workspaces: &Workspaces, chat: &Chat) -> Routes {
-    let all = Arc::new(FirstVisits { kit: Arc::clone(&entry.kit), workspaces: workspaces.clone(), model: entry.model.clone(), chat: chat.clone() });
+    let all = Arc::new(FirstVisits { kit: Arc::clone(&entry.kit), workspaces: workspaces.clone(), models: entry.models.clone(), chat: chat.clone() });
     let (changes, signs_in, writes, offers) = (Arc::clone(&all), Arc::clone(&all), Arc::clone(&all), Arc::clone(&all));
     all.kit.on(move |changed: &SetupChanged| changes.tell_again(&changed.account));
     all.kit.on(move |news: &SignedIn| signs_in.kit.work.begin(Arc::clone(&signs_in).is_signed_in(news.clone())));
@@ -115,7 +114,7 @@ impl FirstVisits {
         let sent = sent.any_json(BODY).await?;
         let wrong = || Refusal::invalid("invalid_body", "the body is { \"agent\": \"<name>\" } or { \"skip\": true }");
         let agent = match serde_json::from_value(sent).map_err(|_| wrong())? {
-            Choice::Agent { agent } => Some(this.offered(&agent)?),
+            Choice::Agent { agent } => Some(offered(&agent)?),
             Choice::Without { skip: true } => None,
             Choice::Without { .. } => return Err(wrong()),
         };
@@ -124,7 +123,7 @@ impl FirstVisits {
             let this = chooses;
             caller.still(everyone)?;
             if agent == Some(Agent::Server) {
-                this.model.offered(everyone, &caller.account)?;
+                this.models.offered(everyone, &caller.account, None)?;
             }
             let (account, state) = (&*caller.account, if agent.is_some() { "agent" } else { "done" });
             let mut choose = everyone.db().prepare_cached("UPDATE onboarding SET agent = ?2, state = ?3, skipped = ?2 IS NULL WHERE user_id = ?1 AND state = 'agent'")?;
@@ -148,24 +147,15 @@ impl FirstVisits {
         Ok(())
     }
 
-    /// The one that is named, if somebody can choose it here.
-    fn offered(&self, named: &Value) -> Answer<Agent> {
-        let mut offered = OFFERED.to_vec();
-        offered.extend(self.model.name().map(|_| Agent::Server));
-        let names = || offered.iter().map(|agent| format!("\"{agent}\" ({})", agent.label())).collect::<Vec<_>>().join(", ");
-        let agent = named.as_str().and_then(|name| name.parse().ok()).filter(|agent| offered.contains(agent));
-        agent.ok_or_else(|| Refusal::invalid("invalid_agent", format!("the AI to choose is one of {}", names())))
-    }
-
     fn of(&self, everyone: &Everyone<'_>, account: &str) -> Answer<Visit> {
         let profile = everyone.account(account)?.ok_or_else(not_signed_in)?;
         let workspace = self.workspaces.setup(everyone, &profile)?;
         let mut kept = everyone.db().prepare_cached("SELECT agent, skipped, first_message_at IS NULL FROM onboarding WHERE user_id = ?")?;
         let kept = kept.query_one([account], |row| Ok((row.get::<_, Option<String>>(0)?, row.get(1)?, row.get(2)?))).optional()?;
         let (agent, skipped, first) = kept.unwrap_or_default();
-        let server_ai = self.model.offer(everyone, account)?;
+        let server_ai = self.models.offers(everyone, account)?;
         let state = stage(everyone, account)?;
-        let by_itself = (state == Stage::Agent && server_ai.is_some()).then_some(Agent::Server);
+        let by_itself = (state == Stage::Agent && !server_ai.is_empty()).then_some(Agent::Server);
         let agent = agent.and_then(|agent| agent.parse().ok()).or(by_itself);
         Ok(Visit { state, agent, skipped, first, server_ai, workspace })
     }
@@ -226,7 +216,7 @@ impl FirstVisits {
         }));
     }
 
-    /// The server's own AI is another one for these accounts: whoever is asked just now which one they use sees it.
+    /// The server's own models are others for these accounts: whoever is asked just now which AI they use sees it.
     fn is_offered_anew(self: &Arc<Self>, accounts: Vec<Arc<str>>) {
         let this = Arc::clone(self);
         self.kit.work.begin(async move {
@@ -252,4 +242,11 @@ impl FirstVisits {
             Ok(())
         }));
     }
+}
+
+/// The one that is named, if somebody can choose it here.
+fn offered(named: &Value) -> Answer<Agent> {
+    let names = || OFFERED.iter().map(|agent| format!("\"{agent}\" ({})", agent.label())).collect::<Vec<_>>().join(", ");
+    let agent = named.as_str().and_then(|name| name.parse().ok()).filter(|agent| *agent == Agent::Server || OFFERED.contains(agent));
+    agent.ok_or_else(|| Refusal::invalid("invalid_agent", format!("the AI to choose is one of {}", names())))
 }

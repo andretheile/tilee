@@ -96,6 +96,8 @@ impl Provider {
         let answer = self.gets("api/v1/key", Some(bearer(key)?)).await?;
         match answer.status {
             StatusCode::OK => Ok(self.kit.seal_to_keep(PURPOSE, &Sealed { key: key.to_owned() })),
+            StatusCode::TOO_MANY_REQUESTS => Err(self.not_there(&"too many requests")),
+            status if status.is_server_error() => Err(self.not_there(&status)),
             _ => Err(Refusal::invalid("invalid_key", "OpenRouter does not take this key: copy it once more from openrouter.ai, under Keys")),
         }
     }

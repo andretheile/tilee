@@ -107,8 +107,6 @@ pub enum NoModelName {
     SlashOfCodex,
     #[error("OpenCode takes a model as provider/model, such as openrouter/anthropic/claude-sonnet-4")]
     NoProvider,
-    #[error("the server's own AI has the model that the server runs, and no other")]
-    TheServers,
 }
 
 /// Why a run has no answer.
@@ -173,7 +171,7 @@ impl Agent {
     }
 
     /// The model that a name stands for with this agent. A name such as `provider/model` is one only for OpenCode, which
-    /// takes no other, and for Codex with its two local providers.
+    /// takes no other, for Codex with its two local providers, and for the server's own AI.
     pub fn model(self, name: &str) -> Result<ModelName, NoModelName> {
         if !(1..=ModelName::MAX).contains(&units(name)) {
             return Err(NoModelName::Length);
@@ -182,7 +180,9 @@ impl Agent {
             return Err(NoModelName::Form);
         }
         match (self, name.split_once('/')) {
-            (Self::Server, _) => Err(NoModelName::TheServers),
+            // Those of the server's own have names of their own, whatever they are called where they run.
+            (Self::Server, _) if ServedName::try_from(name.to_owned()).is_err() => Err(NoModelName::Form),
+            (Self::Server, _) => Ok(ModelName(name.to_owned())),
             (Self::Opencode, None) => Err(NoModelName::NoProvider),
             (Self::Opencode, Some(_)) | (Self::Codex, Some(("ollama" | "lmstudio", _))) | (_, None) => Ok(ModelName(name.to_owned())),
             (Self::Codex, Some(_)) => Err(NoModelName::SlashOfCodex),
@@ -399,9 +399,8 @@ mod tests {
     }
 
     #[test]
-    fn the_servers_own_model_is_chosen_by_nobody_and_has_a_plain_name() {
-        assert_eq!(Agent::Server.model("qwen3.5:32b"), Err(NoModelName::TheServers));
-        let is_name = |name: &str| ServedName::try_from(name.to_owned()).is_ok();
+    fn the_servers_own_models_have_plain_names() {
+        let is_name = |name: &str| ServedName::try_from(name.to_owned()).is_ok() && Agent::Server.model(name).is_ok();
         for good in ["muse-glimmer-1.5-30b", "qwen3.5:32b", "Qwen/Qwen3.5-27B", "org/Qwen/Qwen3.5-27B"] {
             assert!(is_name(good), "{good}");
         }

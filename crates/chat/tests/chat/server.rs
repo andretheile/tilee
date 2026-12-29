@@ -1,4 +1,4 @@
-//! The server's own AI: who it is there for, when it answers, and what a run of it may ask.
+//! The server's own AI: who it is there for, when it answers, with which of its models, and what a run of it may ask.
 
 use axum::http::header::{AUTHORIZATION, HOST};
 use axum::http::{Request, StatusCode};
@@ -39,10 +39,10 @@ async fn stands(hub: &Hub) -> (Value, Value, Vec<String>, Value) {
 
 /// The operator decides something about who may use it, and the accounts hear of that.
 async fn lets(hub: &Hub, for_chosen: bool, given: Option<bool>) {
-    let model = hub.model.clone();
+    let models = hub.models.clone();
     let sets = hub.kit.change_all(move |everyone| {
-        model.keeps_to_chosen(everyone, for_chosen)?;
-        given.map(|on| model.gives(everyone, "anna", on)).transpose()
+        models.keeps_to_chosen(everyone, 1, for_chosen)?;
+        given.map(|on| models.gives(everyone, 1, "anna", on)).transpose()
     });
     sets.await.unwrap();
     hub.kit.work.settled().await;
@@ -60,7 +60,7 @@ async fn asks_model(hub: &Hub, key: &str) -> (StatusCode, String) {
 async fn it_answers_whoever_has_no_other() {
     let (hub, _model) = with_model().await;
     let (server, claude) = (json!("server"), json!("claude"));
-    let offer = json!({ "model": "org/glimmer:30b", "stands": "there" });
+    let offer = json!([{ "model": "org/glimmer:30b", "on": { "is": "server" }, "stands": "there" }]);
     // Anna's Claude was signed out.
     reports(&hub, &[("claude", false), ("server", true)]).await;
     assert_eq!(stands(&hub).await, (server.clone(), json!("takeover"), vec!["claude".into(), "server".into()], offer));
@@ -76,7 +76,7 @@ async fn it_answers_whoever_has_no_other() {
     assert_eq!(stands(&hub).await.0, server);
     // The operator takes it back.
     lets(&hub, true, None).await;
-    assert_eq!(stands(&hub).await, (claude, json!("takeover"), vec!["claude".into(), "codex".into()], Value::Null));
+    assert_eq!(stands(&hub).await, (claude, json!("takeover"), vec!["claude".into(), "codex".into()], json!([])));
     let words = "Claude answers the chat now, because the server's own AI is not there for you any longer. Routines do not run with Claude until you choose it.";
     assert_eq!(said(&hub.reads("assistant").await).last(), Some(&("agent", words)));
     // The conversation began anew when Claude was signed out, as somebody else may sign in. Nobody else has the server's AI.
@@ -92,7 +92,7 @@ async fn it_is_there_where_its_program_is_and_the_operator_lets_it() {
     lets(&hub, true, None).await;
     // The runner says that its program is there. Only the hub knows whether Anna may use it.
     reports(&hub, &[("claude", false), ("server", true)]).await;
-    assert_eq!((stands(&hub).await.2, stands(&hub).await.3, news.lock().unwrap().len()), (vec!["claude".to_owned()], Value::Null, 0));
+    assert_eq!((stands(&hub).await.2, stands(&hub).await.3, news.lock().unwrap().len()), (vec!["claude".to_owned()], json!([]), 0));
     assert_eq!(hub.refused("PUT", "/api/agents/active", json!({ "agent": "server" })).await, (409, "not_signed_in".into()));
     lets(&hub, true, Some(true)).await;
     assert_eq!((stands(&hub).await.0, news.lock().unwrap().pop().unwrap().agent), (json!("server"), Agent::Server));
@@ -101,19 +101,19 @@ async fn it_is_there_where_its_program_is_and_the_operator_lets_it() {
     assert_eq!(stands(&hub).await.2, ["claude", "server"]);
     // A workspace without the program for it.
     assert_eq!(hub.reports(json!({ "claude": agent(true, false), "server": agent(false, true) })).await.0, 200);
-    assert_eq!((stands(&hub).await.2, stands(&hub).await.3), (vec!["claude".to_owned()], json!({ "model": "org/glimmer:30b", "stands": "there" })));
+    assert_eq!((stands(&hub).await.2, stands(&hub).await.3), (vec!["claude".to_owned()], json!([{ "model": "org/glimmer:30b", "on": { "is": "server" }, "stands": "there" }])));
     // A server without a model says nothing of it, whatever the runner has.
     let hub = Hub::new().await;
     reports(&hub, &[("server", true)]).await;
-    assert_eq!((stands(&hub).await.2, stands(&hub).await.3), (vec![], Value::Null));
+    assert_eq!((stands(&hub).await.2, stands(&hub).await.3), (vec![], json!([])));
 }
 
 /// The model of a computer may take an hour to come. Its AI is one to choose by then, and says that it is not there yet.
 #[tokio::test]
 async fn it_can_be_chosen_while_its_model_still_comes() {
     let hub = Hub::with_waits(&[("computerLine", 10)]).await;
-    let computer = hub.model.computer().unwrap().clone();
-    let code = hub.kit.change_all(move |everyone| computer.expects(everyone, "anna")).await.unwrap().code;
+    let models = hub.models.clone();
+    let code = hub.kit.change_all(move |everyone| models.expects(everyone, "anna")).await.unwrap().code;
     let comes = async |path: &str, token: &str, body: Value| {
         let request = Request::post(path).header(HOST, "tilee.example").header(AUTHORIZATION, format!("Bearer {token}")).header("content-type", "application/json");
         let answer = hub.answer(request.body(body.to_string().into()).unwrap()).await.into_body().collect().await.unwrap().to_bytes();
@@ -124,8 +124,9 @@ async fn it_can_be_chosen_while_its_model_still_comes() {
     let token = comes("/api/model/computer", "", json!({ "secret": secret, "name": "PC", "speaks": 1 })).await["token"].as_str().unwrap().to_owned();
     let line = async |does: Value| comes("/api/model/computer/line", &token, json!({ "does": does, "answers": [], "speaks": 1 })).await;
     reports(&hub, &[("claude", false), ("server", true)]).await;
+    let on = json!({ "is": "computer", "name": "PC" });
     line(json!({ "is": "fetching", "model": "glimmer-30b", "percent": 3 })).await;
-    assert_eq!((stands(&hub).await.0, stands(&hub).await.3), (json!("server"), json!({ "model": "glimmer-30b", "stands": "comes" })));
+    assert_eq!((stands(&hub).await.0, stands(&hub).await.3), (json!("server"), json!([{ "model": "glimmer-30b", "on": on, "stands": "comes" }])));
     let mut runner = hub.runner().await;
     hub.writes("assistant", "Hello").await;
     hub.kit.work.settled().await;
@@ -133,7 +134,7 @@ async fn it_can_be_chosen_while_its_model_still_comes() {
     assert!(said(&hub.reads("assistant").await).iter().any(|(_, text)| *text == words), "{:?}", said(&hub.reads("assistant").await));
 
     line(json!({ "is": "serving", "model": "glimmer-30b", "context": 32_768 })).await;
-    assert_eq!(stands(&hub).await.3, json!({ "model": "glimmer-30b", "stands": "there" }));
+    assert_eq!(stands(&hub).await.3, json!([{ "model": "glimmer-30b", "on": on, "stands": "there" }]));
     hub.writes("assistant", "Hello again").await;
     assert!(runner.heard().await.iter().any(|trigger| trigger["type"] == "agent-run" && trigger["servedModel"]["name"] == "glimmer-30b"));
 }
@@ -148,7 +149,7 @@ async fn opencode_itself_is_there_for_everybody() {
 }
 
 #[tokio::test]
-async fn nobody_signs_in_to_it_or_chooses_its_model() {
+async fn nobody_signs_in_to_it_or_chooses_a_model_that_it_has_not() {
     let (hub, _model) = with_model().await;
     let _runner = hub.runner().await;
     hub.is_protected().await;
@@ -160,9 +161,13 @@ async fn nobody_signs_in_to_it_or_chooses_its_model() {
     let choose = |setting: Value| json!({ "agent": "server", "builder": setting });
     assert_eq!(hub.refused("PUT", "/api/agents/models", choose(json!({ "model": "opus" }))).await.1, "invalid_model");
     assert_eq!(hub.refused("PUT", "/api/agents/models", choose(json!({ "effort": "low" }))).await.1, "invalid_effort");
-    for command in ["/model opus", "/effort"] {
+    for (command, words) in [
+        ("/model opus", "“opus” is not one of the server's models that you may use. Choices: org/glimmer:30b."),
+        ("/model", "The assistant uses “org/glimmer:30b” (the default). Choices: org/glimmer:30b."),
+        ("/model Org/Glimmer:30b", "The assistant now uses “org/glimmer:30b”."),
+        ("/effort", "Server AI has no thinking level to choose."),
+    ] {
         hub.asks("POST", "/api/chat/messages", json!({ "text": command, "conversation": "assistant" })).await;
-        let words = "The server's own AI has one model, org/glimmer:30b, and thinks as whoever runs the server has set it up.";
         assert_eq!(said(&hub.reads("assistant").await).last(), Some(&("command", words)));
     }
     // Its person may pause it like any other.
@@ -224,6 +229,53 @@ async fn a_run_that_waited_does_not_begin_once_it_is_gone() {
     let error = ended.error.unwrap();
     assert_eq!((ended.status, error.kind), (Status::Failed, ErrorKind::Unavailable));
     assert_eq!(error.message, "Not started: the server's own AI is not there for you any longer. Choose another AI in Settings, Your AI.");
+}
+
+/// Anna's builder works with another one than her assistant.
+#[tokio::test]
+async fn each_kind_of_run_has_the_model_that_was_chosen_for_it() {
+    let (hub, model) = with_model().await;
+    let changes = async |sql: &'static str| hub.kit.change_all(move |everyone| Ok(everyone.db().execute_batch(sql)?)).await.unwrap();
+    changes(
+        "INSERT INTO models (id, has, name, asks, context, for_chosen, added_at) VALUES (7, 'provider', 'large-5', 'acme/large-5', 200000, 0, '2026-12-24T08:00:00.000Z');
+         INSERT INTO model_paid (model, maker, answer, at_once, reads, writes, dollars) VALUES (7, 'Acme', 64000, NULL, 2000, 10000, 5);",
+    )
+    .await;
+    let mut runner = hub.runner().await;
+    reports(&hub, &[("claude", false), ("server", true)]).await;
+    let models = hub.asks("GET", "/api/agents/models", Value::Null).await.1;
+    assert_eq!(models["choices"]["server"], json!({ "efforts": [], "models": ["org/glimmer:30b", "large-5"] }));
+    hub.asks("PUT", "/api/agents/models", json!({ "agent": "server", "assistant": { "model": "large-5" } })).await;
+    let mut served = async |conversation: &str| {
+        let run = hub.run(conversation, "Hello").await;
+        let trigger = runner.heard().await.into_iter().find(|trigger| trigger["type"] == "agent-run").unwrap();
+        hub.ends(&run, "Hi").await;
+        (trigger["servedModel"]["name"].clone(), trigger["servedModel"]["key"].as_str().unwrap().to_owned(), trigger["model"].clone())
+    };
+    assert_eq!(served("builder").await.0, "org/glimmer:30b");
+    let (name, _, plain) = served("assistant").await;
+    assert_eq!((name, plain), (json!("large-5"), Value::Null));
+    // What a run asks goes to its own model, also when another one is chosen in the middle of it.
+    let run = hub.run("assistant", "Hello").await;
+    let trigger = runner.heard().await.into_iter().find(|trigger| trigger["type"] == "agent-run").unwrap();
+    hub.asks("PUT", "/api/agents/models", json!({ "agent": "server", "assistant": null })).await;
+    let (status, why) = asks_model(&hub, trigger["servedModel"]["key"].as_str().unwrap()).await;
+    assert!(status == StatusCode::CONFLICT && why.contains("the key for this AI model"), "{status} {why}");
+    assert_eq!(model.asked().len(), 0);
+    hub.ends(&run, "Hi").await;
+
+    // Its limit is reached, or it is there no longer: nothing begins, and nothing goes to another one.
+    hub.asks("PUT", "/api/agents/models", json!({ "agent": "server", "assistant": { "model": "large-5" } })).await;
+    let last = async || {
+        hub.writes("assistant", "Hello").await;
+        hub.kit.work.settled().await;
+        let read = hub.reads("assistant").await;
+        said(&read).last().unwrap().1.to_owned()
+    };
+    changes("INSERT INTO model_spent (model, account, month, spent) VALUES (7, 'anna', '2026-12', 5000000000)").await;
+    assert_eq!(last().await, "Not started: your $5 for “large-5” this month are used up. Choose another model in Settings, Models and internet, or wait until next month.");
+    changes("UPDATE models SET for_chosen = 1 WHERE id = 7").await;
+    assert_eq!(last().await, "Not started: “large-5” is not there for you any longer. Choose another model in Settings, Models and internet.");
 }
 
 #[tokio::test]

@@ -86,7 +86,7 @@ impl Offer {
 }
 
 /// Those that an account may use. The first is the one that it has until it chooses.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(transparent)]
 #[schemars(inline)]
 pub struct Offers(Vec<Offer>);
@@ -110,6 +110,12 @@ impl Offers {
             None => self.0.first(),
         }
     }
+
+    /// The same, for whoever wants to use it.
+    pub fn wanted(&self, name: Option<&str>) -> Answer<&Offer> {
+        let not_theirs = || Refusal::forbidden("model_not_yours", "whoever runs this server does not let this account use that AI model, or the server has it no longer");
+        self.named(name).ok_or_else(not_theirs)
+    }
 }
 
 /// News: the server's models are others for these accounts, stand otherwise, or are theirs only now or no longer. For some of
@@ -128,8 +134,7 @@ impl Models {
 
     /// The one that an account wants to use, by its name, or the one that it has until it chooses; or that it cannot.
     pub fn offered(&self, everyone: &Everyone<'_>, account: &str, name: Option<&str>) -> Answer<Offer> {
-        let not_theirs = || Refusal::forbidden("model_not_yours", "whoever runs this server does not let this account use that AI model, or the server has it no longer");
-        self.offers(everyone, account)?.named(name).cloned().ok_or_else(not_theirs)
+        self.offers(everyone, account)?.wanted(name).cloned()
     }
 
     fn offer(&self, everyone: &Everyone<'_>, account: &str, kept: Kept) -> Answer<Option<Offer>> {

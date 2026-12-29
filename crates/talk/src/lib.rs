@@ -1,4 +1,4 @@
-//! The plain chat: what a person asks the server's own model, without an agent, a workspace or anything of their board. It has
+//! The plain chat: what a person asks one of the server's own models, without an agent, a workspace or anything of their board. It has
 //! a page of its own (`/chat`).
 //!
 //! The conversations are the person's alone. Nobody else is given them, also not who manages a page account with them, and a
@@ -22,8 +22,8 @@ use serde::{Deserialize, Serialize};
 use tilee_kit::limits::Rate;
 use tilee_kit::live::{Event, Stream, Topic};
 use tilee_kit::typed::{Body, Nothing, get, post};
-use tilee_kit::{Answer, Caller, Deleting, Everyone, Kit, Refusal, Routes, Suspended, Who};
-use tilee_model::{Model, Offer, OfferChanged};
+use tilee_kit::{Answer, Caller, Deleting, Everyone, Kit, Own, Refusal, Routes, Suspended, Who};
+use tilee_model::{Models, OfferChanged, Offers};
 use tilee_rules::text;
 
 pub use archived::archive;
@@ -50,7 +50,7 @@ pub struct Talks(Arc<Inner>);
 
 struct Inner {
     kit: Arc<Kit>,
-    model: Model,
+    models: Models,
     underway: Arc<Underway>,
     asked: Rate<Arc<str>>,
     greets: Greets,
@@ -63,9 +63,9 @@ type Greets = Box<dyn Fn(Stream) -> Stream + Send + Sync>;
 impl Talks {
     /// `is_of_board` says which runs are of the assistant in the chat of the board. No other reads a conversation.
     #[must_use]
-    pub fn new(kit: &Arc<Kit>, model: Model, greets: Greets, is_of_board: assistant::IsOfBoard) -> Self {
+    pub fn new(kit: &Arc<Kit>, models: Models, greets: Greets, is_of_board: assistant::IsOfBoard) -> Self {
         let asked = Rate::new(ASKS, Duration::from_secs(60)).forgetting();
-        let this = Self(Arc::new(Inner { kit: Arc::clone(kit), model, underway: Arc::default(), asked, greets, is_of_board }));
+        let this = Self(Arc::new(Inner { kit: Arc::clone(kit), models, underway: Arc::default(), asked, greets, is_of_board }));
         let (deleting, suspended, live) = (Arc::clone(&this.0.underway), Arc::clone(&this.0.underway), kit.live.clone());
         kit.on(move |Deleting { account }: &Deleting| deleting.forget(account));
         kit.on(move |Suspended { account }: &Suspended| suspended.forget(account));
@@ -110,16 +110,15 @@ fn named(talk: String) -> Answer<Arc<str>> {
 #[serde(rename_all = "camelCase")]
 #[schemars(rename = "Talks")]
 struct All {
-    /// Whom they talk with. Nothing for whoever may not, who still reads what was said.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    server_ai: Option<Offer>,
+    /// Whom they can talk with. Whoever has none still reads what was said.
+    server_ai: Offers,
     talks: Vec<Listed>,
 }
 
 async fn list(State(on): State<Talks>, caller: Caller) -> Answer<Json<All>> {
     let person = whose(&caller);
-    let (model, of) = (on.0.model.clone(), Arc::clone(&person));
-    let server_ai = on.0.kit.look_at_all(move |everyone| model.offer(everyone, &of)).await?;
+    let (models, of) = (on.0.models.clone(), Arc::clone(&person));
+    let server_ai = on.0.kit.look_at_all(move |everyone| models.offers(everyone, &of)).await?;
     Ok(Json(All { server_ai, talks: on.0.kit.look(&person, store::talks).await? }))
 }
 
@@ -154,6 +153,18 @@ async fn open(State(on): State<Talks>, caller: Caller, Path(talk): Path<String>)
 struct Said {
     id: String,
     text: String,
+    #[serde(flatten)]
+    how: How,
+}
+
+/// How a question is to be answered.
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "TalkHow")]
+pub(crate) struct How {
+    /// Which of the server's models answers, by its name. The conversation goes on with that. Without it, the one answers that
+    /// it has, and in a new one the first that its person may use.
+    #[serde(default)]
+    model: Option<String>,
     /// The model is to think before it answers, which takes longer.
     #[serde(default)]
     thinks: bool,
@@ -162,7 +173,7 @@ struct Said {
 /// Something is asked, in this conversation or a new one. The answer comes by `/api/talks/events`.
 async fn say(State(on): State<Talks>, caller: Caller, Path(talk): Path<String>, sent: Body<Said>) -> Answer<Json<Nothing>> {
     let talk = named(talk)?;
-    let Said { id, text, thinks } = sent.json(SENT).await?;
+    let Said { id, text, how } = sent.json(SENT).await?;
     let text = text.trim().to_owned();
     if !is_name(&id) || text.is_empty() || text.chars().count() > TEXT {
         return Err(Refusal::invalid("invalid_body", format!("say something, with {TEXT} characters at most, and an id of 8 to 40 letters, digits, - and _")));
@@ -170,59 +181,67 @@ async fn say(State(on): State<Talks>, caller: Caller, Path(talk): Path<String>, 
     let (person, now) = (whose(&caller), on.0.kit.clock.now());
     let line = Line { id, role: Role::Person, text, at: now, ended: None };
     let this = on.clone();
-    on.asks(&caller, move |own| {
+    on.asks(&caller, move |own, offers| {
         if store::has(own, &talk, &line.id)? {
             return Ok(());
         }
+        let model = how.model(own, &talk, offers)?;
         let place = this.0.underway.place(&person, &talk).ok_or_else(underway)?;
         store::ask(own, &talk, &line, &first_words(&line.text))?;
+        store::goes_on_with(own, &talk, &model)?;
         own.after(move || {
             this.tells(&person, &talk, Is::Line(&line));
             this.tells_list(&person);
-            this.answers(place, thinks);
+            this.answers(place, model, how.thinks);
         });
         Ok(())
     })
     .await
 }
 
-#[derive(Deserialize, JsonSchema)]
-#[schemars(rename = "TalkAgain")]
-struct Again {
-    #[serde(default)]
-    thinks: bool,
-}
-
 /// The last question gets another answer, in place of the one that it has.
-async fn again(State(on): State<Talks>, caller: Caller, Path(talk): Path<String>, sent: Body<Again>) -> Answer<Json<Nothing>> {
+async fn again(State(on): State<Talks>, caller: Caller, Path(talk): Path<String>, sent: Body<How>) -> Answer<Json<Nothing>> {
     let talk = named(talk)?;
-    let Again { thinks } = sent.json(LITTLE).await?;
+    let how = sent.json(LITTLE).await?;
     let (this, person) = (on.clone(), whose(&caller));
-    on.asks(&caller, move |own| {
+    on.asks(&caller, move |own, offers| {
+        let model = how.model(own, &talk, offers)?;
         let place = this.0.underway.place(&person, &talk).ok_or_else(underway)?;
         store::take_back(own, &talk)?;
-        own.after(move || this.answers(place, thinks));
+        if store::goes_on_with(own, &talk, &model)? {
+            let (this, person) = (this.clone(), Arc::clone(&person));
+            own.after(move || this.tells_list(&person));
+        }
+        own.after(move || this.answers(place, model, how.thinks));
         Ok(())
     })
     .await
 }
 
+impl How {
+    /// The name of the model that answers in this conversation.
+    fn model(&self, own: &Own<'_>, talk: &str, offers: &Offers) -> Answer<String> {
+        let model = self.model.clone().map_or_else(|| store::model(own, talk), |model| Ok(Some(model)))?;
+        Ok(offers.wanted(model.as_deref())?.model.to_string())
+    }
+}
+
 impl Talks {
-    /// Asks something of the model for whoever may do that.
-    async fn asks(&self, caller: &Caller, work: impl FnOnce(&tilee_kit::Own<'_>) -> Answer<()> + Send + 'static) -> Answer<Json<Nothing>> {
+    /// Asks something of the models that the caller may use.
+    async fn asks(&self, caller: &Caller, work: impl FnOnce(&Own<'_>, &Offers) -> Answer<()> + Send + 'static) -> Answer<Json<Nothing>> {
         let (person, kit) = (whose(caller), &self.0.kit);
         self.0.asked.take(Arc::clone(&person), kit.clock.now()).map_err(|wait| Refusal::too_many(wait, "you asked a lot within a minute; wait a moment"))?;
-        let (model, asks, of) = (self.0.model.clone(), caller.clone(), Arc::clone(&person));
+        let (models, asks, of) = (self.0.models.clone(), caller.clone(), Arc::clone(&person));
         let may = move |everyone: &Everyone<'_>| {
             asks.still(everyone)?;
-            model.offered(everyone, &of)
+            models.offers(everyone, &of)
         };
-        kit.change_if(&person, may, |own, _| work(own)).await?;
+        kit.change_if(&person, may, |own, offers| work(own, &offers)).await?;
         Ok(Json(Nothing {}))
     }
 
     /// Changes something of the caller's conversations.
-    async fn change(&self, caller: &Caller, work: impl FnOnce(&tilee_kit::Own<'_>) -> Answer<()> + Send + 'static) -> Answer<Json<Nothing>> {
+    async fn change(&self, caller: &Caller, work: impl FnOnce(&Own<'_>) -> Answer<()> + Send + 'static) -> Answer<Json<Nothing>> {
         let asks = caller.clone();
         self.0.kit.change_if(&whose(caller), move |everyone| asks.still(everyone), |own, ()| work(own)).await?;
         Ok(Json(Nothing {}))

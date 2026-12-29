@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use tilee_kit::live::Event;
 use tilee_kit::typed::{Body, get, post, put};
 use tilee_kit::{Answer, Caller, Refusal, Routes, Sent, Who};
-use tilee_model::Offer;
+use tilee_model::Offers;
 use tilee_rules::agents::{Agent, StaySignedIn};
 use tilee_rules::triggers;
 use tilee_workspaces::{Status, Trigger, Why};
@@ -78,10 +78,9 @@ struct All {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Option<Told>")]
     login_ended: Option<Value>,
-    /// The server's own AI, where this account may use it. Then the agent `server` is among them as soon as the workspace has
-    /// the program for it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    server_ai: Option<Offer>,
+    /// The server's own models that this account may use. With any, the agent `server` is among them as soon as the workspace
+    /// has the program for it.
+    server_ai: Offers,
     /// The workspace runs with separate users. Only then a check can confirm anything.
     separate_users: bool,
     workspace: Status,
@@ -111,7 +110,7 @@ async fn all(State(chat): State<Chat>, caller: Caller) -> Answer<Json<All>> {
         };
         let is_offered = |(agent, state): &(Agent, &report::State)| match agent {
             // Whoever may not use the server's AI, or has no program for it, has no use for a word on it.
-            Agent::Server => server_ai.is_some() && state.is_signed_in(),
+            Agent::Server => !server_ai.is_empty() && state.is_signed_in(),
             _ => true,
         };
         let agents = Report::of(own)?.agents().filter(is_offered).map(shown).collect::<Answer<_>>()?;

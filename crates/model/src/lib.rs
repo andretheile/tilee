@@ -35,7 +35,7 @@ use tilee_rules::agents::{ModelKey, ServedModel, ServedName};
 use tilee_rules::text::one_line;
 use tokio::sync::Semaphore;
 
-pub use administration::{NewPaid, Shown, ShownAll};
+pub use administration::{NewPaid, Shown, ShownAll, ShownOn};
 use asked::Asked;
 pub use commands::commands;
 use computers::Computers;
