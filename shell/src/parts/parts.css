@@ -22,7 +22,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px 16px;
-  padding: calc(var(--pad) * 0.9) 0 calc(var(--pad) * 0.75);
+  padding: max(var(--pad) * 0.9, var(--screen-edge)) 0 calc(var(--pad) * 0.75);
 }
 
 .topbar-heading {
