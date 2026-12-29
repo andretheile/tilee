@@ -30,7 +30,6 @@ const NAMES: Duration = Duration::from_secs(60);
 const NAME: u32 = 512;
 /// What is longer than this is no title.
 const NAME_SAYS: usize = 120;
-const NAME_IT: &str = "Give this conversation a title of two to five words, in the language in which I wrote before. Answer with the title alone, without quotation marks.";
 
 /// What pages hear of a conversation.
 #[derive(Serialize)]
@@ -176,9 +175,11 @@ impl Talks {
             Ok(if let [question, _] = &lines[..] { store::title(own, &of)?.filter(|title| *title == first_words(&question.text)) } else { None })
         });
         let Some(was) = look.await? else { return Ok(()) };
+        let of = Arc::clone(person);
+        let language = self.0.kit.look_at_all(move |everyone| Ok(everyone.language(&of)?)).await?;
         // It has read all of this just now, and so reads only what is new.
         let mut conversation = self.conversation(person, talk, false).await?;
-        conversation.lines.push((Speaker::Person, NAME_IT.into()));
+        conversation.lines.push((Speaker::Person, name_it(language).into()));
         conversation.most = Some(NAME);
         let says = async {
             let (mut spoken, mut said) = (self.0.model.speaks(person, &conversation).await?, String::new());
@@ -233,6 +234,17 @@ fn before(day: &str, language: Language) -> String {
          something that you cannot do. When an answer depends on what may have changed since you learned it, or you are not sure, say so.\n\
          Answer to the point, at the length that the question asks for. Your answer is shown as Markdown with tables and code, without pictures and formulas."
     )
+}
+
+/// What the model is asked for a title with: in the language of the person, as it often gives one in the language in which it
+/// was asked.
+fn name_it(language: Language) -> &'static str {
+    match language {
+        Language::En => "Give this conversation a title of two to five words, in the language in which I wrote before. Answer with the title alone, without quotation marks.",
+        Language::De => {
+            "Gib diesem Gespräch einen Titel aus zwei bis fünf Wörtern, in der Sprache, in der ich zuvor geschrieben habe. Antworte nur mit dem Titel, ohne Anführungszeichen."
+        }
+    }
 }
 
 /// What a conversation is called at first.
