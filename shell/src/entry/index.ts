@@ -4,6 +4,7 @@
 export { account, chooseLanguage, followAccount, identities, session, setTimezone, useAccount, type Session } from './account.ts';
 export { requestWorkspace } from './own-workspace.ts';
 export { confirmationFor, usePasswordAgain } from './password-again.tsx';
+export { signOut } from './session.ts';
 export { SurroundingsProvider, type Surroundings } from './surroundings.ts';
 
 // Without a session.

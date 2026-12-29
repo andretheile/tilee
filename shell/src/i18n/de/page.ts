@@ -190,4 +190,6 @@ export const page = {
   'The new version of {tile} waits for your yes': 'Die neue Version von {tile} wartet auf dein Ja',
   'Only you have it. The others still have the one before.': 'Nur du hast sie. Die anderen haben noch die bisherige.',
   'What you wished for is in {tile}: {text}': 'Dein Wunsch ist jetzt in {tile}: {text}',
+  // --- Der einfache Chat (/chat): die Anmeldung ---
+  'to your chat': 'bei deinem Chat',
 } as const satisfies Record<string, string>;

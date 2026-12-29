@@ -6767,7 +6767,21 @@ export type WorkspaceUsage = {
   reportedAt: Time;
 };
 
+/** TEMP */
+export interface Talk { id: string; title: string; at: string }
+export interface Talks { model: string | null; away: boolean; talks: Talk[] }
+export interface TalkLine { id: string; role: 'person' | 'answer'; text: string; at: string; ended?: 'stopped' | 'broke_off' | 'too_long' }
+export interface TalkAnswer { state: 'waits' | 'thinks' | 'writes'; text: string }
+export interface TalkOpen { lines: TalkLine[]; writes?: TalkAnswer }
+
 export interface Routes {
+  'GET /api/talks': { answer: Talks };
+  'GET /api/talks/{talk}': { answer: TalkOpen };
+  'POST /api/talks/{talk}/lines': { body: { id: string; text: string; thinks: boolean }; answer: Nothing };
+  'POST /api/talks/{talk}/again': { body: { thinks: boolean }; answer: Nothing };
+  'POST /api/talks/{talk}/stop': { answer: Nothing };
+  'PATCH /api/talks/{talk}': { body: { title: string }; answer: Nothing };
+  'DELETE /api/talks/{talk}': { answer: Nothing };
   'PATCH /api/account': { body: AccountSettings; answer: AccountSettingsResponse };
   'GET /api/admin/accounts': { answer: AdminAccounts };
   'DELETE /api/admin/accounts/{handle}': { body: SureToDelete; answer: AccountsDeleted };

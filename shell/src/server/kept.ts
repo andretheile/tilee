@@ -83,6 +83,7 @@ const AGAIN = {
   'GET /api/shared': 'shared',
   'GET /api/shares': { on: ['shares'], sinceStream: true, onEveryPage: true },
   'GET /api/sources': 'sources',
+  'GET /api/talks': { on: ['talks'], onEveryPage: true },
   'GET /api/wishes': { on: ['wishes'], onEveryPage: true },
 } as const satisfies Partial<Record<Read, string | Again>>;
 
