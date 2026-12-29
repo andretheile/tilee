@@ -40,7 +40,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { system: macOS, runner: macos-15 }
+          # It builds for Apple's own processors too. Of Intel's Macs GitHub has some free when all others are taken.
+          - { system: macOS, runner: macos-15-intel }
           - { system: Windows, runner: windows-2025 }
           - { system: Linux on x86-64, runner: ubuntu-24.04 }
           - { system: Linux on arm64, runner: ubuntu-24.04-arm }
@@ -73,6 +74,23 @@ jobs:
           path: out/*
           if-no-files-found: error
           retention-days: 7
+
+  # Docker Desktop does not run on GitHub's Macs of this kind, so here it is only opened.
+  apple:
+    name: Opened on Apple's own processor
+    needs: [build]
+    if: github.event_name != 'push'
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer-macos-15-intel
+          path: installer
+      - run: e2e/installer/on-a-mac.sh installer/Tilee-Server-Mac.dmg
 
   # What the installers are tried with: these very files' images, which no registry has yet.
   images:
@@ -115,7 +133,7 @@ jobs:
       matrix:
         include:
           # Docker Desktop needs a machine in the machine, which GitHub has on Intel's processors only.
-          - { system: macOS, runner: macos-15-intel, from: macos-15 }
+          - { system: macOS, runner: macos-15-intel, from: macos-15-intel }
           - { system: Windows, runner: windows-2025, from: windows-2025 }
           - { system: Linux, runner: ubuntu-24.04, from: ubuntu-24.04 }
     runs-on: ${{ matrix.runner }}
@@ -144,17 +162,8 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           sudo security authorizationdb write system.privilege.admin allow
-          hdiutil attach -quiet -nobrowse installer/Tilee-Server-Mac.dmg
-          cp -R '/Volumes/Tilee Server/Tilee Server.app' /Applications/
-          hdiutil detach -quiet '/Volumes/Tilee Server'
+          e2e/installer/on-a-mac.sh installer/Tilee-Server-Mac.dmg
           echo "INSTALLER=/Applications/Tilee Server.app/Contents/MacOS/tilee-installer" >> "$GITHUB_ENV"
-          # Opened as with a click, and a second time when its page was closed.
-          open '/Applications/Tilee Server.app'
-          sleep 5
-          open '/Applications/Tilee Server.app'
-          sleep 5
-          [[ "$(pgrep -f -- 'tilee-installer-.* --stay' | wc -l)" -eq 2 ]] || { ps ax | grep tilee; exit 1; }
-          pkill -f -- 'tilee-installer-.* --stay'
       - name: A Linux without Docker
         if: runner.os == 'Linux'
         run: |

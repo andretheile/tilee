@@ -12,4 +12,6 @@ INSTALLER=target/release/tilee-installer INSTALLER_IMAGES=images.tar pnpm exec p
 | `INSTALLER` | The program. Without it the test is left out |
 | `INSTALLER_IMAGES` | An archive of `docker save` with `board-hub`, `board-provisioner`, `board-server` and `board-workspace`. It is loaded once the installer has installed Docker; where Docker is there already, they have to be in it |
 
+GitHub's Macs with Apple's own processors run no Docker Desktop. There the workflow only opens the application, with `on-a-mac.sh`.
+
 What it cannot show: the warning of macOS and Windows about a program they do not know, and the windows in which they ask for a password. On GitHub's machines both are switched off, as nobody sits there.
