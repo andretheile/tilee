@@ -320,7 +320,7 @@ async fn chosen(wishes: &Wishes, kept: &Kept, engine: &Engine) -> Result<(Option
 /// Has the model's file there. What goes wrong for a while is tried again.
 async fn brought(net: &Net, model: &Model, file: &std::path::Path, does: &watch::Sender<Does>) -> Result<()> {
     let (size, shows) = (model.source.size, io::stdout().is_terminal());
-    let (since, mut first, mut last) = (Instant::now(), None, None);
+    let (since, mut first, mut last, mut tens) = (Instant::now(), None, None, None);
     loop {
         let fetched = fetch(net, &model.source, file, |has| {
             let (percent, first) = ((has * 100 / size) as u8, *first.get_or_insert(has));
@@ -337,7 +337,7 @@ async fn brought(net: &Net, model: &Model, file: &std::path::Path, does: &watch:
                 if shows {
                     print!("\r{line}   ");
                     _ = io::stdout().flush();
-                } else if percent.is_multiple_of(10) {
+                } else if tens.replace(percent / 10) != Some(percent / 10) {
                     println!("{line}");
                 }
             }
