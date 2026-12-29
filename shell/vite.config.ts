@@ -98,6 +98,19 @@ function noCircles(): Plugin {
 const inSource = (id: string): string => path.relative(path.resolve(import.meta.dirname, 'src'), id.split('?')[0]!);
 
 /**
+ * The plain chat, a page of its own, has a little in common with nearly every part. A file for each such set would be
+ * several more for everybody's board, so it takes a few KB with it that only the board needs. Never the board's session
+ * (page/session.ts, which a visitor's board and a wall have too): that begins as soon as its file is there.
+ */
+function withPlainChat(parts: string[]): string[] {
+  const others = parts.filter((part) => part !== 'TalkApp');
+  if (others.length === parts.length || others.length === 1 || others.includes('NoticePage')) return parts;
+  if (others.includes('BoardApp')) return others.includes('VisitorBoard') ? parts : others;
+  // Menus and windows, 2 KB in all.
+  return ['SignedIn', 'TalkApp'];
+}
+
+/**
  * Which of the page's code goes into which file. Left alone, the bundler makes a file of its own for
  * every set of parts (src/chunks.ts) that share some code, dozens of them, and a page waits for each. The first group
  * that takes a module has it:
@@ -111,8 +124,9 @@ const inSource = (id: string): string => path.relative(path.resolve(import.meta.
  */
 function chunks() {
   const sets = new Map<string, { parts: string[]; files: Set<string> }>();
-  for (const [file, parts] of broughtBy('main.tsx', 'page/SignedIn.tsx')) {
-    const name = parts.map((part) => path.parse(part).name).join('~');
+  for (const [file, by] of broughtBy('main.tsx', 'page/SignedIn.tsx')) {
+    const parts = withPlainChat(by.map((part) => path.parse(part).name));
+    const name = parts.join('~');
     if (!sets.has(name)) sets.set(name, { parts, files: new Set() });
     sets.get(name)!.files.add(file);
   }
