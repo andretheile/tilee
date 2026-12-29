@@ -411,6 +411,8 @@ export async function openBoard(frames, { now = NOW, timeZone = TIME_ZONE, local
   }
   // Let every frame draw what board:init delivered.
   for (const name of Object.keys(frames)) await page.frame({ name }).evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  // A page fades in with its first data (the tile base): what a test looks at is the page that has come in, as `bin/board see` does.
+  for (const name of Object.keys(frames)) await page.frame({ name }).evaluate(() => document.body.getAnimations().forEach((fade) => fade.finish()));
 
   const shell = (expr, arg) => page.evaluate(expr, arg);
   return {

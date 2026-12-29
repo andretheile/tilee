@@ -26,7 +26,7 @@ function subscribeDark(callback: () => void): () => void {
 
 export const prefersDark = (): boolean => window.matchMedia(darkQuery).matches;
 
-/** The look while a board loads: the standard look in the system's light or dark. */
+/** The look before anything says another: the standard look in the system's light or dark. While a board loads, page/waiting.ts. */
 export const WAITING_THEME: ThemeFile = { ...DEFAULT_THEME, mode: 'auto' };
 
 /** Theme tokens for theme.json as this device draws them (lite.ts), following the system colour scheme when the mode is `auto`. */

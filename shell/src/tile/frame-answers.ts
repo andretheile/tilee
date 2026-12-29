@@ -148,13 +148,18 @@ function answer(talk: FrameTalk, message: WidgetToShellMessage, { start, started
     case 'board:file-drag':
       return now.onFileDrag?.();
     case 'board:empty':
-      if (started) now.onEmpty?.(message.empty);
-      return;
+      if (!started) return;
+      // It says so for the first time once it has drawn its data.
+      element()?.removeAttribute('data-coming');
+      return now.onEmpty?.(message.empty);
     // Only of its cover or where it was asked: the band it drew there.
     case 'board:extent':
       if (started && (terms.cover || terms.fits)) now.onExtent?.({ top: message.top, bottom: message.bottom, more: message.more, cut: message.cut === true });
   }
 }
+
+/** A page shows nothing until it hears from the board. Where its data takes longer than this, it is told how it looks and shows itself without. */
+const LATE_MS = 1000;
 
 const look = (tokens: ThemeTokens) => ({ theme: tokens, look: tileLook(tokens) });
 
@@ -220,7 +225,9 @@ export function frameAnswers(terms: FrameTerms, element: () => HTMLIFrameElement
     const start = async () => {
       if (asked) return;
       asked = true;
+      const late = window.setTimeout(() => post({ type: 'board:theme', ...look(now.tokens) }), LATE_MS);
       const [entry, known] = await Promise.all([source.ensureData(dataKey), terms.knowsPeople && source.ensurePeople ? source.ensurePeople(dataKey) : null]);
+      window.clearTimeout(late);
       people.give(known);
       const { tokens, asks, openNote } = now;
       post({

@@ -9,7 +9,8 @@ import { chunk } from '../chunks.ts';
 import { StandardLookUnlessBoard } from '../look/index.ts';
 import { PageBuildNotice, ReachBanner } from '../parts/Connection.tsx';
 import { BoardStatus, Part, PartFailed, UntilItStops } from '../parts/Part.tsx';
-import { useApplyTheme, usePath, useThemeTokens, WAITING_THEME } from '../parts/hooks.ts';
+import { useApplyTheme, usePath, useThemeTokens } from '../parts/hooks.ts';
+import { BOARD_WAITING } from './waiting.ts';
 import { useLanguage } from '../i18n/index.ts';
 import { wall } from '../parts/wall.ts';
 import { LoadingRows } from '../parts/Skeleton.tsx';
@@ -111,7 +112,7 @@ function Routes() {
 
 /** Before the board's code is there: what the board itself shows while it loads, so that nothing changes when it takes over. */
 function BoardComing({ failed }: { failed: boolean }) {
-  useApplyTheme(useThemeTokens(WAITING_THEME), false);
+  useApplyTheme(useThemeTokens(BOARD_WAITING), false);
   return <BoardStatus connection={failed ? undefined : 'connecting'}>{failed ? <PartFailed /> : undefined}</BoardStatus>;
 }
 

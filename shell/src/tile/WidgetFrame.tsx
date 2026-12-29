@@ -99,6 +99,8 @@ function WidgetDocument({ held, onTookKeyboard, ...props }: FrameProps & { held:
       // Another account's: out of the person's pointer and Tab until they press it into use.
       inert={use.inert || covered}
       data-covered={covered ? '' : undefined}
+      // Taken off once its page has drawn (frame-answers.ts).
+      data-coming=""
       data-widget-frame={dataKey}
       onLoad={() => {
         // A widget document loads exactly once. A second load means it navigated away.

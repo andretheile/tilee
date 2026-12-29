@@ -17,18 +17,21 @@ let page: Page;
 
 const ASK = { label: 'Since when', type: 'date', min: '2020-01-01', max: 'today' };
 
-/** The tile "runs" with the job "import" that runs these commands, and a script that says something at once. */
+/**
+ * The tile "runs" with the job "import" that runs these commands, and a script that says something at once. Each script gets its
+ * name when it is whole: where the tile is there already, the workspace may be starting the one before, which nobody can write to then.
+ */
 async function makes(script: string, job: object = {}): Promise<void> {
   const manifest = { version: 1, title: 'Runs', refresh: { command: './refresh.sh', every: '6h' }, jobs: { import: { command: './import.sh', title: 'Import everything', ...job } } };
   await workspace.sh(`mkdir -p widgets/runs; cd widgets/runs; echo '<p>runs</p>' > index.html
-printf '#!/bin/sh\\necho "{}" | ../../bin/board data set runs -\\n' > refresh.sh
-cat > import.sh <<'END'
+printf '#!/bin/sh\\necho "{}" | ../../bin/board data set runs -\\n' > refresh.sh.new
+cat > import.sh.new <<'END'
 #!/bin/sh
 board() { ../../bin/board "$@"; }
 progress() { printf '{"progress":%s,"note":"%s"}\\n' "$1" "$2"; }
 ${script}
 END
-chmod +x *.sh; printf '%s' '${JSON.stringify(manifest)}' > widget.json`);
+chmod +x *.sh.new; mv refresh.sh.new refresh.sh; mv import.sh.new import.sh; printf '%s' '${JSON.stringify(manifest)}' > widget.json`);
 }
 
 type Run = NonNullable<JobsResponse['jobs'][number]['run']>;
