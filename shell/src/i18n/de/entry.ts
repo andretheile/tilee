@@ -529,6 +529,7 @@ export const entry = {
   // Step 2: the looks of the Look settings, tried on the board (ChooseLook.tsx).
   'Choose your look': 'Wähle dein Aussehen',
   'Your board has the look {look} now.': 'Dein Board hat jetzt das Aussehen {look}.',
+  "Say what you'd like to see, and it builds it.": 'Sag, was du sehen möchtest, und sie baut es.',
   "Say what you'd like to see, and your own AI builds it.": 'Sag, was du sehen möchtest, und deine eigene KI baut es.',
   'Then you sign in to {agent}: the page for it opens here by itself.':
     'Danach meldest du dich bei {agent} an: Die Seite dafür öffnet sich hier von selbst.',

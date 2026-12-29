@@ -233,7 +233,9 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Why its models are a list in the code.** Each is a file at a fixed commit with its checksum and with how much memory it needs, so that what was tried here is what people get. "The newest" would be another one tomorrow.
 
-**Why a line for a terminal, and not a file to click.** What a browser downloads is stopped by Windows and macOS unless its maker pays both of them for a signature. What a terminal fetches is not.
+**Why a line for a terminal, and not a file to click.** What a browser downloads is stopped by Windows and macOS unless its maker pays both of them for a signature. What a terminal fetches is not. Where the server itself runs on such a computer, Tilee Server has the program already and starts it without a terminal.
+
+**Nobody is asked about an AI where the server has one for them.** It is there without a sign-in, so the first visit goes on with it, and an AI of one's own is a choice for later, in the settings. In place of the question stands one line on whose computer answers and who could read along.
 
 **The connection says nothing of language models but in one place.** A computer says what it does and answers questions whose body the hub passes on. Pictures and speech can take the same way, with a word for what kind of model it has.
 

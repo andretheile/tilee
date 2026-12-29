@@ -268,7 +268,7 @@ function Choose({ workspace, reachable, headingId, onNotNow, onWorkspaceSettings
         if (picked) void run(() => go(picked));
       }}
     >
-      <p>{lead}</p>
+      <p>{isServers && me?.noBuilder !== true ? t("Say what you'd like to see, and it builds it.") : lead}</p>
       {workspace.kind === 'ask' && workspace.failed && <p>{t('Setting it up did not work last time. You can try again.')}</p>}
       {isServers ? (
         <>

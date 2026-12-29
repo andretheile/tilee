@@ -1,6 +1,6 @@
-# The installer, tried
+# Tilee Server, tried
 
-One test that does what somebody at home does: opens the installer ([`crates/installer`](../../crates/installer)), lets it install Docker, clicks through its questions, takes the invitation, and has a board; then looks after it and makes a backup. Nothing is replaced. It turns the computer it runs on into a Tilee, so it belongs on one that is there for that: `.github/workflows/installer.yml` runs it on GitHub's machines with macOS, Windows and Linux, from which Docker is removed before.
+One test that does what somebody at home does: opens the installer ([`crates/installer`](../../crates/installer)), lets it install Docker, clicks through its questions, takes the invitation, and has a board; then looks after it, makes a backup, and removes all of it again. In the middle it closes the page and opens the program again, as people do, and looks whether Docker or Windows opened a window of its own. Nothing is replaced. It turns the computer it runs on into a Tilee, so it belongs on one that is there for that: `.github/workflows/installer.yml` runs it on GitHub's machines with macOS, Windows and Linux, from which Docker is removed before.
 
 ```sh
 docker save board-hub board-provisioner board-server board-workspace -o images.tar

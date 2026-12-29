@@ -139,7 +139,7 @@ export function SelfHostPage() {
             <li>
               {t('A page opens in your browser and asks a few questions, such as how your family gets to your Tilee. Everything it needs it installs by itself. That includes Docker, a program that keeps Tilee apart from the rest of the computer and is free for private use.')}
             </li>
-            <li>{t('In the end it shows a link. Open it, choose a password, and invite the others.')}</li>
+            <li>{t('In the end it shows a link. A new address on the internet takes up to 20 minutes for that, and the page says how far it is. Open the link, choose a password, and invite the others.')}</li>
           </ol>
           <p>{t('The computer has to stay on: nobody gets in while it is off or asleep. Open “Tilee Server” again whenever you want to invite somebody, make a backup, update or remove it all.')}</p>
         </Part>

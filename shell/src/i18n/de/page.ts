@@ -28,7 +28,8 @@ export const page = {
   'Open the file, which installs it, then open “Tilee Server” among your apps.': 'Öffne die Datei, das installiert es, und öffne dann „Tilee Server“ bei deinen Apps.',
   'A page opens in your browser and asks a few questions, such as how your family gets to your Tilee. Everything it needs it installs by itself. That includes Docker, a program that keeps Tilee apart from the rest of the computer and is free for private use.':
     'In deinem Browser öffnet sich eine Seite und stellt ein paar Fragen, etwa wie deine Familie zu deinem Tilee kommt. Was fehlt, installiert sie von selbst. Dazu gehört Docker, ein Programm, das Tilee vom Rest des Rechners trennt und privat kostenlos ist.',
-  'In the end it shows a link. Open it, choose a password, and invite the others.': 'Am Ende zeigt sie einen Link. Öffne ihn, wähle ein Passwort und lade die anderen ein.',
+  'In the end it shows a link. A new address on the internet takes up to 20 minutes for that, and the page says how far it is. Open the link, choose a password, and invite the others.':
+    'Am Ende zeigt sie einen Link. Eine neue Adresse im Internet braucht dafür bis zu 20 Minuten, und die Seite sagt, wie weit es ist. Öffne den Link, wähle ein Passwort und lade die anderen ein.',
   'The computer has to stay on: nobody gets in while it is off or asleep. Open “Tilee Server” again whenever you want to invite somebody, make a backup, update or remove it all.':
     'Der Rechner muss anbleiben: Ist er aus oder im Ruhezustand, kommt niemand herein. Öffne „Tilee Server“ wieder, wenn du jemanden einladen, etwas sichern, aktualisieren oder alles entfernen möchtest.',
   'In a terminal': 'Im Terminal',

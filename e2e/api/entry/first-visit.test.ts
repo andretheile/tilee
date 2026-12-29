@@ -79,12 +79,12 @@ describe('the choice', () => {
   beforeEach(() => comes());
 
   it('is one of the agents with a sign-in that the page guides, and may change', async () => {
-    for (const agent of ['codex', 'grok', 'claude']) {
+    for (const agent of ['codex', 'grok', 'opencode', 'claude']) {
       const chosen = await says({ agent });
       expect([chosen.status, chosen.body.onboarding]).toEqual([200, { state: 'agent', agent, skipped: false, first: true, workspace: NO_WORKSPACE }]);
       expect((await visit()).agent).toBe(agent);
     }
-    for (const agent of ['opencode', 'cursor', 'gpt', 42, null, '']) expect([agent, await refusal({ agent })]).toEqual([agent, '400 invalid_agent']);
+    for (const agent of ['cursor', 'gpt', 42, null, '']) expect([agent, await refusal({ agent })]).toEqual([agent, '400 invalid_agent']);
     for (const body of [{}, { skip: false }, { skip: 'yes' }, { agent: 'claude', skip: true }, [], '"claude"']) expect([body, await refusal(body)]).toEqual([body, '400 invalid_body']);
     expect((await visit()).agent).toBe('claude');
   });

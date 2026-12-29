@@ -201,7 +201,8 @@ impl FirstVisits {
                 let live = this.kit.live.clone();
                 everyone.after(move || tell_operators(&live));
             }
-            let mut end = db.prepare_cached("UPDATE onboarding SET state = 'done', agent = ?2, greeted = 1 WHERE user_id = ?1 AND state = 'agent' AND (?3 OR agent IS NULL OR agent = ?2)")?;
+            let mut end =
+                db.prepare_cached("UPDATE onboarding SET state = 'done', agent = ?2, greeted = 1 WHERE user_id = ?1 AND state = 'agent' AND (?3 OR agent IS NULL OR agent = ?2)")?;
             let is_theirs = on_page || agent == Agent::Server;
             if !is_theirs || end.execute(params![&*person, agent.as_str(), on_page])? == 0 {
                 return Ok(false);

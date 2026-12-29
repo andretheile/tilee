@@ -70,6 +70,24 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     const backups = path.join(os.homedir(), 'Tilee Backups');
     expect(fs.readdirSync(backups).some((name) => fs.statSync(path.join(backups, name)).size > 10_000)).toBe(true);
 
+    // And takes all of it away again, but the backups and Docker.
+    await press(page, 'What else you can do');
+    await choose(page, /What next\?$/, 'Remove Tilee completely');
+    await expect(page.getByText(/^This deletes your Tilee from this machine, for good: .* \(mira\)/)).toBeVisible(minutes(2));
+    await choose(page, 'Back up before that?', 'No backup');
+    await fill(page, /^This cannot be undone\. Type DELETE/, 'DELETE');
+    await expect(page.getByText('Your Tilee is deleted.')).toBeVisible(minutes(5));
+    await expect(page.getByRole('button', { name: 'Set it up anew' })).toBeVisible();
+    // The volume of the program that did it goes a moment after it.
+    const left = () => [
+      inDocker('container', 'ls', '--all', '--format', '{{.Names}}'),
+      inDocker('volume', 'ls', '--format', '{{.Name}}'),
+      inDocker('network', 'ls', '--format', '{{.Name}}'),
+      inDocker('image', 'ls', '--format', '{{.Repository}}'),
+    ].flatMap((names) => names.split('\n')).filter((name) => /^board-|tilee/.test(name));
+    await expect.poll(left, minutes(1)).toEqual([]);
+    expect(fs.readdirSync(backups)).not.toEqual([]);
+
     await press(page, 'Close');
     await expect(page.getByText('You can close this page.')).toBeVisible();
     await ended;
@@ -77,6 +95,12 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     installer.kill();
   }
 });
+
+/** What Docker says. On Linux the session of this test is from before its person was allowed to use it. */
+function inDocker(...words: string[]): string {
+  const command = [...(process.platform === 'linux' ? ['sudo'] : []), DOCKER, ...words];
+  return execFileSync(command[0]!, command.slice(1), { encoding: 'utf8' });
+}
 
 /** Docker is there, or gets there; and then the images are, which a release would fetch. */
 async function docker(page: Page): Promise<void> {
@@ -92,9 +116,7 @@ async function docker(page: Page): Promise<void> {
   // Of the images this tries, none has been published.
   await expect(page.getByText('Is this computer connected to the internet?').or(page.getByText(/^Docker was started and does not answer/)), 'Docker is installed and runs').toBeVisible(minutes(25));
   await noOtherWindow();
-  // On Linux the session of this test is from before its person was allowed to use Docker.
-  const load = [DOCKER, 'load', '--input', IMAGES];
-  execFileSync(process.platform === 'linux' ? 'sudo' : load.shift()!, load, { stdio: 'inherit' });
+  console.log(inDocker('load', '--input', IMAGES));
   await press(page, 'Try again');
 }
 
