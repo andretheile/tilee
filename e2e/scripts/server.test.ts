@@ -114,7 +114,7 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
         env: { COMPOSE_FILE: 'compose.yaml:compose.tailscale.yaml', BOARD_HOST: 'tilee.example.ts.net', WIDGET_HOST: 'tilee.example.ts.net:8443' },
       },
     };
-    const NAMES = { 'abc.myfritz.example': ['8.8.8.8'], 'tilee.example.org': ['8.8.8.8'] };
+    const NAMES = { 'tilee.example.ts.net': ['203.0.113.1'], 'abc.myfritz.example': ['8.8.8.8'], 'tilee.example.org': ['8.8.8.8'] };
     it.each(Object.entries(WAYS).flatMap(([way, wanted]) => (['en', 'de'] as const).map((language) => ({ way, language, ...wanted }))))('$way, in $language', ({ typed, env, language }) => {
       const machine = new Machine({ names: NAMES });
       const { code, out } = machine.run([], typed, { TILEE_LANGUAGE: language });
@@ -146,6 +146,25 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
       expect(calls).toContain('docker exec board-tailscale tailscale funnel --bg --yes --https=443 http://hub:4400');
       expect(calls).toContain('docker exec board-tailscale tailscale funnel --bg --yes --https=8443 http://hub:4401');
       expect(machine.state.tunnel.open).toEqual(['443', '8443']);
+    });
+
+    it('through the tunnel: tries each computer that the name leads to, and says when only some of them let people in', () => {
+      const all = new Machine().run([], ['1', '1', 'ann', '']);
+      expect(flowing(all.out)).toContain('✓ Tilee is reachable from everywhere: https://tilee.example.ts.net');
+
+      const machine = new Machine({ hangUp: ['203.0.113.2'] });
+      const some = machine.run([], ['1', '1', 'ann', '']);
+      expect(some.code, some.out).toBe(0);
+      expect(flowing(some.out)).toContain("! Tilee is reachable at https://tilee.example.ts.net, but not through each of Tailscale's entrances yet.");
+      expect(some.out).not.toContain('from everywhere: ');
+      expect(some.out).toContain('https://tilee.example.org/join#made-up');
+      const tried = lines(machine).filter((line) => line.startsWith('curl ') && line.includes('--resolve'));
+      for (const at of ['203.0.113.1', '203.0.113.2', '203.0.113.3']) expect(tried.some((line) => line.includes(`tilee.example.ts.net:443:${at} `)), at).toBe(true);
+      for (const there of ['https://tilee.example.ts.net/api/health', 'https://tilee.example.ts.net:8443/']) expect(tried.some((line) => line.endsWith(there)), there).toBe(true);
+
+      const none = new Machine({ hangUp: ['203.0.113.1', '203.0.113.2', '203.0.113.3'] }).run([], ['1', '1', 'ann', '']);
+      expect(none.code).toBe(1);
+      expect(flowing(none.out)).toContain('✗ https://tilee.example.ts.net cannot be reached yet.');
     });
 
     it('says where a name leads when that is not here, and takes it only on a yes', () => {

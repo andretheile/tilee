@@ -45,6 +45,7 @@ module.exports = (name, dir) => {
   // The machine's own curl: the way in from outside, and which release is the newest.
   if (name === 'curl') {
     if (line.includes('/releases/latest')) answer(`https://github.com/andretheile/tilee/releases/tag/v${s.newest}`);
+    if (s.hangUp.some((address) => line.includes(`:443:${address} `))) refuse('TLS connect error: unexpected eof while reading', 35);
     answer('', s.outside ? 0 : 7);
   }
 

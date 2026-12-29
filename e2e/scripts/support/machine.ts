@@ -22,9 +22,11 @@ const FRESH = {
   subnets: ['172.17.0.0/16'],
   listening: [] as number[],
   /** Where names lead. */
-  names: {} as Record<string, string[]>,
+  names: { 'tilee.example.ts.net': ['203.0.113.1', '203.0.113.2', '203.0.113.3'] } as Record<string, string[]>,
   /** Whether somebody outside gets in, and whether it answers on the machine itself with a good certificate. */
   outside: true,
+  /** Which of the computers that a name leads to hang up on everybody. */
+  hangUp: [] as string[],
   inside: true,
   /** The folder the running hub was set up from; null while none runs. */
   hub: null as string | null,

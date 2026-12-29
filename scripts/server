@@ -656,12 +656,37 @@ answers_here() {
     *) at="$CADDY" port=443 tiles_port=443 ;;
   esac
   if [[ "$tiles" == *:8443 ]]; then tiles_port=8443; fi
-  if [[ -z "$at" ]]; then answers_outside; return; fi
+  if [[ -z "$at" ]]; then answers_outside one; return; fi
   curl_at "$at" --fail --connect-to "::127.0.0.1:$port" "$url/api/health" && curl_at "$at" --connect-to "::127.0.0.1:$tiles_port" "$tiles/"
 }
-# The same by the way anybody takes. From a machine behind a router this can fail and yet work for others.
+# The same by the way anybody takes. A name at Tailscale leads to several of its computers, of which a browser takes any,
+# and a new name can be known to one later than to the others. $1: whether each of them has to bring people here, or one
+# is enough. From a machine behind a router this can fail and yet work for others.
 answers_outside() {
-  curl --silent --show-error --max-time 10 --output /dev/null --fail "$(url_now)/api/health" && curl --silent --show-error --max-time 10 --output /dev/null "$(tiles_url_now)/"
+  local url tiles name entry good=0 bad=0
+  url="$(url_now)"
+  tiles="$(tiles_url_now)"
+  name="${url#https://}"
+  for entry in $(addresses_of "$name"); do
+    if curl_entry "$entry" "$name" --fail "$url/api/health" && curl_entry "$entry" "$name" "$tiles/"; then
+      good=$((good + 1))
+    else
+      echo "not through $entry"
+      bad=$((bad + 1))
+    fi
+  done
+  ((good > 0)) && [[ "$1" == one || "$bad" == 0 ]]
+}
+# curl by one of the computers that a name leads to. $1 its address, $2 the name, then curl's arguments.
+curl_entry() {
+  local at="$1" name="$2"
+  shift 2
+  curl --silent --show-error --max-time 10 --output /dev/null --resolve "$name:443:$at" --resolve "$name:8443:$at" "$@"
+}
+# Waits for up to $1 seconds until one brings people here, and then for two minutes at most for the others.
+comes_through() {
+  patiently "$1" answers_outside one || return 1
+  patiently "$(($1 < 120 ? $1 : 120))" answers_outside each || true
 }
 # Tries $2… for up to $1 seconds; the tests have no patience.
 patiently() {
@@ -699,11 +724,16 @@ reachable() {
       say "✓ Tilee answers at $(url_now)" "✓ Tilee antwortet unter $(url_now)"
       ;;
     tailscale)
-      if ! step "Waiting until $(url_now) can be reached from the internet (the first time up to ten minutes)" "Warte, bis $(url_now) aus dem Internet erreichbar ist (beim ersten Mal bis zu zehn Minuten)" patiently "$1" answers_outside; then
+      if ! step "Waiting until $(url_now) can be reached from the internet (the first time up to ten minutes)" "Warte, bis $(url_now) aus dem Internet erreichbar ist (beim ersten Mal bis zu zehn Minuten)" comes_through "$1"; then
         say "✗ $(url_now) cannot be reached yet. A new name at Tailscale can take a while: look again later." "✗ $(url_now) ist noch nicht erreichbar. Ein neuer Name bei Tailscale kann dauern: Prüfe es später noch einmal."
         return 1
       fi
-      say "✓ Tilee is reachable from everywhere: $(url_now)" "✓ Tilee ist von überall erreichbar: $(url_now)"
+      if answers_outside each >>"$LOG" 2>&1; then
+        say "✓ Tilee is reachable from everywhere: $(url_now)" "✓ Tilee ist von überall erreichbar: $(url_now)"
+      else
+        say "! Tilee is reachable at $(url_now), but not through each of Tailscale's entrances yet. If a browser says that the connection was closed, load the page again or wait a little: a new name at Tailscale can take a while." \
+          "! Tilee ist unter $(url_now) erreichbar, aber noch nicht durch jeden Eingang von Tailscale. Meldet ein Browser, dass die Verbindung geschlossen wurde, dann lade die Seite neu oder warte etwas: Ein neuer Name bei Tailscale kann dauern."
+      fi
       if [[ -n "$(tunnel_says Self.KeyExpiry)" ]]; then
         say "! The way in ends on $(tunnel_says Self.KeyExpiry | cut -c1-10). Open https://login.tailscale.com/admin/machines, press the three dots beside this machine and choose \"Disable key expiry\"." \
           "! Der Zugang endet am $(tunnel_says Self.KeyExpiry | cut -c1-10). Öffne https://login.tailscale.com/admin/machines, drücke auf die drei Punkte neben diesem Rechner und wähle „Disable key expiry“."
