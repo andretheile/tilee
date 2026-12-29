@@ -1,0 +1,104 @@
+// Somebody opens the installer on their computer and clicks their way to a Tilee of their own. It is a real one, on
+// the computer this runs on: the program as it is downloaded, Docker from Docker itself where there is none, the
+// images of these files (INSTALLER_IMAGES), and what a person sees in a browser. README.md says how to run it.
+
+import { execFileSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+
+/** The program to try, and an archive of `docker save` with the four images it is to use. */
+const PROGRAM = process.env.INSTALLER ?? '';
+const IMAGES = process.env.INSTALLER_IMAGES ?? '';
+
+/** Docker's program once it is installed, where the installer looks for it too. */
+const DOCKER = {
+  darwin: '/Applications/Docker.app/Contents/Resources/bin/docker',
+  win32: 'C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe',
+}[process.platform as string] ?? 'docker';
+
+const minutes = (n: number) => ({ timeout: n * 60_000 });
+
+test.skip(PROGRAM === '', 'INSTALLER names the program to try');
+
+test('a computer becomes a Tilee, with clicks alone', async ({ page, context }) => {
+  const installer = spawn(PROGRAM, ['--no-browser'], { env: { ...process.env, TILEE_SERVER_IMAGE: 'board-server:latest', TILEE_IMAGES: 'here' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const address = await new Promise<string>((said, failed) => {
+    installer.stdout.once('data', (line: Buffer) => said(line.toString().trim()));
+    installer.once('exit', (code) => failed(new Error(`the installer ended with ${code}`)));
+  });
+  const ended = new Promise((done) => installer.once('exit', done));
+  try {
+    await page.goto(address);
+    await press(page, 'Go on');
+    await docker(page);
+
+    await choose(page, 'Where is this machine?', /^At home/);
+    await choose(page, 'How do people get to your Tilee?', /^Only in your home network/);
+    await fill(page, /^This machine's address in your home network/, 'localhost');
+    await fill(page, /^Your own user name here/, 'mira');
+    await choose(page, 'Is that right?', 'Yes');
+    const open = page.getByRole('link', { name: 'Open' });
+    await expect(open.or(page.getByRole('button', { name: 'Try again' })), 'the server starts').toBeVisible(minutes(15));
+
+    // The way in that it shows, in the same browser.
+    const opened = context.waitForEvent('page');
+    await open.click();
+    const board = await opened;
+    await board.getByLabel('Your name').fill('Mira');
+    await board.getByLabel('Password').fill('correct horse battery staple');
+    await board.getByRole('button', { name: 'Create my board' }).click();
+    await board.getByRole('button', { name: "I don't have any of these" }).click(minutes(2));
+    await board.getByRole('button', { name: 'Go to my board' }).click();
+    await expect(board.locator('.account-button')).toBeVisible(minutes(2));
+
+    // Later on, the same program looks after it.
+    await press(page, 'What else you can do');
+    await choose(page, /^Your Tilee .* is at http:\/\/localhost:4400\. What next\?$/, 'Check whether everything works');
+    await expect(page.getByText(/^✓ The server runs/)).toBeVisible(minutes(2));
+    await expect(page.getByText('✓ Workspaces are made by themselves')).toBeVisible(minutes(2));
+    await press(page, 'What else you can do');
+    await choose(page, /What next\?$/, 'Back up now');
+    await expect(page.getByText(/^The backup is in /)).toBeVisible(minutes(5));
+    const backups = path.join(os.homedir(), 'Tilee Backups');
+    expect(fs.readdirSync(backups).some((name) => fs.statSync(path.join(backups, name)).size > 10_000)).toBe(true);
+
+    await press(page, 'Close');
+    await expect(page.getByText('You can close this page.')).toBeVisible();
+    await ended;
+  } finally {
+    installer.kill();
+  }
+});
+
+/** Docker is there, or gets there; and then the images are, which a release would fetch. */
+async function docker(page: Page): Promise<void> {
+  const first = page.getByRole('group', { name: 'Where is this machine?' });
+  const install = page.getByRole('button', { name: 'Install Docker', exact: true });
+  await expect(first.or(install)).toBeVisible(minutes(10));
+  if (await first.isVisible()) return;
+  await install.click();
+  // Of the images this tries, none has been published.
+  await expect(page.getByText('Is this computer connected to the internet?').or(page.getByText(/^Docker was started and does not answer/)), 'Docker is installed and runs').toBeVisible(minutes(25));
+  // On Linux the session of this test is from before its person was allowed to use Docker.
+  const load = [DOCKER, 'load', '--input', IMAGES];
+  execFileSync(process.platform === 'linux' ? 'sudo' : load.shift()!, load, { stdio: 'inherit' });
+  await press(page, 'Try again');
+}
+
+const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).last().click(minutes(5));
+
+async function choose(page: Page, question: string | RegExp, answer: string | RegExp): Promise<void> {
+  const card = page.getByRole('group', { name: question });
+  await expect(card).toBeVisible(minutes(5));
+  await page.screenshot();
+  await card.getByRole('button', { name: answer }).click();
+}
+
+async function fill(page: Page, question: RegExp, answer: string): Promise<void> {
+  const field = page.getByRole('textbox', { name: question });
+  await expect(field).toBeVisible(minutes(5));
+  await field.fill(answer);
+  await field.press('Enter');
+}
