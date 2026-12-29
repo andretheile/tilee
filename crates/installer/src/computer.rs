@@ -26,6 +26,8 @@ pub struct Computer {
     home: PathBuf,
     /// Docker's program when it was named (TILEE_DOCKER), in place of a search.
     named: Option<PathBuf>,
+    /// `tilee-ai`, in the same way (TILEE_AI).
+    pub named_ai: Option<PathBuf>,
 }
 
 /// Docker's command-line program.
@@ -55,13 +57,23 @@ pub enum Installed {
 }
 
 impl Computer {
-    pub fn this(home: PathBuf, named: Option<PathBuf>) -> Self {
+    pub fn this(home: PathBuf, named: Option<PathBuf>, named_ai: Option<PathBuf>) -> Self {
         let system = match std::env::consts::OS {
             "macos" => System::Mac,
             "windows" => System::Windows,
             _ => System::Linux,
         };
-        Self { system, home, named }
+        Self { system, home, named, named_ai }
+    }
+
+    /// What a release calls the program that makes this kind of computer the AI of a server; none where it has none.
+    pub fn ai(&self) -> Option<&'static str> {
+        match (self.system, std::env::consts::ARCH) {
+            (System::Windows, "x86_64") => Some("tilee-ai-Windows-x86_64.exe"),
+            (System::Mac, "aarch64") => Some("tilee-ai-Darwin-arm64"),
+            (System::Linux, "x86_64") => Some("tilee-ai-Linux-x86_64"),
+            _ => None,
+        }
     }
 
     /// Where Docker's program is on this system, wherever it came from. The search path of a program that was opened
@@ -245,6 +257,21 @@ impl Docker {
         said(&mut self.command(&["pull", "--quiet", image])).await.map(drop)
     }
 
+    /// Deletes those of these images that are there. A container that ends just now may use one for some seconds more.
+    pub async fn forgets(&self, images: &[&str]) -> Result<()> {
+        let until = tokio::time::Instant::now() + Duration::from_secs(30);
+        for image in images {
+            while self.has_image(image).await {
+                let deleted = said(&mut self.command(&["image", "rm", image])).await;
+                if deleted.is_err() && tokio::time::Instant::now() > until {
+                    return deleted.map(drop);
+                }
+                tokio::time::sleep(Duration::from_millis(if deleted.is_ok() { 0 } else { 1000 })).await;
+            }
+        }
+        Ok(())
+    }
+
     /// Docker's socket as a container has to be given it: Docker Desktop has it at this place in its small machine,
     /// wherever it lies on the computer, and on Linux it may be a person's own.
     pub async fn socket(&self, system: System) -> String {
@@ -288,7 +315,7 @@ pub fn open(system: System, address: &str) -> Result<()> {
 }
 
 /// A program that opens no black window on Windows.
-fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
+pub fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
     #[allow(unused_mut, reason = "only Windows changes it")]
     let mut command = Command::new(program);
     #[cfg(windows)]
@@ -412,7 +439,7 @@ mod tests {
     use super::*;
 
     fn computer(system: System) -> Computer {
-        Computer { system, home: "/home/ann".into(), named: None }
+        Computer { system, home: "/home/ann".into(), named: None, named_ai: None }
     }
 
     #[test]

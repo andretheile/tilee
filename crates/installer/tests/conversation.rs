@@ -49,13 +49,23 @@ struct Page {
 
 impl Page {
     async fn open() -> Self {
+        Self::with(DOCKER, None).await
+    }
+
+    /// With these programs in place of Docker's and of `tilee-ai`.
+    async fn with(docker: &str, ai: Option<&str>) -> Self {
         let folder = tempfile::tempdir().unwrap();
-        let docker = folder.path().join("docker");
-        std::fs::write(&docker, DOCKER).unwrap();
-        std::fs::set_permissions(&docker, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let place = |name: &str, program: &str| {
+            let file = folder.path().join(name);
+            std::fs::write(&file, program).unwrap();
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+            file
+        };
+        let docker = place("docker", docker);
+        let ai = ai.map(|program| place("tilee-ai", program));
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
-        let computer = Computer::this(folder.path().to_owned(), Some(docker));
+        let computer = Computer::this(folder.path().to_owned(), Some(docker), ai);
         let installer: Arc<Installer> = Installer::new(computer, folder.path().to_owned(), address, TOKEN.to_owned());
         assert_eq!(installer.address(), format!("http://{address}/#{TOKEN}"));
         tokio::spawn(async move { axum::serve(listener, router(installer)).await });
@@ -134,10 +144,131 @@ async fn a_whole_conversation() {
     let events = page.until(|event| event["type"] == "end").await;
     assert_eq!(std::fs::read_to_string(page.there().join("answers")).unwrap(), "ann sk-made-up");
     assert!(!json!(events).to_string().contains("sk-made-up"), "a key does not come back");
-    assert_eq!(events.last(), Some(&json!({ "type": "end", "code": 3 })));
+    assert_eq!(events.last(), Some(&json!({ "type": "end", "code": 3, "gone": false })));
     // The backup is a file of the person's alone, and the program was told where.
     let file = std::fs::read_dir(page.there().join("Tilee Backups")).unwrap().next().unwrap().unwrap().path();
     assert!(events.contains(&json!({ "type": "say", "text": format!("It is in {}", file.display()) })));
     assert!(std::fs::read_to_string(&file).unwrap().ends_with("-C /tilee/backup-to-take -cf - ."));
     assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+}
+
+/// The ready server's program with somebody who wants this computer to be the AI, and `tilee-ai` in the middle of it.
+const SETS_UP: &str = r#"
+    echo "$*" > args
+    echo '{"type":"question","kind":"text","text":"Your name"}'
+    read -r name || exit 1
+    echo '{"type":"question","kind":"ai","text":"choose","version":"0.6.9"}'
+    read -r model
+    echo '{"type":"question","kind":"yes","text":"Is that right?","default":"y"}'
+    read -r right || exit 7
+    echo "{\"type\":\"question\",\"kind\":\"ai\",\"text\":\"connect\",\"version\":\"0.6.9\",\"model\":\"$model\",\"code\":\"https://tilee.example.org/computer/s3cret\"}"
+    read -r connected
+    printf '%s %s %s %s' "$name" "$model" "$right" "$connected" > answers
+    exit 0 ;;
+"#;
+
+const AI: &str = r#"#!/bin/sh
+cd "$(dirname "$0")"
+echo "$*" >> ai-args
+case "$1" in
+  looks) echo '{"card":"NVIDIA GeForce RTX 4090","slow":false,"serves":null,"models":[{"name":"Glimmer-30B","bytes":16312345678},{"name":"Qwen-4B","bytes":2712345678}]}' ;;
+  https:*)
+    # The program that it leaves behind has what this one had open.
+    sleep 30 &
+    echo "This computer is now the one of it." ;;
+esac
+"#;
+
+#[tokio::test]
+async fn this_computer_becomes_the_ai_with_the_model_that_was_chosen() {
+    let page = Page::with(&setting_up(), Some(AI)).await;
+    assert_eq!(page.call("begin", json!({ "german": false })).await.0, 204);
+    page.until(|event| event["kind"] == "text").await;
+    assert!(std::fs::read_to_string(page.there().join("args")).unwrap().contains("--env TILEE_BRINGS_AI=1 "));
+    page.call("answer", json!({ "round": 1, "to": 0, "text": "ann" })).await;
+    let events = page.until(|event| event["kind"] == "choose").await;
+    let question = events.last().unwrap();
+    assert_eq!(question["text"], "Which open model should run on NVIDIA GeForce RTX 4090?");
+    let answers = json!(["Glimmer-30B: 16.3 GB to download. Recommended: the best one that fits", "Qwen-4B: 2.7 GB to download", "None: go on without it"]);
+    assert_eq!(question["answers"], answers);
+    page.call("answer", json!({ "round": 1, "to": events.len() - 1, "text": "2" })).await;
+    let events = page.until(|event| event["kind"] == "yes").await;
+    page.call("answer", json!({ "round": 1, "to": events.len() - 1, "text": "y" })).await;
+    let events = page.until(|event| event["type"] == "end").await;
+    assert_eq!(std::fs::read_to_string(page.there().join("answers")).unwrap(), "ann Qwen-4B y y");
+    let arguments = std::fs::read_to_string(page.there().join("ai-args")).unwrap();
+    assert_eq!(arguments, "looks\nhttps://tilee.example.org/computer/s3cret --model Qwen-4B --in-background\n");
+    let said = json!(events).to_string();
+    assert!(said.contains("It fetches the model (2.7 GB) by itself") && !said.contains("s3cret"), "{said}");
+}
+
+#[tokio::test]
+async fn whoever_is_lost_goes_back_to_the_start() {
+    let page = Page::with(&setting_up(), Some(AI)).await;
+    page.call("begin", json!({ "german": false })).await;
+    let events = page.until(|event| event["kind"] == "text").await;
+    assert_eq!(events[0]["back"], false, "this is the start");
+    assert_eq!(page.call("back", json!({ "round": 1, "from": 0 })).await.0, 409);
+    page.call("answer", json!({ "round": 1, "to": 0, "text": "ann" })).await;
+    let events = page.until(|event| event["kind"] == "choose").await;
+    page.call("answer", json!({ "round": 1, "to": events.len() - 1, "text": "3" })).await;
+    let events = page.until(|event| event["kind"] == "yes").await;
+    let last = events.len() - 1;
+    assert_eq!(events[last]["back"], true);
+    assert_eq!(page.call("back", json!({ "round": 1, "from": last })).await.0, 204);
+    // The program ends with the question it waited at, and starts anew.
+    for _ in 0..200 {
+        let (_, news) = page.call("news", json!({ "round": 2, "seen": 0 })).await;
+        let news: Value = serde_json::from_str(&news).unwrap();
+        if news["round"] == 2 && !news["events"].as_array().unwrap().is_empty() {
+            assert_eq!(news["events"].as_array().unwrap().len(), 1, "{news}");
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(!page.there().join("answers").exists());
+    assert_eq!(page.call("answer", json!({ "round": 2, "to": 0, "text": "ann" })).await.0, 204);
+}
+
+fn setting_up() -> String {
+    speaking(SETS_UP)
+}
+
+/// Docker's program, with this in place of what the server's says and asks.
+fn speaking(says: &str) -> String {
+    let (before, after) = (DOCKER.find("    echo \"$*\" > args").unwrap(), DOCKER.find("  *) echo \"unknown").unwrap());
+    format!("{}{}{}", &DOCKER[..before], says.trim_start_matches('\n'), &DOCKER[after..])
+}
+
+/// The model goes when this computer is the AI of the server that is deleted, and the program's own image at the very end,
+/// though a container still uses it when it is tried first.
+#[tokio::test]
+async fn a_tilee_that_is_deleted_leaves_nothing() {
+    let ai = r#"#!/bin/sh
+cd "$(dirname "$0")"
+echo "$*" >> ai-args
+if [ "$1" = serves ]; then echo https://tilee.example.org; fi
+"#;
+    for (server, answer, arguments) in [("https://tilee.example.org", "y", "serves\nremove\n"), ("https://other.example.org", "elsewhere", "serves\n")] {
+        let says = format!(
+            r#"
+    echo '{{"type":"question","kind":"ai","text":"remove","version":"0.6.9","server":"{server}"}}'
+    read -r answer
+    printf '%s' "$answer" > answers
+    echo '{{"type":"gone"}}'
+    exit 0 ;;
+  "image rm")
+    if [ ! -e tried ]; then echo tried > tried; echo "conflict: it is in use" >&2; exit 1; fi
+    echo "$3" >> deleted ;;
+"#
+        );
+        let docker = speaking(&says).replace(r#""image inspect") echo sha256:5 ;;"#, r#""image inspect") if grep -qsx "$5" deleted; then exit 1; fi ;;"#);
+        let page = Page::with(&docker, Some(ai)).await;
+        page.call("begin", json!({ "german": false })).await;
+        let events = page.until(|event| event["type"] == "end").await;
+        assert_eq!(events.last(), Some(&json!({ "type": "end", "code": 0, "gone": true })), "{events:?}");
+        assert_eq!(std::fs::read_to_string(page.there().join("answers")).unwrap(), answer);
+        assert_eq!(std::fs::read_to_string(page.there().join("ai-args")).unwrap(), arguments);
+        assert_eq!(std::fs::read_to_string(page.there().join("deleted")).unwrap(), "ghcr.io/andretheile/tilee-server:latest\nboard-server:latest\n");
+    }
 }

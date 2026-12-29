@@ -141,6 +141,7 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
       expect(code, out).toBe(0);
       expect(out).toContain('https://login.example.org/f/1');
       expect(flowing(out)).toContain('choose "Disable key expiry"');
+      expect(flowing(out)).toContain('✓ Tilee is reachable from everywhere: https://tilee.example.ts.net');
       expect(flowing(out)).toContain('! The way in ends on 2027-06-26.');
       const calls = lines(machine);
       expect(calls).toContain('docker exec board-tailscale tailscale funnel --bg --yes --https=443 http://hub:4400');
@@ -149,9 +150,6 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
     });
 
     it('through the tunnel: tries each computer that the name leads to, and says when only some of them let people in', () => {
-      const all = new Machine().run([], ['1', '1', 'ann', '']);
-      expect(flowing(all.out)).toContain('✓ Tilee is reachable from everywhere: https://tilee.example.ts.net');
-
       const machine = new Machine({ hangUp: ['203.0.113.2'] });
       const some = machine.run([], ['1', '1', 'ann', '']);
       expect(some.code, some.out).toBe(0);
@@ -162,6 +160,9 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
       for (const at of ['203.0.113.1', '203.0.113.2', '203.0.113.3']) expect(tried.some((line) => line.includes(`tilee.example.ts.net:443:${at} `)), at).toBe(true);
       for (const there of ['https://tilee.example.ts.net/api/health', 'https://tilee.example.ts.net:8443/']) expect(tried.some((line) => line.endsWith(there)), there).toBe(true);
 
+    });
+
+    it('through the tunnel: says when none of its computers lets anybody in', () => {
       const none = new Machine({ hangUp: ['203.0.113.1', '203.0.113.2', '203.0.113.3'] }).run([], ['1', '1', 'ann', '']);
       expect(none.code).toBe(1);
       expect(flowing(none.out)).toContain('✗ https://tilee.example.ts.net cannot be reached yet.');
@@ -350,13 +351,128 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
       expect(code, out).toBe(0);
       expect(out).toContain('Your Tilee 0.7.0 is at http://192.168.1.20:4400.');
       expect(out).toContain('/reset#made-up');
-      expect(machine.run([], ['9']).code).toBe(0);
+      expect(machine.run([], ['10']).code).toBe(0);
     });
 
     it('knows no other commands, and names its own', () => {
-      const { code, out } = setUp().run(['remove']);
+      const { code, out } = setUp().run(['uninstall']);
       expect(code).toBe(1);
-      expect(flowing(out)).toContain('The commands: setup, check, invite, password, ai, update, backup, shell.');
+      expect(flowing(out)).toContain('The commands: setup, check, invite, password, ai, update, backup, remove, shell.');
+    });
+  });
+
+  describe('deleting it', () => {
+    const REMOVE = ['remove'];
+    const wsOf = (handle: string, machine = 'main') => ({ 'board.workspace': handle, 'board.provisioned': machine });
+    /** What such a server has in Docker, beside what is somebody else's there. */
+    const full = (state = {}) => {
+      const machine = setUp({ computer: '', ...state });
+      const own = { 'com.docker.compose.project.working_dir': machine.folder };
+      const ours = {
+        container: { 'board-hub': own, 'board-extra-1': own, 'board-provisioner': { 'board.role': 'provisioner' }, 'board-ws-ann': wsOf('ann'), 'board-ws-bob': { 'board.workspace': 'bob' } },
+        volume: {
+          'board-hub-data': {}, 'board-provision': {}, 'board-provisioner-state': {}, 'board-provisioner-token': {}, 'board-tailscale': {}, 'board-caddy-data': {},
+          'board-ws-ann-repo': wsOf('ann'), 'board-ws-ann-home': wsOf('ann'), 'board-ws-ann-db': wsOf('ann'), 'board-ws-ann-files': wsOf('ann'), 'board-ws-gone-files': wsOf('gone'),
+          'board-aside-ann-repo': { 'board.aside': 'ann' },
+        },
+        network: { 'board-hub-net': {}, 'board-ws-ann': wsOf('ann') },
+        image: {
+          'board-hub:latest': {}, 'board-provisioner:latest': {}, 'board-workspace:latest': {}, 'ghcr.io/andretheile/tilee-hub:0.6.9': {}, 'ghcr.io/andretheile/tilee-hub:0.6.8': {},
+          [`ghcr.io/andretheile/tilee-workspace@sha256:${'7'.repeat(64)}`]: {}, 'caddy:2.11-alpine': {},
+        },
+      };
+      const others = {
+        container: { nextcloud: {}, 'board-ws-thea': wsOf('thea', 'second'), 'tilee-try-ws-ann': wsOf('ann'), 'other-hub': { 'com.docker.compose.project.working_dir': '/srv/other' } },
+        volume: { photos: {}, 'board-ws-thea-db': wsOf('thea', 'second'), 'board-ws-notes': {}, 'try-ann-db': wsOf('ann') },
+        network: { 'board-ws-thea': wsOf('thea', 'second'), home: {} },
+        image: { 'nextcloud:32': {}, 'tilee-try:latest': {}, 'board-games:latest': {} },
+      };
+      const both = (kind: keyof typeof ours) => ({ ...ours[kind], ...others[kind] });
+      machine.change({ objects: { container: both('container'), volume: both('volume'), network: both('network'), image: both('image') } });
+      return { machine, others };
+    };
+
+    it('takes all that is this server\'s and nothing else, and its own folder last', () => {
+      const { machine, others } = full();
+      const { code, out } = machine.run(REMOVE, ['1', 'delete']);
+      expect(code, out).toBe(0);
+      expect(flowing(out)).toContain('the boards, files, chats and tiles of everybody (ann)');
+      expect(flowing(out)).toContain('Your Tilee is deleted.');
+      expect(machine.state.objects).toEqual(others);
+      const calls = lines(machine);
+      // The provisioner would make a workspace anew.
+      expect(calls.findIndex((call) => call.startsWith('docker container stop') && call.endsWith('board-provisioner'))).toBeLessThan(calls.findIndex((call) => call.startsWith('docker container rm')));
+      expect(calls.at(-1)).toMatch(/^docker run --detach --rm --pull never --network none .* sh tilee$/);
+      expect(flowing(out)).toContain('This program itself goes with: docker image rm ghcr.io/andretheile/tilee-server');
+    });
+
+    it.each([
+      ['whoever wants a backup first', ['2']],
+      ['whoever keeps it', ['3']],
+      ['whoever presses Enter alone', ['']],
+      ['anything but the word', ['1', 'yes']],
+      ['no word at all', ['1', '']],
+    ])('deletes nothing for %s', (_, typed) => {
+      const { machine } = full();
+      const before = machine.state.objects;
+      const { code, out } = machine.run(REMOVE, typed);
+      expect(code, out).toBe(0);
+      expect(flowing(out)).toContain('Nothing was deleted.');
+      expect(machine.state.objects).toEqual(before);
+      expect(lines(machine).filter((call) => /docker (run|compose|container (rm|stop))/.test(call))).toEqual([]);
+    });
+
+    it('says so when some of it stays, for another try', () => {
+      const { machine } = full();
+      machine.change({ faults: ['stays board-hub-data'] });
+      const { code, out } = machine.run(REMOVE, ['1', 'delete']);
+      expect(code).toBe(1);
+      expect(flowing(out)).toContain('Some of it is still there. Try it again.');
+      expect(lines(machine).some((call) => call.startsWith('docker run'))).toBe(false);
+      // The menu still offers it.
+      expect(fs.existsSync(path.join(machine.folder, '.ready'))).toBe(true);
+    });
+
+    const talking = { TILEE_TALK: '1', TILEE_BRINGS_AI: '1', TILEE_LANGUAGE: 'de' };
+    it('in a window: backs up first, has the model deleted, and leaves the last image to the installer', () => {
+      const { machine, others } = full({ computer: "Ann's PC" });
+      const { code, out } = machine.run([], ['9', '1', '/home/ann/Tilee Backups/1.tar', 'löschen', 'y'], talking);
+      expect(code, out).toBe(0);
+      const events = out.trim().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>);
+      expect(events.filter((event) => event.type === 'question').map((event) => event.kind)).toEqual(['choose', 'choose', 'take', 'text', 'ai']);
+      expect(events.find((event) => event.kind === 'ai')).toMatchObject({ text: 'remove', server: 'http://192.168.1.20:4400' });
+      expect(events.at(-1)).toEqual({ type: 'gone' });
+      expect(out).not.toContain("Ann's PC");
+      expect(machine.state.objects).toEqual(others);
+    });
+
+    it.each([
+      ['a backup that nobody took', ['9', '1', '']],
+      ['a model that would stay', ['9', '2', 'löschen', '', 'n']],
+    ])('in a window: deletes nothing after %s', (_, typed) => {
+      const { machine } = full({ computer: "Ann's PC" });
+      const before = machine.state.objects;
+      const { code, out } = machine.run([], typed, talking);
+      expect(code, out).toBe(1);
+      expect(machine.state.objects).toEqual(before);
+    });
+
+    it('in a window: names the computer that was the AI when that is another one', () => {
+      const { machine, others } = full({ computer: "Ann's PC" });
+      const { code, out } = machine.run([], ['9', '2', 'löschen', 'elsewhere'], talking);
+      expect(code, out).toBe(0);
+      expect(out).toContain("Der Rechner „Ann's PC“ war die KI.");
+      expect(machine.state.objects).toEqual(others);
+    });
+
+    it('through the tunnel: takes the machine out of its account, and says what is left to do there', () => {
+      const machine = new Machine();
+      expect(machine.run([], ['1', '1', 'ann', '']).code).toBe(0);
+      machine.change({ objects: { container: { 'board-tailscale': { 'com.docker.compose.project.working_dir': machine.folder } }, volume: {}, network: {}, image: {} } });
+      const { code, out } = machine.run(REMOVE, ['1', 'DELETE']);
+      expect(code, out).toBe(0);
+      expect(lines(machine)).toContain('docker exec board-tailscale tailscale logout');
+      expect(flowing(out)).toContain('open https://login.tailscale.com/admin/machines, press the three dots beside "tilee" and choose "Remove".');
     });
   });
 
@@ -383,7 +499,7 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
       expect(steps.map((event) => event.type).join(' ')).toMatch(/^(step done ?)+$/);
       // A window has no commands to type.
       const words = events.map((event) => event.text ?? '').join('\n');
-      expect(words).toContain('Gib ihm deinen mit „Für jemanden eine KI verbinden“.');
+      expect(words).toContain('OpenCode arbeitet mit dem Schlüssel vieler Anbieter');
       expect(words).not.toMatch(/Befehl|shell|docker run/);
       expect(machine.settings().BOARD_HOST).toBe('tilee.example.ts.net');
     });
@@ -408,7 +524,7 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
       expect(code).toBe(1);
       const [menu] = said(out);
       expect(menu).toMatchObject({ kind: 'choose', text: 'Your Tilee 0.7.0 is at http://192.168.1.20:4400. What next?' });
-      expect(menu?.answers).toHaveLength(7);
+      expect(menu?.answers).toHaveLength(8);
       const connected = said(machine.run([], ['4', 'ann', '6', 'No such', 'groq', 'gsk-made-up'], talking).out);
       expect(connected.filter((event) => event.kind === 'secret')).toHaveLength(1);
       expect(lines(machine).filter((call) => call.startsWith('ws '))).toEqual([expect.stringMatching(/ groq$/)]);
@@ -423,6 +539,66 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
       expect(out).toContain('The backup is in /home/ann/Tilee Backups/1.tar.');
       expect(fs.existsSync(path.join(machine.folder, 'backup-to-take'))).toBe(false);
       expect(machine.run(['backup'], [''], talking).code).toBe(1);
+    });
+
+    describe('the AI on this computer', () => {
+      const brings = { ...talking, TILEE_BRINGS_AI: '1' };
+      interface Asks { kind?: string; text?: string; version?: string; model?: string; code?: string }
+      const asked = (out: string) => (said(out) as Asks[]).filter((event) => event.kind === 'ai').map(({ text, version, model, code }) => [text, version, model, code]);
+
+      it('is asked for with the other questions, and connected once the server runs', () => {
+        const machine = new Machine();
+        const { code, out } = machine.run([], ['1', '3', '', 'ann', '1', 'Qwen3.5-9B', 'y', 'y'], brings);
+        expect(code, out).toBe(0);
+        expect(asked(out)).toEqual([['choose', '0.7.0', undefined, undefined], ['connect', '0.7.0', 'Qwen3.5-9B', 'https://tilee.example.org/computer/s3cret']]);
+        const events = said(out).map((event) => event.text ?? '');
+        const at = (words: string) => events.findIndex((text) => text.startsWith(words));
+        expect(at('The AI: Qwen3.5-9B, on this computer.')).toBeLessThan(at('Is that right?'));
+        expect(at('Tilee runs. This link')).toBeGreaterThan(events.indexOf('connect'));
+        expect(events.join('\n')).toContain('take "Server AI", the one on this computer');
+        expect(lines(machine)).toContain('docker exec board-hub tilee-hub admin model-computer');
+      });
+
+      it.each([
+        ['whoever wants none', ['2'], [], '1'],
+        ['whoever has no card for it', ['1', ''], ['choose'], '1'],
+        ['an answer that is no name of a model', ['1', '$(id)'], ['choose'], '1'],
+        ['a program that cannot do it', [], [], ''],
+      ])('is left out for %s', (_, typed, calls, TILEE_BRINGS_AI) => {
+        const machine = new Machine();
+        const { code, out } = machine.run([], ['1', '3', '', 'ann', ...typed, 'y'], { ...talking, TILEE_BRINGS_AI });
+        expect(code, out).toBe(0);
+        expect(out).toContain('OpenCode works with a key');
+        expect(lines(machine)).not.toContain('docker exec board-hub tilee-hub admin model-computer');
+        expect(asked(out).map(([what]) => what)).toEqual(calls);
+      });
+
+      it.each([['the computer', {}], ['the server', { faults: ['model-computer'] }]])('does not hold up the way in when %s fails', (_, state) => {
+        const { code, out } = new Machine(state).run([], ['1', '3', '', 'ann', '1', 'Qwen3.5-9B', 'y', ''], { ...brings, TILEE_LANGUAGE: 'de' });
+        expect(code, out).toBe(0);
+        expect(out).toContain('Versuche es noch einmal mit „Dieser Rechner als KI“.');
+        expect(out).toContain('/join#made-up');
+      });
+
+      it('comes and goes with the menu too', () => {
+        const machine = setUp();
+        const comes = machine.run([], ['4', '1', 'Qwen3.5-4B', 'y'], brings);
+        expect(comes.code, comes.out).toBe(0);
+        expect(said(comes.out)[0]?.answers).toHaveLength(9);
+        expect(asked(comes.out).map(([what]) => what)).toEqual(['choose', 'connect']);
+        const goes = machine.run([], ['4', '2', 'y'], brings);
+        expect(goes.code, goes.out).toBe(0);
+        expect(asked(goes.out)).toEqual([['remove', '0.7.0', undefined, undefined]]);
+        expect(goes.out).toContain('This computer is no longer the AI.');
+        expect(machine.run([], ['4', '2', ''], brings).code).toBe(1);
+      });
+    });
+
+    it('ends without a word, and as it was, when the person goes back to the start', () => {
+      const machine = setUp();
+      const { code, out } = machine.run([], ['4'], talking);
+      expect(code).toBe(1);
+      expect(said(out).map((event) => event.type)).toEqual(['question', 'question']);
     });
 
     it('takes the address in the home network from somebody who knows it', () => {

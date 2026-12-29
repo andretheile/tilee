@@ -67,11 +67,19 @@ pub static MODELS: [Model; 4] = [
 ];
 
 impl Model {
+    /// Those that this card can have, the best one first.
+    pub fn all_for(card: &Card) -> Vec<&'static Self> {
+        let mut fit: Vec<_> = MODELS.iter().filter(|model| model.needs <= card.free).collect();
+        // Of a slow one's memory there is mostly enough for all of them, and only the smallest is of any use there.
+        if card.is_part_of_processor() {
+            fit = fit.pop().into_iter().collect();
+        }
+        fit
+    }
+
     /// The best one for this card, if there is one.
     pub fn for_card(card: &Card) -> Option<&'static Self> {
-        let mut fit = MODELS.iter().filter(|model| model.needs <= card.free);
-        // Of a slow one's memory there is mostly enough for all of them, and only the smallest is of any use there.
-        if card.is_part_of_processor() { fit.next_back() } else { fit.next() }
+        Self::all_for(card).first().copied()
     }
 
     pub fn called(name: &str) -> Option<&'static Self> {

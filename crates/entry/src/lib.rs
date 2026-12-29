@@ -93,7 +93,7 @@ pub fn routes(env: &Env, on: On<'_>) -> Result<Routes, Wrong> {
         .and(sign_up::routes(&entry, &passwords, &codes, &identities, &joining, boards))
         .and(invitations::routes(&entry, &codes, &joining, workspaces))
         .and(options::routes(&entry, &joining, &identities, workspaces))
-        .and(first_visit::routes(&entry, workspaces, chat))
+        .and(first_visit::routes(&entry, workspaces, chat, env)?)
         .and(page_accounts::routes(&entry, &joining, env)?)
         .and(administration::routes(&entry, &joining, workspaces, chat));
     start::begin(&entry, joining.registration);

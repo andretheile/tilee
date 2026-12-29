@@ -19,6 +19,7 @@ Sets up a Tilee of your own on this computer and looks after it, in the browser.
 
 Settings (environment):
   TILEE_DOCKER        Docker's program, where it is in no usual place
+  TILEE_AI            tilee-ai, in place of the release's
   TILEE_SERVER_IMAGE  another image of the ready server (docker/README.md, \"The ready server\")
   TILEE_IMAGES=here   takes the images board-hub, board-workspace and board-provisioner of this computer";
 
@@ -81,7 +82,8 @@ fn on_its_own() -> bool {
 #[tokio::main]
 async fn serve(browser: bool) -> Result<()> {
     let home = std::env::home_dir().context("this person's folder")?;
-    let computer = Computer::this(home.clone(), std::env::var_os("TILEE_DOCKER").map(PathBuf::from));
+    let named = |name: &str| std::env::var_os(name).map(PathBuf::from);
+    let computer = Computer::this(home.clone(), named("TILEE_DOCKER"), named("TILEE_AI"));
     let system = computer.system;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.context("an address for the page")?;
     let installer = Installer::new(computer, home, listener.local_addr()?, random());

@@ -9,7 +9,7 @@ use axum::http::{Request, header};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tilee_kit::settings::Env;
-use tilee_kit::{By, Caller, Clock, Kit, Log, Run, RunKind, Tuning};
+use tilee_kit::{By, Caller, Clock, Console, Kit, Log, Run, RunKind, Tuning};
 use tilee_model::{ComputerChanged, Model};
 use tilee_net::{Net, Parts};
 use tokio::task::JoinHandle;
@@ -174,6 +174,10 @@ async fn a_code_connects_one_computer_and_the_next_one_takes_its_place() {
     assert_eq!((hub.model.name(), hub.line(&second, &[]).await.0), (None, 401));
     assert_eq!(*changes.lock().unwrap(), [true]);
     assert_eq!(hub.json("/api/model/computer", "", comes(&unused)).await.0, 403);
+    // The computer can say so itself, for itself alone.
+    let (third, fourth) = (hub.connects("Mac mini").await, hub.connects("PC").await);
+    assert_eq!(hub.sends("/api/model/computer/leaves", &third, "").await.0, 401);
+    assert_eq!((hub.sends("/api/model/computer/leaves", &fourth, "").await.0, hub.model.computer().unwrap().shown().is_none()), (200, true));
     // Nor does a code hold any longer than the account of whoever made it.
     let orphan = hub.code().await;
     hub.kit.change_all(|everyone| Ok(everyone.db().execute("UPDATE model_computer SET made_by = NULL", [])?)).await.unwrap();
@@ -253,4 +257,69 @@ async fn only_the_computer_is_heard() {
     }
     let (status, refused) = hub.json("/api/model/computer/line", &token, json!({ "does": serving("m"), "answers": [], "speaks": 2 })).await;
     assert_eq!((status, &refused["error"]["code"]), (409, &json!("other_version")));
+}
+
+#[derive(Default)]
+struct Prints(Mutex<Vec<String>>);
+
+impl Console for Prints {
+    fn out(&self, line: String) {
+        self.0.lock().unwrap().push(line);
+    }
+
+    fn say(&self, line: String) {
+        panic!("{line}");
+    }
+
+    fn read(&self, _most: u64) -> std::io::Result<Vec<u8>> {
+        Ok(Vec::new())
+    }
+}
+
+/// Whoever runs the server sets it up together with that, and is there before anybody has an account.
+#[tokio::test]
+async fn the_code_of_whoever_runs_the_server_is_for_everybody_there() {
+    let data = tempfile::tempdir().unwrap();
+    let hub = Hub::new(&data).await;
+    // A process of its own does it, beside the hub that runs.
+    let does = async |words: &[&str]| {
+        let prints = Arc::new(Prints::default());
+        let env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", "https://tilee.example")].into_iter().collect();
+        let (words, console): (Vec<_>, Arc<dyn Console>) = (words.iter().map(|word| (*word).to_owned()).collect(), Arc::<Prints>::clone(&prints));
+        assert_eq!(tilee_model::commands().run(&words, &env, console, || Ok(open(&data).kit)).await, 0);
+        prints.0.lock().unwrap().pop()
+    };
+    assert_eq!(does(&["model-computer", "show"]).await, None);
+    let code = does(&["model-computer"]).await.unwrap();
+    let secret = code.strip_prefix("https://tilee.example/computer/").unwrap();
+    let comes = json!({ "secret": secret, "name": "PC", "speaks": 1 });
+    let (status, came) = hub.json("/api/model/computer", "", comes.clone()).await;
+    assert_eq!(status, 200, "{came}");
+    assert_eq!((hub.may_use("anna").await, hub.may_use("ben").await), (true, true));
+    assert_eq!(does(&["model-computer", "show"]).await.as_deref(), Some("PC"));
+    assert_eq!(hub.json("/api/model/computer", "", comes).await.0, 403);
+}
+
+/// A model of many gigabytes takes a while to come, and people choose the server's AI in the meantime.
+#[tokio::test]
+async fn a_model_is_known_by_its_name_before_it_answers() {
+    let data = tempfile::tempdir().unwrap();
+    let hub = Hub::new(&data).await;
+    let token = hub.connects("PC").await;
+    let says = async |does: Value| hub.json("/api/model/computer/line", &token, json!({ "does": does, "answers": [], "speaks": 1 })).await.0;
+    let stands = |hub: &Hub| (hub.model.name().map(|name| name.to_string()), hub.model.is_coming());
+    assert_eq!(stands(&hub), (None, false));
+    assert_eq!(says(json!({ "is": "fetching", "model": "glimmer-30b", "percent": 3 })).await, 200);
+    assert_eq!(stands(&hub), (Some("glimmer-30b".into()), true));
+    assert_eq!(stands(&open(&data)), (Some("glimmer-30b".into()), true));
+    let (status, body) = hub.asks("anna").await.unwrap();
+    assert_eq!((status, code_of(&body)), (503, "model_away".to_owned()));
+    assert_eq!(says(json!({ "is": "starting", "model": "glimmer-30b" })).await, 200);
+    assert_eq!(says(serving("glimmer-30b")).await, 200);
+    assert_eq!(stands(&hub), (Some("glimmer-30b".into()), false));
+    // Pages hear when it begins to come and when it is there, and nothing in between.
+    assert_eq!(hub.changes.lock().unwrap().iter().filter(|other_model| **other_model).count(), 2);
+    // Another one takes its place once it answers, and not before.
+    assert_eq!(says(json!({ "is": "fetching", "model": "qwen-9b", "percent": 3 })).await, 200);
+    assert_eq!(stands(&hub), (Some("glimmer-30b".into()), false));
 }

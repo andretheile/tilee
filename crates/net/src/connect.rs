@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
+use tokio::time::timeout;
 use tokio_rustls::TlsConnector;
 use tokio_rustls::client::TlsStream;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
@@ -163,6 +164,25 @@ impl Net {
     pub(crate) async fn connect(&self, host: &str, port: u16, guarded: bool) -> Result<TcpStream, Unconnected> {
         let addresses = self.addresses(host, port, guarded).await?;
         TcpStream::connect(&addresses[..]).await.map_err(|error| Unconnected::Refused(code_of(&error)))
+    }
+
+    /// The same with TLS. A name may lead to several machines, of which one takes every call and hangs up: then the next one is
+    /// asked. A certificate that is not good ends it, wherever it was shown.
+    pub(crate) async fn connect_securely(&self, host: &str, port: u16, guarded: bool) -> Result<TlsStream<TcpStream>, Unconnected> {
+        let mut addresses = self.addresses(host, port, guarded).await?.into_iter().peekable();
+        let mut why = Unconnected::Lookup;
+        while let Some(address) = addresses.next() {
+            let stands = async {
+                let stream = TcpStream::connect(address).await.map_err(|error| Unconnected::Refused(code_of(&error)))?;
+                self.secure(host, stream).await
+            };
+            let stood = if addresses.peek().is_some() { timeout(self.seconds(5), stands).await.unwrap_or(Err(Unconnected::Refused("ETIMEDOUT"))) } else { stands.await };
+            match stood {
+                Err(refused @ Unconnected::Refused(_)) => why = refused,
+                stood => return stood,
+            }
+        }
+        Err(why)
     }
 
     /// Where `host` is; with `guarded`, only when all of its addresses may be reached.

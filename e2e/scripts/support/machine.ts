@@ -41,6 +41,10 @@ const FRESH = {
   log: '',
   newest: '9.9.9',
   tunnel: { running: false, name: 'tilee.example.ts.net', expiry: null as string | null, open: [] as string[], refuses: 0 },
+  /** What Docker has when somebody deletes a Tilee: containers, volumes, networks and images, each by its name with its labels. */
+  objects: { container: {}, volume: {}, network: {}, image: {} } as Record<'container' | 'volume' | 'network' | 'image', Record<string, Record<string, string>>>,
+  /** The computer that has the server's own AI. */
+  computer: '',
   /** up, signature, backup, in-use, compose, pull, unhealthy: what goes wrong. */
   faults: [] as string[],
 };

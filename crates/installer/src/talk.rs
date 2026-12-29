@@ -5,7 +5,7 @@
 //!   {"type":"progress","text":…}          how far the step is that goes on
 //!   {"type":"answer","to":…,"text":…}     what the person said to the question with this place in the list; without
 //!                                         a text when it was a secret
-//!   {"type":"end","code":…}               the end of a round, 0 when all went well
+//!   {"type":"end","code":…,"gone":…}      the end of a round, 0 when all went well; gone: there is no Tilee here any more
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -77,11 +77,11 @@ impl Talk {
         })
     }
 
-    pub fn end(&self, code: i32) {
+    pub fn end(&self, code: i32, gone: bool) {
         self.change(|state| {
             state.running = false;
             state.open = None;
-            state.events.push(json!({ "type": "end", "code": code }));
+            state.events.push(json!({ "type": "end", "code": code, "gone": gone }));
         });
     }
 
@@ -89,15 +89,29 @@ impl Talk {
         self.change(|state| state.events.push(event));
     }
 
-    /// Asks and waits for the answer.
-    pub async fn ask(&self, question: Value) -> String {
+    /// Begins the next round in place of the one that goes on.
+    pub fn begin_anew(&self) {
+        self.state().running = false;
+        self.begin();
+    }
+
+    /// Asks and waits for the answer; nothing when the person wants to go back to the start, which a question can offer.
+    pub async fn ask(&self, question: Value) -> Option<String> {
         let (answer, answered) = oneshot::channel();
         self.change(|state| {
             state.open = Some(Open { place: state.events.len(), secret: question["kind"] == "secret", answer });
             state.events.push(question);
         });
-        // The other end is dropped only with the round, and whoever asks with it.
-        answered.await.unwrap_or_default()
+        answered.await.ok()
+    }
+
+    /// Goes back to the start from the question at this place, if that is the open one and offers it.
+    pub fn goes_back(&self, round: u64, place: usize) -> bool {
+        self.change(|state| {
+            let offers = state.round == round && state.events.get(place).is_some_and(|question| question["back"] == true);
+            // Whoever asks hears that by the other end, which is dropped here.
+            state.open.take_if(|open| offers && open.place == place).is_some()
+        })
     }
 
     /// Answers the question at this place of this round; false when that is no longer the open one.
@@ -174,10 +188,34 @@ mod tests {
         assert_eq!(news.events[0]["kind"], "secret");
         assert!(!talk.answer(1, 1, "again"), "a second press on the same button");
         assert!(talk.answer(1, 3, "sk-made-up"));
-        assert_eq!(asking.await.unwrap(), ("ann".to_owned(), "sk-made-up".to_owned()));
+        assert_eq!(asking.await.unwrap(), (Some("ann".to_owned()), Some("sk-made-up".to_owned())));
         let all = talk.news(1, 0, NOW).await.events;
         assert_eq!(all[2], json!({ "type": "answer", "to": 1, "text": "ann" }));
         assert_eq!(all[4], json!({ "type": "answer", "to": 3 }), "a secret is not kept");
+    }
+
+    #[tokio::test]
+    async fn a_question_that_offers_it_leads_back_to_the_start() {
+        let talk = Arc::new(Talk::default());
+        talk.begin();
+        let asks = |back: bool| {
+            let talk = talk.clone();
+            tokio::spawn(async move { talk.ask(json!({ "type": "question", "kind": "text", "back": back })).await })
+        };
+        let first = asks(false);
+        talk.news(1, 0, Duration::from_secs(5)).await;
+        assert!(!talk.goes_back(1, 0), "the start itself");
+        assert!(talk.answer(1, 0, "4"));
+        assert_eq!(first.await.unwrap().as_deref(), Some("4"));
+        let second = asks(true);
+        talk.news(1, 2, Duration::from_secs(5)).await;
+        assert!(!talk.goes_back(1, 0) && !talk.goes_back(2, 2), "neither an answered question nor another round's");
+        assert!(talk.goes_back(1, 2));
+        assert_eq!(second.await.unwrap(), None);
+        assert!(!talk.answer(1, 2, "ann"), "it is no longer open");
+        talk.begin_anew();
+        let news = talk.news(1, 3, NOW).await;
+        assert_eq!((news.round, news.running, news.events.len()), (2, true, 0));
     }
 
     #[tokio::test]
@@ -185,7 +223,7 @@ mod tests {
         let talk = Talk::default();
         talk.begin();
         talk.tell(json!({ "type": "say", "text": "one" }));
-        talk.end(1);
+        talk.end(1, false);
         assert!(talk.begin());
         talk.tell(json!({ "type": "say", "text": "two" }));
         let news = talk.news(1, 2, Duration::from_secs(5)).await;
@@ -204,7 +242,7 @@ mod tests {
         talk.begin();
         talk.leaves();
         assert!(!talk.is_over(NOW, NOW), "work goes on");
-        talk.end(0);
+        talk.end(0, false);
         assert!(talk.is_over(NOW, NOW));
     }
 }

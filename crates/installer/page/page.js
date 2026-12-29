@@ -58,21 +58,28 @@ function begin(event) {
   void call('begin', { german });
 }
 
-function over(text) {
+function over(title, ...texts) {
   document.title = 'Tilee Server';
-  main.replaceChildren(make('h1', {}, text), make('p', {}, t('You can close this page.', 'Du kannst diese Seite schließen.')));
+  main.replaceChildren(make('h1', {}, title), ...texts.map((text) => make('p', {}, text)));
 }
 
-function theEnd(code) {
+function theEnd({ code, gone }) {
+  const again = gone ? t('Set it up anew', 'Neu einrichten') : code === 0 ? t('What else you can do', 'Was du noch tun kannst') : t('Try again', 'Nochmal versuchen');
   const close = async () => {
     await call('close').catch(() => {});
     leaving = true;
-    over(t('Done', 'Fertig'));
+    over(
+      t('Done', 'Fertig'),
+      t('You can close this page.', 'Du kannst diese Seite schließen.'),
+      gone
+        ? t('You can delete the file of Tilee Server that you downloaded, too.', 'Auch die Datei von Tilee Server, die du heruntergeladen hast, kannst du löschen.')
+        : t('To invite somebody, update or change something later, open Tilee Server again: the file that you downloaded.', 'Willst du später jemanden einladen, aktualisieren oder etwas ändern, dann öffne Tilee Server noch einmal: die Datei, die du heruntergeladen hast.'),
+    );
   };
   return make(
     'div',
     { class: 'row' },
-    make('button', { type: 'button', class: 'first', onclick: begin }, code === 0 ? t('What else you can do', 'Was du noch tun kannst') : t('Try again', 'Nochmal versuchen')),
+    make('button', { type: 'button', class: 'first', onclick: begin }, again),
     make('button', { type: 'button', onclick: close }, t('Close', 'Schließen')),
   );
 }
@@ -120,7 +127,7 @@ function draw(event, place) {
       answered(event);
       return null;
     case 'end':
-      return theEnd(event.code);
+      return theEnd(event);
     default:
       return null;
   }
@@ -142,6 +149,12 @@ function link({ url, picture }) {
   );
   const image = picture?.includes('<svg') ? [make('img', { src: `data:image/svg+xml,${encodeURIComponent(picture)}`, alt: t('The same link for the camera of a phone', 'Derselbe Link für die Kamera eines Handys') })] : [];
   return make('div', { class: 'card link' }, words, ...image);
+}
+
+/** Leaves this question and all since the start, which is the menu once there is a server. */
+async function goBack(card, place) {
+  for (const control of card.querySelectorAll('button, input')) control.disabled = true;
+  await call('back', { round, from: place });
 }
 
 /** An answer's first words are its name: "At home: a small computer". */
@@ -177,6 +190,7 @@ function question(event, place) {
     });
     card.append(form);
   }
+  if (event.back) card.append(make('button', { type: 'button', class: 'back', onclick: () => void goBack(card, place) }, t('Back to the start', 'Zurück zum Anfang')));
   return card;
 }
 
@@ -214,7 +228,7 @@ function show(news) {
   }
   if (!last) return;
   last.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  const open = last.matches('.card:not(.link)') ? last.querySelector('input, button') : null;
+  const open = last.matches('.card:not(.link)') ? last.querySelector('input, button:not(.back)') : null;
   open?.focus({ preventScroll: true });
   // Somebody who does something else meanwhile sees in the tab that it is their turn.
   document.title = open ? `${t('Your turn', 'Du bist dran')} (Tilee Server)` : 'Tilee Server';

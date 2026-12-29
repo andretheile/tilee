@@ -243,6 +243,20 @@ details summary {
 .answers span {
   color: var(--muted);
 }
+.card .back {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.card .back:hover {
+  box-shadow: none;
+  color: var(--fg);
+}
 input {
   width: 100%;
   min-height: 46px;

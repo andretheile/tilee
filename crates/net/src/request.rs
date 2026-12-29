@@ -196,8 +196,11 @@ impl Net {
         let secure = ask.url.scheme() == "https";
         let request = request(ask, guarded)?;
         let unconnected = |why| Failure::unconnected(host.to_owned(), why);
-        let stream = self.connect(host, request.port, guarded).await.map_err(unconnected)?;
-        let stream: Box<dyn Stream> = if secure { Box::new(self.secure(host, stream).await.map_err(unconnected)?) } else { Box::new(stream) };
+        let stream: Box<dyn Stream> = if secure {
+            Box::new(self.connect_securely(host, request.port, guarded).await.map_err(unconnected)?)
+        } else {
+            Box::new(self.connect(host, request.port, guarded).await.map_err(unconnected)?)
+        };
 
         let broken = |error: hyper::Error| Failure::after_connecting(host, &error);
         let (mut to, connection) = http1::Builder::new().max_buf_size(HEAD_MOST).handshake(TokioIo::new(stream)).await.map_err(broken)?;

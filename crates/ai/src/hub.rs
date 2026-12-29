@@ -9,7 +9,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tilee_net::{Ask, Failure, Net, StatusCode, Url, header};
-use tilee_rules::computer::{ANSWERS, CONNECTS, Code, ComputerToken, Connected, Connects, Does, LINE, Line, Piece, Question, SPEAKS, Wants};
+use tilee_rules::computer::{ANSWERS, CONNECTS, Code, ComputerToken, Connected, Connects, Does, LEAVES, LINE, Line, Piece, Question, SPEAKS, Wants};
 use tokio::sync::{mpsc, watch};
 use tokio::task::{AbortHandle, Id, JoinSet};
 use tokio::time::{sleep, timeout};
@@ -76,6 +76,11 @@ impl Hub {
         url.set_path(CONNECTS);
         let Connected { token } = asks(net, Ask::post(url, "application/json", written(&connects)), WITHIN, SAID).await?;
         Ok(token)
+    }
+
+    /// Says that this computer is the server's no longer.
+    pub async fn leaves(&self) -> Result<(), NotDone> {
+        send(&self.net, self.post(LEAVES, Bytes::new()), WITHIN, SAID).await.map(drop)
     }
 
     /// Holds the line until the connection is over. `does` says what this computer does, and `asker` who answers, while

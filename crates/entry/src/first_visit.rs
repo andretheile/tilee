@@ -12,8 +12,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tilee_chat::{Chat, SignedIn, Wrote};
 use tilee_kit::live::{Event, Topic};
+use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::typed::{Body, get};
 use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes, Who};
+use tilee_model::ComputerChanged;
 use tilee_rules::agents::{Agent, ServedName};
 use tilee_workspaces::{Setup, SetupChanged, Workspaces};
 
@@ -24,7 +26,7 @@ const BODY: usize = 1024;
 
 /// The agents that somebody can sign in to from the page, which is what the first visit leads to. The server's own AI is one
 /// more, where the server has one.
-const OFFERED: [Agent; 5] = [Agent::Claude, Agent::Codex, Agent::Copilot, Agent::Antigravity, Agent::Grok];
+const OFFERED: [Agent; 6] = [Agent::Claude, Agent::Codex, Agent::Copilot, Agent::Antigravity, Agent::Grok, Agent::Opencode];
 
 /// Where an account is with its first visit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -44,6 +46,8 @@ struct Visit {
     state: Stage,
     /// The one that its person chose.
     agent: Option<Agent>,
+    /// Those to choose from, as far as they are known before the workspace says which it has: the server's own first.
+    agents: Vec<Agent>,
     /// They went on without one.
     skipped: bool,
     /// Its person has said nothing in the chat yet.
@@ -51,6 +55,10 @@ struct Visit {
     /// The name of the server's own model, where they may use it. Then its AI is one to choose.
     #[serde(skip_serializing_if = "Option::is_none")]
     server_model: Option<ServedName>,
+    /// The computer that has it still gets it for the first time.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(extend("default" = false))]
+    server_model_comes: bool,
     workspace: Setup,
 }
 
@@ -58,6 +66,8 @@ struct FirstVisits {
     kit: Arc<Kit>,
     workspaces: Workspaces,
     chat: Chat,
+    /// Those of [`OFFERED`] that the workspaces which this server makes have.
+    there: Vec<Agent>,
 }
 
 /// What somebody chose.
@@ -82,13 +92,26 @@ struct Chosen {
 }
 
 /// `/api/onboarding`
-pub(crate) fn routes(entry: &Entry, workspaces: &Workspaces, chat: &Chat) -> Routes {
-    let all = Arc::new(FirstVisits { kit: Arc::clone(&entry.kit), workspaces: workspaces.clone(), chat: chat.clone() });
-    let (changes, signs_in, writes) = (Arc::clone(&all), Arc::clone(&all), Arc::clone(&all));
+pub(crate) fn routes(entry: &Entry, workspaces: &Workspaces, chat: &Chat, env: &Env) -> Result<Routes, Wrong> {
+    let all = Arc::new(FirstVisits { kit: Arc::clone(&entry.kit), workspaces: workspaces.clone(), chat: chat.clone(), there: there(env)? });
+    let (changes, signs_in, writes, comes) = (Arc::clone(&all), Arc::clone(&all), Arc::clone(&all), Arc::clone(&all));
     all.kit.on(move |changed: &SetupChanged| changes.tell_again(&changed.account));
     all.kit.on(move |news: &SignedIn| signs_in.kit.work.begin(Arc::clone(&signs_in).is_signed_in(news.clone())));
     all.kit.on(move |news: &Wrote| writes.has_written(&news.account));
-    Routes::new().at("/api/onboarding", Who::PERSON, get(FirstVisits::show).put(FirstVisits::choose).with_state(all))
+    all.kit.on(move |changed: &ComputerChanged| {
+        if changed.other_model {
+            comes.tell_all_again();
+        }
+    });
+    Ok(Routes::new().at("/api/onboarding", Who::PERSON, get(FirstVisits::show).put(FirstVisits::choose).with_state(all)))
+}
+
+/// `WORKSPACE_AGENTS`: what `scripts/up` found in the image for workspaces. One that does not say it has all of them.
+fn there(env: &Env) -> Result<Vec<Agent>, Wrong> {
+    let Some(named) = env.get("WORKSPACE_AGENTS") else { return Ok(OFFERED.to_vec()) };
+    let named = named.split(',').map(|name| name.trim().parse::<Agent>()).collect::<Result<Vec<_>, _>>();
+    let named = named.map_err(|_| Wrong("WORKSPACE_AGENTS must be names of agents, separated by commas; scripts/up sets it, leave it out of .env".into()))?;
+    Ok(OFFERED.into_iter().filter(|agent| named.contains(agent)).collect())
 }
 
 /// Where this account is with its first visit.
@@ -148,7 +171,10 @@ impl FirstVisits {
         let kept = kept.query_one([account], |row| Ok((row.get::<_, Option<String>>(0)?, row.get(1)?, row.get(2)?))).optional()?;
         let (agent, skipped, first) = kept.unwrap_or_default();
         let server_model = self.chat.model_for(everyone, account)?;
-        Ok(Visit { state: stage(everyone, account)?, agent: agent.and_then(|agent| agent.parse().ok()), skipped, first, server_model, workspace })
+        let agents = server_model.iter().map(|_| Agent::Server).chain(self.there.iter().copied()).collect();
+        let server_model_comes = server_model.is_some() && self.chat.model_comes();
+        let agent = agent.and_then(|agent| agent.parse().ok());
+        Ok(Visit { state: stage(everyone, account)?, agent, agents, skipped, first, server_model, server_model_comes, workspace })
     }
 
     /// Tells the account's pages how it is once the change is made.
@@ -204,6 +230,20 @@ impl FirstVisits {
             }
             Ok(())
         }));
+    }
+
+    /// The server has an AI of its own now, or none any more: whoever is asked just now which one they use sees it.
+    fn tell_all_again(self: &Arc<Self>) {
+        let this = Arc::clone(self);
+        self.kit.work.begin(async move {
+            let asked = this.kit.look_at_all(|everyone| {
+                let mut asked = everyone.db().prepare_cached("SELECT user_id FROM onboarding WHERE state = 'agent'")?;
+                Ok(asked.query_map([], |row| row.get::<_, String>(0))?.collect::<Result<Vec<_>, _>>()?)
+            });
+            for account in asked.await.unwrap_or_default() {
+                this.tell_again(&account.into());
+            }
+        });
     }
 
     /// Tells the account's pages how it is now: its workspace is on its way, or there.

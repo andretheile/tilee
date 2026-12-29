@@ -35,13 +35,14 @@ async fn whoever_was_invited_chooses_an_ai() {
     let (world, nora) = invited().await;
     let first = nora.sees(VISIT).await;
     let workspace = json!({ "state": "none", "step": null, "requestedAt": null, "since": "2026-12-24T08:00:00.123Z", "message": null });
-    assert_eq!(first, json!({ "state": "agent", "agent": null, "skipped": false, "first": true, "workspace": workspace }));
+    let agents = json!(["claude", "codex", "copilot", "antigravity", "grok", "opencode"]);
+    assert_eq!(first, json!({ "state": "agent", "agent": null, "agents": agents, "skipped": false, "first": true, "workspace": workspace }));
     let (heard, account) = (world.hears(), world.finds::<String>("SELECT id FROM users WHERE handle = 'nora'"));
-    for agent in ["codex", "claude"] {
+    for agent in ["opencode", "claude"] {
         let chosen = nora.goes_on(json!({ "agent": agent })).await;
         assert_eq!((chosen.status, &chosen.body["onboarding"]["agent"], &chosen.body["onboarding"]["state"]), (200, &json!(agent), &json!("agent")));
     }
-    for agent in [json!("opencode"), json!("cursor"), json!(42), json!(null), json!("")] {
+    for agent in [json!("cursor"), json!(42), json!(null), json!("")] {
         let refused = nora.goes_on(json!({ "agent": agent })).await;
         assert_eq!((refused.status, refused.code()), (400, "invalid_agent"), "{agent}");
     }
@@ -51,6 +52,14 @@ async fn whoever_was_invited_chooses_an_ai() {
     }
     assert_eq!(nora.sees(VISIT).await["agent"], "claude");
     assert_eq!(*heard.lock().unwrap(), [format!("{account} onboarding"), format!("{account} onboarding")]);
+}
+
+/// The image for workspaces need not have the program of each.
+#[tokio::test]
+async fn only_what_the_workspaces_have_is_offered() {
+    let settings = [("WORKSPACE_AGENTS", "opencode,claude"), ("MODEL_URL", "http://127.0.0.1:9"), ("MODEL_NAME", "org/glimmer:30b")];
+    let (_world, nora) = invited_to(World::with(&settings).await).await;
+    assert_eq!(nora.sees(VISIT).await["agents"], json!(["server", "claude", "opencode"]));
 }
 
 #[tokio::test]
@@ -104,7 +113,8 @@ async fn other_accounts_have_none() {
     let world = World::new().await;
     let ready = json!({ "state": "ready", "step": null, "requestedAt": null, "since": null, "message": null });
     let anna = world.browser_of("anna");
-    assert_eq!(anna.sees(VISIT).await, json!({ "state": "done", "agent": null, "skipped": false, "first": false, "workspace": ready }));
+    let agents = json!(["claude", "codex", "copilot", "antigravity", "grok", "opencode"]);
+    assert_eq!(anna.sees(VISIT).await, json!({ "state": "done", "agent": null, "agents": agents, "skipped": false, "first": false, "workspace": ready }));
     assert_eq!(anna.goes_on(json!({ "agent": "claude" })).await.code(), "onboarding_done");
     let (_world, nora) = invited().await;
     nora.asks("POST", "/api/page-accounts", json!({ "handle": "garden", "name": "Garden" })).await;

@@ -52,6 +52,7 @@ pub fn router(installer: Arc<Installer>) -> Router {
         .route("/api/begin", post(begin))
         .route("/api/news", post(news))
         .route("/api/answer", post(answer))
+        .route("/api/back", post(back))
         .route("/api/close", post(close))
         .layer(middleware::from_fn_with_state(installer.clone(), with_the_token));
     Router::new()
@@ -121,6 +122,16 @@ struct Answer {
 
 async fn answer(State(installer): State<Arc<Installer>>, Json(answer): Json<Answer>) -> StatusCode {
     if installer.talk.answer(answer.round, answer.to, &answer.text) { StatusCode::NO_CONTENT } else { StatusCode::CONFLICT }
+}
+
+#[derive(Deserialize)]
+struct Back {
+    round: u64,
+    from: usize,
+}
+
+async fn back(State(installer): State<Arc<Installer>>, Json(back): Json<Back>) -> StatusCode {
+    if installer.talk.goes_back(back.round, back.from) { StatusCode::NO_CONTENT } else { StatusCode::CONFLICT }
 }
 
 async fn close(State(installer): State<Arc<Installer>>) -> StatusCode {
