@@ -804,7 +804,7 @@ button.tile-collapse:disabled {
 
 .arrange-bar[data-narrow] > .arrange-head {
   position: sticky;
-  top: calc(env(safe-area-inset-top) + 8px);
+  top: calc(env(safe-area-inset-top) + var(--screen-edge) + 8px);
   z-index: 20;
   margin-bottom: 10px;
   padding: 8px 8px 8px 16px;
