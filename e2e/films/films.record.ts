@@ -509,10 +509,10 @@ test('contribute', async ({ world, server, browser }) => {
     await expect(frame(desk, 'hacknight').getByRole('checkbox', { name: 'A projector' })).toHaveAttribute('aria-checked', 'true');
     await film.show(1700);
 
-    film.say('Two pieces of it are there.');
+    film.say('Three pieces of it are there.');
     film.scene([{ page: list, ...DESK_ALONE }]);
     await film.show(1800);
-    film.say('Three are missing.');
+    film.say('Two are missing.');
     for (let n = 1; n <= MISSING; n++) {
       await list.evaluate((html) => void (document.body.innerHTML = html), pieces(n));
       await film.show(n === MISSING ? 2600 : 950);
