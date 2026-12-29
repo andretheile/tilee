@@ -37,6 +37,8 @@ pub(crate) enum Again {
     /// What others share with it.
     Shared,
     Asks,
+    /// What people wish for in its tiles, and what it wishes for in others'.
+    Wishes,
     Notices,
 }
 
@@ -46,6 +48,7 @@ impl Again {
             Self::Shares => "shares",
             Self::Shared => "shared",
             Self::Asks => "asks",
+            Self::Wishes => "wishes",
             Self::Notices => "notices",
         })
     }

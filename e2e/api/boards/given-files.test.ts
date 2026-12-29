@@ -162,10 +162,11 @@ describe('a widget\'s pictures, for whoever may see the widget and for nobody el
     expect((await share({ page: false })).status).toBe(200);
     expect(await status(bobs)).toBe(404);
 
-    // The widget leaves the board: its pictures go with it.
+    // The widget leaves the board: nobody sees its pictures, which are kept for 30 days in case it comes back.
     await publish(world, 'alice', { 'board.json': JSON.stringify({ version: 1, title: 'Alice', pinned: [] }), 'theme.json': JSON.stringify({ version: 1, mode: 'light' }) });
     expect(await status(owners)).toBe(404);
-    expect((await world.api('GET', '/api/files', { as: 'alice' })).body.files).toEqual([]);
+    const [left] = (await world.api('GET', '/api/files', { as: 'alice' })).body.files;
+    expect(left).toMatchObject({ widget: 'todo', key: 'hero', expired: false, expiresAt: expect.any(String) });
   });
 
   it('an address of the widget origin that only looks like a file\'s never reaches a widget document, and nothing under /f/ redirects', async () => {

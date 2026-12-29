@@ -10,7 +10,9 @@ INSTALLER=target/release/tilee-installer INSTALLER_IMAGES=images.tar pnpm exec p
 | Variable | What it is |
 |---|---|
 | `INSTALLER` | The program. Without it the test is left out |
-| `INSTALLER_IMAGES` | An archive of `docker save` with `board-hub`, `board-provisioner`, `board-server` and `board-workspace`. It is loaded once the installer has installed Docker; where Docker is there already, they have to be in it |
+| `INSTALLER_IMAGES` | An archive of `docker save` with `board-hub`, `board-provisioner`, `board-server` and `board-workspace`. It is loaded once the installer has installed Docker; where Docker is there already, they have to be in it. Without it, the installer fetches the newest release's, as it does for everybody |
+
+After a release, try what people download now: start the workflow "Installers" by hand with `published` (Actions, Installers, Run workflow). It builds nothing and takes the installers from where `/selfhost` links to, and these fetch the release's signed images.
 
 GitHub's Macs with Apple's own processors run no Docker Desktop. There the workflow only opens the application, with `on-a-mac.sh`.
 

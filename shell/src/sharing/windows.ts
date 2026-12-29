@@ -21,4 +21,6 @@ export const ShareDialog = lateWindow(loadSharing, (opened) => opened.ShareDialo
 export const SharedFolderDialog = lateWindow(loadSharing, (opened) => opened.SharedFolderDialog);
 export const ShareLikeFolderDialog = lateWindow(loadSharing, (opened) => opened.ShareLikeFolderDialog);
 export const StopAsksDialog = lateWindow(loadSharing, (opened) => opened.StopAsksDialog);
+export const WishesDialog = lateWindow(loadSharing, (opened) => opened.WishesDialog);
+export const WishWindow = lateWindow(loadSharing, (opened) => opened.WishWindow);
 export const Lists = latePart(loadSharing, (opened) => opened.Lists);

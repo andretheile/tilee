@@ -66,6 +66,8 @@ sequenceDiagram
 
 What is said is kept first and shown after that. So every page hears it in the order in which it is kept, and a restart takes nothing away that somebody has already read. Only the words of an answer that is still being written are nowhere else.
 
+**A wish of somebody else's** goes the same way once the tile's owner has it built, except for the end: the viewer has the version before, also after the commit, until the owner gives the new one to everybody.
+
 **The assistant** goes the same way, with less. It works with the person's data and never changes a tile. Its commands run without a network, as the user `quiet`; the command of a project runs as that project's own user. It may change tiles' data, Today, routines and the notes of its own chat, and the runner puts back any other file it changed.
 
 **A routine** is a run of the assistant that the hub starts on a schedule, each time in a new conversation with the agent. So that the person can answer it, a chat is told what routines have written there since the agent last answered, and a routine what was written since its last report. Both get it as a quotation, never as an instruction. A routine that an agent proposed runs only after the person's yes.

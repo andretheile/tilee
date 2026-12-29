@@ -472,7 +472,7 @@ impl Sharing {
 }
 
 /// The refusal of a press for too much at once.
-pub(super) fn too_fast(sharing: &Sharing, person: &Arc<str>) -> Answer<()> {
+pub(crate) fn too_fast(sharing: &Sharing, person: &Arc<str>) -> Answer<()> {
     let taken = sharing.asking.presses.take(Arc::clone(person), sharing.kit.clock.now());
     taken.map_err(|wait| Refusal::too_many(wait, "too many at once; try again in a moment"))
 }

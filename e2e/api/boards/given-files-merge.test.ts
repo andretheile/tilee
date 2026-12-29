@@ -124,7 +124,7 @@ describe("a picture's address is part of the version of its document", () => {
   });
 });
 
-it("a board that came back to the server: no workspace can give; what one gave stays the person's, does not count for the edits of the board, and a tile that is removed takes its pictures", async () => {
+it("a board that came back to the server: no workspace can give; what one gave stays the person's, does not count for the edits of the board, and a tile that is removed shows its pictures no more, which are kept for 30 days", async () => {
   world = await createWorld({ env: { UPLOADS_LIMIT_MB: '1', WORKSPACE_MODE: 'hybrid' } });
   const token = await ownWorkspace(world, 'alice', boardFiles());
   const files = async () => (await world.api('GET', '/api/files', { as: 'alice' })).body;
@@ -143,7 +143,7 @@ it("a board that came back to the server: no workspace can give; what one gave s
   const edited = await world.api('PUT', '/api/theme', { as: 'alice', body: { version: 1, mode: 'dark', style: 'soft', accent: '#2f9e44', radius: 16, font: 'rounded', fontSize: 'medium', density: 'comfortable' } });
   expect(edited, edited.text).toMatchObject({ status: 202, body: { outcome: { ok: true } } });
   expect(await world.api('DELETE', '/api/widgets/todo', { as: 'alice' })).toMatchObject({ status: 202, body: { outcome: { ok: true } } });
-  expect(await ids()).toEqual([file.id]);
+  expect((await files()).files.map((one: { id: string; expiresAt: string | null }) => [one.id, one.expiresAt])).toEqual([[file.id, expect.any(String)], [picture.id, expect.any(String)]]);
   expect((await world.widget(address)).status).toBe(404);
   expect((await world.api('DELETE', `/api/files/${file.id}`, { as: 'alice' })).status).toBe(200);
 });

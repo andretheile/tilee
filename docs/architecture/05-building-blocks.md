@@ -98,7 +98,7 @@ Each is one crate with a subject whole: its service, its SQL, its timers and its
 |---|---|
 | **apps** | The AI apps of other makers that a person let use their board: how one is let in, and the tools it then calls |
 | **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators |
-| **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers |
+| **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with and their wishes, tiles between servers |
 | **day** | Today, routines, and the rules of what must fit |
 | **tiles** | All that is served at the tiles' origin: their documents, the scripts they load, the picture behind a board, sites, the files and pictures that a workspace gives, and what somebody sees of a tile before they have it |
 | **gallery** | The library of tiles, ideas, copies, galleries elsewhere, and the searches in it |
@@ -159,7 +159,7 @@ What it does by itself: a tile's document is made from the board as it stands fo
 
 A **site** is a folder of files that a workspace publishes, with a page of its own for a beginning. Its owner sees it on their board at an address made for them. Everybody sees it for as long as a tile on its owner's page shows it, which is asked at every request. It runs in a sandbox without an origin, under a host of its own too, so that it reaches neither the page nor another site. How its files are kept is in `crates/sites`, which the old hub uses as well.
 
-A **given file** is for the person, whom an assistant names it to in the chat, or it is a picture of a tile, which the tile's page knows by a key. Nothing is believed that a workspace says of it. What can be refused is refused before any of it is read, and it goes to the disk as it comes. What begins like a picture is drawn anew by a program of its own (`crates/pictures`), in turns between the accounts, and only what that drew is ever shown. Everything else is something to be saved, which no browser shows. Its address is made for the one who looks, and stays the same for an hour, so that a browser can keep the picture and the document that names it.
+A **given file** is for the person, whom an assistant names it to in the chat, or it is a picture of a tile, which the tile's page knows by a key and which is kept for 30 days when the tile is removed, so that a restored tile has it again. Nothing is believed that a workspace says of it. What can be refused is refused before any of it is read, and it goes to the disk as it comes. What begins like a picture is drawn anew by a program of its own (`crates/pictures`), in turns between the accounts, and only what that drew is ever shown. Everything else is something to be saved, which no browser shows. Its address is made for the one who looks, and stays the same for an hour, so that a browser can keep the picture and the document that names it.
 
 A **preview** is a tile that somebody sees before they have it. The gallery says what is at such an address and for whom it was made, and the page around the frame answers the tile with its example, so there is nothing in it of whoever looks. A person sees it in the look of their own board, and nobody keeps it. Visitors, who are shown some where anybody may make an account, all see the same, so anybody may keep it for a day.
 
@@ -198,7 +198,7 @@ A **page account** has no way in of its own. Those who manage it act for it from
 
 | Offers | Hides |
 |---|---|
-| `routes`: lists and whom a tile is shared with, links, an account's page, notes shown to others, the people of a tile, questions, and tiles between servers | What ends with a change. When a share, a list or a tile goes, so do the answers, the marks, the open pages and the questions that hung on it, in the same step. Who is told what, and that a guest is told nothing that names somebody |
+| `routes`: lists and whom a tile is shared with, links, an account's page, notes shown to others, the people of a tile, questions, wishes, and tiles between servers | What ends with a change. When a share, a list or a tile goes, so do the answers, the marks, the open pages and the questions that hung on it, in the same step. Who is told what, and that a guest is told nothing that names somebody |
 | `page_document`: what the page's document needs to know of whoever opens a page or a link | Which sites its frames may come from, and that a page that is not there looks like one that nobody may see |
 | `commands`: the other servers, for an operator | Keys, signed messages, second tries, and what an official build is |
 
@@ -207,6 +207,8 @@ All of it is decided between the accounts, in one function on the directory's th
 A tile can know its people: their names, what each of them marked, and who changed it last. The owner switches that on for one page, by whoever made that page. It ends by itself when the page is somebody else's. Whose page it is the hub knows from its own record of what was taken and published, and never from what the tile says. As long as that record is on its way, the switch waits.
 
 A question to a tile's people is settled here too. It goes to their bell and their phones, is reminded of by each one's own clock, and enters what was agreed into the tile with the right that its asker has at that moment. One that an assistant prepared goes to nobody until its person sends it.
+
+The other way round, whoever has a tile can wish for a change of it. The wish goes to the tile's owner alone and starts nothing. When the owner has it built, the area boards withholds the tile: it keeps what the others had of it, and the page hands the wish to their builder. It is in the tile once the owner gives the new version to everybody.
 
 ### Day
 
@@ -518,7 +520,7 @@ flowchart LR
 | **day** | Today, the panels of the routines and of the rules, and their cards. The bell, for whoever says what each entry means. The panels of the notifications and of the instructions for the assistant | What was hidden or finished a moment ago and can still be taken back, and when the hub learns of it. When something new counts as seen, and how a browser becomes a device that is told |
 | **chat** | The dock, and the panel with every conversation: the assistant's, the builder's and those about tiles, and speaking with them. `underAnswer`: the places under an answer, from its text down, which other areas fill | What a conversation holds while messages come late, twice or not at all, and what stands in a message that waits for the hub, the workspace or an AI. Which conversation has something new, and where the person was reading |
 | **notes** | The window with what an assistant knows, the tile Memory and its graph, and the notes that people show each other | How the notes of all assistants become one picture, when they are read again, and what is done to one: put right, forgotten, shown or taken back |
-| **sharing** | The dialog of a tile and that of a folder that share them, lists, what others share, tiles from other servers, and the questions about a tile | With whom each tile is shared, how far a question is, and which of the hub's answers a step of the person changes |
+| **sharing** | The dialog of a tile and that of a folder that share them, lists, what others share, tiles from other servers, the questions about a tile and the wishes for one | With whom each tile is shared, how far a question or a wish is, and which of the hub's answers a step of the person changes |
 | **gallery** | The page of tiles to take, for visitors too, and the first tiles for a new board. The cards under the builder's answers: what it found there instead of building, and a tile's copy for others. The window of a tile's update, the copies in a tile's Share window, and the administrators' proposals | How a take or an update goes step by step, that there is one at a time, and that the hub hears back by its hash exactly what the person was shown |
 | **workbench** | What a tile of the person's own has besides its page (its set-up, jobs, script, the yes to run at home), the cards for keys, jobs and projects under an answer, and the settings of all of it: keys, projects, connectors, the mailbox, the database, sources, where the AI runs | Where a value goes and what it is encrypted for, how a script that connects a service goes step by step, and which answers of the hub are kept, for how long |
 | **settings** | The window with every entry a person is offered, and the search over them. What stands in an entry is another area's: the page gives the window all of it as one table (`page/settings.tsx`), when the window loads | Which entries there are for whom, and that nothing typed is lost without a question |
