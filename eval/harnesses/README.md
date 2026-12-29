@@ -13,7 +13,7 @@ For every repetition of a harness it starts a hub and a workspace of their own i
 ## What it needs
 
 - **Docker** with Compose 2.26 or later, **Node** 22.22 or later and **pnpm**, and about 25 GB of free disk for the images.
-- **llama.cpp's server** with the model, on the computer itself. Below is the model of [20 December](../REPORT-2026-12-20.md).
+- **llama.cpp's server** with the model, on the computer itself. Below is the model of [20 December](../REPORT-2026-12-20.md), whose file is [`Muse-Glimmer-1.5-30B-IQ3_XS.gguf`](https://huggingface.co/bartowski/Muse-Glimmer-1.5-30B-GGUF) (12.3 GB). It fits a card with 16 GB. For a card with more, see [below](#a-card-with-20-gb).
 - Two free ports, 4410 and 4411, which only this computer reaches.
 
 On Windows, everything here but the model's server belongs in a WSL terminal, the repository in WSL's own file system: the images take scripts from it, which Git for Windows would rewrite. The server may stay a Windows program. What else is different there is said [below](#on-windows).
@@ -36,7 +36,7 @@ On Windows, everything here but the model's server belongs in a WSL terminal, th
    llama-server --model <the model's file>.gguf --alias muse-glimmer-1.5-30b --ctx-size 65536 --parallel 1 --n-gpu-layers all --host 0.0.0.0 --port 8080
    ```
 
-   - `--ctx-size 65536`: Hermes refuses a model that reads less than 64,000 tokens at once, so all three get this much, more than the 49,152 of 20 December. With those the model took 13.3 GB of the card, and this should take a little more. See that it fits before the night: if the card runs full, the server says so as it starts, or the answers come at a fraction of the 35 tokens a second.
+   - `--ctx-size 65536`: Hermes refuses a model that reads less than 64,000 tokens at once, so all three get this much, more than the 49,152 of 20 December. With those the model took 13.3 GB of the card, and this takes about 0.2 GB more. See that it fits before the night: if the card runs full, the server says so as it starts, or the answers come at a fraction of the 35 tokens a second.
    - `--alias`: a short name. The table has it.
    - `--host 0.0.0.0`: the harnesses run in containers, which do not reach a server that listens for `127.0.0.1` alone. Then others in the same network reach it as well, so stop it after the comparison.
 
@@ -56,8 +56,28 @@ Ctrl-C stops it, and takes the hub and the workspace away; the repetition that i
 
 `--harness hermes` (or `opencode-1`, `opencode-2`; repeatable) runs one alone, `--model-url` says where else the model answers (as a container sees it), `--model` which one it is where the server has several, `--out` where the results go, and `--no-build` takes the images as they are. What follows `--` goes to `bench.mjs run`: its tasks, levels and `--look`.
 
+## A card with 20 GB
+
+What do 4 GB more give? Room for the same model with 4 bits to a weight in place of 3: [`Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf`](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-GGUF) (15.7 GB), from Meta itself, which trained the model for these 4 bits. Meta says that it loses 2 % against the whole model on average, so a still larger file has little left to give.
+
+- **It should fit**, which nobody has tried yet. Files are counted in billions of bytes and a card's memory in units 7 % larger, so the file takes 14.6 of the card's 20 GB. On the card with 16 GB, everything else (the context, the server's own room and the desktop) came to 3.5 GB at most, in long conversations. That makes about 18.5 GB. The usual 4-bit files of others, such as `Q4_K_M` (17.3 GB), would leave nothing free.
+- **The maker of the card does not matter.** llama.cpp has a build with Vulkan, which runs on cards of AMD, Nvidia and Intel. A build made for one maker's cards may be faster, but it is one more difference.
+
+**For a fair comparison, change the file and nothing else.** The other side is the 3-bit file on the 16 GB card, and `setup.txt` beside its results says what they were made with. Take the same revision of Tilee (`git checkout <revision>`), the same build of llama.cpp (`b13526` on 20 December), the same context of 65,536 tokens and the same options of the server. Two things must differ: `--model`, and the name in `--alias`, for example `muse-glimmer-1.5-30b-4bit`, as the table adds up what has the same name.
+
+1. **Run the comparison** as above with the 4-bit file, all three harnesses for the night, or one of them in a third of the time (`--harness opencode-1`).
+2. **Run one harness with the 3-bit file too**, on the same computer, if there is time. It should pass about as many tasks as on the other card. If it does not, something else differs. And only two files on one card can be compared in their time: between two cards, the time says more about the cards.
+3. **Give more repetitions to the builder's tasks**: `node eval/harnesses/compare.mjs --harness opencode-1 --reps 6 -- --look --job builder`. The 3-bit file did 44 of 45 of the assistant's tasks on 20 December, so only the builder has room to get better. Sixty runs of each file show a difference of about 15 in 100, and no smaller one.
+4. **Put both together.** The folder `eval/results/harnesses-<time>/` holds the answers to made-up tasks on a made-up account, so it can be sent to the other person. One table over both, and a page that shows two tiles for the same task without saying which file made which:
+
+   ```sh
+   node eval/bench.mjs table --out both.md <one folder>/*.json <other folder>/*.json
+   node eval/bench.mjs compare <result files of one label> <result files of the other label>
+   ```
+
 ## On Windows
 
+- **Start the server with `--load-mode none`** as well. Otherwise Windows keeps the whole file in the computer's memory too, beside WSL and Docker.
 - **With Docker Desktop**, a container reaches a Windows program that listens for `127.0.0.1` alone, so `--host 0.0.0.0` can stay out.
 - **With Docker installed in WSL itself**, `host.docker.internal` is WSL and not Windows. Where WSL's network is mirrored (`wslinfo --networking-mode`), WSL reaches the server at `127.0.0.1`, and a small relay there takes the harnesses to it. Its port must be another than the server's, as Windows and WSL share them. With the server at `--host 127.0.0.1 --port 8081`, and `172.17.0.1` the address of Docker's bridge (`ip address show docker0`):
 
