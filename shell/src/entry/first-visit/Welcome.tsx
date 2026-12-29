@@ -2,13 +2,13 @@
 // the AI they already pay for, and the guided sign-in as a page. It ends when a sign-in ends well: the board then opens
 // the chat on the builder with the hub's greeting. Or it ends when the person goes on without an AI: the chat stays
 // closed, and the First steps card (FirstSteps.tsx) begins with the first tiles. Where the server has an AI of its own for the
-// person, that is one to choose, and there is no sign-in then.
+// person nobody is asked and nobody signs in: it is theirs, and they connect another in the settings if they like.
 //
 // The page is read by people without technical knowledge: plain sentences, with the server's own name (APP_NAME) in place
 // of "Tilee".
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { useSignIn } from '../../agents/index.ts';
+import { serverAiReads, useSignIn } from '../../agents/index.ts';
 import { CheckIcon } from '../../parts/icons.tsx';
 import { t } from '../../i18n/index.ts';
 import { HelpMark, PageFoot } from '../../parts/Foot.tsx';
@@ -16,6 +16,7 @@ import { useHeld } from '../../parts/held.ts';
 import type { FirstVisit } from '../../server/index.ts';
 import { AGENT_SERVICES, hasSignIn, type AgentName } from '../../shared/index.ts';
 import { useSurroundings } from '../surroundings.ts';
+import { TwoLinks } from '../TwoLinks.tsx';
 import { Choice, NoSubscription, ServerAi } from './choosing.tsx';
 import { SignInStep } from './SignInStep.tsx';
 import { leaveWelcome, welcome } from './visit.ts';
@@ -26,7 +27,7 @@ export function WelcomePage({ visit }: { visit: FirstVisit }) {
   const { appName } = useSurroundings();
   const { login } = useSignIn();
   const connected = useHeld(welcome)?.connected ?? null;
-  // Where the person went from the choice; null while they went nowhere, and the choice that the hub keeps says it.
+  // Where the person went from the choice; null while they went nowhere, and what the hub says of their AI decides.
   const [went, setWent] = useState<'choose' | 'none' | 'server' | null>(null);
   const waits = visit.agent !== null && !hasSignIn(visit.agent) && visit.serverModel !== undefined;
   const view: View = connected ? 'connected' : login ? 'sign-in' : (went ?? (waits ? 'server' : 'choose'));
@@ -59,10 +60,12 @@ export function WelcomePage({ visit }: { visit: FirstVisit }) {
         ) : view === 'none' ? (
           <NoSubscription visit={visit} headingRef={headingRef} onBack={() => setWent('choose')} />
         ) : view === 'server' ? (
-          <ServerAi visit={visit} headingRef={headingRef} onOther={() => setWent('choose')} />
+          <ServerAi visit={visit} headingRef={headingRef} onBack={went === 'server' ? () => setWent('choose') : undefined} />
         ) : (
           <Choice visit={visit} headingRef={headingRef} onNone={() => setWent('none')} onServer={() => setWent('server')} />
         )}
+        {/* Whoever only wants to talk is where they want to be without a choice here, which waits for them on the board. */}
+        {visit.serverModel !== undefined && view !== 'sign-in' && <TwoLinks />}
       </main>
       {/* The server's links. */}
       <PageFoot />
@@ -105,8 +108,9 @@ function Connected({ agent, headingRef }: { agent: AgentName; headingRef: RefObj
         </span>
         <div>
           <h1 className="signin-outcome-title" tabIndex={-1} ref={headingRef}>
-            {t('{agent} is connected', { agent: label })}
+            {hasSignIn(agent) ? t('{agent} is connected', { agent: label }) : t('{agent} is ready', { agent: label })}
           </h1>
+          {!hasSignIn(agent) && <p className="signin-outcome-text">{serverAiReads()}</p>}
           <p className="signin-outcome-text">{t('Your board is ready. Next, you choose your first tiles.')}</p>
         </div>
       </div>

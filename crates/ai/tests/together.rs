@@ -206,3 +206,14 @@ async fn a_computer_hears_that_it_was_disconnected() {
     let Err(NotDone::Refused { status, code, .. }) = Hub::connect(&world.net, &code, "PC").await else { panic!("a code is used once") };
     assert_eq!((status, &code[..]), (StatusCode::FORBIDDEN, "invalid_code"));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_computer_says_that_it_leaves() {
+    let world = World::new().await;
+    let token = Hub::connect(&world.net, &world.code().await, "PC").await.unwrap();
+    let hub = Hub::new(&world.net, &world.origin, token).unwrap();
+    assert!(world.model.computer().unwrap().shown().is_some());
+    hub.leaves().await.unwrap();
+    assert!(world.model.computer().unwrap().shown().is_none());
+    assert!(matches!(hub.leaves().await, Err(NotDone::Refused { code, .. }) if code == "invalid_token"));
+}

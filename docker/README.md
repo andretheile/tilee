@@ -28,11 +28,13 @@ One command sets up a whole Tilee: on a computer at home that stays on, or on a 
 docker run --rm -it -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/andretheile/tilee-server
 ```
 
-In English or German it asks where the machine stands, how people get to it and what your user name is. Then it fetches the images of its release, checks their signature ([Official builds](#official-builds)), starts everything, looks whether it can be reached, and shows your own invitation as a link and as a picture for a phone's camera. The workspace of everyone who accepts an invitation is made by itself. It needs what [How much a server needs](#how-much-a-server-needs) says, but nothing is built, so 2 GB of memory do for one person. Docker's own guide says [how to install it](https://docs.docker.com/engine/install/); Docker Desktop works too, for trying it out or on a computer that stays on. On a system with SELinux, add `--security-opt label=disable`.
+In English or German it asks where the machine stands, how people get to it and what your user name is. Then it fetches the images of its release, checks their signature ([Official builds](#official-builds)), starts everything, and looks whether it can be reached. A new address of Tailscale's takes 10 to 20 minutes for that, and it says so and how far it is. As soon as the address works, it shows your own invitation as a link and as a picture for a phone's camera. The workspace of everyone who accepts an invitation is made by itself. It needs what [How much a server needs](#how-much-a-server-needs) says, but nothing is built, so 2 GB of memory do for one person. Docker's own guide says [how to install it](https://docs.docker.com/engine/install/); Docker Desktop works too, for trying it out or on a computer that stays on. On a system with SELinux, add `--security-opt label=disable`.
 
-### The installer
+### Tilee Server, without a terminal
 
-The same without a terminal, for a computer at home: a program to download for macOS, Windows and Linux, on the page `/selfhost` of a server that is open to everyone (such as tilee.app) and on [the page of each release](https://github.com/andretheile/tilee/releases/latest). It opens a page in the browser and shows the questions above there, to click; opened again later, it has the menu below. The page is on an address of that computer alone (`127.0.0.1`), and only the browser that the installer opened gets in.
+The same for a computer at home: a program to download for macOS, Windows and Linux, on the page `/selfhost` of a server that is open to everyone (such as tilee.app) and on [the page of each release](https://github.com/andretheile/tilee/releases/latest). It opens a page in the browser, "Set up Tilee", with the questions above to click; opened again later, that is "Manage Tilee", with the menu below. What it can find out it does not ask: the computer's address at home, or whether it stands at home. Before the sign-in at Tailscale, three pictures show what that is for, and the steps there are named.
+
+The page is on an address of that computer alone (`127.0.0.1`), and only the browser that the program opened gets in. It is only a window onto the program: closed in the middle, the set-up goes on, and Tilee Server opened again shows it where it is. When the program needs an answer meanwhile, it opens the page by itself.
 
 | | The file | What it does where there is no Docker |
 |---|---|---|
@@ -40,13 +42,17 @@ The same without a terminal, for a computer at home: a program to download for m
 | **Windows** 10 or 11, 64 bits, 8 GB of memory | `Tilee-Server-Windows.exe` | The same, and WSL 2, the part of Windows that Docker needs. That takes a restart, after which it goes on by itself |
 | **Debian, Ubuntu** and what is made of them | `Tilee-Server-Linux-amd64.deb`, `Tilee-Server-Linux-arm64.deb` | Installs Docker Engine with [Docker's own script](https://get.docker.com), and lets you use Docker |
 
-Docker Desktop is free for private use, for learning and for small companies; its terms are Docker's. Let it start when you sign in to the computer (Settings, General), and let the computer not go to sleep, or nobody gets in meanwhile.
+Docker Desktop is free for private use, for learning and for small companies; its terms are Docker's, and nobody needs an account there. Where Tilee Server installs it, it starts with the computer and keeps its own window, tour and sign-in to itself. A Docker Desktop that was there before stays as you set it: let it start when you sign in to the computer (Settings, General). Let the computer not go to sleep, or nobody gets in meanwhile.
 
-**The first time, the system refuses.** Neither Apple nor Microsoft knows the installer: that takes a certificate, which costs money every year. On macOS, open the System Settings after the first try, go to Privacy & Security, scroll down to Security and press "Open Anyway". On Windows, press "More info" in the blue window, then "Run anyway". Whether a file is the one that this repository's release built, GitHub's program tells you: `gh attestation verify Tilee-Server-Windows.exe --repo andretheile/tilee`.
+**The first time, the system refuses.** Neither Apple nor Microsoft knows the program: that takes a certificate, which costs money every year. On macOS, open the System Settings after the first try, go to Privacy & Security, scroll down to Security and press "Open Anyway". On Windows, press "More info" in the blue window, then "Run anyway". Whether a file is the one that this repository's release built, GitHub's program tells you: `gh attestation verify Tilee-Server-Windows.exe --repo andretheile/tilee`.
 
-**Backups** from the installer's page go into the folder "Tilee Backups" in your own folder, as one file each.
+**Backups** from its page go into the folder "Tilee Backups" in your own folder, as one file each.
 
-**Another Docker than Docker's.** The installer takes the `docker` it finds, OrbStack's or Colima's too. `TILEE_DOCKER=<path>` names one in an unusual place, and `tilee-installer --no-browser` prints the page's address in place of opening it.
+**This computer as the AI.** On a computer that is strong enough it offers one question more: whether an open model on it is to be the [server's own AI](#an-open-model-of-the-servers-own). It names the best one that fits its graphics card, with the size of the download, and starts it. Nobody needs a key or a subscription then, and nobody is asked for one. "This computer as the AI" in the menu does it later, or takes another model.
+
+**Taking it away.** "Remove Tilee completely" in the menu deletes everything of it on this computer, after a backup if you like: boards, accounts, the images, the open model, and the entry by which that starts. Docker stays, and so does the computer's entry at Tailscale, which you delete there.
+
+**Another Docker than Docker's.** It takes the `docker` it finds, OrbStack's or Colima's too. `TILEE_DOCKER=<path>` names one in an unusual place, and `tilee-server --no-browser` prints the page's address in place of opening it. `TILEE_AI=<path>` names another `tilee-ai` than the release's.
 
 ### How people get to it
 
@@ -62,20 +68,21 @@ People need no app and no account anywhere but here, whichever way you choose. T
 
 ### Looking after it
 
-Without a command it shows a menu, once Tilee runs. The same with a command at the end of the line, such as `… ghcr.io/andretheile/tilee-server invite`:
+Without a command it shows a menu, once Tilee runs. As long as whoever set it up has no account, making that is its first entry, also when the first link was lost. The same with a command at the end of the line, such as `… ghcr.io/andretheile/tilee-server invite`:
 
 | Command | What it does |
 |---|---|
 | `check` | Says whether everything runs and whether people get in, and what to do if not. Its exit code is 0 when all is well |
-| `invite [<handle>]` | An invitation, as a link and as a picture. An administrator makes them on the page too (Settings, Admin, New accounts) |
+| `invite [<handle>]` | An invitation, as a link and as a picture. With a handle, a link that was made for it before ends, so this also helps when that was lost. An administrator makes them on the page too (Settings, Admin, New accounts) |
 | `password <handle>` | A link with which this person sets a new password |
-| `ai <handle>` | Gives this person's OpenCode the key of an AI provider (below) |
+| `ai <handle>` | Gives this person's OpenCode the key of an AI provider, which they can also enter on the page (below) |
 | `update` | The newest release, once its signature is good, after a backup, of which the last one is kept. A workspace in use is left as it is and named |
 | `backup [<folder>]` | A backup with everyone's files into that folder of the machine, best on another disk ([Backups](#backups)) |
 | `setup` | The questions again |
+| `remove` | Deletes all of it, for good ([Removing it](#removing-it)) |
 | `shell [<command>]` | A shell in the server's folder, where everything in this guide works as in a copy of the repository: `.env` is there to change (with `nano`), and `scripts/up --no-build` starts the server with it |
 
-**The AI.** With a PC with a graphics card or a Mac at home, the server needs nobody's subscription or key: connect it in Settings, Admin, Accounts, and it is [the server's own AI](#an-open-model-of-the-servers-own) for whom you choose. Beside that the ready server's workspaces have [OpenCode](https://opencode.ai), whose licence lets anyone pass it on; it takes the key of many providers. The other vendors' programs (Claude Code, Codex, GitHub Copilot CLI, Grok Build and the Antigravity CLI) are not in the image, but each person can install them for their own workspace, in Settings, Your AI ([Programs that people install themselves](#programs-that-people-install-themselves)).
+**The AI.** With a PC with a graphics card or a Mac at home, the server needs nobody's subscription or key: Tilee Server sets that up on the computer it runs on, and any other one is connected in Settings, Admin, Accounts. It is then [the server's own AI](#an-open-model-of-the-servers-own) for whom you choose. Beside that the ready server's workspaces have [OpenCode](https://opencode.ai), whose licence lets anyone pass it on; it works with the key of one of many providers, which each person enters on the page. The other vendors' programs (Claude Code, Codex, GitHub Copilot CLI, Grok Build and the Antigravity CLI) are not in the image, but each person can install them for their own workspace, in Settings, Your AI ([Programs that people install themselves](#programs-that-people-install-themselves)).
 
 **What it is.** The container runs only while you talk to it. It holds the release's compose files and scripts, puts them with `.env` into the Docker volume `tilee`, and runs them from there. With the Docker socket it is as mighty as root on the machine, like everybody who may use Docker. It changes nothing outside Docker, but writes a backup into a folder that you name.
 
@@ -83,7 +90,11 @@ Without a command it shows a menu, once Tilee runs. The same with a command at t
 
 **At home, mind your own network.** What runs in a workspace, an agent included, can call the other machines in your home network, a router's page or a NAS for one: [Warning: workspaces can reach the host](#warning-workspaces-can-reach-the-host) says how to keep it out.
 
-**Removing it.** Back up first if you want to keep anything. `shell docker compose down` stops the server. For everything, with everybody's boards and data, for good: remove the containers whose names begin with `board-` and then the volumes that begin with `board-` and the volume `tilee`. At Tailscale, remove the machine in the list of your machines.
+### Removing it
+
+"Remove Tilee completely" in the menu, or the command `remove`, deletes it all from the machine, for good: the server, everybody's boards, files, chats and tiles, their workspaces, Tilee's images, and the open model where the same computer is the AI. It offers a backup first, says what goes, and starts only when you type DELETE. Docker stays, with everything else in it, and so does the folder "Tilee Backups". What it cannot do itself it names at the end: the machine in Tailscale's list, ports that you opened, the program that you downloaded.
+
+`shell docker compose down` only stops the server and deletes nothing.
 
 ## Deploying to a server
 
@@ -721,7 +732,7 @@ The hub's `SPEECH_URL` is set by `compose.speech.yaml` (`http://board-speech:808
 
 ### An open model of the server's own
 
-A server can have an AI of its own: an open model that the builder, the assistant and the routines work with, for everyone on it or for the accounts you choose. On the page it is called "Server AI". Nobody needs a subscription for it and nobody signs in to it, and people can still connect an AI of their own beside it. In the workspaces OpenCode works with it. The model is in one of three places:
+A server can have an AI of its own: an open model that the builder, the assistant and the routines work with, for everyone on it or for the accounts you choose. On the page it is called "Server AI". Nobody needs a subscription for it and nobody signs in to it. Whoever may use it is not asked which AI they use: this one answers them from the start. The page tells them that whoever runs the server provides the computer and could read along, and they connect an AI of their own beside it in Settings, Your AI, if they like. In the workspaces OpenCode works with it. The model is in one of three places:
 
 - **on a computer at home**, a PC with a graphics card or a Mac, which an administrator connects on the page with one line for its terminal. This needs no change to the server, and is what follows first;
 - [**on the server itself**](#the-model-on-the-server-itself), when it has a graphics card;
@@ -749,6 +760,7 @@ The page shows how far it is. Then the AI is there for whoever connected it, and
 - **Whoever has that computer can read what is asked**, and could answer something else: that is every conversation with the server's AI, with what the agent read for it. Connect a computer of somebody whom everyone who uses the AI trusts. The program itself keeps none of it.
 - **The code in the line** works once and for an hour. The program changes it for a key of its own, which it keeps in its folder. "Disconnect" on the page ends that key at once. A new line can connect the same computer again, or another one in its place.
 - **What it leaves on the computer** is one folder (`%LOCALAPPDATA%\Tilee AI`, `~/Library/Application Support/Tilee AI` or `~/.local/share/tilee-ai`; `TILEE_AI_FOLDER` names another place) and the entry by which it starts. `tilee-ai remove` deletes both.
+- **For a program that sets it up** in place of a person there are `tilee-ai looks` (what the graphics card can carry, as JSON) and `tilee-ai serves` (whether it runs), and `--in-background`, which connects without a question and goes on without a window. Tilee Server uses them.
 - **On Linux** it needs the card's driver for Vulkan: `libvulkan1` with `mesa-vulkan-drivers` for AMD and Intel, and NVIDIA's own driver for an NVIDIA card.
 - **Workspaces need OpenCode** in their image, as every image built here has it. One from before that gets it with the next [update](#updating).
 
@@ -804,7 +816,9 @@ These are read only with `compose.model.yaml`:
 | `MODEL_MEMORY` | The memory limit of the program, as Docker writes it. It keeps up to 4 GB of conversations at hand, on a card too. Without a card the model is in it as well: one with a file of 2.7 GB took 8.4 GB with 65536 tokens | `16g` |
 | `MODEL_CPUS` | How many processors it may use, a whole number. Without a card, more make it faster | `2` |
 
-**Who may use it.** Everyone, until an administrator (`ADMINS`) switches "Everyone here may use …" off in Settings, Admin, Accounts. Then an account may use it whose own switch, "Server AI for @handle", is on. With a computer that was connected on the page it begins the other way round: only whoever connected it may use it. A change counts at once, also for a run that is going. An account needs a workspace, on this server or on its person's own computer.
+**The plain chat.** Whoever may use the model also has a page that only talks with it, at `/chat` behind the server's address: like other chat apps, with conversations, and without the board. There is nothing to set. New accounts are shown both addresses at their first visit, and the board has the chat in the account menu.
+
+**Who may use it.** Everyone, until an administrator (`ADMINS`) switches "Everyone here may use …" off in Settings, Admin, Accounts. Then an account may use it whose own switch, "Server AI for @handle", is on. With a computer that was connected on the page it begins the other way round: only whoever connected it may use it. A change counts at once, also for a run that is going. For the builder and the assistant an account needs a workspace, on this server or on its person's own computer; for the plain chat it needs none.
 
 **How it is shared.** One account gets one answer at a time, and has at most 4 requests here at once. So whoever asks for much waits for themselves and not everybody for them. When more accounts ask at once than `MODEL_AT_ONCE`, they take turns.
 
@@ -1029,7 +1043,7 @@ Each person signs in to their own agent through the vendor's own sign-in: the CL
 | GitHub Copilot CLI (`copilot`) | GitHub's device page and a code | `scripts/ws ann --as copilot copilot login --device-code` | The CLI asks whether to keep the sign-in as a plain file (the container has no keychain); the page answers yes, in a terminal answer `y`. A sign-out removes the file, which also resets the CLI's other state; it does not revoke the sign-in at GitHub (Settings, Applications) |
 | Antigravity CLI (`agy`) | Google's link, then the pasted code | `scripts/ws ann --as agy agy acp --login` | Its sign-in is one file, `~/.gemini/antigravity-cli/antigravity-oauth-token`. While it is signed in, Settings and `/model` suggest the models `agy models` lists for the account (asked as `agy`, at most every 10 minutes, never while the agent is paused, its time is up or a run of it is going). A model whose name ends in a thinking level (`-low`, `-medium`, `-high`, `-xhigh`, `-max`) together with another thinking level is refused by agy; when the account's list has that model at two levels or more, the run uses the name without the ending and the chat says so |
 | Grok Build (`grok`) | A link on cursor.com, without a code: Grok's sign-in goes through Cursor, and the page may say Cursor | `scripts/ws ann --as grok grok login --device-auth`, and on its menu choose "Sign in with Grok" | The image's requirements file makes the program offer that menu (`sign_in_chooser`); the page chooses Grok's row by itself. Its sign-in is one file, `~/.grok/auth.json` (its user guide; not yet seen after a real sign-in). Its runtime (about 390 MB) is in the image, `/opt/grok/runtime`, unpacked once at build and root's: nothing of it goes into the home volume, and the home program removes a `~/.grok/runtime` it finds (the program would otherwise unpack into it, and leave each earlier version's beside the next). An API key in `XAI_API_KEY` on the container is not supported: it would reach every user of the workspace |
-| OpenCode (`opencode`) | None: API keys only, no subscription | `scripts/ws ann --as opencode opencode auth login`; on [the ready server](#the-ready-server) the command `ai ann` | On the page only while it is signed in, or in a workspace on one's own computer. A model is always `provider/model`. It also works with [an open model of the server's own](#an-open-model-of-the-servers-own), as an AI of its own beside this one, for which nobody signs in |
+| OpenCode (`opencode`) | On the page: the person chooses a provider and pastes their key for it, which their browser encrypts for their workspace. API keys only, no subscription | `scripts/ws ann --as opencode opencode auth login`; on [the ready server](#the-ready-server) the command `ai ann` | A model is always `provider/model`. It also works with [an open model of the server's own](#an-open-model-of-the-servers-own), as an AI of its own beside this one, for which nobody signs in |
 
 The users of Claude Code, Codex, GitHub Copilot CLI, the Antigravity CLI, Grok Build and OpenCode have no shell (Grok Build's may run `/bin/sh` alone, which it starts its background service with): name the command on the same line, as above. The runner checks each CLI's version and sign-in state at its start, after every sign-in or sign-out, and every hour, without using any of the person's allowance, and reports it to the hub; `docker exec board-hub tilee-hub admin agents ann` prints the last report.
 
@@ -1319,7 +1333,7 @@ What a machine that you add could do in the wrong hands is in [`docs/operator-gu
 
 | Command | What it does |
 |---|---|
-| `invite [--handle <handle> [--take-listed]] [--note <text>]` | Prints a one-time invitation link, valid for 7 days; with `--handle` the person gets exactly that handle (`--take-listed`: see [Restoring](#restoring)). Needs a place left (`MAX_WORKSPACES`); refused while `REGISTRATION=closed` |
+| `invite [--handle <handle> [--anew] [--take-listed]] [--note <text>]` | Prints a one-time invitation link, valid for 7 days; with `--handle` the person gets exactly that handle (`--anew`: also when a link for it was made before and lost, which then ends; `--take-listed`: see [Restoring](#restoring)). Needs a place left (`MAX_WORKSPACES`); refused while `REGISTRATION=closed` |
 | `users` | Lists accounts, whether a workspace token exists, and when their runner was last seen; an account being deleted is marked `[being deleted]` until the hub has finished |
 | `reset-password <handle>` | Prints a one-time link to set a new password, valid for 24 hours. Setting it signs the person out everywhere, removes their passkeys, and ends a workspace token the person made themselves (their board is then kept by the hub again) |
 | `passkeys [<handle>]`, `remove-passkeys <handle> [<id>]` | Lists an account's passkeys (or how many each account has), and removes them all or one; with mail, the person is told |
@@ -1334,6 +1348,7 @@ What a machine that you add could do in the wrong hands is in [`docs/operator-gu
 | `busy [<handle>]` | Whether a workspace is in use (an agent run, a job, a sign-in or connection in progress, a take that waits, a routine due within 2 minutes) |
 | `agents <handle>` | What the runner last reported of its agents |
 | `provision <handle>` | With the provisioner: makes an account's workspace again after its last try failed for good, as "Try again" in the page does |
+| `model-computer` | Makes the code with which a computer becomes the [server's own AI](#an-open-model-of-the-servers-own), as the page's line has it; `model-computer show` names the one that is |
 | `provisioner-token [<machine>]` | Makes the provisioner's token (`scripts/start-provisioner` does this) |
 | `jobs` | The provisioner's open jobs and the last 20 that ended |
 | `forget-inventory <machine>` | Forgets the last report of a machine whose provisioner is gone for good ([Deleting an account](#deleting-an-account)); refused while it counts as connected (a report within the last 15 minutes). Its token stays |

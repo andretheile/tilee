@@ -45,6 +45,7 @@ module.exports = (name, dir) => {
   // The machine's own curl: the way in from outside, and which release is the newest.
   if (name === 'curl') {
     if (line.includes('/releases/latest')) answer(`https://github.com/andretheile/tilee/releases/tag/v${s.newest}`);
+    if (s.hangUp.some((address) => line.includes(`:443:${address} `))) refuse('TLS connect error: unexpected eof while reading', 35);
     answer('', s.outside ? 0 : 7);
   }
 
@@ -77,6 +78,30 @@ module.exports = (name, dir) => {
       if (line.includes('MemoryLimit')) answer(String(s.memoryLimit));
       if (line.includes('OperatingSystem')) answer(s.desktop ? 'Docker Desktop' : 'Debian GNU/Linux 13 (trixie)');
     }
+    // Deleting it all: what is there, by labels and names as Docker finds them, and what of it goes.
+    const kept = s.objects[a];
+    if (kept && b === 'ls' && (args.includes('--filter') || a === 'image')) {
+      const wanted = args.flatMap((arg, at) => (args[at - 1] === '--filter' ? [arg] : []));
+      const fits = ([name, labels]) => a === 'image' ? name.split(/[:@]/)[0] === args.at(-1) : wanted.every((filter) => {
+        const [, kind, label, value] = /^(label|name)=([^=]+)(?:=(.*))?$/.exec(filter);
+        return kind === 'name' ? new RegExp(label).test(`/${name}`) : label in labels && (value === undefined || labels[label] === value);
+      });
+      const found = Object.entries(kept).filter(fits);
+      if (a === 'image') answer(found.map(([name]) => (name.includes('@') ? `${name.replace('@', '|<none>|')}` : `${name.replace(':', '|')}|<none>`)).join('\n'));
+      const shown = args[args.indexOf('--format') + 1];
+      answer(found.map(([name, labels]) => shown.replace(/\{\{\.Names?\}\}/, name).replace(/\{\{\.Label "([^"]+)"\}\}/g, (_, label) => labels[label] ?? '')).join('\n'));
+    }
+    if (kept && b === 'rm') {
+      const names = args.slice(2).filter((arg) => arg !== '--force');
+      for (const name of names) {
+        if (s.faults.includes(`stays ${name}`) || !(name in kept)) refuse(`Error: ${name} is in use or not there`);
+        delete kept[name];
+      }
+      save();
+      answer(names.join('\n'));
+    }
+    if (kept && b === 'inspect' && args.length === 3 && Object.keys(kept).length > 0) args[2] in kept ? answer('[]') : refuse(`no such ${a}`);
+    if (a === 'container' && b === 'stop') answer(args.at(-1));
     if (a === 'volume' && b === 'inspect') {
       if (s.volume === null) refuse('no such volume');
       if (format.includes('Mountpoint')) answer('/var/lib/docker/volumes/tilee/_data');
@@ -96,7 +121,7 @@ module.exports = (name, dir) => {
       // This program's own container.
       if (format === '{{.Image}}') answer(`sha256:${'5'.repeat(64)}`);
       if (format.includes('docker.sock')) answer(s.socket);
-      const there = { 'board-hub': s.hub !== null, 'board-provisioner': s.hub !== null, 'board-caddy': s.caddy, 'board-ws-ann': s.workspace }[which];
+      const there = { 'board-hub': s.hub !== null, 'board-provisioner': s.hub !== null, 'board-caddy': s.caddy, 'board-tailscale': s.tunnel.running, 'board-ws-ann': s.workspace }[which];
       if (!there) refuse(`Error: No such container: ${which}`);
       if (format.includes('working_dir')) answer(s.hub);
       if (format.includes('Health')) answer(s.faults.includes('unhealthy') ? 'unhealthy' : 'healthy');
@@ -105,6 +130,7 @@ module.exports = (name, dir) => {
       answer('');
     }
     if (a === 'compose') {
+      if (args.includes('--images')) answer('board-hub:latest\ncaddy:2.11-alpine');
       if (b === 'config' && s.faults.includes('compose')) refuse('service "extra" depends on undefined service "caddy"');
       if (args.includes('down')) s.hub = null;
       save();
@@ -124,6 +150,7 @@ module.exports = (name, dir) => {
         save();
         answer('To authenticate, visit: https://login.example.org/a/1');
       }
+      if (said === 'logout') answer('');
       if (said.startsWith('funnel status')) answer(JSON.stringify({ AllowFunnel: Object.fromEntries(t.open.map((port) => [`${t.name}:${port}`, true])) }));
       if (said.startsWith('funnel')) {
         if (t.refuses > 0) {
@@ -139,8 +166,17 @@ module.exports = (name, dir) => {
     if (a === 'exec' && args.slice(1, 4).join(' ') === 'board-hub tilee-hub admin') {
       const [command, ...more] = args.slice(4);
       if (command === 'users') answer(s.accounts.map((one) => `${one}  person`).join('\n'));
+      if (command === 'invite' && more[0] === '--handle') {
+        const [, handle, anew] = more;
+        if (anew && s.faults.includes('anew')) refuse('it is given as: invite [--handle <handle>]', 2);
+        if (s.accounts.includes(handle) || (s.invited.includes(handle) && !anew)) refuse(`Failed: the handle "${handle}" is already taken`);
+        s.invited.push(handle);
+        save();
+      }
       if (command === 'invite') answer(`An invitation\n${s.link}/join#made-up`);
       if (command === 'reset-password') s.accounts.includes(more[0]) ? answer(`${s.link}/reset#made-up`) : refuse(`no account "${more[0]}"`);
+      if (command === 'model-computer' && more[0] === 'show') answer(s.computer);
+      if (command === 'model-computer') s.faults.includes('model-computer') ? refuse('Failed: MODEL_URL says already what has this server\'s model') : answer(`${s.link}/computer/s3cret`);
       if (command === 'busy') answer('', s.busy ? 3 : 0);
       if (command === 'wake') answer('awake');
       if (command === 'agents') answer(`claude  not-installed\nopencode 1.19.6 ${s.signedIn ? 'signed-in' : 'signed-out'}`);

@@ -210,6 +210,17 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   nobody_signs_in: () => t('Nobody signs in to the AI of this server: whoever runs the server decides who may use it.'),
   model_not_yours: () => t('This account may not use the AI of this server.'),
   no_model: () => t('This server has no AI of its own.'),
+  model_away: () => t('The AI of this server is not there at the moment, or is just starting. Try again in a few minutes.'),
+  model_computer_off: () => t('The computer that has the AI of this server is switched off or asleep. Try again once it is back.'),
+  model_broke_off: () => t('The AI of this server broke off. Try again.'),
+  model_refused: () => t('The AI of this server did not take this. Mostly it is too long for it.'),
+  model_misconfigured: () => t('The AI of this server does not answer as it should. Whoever runs the server finds the reason in its log.'),
+  too_many_at_once: () => t('The AI of this server is still busy with other questions of yours. Try again once they are answered.'),
+  // The plain chat.
+  unknown_talk: () => t('There is no such conversation. It may have been deleted.'),
+  talk_full: () => t('This conversation is as long as one can be. Go on in a new one.'),
+  too_many_talks: () => t('You have as many conversations as this server keeps for one person. Delete some that you no longer need.'),
+  talk_underway: () => t('An answer is being written in this conversation. Wait for it, or stop it first.'),
   nothing_to_check: () => t('A check cannot confirm anything of this AI here: each point is not built yet, not possible with it, or open by your choice.'),
   run_in_progress: () => t('A run is going or waiting; check once it has ended.'),
   // The chat and its files.

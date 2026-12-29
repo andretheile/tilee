@@ -7,7 +7,7 @@ use tilee_rules::internet::Level;
 use tilee_rules::text::line;
 
 use super::checked::{Checked, FileTools, Variables};
-use super::cli::{Args, Ask, Asked, By, Call, Cli, Login, Manual, Method, Records, SignIn, Work};
+use super::cli::{Args, Ask, Asked, By, Call, Cli, InTerminal, Login, Manual, Method, Records, SignIn, Work};
 use super::heard::{Heard, Reader, Wrong, text};
 use crate::said::say;
 use crate::users::Output;
@@ -27,7 +27,7 @@ pub const GROK: Cli = Cli {
     separation: 1,
     login: Some((Call::new("grok", &["whoami", "--format", "json"], 30), login)),
     models: None,
-    sign_in: Some(SignIn {
+    sign_in: SignIn::Terminal(InTerminal {
         args: &["login", "--device-auth"],
         env: &[],
         page: &["/api/auth/login"],

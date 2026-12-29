@@ -43,6 +43,8 @@ enum Shows<'a> {
     Page(&'a str),
     /// What a public link leads to, by its secret.
     Link(&'a str),
+    /// A person's conversations with the server's model, which have nothing of their board.
+    Chat,
     /// The board, and all else that is for who is signed in.
     App,
 }
@@ -54,20 +56,17 @@ impl<'a> Shows<'a> {
         let is_secret = |text: &&str| (1..=100).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'));
         match place.strip_prefix("p/").filter(is_secret) {
             Some(secret) => Self::Link(secret),
+            None if place == "chat" || place.starts_with("chat/") => Self::Chat,
             None if Handle::try_from(place).is_ok_and(|handle| !handle.is_reserved()) => Self::Page(place),
             None => Self::App,
         }
-    }
-
-    /// It is something of one person's to anyone. On a phone's home screen it opens that again, under its own name.
-    fn is_for_anyone(self) -> bool {
-        self != Self::App
     }
 }
 
 impl Page {
     pub fn read(env: &Env, settings: &Settings) -> Result<Arc<Self>, Wrong> {
         let mut build = Build::new(env.folder("SHELL_DIST_DIR", "shell/dist")?).and("/manifest.webmanifest", "application/manifest+json", manifest(&settings.name));
+        build = build.and("/chat.webmanifest", "application/manifest+json", chat_manifest(&settings.name));
         let leave = Leave::read(env, settings)?;
         if let Some(leave) = &leave {
             build = build.and("/robots.txt", "text/plain; charset=utf-8", leave.robots()).and(SITEMAP, "application/xml", leave.sitemap());
@@ -191,7 +190,7 @@ async fn document(State(Filled { page, boards, sharing, kit }): State<Filled>, c
         (Shows::Page(handle), caller) => sharing.page_document(handle, caller.as_ref(), asked.get("as").map(String::as_str)).await?,
         (Shows::Link(secret), _) => sharing.link_document(secret).await?,
         (Shows::App, Some(caller)) if caller.person().is_some() => Shown { frames: boards.frames(caller).await?, is_findable: false },
-        (Shows::App, _) => Shown { is_findable: own.is_some(), ..Shown::default() },
+        (Shows::App | Shows::Chat, _) => Shown { is_findable: own.is_some(), ..Shown::default() },
     };
     let mut headers = page.headers(&frames);
     if is_findable {
@@ -211,10 +210,20 @@ fn fill(Document { html, build }: &Document, name: &str, shows: Shows<'_>, frame
     let html = html.replacen("<head>", &metas, 1);
     let html = if is_findable { change_tag(&html, r#"<meta name="robots" "#, r#"<meta name="robots" content="all" />"#) } else { html };
     let title = r#"<meta name="apple-mobile-web-app-title" "#;
-    if shows.is_for_anyone() {
-        change_tag(&change_tag(&html, title, ""), r#"<link rel="manifest" "#, "")
-    } else {
-        change_tag(&html, title, &format!("{title}content=\"{}\" />", escaped(name)))
+    let (manifest, called) = (r#"<link rel="manifest" "#, |name: &str| format!("{title}content=\"{}\" />", escaped(name)));
+    match shows {
+        // Something of one person's for anyone: on a phone's home screen it opens that again, under its own name.
+        Shows::Page(_) | Shows::Link(_) => change_tag(&change_tag(&html, title, ""), manifest, ""),
+        Shows::App => change_tag(&html, title, &called(name)),
+        // It is an app of its own on a phone's home screen.
+        Shows::Chat => [
+            (title, &called(&chat_name(name))[..]),
+            (manifest, r#"<link rel="manifest" href="/chat.webmanifest" />"#),
+            (r#"<link rel="icon" "#, r#"<link rel="icon" type="image/svg+xml" href="/chat.svg" />"#),
+            (r#"<link rel="apple-touch-icon" "#, r#"<link rel="apple-touch-icon" href="/chat-touch-icon.png" />"#),
+        ]
+        .into_iter()
+        .fold(html, |html, (begins, with)| change_tag(&html, begins, with)),
     }
 }
 
@@ -238,18 +247,34 @@ fn escaped(text: &str) -> String {
     text.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
+/// What the plain chat is called beside the board, on a home screen that has both.
+fn chat_name(name: &str) -> String {
+    format!("{name} Chat")
+}
+
 /// What a phone or a browser needs to install the page as an app, the same for everybody. It begins at the board and not
 /// where it was installed, which may be a link that works once.
 fn manifest(name: &str) -> String {
-    let icon = |size: u32, purpose: &str| json!({ "src": format!("/icon-{size}.png"), "sizes": format!("{size}x{size}"), "type": "image/png", "purpose": purpose });
+    app(name, "/", "/icon")
+}
+
+/// The same for the plain chat. Whatever is not a conversation is outside of it, such as the board.
+fn chat_manifest(name: &str) -> String {
+    app(&chat_name(name), "/chat", "/chat-icon")
+}
+
+/// An app that begins at `at`, with its icons in the two sizes.
+fn app(name: &str, at: &str, icons: &str) -> String {
+    let icon = |size: u32, purpose: &str| json!({ "src": format!("{icons}-{size}.png"), "sizes": format!("{size}x{size}"), "type": "image/png", "purpose": purpose });
     // The light ground of the page, as in shell/index.html.
     let ground = "#f4f5f7";
     json!({
         "name": name,
         "short_name": name,
         // Which app it is, whatever its first address may be one day: a device's notifications hang on it.
-        "id": "/",
-        "start_url": "/",
+        "id": at,
+        "start_url": at,
+        "scope": at,
         "display": "standalone",
         "background_color": ground,
         "theme_color": ground,
@@ -267,7 +292,10 @@ mod tests {
         for (path, shows) in [("/ann", Shows::Page("ann")), ("/ann/", Shows::Page("ann")), ("/p/aB_-1", Shows::Link("aB_-1")), ("/p/a/", Shows::Link("a"))] {
             assert_eq!(Shows::at(path), shows);
         }
-        for path in ["/", "/settings", "/ab", "/Ann", "/ann/x", "/p/", "/p/a/b", "/p/a%20b", "/invite/aB1"] {
+        for path in ["/chat", "/chat/", "/chat/0a1b2c3d"] {
+            assert_eq!(Shows::at(path), Shows::Chat, "{path}");
+        }
+        for path in ["/", "/settings", "/ab", "/Ann", "/ann/x", "/p/", "/p/a/b", "/p/a%20b", "/invite/aB1", "/chats/x"] {
             assert_eq!(Shows::at(path), Shows::App, "{path}");
         }
     }
@@ -306,5 +334,10 @@ mod tests {
         assert!(!one.contains("apple-mobile-web-app-title\" content") && !one.contains(r#"rel="manifest""#));
         assert!(app.contains(r#"<meta name="robots" content="noindex, nofollow" />"#) && one.contains(r#"<meta name="robots" content="all" />"#));
         assert!(app.contains(r#"name="page-build" content="aB1""#));
+        let chat = fill(&document, "Boards", Shows::Chat, &BTreeSet::new(), false);
+        for has in [r#"title" content="Boards Chat""#, r#"rel="manifest" href="/chat.webmanifest""#, r#"href="/chat.svg""#, r#"href="/chat-touch-icon.png""#] {
+            assert!(chat.contains(has), "{has}");
+        }
+        assert!(!chat.contains("/favicon.svg") && !chat.contains("/manifest.webmanifest") && !chat.contains("/apple-touch-icon.png"));
     }
 }

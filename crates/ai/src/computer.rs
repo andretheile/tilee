@@ -191,6 +191,18 @@ impl Entry {
         };
     }
 
+    /// The same on Windows, where it is found by its place. It is not in `stop`, as whoever closes a window knows better.
+    pub fn ends_window(&self) {
+        if cfg!(windows) {
+            let program = self.program.display().to_string().replace('\'', "''");
+            let ends = format!(
+                "Get-Process tilee-ai -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -eq '{program}' -and $_.Id -ne {} }} | Stop-Process -Force",
+                std::process::id()
+            );
+            _ = run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", &ends].map(OsString::from));
+        }
+    }
+
     /// How cmd.exe starts it in a window of its own, which is small at first and can be closed.
     fn in_small_window(&self) -> String {
         format!(r#"/c start "{NAME}" /min "{}""#, self.program.display())

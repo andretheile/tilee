@@ -71,7 +71,8 @@ function withStep(view: LoginView, step: Step): LoginView {
     case 'need-code': {
       // Every need-code carries a fresh key, and the page encrypts with the latest. One after a
       // code the CLI took means the CLI did not accept it.
-      const codeError: Told | null = view.phase === 'checking' ? () => t('That code did not work. Copy the newest code from the sign-in page and paste it again.') : view.codeError;
+      const again = () => (view.agent === 'opencode' ? t('That key did not work. Copy the whole key and paste it again.') : t('That code did not work. Copy the newest code from the sign-in page and paste it again.'));
+      const codeError: Told | null = view.phase === 'checking' ? again : view.codeError;
       return { ...view, phase: 'need-code', publicKey: step.publicKey, codeError };
     }
     case 'done':

@@ -33,7 +33,7 @@ pub(crate) enum Told {
 }
 
 impl Told {
-    async fn piece(&mut self) -> Result<Option<Bytes>, BrokeOff> {
+    pub async fn piece(&mut self) -> Result<Option<Bytes>, BrokeOff> {
         match self {
             Self::Program(answer) => answer.piece().await.map_err(|_| BrokeOff),
             Self::Computer(answer) => answer.piece().await,
@@ -105,10 +105,7 @@ impl Stage {
                         return Some(piece);
                     }
                     Ok(Ok(None)) => *self = Self::Over,
-                    Ok(Err(_)) => {
-                        let broke_off = Refusal::conflict("model_broke_off", "the server's AI broke off in the middle of its answer");
-                        return Some(self.fails(&broke_off));
-                    }
+                    Ok(Err(_)) => return Some(self.fails(&crate::broke_off())),
                 },
             }
         }

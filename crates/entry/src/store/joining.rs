@@ -31,6 +31,8 @@ pub(crate) struct NewInvitation {
     pub places: i64,
     /// The administrator says that the workspace of this name on a machine is the new account's own (handles.rs).
     pub listed: bool,
+    /// It takes the place of the open one for the same handle, whose link was lost.
+    pub anew: bool,
 }
 
 #[derive(Debug)]
@@ -150,15 +152,27 @@ FROM invites i LEFT JOIN users m ON m.id = i.made_by LEFT JOIN users u ON u.id =
 
 /// Makes an invitation, while the server has a place.
 pub(crate) fn invite(everyone: &Everyone<'_>, invitation: &NewInvitation) -> Result<Outcome<Invitation>> {
-    let NewInvitation { id, code, handle, note, made_by, places, listed } = invitation;
+    let NewInvitation { id, code, handle, note, made_by, places, listed, anew } = invitation;
     everyone.change(|| {
+        let now = Text(everyone.now());
+        let before: Option<String> = match handle {
+            Some(handle) if *anew => {
+                let mut before = everyone.db().prepare_cached(&format!("SELECT i.hash FROM invites i WHERE i.handle = ? AND {OPEN}"))?;
+                before.query_one(params![handle, now], |row| row.get(0)).optional()?
+            }
+            _ => None,
+        };
         if let Some(handle) = handle
-            && let Some(problem) = handle_problem(everyone, handle, None, *listed)?
+            && let Some(problem) = handle_problem(everyone, handle, before.as_deref(), *listed)?
         {
             return Ok(Err(problem));
         }
-        if everyone.places(*places)?.left < 1 {
+        // The one before gives its place to this one.
+        if before.is_none() && everyone.places(*places)?.left < 1 {
             return Ok(Err(Refusal::NoPlacesLeft));
+        }
+        if let Some(before) = before {
+            everyone.db().execute("UPDATE invites SET withdrawn_at = ? WHERE hash = ?", params![now, before])?;
         }
         let ends = Text(Time(everyone.now().0 + INVITATION));
         let mut invite = everyone.db().prepare_cached("INSERT INTO invites (id, hash, handle, note, made_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)")?;
