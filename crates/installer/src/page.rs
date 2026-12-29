@@ -1,4 +1,4 @@
-//! The page in the browser, on an address of this computer alone. Whoever talks to it can set Docker to work, so every
+//! The page, on an address of this computer alone, for the window or the browser that the program opens it in. Whoever talks to it can set Docker to work, so every
 //! call but for the page's own three files needs the token, which only the address that the installer opened has (after
 //! its #, where no server is told of it), and the name that a page of another site cannot have led here.
 
@@ -35,17 +35,21 @@ pub struct Installer {
     pub home: PathBuf,
     /// Somebody pressed "Close".
     pub closed: Notify,
+    /// Somebody opened the program once more, and wants to see the page.
+    pub wanted: Notify,
     token: String,
     host: String,
 }
 
-/// Whether the program that gave this address is still there; it then stays for the page that is opened there now.
-pub async fn is_here(address: &str) -> bool {
+/// Whether the program that gave this address is still there. It then stays for the page that is opened there now, or
+/// `shows` it itself.
+pub async fn is_here(address: &str, shows: bool) -> bool {
     let Some((host, token)) = address.trim().strip_prefix("http://").and_then(|rest| rest.split_once("/#")) else { return false };
     let is_ours = host.parse::<SocketAddr>().is_ok_and(|host| host.ip().is_loopback()) && token.chars().all(|c| c.is_ascii_alphanumeric());
+    let what = if shows { "show" } else { "here" };
     let ask = async {
         let mut line = TcpStream::connect(host).await?;
-        line.write_all(format!("POST /api/here HTTP/1.1\r\nhost: {host}\r\n{TOKEN}: {token}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n").as_bytes()).await?;
+        line.write_all(format!("POST /api/{what} HTTP/1.1\r\nhost: {host}\r\n{TOKEN}: {token}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n").as_bytes()).await?;
         let mut status = [0; 12];
         line.read_exact(&mut status).await.map(|_| &status == b"HTTP/1.1 204")
     };
@@ -55,7 +59,7 @@ pub async fn is_here(address: &str) -> bool {
 impl Installer {
     /// Answering at `address`, for whoever has the token.
     pub fn new(computer: Computer, home: PathBuf, address: SocketAddr, token: String) -> Arc<Self> {
-        Arc::new(Self { talk: Talk::default(), computer, home, closed: Notify::new(), token, host: address.to_string() })
+        Arc::new(Self { talk: Talk::default(), computer, home, closed: Notify::new(), wanted: Notify::new(), token, host: address.to_string() })
     }
 
     pub fn address(&self) -> String {
@@ -72,6 +76,7 @@ pub fn router(installer: Arc<Installer>) -> Router {
         .route("/api/back", post(back))
         .route("/api/close", post(close))
         .route("/api/here", post(here))
+        .route("/api/show", post(show))
         .layer(middleware::from_fn_with_state(installer.clone(), with_the_token));
     Router::new()
         .route("/", get(|| file("text/html; charset=utf-8", include_str!("../page/index.html"))))
@@ -165,9 +170,16 @@ async fn close(State(installer): State<Arc<Installer>>) -> StatusCode {
     StatusCode::NO_CONTENT
 }
 
-/// Asked by the same program that was opened once more: it opens this one's page.
+/// Asked by the same program that was opened once more: somebody opens this one's page.
 async fn here(State(installer): State<Arc<Installer>>) -> StatusCode {
     installer.talk.is_awaited();
+    StatusCode::NO_CONTENT
+}
+
+/// The same, and this one is to open it.
+async fn show(State(installer): State<Arc<Installer>>) -> StatusCode {
+    installer.talk.is_awaited();
+    installer.wanted.notify_one();
     StatusCode::NO_CONTENT
 }
 

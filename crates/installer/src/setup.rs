@@ -88,9 +88,14 @@ pub async fn round(installer: &Installer) {
         let said = Said { talk: &installer.talk, german: installer.talk.german(), leads_back: false.into(), went_back: false.into() };
         let ended = match docker(&installer.computer, &said).await {
             Some(docker) => {
-                said.talk.knows_of_tilee(docker.has_tilee().await);
+                let had_tilee = docker.has_tilee().await;
+                said.talk.knows_of_tilee(had_tilee);
                 let ended = server(installer, &docker, &said).await;
-                said.talk.knows_of_tilee(docker.has_tilee().await);
+                let has_tilee = docker.has_tilee().await;
+                said.talk.knows_of_tilee(has_tilee);
+                if has_tilee == Some(true) {
+                    stays(&installer.computer, &said, had_tilee != Some(true)).await;
+                }
                 ended
             }
             None => Ended::With(1),
@@ -100,6 +105,23 @@ pub async fn round(installer: &Installer) {
             Ended::Gone => return installer.talk.end(0, true),
             Ended::Back => installer.talk.begin_anew(),
         }
+    }
+}
+
+/// There is something to look after from now on, so whoever wants to do that has to find this program again.
+async fn stays(computer: &Computer, said: &Said<'_>, is_new: bool) {
+    match computer.keeps_program().await {
+        Ok(true) => said.say(
+            "Tilee Server is in your Start menu from now on. Open it there to invite somebody, update or change something.",
+            "Tilee Server steht ab jetzt in deinem Startmenü. Öffne es dort, um jemanden einzuladen, zu aktualisieren oder etwas zu ändern.",
+        ),
+        Ok(false) if is_new && computer.system == System::Mac => said.say(
+            "Open Tilee Server again whenever you want to invite somebody, update or change something.",
+            "Öffne Tilee Server wieder, wenn du jemanden einladen, aktualisieren oder etwas ändern willst.",
+        ),
+        Ok(false) => {}
+        // It works without that, from the file that was downloaded.
+        Err(why) => eprintln!("tilee-server: the Start menu: {why:#}"),
     }
 }
 

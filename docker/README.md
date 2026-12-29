@@ -32,9 +32,11 @@ In English or German it asks where the machine stands, how people get to it and 
 
 ### Tilee Server, without a terminal
 
-The same for a computer at home: a program to download for macOS, Windows and Linux, on the page `/selfhost` of a server that is open to everyone (such as tilee.app) and on [the page of each release](https://github.com/andretheile/tilee/releases/latest). It opens a page in the browser, "Set up Tilee", with the questions above to click; opened again later, that is "Manage Tilee", with the menu below. What it can find out it does not ask: the computer's address at home, or whether it stands at home. Before the sign-in at Tailscale, three pictures show what that is for, and the steps there are named.
+The same for a computer at home: a program to download for macOS, Windows and Linux, on the page `/selfhost` of a server that is open to everyone (such as tilee.app) and on [the page of each release](https://github.com/andretheile/tilee/releases/latest). It opens a window, on Linux a page in the browser: "Set up Tilee", with the questions above to click. Opened again later, that is "Manage Tilee", with the menu below. What it can find out it does not ask: the computer's address at home, or whether it stands at home. Before the sign-in at Tailscale, three pictures show what that is for, and the steps there are named.
 
-The page is on an address of that computer alone (`127.0.0.1`), and only the browser that the program opened gets in. It is only a window onto the program: closed in the middle, the set-up goes on, and Tilee Server opened again shows it where it is. When the program needs an answer meanwhile, it opens the page by itself.
+What it shows is a page on an address of that computer alone (`127.0.0.1`), and only the window or browser that the program opened gets in. Closed in the middle, the set-up goes on: the window is only put aside, comes back when the program needs an answer, and Tilee Server opened again shows it where it is. The window has the browser engine that the system brings. A Windows 10 without [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) shows the page in the browser too.
+
+**Finding it again.** On a Mac it is among your applications. On Windows, a copy of it stays in the Start menu once your Tilee is set up, so the download can go.
 
 | | The file | What it does where there is no Docker |
 |---|---|---|
@@ -50,7 +52,7 @@ Docker Desktop is free for private use, for learning and for small companies; it
 
 **This computer as the AI.** On a computer that is strong enough it offers one question more: whether an open model on it is to be the [server's own AI](#an-open-model-of-the-servers-own). It names the best one that fits its graphics card, with the size of the download, and starts it. Nobody needs a key or a subscription then, and nobody is asked for one. "This computer as the AI" in the menu does it later, or takes another model.
 
-**Taking it away.** "Remove Tilee completely" in the menu deletes everything of it on this computer, after a backup if you like: boards, accounts, the images, the open model, and the entry by which that starts. Docker stays, and so does the computer's entry at Tailscale, which you delete there.
+**Taking it away.** "Remove Tilee completely" in the menu deletes everything of it on this computer, after a backup if you like: boards, accounts, the images, the open model with the entry by which that starts, and on Windows Tilee Server's own entry in the Start menu. Docker stays, and so does the computer's entry at Tailscale, which you delete there.
 
 **Another Docker than Docker's.** It takes the `docker` it finds, OrbStack's or Colima's too. `TILEE_DOCKER=<path>` names one in an unusual place, and `tilee-server --no-browser` prints the page's address in place of opening it. `TILEE_AI=<path>` names another `tilee-ai` than the release's.
 

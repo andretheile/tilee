@@ -99,7 +99,14 @@ jobs:
           path: installer
       - if: inputs.published
         run: curl --fail --silent --show-error --location --create-dirs --output installer/Tilee-Server-Mac.dmg "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/Tilee-Server-Mac.dmg"
-      - run: e2e/installer/on-a-mac.sh installer/Tilee-Server-Mac.dmg
+      - run: e2e/installer/on-a-mac.sh installer/Tilee-Server-Mac.dmg pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: opened-on-macos-15
+          path: pictures/
+          if-no-files-found: ignore
+          retention-days: 14
 
   # What the installers are tried with: these very files' images, which no registry has yet.
   images:
@@ -178,7 +185,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           sudo security authorizationdb write system.privilege.admin allow
-          e2e/installer/on-a-mac.sh installer/Tilee-Server-Mac.dmg
+          e2e/installer/on-a-mac.sh installer/Tilee-Server-Mac.dmg pictures
           echo "INSTALLER=/Applications/Tilee Server.app/Contents/MacOS/tilee-server" >> "$GITHUB_ENV"
       - name: A Linux without Docker
         if: runner.os == 'Linux'
@@ -223,6 +230,8 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: tried-on-${{ matrix.runner }}
-          path: e2e/installer/test-results/
+          path: |
+            e2e/installer/test-results/
+            pictures/
           if-no-files-found: ignore
           retention-days: 14
