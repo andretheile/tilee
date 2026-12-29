@@ -203,7 +203,7 @@ describe('the release workflow, the script and the hub name the same things', ()
   });
 
   it('the page asks for the programs for a computer at home that a release has', () => {
-    const page = read('shell/src/entry/admin/ServerModel.tsx');
+    const page = read('shell/src/entry/admin/AddModel.tsx');
     expect(page).toContain('/releases/download/v${version}/tilee-ai`');
     for (const name of ['tilee-ai-Windows-x86_64.exe', 'tilee-ai-Darwin-arm64', 'tilee-ai-Linux-x86_64']) expect(workflow).toContain(` files/${name}`);
     expect(page).toContain('${PROGRAM}-Windows-x86_64.exe');
