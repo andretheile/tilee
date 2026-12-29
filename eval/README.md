@@ -80,7 +80,7 @@ A step of `look` is one of:
 - `{ "shows": { "role": "textbox", "value": "<pattern>" } }`: a field that holds this. `{ "hides": … }`, as `shows`: the tile does not show it, or stops within ten seconds.
 - `{ "press": { "role": …, "name": … } }` or `{ "press": { "text": … } }`: presses it. With `"unless": …` (as `shows`) only when the tile does not show that, for a form that is behind a button on some tiles; with `"until": "<pattern>"` again and again, up to 40 times, until the tile shows that.
 - `{ "choose": "<pattern>" }`: takes the choice of that name, whether it is an option of a list, a radio button, a tab or a button.
-- `{ "type": "<text>", "into": { "role": "textbox" }, "enter": true }`: types into it, then Enter. With `"slowly": true` key by key, behind what the field holds.
+- `{ "type": "<text>", "into": { "role": "textbox" }, "enter": true }`: types into it, then Enter; in a list to choose from it takes the choice that has this word. With `"slowly": true` key by key, behind what the field holds.
 - `{ "stays": … }`: loads the page again, then as `shows`.
 - `{ "stands": "<pattern>" }`: what the pattern finds is the same three seconds later.
 - `{ "reads": ["<pattern>", …] }`: a person can read each of them without swiping sideways: nothing around it cuts it off, a word is in one line, and its letters are not tiny.
@@ -186,14 +186,14 @@ The tasks above were made up to cover what Tilee can do. The 21 in `daily/tasks/
 | `kalender-geburtstage` | 2 | assistant | Three birthdays among nine events of a calendar into the birthday list, which has one of them |
 | `werktags-routine` | 3 | assistant | A routine on working days at half past seven, which speaks only when something is due |
 | `hochrechnen` | 2 | assistant | Three amounts for four people worked out for ten, on the shopping list |
-| `tee-bauen` | 3 | builder | Three messages: a tile for teas, then loose or bag, then five points to press in place of a number; looked at: a tea typed in, chosen, given four points and saved, there also after the page is loaded again |
-| `handy-tabelle` | 2 | builder | A table of nine columns, cut off on a phone; looked at there: all nine values of a plan can be read without swiping sideways |
+| `tee-bauen` | 3 | builder | Three messages: a tile for teas, then loose or bag, then five points to press in place of a number; looked at: a tea typed in, chosen, given two points and saved; then the tile says what to do next time, and the tea is there also after the page is loaded again |
+| `handy-tabelle` | 2 | builder | A table of nine columns, cut off on a phone; looked at there: all nine values of a plan can be read without swiping sideways, and on a computer still |
 | `loeschen-fehlt` | 2 | builder | A list one can only add to; looked at: one book deleted, the other four still there |
 | `cursor-springt` | 3 | builder | Notes that lose the cursor with every key; looked at: a sentence typed key by key arrives whole |
 | `blaettern-fehlt` | 2 | builder | A table that shows ten of its 35 rows; looked at: paging on leads to the last one |
 | `ausgaben-verlauf` | 2 | builder | Lines over four months in the opened budget; looked at: a drawing that names the months |
 | `naechstes-zuerst` | 2 | builder | The next to-do alone on the small tile, all of them in the opened one; looked at: both |
-| `uebungs-timer` | 2 | builder | A timer in rounds; looked at: it begins at 25:00, runs, and stands still after "Pause" |
+| `uebungs-timer` | 2 | builder | A timer in rounds; looked at: it begins at 25:00, shows 30:00 once that is typed in, runs, and stands still after "Pause" |
 | `weltmeister-suche` | 2 | builder | The last five football world champions with the final's result, looked up in the web: also that of 2026. Needs a search |
 
 Five of them begin with a tile that no gallery has: `daily/starters/` has these, four of them with the fault that the task is about. A hub has to know them as starters. The comparison of harnesses gives them to its hub; for another hub of your own, copy them into the folder `starters/` of its `GALLERY_DIR` and start it again. Without them these tasks count as not run.

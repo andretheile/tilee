@@ -89,7 +89,7 @@
       "choose": "\\blose\\b|\\bloser\\b"
     },
     {
-      "choose": "(?:^|\\D)4(?:\\D|$)"
+      "choose": "(?:^|\\D)2(?:\\D|$)"
     },
     {
       "press": {
@@ -99,6 +99,9 @@
     },
     {
       "shows": "Sencha"
+    },
+    {
+      "shows": "nächste[rsn]? |tipp|versuch|probier|empfehl|vorschlag|anders|wiederhol|weniger|mehr tee|kürzer|länger|heißer|wärmer|kühler|höher|niedriger|senk|erhöh"
     },
     {
       "stays": "Sencha"

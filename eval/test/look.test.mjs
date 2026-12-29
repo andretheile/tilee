@@ -104,7 +104,7 @@ describe('a look in a browser', () => {
       const newTea = { press: { role: 'button', name: 'new' }, unless: { role: 'textbox', name: 'kind' } };
       const right = await looked(
         { shows: 'Assam', at: 'board' }, { hides: 'Darjeeling', at: 'board' }, { shows: 'Darjeeling' }, { reads: ['Assam', 'Darjeeling'], at: 'phone' },
-        newTea, newTea, { type: 'Sencha', into: { role: 'textbox', name: 'kind' } }, { choose: 'loose' }, { choose: '4' }, { press: { role: 'button', name: 'save' } }, { shows: 'Sencha loose true' },
+        newTea, newTea, { type: 'Sencha', into: { role: 'textbox', name: 'kind' } }, { type: 'loose', into: { role: ['spinbutton', 'combobox'] } }, { choose: 'bag' }, { choose: 'loose' }, { choose: '4' }, { press: { role: 'button', name: 'save' } }, { shows: 'Sencha loose true' },
         { press: { role: 'button', name: 'next' }, until: 'page 5' }, { shows: 'page 5' },
         { type: 'first', into: { role: 'textbox', name: 'note' } }, { type: ' then', into: { role: 'textbox', name: 'note' }, slowly: true }, { shows: { role: 'textbox', value: '^first then$' } },
         { draws: 'Jan' }, { press: { role: 'button', name: 'stop' } }, { stands: '24:\\d+' },
@@ -114,6 +114,8 @@ describe('a look in a browser', () => {
       assert.match(await looked({ stands: '24:\\d+' }), /^look step 1: "24:\d+" does not stand still/);
       assert.match(await looked({ draws: ['Jan', 'Feb'] }), /the drawing does not name \/Feb\/$/);
       assert.match(await looked({ hides: 'Darjeeling' }), /the tile shows \/Darjeeling\/$/);
+      assert.match(await looked({ hides: { role: 'button', name: 'stop' } }), /the tile shows button named \/stop\/$/);
+      assert.match(await looked(newTea, { type: 'leaf', into: { role: 'combobox' } }), /could not type into combobox: it has no choice "leaf"$/);
     } finally {
       await looker.close();
     }

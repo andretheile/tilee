@@ -114,15 +114,16 @@ async function shows(frame, target, ms = STEP_MS) {
   }
   const element = finder(frame, target);
   try {
-    await element.waitFor({ state: 'visible', timeout: Math.max(ms, 1) });
+    // To wait for no time at all would miss what is there: the answer alone takes longer.
+    if (!(await element.isVisible())) await element.waitFor({ state: 'visible', timeout: Math.max(ms, 1) });
   } catch {
     return `the tile shows no ${describe(target)}`;
   }
   if (target.checked === undefined) return null;
-  while (Date.now() < until) {
+  do {
     if ((await element.evaluate(isTicked).catch(() => null)) === target.checked) return null;
     await sleep(500);
-  }
+  } while (Date.now() < until);
   return `${describe(target)} is ${target.checked ? 'not ticked' : 'ticked'}`;
 }
 
@@ -210,6 +211,11 @@ async function act(page, selector, frame, one) {
   if ('choose' in one) return choose(frame, one.choose);
   const element = finder(frame, one.press ?? one.into);
   await element.waitFor({ state: 'visible', timeout: STEP_MS });
+  if ('type' in one && (await element.evaluate((field) => field.localName === 'select'))) {
+    const option = (await element.locator('option').allInnerTexts()).find((text) => text.split(/[^\p{L}\p{N}]+/u).includes(one.type));
+    if (option === undefined) throw new Error(`it has no choice "${one.type}"`);
+    return element.selectOption({ label: option.trim() }, { timeout: STEP_MS });
+  }
   await element.click({ timeout: STEP_MS });
   if (!('type' in one)) return undefined;
   if (one.slowly) {

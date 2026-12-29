@@ -22,7 +22,7 @@ export const JOBS = ['builder', 'assistant'];
 export const LEVELS = [1, 2, 3];
 export const NEEDS = ['internet', 'search'];
 const NUMBER_VARS = ['@week-number', '@day-of-year'];
-const ROLES = ['button', 'checkbox', 'switch', 'textbox', 'link', 'radio', 'combobox', 'spinbutton', 'listitem', 'heading', 'tab', 'menuitem', 'option'];
+const ROLES = ['button', 'checkbox', 'switch', 'textbox', 'link', 'radio', 'combobox', 'spinbutton', 'slider', 'listitem', 'heading', 'tab', 'menuitem', 'option'];
 /** A var in a text, and how it is written there. */
 const VAR = /\{([a-z][a-z0-9-]*)(?::(long|day|month))?\}/g;
 const ID = /^[a-z0-9][a-z0-9-]{0,59}$/;

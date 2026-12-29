@@ -127,7 +127,12 @@
       "at": "phone"
     },
     {
-      "shows": "Roaming"
+      "reads": [
+        "Nordfunk",
+        "14,99",
+        "24 Monate",
+        "Roaming"
+      ]
     }
   ]
 }
