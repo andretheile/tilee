@@ -10,17 +10,19 @@ import { saidText } from '../i18n/said.ts';
 import { useHeld } from '../parts/held.ts';
 import type { AgentInfo, ServerAi } from '../server/index.ts';
 import { AGENT_SERVICES, hasSignIn, type AgentName } from '../shared/index.ts';
+import { modelTitle } from '../words/model-names.ts';
 import { AccessControls } from './AccessControls.tsx';
 import { chooseAgent, signOutAgent, signOuts } from './agents.ts';
 import { availability } from './availability.ts';
 import { startLogin } from './sign-in.ts';
-import { accessText, serverAiReads, signedOutText, stateText } from './words.ts';
+import { runsOn, whoReads } from './server-ai.ts';
+import { accessText, signedOutText, stateText } from './words.ts';
 
 interface AgentRowProps {
   name: AgentName;
   agent: AgentInfo;
-  /** The server's own, where this account may use it. */
-  serverAi: ServerAi | undefined;
+  /** The models of the server's own AI that this account may use. */
+  offers: readonly ServerAi[];
   /** It is the one that answers the chat. */
   answers: boolean;
   signingIn: boolean;
@@ -34,7 +36,19 @@ interface AgentRowProps {
   run: Action['run'];
 }
 
-export function AgentRow({ name, agent, serverAi, answers, signingIn, signedOutNow, onSignedOut, now, reachable, waking, busy, run }: AgentRowProps) {
+/** What the server's own AI is: its model, and who could read along; or each of them, with where it runs. */
+function Offers({ offers }: { offers: readonly ServerAi[] }) {
+  const [first, ...others] = offers;
+  if (!first) return null;
+  if (others.length === 0) return <p className="agent-program">{whoReads(first)}</p>;
+  return offers.map((offer) => (
+    <p key={offer.model} className="agent-program">
+      {t('{model}: {where}', { model: modelTitle(offer.model), where: runsOn(offer) })}
+    </p>
+  ));
+}
+
+export function AgentRow({ name, agent, offers, answers, signingIn, signedOutNow, onSignedOut, now, reachable, waking, busy, run }: AgentRowProps) {
   const signOut = useHeld(signOuts)[name];
   const available = availability(agent, now);
   const access = signingIn ? null : accessText(available, now, AGENT_SERVICES[name]);
@@ -43,8 +57,7 @@ export function AgentRow({ name, agent, serverAi, answers, signingIn, signedOutN
     <li className="agent-row" data-agent={name} data-signed-in={String(agent.signedIn)} data-availability={available.kind}>
       <div className="agent-text">
         <p className="agent-name">{AGENT_SERVICES[name]}</p>
-        <p className="agent-program">{hasSignIn(name) ? agentRuns(name) : t('{model}, an open model of this server', { model: serverAi?.model ?? '' })}</p>
-        {!hasSignIn(name) && <p className="agent-program">{serverAiReads()}</p>}
+        {hasSignIn(name) ? <p className="agent-program">{agentRuns(name)}</p> : <Offers offers={offers} />}
         <p className="agent-state" title={agent.expiresAt ? t('Ends {time}', { time: fullTime(agent.expiresAt) }) : undefined}>
           <span className="agent-dot" aria-hidden="true" />
           {signingIn ? t('Signing in…') : !hasSignIn(name) && available.kind === 'ready' ? t('Ready, without a sign-in') : stateText(agent, now, available)}

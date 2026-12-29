@@ -49,8 +49,10 @@ export const settings = {
   'project switch managers#search': 'Projekt wechseln verwalten',
   'people groups audience share family friends contacts#search': 'Personen Gruppen Publikum teilen Freigabe Familie Freunde Kontakte',
   'privacy shown name question ask stop#search': 'Privatsphäre Name zeigen Fragen fragen keine',
-  'admin users people members delete mail address handle workspace terms server AI open model computer graphics card GPU Mac#search':
-    'Admin Benutzer Personen Mitglieder löschen E-Mail Adresse Benutzername Arbeitsbereich Nutzungsbedingungen Server KI offenes Modell Computer Grafikkarte GPU Mac',
+  'admin users people members delete mail address handle workspace terms#search':
+    'Admin Benutzer Personen Mitglieder löschen E-Mail Adresse Benutzername Arbeitsbereich Nutzungsbedingungen',
+  'admin model open computer graphics card GPU Mac Ollama OpenRouter key paid price limit#search':
+    'Admin Server KI Modell offenes Computer Grafikkarte GPU Mac Ollama OpenRouter Schlüssel bezahlt Preis Grenze Limit',
   'admin invite invitation link registration sign up places#search': 'Admin einladen Einladung Link Registrierung anmelden Plätze',
   'admin GitHub gallery pull request#search': 'Admin GitHub Galerie Pull-Request',
   'mail email password change forgotten code login#search': 'E-Mail Passwort Kennwort ändern vergessen Code Login',
@@ -111,6 +113,8 @@ export const settings = {
   // --- Settings, Accounts: every account on the server (Accounts.tsx) -----------------------------
   'Only administrators see this list and its e-mail addresses. Invitations and their notes are in {place}.':
     'Nur Admins sehen diese Liste und ihre E-Mail-Adressen. Einladungen und ihre Notizen findest du unter {place}.',
+  'AI models that this server has for the people here, who then need no subscription of their own: on computers of yours, or paid ones with your key. You say who may use which. One on a computer answers one question after another.':
+    'KI-Modelle, die dieser Server für die Leute hier hat, die dann kein eigenes Abo brauchen: auf Computern von dir oder bezahlte mit deinem Schlüssel. Du sagst, wer welches nutzen darf. Eins auf einem Computer beantwortet eine Frage nach der anderen.',
   // --- Page accounts -------------------------------------------------------------------------------
   'An account for a thing rather than a person, such as a project, with its own board and page. Nobody signs in to it: the people who manage it switch into it.':
     'Ein Konto für eine Sache statt für eine Person, etwa ein Projekt, mit eigenem Board und eigener Seite. Niemand meldet sich darin an: Wer es verwaltet, wechselt hinein.',

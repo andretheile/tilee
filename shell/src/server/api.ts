@@ -72,7 +72,7 @@ export type AccountSettingsResponse = {
 
 export type AccountState = 'active' | 'suspended' | 'deleting';
 
-/** Whether an agent builds for a person, or whether an account may use the server's model. */
+/** Whether an agent builds for a person. */
 export type AccountSwitch = {
   on: boolean;
 };
@@ -136,20 +136,12 @@ export type AdminAccount = {
   admin: boolean;
   /** Nothing for a page account, for which the persons count who act for it. */
   builder?: boolean;
-  /** It was given the server's model, which counts where only chosen accounts may use that. Nothing where there is none. */
-  model?: boolean;
 };
 
 export type AdminAccounts = {
   /** The newest first. */
   accounts: Array<AdminAccount>;
   maxAccounts: number;
-  /** On a server with a model of its own alone. */
-  model?: ServerModel;
-  /** The computer that has it, or comes to have it. */
-  computer?: ModelComputer;
-  /** An administrator may connect a computer that has the model: not where whoever runs the server said what has it. */
-  takesComputer: boolean;
   /** The workspaces of deleted accounts that are still to be removed by hand. */
   removals: Array<WorkspaceRemoval>;
   /** On a server with terms of use alone. */
@@ -289,7 +281,7 @@ export type AgentInfo = {
   internetLevels: Array<InternetLevel>;
   /** The number of the way in which the runner runs it. What a check found counts for that alone. */
   separationRev: number;
-  /** Those that its CLI listed for the account that is signed in. */
+  /** Those that its CLI listed for the account that is signed in, or those of the server that the account may use. */
   models: Array<string>;
   /** Its program, where the workspace's image leaves it to the person to put it there. Nothing where the image has it, and where nobody can have it. */
   program?: AgentProgram;
@@ -352,8 +344,8 @@ export type Agents = {
   login: LoginGoing | null;
   /** How the last one ended, for a page that did not hear it, for some minutes. */
   loginEnded?: LoginTold;
-  /** The server's own AI, where this account may use it. Then the agent `server` is among them as soon as the workspace has the program for it. */
-  serverAi?: ServerAi;
+  /** The server's own models that this account may use. With any, the agent `server` is among them as soon as the workspace has the program for it. */
+  serverAi: Array<ServerAi>;
   /** The workspace runs with separate users. Only then a check can confirm anything. */
   separateUsers: boolean;
   workspace: WorkspaceStatus;
@@ -1634,8 +1626,8 @@ export type FirstVisit = {
   skipped: boolean;
   /** Its person has said nothing in the chat yet. */
   first: boolean;
-  /** The server's own AI, where they may use it. Then it is one to choose. */
-  serverAi?: ServerAi;
+  /** The server's own models that they may use. With any, its AI is one to choose. */
+  serverAi: Array<ServerAi>;
   workspace: WorkspaceSetup;
 };
 
@@ -2860,7 +2852,7 @@ export type Me = {
   noPassword?: true;
   /** An administrator lets no agent build for them. */
   noBuilder?: true;
-  /** They may use the server's own model, and so have the plain chat with it at `/chat`. */
+  /** They may use a model of the server's own, and so have the plain chat with it at `/chat`. */
   plainChat?: true;
   workspaceMode?: WorkspaceMode;
   terms?: TermsToAccept;
@@ -2904,18 +2896,6 @@ export type ModelChoices = {
   efforts: Array<string>;
   /** Its person may type another name. */
   models: Array<string>;
-};
-
-/** The computer as administrators see it. */
-export type ModelComputer = {
-  /** What it is called. */
-  name: string;
-  /** When it was connected with a code. */
-  since: string;
-  /** It is switched on and connected. */
-  there: boolean;
-  /** What it said last. Nothing before it said anything since the hub was started. */
-  does?: ComputerDoes;
 };
 
 /** What a computer is connected with. */
@@ -4200,6 +4180,32 @@ export type PageWidget = {
   site?: SiteInfo;
 };
 
+/** A model that can be added. */
+export type PaidModel = {
+  /** As the provider knows it, such as `mistralai/mistral-large`. */
+  model: ServedName;
+  /** As people know it. */
+  title: string;
+  /** Who made it. */
+  maker: string;
+  /** What a million tokens cost that it reads, and that it writes, in dollars. */
+  reads: number;
+  writes: number;
+};
+
+/** A paid model that is to be one of the server's. */
+export type PaidModelAdded = {
+  model: string;
+  /** What each account can spend on it a month. */
+  dollars: number;
+  /** The key of whoever pays, where the server has none yet or is to have another one. */
+  key?: string;
+};
+
+export type PaidModelsKey = {
+  key: string;
+};
+
 export type Palette = {
   /** A colour, written `#4f7cff`. */
   bg: string;
@@ -5352,27 +5358,93 @@ export type SeparationState = 'confirmed' | 'failed' | 'unconfirmed' | 'not_poss
 /** The name by which the program that runs the server's model knows it, such as `qwen3.5:32b` or `Qwen/Qwen3.5-27B`. People see it, and it is a part of a name in the agent's configuration. */
 export type ServedName = string;
 
-/** The server's own AI, as whoever may use it has it. */
+/** One of the server's models, as whoever may use it has it. */
 export type ServerAi = {
-  /** What its model is called. */
+  /** What it is called. No two of a server are called alike. */
   model: ServedName;
+  /** Where it runs, and so who could read along. */
+  on: ServerAiOn;
   stands: ServerAiStands;
 };
 
-/** Whether it answers. */
-export type ServerAiStands = 'there' | 'away' | 'comes';
-
-/** The open model that the server itself has. */
-export type ServerModel = {
-  name: ServedName;
-  /** Those accounts alone may use it that it was given to, and otherwise every account. */
-  forChosen: boolean;
+/** Where a model runs. */
+export type ServerAiOn =
+/** Where whoever runs the server set it up. */
+| {
+  is: 'server';
+}
+/** On a computer that an administrator connected. */
+| {
+  is: 'computer';
+  name: string;
+}
+/** At the company that made it, or another one, through the provider that whoever runs the server pays. */
+| {
+  is: 'provider';
+  maker: string;
+  /** What each account can spend on it a month. */
+  dollars: number;
 };
 
-/** Who may use the server's model. */
-export type ServerModelFor = {
-  /** Those accounts alone that it is given to. */
+/** Whether it answers. */
+export type ServerAiStands = 'there' | 'away' | 'comes' | 'spent';
+
+export type ServerModel = {
+  id: number;
+  /** What it is called. Nothing while a computer has not said yet which one it has. */
+  model?: ServedName;
+  on: ServerModelOn;
+  /** Those accounts alone may use it that it was given to, and otherwise every account. */
   forChosen: boolean;
+  /** Whom it was given to. */
+  people: Array<ServerModelPerson>;
+};
+
+/** What is to be another way with a model. What is not named stays. */
+export type ServerModelChange = {
+  /** Those accounts alone may use it that it is given to, or else every account. */
+  forChosen?: boolean;
+  /** What each account can spend on a paid one a month. */
+  dollars?: number;
+};
+
+export type ServerModelOn =
+/** The one that whoever runs the server set up with it (`MODEL_URL`), which is changed there. */
+| {
+  is: 'server';
+}
+| {
+  is: 'computer';
+  name: string;
+  /** When it was connected with a code. */
+  since: string;
+  /** It is switched on and connected. */
+  there: boolean;
+  /** What it said last. Nothing before it said anything since the hub was started. */
+  does?: ComputerDoes;
+}
+| {
+  is: 'provider';
+  maker: string;
+  /** What each account can spend on it a month. */
+  dollars: number;
+  /** What all accounts together spent on it this month, in dollars. */
+  spent: number;
+};
+
+/** Somebody whom a model was given to. */
+export type ServerModelPerson = {
+  handle: string;
+  name: string;
+  /** What they spent on a paid one this month, in dollars. */
+  spent?: number;
+};
+
+/** All models of the server, as administrators see them. */
+export type ServerModels = {
+  models: Array<ServerModel>;
+  /** There is a key to the provider of paid ones. */
+  hasKey: boolean;
 };
 
 export type ServerStanding = 'official' | 'unproven' | 'changed';
@@ -5609,7 +5681,7 @@ export type SigninOptions = {
   otherServers?: true;
   pages?: true;
   passkeys?: true;
-  /** It has an open model of its own, for all of its accounts or for some. */
+  /** It has an AI model of its own, for all of its accounts or for some. */
   serverAi?: true;
   telegram?: true;
   /** It has terms of use, which whoever makes an account accepts. */
@@ -5842,10 +5914,8 @@ export type Talk = {
   title: string;
   /** When something was last said in it. */
   at: Time;
-};
-
-export type TalkAgain = {
-  thinks?: boolean;
+  /** Which of the server's models it goes on with. Nothing for one from before there was more than one. */
+  model: string | null;
 };
 
 /** An answer as far as it is. */
@@ -5855,6 +5925,14 @@ export type TalkAnswer = {
 };
 
 export type TalkEnded = 'stopped' | 'broke_off' | 'too_long';
+
+/** How a question is to be answered. */
+export type TalkHow = {
+  /** Which of the server's models answers, by its name. The conversation goes on with that. Without it, the one answers that it has, and in a new one the first that its person may use. */
+  model?: string;
+  /** The model is to think before it answers, which takes longer. */
+  thinks?: boolean;
+};
 
 /** Something that was said. */
 export type TalkLine = {
@@ -5878,9 +5956,12 @@ export type TalkRenamed = {
 
 export type TalkRole = 'person' | 'answer';
 
+/** How a question is to be answered. */
 export type TalkSaid = {
   id: string;
   text: string;
+  /** Which of the server's models answers, by its name. The conversation goes on with that. Without it, the one answers that it has, and in a new one the first that its person may use. */
+  model?: string;
   /** The model is to think before it answers, which takes longer. */
   thinks?: boolean;
 };
@@ -5888,8 +5969,8 @@ export type TalkSaid = {
 export type TalkState = 'thinks' | 'writes' | 'waits';
 
 export type Talks = {
-  /** Whom they talk with. Nothing for whoever may not, who still reads what was said. */
-  serverAi?: ServerAi;
+  /** Whom they can talk with. Whoever has none still reads what was said. */
+  serverAi: Array<ServerAi>;
   talks: Array<Talk>;
 };
 
@@ -6854,12 +6935,17 @@ export interface Routes {
   'DELETE /api/admin/accounts/{handle}': { body: SureToDelete; answer: AccountsDeleted };
   'PUT /api/admin/accounts/{handle}/builder': { body: AccountSwitch; answer: AdminAccounts };
   'GET /api/admin/accounts/{handle}/deletion': { answer: AccountDeletion };
-  'PUT /api/admin/accounts/{handle}/model': { body: AccountSwitch; answer: AdminAccounts };
   'POST /api/admin/invitations': { body: InvitationNote; answer: NewInvitation };
   'DELETE /api/admin/invitations/{id}': { answer: OneInvitation };
-  'PUT /api/admin/model': { body: ServerModelFor; answer: AdminAccounts };
-  'DELETE /api/admin/model/computer': { answer: AdminAccounts };
-  'POST /api/admin/model/computer': { answer: ModelComputerCode };
+  'GET /api/admin/models': { answer: ServerModels };
+  'POST /api/admin/models/computer': { answer: ModelComputerCode };
+  'PUT /api/admin/models/key': { body: PaidModelsKey; answer: ServerModels };
+  'GET /api/admin/models/paid': { answer: Array<PaidModel> };
+  'POST /api/admin/models/paid': { body: PaidModelAdded; answer: ServerModels };
+  'DELETE /api/admin/models/{id}': { answer: ServerModels };
+  'PUT /api/admin/models/{id}': { body: ServerModelChange; answer: ServerModels };
+  'DELETE /api/admin/models/{id}/people/{handle}': { answer: ServerModels };
+  'PUT /api/admin/models/{id}/people/{handle}': { answer: ServerModels };
   'GET /api/admin/new-accounts': { answer: NewAccounts };
   'PUT /api/admin/new-accounts': { body: BuilderForNew; answer: NewAccounts };
   'GET /api/admin/proposals': { answer: AdminProposalsResponse };
@@ -7147,7 +7233,7 @@ export interface Routes {
   'DELETE /api/talks/{talk}': { answer: Nothing };
   'GET /api/talks/{talk}': { answer: TalkOpen };
   'PATCH /api/talks/{talk}': { body: TalkRenamed; answer: Nothing };
-  'POST /api/talks/{talk}/again': { body: TalkAgain; answer: Nothing };
+  'POST /api/talks/{talk}/again': { body: TalkHow; answer: Nothing };
   'POST /api/talks/{talk}/lines': { body: TalkSaid; answer: Nothing };
   'POST /api/talks/{talk}/stop': { answer: Nothing };
   'GET /api/terms': { answer: Terms };

@@ -28,5 +28,5 @@
     "apps-with-access",
     "account"
   ],
-  "neverNamed": ["accounts", "new-accounts", "proposed-for-everyone", "sign-out"]
+  "neverNamed": ["server-ai", "accounts", "new-accounts", "proposed-for-everyone", "sign-out"]
 }

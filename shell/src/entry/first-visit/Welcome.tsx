@@ -8,16 +8,16 @@
 // of "Tilee".
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { serverAiReads, useSignIn } from '../../agents/index.ts';
+import { useSignIn, whoReads } from '../../agents/index.ts';
 import { CheckIcon } from '../../parts/icons.tsx';
 import { t } from '../../i18n/index.ts';
 import { HelpMark, PageFoot } from '../../parts/Foot.tsx';
 import { useHeld } from '../../parts/held.ts';
-import type { FirstVisit } from '../../server/index.ts';
+import type { FirstVisit, ServerAi } from '../../server/index.ts';
 import { AGENT_SERVICES, hasSignIn, type AgentName } from '../../shared/index.ts';
 import { useSurroundings } from '../surroundings.ts';
 import { TwoLinks } from '../TwoLinks.tsx';
-import { Choice, NoSubscription, ServerAi } from './choosing.tsx';
+import { Choice, NoSubscription, WaitForServerAi } from './choosing.tsx';
 import { SignInStep } from './SignInStep.tsx';
 import { leaveWelcome, welcome } from './visit.ts';
 
@@ -29,7 +29,7 @@ export function WelcomePage({ visit }: { visit: FirstVisit }) {
   const connected = useHeld(welcome)?.connected ?? null;
   // Where the person went from the choice; null while they went nowhere, and what the hub says of their AI decides.
   const [went, setWent] = useState<'choose' | 'none' | 'server' | null>(null);
-  const waits = visit.agent !== null && !hasSignIn(visit.agent) && visit.serverAi !== undefined;
+  const waits = visit.agent !== null && !hasSignIn(visit.agent) && visit.serverAi.length > 0;
   const view: View = connected ? 'connected' : login ? 'sign-in' : (went ?? (waits ? 'server' : 'choose'));
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -54,18 +54,18 @@ export function WelcomePage({ visit }: { visit: FirstVisit }) {
       <main className="onb-card" data-view={view}>
         <Stepper done={view === 'connected'} />
         {view === 'connected' && connected ? (
-          <Connected agent={connected} headingRef={headingRef} />
+          <Connected agent={connected} serverAi={visit.serverAi[0]} headingRef={headingRef} />
         ) : view === 'sign-in' && login ? (
           <SignInStep login={login} headingRef={headingRef} />
         ) : view === 'none' ? (
           <NoSubscription visit={visit} headingRef={headingRef} onBack={() => setWent('choose')} />
         ) : view === 'server' ? (
-          <ServerAi visit={visit} headingRef={headingRef} onBack={went === 'server' ? () => setWent('choose') : undefined} />
+          <WaitForServerAi visit={visit} headingRef={headingRef} onBack={went === 'server' ? () => setWent('choose') : undefined} />
         ) : (
           <Choice visit={visit} headingRef={headingRef} onNone={() => setWent('none')} onServer={() => setWent('server')} />
         )}
         {/* Whoever only wants to talk is where they want to be without a choice here, which waits for them on the board. */}
-        {visit.serverAi !== undefined && view !== 'sign-in' && <TwoLinks />}
+        {visit.serverAi.length > 0 && view !== 'sign-in' && <TwoLinks />}
       </main>
       {/* The server's links. */}
       <PageFoot />
@@ -98,7 +98,7 @@ function Stepper({ done }: { done: boolean }) {
   );
 }
 
-function Connected({ agent, headingRef }: { agent: AgentName; headingRef: RefObject<HTMLHeadingElement | null> }) {
+function Connected({ agent, serverAi, headingRef }: { agent: AgentName; serverAi: ServerAi | undefined; headingRef: RefObject<HTMLHeadingElement | null> }) {
   const label = AGENT_SERVICES[agent];
   return (
     <div className="onb-step">
@@ -110,7 +110,7 @@ function Connected({ agent, headingRef }: { agent: AgentName; headingRef: RefObj
           <h1 className="signin-outcome-title" tabIndex={-1} ref={headingRef}>
             {hasSignIn(agent) ? t('{agent} is connected', { agent: label }) : t('{agent} is ready', { agent: label })}
           </h1>
-          {!hasSignIn(agent) && <p className="signin-outcome-text">{serverAiReads()}</p>}
+          {!hasSignIn(agent) && serverAi && <p className="signin-outcome-text">{whoReads(serverAi)}</p>}
           <p className="signin-outcome-text">{t('Your board is ready. Next, you choose your first tiles.')}</p>
         </div>
       </div>

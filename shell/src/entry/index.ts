@@ -43,6 +43,7 @@ export { LanguageChoice } from './settings/Language.tsx';
 export { NewAccountsSettings } from './admin/NewAccounts.tsx';
 export { PageAccountsPanel } from './settings/PageAccounts.tsx';
 export { PasskeysSettings } from './settings/Passkeys.tsx';
+export { ServerAiSettings } from './admin/ServerAi.tsx';
 export { SignInsSettings } from './settings/SignIns.tsx';
 export { SignOutPanel } from './settings/SignOut.tsx';
 export { TimezonePanel } from './settings/Timezone.tsx';

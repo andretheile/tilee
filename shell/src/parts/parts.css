@@ -976,6 +976,22 @@ a.menu-item {
   outline: none;
 }
 
+/* An entry that says more than its name. */
+.menu-item-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.menu-item-name {
+  font-weight: var(--fw-strong);
+}
+
+.menu-item-about {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
 /* A switch in a menu: a check at the end while it is on. */
 .menu-item-check {
   display: inline-flex;

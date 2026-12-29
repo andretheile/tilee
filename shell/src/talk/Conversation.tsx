@@ -1,17 +1,20 @@
 // The open conversation: what was said, the answer as it is written, and where the person writes. With none open it is the
 // beginning of a new one, which also says what this chat is and is not.
 
-import { useEffect, useRef, useState } from 'react';
-import { CheckIcon, CopyIcon, ReloadIcon, SendIcon, StopIcon, ThinkIcon } from '../parts/icons.tsx';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { whereNow, whoReads, whyAway } from '../agents/index.ts';
+import { CheckIcon, ChevronIcon, CopyIcon, ReloadIcon, SendIcon, StopIcon, ThinkIcon } from '../parts/icons.tsx';
 import { fullTime } from '../parts/hooks.ts';
 import { Markdown } from '../parts/Markdown.tsx';
+import { MenuPopover } from '../parts/MenuPopover.tsx';
 import { isOfInputMethod } from '../parts/shortcut.ts';
 import { LoadingRows } from '../parts/Skeleton.tsx';
 import { useFollow } from '../parts/use-follow.ts';
 import { useAccount } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
-import { errorSentence, type ServerAi, type ServerAiStands, type TalkAnswer, type TalkLine } from '../server/index.ts';
-import { again, load, say, stop, thinks, useOpen } from './talks.ts';
+import { errorSentence, type ServerAi, type TalkAnswer, type TalkLine } from '../server/index.ts';
+import { modelTitle } from '../words/model-names.ts';
+import { again, load, pick, say, stop, thinks, useOpen, usePicked } from './talks.ts';
 
 /** As much as the hub takes. */
 const TEXT_MAX = 32_000;
@@ -21,48 +24,100 @@ const HEIGHT_MAX = 200;
 interface Props {
   /** Null for a new one. */
   talk: string | null;
-  /** Whom they talk with; undefined where the person may not, or there is none. */
-  serverAi: ServerAi | undefined;
+  /** The models that the person may talk with; undefined while that is not known. */
+  offers: readonly ServerAi[] | undefined;
+  /** The one that this conversation was with last, or that a new one begins with. */
+  last: string | null | undefined;
   onGo: (talk: string) => void;
 }
 
-export function Conversation({ talk, serverAi, onGo }: Props) {
+/** With whom a conversation goes on. */
+interface With {
+  /** Undefined once the person may not use it any longer. Then nobody takes its place until they say so. */
+  ai: ServerAi | undefined;
+  /** Why it does not answer now. */
+  why: string | null;
+  /** One that does. */
+  other: ServerAi | undefined;
+}
+
+function useWith(talk: string | null, offers: readonly ServerAi[], last: string | null | undefined): With {
+  const picked = usePicked(talk);
+  const wanted = picked ?? last ?? null;
+  const known = offers.find(({ model }) => model === wanted);
+  const ai = known ?? (talk === null || wanted === null ? offers[0] : undefined);
+  const why = ai ? whyAway(ai) : t('{model} is not there for you any longer.', { model: modelTitle(wanted ?? '') });
+  return { ai, why, other: why === null ? undefined : offers.find(({ stands }) => stands === 'there') };
+}
+
+export function Conversation({ talk, offers, last, onGo }: Props) {
   const { lines, writes, failed, error, isLoaded } = useOpen(talk ?? '');
+  const { ai, why, other } = useWith(talk, offers ?? [], last);
   const follow = useFollow([lines.length, writes?.text, writes?.state, failed]);
   useEffect(() => {
     if (talk !== null && !isLoaded) void load(talk);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it is opened
   }, [talk]);
-  const composer = serverAi && <Composer talk={talk} writes={writes !== null} stands={serverAi.stands} onSent={() => (follow.atEnd.current = true)} onGo={onGo} />;
-  if (talk === null) return serverAi ? <Beginning model={serverAi.model} composer={composer} /> : <NotForYou />;
   const isUnanswered = isLoaded && writes === null && lines.at(-1)?.role === 'person';
+  const goOn = (to: ServerAi) => {
+    pick(talk, to.model);
+    if (isUnanswered && talk !== null) void again(talk, to.model);
+  };
+  const trouble = why !== null && (
+    <Trouble other={other} onGoOn={goOn}>
+      {why}
+    </Trouble>
+  );
+  const composer = offers !== undefined && offers.length > 0 && (
+    <Composer talk={talk} writes={writes !== null} ai={ai} offers={offers} onSent={() => (follow.atEnd.current = true)} onGo={onGo}>
+      {!isUnanswered && trouble}
+    </Composer>
+  );
+  if (offers === undefined && talk === null) return <LoadingRows />;
+  if (talk === null) return ai ? <Beginning ai={ai} composer={composer} /> : <NotForYou />;
   return (
     <>
       <div className="talk-log" ref={follow.log} role="log" aria-live="polite" aria-label={t('Conversation')} onScroll={follow.onScroll}>
         <div className="talk-lines">
           {!isLoaded && (error === null ? <LoadingRows /> : <p className="talk-note">{errorSentence(error)}</p>)}
           {lines.map((line, i) => (
-            <Line key={line.id} line={line} onAgain={i === lines.length - 1 && line.role === 'answer' && writes === null && serverAi ? () => void again(talk) : null} />
+            <Line key={line.id} line={line} onAgain={i === lines.length - 1 && line.role === 'answer' && writes === null && ai ? () => void again(talk, ai.model) : null} />
           ))}
           {writes && <Writes writes={writes} />}
-          {isUnanswered && serverAi && (
+          {isUnanswered && composer && (
             <div className="talk-failed" role="alert">
-              <p>{failed === null ? t('There is no answer to this yet.') : errorSentence(failed)}</p>
-              <button type="button" className="button button-small" onClick={() => void again(talk)}>
-                <ReloadIcon size={12} />
-                {t('Try again')}
-              </button>
+              {trouble || <p>{failed === null ? t('There is no answer to this yet.') : errorSentence(failed)}</p>}
+              {ai && ai.stands !== 'spent' && (
+                <button type="button" className="button button-small" onClick={() => void again(talk, ai.model)}>
+                  <ReloadIcon size={12} />
+                  {t('Try again')}
+                </button>
+              )}
             </div>
           )}
         </div>
       </div>
-      <footer className="talk-foot">{composer || <p className="talk-note">{whyNot()}</p>}</footer>
+      <footer className="talk-foot">{composer || (offers !== undefined && <p className="talk-note">{whyNot()}</p>)}</footer>
+    </>
+  );
+}
+
+/** Why the model does not answer now, and the way on with one that does. */
+function Trouble({ children, other, onGoOn }: { children: string; other: ServerAi | undefined; onGoOn: (to: ServerAi) => void }) {
+  return (
+    <>
+      <p>{children}</p>
+      {other && (
+        <button type="button" className="button button-small" onClick={() => onGoOn(other)}>
+          {t('Go on with {model}', { model: modelTitle(other.model) })}
+        </button>
+      )}
     </>
   );
 }
 
 /** A new conversation, with what a person has to know before the first word: whom they ask, and what this cannot do. */
-function Beginning({ model, composer }: { model: string; composer: React.ReactNode }) {
+function Beginning({ ai, composer }: { ai: ServerAi; composer: React.ReactNode }) {
   const name = useAccount()?.user.name.split(' ')[0];
   return (
     <div className="talk-beginning">
@@ -70,7 +125,7 @@ function Beginning({ model, composer }: { model: string; composer: React.ReactNo
       {composer}
       <div className="talk-about">
         <p>{t('This chat only talks: it sees nothing of your board, changes no tiles and does not look on the internet.')}</p>
-        <p>{t('{model} answers, on a computer of whoever runs this server. They could read along.', { model })}</p>
+        <p>{whoReads(ai)}</p>
       </div>
     </div>
   );
@@ -140,12 +195,16 @@ function Writes({ writes: { state, text } }: { writes: TalkAnswer }) {
 interface ComposerProps {
   talk: string | null;
   writes: boolean;
-  stands: ServerAiStands;
+  /** Who answers; undefined where the person has to say it first. */
+  ai: ServerAi | undefined;
+  offers: readonly ServerAi[];
   onSent: () => void;
   onGo: (talk: string) => void;
+  /** What stands in the way of an answer. */
+  children: React.ReactNode;
 }
 
-function Composer({ talk, writes, stands, onSent, onGo }: ComposerProps) {
+function Composer({ talk, writes, ai, offers, onSent, onGo, children }: ComposerProps) {
   const field = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState('');
   const isThinking = thinks.use();
@@ -161,11 +220,11 @@ function Composer({ talk, writes, stands, onSent, onGo }: ComposerProps) {
   }, [text]);
   const send = () => {
     const said = text.trim();
-    if (!said || writes) return;
+    if (!said || writes || !ai) return;
     setText('');
     onSent();
     // What did not go stands in the field again.
-    say(said, talk, (its) => talk === null && onGo(its)).catch(() => setText((now) => now || said));
+    say(said, talk, ai.model, (its) => talk === null && onGo(its)).catch(() => setText((now) => now || said));
   };
   return (
     <form
@@ -175,12 +234,10 @@ function Composer({ talk, writes, stands, onSent, onGo }: ComposerProps) {
         send();
       }}
     >
-      {stands !== 'there' && (
-        <p className="talk-away" role="status">
-          {stands === 'away'
-            ? t('The computer that answers is switched off or asleep. Your question waits for you to ask it again once it is back.')
-            : t('The computer that answers is still fetching its model, which can take an hour. Ask your question after that.')}
-        </p>
+      {children && (
+        <div className="talk-away" role="status">
+          {children}
+        </div>
       )}
       <div className="talk-field">
         <textarea
@@ -199,6 +256,7 @@ function Composer({ talk, writes, stands, onSent, onGo }: ComposerProps) {
           }}
         />
         <div className="talk-tools">
+          {offers.length > 1 && <Picker ai={ai} offers={offers} onPick={(model) => pick(talk, model)} />}
           <button type="button" className="talk-think" aria-pressed={isThinking} title={t('Thinks before it answers: better for hard questions, and slower.')} onClick={() => thinks.set(!isThinking)}>
             <ThinkIcon size={14} />
             {t('Think longer')}
@@ -208,12 +266,47 @@ function Composer({ talk, writes, stands, onSent, onGo }: ComposerProps) {
               <StopIcon size={12} />
             </button>
           ) : (
-            <button type="submit" className="talk-send" aria-label={t('Send')} disabled={!text.trim()}>
+            <button type="submit" className="talk-send" aria-label={t('Send')} disabled={!text.trim() || !ai}>
               <SendIcon size={15} />
             </button>
           )}
         </div>
       </div>
     </form>
+  );
+}
+
+/** Which model answers, for whoever may use several. */
+function Picker({ ai, offers, onPick }: { ai: ServerAi | undefined; offers: readonly ServerAi[]; onPick: (model: string) => void }) {
+  const [isOpen, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  const closeAndReturn = useCallback(() => {
+    setOpen(false);
+    button.current?.focus();
+  }, []);
+  const title = ai ? modelTitle(ai.model) : t('Choose a model');
+  const entries = offers.map((offer) => ({
+    key: offer.model,
+    label: modelTitle(offer.model),
+    about: whereNow(offer),
+    icon: offer === ai ? <CheckIcon size={14} /> : <span className="talk-model-other" />,
+    checked: offer === ai,
+    // One that is away can be waited for once it was chosen, but nobody begins with it.
+    disabled: offer.stands !== 'there' && offer !== ai,
+    onSelect: () => {
+      onPick(offer.model);
+      button.current?.focus();
+    },
+  }));
+  return (
+    <div className="talk-models">
+      <button ref={button} type="button" className="talk-model" aria-haspopup="menu" aria-expanded={isOpen} aria-label={t('Model: {model}', { model: title })} onClick={() => setOpen((now) => !now)}>
+        <span>{title}</span>
+        <ChevronIcon size={12} />
+      </button>
+      {isOpen && <MenuPopover ref={menu} label={t('Model')} className="talk-models-menu" toggle=".talk-model" groups={[entries]} onClose={close} onEscape={closeAndReturn} />}
+    </div>
   );
 }

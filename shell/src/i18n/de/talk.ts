@@ -16,8 +16,6 @@ export const talk = {
   'What is it about?': 'Worum geht’s?',
   'This chat only talks: it sees nothing of your board, changes no tiles and does not look on the internet.':
     'Dieser Chat kann nur reden: Er sieht nichts von deinem Board, ändert keine Kacheln und schaut nicht ins Internet.',
-  '{model} answers, on a computer of whoever runs this server. They could read along.':
-    'Es antwortet {model} auf einem Computer der Person, die diesen Server betreibt. Sie könnte mitlesen.',
   'There is no AI for you here': 'Hier gibt es keine KI für dich',
   'This chat works with the AI of this server, which your account may not use. Whoever runs the server can change that.':
     'Dieser Chat arbeitet mit der KI dieses Servers, und dein Konto darf sie nicht nutzen. Ändern kann das, wer den Server betreibt.',
@@ -31,12 +29,12 @@ export const talk = {
   'Thinking…': 'Denkt nach …',
   'One moment…': 'Einen Moment …',
   // --- Das Eingabefeld ---
-  'The computer that answers is switched off or asleep. Your question waits for you to ask it again once it is back.':
-    'Der Computer, der antwortet, ist ausgeschaltet oder schläft. Stell deine Frage nochmal, sobald er wieder da ist.',
-  'The computer that answers is still fetching its model, which can take an hour. Ask your question after that.':
-    'Der Computer, der antwortet, holt noch sein Modell, das kann eine Stunde dauern. Stell deine Frage danach.',
   Message: 'Nachricht',
   'Ask something': 'Frag etwas',
   'Thinks before it answers: better for hard questions, and slower.': 'Denkt nach, bevor es antwortet: besser bei schweren Fragen, dafür langsamer.',
   'Think longer': 'Länger nachdenken',
+  'Choose a model': 'Modell wählen',
+  'Model: {model}': 'Modell: {model}',
+  '{model} is not there for you any longer.': '{model} ist nicht mehr für dich da.',
+  'Go on with {model}': 'Weiter mit {model}',
 } as const satisfies Record<string, string>;

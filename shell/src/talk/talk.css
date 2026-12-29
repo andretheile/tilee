@@ -335,13 +335,69 @@
 .talk-tools {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 4px;
   margin: 8px 0 0 -8px;
+}
+
+/* The menu reaches as far as the field, not only as far as its button. */
+.talk-field {
+  position: relative;
+}
+
+.talk-models {
+  min-width: 0;
+}
+
+.talk-model {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--hover);
+  color: var(--board-fg);
+  font: inherit;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+
+.talk-model > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.talk-model > svg {
+  flex: none;
+}
+
+.talk-models-menu {
+  top: auto;
+  right: auto;
+  bottom: calc(100% + 8px);
+  left: 0;
+  width: min(330px, 100%);
+  max-height: min(420px, 50dvh);
+}
+
+.talk-models-menu .menu-item {
+  align-items: baseline;
+}
+
+/* Where the check is on the one that was chosen. */
+.talk-model-other {
+  flex: none;
+  width: 14px;
 }
 
 .talk-think {
   display: inline-flex;
   align-items: center;
+  flex: none;
   gap: 6px;
   height: 34px;
   padding: 0 12px 0 9px;
@@ -366,9 +422,11 @@
 
 .talk-send {
   display: grid;
+  flex: none;
   place-items: center;
   width: 36px;
   height: 36px;
+  margin-left: auto;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -383,6 +441,9 @@
 }
 
 .talk-away {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
   padding: 0 16px 10px;
   color: var(--board-muted);
   font-size: var(--fs-m);

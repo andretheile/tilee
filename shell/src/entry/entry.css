@@ -1456,6 +1456,63 @@
   color: color-mix(in srgb, var(--board-danger) 80%, var(--board-fg));
 }
 
+/* An AI model of the server among the others, with how it stands at its end. */
+.model-stands {
+  align-self: flex-start;
+  margin-top: 8px;
+}
+
+.model-people {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.model-people li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.inv .model-people .avatar {
+  width: 28px;
+  height: 28px;
+  font-size: var(--fs-s);
+}
+
+.model-person {
+  flex: 1;
+  min-width: 0;
+}
+
+.model-removes {
+  justify-self: start;
+}
+
+.model-limit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.model-limit .input {
+  width: 96px;
+}
+
+.model-new {
+  display: grid;
+  gap: 14px;
+}
+
+.model-new-does {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .inv-confirm {
   display: grid;
   gap: 8px;
