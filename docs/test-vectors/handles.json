@@ -3,6 +3,6 @@
   "reserved": [
     "a", "about", "admin", "api", "assets", "board", "embed", "explore", "favicon.ico", "forgot", "gallery", "help", "hilfe", "hub",
     "impressum", "imprint", "invite", "library", "lists", "local", "login", "logout", "nutzungsbedingungen", "p", "privacy", "provisioner",
-    "reset", "robots.txt", "s", "settings", "shared", "signup", "static", "terms", "traefik", "w", "welcome", "widget", "workspace"
+    "reset", "robots.txt", "s", "selfhost", "settings", "shared", "signup", "static", "terms", "traefik", "w", "welcome", "widget", "workspace"
   ]
 }

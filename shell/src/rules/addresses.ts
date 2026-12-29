@@ -98,6 +98,8 @@ const RESERVED_HANDLES: readonly string[] = [
   'signup',
   // The help's German address (`help` is above).
   'hilfe',
+  // How to have a Tilee of one's own.
+  'selfhost',
   // The addresses of the operator's other texts.
   ...OPERATOR_TEXT_ADDRESSES.imprint,
   ...OPERATOR_TEXT_ADDRESSES.terms,

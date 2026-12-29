@@ -19,6 +19,8 @@ export interface Setup {
   compose?: string[];
   /** Lines of its .env beside those every one has. */
   env?: Record<string, string>;
+  /** Set up with the ready server's one command (docker/README.md, "The ready server") by an operator of this handle, instead of from a checkout. */
+  ready?: string;
 }
 
 /** Everybody whom the tests of one worker bring gets a workspace, however many tests that worker has. */
@@ -39,6 +41,8 @@ export class Tilee {
   readonly url: string;
   /** The machines beside its own that run workspaces for it. */
   readonly #others: Machine[] = [];
+  /** The invitation that the ready server printed for its operator, until somebody takes it. */
+  #printed?: string;
 
   private constructor(name: string, machine: Machine, host: string, tilesHost: string) {
     this.name = name;
@@ -52,7 +56,8 @@ export class Tilee {
    * A new Tilee, running, with nobody on it. Its host names end in .internal, for which Caddy signs the
    * certificates itself; the tiles' is on a site of its own, as the guide advises.
    */
-  static async setUp(name: string, { compose = [], env = {} }: Setup = {}): Promise<Tilee> {
+  static async setUp(name: string, { compose = [], env = {}, ready }: Setup = {}): Promise<Tilee> {
+    if (ready) return Tilee.#setUpReady(name, ready);
     const host = `${name}.internal`;
     const tilesHost = `${name}-tiles.internal`;
     const machine = await Machine.rent(name, [host, tilesHost]);
@@ -75,6 +80,40 @@ export class Tilee {
       await tilee.close();
       throw error;
     }
+  }
+
+  /**
+   * On a server that has nothing but Docker, with the one command and the answers of somebody who has one
+   * name for it: the board and the tiles share it. The run's authority is there before, as the public
+   * ones are on any server: in the image's own list, and for Caddy and the hub in a compose file that
+   * the ready server leaves in place.
+   */
+  static async #setUpReady(name: string, operator: string): Promise<Tilee> {
+    const host = `${name}.internal`;
+    const machine = await Machine.rent(name, [host]);
+    const tilee = new Tilee(name, machine, host, `${host}:8443`);
+    try {
+      await machine.write('/srv/server/Dockerfile', 'FROM board-server:latest\nCOPY root.crt /usr/local/share/ca-certificates/\nRUN update-ca-certificates\n');
+      await machine.run('cp /srv/authority/root.crt /srv/server/ && docker build --quiet --tag board-server:latest /srv/server');
+      const folder = await machine.run("docker volume create --label board.role=server tilee && docker volume inspect --format '{{.Mountpoint}}' tilee");
+      await machine.bring(folder.split('\n').at(-1)!, [path.join(ROOT, 'e2e', 'journeys', 'support', 'compose.journeys.yaml')]);
+      await machine.write(`${folder.split('\n').at(-1)!}/.env`, 'COMPOSE_FILE=compose.yaml:compose.journeys.yaml\n');
+      // English; a rented server; a name for it, this one; no second name; the operator's own; yes.
+      const said = await tilee.ready('', ['1', '2', '1', `https://${host}/`, '', operator, 'y']);
+      tilee.#printed = new RegExp(`https://${host}/invite/\\S+`).exec(said)?.[0];
+      if (!tilee.#printed) throw new Error(`the ready server printed no invitation:\n${said}`);
+      await tilee.#reachable();
+      return tilee;
+    } catch (error) {
+      await tilee.close();
+      throw error;
+    }
+  }
+
+  /** The ready server's program with one of its commands, as its operator starts it; `typed` are their answers. */
+  ready(command: string, typed: string[] = []): Promise<string> {
+    const start = 'docker run --rm --interactive --volume /var/run/docker.sock:/var/run/docker.sock --env TILEE_IMAGES=here board-server:latest';
+    return this.machine.run(`${start} ${command}`, { input: typed.map((line) => `${line}\n`).join('') });
   }
 
   /**
@@ -144,6 +183,7 @@ export class Tilee {
   /** People find it, now or again: after a start, or once it is plugged in, its server has another port on this computer. */
   async #reachable(): Promise<void> {
     announce([this.host, this.tilesHost], await this.machine.port());
+    if (this.tilesHost.endsWith(':8443')) announce([this.tilesHost], await this.machine.port(8443));
   }
 
   /** One person's workspace as an archive for another server, with their AI's sign-in, encrypted. */
@@ -204,6 +244,9 @@ export class Tilee {
 
   /** A link that lets one new person in. */
   async invite(): Promise<string> {
+    const printed = this.#printed;
+    this.#printed = undefined;
+    if (printed) return printed;
     return (await this.admin('invite')).split('\n').at(-1)!;
   }
 

@@ -1,6 +1,43 @@
 // Die deutschen Sätze, die nur page/ zeigt. Wie wir schreiben, steht in ../de.ts.
 
 export const page = {
+  // --- A Tilee of one's own (SelfHostPage.tsx) ----------------------------------------------------
+  'A Tilee of your own': 'Dein eigenes Tilee',
+  'It runs on a computer at your home. Your family opens it in the browser, on the phone too, and everything they put there stays on that computer.':
+    'Es läuft auf einem Rechner bei dir zu Hause. Deine Familie öffnet es im Browser, auch auf dem Handy, und alles, was ihr dort ablegt, bleibt auf diesem Rechner.',
+  'Download the installer': 'Lade den Installer herunter',
+  'Open this page on the computer that is to run it.': 'Öffne diese Seite auf dem Rechner, auf dem es laufen soll.',
+  'Your computer': 'Dein Rechner',
+  'Download for {system}': 'Für {system} herunterladen',
+  'For a Raspberry Pi and other ARM computers': 'Für Raspberry Pi und andere ARM-Rechner',
+  'For one of the last three versions of macOS, with an Apple or an Intel processor and at least 8 GB of memory.':
+    'Für eine der letzten drei Versionen von macOS, mit Apple- oder Intel-Prozessor und mindestens 8 GB Arbeitsspeicher.',
+  'For Windows 10 or 11 with 64 bits and at least 8 GB of memory.': 'Für Windows 10 oder 11 mit 64 Bit und mindestens 8 GB Arbeitsspeicher.',
+  'For Debian, Ubuntu and what is made of them, with at least 4 GB of memory. For any other Linux there is the command below.':
+    'Für Debian, Ubuntu und was darauf aufbaut, mit mindestens 4 GB Arbeitsspeicher. Für jedes andere Linux gibt es unten den Befehl.',
+  Then: 'Danach',
+  // The words in bold are what macOS and Windows themselves have there.
+  'Open the file, then “Tilee Server” in it. The first time macOS refuses, because Apple does not know this app. Open the System Settings, go to {place}, scroll down to “Security” and press {button}.':
+    'Öffne die Datei und darin „Tilee Server“. Beim ersten Mal weigert sich macOS, weil Apple diese App nicht kennt. Öffne die Systemeinstellungen, geh zu {place}, scrolle hinunter zu „Sicherheit“ und drücke auf {button}.',
+  'Privacy & Security#macos': 'Datenschutz & Sicherheit',
+  'Open Anyway#macos': 'Dennoch öffnen',
+  'Open the file. The first time Windows shows a blue window, because Microsoft does not know this app. Press {more}, then {button}.':
+    'Öffne die Datei. Beim ersten Mal zeigt Windows ein blaues Fenster, weil Microsoft diese App nicht kennt. Drücke auf {more} und dann auf {button}.',
+  'More info#windows': 'Weitere Informationen',
+  'Run anyway#windows': 'Trotzdem ausführen',
+  'Open the file, which installs it, then open “Tilee Server” among your apps.': 'Öffne die Datei, das installiert ihn, und öffne dann „Tilee Server“ bei deinen Apps.',
+  'A page opens in your browser and asks a few questions, such as how your family gets to your Tilee. Everything it needs it installs by itself. That includes Docker, a program that keeps Tilee apart from the rest of the computer and is free for private use.':
+    'In deinem Browser öffnet sich eine Seite und stellt ein paar Fragen, etwa wie deine Familie zu deinem Tilee kommt. Was fehlt, installiert sie von selbst. Dazu gehört Docker, ein Programm, das Tilee vom Rest des Rechners trennt und privat kostenlos ist.',
+  'In the end it shows a link. Open it, choose a password, and invite the others.': 'Am Ende zeigt sie einen Link. Öffne ihn, wähle ein Passwort und lade die anderen ein.',
+  'The computer has to stay on: nobody gets in while it is off or asleep. Open the installer again whenever you want to invite somebody, make a backup or update.':
+    'Der Rechner muss anbleiben: Ist er aus oder im Ruhezustand, kommt niemand herein. Öffne den Installer wieder, wenn du jemanden einladen, etwas sichern oder aktualisieren möchtest.',
+  'In a terminal': 'Im Terminal',
+  'For a rented server, or any computer with {docker} 26 or later. It asks the same questions there.':
+    'Für einen gemieteten Server oder jeden Rechner mit {docker} ab Version 26. Dort kommen dieselben Fragen.',
+  'More about it': 'Mehr dazu',
+  'Tilee is open source, under the Apache License 2.0. The files here are built from the source on GitHub, where everybody can see how.':
+    'Tilee ist quelloffen, unter der Apache-Lizenz 2.0. Die Dateien hier entstehen aus dem Quellcode auf GitHub, wo alle sehen können, wie.',
+  'The guide, with every way to reach it': 'Die Anleitung, mit allen Wegen dorthin',
   // --- Shared with me (sharing/) ----------------------------------------------------------------
   'This tile is not shared with you, or there is none at this address.': 'Diese Kachel ist nicht mit dir geteilt, oder unter dieser Adresse gibt es keine.',
   // --- Tiles between servers (sharing/) -----------------------------------------------------

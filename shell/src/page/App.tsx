@@ -18,11 +18,14 @@ import { ExploreView, PageView, PublicPage } from '../visitors/index.ts';
 const boardPart = chunk(() => import('./BoardApp.tsx'));
 const helpPart = chunk(() => import('../help/index.ts'));
 const noticePart = chunk(() => import('./NoticePage.tsx'));
+const selfHostPart = chunk(() => import('./SelfHostPage.tsx'));
 const wallPart = chunk(() => import('./Wall.tsx'));
 const visitorBoard = chunk(() => import('./VisitorBoard.tsx'));
 
 const PUBLIC_ROUTE = /^\/p\/([A-Za-z0-9_-]{1,100})\/?$/;
 const EXPLORE_ROUTE = /^\/explore\/?$/;
+/** How to have a Tilee of one's own. */
+const SELF_HOST_ROUTE = /^\/selfhost\/?$/;
 /** The help and the page of one part of it; which parts there are, the help knows (help/address.ts). */
 const HELP_ROUTE = /^\/(?:help|hilfe)(?:\/[^/]+)?\/?$/;
 /**
@@ -76,6 +79,13 @@ function Routes() {
     return (
       <Part of={helpPart} waiting={(failed) => <TextComing failed={failed} />}>
         {({ HelpPage }) => <HelpPage path={path} />}
+      </Part>
+    );
+  }
+  if (SELF_HOST_ROUTE.test(path)) {
+    return (
+      <Part of={selfHostPart} waiting={(failed) => <TextComing failed={failed} />}>
+        {({ SelfHostPage }) => <SelfHostPage />}
       </Part>
     );
   }

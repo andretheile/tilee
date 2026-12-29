@@ -1,4 +1,5 @@
-//! What search engines may show of the hub itself: the page on which a visitor arrives, the gallery and the help.
+//! What search engines may show of the hub itself: the page on which a visitor arrives, the gallery, how to have a Tilee of
+//! one's own, and the help.
 //!
 //! They may where the operator says so (`SEARCH_ENGINES`) and anybody may make an account, and only as somebody gets these
 //! pages who is not signed in. All else stays out: boards, public links, the operator's texts, links that work once. Whether
@@ -62,7 +63,7 @@ impl Leave {
     /// The address of each page that may be found.
     fn addresses(&self) -> impl Iterator<Item = String> {
         let parts = HELP.iter().map(|part| format!("/help/{part}"));
-        ["/", "/gallery", "/help"].into_iter().map(str::to_owned).chain(parts).map(|path| format!("{}{path}", self.origin.as_str()))
+        ["/", "/gallery", "/selfhost", "/help"].into_iter().map(str::to_owned).chain(parts).map(|path| format!("{}{path}", self.origin.as_str()))
     }
 
     /// `/robots.txt`. It keeps nobody from anything: a search engine that may not read a page would not learn from it that
@@ -96,6 +97,10 @@ impl Leave {
             "/gallery" => (
                 format!("Gallery · {name}"),
                 Some("Apps to try without an account: shopping list, chores, budget, calendar, birthdays, shared costs and more. Each one shows made-up data.".to_owned()),
+            ),
+            "/selfhost" => (
+                format!("A Tilee of your own · {name}"),
+                Some("Run it on a computer at home, for your family: an installer for Mac, Windows and Linux, how it goes, and the one command for a terminal.".to_owned()),
             ),
             "/help" => (format!("Help · {name}"), Some(format!("How {name} works: tiles and the gallery, your day and the chats, sharing with others, and your account."))),
             _ if path.strip_prefix("/help/").is_some_and(|part| HELP.contains(&part)) => (format!("Help · {name}"), None),
@@ -168,7 +173,7 @@ mod tests {
         for (at, counts) in [("/", "/"), ("/gallery/", "/gallery"), ("/hilfe", "/help"), ("/hilfe/", "/help"), ("/hilfe/tiles/", "/help/tiles")] {
             assert_eq!(path(at).as_deref(), Some(counts), "{at}");
         }
-        for at in ["", "/help/none", "/help/tiles/more", "/hilfen", "/gallery/none", "//gallery", "/Gallery", "/privacy", "/explore"] {
+        for at in ["", "/help/none", "/help/tiles/more", "/hilfen", "/gallery/none", "//gallery", "/Gallery", "/selfhost/none", "/privacy", "/explore"] {
             assert_eq!(path(at), None, "{at}");
         }
         for address in hub.addresses() {

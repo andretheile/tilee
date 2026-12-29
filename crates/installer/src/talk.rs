@@ -1,0 +1,210 @@
+//! What is said between the installer and the person at its page: a list of events, and the answer to the question that
+//! stands open. The events are those that scripts/server writes with TILEE_TALK=1 ("speaking" there names them all).
+//! These come from here:
+//!
+//!   {"type":"progress","text":…}          how far the step is that goes on
+//!   {"type":"answer","to":…,"text":…}     what the person said to the question with this place in the list; without
+//!                                         a text when it was a secret
+//!   {"type":"end","code":…}               the end of a round, 0 when all went well
+
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+use serde_json::{Value, json};
+use tokio::sync::{oneshot, watch};
+
+/// The conversation since the program was opened, one round at a time: setting up is one, each command another.
+pub struct Talk {
+    state: Mutex<State>,
+    grown: watch::Sender<()>,
+}
+
+struct State {
+    round: u64,
+    running: bool,
+    events: Vec<Value>,
+    open: Option<Open>,
+    /// When the page was heard last, and whether it said that it closes.
+    heard: Instant,
+    leaving: bool,
+}
+
+/// A question without an answer yet.
+struct Open {
+    place: usize,
+    secret: bool,
+    answer: oneshot::Sender<String>,
+}
+
+/// What the page has not seen yet.
+#[derive(Serialize)]
+pub struct News {
+    pub round: u64,
+    pub running: bool,
+    pub events: Vec<Value>,
+}
+
+impl Default for Talk {
+    fn default() -> Self {
+        let state = State { round: 0, running: false, events: Vec::new(), open: None, heard: Instant::now(), leaving: false };
+        Self { state: Mutex::new(state), grown: watch::channel(()).0 }
+    }
+}
+
+impl Talk {
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Changes the conversation, and whoever waits for news looks again.
+    fn change<T>(&self, change: impl FnOnce(&mut State) -> T) -> T {
+        let changed = change(&mut self.state());
+        self.grown.send_replace(());
+        changed
+    }
+
+    /// Begins a round, unless one goes on.
+    pub fn begin(&self) -> bool {
+        self.change(|state| {
+            let begins = !state.running;
+            if begins {
+                state.round += 1;
+                state.running = true;
+                state.events.clear();
+            }
+            begins
+        })
+    }
+
+    pub fn end(&self, code: i32) {
+        self.change(|state| {
+            state.running = false;
+            state.open = None;
+            state.events.push(json!({ "type": "end", "code": code }));
+        });
+    }
+
+    pub fn tell(&self, event: Value) {
+        self.change(|state| state.events.push(event));
+    }
+
+    /// Asks and waits for the answer.
+    pub async fn ask(&self, question: Value) -> String {
+        let (answer, answered) = oneshot::channel();
+        self.change(|state| {
+            state.open = Some(Open { place: state.events.len(), secret: question["kind"] == "secret", answer });
+            state.events.push(question);
+        });
+        // The other end is dropped only with the round, and whoever asks with it.
+        answered.await.unwrap_or_default()
+    }
+
+    /// Answers the question at this place of this round; false when that is no longer the open one.
+    pub fn answer(&self, round: u64, place: usize, text: &str) -> bool {
+        // One answer is one line of the program's input.
+        let text: String = text.chars().filter(|c| !c.is_control()).collect();
+        self.change(|state| {
+            let is_open = state.round == round && state.open.as_ref().is_some_and(|open| open.place == place);
+            let Some(open) = state.open.take_if(|_| is_open) else { return false };
+            state.events.push(if open.secret { json!({ "type": "answer", "to": place }) } else { json!({ "type": "answer", "to": place, "text": text }) });
+            open.answer.send(text).is_ok()
+        })
+    }
+
+    /// What came after the first `seen` events of the round; waits for something for up to `patience`.
+    pub async fn news(&self, round: u64, seen: usize, patience: Duration) -> News {
+        let mut grown = self.grown.subscribe();
+        let until = tokio::time::Instant::now() + patience;
+        loop {
+            grown.borrow_and_update();
+            let news = self.news_now(round, seen);
+            if news.round != round || !news.events.is_empty() || tokio::time::timeout_at(until, grown.changed()).await.is_err() {
+                return news;
+            }
+        }
+    }
+
+    fn news_now(&self, round: u64, seen: usize) -> News {
+        let mut state = self.state();
+        state.heard = Instant::now();
+        state.leaving = false;
+        let seen = if state.round == round { seen } else { 0 };
+        News { round: state.round, running: state.running, events: state.events.get(seen..).unwrap_or_default().to_vec() }
+    }
+
+    /// The page closes, or is loaded anew: then it is heard again at once.
+    pub fn leaves(&self) {
+        let mut state = self.state();
+        state.heard = Instant::now();
+        state.leaving = true;
+    }
+
+    /// Whether nobody is there any more and nothing is at work. Work goes on without somebody who watches.
+    pub fn is_over(&self, after_leaving: Duration, after_silence: Duration) -> bool {
+        let state = self.state();
+        let waits = !state.running || state.open.is_some();
+        waits && state.heard.elapsed() > if state.leaving { after_leaving } else { after_silence }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+
+    const NOW: Duration = Duration::ZERO;
+
+    #[tokio::test]
+    async fn an_answer_goes_to_the_question_it_was_given_for() {
+        let talk = Arc::new(Talk::default());
+        assert!(talk.begin());
+        assert!(!talk.begin(), "one round at a time");
+        talk.tell(json!({ "type": "say", "text": "Hello" }));
+        let asking = tokio::spawn({
+            let talk = talk.clone();
+            async move { (talk.ask(json!({ "type": "question", "kind": "text" })).await, talk.ask(json!({ "type": "question", "kind": "secret" })).await) }
+        });
+        let news = talk.news(1, 1, Duration::from_secs(5)).await;
+        assert_eq!((news.round, news.running, news.events.len()), (1, true, 1));
+        assert!(!talk.answer(1, 0, "ann") && !talk.answer(2, 1, "ann"), "neither a sentence nor another round's question");
+        assert!(talk.answer(1, 1, "an\nn"));
+        let news = talk.news(1, 3, Duration::from_secs(5)).await;
+        assert_eq!(news.events[0]["kind"], "secret");
+        assert!(!talk.answer(1, 1, "again"), "a second press on the same button");
+        assert!(talk.answer(1, 3, "sk-made-up"));
+        assert_eq!(asking.await.unwrap(), ("ann".to_owned(), "sk-made-up".to_owned()));
+        let all = talk.news(1, 0, NOW).await.events;
+        assert_eq!(all[2], json!({ "type": "answer", "to": 1, "text": "ann" }));
+        assert_eq!(all[4], json!({ "type": "answer", "to": 3 }), "a secret is not kept");
+    }
+
+    #[tokio::test]
+    async fn a_page_from_before_gets_the_whole_new_round() {
+        let talk = Talk::default();
+        talk.begin();
+        talk.tell(json!({ "type": "say", "text": "one" }));
+        talk.end(1);
+        assert!(talk.begin());
+        talk.tell(json!({ "type": "say", "text": "two" }));
+        let news = talk.news(1, 2, Duration::from_secs(5)).await;
+        assert_eq!((news.round, news.events), (2, vec![json!({ "type": "say", "text": "two" })]));
+    }
+
+    #[tokio::test]
+    async fn it_is_over_once_the_page_is_gone_and_nothing_is_at_work() {
+        let long = Duration::from_secs(600);
+        let talk = Talk::default();
+        assert!(!talk.is_over(NOW, long));
+        talk.leaves();
+        assert!(talk.is_over(NOW, long));
+        talk.news(0, 0, NOW).await;
+        assert!(!talk.is_over(NOW, long), "it was only loaded anew");
+        talk.begin();
+        talk.leaves();
+        assert!(!talk.is_over(NOW, NOW), "work goes on");
+        talk.end(0);
+        assert!(talk.is_over(NOW, NOW));
+    }
+}

@@ -1,0 +1,448 @@
+//! This computer, and Docker on it: where its program is, whether it answers, how it is installed and started. The
+//! three systems stand beside each other here, and everything but the start of a process is the same code on each, so
+//! that all of it is compiled and tested on one.
+//!
+//! Docker comes from Docker itself: Docker Desktop on a Mac and on Windows, Docker Engine on Linux. What is run with an
+//! administrator's rights is a short script (below), which the system asks the person for with its own window. On a Mac
+//! and on Windows it first checks that the download is signed by Docker, Inc.
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::process::{Output, Stdio};
+use std::time::Duration;
+
+use anyhow::{Context as _, Result, bail};
+use tokio::process::Command;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum System {
+    Mac,
+    Windows,
+    Linux,
+}
+
+pub struct Computer {
+    pub system: System,
+    home: PathBuf,
+    /// Docker's program when it was named (TILEE_DOCKER), in place of a search.
+    named: Option<PathBuf>,
+}
+
+/// Docker's command-line program.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Docker {
+    program: PathBuf,
+    /// Linux: this session is not in the group "docker" yet, though its person is.
+    through_group: bool,
+}
+
+#[derive(PartialEq, Eq, Debug)]
+pub enum Found {
+    Nothing,
+    /// It is there and does not answer.
+    Stopped(Docker),
+    /// Linux: it runs, and this person may not use it.
+    NotAllowed(Docker),
+    Ready(Docker),
+}
+
+/// How an installation ended.
+#[derive(PartialEq, Eq, Debug)]
+pub enum Installed {
+    Yes,
+    /// Windows: it goes on after a restart of the computer.
+    AfterRestart,
+}
+
+impl Computer {
+    pub fn this(home: PathBuf, named: Option<PathBuf>) -> Self {
+        let system = match std::env::consts::OS {
+            "macos" => System::Mac,
+            "windows" => System::Windows,
+            _ => System::Linux,
+        };
+        Self { system, home, named }
+    }
+
+    /// Where Docker's program is on this system, wherever it came from. The search path of a program that was opened
+    /// with a click has none of these on a Mac.
+    fn places(&self) -> Vec<PathBuf> {
+        let mut places = match self.system {
+            System::Mac => vec![
+                "/usr/local/bin/docker".into(),
+                self.home.join(".docker/bin/docker"),
+                self.home.join(".orbstack/bin/docker"),
+                "/opt/homebrew/bin/docker".into(),
+                self.desktop().join("Contents/Resources/bin/docker"),
+            ],
+            System::Windows => vec![program_files().join(r"Docker\Docker\resources\bin\docker.exe"), local_programs().join(r"DockerDesktop\resources\bin\docker.exe")],
+            System::Linux => vec!["/usr/bin/docker".into(), "/usr/local/bin/docker".into(), "/snap/bin/docker".into()],
+        };
+        let name = if self.system == System::Windows { "docker.exe" } else { "docker" };
+        places.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).map(|folder| folder.join(name)));
+        places
+    }
+
+    /// Docker Desktop itself: the application on a Mac, its program on Windows.
+    fn desktop(&self) -> PathBuf {
+        match self.system {
+            System::Windows => {
+                let everybodys = program_files().join(r"Docker\Docker\Docker Desktop.exe");
+                if everybodys.exists() { everybodys } else { local_programs().join(r"DockerDesktop\Docker Desktop.exe") }
+            }
+            _ => "/Applications/Docker.app".into(),
+        }
+    }
+
+    pub async fn docker(&self) -> Found {
+        let program = match &self.named {
+            Some(named) => Some(named.clone()),
+            None => self.places().into_iter().find(|place| place.is_file()),
+        };
+        let Some(program) = program else { return Found::Nothing };
+        let docker = Docker { program, through_group: false };
+        let refused = match docker.answers().await {
+            Ok(()) => return Found::Ready(docker),
+            Err(why) => why.contains("permission denied"),
+        };
+        if self.system == System::Linux && refused {
+            let through_group = Docker { through_group: true, ..docker.clone() };
+            return if through_group.answers().await.is_ok() { Found::Ready(through_group) } else { Found::NotAllowed(docker) };
+        }
+        Found::Stopped(docker)
+    }
+
+    /// Whether this can start what `start` starts.
+    pub fn can_start(&self) -> bool {
+        self.system == System::Linux || self.desktop().exists()
+    }
+
+    /// Starts Docker, which then takes a while to answer.
+    pub async fn start(&self) -> Result<()> {
+        match self.system {
+            System::Mac => said(command("/usr/bin/open").arg("-g").arg(self.desktop())).await?,
+            System::Windows => {
+                command(self.desktop()).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().context("Docker Desktop")?;
+                String::new()
+            }
+            System::Linux => said(command("pkexec").args(["systemctl", "enable", "--now", "docker"])).await?,
+        };
+        Ok(())
+    }
+
+    /// Where Docker's own installer is; Linux has a script in its place.
+    pub fn download(&self) -> &'static str {
+        match (self.system, std::env::consts::ARCH) {
+            (System::Mac, "aarch64") => "https://desktop.docker.com/mac/main/arm64/Docker.dmg",
+            (System::Mac, _) => "https://desktop.docker.com/mac/main/amd64/Docker.dmg",
+            (System::Windows, "aarch64") => "https://desktop.docker.com/win/main/arm64/Docker%20Desktop%20Installer.exe",
+            (System::Windows, _) => "https://desktop.docker.com/win/main/amd64/Docker%20Desktop%20Installer.exe",
+            (System::Linux, _) => "https://get.docker.com/",
+        }
+    }
+
+    /// Installs what was downloaded to `file`, in whose folder there is nothing else, with an administrator's rights.
+    pub async fn install(&self, file: &Path) -> Result<Installed> {
+        let folder = file.parent().context("the download's folder")?;
+        let person = self.person().await?;
+        match self.system {
+            System::Mac => {
+                let script = folder.join("install.sh");
+                tokio::fs::write(&script, INSTALL_ON_MAC).await?;
+                let line = format!("/bin/sh {} {} {}", quoted(&script.to_string_lossy()), quoted(&file.to_string_lossy()), quoted(&person));
+                // AppleScript's own quotes around the shell's.
+                let line = line.replace('\\', r"\\").replace('"', "\\\"");
+                said(command("/usr/bin/osascript").arg("-e").arg(format!("do shell script \"{line}\" with administrator privileges"))).await?;
+                Ok(Installed::Yes)
+            }
+            System::Windows => {
+                let script = folder.join("install.ps1");
+                tokio::fs::write(&script, INSTALL_ON_WINDOWS).await?;
+                let log = folder.join("install.log");
+                let line = as_administrator(&script, &[&file.to_string_lossy(), &person, &log.to_string_lossy()]);
+                let ended = output(command("powershell.exe").args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &line])).await?;
+                match ended.status.code() {
+                    Some(0) => Ok(Installed::Yes),
+                    Some(RESTART) => Ok(Installed::AfterRestart),
+                    code => {
+                        let log = tokio::fs::read(&log).await.map(|log| last_lines(&log)).unwrap_or_default();
+                        bail!("{}{log}\n({})", last_lines(&ended.stderr), code.unwrap_or(-1));
+                    }
+                }
+            }
+            System::Linux => {
+                let script = folder.join("install.sh");
+                tokio::fs::write(&script, INSTALL_ON_LINUX).await?;
+                said(command("pkexec").arg("/bin/sh").arg(&script).arg(file).arg(&person)).await?;
+                Ok(Installed::Yes)
+            }
+        }
+    }
+
+    /// Linux: lets this person use Docker, from the next session on, and here through `sg`.
+    pub async fn allow(&self) -> Result<()> {
+        said(command("pkexec").args(["usermod", "--append", "--groups", "docker", &self.person().await?])).await.map(drop)
+    }
+
+    /// Windows: opens this program again when the person has signed in after a restart, and restarts.
+    pub async fn restart(&self) -> Result<()> {
+        let this = std::env::current_exe()?;
+        let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce";
+        said(command("reg.exe").args(["add", key, "/v", "TileeServer", "/t", "REG_SZ", "/f", "/d"]).arg(format!("\"{}\"", this.display()))).await?;
+        said(command("shutdown.exe").args(["/r", "/t", "5"])).await.map(drop)
+    }
+
+    async fn person(&self) -> Result<String> {
+        let name = match self.system {
+            System::Windows => format!("{}\\{}", std::env::var("USERDOMAIN").unwrap_or_default(), std::env::var("USERNAME").unwrap_or_default()),
+            _ => said(command("id").arg("-un")).await?.trim().to_owned(),
+        };
+        if name.is_empty() || name.contains(['"', '\'', '\n']) {
+            bail!("the user name of this computer: {name:?}");
+        }
+        Ok(name)
+    }
+}
+
+impl Docker {
+    /// `docker` with these arguments.
+    pub fn command(&self, args: &[&str]) -> Command {
+        let mut command = if self.through_group {
+            let line: Vec<_> = std::iter::once(quoted(&self.program.to_string_lossy())).chain(args.iter().map(|arg| quoted(arg))).collect();
+            let mut command = command("sg");
+            command.args(["docker", "-c", &format!("exec {}", line.join(" "))]);
+            command
+        } else {
+            let mut command = command(&self.program);
+            command.args(args);
+            command
+        };
+        // Beside it lies the program that it asks for a registry's sign-in, whether there is one or not.
+        if let Some(folder) = self.program.parent() {
+            let path = std::env::var_os("PATH").unwrap_or_default();
+            let path = std::iter::once(folder.to_owned()).chain(std::env::split_paths(&path));
+            command.env("PATH", std::env::join_paths(path).unwrap_or_else(|_| OsString::from(folder)));
+        }
+        command.kill_on_drop(true);
+        command
+    }
+
+    /// Whether Docker itself answers, and what it said when not.
+    async fn answers(&self) -> Result<(), String> {
+        let asked = tokio::time::timeout(Duration::from_secs(20), said(&mut self.command(&["version", "--format", "{{.Server.Version}}"]))).await;
+        match asked {
+            Ok(Ok(_)) => Ok(()),
+            Ok(Err(why)) => Err(format!("{why:#}")),
+            Err(_) => Err("no answer".to_owned()),
+        }
+    }
+
+    pub async fn has_image(&self, image: &str) -> bool {
+        said(&mut self.command(&["image", "inspect", "--format", "{{.Id}}", image])).await.is_ok()
+    }
+
+    pub async fn fetch(&self, image: &str) -> Result<()> {
+        said(&mut self.command(&["pull", "--quiet", image])).await.map(drop)
+    }
+
+    /// Docker's socket as a container has to be given it: Docker Desktop has it at this place in its small machine,
+    /// wherever it lies on the computer, and on Linux it may be a person's own.
+    pub async fn socket(&self, system: System) -> String {
+        const USUAL: &str = "/var/run/docker.sock";
+        let is_desktop = async || said(&mut self.command(&["info", "--format", "{{.OperatingSystem}}"])).await.is_ok_and(|name| name.trim() == "Docker Desktop");
+        if system != System::Linux || is_desktop().await {
+            return USUAL.to_owned();
+        }
+        let host = match std::env::var("DOCKER_HOST") {
+            Ok(host) if !host.is_empty() => host,
+            _ => said(&mut self.command(&["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"])).await.unwrap_or_default(),
+        };
+        host.trim().strip_prefix("unix://").unwrap_or(USUAL).to_owned()
+    }
+}
+
+/// This computer's address in its own network, which a container of Docker Desktop cannot know. Nothing is sent: the
+/// system only says which address it would send from.
+pub fn address_at_home() -> Option<String> {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("192.0.2.1:9").ok()?;
+    match socket.local_addr().ok()?.ip() {
+        std::net::IpAddr::V4(address) if address.is_private() => Some(address.to_string()),
+        _ => None,
+    }
+}
+
+/// Opens an address in the person's browser.
+pub fn open(system: System, address: &str) -> Result<()> {
+    let mut command = match system {
+        System::Mac => command("/usr/bin/open"),
+        System::Windows => {
+            let mut command = command("rundll32.exe");
+            command.arg("url.dll,FileProtocolHandler");
+            command
+        }
+        System::Linux => command("xdg-open"),
+    };
+    command.arg(address).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().context("the browser")?;
+    Ok(())
+}
+
+/// A program that opens no black window on Windows.
+fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    #[allow(unused_mut, reason = "only Windows changes it")]
+    let mut command = Command::new(program);
+    #[cfg(windows)]
+    command.creation_flags(0x0800_0000);
+    command
+}
+
+async fn output(command: &mut Command) -> Result<Output> {
+    let name = command.as_std().get_program().to_string_lossy().into_owned();
+    command.stdin(Stdio::null()).output().await.with_context(|| name)
+}
+
+/// What a program said, or what it complained of.
+async fn said(command: &mut Command) -> Result<String> {
+    let ended = output(command).await?;
+    if !ended.status.success() {
+        let why = last_lines(&ended.stderr);
+        bail!("{}", if why.is_empty() { last_lines(&ended.stdout) } else { why });
+    }
+    Ok(String::from_utf8_lossy(&ended.stdout).into_owned())
+}
+
+/// Runs curl, which every one of the three systems has, into `file`.
+pub fn fetching(address: &str, file: &Path) -> Command {
+    let mut command = command("curl");
+    command.args(["--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--retry", "3", "--output"]).arg(file).arg(address);
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).kill_on_drop(true);
+    command
+}
+
+pub fn last_lines(said: &[u8]) -> String {
+    let said = String::from_utf8_lossy(said);
+    let lines: Vec<&str> = said.lines().map(str::trim_end).filter(|line| !line.is_empty()).collect();
+    lines[lines.len().saturating_sub(12)..].join("\n")
+}
+
+/// For the Bourne shell.
+fn quoted(word: &str) -> String {
+    format!("'{}'", word.replace('\'', r"'\''"))
+}
+
+fn program_files() -> PathBuf {
+    std::env::var_os("ProgramFiles").map_or_else(|| r"C:\Program Files".into(), PathBuf::from)
+}
+
+fn local_programs() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_default().join("Programs")
+}
+
+/// What PowerShell has to run so that Windows asks for an administrator, runs `script` with these arguments and gives
+/// back how it ended.
+fn as_administrator(script: &Path, args: &[&str]) -> String {
+    // Each argument in double quotes, as the new process reads them, within PowerShell's single ones.
+    let quoted = |word: &str| format!("'\"{}\"'", word.replace('\'', "''"));
+    let mut words = vec![
+        "'-NoProfile'".to_owned(),
+        "'-NonInteractive'".to_owned(),
+        "'-ExecutionPolicy'".to_owned(),
+        "'Bypass'".to_owned(),
+        "'-File'".to_owned(),
+        quoted(&script.to_string_lossy()),
+    ];
+    words.extend(args.iter().map(|arg| quoted(arg)));
+    format!("$p = Start-Process -FilePath powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList {}; exit $p.ExitCode", words.join(","))
+}
+
+/// $1 Docker.dmg, $2 who uses Docker.
+const INSTALL_ON_MAC: &str = r#"set -e
+volume="$(dirname "$1")/volume"
+/usr/bin/hdiutil attach -quiet -nobrowse -readonly -mountpoint "$volume" "$1"
+trap '/usr/bin/hdiutil detach -quiet "$volume" || true' EXIT
+/usr/bin/codesign --verify --strict -R='anchor apple generic and certificate leaf[subject.OU] = "9BNSXJN65R"' "$volume/Docker.app"
+"$volume/Docker.app/Contents/MacOS/install" --accept-license --user="$2"
+"#;
+
+/// $1 the script of get.docker.com, $2 who uses Docker.
+const INSTALL_ON_LINUX: &str = r#"set -e
+sh "$1"
+usermod --append --groups docker "$2"
+if command -v systemctl >/dev/null; then systemctl enable --now docker; fi
+"#;
+
+/// Windows' own number for "restart to finish".
+const RESTART: i32 = 3010;
+/// The installer, who uses Docker, and where to write what happened. Docker's small machine needs a part of Windows
+/// (WSL 2) that comes with the first restart.
+const INSTALL_ON_WINDOWS: &str = r#"param([string]$Installer, [string]$Person, [string]$Log)
+$ErrorActionPreference = 'Stop'
+Start-Transcript -Path $Log | Out-Null
+try {
+  $signed = Get-AuthenticodeSignature -LiteralPath $Installer
+  if ($signed.Status -ne 'Valid' -or $signed.SignerCertificate.Subject -notmatch 'O="?Docker,? Inc') {
+    Write-Output "The download is not signed by Docker: $($signed.Status) $($signed.SignerCertificate.Subject)"
+    exit 1
+  }
+  $restart = $false
+  & wsl.exe --status | Out-Null
+  if ($LASTEXITCODE -ne 0) {
+    & wsl.exe --install --no-distribution
+    $restart = $true
+  }
+  $ended = Start-Process -FilePath $Installer -ArgumentList 'install', '--quiet', '--accept-license', '--backend=wsl-2' -Wait -PassThru
+  if ($ended.ExitCode -notin 0, 3010, 1641) {
+    Write-Output "Docker's installer ended with $($ended.ExitCode)"
+    exit 1
+  }
+  if ($ended.ExitCode -ne 0) { $restart = $true }
+  try { Add-LocalGroupMember -Group docker-users -Member $Person } catch { }
+  if ($restart) { exit 3010 }
+  exit 0
+} catch {
+  Write-Output "$_"
+  exit 1
+} finally {
+  Stop-Transcript | Out-Null
+}
+"#;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn computer(system: System) -> Computer {
+        Computer { system, home: "/home/ann".into(), named: None }
+    }
+
+    #[test]
+    fn docker_is_looked_for_where_each_system_has_it() {
+        assert!(computer(System::Mac).places().contains(&"/Applications/Docker.app/Contents/Resources/bin/docker".into()));
+        assert!(computer(System::Mac).places().contains(&"/home/ann/.docker/bin/docker".into()));
+        assert!(computer(System::Linux).places().contains(&"/usr/bin/docker".into()));
+        assert!(computer(System::Windows).places().iter().all(|place| place.to_string_lossy().ends_with("docker.exe")));
+    }
+
+    #[test]
+    fn a_word_stays_one_word() {
+        assert_eq!(quoted("it's $HOME"), r"'it'\''s $HOME'");
+        let line = as_administrator(Path::new(r"C:\Users\Ann O'Neil\install.ps1"), &[r"PC\ann"]);
+        assert!(line.contains(r#"'"C:\Users\Ann O''Neil\install.ps1"','"PC\ann"'"#), "{line}");
+        assert!(line.ends_with("exit $p.ExitCode"));
+    }
+
+    #[test]
+    fn the_end_of_what_a_program_said() {
+        let said: String = (1..=30).map(|n| format!("line {n}  \n\n")).collect();
+        let last = last_lines(said.as_bytes());
+        assert_eq!((last.lines().count(), last.lines().next()), (12, Some("line 19")));
+        assert_eq!(last_lines(b""), "");
+    }
+
+    #[tokio::test]
+    async fn a_program_that_fails_says_why() {
+        let why = said(command("sh").args(["-c", "echo out; echo no >&2; exit 3"])).await.unwrap_err();
+        assert_eq!(why.to_string(), "no");
+        assert!(said(&mut command("tilee-has-no-such-program")).await.is_err());
+    }
+}

@@ -1,0 +1,208 @@
+# The installers of the ready server for macOS, Windows and Linux (crates/installer; docker/README.md, "The
+# installer"): built each on its own system, and tried there from the first click to a board, with
+# Docker installed by the installer itself (e2e/installer/README.md).
+#
+# On a pull request that touches them, and by hand. release.yml calls it for a version tag: there it only builds,
+# and that workflow signs the files and puts them on the release's page.
+#
+# It uses no secret. Every action is pinned to a commit, its tag beside it.
+name: Installers
+
+on:
+  pull_request:
+    branches: [main, dev]
+    paths:
+      - '.github/workflows/installer.yml'
+      - 'crates/installer/**'
+      - 'docker/server.Dockerfile'
+      - 'e2e/installer/**'
+      - 'rust-toolchain.toml'
+      - 'scripts/server'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installers-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+env:
+  # As in test.yml.
+  NODE_VERSION: 24.22.3
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+
+jobs:
+  build:
+    name: For ${{ matrix.system }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # It builds for Apple's own processors too. Of Intel's Macs GitHub has some free when all others are taken.
+          - { system: macOS, runner: macos-15-intel }
+          - { system: Windows, runner: windows-2025 }
+          - { system: Linux on x86-64, runner: ubuntu-24.04 }
+          - { system: Linux on arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: echo "VERSION=$(sed -n 's/^  "version":\ "\([0-9A-Za-z.-]*\)",$/\1/p' package.json)" >> "$GITHUB_ENV"
+      - run: cargo test --locked -p tilee-installer
+      - if: runner.os == 'macOS'
+        run: crates/installer/package/mac.sh "$VERSION" out
+      - if: runner.os == 'Linux'
+        run: crates/installer/package/linux.sh "$VERSION" out
+      # With everything it needs inside: a new Windows has none of Visual Studio's libraries.
+      - if: runner.os == 'Windows'
+        run: |
+          TILEE_VERSION="$VERSION" RUSTFLAGS='-C target-feature=+crt-static' cargo build --locked --release -p tilee-installer --target x86_64-pc-windows-msvc
+          mkdir out
+          cp target/x86_64-pc-windows-msvc/release/tilee-installer.exe out/Tilee-Server-Windows.exe
+      - run: ls -l out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-${{ matrix.runner }}
+          path: out/*
+          if-no-files-found: error
+          retention-days: 7
+
+  # Docker Desktop does not run on GitHub's Macs of this kind, so here it is only opened.
+  apple:
+    name: Opened on Apple's own processor
+    needs: [build]
+    if: github.event_name != 'push'
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer-macos-15-intel
+          path: installer
+      - run: e2e/installer/on-a-mac.sh installer/Tilee-Server-Mac.dmg
+
+  # What the installers are tried with: these very files' images, which no registry has yet.
+  images:
+    name: The images to try them with
+    if: github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # The same BuildKit as in hub-image.yml and workspace-image.yml, whose cache is read here.
+          driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+      - uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        with:
+          source: .
+          files: e2e/journeys/images.hcl
+          targets: hub,provisioner,server,workspace
+          load: true
+          provenance: false
+      - run: |
+          for part in hub provisioner server workspace; do docker tag "tilee-$part:journeys" "board-$part:latest"; done
+          docker save board-hub:latest board-provisioner:latest board-server:latest board-workspace:latest | gzip -1 > images.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: images-to-try
+          path: images.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+  try:
+    name: Tried on ${{ matrix.system }}
+    needs: [build, images]
+    if: github.event_name != 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Docker Desktop needs a machine in the machine, which GitHub has on Intel's processors only.
+          - { system: macOS, runner: macos-15-intel, from: macos-15-intel }
+          - { system: Windows, runner: windows-2025, from: windows-2025 }
+          - { system: Linux, runner: ubuntu-24.04, from: ubuntu-24.04 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: pnpm exec playwright install --only-shell chromium
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer-${{ matrix.from }}
+          path: installer
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: images-to-try
+          path: images
+      # Nobody sits here to type a password: these two let the system's own question for an administrator pass.
+      - name: A Mac without Docker
+        if: runner.os == 'macOS'
+        run: |
+          sudo security authorizationdb write system.privilege.admin allow
+          e2e/installer/on-a-mac.sh installer/Tilee-Server-Mac.dmg
+          echo "INSTALLER=/Applications/Tilee Server.app/Contents/MacOS/tilee-installer" >> "$GITHUB_ENV"
+      - name: A Linux without Docker
+        if: runner.os == 'Linux'
+        run: |
+          sudo systemctl stop docker.socket docker containerd || true
+          sudo apt-get purge --yes 'docker*' containerd.io 'moby*' > /dev/null || true
+          sudo rm -rf /var/lib/docker /usr/bin/docker /usr/local/bin/docker "$HOME/.docker"
+          if getent group docker; then sudo groupdel docker; fi
+          sudo apt-get update
+          sudo apt-get install --yes ./installer/Tilee-Server-Linux-amd64.deb
+          printf 'polkit.addRule(function (action, subject) { return polkit.Result.YES; });\n' | sudo tee /etc/polkit-1/rules.d/00-nobody-is-here.rules
+          echo "INSTALLER=/usr/bin/tilee-installer" >> "$GITHUB_ENV"
+      - name: A Windows without Docker Desktop
+        if: runner.os == 'Windows'
+        run: |
+          powershell -Command "Get-Service docker -ErrorAction SilentlyContinue | Stop-Service -PassThru | Set-Service -StartupType Disabled"
+          docker="$(command -v docker || true)"
+          if [[ -n "$docker" ]]; then mv "$docker" "$docker.away"; fi
+          echo "INSTALLER=$(cygpath -w "$PWD/installer/Tilee-Server-Windows.exe")" >> "$GITHUB_ENV"
+      - run: pnpm exec playwright test -c e2e/installer/playwright.config.ts
+        env:
+          INSTALLER_IMAGES: images/images.tar.gz
+      - name: The Docker it has now, and what runs in it
+        if: ${{ !cancelled() }}
+        run: |
+          PATH="$PATH:/Applications/Docker.app/Contents/Resources/bin:/c/Program Files/Docker/Docker/resources/bin"
+          docker version || true
+          docker info --format '{{.OperatingSystem}}, {{.KernelVersion}}' || true
+          docker ps || true
+      - name: What Docker says
+        if: failure()
+        run: |
+          case "$RUNNER_OS" in
+            macOS) tail -n 80 "$HOME/Library/Containers/com.docker.docker/Data/log/host/"*.log || true ;;
+            Windows) tail -n 80 "$LOCALAPPDATA/Docker/log/host/"*.log || true; wsl.exe --status || true ;;
+          esac
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: tried-on-${{ matrix.runner }}
+          path: e2e/installer/test-results/
+          if-no-files-found: ignore
+          retention-days: 14

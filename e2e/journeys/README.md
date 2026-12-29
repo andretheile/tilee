@@ -20,7 +20,7 @@ A failed journey prints what each page showed and the end of every container's l
 
 | Variable | What it does |
 |---|---|
-| `JOURNEYS_HUB`, `JOURNEYS_LINK`, `JOURNEYS_PROVISIONER`, `JOURNEYS_WORKSPACE` | An image to use for that part instead of building it from this checkout, such as a published release's |
+| `JOURNEYS_HUB`, `JOURNEYS_LINK`, `JOURNEYS_PROVISIONER`, `JOURNEYS_SERVER`, `JOURNEYS_WORKSPACE` | An image to use for that part instead of building it from this checkout, such as a published release's |
 | `JOURNEYS_AGENTS` | A workspace image with the agents' programs, as `docker/README.md` has you build it: `agents.spec.ts` runs only then. It has the real programs, each but Claude Code, pass their checks and work, with a stand-in for their vendors' models ([`e2e/fixtures/real-cli`](../fixtures/real-cli/start.mjs)) |
 | `JOURNEYS_OFFICIAL` | The version of an official build of this very commit, such as `0.6.0`: the journey in `official.spec.ts` that brings a server over to it runs only then, as `release.yml` does with what it has just published. `JOURNEYS_OFFICIAL_SIGNER` names who signed it when that is no release |
 

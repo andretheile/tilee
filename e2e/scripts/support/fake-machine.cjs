@@ -1,0 +1,150 @@
+// The machine that the ready server's tests give scripts/server: one stand-in for each program it calls
+// (docker, ip, ss, getent, curl, qrencode, sleep) and for each of the release's scripts it starts (up,
+// backup, …), which have tests of their own. machine.ts makes a small file for each, which calls this one
+// with its name. What the machine is like stands in state.json, and every call is a line of calls.jsonl.
+// A call it does not know fails loudly (exit 64), so that a new one shows up.
+
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+
+module.exports = (name, dir) => {
+  const args = process.argv.slice(2);
+  const line = args.join(' ');
+  const s = JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8'));
+  // In one step, as another stand-in may read it just then: the program waits for one while another works.
+  const save = () => {
+    fs.writeFileSync(path.join(dir, `state.${process.pid}`), JSON.stringify(s));
+    fs.renameSync(path.join(dir, `state.${process.pid}`), path.join(dir, 'state.json'));
+  };
+  const answer = (text = '', code = 0) => {
+    if (text !== '') process.stdout.write(`${text}\n`);
+    process.exit(code);
+  };
+  const refuse = (text, code = 1) => {
+    process.stderr.write(`${text}\n`);
+    process.exit(code);
+  };
+  // What a test would not want to read: the waiting, and questions that change nothing.
+  if (name === 'sleep') {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    process.exit(0);
+  }
+  fs.appendFileSync(path.join(dir, 'calls.jsonl'), `${JSON.stringify({ name, args, env: { ...process.env } })}\n`);
+
+  if (name === 'ip') {
+    if (line === '-4 route get 1.1.1.1') answer(`1.1.1.1 via 192.0.2.1 dev eth0 src ${s.address} uid 0 \n    cache`);
+    if (line === '-4 route show') answer(s.routes.map((to) => `${to} dev eth0 scope link`).join('\n'));
+  }
+  if (name === 'ss') answer(s.listening.some((port) => line.endsWith(`sport = :${port}`)) ? 'LISTEN 0 128 0.0.0.0 0.0.0.0:*' : '');
+  if (name === 'getent' && args[0] === 'ahostsv4') {
+    const found = s.names[args[1]] ?? [];
+    answer(found.map((address) => `${address}  STREAM ${args[1]}`).join('\n'), found.length > 0 ? 0 : 2);
+  }
+  if (name === 'qrencode') answer('[a picture]');
+  // The machine's own curl: the way in from outside, and which release is the newest.
+  if (name === 'curl') {
+    if (line.includes('/releases/latest')) answer(`https://github.com/andretheile/tilee/releases/tag/v${s.newest}`);
+    answer('', s.outside ? 0 : 7);
+  }
+
+  // The release's own scripts.
+  if (name === 'up') {
+    if (s.faults.includes('up')) refuse('the hub does not start');
+    s.hub = path.dirname(path.dirname(process.argv[1]));
+    save();
+    answer('started');
+  }
+  if (name === 'official-build') answer(s.faults.includes('signature') ? '' : 'signed', s.faults.includes('signature') ? 1 : 0);
+  if (name === 'backup') {
+    fs.mkdirSync(args[0], { recursive: true });
+    answer('backed up');
+  }
+  if (name === 'update-workspaces') answer('', s.faults.includes('in-use') ? 4 : 0);
+  if (name === 'ws') {
+    if (args.includes('python3')) s.typed = fs.readFileSync(0, 'utf8');
+    s.signedIn = true;
+    save();
+    answer('Login successful');
+  }
+
+  if (name === 'docker') {
+    const format = args[args.indexOf('-f') + 1] ?? '';
+    const [a, b] = args;
+    if (a === 'version') s.docker ? answer(s.docker) : refuse('Cannot connect to the Docker daemon');
+    if (a === 'info') {
+      if (line.includes('OSType')) answer('linux');
+      if (line.includes('MemoryLimit')) answer(String(s.memoryLimit));
+      if (line.includes('OperatingSystem')) answer(s.desktop ? 'Docker Desktop' : 'Debian GNU/Linux 13 (trixie)');
+    }
+    if (a === 'volume' && b === 'inspect') {
+      if (s.volume === null) refuse('no such volume');
+      if (format.includes('Mountpoint')) answer('/var/lib/docker/volumes/tilee/_data');
+      if (format.includes('board.role')) answer(s.volume);
+      answer('[]');
+    }
+    if (a === 'volume' && b === 'create') {
+      s.volume = args[args.indexOf('--label') + 1].split('=')[1];
+      save();
+      answer('tilee');
+    }
+    if (a === 'network') answer(b === 'ls' ? 'n1' : s.subnets.join('\n'));
+    if (a === 'pull') answer(s.faults.includes('pull') ? '' : 'pulled', s.faults.includes('pull') ? 1 : 0);
+    if (a === 'image' && b === 'inspect') answer(line.includes('image.version') ? s.newest : '[]');
+    if (a === 'container' && b === 'inspect') {
+      const which = args.at(-1);
+      // This program's own container.
+      if (format === '{{.Image}}') answer(`sha256:${'5'.repeat(64)}`);
+      if (format.includes('docker.sock')) answer(s.socket);
+      const there = { 'board-hub': s.hub !== null, 'board-provisioner': s.hub !== null, 'board-caddy': s.caddy, 'board-ws-ann': s.workspace }[which];
+      if (!there) refuse(`Error: No such container: ${which}`);
+      if (format.includes('working_dir')) answer(s.hub);
+      if (format.includes('Health')) answer(s.faults.includes('unhealthy') ? 'unhealthy' : 'healthy');
+      if (format.includes('State.Running')) answer('true');
+      if (format.includes('State.Restarting')) answer('false');
+      answer('');
+    }
+    if (a === 'compose') {
+      if (b === 'config' && s.faults.includes('compose')) refuse('service "extra" depends on undefined service "caddy"');
+      if (args.includes('down')) s.hub = null;
+      save();
+      answer('');
+    }
+    if (a === 'logs') answer(s.log);
+    if (a === 'restart') answer(args[1]);
+    // curl beside Caddy or the hub: whether it answers there with a good certificate.
+    if (a === 'run' && line.includes('--entrypoint curl')) answer('', s.inside ? 0 : 60);
+    if (a === 'run') answer('');
+    if (a === 'exec' && b === 'board-tailscale') {
+      const t = s.tunnel;
+      const said = args.slice(3).join(' ');
+      if (said.startsWith('status')) answer(JSON.stringify({ BackendState: t.running ? 'Running' : 'NeedsLogin', Self: t.running ? { DNSName: `${t.name}.`, KeyExpiry: t.expiry } : {} }));
+      if (said.startsWith('up')) {
+        t.running = true;
+        save();
+        answer('To authenticate, visit: https://login.example.org/a/1');
+      }
+      if (said.startsWith('funnel status')) answer(JSON.stringify({ AllowFunnel: Object.fromEntries(t.open.map((port) => [`${t.name}:${port}`, true])) }));
+      if (said.startsWith('funnel')) {
+        if (t.refuses > 0) {
+          t.refuses--;
+          save();
+          refuse('Funnel is not enabled on your tailnet. To enable, visit: https://login.example.org/f/1');
+        }
+        t.open.push(/--https=(\d+)/.exec(said)[1]);
+        save();
+        answer('');
+      }
+    }
+    if (a === 'exec' && args.slice(1, 4).join(' ') === 'board-hub tilee-hub admin') {
+      const [command, ...more] = args.slice(4);
+      if (command === 'users') answer(s.accounts.map((one) => `${one}  person`).join('\n'));
+      if (command === 'invite') answer(`An invitation\n${s.link}/join#made-up`);
+      if (command === 'reset-password') s.accounts.includes(more[0]) ? answer(`${s.link}/reset#made-up`) : refuse(`no account "${more[0]}"`);
+      if (command === 'busy') answer('', s.busy ? 3 : 0);
+      if (command === 'wake') answer('awake');
+      if (command === 'agents') answer(`claude  not-installed\nopencode 1.19.6 ${s.signedIn ? 'signed-in' : 'signed-out'}`);
+    }
+  }
+  refuse(`fake machine: unknown call ${name} ${line}`, 64);
+};
