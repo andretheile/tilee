@@ -267,7 +267,7 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
       expect(out).toContain('✓ The server runs (0.7.0)');
       expect(out).toContain('✓ Workspaces are made by themselves');
       expect(out).toContain('✓ Tilee answers at http://192.168.1.20:4400');
-      expect(out).toContain('! Version 9.9.9 is out: the command update brings it');
+      expect(out).toContain('! Version 9.9.9 is out: you get it with the command update');
     });
 
     it('check: says why there is no certificate, in the certificate authority\'s words', () => {
@@ -300,15 +300,21 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
 
     it('ai: gives a person\'s OpenCode a key, and has the workspace take notice unless it is at work', () => {
       const machine = setUp();
-      const { code, out } = machine.run(['ai', 'ann']);
+      const { code, out } = machine.run(['ai', 'ann'], ['', 'sk or', 'sk-or-made-up']);
       expect(code, out).toBe(0);
       const calls = lines(machine);
-      expect(calls).toContain('ws ann --as opencode opencode auth login');
+      // The key is on no command line, where every program of the machine could read it.
+      expect(calls.filter((call) => call.startsWith('ws '))).toEqual([expect.stringMatching(/^ws ann --as opencode python3 -I -c [^]* openrouter$/)]);
+      expect(calls.join('\n')).not.toContain('sk-or-made-up');
+      expect(machine.state.typed).toBe('sk-or-made-up\n');
       expect(calls).toContain('docker restart board-ws-ann');
       expect(flowing(out)).toContain('OpenCode is connected for ann.');
       machine.change({ busy: true });
-      expect(flowing(machine.run(['ai', 'ann']).out)).toContain('The workspace is at work just now');
-      expect(lines(machine)).not.toContain('docker restart board-ws-ann');
+      // What a provider wants beside a key OpenCode asks itself.
+      expect(flowing(machine.run(['ai', 'ann'], ['6']).out)).toContain('The workspace is at work just now');
+      const more = lines(machine);
+      expect(more).toContain('ws ann --as opencode opencode auth login');
+      expect(more).not.toContain('docker restart board-ws-ann');
     });
 
     it('backup: into the folder somebody names, with everyone\'s files', () => {
@@ -332,6 +338,80 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
       const { code, out } = setUp().run(['remove']);
       expect(code).toBe(1);
       expect(flowing(out)).toContain('The commands: setup, check, invite, password, ai, update, backup, shell.');
+    });
+  });
+
+  // With TILEE_TALK=1, for the installer's window (crates/installer).
+  describe('speaking with a program', () => {
+    interface Said { type: string; text?: string; kind?: string; default?: string; answers?: string[]; url?: string; picture?: string }
+    const said = (out: string) => out.trim().split('\n').map((line) => JSON.parse(line) as Said);
+    const talking = { TILEE_TALK: '1' };
+
+    it('says everything as lines of JSON, and takes the same answers', () => {
+      const machine = new Machine();
+      const { code, out } = machine.run([], ['1', '1', 'ann', '', ''], { ...talking, TILEE_LANGUAGE: 'de' });
+      expect(code, out).toBe(0);
+      const events = said(out);
+      const questions = events.filter((event) => event.type === 'question');
+      expect(questions[0]).toEqual({ type: 'question', kind: 'choose', text: 'Wo steht dieser Rechner?', default: '1', answers: [expect.stringMatching(/^Zu Hause/), expect.stringMatching(/^Bei einem Anbieter/)] });
+      expect(questions.map((question) => question.kind)).toEqual(['choose', 'choose', 'text', 'yes']);
+      // Tailscale's own words are left out, but for its link.
+      expect(events.filter((event) => event.type === 'link')).toEqual([
+        { type: 'link', url: 'https://login.example.org/a/1', picture: '[a picture]' },
+        { type: 'link', url: 'https://tilee.example.org/join#made-up', picture: '[a picture]' },
+      ]);
+      const steps = events.filter((event) => ['step', 'done', 'failed'].includes(event.type));
+      expect(steps.map((event) => event.type).join(' ')).toMatch(/^(step done ?)+$/);
+      // A window has no commands to type.
+      const words = events.map((event) => event.text ?? '').join('\n');
+      expect(words).toContain('Gib ihm deinen mit „Für jemanden eine KI verbinden“.');
+      expect(words).not.toMatch(/Befehl|shell|docker run/);
+      expect(machine.settings().BOARD_HOST).toBe('tilee.example.ts.net');
+    });
+
+    it('a step that fails ends with the last words of its program, and every character stays harmless', () => {
+      const machine = new Machine({ faults: ['up'] });
+      const { code, out } = machine.run([], ['1', '3', '', 'ann', ''], talking);
+      expect(code).toBe(1);
+      const events = said(out);
+      expect(events.at(-1)?.type).toBe('failed');
+      expect(events.at(-1)?.text).toContain('the hub does not start');
+      machine.change({ faults: [], hub: machine.folder, log: 'a "quoted" \\ word\u001b[31m\ttoo' });
+      fs.writeFileSync(path.join(machine.folder, '.ready'), '');
+      machine.change({ faults: ['unhealthy'] });
+      const words = said(machine.run(['check'], [], talking).out);
+      expect(words.find((event) => event.type === 'output')?.text?.trim()).toBe('a "quoted" \\ word[31m too');
+    });
+
+    it('the menu has no shell, and the end of the answers is the end', () => {
+      const machine = setUp();
+      const { code, out } = machine.run([], [], talking);
+      expect(code).toBe(1);
+      const [menu] = said(out);
+      expect(menu).toMatchObject({ kind: 'choose', text: 'Your Tilee 0.7.0 is at http://192.168.1.20:4400. What next?' });
+      expect(menu?.answers).toHaveLength(7);
+      const connected = said(machine.run([], ['4', 'ann', '6', 'No such', 'groq', 'gsk-made-up'], talking).out);
+      expect(connected.filter((event) => event.kind === 'secret')).toHaveLength(1);
+      expect(lines(machine).filter((call) => call.startsWith('ws '))).toEqual([expect.stringMatching(/ groq$/)]);
+    });
+
+    it('a backup is for the program to take, and does not stay in the volume', () => {
+      const machine = setUp();
+      const { code, out } = machine.run(['backup'], ['/home/ann/Tilee Backups/1.tar'], talking);
+      expect(code, out).toBe(0);
+      expect(said(out).find((event) => event.kind === 'take')?.text).toBe('backup-to-take');
+      expect(lines(machine)).toContain(`backup ${machine.folder}/backup-to-take --files`);
+      expect(out).toContain('The backup is in /home/ann/Tilee Backups/1.tar.');
+      expect(fs.existsSync(path.join(machine.folder, 'backup-to-take'))).toBe(false);
+      expect(machine.run(['backup'], [''], talking).code).toBe(1);
+    });
+
+    it('takes the address in the home network from somebody who knows it', () => {
+      const machine = new Machine({ desktop: true });
+      const { out } = machine.run([], ['1', '3'], { ...talking, TILEE_ADDRESS: '192.168.1.77' });
+      expect(said(out).filter((event) => event.type === 'question').at(-1)?.default).toBe('192.168.1.77');
+      const nonsense = machine.run([], ['1', '3'], { ...talking, TILEE_ADDRESS: '1; id' });
+      expect(said(nonsense.out).filter((event) => event.type === 'question').at(-1)?.default).toBe('localhost');
     });
   });
 

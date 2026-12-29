@@ -26,6 +26,11 @@
 # takes the images board-hub, board-workspace and board-provisioner that this machine has, built from
 # changed code say, instead of the release's.
 #
+# With TILEE_TALK=1 it says the same to a program instead of a terminal, for one with a window (crates/
+# installer): each thing said is a line of JSON, each question too, and an answer is a line back ("speaking"
+# below has them all). TILEE_ADDRESS is then this machine's address in its own network, where Docker runs in
+# a small machine of its own and cannot know it.
+#
 # Every sentence a person sees is here in English and in German.
 set -euo pipefail
 
@@ -39,6 +44,7 @@ FOLDER="${TILEE_FOLDER:-}"
 # The release's files in this image, and where the volume is mounted too; the tests have it elsewhere.
 RELEASE="$(cd "$here/.." && pwd)"
 MOUNTED="${TILEE_MOUNTED:-/tilee}"
+TALK="${TILEE_TALK:-}"
 LANGUAGE="${TILEE_LANGUAGE:-}"
 [[ -z "$LANGUAGE" || "$LANGUAGE" == de || "$LANGUAGE" == en ]] || die "TILEE_LANGUAGE is de or en"
 # What compose.tailscale.yaml calls its container, and compose.proxy.yaml its own.
@@ -48,33 +54,97 @@ CADDY=board-caddy
 # ---------------------------------------------------------------- speaking
 
 # $1 in English, $2 in German; both while nobody has chosen yet.
-say() {
+words() {
   case "$LANGUAGE" in
     de) printf '%s\n' "$2" ;;
     en) printf '%s\n' "$1" ;;
     *) printf '%s\n%s\n' "$1" "$2" ;;
   esac
 }
-# The same as a paragraph of the terminal's width, after an empty line.
+
+# To a program (TILEE_TALK), one line of JSON for each thing:
+#   {"type":"say","text":…}                         a sentence or a paragraph
+#   {"type":"stop","text":…}                        what is wrong, and the end
+#   {"type":"step","text":…}                        something that takes a while begins, and then ends as
+#   {"type":"done"} or {"type":"failed","text":…}   the last words of the program that failed
+#   {"type":"link","url":…,"picture":…}             a link, and the same as a picture (SVG) for a phone's camera
+#   {"type":"output","text":…}                      a line of another program's
+#   {"type":"question","kind":…,"text":…,"default":…}
+#       kind: "text", "secret", "yes" (answered with y or n), "next" (any answer), "choose", which has
+#       "answers", a list of texts, and is answered with the number of one, or "take", which is no question
+#       for the person: the program copies this folder of the volume and answers where it put it, or nothing
+# $1 the type, then pairs of a name and a text.
+event() {
+  local line name
+  line="{\"type\":$(json "$1")"
+  shift
+  while [[ $# -gt 0 ]]; do
+    name="$1"
+    if [[ "$name" == answers ]]; then line="$line,\"answers\":[$2]"; else line="$line,\"$name\":$(json "$2")"; fi
+    shift 2
+  done
+  printf '%s}\n' "$line"
+}
+# A text as a JSON string.
+json() {
+  local text="$1" backslash='\'
+  text="${text//"$backslash"/"$backslash$backslash"}"
+  text="${text//\"/"$backslash\""}"
+  text="${text//$'\n'/"${backslash}n"}"
+  text="${text//$'\t'/ }"
+  printf '"%s"' "${text//[[:cntrl:]]/}"
+}
+
+say() {
+  if [[ -n "$TALK" ]]; then event say text "$(words "$1" "$2")"; else words "$1" "$2" | fold -s -w 80; fi
+}
+gap() { [[ -n "$TALK" ]] || echo; }
+# The same as a paragraph, after an empty line.
 tell() {
-  echo
-  say "$1" "$2" | fold -s -w 80
+  gap
+  say "$1" "$2"
+}
+# Where to find something again: the command $1 (with an argument, $2), or what $3 and $4 call it, in English
+# and German, for somebody who has the menu in a window.
+command_or_menu() {
+  if [[ -n "$TALK" ]]; then words "\"$3\"" "„$4“"; else words "the command $1${2:+ $2}" "dem Befehl $1${2:+ $2}"; fi
 }
 # What is wrong, and the end.
 stop() {
-  echo >&2
-  say "$1" "$2" | fold -s -w 80 >&2
+  if [[ -n "$TALK" ]]; then
+    event stop text "$(words "$1" "$2")"
+  else
+    echo >&2
+    words "$1" "$2" | fold -s -w 80 >&2
+  fi
   exit 1
 }
+# The words of another program, from standard input, harmless to a terminal.
+show() {
+  local line
+  if [[ -z "$TALK" ]]; then
+    terminal_safe
+    return
+  fi
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ -n "${line//[[:space:]]/}" ]]; then event output text "$line"; fi
+  done
+}
 
-# One line of the person's into ANSWER; $3 is what Enter alone means.
+# One line of the person's into ANSWER; $3 is what Enter alone means. $4: secret or next (event, above).
 ANSWER=""
 ask() {
   local prompt
-  prompt="$(say "$1" "$2")"
-  printf '\n%s%s: ' "$prompt" "${3:+ [$3]}"
+  prompt="$(words "$1" "$2")"
+  if [[ -n "$TALK" ]]; then event question kind "${4:-text}" text "$prompt" default "${3:-}"; else printf '\n%s%s: ' "$prompt" "${3:+ [$3]}"; fi
+  # A secret is not shown while it is typed.
+  if [[ "${4:-}" == secret && -t 0 ]]; then stty -echo; fi
   if ! IFS= read -r ANSWER && [[ -z "$ANSWER" ]]; then
     stop "There is nobody to answer. Start it with docker run -it, in a terminal." "Es ist niemand da, der antwortet. Starte es mit docker run -it, in einem Terminal."
+  fi
+  if [[ "${4:-}" == secret && -t 0 ]]; then
+    stty echo
+    echo
   fi
   # Without blanks around it, and without what a terminal sends for an arrow key.
   ANSWER="$(tr -d '\000-\037\177' <<<"$ANSWER" | sed 's/^ *//; s/ *$//')"
@@ -83,18 +153,28 @@ ask() {
 # A question with numbered answers: the question, the number Enter alone means, then each answer, all in
 # English and German. The number chosen is in ANSWER.
 choose() {
-  local en="$1" de="$2" default="$3" n=0 count lines
+  local en="$1" de="$2" default="$3" n=0 count lines answers=""
   shift 3
   count=$(($# / 2))
-  tell "$en" "$de"
+  if [[ -z "$TALK" ]]; then tell "$en" "$de"; fi
   while [[ $# -gt 0 ]]; do
     n=$((n + 1))
-    lines="$(say "$1" "$2" | fold -s -w 74)"
-    printf '\n  %s  %s\n' "$n" "${lines//$'\n'/$'\n'     }"
+    if [[ -n "$TALK" ]]; then
+      answers="$answers${answers:+,}$(json "$(words "$1" "$2")")"
+    else
+      lines="$(words "$1" "$2" | fold -s -w 74)"
+      printf '\n  %s  %s\n' "$n" "${lines//$'\n'/$'\n'     }"
+    fi
     shift 2
   done
   while :; do
-    ask "Number" "Nummer" "$default"
+    if [[ -n "$TALK" ]]; then
+      event question kind choose text "$(words "$en" "$de")" default "$default" answers "$answers"
+      IFS= read -r ANSWER || exit 1
+      ANSWER="${ANSWER:-$default}"
+    else
+      ask "Number" "Nummer" "$default"
+    fi
     if [[ "$ANSWER" =~ ^[1-9]$ ]] && ((ANSWER <= count)); then return 0; fi
     say "A number from 1 to $count, please." "Bitte eine Zahl von 1 bis $count."
   done
@@ -102,7 +182,7 @@ choose() {
 # $3: what Enter alone means, yes when it is left out.
 yes_or_no() {
   while :; do
-    ask "$1 (y/n)" "$2 (j/n)" "${3:-$(say y j)}"
+    if [[ -n "$TALK" ]]; then ask "$1" "$2" "${3:-y}" yes; else ask "$1 (y/n)" "$2 (j/n)" "${3:-$(words y j)}"; fi
     case "$ANSWER" in
       y | Y | j | J | yes | Yes | ja | Ja) return 0 ;;
       n | N | no | No | nein | Nein) return 1 ;;
@@ -115,27 +195,35 @@ yes_or_no() {
 step() {
   local en="$1" de="$2" worker seconds=0 code=0
   shift 2
-  printf '%s ' "$(say "$en …" "$de …")"
+  if [[ -n "$TALK" ]]; then event step text "$(words "$en" "$de")"; else printf '%s ' "$(words "$en …" "$de …")"; fi
   printf '\n== %s: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$en" >>"$LOG"
   "$@" >>"$LOG" 2>&1 </dev/null &
   worker=$!
   while kill -0 "$worker" 2>/dev/null; do
     sleep 1
     seconds=$((seconds + 1))
-    if ((seconds % 5 == 0)); then printf '.'; fi
+    if [[ -z "$TALK" ]] && ((seconds % 5 == 0)); then printf '.'; fi
   done
   wait "$worker" || code=$?
   if ((code == 0)); then
-    say " done" " fertig"
+    if [[ -n "$TALK" ]]; then event "done"; else say " done" " fertig"; fi
     return 0
   fi
-  say " that did not work:" " das hat nicht geklappt:"
-  tail -n 12 "$LOG" | terminal_safe | sed 's/^/    /'
+  if [[ -n "$TALK" ]]; then
+    event failed text "$(tail -n 12 "$LOG" | terminal_safe)"
+  else
+    say " that did not work:" " das hat nicht geklappt:"
+    tail -n 12 "$LOG" | terminal_safe | sed 's/^/    /'
+  fi
   return "$code"
 }
 
 # A link, and the same as a picture for a phone's camera.
 show_link() {
+  if [[ -n "$TALK" ]]; then
+    event link url "$1" picture "$(qrencode -t SVG -m 2 -o - -- "$1")"
+    return
+  fi
   printf '\n    %s\n\n' "$1"
   qrencode -t ANSIUTF8 -m 2 -- "$1"
 }
@@ -165,6 +253,7 @@ again() {
     --label "$ROLE=server" --log-driver none \
     --volume "$SOCKET:/var/run/docker.sock" --volume "$VOLUME:/tilee" --volume "$folder:$folder" ${backup[@]+"${backup[@]}"} \
     --env "TILEE_FOLDER=$folder" --env "TILEE_IMAGE=$image" --env "TILEE_LANGUAGE=$LANGUAGE" --env "TILEE_IMAGES=${TILEE_IMAGES:-}" \
+    --env "TILEE_TALK=$TALK" --env "TILEE_ADDRESS=${TILEE_ADDRESS:-}" \
     --env "BOARD_DOCKER_SOCKET=$SOCKET" --env BOARD_HOST_NETWORK=1 --env "TERM=${TERM:-xterm}" \
     ${OFFICIAL_BUILD_REPOSITORY:+--env "OFFICIAL_BUILD_REPOSITORY=$OFFICIAL_BUILD_REPOSITORY"} \
     "$image" "$@"
@@ -173,7 +262,7 @@ again() {
 first() {
   local version id image
   if ! version="$(docker version --format '{{.Server.Version}}' 2>&1)"; then
-    printf '%s\n' "$version" | terminal_safe >&2
+    show <<<"$version" >&2
     stop "Docker of this machine cannot be reached. Start it as the guide says, with -v /var/run/docker.sock:/var/run/docker.sock, and as somebody who may use Docker." \
       "Das Docker dieses Rechners ist nicht zu erreichen. Starte es wie in der Anleitung, mit -v /var/run/docker.sock:/var/run/docker.sock, und als jemand, der Docker benutzen darf."
   fi
@@ -215,7 +304,7 @@ newest_image() {
   say "Looking for the newest release" "Suche nach der neuesten Version"
   docker pull --quiet "$name:latest" >/dev/null || stop "The newest release cannot be fetched now. Nothing was changed." "Die neueste Version lässt sich gerade nicht holen. Nichts wurde geändert."
   version="$(docker image inspect -f '{{with .Config.Labels}}{{index . "org.opencontainers.image.version"}}{{end}}' "$name:latest")"
-  "$here/official-build" get --version "$version" server | terminal_safe \
+  "$here/official-build" get --version "$version" server | show \
     || stop "The newest release was not taken (see above). Nothing was changed." "Die neueste Version wurde nicht übernommen (siehe oben). Nichts wurde geändert."
 }
 
@@ -228,6 +317,10 @@ on_desktop() { [[ "$(docker info --format '{{.OperatingSystem}}' 2>/dev/null)" =
 
 # This machine's address in its own network, or on the internet.
 own_address() {
+  if [[ "${TILEE_ADDRESS:-}" =~ ^[0-9.]+$ ]] && _subnet_ipv4 "$TILEE_ADDRESS"; then
+    printf '%s\n' "$TILEE_ADDRESS"
+    return 0
+  fi
   if on_desktop; then return 0; fi
   ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n 1
 }
@@ -496,6 +589,19 @@ open_ = {k.rsplit(":", 1)[-1] for k, on in (json.load(sys.stdin).get("AllowFunne
 sys.exit(0 if {"443", "8443"} <= open_ else 1)' 2>/dev/null
 }
 
+# Runs $1…, which shows a link and waits until somebody has been there. Of what it says a program gets the
+# links alone, as links; the sentences around them are here already.
+with_links() {
+  local line
+  if [[ -z "$TALK" ]]; then
+    "$@"
+    return
+  fi
+  "$@" 2>&1 </dev/null | while IFS= read -r line; do
+    if [[ "$line" =~ https://[^[:space:]]+ ]]; then show_link "${BASH_REMATCH[0]}"; fi
+  done
+}
+
 # Signs this machine in at Tailscale, opens the two ports and sets NAME and TILES to what it is called.
 open_tunnel() {
   tell "Now Tailscale. Open the link it shows on any device and sign in; a new account is made there too, for example with your Google, Apple or GitHub account." \
@@ -507,13 +613,13 @@ open_tunnel() {
     tries=$((tries + 1))
   done
   while [[ "$(tunnel_says BackendState)" != Running ]]; do
-    tunnel up --qr --accept-dns=false --hostname=tilee || true
+    with_links tunnel up "$([[ -n "$TALK" ]] && echo --qr=false || echo --qr)" --accept-dns=false --hostname=tilee || true
     [[ "$(tunnel_says BackendState)" == Running ]] || yes_or_no "This machine is not signed in there yet. Try again?" "Dieser Rechner ist dort noch nicht angemeldet. Nochmal versuchen?" || exit 1
   done
   tell "Signed in. Tailscale now has to allow that this machine is reached from the internet (it calls that Funnel). If it shows a link, open it and agree." \
     "Angemeldet. Jetzt muss Tailscale erlauben, dass dieser Rechner aus dem Internet erreichbar ist (dort heißt das Funnel). Zeigt es einen Link, dann öffne ihn und stimme zu."
   while :; do
-    tunnel funnel --bg --yes --https=443 http://hub:4400 && tunnel funnel --bg --yes --https=8443 http://hub:4401 || true
+    with_links tunnel funnel --bg --yes --https=443 http://hub:4400 && with_links tunnel funnel --bg --yes --https=8443 http://hub:4401 || true
     if tunnel_open; then break; fi
     yes_or_no "It is not allowed yet. Try again?" "Es ist noch nicht erlaubt. Nochmal versuchen?" || exit 1
   done
@@ -524,7 +630,7 @@ open_tunnel() {
   if [[ -n "$(tunnel_says Self.KeyExpiry)" ]]; then
     tell "One more thing, or the way in ends in half a year: open https://login.tailscale.com/admin/machines, press the three dots beside \"tilee\" and choose \"Disable key expiry\"." \
       "Eins noch, sonst endet der Zugang in einem halben Jahr: Öffne https://login.tailscale.com/admin/machines, drücke auf die drei Punkte neben „tilee“ und wähle „Disable key expiry“."
-    ask "Enter when that is done" "Enter, wenn das erledigt ist"
+    ask "$([[ -n "$TALK" ]] && echo "That is done" || echo "Enter when that is done")" "$([[ -n "$TALK" ]] && echo "Das ist erledigt" || echo "Enter, wenn das erledigt ist")" "" next
   fi
 }
 
@@ -594,7 +700,7 @@ reachable() {
       ;;
     tailscale)
       if ! step "Waiting until $(url_now) can be reached from the internet (the first time up to ten minutes)" "Warte, bis $(url_now) aus dem Internet erreichbar ist (beim ersten Mal bis zu zehn Minuten)" patiently "$1" answers_outside; then
-        say "✗ $(url_now) cannot be reached yet. A new name at Tailscale can take a while: try the command check later." "✗ $(url_now) ist noch nicht erreichbar. Ein neuer Name bei Tailscale kann dauern: Versuche später den Befehl check."
+        say "✗ $(url_now) cannot be reached yet. A new name at Tailscale can take a while: look again later." "✗ $(url_now) ist noch nicht erreichbar. Ein neuer Name bei Tailscale kann dauern: Prüfe es später noch einmal."
         return 1
       fi
       say "✓ Tilee is reachable from everywhere: $(url_now)" "✓ Tilee ist von überall erreichbar: $(url_now)"
@@ -606,16 +712,16 @@ reachable() {
     *)
       if ! step "Waiting for the certificate of $(url_now)" "Warte auf das Zertifikat für $(url_now)" patiently "$1" answers_here; then
         trouble="$(certificate_trouble)"
-        say "✗ There is no certificate for $(url_now) yet, so nobody gets in. Most often this machine cannot be called from the internet on ports 80 and 443: look at the router or the provider's firewall, and at where the name leads. Caddy goes on trying by itself; the command check looks again." \
-          "✗ Für $(url_now) gibt es noch kein Zertifikat, also kommt niemand herein. Meist ist dieser Rechner aus dem Internet auf den Ports 80 und 443 nicht erreichbar: Sieh am Router oder in der Firewall des Anbieters nach, und wohin der Name führt. Caddy versucht es von selbst weiter; der Befehl check sieht wieder nach." | fold -s -w 80
-        if [[ -n "$trouble" ]]; then printf '    %s\n' "$trouble"; fi
+        say "✗ There is no certificate for $(url_now) yet, so nobody gets in. Most often this machine cannot be called from the internet on ports 80 and 443: look at the router or the provider's firewall, and at where the name leads. It goes on trying by itself: look again later." \
+          "✗ Für $(url_now) gibt es noch kein Zertifikat, also kommt niemand herein. Meist ist dieser Rechner aus dem Internet auf den Ports 80 und 443 nicht erreichbar: Sieh am Router oder in der Firewall des Anbieters nach, und wohin der Name führt. Es versucht es von selbst weiter: Prüfe es später noch einmal."
+        if [[ -n "$trouble" ]]; then show <<<"    $trouble"; fi
         return 1
       fi
       # The authority called this machine from outside before it signed, on port 80 or 443.
       say "✓ $(url_now) has its certificate: this machine can be called from the internet" "✓ $(url_now) hat sein Zertifikat: Dieser Rechner ist aus dem Internet erreichbar"
       if [[ "$(tiles_url_now)" == *:8443 ]]; then
         say "! Nobody checked port 8443 from outside, which brings the tiles. If the page opens on a phone without Wi-Fi and the tiles stay empty, that port is closed." \
-          "! Port 8443, über den die Kacheln kommen, hat niemand von außen geprüft. Geht die Seite auf einem Handy ohne WLAN auf und bleiben die Kacheln leer, dann ist dieser Port zu." | fold -s -w 80
+          "! Port 8443, über den die Kacheln kommen, hat niemand von außen geprüft. Geht die Seite auf einem Handy ohne WLAN auf und bleiben die Kacheln leer, dann ist dieser Port zu."
       fi
       ;;
   esac
@@ -625,25 +731,25 @@ is_healthy() { [[ "$(docker container inspect -f '{{if .State.Health}}{{.State.H
 
 check() {
   local bad=0 newest
-  echo
+  gap
   if patiently 30 is_healthy; then
     say "✓ The server runs ($(version_of "$FOLDER"))" "✓ Der Server läuft ($(version_of "$FOLDER"))"
   else
     say "✗ The server does not run. Its last words:" "✗ Der Server läuft nicht. Seine letzten Worte:"
-    { docker logs --tail 8 "$HUB_CONTAINER" 2>&1 || true; } | terminal_safe | sed 's/^/    /'
+    { docker logs --tail 8 "$HUB_CONTAINER" 2>&1 || true; } | sed 's/^/    /' | show
     bad=1
   fi
   if container_running "$PROVISIONER_CONTAINER" && ! container_restarting "$PROVISIONER_CONTAINER"; then
     say "✓ Workspaces are made by themselves" "✓ Arbeitsbereiche entstehen von selbst"
   else
-    say "✗ The part that makes workspaces does not run; start it with: shell scripts/up --no-build" "✗ Der Teil, der die Arbeitsbereiche macht, läuft nicht; starte ihn mit: shell scripts/up --no-build"
+    say "✗ The part that makes workspaces does not run$([[ -n "$TALK" ]] || echo "; start it with: shell scripts/up --no-build")" "✗ Der Teil, der die Arbeitsbereiche macht, läuft nicht$([[ -n "$TALK" ]] || echo "; starte ihn mit: shell scripts/up --no-build")"
     bad=1
   fi
   reachable 60 || bad=1
   if [[ "${TILEE_IMAGES:-}" != here ]]; then
     newest="$(curl --silent --max-time 5 --output /dev/null --write-out '%{redirect_url}' "https://github.com/$OFFICIAL_REPOSITORY/releases/latest" 2>/dev/null | sed -n 's#.*/tag/v\([0-9][0-9A-Za-z.-]*\)$#\1#p')"
     if [[ -n "$newest" && "$newest" != "$(version_of "$FOLDER")" ]]; then
-      say "! Version $newest is out: the command update brings it" "! Version $newest ist da: Der Befehl update holt sie"
+      say "! Version $newest is out: you get it with $(command_or_menu update "" "Update it" "Aktualisieren")" "! Version $newest ist da: Du holst sie mit $(command_or_menu update "" "Update it" "Aktualisieren")"
     fi
   fi
   exit "$bad"
@@ -667,7 +773,7 @@ need_set_up() {
 # The way people had before, after a change that was broken off or did not work.
 way_back() {
   trap - EXIT
-  echo
+  gap
   mv "$FOLDER/.env.before" "$FOLDER/.env"
   compose down --remove-orphans >>"$LOG" 2>&1 || true
   step "Going back to how it was" "Stelle den alten Zustand wieder her" "$FOLDER/scripts/up" --no-build || true
@@ -728,7 +834,7 @@ setup() {
   if [[ "$WAY" == tailscale ]]; then NAME=not-yet.invalid TILES=not-yet.invalid:8443; fi
   write_way
   if ! said="$(compose config --quiet 2>&1)"; then
-    terminal_safe <<<"$said" >&2
+    show <<<"$said" >&2
     mv "$FOLDER/.env.before" "$FOLDER/.env"
     stop "Docker Compose does not take these settings (see above); one of the compose files you added yourself may not fit this way. Nothing was changed." \
       "Docker Compose nimmt diese Einstellungen nicht an (siehe oben); vielleicht passt eine Compose-Datei, die du selbst ergänzt hast, nicht zu diesem Weg. Nichts wurde geändert."
@@ -743,7 +849,7 @@ setup() {
     write_way
   fi
   tell "That was all you had to do. The rest takes some minutes." "Das war alles, was du tun musstest. Der Rest dauert ein paar Minuten."
-  echo
+  gap
   if ((again_now == 0)); then
     step "Fetching Tilee and checking its signature" "Hole Tilee und prüfe seine Signatur" fetch_images "$FOLDER" || exit 1
   fi
@@ -763,7 +869,7 @@ setup() {
     tell "Tilee runs, with the accounts that were on this machine before: $(url_now)" "Tilee läuft, mit den Konten, die es auf diesem Rechner schon gab: $(url_now)"
     exit "$fine"
   fi
-  link="$(hub_admin invite --handle "$handle" 2>>"$LOG" | tail -n 1)" || stop "Your invitation could not be made; try the command invite $handle." "Deine Einladung ließ sich nicht machen; versuche den Befehl invite $handle."
+  link="$(hub_admin invite --handle "$handle" 2>>"$LOG" | tail -n 1)" || stop "Your invitation could not be made; try it with $(command_or_menu invite "$handle" "Invite somebody" "Jemanden einladen")." "Deine Einladung ließ sich nicht machen; versuche es mit $(command_or_menu invite "$handle" "Invite somebody" "Jemanden einladen")."
   if [[ "$WAY" == home ]]; then
     tell "Tilee runs. This link is your own way in: open it$([[ "$NAME" == localhost ]] && echo " on this machine" || echo " on a device in your home network") and choose a password." \
       "Tilee läuft. Dieser Link ist dein eigener Zugang: Öffne ihn$([[ "$NAME" == localhost ]] && echo " auf diesem Rechner" || echo " auf einem Gerät in deinem Heimnetz") und wähle ein Passwort."
@@ -772,10 +878,14 @@ setup() {
       "Tilee läuft. Dieser Link ist dein eigener Zugang: Öffne ihn auf dem Handy mit ausgeschaltetem WLAN, dann siehst du auch, dass es von außen geht, und wähle ein Passwort."
   fi
   show_link "$link"
-  tell "The page then asks which AI you use. Press \"I don't have any of these\": this server has OpenCode instead, which takes a key of many providers. Give it yours with the command ai $handle." \
-    "Die Seite fragt dich dann, welche KI du nutzt. Drücke auf „Ich habe keins davon“: Dieser Server hat stattdessen OpenCode, das Schlüssel vieler Anbieter nimmt. Gib ihm deinen mit dem Befehl ai $handle."
-  tell "You invite your family with the command invite, or on the page in Settings, Accounts. Leave this machine on: after a restart Tilee starts by itself." \
-    "Deine Familie lädst du mit dem Befehl invite ein oder auf der Seite, in den Einstellungen unter Konten. Lass diesen Rechner an: Nach einem Neustart startet Tilee von selbst."
+  tell "The page then asks which AI you use. Press \"I don't have any of these\": this server has OpenCode instead, which takes a key of many providers. Give it yours with $(command_or_menu ai "$handle" "Connect an AI for somebody" "Für jemanden eine KI verbinden")." \
+    "Die Seite fragt dich dann, welche KI du nutzt. Drücke auf „Ich habe keins davon“: Dieser Server hat stattdessen OpenCode, das Schlüssel vieler Anbieter nimmt. Gib ihm deinen mit $(command_or_menu ai "$handle" "Connect an AI for somebody" "Für jemanden eine KI verbinden")."
+  tell "You invite your family with $(command_or_menu invite "" "Invite somebody" "Jemanden einladen"), or on the page in Settings, Accounts. Leave this machine on: after a restart Tilee starts by itself." \
+    "Deine Familie lädst du mit $(command_or_menu invite "" "Invite somebody" "Jemanden einladen") ein oder auf der Seite, in den Einstellungen unter Konten. Lass diesen Rechner an: Nach einem Neustart startet Tilee von selbst."
+  if on_desktop; then
+    tell "Two things of this computer's: in Docker Desktop, Settings, General, switch on \"Start Docker Desktop when you sign in to your computer\"; and let the computer not go to sleep, or nobody gets in meanwhile." \
+      "Zwei Dinge an diesem Computer: Schalte in Docker Desktop unter Settings, General „Start Docker Desktop when you sign in to your computer“ ein, und lass den Computer nicht in den Ruhezustand gehen, sonst kommt solange niemand herein."
+  fi
   exit "$fine"
 }
 
@@ -796,16 +906,56 @@ password() {
   show_link "$link"
 }
 
+# Puts a key from standard input where OpenCode has its keys, for the provider that is named, beside what is
+# there: the same as `opencode auth login` writes, without its questions.
+KEEP_KEY='import json, os, sys
+file = os.path.expanduser("~/.local/share/opencode/auth.json")
+os.makedirs(os.path.dirname(file), mode=0o700, exist_ok=True)
+try:
+    with open(file) as f: keys = json.load(f)
+except (OSError, ValueError): keys = {}
+keys[sys.argv[1]] = {"type": "api", "key": sys.stdin.readline().strip()}
+with open(os.open(file + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f: json.dump(keys, f, indent=2)
+os.replace(file + ".new", file)'
+
 # OpenCode is the one agent program of the published workspace image, and has no sign-in in the page.
 ai() {
-  local running
+  local running provider from
   [[ -n "${1:-}" ]] || stop "Whose AI? Name the user name: ai ann" "Wessen KI? Nenne den Benutzernamen: ai anna"
   check_handle "$1"
   set_names "$1"
   container_exists "$CONTAINER" || stop "$1 has no workspace yet. It is made when the invitation is accepted." "$1 hat noch keinen Arbeitsbereich. Er entsteht, wenn die Einladung angenommen wird."
   container_running "$CONTAINER" || step "Waking the workspace" "Wecke den Arbeitsbereich" hub_admin wake "$1" || exit 1
-  tell "Choose the provider you have a key of, then paste the key. It stays in the workspace of $1, on this machine." "Wähle den Anbieter, von dem du einen Schlüssel hast, und füge dann den Schlüssel ein. Er bleibt im Arbeitsbereich von $1, auf diesem Rechner."
-  "$FOLDER/scripts/ws" "$1" --as opencode opencode auth login || exit 1
+  choose "Whose key do you have?" "Von wem hast du einen Schlüssel?" 1 \
+    "OpenRouter: one key for the models of many providers" "OpenRouter: ein Schlüssel für die Modelle vieler Anbieter" \
+    "OpenAI" "OpenAI" "Anthropic" "Anthropic" "Google" "Google" "Mistral" "Mistral" \
+    "Another provider" "Ein anderer Anbieter"
+  # And where the provider has its keys.
+  case "$ANSWER" in
+    1) provider=openrouter from=openrouter.ai/settings/keys ;;
+    2) provider=openai from=platform.openai.com/api-keys ;;
+    3) provider=anthropic from=console.anthropic.com/settings/keys ;;
+    4) provider=google from=aistudio.google.com/apikey ;;
+    5) provider=mistral from=console.mistral.ai/api-keys ;;
+    *) provider="" from="" ;;
+  esac
+  # OpenCode's own questions know them all, and what some want beside a key.
+  if [[ -z "$provider" && -z "$TALK" ]]; then
+    "$FOLDER/scripts/ws" "$1" --as opencode opencode auth login || exit 1
+  else
+    while [[ -z "$provider" ]]; do
+      ask "The provider's name at OpenCode, such as groq or deepseek (https://models.dev has them all)" "Wie der Anbieter bei OpenCode heißt, etwa groq oder deepseek (https://models.dev hat alle)"
+      provider="$(tr '[:upper:]' '[:lower:]' <<<"$ANSWER")"
+      [[ "$provider" =~ ^[a-z0-9][a-z0-9-]{0,59}$ ]] || provider=""
+    done
+    while :; do
+      ask "The key${from:+ (from https://$from )}. It stays in the workspace of $1, on this machine" "Der Schlüssel${from:+ (von https://$from )}. Er bleibt im Arbeitsbereich von $1, auf diesem Rechner" "" secret
+      if [[ "$ANSWER" =~ ^[[:graph:]]{8,}$ ]]; then break; fi
+      say "That is no key: it is one long word." "Das ist kein Schlüssel: Er ist ein einziges langes Wort."
+    done
+    "$FOLDER/scripts/ws" "$1" --as opencode python3 -I -c "$KEEP_KEY" "$provider" <<<"$ANSWER" >>"$LOG" 2>&1 \
+      || stop "The key could not be put into the workspace." "Der Schlüssel ließ sich nicht in den Arbeitsbereich legen."
+  fi
   # The workspace looks at its agents' sign-ins when it starts, and otherwise once an hour.
   if hub_admin busy "$1" >>"$LOG" 2>&1; then
     step "Starting the workspace anew, so that it takes notice" "Starte den Arbeitsbereich neu, damit er es merkt" docker restart "$CONTAINER" || exit 1
@@ -820,6 +970,18 @@ ai_is_there() { hub_admin agents "$1" 2>/dev/null | grep '^opencode ' | grep -qv
 
 backup() {
   local target="${1:-$FOLDER/backups}"
+  # A program takes the backup out of here, into a folder of the person's that Docker may not see.
+  if [[ -n "$TALK" && -z "${1:-}" ]]; then
+    target="$FOLDER/backup-to-take"
+    rm -rf "$target"
+    step "Backing up" "Sichere" "$FOLDER/scripts/backup" "$target" --files || exit 1
+    event question kind take text "backup-to-take"
+    IFS= read -r ANSWER || ANSWER=""
+    rm -rf "$target"
+    [[ -n "$ANSWER" ]] || exit 1
+    tell "The backup is in $ANSWER. Keep it readable by you alone: it holds everybody's boards and data." "Die Sicherung liegt in $ANSWER. Halte sie so, dass nur du sie lesen kannst: Darin sind die Boards und Daten aller."
+    return
+  fi
   step "Backing up" "Sichere" "$FOLDER/scripts/backup" "$target" --files || exit 1
   if [[ -n "${1:-}" ]]; then
     tell "The backup is in $target. Keep it readable by you alone: it holds everybody's boards and data." "Die Sicherung liegt in $target. Halte sie so, dass nur du sie lesen kannst: Darin sind die Boards und Daten aller."
@@ -845,7 +1007,7 @@ update() {
     return 0
   fi
   tell "From version $old to $new. Everybody can go on using their board meanwhile; it reloads by itself." "Von Version $old auf $new. Alle können ihr Board weiter benutzen; es lädt sich von selbst neu."
-  echo
+  gap
   # Only the backup before the last update is kept, in a folder of its own.
   rm -rf "$FOLDER/before-update.new"
   step "Backing up first" "Sichere zuerst" "$FOLDER/scripts/backup" "$FOLDER/before-update.new" || exit 1
@@ -861,7 +1023,7 @@ update() {
   # 4: some were in use and stay as they are until the next time.
   step "Bringing the workspaces up to date" "Bringe die Arbeitsbereiche auf den Stand" "$FOLDER/scripts/update-workspaces" || code=$?
   if ((code == 4)); then
-    tell "Some workspaces were in use and were left as they are. Run update-workspaces later: shell scripts/update-workspaces" "Einige Arbeitsbereiche wurden gerade benutzt und blieben, wie sie sind. Hol es später nach: shell scripts/update-workspaces"
+    tell "Some workspaces were in use and were left as they are. $([[ -n "$TALK" ]] && echo "The next update brings them along." || echo "Run update-workspaces later: shell scripts/update-workspaces")" "Einige Arbeitsbereiche wurden gerade benutzt und blieben, wie sie sind. $([[ -n "$TALK" ]] && echo "Die nächste Aktualisierung holt sie nach." || echo "Hol es später nach: shell scripts/update-workspaces")"
   elif ((code != 0)); then
     exit "$code"
   fi
@@ -878,6 +1040,9 @@ open_shell() {
 }
 
 menu() {
+  local last=()
+  # Somebody with a window has it closed instead, and no terminal.
+  [[ -n "$TALK" ]] || last=("A shell, for everything else" "Eine Shell, für alles andere" "Nothing" "Nichts")
   choose "Your Tilee $(version_of "$FOLDER") is at $(url_now). What next?" "Dein Tilee $(version_of "$FOLDER") ist unter $(url_now). Was möchtest du?" 1 \
     "Check whether everything works" "Prüfen, ob alles geht" \
     "Invite somebody" "Jemanden einladen" \
@@ -886,8 +1051,7 @@ menu() {
     "Change how people get to it" "Ändern, wie alle hierher kommen" \
     "Back up now" "Jetzt sichern" \
     "Update it" "Aktualisieren" \
-    "A shell, for everything else" "Eine Shell, für alles andere" \
-    "Nothing" "Nichts"
+    ${last[@]+"${last[@]}"}
   case "$ANSWER" in
     1) check ;;
     2) invite ;;
@@ -924,7 +1088,7 @@ second() {
   rm -f "$MOUNTED/$probe"
   chmod 700 "$FOLDER"
   export BOARD_ENV_FILE="$FOLDER/.env"
-  if [[ -z "$LANGUAGE" ]]; then LANGUAGE="$(cat "$FOLDER/.language" 2>/dev/null || true)"; fi
+  if [[ -z "$LANGUAGE" ]]; then LANGUAGE="$(cat "$FOLDER/.language" 2>/dev/null || echo "${TALK:+en}")"; fi
   if [[ "$LANGUAGE" != de && "$LANGUAGE" != en ]]; then
     LANGUAGE=""
     printf '\n  1  English\n  2  Deutsch\n'

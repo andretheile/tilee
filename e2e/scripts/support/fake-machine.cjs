@@ -12,7 +12,11 @@ module.exports = (name, dir) => {
   const args = process.argv.slice(2);
   const line = args.join(' ');
   const s = JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8'));
-  const save = () => fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify(s));
+  // In one step, as another stand-in may read it just then: the program waits for one while another works.
+  const save = () => {
+    fs.writeFileSync(path.join(dir, `state.${process.pid}`), JSON.stringify(s));
+    fs.renameSync(path.join(dir, `state.${process.pid}`), path.join(dir, 'state.json'));
+  };
   const answer = (text = '', code = 0) => {
     if (text !== '') process.stdout.write(`${text}\n`);
     process.exit(code);
@@ -58,6 +62,7 @@ module.exports = (name, dir) => {
   }
   if (name === 'update-workspaces') answer('', s.faults.includes('in-use') ? 4 : 0);
   if (name === 'ws') {
+    if (args.includes('python3')) s.typed = fs.readFileSync(0, 'utf8');
     s.signedIn = true;
     save();
     answer('Login successful');

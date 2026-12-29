@@ -33,6 +33,8 @@ const FRESH = {
   accounts: [] as string[],
   signedIn: false,
   busy: false,
+  /** What a program in the workspace was given as its input. */
+  typed: '',
   link: 'https://tilee.example.org',
   log: '',
   newest: '9.9.9',
