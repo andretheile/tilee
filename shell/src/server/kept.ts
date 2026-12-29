@@ -53,8 +53,8 @@ const AGAIN = {
   'GET /api/lists': { on: ['shares'], sinceStream: true },
   // The key it is sealed for comes with the workspace's report of its keys.
   'GET /api/mailbox': { on: ['mailbox', 'secrets'], whileShown: true },
-  // An administrator switched the person's builder.
-  'GET /api/me': { on: ['builder'], onEveryPage: true },
+  // An administrator switched the person's builder, or the server's AI for them; or that came, or went.
+  'GET /api/me': { on: ['builder', 'server-ai'], onEveryPage: true },
   // Nobody but the person changes these, in the window that shows them.
   'GET /api/me/ask-stops': { on: [] },
   'GET /api/me/identities': { on: [] },

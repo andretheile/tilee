@@ -29,7 +29,7 @@ beforeEach(() => {
         sent.push({ url: `${method} ${url}`, answer: (now) => then(() => resolve(now as T)), fail: () => then(() => reject(new Error('no'))) });
       }),
   );
-  openStream({ up: () => {}, down: () => {}, stillWanted: async () => false });
+  openStream({ at: '/api/events', up: () => {}, down: () => {}, stillWanted: async () => false });
 });
 afterEach(() => vi.useRealTimers());
 

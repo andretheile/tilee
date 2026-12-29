@@ -18,13 +18,16 @@ export const talk = {
     'Dieser Chat kann nur reden: Er sieht nichts von deinem Board, ändert keine Kacheln und schaut nicht ins Internet.',
   '{model} answers, on a computer of whoever runs this server. They could read along.':
     'Es antwortet {model} auf einem Computer der Person, die diesen Server betreibt. Sie könnte mitlesen.',
+  'There is no AI for you here': 'Hier gibt es keine KI für dich',
+  'This chat works with the AI of this server, which your account may not use. Whoever runs the server can change that.':
+    'Dieser Chat arbeitet mit der KI dieses Servers, und dein Konto darf sie nicht nutzen. Ändern kann das, wer den Server betreibt.',
   // --- Eine Unterhaltung ---
   Conversation: 'Unterhaltung',
   'There is no answer to this yet.': 'Darauf gibt es noch keine Antwort.',
   'Stopped here.': 'Hier gestoppt.',
   'The answer was too long and ends here.': 'Die Antwort war zu lang und endet hier.',
   'The answer broke off here.': 'Hier ist die Antwort abgebrochen.',
-  'Another answer': 'Andere Antwort',
+  'Answer again': 'Nochmal antworten',
   'Thinking…': 'Denkt nach …',
   'One moment…': 'Einen Moment …',
   // --- Das Eingabefeld ---

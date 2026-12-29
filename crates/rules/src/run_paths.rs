@@ -75,6 +75,9 @@ const TABLE: &[(Kinds, &str, &str)] = &[
     // What others share with its person.
     (Chat, "GET PUT", "/api/shared/*/*/data"),
     (Chat, "GET", "/api/workspace/shown-notes"),
+    // What its person talked about with the server's model, when they ask it to look there.
+    (Chat, "GET", "/api/workspace/talks"),
+    (Chat, "GET", "/api/workspace/talks/*"),
     (Chat, "POST", "/api/workspace/runs/*/undo"),
     (Chat, "POST", "/api/rules"),
     (Builder, "POST", "/api/db/assistant-grants"),
@@ -162,6 +165,11 @@ mod tests {
             ("PUT", "/api/secrets/WEATHER_KEY", &[]),
             ("GET", "/api/workspace/asks/people/anna/todo", &[Assistant, Routine]),
             ("GET", "/api/workspace/asks/people", &[]),
+            // The assistant looks into the plain chat, and never talks there.
+            ("GET", "/api/workspace/talks", &[Assistant]),
+            ("GET", "/api/workspace/talks/talk0001", &[Assistant]),
+            ("GET", "/api/talks", &[]),
+            ("POST", "/api/talks/talk0001/lines", &[]),
             ("POST", "/api/library/check", &[Builder]),
             ("POST", "/api/workspace/look", &[Builder]),
             ("GET", "/api/workspace/look", &[]),

@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use tilee_kit::archive::{How, With};
 use tilee_kit::settings::Env;
-use tilee_kit::{Clock, Deleting, Kit, Log, Routes, Tuning, secrets};
+use tilee_kit::{By, Caller, Clock, Deleting, Kit, Log, Routes, Run, RunKind, Token, Tuning, secrets};
 use tilee_model::Model;
 use tilee_net::{Net, Parts};
 use tilee_stand_ins::{Asked, Reply, Web};
@@ -79,7 +79,9 @@ impl Hub {
         let tuning = Tuning::trial([].into(), [("talk".to_owned(), MOMENT)].into(), [].into());
         let kit = Kit::open(&env, tuning, clock.clone(), Log::new(Box::new(move |line| lines.lock().unwrap().push(line)))).unwrap();
         let model = Model::read(&kit, &env, &Net::new(Parts::default()).unwrap()).unwrap();
-        let routes = Talks::new(&kit, model, Box::new(|stream| stream)).routes();
+        let talks = Talks::new(&kit, model, Box::new(|stream| stream));
+        talks.asks_which_runs(|_, run| Ok(run == "board"));
+        let routes = talks.routes().and(runs());
         let hub = Self { router: routes.clone().serve(&kit), routes, kit, clock, service, log, _data: data };
         let [anna, ben, choir] = ["anna", "ben", "choir"].map(secrets::hash);
         hub.sql(format!(
@@ -101,7 +103,10 @@ impl Hub {
 
     async fn answers(&self, who: &str, method: &str, path: &str, body: Value) -> Response {
         let request = Request::builder().method(method).uri(path).header(header::HOST, "tilee.example").header(header::ORIGIN, PAGE);
-        let request = request.header(header::COOKIE, format!("__Host-board_session={who}"));
+        let request = match who.strip_prefix("br_") {
+            Some(_) => request.header(header::AUTHORIZATION, format!("Bearer {who}")),
+            None => request.header(header::COOKIE, format!("__Host-board_session={who}")),
+        };
         self.router.clone().call(request.body(if body.is_null() { Body::empty() } else { body.to_string().into() }).unwrap()).await.unwrap()
     }
 
@@ -149,6 +154,19 @@ impl Hub {
         let all = self.does(who, "GET", "/api/talks", Value::Null).await;
         all["talks"].as_array().unwrap().iter().map(|talk| talk["title"].as_str().unwrap().to_owned()).collect()
     }
+}
+
+/// Runs of Anna's agents: `br_board` is one of her assistant in the chat of her board, `br_tile` one in a chat about a tile.
+fn runs() -> Routes {
+    Routes::new().takes("br_", |Token { secret, .. }| async move {
+        let id = &secret["br_".len()..];
+        let kind = match id {
+            "routine" => RunKind::Routine("water".into()),
+            "builder" => RunKind::Builder,
+            _ => RunKind::Assistant,
+        };
+        Ok(Caller::new("anna", By::Run(Run { id: id.into(), kind }), |_| Ok(true)))
+    })
 }
 
 /// Nothing of what was said is in the log.
@@ -339,6 +357,34 @@ async fn whoever_may_not_ask_the_model_may_still_read() {
     assert_eq!(hub.refuses("anna", "POST", "/api/talks/talk0001/again", json!({})).await, "403 model_not_yours");
     assert_eq!(hub.lines(TALK).await.len(), 2);
     hub.does("anna", "DELETE", "/api/talks/talk0001", Value::Null).await;
+}
+
+#[tokio::test]
+async fn the_assistant_of_the_board_finds_what_its_person_talked_about() {
+    let hub = Hub::new().await;
+    hub.says(TALK, "line0001", "Which paint fits an old door?").await;
+    hub.clock.move_by(1000);
+    hub.says("talk0002", "line0001", "Where is the key?").await;
+    let titles = async |words: &str| {
+        let found = hub.does("br_board", "GET", &format!("/api/workspace/talks?words={words}"), Value::Null).await;
+        found["talks"].as_array().unwrap().iter().map(|talk| talk["id"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    assert_eq!((titles("").await, titles("PAINT%20door").await, titles("paint%20key").await), (vec!["talk0002".into(), TALK.into()], vec![TALK.to_owned()], vec![]));
+    let found = hub.does("br_board", "GET", "/api/workspace/talks?words=paint", Value::Null).await;
+    assert_eq!(found["talks"][0]["places"], json!([{ "role": "person", "at": NOON, "text": "Which paint fits an old door?" }]));
+    let whole = hub.does("br_board", "GET", "/api/workspace/talks/talk0001", Value::Null).await;
+    assert_eq!((&whole["title"], whole["lines"].as_array().unwrap().len()), (&json!("A warm welcome"), 2));
+    // No other run, and it does nothing there.
+    assert_eq!(hub.refuses("br_tile", "GET", "/api/workspace/talks", Value::Null).await, "403 board_chat_only");
+    for (who, method, path) in [
+        ("br_builder", "GET", "/api/workspace/talks"),
+        ("br_routine", "GET", "/api/workspace/talks/talk0001"),
+        ("br_board", "GET", "/api/talks"),
+        ("br_board", "DELETE", "/api/talks/talk0001"),
+        ("anna", "GET", "/api/workspace/talks"),
+    ] {
+        assert_eq!(hub.asks(who, method, path, Value::Null).await.0, 403, "{who} {method} {path}");
+    }
 }
 
 #[tokio::test]

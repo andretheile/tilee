@@ -138,6 +138,15 @@ async fn an_administrator_decides_who_may_use_the_model_of_the_server() {
     assert_eq!(gives("choir", true).await, (model(false), vec!["choir".to_owned()]));
     assert_eq!(who(&berta.asks("PUT", MODEL, json!({ "forChosen": true })).await.body), (model(true), vec!["choir".to_owned()]));
     assert_eq!([world.may_use_model("1").await, world.may_use_model("3").await], [false, true]);
+    // Whoever may not has no plain chat with it either, which their open pages hear.
+    assert_eq!(anna.sees("/api/me").await.get("plainChat"), None);
+    world.kit.work.settled().await;
+    let heard = world.hears();
+    gives("anna", true).await;
+    world.kit.work.settled().await;
+    let told = heard.lock().unwrap().clone();
+    assert_eq!((&told, &anna.sees("/api/me").await["plainChat"]), (&vec!["1 server-ai".to_owned(), "talks 1 talks".to_owned()], &json!(true)));
+    gives("anna", false).await;
     assert_eq!(gives("choir", false).await, (model(true), vec![]));
     assert!(!world.may_use_model("3").await);
     for (browser, path, body, status, code) in [

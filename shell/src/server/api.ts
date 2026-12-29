@@ -2860,6 +2860,8 @@ export type Me = {
   noPassword?: true;
   /** An administrator lets no agent build for them. */
   noBuilder?: true;
+  /** They may use the server's own model, and so have the plain chat with it at `/chat`. */
+  plainChat?: true;
   workspaceMode?: WorkspaceMode;
   terms?: TermsToAccept;
 };

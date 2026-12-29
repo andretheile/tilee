@@ -27,6 +27,7 @@ sendsBy(async <T,>(method: string, url: string, body?: unknown, again?: boolean)
 });
 
 const stream: StreamHolder = {
+  at: '/api/talks/events',
   up: () => {},
   down: () => {},
   // The answer says whether the hub is away or the session over.

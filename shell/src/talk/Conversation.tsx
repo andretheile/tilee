@@ -21,7 +21,7 @@ const HEIGHT_MAX = 200;
 interface Props {
   /** Null for a new one. */
   talk: string | null;
-  /** What the server's model is called; null while that is not known, or where the person may not use it. */
+  /** What the server's model is called; null where the person may not use it, or there is none. */
   model: string | null;
   /** The computer that has it is not there. */
   isAway: boolean;
@@ -35,8 +35,8 @@ export function Conversation({ talk, model, isAway, onGo }: Props) {
     if (talk !== null && !isLoaded) void load(talk);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it is opened
   }, [talk]);
-  const composer = <Composer talk={talk} writes={writes !== null} isAway={isAway} onSent={() => (follow.atEnd.current = true)} onGo={onGo} />;
-  if (talk === null) return <Beginning model={model} composer={composer} />;
+  const composer = model !== null && <Composer talk={talk} writes={writes !== null} isAway={isAway} onSent={() => (follow.atEnd.current = true)} onGo={onGo} />;
+  if (talk === null) return composer ? <Beginning model={model} composer={composer} /> : <NotForYou />;
   const isUnanswered = isLoaded && writes === null && lines.at(-1)?.role === 'person';
   return (
     <>
@@ -44,10 +44,10 @@ export function Conversation({ talk, model, isAway, onGo }: Props) {
         <div className="talk-lines">
           {!isLoaded && (error === null ? <LoadingRows /> : <p className="talk-note">{errorSentence(error)}</p>)}
           {lines.map((line, i) => (
-            <Line key={line.id} line={line} onAgain={i === lines.length - 1 && line.role === 'answer' && writes === null ? () => void again(talk) : null} />
+            <Line key={line.id} line={line} onAgain={i === lines.length - 1 && line.role === 'answer' && writes === null && model !== null ? () => void again(talk) : null} />
           ))}
           {writes && <Writes writes={writes} />}
-          {isUnanswered && (
+          {isUnanswered && model !== null && (
             <div className="talk-failed" role="alert">
               <p>{failed === null ? t('There is no answer to this yet.') : errorSentence(failed)}</p>
               <button type="button" className="button button-small" onClick={() => void again(talk)}>
@@ -58,13 +58,13 @@ export function Conversation({ talk, model, isAway, onGo }: Props) {
           )}
         </div>
       </div>
-      <footer className="talk-foot">{composer}</footer>
+      <footer className="talk-foot">{composer || <p className="talk-note">{whyNot()}</p>}</footer>
     </>
   );
 }
 
 /** A new conversation, with what a person has to know before the first word: whom they ask, and what this cannot do. */
-function Beginning({ model, composer }: { model: string | null; composer: React.ReactNode }) {
+function Beginning({ model, composer }: { model: string; composer: React.ReactNode }) {
   const name = useAccount()?.user.name.split(' ')[0];
   return (
     <div className="talk-beginning">
@@ -72,7 +72,20 @@ function Beginning({ model, composer }: { model: string | null; composer: React.
       {composer}
       <div className="talk-about">
         <p>{t('This chat only talks: it sees nothing of your board, changes no tiles and does not look on the internet.')}</p>
-        {model && <p>{t('{model} answers, on a computer of whoever runs this server. They could read along.', { model })}</p>}
+        <p>{t('{model} answers, on a computer of whoever runs this server. They could read along.', { model })}</p>
+      </div>
+    </div>
+  );
+}
+
+const whyNot = (): string => t('This chat works with the AI of this server, which your account may not use. Whoever runs the server can change that.');
+
+function NotForYou() {
+  return (
+    <div className="talk-beginning">
+      <h2>{t('There is no AI for you here')}</h2>
+      <div className="talk-about">
+        <p>{whyNot()}</p>
       </div>
     </div>
   );
@@ -93,7 +106,7 @@ function Line({ line: { role, text, at, ended }, onAgain }: { line: TalkLine; on
       <div className="talk-does">
         <Copy text={text} />
         {onAgain && (
-          <button type="button" className="icon-button" aria-label={t('Another answer')} title={t('Another answer')} onClick={onAgain}>
+          <button type="button" className="icon-button" aria-label={t('Answer again')} title={t('Answer again')} onClick={onAgain}>
             <ReloadIcon size={14} />
           </button>
         )}

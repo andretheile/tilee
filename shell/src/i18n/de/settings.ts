@@ -57,7 +57,7 @@ export const settings = {
   'clock time summer time place region#search': 'Uhr Uhrzeit Sommerzeit Ort Region',
   'password sign in login device fingerprint face security#search': 'Passwort Kennwort anmelden Login Gerät Fingerabdruck Gesicht Sicherheit',
   'password sign in service account login security#search': 'Passwort Kennwort anmelden Dienst Konto Login Sicherheit',
-  'export zip backup data copy leave delete close account privacy#search': 'Export ZIP Backup Sicherung Daten Kopie verlassen löschen Konto schließen kündigen Datenschutz',
+  'export zip backup data copy leave delete close account privacy link address plain chat#search': 'Export ZIP Backup Sicherung Daten Kopie verlassen löschen Konto schließen kündigen Datenschutz Link Adresse einfacher Chat',
   // --- Settings: the dialog and its tabs -----------------------------------------------------------
   'undo restore back version backup older earlier recover deleted removed tile changes#search':
     'rückgängig wiederherstellen zurück Version Backup Sicherung älter früher gelöscht entfernt Kachel Änderungen',

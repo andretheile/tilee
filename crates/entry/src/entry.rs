@@ -7,6 +7,7 @@ use axum::http::request::Parts;
 use axum::http::{HeaderName, HeaderValue, StatusCode, header};
 use axum::response::{AppendHeaders, IntoResponse, Json, Response};
 use serde_json::Value;
+use tilee_chat::Chat;
 use tilee_kit::clients::PastProxies;
 use tilee_kit::limits::Wait;
 use tilee_kit::secrets::{hash, random_secret};
@@ -30,6 +31,7 @@ pub(crate) struct Entry {
     pub here: Server,
     /// What its operator has to say to everybody.
     pub texts: Texts,
+    pub chat: Chat,
 }
 
 /// How somebody came in, as the server's monitoring names it.
@@ -93,9 +95,9 @@ impl Gives for SignedIn {
 pub(crate) type WithCookies<G> = (AppendHeaders<Vec<(HeaderName, HeaderValue)>>, G);
 
 impl Entry {
-    pub fn new(kit: Arc<Kit>, post: Post, texts: Texts) -> Result<Self, Wrong> {
+    pub fn new(kit: Arc<Kit>, post: Post, texts: Texts, chat: Chat) -> Result<Self, Wrong> {
         let here = Server::at(kit.settings.origin.as_str()).map_err(|_| Wrong(format!("PUBLIC_ORIGIN has no name that a server can have: {}", kit.settings.origin)))?;
-        Ok(Self { kit, post, here, texts })
+        Ok(Self { kit, post, here, texts, chat })
     }
 
     /// Begins the session of a person who proved who they are. `None` for an account that nobody may sign in to now, such

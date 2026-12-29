@@ -34,6 +34,7 @@ let isRunning = false;
 let endVisits = () => {};
 
 const stream: StreamHolder = {
+  at: '/api/events',
   up: () => connection.set('live'),
   down: connection.set,
   // Asking for the board tells whether the hub is down or the session ended (signed out elsewhere, or a new password): a 401

@@ -8,10 +8,11 @@
 
 mod answers;
 mod archived;
+mod assistant;
 mod store;
 mod underway;
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use axum::Json;
@@ -34,6 +35,8 @@ use underway::{SoFar, Underway};
 /// As much as one message says.
 const TEXT: usize = 32_000;
 const SENT: usize = 256 * 1024;
+/// The same of a request that has little to say, such as a name.
+const LITTLE: usize = 4 * 1024;
 /// How long a title is, in characters.
 const TITLE: usize = 80;
 /// How often a person asks something, a minute.
@@ -51,6 +54,7 @@ struct Inner {
     underway: Arc<Underway>,
     asked: Rate<Arc<str>>,
     greets: Greets,
+    is_of_board: OnceLock<assistant::IsOfBoard>,
 }
 
 /// What a page is told as soon as it hears anything.
@@ -60,7 +64,7 @@ impl Talks {
     #[must_use]
     pub fn new(kit: &Arc<Kit>, model: Model, greets: Greets) -> Self {
         let asked = Rate::new(ASKS, Duration::from_secs(60)).forgetting();
-        let this = Self(Arc::new(Inner { kit: Arc::clone(kit), model, underway: Arc::default(), asked, greets }));
+        let this = Self(Arc::new(Inner { kit: Arc::clone(kit), model, underway: Arc::default(), asked, greets, is_of_board: OnceLock::new() }));
         let (deleting, suspended, live) = (Arc::clone(&this.0.underway), Arc::clone(&this.0.underway), kit.live.clone());
         kit.on(move |Deleting { account }: &Deleting| deleting.forget(account));
         kit.on(move |Suspended { account }: &Suspended| suspended.forget(account));
@@ -78,6 +82,7 @@ impl Talks {
             .at("/api/talks/{talk}/lines", Who::PERSON, post(say).with_state(on()))
             .at("/api/talks/{talk}/again", Who::PERSON, post(again).with_state(on()))
             .at("/api/talks/{talk}/stop", Who::PERSON, post(stop).with_state(on()))
+            .and(assistant::routes(self))
     }
 }
 
@@ -189,7 +194,7 @@ struct Again {
 /// The last question gets another answer, in place of the one that it has.
 async fn again(State(on): State<Talks>, caller: Caller, Path(talk): Path<String>, sent: Body<Again>) -> Answer<Json<Nothing>> {
     let talk = named(talk)?;
-    let Again { thinks } = sent.json(SENT).await?;
+    let Again { thinks } = sent.json(LITTLE).await?;
     let (this, person) = (on.clone(), whose(&caller));
     on.asks(&caller, move |own| {
         let place = this.0.underway.place(&person, &talk).ok_or_else(underway)?;
@@ -239,7 +244,7 @@ struct Renamed {
 
 async fn rename(State(on): State<Talks>, caller: Caller, Path(talk): Path<String>, sent: Body<Renamed>) -> Answer<Json<Nothing>> {
     let talk = named(talk)?;
-    let title = text::line(&sent.json(SENT).await?.title, TITLE);
+    let title = text::line(&sent.json(LITTLE).await?.title, TITLE);
     if title.is_empty() {
         return Err(Refusal::invalid("invalid_body", "a conversation needs a title"));
     }

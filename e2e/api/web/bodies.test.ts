@@ -24,7 +24,8 @@ const BOUNDS: [bytes: number, code: string, routes: string][] = [
     PUT /api/now-note
     POST /api/admin/invitations /api/people/bob/todo/marks/clear /api/chat/tiles /api/workspace/runs/run/next /api/workspace/runs/run/settings /api/now-lines/dismiss
     POST /api/now-lines/done /api/now-lines/undo /api/now-lines/later /api/library/id/take /api/library/updates/todo
-    POST /api/library/updates/todo/merge
+    POST /api/library/updates/todo/merge /api/talks/talk0001/again
+    PATCH /api/talks/talk0001
     DELETE /api/admin/accounts/bob`],
   [8 * KB, 'payload_too_large', `
     POST /api/rules /api/widgets/search /api/library /api/wishes /api/wishes/tiles/todo/give
@@ -58,7 +59,7 @@ const BOUNDS: [bytes: number, code: string, routes: string][] = [
   [80 * KB, 'payload_too_large', `
     POST /api/workspace/projects/requests/id/done`],
   [256 * KB, 'payload_too_large', `
-    POST /api/workspace/projects/requests`],
+    POST /api/workspace/projects/requests /api/talks/talk0001/lines`],
   [256 * KB, 'payload_too_large|too_large', `
     PUT /api/workspace/assistant-grants`],
   [256 * KB, 'too_large', `

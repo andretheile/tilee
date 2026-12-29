@@ -167,7 +167,16 @@
 }
 
 /* The list has all of it on a wide screen. */
-.talk-head,
+/* Beside the list the title is there for a screen reader alone. */
+.talk-head {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.talk-head .icon-button,
 .talk-close,
 .talk-shade {
   display: none;
@@ -421,7 +430,11 @@
   }
 
   .talk-head {
+    position: static;
     display: flex;
+    width: auto;
+    height: auto;
+    clip-path: none;
     align-items: center;
     gap: 6px;
     padding: max(6px, env(safe-area-inset-top)) 8px 6px;
@@ -429,13 +442,13 @@
 
   .talk-head .icon-button,
   .talk-close {
+    display: grid;
     width: 44px;
     height: 44px;
     color: var(--board-fg);
   }
 
   .talk-close {
-    display: grid;
     margin-right: -8px;
   }
 

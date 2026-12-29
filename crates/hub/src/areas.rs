@@ -64,6 +64,8 @@ impl Areas {
         let says_build = SaysBuild::new(page, kit);
         let talks = Talks::new(kit, model.clone(), Box::new(move |stream| says_build.greets(stream)));
         let chat = Chat::new(kit, &workspaces, &boards, &channels, &workbench, Some(model));
+        let of_chat = chat.clone();
+        talks.asks_which_runs(move |own, run| of_chat.is_for_the_board(own, run));
         if let Some(tools) = tilee_apps::tools_at(env, &kit.settings)? {
             chat.keeps_from(tools);
         }
