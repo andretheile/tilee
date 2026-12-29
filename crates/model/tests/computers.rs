@@ -1,4 +1,4 @@
-//! A computer that has the server's model: how it comes, what it hears, and what becomes of its answers.
+//! Computers that have a model of the server's: how they come, what they hear, and what becomes of their answers.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use tilee_kit::settings::Env;
 use tilee_kit::{By, Caller, Clock, Console, Kit, Log, Run, RunKind, Tuning};
-use tilee_model::{Model, Offer, OfferChanged, Stands};
+use tilee_model::{Models, Offer, OfferChanged, Stands};
 use tilee_net::{Net, Parts};
 use tokio::task::JoinHandle;
 use tokio::time::{sleep, timeout};
@@ -24,7 +24,7 @@ const AWAY: Duration = Duration::from_millis(150);
 
 struct Hub {
     kit: Arc<Kit>,
-    model: Model,
+    models: Models,
     router: Router,
     /// Who heard that the server's AI is another one for them, each time.
     heard: Arc<Mutex<Vec<Vec<Arc<str>>>>>,
@@ -34,12 +34,16 @@ fn open(data: &TempDir) -> Hub {
     let env: Env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", "https://tilee.example")].into_iter().collect();
     let waits = [("computerLine", LINE), ("computerAway", AWAY), ("computerLooks", Duration::from_millis(10))].map(|(name, wait)| (name.to_owned(), wait));
     let kit = Kit::open(&env, Tuning::trial([].into(), waits.into(), [].into()), Clock::new(), Log::new(Box::new(|_| ()))).unwrap();
-    let model = Model::read(&kit, &env, &Net::new(Parts::default()).unwrap()).unwrap();
+    let models = Models::read(&kit, &env, &Net::new(Parts::default()).unwrap()).unwrap();
     let heard: Arc<Mutex<Vec<Vec<Arc<str>>>>> = Arc::default();
     let hears = Arc::clone(&heard);
     kit.on(move |changed: &OfferChanged| hears.lock().unwrap().push(changed.accounts.clone()));
-    let routes = model.routes(|key| async move { Ok(Caller::new(key.trim_start_matches("bm_"), By::Run(Run { id: "r".into(), kind: RunKind::Assistant }), |_| Ok(true))) });
-    Hub { router: routes.serve(&kit), kit, model, heard }
+    // The key of a run is made of its account's name and that of the model that it works with.
+    let routes = models.routes(|key| async move {
+        let (account, model) = key.trim_start_matches("bm_").split_once('/').map_or((key.trim_start_matches("bm_"), None), |(account, model)| (account, Some(model.to_owned())));
+        Ok((Caller::new(account, By::Run(Run { id: "r".into(), kind: RunKind::Assistant }), |_| Ok(true)), model))
+    });
+    Hub { router: routes.serve(&kit), kit, models, heard }
 }
 
 impl Hub {
@@ -57,8 +61,8 @@ impl Hub {
     }
 
     async fn code(&self) -> String {
-        let computer = self.model.computer().unwrap().clone();
-        let expected = self.kit.change_all(move |everyone| computer.expects(everyone, "anna")).await.unwrap();
+        let models = self.models.clone();
+        let expected = self.kit.change_all(move |everyone| models.expects(everyone, "anna")).await.unwrap();
         expected.code.strip_prefix("https://tilee.example/computer/").unwrap().to_owned()
     }
 
@@ -75,14 +79,27 @@ impl Hub {
 
     /// A computer comes with a code, and gets its token.
     async fn connects(&self, name: &str) -> String {
-        let secret = self.code().await;
-        let (status, body) = self.json("/api/model/computer", "", json!({ "secret": secret, "name": name, "speaks": 1 })).await;
+        self.comes(json!({ "secret": self.code().await, "name": name, "speaks": 1 })).await
+    }
+
+    async fn comes(&self, comes: Value) -> String {
+        let (status, body) = self.json("/api/model/computer", "", comes).await;
         assert_eq!(status, 200, "{body}");
         body["token"].as_str().unwrap().to_owned()
     }
 
     async fn line(&self, token: &str, answers: &[&str]) -> (u16, Value) {
-        self.json("/api/model/computer/line", token, json!({ "does": serving("glimmer-30b"), "answers": answers, "speaks": 1 })).await
+        self.says(token, serving("glimmer-30b"), answers).await
+    }
+
+    async fn says(&self, token: &str, does: Value, answers: &[&str]) -> (u16, Value) {
+        self.json("/api/model/computer/line", token, json!({ "does": does, "answers": answers, "speaks": 1 })).await
+    }
+
+    /// The models as administrators see them.
+    async fn shown(&self) -> Value {
+        let models = self.models.clone();
+        json!(self.kit.look_at_all(move |everyone| models.shown(everyone)).await.unwrap())["models"].take()
     }
 
     async fn piece(&self, token: &str, id: &str, at: u32, last: bool, body: &str) -> u16 {
@@ -100,19 +117,17 @@ impl Hub {
         })
     }
 
-    /// The server's AI as this account has it.
-    async fn offer(&self, account: &'static str) -> Option<(String, Stands)> {
-        let model = self.model.clone();
-        let offer = self.kit.look_at_all(move |everyone| model.offer(everyone, account)).await.unwrap();
-        offer.map(|Offer { model, stands }| (model.to_string(), stands))
+    /// Those that this account may use.
+    async fn offers(&self, account: &'static str) -> Vec<(String, Stands)> {
+        let models = self.models.clone();
+        let offers = self.kit.look_at_all(move |everyone| models.offers(everyone, account)).await.unwrap();
+        offers.iter().map(|Offer { model, stands, .. }| (model.to_string(), *stands)).collect()
     }
 
-    /// How often the accounts heard since the last time that it is another one, each time all of them.
-    async fn heard(&self) -> usize {
+    /// Which accounts heard since the last time that their models are others, each time.
+    async fn heard(&self) -> Vec<Vec<Arc<str>>> {
         self.kit.work.settled().await;
-        let heard = std::mem::take(&mut *self.heard.lock().unwrap());
-        assert!(heard.iter().all(|accounts| **accounts == ["anna", "ben"].map(Arc::from)), "{heard:?}");
-        heard.len()
+        std::mem::take(&mut *self.heard.lock().unwrap())
     }
 }
 
@@ -150,49 +165,71 @@ async fn a_question_goes_to_the_computer_and_its_answer_comes_back_in_order() {
 }
 
 #[tokio::test]
-async fn a_code_connects_one_computer_and_the_next_one_takes_its_place() {
+async fn a_code_connects_one_computer_and_each_has_a_model_of_its_own() {
     let data = tempfile::tempdir().unwrap();
     let hub = Hub::new(&data).await;
-    assert!(hub.model.name().is_none() && hub.model.computer().unwrap().shown().is_none());
-    let (stale, secret) = (hub.code().await, hub.code().await);
-    let comes = |secret: &str| json!({ "secret": secret, "name": " Anna's\nPC ", "speaks": 1 });
-    let (status, refused) = hub.json("/api/model/computer", "", comes(&stale)).await;
+    assert_eq!((hub.shown().await, hub.kit.offered().contains("serverAi")), (json!([]), false));
+    let comes = json!({ "secret": hub.code().await, "name": " Anna's\nPC ", "speaks": 1 });
+    let first = hub.comes(comes.clone()).await;
+    let (status, refused) = hub.json("/api/model/computer", "", comes).await;
     assert_eq!((status, &refused["error"]["code"]), (403, &json!("invalid_code")));
-    let (_, came) = hub.json("/api/model/computer", "", comes(&secret)).await;
-    let first = came["token"].as_str().unwrap();
-    assert_eq!(hub.json("/api/model/computer", "", comes(&secret)).await.0, 403);
-    let shown = || json!(hub.model.computer().unwrap().shown());
-    let since = shown()["since"].clone();
-    assert_eq!(shown(), json!({ "name": "Anna's PC", "since": since, "there": false }));
-    hub.line(first, &[]).await;
+    let shown = hub.shown().await;
+    let (since, anna) = (shown[0]["on"]["since"].clone(), json!([{ "handle": "anna", "name": "anna" }]));
+    assert_eq!(shown, json!([{ "id": shown[0]["id"], "on": { "is": "computer", "name": "Anna's PC", "since": since, "there": false }, "forChosen": true, "people": anna }]));
+    hub.line(&first, &[]).await;
     // Whoever connected it uses it at first, and nobody else.
-    assert_eq!((hub.offer("anna").await, hub.offer("ben").await), (Some(("glimmer-30b".into(), Stands::There)), None));
-    assert_eq!(hub.model.name().as_deref(), Some("glimmer-30b"));
-    assert_eq!(shown(), json!({ "name": "Anna's PC", "since": since, "there": true, "does": serving("glimmer-30b") }));
-    let second = hub.connects("Mac mini").await;
-    // Its people keep their AI, until the new one says that it has another model.
-    assert_eq!(hub.model.name().as_deref(), Some("glimmer-30b"));
-    assert_eq!(hub.line(first, &[]).await.0, 401);
-    assert_eq!(hub.json("/api/model/computer/line", &second, json!({ "does": serving("qwen-9b"), "answers": [], "speaks": 1 })).await.0, 200);
-    assert_eq!(hub.model.name().as_deref(), Some("qwen-9b"));
+    assert_eq!((hub.offers("anna").await, hub.offers("ben").await), (vec![("glimmer-30b".into(), Stands::There)], vec![]));
+    assert!(hub.kit.offered().contains("serverAi"));
+    let on = json!({ "is": "computer", "name": "Anna's PC", "since": since, "there": true, "does": serving("glimmer-30b") });
+    assert_eq!((&hub.shown().await[0]["model"], &hub.shown().await[0]["on"]), (&json!("glimmer-30b"), &on));
 
-    // It is known again after the hub was started anew, also while the computer is off.
-    let after = open(&data);
-    assert_eq!((after.model.name().as_deref(), after.model.computer().unwrap().shown().unwrap().there), (Some("qwen-9b"), false));
-    let (unused, computer) = (hub.code().await, hub.model.computer().unwrap().clone());
+    // Another one has the same model. People tell the two apart, and each is asked by its own name.
+    let second = hub.connects("Mac mini").await;
+    tokio::join!(hub.line(&first, &[]), hub.line(&second, &[]));
+    let both = vec![("glimmer-30b".to_owned(), Stands::There), ("glimmer-30b-2".to_owned(), Stands::There)];
+    assert_eq!(hub.offers("anna").await, both);
+    let asked = hub.asks("anna/glimmer-30b-2");
+    let wants = hub.line(&second, &[]).await.1;
+    assert_eq!((&wants["asked"][0]["body"]["model"], hub.line(&first, &[]).await.1), (&json!("glimmer-30b"), json!({ "asked": [], "over": [] })));
+    asked.abort();
+    let (status, body) = hub.asks("anna/other").await.unwrap();
+    assert_eq!((status, code_of(&body)), (403, "model_not_yours".to_owned()));
+
+    // They are known again after the hub was started anew, also while the computers are off.
+    assert_eq!(open(&data).offers("anna").await, both.iter().map(|(model, _)| (model.clone(), Stands::Away)).collect::<Vec<_>>());
+    let (models, id) = (hub.models.clone(), hub.shown().await[0]["id"].as_i64().unwrap());
     hub.heard().await;
-    hub.kit.change_all(move |everyone| computer.leaves(everyone)).await.unwrap();
-    assert_eq!((hub.model.name(), hub.line(&second, &[]).await.0), (None, 401));
-    assert_eq!((hub.offer("anna").await, hub.heard().await), (None, 1));
-    assert_eq!(hub.json("/api/model/computer", "", comes(&unused)).await.0, 403);
+    hub.kit.change_all(move |everyone| models.removes(everyone, id)).await.unwrap();
+    assert_eq!(hub.heard().await[0], ["anna"].map(Arc::from));
+    assert_eq!((hub.offers("anna").await.len(), hub.line(&first, &[]).await.0, hub.line(&second, &[]).await.0), (1, 401, 200));
     // The computer can say so itself, for itself alone.
-    let (third, fourth) = (hub.connects("Mac mini").await, hub.connects("PC").await);
-    assert_eq!(hub.sends("/api/model/computer/leaves", &third, "").await.0, 401);
-    assert_eq!((hub.sends("/api/model/computer/leaves", &fourth, "").await.0, hub.model.computer().unwrap().shown().is_none()), (200, true));
+    assert_eq!((hub.sends("/api/model/computer/leaves", &first, "").await.0, hub.offers("anna").await.len()), (401, 1));
+    assert_eq!((hub.sends("/api/model/computer/leaves", &second, "").await.0, hub.offers("anna").await.len()), (200, 0));
+    assert!(!hub.kit.offered().contains("serverAi"));
     // Nor does a code hold any longer than the account of whoever made it.
     let orphan = hub.code().await;
-    hub.kit.change_all(|everyone| Ok(everyone.db().execute("UPDATE model_computer SET made_by = NULL", [])?)).await.unwrap();
-    assert_eq!(hub.json("/api/model/computer", "", comes(&orphan)).await.0, 403);
+    hub.kit.change_all(|everyone| Ok(everyone.db().execute("DELETE FROM users WHERE id = 'anna'", [])?)).await.unwrap();
+    assert_eq!(hub.json("/api/model/computer", "", json!({ "secret": orphan, "name": "PC", "speaks": 1 })).await.0, 403);
+}
+
+#[tokio::test]
+async fn a_computer_that_comes_again_keeps_its_people() {
+    let data = tempfile::tempdir().unwrap();
+    let hub = Hub::new(&data).await;
+    let first = hub.connects("PC").await;
+    hub.line(&first, &[]).await;
+    let (models, id) = (hub.models.clone(), hub.shown().await[0]["id"].as_i64().unwrap());
+    hub.kit.change_all(move |everyone| models.gives(everyone, id, "ben", true)).await.unwrap();
+    let again = hub.comes(json!({ "secret": hub.code().await, "name": "PC", "was": first, "speaks": 1 })).await;
+    assert_eq!((hub.line(&first, &[]).await.0, hub.offers("ben").await), (401, vec![("glimmer-30b".into(), Stands::Away)]));
+    // It has another model now, which is the one of the same people.
+    hub.says(&again, json!({ "is": "fetching", "model": "qwen-9b", "percent": 3 }), &[]).await;
+    assert_eq!(hub.offers("ben").await, [("glimmer-30b".into(), Stands::There)]);
+    hub.says(&again, serving("qwen-9b"), &[]).await;
+    assert_eq!((hub.offers("ben").await, hub.shown().await.as_array().unwrap().len()), (vec![("qwen-9b".into(), Stands::There)], 1));
+    // A token that is nobody's any more names nobody: this is a new one.
+    hub.comes(json!({ "secret": hub.code().await, "name": "PC", "was": first, "speaks": 1 })).await;
+    assert_eq!(hub.shown().await.as_array().unwrap().len(), 2);
 }
 
 #[tokio::test]
@@ -200,11 +237,11 @@ async fn a_computer_that_is_off_is_said_to_be() {
     let data = tempfile::tempdir().unwrap();
     let hub = Hub::new(&data).await;
     let token = hub.connects("PC").await;
-    assert_eq!(hub.asks("anna").await.unwrap().0, 503);
+    // Nobody knows yet which model it has.
+    assert_eq!(hub.asks("anna").await.unwrap().0, 403);
     // It has a model, and loads it anew.
     hub.line(&token, &[]).await;
-    let starting = json!({ "does": { "is": "starting", "model": "glimmer-30b" }, "answers": [], "speaks": 1 });
-    hub.json("/api/model/computer/line", &token, starting).await;
+    hub.says(&token, json!({ "is": "starting", "model": "glimmer-30b" }), &[]).await;
     let (status, body) = hub.asks("anna").await.unwrap();
     assert_eq!((status, code_of(&body)), (503, "model_away".to_owned()));
     // It is switched off in the middle of an answer.
@@ -215,7 +252,7 @@ async fn a_computer_that_is_off_is_said_to_be() {
     hub.piece(&token, id, 0, false, HELLO).await;
     let (status, body) = asked.await.unwrap();
     assert_eq!((status, code_of(&body)), (200, "model_broke_off".to_owned()));
-    assert!(!hub.model.computer().unwrap().shown().unwrap().there);
+    assert_eq!(hub.offers("anna").await, [("glimmer-30b".into(), Stands::Away)]);
     let (status, body) = hub.asks("anna").await.unwrap();
     assert_eq!((status, code_of(&body)), (424, "model_computer_off".to_owned()));
 }
@@ -308,35 +345,35 @@ async fn the_code_of_whoever_runs_the_server_is_for_everybody_there() {
     assert_eq!(status, 200, "{came}");
     let token = came["token"].as_str().unwrap();
     hub.line(token, &[]).await;
-    assert!(hub.offer("anna").await.is_some() && hub.offer("ben").await.is_some());
+    assert_eq!((hub.offers("anna").await.len(), hub.offers("ben").await.len()), (1, 1));
     assert_eq!(does(&["model-computer", "show"]).await.as_deref(), Some("PC"));
     assert_eq!(hub.json("/api/model/computer", "", comes).await.0, 403);
 }
 
-/// A model of many gigabytes takes a while to come, and people choose the server's AI in the meantime.
+/// A model of many gigabytes takes a while to come, and people choose it in the meantime.
 #[tokio::test]
 async fn a_model_is_known_by_its_name_before_it_answers() {
     let data = tempfile::tempdir().unwrap();
     let hub = Hub::new(&data).await;
     let token = hub.connects("PC").await;
-    let says = async |does: Value| hub.json("/api/model/computer/line", &token, json!({ "does": does, "answers": [], "speaks": 1 })).await.0;
-    let glimmer = |stands: Stands| Some(("glimmer-30b".to_owned(), stands));
-    assert_eq!(hub.offer("anna").await, None);
-    assert_eq!(says(json!({ "is": "fetching", "model": "glimmer-30b", "percent": 3 })).await, 200);
-    assert_eq!((hub.offer("anna").await, open(&data).offer("anna").await), (glimmer(Stands::Comes), glimmer(Stands::Comes)));
+    let says = async |does: Value| assert_eq!(hub.says(&token, does, &[]).await.0, 200);
+    let glimmer = |stands: Stands| vec![("glimmer-30b".to_owned(), stands)];
+    assert_eq!((hub.offers("anna").await, hub.heard().await.len()), (vec![], 0));
+    says(json!({ "is": "fetching", "model": "glimmer-30b", "percent": 3 })).await;
+    assert_eq!((hub.offers("anna").await, open(&data).offers("anna").await), (glimmer(Stands::Comes), glimmer(Stands::Comes)));
     let (status, body) = hub.asks("anna").await.unwrap();
     assert_eq!((status, code_of(&body)), (503, "model_away".to_owned()));
-    assert_eq!(says(json!({ "is": "starting", "model": "glimmer-30b" })).await, 200);
-    assert_eq!(says(serving("glimmer-30b")).await, 200);
-    assert_eq!(hub.offer("anna").await, glimmer(Stands::There));
+    says(json!({ "is": "starting", "model": "glimmer-30b" })).await;
+    says(serving("glimmer-30b")).await;
+    assert_eq!(hub.offers("anna").await, glimmer(Stands::There));
     // Pages hear when it begins to come and when it is there, and nothing in between.
-    assert_eq!(hub.heard().await, 2);
+    assert_eq!(hub.heard().await.len(), 2);
     // Another one takes its place once it answers, and not before.
-    assert_eq!(says(json!({ "is": "fetching", "model": "qwen-9b", "percent": 3 })).await, 200);
-    assert_eq!((hub.offer("anna").await, hub.heard().await), (glimmer(Stands::There), 0));
+    says(json!({ "is": "fetching", "model": "qwen-9b", "percent": 3 })).await;
+    assert_eq!((hub.offers("anna").await, hub.heard().await.len()), (glimmer(Stands::There), 0));
     // They hear, too, that the computer is switched off, and that it is back.
     sleep(AWAY * 2).await;
-    assert_eq!((hub.offer("anna").await, hub.heard().await), (glimmer(Stands::Away), 1));
-    assert_eq!(says(serving("glimmer-30b")).await, 200);
-    assert_eq!((hub.offer("anna").await, hub.heard().await), (glimmer(Stands::There), 1));
+    assert_eq!((hub.offers("anna").await, hub.heard().await.len()), (glimmer(Stands::Away), 1));
+    says(serving("glimmer-30b")).await;
+    assert_eq!((hub.offers("anna").await, hub.heard().await.len()), (glimmer(Stands::There), 1));
 }

@@ -55,7 +55,7 @@ struct Part {
 
 impl Asked {
     /// What the program that has the model is asked: for the model `name`, and an answer of `most` tokens at most.
-    pub fn of(self, name: &str, most: u32) -> Answer<Vec<u8>> {
+    pub fn of(self, name: &str, most: u32) -> Answer<Value> {
         if !self.stream {
             return Err(Refusal::invalid("invalid_body", "the server's AI answers piece by piece alone: ask with \"stream\": true"));
         }
@@ -77,7 +77,7 @@ impl Asked {
         for (name, value) in more.into_iter().filter(|(_, value)| !value.is_null()) {
             body[name] = value;
         }
-        Ok(serde_json::to_vec(&body)?)
+        Ok(body)
     }
 }
 
@@ -108,7 +108,7 @@ mod tests {
 
     fn asks(asked: &Value) -> Result<Value, String> {
         let asked: Asked = serde_json::from_value(asked.clone()).map_err(|error| error.to_string())?;
-        asked.of("m", 1000).map(|body| serde_json::from_slice(&body).unwrap()).map_err(|refusal| refusal.to_string())
+        asked.of("m", 1000).map_err(|refusal| refusal.to_string())
     }
 
     #[test]

@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use tilee_kit::Answer;
 
 use crate::broke_off;
+use crate::offer::Needs;
 use crate::said::Said;
 
 /// A cautious guess at how much text one token is: fewer bytes than of any European language.
@@ -53,24 +54,24 @@ pub struct Spoken {
 }
 
 impl Conversation {
-    /// What the program that has the model is asked, for the model `name` that reads `context` tokens, of which an answer
-    /// has `answer`.
-    pub(crate) fn asked(&self, name: &str, context: u32, answer: u32) -> Answer<Vec<u8>> {
-        let room = usize::try_from(context - answer).unwrap_or(usize::MAX).saturating_mul(BYTES_A_TOKEN).saturating_sub(self.before.len());
+    /// What the model is asked for it. Nothing while nobody knows how much that reads.
+    pub(crate) fn asked(&self, needs: &Needs) -> Option<Value> {
+        let answer = needs.answer();
+        let room = usize::try_from(needs.context? - answer).unwrap_or(usize::MAX).saturating_mul(BYTES_A_TOKEN).saturating_sub(self.before.len());
         let mut messages = vec![json!({ "role": "system", "content": self.before })];
         messages.extend(in_turn(fitting(&self.lines, room)).into_iter().map(|(speaker, text)| {
             let role = if speaker == Speaker::Person { "user" } else { "assistant" };
             json!({ "role": role, "content": text })
         }));
-        let mut body = json!({
-            "model": name, "messages": messages, "stream": true, "max_tokens": self.most.map_or(answer, |most| most.min(answer)),
-            // Programs know the one or the other, and pass over what they do not know.
-            "chat_template_kwargs": { "enable_thinking": self.thinks },
-        });
-        if !self.thinks {
-            body["reasoning_effort"] = "none".into();
+        let mut body = json!({ "model": *needs.asks, "messages": messages, "stream": true, "max_tokens": self.most.map_or(answer, |most| most.min(answer)) });
+        if needs.paid.is_none() {
+            // Programs with an open model know this or the other, and pass over what they do not know.
+            body["chat_template_kwargs"] = json!({ "enable_thinking": self.thinks });
         }
-        Ok(serde_json::to_vec(&body)?)
+        if let Some(at_once) = needs.at_once.as_ref().filter(|_| !self.thinks) {
+            body["reasoning_effort"] = json!(at_once);
+        }
+        Some(body)
     }
 }
 
@@ -171,8 +172,8 @@ mod tests {
     }
 
     fn asked(said: &[(Speaker, &str)], thinks: bool, most: Option<u32>) -> Value {
-        let conversation = Conversation { before: "Be kind.".into(), lines: lines(said), thinks, most };
-        serde_json::from_slice(&conversation.asked("m", 100, 25).unwrap()).unwrap()
+        let needs = Needs { asks: "m".to_owned().try_into().unwrap(), context: Some(100), at_once: Some("none".into()), paid: None };
+        Conversation { before: "Be kind.".into(), lines: lines(said), thinks, most }.asked(&needs).unwrap()
     }
 
     #[test]

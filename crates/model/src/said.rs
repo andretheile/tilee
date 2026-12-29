@@ -17,9 +17,11 @@ use bytes::Bytes;
 use futures_util::stream::unfold;
 use serde_json::json;
 use tilee_kit::{Answer, Refusal};
+use tilee_net::StatusCode;
 use tokio::time::timeout;
 
-use crate::computer::{self, BrokeOff};
+use crate::computers::{self, BrokeOff};
+use crate::paid::Bill;
 
 /// After so long without a word there is a comment.
 pub(crate) const BEAT: Duration = Duration::from_secs(10);
@@ -28,20 +30,38 @@ const WAITS: &[u8] = b": waits\n";
 
 /// An answer that has begun, of whatever has the model.
 pub(crate) enum Told {
-    Program(tilee_net::Answer),
-    Computer(computer::Told),
+    /// With what it costs, where it is paid.
+    Service(tilee_net::Answer, Option<Bill>),
+    Computer(computers::Told),
 }
 
 impl Told {
+    /// Its status, and whether it is a stream of events.
+    pub fn head(&self) -> (StatusCode, bool) {
+        match self {
+            Self::Service(answer, _) => (answer.status, answer.header(header::CONTENT_TYPE).is_some_and(|kind| kind.starts_with("text/event-stream"))),
+            Self::Computer(answer) => (answer.status, answer.is_events),
+        }
+    }
+
     pub async fn piece(&mut self) -> Result<Option<Bytes>, BrokeOff> {
         match self {
-            Self::Program(answer) => answer.piece().await.map_err(|_| BrokeOff),
+            Self::Service(answer, bill) => {
+                let piece = answer.piece().await.map_err(|_| BrokeOff)?;
+                if let (Some(bill), Some(piece)) = (bill, &piece) {
+                    bill.hears(piece);
+                }
+                Ok(piece)
+            }
             Self::Computer(answer) => answer.piece().await,
         }
     }
 
-    /// The whole of one that is no stream, or as much of it as came, up to `most` bytes.
-    pub async fn all(&mut self, most: usize) -> Vec<u8> {
+    /// What one says that is no answer, or as much of it as came, up to `most` bytes.
+    pub async fn refuses(&mut self, most: usize) -> Vec<u8> {
+        if let Self::Service(_, Some(bill)) = self {
+            bill.is_free();
+        }
         let mut all = Vec::new();
         while all.len() < most
             && let Ok(Some(piece)) = self.piece().await
