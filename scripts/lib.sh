@@ -547,9 +547,11 @@ docker_subnets() {
 #              networks live in a virtual machine of its own, out of reach without starting something
 #   elsewhere  inside a container (the provisioner's has no network, so its routes are not the
 #              host's), or with a Docker elsewhere
+# A container on the machine's own network sees its routes: that of the ready server is one, and says so
+# with BOARD_HOST_NETWORK=1 (scripts/server).
 # Nothing is ever started on the host's network to read them.
 route_reach() {
-  if [[ -n "${DOCKER_HOST:-}" && "${DOCKER_HOST}" != unix://* ]] || [[ -e /.dockerenv || -e /run/.containerenv ]]; then
+  if [[ -n "${DOCKER_HOST:-}" && "${DOCKER_HOST}" != unix://* ]] || [[ -z "${BOARD_HOST_NETWORK:-}" && (-e /.dockerenv || -e /run/.containerenv) ]]; then
     echo elsewhere
   elif [[ "$(uname -s)" != Linux ]]; then
     echo desktop

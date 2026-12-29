@@ -1,0 +1,120 @@
+// A machine of the tests' for scripts/server: the release's folder with the real program, stand-ins for every
+// other program it calls (fake-machine.cjs), and the volume it keeps the server in.
+
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { ROOT, tmpDir } from './docker.ts';
+
+const PROGRAMS = ['curl', 'docker', 'getent', 'ip', 'qrencode', 'sleep', 'ss'];
+const SCRIPTS = ['backup', 'official-build', 'up', 'update-workspaces', 'ws'];
+
+const FRESH = {
+  docker: '28.5.2',
+  memoryLimit: true,
+  desktop: false,
+  /** The volume "tilee": its role, or null without one. */
+  volume: null as string | null,
+  /** Where Docker's socket is on the machine. */
+  socket: '/run/user/1000/docker.sock',
+  address: '192.168.1.20',
+  routes: ['192.168.1.0/24'],
+  subnets: ['172.17.0.0/16'],
+  listening: [] as number[],
+  /** Where names lead. */
+  names: {} as Record<string, string[]>,
+  /** Whether somebody outside gets in, and whether it answers on the machine itself with a good certificate. */
+  outside: true,
+  inside: true,
+  /** The folder the running hub was set up from; null while none runs. */
+  hub: null as string | null,
+  caddy: false,
+  workspace: true,
+  accounts: [] as string[],
+  signedIn: false,
+  busy: false,
+  /** What a program in the workspace was given as its input. */
+  typed: '',
+  link: 'https://tilee.example.org',
+  log: '',
+  newest: '9.9.9',
+  tunnel: { running: false, name: 'tilee.example.ts.net', expiry: null as string | null, open: [] as string[], refuses: 0 },
+  /** up, signature, backup, in-use, compose, pull, unhealthy: what goes wrong. */
+  faults: [] as string[],
+};
+type State = typeof FRESH;
+export interface Call {
+  name: string;
+  args: string[];
+  env: Record<string, string>;
+}
+
+export class Machine {
+  readonly #dir = tmpDir('bp-machine-');
+  readonly #release = path.join(this.#dir, 'release');
+  /** The volume "tilee", where the server is. */
+  readonly folder = path.join(this.#dir, 'volume');
+
+  constructor(state: Partial<State> = {}, version = '0.7.0') {
+    fs.mkdirSync(path.join(this.#dir, 'bin'));
+    fs.mkdirSync(this.folder);
+    fs.mkdirSync(path.join(this.#release, 'scripts'), { recursive: true });
+    for (const script of ['server', 'lib.sh', 'subnets.sh']) fs.copyFileSync(path.join(ROOT, 'scripts', script), path.join(this.#release, 'scripts', script));
+    const standIn = (file: string) =>
+      fs.writeFileSync(file, `#!${process.execPath}\nrequire(${JSON.stringify(path.join(import.meta.dirname, 'fake-machine.cjs'))})(${JSON.stringify(path.basename(file))}, ${JSON.stringify(this.#dir)});\n`, { mode: 0o755 });
+    for (const program of PROGRAMS) standIn(path.join(this.#dir, 'bin', program));
+    for (const script of SCRIPTS) standIn(path.join(this.#release, 'scripts', script));
+    this.release(version);
+    this.change({ ...FRESH, ...state });
+  }
+
+  /** The image holds this version's files from now on. */
+  release(version: string): void {
+    fs.writeFileSync(path.join(this.#release, 'package.json'), `${JSON.stringify({ name: 'tilee', version, private: true }, null, 2)}\n`);
+  }
+
+  get state(): State {
+    return JSON.parse(fs.readFileSync(path.join(this.#dir, 'state.json'), 'utf8')) as State;
+  }
+  change(state: Partial<State>): void {
+    const before = fs.existsSync(path.join(this.#dir, 'state.json')) ? this.state : {};
+    fs.writeFileSync(path.join(this.#dir, 'state.json'), JSON.stringify({ ...before, ...state }));
+  }
+
+  /** The calls of the other programs since the last look. */
+  calls(): Call[] {
+    const file = path.join(this.#dir, 'calls.jsonl');
+    if (!fs.existsSync(file)) return [];
+    const calls = fs.readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as Call);
+    fs.rmSync(file);
+    return calls;
+  }
+
+  read(file: string): string {
+    return fs.readFileSync(path.join(this.folder, file), 'utf8');
+  }
+  /** What stands in .env. */
+  settings(): Record<string, string> {
+    return Object.fromEntries(this.read('.env').split('\n').filter((line) => /^[A-Z]/.test(line)).map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
+  }
+
+  /** The program with these answers typed, one line each: in the container that works, unless `first` is set. */
+  run(args: string[], answers: string[] = [], env: Record<string, string> = {}, first = false): { code: number | null; out: string } {
+    const r = spawnSync('/bin/bash', [path.join(this.#release, 'scripts', 'server'), ...args], {
+      encoding: 'utf8',
+      input: answers.map((answer) => `${answer}\n`).join(''),
+      timeout: 60_000,
+      env: {
+        PATH: `${path.join(this.#dir, 'bin')}:/usr/bin:/bin`,
+        HOME: this.#dir,
+        LANG: 'C.UTF-8',
+        TILEE_LANGUAGE: 'en',
+        ...(first ? {} : { TILEE_FOLDER: this.folder, TILEE_MOUNTED: this.folder, TILEE_IMAGE: 'sha256:5', TILEE_PATIENCE: '0', BOARD_HOST_NETWORK: '1', BOARD_DOCKER_SOCKET: '/var/run/docker.sock' }),
+        ...env,
+      },
+    });
+    return { code: r.status, out: `${r.stdout}${r.stderr}` };
+  }
+}
+/** What it said without the line breaks of the terminal's width. */
+export const flowing = (text: string) => text.replace(/\s+/g, ' ');

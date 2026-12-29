@@ -6,7 +6,10 @@
 import http from 'node:http';
 import net from 'node:net';
 
-/** Where the servers of this worker are reached: a host name, and the port on this computer. */
+/**
+ * Where the servers of this worker are reached: a host name for its port 443, or a name with another port
+ * (home.internal:8443), and the port on this computer.
+ */
 const servers = new Map<string, number>();
 
 export function announce(hosts: string[], port: number): void {
@@ -36,7 +39,7 @@ export class Line {
   }
 
   #connect(target: string, client: net.Socket): void {
-    const host = target.replace(/:\d+$/, '');
+    const host = target.replace(/:443$/, '');
     const port = servers.get(host);
     client.on('error', () => client.destroy());
     if (port === undefined) this.strangers.add(host);
