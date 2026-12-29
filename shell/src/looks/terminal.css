@@ -207,6 +207,11 @@
     height: 48px;
   }
 
+  /* The status line begins under the page's upper edge. */
+  :root[data-style='terminal'] .page {
+    padding-top: var(--screen-edge);
+  }
+
   /* The frames bring their own room above the line. */
   :root[data-style='terminal'] .board-bar[data-place='board'] {
     margin-bottom: 4px;
