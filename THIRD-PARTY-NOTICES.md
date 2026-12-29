@@ -100,9 +100,12 @@ These are not part of this repository. Each comes under its own licence:
   folder under `node_modules`, and a built image carries them that way too.
 - **The Rust crates** listed in `Cargo.lock`, compiled into the programs under
   `crates/`. Each one names its licence in its own `Cargo.toml`: MIT, Apache 2.0, ISC, Zlib,
-  BSD-2-Clause, BSD-3-Clause, Unicode-3.0, CDLA-Permissive-2.0 or IJG. `cargo tree --edges normal --format '{p} {l}'` lists
-  them. Compiled in with them are the C sources of libwebp (`libwebp-sys`, Copyright 2010 Google Inc.,
-  BSD-3-Clause) and of SQLite (`libsqlite3-sys`), which is in the public domain. This software is based in
+  BSD-2-Clause, BSD-3-Clause, Unicode-3.0, CDLA-Permissive-2.0, IJG or MPL-2.0. `cargo tree --edges normal --format '{p} {l}'` lists
+  them. The one under MPL-2.0 is `option-ext`, unchanged, in Tilee Server for the Mac; its source is on
+  [crates.io](https://crates.io/crates/option-ext). Compiled in with them are the C sources of libwebp (`libwebp-sys`, Copyright 2010 Google Inc.,
+  BSD-3-Clause) and of SQLite (`libsqlite3-sys`), which is in the public domain, and in Tilee Server for Windows the
+  part of Microsoft's WebView2 that finds the browser engine of the system (`webview2-com-sys`, Copyright (C) Microsoft
+  Corporation, BSD-3-Clause). This software is based in
   part on the work of the Independent JPEG Group (`jpeg-encoder`).
 - **The ONNX Runtime** by Microsoft (MIT licence), with which the embedding service computes its model,
   taken from its Python package (`embed/requirements.txt`) while `docker/embed.Dockerfile` is built. Its

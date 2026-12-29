@@ -252,7 +252,7 @@ A conversation by voice is the page's. It opens the microphone in the person's t
 | Offers | Hides |
 |---|---|
 | `Model::name`, `Model::with`: what it is called, and what a run needs to ask it | How much of a conversation fits, and how long an answer may be |
-| `Model::speaks`: goes on with a conversation, and says the answer piece by piece as it comes | What of a long conversation still fits, and how each program for models says that it thinks |
+| `Model::speaks`: goes on with a conversation, and says the answer piece by piece as it comes | What of a long conversation still fits, how a model is told to think or not, and how each program for models says that it thinks |
 | `Model::computer`: the code for a computer, what that computer is doing, and `ComputerChanged` | How a question gets to a computer that nobody can call, how its answer comes back in order, and when it counts as away |
 | Its routes, which ask the chat for whom a run acts by the key it brings | The program and its key, whose turn it is, that one account has one answer at a time, that a line now and then keeps a long wait alive, and what the program says when something is wrong |
 
