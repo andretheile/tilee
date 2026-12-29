@@ -185,10 +185,31 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **It costs** about 350 MB of the image, about 150 MB of memory for two or three seconds at each look, and about nine seconds of a run. One person who compared 30 pairs of tiles preferred the one made with looking 16 times and the other one 9 times ([report](../../eval/REPORT-2026-12-25.md)).
 
+## 20. One image sets a server up, and needs no domain
+
+**Question.** How does somebody who has a computer and a family, but no domain and no idea of DNS, get a Tilee of their own that the family can open?
+
+**Decided.** An image that is published with every release and does what the guide says: it asks, writes `.env`, starts the same compose files with the same scripts, and looks whether people get in. It offers several ways to be reached and recommends one for each place. All of them end the encryption on the person's own machine, and none of them needs tilee.app.
+
+**Why not one container with everything in it.** The hub, each workspace and the provisioner are kept apart by being containers of their own ([3](#3-one-program-and-workspaces-apart-from-it), [4](#4-agents-and-scripts-never-run-on-the-hub)). One container for all would be easier to start and would take that away.
+
+**Why not a way in through a server of ours.** A name below tilee.app, or a tunnel through it, would be the shortest list of questions. But then every such server would hang on ours, and we would see who calls which.
+
+**Two origins on one name.** A tile runs on [an origin of its own](#5-a-tile-runs-on-an-origin-of-its-own). Another port is another origin, so one name is enough, or a bare address. It keeps tiles less far apart than a second domain does, which stays the advice for a server with strangers on it.
+
+**Only OpenCode is in the published workspace.** Its licence lets anyone pass it on. The other vendors' programs come only into an image that somebody builds for themselves.
+
+**An installer with a window is the same program again.** For somebody who has no terminal, a small program for each system starts the image and draws its questions as a page in the browser. The questions stay in one place. A window of its own would need another toolkit for each system.
+
+**It is not signed yet.** Apple and Microsoft let a program pass without a warning only with a certificate that costs money every year. Until there is one, the page says what to press.
+
+**It costs** a program in Bash with every sentence in two languages, one more image, and a Docker socket in the hands of whoever starts it, who has it already.
+
 ## Put off
 
 | What | Why not now | Look again when |
 |---|---|---|
+| **Certificates for the installer**, so that no system warns of it | About 100 dollars a year at Apple alone, and Microsoft's service takes no individuals in Europe | Enough people download it, or a foundation signs it for free |
 | **PostgreSQL for accounts and sharing** | One more thing to run, for nothing | A hub has to run on two machines |
 | **Redis, or something like it, between hubs** | There is one hub | The same |
 | **A queue with workers of their own** | What takes long has its own threads in the hub | One machine is no longer enough for it |

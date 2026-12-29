@@ -1,0 +1,275 @@
+/* The installer's page, in the standard look of a board (DESIGN.md, "The standard look"). */
+
+:root {
+  color-scheme: light dark;
+  --bg: linear-gradient(160deg, #f3f4f7, #e9e9f1);
+  --surface: #ffffff;
+  --fg: #000000;
+  --muted: #494949;
+  --line: #d5d8de;
+  --line-control: #8a8f99;
+  --accent: #26303d;
+  --accent-fg: #ffffff;
+  --danger: #a3001b;
+  --success: #00592c;
+  --shadow: 0 1px 2px rgb(17 24 39 / 0.06), 0 8px 24px -12px rgb(17 24 39 / 0.18);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: linear-gradient(160deg, #14171d, #0c0d10);
+    --surface: #17191d;
+    --fg: #ffffff;
+    --muted: #b9bdc4;
+    --line: #2c3037;
+    --line-control: #767c87;
+    --accent: #e6e9ef;
+    --accent-fg: #0b0b10;
+    --danger: #ff9aa8;
+    --success: #6ff0ae;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.5);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg) fixed;
+  color: var(--fg);
+  font: 16px/1.55 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+header,
+main {
+  width: min(100% - 32px, 680px);
+  margin-inline: auto;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-block: 20px 12px;
+}
+.name {
+  font-weight: 600;
+  margin-right: auto;
+}
+main {
+  display: grid;
+  gap: 14px;
+  padding-bottom: 40vh;
+}
+h1 {
+  margin: 28px 0 0;
+  font-size: 30px;
+  line-height: 1.2;
+}
+h2 {
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.35;
+}
+p {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+/* ---- Buttons: pills, one filled one. */
+button,
+.button {
+  min-height: 44px;
+  padding: 8px 20px;
+  border: 1px solid var(--line-control);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 550;
+  text-decoration: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+button.first,
+.button.first {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+button:hover,
+.button:hover {
+  box-shadow: 0 0 0 1px var(--line-control);
+}
+:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 2px;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.languages {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+.languages button {
+  min-height: 36px;
+  padding: 4px 14px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.languages button[aria-pressed='true'] {
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
+}
+
+/* ---- What was said. */
+.said.good {
+  color: var(--success);
+}
+.said.bad,
+.stop {
+  color: var(--danger);
+}
+.answered {
+  color: var(--muted);
+}
+.answered strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+.step {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 0 10px;
+}
+.step .mark {
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+}
+.step .far {
+  grid-column: 2;
+  display: flex;
+  gap: 16px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.step.goes-on .mark {
+  border: 2px solid var(--line-control);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: turn 1s linear infinite;
+}
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .step.goes-on .mark {
+    animation-duration: 6s;
+  }
+}
+.step.done .mark::before {
+  content: '✓';
+  color: var(--success);
+  font-weight: 700;
+}
+.step.failed .mark::before {
+  content: '✗';
+  color: var(--danger);
+  font-weight: 700;
+}
+pre {
+  grid-column: 2;
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  max-height: 260px;
+  overflow: auto;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+  font: 13px/1.5 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+details summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+/* ---- The question that stands open, and a link: the only cards. */
+.card {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow), 0 0 0 1px var(--line);
+}
+.answers,
+.ways {
+  display: grid;
+  gap: 10px;
+}
+.answers button {
+  display: block;
+  border-radius: 12px;
+  padding: 12px 16px;
+  text-align: left;
+  font-weight: 400;
+}
+.answers .row button {
+  display: inline-flex;
+  border-radius: 999px;
+  padding: 8px 20px;
+  font-weight: 550;
+}
+.answers strong {
+  display: block;
+  font-weight: 600;
+}
+.answers span {
+  color: var(--muted);
+}
+input {
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 14px;
+  border: 1px solid var(--line-control);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+}
+.link {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+.link .address {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 14px;
+}
+.link img {
+  width: 148px;
+  height: 148px;
+  border-radius: 8px;
+  background: #ffffff;
+}
+@media (max-width: 480px) {
+  .link {
+    grid-template-columns: 1fr;
+  }
+}

@@ -40,7 +40,7 @@ The [five goals](01-introduction-and-goals.md#quality-goals) of chapter 1 as sce
 
 | | What happens | What must be true | Measured last |
 |---|---|---|---|
-| E1 | Somebody with a Linux computer and two host names sets up a server | Three settings in one file, three commands | The journeys set up their servers as the guide says |
+| E1 | Somebody with a computer that has Docker, and nothing else, sets up a server that their family gets into | One command and a handful of questions, no domain | A journey does it on an empty machine, and updates it; the others set up their servers by hand, as the guide says |
 | E2 | A hub has nothing to do | It takes little | 42 MB of memory with 1,000 accounts; a workspace about 180 MB idle and 660 MB after runs |
 | E3 | An operator wants no mail, no search by meaning, no speech, no AI | Every one of them can be left out, and the board works | Browser tests run without them |
 | E4 | A server is lost | A backup of one folder brings everything back but the agents' sign-ins and secrets | A journey loses a server and gets it back |

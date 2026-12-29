@@ -1,9 +1,10 @@
-# Publishes a release: the hub's image and the workspace image without agent programs (every
-# WITH_<CLI> at 0: it redistributes no vendor's program), in GitHub's registry as
-# ghcr.io/<owner>/tilee-hub and ghcr.io/<owner>/tilee-workspace, each for x86-64 and arm64 under one
-# name, signed, with an entry in Sigstore's public log; and on the release's page the checksums of its
-# images and the signed list of every release. docker/README.md, "Official builds", says what a server
-# does with them.
+# Publishes a release: the images of the hub, the workspace, the provisioner and the ready server, in
+# GitHub's registry as ghcr.io/<owner>/tilee-hub, tilee-workspace, tilee-provisioner and tilee-server,
+# each for x86-64 and arm64 under one name, signed, with an entry in Sigstore's public log; and on the
+# release's page the installers for macOS, Windows and Linux, the checksums of the images and the signed list of
+# every release. The workspace has
+# OpenCode, whose licence lets anyone pass it on, and no other vendor's program. docker/README.md, "The
+# ready server" and "Official builds", says what a server does with them.
 #
 #   a tag v0.6.0         <version> (0.6.0) and latest
 #   a tag v0.6.0-rc.1    <version> (0.6.0-rc.1) only: latest stays at the last release
@@ -28,6 +29,9 @@
 #    whose checksums.json) was removed is no longer in the next list.
 # 5. "check": what a server does (scripts/official-build), without signing in, the hub started, and a
 #    running Tilee with somebody on it brought over to the official build.
+#
+# 6. "installers" builds the installers meanwhile (installer.yml), and "downloads" signs them and puts them on the
+#    release's page, where the page /selfhost links them by names that never change.
 #
 # The release's page is the one made with the tag (GitHub's page "Draft a new release", which makes the
 # tag). For a tag pushed without one, a draft is made: write its text and publish it. GitHub's "release
@@ -133,7 +137,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        part: [hub, workspace]
+        part: [hub, workspace, provisioner, server]
         arch: [amd64, arm64]
         include:
           - part: hub
@@ -143,15 +147,19 @@ jobs:
               REVISION=${{ github.sha }}
               BUILD_RELEASE=${{ needs.names.outputs.release }}
               BUILD_SOURCE=${{ github.server_url }}/${{ github.repository }}
+          - part: provisioner
+            description: Tilee's provisioner, which makes workspaces for the hub
+          - part: server
+            description: 'The ready server: sets a whole Tilee up with one command'
           - part: workspace
-            description: Tilee's workspace, without agent programs
+            description: Tilee's workspace, with OpenCode
             build-args: |
               WITH_CLAUDE=0
               WITH_CODEX=0
               WITH_GROK=0
               WITH_ANTIGRAVITY=0
               WITH_COPILOT=0
-              WITH_OPENCODE=0
+              WITH_OPENCODE=1
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 60
     permissions:
@@ -230,7 +238,7 @@ jobs:
         env:
           REGISTRY: ${{ needs.names.outputs.registry }}
         run: |
-          for part in hub workspace; do
+          for part in hub workspace provisioner server; do
             image="$REGISTRY/tilee-$part@$(cat "digests/$part-amd64")"
             docker pull --quiet "$image"
             docker tag "$image" "tilee-$part:journeys"
@@ -247,6 +255,8 @@ jobs:
       - run: pnpm journeys
         env:
           JOURNEYS_HUB: tilee-hub:journeys
+          JOURNEYS_PROVISIONER: tilee-provisioner:journeys
+          JOURNEYS_SERVER: tilee-server:journeys
           JOURNEYS_WORKSPACE: tilee-workspace:journeys
       - name: Keep the report
         if: failure()
@@ -268,8 +278,12 @@ jobs:
         include:
           - part: hub
             description: Tilee's hub
+          - part: provisioner
+            description: Tilee's provisioner, which makes workspaces for the hub
+          - part: server
+            description: 'The ready server: sets a whole Tilee up with one command'
           - part: workspace
-            description: Tilee's workspace, without agent programs
+            description: Tilee's workspace, with OpenCode
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -445,6 +459,41 @@ jobs:
           path: files/*
           if-no-files-found: error
 
+  # Each on the system it is for. They hold none of the images, only the ready server's name.
+  installers:
+    name: Installers
+    needs: [names]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/installer.yml
+
+  downloads:
+    name: The installers on the release's page
+    # After "list", which has made the page where there was none.
+    needs: [names, installers, list]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      # The release's page and its files.
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: files
+          pattern: installer-*
+          merge-multiple: true
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: files/*
+      - name: On the release's page
+        if: needs.names.outputs.release != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ needs.names.outputs.release }}
+        run: gh release upload "$RELEASE" files/* --repo "$GITHUB_REPOSITORY" --clobber
+
   check:
     name: As a server fetches it
     needs: [names, publish]
@@ -460,7 +509,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: scripts/official-build get --version "$VERSION" hub workspace
+      - run: scripts/official-build get --version "$VERSION" hub workspace provisioner server
       # The check above is worth something only if it can fail: the same image, asked for as another's.
       - name: A signer that is not this run is refused
         run: |

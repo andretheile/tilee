@@ -116,10 +116,18 @@ Tilee has no AI of its own and costs nothing. Each person connects their own age
 
 ## Run a server
 
-You need a 64-bit Linux server, two host names that point at it (one for the board, one for the tiles, best on different domains) and ports 80 and 443 open. In a copy of this repository on the server:
+At home, without a terminal: [the installer](https://tilee.app/selfhost) for macOS, Windows and Linux, which brings Docker along. Or one command on a computer with Docker, at home or rented:
 
 ```sh
-cp .env.example .env     # set BOARD_HOST, WIDGET_HOST and ACME_EMAIL
+docker run --rm -it -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/andretheile/tilee-server
+```
+
+Both ask a few questions, in English or German, set everything up and show your invitation as a link and as a picture to scan. You need no domain: at home, your family gets in through a tunnel, by your router's own name, or in the home network only; on a rented server, by a name or its bare address. Nothing depends on tilee.app. [The ready server](docker/README.md#the-ready-server) says what each way means, and how the same later invites people, updates and backs up. Its workspaces have OpenCode, for API keys of many providers.
+
+By hand, or for the other vendors' agents, you need a copy of this repository on a 64-bit Linux server, two host names that point at it (one for the board, one for the tiles, best on different domains) and ports 80 and 443 open:
+
+```sh
+cp .env.example .env     # set BOARD_HOST and WIDGET_HOST
 docker build -f docker/workspace.Dockerfile -t board-workspace .
 scripts/up               # builds and starts the hub behind Caddy, and waits until it is healthy
 ```
