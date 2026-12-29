@@ -87,19 +87,19 @@ async function docker(page: Page): Promise<void> {
   await install.click();
   if (!IMAGES) {
     await expect(first, 'Docker is installed, runs and has fetched the program that asks').toBeVisible(minutes(25));
-    return noWindowOfDockers();
+    return noOtherWindow();
   }
   // Of the images this tries, none has been published.
   await expect(page.getByText('Is this computer connected to the internet?').or(page.getByText(/^Docker was started and does not answer/)), 'Docker is installed and runs').toBeVisible(minutes(25));
-  await noWindowOfDockers();
+  await noOtherWindow();
   // On Linux the session of this test is from before its person was allowed to use Docker.
   const load = [DOCKER, 'load', '--input', IMAGES];
   execFileSync(process.platform === 'linux' ? 'sudo' : load.shift()!, load, { stdio: 'inherit' });
   await press(page, 'Try again');
 }
 
-/** Docker started without a window of its own, with its tour and its sign-in: they only confuse. */
-async function noWindowOfDockers(): Promise<void> {
+/** Docker started without a window of its own, with its tour and its sign-in, and so did the Linux in Windows: they only confuse. */
+async function noOtherWindow(): Promise<void> {
   // It opens a moment after Docker answers.
   await new Promise((done) => setTimeout(done, 30_000));
   const screen = test.info().outputPath('what-the-computer-shows.png');
@@ -121,7 +121,7 @@ async function noWindowOfDockers(): Promise<void> {
     console.log(`The computer's windows could not be looked at: ${String(error)}`);
   }
   console.log(`The windows that are open:\n${open}`);
-  expect(open).not.toMatch(/Docker Desktop/);
+  expect(open).not.toMatch(/Docker Desktop|Windows Subsystem for Linux/);
 }
 
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).last().click(minutes(5));

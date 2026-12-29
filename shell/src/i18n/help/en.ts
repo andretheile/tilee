@@ -183,9 +183,11 @@ export const helpEn: HelpWriter = (f) => {
         title: 'Your AI',
         short: list(
           f.serverAi
-            ? `${f.app ? app : 'Your board'} works with your own AI, such as Claude or ChatGPT, or with ${b('Server AI')}, the open model of this server.`
+            ? `${f.app ? app : 'Your board'} works with ${b('Server AI')}, the open model of this server, or with your own AI, such as Claude or ChatGPT.`
             : `${f.app ? app : 'Your board'} has no AI of its own. It works with yours, such as Claude or ChatGPT, on your own plan or key.`,
-          `Connect it in ${b(t('First steps'))} or ${b(at('agents'))}. You sign in on the vendor’s own site.`,
+          f.serverAi
+            ? `${b('Server AI')} is there by itself if your account may use it. You connect your own in ${b(at('agents'))}.`
+            : `Connect it in ${b(t('First steps'))} or ${b(at('agents'))}. You sign in on the vendor’s own site.`,
           'Your AI works when you send a message or press a button, and by itself only for your routines.',
         ),
         body: p(
@@ -199,11 +201,11 @@ export const helpEn: HelpWriter = (f) => {
             f.ownComputer ? `On ${app}, your AI runs on your own computer, which you connect first, and ${b(t('Show me the steps'))} leads to it. ` : '',
           )}The sign-in opens by itself, and after it the builder’s chat, with examples to begin with.`,
           `Your board works without an AI too: ${b(t('Not now'))} puts the offer away, and ${b(t('First steps'))} in the account menu brings it back.`,
-          `To connect an AI in the settings, open ${b(at('agents'))} and press ${b(t('Connect'))} beside it. You sign in on its vendor’s own site, in a new tab; this board never sees your password. ${b(t('Stay signed in'))} says for how long; from ${b(t('First steps'))}, that is until you sign out, unless you chose a time before. The sign-in is stored where your AI runs; the time limit removes it when the time is up. An AI that cannot be signed in from the page says how instead.`,
+          `To connect an AI in the settings, open ${b(at('agents'))} and press ${b(t('Connect'))} beside it. You sign in on its vendor’s own site, in a new tab; this board never sees your password. ${b(t('Stay signed in'))} says for how long; from ${b(t('First steps'))}, that is until you sign out, unless you chose a time before. The sign-in is stored where your AI runs; the time limit removes it when the time is up. ${b('OpenCode')} takes a key instead, which you make at a provider such as OpenRouter: choose the provider and paste the key.`,
           `If more than one AI is signed in, ${b(t('Chat'))} in the same panel chooses the one that answers the chat. ${b(t('Pause'))} pauses an AI for a while: the chat and routines wait.`,
           f.serverAi !== false && h('server-ai', 'Server AI'),
           f.serverAi !== false &&
-            `${f.serverAi ? 'This server also has an open model of its own' : 'Some servers also have an open model of their own'}, ${b('Server AI')}. It needs no subscription and no sign-in, and it is in ${b(at('agents'))} if whoever runs the server lets your account use it. Everyone who may use it shares it: when many ask at once, your answer waits for its turn. It can run on a computer at the home of whoever runs the server; while that computer is switched off or asleep, Server AI is away too, and the chat says so. It is mostly better at answering in the ${b(t('Assistant'))} than at making tiles in the ${b(t('Builder'))}, so an AI of your own is worth connecting for that.`,
+            `${f.serverAi ? 'This server also has an open model of its own' : 'Some servers also have an open model of their own'}, ${b('Server AI')}. It needs no subscription and no sign-in, and it is in ${b(at('agents'))} if whoever runs the server lets your account use it. Then it answers the chat by itself, until you connect an AI of your own. Whoever runs the server provides the computer that answers, and could read what you write to it. Everyone who may use it shares it: when many ask at once, your answer waits for its turn. It can run on a computer at the home of whoever runs the server; while that computer is switched off or asleep, Server AI is away too, and the chat says so. It is mostly better at answering in the ${b(t('Assistant'))} than at making tiles in the ${b(t('Builder'))}, so an AI of your own is worth connecting for that.`,
           h('runs', 'When your AI works'),
           `Each time your AI works on something is a run. A run uses your own plan with its vendor, or your own key. A larger model and a higher thinking level use more of it; routines run often and by themselves, so they are the place to save. Whether your plan may be used this way is in your terms with the vendor, which are yours to check.`,
           'A run starts by itself only:',

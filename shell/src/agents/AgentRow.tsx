@@ -14,7 +14,7 @@ import { AccessControls } from './AccessControls.tsx';
 import { chooseAgent, signOutAgent, signOuts } from './agents.ts';
 import { availability } from './availability.ts';
 import { startLogin } from './sign-in.ts';
-import { accessText, signedOutText, stateText } from './words.ts';
+import { accessText, serverAiReads, signedOutText, stateText } from './words.ts';
 
 interface AgentRowProps {
   name: AgentName;
@@ -44,6 +44,7 @@ export function AgentRow({ name, agent, serverModel, answers, signingIn, signedO
       <div className="agent-text">
         <p className="agent-name">{AGENT_SERVICES[name]}</p>
         <p className="agent-program">{hasSignIn(name) ? agentRuns(name) : t('{model}, an open model of this server', { model: serverModel ?? '' })}</p>
+        {!hasSignIn(name) && <p className="agent-program">{serverAiReads()}</p>}
         <p className="agent-state" title={agent.expiresAt ? t('Ends {time}', { time: fullTime(agent.expiresAt) }) : undefined}>
           <span className="agent-dot" aria-hidden="true" />
           {signingIn ? t('Signing in…') : !hasSignIn(name) && available.kind === 'ready' ? t('Ready, without a sign-in') : stateText(agent, now, available)}
@@ -57,7 +58,7 @@ export function AgentRow({ name, agent, serverModel, answers, signingIn, signedO
         {!signingIn && agent.signedIn !== false && <AccessControls name={name} agent={agent} state={available} busy={busy} run={run} />}
         {/* What the workspace says about it, such as a sign-out that did not work: plainly, with the agent. That nobody is
             signed in, the line above says already. */}
-        {agent.detail && agent.detailSaid?.code !== 'agent.not_signed_in' && (
+        {agent.detail && agent.detailSaid?.code !== 'agent.not_signed_in' && agent.detailSaid?.code !== 'agent.opencode.no_key' && (
           <p className={agent.program?.stands === 'comes' ? 'agent-detail agent-comes' : 'agent-detail'} data-testid="agent-detail">
             {agent.program?.stands === 'comes' ? <SpinnerIcon size={12} /> : <AlertIcon size={12} />}
             {/* The runner's sentence in the page's language. */}

@@ -41,13 +41,18 @@ interface Props {
 }
 
 export function StandingLine(props: Props) {
-  const { checking } = props.standing;
+  const { checking, comes, status, label } = props.standing;
   return (
     <>
       {checking && (
         // A run would interrupt the check; messages wait meanwhile.
         <Line icon={<SpinnerIcon size={13} />} tone="calm" testId="chat-checking">
           {t('{agent} is being checked. Messages you send now wait until the check is done, usually a minute or two.', { agent: AGENT_SERVICES[checking] })}
+        </Line>
+      )}
+      {comes && status === 'ready' && (
+        <Line icon={<SpinnerIcon size={13} />} tone="calm" testId="chat-model-comes">
+          {t('{agent} is still fetching its model, which can take an hour. It answers after that.', { agent: label })}
         </Line>
       )}
       <Why {...props} />

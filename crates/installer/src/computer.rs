@@ -145,8 +145,14 @@ impl Computer {
     }
 
     /// Before the first start of a Docker Desktop that was installed here a moment ago: it starts with the computer, as a
-    /// server has to, and keeps its own window with its tour and its sign-in to itself. What is set already stays.
+    /// server has to, and keeps its own window with its tour and its sign-in to itself. What is set already stays. The Linux in
+    /// Windows that Docker works in would greet the person in a window of its own too, and holds that for done now.
     pub async fn quiets_docker(&self) -> Result<()> {
+        if self.system == System::Windows {
+            let greeted = ["add", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss", "/v", "OOBEComplete", "/t", "REG_DWORD", "/d", "1", "/f"];
+            // Without it there is a window more, and nothing else is different.
+            let _ = said(command("reg.exe").args(greeted)).await;
+        }
         let Some(file) = self.settings_of_docker() else { return Ok(()) };
         let mut settings = match tokio::fs::read(&file).await {
             Ok(there) => serde_json::from_slice(&there).context("Docker's settings")?,

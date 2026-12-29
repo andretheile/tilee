@@ -1,8 +1,8 @@
-// The first step of /welcome: which AI the person uses, or that they have none of them; and the wait for the server's own AI,
-// which nobody signs in to.
+// The first step of /welcome: which AI the person uses, or that they have none of them. Where the server has an AI of its own
+// for them they are not asked: that is theirs, nobody signs in to it, and the page says whose computer answers.
 
 import { useEffect, useState, type RefObject } from 'react';
-import { agents, startLogin } from '../../agents/index.ts';
+import { agents, serverAiReads, startLogin } from '../../agents/index.ts';
 import { WithHint } from '../../parts/Hint.tsx';
 import { SpinnerIcon } from '../../parts/icons.tsx';
 import { t } from '../../i18n/index.ts';
@@ -21,7 +21,7 @@ const PLAN_NAMES: Record<SignInAgent, () => string> = {
   copilot: () => t('GitHub Copilot#plan'),
   antigravity: () => t('Google AI with your Google account'),
   grok: () => t('SuperGrok or X Premium Plus'),
-  opencode: () => t('OpenCode#plan'),
+  opencode: () => t('a key from a provider such as OpenRouter'),
 };
 
 /** The subscriptions a person needs one of, for the AIs that they can choose from. */
@@ -84,8 +84,8 @@ export function Choice({ visit, headingRef, onNone, onServer }: Props & { onNone
       </WithHint>
       <p className="auth-lead">
         {visit.serverModel === undefined
-          ? t('{app} works with an AI subscription you already have.', { app: appName })
-          : t('{app} works with an AI subscription you already have, or with an AI of its own.', { app: appName })}
+          ? t('{app} works with an AI subscription you already have, or with a key from a provider.', { app: appName })
+          : t('{app} works with an AI of its own, or with one that you already have.', { app: appName })}
       </p>
       <AgentChoices agents={offered} serverModel={visit.serverModel} picked={picked} name="welcome-agent" labelledBy="welcome-title" onPick={setPicked} />
       {error && (
@@ -108,7 +108,7 @@ export function Choice({ visit, headingRef, onNone, onServer }: Props & { onNone
 }
 
 /** "Go to my board", without an AI that is ready there, beside the way back. */
-function OnwardOrBack({ back, onBack }: { back: string; onBack: () => void }) {
+function OnwardOrBack({ onBack }: { onBack?: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const skip = async () => {
@@ -129,9 +129,13 @@ function OnwardOrBack({ back, onBack }: { back: string; onBack: () => void }) {
         </p>
       )}
       <div className="onb-foot">
-        <button type="button" className="button" onClick={onBack}>
-          {back}
-        </button>
+        {onBack ? (
+          <button type="button" className="button" onClick={onBack}>
+            {t('Back')}
+          </button>
+        ) : (
+          <span />
+        )}
         <button type="button" className="button button-primary" disabled={busy} onClick={() => void skip()}>
           {busy && <SpinnerIcon size={13} />}
           {t('Go to my board')}
@@ -141,15 +145,26 @@ function OnwardOrBack({ back, onBack }: { back: string; onBack: () => void }) {
   );
 }
 
-/** The person chose the server's own AI: it is there with the workspace, and the visit then ends by itself (visit.ts). */
-export function ServerAi({ visit, headingRef, onOther }: Props & { onOther: () => void }) {
+/**
+ * The server's own AI is theirs: it is there with the workspace, and the visit then ends by itself (visit.ts). `onBack`, for
+ * whoever came here from the choice.
+ */
+export function ServerAi({ visit, headingRef, onBack }: Props & { onBack?: () => void }) {
   return (
     <div className="onb-step">
       <h1 className="auth-title" tabIndex={-1} ref={headingRef}>
         {t('{agent} is almost ready', { agent: AGENT_SERVICES.server })}
       </h1>
-      <p className="auth-lead">{t('You need no subscription for it and no sign-in. You can wait here a moment, or go to your board now: it answers there as soon as it is ready.')}</p>
-      <OnwardOrBack back={t('Choose another')} onBack={onOther} />
+      <p className="auth-lead">
+        {visit.serverModelComes
+          ? t('It needs no subscription and no sign-in. Its model, {model}, is still being fetched, which can take an hour. Your board is there before that.', { model: visit.serverModel ?? '' })
+          : t('It is {model}, an open model that needs no subscription and no sign-in. Wait here a moment, or go to your board now: it answers there as soon as it is ready.', { model: visit.serverModel ?? '' })}
+      </p>
+      <p className="auth-lead" data-testid="server-ai-reads">
+        {serverAiReads()}
+      </p>
+      <p className="auth-lead">{t('You can connect another AI at any time, in {place}.', { place: settingsPlace('agents') })}</p>
+      <OnwardOrBack onBack={onBack} />
       <WorkspaceStrip workspace={visit.workspace} />
     </div>
   );
@@ -165,11 +180,11 @@ export function NoSubscription({ visit, headingRef, onBack }: Props & { onBack: 
       </h1>
       <p className="auth-lead">
         {visit.serverModel === undefined
-          ? t("{app} doesn't come with an AI of its own. It works with your own subscription to one of these: {plans}.", { app: appName, plans: planNames(offered) })
-          : t('{agent} needs no subscription: go back to choose it. {app} also works with your own subscription to one of these: {plans}.', { agent: AGENT_SERVICES.server, app: appName, plans: planNames(offered) })}
+          ? t("{app} doesn't come with an AI of its own. It works with one of these: {plans}.", { app: appName, plans: planNames(offered) })
+          : t('{agent} needs no subscription: go back to choose it. {app} also works with one of these: {plans}.', { agent: AGENT_SERVICES.server, app: appName, plans: planNames(offered) })}
       </p>
       <p className="auth-lead">{t('Without one you can still use your board and see what other people share with you. You can connect an AI later, in {place}.', { place: settingsPlace('agents') })}</p>
-      <OnwardOrBack back={t('Back')} onBack={onBack} />
+      <OnwardOrBack onBack={onBack} />
       <WorkspaceStrip workspace={visit.workspace} quiet />
     </div>
   );

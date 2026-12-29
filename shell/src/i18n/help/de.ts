@@ -185,9 +185,11 @@ export const helpDe: HelpWriter = (f) => {
         title: 'Deine KI',
         short: list(
           f.serverAi
-            ? `${name ?? 'Dein Board'} arbeitet mit deiner eigenen KI, etwa Claude oder ChatGPT, oder mit ${b('Server AI')}, dem offenen Modell dieses Servers.`
+            ? `${name ?? 'Dein Board'} arbeitet mit ${b('Server AI')}, dem offenen Modell dieses Servers, oder mit deiner eigenen KI, etwa Claude oder ChatGPT.`
             : `${name ?? 'Dein Board'} bringt keine eigene KI mit. Es arbeitet mit deiner, etwa Claude oder ChatGPT, über dein eigenes Abo oder deinen eigenen Schlüssel.`,
-          `Verbinde sie in ${b(t('First steps'))} oder ${b(at('agents'))}. Du meldest dich beim Anbieter selbst an.`,
+          f.serverAi
+            ? `${b('Server AI')} ist von selbst da, wenn dein Konto es nutzen darf. Deine eigene KI verbindest du unter ${b(at('agents'))}.`
+            : `Verbinde sie in ${b(t('First steps'))} oder ${b(at('agents'))}. Du meldest dich beim Anbieter selbst an.`,
           'Deine KI arbeitet, wenn du eine Nachricht schickst oder einen Knopf drückst, und von selbst nur für deine Routinen.',
         ),
         body: p(
@@ -201,11 +203,11 @@ export const helpDe: HelpWriter = (f) => {
             f.ownComputer ? `${onApp.charAt(0).toUpperCase()}${onApp.slice(1)} läuft deine KI auf deinem eigenen Computer, den du zuerst verbindest, und ${b(t('Show me the steps'))} führt dorthin. ` : '',
           )}Die Anmeldung öffnet sich von selbst, und danach der Chat des Builders, mit Beispielen für den Anfang.`,
           `Dein Board funktioniert auch ohne KI: ${b(t('Not now'))} räumt das Angebot weg, und ${b(t('First steps'))} im Kontomenü holt es zurück.`,
-          `Um eine KI in den Einstellungen zu verbinden, öffne ${b(at('agents'))} und drück ${b(t('Connect'))} daneben. Du meldest dich auf der eigenen Seite ihres Anbieters an, in einem neuen Tab; dieses Board sieht dein Passwort nie. ${b(t('Stay signed in'))} sagt, wie lange; aus ${b(t('First steps'))} heraus gilt sie, bis du dich abmeldest, wenn du nicht vorher eine Zeit gewählt hast. Die Anmeldung ist dort gespeichert, wo deine KI läuft; das Zeitlimit entfernt sie, wenn die Zeit um ist. Eine KI, die sich nicht von der Seite aus anmelden lässt, sagt stattdessen, wie es geht.`,
+          `Um eine KI in den Einstellungen zu verbinden, öffne ${b(at('agents'))} und drück ${b(t('Connect'))} daneben. Du meldest dich auf der eigenen Seite ihres Anbieters an, in einem neuen Tab; dieses Board sieht dein Passwort nie. ${b(t('Stay signed in'))} sagt, wie lange; aus ${b(t('First steps'))} heraus gilt sie, bis du dich abmeldest, wenn du nicht vorher eine Zeit gewählt hast. Die Anmeldung ist dort gespeichert, wo deine KI läuft; das Zeitlimit entfernt sie, wenn die Zeit um ist. ${b('OpenCode')} nimmt stattdessen einen Schlüssel, den du dir bei einem Anbieter wie OpenRouter machst: Wähle den Anbieter und füge den Schlüssel ein.`,
           `Sind mehrere angemeldet, wählt ${b(t('Chat'))} im selben Fenster die KI, die im Chat antwortet. ${b(t('Pause'))} pausiert eine KI für eine Weile: Der Chat und die Routinen warten.`,
           f.serverAi !== false && h('server-ai', 'Server AI'),
           f.serverAi !== false &&
-            `${f.serverAi ? 'Dieser Server hat auch ein eigenes offenes Modell' : 'Manche Server haben auch ein eigenes offenes Modell'}, ${b('Server AI')}. Es braucht kein Abo und keine Anmeldung und steht in ${b(at('agents'))}, wenn dein Konto es nutzen darf; das entscheidet, wer den Server betreibt. Alle, die es nutzen dürfen, teilen es sich: Wenn viele gleichzeitig fragen, wartet deine Antwort, bis sie dran ist. Es kann auf einem Computer bei den Betreibern des Servers zu Hause laufen; ist der ausgeschaltet oder im Ruhezustand, ist auch Server AI nicht da, und der Chat sagt es dir. Meist ist es besser darin, als ${b(t('Assistant'))} zu antworten, als mit dem ${b(t('Builder'))} Kacheln zu bauen; dafür lohnt es sich, eine eigene KI zu verbinden.`,
+            `${f.serverAi ? 'Dieser Server hat auch ein eigenes offenes Modell' : 'Manche Server haben auch ein eigenes offenes Modell'}, ${b('Server AI')}. Es braucht kein Abo und keine Anmeldung und steht in ${b(at('agents'))}, wenn dein Konto es nutzen darf; das entscheidet, wer den Server betreibt. Dann antwortet es von selbst im Chat, bis du eine eigene KI verbindest. Wer den Server betreibt, stellt den Rechner, der antwortet, und könnte lesen, was du dort schreibst. Alle, die es nutzen dürfen, teilen es sich: Wenn viele gleichzeitig fragen, wartet deine Antwort, bis sie dran ist. Es kann auf einem Computer bei den Betreibern des Servers zu Hause laufen; ist der ausgeschaltet oder im Ruhezustand, ist auch Server AI nicht da, und der Chat sagt es dir. Meist ist es besser darin, als ${b(t('Assistant'))} zu antworten, als mit dem ${b(t('Builder'))} Kacheln zu bauen; dafür lohnt es sich, eine eigene KI zu verbinden.`,
           h('runs', 'Wann deine KI arbeitet'),
           'Jedes Mal, wenn deine KI an etwas arbeitet, ist das ein Lauf. Ein Lauf verbraucht dein eigenes Abo beim Anbieter oder deinen eigenen Schlüssel. Ein größeres Modell und mehr Denken verbrauchen mehr davon; Routinen laufen oft und von selbst, dort lässt sich also am meisten sparen. Ob dein Abo so genutzt werden darf, steht in deinen Bedingungen mit dem Anbieter; die zu prüfen, ist deine Sache.',
           'Ein Lauf startet nur in diesen Fällen von selbst:',

@@ -1630,10 +1630,8 @@ export type FinishedLine = {
 /** The first visit as the page shows it. */
 export type FirstVisit = {
   state: FirstVisitState;
-  /** The one that its person chose. */
+  /** The one that its person chose, or the server's own where they have not chosen and may use it. */
   agent: AgentName | null;
-  /** Those to choose from, as far as they are known before the workspace says which it has: the server's own first. */
-  agents: Array<AgentName>;
   /** They went on without one. */
   skipped: boolean;
   /** Its person has said nothing in the chat yet. */

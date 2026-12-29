@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Puts the installer into this Mac's applications and opens it, as with a click, and a second time as after its page
-# was closed: each has to run then. For a machine that is there for that (installer.yml).
+# Puts Tilee Server into this Mac's applications and opens it, as with a click, and a second time as after its page was
+# closed: it is still the one that runs, whose page opens again. For a machine that is there for that (installer.yml).
 #
 #   e2e/installer/on-a-mac.sh <Tilee-Server-Mac.dmg>
 set -euo pipefail
@@ -8,13 +8,15 @@ set -euo pipefail
 hdiutil attach -quiet -nobrowse "$1"
 cp -R '/Volumes/Tilee Server/Tilee Server.app' /Applications/
 hdiutil detach -quiet '/Volumes/Tilee Server'
-running() { pgrep -f -- 'tilee-server-.* --stay' | wc -l; }
-for times in 1 2; do
-  open '/Applications/Tilee Server.app'
-  for _ in $(seq 30); do
-    if [[ "$(running)" -eq "$times" ]]; then break; fi
-    sleep 1
-  done
-  [[ "$(running)" -eq "$times" ]] || { echo "Opened $times time(s), and $(running) of it run:"; ps ax | grep -i tilee; exit 1; }
+running() { pgrep -f -- 'tilee-server-.* --stay' || true; }
+open '/Applications/Tilee Server.app'
+for _ in $(seq 30); do
+  if [[ -n "$(running)" ]]; then break; fi
+  sleep 1
 done
-pkill -f -- 'tilee-server-.* --stay'
+first="$(running)"
+[[ "$first" =~ ^[0-9]+$ ]] || { echo "Opened, and not one of it runs:"; ps ax | grep -i tilee; exit 1; }
+open '/Applications/Tilee Server.app'
+sleep 5
+[[ "$(running)" == "$first" ]] || { echo "Opened again, and it is not the one from before, $first:"; ps ax | grep -i tilee; exit 1; }
+kill "$first"

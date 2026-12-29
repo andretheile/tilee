@@ -575,22 +575,29 @@ export const entry = {
     'Die Person, die {app} betreibt, weiß Bescheid und kümmert sich darum. Wir schreiben dir, sobald er bereit ist. Du musst nichts tun.',
   'This usually takes less than a minute.': 'Das dauert meist weniger als eine Minute.',
   'Which AI do you use?': 'Welche KI nutzt du?',
-  '{app} works with an AI subscription you already have.': '{app} arbeitet mit einem KI-Abo, das du schon hast.',
-  '{app} works with an AI subscription you already have, or with an AI of its own.': '{app} arbeitet mit einem KI-Abo, das du schon hast, oder mit einer eigenen KI.',
+  '{app} works with an AI subscription you already have, or with a key from a provider.':
+    '{app} arbeitet mit einem KI-Abo, das du schon hast, oder mit dem Schlüssel eines Anbieters.',
+  '{app} works with an AI of its own, or with one that you already have.': '{app} arbeitet mit einer eigenen KI oder mit einer, die du schon hast.',
+  'With your own key from OpenRouter, Mistral or another provider.': 'Mit deinem eigenen Schlüssel von OpenRouter, Mistral oder einem anderen Anbieter.',
+  'a key from a provider such as OpenRouter': 'ein Schlüssel eines Anbieters wie OpenRouter',
+  '{agent} is ready': '{agent} ist bereit',
+  '{agent} is {model}, an open model that needs no subscription and no sign-in.': '{agent} ist {model}, ein offenes Modell, das kein Abo und keine Anmeldung braucht.',
   '{model}, an open model of this server. It needs no subscription and no sign-in.': '{model}, ein offenes Modell dieses Servers. Es braucht kein Abo und keine Anmeldung.',
   'Use {agent}': '{agent} nutzen',
   '{agent} is almost ready': '{agent} ist fast bereit',
-  'You need no subscription for it and no sign-in. You can wait here a moment, or go to your board now: it answers there as soon as it is ready.':
-    'Du brauchst dafür kein Abo und keine Anmeldung. Du kannst hier kurz warten oder schon zu deinem Board gehen: Im Chat kommen Antworten, sobald alles bereit ist.',
+  'It is {model}, an open model that needs no subscription and no sign-in. Wait here a moment, or go to your board now: it answers there as soon as it is ready.':
+    'Das ist {model}, ein offenes Modell, das kein Abo und keine Anmeldung braucht. Warte hier kurz oder geh schon zu deinem Board: Im Chat kommen Antworten, sobald alles bereit ist.',
+  'It needs no subscription and no sign-in. Its model, {model}, is still being fetched, which can take an hour. Your board is there before that.':
+    'Sie braucht kein Abo und keine Anmeldung. Ihr Modell, {model}, wird noch geholt, das kann eine Stunde dauern. Dein Board ist vorher da.',
+  'You can connect another AI at any time, in {place}.': 'Eine andere KI kannst du jederzeit verbinden, unter {place}.',
   '{agent} needs no sign-in: you can write to it as soon as its place is ready.': '{agent} braucht keine Anmeldung: Du kannst schreiben, sobald alles eingerichtet ist.',
-  '{agent} needs no subscription: go back to choose it. {app} also works with your own subscription to one of these: {plans}.':
-    '{agent} braucht kein Abo: Geh zurück, um das zu wählen. {app} arbeitet auch mit deinem eigenen Abo bei einem dieser Anbieter: {plans}.',
+  '{agent} needs no subscription: go back to choose it. {app} also works with one of these: {plans}.':
+    '{agent} braucht kein Abo: Geh zurück, um das zu wählen. {app} arbeitet auch mit einem von diesen: {plans}.',
   'It works with one of these: {plans}.': 'Es geht mit einem von diesen: {plans}.',
   "I don't have any of these": 'Ich habe keins davon',
   '{list}, or {last}': '{list} oder {last}',
   "You'll need one of these to chat": 'Zum Chatten brauchst du eins davon',
-  "{app} doesn't come with an AI of its own. It works with your own subscription to one of these: {plans}.":
-    '{app} bringt keine eigene KI mit. Es arbeitet mit deinem eigenen Abo bei einem dieser Anbieter: {plans}.',
+  "{app} doesn't come with an AI of its own. It works with one of these: {plans}.": '{app} bringt keine eigene KI mit. Es arbeitet mit einem von diesen: {plans}.',
   'Without one you can still use your board and see what other people share with you. You can connect an AI later, in {place}.':
     'Auch ohne kannst du dein Board nutzen und sehen, was andere mit dir teilen. Eine KI kannst du später verbinden, unter {place}.',
   'Go to my board': 'Zu meinem Board',
@@ -624,7 +631,6 @@ export const entry = {
     'Starte mit deiner E-Mail-Adresse, um dein Board bei {app} zu erstellen.',
   '{n} board is left on this server.|{n} boards are left on this server.': 'Auf diesem Server ist noch {n} Board frei.|Auf diesem Server sind noch {n} Boards frei.',
   'No board is left on this server right now.': 'Auf diesem Server ist gerade kein Board mehr frei.',
-  'OpenCode#plan': 'OpenCode',
   // --- The notices: the bell in the bar and its panel ---------------------------------------------
   'See what you can build': 'Sieh dir an, was du bauen kannst',
   // Apps mit Zugriff (MCP): die Seite, auf der man eine KI-App aufs Board lässt (Authorize.tsx), der
