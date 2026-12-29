@@ -78,6 +78,7 @@ pub const RESERVED_HANDLES: &[&str] = &[
     "api",
     "assets",
     "board",
+    "chat",
     "embed",
     "explore",
     "favicon.ico",

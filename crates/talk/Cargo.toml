@@ -1,0 +1,30 @@
+[package]
+name = "tilee-talk"
+description = "The plain chat: a person's own conversations with the server's model, without the board"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+rusqlite.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tilee-kit.workspace = true
+tilee-model.workspace = true
+tilee-rules.workspace = true
+tilee-storage.workspace = true
+tokio = { workspace = true, features = ["macros", "sync", "time"] }
+
+[dev-dependencies]
+http-body-util.workspace = true
+tempfile.workspace = true
+tilee-net.workspace = true
+tilee-stand-ins.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tower-service = "0.3"
+
+[lints]
+workspace = true

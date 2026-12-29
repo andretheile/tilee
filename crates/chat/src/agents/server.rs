@@ -1,6 +1,7 @@
 //! The server's own AI: the open model that the server has, for every account or for chosen ones alone. Nobody signs in to
 //! it. The runner says whether the program that works with it is in the workspace, and the hub whether the account may use it.
 
+use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Answer, Everyone};
 use tilee_model::{Computer, ComputerChanged};
 use tilee_rules::agents::{Agent, ServedName};
@@ -73,6 +74,9 @@ impl Chat {
 
     async fn offers_anew(&self, accounts: Vec<String>) {
         for account in accounts {
+            // For its pages, which have a way to the plain chat with it, and for that chat's.
+            self.kit.live.tell(&Topic::Account(account.as_str().into()), &Event::changed("server-ai"));
+            self.kit.live.tell(&Topic::Talks(account.as_str().into()), &Event::changed("talks"));
             if let Err(refusal) = self.hears_of_offer(&account, None).await {
                 self.kit.log.warn("server-ai-not-offered", &[("account", &format_args!("@{account}")), ("error", &refusal)]);
             }

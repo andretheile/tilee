@@ -19,11 +19,14 @@ const boardPart = chunk(() => import('./BoardApp.tsx'));
 const helpPart = chunk(() => import('../help/index.ts'));
 const noticePart = chunk(() => import('./NoticePage.tsx'));
 const selfHostPart = chunk(() => import('./SelfHostPage.tsx'));
+const talkPart = chunk(() => import('./TalkApp.tsx'));
 const wallPart = chunk(() => import('./Wall.tsx'));
 const visitorBoard = chunk(() => import('./VisitorBoard.tsx'));
 
 const PUBLIC_ROUTE = /^\/p\/([A-Za-z0-9_-]{1,100})\/?$/;
 const EXPLORE_ROUTE = /^\/explore\/?$/;
+/** The plain chat, and one conversation of it. */
+const TALK_ROUTE = /^\/chat(?:\/|$)/;
 /** How to have a Tilee of one's own. */
 const SELF_HOST_ROUTE = /^\/selfhost\/?$/;
 /** The help and the page of one part of it; which parts there are, the help knows (help/address.ts). */
@@ -86,6 +89,14 @@ function Routes() {
     return (
       <Part of={selfHostPart} waiting={(failed) => <TextComing failed={failed} />}>
         {({ SelfHostPage }) => <SelfHostPage />}
+      </Part>
+    );
+  }
+  // The plain chat has a session of its own, and nothing of a board.
+  if (TALK_ROUTE.test(path)) {
+    return (
+      <Part of={talkPart} waiting={(failed) => <TextComing failed={failed} />}>
+        {({ TalkApp }) => <TalkApp path={path} />}
       </Part>
     );
   }

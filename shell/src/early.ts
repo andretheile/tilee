@@ -13,6 +13,7 @@ import { unsignedLanguage } from './i18n/which.ts';
 const path = window.location.pathname;
 /** The board's own addresses. One that is missing here only loads a moment later: App.tsx decides. */
 const BOARD = /^\/(?:$|(?:folder|forgot|gallery|invite|lists|login|oauth|reset|settings|shared|signup|welcome|widget)(?:\/|$))/;
+const TALK = /^\/chat(?:\/|$)/;
 const HELP = /^\/(?:help|hilfe)(?:\/|$)/;
 
 const language = unsignedLanguage();
@@ -28,6 +29,7 @@ if (BOARD.test(path)) {
   if (last) void import('./page/SignedIn.tsx').catch(() => {});
   if (last === 'account' && !new URLSearchParams(window.location.search).has('wall')) askFirst();
 }
+if (TALK.test(path)) void import('./page/TalkApp.tsx').catch(() => {});
 if (HELP.test(path)) {
   void import('./help/index.ts').catch(() => {});
   // That language's text of it too. Each import stands alone: the bundler preloads what a statement may
