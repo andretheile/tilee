@@ -611,7 +611,7 @@ impl Agents {
         empties().await.map_err(|refusal| refusal.to_string())?;
 
         let mut start = self.command(of(agent), &text(&folder.join(PACKAGE).join(package.program)), rest.args);
-        // Nothing of the person's is there, and it reaches nobody.
+        // Nothing of the person's is there, and as both ask through a proxy where one is set, they reach nobody.
         let proxies = ["HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "https_proxy", "http_proxy", "all_proxy"].map(|name| (name.to_owned(), NOBODY.to_owned()));
         start.env.extend(proxies);
         start.env.extend([("HOME".to_owned(), text(&home)), (rest.named_by.to_owned(), text(&unpacked))]);
