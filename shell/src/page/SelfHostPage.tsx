@@ -10,7 +10,6 @@ import { StandardLookUnlessBoard } from '../look/index.ts';
 import { BoardMark } from '../parts/icons.tsx';
 import { PageFoot, useServerOptions } from '../parts/Foot.tsx';
 import { Markdown } from '../parts/Markdown.tsx';
-import { Segmented } from '../parts/Segmented.tsx';
 
 type System = 'mac' | 'windows' | 'linux';
 
@@ -112,7 +111,15 @@ export function SelfHostPage() {
 
         <Part title={t('Download the installer')}>
           {own === null && <p>{t('Open this page on the computer that is to run it.')}</p>}
-          <Segmented label={t('Your computer')} value={system} choices={SYSTEMS.map((value) => ({ value, label: DOWNLOADS[value].name }))} onChoose={choose} />
+          {/* As parts/Segmented.tsx has it: shared with this page, it would be one more file to wait for on every board. */}
+          <div className="segmented" role="radiogroup" aria-label={t('Your computer')}>
+            {SYSTEMS.map((value) => (
+              <label key={value}>
+                <input type="radio" name="system" checked={value === system} onChange={() => choose(value)} />
+                <span>{DOWNLOADS[value].name}</span>
+              </label>
+            ))}
+          </div>
           <div className="selfhost-files">
             <a className="button button-primary" href={`${FILES_URL}/${file}`} data-testid="selfhost-download">
               {t('Download for {system}', { system: name })}
