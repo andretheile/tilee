@@ -304,7 +304,8 @@ function Paid({ all, onAdded, onClose }: Props) {
 function PickModel({ offers, picked, onPick }: { offers: readonly PaidModel[]; picked: string | null; onPick: (model: string) => void }) {
   const [query, setQuery] = useState('');
   const id = useId();
-  const shown = found(offers, query).slice(0, SHOWN);
+  const all = found(offers, query);
+  const shown = all.slice(0, SHOWN);
   // What was picked stays in sight, whatever is typed after it.
   const chosen = offers.find(({ model }) => model === picked);
   const listed = chosen && !shown.includes(chosen) ? [chosen, ...shown.slice(0, SHOWN - 1)] : shown;
@@ -331,6 +332,7 @@ function PickModel({ offers, picked, onPick }: { offers: readonly PaidModel[]; p
           ))}
         </div>
       )}
+      {query.trim() !== '' && all.length > SHOWN && <p className="field-hint">{t('{n} more matches. Type more of the name to see it.|{n} more match. Type more of the name to see them.', { n: all.length - SHOWN })}</p>}
     </div>
   );
 }

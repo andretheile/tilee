@@ -414,6 +414,7 @@ export const entry = {
   'Use another key from OpenRouter': 'Einen anderen Schlüssel von OpenRouter nehmen',
   'Price for about 700,000 words': 'Preis für rund 700.000 Wörter',
   'Search {n} models': '{n} Modelle durchsuchen',
+  '{n} more matches. Type more of the name to see it.|{n} more match. Type more of the name to see them.': '{n} weiteres passt. Tippe mehr vom Namen, um es zu sehen.|{n} weitere passen. Tippe mehr vom Namen, um sie zu sehen.',
   'No model matches.': 'Kein Modell passt.',
   '{maker}. {reads} read, {writes} written.': '{maker}. {reads} gelesen, {writes} geschrieben.',
   'Limit for each person a month': 'Grenze für jede Person im Monat',
