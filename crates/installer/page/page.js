@@ -204,7 +204,7 @@ function link({ url, picture }) {
 
 const HOUSE = '<path class="ink" d="M18 62 70 22l52 40M28 56v52h84V56"/><rect class="ink" x="44" y="58" width="52" height="34" rx="4"/><path class="ink" d="M60 100h20"/><path class="tile" d="M49 63h20v11H49zM73 63h18v24H73zM49 78h20v9H49z"/>';
 /** The address, around x = 0. */
-const TAG = '<rect class="tag" x="-47" y="0" width="94" height="28" rx="14"/><circle class="tile" cx="-34" cy="14" r="4"/><text x="8" y="18">tilee….ts.net</text>';
+const TAG = '<rect class="tag" x="-47" y="0" width="94" height="28" rx="14"/><circle class="tile" cx="-34" cy="14" r="4"/><text x="7" y="18">tilee….ts.net</text>';
 const PHONE = '<rect class="ink face" x="-14" width="28" height="46" rx="6"/><path class="tile" d="M-9 7H9v9H-9zM-9 19h8v18h-8zM2 19h7v18H2z"/>';
 const LAPTOP = '<rect class="ink face" x="-25" y="8" width="50" height="33" rx="4"/><path class="ink" d="M-32 46h64"/><path class="tile" d="M-19 14h20v9h-20zM5 14h14v21H5zM-19 26h20v9h-20z"/>';
 const PICTURES = {
