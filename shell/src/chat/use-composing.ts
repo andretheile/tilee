@@ -13,7 +13,7 @@ import { drop, outbox, send } from './sending.ts';
 import type { Asking } from './use-asking.ts';
 import type { Attaching } from './use-attaching.ts';
 import { fit, type Field } from './use-field.ts';
-import type { Follow } from './use-follow.ts';
+import type { Follow } from '../parts/use-follow.ts';
 import type { Standing } from './use-standing.ts';
 import { useVoice, type VoiceInChat } from './voice/use-voice.ts';
 

@@ -185,6 +185,28 @@ export const BoardMark = ({ size = 16 }: IconProps) => (
   </svg>
 );
 
+/** Two lines: what lies beside the page on a phone. */
+export const MenuIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M2.75 5.5h10.5M2.75 10.5h7" />
+  </Svg>
+);
+
+/** A pencil on a sheet: a new conversation. */
+export const NewTalkIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M8.25 2.75H4.5A1.75 1.75 0 0 0 2.75 4.5v7a1.75 1.75 0 0 0 1.75 1.75h7a1.75 1.75 0 0 0 1.75-1.75V7.75" />
+    <path d="M6.75 9.25 7 7.5l5.1-5.1a1.06 1.06 0 0 1 1.5 1.5L8.5 9l-1.75.25Z" />
+  </Svg>
+);
+
+/** A bulb: it thinks first. */
+export const ThinkIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M6.25 11.25v-.9C5 9.6 4.25 8.4 4.25 6.9a3.75 3.75 0 0 1 7.5 0c0 1.5-.75 2.7-2 3.45v.9h-3.5ZM6.75 13.5h2.5" />
+  </Svg>
+);
+
 /** A speech bubble: the chat. */
 export const ChatIcon = (p: IconProps) => (
   <Svg {...p}>

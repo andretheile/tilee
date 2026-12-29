@@ -73,7 +73,7 @@ pub fn takes_anybody(env: &Env) -> Result<bool, Wrong> {
 pub fn routes(env: &Env, on: On<'_>) -> Result<Routes, Wrong> {
     let On { kit, net, post, channels, workspaces, boards, chat, day } = on;
     let (shown, texts) = if kit.settings.is_local() { Default::default() } else { texts::read(env)? };
-    let entry = Arc::new(Entry::new(Arc::clone(kit), post.clone(), texts)?);
+    let entry = Arc::new(Entry::new(Arc::clone(kit), post.clone(), texts, chat.clone())?);
     let me = me::routes(&entry, day);
     if kit.settings.is_local() {
         return Ok(me);

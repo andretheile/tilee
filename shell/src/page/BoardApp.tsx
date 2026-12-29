@@ -19,6 +19,7 @@ import {
   keepAuthorization,
   ResetPage,
   resumeAuthorization,
+  takeWayBack,
   SignInPage,
   SignupPage,
   waitingAuthorization,
@@ -74,6 +75,15 @@ function useAccessResumed(path: string, signedIn: boolean): void {
   }, [signedIn, apps, path]);
 }
 
+/** A sign-in through another service that began in the plain chat goes back there. That is a page of its own. */
+function useBackToChat(path: string, signedIn: boolean): void {
+  useEffect(() => {
+    if (!signedIn || path !== '/') return;
+    const back = takeWayBack();
+    if (back) window.location.replace(back);
+  }, [signedIn, path]);
+}
+
 /**
  * The code of the board itself: at once with a session, and without one as soon as somebody uses a form of these pages, who
  * will soon have one. `<Part>` below asks again for one that did not come.
@@ -126,6 +136,7 @@ export function BoardApp({ path }: { path: string }) {
   }, [welcome, visitKnown, path, stays]);
   // After the welcome, which would else take the address that this one goes to.
   useAccessResumed(path, signedIn);
+  useBackToChat(path, signedIn);
   // Signed in, the sign-in page's address is the board's.
   useEffect(() => {
     if (signedIn && LOGIN_ROUTE.test(path)) navigate('/', { replace: true });

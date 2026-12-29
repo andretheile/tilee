@@ -31,6 +31,7 @@ tilee-scripts.workspace = true
 tilee-sharing.workspace = true
 tilee-speech.workspace = true
 tilee-storage.workspace = true
+tilee-talk.workspace = true
 tilee-tiles.workspace = true
 tilee-web.workspace = true
 tilee-workbench.workspace = true

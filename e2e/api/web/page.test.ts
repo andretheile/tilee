@@ -116,6 +116,7 @@ describe("the page on a phone's home screen", () => {
       short_name: 'Tilee',
       id: '/',
       start_url: '/',
+      scope: '/',
       display: 'standalone',
       background_color: '#f4f5f7',
       theme_color: '#f4f5f7',

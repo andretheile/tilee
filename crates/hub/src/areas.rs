@@ -20,6 +20,7 @@ use tilee_rules::Language;
 use tilee_rules::board::Board as Layout;
 use tilee_scripts::Scripts;
 use tilee_sharing::Sharing;
+use tilee_talk::Talks;
 use tilee_tiles::Tiles;
 use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
@@ -60,7 +61,11 @@ impl Areas {
         channels.titles(move |account, tile, language| title(of_boards.clone(), account, tile, language));
         let workbench = Arc::new(Workbench::new(kit, env, &channels, &workspaces, &boards)?);
         let model = Model::read(kit, env, net)?;
+        let says_build = SaysBuild::new(page, kit);
+        let talks = Talks::new(kit, model.clone(), Box::new(move |stream| says_build.greets(stream)));
         let chat = Chat::new(kit, &workspaces, &boards, &channels, &workbench, Some(model));
+        let of_chat = chat.clone();
+        talks.asks_which_runs(move |own, run| of_chat.is_for_the_board(own, run));
         if let Some(tools) = tilee_apps::tools_at(env, &kit.settings)? {
             chat.keeps_from(tools);
         }
@@ -90,6 +95,7 @@ impl Areas {
             boards.routes(),
             workbench.routes(),
             chat.routes(),
+            talks.routes(),
             gallery.routes(),
             tiles.routes(),
             day.routes(),
@@ -121,7 +127,7 @@ pub(crate) fn commands(net: &Net) -> Commands {
 /// What the areas have in an account's archive.
 pub(crate) fn archive() -> Archive {
     let of_people = tilee_channels::archive().and(tilee_boards::archive()).and(tilee_chat::archive());
-    of_people.and(tilee_tiles::archive()).and(tilee_day::archive()).and(tilee_sharing::archive()).and(tilee_workbench::archive())
+    of_people.and(tilee_tiles::archive()).and(tilee_day::archive()).and(tilee_sharing::archive()).and(tilee_workbench::archive()).and(tilee_talk::archive())
 }
 
 /// What a tile of an account is called on its board, or the board itself when somebody gave it a title.

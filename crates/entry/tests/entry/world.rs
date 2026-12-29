@@ -252,6 +252,7 @@ impl World {
                 Topic::Page(account) => format!("page {account}"),
                 Topic::Link(link) => format!("link {link}"),
                 Topic::Operators => "operators".into(),
+                Topic::Talks(person) => format!("talks {person}"),
             };
             hears.lock().unwrap().push(format!("{who} {}", event.name));
         });

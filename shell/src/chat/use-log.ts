@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type RefObject } from 'react';
 import { still } from '../parts/lite.ts';
-import { AT_END, watchContents, type Follow } from './use-follow.ts';
+import { AT_END, watchContents, type Follow } from '../parts/use-follow.ts';
 
 export interface LogSeen {
   /** It has more than it shows. */

@@ -16,6 +16,7 @@ import { useHeld } from '../../parts/held.ts';
 import type { FirstVisit } from '../../server/index.ts';
 import { AGENT_SERVICES, hasSignIn, type AgentName } from '../../shared/index.ts';
 import { useSurroundings } from '../surroundings.ts';
+import { TwoLinks } from '../TwoLinks.tsx';
 import { Choice, NoSubscription, ServerAi } from './choosing.tsx';
 import { SignInStep } from './SignInStep.tsx';
 import { leaveWelcome, welcome } from './visit.ts';
@@ -63,6 +64,8 @@ export function WelcomePage({ visit }: { visit: FirstVisit }) {
         ) : (
           <Choice visit={visit} headingRef={headingRef} onNone={() => setWent('none')} onServer={() => setWent('server')} />
         )}
+        {/* Whoever only wants to talk is where they want to be without a choice here, which waits for them on the board. */}
+        {visit.serverModel !== undefined && view !== 'sign-in' && <TwoLinks />}
       </main>
       {/* The server's links. */}
       <PageFoot />

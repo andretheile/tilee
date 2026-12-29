@@ -283,7 +283,7 @@ describe('the live stream', () => {
 
   it('says how it is: not up yet, up, up again after a gap, and given up', async () => {
     const was: string[] = [];
-    const holder: StreamHolder = { up: (again) => was.push(again ? 'up again' : 'up'), down: (how) => was.push(how), stillWanted: () => Promise.resolve(false) };
+    const holder: StreamHolder = { at: '/api/events', up: (again) => was.push(again ? 'up again' : 'up'), down: (how) => was.push(how), stillWanted: () => Promise.resolve(false) };
     openStream(holder);
     Stream.now.onopen();
     Stream.now.onerror();
