@@ -51,7 +51,7 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     // That link gets lost before anybody has used it, and is made anew: the way in that it shows then, in the same browser.
     await expect(open).toBeVisible();
     await press(page, 'What else you can do');
-    await choose(page, /^Your Tilee .* You have no account there yet\. What next\?$/, 'Make my own account: mira');
+    await choose(page, /^Your Tilee .* You have no account there yet\. What next\?$/, /^Make my own account/);
     await expect(page.getByText(/^This link is your own way in: .* An earlier one leads nowhere now\.$/)).toBeVisible(minutes(2));
     const opened = context.waitForEvent('page');
     await open.last().click();
