@@ -147,7 +147,7 @@ function Steps({ code: { code, until }, hasOne }: { code: ModelComputerCode; has
         <Step n={3} state="open" next={false} level={4} title={t('Let it work')}>
           <p>
             {hasOne
-              ? t('It finds the models there, asks you which one, and connects. The AI is there for as long as the program runs and the computer is awake.')
+              ? t('It finds the models that you have in Ollama, LM Studio, vLLM or llama.cpp there, asks you which one, and connects. The AI is there for as long as the program runs and the computer is awake.')
               : t('It chooses a model that fits, fetches it, 3 to 16 GB, and connects. You see here how far it is. The AI is there for as long as the program runs and the computer is awake.')}
           </p>
         </Step>

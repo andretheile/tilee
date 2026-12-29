@@ -175,7 +175,12 @@ module.exports = (name, dir) => {
       }
       if (command === 'invite') answer(`An invitation\n${s.link}/join#made-up`);
       if (command === 'reset-password') s.accounts.includes(more[0]) ? answer(`${s.link}/reset#made-up`) : refuse(`no account "${more[0]}"`);
-      if (command === 'model-computer' && more[0] === 'show') answer(s.computer);
+      if (command === 'model-computer' && more[0] === 'show') {
+        const [names, ...then] = s.computers;
+        if (then.length > 0) s.computers = then;
+        save();
+        answer(names);
+      }
       if (command === 'model-computer') s.faults.includes('model-computer') ? refuse('Failed: MODEL_URL says already what has this server\'s model') : answer(`${s.link}/computer/s3cret`);
       if (command === 'busy') answer('', s.busy ? 3 : 0);
       if (command === 'wake') answer('awake');

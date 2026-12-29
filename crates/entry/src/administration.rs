@@ -175,20 +175,7 @@ impl Administration {
             _ => RowState::Active,
         };
         let admin = is_person && self.entry.kit.settings.is_run_by(&handle);
-        Ok(Row {
-            handle,
-            name,
-            kind,
-            managers,
-            address,
-            came,
-            created_at,
-            workspace,
-            last_seen,
-            state,
-            admin,
-            builder: is_person.then_some(builder),
-        })
+        Ok(Row { handle, name, kind, managers, address, came, created_at, workspace, last_seen, state, admin, builder: is_person.then_some(builder) })
     }
 
     /// Lets a person's agent build for them, or no longer.

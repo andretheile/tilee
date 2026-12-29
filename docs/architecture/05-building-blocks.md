@@ -104,11 +104,11 @@ Each is one crate with a subject whole: its service, its SQL, its timers and its
 | **tiles** | All that is served at the tiles' origin: their documents, the scripts they load, the picture behind a board, sites, the files and pictures that a workspace gives, and what somebody sees of a tile before they have it |
 | **gallery** | The library of tiles, ideas, copies, galleries elsewhere, and the searches in it |
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks |
-| **talk** | The plain chat: what a person talks about with the server's own model, without an agent and without their board |
+| **talk** | The plain chat: what a person talks about with a model of the server, without an agent and without their board |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing |
 | **meaning** | Search by meaning: which of a person's tiles and which things of the library answer what somebody asks for in their own words |
 | **speech** | The words of what a person says to the page |
-| **model** | The open model that the server has itself, for the agents of its workspaces and for the plain chat |
+| **model** | The models that the server has itself, open ones and paid ones, for the agents of its workspaces and for the plain chat |
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
 | **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine, connecting one of a person's own, and removing the one of an account that is deleted |
 | **channels** | Telling a person something outside the page. Whoever wants to does not know whether it goes by mail, Telegram or notification, nor of queues and second tries. What a person writes to their assistant in Telegram comes in here too |
@@ -247,18 +247,17 @@ A conversation by voice is the page's. It opens the microphone in the person's t
 
 ### Model
 
-`crates/model` lets the agents in the workspaces, and the plain chat, ask the open model of this server. Either a program has the model that whoever runs the server chose (`MODEL_URL`), or a computer that an administrator connected on the page, mostly one at home. What it speaks to agents is what most programs for models speak, so no agent is tied to it.
+`crates/model` lets the agents in the workspaces, and the plain chat, ask the models of this server. Each is in one of three places: in a program that whoever runs the server chose (`MODEL_URL`), on a computer that an administrator connected on the page, mostly one at home, or at the company that made it, paid through OpenRouter. What it speaks to agents is what most programs for models speak, so no agent is tied to it.
 
 | Offers | Hides |
 |---|---|
-| `Model::offer`, `Model::offered`: the server's AI as an account has it, with its name and whether it answers, or why it is not for that account; and `OfferChanged`, which names the accounts for which it is another one now | Who may use it, and that a computer comes and goes. No other area works this out |
-| `Model::keeps_to_chosen`, `Model::gives`: an administrator's word on who may use it | |
-| `Model::name`, `Model::with`: what it is called on this server, and what a run needs to ask it | How much of a conversation fits, and how long an answer may be |
-| `Model::speaks`: goes on with a conversation, and says the answer piece by piece as it comes | What of a long conversation still fits, and how each program for models says that it thinks |
-| `Model::computer`: the code for a computer, what that computer is doing, and `ComputerChanged` | How a question gets to a computer that nobody can call, how its answer comes back in order, and when it counts as away |
-| Its routes, which ask the chat for whom a run acts by the key it brings | The program and its key, whose turn it is, that one account has one answer at a time, that a line now and then keeps a long wait alive, and what the program says when something is wrong |
+| `Models::offers`: the models that an account may use, the first of which it has until it chooses; `Models::offered` and `Offers::wanted`: the one that it chose, or why it cannot have that. Each says its name, where it is and how it stands. `OfferChanged` names the accounts for which something of it is not as it was | Who may use which model, that computers come and go, and what somebody has spent. No other area works this out |
+| `Offer::with`: what a run needs to ask the model | How much of a conversation fits, how long an answer may be, and what the model is called where it runs |
+| `Models::speaks`: goes on with a conversation, and says the answer piece by piece as it comes | What of a long conversation still fits, and how each program for models says that it thinks |
+| For administrators: `shown`, `expects` (the code for a computer), `priced`, `finds` and `adds` (a paid model), `limits`, `takes_key`, `keeps_to_chosen`, `gives`, `removes`, and `ModelsChanged` | How a question gets to a computer that nobody can call, how its answer comes back in order, and when it counts as away. Which models of the provider an agent can work with, and how the key is kept |
+| Its routes, which ask the chat for whom a run acts by the key it brings | The program and its key, whose turn it is, that one account has one answer of a model at a time, that a line now and then keeps a long wait alive, what an answer cost, and what the program says when something is wrong |
 
-To the chat it is an agent of its own, `server`, beside the ones that people sign in to. The runner says whether the program for it is in the workspace, and the model whether the account may use it. The chat, the plain chat and the first visit each hear `OfferChanged` and tell their own pages, so an administrator's change reaches every open page at once. The hub keeps nothing of what is asked and answered, and the log says only that something failed and with which code.
+To the chat it is an agent of its own, `server`, beside the ones that people sign in to. The runner says whether the program for it is in the workspace, and this area which models the account may use. The chat, the plain chat and the first visit each hear `OfferChanged` and tell their own pages, so an administrator's change reaches every open page at once. The hub keeps nothing of what is asked and answered, but for a paid model what it cost, and the log says only that something failed and with which code.
 
 ### Plain chat
 

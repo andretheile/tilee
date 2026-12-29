@@ -69,8 +69,7 @@ fn says(asked: &Asked) -> Reply {
 }
 
 fn read(data: &TempDir, at: &str) -> Result<(Arc<Kit>, Models), Wrong> {
-    let env: Env =
-        [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", "https://tilee.example"), ("OPENROUTER_URL", at)].into_iter().collect();
+    let env: Env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", "https://tilee.example"), ("OPENROUTER_URL", at)].into_iter().collect();
     let kit = Kit::open(&env, Tuning::default(), Clock::new(), Log::new(Box::new(|_| ()))).unwrap();
     let models = Models::read(&kit, &env, &Net::new(Parts::default()).unwrap())?;
     Ok((kit, models))

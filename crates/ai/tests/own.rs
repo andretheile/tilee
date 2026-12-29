@@ -60,7 +60,8 @@ async fn it_finds_the_models_that_an_agent_can_work_with_on_this_computer() {
     });
     let vllm = program(|asked| (asked.path == "/v1/models").then(|| said(&json!({ "data": [{ "id": "Qwen/Qwen3-14B", "owned_by": "vllm", "max_model_len": 40_960 }] }))));
     let llama = program(|asked| {
-        (asked.path == "/v1/models").then(|| said(&json!({ "data": [{ "id": r"C:\models\Muse-Glimmer.gguf", "owned_by": "llamacpp", "meta": { "n_ctx": 40_192, "n_ctx_train": 131_072 } }] })))
+        (asked.path == "/v1/models")
+            .then(|| said(&json!({ "data": [{ "id": r"C:\models\Muse-Glimmer.gguf", "owned_by": "llamacpp", "meta": { "n_ctx": 40_192, "n_ctx_train": 131_072 } }] })))
     });
     let (lm_studio, vllm, llama) = tokio::join!(lm_studio, vllm, llama);
     let all = [(Program::Ollama, &ollama), (Program::LmStudio, &lm_studio), (Program::Vllm, &vllm), (Program::LlamaCpp, &llama)];
@@ -91,7 +92,10 @@ async fn it_answers_once_the_program_gives_it_enough_context() {
 #[tokio::test]
 async fn it_says_what_a_program_has_against_an_agent() {
     for (error, why) in [
-        (json!({ "error": { "message": "\"auto\" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set", "code": 400 } }), "--tool-call-parser to be set)"),
+        (
+            json!({ "error": { "message": "\"auto\" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set", "code": 400 } }),
+            "--tool-call-parser to be set)",
+        ),
         (json!({ "error": "model is not loaded" }), "model is not loaded)"),
         (json!({}), "does not say why)"),
     ] {

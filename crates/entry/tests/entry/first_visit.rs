@@ -63,7 +63,10 @@ async fn the_ai_of_the_server_is_theirs_without_a_question() {
     let (world, nora) = invited_to(with_an_ai().await).await;
     let account: std::sync::Arc<str> = world.finds::<String>("SELECT id FROM users WHERE handle = 'nora'").into();
     let visit = nora.sees(VISIT).await;
-    assert_eq!((&visit["state"], &visit["agent"], &visit["serverAi"]), (&json!("agent"), &json!("server"), &json!([{ "model": "org/glimmer:30b", "on": { "is": "server" }, "stands": "there" }])));
+    assert_eq!(
+        (&visit["state"], &visit["agent"], &visit["serverAi"]),
+        (&json!("agent"), &json!("server"), &json!([{ "model": "org/glimmer:30b", "on": { "is": "server" }, "stands": "there" }]))
+    );
     // The visit lasts until the workspace has it.
     world.kit.tell(&SignedIn { account: account.clone(), agent: Agent::Claude, on_page: false });
     world.kit.work.settled().await;

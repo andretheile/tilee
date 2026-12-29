@@ -52,8 +52,8 @@ impl<'a> Ai<'a> {
             let looks = said.step("Looking at this computer's graphics card", "Sehe mir die Grafikkarte dieses Rechners an", self.looks(version, said)).await?;
             let Some(card) = looks.card else {
                 said.say(
-                    "This computer has no graphics card that can run a model. It takes one with 8 GB, or a Mac with an M chip and 16 GB. It goes on without: another computer can become the AI later, on the page in Settings, Accounts.",
-                    "Dieser Rechner hat keine Grafikkarte, auf der ein Modell läuft. Nötig ist eine mit 8 GB oder ein Mac mit M-Chip und 16 GB. Es geht ohne weiter: Ein anderer Rechner kann später die KI werden, auf der Seite in den Einstellungen unter Konten.",
+                    "This computer has no graphics card that can run a model. It takes one with 8 GB, or a Mac with an M chip and 16 GB. It goes on without: another computer can become the AI later, on the page in Settings, Server AI.",
+                    "Dieser Rechner hat keine Grafikkarte, auf der ein Modell läuft. Nötig ist eine mit 8 GB oder ein Mac mit M-Chip und 16 GB. Es geht ohne weiter: Ein anderer Rechner kann später die KI werden, auf der Seite in den Einstellungen unter Server AI.",
                 );
                 return None;
             };
@@ -110,8 +110,8 @@ impl<'a> Ai<'a> {
         };
         let (Some(card), Some(best), false) = (&looks.card, looks.models.first(), looks.slow) else {
             said.say(
-                "This computer has no graphics card with enough free memory for a model, so everybody connects an AI of their own on the page. Another computer can become the AI later, there in Settings, Accounts.",
-                "Dieser Rechner hat keine Grafikkarte mit genug freiem Speicher für ein Modell. Alle verbinden also auf der Seite eine eigene KI. Ein anderer Rechner kann später die KI werden, dort in den Einstellungen unter Konten.",
+                "This computer has no graphics card with enough free memory for a model, so everybody connects an AI of their own on the page. Another computer can become the AI later, there in Settings, Server AI.",
+                "Dieser Rechner hat keine Grafikkarte mit genug freiem Speicher für ein Modell. Alle verbinden also auf der Seite eine eigene KI. Ein anderer Rechner kann später die KI werden, dort in den Einstellungen unter Server AI.",
             );
             return None;
         };

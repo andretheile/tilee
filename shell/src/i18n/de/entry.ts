@@ -406,8 +406,8 @@ export const entry = {
   'Let it work': 'Lass es arbeiten',
   'It chooses a model that fits, fetches it, 3 to 16 GB, and connects. You see here how far it is. The AI is there for as long as the program runs and the computer is awake.':
     'Es sucht ein passendes Modell aus, lädt es herunter, 3 bis 16 GB, und verbindet sich. Du siehst hier, wie weit es ist. Die KI ist da, solange das Programm läuft und der Computer wach ist.',
-  'It finds the models there, asks you which one, and connects. The AI is there for as long as the program runs and the computer is awake.':
-    'Es findet die Modelle dort, fragt dich, welches es sein soll, und verbindet sich. Die KI ist da, solange das Programm läuft und der Computer wach ist.',
+  'It finds the models that you have in Ollama, LM Studio, vLLM or llama.cpp there, asks you which one, and connects. The AI is there for as long as the program runs and the computer is awake.':
+    'Es findet die Modelle, die du dort in Ollama, LM Studio, vLLM oder llama.cpp hast, fragt dich, welches es sein soll, und verbindet sich. Die KI ist da, solange das Programm läuft und der Computer wach ist.',
   'Key from OpenRouter': 'Schlüssel von OpenRouter',
   'You make one at {site}. The server keeps it encrypted, and nobody can see it here again.':
     'Du machst dir einen auf {site}. Der Server bewahrt ihn verschlüsselt auf, und hier kann ihn niemand mehr sehen.',

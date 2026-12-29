@@ -16,9 +16,9 @@ use tilee_kit::{Answer, Everyone, Kit, Refusal, Turn};
 use tilee_net::{Ask, Net, StatusCode, Url};
 use tilee_rules::agents::ServedName;
 
+use crate::CONTEXT_LEAST;
 use crate::offer::{Offer, OfferChanged};
 use crate::store::{self, Id, Paid};
-use crate::CONTEXT_LEAST;
 
 const PROVIDER: &str = "https://openrouter.ai";
 const PURPOSE: &str = "key to the provider of paid models";

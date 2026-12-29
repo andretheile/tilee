@@ -451,9 +451,9 @@ async fn mine(programs: &Programs, named: Option<&str>) -> Result<Own> {
     all.retain(|own| named.is_none_or(|name| own.model.eq_ignore_ascii_case(name)));
     let own = match &all[..] {
         [] if is_any => bail!("no program here has a model \"{}\"; tilee-ai <code> --mine lists those that there are", named.unwrap_or_default()),
-        [] => bail!(
-            "no program with a model was found here. Start Ollama, LM Studio with its server switched on, vLLM or llama.cpp, with a model that can call tools, and try again"
-        ),
+        [] => {
+            bail!("no program with a model was found here. Start Ollama, LM Studio with its server switched on, vLLM or llama.cpp, with a model that can call tools, and try again")
+        }
         [one] => one,
         several => {
             println!("\nThese models are on this computer:");

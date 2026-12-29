@@ -97,11 +97,17 @@ async fn an_administrator_adds_a_paid_model_with_a_limit() {
     let paid = format!("{MODELS}/paid");
     assert_eq!(berta.sees(&paid).await, json!([{ "model": "acme/large-5", "title": "Large 5", "maker": "Acme", "reads": 2.0, "writes": 10.0 }]));
     let adds = async |browser: &Browser, key: Value| browser.asks("POST", &paid, json!({ "model": "acme/large-5", "dollars": 5, "key": key })).await;
-    assert_eq!([adds(&anna, json!("sk-or-v1-one")).await.code(), adds(&berta, json!("sk-or-v1-two")).await.code(), adds(&berta, Value::Null).await.code()], ["not_admin", "invalid_key", "key_missing"]);
+    assert_eq!(
+        [adds(&anna, json!("sk-or-v1-one")).await.code(), adds(&berta, json!("sk-or-v1-two")).await.code(), adds(&berta, Value::Null).await.code()],
+        ["not_admin", "invalid_key", "key_missing"]
+    );
     let all = adds(&berta, json!("sk-or-v1-one")).await.body;
     assert_eq!((who(&all), &all["hasKey"]), (vec![(json!("large-5"), json!(true), vec![])], &json!(true)));
     let changed = berta.asks("PUT", &format!("{MODELS}/{}", all["models"][0]["id"]), json!({ "dollars": 20 })).await.body;
     assert_eq!(changed["models"][0]["on"], json!({ "is": "provider", "maker": "Acme", "dollars": 20, "spent": 0.0 }));
     let key = format!("{MODELS}/key");
-    assert_eq!((berta.asks("PUT", &key, json!({ "key": "sk-or-v1-two" })).await.code(), berta.asks("PUT", &key, json!({ "key": "sk-or-v1-one" })).await.status), ("invalid_key", 200));
+    assert_eq!(
+        (berta.asks("PUT", &key, json!({ "key": "sk-or-v1-two" })).await.code(), berta.asks("PUT", &key, json!({ "key": "sk-or-v1-one" })).await.status),
+        ("invalid_key", 200)
+    );
 }

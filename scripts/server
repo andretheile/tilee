@@ -698,7 +698,12 @@ choose_model() {
   if [[ "$ANSWER" =~ ^[A-Za-z0-9._-]{1,100}$ ]]; then MODEL="$ANSWER"; fi
 }
 
-# Makes that computer the server's AI, with $MODEL.
+# The computers that have an AI model for the server, as people read them.
+ai_computers() {
+  hub_admin model-computer show 2>>"$LOG" | paste -sd ',' - | sed 's/,/, /g' || true
+}
+
+# Makes that computer one that has the server's AI, with $MODEL.
 connect_ai() {
   local code
   code="$(hub_admin model-computer 2>>"$LOG" | tail -n 1)" || code=""
@@ -708,8 +713,8 @@ connect_ai() {
     tell "The server runs without that AI. Try it again with \"This computer as the AI\"." "Der Server läuft ohne diese KI. Versuche es noch einmal mit „Dieser Rechner als KI“."
     return 1
   fi
-  tell "Everybody you invite can use it. In Settings, Accounts on the page you can keep it to some of them." \
-    "Alle, die du einlädst, können sie benutzen. Auf der Seite kannst du sie in den Einstellungen unter Konten auf einige beschränken."
+  tell "Everybody you invite can use it. In Settings, Server AI on the page you can keep it to some of them." \
+    "Alle, die du einlädst, können sie benutzen. Auf der Seite kannst du sie in den Einstellungen unter Server AI auf einige beschränken."
 }
 
 # The menu's entry.
@@ -1088,8 +1093,8 @@ setup() {
     tell "Nobody has to connect an AI there: this computer's own answers everybody, as soon as its model is here. Whoever wants another one connects it in Settings, Your AI." \
       "Dort muss niemand eine KI verbinden: Die eigene dieses Rechners antwortet allen, sobald ihr Modell da ist. Wer eine andere will, verbindet sie in den Einstellungen unter Deine KI."
   else
-    tell "The page then asks which AI you use. With a subscription for Claude or ChatGPT, choose it there: the page installs its program for you alone and signs you in. OpenCode takes a key of many providers, such as OpenRouter. And a computer with a good graphics card can be everybody's AI, without any key: on the page, Settings, Accounts." \
-      "Die Seite fragt dich dann, welche KI du nutzt. Hast du ein Abo für Claude oder ChatGPT, dann wähle es dort: Die Seite installiert das Programm dafür nur für dich und meldet dich an. OpenCode nimmt Schlüssel vieler Anbieter, etwa von OpenRouter. Und ein Rechner mit einer guten Grafikkarte kann die KI für alle sein, ganz ohne Schlüssel: auf der Seite, in den Einstellungen unter Konten."
+    tell "The page then asks which AI you use. With a subscription for Claude or ChatGPT, choose it there: the page installs its program for you alone and signs you in. OpenCode takes a key of many providers, such as OpenRouter. And a computer with a good graphics card can be everybody's AI, without any key: on the page, Settings, Server AI." \
+      "Die Seite fragt dich dann, welche KI du nutzt. Hast du ein Abo für Claude oder ChatGPT, dann wähle es dort: Die Seite installiert das Programm dafür nur für dich und meldet dich an. OpenCode nimmt Schlüssel vieler Anbieter, etwa von OpenRouter. Und ein Rechner mit einer guten Grafikkarte kann die KI für alle sein, ganz ohne Schlüssel: auf der Seite, in den Einstellungen unter Server AI."
   fi
   tell "You invite your family with $(command_or_menu invite "" "Invite somebody" "Jemanden einladen"), or on the page in Settings, Accounts. Leave this machine on: after a restart Tilee starts by itself." \
     "Deine Familie lädst du mit $(command_or_menu invite "" "Invite somebody" "Jemanden einladen") ein oder auf der Seite, in den Einstellungen unter Konten. Lass diesen Rechner an: Nach einem Neustart startet Tilee von selbst."
@@ -1346,7 +1351,7 @@ delete_all() {
 }
 
 remove() {
-  local people computer way name backup_first="" word
+  local people computers way name backup_first="" word
   alone
   way="$(way_now)"
   name="$(url_now)"
@@ -1375,11 +1380,11 @@ remove() {
       return 0
       ;;
   esac
-  computer="$(hub_admin model-computer show 2>>"$LOG" | tail -n 1 || true)"
-  if [[ -n "$computer" ]] && brings_ai; then
+  computers="$(ai_computers)"
+  if [[ -n "$computers" ]] && brings_ai; then
     on_its_computer remove server "$name"
     if [[ "$ANSWER" == y ]]; then
-      computer=""
+      computers="$(ai_computers)"
     elif [[ -z "$ANSWER" ]]; then
       yes_or_no "Go on, though the model of the AI is still on this computer?" "Weitermachen, obwohl das Modell der KI noch auf diesem Rechner ist?" n || exit 1
     fi
@@ -1402,8 +1407,9 @@ remove() {
         "Das bleibt für dich: Hast du dafür die Ports 80, 443 und 8443 freigegeben, dann schließe sie wieder, am Router oder beim Anbieter$([[ "$way" == name ]] && echo ", und lösche den Eintrag für ${name#https://}")."
       ;;
   esac
-  if [[ -n "$computer" ]]; then
-    tell "The computer \"$computer\" was the AI. The model is still on it: tilee-ai remove deletes that there." "Der Rechner „$computer“ war die KI. Das Modell ist noch darauf: tilee-ai remove löscht es dort."
+  if [[ -n "$computers" ]]; then
+    tell "An AI came from $computers. Its program is still there: tilee-ai remove deletes it, with its model." \
+      "Eine KI kam von $computers. Ihr Programm ist noch dort: tilee-ai remove löscht es, samt Modell."
   fi
   if [[ -n "$TALK" ]]; then
     tell "If you installed Docker only for this, uninstall it as you do with any other program." "Hast du Docker nur dafür installiert, dann deinstalliere es wie jedes andere Programm."

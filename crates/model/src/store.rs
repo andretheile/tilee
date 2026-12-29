@@ -170,7 +170,8 @@ pub(crate) fn gives(everyone: &Everyone<'_>, id: Id, account: &str, on: bool) ->
 
 /// The accounts that it was given to, by their names.
 pub(crate) fn people(everyone: &Everyone<'_>, id: Id) -> Result<Vec<Person>> {
-    let mut people = everyone.db().prepare_cached("SELECT u.id, u.handle, u.name FROM model_people p JOIN users u ON u.id = p.account WHERE p.model = ? ORDER BY u.name, u.handle")?;
+    let mut people =
+        everyone.db().prepare_cached("SELECT u.id, u.handle, u.name FROM model_people p JOIN users u ON u.id = p.account WHERE p.model = ? ORDER BY u.name, u.handle")?;
     Ok(people.query_map([id], |row| Ok(Person { account: row.get(0)?, handle: row.get(1)?, name: row.get(2)? }))?.collect::<rusqlite::Result<_>>()?)
 }
 
