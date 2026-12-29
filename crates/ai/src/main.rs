@@ -7,7 +7,6 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
-use serde_json::{Value, json};
 use tilee_ai::computer::{self, Entry, Folder, Kept, Server};
 use tilee_ai::engine::{self, Card, Engine, Start};
 use tilee_ai::fetch::{NotFetched, fetch};
@@ -15,6 +14,7 @@ use tilee_ai::hub::{Hub, Over, Tells};
 use tilee_ai::models::{MODELS, Model};
 use tilee_net::{Net, Parts};
 use tilee_rules::computer::{Code, Does, Trouble};
+use tilee_setup::{Fits, Looks};
 use tokio::sync::watch;
 use tokio::time::{Instant, sleep};
 
@@ -130,7 +130,7 @@ async fn run(mut wishes: Wishes) -> Result<()> {
     let entry = Entry::of(&folder);
     let net = Net::new(Parts::default()).context("no connection can be made")?;
     if wishes.does == What::Looks {
-        println!("{}", looks(&folder, &net).await?);
+        println!("{}", serde_json::to_string(&looks(&folder, &net).await?)?);
         return Ok(());
     }
     // Somebody is there. The one that started by itself has nobody.
@@ -312,7 +312,7 @@ async fn goes(wishes: &Wishes, folder: &Folder, net: &Net, asks: bool) -> Result
 
 /// What a program needs to know that has somebody choose: the card, the models that fit it with the best one first, and
 /// the server that this computer is the AI of already. That one goes on meanwhile.
-async fn looks(folder: &Folder, net: &Net) -> Result<Value> {
+async fn looks(folder: &Folder, net: &Net) -> Result<Looks> {
     let serves = folder.kept()?.server.map(|server| server.origin);
     let engine = Engine::get(net, &folder.path("llama.cpp")).await?;
     let mut card = engine.cards().await?.into_iter().next();
@@ -321,8 +321,8 @@ async fn looks(folder: &Folder, net: &Net) -> Result<Value> {
         card.free = card.all;
     }
     let is_slow = card.as_ref().is_some_and(Card::is_part_of_processor);
-    let models: Vec<_> = card.iter().flat_map(Model::all_for).map(|model| json!({ "name": model.name, "bytes": model.source.size })).collect();
-    Ok(json!({ "card": card.map(|card| card.name), "slow": is_slow, "models": models, "serves": serves }))
+    let models = card.iter().flat_map(Model::all_for).map(|model| Fits { name: model.name.to_string(), bytes: model.source.size }).collect();
+    Ok(Looks { card: card.map(|card| card.name), slow: is_slow, models, serves })
 }
 
 /// Fetches the model alone, and says where it is, on the last line for a script that asks.

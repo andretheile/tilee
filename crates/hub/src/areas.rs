@@ -62,10 +62,9 @@ impl Areas {
         let workbench = Arc::new(Workbench::new(kit, env, &channels, &workspaces, &boards)?);
         let model = Model::read(kit, env, net)?;
         let says_build = SaysBuild::new(page, kit);
-        let talks = Talks::new(kit, model.clone(), Box::new(move |stream| says_build.greets(stream)));
-        let chat = Chat::new(kit, &workspaces, &boards, &channels, &workbench, Some(model));
+        let chat = Chat::new(kit, &workspaces, &boards, &channels, &workbench, Some(model.clone()));
         let of_chat = chat.clone();
-        talks.asks_which_runs(move |own, run| of_chat.is_for_the_board(own, run));
+        let talks = Talks::new(kit, model.clone(), Box::new(move |stream| says_build.greets(stream)), Box::new(move |own, run| of_chat.is_for_the_board(own, run)));
         if let Some(tools) = tilee_apps::tools_at(env, &kit.settings)? {
             chat.keeps_from(tools);
         }
@@ -101,7 +100,10 @@ impl Areas {
             day.routes(),
             sharing.routes(),
             tilee_speech::routes(kit, env, net)?,
-            tilee_entry::routes(env, tilee_entry::On { kit, net, post: &post, channels: &channels, workspaces: &workspaces, boards: &boards, chat: &chat, day: &day })?,
+            tilee_entry::routes(
+                env,
+                tilee_entry::On { kit, net, post: &post, channels: &channels, workspaces: &workspaces, boards: &boards, model: &model, chat: &chat, day: &day },
+            )?,
         ];
         let board = areas.into_iter().fold(health(env)?, Routes::and);
         let on = tilee_apps::On { kit, net, boards: &boards, assistant: Arc::new(ForApps::new(kit, chat)), is_site: Box::new(tiles.is_name_of_a_site()), board: &board };

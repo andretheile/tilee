@@ -28,8 +28,8 @@
 # changed code say, instead of the release's.
 #
 # With TILEE_TALK=1 it says the same to a program instead of a terminal, for one with a window (crates/
-# installer): each thing said is a line of JSON, each question too, and an answer is a line back ("speaking"
-# below has them all). TILEE_ADDRESS is then this machine's address in its own network, where Docker runs in
+# installer): each thing said is a line of JSON, each question too, and an answer is a line back (crates/setup
+# has them all). TILEE_ADDRESS is then this machine's address in its own network, where Docker runs in
 # a small machine of its own and cannot know it; TILEE_PERSON is what the person is called on it, and with
 # TILEE_DOCKER_STARTS=1 Docker starts with the computer already. With TILEE_BRINGS_AI=1 that program can make the
 # computer it runs on the server's AI (crates/ai), and does what is asked of it for that.
@@ -65,35 +65,8 @@ words() {
   esac
 }
 
-# To a program (TILEE_TALK), one line of JSON for each thing:
-#   {"type":"say","text":…}                         a sentence or a paragraph
-#   {"type":"stop","text":…}                        what is wrong, and the end
-#   {"type":"step","text":…}                        something that takes a while begins, and then ends as
-#   {"type":"done"} or {"type":"failed","text":…}   the last words of the program that failed
-#   {"type":"link","url":…,"picture":…}             a link, and the same as a picture (SVG) for a phone's camera
-#   {"type":"explain","of":"tailscale","text":…,"pictures":[…],"steps":[…]}
-#                                                   what comes now: the words below its three pictures, which the
-#                                                   other program has, and what the person does then
-#   {"type":"wait","text":…,"more":…,"parts":[…]}   something takes so long that it looks broken: how long, why, and
-#                                                   what is ready of it (✓ first) or not yet. Each one takes the
-#                                                   place of the one before, until
-#   {"type":"waited"}                               it is over
-#   {"type":"output","text":…}                      a line of another program's
-#   {"type":"gone"}                                 this Tilee is deleted but for this program's own image, which
-#                                                   the other one deletes once this has ended
-#   {"type":"question","kind":…,"text":…,"default":…}
-#       kind: "text", "secret", "yes" (answered with y or n), "next" (any answer), "choose", which has
-#       "answers", a list of texts, and is answered with the number of one, or "take", which is no question
-#       for the person: the program copies this folder of the volume and answers where it put it, or nothing.
-#       "ai" is none either ("the AI" below): the program does with tilee-ai of this "version" what "text" says,
-#       and answers nothing when that was not wanted or did not work, which it said by itself:
-#         choose    has the person choose an open model that fits this computer; answers its name
-#         offer     the same while the server is set up, where everybody connecting an AI of their own is the
-#                   other choice; asks nothing on a computer that no model runs on
-#         connect   connects this computer with "code" and has it fetch "model"
-#         remove    disconnects this computer and deletes the model, if it is the AI of the server at "server";
-#                   answers "elsewhere" when it is not
-# The end of the answers is an answer too: the person went back to the start, and this ends as it is.
+# To a program (TILEE_TALK), one line of JSON for each thing. crates/setup says which there are, what each means and how a
+# question is answered. The end of the answers is an answer too: the person went back to the start, and this ends as it is.
 # $1 the type, then pairs of a name and a text.
 event() {
   local line name
@@ -709,7 +682,7 @@ way_ends() {
 
 # Whether the program with the window can make its computer the server's AI.
 brings_ai() { [[ -n "$TALK" && -n "${TILEE_BRINGS_AI:-}" ]]; }
-# Has it do $1 of that ("speaking" above), with pairs of a name and a text. What it answers is in ANSWER.
+# Has it do $1 of that (ForAi in crates/setup), with pairs of a name and a text. What it answers is in ANSWER.
 on_its_computer() {
   local does="$1"
   shift

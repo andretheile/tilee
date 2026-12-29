@@ -57,6 +57,20 @@ export interface Call {
   env: Record<string, string>;
 }
 
+type Event = Record<string, unknown>;
+/** What a line has in it, whatever it says: each name with the kind of its value, and what it is by itself. */
+const formOf = (event: Event) =>
+  JSON.stringify(
+    Object.entries(event)
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([name, value]) => [name, name === 'type' || name === 'kind' || (name === 'text' && event.kind === 'ai') ? value : Array.isArray(value) ? value.length > 0 && value.map((one) => typeof one)[0] : typeof value]),
+  );
+const FORMS = new Set((JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/test-vectors/setup.json'), 'utf8')) as { events: Event[] }).events.map(formOf));
+/** The installer reads each line as crates/setup has it, so nothing else may be said to it. */
+function expectForms(out: string): void {
+  for (const line of out.split('\n').filter(Boolean)) if (!FORMS.has(formOf(JSON.parse(line) as Event))) throw new Error(`docs/test-vectors/setup.json has no such line: ${line}`);
+}
+
 export class Machine {
   readonly #dir = tmpDir('bp-machine-');
   readonly #release = path.join(this.#dir, 'release');
@@ -121,6 +135,7 @@ export class Machine {
         ...env,
       },
     });
+    if (env.TILEE_TALK) expectForms(r.stdout);
     return { code: r.status, out: `${r.stdout}${r.stderr}` };
   }
 }

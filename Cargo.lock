@@ -1848,6 +1848,7 @@ dependencies = [
  "tilee-model",
  "tilee-net",
  "tilee-rules",
+ "tilee-setup",
  "tilee-stand-ins",
  "tokio",
 ]
@@ -2202,6 +2203,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tilee-setup",
  "tokio",
  "winresource",
 ]
@@ -2473,6 +2475,14 @@ dependencies = [
  "thiserror",
  "tilee-clock",
  "tilee-sqlite",
+]
+
+[[package]]
+name = "tilee-setup"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

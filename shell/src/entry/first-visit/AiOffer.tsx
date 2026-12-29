@@ -59,9 +59,9 @@ export function AiOffer(props: Props) {
   const { headingRef } = props;
   const headingId = useId();
   const { chosen } = useSignIn();
-  const serverModel = useKept(firstVisit).value?.serverModel;
+  const serverAi = useKept(firstVisit).value?.serverAi;
   // Its workspace is on its way: the server's own AI comes with it, without a word from the person.
-  const byItself = chosen === null && serverModel !== undefined && props.workspace.kind === 'making';
+  const byItself = chosen === null && serverAi !== undefined && props.workspace.kind === 'making';
 
   // "Continue with …" goes with the list: the focus goes to the heading, over what happens now.
   const waited = useRef(chosen);
@@ -239,11 +239,11 @@ function Choose({ workspace, reachable, headingId, onNotNow, onWorkspaceSettings
   const [looks, setLooks] = useState(false);
   const { busy, error, run } = useAction();
   const { value: ais } = useKept(agents);
-  const serverModel = useKept(firstVisit).value?.serverModel;
-  const offered = offeredAgents(serverModel);
+  const serverAi = useKept(firstVisit).value?.serverAi;
+  const offered = offeredAgents(serverAi);
   // The server's own comes with a workspace that it makes: one press, and nothing to choose.
-  const isServers = serverModel !== undefined && workspace.kind === 'ask' && !looks;
-  const picked = last ?? (serverModel !== undefined && workspace.kind === 'ask' ? 'server' : null);
+  const isServers = serverAi !== undefined && workspace.kind === 'ask' && !looks;
+  const picked = last ?? (serverAi !== undefined && workspace.kind === 'ask' ? 'server' : null);
 
   // On a phone the press that goes on is below what is in view, or under the chat's button.
   const actionsRef = useRef<HTMLDivElement>(null);
@@ -272,11 +272,11 @@ function Choose({ workspace, reachable, headingId, onNotNow, onWorkspaceSettings
       {workspace.kind === 'ask' && workspace.failed && <p>{t('Setting it up did not work last time. You can try again.')}</p>}
       {isServers ? (
         <>
-          <p>{t('{agent} is {model}, an open model that needs no subscription and no sign-in.', { agent: AGENT_SERVICES.server, model: serverModel })}</p>
+          <p>{t('{agent} is {model}, an open model that needs no subscription and no sign-in.', { agent: AGENT_SERVICES.server, model: serverAi.model })}</p>
           <p>{serverAiReads()}</p>
         </>
       ) : (
-        <AgentChoices agents={reported.length > 0 ? reported : offered} serverModel={serverModel} picked={picked} name="offer-agent" labelledBy={headingId} onPick={pick} />
+        <AgentChoices agents={reported.length > 0 ? reported : offered} serverAi={serverAi} picked={picked} name="offer-agent" labelledBy={headingId} onPick={pick} />
       )}
       {error && (
         <p className="form-error" role="alert">

@@ -6,6 +6,7 @@ use std::sync::Arc;
 use tilee_boards::{Board, View};
 use tilee_channels::TileChat;
 use tilee_kit::{Account, Answer, Everyone, Own, Refusal, secrets};
+use tilee_model::{Offer, Stands};
 use tilee_rules::Language;
 use tilee_rules::agents::{Agent, ModelKey, RunToken, label};
 use tilee_rules::run_paths::RunKind;
@@ -37,9 +38,8 @@ struct Ahead {
 struct Between {
     run: String,
     has_builder: bool,
-    /// The account may use the model that the server has.
-    has_model: bool,
-    model_comes: bool,
+    /// The server's own AI, where the account may use it.
+    server_ai: Option<Offer>,
     language: Option<Language>,
     settled: Vec<Settled>,
 }
@@ -315,11 +315,13 @@ fn its_agent(own: &Own<'_>, kept: &Kept, message: Option<&Message>, between: &Be
     if run.conversation == Conversation::Builder && !between.has_builder {
         return Ok(Err(RunError::new(ErrorKind::Cancelled, say!("chat.cancelled_before"))));
     }
-    if agent == Agent::Server && !between.has_model {
-        return Ok(Err(RunError::new(ErrorKind::Unavailable, say!("chat.no_server_ai"))));
-    }
-    if agent == Agent::Server && between.model_comes {
-        return Ok(Err(RunError::new(ErrorKind::Unavailable, say!("chat.server_ai_comes"))));
+    if agent == Agent::Server {
+        match between.server_ai.as_ref().map(|offer| offer.stands) {
+            None => return Ok(Err(RunError::new(ErrorKind::Unavailable, say!("chat.no_server_ai")))),
+            Some(Stands::Comes) => return Ok(Err(RunError::new(ErrorKind::Unavailable, say!("chat.server_ai_comes")))),
+            // Its run hears from the hub when the computer is off, and says so.
+            Some(Stands::Away | Stands::There) => {}
+        }
     }
     Ok(match held_back(own, agent)? {
         Some(why) => Err(RunError::new(ErrorKind::Unavailable, say!("chat.not_started", reason = agents::NoAgent::sentence(why)))),
@@ -347,7 +349,7 @@ impl Chat {
         }
         let language = everyone.choices(account)?.and_then(|choices| choices.language?.parse().ok());
         let has_builder = everyone.choices(&person)?.is_some_and(|choices| choices.builder);
-        let (has_model, model_comes) = (self.model_for(everyone, account)?.is_some(), self.model_comes());
-        Ok(Some(Between { run, has_builder, has_model, model_comes, language, settled }))
+        let server_ai = self.server_ai(everyone, account)?;
+        Ok(Some(Between { run, has_builder, server_ai, language, settled }))
     }
 }

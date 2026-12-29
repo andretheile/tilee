@@ -8,7 +8,7 @@ import { fullTime } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { useHeld } from '../parts/held.ts';
-import type { AgentInfo } from '../server/index.ts';
+import type { AgentInfo, ServerAi } from '../server/index.ts';
 import { AGENT_SERVICES, hasSignIn, type AgentName } from '../shared/index.ts';
 import { AccessControls } from './AccessControls.tsx';
 import { chooseAgent, signOutAgent, signOuts } from './agents.ts';
@@ -19,8 +19,8 @@ import { accessText, serverAiReads, signedOutText, stateText } from './words.ts'
 interface AgentRowProps {
   name: AgentName;
   agent: AgentInfo;
-  /** The name of the server's own model, where this account may use it. */
-  serverModel: string | undefined;
+  /** The server's own, where this account may use it. */
+  serverAi: ServerAi | undefined;
   /** It is the one that answers the chat. */
   answers: boolean;
   signingIn: boolean;
@@ -34,7 +34,7 @@ interface AgentRowProps {
   run: Action['run'];
 }
 
-export function AgentRow({ name, agent, serverModel, answers, signingIn, signedOutNow, onSignedOut, now, reachable, waking, busy, run }: AgentRowProps) {
+export function AgentRow({ name, agent, serverAi, answers, signingIn, signedOutNow, onSignedOut, now, reachable, waking, busy, run }: AgentRowProps) {
   const signOut = useHeld(signOuts)[name];
   const available = availability(agent, now);
   const access = signingIn ? null : accessText(available, now, AGENT_SERVICES[name]);
@@ -43,7 +43,7 @@ export function AgentRow({ name, agent, serverModel, answers, signingIn, signedO
     <li className="agent-row" data-agent={name} data-signed-in={String(agent.signedIn)} data-availability={available.kind}>
       <div className="agent-text">
         <p className="agent-name">{AGENT_SERVICES[name]}</p>
-        <p className="agent-program">{hasSignIn(name) ? agentRuns(name) : t('{model}, an open model of this server', { model: serverModel ?? '' })}</p>
+        <p className="agent-program">{hasSignIn(name) ? agentRuns(name) : t('{model}, an open model of this server', { model: serverAi?.model ?? '' })}</p>
         {!hasSignIn(name) && <p className="agent-program">{serverAiReads()}</p>}
         <p className="agent-state" title={agent.expiresAt ? t('Ends {time}', { time: fullTime(agent.expiresAt) }) : undefined}>
           <span className="agent-dot" aria-hidden="true" />

@@ -10,6 +10,7 @@
 mod asked;
 mod commands;
 mod computer;
+mod offer;
 mod said;
 mod spoken;
 mod store;
@@ -24,7 +25,7 @@ use axum::response::Response;
 use axum::routing::post;
 use tilee_kit::limits::{Open, Opened};
 use tilee_kit::settings::{Env, Wrong};
-use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes, Sent, Turns, Who, bearer};
+use tilee_kit::{Answer, Caller, Kit, Refusal, Routes, Sent, Turns, Who, bearer};
 use tilee_net::{Ask, Net, StatusCode, Url};
 use tilee_rules::agents::{ModelKey, ServedModel, ServedName};
 use tilee_rules::text::one_line;
@@ -33,6 +34,7 @@ use tokio::sync::Semaphore;
 use asked::Asked;
 pub use commands::commands;
 pub use computer::{Computer, ComputerChanged, Expected, Shown};
+pub use offer::{Offer, OfferChanged, Stands};
 use said::{Said, Told};
 pub use spoken::{Conversation, Piece, Speaker, Spoken};
 use store::Serves;
@@ -107,10 +109,12 @@ impl Model {
         self.serves().map(|serves| serves.model)
     }
 
-    /// The computer still gets it for the first time, so it has never answered yet.
-    #[must_use]
-    pub fn is_coming(&self) -> bool {
-        self.serves().is_some_and(|serves| serves.context.is_none())
+    /// How it is there, whoever may use it.
+    fn stands(&self) -> Option<Offer> {
+        match &self.0.has {
+            Has::Program(program) => Some(Offer { model: program.serves.model.clone(), stands: Stands::There }),
+            Has::Computer(computer) => computer.offer(),
+        }
     }
 
     /// The computer that may have it. Nothing where the operator said what does.
@@ -159,12 +163,12 @@ impl Model {
         let asked: Asked = sent.json(ASKED).await?;
         let (model, context) = self.serves().and_then(|serves| Some((serves.model, serves.context?))).ok_or_else(away)?;
         let body = asked.of(&model, answer(context))?;
-        let asks = caller.clone();
+        let (this, asks) = (self.clone(), caller.clone());
         self.0
             .kit
             .look_at_all(move |everyone| {
                 asks.still(everyone)?;
-                is_for(everyone, &asks.account)
+                this.offered(everyone, &asks.account)
             })
             .await?;
         let beat = self.0.kit.tuning.wait("model", said::BEAT);
@@ -178,8 +182,8 @@ impl Model {
         let here = self.comes(account)?;
         let (model, context) = self.serves().and_then(|serves| Some((serves.model, serves.context?))).ok_or_else(away)?;
         let body = conversation.asked(&model, context, answer(context))?;
-        let asks = Arc::clone(account);
-        self.0.kit.look_at_all(move |everyone| is_for(everyone, &asks)).await?;
+        let (this, asks) = (self.clone(), Arc::clone(account));
+        self.0.kit.look_at_all(move |everyone| this.offered(everyone, &asks)).await?;
         Ok(Spoken::new(self.answers(account, here, body).await?))
     }
 
@@ -238,10 +242,6 @@ impl Model {
 /// How long one answer can be for a model that reads so much.
 fn answer(context: u32) -> u32 {
     (context / 4).min(ANSWER_MOST)
-}
-
-fn is_for(everyone: &Everyone<'_>, account: &str) -> Answer<()> {
-    if everyone.may_use_model(account)? { Ok(()) } else { Err(Refusal::forbidden("model_not_yours", "whoever runs this server does not let this account use its AI")) }
 }
 
 fn away() -> Refusal {

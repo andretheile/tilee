@@ -12,7 +12,7 @@ mod assistant;
 mod store;
 mod underway;
 
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Json;
@@ -23,7 +23,7 @@ use tilee_kit::limits::Rate;
 use tilee_kit::live::{Event, Stream, Topic};
 use tilee_kit::typed::{Body, Nothing, get, post};
 use tilee_kit::{Answer, Caller, Deleting, Everyone, Kit, Refusal, Routes, Suspended, Who};
-use tilee_model::{ComputerChanged, Model};
+use tilee_model::{Model, Offer, OfferChanged};
 use tilee_rules::text;
 
 pub use archived::archive;
@@ -54,21 +54,26 @@ struct Inner {
     underway: Arc<Underway>,
     asked: Rate<Arc<str>>,
     greets: Greets,
-    is_of_board: OnceLock<assistant::IsOfBoard>,
+    is_of_board: assistant::IsOfBoard,
 }
 
 /// What a page is told as soon as it hears anything.
 type Greets = Box<dyn Fn(Stream) -> Stream + Send + Sync>;
 
 impl Talks {
+    /// `is_of_board` says which runs are of the assistant in the chat of the board. No other reads a conversation.
     #[must_use]
-    pub fn new(kit: &Arc<Kit>, model: Model, greets: Greets) -> Self {
+    pub fn new(kit: &Arc<Kit>, model: Model, greets: Greets, is_of_board: assistant::IsOfBoard) -> Self {
         let asked = Rate::new(ASKS, Duration::from_secs(60)).forgetting();
-        let this = Self(Arc::new(Inner { kit: Arc::clone(kit), model, underway: Arc::default(), asked, greets, is_of_board: OnceLock::new() }));
+        let this = Self(Arc::new(Inner { kit: Arc::clone(kit), model, underway: Arc::default(), asked, greets, is_of_board }));
         let (deleting, suspended, live) = (Arc::clone(&this.0.underway), Arc::clone(&this.0.underway), kit.live.clone());
         kit.on(move |Deleting { account }: &Deleting| deleting.forget(account));
         kit.on(move |Suspended { account }: &Suspended| suspended.forget(account));
-        kit.on(move |_: &ComputerChanged| live.tell_all_talks(&Event::changed("talks")));
+        kit.on(move |OfferChanged { accounts }: &OfferChanged| {
+            for account in accounts {
+                live.tell(&Topic::Talks(Arc::clone(account)), &Event::changed("talks"));
+            }
+        });
         this
     }
 
@@ -102,26 +107,20 @@ fn named(talk: String) -> Answer<Arc<str>> {
 }
 
 #[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 #[schemars(rename = "Talks")]
 struct All {
-    /// What the server's model is called, for whoever may ask it.
-    model: Option<String>,
-    /// The computer that has it is not there at the moment.
-    away: bool,
-    /// That computer still gets it for the first time, so it has never answered yet.
-    comes: bool,
+    /// Whom they talk with. Nothing for whoever may not, who still reads what was said.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    server_ai: Option<Offer>,
     talks: Vec<Listed>,
 }
 
 async fn list(State(on): State<Talks>, caller: Caller) -> Answer<Json<All>> {
     let person = whose(&caller);
-    let of = Arc::clone(&person);
-    let may = on.0.kit.look_at_all(move |everyone| Ok(everyone.may_use_model(&of)?)).await?;
-    let talks = on.0.kit.look(&person, store::talks).await?;
-    let model = if may { on.0.model.name() } else { None };
-    let away = model.is_some() && on.0.model.computer().and_then(tilee_model::Computer::shown).is_some_and(|computer| !computer.there);
-    let comes = model.is_some() && on.0.model.is_coming();
-    Ok(Json(All { away, comes, model: model.map(|name| name.to_string()), talks }))
+    let (model, of) = (on.0.model.clone(), Arc::clone(&person));
+    let server_ai = on.0.kit.look_at_all(move |everyone| model.offer(everyone, &of)).await?;
+    Ok(Json(All { server_ai, talks: on.0.kit.look(&person, store::talks).await? }))
 }
 
 /// What happens in the person's conversations, on whichever device. A page of them hears nothing of the board.
@@ -212,16 +211,13 @@ impl Talks {
     /// Asks something of the model for whoever may do that.
     async fn asks(&self, caller: &Caller, work: impl FnOnce(&tilee_kit::Own<'_>) -> Answer<()> + Send + 'static) -> Answer<Json<Nothing>> {
         let (person, kit) = (whose(caller), &self.0.kit);
-        if self.0.model.name().is_none() {
-            return Err(Refusal::conflict("no_model", "this server has no AI of its own"));
-        }
         self.0.asked.take(Arc::clone(&person), kit.clock.now()).map_err(|wait| Refusal::too_many(wait, "you asked a lot within a minute; wait a moment"))?;
-        let (asks, of) = (caller.clone(), Arc::clone(&person));
+        let (model, asks, of) = (self.0.model.clone(), caller.clone(), Arc::clone(&person));
         let may = move |everyone: &Everyone<'_>| {
             asks.still(everyone)?;
-            if everyone.may_use_model(&of)? { Ok(()) } else { Err(Refusal::forbidden("model_not_yours", "whoever runs this server does not let this account use its AI")) }
+            model.offered(everyone, &of)
         };
-        kit.change_if(&person, may, |own, ()| work(own)).await?;
+        kit.change_if(&person, may, |own, _| work(own)).await?;
         Ok(Json(Nothing {}))
     }
 

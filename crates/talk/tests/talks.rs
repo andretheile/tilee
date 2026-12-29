@@ -11,6 +11,7 @@ use http_body_util::BodyExt as _;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tilee_kit::archive::{How, With};
+use tilee_kit::live::Topic;
 use tilee_kit::settings::Env;
 use tilee_kit::{By, Caller, Clock, Deleting, Kit, Log, Refusal, Routes, Run, RunKind, Token, Tuning, secrets};
 use tilee_model::Model;
@@ -84,8 +85,7 @@ impl Hub {
         let tuning = Tuning::trial([].into(), ["talk", "computerLine"].map(|name| (name.to_owned(), MOMENT)).into(), [].into());
         let kit = Kit::open(&env, tuning, clock.clone(), Log::new(Box::new(move |line| lines.lock().unwrap().push(line)))).unwrap();
         let model = Model::read(&kit, &env, &Net::new(Parts::default()).unwrap()).unwrap();
-        let talks = Talks::new(&kit, model.clone(), Box::new(|stream| stream));
-        talks.asks_which_runs(|_, run| Ok(run == "board"));
+        let talks = Talks::new(&kit, model.clone(), Box::new(|stream| stream), Box::new(|_, run| Ok(run == "board")));
         let of_model = model.routes(|_| async { Err(Refusal::forbidden("no_agent", "no agent asks here")) });
         let routes = talks.routes().and(runs());
         let hub = Self { router: routes.clone().and(of_model).serve(&kit), routes, kit, model, clock, service, log, _data: data };
@@ -368,23 +368,31 @@ async fn a_model_that_is_still_fetched_is_said_to_be() {
     let stands = async |does: Value| {
         sends("/api/model/computer/line", &token, json!({ "does": does, "answers": [], "speaks": 1 })).await;
         let all = hub.does("anna", "GET", "/api/talks", Value::Null).await;
-        (all["model"].clone(), all["comes"].clone(), all["away"].clone())
+        all["serverAi"].clone()
     };
-    assert_eq!(stands(json!({ "is": "fetching", "model": "glimmer-30b", "percent": 3 })).await, (json!("glimmer-30b"), json!(true), json!(false)));
-    assert_eq!(stands(json!({ "is": "serving", "model": "glimmer-30b", "context": 32768 })).await, (json!("glimmer-30b"), json!(false), json!(false)));
+    assert_eq!(stands(json!({ "is": "fetching", "model": "glimmer-30b", "percent": 3 })).await, json!({ "model": "glimmer-30b", "stands": "comes" }));
+    assert_eq!(stands(json!({ "is": "serving", "model": "glimmer-30b", "context": 32768 })).await, json!({ "model": "glimmer-30b", "stands": "there" }));
     // Of a model that somebody may not use they hear nothing.
-    let ben = hub.does("ben", "GET", "/api/talks", Value::Null).await;
-    assert_eq!((&ben["model"], &ben["comes"], &ben["away"]), (&Value::Null, &json!(false), &json!(false)));
+    assert_eq!(hub.does("ben", "GET", "/api/talks", Value::Null).await.get("serverAi"), None);
 }
 
 #[tokio::test]
 async fn whoever_may_not_ask_the_model_may_still_read() {
     let hub = Hub::new().await;
     hub.says(TALK, "line0001", "Is anybody there?").await;
-    assert_eq!(hub.does("anna", "GET", "/api/talks", Value::Null).await["model"], "org/glimmer:30b");
-    hub.kit.change_all(|everyone| Ok(everyone.set_model_for_chosen(true)?)).await.unwrap();
+    assert_eq!(hub.does("anna", "GET", "/api/talks", Value::Null).await["serverAi"], json!({ "model": "org/glimmer:30b", "stands": "there" }));
+    let (model, told) = (hub.model.clone(), Arc::<Mutex<Vec<Arc<str>>>>::default());
+    let hears = Arc::clone(&told);
+    hub.kit.live.watch(move |topic, event| {
+        if let (Topic::Talks(person), "talks") = (topic, event.name) {
+            hears.lock().unwrap().push(Arc::clone(person));
+        }
+    });
+    hub.kit.change_all(move |everyone| model.keeps_to_chosen(everyone, true)).await.unwrap();
+    // Every page of the chat hears that it may be another one's now.
+    assert_eq!(*told.lock().unwrap(), ["anna", "ben", "choir"].map(Arc::from));
     let all = hub.does("anna", "GET", "/api/talks", Value::Null).await;
-    assert_eq!((&all["model"], &all["away"], all["talks"].as_array().unwrap().len()), (&Value::Null, &json!(false), 1));
+    assert_eq!((all.get("serverAi"), all["talks"].as_array().unwrap().len()), (None, 1));
     assert_eq!(hub.refuses("anna", "POST", "/api/talks/talk0001/lines", json!({ "id": "line0002", "text": "And?" })).await, "403 model_not_yours");
     assert_eq!(hub.refuses("anna", "POST", "/api/talks/talk0001/again", json!({})).await, "403 model_not_yours");
     assert_eq!(hub.lines(TALK).await.len(), 2);
