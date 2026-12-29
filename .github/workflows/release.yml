@@ -533,6 +533,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE: ${{ needs.names.outputs.release }}
         run: gh release upload "$RELEASE" files/* --repo "$GITHUB_REPOSITORY" --clobber
+      # The page /selfhost and a server's look for a newer version go to releases/latest, where GitHub counts no pre-release.
+      - name: It is found as the newest release
+        if: needs.names.outputs.release != '' && !contains(needs.names.outputs.release, '-')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ needs.names.outputs.release }}
+        run: |
+          if [[ "$(gh release view "$RELEASE" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease)" == true ]]; then
+            echo "::error::$RELEASE is marked as a pre-release, so the downloads on /selfhost do not lead to it. Take the mark off on the release's page, then run this job again."
+            exit 1
+          fi
 
   check:
     name: As a server fetches it
