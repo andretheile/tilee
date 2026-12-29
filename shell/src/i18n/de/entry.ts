@@ -43,7 +43,8 @@ export const entry = {
   // The panel beside the card (AuthLayout), the front page (FrontPage.tsx) and the picture of both (FamilyWeek.tsx).
   'They run on {app}, so there is nothing to host. Share them with your family, team or club, and they just use them.':
     'Sie laufen auf {app}, du musst also nichts selbst hosten. Teile sie mit Familie, Team oder Verein, und alle benutzen sie einfach.',
-  'More about {app}': 'Mehr über {app}',
+  // The way to /selfhost, on the front page.
+  'Or run it on a computer at home': 'Oder betreibe es auf einem Rechner bei dir zu Hause',
   'Try the tiles': 'Kacheln ausprobieren',
   'An example: from Kim’s shifts and Alex’s calendar, a tile works out who takes Emil to daycare. On Thursday nobody can collect him, so it asks Grandma.':
     'Ein Beispiel: Aus Kims Dienstplan und Alex’ Kalender berechnet eine Kachel, wer Emil in die Kita bringt. Am Donnerstag kann ihn niemand holen, also fragt sie Oma.',
@@ -61,7 +62,6 @@ export const entry = {
   Grandma: 'Oma',
   'On Grandma’s phone': 'Auf Omas Handy',
   'Can you collect Emil on Thursday at 16:00?': 'Kannst du Emil am Donnerstag um 16:00 holen?',
-  'Source on GitHub': 'Quellcode auf GitHub',
   'Gallery on GitHub': 'Galerie auf GitHub',
   // --- Errors of signing in and of an invitation (entry/forms.tsx) -------------------------------------
   'The server is restarting. Try again in a moment.': 'Der Server startet gerade neu. Versuch es gleich nochmal.',

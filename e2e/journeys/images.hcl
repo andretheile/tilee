@@ -1,4 +1,4 @@
-# The four images of a Tilee for the journeys on GitHub (the jobs "Journeys" of test.yml), built side by
+# The five images of a Tilee for the journeys on GitHub (the jobs "Journeys" of test.yml), built side by
 # side: two of them compile Rust. Layers that a change left alone come from GitHub's cache, where runs for
 # dev put them: the workspace's from workspace-image.yml, the hub's from hub-image.yml, the other two from
 # "Layers of the images" of test.yml. On your own machine `pnpm journeys` builds the images by itself
@@ -6,7 +6,7 @@
 #
 # The paths are the repository's: docker buildx bake --file e2e/journeys/images.hcl, from its root.
 group "default" {
-  targets = ["hub", "link", "provisioner", "workspace"]
+  targets = ["hub", "link", "provisioner", "server", "workspace"]
 }
 
 target "hub" {
@@ -25,6 +25,12 @@ target "provisioner" {
   dockerfile = "docker/provisioner.Dockerfile"
   tags       = ["tilee-provisioner:journeys"]
   cache-from = ["type=gha,scope=provisioner-amd64"]
+}
+
+# Two scripts' worth of copying on Debian: no cache of its own.
+target "server" {
+  dockerfile = "docker/server.Dockerfile"
+  tags       = ["tilee-server:journeys"]
 }
 
 # Without an agent program, as workspace-image.yml builds it: the journeys bring stand-ins.

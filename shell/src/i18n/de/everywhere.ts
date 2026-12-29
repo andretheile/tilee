@@ -25,6 +25,8 @@ export const everywhere = {
   'New accounts': 'Neue Konten',
   'Keep it': 'Behalten',
   'Loading…': 'Wird geladen …',
+  'More about {app}': 'Mehr über {app}',
+  'Source on GitHub': 'Quellcode auf GitHub',
   Look: 'Aussehen',
   Name: 'Name',
   'Not run yet': 'Noch nicht gelaufen',

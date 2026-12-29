@@ -1,0 +1,8 @@
+//! The installer of a Tilee of one's own, for somebody with a computer and no terminal. It sees to Docker, starts
+//! the ready server's program (scripts/server) and shows what that says and asks as a page in the browser, which only
+//! this computer can open. The questions themselves, and everything that sets a server up, are the program's.
+
+pub mod computer;
+pub mod page;
+pub mod setup;
+pub mod talk;

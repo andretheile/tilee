@@ -40,6 +40,12 @@ When the hub's machine is down, everything is. There is no second hub that takes
 
 **What we do:** a restart takes less than a second, a backup is one command. More than that is [put off](09-decisions.md#put-off) until somebody needs it.
 
+### The easy way in from outside is another company's
+
+A server at home that nobody can call gets its visitors through Tailscale's tunnel, and its address is a name of theirs. They cannot read what passes, but they can end the offer or change its terms.
+
+**What we do:** it is one way of several, and one compose file. Changing to a name or an address of one's own is a question answered differently, with every board and account kept.
+
 ### A release is only as safe as the repository
 
 Whoever controls the repository on GitHub, or GitHub itself, can publish an official build.

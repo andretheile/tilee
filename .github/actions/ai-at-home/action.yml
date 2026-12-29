@@ -1,5 +1,5 @@
 # The program for a computer at home (crates/ai) for the system of the machine that this runs on: tested, tried with
-# llama.cpp as it was released for that system and the smallest model there is, and put into `ai/` under the name that the
+# llama.cpp as it was released for that system and a small model, and put into `ai/` under the name that the
 # page's line asks for (shell/src/entry/admin/ServerModel.tsx).
 #
 # Nothing is read from a cache that another run could have written: what a release passes on is built from its commit alone.

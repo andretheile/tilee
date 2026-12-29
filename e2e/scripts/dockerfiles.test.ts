@@ -66,8 +66,8 @@ export function buildKitOnly(text: string): string[] {
 describe('the Dockerfiles build with the classic builder (the server has no BuildKit)', () => {
   const files = fs.readdirSync(DOCKER_DIR).filter((f) => f.endsWith('.Dockerfile'));
 
-  it('finds every image\'s Dockerfile, the provisioner\'s, the link\'s and those of search and speech included', () => {
-    expect(files.sort()).toEqual(['embed.Dockerfile', 'hub.Dockerfile', 'link.Dockerfile', 'provisioner.Dockerfile', 'speech.Dockerfile', 'workspace.Dockerfile']);
+  it('finds every image\'s Dockerfile, the provisioner\'s, the link\'s, the ready server\'s and those of search and speech included', () => {
+    expect(files.sort()).toEqual(['embed.Dockerfile', 'hub.Dockerfile', 'link.Dockerfile', 'provisioner.Dockerfile', 'server.Dockerfile', 'speech.Dockerfile', 'workspace.Dockerfile']);
   });
 
   for (const file of files) {
@@ -85,6 +85,15 @@ describe('the Dockerfiles build with the classic builder (the server has no Buil
       const from = steps.findIndex((step) => /^FROM \$\{RUST_IMAGE\} AS (?!outline$)/.test(step));
       // Nothing of our crates is there before the libraries are, and they are those of the same packages.
       expect(steps.slice(from + 1, from + 5), file).toEqual(['WORKDIR /src', 'COPY --from=outline /outline/ ./', `RUN sh rust.sh libraries ${packages}`, 'COPY crates/ crates/']);
+    }
+  });
+
+  it('an image that several Dockerfiles start from is the same one in all of them', () => {
+    for (const name of ['DEBIAN_IMAGE', 'DOCKER_CLI_IMAGE', 'NODE_IMAGE']) {
+      const used = files.flatMap((file) => [...fs.readFileSync(path.join(DOCKER_DIR, file), 'utf8').matchAll(new RegExp(`^ARG ${name}=(\\S+)$`, 'gm'))].map((m) => m[1]));
+      expect(used.length, name).toBeGreaterThan(0);
+      expect(new Set(used).size, name).toBe(1);
+      expect(used[0], name).toMatch(/@sha256:[0-9a-f]{64}$/);
     }
   });
 

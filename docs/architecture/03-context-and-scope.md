@@ -51,7 +51,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Browser["Browser"] -->|"HTTPS: page, API, event stream"| Proxy["Proxy<br/>(Caddy or Traefik)"]
+    Browser["Browser"] -->|"HTTPS: page, API, event stream"| Proxy["Proxy<br/>(Caddy, Traefik or a tunnel)"]
     Browser -->|"HTTPS: tiles, on a host of their own"| Proxy
     App["AI app's vendor"] -->|"HTTPS: /api/mcp, /api/oauth"| Proxy
     CI["Pipeline"] -->|"HTTPS: /api/publish"| Proxy

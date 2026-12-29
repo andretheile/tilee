@@ -18,11 +18,12 @@
 #
 # Each agent CLI can be left out with its build argument (WITH_CLAUDE, WITH_CODEX, WITH_GROK,
 # WITH_ANTIGRAVITY, WITH_COPILOT, WITH_OPENCODE =0), for one when a
-# vendor's download is broken. With all six at 0 the image has no agent program: the one that may be
-# published, as it redistributes no vendor's program (compose.connector.yaml builds it so, and
-# compose.workspace.yaml when WITH_AGENTS=0 is set; .github/workflows/release.yml
-# publishes it). It then leaves out, too, the tools only the agent programs use, and the browser in which
-# a builder sees its tile (WITH_BROWSER, below).
+# vendor's download is broken. With all six at 0 the image has no agent program (compose.connector.yaml
+# builds it so, and compose.workspace.yaml when WITH_AGENTS=0 is set). It then leaves out, too, the tools
+# only the agent programs use, and the browser in which a builder sees its tile (WITH_BROWSER, below).
+# The image that .github/workflows/release.yml publishes has OpenCode alone, whose licence lets anyone pass
+# it on (docker/opencode/LICENSE); the others' programs come only into an image that somebody builds for
+# themselves.
 #
 # Every version is fixed: the base image by digest, each
 # agent CLI by version, Grok Build's, Antigravity's, Copilot's and OpenCode's packages also by checksum, and pnpm. A build
@@ -556,9 +557,10 @@ COPY docker/antigravity/agents/ /opt/board/antigravity/agents/
 # image's `opencode` program sets are what keep the repository out.
 # Both root's, which no user of the workspace can change; the folder holds the .gitignore OpenCode
 # would otherwise try to write there. board-opencode-home clears what
-# it would still read from its home.
+# it would still read from its home. Its licence goes wherever the image goes.
 COPY docker/opencode/opencode.json /etc/opencode/
 COPY docker/opencode/opencode.json /opt/board/opencode/xdg/opencode/
+COPY docker/opencode/LICENSE /opt/board/opencode/
 # For Grok Build: its system requirements (docker/grok/requirements.toml), root's, which it reads at
 # every start whoever starts it. board-grok-home clears what it would still read from its
 # home.

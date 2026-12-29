@@ -1,0 +1,15 @@
+# The installer, tried
+
+One test that does what somebody at home does: opens the installer ([`crates/installer`](../../crates/installer)), lets it install Docker, clicks through its questions, takes the invitation, and has a board; then looks after it and makes a backup. Nothing is replaced. It turns the computer it runs on into a Tilee, so it belongs on one that is there for that: `.github/workflows/installer.yml` runs it on GitHub's machines with macOS, Windows and Linux, from which Docker is removed before.
+
+```sh
+docker save board-hub board-provisioner board-server board-workspace -o images.tar
+INSTALLER=target/release/tilee-installer INSTALLER_IMAGES=images.tar pnpm exec playwright test -c e2e/installer/playwright.config.ts
+```
+
+| Variable | What it is |
+|---|---|
+| `INSTALLER` | The program. Without it the test is left out |
+| `INSTALLER_IMAGES` | An archive of `docker save` with `board-hub`, `board-provisioner`, `board-server` and `board-workspace`. It is loaded once the installer has installed Docker; where Docker is there already, they have to be in it |
+
+What it cannot show: the warning of macOS and Windows about a program they do not know, and the windows in which they ask for a password. On GitHub's machines both are switched off, as nobody sits there.

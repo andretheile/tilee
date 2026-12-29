@@ -1,7 +1,7 @@
 // What search engines may show of the server itself: with SEARCH_ENGINES=on on an open one the page on which a visitor
-// arrives, the gallery and the help, each with its title, its description and its one address, and a list of them. From
-// the other side: without the setting, without open registration, for somebody signed in and at every other address it
-// asks them to stay away, in the header and in the document.
+// arrives, the gallery, how to have a Tilee of one's own and the help, each with its title, its description and its one
+// address, and a list of them. From the other side: without the setting, without open registration, for somebody signed
+// in and at every other address it asks them to stay away, in the header and in the document.
 
 import fs from 'node:fs';
 import { afterEach, expect, it } from 'vitest';
@@ -12,7 +12,7 @@ import { closeWorlds, type World } from '../support/world.ts';
 
 const file = (at: string) => fs.readFileSync(new URL(`../../../${at}`, import.meta.url), 'utf8');
 const { pages: HELP } = JSON.parse(file('docs/test-vectors/help-pages.json')) as { pages: string[] };
-const FOUND = ['/', '/gallery', '/help', ...HELP.map((part) => `/help/${part}`)];
+const FOUND = ['/', '/gallery', '/selfhost', '/help', ...HELP.map((part) => `/help/${part}`)];
 
 let world: World;
 afterEach(closeWorlds);
@@ -62,7 +62,7 @@ it('lists exactly these pages for them, and keeps nobody from reading', async ()
 it('gives them a title, a description and words that need no script', async () => {
   await start();
   const titles = new Set<string>();
-  for (const at of ['/', '/gallery', '/help']) {
+  for (const at of ['/', '/gallery', '/selfhost', '/help']) {
     const { html } = await load(at);
     const [, title] = /<title>([^<]+)<\/title>/.exec(html)!;
     const [, description] = /<meta name="description" content="([^"]+)" \/>/.exec(html)!;
@@ -71,7 +71,7 @@ it('gives them a title, a description and words that need no script', async () =
     expect(html, at).toContain(`<meta property="og:description" content="${description}" />`);
     expect(html, at).toContain(`<body>\n    <noscript><h1>${title}</h1><p>${description}</p><p><a href="/gallery">Gallery</a> · <a href="/help">Help</a></p></noscript>`);
   }
-  expect([...titles]).toEqual(['Example · Personal apps you can change until they fit', 'Gallery · Example', 'Help · Example']);
+  expect([...titles]).toEqual(['Example · Personal apps you can change until they fit', 'Gallery · Example', 'A Tilee of your own · Example', 'Help · Example']);
   // A part of the help has no description: a search engine takes one from its text.
   expect((await load('/help/tiles')).html).not.toContain('name="description"');
 });
