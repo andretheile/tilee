@@ -7,19 +7,22 @@ import type { Told } from '../i18n/said.ts';
 import { held, useHeld } from '../parts/held.ts';
 import { ask, EncryptionError, encryptLoginCode, errorSentence, hear, HubError, notWoken, notWokenSentence, offlineSentence, UnreachableError, whenSignedOut, type LoginGoing, type LoginTold, type PublicKey, type StaySignedIn, type TriggerOutcome } from '../server/index.ts';
 import { hasSignIn, type AgentName, type Said, type SignInAgent } from '../shared/index.ts';
-import { agentOf, agents, staySignedIn, stayOf } from './agents.ts';
+import { agentOf, agents, lacksProgram, staySignedIn, stayOf } from './agents.ts';
 
 /**
  * A guided sign-in as the dialog shows it. It begins with the question how long
  * the agent stays signed in (`choose`); nothing has started in the workspace then.
+ * Before that comes the agent's program (`install`), where the person has to have it put there.
  */
 export interface LoginView {
   /** Null until the hub has answered the start. */
   id: string | null;
   agent: SignInAgent;
-  phase: 'choose' | 'starting' | 'waiting' | 'link' | 'need-code' | 'sending-code' | 'checking' | 'done' | 'error';
+  phase: 'install' | 'choose' | 'starting' | 'waiting' | 'link' | 'need-code' | 'sending-code' | 'checking' | 'done' | 'error';
   /** "Stay signed in": the user's last choice for this agent, preselected. */
   stay: StaySignedIn;
+  /** The person has answered that, so the sign-in starts by itself once the program is there. */
+  goesOn?: boolean;
   url: string | null;
   userCode: string | null;
   /** The runner's one-time key, while it waits for the pasted code. */
@@ -53,7 +56,7 @@ const shown = () => signIn.get().login;
 export const hasEnded = ({ phase }: LoginView): boolean => phase === 'done' || phase === 'error';
 
 /** It runs in the workspace, or is about to. */
-export const runs = (login: LoginView | null): login is LoginView => login !== null && !hasEnded(login) && login.phase !== 'choose';
+export const runs = (login: LoginView | null): login is LoginView => login !== null && !hasEnded(login) && login.phase !== 'install' && login.phase !== 'choose';
 
 const before = (agent: SignInAgent, phase: LoginView['phase'], stay: StaySignedIn): LoginView => ({
   id: null, agent, phase, stay, url: null, userCode: null, publicKey: null, codeError: null, ok: null, message: '',
@@ -179,6 +182,17 @@ agents.subscribe(() => {
   const reported = fresh ? agentOf(fresh.agent, all) : undefined;
   if (reported?.installed && reported.signedIn !== false) change({ fresh: null });
 
+  // Which programs are there may be known only now, and one that was missing may be there now.
+  const asks = shown();
+  if (asks && asks.phase !== 'install' && !asks.ok && lacksProgram(asks.agent, all)) {
+    // A workspace says it right after it came. A sign-in that was quicker finds nothing there, and starts anew once it is.
+    if (runs(asks) && asks.id) cancel(asks.id);
+    show({ ...before(asks.agent, 'install', asks.stay), goesOn: asks.phase !== 'choose' });
+  } else if (asks?.phase === 'install' && agentOf(asks.agent, all)?.installed) {
+    if (asks.goesOn) void beginLogin(asks.agent, asks.stay);
+    else show({ ...asks, phase: 'choose' });
+  }
+
   const { login: going, loginEnded } = all;
   if (looked.login === going && looked.ended === loginEnded) return;
   looked = { login: going, ended: loginEnded };
@@ -205,14 +219,15 @@ let cancelStarting = false;
 
 /**
  * Opens the dialog for `agent` at its first question, "Stay signed in", with the user's
- * last choice for it. Nothing starts in the workspace before `beginLogin`.
+ * last choice for it, or at its program when that is missing. No sign-in starts in the workspace before `beginLogin`.
  */
-export const startLogin = (agent: SignInAgent): void => show(before(agent, 'choose', stayOf(agent)));
+export const startLogin = (agent: SignInAgent): void => show(before(agent, lacksProgram(agent) ? 'install' : 'choose', stayOf(agent)));
 
 const cancel = (id: string) => void ask('POST /api/agents/logins/{id}/cancel', { id }).catch(() => {});
 
-/** Starts it, after the user chose how long the agent stays signed in. */
+/** Starts it, after the user chose how long the agent stays signed in. A program that is missing comes before that. */
 export async function beginLogin(agent: SignInAgent, stay: StaySignedIn): Promise<void> {
+  if (lacksProgram(agent)) return show({ ...before(agent, 'install', stay), goesOn: true });
   cancelStarting = false;
   early.clear();
   const starting = before(agent, 'starting', stay);

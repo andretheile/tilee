@@ -36,6 +36,16 @@ test('an agent that is paused, or whose time is up, is marked', async () => {
   expect(await lines()).toContain('claude signed-in time-up');
 });
 
+test('an agent whose program is just being installed is marked, and stays signed in while it comes again', async () => {
+  const program = { stands: 'here', percent: null, downloadMegabytes: 172, diskMegabytes: 372 };
+  const comes = { ...program, stands: 'comes', percent: 20 };
+  const gone = { installed: false, version: null, signedIn: null, method: null, expiresAt: null, detail: '', ...RUNS_WITH, program: comes };
+  await reports({ claude: { ...REPORT.agents.claude, program }, codex: gone });
+  expect((await lines()).slice(1)).toEqual(['claude signed-in', 'codex not-installed being-installed']);
+  await reports({ claude: { ...gone, installed: true }, codex: gone });
+  expect((await lines()).slice(1)).toEqual(['claude signed-in being-installed', 'codex not-installed being-installed']);
+});
+
 test('it needs the handle of one account', async () => {
   expect((await world.tryAdmin('agents')).code).toBe(2);
   expect((await world.tryAdmin('agents', 'alice', 'bob')).code).toBe(2);

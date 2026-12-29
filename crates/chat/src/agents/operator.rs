@@ -2,13 +2,15 @@
 
 use tilee_kit::{Commands, Failed, Order};
 
+use super::report::Stands;
 use super::{Access, NoAgent, Report};
 
 pub fn commands() -> Commands {
     Commands::new().at(
         "agents <handle>",
         "What the account's runner last reported of its agents, for scripts: \"reported <time>\" or \"reported never\", then \"<agent> signed-in\", \"signed-out\", \
-         \"unknown\" or \"not-installed\", with \"time-up\" or \"paused\" after it when so. scripts/update-workspaces asks both.",
+         \"unknown\" or \"not-installed\", with \"time-up\" or \"paused\" after it when so, and \"being-installed\" while its program is fetched. \
+         scripts/update-workspaces asks both.",
         agents,
     )
 }
@@ -31,7 +33,8 @@ async fn agents(order: Order) -> Result<(), Failed> {
                 Some(NoAgent::Paused(_)) => " paused",
                 _ => "",
             };
-            lines.push(format!("{agent} {stands}{held_back}"));
+            let comes = if state.program.is_some_and(|program| program.stands == Stands::Comes) { " being-installed" } else { "" };
+            lines.push(format!("{agent} {stands}{held_back}{comes}"));
         }
         Ok(lines)
     });

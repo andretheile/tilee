@@ -157,11 +157,11 @@ jobs:
           - part: workspace
             description: Tilee's workspace, with OpenCode
             build-args: |
-              WITH_CLAUDE=0
-              WITH_CODEX=0
-              WITH_GROK=0
-              WITH_ANTIGRAVITY=0
-              WITH_COPILOT=0
+              WITH_CLAUDE=offer
+              WITH_CODEX=offer
+              WITH_GROK=offer
+              WITH_ANTIGRAVITY=offer
+              WITH_COPILOT=offer
               WITH_OPENCODE=1
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 60

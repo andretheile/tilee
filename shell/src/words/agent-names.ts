@@ -5,6 +5,15 @@
 import { AGENT_LABELS, AGENT_SERVICES, AGENT_VENDORS, type SignInAgent } from '../shared/index.ts';
 import { t } from '../i18n/index.ts';
 
+/** Where a vendor says on what terms its program is used, for those that a person can have put here. */
+export const AGENT_TERMS: Partial<Record<SignInAgent, string>> = {
+  claude: 'https://code.claude.com/docs/en/legal-and-compliance',
+  codex: 'https://openai.com/policies/',
+  grok: 'https://x.ai/legal/terms-of-service',
+  antigravity: 'https://antigravity.google/terms',
+  copilot: 'https://github.com/github/copilot-cli/blob/main/LICENSE.md',
+};
+
 /** "Runs Codex, from OpenAI"; only the maker where service and program are one. */
 export function agentRuns(agent: SignInAgent): string {
   const vendor = AGENT_VENDORS[agent];

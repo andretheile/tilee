@@ -3,7 +3,7 @@
 // by itself. A sign-in that runs shows again after a reload.
 
 import { useEffect, useState, type RefObject } from 'react';
-import { agents, beginLogin, closeLogin, hasEnded, SIGN_IN_TEXT, SignInProgress, startLogin, STAY_LABELS, STAY_NOTE, type LoginView } from '../../agents/index.ts';
+import { agents, beginLogin, closeLogin, hasEnded, InstallButton, InstallStep, SIGN_IN_TEXT, SignInProgress, startLogin, STAY_LABELS, STAY_NOTE, type LoginView } from '../../agents/index.ts';
 import { AlertIcon, LockIcon, SpinnerIcon } from '../../parts/icons.tsx';
 import { t } from '../../i18n/index.ts';
 import { saidText } from '../../i18n/said.ts';
@@ -91,6 +91,7 @@ export function SignInStep({ login, headingRef }: { login: LoginView; headingRef
   const { appName } = useSurroundings();
   const workspace = useWorkspace();
   const choosing = login.phase === 'choose';
+  const installing = login.phase === 'install';
   const ended = hasEnded(login);
   const [stay, setStay] = useState<StaySignedIn>(login.stay);
   /** "Start sign-in" was pressed before the workspace's runner connected: it starts by itself once it has. */
@@ -139,7 +140,9 @@ export function SignInStep({ login, headingRef }: { login: LoginView; headingRef
 
       {choosing && <StayForm stay={stay} onStay={setStay} failed={failed} waiting={waiting !== null} onStart={() => start(stay)} />}
 
-      {!choosing && <SignInProgress login={login} waking={isWaking(workspace)} />}
+      {installing && <InstallStep name={login.agent} />}
+
+      {!choosing && !installing && <SignInProgress login={login} waking={isWaking(workspace)} />}
 
       {ended && <Ended login={login} />}
       {error && (
@@ -149,7 +152,14 @@ export function SignInStep({ login, headingRef }: { login: LoginView; headingRef
       )}
 
       <div className="onb-foot">
-        {choosing ? (
+        {installing ? (
+          <>
+            <button type="button" className="button" onClick={closeLogin}>
+              {t('Back')}
+            </button>
+            <InstallButton name={login.agent} />
+          </>
+        ) : choosing ? (
           <>
             <button type="button" className="button" onClick={closeLogin}>
               {t('Back')}

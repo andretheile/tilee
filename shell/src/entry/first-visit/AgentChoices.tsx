@@ -1,7 +1,9 @@
 // The AIs to pick from, one of them, each by its subscription's name, and the server's own where it has one for this
 // account: on /welcome and on the First steps card.
 
+import { isOffered } from '../../agents/index.ts';
 import { t } from '../../i18n/index.ts';
+import type { Agents } from '../../server/index.ts';
 import { AGENT_SERVICES, type AgentName, type SignInAgent } from '../../shared/index.ts';
 
 /**
@@ -12,6 +14,14 @@ export const ONBOARDING_AGENTS: readonly SignInAgent[] = ['claude', 'codex', 'co
 
 /** Those to pick from, with the server's own AI where it has one for this account. */
 export const offeredAgents = (serverModel: string | undefined): readonly AgentName[] => (serverModel === undefined ? ONBOARDING_AGENTS : [...ONBOARDING_AGENTS, 'server']);
+
+/** The same where a workspace may have said already which agents it has, or can have: only those then. The server's own comes by itself. */
+export function choicesOf(serverModel: string | undefined, reported: Agents | null): readonly AgentName[] {
+  const offered = offeredAgents(serverModel);
+  if (!reported || Object.keys(reported.agents).length === 0) return offered;
+  const there = offered.filter((name) => name === 'server' || isOffered(name, reported));
+  return there.length > 0 ? there : offered;
+}
 
 interface Props {
   agents: readonly AgentName[];

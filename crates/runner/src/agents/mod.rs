@@ -16,6 +16,7 @@ mod grok;
 mod heard;
 mod looks;
 mod opencode;
+mod programs;
 mod records;
 mod run;
 mod screen;
@@ -39,12 +40,13 @@ use tilee_clock::Clock;
 use tilee_log::Log;
 use tilee_rules::agents::Agent;
 use tilee_rules::text::one_line;
-use tilee_rules::triggers::{AccessSet, Carried, LoginCancel, LoginCode, LoginStart, Logout, Pause, Resume};
+use tilee_rules::triggers::{AccessSet, Carried, LoginCancel, LoginCode, LoginStart, Logout, Pause, ProgramInstall, ProgramRemove, Resume};
 use tokio::sync::{Notify, RwLock};
 use tokio::time::timeout;
 
 use self::cli::{Call, Cli, of};
 use self::looks::{Looked, State};
+use self::programs::Instead;
 use self::sessions::Sessions;
 use self::times::{NotNow, Times};
 use crate::guided::{Guided, Over};
@@ -60,6 +62,7 @@ pub use activity::{Does, command, names_file};
 pub use checked::Variables;
 pub use checked::{Checked, FileTools, Subject};
 pub use heard::{Call as ToolCall, Event, PATCH, Trace};
+pub use programs::{FOLDER as PROGRAMS, Programs, packages};
 pub use run::{Outcome, Stop, Task, Trial, Use};
 
 const RECORD: &str = ".board/agent-access.json";
@@ -72,6 +75,12 @@ const CLOCK: Duration = Duration::from_secs(30);
 #[derive(Clone)]
 pub struct Agents(Arc<Inner>);
 
+/// As whom their programs are started, and what these get of the runner's environment.
+pub struct Starts {
+    pub users: Users,
+    pub env: BTreeMap<String, String>,
+}
+
 struct Inner {
     users: Users,
     /// What their programs get of the runner's environment.
@@ -80,6 +89,8 @@ struct Inner {
     home: PathBuf,
     /// Where they work.
     repository: Arc<Repository>,
+    /// The programs that the person may have put here.
+    programs: Programs,
     each: BTreeMap<Agent, Each>,
     times: Mutex<Times>,
     sessions: Mutex<Sessions>,
@@ -119,7 +130,7 @@ enum Silent {
 }
 
 impl Agents {
-    pub fn open(users: Users, env: BTreeMap<String, String>, home: PathBuf, repository: Arc<Repository>, hub: Hub, reports: Reports, log: Log) -> io::Result<Self> {
+    pub fn open(Starts { users, env }: Starts, home: PathBuf, repository: Arc<Repository>, programs: Programs, hub: Hub, reports: Reports, log: Log) -> io::Result<Self> {
         Ok(Self(Arc::new(Inner {
             users,
             env,
@@ -128,6 +139,7 @@ impl Agents {
             sessions: Mutex::new(Sessions::open(home.join(SESSIONS), log.clone())?),
             home,
             repository,
+            programs,
             changed: Notify::new(),
             connected: Notify::new(),
             asking: tokio::sync::Mutex::default(),
@@ -157,6 +169,10 @@ impl Agents {
         });
         let this = self.clone();
         kinds.add(move |Logout { agent }| this.clone().sign_out_as_asked(agent));
+        let this = self.clone();
+        kinds.add(move |ProgramInstall { agent }| this.clone().install(agent));
+        let this = self.clone();
+        kinds.add(move |ProgramRemove { agent }| this.clone().remove(agent));
         self.hear_again::<AccessSet>(kinds);
         self.hear_again::<Pause>(kinds);
         self.hear_again::<Resume>(kinds);
@@ -189,6 +205,13 @@ impl Agents {
             if let Some(why) = times.stuck(agent) {
                 state.detail = why.clone().into();
             }
+            if let Some((program, instead)) = self.0.programs.shown(agent) {
+                state.program = Some(program);
+                if let Some(Instead { is_installed, detail }) = instead {
+                    (state.installed, state.signed_in) = (is_installed, None);
+                    state.detail = detail.unwrap_or_default();
+                }
+            }
             Some((agent, state))
         };
         self.0.each.iter().map(shown).collect()
@@ -196,7 +219,8 @@ impl Agents {
 
     /// Why the workspace is not to be stopped now.
     pub fn is_busy(&self) -> Option<&'static str> {
-        self.0.signing_in.is_going().then_some("a sign-in is in progress")
+        let signs_in = self.0.signing_in.is_going().then_some("a sign-in is in progress");
+        signs_in.or_else(|| self.0.programs.is_busy().then_some("an AI's program is being installed"))
     }
 
     /// The hub is there again: whatever the person chose meanwhile is asked for.
@@ -206,6 +230,7 @@ impl Agents {
 
     /// Keeps the runner's word on them right, and signs out whose time is up, for as long as this is held.
     pub async fn keep(self) -> Infallible {
+        self.bring_again();
         tokio::join!(self.keep_looking(), self.keep_hearing(), self.keep_time()).0
     }
 
@@ -354,7 +379,9 @@ esac
             let log = Log::new(Box::new(drop));
             let env = BTreeMap::from([("PATH".to_owned(), format!("{}:/usr/bin:/bin", folder.path().display()))]);
             let repository = Arc::new(Repository::new(Users::together(), folder.path().join("repo"), folder.path(), log.clone()));
-            let agents = Agents::open(Users::together(), env, folder.path().to_owned(), repository, hub, Reports::new(log.clone()), log).unwrap();
+            let agents =
+                Agents::open(Starts { users: Users::together(), env }, folder.path().to_owned(), repository, Programs::none(folder.path()), hub, Reports::new(log.clone()), log)
+                    .unwrap();
             let mut kinds = Kinds::default();
             agents.answer(&mut kinds);
             Self { folder, agents, kinds, web }
