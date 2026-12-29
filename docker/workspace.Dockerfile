@@ -18,7 +18,7 @@
 #
 # Each agent CLI can be left out with its build argument (WITH_CLAUDE, WITH_CODEX, WITH_GROK,
 # WITH_ANTIGRAVITY, WITH_COPILOT, WITH_OPENCODE =0), for one when a
-# vendor's download is broken. WITH_CLAUDE and WITH_CODEX can also be `offer`: the program is not in the
+# vendor's download is broken. All but WITH_OPENCODE can also be `offer`: the program is not in the
 # image, and each person can have it put in their own workspace, at the board's page. The runner then
 # fetches the vendor's own package, of the version below, checks it and puts it there as it is
 # (crates/runner/src/agents/programs.rs, which names the packages and their checksums).
@@ -27,8 +27,7 @@
 # builds it so, and compose.workspace.yaml when WITH_AGENTS=0 is set). It then leaves out, too, the tools
 # only the agent programs use, and the browser in which a builder sees its tile (WITH_BROWSER, below).
 # The image that .github/workflows/release.yml publishes has OpenCode alone, whose licence lets anyone pass
-# it on (docker/opencode/LICENSE), and offers Claude Code and Codex; the others' programs come only into an
-# image that somebody builds for themselves.
+# it on (docker/opencode/LICENSE), and offers all the others.
 #
 # Every version is fixed: the base image by digest, each
 # agent CLI by version, Grok Build's, Antigravity's, Copilot's and OpenCode's packages also by checksum, and pnpm. A build
@@ -497,15 +496,24 @@ RUN sh /tmp/board-setup/users.sh \
 # A program that is offered and not in the image: its folder is the runner's, so that nobody else changes what is
 # started from it, and the link leads into it. Until a person has the program put there, the link leads nowhere, and
 # whoever starts it is told that there is none. The folder is the container's own and goes with it; the runner puts the
-# program into the next one.
-RUN for program in "claude=${WITH_CLAUDE}" "codex=${WITH_CODEX}"; do \
-      name="${program%%=*}"; \
-      if [ "${program#*=}" = "offer" ]; then \
-        install -d -m 0755 -o root -g root /opt/board/programs \
-     && install -d -m 0755 -o runner -g runner "/opt/board/programs/${name}" \
-     && ln -s "/opt/board/programs/${name}/program" "/usr/local/bin/${name}" || exit 1; \
+# program into the next one. Grok Build and GitHub Copilot CLI unpack the rest of themselves at their first start: each does
+# that as its own user in `scratch`, and the runner takes over what is the recorded one into `rest`, to which the folder
+# leads where the image would have it (crates/runner/src/agents/programs.rs).
+RUN offer() { \
+      install -d -m 0755 -o root -g root /opt/board/programs \
+   && install -d -m 0755 -o runner -g runner "/opt/board/programs/$1" \
+   && ln -s "/opt/board/programs/$1/program" "/usr/local/bin/$2" \
+   && if [ -n "${3:-}" ]; then \
+        install -d -m 0755 -o "$2" -g "$2" "/opt/board/programs/$1/scratch" \
+     && install -d -m 0755 -o root -g root "$(dirname "$3")" \
+     && ln -s "/opt/board/programs/$1/rest" "$3"; \
       fi; \
-    done
+    } \
+ && if [ "${WITH_CLAUDE}" = "offer" ]; then offer claude claude; fi \
+ && if [ "${WITH_CODEX}" = "offer" ]; then offer codex codex; fi \
+ && if [ "${WITH_GROK}" = "offer" ]; then offer grok grok /opt/grok/runtime; fi \
+ && if [ "${WITH_ANTIGRAVITY}" = "offer" ]; then offer antigravity agy; fi \
+ && if [ "${WITH_COPILOT}" = "offer" ]; then offer copilot copilot /opt/copilot; fi
 
 # The runner; the one program that is all the others of a workspace, under a name for each; and the
 # template a new workspace starts from.

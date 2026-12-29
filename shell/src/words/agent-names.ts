@@ -9,6 +9,9 @@ import { t } from '../i18n/index.ts';
 export const AGENT_TERMS: Partial<Record<SignInAgent, string>> = {
   claude: 'https://code.claude.com/docs/en/legal-and-compliance',
   codex: 'https://openai.com/policies/',
+  grok: 'https://x.ai/legal/terms-of-service',
+  antigravity: 'https://antigravity.google/terms',
+  copilot: 'https://github.com/github/copilot-cli/blob/main/LICENSE.md',
 };
 
 /** "Runs Codex, from OpenAI"; only the maker where service and program are one. */

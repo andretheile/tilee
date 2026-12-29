@@ -197,7 +197,7 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Two origins on one name.** A tile runs on [an origin of its own](#5-a-tile-runs-on-an-origin-of-its-own). Another port is another origin, so one name is enough, or a bare address. It keeps tiles less far apart than a second domain does, which stays the advice for a server with strangers on it.
 
-**Only OpenCode is in the published workspace.** Its licence lets anyone pass it on. Claude Code and Codex each person can have installed ([23](#23-a-person-has-claude-code-or-codex-installed-in-their-own-workspace)). The others come only into an image that somebody builds for themselves.
+**Only OpenCode is in the published workspace.** Its licence lets anyone pass it on. The other vendors' programs each person can have installed ([23](#23-each-person-has-their-ai-installed-in-their-own-workspace)).
 
 **An installer with a window is the same program again.** For somebody who has no terminal, a small program for each system starts the image and draws its questions as a page in the browser. The questions stay in one place. A window of its own would need another toolkit for each system.
 
@@ -239,9 +239,9 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Whoever has the computer reads the conversations.** The page and the guide say so to the administrator who connects one. It is why there is one computer for a server, which its administrator chose, and no pool of computers that anybody adds.
 
-## 23. A person has Claude Code or Codex installed in their own workspace
+## 23. Each person has their AI installed in their own workspace
 
-**Question.** The published workspace has neither program. How does somebody with a subscription get it without building an image?
+**Question.** The published workspace has only OpenCode. How does somebody with a subscription get Claude Code, Codex, GitHub Copilot CLI, Grok Build or the Antigravity CLI without building an image?
 
 **Decided.** At the page they press "Install". Their runner fetches the vendor's own package, checks its size and checksum against those of the version that we tested, and unpacks it unchanged, for this one workspace. Then they sign in with their own account, as ever.
 
@@ -249,7 +249,9 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Why not the vendor's install script.** It brings whatever version is newest, and changes a home that updates keep. What the runner relies on in these programs is tried with one version ([risks](11-risks.md#vendors-change-their-agents)).
 
-**It costs** a download of about 175 MB for each program after every update, as the container that has it is a new one then. A volume of its own would save that, and would be one more thing to clear when a workspace goes, or when a new image wants another version.
+**Two programs unpack most of themselves at their first start.** Whoever could write where they do that would decide what they run, with the person's sign-in at hand. In the image that is done once while it is built. Here the program does it as its own user, and the runner takes over only what has the checksum that it had when we tried it.
+
+**It costs** a download of 105 to 325 MB for each program after every update, as the container that has it is a new one then. A volume of its own would save that, and would be one more thing to clear when a workspace goes, or when a new image wants another version.
 
 ## Put off
 

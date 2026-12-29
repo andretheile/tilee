@@ -19,8 +19,10 @@ const there = (signedIn: boolean): AgentState => ({
 
 const NEVER: AgentState = { installed: false, version: null, signedIn: null, method: null, expiresAt: null, detail: '' };
 
-/** What a workspace of the published image says: Claude Code and Codex are left to the person, and two more are not offered. */
-const REPORT = { claude: missing(), codex: missing({ downloadMegabytes: 175, diskMegabytes: 450 }), grok: NEVER, copilot: NEVER };
+/** A workspace that leaves two to the person, and has no way to two more. */
+const TWO = { claude: missing(), codex: missing({ downloadMegabytes: 175, diskMegabytes: 450 }), grok: NEVER, copilot: NEVER };
+/** What a workspace of the published image says: all but OpenCode are left to the person. */
+const ALL = { ...TWO, grok: missing(), antigravity: missing(), copilot: missing() };
 
 test('an AI that the server does not have: installed at the settings, signed in, and taken out again', async ({ world }) => {
   const { runner, page } = await world.user('ina', {
@@ -29,10 +31,10 @@ test('an AI that the server does not have: installed at the settings, signed in,
     },
   });
   await runner.connect();
-  await runner.reportAgents(REPORT);
+  await runner.reportAgents(ALL);
   await page.goto('/');
   const agents = await openAgents(page);
-  await expect(agents.locator('.agent-name')).toHaveText(['Claude', 'ChatGPT']);
+  await expect(agents.locator('.agent-name')).toHaveText(['Claude', 'ChatGPT', 'Grok', 'Google AI', 'GitHub Copilot']);
   const claude = agents.locator('[data-agent="claude"]');
   await expect(claude).toContainText('Not installed');
   await claude.getByRole('button', { name: 'Install', exact: true }).click();
@@ -92,6 +94,28 @@ test('an AI that the server does not have: installed at the settings, signed in,
   await expect(claude).toContainText('Not installed');
 });
 
+test('each AI that a person can have installed says whose it is and links to its terms', async ({ world }) => {
+  const { runner, page } = await world.user('ilse');
+  await runner.connect();
+  await runner.reportAgents(ALL);
+  await page.goto('/');
+  const agents = await openAgents(page);
+  for (const [name, service, words, terms] of [
+    ['codex', 'ChatGPT', 'ChatGPT works through Codex, a program from OpenAI', 'openai.com'],
+    ['grok', 'Grok', 'Grok works through Grok Build, a program from SpaceXSI', 'x.ai'],
+    ['antigravity', 'Google AI', 'Google AI works through Antigravity, a program from Google', 'antigravity.google'],
+    ['copilot', 'GitHub Copilot', 'GitHub Copilot works through GitHub Copilot CLI, a program from GitHub', 'github.com'],
+  ] as const) {
+    await agents.locator(`[data-agent="${name}"]`).getByRole('button', { name: 'Install', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: `Connect ${service}` });
+    await expect(dialog).toContainText(words);
+    const href = await dialog.getByRole('link', { name: /^Terms of / }).getAttribute('href');
+    expect(new URL(href!).host).toBe(terms);
+    await dialog.getByRole('button', { name: 'Close', exact: true }).last().click();
+    await expect(dialog).toHaveCount(0);
+  }
+});
+
 test('at the first visit: only what this server has or lets a person have, on a phone and in German', async ({ browser, server, world }) => {
   const handle = uniqueHandle('ida');
   await createAccount(server, handle, 'Ida Example', { firstVisit: true });
@@ -101,7 +125,7 @@ test('at the first visit: only what this server has or lets a person have, on a 
     const page = await context.newPage();
     const runner = world.runner(handle);
     await runner.connect();
-    await runner.reportAgents(REPORT);
+    await runner.reportAgents(TWO);
     await page.goto('/');
     await expect(page).toHaveURL(`${server.url}/welcome`);
     await expect(page.locator('.choice-name')).toHaveText(['Claude', 'ChatGPT']);

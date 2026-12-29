@@ -55,8 +55,9 @@ export function AgentRow({ name, agent, serverModel, answers, signingIn, signedO
           </p>
         )}
         {!signingIn && agent.signedIn !== false && <AccessControls name={name} agent={agent} state={available} busy={busy} run={run} />}
-        {/* What the workspace says about it, such as a sign-out that did not work: plainly, with the agent. */}
-        {agent.detail && (
+        {/* What the workspace says about it, such as a sign-out that did not work: plainly, with the agent. That nobody is
+            signed in, the line above says already. */}
+        {agent.detail && agent.detailSaid?.code !== 'agent.not_signed_in' && (
           <p className={agent.program?.stands === 'comes' ? 'agent-detail agent-comes' : 'agent-detail'} data-testid="agent-detail">
             {agent.program?.stands === 'comes' ? <SpinnerIcon size={12} /> : <AlertIcon size={12} />}
             {/* The runner's sentence in the page's language. */}

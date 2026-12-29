@@ -226,7 +226,7 @@ describe('the release workflow, the script and the hub name the same things', ()
     const args = [...workflow.matchAll(/^ {14}WITH_([A-Z]+)=(\w+)$/gm)].map((m) => [m[1], m[2]]);
     expect(args.filter(([, on]) => on === '1')).toEqual([['OPENCODE', '1']]);
     // What each person can have put in their own workspace, by the vendor's own package.
-    expect(args.filter(([, on]) => on === 'offer').map(([name]) => name)).toEqual(['CLAUDE', 'CODEX']);
+    expect(args.filter(([, on]) => on === 'offer').map(([name]) => name)).toEqual(['CLAUDE', 'CODEX', 'GROK', 'ANTIGRAVITY', 'COPILOT']);
     expect(args.every(([, on]) => ['0', '1', 'offer'].includes(on!))).toBe(true);
     expect(args.map(([name]) => name).sort()).toEqual(['ANTIGRAVITY', 'CLAUDE', 'CODEX', 'COPILOT', 'GROK', 'OPENCODE']);
     expect(read('docker/workspace.Dockerfile')).toContain('COPY docker/opencode/LICENSE /opt/board/opencode/');
