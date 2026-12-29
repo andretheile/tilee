@@ -1,7 +1,8 @@
 // /welcome, the first visit of an account an invitation made. It shows the state of the person's workspace, the choice of
 // the AI they already pay for, and the guided sign-in as a page. It ends when a sign-in ends well: the board then opens
 // the chat on the builder with the hub's greeting. Or it ends when the person goes on without an AI: the chat stays
-// closed, and the First steps card (FirstSteps.tsx) begins with the first tiles.
+// closed, and the First steps card (FirstSteps.tsx) begins with the first tiles. Where the server has an AI of its own for the
+// person, that is one to choose, and there is no sign-in then.
 //
 // The page is read by people without technical knowledge: plain sentences, with the server's own name (APP_NAME) in place
 // of "Tilee".
@@ -13,20 +14,22 @@ import { t } from '../../i18n/index.ts';
 import { HelpMark, PageFoot } from '../../parts/Foot.tsx';
 import { useHeld } from '../../parts/held.ts';
 import type { FirstVisit } from '../../server/index.ts';
-import { AGENT_SERVICES, type AgentName } from '../../shared/index.ts';
+import { AGENT_SERVICES, hasSignIn, type AgentName } from '../../shared/index.ts';
 import { useSurroundings } from '../surroundings.ts';
-import { Choice, NoSubscription } from './choosing.tsx';
+import { Choice, NoSubscription, ServerAi } from './choosing.tsx';
 import { SignInStep } from './SignInStep.tsx';
 import { leaveWelcome, welcome } from './visit.ts';
 
-type View = 'choose' | 'none' | 'sign-in' | 'connected';
+type View = 'choose' | 'none' | 'server' | 'sign-in' | 'connected';
 
 export function WelcomePage({ visit }: { visit: FirstVisit }) {
   const { appName } = useSurroundings();
   const { login } = useSignIn();
   const connected = useHeld(welcome)?.connected ?? null;
-  const [none, setNone] = useState(false);
-  const view: View = connected ? 'connected' : login ? 'sign-in' : none ? 'none' : 'choose';
+  // Where the person went from the choice; null while they went nowhere, and the choice that the hub keeps says it.
+  const [went, setWent] = useState<'choose' | 'none' | 'server' | null>(null);
+  const waits = visit.agent !== null && !hasSignIn(visit.agent) && visit.serverModel !== undefined;
+  const view: View = connected ? 'connected' : login ? 'sign-in' : (went ?? (waits ? 'server' : 'choose'));
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -54,9 +57,11 @@ export function WelcomePage({ visit }: { visit: FirstVisit }) {
         ) : view === 'sign-in' && login ? (
           <SignInStep login={login} headingRef={headingRef} />
         ) : view === 'none' ? (
-          <NoSubscription visit={visit} headingRef={headingRef} onBack={() => setNone(false)} />
+          <NoSubscription visit={visit} headingRef={headingRef} onBack={() => setWent('choose')} />
+        ) : view === 'server' ? (
+          <ServerAi visit={visit} headingRef={headingRef} onOther={() => setWent('choose')} />
         ) : (
-          <Choice visit={visit} headingRef={headingRef} onNone={() => setNone(true)} />
+          <Choice visit={visit} headingRef={headingRef} onNone={() => setWent('none')} onServer={() => setWent('server')} />
         )}
       </main>
       {/* The server's links. */}

@@ -7,7 +7,7 @@ import { useHeld } from '../parts/held.ts';
 import { formatNumber, t } from '../i18n/index.ts';
 import { toldText, type Told } from '../i18n/said.ts';
 import { useKept, type AgentInfo } from '../server/index.ts';
-import { AGENT_LABELS, AGENT_SERVICES, AGENT_VENDORS, type AgentName } from '../shared/index.ts';
+import { AGENT_LABELS, AGENT_SERVICES, AGENT_VENDORS, type SignInAgent } from '../shared/index.ts';
 import { AGENT_TERMS, agentRuns } from '../words/agent-names.ts';
 import { agentOf, agents, installProgram, programsAsked, removeProgram } from './agents.ts';
 import { startLogin } from './sign-in.ts';
@@ -17,10 +17,10 @@ const comes = (agent: AgentInfo | undefined): number | null => (agent?.program?.
 
 const percentText = (percent: number) => formatNumber(percent / 100, { style: 'percent' });
 
-const useAsked = (name: AgentName): boolean => useHeld(programsAsked)[name] === 'going';
+const useAsked = (name: SignInAgent): boolean => useHeld(programsAsked)[name] === 'going';
 
 /** Why it is not there: what was asked for here last did not work, or the program did not come. */
-function Trouble({ name, agent }: { name: AgentName; agent: AgentInfo | undefined }) {
+function Trouble({ name, agent }: { name: SignInAgent; agent: AgentInfo | undefined }) {
   const asked = useHeld(programsAsked)[name];
   const failed: Told | null = agent?.program?.stands === 'failed' ? { text: agent.detail, said: agent.detailSaid } : null;
   const why = asked === 'going' ? null : (asked ?? failed);
@@ -34,7 +34,7 @@ function Trouble({ name, agent }: { name: AgentName; agent: AgentInfo | undefine
   );
 }
 
-function Bar({ name, percent }: { name: AgentName; percent: number }) {
+function Bar({ name, percent }: { name: SignInAgent; percent: number }) {
   return (
     <div className="program-bar" role="progressbar" aria-label={t('Installing {program}…', { program: AGENT_LABELS[name] })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
       <span style={{ width: `${percent}%` }} />
@@ -43,7 +43,7 @@ function Bar({ name, percent }: { name: AgentName; percent: number }) {
 }
 
 /** The step of a sign-in in which the person has the program put here: whose it is, and how far it has come. */
-export function InstallStep({ name }: { name: AgentName }) {
+export function InstallStep({ name }: { name: SignInAgent }) {
   const agent = agentOf(name, useKept(agents).value);
   const percent = comes(agent);
   const { downloadMegabytes = 0, diskMegabytes = 0 } = agent?.program ?? {};
@@ -74,7 +74,7 @@ export function InstallStep({ name }: { name: AgentName }) {
 }
 
 /** The button of that step, and "Stop installing" while it goes on. */
-export function InstallButton({ name }: { name: AgentName }) {
+export function InstallButton({ name }: { name: SignInAgent }) {
   const agent = agentOf(name, useKept(agents).value);
   const isAsked = useAsked(name);
   return comes(agent) === null ? (
@@ -90,7 +90,7 @@ export function InstallButton({ name }: { name: AgentName }) {
 }
 
 /** An AI in the settings whose program is not here: it can be had, and shows how far it is. */
-export function ProgramRow({ name, agent, reachable }: { name: AgentName; agent: AgentInfo; reachable: boolean }) {
+export function ProgramRow({ name, agent, reachable }: { name: SignInAgent; agent: AgentInfo; reachable: boolean }) {
   const percent = comes(agent);
   return (
     <li className="agent-row" data-agent={name} data-program={agent.program?.stands}>
@@ -114,7 +114,7 @@ export function ProgramRow({ name, agent, reachable }: { name: AgentName; agent:
 }
 
 /** Among an AI's details: the program that the person had put here can go again. */
-export function RemoveProgram({ name, agent, reachable }: { name: AgentName; agent: AgentInfo; reachable: boolean }) {
+export function RemoveProgram({ name, agent, reachable }: { name: SignInAgent; agent: AgentInfo; reachable: boolean }) {
   const isAsked = useAsked(name);
   if (agent.program?.stands !== 'here') return null;
   return (

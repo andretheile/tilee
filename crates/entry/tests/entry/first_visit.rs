@@ -1,6 +1,8 @@
 //! The first visit of whoever was invited.
 
 use serde_json::{Value, json};
+use tilee_chat::SignedIn;
+use tilee_rules::agents::Agent;
 use tilee_workspaces::SetupChanged;
 
 use crate::world::{Answered, Browser, World};
@@ -15,7 +17,10 @@ impl Browser {
 
 /// Nora, who was invited a moment ago, and her browser.
 async fn invited() -> (World, Browser) {
-    let world = World::new().await;
+    invited_to(World::new().await).await
+}
+
+async fn invited_to(world: World) -> (World, Browser) {
     let code = world.invites(&[]).await;
     let nora = world.browser();
     nora.wants_account(Some(&code), "nora@example.org").await;
@@ -46,6 +51,39 @@ async fn whoever_was_invited_chooses_an_ai() {
     }
     assert_eq!(nora.sees(VISIT).await["agent"], "claude");
     assert_eq!(*heard.lock().unwrap(), [format!("{account} onboarding"), format!("{account} onboarding")]);
+}
+
+#[tokio::test]
+async fn the_ai_of_the_server_needs_no_sign_in() {
+    let (world, nora) = invited_to(World::with(&[("MODEL_URL", "http://127.0.0.1:9"), ("MODEL_NAME", "org/glimmer:30b")]).await).await;
+    let account: std::sync::Arc<str> = world.finds::<String>("SELECT id FROM users WHERE handle = 'nora'").into();
+    let is_there = || world.kit.tell(&SignedIn { account: account.clone(), agent: Agent::Server, on_page: false });
+    assert_eq!(nora.sees(VISIT).await["serverModel"], "org/glimmer:30b");
+    // Whoever chose another one is not done when it is there.
+    nora.goes_on(json!({ "agent": "claude" })).await;
+    is_there();
+    world.kit.work.settled().await;
+    assert_eq!(nora.sees(VISIT).await["state"], "agent");
+    // Once it is chosen, the visit lasts until the workspace has it.
+    assert_eq!(nora.goes_on(json!({ "agent": "server" })).await.body["onboarding"]["state"], "agent");
+    is_there();
+    world.kit.work.settled().await;
+    let done = nora.sees(VISIT).await;
+    assert_eq!((&done["state"], &done["agent"], &done["skipped"]), (&json!("done"), &json!("server"), &json!(false)));
+
+    // The administrator keeps it to others.
+    world.does("UPDATE hub_settings SET model_for_chosen = 1; UPDATE onboarding SET state = 'agent', agent = NULL");
+    assert_eq!(nora.sees(VISIT).await.get("serverModel"), None);
+    let refused = nora.goes_on(json!({ "agent": "server" })).await;
+    assert_eq!((refused.status, refused.code()), (403, "model_not_yours"));
+    // It is there already when it is chosen.
+    world.does("UPDATE hub_settings SET model_for_chosen = 0");
+    let report = "INSERT INTO records (kind, id, record) VALUES ('agents-report', '', ?)";
+    let there = json!({ "agents": { "server": { "installed": true, "signedIn": true } }, "at": "2026-12-24T08:00:00.000Z" }).to_string();
+    world.kit.change(&account, move |own| Ok(own.db().execute(report, [there])?)).await.unwrap();
+    nora.goes_on(json!({ "agent": "server" })).await;
+    world.kit.work.settled().await;
+    assert_eq!(nora.sees(VISIT).await["state"], "done");
 }
 
 #[tokio::test]

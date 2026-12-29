@@ -33,6 +33,9 @@ export const agents = {
   'Your AIs': 'Deine KIs',
   'Ends {time}': 'Endet am {time}',
   'Signing in…': 'Wird angemeldet …',
+  'Ready, without a sign-in': 'Bereit, ohne Anmeldung',
+  '{model}, an open model of this server': '{model}, ein offenes Modell dieses Servers',
+  '{agent} has one model, {model}. Whoever runs this server chose it.': '{agent} hat ein Modell, {model}. Ausgesucht hat es, wer diesen Server betreibt.',
   'The sign-out did not work.': 'Die Abmeldung hat nicht geklappt.',
   'This AI answers the chat': 'Diese KI antwortet im Chat',
   'Sign out now': 'Jetzt abmelden',
@@ -263,7 +266,6 @@ export const agents = {
   '{agent} is fine for chatting. Until this server keeps it from its own sign-in, do not use it for routines that read other people\'s text, such as mail or web pages.':
     '{agent} ist zum Chatten in Ordnung. Bis dieser Server die eigenen Anmeldedaten davon fernhält, nutze {agent} nicht für Routinen, die Texte anderer Leute lesen, etwa Mails oder Webseiten.',
   'Show the steps of the last check': 'Schritte der letzten Prüfung zeigen',
-  'Hide the steps': 'Schritte ausblenden',
   'There is no check to show yet.': 'Es gibt noch keine Prüfung zum Zeigen.',
   Step: 'Schritt',
   Expected: 'Erwartet',

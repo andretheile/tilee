@@ -404,6 +404,7 @@ impl Runs {
             is_new: asked.is_new,
             prompt: prompt::of(asked, &files, brief.as_deref()),
             model: asked.model.clone(),
+            served_model: asked.served_model.clone(),
             effort: asked.effort.clone(),
             hands,
             env,

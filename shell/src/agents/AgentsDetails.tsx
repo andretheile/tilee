@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { LockIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import type { Agents } from '../server/index.ts';
-import { AGENT_LABELS, AGENT_NAMES, AGENT_SERVICES, SEPARATION_POINTS, type AgentName } from '../shared/index.ts';
+import { AGENT_LABELS, AGENT_NAMES, AGENT_SERVICES, hasSignIn, SEPARATION_POINTS, type AgentName } from '../shared/index.ts';
 import { agentOf } from './agents.ts';
 import { availability } from './availability.ts';
 import { RemoveProgram } from './Program.tsx';
@@ -20,8 +20,8 @@ interface AgentsDetailsProps {
 }
 
 export function AgentsDetails({ all, installed, signingInTo, now, reachable, waking }: AgentsDetailsProps) {
-  // Whose checks of how it is kept from its own login the details show.
-  const checked = installed.filter((name) => all.separateUsers && agentOf(name, all)?.signedIn !== false && !signingInTo(name));
+  // Whose checks of how it is kept from its own login the details show: the server's AI has none.
+  const checked = installed.filter((name) => hasSignIn(name) && all.separateUsers && agentOf(name, all)?.signedIn !== false && !signingInTo(name));
   // The details open by themselves while a check runs or one of its points failed, and then stay
   // open until the person closes them: a check that ends well does not shut them under its reader.
   const checkNeedsEyes = checked.some((name) => {
@@ -69,7 +69,7 @@ export function AgentsDetails({ all, installed, signingInTo, now, reachable, wak
                   anyChecking={AGENT_NAMES.some((other) => agentOf(other, all)?.separation.checking)}
                 />
               )}
-              <RemoveProgram name={name} agent={agent} reachable={reachable && !signingInTo(name)} />
+              {hasSignIn(name) && <RemoveProgram name={name} agent={agent} reachable={reachable && !signingInTo(name)} />}
             </section>
           );
         })}

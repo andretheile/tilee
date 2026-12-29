@@ -20,6 +20,7 @@ tilee-boards.workspace = true
 tilee-channels.workspace = true
 tilee-disk.workspace = true
 tilee-kit.workspace = true
+tilee-model.workspace = true
 tilee-rules.workspace = true
 tilee-storage.workspace = true
 tilee-web.workspace = true

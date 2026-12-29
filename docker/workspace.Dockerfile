@@ -17,7 +17,7 @@
 # e2e/scripts/dockerfiles.test.ts checks.
 #
 # Each agent CLI can be left out with its build argument (WITH_CLAUDE, WITH_CODEX, WITH_GROK,
-# WITH_ANTIGRAVITY, WITH_COPILOT =0; OpenCode comes in only with WITH_OPENCODE=1), for one when a
+# WITH_ANTIGRAVITY, WITH_COPILOT, WITH_OPENCODE =0), for one when a
 # vendor's download is broken. WITH_CLAUDE and WITH_CODEX can also be `offer`: the program is not in the
 # image, and each person can have it put in their own workspace, at the board's page. The runner then
 # fetches the vendor's own package, of the version below, checks it and puts it there as it is
@@ -73,8 +73,8 @@ ARG WITH_CODEX=1
 ARG WITH_GROK=1
 ARG WITH_ANTIGRAVITY=1
 ARG WITH_COPILOT=1
-# OpenCode is off by default on a server (below, before its install).
-ARG WITH_OPENCODE=0
+# OpenCode is what works with an open model of the server's own.
+ARG WITH_OPENCODE=1
 # Claude Code: the package version in the stable channel of Anthropic's apt repository.
 ARG CLAUDE_CHANNEL=stable
 ARG CLAUDE_CODE_VERSION=2.1.326-1
@@ -428,8 +428,8 @@ RUN if [ "${WITH_COPILOT}" = "1" ]; then \
    && rm -rf "${HOME}"; \
     fi
 
-# OpenCode (https://github.com/anomalyco/opencode, MIT), off by default on a server
-# (WITH_OPENCODE=1 builds it in; compose.workspace.yaml does): the release's one program for Linux
+# OpenCode (https://github.com/anomalyco/opencode, MIT), the agent that works with an open model of
+# the server's own and with any provider a person has a key for: the release's one program for Linux
 # (Bun's runtime with its code inside) at its fixed version, checked against the SHA-256 the release
 # publishes (GitHub's digest of the asset, `gh api repos/anomalyco/opencode/releases/tags/v1.19.6`);
 # for amd64 the "baseline" build, which needs no AVX2. npm's package would run an install script as

@@ -259,7 +259,17 @@ impl Kit {
     /// Says that this server has something that an operator can leave out, by the name that the page knows it by, such as
     /// `telegram`. An area says it when it is made.
     pub fn offers(&self, what: &'static str) {
-        self.offered.lock().unwrap_or_else(PoisonError::into_inner).insert(what);
+        self.offers_if(what, true);
+    }
+
+    /// Says whether it has that at the moment, of something that comes and goes while the hub is there.
+    pub fn offers_if(&self, what: &'static str, has: bool) {
+        let mut offered = self.offered.lock().unwrap_or_else(PoisonError::into_inner);
+        if has {
+            offered.insert(what)
+        } else {
+            offered.remove(what)
+        };
     }
 
     /// All that it has of these.

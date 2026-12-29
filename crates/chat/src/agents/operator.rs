@@ -20,7 +20,8 @@ async fn agents(order: Order) -> Result<(), Failed> {
     let lines = order.kit.look(&account.id, |own| {
         let Some(report) = Report::last(own)? else { return Ok(vec!["reported never".to_owned()]) };
         let mut lines = vec![format!("reported {}", report.at())];
-        for (agent, state) in report.agents() {
+        // The server's AI has no sign-in: it is there, or not.
+        for (agent, state) in report.agents().filter(|(agent, state)| agent.has_sign_in() || state.is_signed_in()) {
             let stands = match (state.installed, state.signed_in) {
                 (false, _) => "not-installed",
                 (true, Some(true)) => "signed-in",

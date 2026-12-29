@@ -1,9 +1,9 @@
 # Publishes a release: the images of the hub, the workspace, the provisioner and the ready server, in
 # GitHub's registry as ghcr.io/<owner>/tilee-hub, tilee-workspace, tilee-provisioner and tilee-server,
 # each for x86-64 and arm64 under one name, signed, with an entry in Sigstore's public log; and on the
-# release's page the installers for macOS, Windows and Linux, the checksums of the images and the signed list of
-# every release. The workspace has
-# OpenCode, whose licence lets anyone pass it on, and no other vendor's program. docker/README.md, "The
+# release's page the installers for macOS, Windows and Linux, the program that makes a computer at home the
+# AI of a server (crates/ai), the checksums of the images and the signed list of every release. The workspace
+# has OpenCode, whose licence lets anyone pass it on, and no other vendor's program. docker/README.md, "The
 # ready server" and "Official builds", says what a server does with them.
 #
 #   a tag v0.6.0         <version> (0.6.0) and latest
@@ -29,6 +29,9 @@
 #    whose checksums.json) was removed is no longer in the next list.
 # 5. "check": what a server does (scripts/official-build), without signing in, the hub started, and a
 #    running Tilee with somebody on it brought over to the official build.
+# Beside all that, "program" builds the program for a computer at home on Windows, macOS and Linux, each on
+# a machine of its own, and "attach" signs the three and puts them on the release's page as soon as they
+# are there: the page of a Tilee of this version gives people their address.
 #
 # 6. "installers" builds the installers meanwhile (installer.yml), and "downloads" signs them and puts them on the
 #    release's page, where the page /selfhost links them by names that never change.
@@ -467,10 +470,40 @@ jobs:
       contents: read
     uses: ./.github/workflows/installer.yml
 
+  program:
+    name: The program for a computer at home, for ${{ matrix.system }}
+    needs: names
+    strategy:
+      fail-fast: true
+      matrix:
+        # As in ai-at-home.yml.
+        include:
+          - system: Windows
+            runner: windows-2025
+          - system: macOS
+            runner: macos-15-intel
+          - system: Linux
+            runner: ubuntu-22.04
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ai-at-home
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ai-at-home-${{ matrix.system }}
+          path: ai/*
+          if-no-files-found: error
+          retention-days: 7
+
   downloads:
-    name: The installers on the release's page
+    name: The installers and programs on the release's page
     # After "list", which has made the page where there was none.
-    needs: [names, installers, list]
+    needs: [names, installers, program, list]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -484,6 +517,13 @@ jobs:
           path: files
           pattern: installer-*
           merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: files
+          pattern: ai-at-home-*
+          merge-multiple: true
+      - name: Under the names that the page asks for
+        run: ls files/tilee-ai-Darwin-arm64 files/tilee-ai-Linux-x86_64 files/tilee-ai-Windows-x86_64.exe
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: files/*

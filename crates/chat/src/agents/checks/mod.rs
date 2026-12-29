@@ -272,7 +272,7 @@ impl Chat {
             return Err(Refusal::conflict("not_installed", format!("{} is not installed in your workspace", agent.label())));
         };
         // This does not pass by itself, as what comes after it may.
-        if !known(own, agent, state)?.can_be_checked() {
+        if !agent.has_sign_in() || !known(own, agent, state)?.can_be_checked() {
             let why = format!("a check cannot confirm anything of {} in your workspace: each point is not built yet, not possible with it, or open by your choice", agent.label());
             return Err(Refusal::conflict("nothing_to_check", why));
         }

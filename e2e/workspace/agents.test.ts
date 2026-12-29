@@ -28,6 +28,8 @@ afterEach(async () => {
 });
 
 const agents = () => page.get<AgentsResponse>('/api/agents');
+/** The workspace is on her own computer, where she has a terminal for the keys of OpenCode. Elsewhere it is shown once it has one. */
+const isOnHerComputer = () => world.db.prepare("UPDATE users SET workspace_mode = 'byo' WHERE handle = 'alice'").run();
 /** Waits until the page shows an agent so. */
 const shows = (agent: AgentName, that: Partial<AgentInfo>) =>
   waitFor(async () => {
@@ -70,6 +72,8 @@ async function signIn(agent: AgentName) {
 const IN_A_TERMINAL = (user: string) => `Sign in from a terminal instead, as the user ${user}, with the program's own sign-in; Settings, Your AI, says under Details how to open one.`;
 
 test('are shown with their versions, and with who is signed in, also by a terminal', async () => {
+  expect((await agents()).agents.opencode).toBeUndefined();
+  isOnHerComputer();
   const { agents: shown, active } = await agents();
   expect(active).toBeNull();
   const state = Object.fromEntries(Object.entries(shown).map(([agent, { installed, version, signedIn }]) => [agent, `${installed} ${version} ${signedIn}`]));
@@ -140,6 +144,7 @@ test('a sign-in that does not work says why, and nothing of it goes on', async (
   expect(await failed.next()).toMatchObject({ step: 'done', ok: false, message: expect.stringMatching(/^The sign-in did not finish: ChatGPT exited with code 1\. ./) });
 
   expect(await (await signIn('opencode')).next()).toMatchObject({ step: 'done', ok: false, message: `The guided sign-in for OpenCode is not confirmed yet. ${IN_A_TERMINAL('opencode')}` });
+  isOnHerComputer();
   expect((await agents()).agents).toMatchObject({ claude: { signedIn: false }, codex: { signedIn: false }, opencode: { signedIn: false } });
 });
 

@@ -202,6 +202,14 @@ describe('the release workflow, the script and the hub name the same things', ()
     expect(read('crates/sharing/src/servers/build.rs')).toContain(`"${HUB_NAME}"`);
   });
 
+  it('the page asks for the programs for a computer at home that a release has', () => {
+    const page = read('shell/src/entry/admin/ServerModel.tsx');
+    expect(page).toContain('/releases/download/v${version}/tilee-ai`');
+    for (const name of ['tilee-ai-Windows-x86_64.exe', 'tilee-ai-Darwin-arm64', 'tilee-ai-Linux-x86_64']) expect(workflow).toContain(` files/${name}`);
+    expect(page).toContain('${PROGRAM}-Windows-x86_64.exe');
+    expect(page).toContain('${PROGRAM}-$(uname -s)-$(uname -m)');
+  });
+
   it('the installers have the names that the page links, and the page the command of the guide', () => {
     const page = read('shell/src/page/SelfHostPage.tsx');
     const linked = [...page.matchAll(/'(Tilee-Server-[\w.-]+)'/g)].map((m) => m[1]).sort();

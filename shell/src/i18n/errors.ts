@@ -221,6 +221,9 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   check_ended: () => t('This check has ended.'),
   no_check: () => t('This AI has not been checked yet.'),
   unknown_check: () => t('There is no such check.'),
+  nobody_signs_in: () => t('Nobody signs in to the AI of this server: whoever runs the server decides who may use it.'),
+  model_not_yours: () => t('This account may not use the AI of this server.'),
+  no_model: () => t('This server has no AI of its own.'),
   nothing_to_check: () => t('A check cannot confirm anything of this AI here: each point is not built yet, not possible with it, or open by your choice.'),
   run_in_progress: () => t('A run is going or waiting; check once it has ended.'),
   // The chat and its files.

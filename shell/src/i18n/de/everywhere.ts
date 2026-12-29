@@ -14,6 +14,7 @@ export const everywhere = {
   'Connect your AI first.': 'Verbinde zuerst deine KI.',
   Continue: 'Weiter',
   Copied: 'Kopiert',
+  'Hide the steps': 'Schritte ausblenden',
   Copy: 'Kopieren',
   Database: 'Datenbank',
   Delete: 'Löschen',

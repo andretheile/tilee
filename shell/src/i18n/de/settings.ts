@@ -49,7 +49,8 @@ export const settings = {
   'project switch managers#search': 'Projekt wechseln verwalten',
   'people groups audience share family friends contacts#search': 'Personen Gruppen Publikum teilen Freigabe Familie Freunde Kontakte',
   'privacy shown name question ask stop#search': 'Privatsphäre Name zeigen Fragen fragen keine',
-  'admin users people members delete mail address handle workspace terms#search': 'Admin Benutzer Personen Mitglieder löschen E-Mail Adresse Benutzername Arbeitsbereich Nutzungsbedingungen',
+  'admin users people members delete mail address handle workspace terms server AI open model computer graphics card GPU Mac#search':
+    'Admin Benutzer Personen Mitglieder löschen E-Mail Adresse Benutzername Arbeitsbereich Nutzungsbedingungen Server KI offenes Modell Computer Grafikkarte GPU Mac',
   'admin invite invitation link registration sign up places#search': 'Admin einladen Einladung Link Registrierung anmelden Plätze',
   'admin GitHub gallery pull request#search': 'Admin GitHub Galerie Pull-Request',
   'mail email password change forgotten code login#search': 'E-Mail Passwort Kennwort ändern vergessen Code Login',

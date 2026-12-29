@@ -9,7 +9,7 @@ import { useNow, useNowUntil } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { canReach, isWaking } from '../rules/workspace.ts';
 import { useKept, type WorkspaceStatus } from '../server/index.ts';
-import { AGENT_NAMES, type AgentName } from '../shared/index.ts';
+import { AGENT_NAMES, hasSignIn, type AgentName } from '../shared/index.ts';
 import { AgentRow } from './AgentRow.tsx';
 import { AgentsDetails } from './AgentsDetails.tsx';
 import { agentOf, agents, lacksProgram } from './agents.ts';
@@ -43,7 +43,7 @@ export function AgentsPanel({ workspace, noWorkspace, onSleep, onModels, onFirst
   const [signedOut, setSignedOut] = useState<AgentName | null>(null);
   const installed = AGENT_NAMES.filter((name) => agentOf(name, all)?.installed);
   /** Those that the person can have put here. */
-  const missing = AGENT_NAMES.filter((name) => lacksProgram(name, all));
+  const missing = AGENT_NAMES.filter(hasSignIn).filter((name) => lacksProgram(name, all));
   const online = all?.workspace.online ?? workspace?.online ?? false;
   // Signing in and out, and a check, wake a sleeping workspace and wait for it.
   const waking = isWaking(workspace);
@@ -93,6 +93,7 @@ export function AgentsPanel({ workspace, noWorkspace, onSleep, onModels, onFirst
               key={name}
               name={name}
               agent={agentOf(name, all)!}
+              serverModel={all.serverModel}
               answers={all.active === name}
               signingIn={signingInTo(name)}
               signedOutNow={signedOut === name}

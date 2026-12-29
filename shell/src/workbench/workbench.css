@@ -27,10 +27,6 @@
   }
 }
 
-.workspace-steps .first-step-state {
-  display: none;
-}
-
 .workspace-handover-files {
   margin: 4px 0;
   padding-left: 18px;

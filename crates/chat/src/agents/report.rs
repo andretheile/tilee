@@ -260,6 +260,14 @@ impl Report {
         self
     }
 
+    /// The same, with whether an agent that nobody signs in to is there for the account, which only the hub knows.
+    pub(super) fn offers(mut self, agent: Agent, is_offered: bool) -> Self {
+        if let Some(state) = self.agents.get_mut(agent.as_str()) {
+            state.signed_in = Some(state.installed && is_offered);
+        }
+        self
+    }
+
     /// Whether it says the same as another, whenever that came.
     pub(crate) fn is_like(&self, other: &Self) -> bool {
         self.agents == other.agents

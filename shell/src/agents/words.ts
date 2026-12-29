@@ -4,7 +4,7 @@
 import { relativeTime } from '../parts/hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { errorSentence, HubError, notWoken, offlineSentence, type AgentInfo } from '../server/index.ts';
-import { AGENT_SERVICES, AGENT_VENDORS, type AgentName } from '../shared/index.ts';
+import { AGENT_SERVICES, AGENT_VENDORS, type AgentName, type SignInAgent } from '../shared/index.ts';
 import { atText, leftText, untilText, type Availability } from './availability.ts';
 
 /**
@@ -114,7 +114,7 @@ export function stateText(agent: AgentInfo, now: number, state: Availability): s
  * What "Sign out now" does and does not end, as for every agent;
  * an agent whose login is revoked somewhere of its own says where (SIGN_OUT_TEXT).
  */
-export function signedOutText(name: AgentName): string {
+export function signedOutText(name: SignInAgent): string {
   return (
     SIGN_OUT_TEXT[name]?.() ??
     t("Signing out removes the sign-in of {agent} here. It does not end your session at {vendor}: sign out there too if you want that.", {

@@ -16,7 +16,7 @@ use std::time::Duration;
 use futures_util::future::{join_all, pending};
 use serde_json::Value;
 use tilee_net::Url;
-use tilee_rules::agents::{Agent, Effort, ErrorKind, ModelName, RunError};
+use tilee_rules::agents::{Agent, Effort, ErrorKind, ModelName, RunError, ServedModel};
 use tilee_rules::internet::{Level, Site};
 use tilee_rules::said::Sentence;
 use tilee_rules::text::line;
@@ -67,6 +67,8 @@ pub struct Task {
     pub is_new: bool,
     pub prompt: String,
     pub model: Option<ModelName>,
+    /// The model of the server's own, for a run of its AI.
+    pub served_model: Option<ServedModel>,
     pub effort: Option<Effort>,
     /// How much of the internet its own tools have in a run of the assistant. The builder's have all of it.
     pub internet: Option<(Level, Vec<Site>)>,
@@ -362,6 +364,7 @@ impl Use {
             folder,
             session: how.session.as_deref(),
             model,
+            served: task.served_model.as_ref().map(|model| (model, self.agents.0.hub.address())),
             effort: how.effort.as_deref(),
             internet: task.internet.as_ref().map(|(level, sites)| (*level, sites.as_slice())),
             kept: &kept,
@@ -546,6 +549,9 @@ impl Use {
                 }),
             },
         };
+        // Nobody can sign in to the server's.
+        let is_no_sign_in = |why: &RunError| why.kind == ErrorKind::Auth && !self.agent.has_sign_in();
+        let answer = answer.map_err(|why| if is_no_sign_in(&why) { RunError { kind: ErrorKind::Unavailable, ..why } } else { why });
         Once { end, answer, has_begun }
     }
 }

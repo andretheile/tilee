@@ -6,7 +6,7 @@ import { t } from '../i18n/index.ts';
 import type { Told } from '../i18n/said.ts';
 import { held, useHeld } from '../parts/held.ts';
 import { ask, EncryptionError, encryptLoginCode, errorSentence, hear, HubError, notWoken, notWokenSentence, offlineSentence, UnreachableError, whenSignedOut, type LoginGoing, type LoginTold, type PublicKey, type StaySignedIn, type TriggerOutcome } from '../server/index.ts';
-import type { AgentName, Said } from '../shared/index.ts';
+import { hasSignIn, type AgentName, type Said, type SignInAgent } from '../shared/index.ts';
 import { agentOf, agents, lacksProgram, staySignedIn, stayOf } from './agents.ts';
 
 /**
@@ -17,7 +17,7 @@ import { agentOf, agents, lacksProgram, staySignedIn, stayOf } from './agents.ts
 export interface LoginView {
   /** Null until the hub has answered the start. */
   id: string | null;
-  agent: AgentName;
+  agent: SignInAgent;
   phase: 'install' | 'choose' | 'starting' | 'waiting' | 'link' | 'need-code' | 'sending-code' | 'checking' | 'done' | 'error';
   /** "Stay signed in": the user's last choice for this agent, preselected. */
   stay: StaySignedIn;
@@ -41,7 +41,7 @@ export interface SignIn {
   /** The AI that the person chose before there was a workspace to sign it in to. */
   chosen: AgentName | null;
   /** One that just ended well, until the workspace reports its agent as signed in. */
-  fresh: { agent: AgentName; at: number } | null;
+  fresh: { agent: SignInAgent; at: number } | null;
 }
 
 export const signIn = held<SignIn>({ login: null, chosen: null, fresh: null });
@@ -58,7 +58,7 @@ export const hasEnded = ({ phase }: LoginView): boolean => phase === 'done' || p
 /** It runs in the workspace, or is about to. */
 export const runs = (login: LoginView | null): login is LoginView => login !== null && !hasEnded(login) && login.phase !== 'install' && login.phase !== 'choose';
 
-const before = (agent: AgentName, phase: LoginView['phase'], stay: StaySignedIn): LoginView => ({
+const before = (agent: SignInAgent, phase: LoginView['phase'], stay: StaySignedIn): LoginView => ({
   id: null, agent, phase, stay, url: null, userCode: null, publicKey: null, codeError: null, ok: null, message: '',
 });
 
@@ -79,9 +79,9 @@ function withStep(view: LoginView, step: Step): LoginView {
   }
 }
 
-function viewOf(going: LoginGoing): LoginView {
-  const steps = [going.link, going.step].filter((step) => step !== null);
-  return steps.reduce(withStep, { ...before(going.agent, 'waiting', stayOf(going.agent)), id: going.id });
+function viewOf({ id, agent, link, step }: LoginGoing): LoginView | null {
+  if (!hasSignIn(agent)) return null;
+  return [link, step].filter((one) => one !== null).reduce(withStep, { ...before(agent, 'waiting', stayOf(agent)), id });
 }
 
 function errorText(error: unknown): string {
@@ -221,12 +221,12 @@ let cancelStarting = false;
  * Opens the dialog for `agent` at its first question, "Stay signed in", with the user's
  * last choice for it, or at its program when that is missing. No sign-in starts in the workspace before `beginLogin`.
  */
-export const startLogin = (agent: AgentName): void => show(before(agent, lacksProgram(agent) ? 'install' : 'choose', stayOf(agent)));
+export const startLogin = (agent: SignInAgent): void => show(before(agent, lacksProgram(agent) ? 'install' : 'choose', stayOf(agent)));
 
 const cancel = (id: string) => void ask('POST /api/agents/logins/{id}/cancel', { id }).catch(() => {});
 
 /** Starts it, after the user chose how long the agent stays signed in. A program that is missing comes before that. */
-export async function beginLogin(agent: AgentName, stay: StaySignedIn): Promise<void> {
+export async function beginLogin(agent: SignInAgent, stay: StaySignedIn): Promise<void> {
   if (lacksProgram(agent)) return show({ ...before(agent, 'install', stay), goesOn: true });
   cancelStarting = false;
   early.clear();
@@ -259,7 +259,7 @@ export async function beginLogin(agent: AgentName, stay: StaySignedIn): Promise<
  * The same at once, with the last choice of how long, or "Always"; `then` runs when it ended well, in place of the
  * dialog's word that it did.
  */
-export function beginAtOnce(agent: AgentName, then: () => void): void {
+export function beginAtOnce(agent: SignInAgent, then: () => void): void {
   change({ chosen: null });
   onward = then;
   void beginLogin(agent, stayOf(agent));
