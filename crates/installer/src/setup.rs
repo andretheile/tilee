@@ -90,7 +90,7 @@ pub async fn round(installer: &Installer) {
             Some(docker) => {
                 let had_tilee = docker.has_tilee().await;
                 said.talk.knows_of_tilee(had_tilee);
-                let ended = server(installer, &docker, &said).await;
+                let ended = server(installer, &docker, &said, had_tilee == Some(true)).await;
                 let has_tilee = docker.has_tilee().await;
                 said.talk.knows_of_tilee(has_tilee);
                 if has_tilee == Some(true) {
@@ -325,13 +325,29 @@ pub(crate) async fn download(talk: &Talk, address: &str, file: &Path) -> Result<
 }
 
 /// The ready server's program from its start to its end.
-async fn server(installer: &Installer, docker: &Docker, said: &Said<'_>) -> Ended {
-    // An image that is here already is the right one: the program itself fetches a newer one when it is to update.
+async fn server(installer: &Installer, docker: &Docker, said: &Said<'_>, had_tilee: bool) -> Ended {
     let own = std::env::var("TILEE_SERVER_IMAGE").ok().filter(|image| !image.is_empty());
+    let is_own = own.is_some();
     let image = own.unwrap_or_else(|| IMAGE.to_owned());
-    if !docker.has_image(&image).await && said.step("Fetching the setup", "Hole die Einrichtung", docker.fetch(&image)).await.is_none() {
-        said.stop("Is this computer connected to the internet?", "Ist dieser Rechner mit dem Internet verbunden?");
-        return Ended::With(1);
+    let is_here = docker.has_image(&image).await;
+    // One that is here may be of an earlier release: it would set up that one, and lacks what came since.
+    if !is_here || (!is_own && !installer.has_newest.load(Ordering::Relaxed)) {
+        // Without a connection it still looks after a Tilee that is here.
+        let is_enough = is_here && had_tilee;
+        let fetches = async {
+            match docker.fetch(&image).await {
+                Err(_) if is_enough => Ok(false),
+                fetched => fetched.map(|()| true),
+            }
+        };
+        match said.step("Fetching the newest setup", "Hole die neueste Einrichtung", fetches).await {
+            Some(true) => installer.has_newest.store(true, Ordering::Relaxed),
+            Some(false) => said.say("It cannot be fetched now. The one that is here goes on.", "Sie lässt sich gerade nicht holen. Die vorhandene macht weiter."),
+            None => {
+                said.stop("Is this computer connected to the internet?", "Ist dieser Rechner mit dem Internet verbunden?");
+                return Ended::With(1);
+            }
+        }
     }
     match speak(installer, docker, &image, said).await {
         Ok(ended) => ended,

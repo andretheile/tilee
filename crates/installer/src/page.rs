@@ -5,6 +5,7 @@
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use axum::extract::{Request, State};
@@ -31,6 +32,8 @@ const POLICY: &str =
 pub struct Installer {
     pub talk: Talk,
     pub computer: Computer,
+    /// The ready server's image is the newest one: it was fetched since this program was opened.
+    pub has_newest: AtomicBool,
     /// Where backups go.
     pub home: PathBuf,
     /// Somebody pressed "Close".
@@ -59,7 +62,7 @@ pub async fn is_here(address: &str, shows: bool) -> bool {
 impl Installer {
     /// Answering at `address`, for whoever has the token.
     pub fn new(computer: Computer, home: PathBuf, address: SocketAddr, token: String) -> Arc<Self> {
-        Arc::new(Self { talk: Talk::default(), computer, home, closed: Notify::new(), wanted: Notify::new(), token, host: address.to_string() })
+        Arc::new(Self { talk: Talk::default(), computer, has_newest: AtomicBool::new(false), home, closed: Notify::new(), wanted: Notify::new(), token, host: address.to_string() })
     }
 
     pub fn address(&self) -> String {
