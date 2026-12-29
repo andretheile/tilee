@@ -61,9 +61,11 @@ export class Receiving {
     };
   }
 
-  /** The workspace answers what it was asked: that it is done, unless it says otherwise. */
+  /** The workspace answers what it was asked: that it is done, unless it says otherwise. What follows from that is over too. */
   async answers({ id }: Pick<Trigger, 'id'>, said: Record<string, unknown> = {}): Promise<void> {
     done(await this.says(`/api/workspace/triggers/${id}/result`, { ok: true, message: '', ...said }));
+    // The server thanks for the answer first. Until it has ended the take, the next one is refused.
+    await this.world.settled();
   }
 
   /** The workspace is away from now on. */
