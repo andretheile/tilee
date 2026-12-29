@@ -27,6 +27,7 @@ pub const HUB: Table = crate::table! {
     "chat.signed_in": "{agent} is connected again. Send your message again to go on.",
     "chat.took_over": "{agent} answers the chat now, because {from} was signed out. Routines do not run with {agent} until you choose it.",
     "chat.server_ai_gone": "{agent} answers the chat now, because the server's own AI is not there for you any longer. Routines do not run with {agent} until you choose it.",
+    "chat.server_ai_comes": "Not started: the server's own AI is still being set up. Send your message again once it is there.",
     "chat.no_server_ai": "Not started: the server's own AI is not there for you any longer. Choose another AI in Settings, Your AI.",
     "chat.agent_gone": "{next} takes the place of {agent} here: connect it in Settings, Your AI, to choose it.",
     "chat.agent_not_offered": "{agent} is not offered here, so this run did not finish. Choose another AI and send your message again.",

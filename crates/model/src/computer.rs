@@ -22,7 +22,7 @@ use tilee_kit::secrets::{hash, is_same, random, random_secret};
 use tilee_kit::settings::Wrong;
 use tilee_kit::{Answer, Everyone, Kit, Refusal, Routes, Sent, Time, Who, bearer};
 use tilee_net::StatusCode;
-use tilee_rules::computer::{ANSWERS, CONNECTS, Code, ComputerToken, Connected, Connects, Does, LINE, Line, Piece, Question, SPEAKS, Wants};
+use tilee_rules::computer::{ANSWERS, CONNECTS, Code, ComputerToken, Connected, Connects, Does, LEAVES, LINE, Line, Piece, Question, SPEAKS, Wants};
 use tilee_rules::text::line;
 use tokio::sync::{Mutex as Place, Notify, mpsc};
 use tokio::time::{Instant, timeout, timeout_at};
@@ -145,10 +145,7 @@ impl Computer {
 
     /// Makes a code for a computer, which takes the place of the one that there is once it comes with that.
     pub fn expects(&self, everyone: &Everyone<'_>, by: &str) -> Answer<Expected> {
-        let (secret, until) = (random_secret(), Time(everyone.now().0 + CODE.as_millis() as i64));
-        store::expects(everyone, &hash(&secret), by, until)?;
-        let origin = self.0.kit.settings.origin.as_str().to_owned();
-        Ok(Expected { code: Code { origin, secret }.to_string(), until })
+        expects(&self.0.kit, everyone, Some(by))
     }
 
     /// Has the computer be the server's no longer.
@@ -160,11 +157,11 @@ impl Computer {
     }
 
     pub(crate) fn routes(&self) -> Routes {
-        Routes::new().at(CONNECTS, Who::STRANGE_SERVICE, post(connects).with_state(self.clone())).at(LINE, Who::SERVICE, post(holds_line).with_state(self.clone())).at(
-            &format!("{ANSWERS}/{{id}}"),
-            Who::SERVICE,
-            post(brings).with_state(self.clone()),
-        )
+        Routes::new()
+            .at(CONNECTS, Who::STRANGE_SERVICE, post(connects).with_state(self.clone()))
+            .at(LINE, Who::SERVICE, post(holds_line).with_state(self.clone()))
+            .at(&format!("{ANSWERS}/{{id}}"), Who::SERVICE, post(brings).with_state(self.clone()))
+            .at(LEAVES, Who::SERVICE, post(leaves).with_state(self.clone()))
     }
 
     /// Has it answer this. The answer begins with its first piece.
@@ -245,9 +242,10 @@ impl Computer {
             let came = store::takes(everyone, &hash(&secret), &hashed, &name)?;
             let came = came.ok_or_else(|| Refusal::forbidden("invalid_code", "this code was used already, or is older than an hour: get a new one on the page"))?;
             // At first only whoever connected it uses it: a server may have people whom its owner hardly knows.
-            if came.is_first {
+            // Whoever runs the server itself set it up for everyone there.
+            if let Some(by) = came.made_by.filter(|_| came.is_first) {
                 everyone.set_model_for_chosen(true)?;
-                _ = everyone.give_model(&came.made_by, true)?;
+                _ = everyone.give_model(&by, true)?;
             }
             // What the one before had is offered until this one says what it has.
             let has = store::now(everyone)?;
@@ -261,9 +259,7 @@ impl Computer {
     /// The computer says what it does, and hears what it is to do once there is something.
     async fn line(&self, token: String, Line { does, answers, comes, speaks }: Line) -> Answer<Wants> {
         understands(speaks)?;
-        if let Does::Serving { model, context } = &does {
-            self.has(&token, Serves { model: model.clone(), context: *context }).await?;
-        }
+        self.has(&token, &does).await?;
         let until = Instant::now() + self.wait("computerLine", QUIET);
         let open = self.opens(&token, does, &answers)?;
         loop {
@@ -298,10 +294,16 @@ impl Computer {
         }
     }
 
-    /// Keeps which model the computer has, if that is another one than before.
-    async fn has(&self, token: &str, serves: Serves) -> Answer<()> {
-        let is_known = |now: &Now| now.has.as_ref().is_some_and(|has| has.serves.as_ref() == Some(&serves));
-        if is_known(&self.now()) {
+    /// Keeps which model the computer has, if that is another one than before. The first one counts from when it begins to get
+    /// it, so that people can choose the server's AI before it answers.
+    async fn has(&self, token: &str, does: &Does) -> Answer<()> {
+        let kept = self.serves();
+        let serves = match does {
+            Does::Serving { model, context } => Serves { model: model.clone(), context: Some(*context) },
+            _ if kept.as_ref().is_some_and(|serves| serves.context.is_some()) => return Ok(()),
+            Does::Fetching { model, .. } | Does::Starting { model } | Does::Failing { model, .. } => Serves { model: model.clone(), context: None },
+        };
+        if kept.as_ref() == Some(&serves) {
             return Ok(());
         }
         let (this, token) = (self.clone(), token.to_owned());
@@ -443,6 +445,14 @@ impl Told {
     }
 }
 
+/// Makes a code for a computer; `by`: the account that asked for it, or none for whoever runs the server.
+pub(crate) fn expects(kit: &Kit, everyone: &Everyone<'_>, by: Option<&str>) -> Answer<Expected> {
+    let (secret, until) = (random_secret(), Time(everyone.now().0 + CODE.as_millis() as i64));
+    store::expects(everyone, &hash(&secret), by, until)?;
+    let origin = kit.settings.origin.as_str().to_owned();
+    Ok(Expected { code: Code { origin, secret }.to_string(), until })
+}
+
 async fn connects(State(computer): State<Computer>, sent: Sent) -> Answer<Json<Connected>> {
     computer.connects(sent.json(SAYS).await?).await.map(Json)
 }
@@ -450,6 +460,17 @@ async fn connects(State(computer): State<Computer>, sent: Sent) -> Answer<Json<C
 async fn holds_line(State(computer): State<Computer>, headers: HeaderMap, sent: Sent) -> Answer<Json<Wants>> {
     let token = computer.knows(&headers)?;
     computer.line(token, sent.json(SAYS).await?).await.map(Json)
+}
+
+async fn leaves(State(computer): State<Computer>, headers: HeaderMap) -> Answer<()> {
+    let token = computer.knows(&headers)?;
+    let kit = Arc::clone(&computer.0.kit);
+    let change = kit.change_all(move |everyone| match store::now(everyone)? {
+        Some(has) if has.token == token => computer.leaves(everyone),
+        // Another one took its place in this moment.
+        _ => Err(no_longer()),
+    });
+    change.await
 }
 
 async fn brings(State(computer): State<Computer>, headers: HeaderMap, Path(id): Path<String>, Query(piece): Query<Piece>, sent: Sent) -> Answer<()> {

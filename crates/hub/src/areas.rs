@@ -121,6 +121,7 @@ pub(crate) fn commands(net: &Net) -> Commands {
         .and(tilee_gallery::commands())
         .and(tilee_tiles::commands())
         .and(tilee_sharing::commands())
+        .and(tilee_model::commands())
         .and(tilee_mail::commands(net))
 }
 

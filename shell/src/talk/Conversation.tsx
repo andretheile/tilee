@@ -25,17 +25,19 @@ interface Props {
   model: string | null;
   /** The computer that has it is not there. */
   isAway: boolean;
+  /** That computer still fetches it for the first time. */
+  comes: boolean;
   onGo: (talk: string) => void;
 }
 
-export function Conversation({ talk, model, isAway, onGo }: Props) {
+export function Conversation({ talk, model, isAway, comes, onGo }: Props) {
   const { lines, writes, failed, error, isLoaded } = useOpen(talk ?? '');
   const follow = useFollow([lines.length, writes?.text, writes?.state, failed]);
   useEffect(() => {
     if (talk !== null && !isLoaded) void load(talk);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it is opened
   }, [talk]);
-  const composer = model !== null && <Composer talk={talk} writes={writes !== null} isAway={isAway} onSent={() => (follow.atEnd.current = true)} onGo={onGo} />;
+  const composer = model !== null && <Composer talk={talk} writes={writes !== null} isAway={isAway} comes={comes} onSent={() => (follow.atEnd.current = true)} onGo={onGo} />;
   if (talk === null) return composer ? <Beginning model={model} composer={composer} /> : <NotForYou />;
   const isUnanswered = isLoaded && writes === null && lines.at(-1)?.role === 'person';
   return (
@@ -143,11 +145,12 @@ interface ComposerProps {
   talk: string | null;
   writes: boolean;
   isAway: boolean;
+  comes: boolean;
   onSent: () => void;
   onGo: (talk: string) => void;
 }
 
-function Composer({ talk, writes, isAway, onSent, onGo }: ComposerProps) {
+function Composer({ talk, writes, isAway, comes, onSent, onGo }: ComposerProps) {
   const field = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState('');
   const isThinking = thinks.use();
@@ -177,9 +180,11 @@ function Composer({ talk, writes, isAway, onSent, onGo }: ComposerProps) {
         send();
       }}
     >
-      {isAway && (
+      {(isAway || comes) && (
         <p className="talk-away" role="status">
-          {t('The computer that answers is switched off or asleep. Your question waits for you to ask it again once it is back.')}
+          {isAway
+            ? t('The computer that answers is switched off or asleep. Your question waits for you to ask it again once it is back.')
+            : t('The computer that answers is still fetching its model, which can take an hour. Ask your question after that.')}
         </p>
       )}
       <div className="talk-field">

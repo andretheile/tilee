@@ -354,6 +354,8 @@ export type Agents = {
   loginEnded?: LoginTold;
   /** The name of the server's own model, where this account may use it. Then the agent `server` is among them as soon as the workspace has the program for it. */
   serverModel?: ServedName;
+  /** The computer that has it still gets it for the first time: nobody has an answer until then. */
+  serverModelComes?: boolean;
   /** The workspace runs with separate users. Only then a check can confirm anything. */
   separateUsers: boolean;
   workspace: WorkspaceStatus;
@@ -1628,7 +1630,7 @@ export type FinishedLine = {
 /** The first visit as the page shows it. */
 export type FirstVisit = {
   state: FirstVisitState;
-  /** The one that its person chose. */
+  /** The one that its person chose, or the server's own where they have not chosen and may use it. */
   agent: AgentName | null;
   /** They went on without one. */
   skipped: boolean;
@@ -1636,6 +1638,8 @@ export type FirstVisit = {
   first: boolean;
   /** The name of the server's own model, where they may use it. Then its AI is one to choose. */
   serverModel?: ServedName;
+  /** The computer that has it still gets it for the first time. */
+  serverModelComes?: boolean;
   workspace: WorkspaceSetup;
 };
 
@@ -5882,6 +5886,8 @@ export type Talks = {
   model: string | null;
   /** The computer that has it is not there at the moment. */
   away: boolean;
+  /** That computer still gets it for the first time, so it has never answered yet. */
+  comes: boolean;
   talks: Array<Talk>;
 };
 

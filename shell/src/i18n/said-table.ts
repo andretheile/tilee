@@ -77,6 +77,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'chat.page_only': () => t('You decide this in the settings.'),
   'chat.signed_in': (v) => t('{agent} is connected again. Send your message again to go on.', v),
   'chat.took_over': (v) => t('{agent} answers the chat now, because {from} was signed out. Routines do not run with {agent} until you choose it.', v),
+  'chat.server_ai_comes': () => t("Not started: the server's own AI is still being set up. Send your message again once it is there."),
   'chat.server_ai_gone': (v) => t("{agent} answers the chat now, because the server's own AI is not there for you any longer. Routines do not run with {agent} until you choose it.", v),
   'chat.no_server_ai': () => t("Not started: the server's own AI is not there for you any longer. Choose another AI in Settings, Your AI."),
   'chat.agent_gone': (v) => t('{next} takes the place of {agent} here: connect it in Settings, Your AI, to choose it.', v),
@@ -525,7 +526,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
     t('GitHub Copilot names an account but keeps no sign-in in its file, so nobody can tell whether it is signed in. Sign out and connect it again.'),
   'agent.copilot.unknown': () =>
     t('The state file of GitHub Copilot has an unknown form, so nobody can tell whether it is signed in. Sign out and connect it again.'),
-  'agent.opencode.no_key': () => t('OpenCode has no API key yet. Put one in from a terminal: opencode auth login, as the user opencode.'),
+  'agent.opencode.no_key': () => t('OpenCode has no key of a provider yet.'),
 
   // --- A guided sign-in (runner) -----------------------------------------
   'login.in_terminal': (v) => t("Sign in from a terminal instead, as the user {user}, with the program's own sign-in; Settings, Your AI, says under Details how to open one.", v),
@@ -535,6 +536,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'login.no_link': (v) => t('{agent} did not show a sign-in link.', v),
   'login.no_shown_link': (v) => t('{agent} did not show a sign-in link that can be shown here.', v),
   'login.host_not_allowed': (v) => t("{agent} showed a sign-in link to a site that is not one of its vendor's sign-in sites, so it is not shown.", v),
+  'login.key_not_kept': (v) => t('{agent} could not take the key. Copy it once more: it is one long word.', v),
   'login.code_refused': (v) => t('{agent} did not accept the code. Each sign-in link takes one code: start the sign-in again.', v),
   'login.terminal_failed': (v) => t('The sign-in could not be started ({error}).', v),
   'login.signed_in': (v) => t('Signed in to {agent}.', v),

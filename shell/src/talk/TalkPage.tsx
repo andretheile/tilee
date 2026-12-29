@@ -39,7 +39,7 @@ export function TalkPage({ path }: { path: string }) {
             <NewTalkIcon size={18} />
           </button>
         </header>
-        <Conversation key={talk ?? 'new'} talk={talk} model={all?.model ?? null} isAway={all?.away === true} onGo={go} />
+        <Conversation key={talk ?? 'new'} talk={talk} model={all?.model ?? null} isAway={all?.away === true} comes={all?.comes === true} onGo={go} />
       </main>
     </div>
   );

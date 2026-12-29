@@ -22,6 +22,8 @@ pub const CONNECTS: &str = "/api/model/computer";
 pub const LINE: &str = "/api/model/computer/line";
 /// Where the pieces of an answer go: `<this>/<id>`.
 pub const ANSWERS: &str = "/api/model/computer/answers";
+/// Where the computer says that it is the server's no longer.
+pub const LEAVES: &str = "/api/model/computer/leaves";
 
 /// The version of what is said here. A hub says it to a computer that it no longer understands.
 pub const SPEAKS: u32 = 1;

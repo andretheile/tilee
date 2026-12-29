@@ -119,7 +119,7 @@ impl Invitations {
         let origin = kit.settings.origin.clone();
         let make = kit.change_all(move |everyone| {
             person.still(everyone)?;
-            let made = this.inviting.invite(everyone, None, note, Some(&person.id), false)?;
+            let made = this.inviting.invite(everyone, New { note, made_by: Some(&person.id), ..New::default() })?;
             let (invitation, code) = made.map_err(|_| Refusal::conflict("no_places_left", format!("all {most} places are taken (MAX_WORKSPACES)")))?;
             this.entry.tell_operators(everyone);
             Ok(Made { invitation, link: link(origin.as_str(), &code) })
@@ -147,10 +147,23 @@ impl Invitations {
     }
 }
 
+/// What an invitation is to be.
+#[derive(Default)]
+struct New<'a> {
+    handle: Option<&'a Handle>,
+    note: Option<String>,
+    /// An administrator, or nobody for whoever does it on the server itself.
+    made_by: Option<&'a str>,
+    /// The workspace of this handle that a machine has is the person's own.
+    listed: bool,
+    /// It takes the place of the open one for the same handle.
+    anew: bool,
+}
+
 impl Inviting {
-    /// Makes an invitation, with its code, of which only the hash is kept. `made_by` is an administrator, or nobody for
-    /// whoever does it on the server itself. `listed`: the workspace of this handle that a machine has is the person's own.
-    fn invite(self, everyone: &Everyone<'_>, handle: Option<&Handle>, note: Option<String>, made_by: Option<&str>, listed: bool) -> Answer<Result<(Invitation, String), Refused>> {
+    /// Makes an invitation, with its code, of which only the hash is kept.
+    fn invite(self, everyone: &Everyone<'_>, new: New<'_>) -> Answer<Result<(Invitation, String), Refused>> {
+        let New { handle, note, made_by, listed, anew } = new;
         if self.registration == Registration::Closed {
             return Err(Refusal::conflict("registration_closed", "invitations are switched off on this server (REGISTRATION=closed)"));
         }
@@ -163,6 +176,7 @@ impl Inviting {
             made_by: made_by.map(str::to_owned),
             places: self.making.most,
             listed,
+            anew,
         };
         Ok(joining::invite(everyone, &invitation)?.map(|invitation| (invitation, code)))
     }
@@ -197,12 +211,12 @@ fn link(origin: &str, code: &str) -> String {
     format!("{origin}/invite/{code}")
 }
 
-/// `invite [--handle <handle> [--take-listed]] [--note <text>]`
+/// `invite [--handle <handle> [--anew] [--take-listed]] [--note <text>]`
 pub(crate) async fn command(mut order: Order) -> Result<(), Failed> {
-    let (listed, handle, note) = (order.takes("--take-listed"), order.value("--handle")?, order.value("--note")?);
+    let (listed, anew, handle, note) = (order.takes("--take-listed"), order.takes("--anew"), order.value("--handle")?, order.value("--note")?);
     let [] = order.words()?;
-    if listed && handle.is_none() {
-        return Err(Failed::Misgiven("--take-listed goes with --handle <handle>".into()));
+    if let Some((_, word)) = [(listed, "--take-listed"), (anew, "--anew")].into_iter().find(|(is_given, _)| *is_given && handle.is_none()) {
+        return Err(Failed::Misgiven(format!("{word} goes with --handle <handle>")));
     }
     let note = own_words::note(&note.unwrap_or_default()).map_err(|unfit| Failed::Misgiven(format!("--note: {unfit}")))?;
     let handle = handle.map(|handle| handle.trim().to_lowercase());
@@ -214,7 +228,7 @@ pub(crate) async fn command(mut order: Order) -> Result<(), Failed> {
     let inviting = Inviting { registration: Registration::read(&order.env).map_err(wrong)?, making: Making::read(&order.env).map_err(wrong)? };
     let asked = handle.clone();
     let made = order.kit.change_all(move |everyone| {
-        let made = inviting.invite(everyone, asked.as_ref(), note, None, listed)?;
+        let made = inviting.invite(everyone, New { handle: asked.as_ref(), note, made_by: None, listed, anew })?;
         made.map(|(_, code)| Ok(code)).unwrap_or_else(|refused| Err(why(everyone, inviting.making, asked.as_ref(), &refused)?))
     });
     order.out(link(order.kit.settings.origin.as_str(), &made.await?));

@@ -191,6 +191,18 @@ impl Entry {
         };
     }
 
+    /// The same on Windows, where it is found by its place. It is not in `stop`, as whoever closes a window knows better.
+    pub fn ends_window(&self) {
+        if cfg!(windows) {
+            let program = self.program.display().to_string().replace('\'', "''");
+            let ends = format!(
+                "Get-Process tilee-ai -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -eq '{program}' -and $_.Id -ne {} }} | Stop-Process -Force",
+                std::process::id()
+            );
+            _ = run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", &ends].map(OsString::from));
+        }
+    }
+
     /// How cmd.exe starts it in a window of its own, which is small at first and can be closed.
     fn in_small_window(&self) -> String {
         format!(r#"/c start "{NAME}" /min "{}""#, self.program.display())
@@ -271,7 +283,12 @@ mod tests {
         let first = folder.alone().unwrap();
         assert!(folder.alone().is_err());
         drop(first);
-        folder.alone().unwrap();
+        // A program that another test starts has every open file of this one for a moment, and the lock with it.
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while folder.alone().is_err() {
+            assert!(std::time::Instant::now() < until, "the folder is not free again");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
     }
 
     #[test]

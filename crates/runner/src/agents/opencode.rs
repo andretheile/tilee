@@ -1,5 +1,5 @@
-//! OpenCode. It works with keys that a person puts in at a terminal, so there is no sign-in at the page, and no sign-out. The
-//! program that the image has under its name gives it all that a workspace sets.
+//! OpenCode. It works with the keys of providers, which a person pastes at the page or puts in at a terminal; to sign out is to
+//! remove them all. The program that the image has under its name gives it all that a workspace sets.
 //!
 //! It works with the server's own model, too, as an agent of its own: then the hub is its only provider, which it asks with
 //! the key of the run, and nothing of the person's keys is in it.
@@ -10,12 +10,15 @@ use tilee_rules::internet::Level;
 use tilee_rules::said::Sentence;
 
 use super::checked::{Checked, FileTools, Variables};
-use super::cli::{Args, Ask, Asked, Call, Cli, Login, Manual, Method, Records, Work};
+use super::cli::{Args, Ask, Asked, Call, Cli, Login, Manual, Method, Records, SignIn, Work};
 use super::failures::kind_of_status;
 use super::heard::{Heard, Reader, Wrong, text};
 use super::screen::Screen;
 use crate::said::say;
 use crate::users::Output;
+
+/// What the image has for its keys: it asks for one with questions at a terminal alone.
+const KEYS: &str = "/opt/board/runner/exec/board-opencode-login";
 
 pub const OPENCODE: Cli = Cli {
     agent: Agent::Opencode,
@@ -25,8 +28,8 @@ pub const OPENCODE: Cli = Cli {
     separation: 2,
     login: Some((Call::new("opencode", &["auth", "list"], 15), login)),
     models: None,
-    sign_in: None,
-    sign_out: None,
+    sign_in: SignIn::Key(Call::new(KEYS, &["keep-key"], 30)),
+    sign_out: Some(Call::new(KEYS, &["sign-out"], 30)),
     work: Work {
         asks,
         reader: || Box::new(Lines),
@@ -75,7 +78,14 @@ pub const OPENCODE: Cli = Cli {
 /// The provider that the hub is for it.
 const HUB: &str = "server";
 
-pub const SERVER: Cli = Cli { agent: Agent::Server, login: None, work: Work { asks: asks_the_server, reader: || Box::new(OfTheServer), ..OPENCODE.work }, ..OPENCODE };
+pub const SERVER: Cli = Cli {
+    agent: Agent::Server,
+    login: None,
+    sign_in: SignIn::None,
+    sign_out: None,
+    work: Work { asks: asks_the_server, reader: || Box::new(OfTheServer), ..OPENCODE.work },
+    ..OPENCODE
+};
 
 fn asks_the_server(ask: &Ask<'_>) -> Asked {
     let mut asked = asks(ask);

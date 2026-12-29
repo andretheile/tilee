@@ -42,7 +42,7 @@ flowchart LR
 | **Workspace** | What a workspace's container is made of: its start, and the only way from one of its Unix users to another | `crates/workspace` |
 | **Connector** | The runner on a computer at home. It runs the scripts of the tiles its person allowed, each reaching only the addresses given for it, so that a tile can read a device there. No repository, agent or database | `crates/runner` |
 | **Provisioner** | Makes, stops and starts workspaces for the hub. The only part that holds Docker's socket | `crates/provisioner` |
-| **Installer** | A program for a Mac, a Windows or a Linux computer at home: sees to Docker there and shows the ready server's questions as a page | `crates/installer` |
+| **Installer** | Tilee Server, a program for a Mac, a Windows or a Linux computer at home: sees to Docker there and shows the ready server's questions as a page, to set it up and to manage it | `crates/installer` |
 | **Link** | Lets a further machine's provisioner and workspaces reach the hub as if they stood beside it | `crates/link` |
 | **Picture** | Draws one picture from a stranger anew and ends, so that a file made to harm a decoder meets nothing of the hub's | `crates/pictures` |
 | **Embedding service** | Turns texts into vectors, for search by meaning, with a small model | `crates/embed`; the model is named in `embed/` |
@@ -519,7 +519,7 @@ flowchart LR
 
 **Provisioner.** `crates/provisioner` takes jobs from the hub and makes them so with Docker, whatever state it finds. From the hub it takes a job's kind, a handle and a token and nothing else: the image, limits, mounts and commands are its own settings, so that a hub in the wrong hands cannot start what it likes.
 
-**Installer.** `crates/installer` is for somebody without a terminal. It finds Docker or has it installed, starts [the ready server's](07-deployment-view.md) program and draws what that says and asks as a page in the browser. It decides nothing about a server: every question and sentence that is not about Docker itself is the program's (`TILEE_TALK` in `scripts/server`), so there is one of each. The page is on an address that only this computer has, and whoever asks needs the token from the address that was opened. What needs an administrator is a short script, for which the system itself asks. The code for the three systems is compiled and tested on each.
+**Installer.** `crates/installer` is for somebody without a terminal, who knows it as Tilee Server. It finds Docker or has it installed, starts [the ready server's](07-deployment-view.md) program and draws what that says and asks as a page in the browser. It decides nothing about a server: every question and sentence that is not about Docker itself is the program's (`TILEE_TALK` in `scripts/server`), so there is one of each. The page is on an address that only this computer has, and whoever asks needs the token from the address that was opened. What needs an administrator is a short script, for which the system itself asks. The code for the three systems is compiled and tested on each.
 
 **Link.** `crates/link` is one program for both ends. `machine` stands in for the hub on another computer: the provisioner finds its socket and the workspaces find `hub:4400` there. `gate` beside the hub lets in the machines the operator added and nobody else. What it carries it does not read.
 

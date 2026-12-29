@@ -2053,6 +2053,20 @@ a.menu-item {
   padding: 0 14px;
 }
 
+/* A provider and its key. */
+.signin-key-form {
+  display: grid;
+  gap: 8px;
+}
+
+.signin-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-self: start;
+  font-size: var(--fs-s);
+}
+
 .signin-waiting {
   display: flex;
   align-items: center;

@@ -39,6 +39,7 @@ struct Between {
     has_builder: bool,
     /// The account may use the model that the server has.
     has_model: bool,
+    model_comes: bool,
     language: Option<Language>,
     settled: Vec<Settled>,
 }
@@ -317,6 +318,9 @@ fn its_agent(own: &Own<'_>, kept: &Kept, message: Option<&Message>, between: &Be
     if agent == Agent::Server && !between.has_model {
         return Ok(Err(RunError::new(ErrorKind::Unavailable, say!("chat.no_server_ai"))));
     }
+    if agent == Agent::Server && between.model_comes {
+        return Ok(Err(RunError::new(ErrorKind::Unavailable, say!("chat.server_ai_comes"))));
+    }
     Ok(match held_back(own, agent)? {
         Some(why) => Err(RunError::new(ErrorKind::Unavailable, say!("chat.not_started", reason = agents::NoAgent::sentence(why)))),
         None => Ok(agent),
@@ -343,7 +347,7 @@ impl Chat {
         }
         let language = everyone.choices(account)?.and_then(|choices| choices.language?.parse().ok());
         let has_builder = everyone.choices(&person)?.is_some_and(|choices| choices.builder);
-        let has_model = self.model_for(everyone, account)?.is_some();
-        Ok(Some(Between { run, has_builder, has_model, language, settled }))
+        let (has_model, model_comes) = (self.model_for(everyone, account)?.is_some(), self.model_comes());
+        Ok(Some(Between { run, has_builder, has_model, model_comes, language, settled }))
     }
 }
