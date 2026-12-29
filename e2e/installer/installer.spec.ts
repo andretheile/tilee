@@ -46,12 +46,7 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     await fill(page, /^Your own user name here/, 'mira');
     // Somebody takes it for a leftover and closes it: what was begun goes on, and is there again.
     if (IN_WINDOW) {
-      await expect(page.getByText(/^You can put this window aside/)).toBeVisible();
-      execFileSync('taskkill', ['/PID', String(installer.pid)]);
-      await expect.poll(() => isAside(installer.pid!)).toBe(true);
-      windows('put aside');
-      execFileSync(PROGRAM);
-      await expect.poll(() => isAside(installer.pid!), 'opened once more, it is the same one').toBe(false);
+      await goesAsideAndComesBack(page, installer.pid!);
     } else {
       await expect(page.getByText(/^This page is Tilee Server: leave it open/)).toBeVisible();
       await page.close();
@@ -123,6 +118,7 @@ test('a computer with an earlier release gets the newest setup, which can take a
     await fill(before.page, /^This machine's address in your home network/, 'localhost');
     await fill(before.page, /^Your own user name here/, 'mira');
     await choose(before.page, 'Is that right?', 'Yes');
+    if (IN_WINDOW) await goesAsideAndComesBack(before.page, before.installer.pid!);
     await expect(before.page.getByRole('link', { name: 'Open' })).toBeVisible(minutes(15));
     await closes(before.page);
     await before.ended;
@@ -206,10 +202,46 @@ const OWN_PLACE = IN_WINDOW
   ? [path.join(process.env.LOCALAPPDATA!, 'Programs', 'Tilee Server'), path.join(process.env.APPDATA!, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Tilee Server.lnk')]
   : [];
 
-/** Whether the program's window is only in the taskbar. */
-function isAside(program: number): boolean {
-  const asks = `$u = Add-Type -PassThru -Namespace Tilee -Name User -MemberDefinition '[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);'; $u::IsIconic((Get-Process -Id ${program}).MainWindowHandle)`;
-  return execFileSync('powershell.exe', ['-NoProfile', '-Command', asks], { encoding: 'utf8' }).trim() === 'True';
+/** Closed while something is at work, the window is only in the taskbar, and opened once more it is the same one. */
+async function goesAsideAndComesBack(page: Page, program: number): Promise<void> {
+  await expect(page.getByText(/^You can put this window aside/)).toBeVisible();
+  // As the button at its corner does.
+  itsWindow(program, '[Tilee.Windows]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)');
+  const isAside = () => itsWindow(program, '[Tilee.Windows]::IsIconic($window)');
+  await expect.poll(isAside, { message: 'it is put aside' }).toBe('True');
+  windows('put aside');
+  execFileSync(PROGRAM);
+  await expect.poll(isAside, { message: 'it is there again' }).toBe('False');
+}
+
+/**
+ * What Windows says to `asks` about the program's `$window`. What Get-Process calls its main window will not do: the
+ * program has another one, which is made not to be seen.
+ */
+function itsWindow(program: number, asks: string): string {
+  const script = `$ProgressPreference = 'SilentlyContinue'
+Add-Type -Namespace Tilee -Name Windows -MemberDefinition @'
+public delegate bool Each(IntPtr window, IntPtr more);
+[DllImport("user32.dll")] public static extern bool EnumWindows(Each each, IntPtr more);
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint program);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+[DllImport("user32.dll")] public static extern int GetWindowTextLength(IntPtr window);
+[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
+[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr one, IntPtr two);
+public static IntPtr Of(uint program) {
+  IntPtr found = IntPtr.Zero;
+  EnumWindows((window, more) => {
+    uint its;
+    GetWindowThreadProcessId(window, out its);
+    if (its == program && IsWindowVisible(window) && GetWindowTextLength(window) > 0) found = window;
+    return found == IntPtr.Zero;
+  }, IntPtr.Zero);
+  return found;
+}
+'@
+$window = [Tilee.Windows]::Of(${program})
+if ($window -eq [IntPtr]::Zero) { 'no window' } else { ${asks} }`;
+  return execFileSync('powershell.exe', ['-NoProfile', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { encoding: 'utf8' }).trim();
 }
 
 /** What Docker says. On Linux the session of this test is from before its person was allowed to use it. */
