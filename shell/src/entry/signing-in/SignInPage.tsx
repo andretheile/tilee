@@ -16,9 +16,9 @@ import { ProviderButtons, signinFailureText, useSigninFailure } from './provider
 /**
  * `front` is what a stranger sees here first (FrontPage.tsx), in place of the form, where anyone may
  * register; the page that shows this one gives it where no task waits for the sign-in. `lost` says which changes of
- * tiles still waited for the hub when the session ended.
+ * tiles still waited for the hub when the session ended, and `lead` what somebody signs in to, unless it is their board.
  */
-export function SignInPage({ lost, front }: { lost: Told | null; front?: (options: SigninOptions) => React.ReactNode }) {
+export function SignInPage({ lost, lead, front }: { lost: Told | null; lead?: string; front?: (options: SigninOptions) => React.ReactNode }) {
   const answer = useSigninAnswer();
   // An address or a handle once some account has an address.
   const options = answer === 'failed' ? null : answer;
@@ -45,7 +45,7 @@ export function SignInPage({ lost, front }: { lost: Told | null; front?: (option
     if (options?.registration === 'open' && options.codes) return front(options);
   }
   return (
-    <AuthLayout title={t('Sign in')} lead={t('to your board')} picture>
+    <AuthLayout title={t('Sign in')} lead={lead ?? t('to your board')} picture>
       {deleted && (
         <p className="dialog-notice" role="status" data-testid="account-deleted">
           {t('Your account @{handle} was deleted.', { handle: deleted })}

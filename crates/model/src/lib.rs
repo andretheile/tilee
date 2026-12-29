@@ -5,12 +5,13 @@
 //! model and whose turn it is.
 //!
 //! What it says to agents is what most programs for models speak, OpenAI's chat completions, so that no agent is tied to it.
-//! Nothing of what is asked or answered is kept or logged.
+//! A person may speak with it themselves too ([`Model::speaks`]). Nothing of what is asked or answered is kept or logged here.
 
 mod asked;
 mod commands;
 mod computer;
 mod said;
+mod spoken;
 mod store;
 
 use std::fs;
@@ -21,9 +22,9 @@ use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::Response;
 use axum::routing::post;
-use tilee_kit::limits::Opened;
+use tilee_kit::limits::{Open, Opened};
 use tilee_kit::settings::{Env, Wrong};
-use tilee_kit::{Answer, Caller, Kit, Refusal, Routes, Sent, Turns, Who, bearer};
+use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes, Sent, Turns, Who, bearer};
 use tilee_net::{Ask, Net, StatusCode, Url};
 use tilee_rules::agents::{ModelKey, ServedModel, ServedName};
 use tilee_rules::text::one_line;
@@ -33,6 +34,7 @@ use asked::Asked;
 pub use commands::commands;
 pub use computer::{Computer, ComputerChanged, Expected, Shown};
 use said::{Said, Told};
+pub use spoken::{Conversation, Piece, Speaker, Spoken};
 use store::Serves;
 
 /// A conversation with everything that was said and done in it. It is text, of which a token has some four bytes.
@@ -153,9 +155,7 @@ impl Model {
     }
 
     async fn says(self, caller: Caller, sent: Sent) -> Answer<Response> {
-        let here = self.0.here.open(Arc::clone(&caller.account), AT_ONCE);
-        let here = here
-            .ok_or_else(|| Refusal::new(StatusCode::TOO_MANY_REQUESTS, "too_many_at_once", format!("the server's AI answers {AT_ONCE} requests of one account at once at most")))?;
+        let here = self.comes(&caller.account)?;
         let asked: Asked = sent.json(ASKED).await?;
         let (model, context) = self.serves().and_then(|serves| Some((serves.model, serves.context?))).ok_or_else(away)?;
         let body = asked.of(&model, answer(context))?;
@@ -164,18 +164,38 @@ impl Model {
             .kit
             .look_at_all(move |everyone| {
                 asks.still(everyone)?;
-                if everyone.may_use_model(&asks.account)? { Ok(()) } else { Err(not_yours()) }
+                is_for(everyone, &asks.account)
             })
             .await?;
         let beat = self.0.kit.tuning.wait("model", said::BEAT);
-        let comes = async move {
-            let turn = self.0.turns.at(&caller.account).await;
-            // Nobody closes it.
-            let place = Arc::clone(&self.0.places).acquire_owned().await.ok();
-            let answer = self.asks(body).await?;
-            Ok(Said { answer, held: Box::new((here, turn, place)) })
-        };
+        let comes = async move { self.answers(&caller.account, here, body).await };
         said::told(Box::pin(comes), beat).await
+    }
+
+    /// Has it answer a person themselves, once it is the turn of their account, which it has as for what its agents ask.
+    /// Whether they still may ask is for the area that they ask.
+    pub async fn speaks(&self, account: &Arc<str>, conversation: &Conversation) -> Answer<Spoken> {
+        let here = self.comes(account)?;
+        let (model, context) = self.serves().and_then(|serves| Some((serves.model, serves.context?))).ok_or_else(away)?;
+        let body = conversation.asked(&model, context, answer(context))?;
+        let asks = Arc::clone(account);
+        self.0.kit.look_at_all(move |everyone| is_for(everyone, &asks)).await?;
+        Ok(Spoken::new(self.answers(account, here, body).await?))
+    }
+
+    /// One more of the account is here, until what this gives is dropped.
+    fn comes(&self, account: &Arc<str>) -> Answer<Open<Arc<str>>> {
+        let refused = || Refusal::new(StatusCode::TOO_MANY_REQUESTS, "too_many_at_once", format!("the server's AI answers {AT_ONCE} requests of one account at once at most"));
+        self.0.here.open(Arc::clone(account), AT_ONCE).ok_or_else(refused)
+    }
+
+    /// Its answer, once it is the account's turn and there is a place. Both are free again with the answer.
+    async fn answers(&self, account: &Arc<str>, here: Open<Arc<str>>, body: Vec<u8>) -> Answer<Said> {
+        let turn = self.0.turns.at(account).await;
+        // Nobody closes it.
+        let place = Arc::clone(&self.0.places).acquire_owned().await.ok();
+        let answer = self.asks(body).await?;
+        Ok(Said { answer, held: Box::new((here, turn, place)) })
     }
 
     /// Asks what has the model, and gives its answer once that begins.
@@ -220,12 +240,16 @@ fn answer(context: u32) -> u32 {
     (context / 4).min(ANSWER_MOST)
 }
 
-fn not_yours() -> Refusal {
-    Refusal::forbidden("model_not_yours", "whoever runs this server does not let this account use its AI")
+fn is_for(everyone: &Everyone<'_>, account: &str) -> Answer<()> {
+    if everyone.may_use_model(account)? { Ok(()) } else { Err(Refusal::forbidden("model_not_yours", "whoever runs this server does not let this account use its AI")) }
 }
 
 fn away() -> Refusal {
     Refusal::new(StatusCode::SERVICE_UNAVAILABLE, "model_away", "the server's AI is not there at the moment, or is just starting; try again in a few minutes")
+}
+
+fn broke_off() -> Refusal {
+    Refusal::conflict("model_broke_off", "the server's AI broke off in the middle of its answer")
 }
 
 /// What the program says is wrong with what it was asked.

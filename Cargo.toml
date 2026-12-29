@@ -64,6 +64,7 @@ tilee-speech = { path = "crates/speech" }
 tilee-sqlite = { path = "crates/sqlite" }
 tilee-stand-ins = { path = "crates/stand-ins" }
 tilee-storage = { path = "crates/storage" }
+tilee-talk = { path = "crates/talk" }
 tilee-tiles = { path = "crates/tiles" }
 tilee-views = { path = "crates/views" }
 tilee-web = { path = "crates/web" }

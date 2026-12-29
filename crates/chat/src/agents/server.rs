@@ -80,6 +80,9 @@ impl Chat {
 
     async fn offers_anew(&self, accounts: Vec<String>) {
         for account in accounts {
+            // For its pages, which have a way to the plain chat with it, and for that chat's.
+            self.kit.live.tell(&Topic::Account(account.as_str().into()), &Event::changed("server-ai"));
+            self.kit.live.tell(&Topic::Talks(account.as_str().into()), &Event::changed("talks"));
             if let Err(refusal) = self.hears_of_offer(&account, None).await {
                 self.kit.log.warn("server-ai-not-offered", &[("account", &format_args!("@{account}")), ("error", &refusal)]);
             }

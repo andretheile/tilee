@@ -4,6 +4,7 @@
 export { account, chooseLanguage, followAccount, identities, session, setTimezone, useAccount, type Session } from './account.ts';
 export { requestWorkspace } from './own-workspace.ts';
 export { confirmationFor, usePasswordAgain } from './password-again.tsx';
+export { signOut } from './session.ts';
 export { SurroundingsProvider, type Surroundings } from './surroundings.ts';
 
 // Without a session.
@@ -16,6 +17,7 @@ export { noBoardLeft } from './mail-words.ts';
 export { signinFailureText, useSigninFailure } from './signing-in/providers.tsx';
 export { SignInPage } from './signing-in/SignInPage.tsx';
 export { SignupPage } from './signing-in/Signup.tsx';
+export { takeWayBack } from './signing-in/way-back.ts';
 
 // On the board's pages.
 export { AccountMenu } from './AccountMenu.tsx';

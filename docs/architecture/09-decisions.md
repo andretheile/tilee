@@ -255,6 +255,20 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **It costs** a download of 105 to 325 MB for each program after every update, as the container that has it is a new one then. A volume of its own would save that, and would be one more thing to clear when a workspace goes, or when a new image wants another version.
 
+## 24. The plain chat is a page of its own
+
+**Question.** The assistant reads its manual, the board and the person's notes before it answers. A family with a model on their own server also wants what other chat apps are: open it, ask, read. Where does that go?
+
+**Decided.** At `/chat`, with the same account, as an app of its own on a phone's home screen. The hub asks the model itself, with the conversation and a few lines before it, and no agent runs. Whoever may use the server's model has it, and a new account is shown both addresses.
+
+**Why not a third tab in the board's chat.** That chat is a workspace's: it waits for one to wake, its answers are runs, and its page loads the board first. Without all of that, the first word is there as soon as the model has it, also for a person whose workspace sleeps or who has none.
+
+**The board knows of the chat, and the chat nothing of the board.** The assistant may look into the conversations when its person asks it to, because "what did the chat say about that?" is a question to an assistant. The other way round, the model would need tools, and the page would be the board's chat once more. Only a run that answers the person on their board may look there, no routine and nobody else's, and its manual says when: what it reads there goes to the vendor of the person's AI, which the chat itself never does.
+
+**Only the server's own model.** Subscriptions are signed in to in a workspace, and their vendors have chat apps of their own.
+
+**It costs** a place in the queue for the one model that a server has: a question in the plain chat and a run of the same account take turns.
+
 ## Put off
 
 | What | Why not now | Look again when |

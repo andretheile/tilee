@@ -816,7 +816,9 @@ These are read only with `compose.model.yaml`:
 | `MODEL_MEMORY` | The memory limit of the program, as Docker writes it. It keeps up to 4 GB of conversations at hand, on a card too. Without a card the model is in it as well: one with a file of 2.7 GB took 8.4 GB with 65536 tokens | `16g` |
 | `MODEL_CPUS` | How many processors it may use, a whole number. Without a card, more make it faster | `2` |
 
-**Who may use it.** Everyone, until an administrator (`ADMINS`) switches "Everyone here may use …" off in Settings, Admin, Accounts. Then an account may use it whose own switch, "Server AI for @handle", is on. With a computer that was connected on the page it begins the other way round: only whoever connected it may use it. A change counts at once, also for a run that is going. An account needs a workspace, on this server or on its person's own computer.
+**The plain chat.** Whoever may use the model also has a page that only talks with it, at `/chat` behind the server's address: like other chat apps, with conversations, and without the board. There is nothing to set. New accounts are shown both addresses at their first visit, and the board has the chat in the account menu.
+
+**Who may use it.** Everyone, until an administrator (`ADMINS`) switches "Everyone here may use …" off in Settings, Admin, Accounts. Then an account may use it whose own switch, "Server AI for @handle", is on. With a computer that was connected on the page it begins the other way round: only whoever connected it may use it. A change counts at once, also for a run that is going. For the builder and the assistant an account needs a workspace, on this server or on its person's own computer; for the plain chat it needs none.
 
 **How it is shared.** One account gets one answer at a time, and has at most 4 requests here at once. So whoever asks for much waits for themselves and not everybody for them. When more accounts ask at once than `MODEL_AT_ONCE`, they take turns.
 

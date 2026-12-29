@@ -98,6 +98,19 @@ function noCircles(): Plugin {
 const inSource = (id: string): string => path.relative(path.resolve(import.meta.dirname, 'src'), id.split('?')[0]!);
 
 /**
+ * The plain chat, a page of its own, has a little in common with nearly every part. A file for each such set would be
+ * several more for everybody's board, so these sets are put together, at the price of a few KB that a page would not need.
+ * What only the chat needs stays by itself, and what it has in common with others is never put to something that it does not
+ * need: page/TalkApp.tsx and page/session.ts each say how the page asks the hub as soon as their file is there, and one
+ * page has one session.
+ */
+function withPlainChat(parts: string[]): string[] {
+  if (!parts.includes('TalkApp') || parts.length === 1 || parts.includes('NoticePage')) return parts;
+  if (parts.includes('index')) return ['SignedIn', 'index', 'NoticePage', 'SelfHostPage', 'TalkApp'];
+  return parts.includes('Wall') ? ['BoardApp', 'SignedIn', 'TalkApp', 'Wall', 'VisitorBoard'] : ['BoardApp', 'SignedIn', 'TalkApp'];
+}
+
+/**
  * Which of the page's code goes into which file. Left alone, the bundler makes a file of its own for
  * every set of parts (src/chunks.ts) that share some code, dozens of them, and a page waits for each. The first group
  * that takes a module has it:
@@ -111,12 +124,17 @@ const inSource = (id: string): string => path.relative(path.resolve(import.meta.
  */
 function chunks() {
   const sets = new Map<string, { parts: string[]; files: Set<string> }>();
-  for (const [file, parts] of broughtBy('main.tsx', 'page/SignedIn.tsx')) {
-    const name = parts.map((part) => path.parse(part).name).join('~');
+  for (const [file, by] of broughtBy('main.tsx', 'page/SignedIn.tsx')) {
+    const parts = withPlainChat(by.map((part) => path.parse(part).name));
+    const name = parts.join('~');
     if (!sets.has(name)) sets.set(name, { parts, files: new Set() });
     sets.get(name)!.files.add(file);
   }
-  const shared = [...sets].filter(([name, { parts }]) => parts.length > 1 || name === 'SignedIn' || name === 'BoardApp').sort(([, a], [, b]) => b.parts.length - a.parts.length);
+  // Of sets as large as each other, one that withPlainChat put together comes last: a part of it needs less than its name says.
+  const together = ({ parts }: { parts: string[] }) => Number(parts.includes('TalkApp') && !parts.includes('NoticePage'));
+  const shared = [...sets]
+    .filter(([name, { parts }]) => parts.length > 1 || name === 'SignedIn' || name === 'BoardApp')
+    .sort(([, a], [, b]) => b.parts.length - a.parts.length || together(a) - together(b));
   return [
     { name: 'first', test: /[\\/]src[\\/](?:i18n[\\/]which|page[\\/]board-shown)\.ts$|preload-helper/ },
     { name: 'base', tags: ['$initial' as const], test: (id: string) => !id.endsWith('early.ts') },

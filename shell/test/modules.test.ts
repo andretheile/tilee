@@ -29,6 +29,8 @@ const PARTS = {
   board: '',
   day: '',
   chat: '',
+  // The plain chat, which knows nothing of the board.
+  talk: '',
   notes: '',
   sharing: '',
   // What anyone may open without an account. No area, and not behind sharing's door: whatever such a page reaches is in the
@@ -46,7 +48,7 @@ const PARTS = {
 type Part = keyof typeof PARTS;
 const ORDER = Object.keys(PARTS) as Part[];
 /** The areas that do not know each other. */
-const BESIDE: readonly Part[] = ['board', 'day', 'chat', 'notes', 'sharing', 'visitors', 'gallery', 'workbench', 'settings', 'help'];
+const BESIDE: readonly Part[] = ['board', 'day', 'chat', 'talk', 'notes', 'sharing', 'visitors', 'gallery', 'workbench', 'settings', 'help'];
 
 /** How many imports still go where none may, by direction. Lower a number when some are gone; never raise one. */
 const LEFT: Readonly<Record<string, number>> = {};

@@ -3,6 +3,13 @@
 export const entry = {
   'Back to your own board': 'Zurück zu deinem eigenen Board',
   Handle: 'Benutzername',
+  // --- The board and the plain chat of one account (TwoLinks.tsx) ---
+  'Your two links': 'Deine zwei Links',
+  'Plain chat': 'Einfacher Chat',
+  'Tiles, your day, and an assistant that works with them.': 'Kacheln, dein Tag und ein Assistent, der damit arbeitet.',
+  'Just talk with the AI of this server, without your board.': 'Einfach mit der KI dieses Servers reden, ohne dein Board.',
+  'You sign in to both with the same account. On a phone, you can put each on the home screen.':
+    'Du meldest dich bei beiden mit demselben Konto an. Auf dem Handy kannst du jeden für sich auf den Startbildschirm legen.',
   // --- Signing in, the invitation page, a new password (entry/signing-in/) -------------------------------
   'to your board': 'bei deinem Board',
   'Your browser blocks all cookies, and signing in needs one. Allow cookies for this page, then load it again.':
