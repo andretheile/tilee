@@ -11,13 +11,17 @@ use anyhow::{Context as _, Result, bail};
 use serde::{Deserialize, Serialize};
 use tilee_rules::computer::ComputerToken;
 
+use crate::own::Own;
+
 /// What it keeps between two starts.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Kept {
     pub server: Option<Server>,
-    /// The name of its model, once one was chosen.
+    /// The name of the model that it fetched, once one was chosen.
     pub model: Option<String>,
+    /// The one that answers instead, which this computer had before.
+    pub own: Option<Own>,
     /// Whether it starts by itself. Nothing before anybody was asked.
     pub starts_by_itself: Option<bool>,
 }
@@ -266,7 +270,7 @@ mod tests {
         assert!(folder.kept().unwrap().server.is_none());
         let token = ComputerToken::try_from(format!("bh_{}", "a".repeat(43))).unwrap();
         let server = Some(Server { origin: "https://tilee.example".into(), token: token.clone() });
-        folder.keep(&Kept { server, model: Some("Qwen3.5-4B".into()), starts_by_itself: None }).unwrap();
+        folder.keep(&Kept { server, model: Some("Qwen3.5-4B".into()), ..Kept::default() }).unwrap();
         let kept = folder.kept().unwrap();
         assert!(kept.server.is_some_and(|server| server.token == token) && kept.model.as_deref() == Some("Qwen3.5-4B"));
         #[cfg(unix)]

@@ -245,20 +245,20 @@ impl Running {
 
     /// Where it is asked, by whoever answers for it.
     pub fn asker(&self) -> Asker {
-        Asker::new(&self.net, self.at.clone(), self.key.clone())
+        Asker::new(&self.net, self.at.clone(), Some(self.key.clone()))
     }
 }
 
-/// Asks the engine.
+/// Asks the program that has the model: the engine, or one that this computer had before.
 #[derive(Clone)]
 pub struct Asker {
     net: Net,
     at: Url,
-    key: String,
+    key: Option<String>,
 }
 
 impl Asker {
-    pub fn new(net: &Net, at: Url, key: String) -> Self {
+    pub fn new(net: &Net, at: Url, key: Option<String>) -> Self {
         Self { net: net.clone(), at, key }
     }
 
@@ -267,7 +267,7 @@ impl Asker {
         let mut at = self.at.clone();
         at.set_path("v1/chat/completions");
         let mut ask = Ask::post(at, "application/json", body);
-        if let Ok(key) = format!("Bearer {}", self.key).try_into() {
+        if let Some(Ok(key)) = self.key.as_ref().map(|key| format!("Bearer {key}").try_into()) {
             ask.headers.insert(header::AUTHORIZATION, key);
         }
         self.net.ask_configured(ask, ANSWERS).await

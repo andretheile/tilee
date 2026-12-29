@@ -95,7 +95,7 @@ impl World {
         *self.token.lock().unwrap() = Some(token.clone());
         let hub = Hub::new(&self.net, &self.origin, token).unwrap();
         let at: Url = format!("http://{}/", engine.address).parse().unwrap();
-        let (asker, of_asker) = watch::channel(Some(Asker::new(&self.net, at, "key".into())));
+        let (asker, of_asker) = watch::channel(Some(Asker::new(&self.net, at, Some("key".into()))));
         let (does, of_does) = watch::channel(does);
         let (tell, tells) = mpsc::unbounded_channel();
         let mut holds = JoinSet::new();

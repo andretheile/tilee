@@ -40,6 +40,8 @@ export function AgentSettings({ noBuilder, atInternet }: AgentSettingsProps) {
   const choices = runs.choices[agent];
   const listId = `models-${agent}`;
   const offers = all?.serverAi ?? [];
+  // With one there is nothing to choose, unless another was chosen that is no longer there: nothing runs until that is undone.
+  const oneModel = offers.length < 2 && RUN_KINDS.every((kind) => [null, offers[0]?.model].includes(runs.settings[agent][kind].model));
   return (
     <div className="settings-body">
       <WithHint
@@ -76,7 +78,7 @@ export function AgentSettings({ noBuilder, atInternet }: AgentSettingsProps) {
           <option key={model} value={model} />
         ))}
       </datalist>
-      {!hasSignIn(agent) && offers.length < 2 ? (
+      {!hasSignIn(agent) && oneModel ? (
         <p data-testid="server-model">{t('{agent} has one model for you, {model}.', { agent: AGENT_SERVICES[agent], model: modelTitle(offers[0]?.model ?? '') })}</p>
       ) : (
         <ul className="model-rows" aria-label={t('Models of {agent}', { agent: AGENT_SERVICES[agent] })}>
