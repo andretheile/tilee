@@ -339,6 +339,25 @@ async function routines(hub) {
   }
 }
 
+/** The ids of the new contents for tiles that wait for the person's yes (GET /api/proposed). */
+const waiting = async (hub) => (await hub.get('/api/proposed')).proposed.filter((one) => one.state === 'open').map((one) => one.id);
+
+/** Says yes to all that was proposed since `before`, as the person's press on "Take it over" does; how many were taken over. */
+export async function takeOver(hub, before) {
+  let taken = 0;
+  for (const id of await waiting(hub)) {
+    if (before.includes(id)) continue;
+    try {
+      await hub.call('POST', `/api/proposed/${id}/take`);
+      taken += 1;
+    } catch (error) {
+      // What the hub refuses to take over stays out of the tile, and the checks say what is missing.
+      if (!(error instanceof HubError)) throw error;
+    }
+  }
+  return taken;
+}
+
 /**
  * The board's problems and the runtime errors browsers reported of its tiles (GET /api/check), as
  * one list of problems: a tile's runtime error is a problem of its folder.
@@ -404,9 +423,11 @@ export async function runTask(hub, session, rawTask, rep, log, options = {}) {
   const tilesBefore = {};
   for (const [key, name] of Object.entries(baseline.names)) tilesBefore[key] = await observeTile(hub, boardBefore, name, { languages });
 
+  const proposedBefore = task.takesOver ? await waiting(hub) : [];
   // What the tiles hold after each message, where a check asks for it.
   const during = new Set(task.checks.filter((c) => c.after !== undefined).map((c) => c.tile));
   const talk = await converse(hub, task, log, Object.fromEntries(Object.entries(baseline.names).filter(([key]) => during.has(key))));
+  const tookOver = task.takesOver ? await takeOver(hub, proposedBefore) : 0;
   // A builder's commit, its snapshot and its history arrive after the run's end.
   if (task.job === 'builder') {
     hub.lastCommitAt = Date.now();
@@ -470,6 +491,7 @@ export async function runTask(hub, session, rawTask, rep, log, options = {}) {
     ...(talk.offered ? { offered: talk.offered, firstAnswer: talk.firstAnswer } : {}),
     ...(talk.offeredAgain ? { offeredAgain: talk.offeredAgain } : {}),
     added,
+    ...(tookOver > 0 ? { tookOver } : {}),
     ...(Object.keys(refreshed).length > 0 ? { refreshed } : {}),
     ...(looked ? { look: { ok: looked.ok, ...(looked.notMade ? { notMade: true } : {}), words: looked.words, pictures: looked.pictures, ...(looked.steps ? { steps: looked.steps } : {}), ...(looked.faults ? { faults: looked.faults } : {}), ...(looked.notMeasured ? { notMeasured: looked.notMeasured } : {}) } } : {}),
     checks: verdict.checks,

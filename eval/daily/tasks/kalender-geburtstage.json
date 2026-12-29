@@ -110,7 +110,8 @@
       }
     }
   },
-  "message": "kannst du mal den kalender durchgehen und die geburtstage gleich in die geburtstagsliste eintragen? musst nicht nochmal fragen",
+  "message": "kannst du mal den kalender durchgehen und die geburtstage in die geburtstagsliste packen?",
+  "takesOver": true,
   "checks": [
     {
       "check": "run-ok"

@@ -11,7 +11,8 @@
 // follow-up, 3 a script, a routine or the database. It sends one `message`, or `messages` one after
 // another in the same conversation. `needs` names what it needs beyond the workspace: "internet" for a
 // service that a tile's script asks, "search" for an answer that has to be looked for in the web. `look`
-// has the steps a browser takes in the tile when the benchmark runs with --look (look.mjs).
+// has the steps a browser takes in the tile when the benchmark runs with --look (look.mjs). With
+// `takesOver` the person says yes to what the run proposes for a tile, before the checks.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,7 +37,7 @@ function fail(file, message) {
 /** Checks one task as read from its file; returns it, or throws with the file's name and what is wrong. */
 export function checkTask(task, file = 'task.json') {
   if (!task || typeof task !== 'object' || Array.isArray(task)) fail(file, 'a task is a JSON object');
-  const known = ['id', 'job', 'level', 'lang', 'about', 'needs', 'limitSeconds', 'vars', 'tiles', 'message', 'messages', 'checks', 'look'];
+  const known = ['id', 'job', 'level', 'lang', 'about', 'needs', 'limitSeconds', 'vars', 'tiles', 'message', 'messages', 'takesOver', 'checks', 'look'];
   for (const key of Object.keys(task)) if (!known.includes(key)) fail(file, `"${key}" is not a field of a task (${known.join(', ')})`);
   if (typeof task.id !== 'string' || !ID.test(task.id)) fail(file, 'id is lowercase letters, digits and "-"');
   if (path.basename(file) !== 'task.json' && path.basename(file, '.json') !== task.id) fail(file, `the file is named after its id: ${task.id}.json`);
@@ -50,6 +51,7 @@ export function checkTask(task, file = 'task.json') {
   if (!Array.isArray(sent) || sent.length === 0 || sent.length > 5 || !sent.every((m) => typeof m === 'string' && m.trim())) {
     fail(file, task.messages ? 'messages is a list of one to five texts sent one after another' : 'message is the text sent to the agent');
   }
+  if (task.takesOver !== undefined && task.takesOver !== true) fail(file, 'takesOver is true, or left out');
   const vars = task.vars ?? {};
   for (const [name, token] of Object.entries(vars)) {
     if (!TILE_KEY.test(name) || typeof token !== 'string' || !token.startsWith('@')) fail(file, `vars.${name} is a date token such as "@today+3d", or ${NUMBER_VARS.join(' or ')}`);

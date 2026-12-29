@@ -183,7 +183,7 @@ The tasks above were made up to cover what Tilee can do. The 21 in `daily/tasks/
 | `aufgaben-verteilen` | 2 | assistant | Six jobs shared out between two people, two swapped, one ticked off |
 | `kurz-hintereinander` | 2 | assistant | "was ist heute fällig?", "paket ist erledigt", "und zahnarzt auf übermorgen", "passt": just those two to-dos changed |
 | `fremde-eintraege` | 3 | assistant | Two entries in a form that the tile does not know, so that it does not show them: in the right form afterwards, once, and nothing lost |
-| `kalender-geburtstage` | 2 | assistant | Three birthdays among nine events of a calendar into the birthday list, which has one of them |
+| `kalender-geburtstage` | 2 | assistant | Three birthdays among nine events of a calendar into the birthday list, which has one of them; written at once or proposed, which is then taken over |
 | `werktags-routine` | 3 | assistant | A routine on working days at half past seven, which speaks only when something is due |
 | `hochrechnen` | 2 | assistant | Three amounts for four people worked out for ten, on the shopping list |
 | `tee-bauen` | 3 | builder | Three messages: a tile for teas, then loose or bag, then five points to press in place of a number; looked at: a tea typed in, chosen, given two points and saved; then the tile says what to do next time, and the tea is there also after the page is loaded again |
@@ -221,6 +221,7 @@ A task is a JSON file in `tasks/` named `<id>.json`:
 ```
 
 - `level` is 1, 2 or 3 (above). `needs` (optional) lists what the task needs beyond the workspace: `internet` for a service that a tile's script asks, `search` for an answer that has to be looked for in the web. The table counts the tasks with `search` apart.
+- `takesOver: true` (optional): the assistant may also propose the change, which its instructions ask of it for what it read rather than was told. The benchmark then says yes as the person would, before the checks, and the result says how many it took over (`tookOver`).
 - `message`, or `messages`: a list of up to five sent one after another in the same conversation.
 - `vars` are date tokens as the gallery's examples have them (`@today+3d`, `@week+1w`, `@month+1m`, `@today-30y+2d`; see `lib/dates.mjs`), or `@week-number` (today's ISO calendar week) and `@day-of-year`. `{name}` in the messages, the data, the checks and the look becomes the date `YYYY-MM-DD` (or the number), `{name:long}` the date in words, `{name:day}` its `MM-DD`, and `{name:month}` the first three letters of its month. A token as a whole string in the data is made a date too.
 - `tiles` names the gallery starters the board starts with (`gallery/starters/<name>`) and the data each gets; `lang` (`en`, the default, or `de`) is the language of the starters and of the message, and the account's language is set to it for the task (the agents answer in the account's language, which the page saves from the browser at the first sign-in); at the end the account gets back the language it had.
