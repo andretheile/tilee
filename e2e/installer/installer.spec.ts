@@ -1,6 +1,6 @@
 // Somebody opens the installer on their computer and clicks their way to a Tilee of their own. It is a real one, on
 // the computer this runs on: the program as it is downloaded, Docker from Docker itself where there is none, the
-// images of these files (INSTALLER_IMAGES), and what a person sees in a browser. README.md says how to run it.
+// images of these files (INSTALLER_IMAGES) or of the newest release, and what a person sees in a browser. README.md says how to run it.
 
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
-/** The program to try, and an archive of `docker save` with the four images it is to use. */
+/** The program to try, and an archive of `docker save` with the four images it is to use: without one, those of the newest release. */
 const PROGRAM = process.env.INSTALLER ?? '';
 const IMAGES = process.env.INSTALLER_IMAGES ?? '';
 
@@ -23,7 +23,8 @@ const minutes = (n: number) => ({ timeout: n * 60_000 });
 test.skip(PROGRAM === '', 'INSTALLER names the program to try');
 
 test('a computer becomes a Tilee, with clicks alone', async ({ page, context }) => {
-  const installer = spawn(PROGRAM, ['--no-browser'], { env: { ...process.env, TILEE_SERVER_IMAGE: 'board-server:latest', TILEE_IMAGES: 'here' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const images = IMAGES ? { TILEE_SERVER_IMAGE: 'board-server:latest', TILEE_IMAGES: 'here' } : {};
+  const installer = spawn(PROGRAM, ['--no-browser'], { env: { ...process.env, ...images }, stdio: ['ignore', 'pipe', 'inherit'] });
   const address = await new Promise<string>((said, failed) => {
     installer.stdout.once('data', (line: Buffer) => said(line.toString().trim()));
     installer.once('exit', (code) => failed(new Error(`the installer ended with ${code}`)));
@@ -79,6 +80,7 @@ async function docker(page: Page): Promise<void> {
   await expect(first.or(install)).toBeVisible(minutes(10));
   if (await first.isVisible()) return;
   await install.click();
+  if (!IMAGES) return expect(first, 'Docker is installed, runs and has fetched the program that asks').toBeVisible(minutes(25));
   // Of the images this tries, none has been published.
   await expect(page.getByText('Is this computer connected to the internet?').or(page.getByText(/^Docker was started and does not answer/)), 'Docker is installed and runs').toBeVisible(minutes(25));
   // On Linux the session of this test is from before its person was allowed to use Docker.

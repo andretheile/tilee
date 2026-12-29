@@ -120,10 +120,21 @@ async fn start(computer: &Computer) -> Result<()> {
 
 /// Whether to try once more.
 async fn not_started(computer: &Computer, said: &Said<'_>) -> bool {
-    said.say(
-        "Docker was started and does not answer. Open Docker Desktop and see what it says there: often the computer wants a restart, or “virtualisation” has to be switched on in its firmware (BIOS).",
-        "Docker wurde gestartet, antwortet aber nicht. Öffne Docker Desktop und sieh nach, was dort steht: Oft möchte der Rechner einen Neustart, oder in seiner Firmware (BIOS) muss die „Virtualisierung“ eingeschaltet werden.",
-    );
+    let (english, german) = match computer.system {
+        System::Windows => (
+            "Docker was started and does not answer. Open Docker Desktop and see what it says there: often the computer wants a restart, or “virtualisation” has to be switched on in its firmware (BIOS).",
+            "Docker wurde gestartet, antwortet aber nicht. Öffne Docker Desktop und sieh nach, was dort steht: Oft möchte der Rechner einen Neustart, oder in seiner Firmware (BIOS) muss die „Virtualisierung“ eingeschaltet werden.",
+        ),
+        System::Mac => (
+            "Docker was started and does not answer. Open Docker Desktop and see what it says there. Often a restart of the computer helps.",
+            "Docker wurde gestartet, antwortet aber nicht. Öffne Docker Desktop und sieh nach, was dort steht. Oft hilft ein Neustart des Rechners.",
+        ),
+        System::Linux => (
+            "Docker does not start. Often a restart of the computer helps. In a terminal, “systemctl status docker” says what is in its way.",
+            "Docker startet nicht. Oft hilft ein Neustart des Rechners. Im Terminal sagt „systemctl status docker“, woran es liegt.",
+        ),
+    };
+    said.say(english, german);
     if computer.system != System::Windows {
         return said.choose("How do you want to go on?", "Wie möchtest du weitermachen?", &[("Try again", "Nochmal versuchen"), ("Stop here", "Hier aufhören")]).await == 1;
     }
