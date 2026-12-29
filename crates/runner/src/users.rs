@@ -123,6 +123,8 @@ impl User {
             Self::Job => "job",
             Self::Quiet => "quiet",
             Self::Agent(Agent::Antigravity) => "agy",
+            // The same program works with the server's model.
+            Self::Agent(Agent::Server) => Agent::Opencode.as_str(),
             Self::Agent(agent) => agent.as_str(),
             Self::Project(slot) => PROJECTS[slot.0 as usize - 1],
             Self::Command(slot) => COMMANDS[slot.0 as usize - 1],

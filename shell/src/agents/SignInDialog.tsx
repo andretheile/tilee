@@ -7,7 +7,7 @@ import { AlertIcon, CheckIcon } from '../parts/icons.tsx';
 import { t, useLanguage } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import type { StaySignedIn } from '../server/index.ts';
-import { AGENT_SERVICES, AGENT_VENDORS, STAY_SIGNED_IN, type AgentName } from '../shared/index.ts';
+import { AGENT_SERVICES, AGENT_VENDORS, STAY_SIGNED_IN, type SignInAgent } from '../shared/index.ts';
 import { useWindow } from '../parts/windows.ts';
 import { STAY_LABELS } from './availability.ts';
 import { beginLogin, closeLogin, hasEnded, startLogin, type LoginView } from './sign-in.ts';
@@ -75,7 +75,7 @@ export function SignInDialog({ login, waking }: Shown) {
 }
 
 /** The first question: how long the agent stays signed in. The button that sends it is in the dialog's foot. */
-function StayForm({ agent, stay, onStay }: { agent: AgentName; stay: StaySignedIn; onStay: (stay: StaySignedIn) => void }) {
+function StayForm({ agent, stay, onStay }: { agent: SignInAgent; stay: StaySignedIn; onStay: (stay: StaySignedIn) => void }) {
   return (
     <form
       id="signin-stay-form"

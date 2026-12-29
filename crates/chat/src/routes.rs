@@ -53,8 +53,17 @@ pub(crate) fn of(chat: &Chat) -> Routes {
         .at("/api/workspace/runs/{run}/suggestion", Who::WORKSPACE, routing::post(suggestion).with_state(chat.clone()))
         .takes(RunToken::PREFIX, {
             let chat = chat.clone();
-            move |token| signed_in(chat.clone(), token)
+            move |Token { secret, .. }| acts(chat.clone(), secret, Chat::with_token)
         })
+        .and(asks_the_model(chat))
+}
+
+/// Where the agents that work with the server's own model ask it. The key of a run to it is good for nothing else, as the
+/// agent's own program has it.
+fn asks_the_model(chat: &Chat) -> Routes {
+    let Some(model) = &chat.model else { return Routes::new() };
+    let chat = chat.clone();
+    model.routes(move |key| acts(chat.clone(), key, |chat, hash| chat.going.with_model_key(hash)))
 }
 
 impl Chat {
@@ -76,16 +85,16 @@ impl Chat {
     }
 }
 
-/// Whoever comes with the token of a run that goes acts for that.
-async fn signed_in(chat: Chat, Token { secret, .. }: Token) -> Answer<Caller> {
+/// Whoever comes with the token or the key of a run that goes acts for that. `with` finds the run by its hash.
+async fn acts(chat: Chat, secret: String, with: fn(&Chat, &str) -> Option<Its>) -> Answer<Caller> {
     chat.take_up().await?;
     let over = || Refusal::unknown("invalid_token", "the run token is not valid: its run has ended");
-    let token = secrets::hash(&secret);
-    let Its { account, run: id, kind } = chat.with_token(&token).ok_or_else(over)?;
+    let hash = secrets::hash(&secret);
+    let Its { account, run: id, kind } = with(&chat, &hash).ok_or_else(over)?;
     let (acts, of) = (chat.clone(), Arc::clone(&account));
     let caller = Caller::new(account, By::Run(tilee_kit::Run { id, kind }), move |everyone| {
         // Nothing acts for an account that is suspended.
-        Ok(acts.with_token(&token).is_some() && everyone.state(&of)? == Stands::Served)
+        Ok(with(&acts, &hash).is_some() && everyone.state(&of)? == Stands::Served)
     });
     let asks = caller.clone();
     chat.kit.look_at_all(move |everyone| asks.still(everyone)).await?;

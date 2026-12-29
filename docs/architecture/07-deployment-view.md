@@ -23,6 +23,7 @@ flowchart TB
         subgraph Inner["internal networks, no way out"]
             Embed["<b>board-embed</b><br/>(optional)"]
             Speech["<b>board-speech</b><br/>(optional)"]
+            Model["<b>board-model</b><br/>(optional), on a<br/>graphics card"]
         end
         Prov["<b>board-provisioner</b><br/>no network"]
         Socket["Docker's socket"]
@@ -35,6 +36,7 @@ flowchart TB
     WB -->|"hub:4400"| Hub
     Hub --> Embed
     Hub --> Speech
+    Hub --> Model
     Hub --- Data
     Prov -->|"socket in board-provision"| Hub
     Prov --> Socket
@@ -44,8 +46,12 @@ flowchart TB
 
 - **Each workspace has a network of its own**, which only the hub joins. It reaches the hub and the internet, and no other workspace. It also reaches every address its host answers on, which [the operator has to close](../../docker/README.md#warning-workspaces-can-reach-the-host).
 - **The provisioner has no network.** It holds Docker's socket, and so whoever controls it is root on that computer. That is why it takes from the hub only a kind of job, a handle and a token.
-- **What is optional is a file.** Mail, Telegram, search by meaning, speech, numbers, events, identity providers and the link each have a `compose.<part>.yaml`, which the operator names in `.env`. A server without it runs nothing of it.
+- **What is optional is a file.** Mail, Telegram, search by meaning, speech, an open model, numbers, events, identity providers and the link each have a `compose.<part>.yaml`, which the operator names in `.env`. A server without it runs nothing of it.
 - **What must be kept** is the hub's volume and each workspace's. `scripts/backup` copies them, except for the home volumes with the agents' sign-ins and secrets, which are in no backup.
+
+**The ready server** (`docker/server.Dockerfile`, `scripts/server`) sets all of this up with a few questions, for somebody who has only Docker. It is an image with the compose files and scripts of its release, and runs only while somebody talks to it. It works in the volume `tilee`, at the path that volume has on the computer, so that the scripts do their work as in a copy of the repository. On a computer at home a program to download does the talking (`crates/installer`): it installs Docker where there is none and shows the same questions as a page.
+
+**How visitors get to it** is a file too. Caddy or Traefik stands in front with certificates. Where there is only one name, or none, the tiles are on another port of the same (`compose.one-name.yaml`, `compose.address.yaml`), which is another origin all the same. Where nobody can call the computer, `board-tailscale` takes Caddy's place and calls out (`compose.tailscale.yaml`).
 
 Which container has which volume is [a table in the guide](../../docker/README.md#what-runs-on-a-server), and so is [how much a server needs](../../docker/README.md#how-much-a-server-needs).
 
@@ -97,4 +103,4 @@ flowchart LR
 ```
 
 - **A stage fetches, GitHub never pushes.** GitHub holds no key of any server. A program on the stage's machine sees that a commit passed its checks, makes a backup, switches, and goes back if the hub does not come up healthy ([deployments](../deployments.md)).
-- **A release is signed.** The images of the hub and the workspace are built, tried as whole Tilees, and only then signed and published. The signature stands in a public log. Whoever would rather builds their own.
+- **A release is signed.** The images of the hub, the workspace, the provisioner and the ready server are built, tried as whole Tilees, and only then signed and published. The signature stands in a public log. Whoever would rather builds their own.

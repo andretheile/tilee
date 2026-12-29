@@ -17,11 +17,11 @@ import { t } from '../../i18n/index.ts';
 import { still } from '../../parts/lite.ts';
 import { useKept } from '../../server/index.ts';
 import { settingsPlace } from '../../words/settings-place.ts';
-import { AGENT_SERVICES, type AgentName } from '../../shared/index.ts';
+import { AGENT_SERVICES, hasSignIn, type AgentName } from '../../shared/index.ts';
 import { useAccount } from '../account.ts';
 import { requestWorkspace } from '../own-workspace.ts';
 import { useSurroundings } from '../surroundings.ts';
-import { AgentChoices, ONBOARDING_AGENTS } from './AgentChoices.tsx';
+import { AgentChoices, offeredAgents } from './AgentChoices.tsx';
 import { beginRequest } from './first-request.ts';
 import { firstVisit } from './visit.ts';
 import type { WorkspaceStep } from './workspace-step.ts';
@@ -115,8 +115,21 @@ function Connected({ onWrite }: Props) {
   );
 }
 
-/** The person chose an AI, whose sign-in waits for the workspace. */
+/** The person chose an AI, whose sign-in waits for the workspace; the server's own waits for it without one. */
 function Chosen({ agent, workspace }: { agent: AgentName; workspace: WorkspaceStep }) {
+  if (!hasSignIn(agent)) {
+    return (
+      <>
+        {workspace.kind === 'making' ? <WorkspaceStrip workspace={workspace.setup} /> : <LoadingRows n={2} />}
+        <p>{t('{agent} needs no sign-in: you can write to it as soon as its place is ready.', { agent: AGENT_SERVICES[agent] })}</p>
+        <div className="first-step-actions">
+          <button type="button" className="link-button" onClick={() => chooseForLater(null)}>
+            {t('Choose another')}
+          </button>
+        </div>
+      </>
+    );
+  }
   if (workspace.kind === 'making') {
     return (
       <>
@@ -214,6 +227,8 @@ function Choose({ workspace, reachable, headingId, onNotNow, onWorkspaceSettings
   const [picked, setPicked] = useState<AgentName | null>(firstVisit.get().value?.agent ?? null);
   const { busy, error, run } = useAction();
   const { value: ais } = useKept(agents);
+  const serverModel = useKept(firstVisit).value?.serverModel;
+  const offered = offeredAgents(serverModel);
 
   // On a phone the press that goes on is below what is in view, or under the chat's button.
   const actionsRef = useRef<HTMLDivElement>(null);
@@ -224,12 +239,12 @@ function Choose({ workspace, reachable, headingId, onNotNow, onWorkspaceSettings
   // How long the agent stays signed in is not asked here: the choice of before holds.
   const go = async (agent: AgentName) => {
     if (me?.workspaceMode === 'hub') await requestWorkspace();
-    if (reachable) beginAtOnce(agent, beginRequest);
+    if (reachable && hasSignIn(agent)) beginAtOnce(agent, beginRequest);
     else chooseForLater(agent);
   };
 
   // Of a workspace that has said which agents it has, only those.
-  const reported = workspace.kind === 'ready' ? ONBOARDING_AGENTS.filter((name) => agentOf(name, ais)?.installed) : [];
+  const reported = workspace.kind === 'ready' ? offered.filter((name) => agentOf(name, ais)?.installed) : [];
   return (
     <form
       className="ai-offer-form"
@@ -240,7 +255,7 @@ function Choose({ workspace, reachable, headingId, onNotNow, onWorkspaceSettings
     >
       <p>{lead}</p>
       {workspace.kind === 'ask' && workspace.failed && <p>{t('Setting it up did not work last time. You can try again.')}</p>}
-      <AgentChoices agents={reported.length > 0 ? reported : ONBOARDING_AGENTS} picked={picked} name="offer-agent" labelledBy={headingId} onPick={pick} />
+      <AgentChoices agents={reported.length > 0 ? reported : offered} serverModel={serverModel} picked={picked} name="offer-agent" labelledBy={headingId} onPick={pick} />
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -248,7 +263,7 @@ function Choose({ workspace, reachable, headingId, onNotNow, onWorkspaceSettings
       )}
       <div className="first-step-actions" ref={actionsRef}>
         <Onward type="submit" busy={busy !== null} disabled={!picked || busy !== null}>
-          {picked ? t('Connect {agent}', { agent: AGENT_SERVICES[picked] }) : t('Connect')}
+          {!picked ? t('Connect') : hasSignIn(picked) ? t('Connect {agent}', { agent: AGENT_SERVICES[picked] }) : t('Use {agent}', { agent: AGENT_SERVICES[picked] })}
         </Onward>
         <NotNow onNotNow={onNotNow} />
         {workspace.kind === 'ask' && <OwnComputer onWorkspaceSettings={onWorkspaceSettings} />}

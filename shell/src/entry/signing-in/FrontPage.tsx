@@ -14,6 +14,8 @@ import type { SigninOptions } from '../../server/index.ts';
 import { boardsLeft, noBoardLeft } from '../mail-words.ts';
 import { FamilyWeek } from './FamilyWeek.tsx';
 
+/** How to have a Tilee of one's own (page/SelfHostPage.tsx). */
+const SELF_HOST_PATH = '/selfhost';
 /** The tiles' place in the page, for the link to them. */
 const TILES_ID = 'starters-to-try';
 
@@ -64,6 +66,11 @@ export function FrontPage({ options, tiles }: { options: SigninOptions; tiles: (
                 {t('Try the tiles')}
               </a>
             </div>
+            <p className="front-left">
+              <a href={SELF_HOST_PATH} onClick={linkTo(SELF_HOST_PATH)}>
+                {t('Or run it on a computer at home')}
+              </a>
+            </p>
             {left && (
               <p className="front-left" data-testid="accounts-left">
                 {left}

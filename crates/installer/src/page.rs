@@ -1,0 +1,137 @@
+//! The page in the browser, on an address of this computer alone. Whoever talks to it can set Docker to work, so every
+//! call but for the page's own three files needs the token, which only the address that the installer opened has (after
+//! its #, where no server is told of it), and the name that a page of another site cannot have led here.
+
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::extract::{Request, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use serde::Deserialize;
+use tokio::sync::Notify;
+
+use crate::computer::Computer;
+use crate::setup;
+use crate::talk::Talk;
+
+const TOKEN: &str = "x-tilee-token";
+/// Everything is from here, and pictures are in the events themselves.
+const POLICY: &str =
+    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+pub struct Installer {
+    pub talk: Talk,
+    pub computer: Computer,
+    /// Where backups go.
+    pub home: PathBuf,
+    /// Somebody pressed "Close".
+    pub closed: Notify,
+    token: String,
+    host: String,
+}
+
+impl Installer {
+    /// Answering at `address`, for whoever has the token.
+    pub fn new(computer: Computer, home: PathBuf, address: SocketAddr, token: String) -> Arc<Self> {
+        Arc::new(Self { talk: Talk::default(), computer, home, closed: Notify::new(), token, host: address.to_string() })
+    }
+
+    pub fn address(&self) -> String {
+        format!("http://{}/#{}", self.host, self.token)
+    }
+}
+
+pub fn router(installer: Arc<Installer>) -> Router {
+    let api = Router::new()
+        .route("/api/begin", post(begin))
+        .route("/api/news", post(news))
+        .route("/api/answer", post(answer))
+        .route("/api/close", post(close))
+        .layer(middleware::from_fn_with_state(installer.clone(), with_the_token));
+    Router::new()
+        .route("/", get(|| file("text/html; charset=utf-8", include_str!("../page/index.html"))))
+        .route("/page.js", get(|| file("text/javascript; charset=utf-8", include_str!("../page/page.js"))))
+        .route("/style.css", get(|| file("text/css; charset=utf-8", include_str!("../page/style.css"))))
+        .route("/icon.svg", get(|| file("image/svg+xml", include_str!("../../../shell/public/favicon.svg"))))
+        // Sent while the page closes, which can set no header.
+        .route("/api/leaves", post(leaves))
+        .merge(api)
+        .layer(middleware::from_fn_with_state(installer.clone(), by_its_address))
+        .with_state(installer)
+}
+
+async fn file(kind: &'static str, content: &'static str) -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, kind),
+            (header::CONTENT_SECURITY_POLICY, POLICY),
+            (header::REFERRER_POLICY, "no-referrer"),
+            (header::CACHE_CONTROL, "no-store"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ],
+        content,
+    )
+}
+
+/// Another site can have a name of its own lead to this computer, but not call it by its address.
+async fn by_its_address(State(installer): State<Arc<Installer>>, request: Request, next: Next) -> Response {
+    let host = request.headers().get(header::HOST).and_then(|host| host.to_str().ok());
+    if host == Some(&installer.host) { next.run(request).await } else { StatusCode::FORBIDDEN.into_response() }
+}
+
+async fn with_the_token(State(installer): State<Arc<Installer>>, headers: HeaderMap, request: Request, next: Next) -> Response {
+    let token = headers.get(TOKEN).and_then(|token| token.to_str().ok());
+    if token == Some(&installer.token) { next.run(request).await } else { StatusCode::UNAUTHORIZED.into_response() }
+}
+
+#[derive(Deserialize)]
+struct Begin {
+    german: bool,
+}
+
+async fn begin(State(installer): State<Arc<Installer>>, Json(begin): Json<Begin>) -> StatusCode {
+    if installer.talk.begin() {
+        tokio::spawn(async move { setup::round(&installer, begin.german).await });
+    }
+    StatusCode::NO_CONTENT
+}
+
+#[derive(Deserialize)]
+struct Seen {
+    round: u64,
+    seen: usize,
+}
+
+async fn news(State(installer): State<Arc<Installer>>, Json(Seen { round, seen }): Json<Seen>) -> impl IntoResponse {
+    Json(installer.talk.news(round, seen, Duration::from_secs(20)).await)
+}
+
+#[derive(Deserialize)]
+struct Answer {
+    round: u64,
+    to: usize,
+    text: String,
+}
+
+async fn answer(State(installer): State<Arc<Installer>>, Json(answer): Json<Answer>) -> StatusCode {
+    if installer.talk.answer(answer.round, answer.to, &answer.text) { StatusCode::NO_CONTENT } else { StatusCode::CONFLICT }
+}
+
+async fn close(State(installer): State<Arc<Installer>>) -> StatusCode {
+    installer.closed.notify_one();
+    StatusCode::NO_CONTENT
+}
+
+async fn leaves(State(installer): State<Arc<Installer>>, token: String) -> StatusCode {
+    if token != installer.token {
+        return StatusCode::UNAUTHORIZED;
+    }
+    installer.talk.leaves();
+    StatusCode::NO_CONTENT
+}

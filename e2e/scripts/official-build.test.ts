@@ -125,7 +125,7 @@ describe('scripts/official-build get', () => {
     for (const version of ['latest', '0.6', '0.6.0@sha256', '--quiet', 'sha-0123456789ab']) {
       expect(runScript(scripts, 'official-build', ['get', '--version', version], { docker: d }).stderr, version).toContain('is no version');
     }
-    expect(runScript(scripts, 'official-build', ['get', 'provisioner'], { docker: d }).code).toBe(1);
+    expect(runScript(scripts, 'official-build', ['get', 'link'], { docker: d }).code).toBe(1);
     expect(d.calls()).toEqual([]);
   });
 });
@@ -188,10 +188,46 @@ describe('the release workflow, the script and the hub name the same things', ()
 
   it('the signer the script asks for is the workflow, and its images are the parts it publishes', () => {
     expect(read('scripts/official-build')).toContain('/.github/workflows/release.yml@refs/tags/v$1');
-    expect(workflow).toMatch(/^ {8}part: \[hub, workspace\]$/m);
+    const parts = ['hub', 'provisioner', 'server', 'workspace'];
+    expect(/^ {8}part: \[(.+)\]$/m.exec(workflow)?.[1]?.split(', ').sort()).toEqual(parts);
+    const publish = workflow.slice(workflow.indexOf('\n  publish:\n'), workflow.indexOf('\n  list:\n'));
+    expect([...publish.matchAll(/^ {10}- part: (\w+)$/gm)].map((m) => m[1]).sort()).toEqual(parts);
+    // Each is there for the journeys, and is fetched as a server does.
+    for (const word of ['for part in', 'scripts/official-build get --version "$VERSION"']) {
+      const line = workflow.split('\n').find((one) => one.includes(word) && one.includes('hub workspace'))!;
+      expect(parts.filter((part) => line.includes(` ${part}`)), word).toEqual(parts);
+    }
     expect(workflow).toContain('/tilee-${{ matrix.part }}');
-    expect(read('scripts/official-build')).toContain('hub | workspace) parts+=');
+    expect(read('scripts/official-build')).toContain(`${parts.join(' | ')}) parts+=`);
     expect(read('crates/sharing/src/servers/build.rs')).toContain(`"${HUB_NAME}"`);
+  });
+
+  it('the page asks for the programs for a computer at home that a release has', () => {
+    const page = read('shell/src/entry/admin/ServerModel.tsx');
+    expect(page).toContain('/releases/download/v${version}/tilee-ai`');
+    for (const name of ['tilee-ai-Windows-x86_64.exe', 'tilee-ai-Darwin-arm64', 'tilee-ai-Linux-x86_64']) expect(workflow).toContain(` files/${name}`);
+    expect(page).toContain('${PROGRAM}-Windows-x86_64.exe');
+    expect(page).toContain('${PROGRAM}-$(uname -s)-$(uname -m)');
+  });
+
+  it('the installers have the names that the page links, and the page the command of the guide', () => {
+    const page = read('shell/src/page/SelfHostPage.tsx');
+    const linked = [...page.matchAll(/'(Tilee-Server-[\w.-]+)'/g)].map((m) => m[1]).sort();
+    expect(linked).toEqual(['Tilee-Server-Linux-amd64.deb', 'Tilee-Server-Linux-arm64.deb', 'Tilee-Server-Mac.dmg', 'Tilee-Server-Windows.exe']);
+    expect(read('crates/installer/package/mac.sh')).toContain('$to/Tilee-Server-Mac.dmg');
+    expect(read('crates/installer/package/linux.sh')).toContain('$to/Tilee-Server-Linux-$architecture.deb');
+    expect(read('.github/workflows/installer.yml')).toContain('out/Tilee-Server-Windows.exe');
+    const command = /^const COMMAND = '(.+)';$/m.exec(page)?.[1];
+    expect(read('docker/README.md')).toContain(`\n${command}\n`);
+    expect(read('crates/installer/src/setup.rs')).toContain(`"${command?.split(' ').at(-1)}:latest"`);
+  });
+
+  it('of the agents\' programs only OpenCode is in a published image, with its licence', () => {
+    const args = [...workflow.matchAll(/^ {14}WITH_([A-Z]+)=([01])$/gm)].map((m) => [m[1], m[2]]);
+    expect(args.filter(([, on]) => on === '1')).toEqual([['OPENCODE', '1']]);
+    expect(args.map(([name]) => name).sort()).toEqual(['ANTIGRAVITY', 'CLAUDE', 'CODEX', 'COPILOT', 'GROK', 'OPENCODE']);
+    expect(read('docker/workspace.Dockerfile')).toContain('COPY docker/opencode/LICENSE /opt/board/opencode/');
+    expect(read('docker/opencode/LICENSE')).toMatch(/^MIT License\n\nCopyright /);
   });
 
   it('one BuildKit, whichever workflow builds an image', () => {
@@ -204,7 +240,7 @@ describe('the release workflow, the script and the hub name the same things', ()
   it('only the jobs that sign may ask for a certificate, and none of them checks out or builds code', () => {
     const jobs = workflow.slice(workflow.indexOf('\njobs:\n')).split(/\n(?= {2}[a-z]+:\n)/).slice(1);
     const signing = jobs.filter((job) => /^ {6}id-token: write$/m.test(job));
-    expect(signing.map((job) => job.trim().split(':')[0])).toEqual(['publish', 'list']);
+    expect(signing.map((job) => job.trim().split(':')[0])).toEqual(['publish', 'list', 'downloads']);
     for (const job of signing) expect(job).not.toMatch(/actions\/checkout|build-push-action/);
   });
 });

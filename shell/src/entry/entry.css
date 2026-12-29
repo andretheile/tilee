@@ -1032,6 +1032,11 @@
   font-weight: var(--fw-strong);
 }
 
+.choice-note {
+  font-size: var(--fs-s);
+  color: var(--board-muted);
+}
+
 .choice-radio {
   flex: none;
   width: 16px;

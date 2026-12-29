@@ -16,6 +16,7 @@ use tilee_kit::secrets::{hash, random, random_secret};
 use tilee_kit::settings::Wrong;
 use tilee_kit::typed::{Body, delete, get, post};
 use tilee_kit::{Answer, Everyone, Failed, Kit, Order, Refusal, Routes, Time, Who};
+use tilee_model::ComputerChanged;
 use tilee_rules::addresses::Handle;
 use tilee_rules::own_words;
 use tilee_storage::Places;
@@ -172,12 +173,13 @@ pub(crate) fn tell_operators(live: &Live) {
     live.tell(&Topic::Operators, &Event::changed("invitations"));
 }
 
-/// Tells them what changes by itself: an invitation runs out, how far the workspace of whoever used one is, or a workspace
-/// that waits to be removed.
+/// Tells them what changes by itself: an invitation runs out, how far the workspace of whoever used one is, a workspace
+/// that waits to be removed, or the computer that has the server's model.
 fn tell_what_changes(kit: &Arc<Kit>) {
-    let (made, removed) = (kit.live.clone(), kit.live.clone());
+    let (made, removed, computer) = (kit.live.clone(), kit.live.clone(), kit.live.clone());
     kit.on(move |_: &SetupChanged| tell_operators(&made));
     kit.on(move |_: &RemovalsChanged| tell_operators(&removed));
+    kit.on(move |_: &ComputerChanged| tell_operators(&computer));
     let (looks, looked) = (Arc::clone(kit), Arc::new(AtomicI64::new(kit.clock.now().0)));
     kit.work.every("invitations", LOOKS, move || {
         let (kit, looked) = (Arc::clone(&looks), Arc::clone(&looked));

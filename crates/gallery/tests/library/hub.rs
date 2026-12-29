@@ -167,7 +167,7 @@ impl Hub {
         let (channels, workspaces) = (Channels::open(&kit, &env, &net, &post).unwrap(), Workspaces::new(&kit, &env, &post).unwrap());
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
         let workbench = Arc::new(Workbench::new(&kit, &env, &channels, &workspaces, &boards).unwrap());
-        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench);
+        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench, None);
         let gallery = Gallery::new(&env, &On { kit: &kit, net: &net, channels: &channels, workspaces: &workspaces, boards: &boards, workbench: &workbench, chat: &chat }).unwrap();
         let routes = channels.routes().and(workspaces.routes()).and(boards.routes()).and(workbench.routes()).and(chat.routes()).and(gallery.routes()).and(runs());
         Self { router: routes.clone().serve(&kit), routes, kit, clock, gallery, boards, chat, workspaces, log, data, key: None }

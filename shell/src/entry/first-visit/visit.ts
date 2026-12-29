@@ -4,12 +4,12 @@
 import { closeLogin, runs, signIn, whenConnected } from '../../agents/index.ts';
 import { held } from '../../parts/held.ts';
 import { ask, HubError, kept, whenFirstUp, type FirstVisitChoice } from '../../server/index.ts';
-import type { AgentName } from '../../shared/index.ts';
+import { hasSignIn, type AgentName } from '../../shared/index.ts';
 
 /** The first visit and the account's workspace. */
 export const firstVisit = kept('GET /api/onboarding');
 
-/** This page shows /welcome in place of the board; `connected` is the AI whose sign-in ended well there. */
+/** This page shows /welcome in place of the board; `connected` is the AI that is there now, after its sign-in there or without one. */
 export const welcome = held<{ connected: AgentName | null } | null>(null);
 
 /** From /welcome to the board. */
@@ -47,8 +47,10 @@ export function followFirstVisit(): void {
       return;
     }
     // Finished elsewhere (another tab, another device): this page goes to the board, unless it is in the middle of a
-    // sign-in or says that one ended well.
-    if (value.state === 'done' && welcome.get()?.connected === null && !runs(signIn.get().login)) leaveWelcome();
+    // sign-in or says that one ended well. The server's own AI that the person chose is there without one.
+    if (value.state !== 'done' || welcome.get()?.connected !== null || runs(signIn.get().login)) return;
+    if (value.agent && !hasSignIn(value.agent) && !value.skipped) welcome.set({ connected: value.agent });
+    else leaveWelcome();
   });
   whenConnected((agent) => {
     if (welcome.get()) welcome.set({ connected: agent });

@@ -201,7 +201,8 @@ impl Times {
                     let told = Told { stay: stay_signed_in, until: end(signed_in_until), is_own: end_by_runner, paused, paused_until: end(paused_until), signed_out_for };
                     Access { told: Some(told), ..Access::default() }
                 }
-                None => Access { is_lost: is_there, ..Access::default() },
+                // There is no sign-in to end where one of the server's own is not in the record of an earlier runner.
+                None => Access { is_lost: is_there && agent.has_sign_in(), ..Access::default() },
             };
             (agent, access)
         });
@@ -250,6 +251,8 @@ impl Times {
             match choices.get(agent.as_str()).map(Choice::deserialize) {
                 Some(Ok(choice)) => access.take(choice, now),
                 Some(Err(error)) => self.log.warn("access.not-understood", &[("agent", &agent), ("error", &error)]),
+                // An earlier hub knows none of its own.
+                None if !agent.has_sign_in() => {}
                 None => self.log.warn("access.not-understood", &[("agent", &agent), ("error", &"the hub says nothing of it")]),
             }
         }

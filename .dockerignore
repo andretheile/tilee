@@ -13,6 +13,7 @@ e2e
 **/.DS_Store
 **/.env
 **/.env.*
+!.env.example
 workspace-template/.board
 **/__pycache__
 # The relay's password, the privacy notice, the imprint and the terms of use on a server
@@ -26,6 +27,9 @@ oidc.json
 privacy.md
 imprint.md
 terms.md
+# The key of a model on another machine (compose.model-key.yaml), and models (compose.model.yaml).
+model-key
+models
 # The workspace token of a workspace on one's own computer (compose.workspace.yaml), and the comparison of harnesses'
 # (eval/harnesses/compare.mjs).
 workspace-token

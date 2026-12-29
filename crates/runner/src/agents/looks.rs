@@ -98,7 +98,7 @@ impl Agents {
 
     /// A run of it was asked to sign in although there is a login. It counts for none until there is another.
     pub(super) async fn login_does_not_work(&self, agent: Agent) {
-        let (asks, reads) = &of(agent).login;
+        let Some((asks, reads)) = &of(agent).login else { return };
         let login = self.ask(of(agent), asks).await.ok().and_then(|said| reads(&said));
         self.0.each[&agent].looking.lock().await.refused = login.and_then(|login| login.stamp);
         self.look(agent).await;
@@ -132,7 +132,8 @@ impl Agents {
                 return state(false, None, Login::unknown(say!("agent.not_checked")), Vec::new());
             }
         };
-        let (asks, reads) = &cli.login;
+        // Whether the account may use it, the hub knows.
+        let Some((asks, reads)) = &cli.login else { return state(true, version, Login::there(None), Vec::new()) };
         let login = self.ask(cli, asks).await.ok().and_then(|said| reads(&said));
         let mut login = login.unwrap_or_else(|| Login::unknown(say!("agent.unreadable", agent = name)));
         looked.refused.take_if(|refused| login.stamp.as_ref() != Some(&*refused));

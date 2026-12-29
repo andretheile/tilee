@@ -34,4 +34,4 @@ flowchart TB
 - **Rust** for the hub, the runner and the provisioner: `tokio` and `axum` for connections, SQLite through `rusqlite`.
 - **TypeScript and React** for the page, JavaScript for what runs inside a tile.
 - **Docker** for workspaces, **Git** for a board's history, **PostgreSQL** inside a workspace for whoever builds larger things.
-- **Caddy or Traefik** in front, for certificates.
+- **Caddy or Traefik** in front, for certificates, or Tailscale's program where nobody can call the machine.

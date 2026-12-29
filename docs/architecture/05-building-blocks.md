@@ -42,9 +42,11 @@ flowchart LR
 | **Workspace** | What a workspace's container is made of: its start, and the only way from one of its Unix users to another | `crates/workspace` |
 | **Connector** | The runner on a computer at home. It runs the scripts of the tiles its person allowed, each reaching only the addresses given for it, so that a tile can read a device there. No repository, agent or database | `crates/runner` |
 | **Provisioner** | Makes, stops and starts workspaces for the hub. The only part that holds Docker's socket | `crates/provisioner` |
+| **Installer** | A program for a Mac, a Windows or a Linux computer at home: sees to Docker there and shows the ready server's questions as a page | `crates/installer` |
 | **Link** | Lets a further machine's provisioner and workspaces reach the hub as if they stood beside it | `crates/link` |
 | **Picture** | Draws one picture from a stranger anew and ends, so that a file made to harm a decoder meets nothing of the hub's | `crates/pictures` |
 | **Embedding service** | Turns texts into vectors, for search by meaning, with a small model | `crates/embed`; the model is named in `embed/` |
+| **AI at home** | `tilee-ai`, for a computer with a graphics card: fetches llama.cpp and a model that fits, starts it, and answers what the hub asks. It runs on Windows, macOS and Linux and calls the hub, never the other way round | `crates/ai` |
 | **Speech service** | Turns what somebody said into words, for speaking to the assistant and the builder. Python, with a small model | `speech/` |
 
 Beside the programs:
@@ -66,7 +68,7 @@ The hub runs as a server with accounts, or on a developer's computer without any
 ```mermaid
 flowchart TB
     Hub["<b>hub</b><br/>the program and its admin commands"]
-    Areas["<b>Areas</b><br/>entry, sharing, day, tiles, gallery,<br/>chat, workbench, meaning, speech, boards,<br/>workspaces, channels, scripts"]
+    Areas["<b>Areas</b><br/>entry, sharing, day, tiles, gallery,<br/>chat, workbench, meaning, speech, model, boards,<br/>workspaces, channels, scripts"]
     Common["<b>What every area uses</b><br/>kit, web, mail, net, storage"]
     Parts["<b>Parts that know one thing</b><br/>views, sites, history, search,<br/>servers, events, document,<br/>check, zip, pictures"]
     Ground["<b>Ground</b><br/>rules, clock, disk, sqlite, log"]
@@ -105,6 +107,7 @@ Each is one crate with a subject whole: its service, its SQL, its timers and its
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing |
 | **meaning** | Search by meaning: which of a person's tiles and which things of the library answer what somebody asks for in their own words |
 | **speech** | The words of what a person says to the page |
+| **model** | The open model that the server has itself, for the agents of its workspaces |
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
 | **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine, connecting one of a person's own, and removing the one of an account that is deleted |
 | **channels** | Telling a person something outside the page. Whoever wants to does not know whether it goes by mail, Telegram or notification, nor of queues and second tries. What a person writes to their assistant in Telegram comes in here too |
@@ -240,6 +243,18 @@ What it does by itself: it keeps a vector for every published tile and everythin
 `crates/speech` gives the page the words of a sound (`POST /api/speech/words`). A server without the speech service (`SPEECH_URL`) has none of it, and the page then shows no microphone.
 
 A conversation by voice is the page's. It opens the microphone in the person's turn alone, cuts what it hears into phrases at the pauses, and sends each phrase to the hub as soon as it is over. What comes back is a message like any other, with a mark that it was spoken, by which the agent knows that a word may be misheard and that its answer is read aloud. The device's own voice reads the answer, and none that speaks on somebody's servers. The hub holds a sound only while the service listens to it: it is never stored, and neither it nor its words go into the log.
+
+### Model
+
+`crates/model` lets the agents in the workspaces ask the open model of this server. Either a program has the model that whoever runs the server chose (`MODEL_URL`), or a computer that an administrator connected on the page, mostly one at home. What it speaks to agents is what most programs for models speak, so no agent is tied to it.
+
+| Offers | Hides |
+|---|---|
+| `Model::name`, `Model::with`: what it is called, and what a run needs to ask it | How much of a conversation fits, and how long an answer may be |
+| `Model::computer`: the code for a computer, what that computer is doing, and `ComputerChanged` | How a question gets to a computer that nobody can call, how its answer comes back in order, and when it counts as away |
+| Its routes, which ask the chat for whom a run acts by the key it brings | The program and its key, whose turn it is, that one account has one answer at a time, that a line now and then keeps a long wait alive, and what the program says when something is wrong |
+
+To the chat it is an agent of its own, `server`, beside the ones that people sign in to. The runner says whether the program for it is in the workspace, and the hub adds whether the account may use it, so an administrator's change reaches every open page at once. The hub keeps nothing of what is asked and answered, and the log says only that something failed and with which code.
 
 ### Workspaces
 
@@ -490,7 +505,11 @@ flowchart LR
 
 **Provisioner.** `crates/provisioner` takes jobs from the hub and makes them so with Docker, whatever state it finds. From the hub it takes a job's kind, a handle and a token and nothing else: the image, limits, mounts and commands are its own settings, so that a hub in the wrong hands cannot start what it likes.
 
+**Installer.** `crates/installer` is for somebody without a terminal. It finds Docker or has it installed, starts [the ready server's](07-deployment-view.md) program and draws what that says and asks as a page in the browser. It decides nothing about a server: every question and sentence that is not about Docker itself is the program's (`TILEE_TALK` in `scripts/server`), so there is one of each. The page is on an address that only this computer has, and whoever asks needs the token from the address that was opened. What needs an administrator is a short script, for which the system itself asks. The code for the three systems is compiled and tested on each.
+
 **Link.** `crates/link` is one program for both ends. `machine` stands in for the hub on another computer: the provisioner finds its socket and the workspaces find `hub:4400` there. `gate` beside the hub lets in the machines the operator added and nobody else. What it carries it does not read.
+
+**AI at home.** `crates/ai` is one program without a window of its own, for somebody who does nothing but paste a line. `models` is the list it chooses from, `fetch` brings a file whole and unchanged or not at all, `engine` is all that is known of llama.cpp, `hub` holds the connection, and `computer` is what differs between the three systems. What it and the hub say to each other is in `crates/rules` (`computer`), with a number that both name, so that an old program is told that it is one.
 
 ## The page
 

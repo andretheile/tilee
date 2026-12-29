@@ -3,6 +3,64 @@
  * it may know (test/modules.test.ts); the few rules that bring two areas together stand here, after both.
  */
 
+/* ---------------------------------------------------------------- a Tilee of one's own (SelfHostPage.tsx) */
+
+.front-home {
+  color: inherit;
+  text-decoration: none;
+}
+
+.selfhost {
+  display: grid;
+  align-content: start;
+  gap: 40px;
+  width: min(720px, 100%);
+  min-width: 0;
+  font-size: var(--fs-xl);
+  line-height: 1.55;
+}
+
+.selfhost-part {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  min-width: 0;
+}
+
+.selfhost-part h2 {
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-strong);
+}
+
+.selfhost-part .md {
+  width: 100%;
+}
+
+.selfhost a:not(.button) {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+.selfhost-files,
+.selfhost-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+
+.selfhost-files > .button {
+  height: 46px;
+  padding: 0 22px;
+  font-size: var(--fs-xl);
+}
+
+.selfhost-steps {
+  display: grid;
+  gap: 10px;
+  padding-left: 1.4em;
+  list-style: decimal;
+}
+
 .board-bar :is(.account-more, .notices-button, .add-tile-button) {
   position: relative;
   width: var(--bar-control);

@@ -1,0 +1,208 @@
+//! The program's connection and the hub's, together: an agent asks the hub, a stand-in for the engine answers here.
+#![cfg(target_os = "linux")]
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::http::StatusCode;
+use serde_json::{Value, json};
+use tempfile::TempDir;
+use tilee_ai::engine::Asker;
+use tilee_ai::hub::{Hub, NotDone, Over, Tells};
+use tilee_kit::settings::Env;
+use tilee_kit::{By, Caller, Clock, Kit, Log, Run, RunKind, Tuning};
+use tilee_model::Model;
+use tilee_net::{Answer, Ask, Net, Parts, Url, header};
+use tilee_rules::agents::ServedName;
+use tilee_rules::computer::{Code, Does};
+use tilee_stand_ins::{Asked, Reply, Web};
+use tokio::net::TcpListener;
+use tokio::sync::{mpsc, watch};
+use tokio::task::JoinSet;
+use tokio::time::{sleep, timeout};
+
+const WORD: &str = "data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\n";
+const DONE: &str = "data: [DONE]\n\n";
+const SOON: Duration = Duration::from_secs(20);
+
+/// A hub that anna runs, at an address of this machine.
+struct World {
+    kit: Arc<Kit>,
+    model: Model,
+    origin: String,
+    net: Net,
+    _data: TempDir,
+    _serves: JoinSet<()>,
+}
+
+/// The program, as far as it is connected.
+struct Program {
+    does: watch::Sender<Does>,
+    _asker: watch::Sender<Option<Asker>>,
+    tells: mpsc::UnboundedReceiver<Tells>,
+    holds: JoinSet<Over>,
+}
+
+fn model() -> ServedName {
+    ServedName::try_from("Qwen3.5-4B").unwrap()
+}
+
+fn serving() -> Does {
+    Does::Serving { model: model(), context: 65_536 }
+}
+
+impl World {
+    async fn new() -> Self {
+        let data = tempfile::tempdir().unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let env: Env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", &origin)].into_iter().collect();
+        let waits = [("computerLine", 400), ("computerAway", 300), ("computerLooks", 20), ("model", 200)].map(|(name, wait)| (name.to_owned(), Duration::from_millis(wait)));
+        let kit = Kit::open(&env, Tuning::trial([].into(), waits.into(), [].into()), Clock::new(), Log::new(Box::new(|_| ()))).unwrap();
+        let net = Net::new(Parts::default()).unwrap();
+        let model = Model::read(&kit, &env, &net).unwrap();
+        let made = kit.change_all(|everyone| {
+            everyone
+                .db()
+                .execute("INSERT INTO users (id, handle, name, password, created_at, kind) VALUES ('anna', 'anna', 'anna', '', '2026-01-01T00:00:00.000Z', 'person')", [])?;
+            Ok(())
+        });
+        made.await.unwrap();
+        let routes = model.routes(|key| async move { Ok(Caller::new(key.trim_start_matches("bm_"), By::Run(Run { id: "r".into(), kind: RunKind::Assistant }), |_| Ok(true))) });
+        let (router, mut serves) = (routes.serve(&kit), JoinSet::new());
+        serves.spawn(async move { axum::serve(listener, router).await.unwrap() });
+        Self { kit, model, origin, net, _data: data, _serves: serves }
+    }
+
+    async fn code(&self) -> Code {
+        let computer = self.model.computer().unwrap().clone();
+        self.kit.change_all(move |everyone| computer.expects(everyone, "anna")).await.unwrap().code.parse().unwrap()
+    }
+
+    async fn connects(&self, engine: &Web, does: Does) -> Program {
+        let token = Hub::connect(&self.net, &self.code().await, "PC").await.unwrap();
+        let hub = Hub::new(&self.net, &self.origin, token).unwrap();
+        let at: Url = format!("http://{}/", engine.address).parse().unwrap();
+        let (asker, of_asker) = watch::channel(Some(Asker::new(&self.net, at, "key".into())));
+        let (does, of_does) = watch::channel(does);
+        let (tell, tells) = mpsc::unbounded_channel();
+        let mut holds = JoinSet::new();
+        holds.spawn(async move { hub.hold(of_does, of_asker, move |tells| _ = tell.send(tells)).await });
+        Program { does, _asker: asker, tells, holds }
+    }
+
+    async fn is(&self, does: &Does) {
+        let becomes = async {
+            while self.model.computer().unwrap().shown().is_none_or(|shown| !shown.there || shown.does.as_ref() != Some(does)) {
+                sleep(Duration::from_millis(5)).await;
+            }
+        };
+        timeout(SOON, becomes).await.unwrap_or_else(|_| panic!("it never does {does:?}"));
+    }
+
+    async fn asks(&self) -> Answer {
+        let url = format!("{}/api/model/v1/chat/completions", self.origin).parse().unwrap();
+        let mut ask = Ask::post(url, "application/json", json!({ "messages": [{ "role": "user", "content": "Hi" }], "stream": true }).to_string());
+        ask.headers.insert(header::AUTHORIZATION, "Bearer bm_anna".parse().unwrap());
+        self.net.ask_configured(ask, SOON).await.unwrap()
+    }
+
+    async fn hears(&self) -> (StatusCode, String) {
+        let answer = self.asks().await;
+        (answer.status, String::from_utf8(answer.bytes(1 << 20).await.unwrap().into()).unwrap().replace(": waits\n", ""))
+    }
+}
+
+async fn engine(says: impl Fn(&Asked) -> Reply + Send + Sync + 'static) -> Web {
+    Web::start(None, move |asked| std::future::ready(says(&asked))).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_is_answered_by_the_computer_at_home() {
+    let moment = Duration::from_millis(40);
+    let engine = engine(move |_| Reply::Slowly(vec![(moment, WORD), (moment * 4, WORD), (moment, DONE)])).await;
+    let world = World::new().await;
+    let mut program = world.connects(&engine, Does::Fetching { model: model(), percent: 7 }).await;
+    assert_eq!(program.tells.recv().await, Some(Tells::Connected));
+    world.is(&Does::Fetching { model: model(), percent: 7 }).await;
+    assert_eq!(world.hears().await.0, StatusCode::SERVICE_UNAVAILABLE);
+    // It says at once that it has the model now, and does not wait for the end of its line.
+    program.does.send_replace(serving());
+    world.is(&serving()).await;
+    assert_eq!(world.model.name(), Some(model()));
+    for _ in 0..3 {
+        assert_eq!(world.hears().await, (StatusCode::OK, format!("{WORD}{WORD}{DONE}")));
+    }
+    let asked = &engine.asked()[0];
+    assert_eq!((&asked.path[..], asked.header("authorization")), ("/v1/chat/completions", Some("Bearer key")));
+    assert_eq!(serde_json::from_slice::<Value>(&asked.body).unwrap()["model"], json!("Qwen3.5-4B"));
+    // What the engine refuses goes back as it says it.
+    drop(program);
+    let refuses = json!({ "error": { "code": 400, "message": "the request exceeds the available context size" } }).to_string();
+    let engine = self::engine(move |_| Reply::Answer { status: 400, headers: Vec::new(), body: refuses.clone().into() }).await;
+    let _program = world.connects(&engine, serving()).await;
+    world.is(&serving()).await;
+    let (status, said) = world.hears().await;
+    assert!(status == StatusCode::BAD_REQUEST && said.contains("available context size"), "{said}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn it_hears_that_it_is_connected_while_it_fetches() {
+    let engine = engine(|_| Reply::Slowly(Vec::new())).await;
+    let world = World::new().await;
+    let mut program = world.connects(&engine, Does::Fetching { model: model(), percent: 0 }).await;
+    // It says something new before a line would have ended.
+    let does = program.does.clone();
+    let fetches = async {
+        for percent in 1..=100 {
+            sleep(Duration::from_millis(100)).await;
+            does.send_replace(Does::Fetching { model: model(), percent });
+        }
+    };
+    tokio::select! {
+        told = program.tells.recv() => assert_eq!(told, Some(Tells::Connected)),
+        () = fetches => panic!("it was not told"),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_model_stops_when_nobody_waits_for_it() {
+    let engine = engine(|_| Reply::Slowly(vec![(Duration::from_millis(10), WORD), (Duration::from_secs(3600), DONE)])).await;
+    let world = World::new().await;
+    let _program = world.connects(&engine, serving()).await;
+    world.is(&serving()).await;
+    let mut answer = world.asks().await;
+    while !answer.piece().await.unwrap().is_some_and(|piece| piece.starts_with(b"data")) {}
+    drop(answer);
+    // The account has its turn again as soon as the first answer is given up.
+    let mut next = world.asks().await;
+    let first = timeout(SOON, async { while !next.piece().await.unwrap().is_some_and(|piece| piece.starts_with(b"data")) {} });
+    first.await.expect("the first answer holds up the next one");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_engine_that_breaks_off_is_said_to() {
+    let cut = format!("HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-length: 1000\r\n\r\n{WORD}");
+    let engine = engine(move |_| Reply::Raw(cut.clone().into())).await;
+    let world = World::new().await;
+    let _program = world.connects(&engine, serving()).await;
+    world.is(&serving()).await;
+    let (status, said) = world.hears().await;
+    assert!(status == StatusCode::OK && said.starts_with(WORD) && said.contains("model_broke_off"), "{said}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_computer_hears_that_it_was_disconnected() {
+    let engine = engine(|_| Reply::Silence).await;
+    let world = World::new().await;
+    let mut program = world.connects(&engine, serving()).await;
+    world.is(&serving()).await;
+    let computer = world.model.computer().unwrap().clone();
+    world.kit.change_all(move |everyone| computer.leaves(everyone)).await.unwrap();
+    assert_eq!(timeout(SOON, program.holds.join_next()).await.unwrap().unwrap().unwrap(), Over::Disconnected);
+
+    let code = world.code().await;
+    Hub::connect(&world.net, &code, "PC").await.unwrap();
+    let Err(NotDone::Refused { status, code, .. }) = Hub::connect(&world.net, &code, "PC").await else { panic!("a code is used once") };
+    assert_eq!((status, &code[..]), (StatusCode::FORBIDDEN, "invalid_code"));
+}
