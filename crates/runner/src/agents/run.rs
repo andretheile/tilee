@@ -181,8 +181,9 @@ enum Why {
 
 impl Agents {
     /// Takes an agent for a run, which `stop` stops: the agent may be paused or signed out meanwhile. It is refused when the
-    /// agent may not run now.
+    /// agent may not run now. One whose program is just being fetched again is waited for.
     pub async fn take(&self, agent: Agent, stop: &Stop) -> Result<Use, Sentence> {
+        self.0.programs.is_there(agent).await?;
         let each = &self.0.each[&agent];
         let in_use = Arc::clone(&each.in_use).read_owned().await;
         each.runs.lock().unwrap_or_else(PoisonError::into_inner).push(stop.clone());

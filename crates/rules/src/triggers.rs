@@ -151,6 +151,13 @@ kinds! {
 
     "logout" Logout { agent: Agent }
 
+    /// Has an agent's program fetched from its vendor and put in the workspace, where the image leaves that to the person. How
+    /// far it is stands in what the runner says of its agents.
+    "program-install" ProgramInstall { agent: Agent }
+
+    /// Takes the program out of the workspace again, after it was signed out.
+    "program-remove" ProgramRemove { agent: Agent }
+
     /// The person changed for how long an agent stays signed in. The runner asks for all of it anew.
     "access-set" AccessSet {
         agent: Agent,

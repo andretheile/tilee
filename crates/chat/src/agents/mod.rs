@@ -124,8 +124,9 @@ impl Chat {
 
     /// Keeps what the runner says of its agents, and does what follows from it: the time of one that signed in begins, one
     /// that signed out is forgotten by the chat, and the only one that is signed in answers.
-    pub(crate) fn hears_of_agents(&self, own: &Own<'_>, report: &Report) -> Answer<()> {
+    pub(crate) fn hears_of_agents(&self, own: &Own<'_>, report: Report) -> Answer<()> {
         let before = Report::of(own)?;
+        let report = &report.still_as(&before);
         let models = |of: &Report| of.agents().filter(|(_, state)| !state.models.is_empty()).map(|(agent, state)| (agent, state.models.clone())).collect::<Vec<_>>();
         let has_other_models = models(&before) != models(report);
         own.put(report)?;

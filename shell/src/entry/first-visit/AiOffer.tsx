@@ -8,7 +8,7 @@
 
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useAction } from '../../parts/action.ts';
-import { agentOf, agents, beginAtOnce, chooseForLater, useSignIn } from '../../agents/index.ts';
+import { agents, beginAtOnce, chooseForLater, useSignIn } from '../../agents/index.ts';
 import { ArrowIcon } from '../../parts/icons.tsx';
 import { LoadingRows } from '../../parts/Skeleton.tsx';
 import { Onward } from '../../parts/Steps.tsx';
@@ -21,7 +21,7 @@ import { AGENT_SERVICES, type AgentName } from '../../shared/index.ts';
 import { useAccount } from '../account.ts';
 import { requestWorkspace } from '../own-workspace.ts';
 import { useSurroundings } from '../surroundings.ts';
-import { AgentChoices, ONBOARDING_AGENTS } from './AgentChoices.tsx';
+import { AgentChoices, choicesOf, ONBOARDING_AGENTS } from './AgentChoices.tsx';
 import { beginRequest } from './first-request.ts';
 import { firstVisit } from './visit.ts';
 import type { WorkspaceStep } from './workspace-step.ts';
@@ -228,8 +228,6 @@ function Choose({ workspace, reachable, headingId, onNotNow, onWorkspaceSettings
     else chooseForLater(agent);
   };
 
-  // Of a workspace that has said which agents it has, only those.
-  const reported = workspace.kind === 'ready' ? ONBOARDING_AGENTS.filter((name) => agentOf(name, ais)?.installed) : [];
   return (
     <form
       className="ai-offer-form"
@@ -240,7 +238,7 @@ function Choose({ workspace, reachable, headingId, onNotNow, onWorkspaceSettings
     >
       <p>{lead}</p>
       {workspace.kind === 'ask' && workspace.failed && <p>{t('Setting it up did not work last time. You can try again.')}</p>}
-      <AgentChoices agents={reported.length > 0 ? reported : ONBOARDING_AGENTS} picked={picked} name="offer-agent" labelledBy={headingId} onPick={pick} />
+      <AgentChoices agents={workspace.kind === 'ready' ? choicesOf(ais) : ONBOARDING_AGENTS} picked={picked} name="offer-agent" labelledBy={headingId} onPick={pick} />
       {error && (
         <p className="form-error" role="alert">
           {error}

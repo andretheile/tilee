@@ -389,7 +389,8 @@
   background: var(--board-success);
 }
 
-.agent-row[data-signed-in='false'] .agent-dot {
+.agent-row[data-signed-in='false'] .agent-dot,
+.agent-row[data-program] .agent-dot {
   background: transparent;
   box-shadow: inset 0 0 0 1.5px var(--board-muted);
 }
@@ -479,6 +480,11 @@
   flex: none;
   transform: translateY(1px);
   color: var(--board-danger);
+}
+
+/* Its program is just being installed again, which is no trouble. */
+.agent-comes svg {
+  color: var(--board-accent);
 }
 
 .agent-error {
@@ -591,6 +597,41 @@
   font-size: var(--fs-3xl);
   font-weight: var(--fw-strong);
   letter-spacing: 0.08em;
+}
+
+/* The program of an AI that the person has put here: how much of it has come. */
+.program-bar {
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--board-accent) 16%, transparent);
+}
+
+.program-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--board-accent);
+  transition: width 0.4s;
+}
+
+.agent-text .program-bar {
+  max-width: 260px;
+  margin-top: 8px;
+}
+
+.signin-install {
+  display: grid;
+  gap: 12px;
+}
+
+.signin-install a {
+  white-space: nowrap;
+}
+
+.program-remove {
+  display: grid;
+  justify-items: start;
 }
 
 /* A running sign-in is laid out by whatever holds it: the dialog or /welcome. */

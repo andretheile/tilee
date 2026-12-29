@@ -490,6 +490,14 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
 
   // --- The agents report: one agent's state (runner) ---------------------
   'agent.not_installed': (v) => t('{agent} is not installed here.', v),
+  'program.not_offered': (v) => t('{agent} cannot be installed here.', v),
+  'program.not_fetched': (v) => t('The program of {agent} could not be fetched ({error}).', v),
+  'program.another': (v) => t('What {host} sent for {agent} is not the program that this server knows, so it was not installed.', v),
+  'program.not_put_there': (v) => t('The program of {agent} was fetched and could not be installed ({error}).', v),
+  'program.does_not_start': (v) => t('The program of {agent} was installed and does not start here, so it was removed again.', v),
+  'program.comes_again': (v) => t('The program of {agent} is being installed again after an update of this server. It is there in a moment.', v),
+  'program.tried_again': () => t('It is tried again by itself.'),
+  'program.not_there_yet': (v) => t('The program of {agent} is still being installed again after an update of this server. Try it again in a few minutes.', v),
   'agent.no_answer': (v) => t('{agent} did not answer in time.', v),
   'agent.unreadable': (v) => t('Could not read whether {agent} is signed in.', v),
   'agent.not_checked': () => t('Could not be checked.'),

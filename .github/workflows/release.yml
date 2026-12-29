@@ -154,8 +154,8 @@ jobs:
           - part: workspace
             description: Tilee's workspace, with OpenCode
             build-args: |
-              WITH_CLAUDE=0
-              WITH_CODEX=0
+              WITH_CLAUDE=offer
+              WITH_CODEX=offer
               WITH_GROK=0
               WITH_ANTIGRAVITY=0
               WITH_COPILOT=0

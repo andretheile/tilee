@@ -197,7 +197,9 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Two origins on one name.** A tile runs on [an origin of its own](#5-a-tile-runs-on-an-origin-of-its-own). Another port is another origin, so one name is enough, or a bare address. It keeps tiles less far apart than a second domain does, which stays the advice for a server with strangers on it.
 
-**Only OpenCode is in the published workspace.** Its licence lets anyone pass it on. The other vendors' programs come only into an image that somebody builds for themselves.
+**Only OpenCode is in the published workspace.** Its licence lets anyone pass it on. Claude Code and Codex come from their vendors into the workspace of a person who asks for them at the page: unchanged, in the version and with the checksum that we tested, and again after every update, because the container that has them is a new one then. The others come only into an image that somebody builds for themselves.
+
+**Why the page installs them and not the installer.** An AI belongs to one person, with their own account and their vendor's terms. Whoever sets the server up decides that for nobody else, and a workspace without one carries nothing of it.
 
 **An installer with a window is the same program again.** For somebody who has no terminal, a small program for each system starts the image and draws its questions as a page in the browser. The questions stay in one place. A window of its own would need another toolkit for each system.
 
