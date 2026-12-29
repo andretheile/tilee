@@ -18,6 +18,8 @@ import { Hub } from '../lib/hub.mjs';
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const HERE = path.join(ROOT, 'eval/harnesses');
 const TOKEN = path.join(HERE, 'workspace-token');
+/** The tasks, unless --tasks among the benchmark's own options says others. */
+const TASKS = 'eval/daily/tasks';
 /** What each is called in the table, by the target that makes its image. */
 const HARNESSES = { 'opencode-1': 'OpenCode', 'opencode-2': 'OpenCode', hermes: 'Hermes' };
 const HUB = 'http://localhost:4410';
@@ -51,7 +53,7 @@ export function modelName(asked, served) {
 export function contextOf(props) {
   const context = props?.default_generation_settings?.n_ctx;
   if (!Number.isInteger(context)) throw new Error("the model's server does not say how large its context is (GET /props): this comparison is made for llama.cpp's server");
-  if (context < LEAST_CONTEXT) throw new Error(`the model's server has a context of ${context} tokens, and Hermes refuses less than ${LEAST_CONTEXT}: start it with --ctx-size 65536`);
+  if (context < LEAST_CONTEXT) throw new Error(`the model's server has a context of ${context} tokens, and Hermes refuses less than ${LEAST_CONTEXT}: start it with --ctx-size 131072`);
   return context;
 }
 
@@ -140,7 +142,7 @@ async function repetition(harness, rep, model, out, options) {
     const version = await ready(password);
     const label = `${HARNESSES[harness]} ${version}, ${model.name}`;
     log(`\n=== ${label}, repetition ${rep} ===\n`);
-    const args = ['eval/bench.mjs', 'run', '--test-account', ACCOUNT, '--label', label, '--agent', 'opencode', '--model', `local/${model.name}`, '--out', out, ...options];
+    const args = ['eval/bench.mjs', 'run', '--test-account', ACCOUNT, '--label', label, '--agent', 'opencode', '--model', `local/${model.name}`, '--tasks', TASKS, '--out', out, ...options];
     await run(process.execPath, args, { shown: true, env: { TILEE_EVAL_HUB: HUB, TILEE_EVAL_LOGIN: ACCOUNT, TILEE_EVAL_PASSWORD: password } });
   } finally {
     const said = await compose(['logs', '--no-color', 'workspace'], harness).catch((error) => error.message);

@@ -1,0 +1,262 @@
+{
+  "id": "blaettern-fehlt",
+  "job": "builder",
+  "level": 2,
+  "lang": "de",
+  "about": "A table that shows ten of its 35 rows gets a way to the others",
+  "limitSeconds": 900,
+  "tiles": {
+    "cellar": {
+      "starter": "cellar",
+      "data": {
+        "items": [
+          {
+            "id": "k1",
+            "what": "Apfelmus",
+            "amount": "6 Gläser",
+            "until": "2027-01"
+          },
+          {
+            "id": "k2",
+            "what": "Birnenkompott",
+            "amount": "2 Gläser",
+            "until": "2028-06"
+          },
+          {
+            "id": "k3",
+            "what": "Bohnen",
+            "amount": "4 Dosen",
+            "until": "2029-11"
+          },
+          {
+            "id": "k4",
+            "what": "Brombeergelee",
+            "amount": "3 Flaschen",
+            "until": "2027-04"
+          },
+          {
+            "id": "k5",
+            "what": "Dinkelmehl",
+            "amount": "5 Packungen",
+            "until": "2028-09"
+          },
+          {
+            "id": "k6",
+            "what": "Erbsen",
+            "amount": "6 Gläser",
+            "until": "2029-02"
+          },
+          {
+            "id": "k7",
+            "what": "Essiggurken",
+            "amount": "2 Gläser",
+            "until": "2027-07"
+          },
+          {
+            "id": "k8",
+            "what": "Fischdosen",
+            "amount": "4 Dosen",
+            "until": "2028-12"
+          },
+          {
+            "id": "k9",
+            "what": "Gemüsebrühe",
+            "amount": "3 Flaschen",
+            "until": "2029-05"
+          },
+          {
+            "id": "k10",
+            "what": "Haferflocken",
+            "amount": "5 Packungen",
+            "until": "2027-10"
+          },
+          {
+            "id": "k11",
+            "what": "Himbeersirup",
+            "amount": "6 Gläser",
+            "until": "2028-03"
+          },
+          {
+            "id": "k12",
+            "what": "Holundersaft",
+            "amount": "2 Gläser",
+            "until": "2029-08"
+          },
+          {
+            "id": "k13",
+            "what": "Honig",
+            "amount": "4 Dosen",
+            "until": "2027-01"
+          },
+          {
+            "id": "k14",
+            "what": "Kaffeebohnen",
+            "amount": "3 Flaschen",
+            "until": "2028-06"
+          },
+          {
+            "id": "k15",
+            "what": "Kichererbsen",
+            "amount": "5 Packungen",
+            "until": "2029-11"
+          },
+          {
+            "id": "k16",
+            "what": "Kirschen",
+            "amount": "6 Gläser",
+            "until": "2027-04"
+          },
+          {
+            "id": "k17",
+            "what": "Kokosmilch",
+            "amount": "2 Gläser",
+            "until": "2028-09"
+          },
+          {
+            "id": "k18",
+            "what": "Kürbissuppe",
+            "amount": "4 Dosen",
+            "until": "2029-02"
+          },
+          {
+            "id": "k19",
+            "what": "Linsen",
+            "amount": "3 Flaschen",
+            "until": "2027-07"
+          },
+          {
+            "id": "k20",
+            "what": "Maiskörner",
+            "amount": "5 Packungen",
+            "until": "2028-12"
+          },
+          {
+            "id": "k21",
+            "what": "Marmelade",
+            "amount": "6 Gläser",
+            "until": "2029-05"
+          },
+          {
+            "id": "k22",
+            "what": "Mineralwasser",
+            "amount": "2 Gläser",
+            "until": "2027-10"
+          },
+          {
+            "id": "k23",
+            "what": "Nudeln",
+            "amount": "4 Dosen",
+            "until": "2028-03"
+          },
+          {
+            "id": "k24",
+            "what": "Olivenöl",
+            "amount": "3 Flaschen",
+            "until": "2029-08"
+          },
+          {
+            "id": "k25",
+            "what": "Passata",
+            "amount": "5 Packungen",
+            "until": "2027-01"
+          },
+          {
+            "id": "k26",
+            "what": "Pfirsiche",
+            "amount": "6 Gläser",
+            "until": "2028-06"
+          },
+          {
+            "id": "k27",
+            "what": "Quittenbrot",
+            "amount": "2 Gläser",
+            "until": "2029-11"
+          },
+          {
+            "id": "k28",
+            "what": "Reis",
+            "amount": "4 Dosen",
+            "until": "2027-04"
+          },
+          {
+            "id": "k29",
+            "what": "Rote-Bete-Salat",
+            "amount": "3 Flaschen",
+            "until": "2028-09"
+          },
+          {
+            "id": "k30",
+            "what": "Sauerkraut",
+            "amount": "5 Packungen",
+            "until": "2029-02"
+          },
+          {
+            "id": "k31",
+            "what": "Senf",
+            "amount": "6 Gläser",
+            "until": "2027-07"
+          },
+          {
+            "id": "k32",
+            "what": "Tomatensauce",
+            "amount": "2 Gläser",
+            "until": "2028-12"
+          },
+          {
+            "id": "k33",
+            "what": "Traubensaft",
+            "amount": "4 Dosen",
+            "until": "2029-05"
+          },
+          {
+            "id": "k34",
+            "what": "Zucker",
+            "amount": "3 Flaschen",
+            "until": "2027-10"
+          },
+          {
+            "id": "k35",
+            "what": "Zwetschgenmus",
+            "amount": "5 Packungen",
+            "until": "2028-03"
+          }
+        ]
+      }
+    }
+  },
+  "message": "die tabelle vom keller zeigt immer nur einen teil, da brauch ich was zum blättern",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "tile-changed",
+      "tile": "cellar"
+    },
+    {
+      "check": "data-unchanged",
+      "tile": "cellar"
+    },
+    {
+      "check": "no-problems"
+    }
+  ],
+  "look": [
+    {
+      "shows": "Apfelmus"
+    },
+    {
+      "hides": "Zwetschgenmus"
+    },
+    {
+      "press": {
+        "role": [
+          "button",
+          "link"
+        ],
+        "name": "weiter|nächst|vorwärts|\\bvor\\b|next|mehr|›|»|→|▶|❯|>"
+      },
+      "until": "Zwetschgenmus"
+    }
+  ]
+}

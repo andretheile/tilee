@@ -148,7 +148,7 @@ const FIRST_ANSWER_KEPT = 500;
  * error, agent, the model of its answer, how many activity lines (tool uses) all runs showed, and in how many of them
  * the builder looked at a tile (`bin/board see`);
  * of the first run, how long it took to its first event and to the first words of its answer.
- * A run that does not end as done sends nothing more.
+ * A run that does not end as done sends nothing more. With `names` (tiles by key), what these tiles hold after each message.
  *
  * A builder that offers library entries instead of building (manual/library.md) gets what a person
  * who wants a tile of their own sends: the page's "Build something new anyway", once, in the same
@@ -156,7 +156,7 @@ const FIRST_ANSWER_KEPT = 500;
  * with the first's. Offering again after that is the agent's failure (`offeredAgain`; nothing more is
  * sent).
  */
-export async function converse(hub, task, log) {
+export async function converse(hub, task, log, names = {}) {
   const conversation = task.job;
   await hub.call('POST', '/api/chat/new', { conversation });
   // Everything of the conversation's runs, by run id: the events of a short run can come before
@@ -186,10 +186,12 @@ export async function converse(hub, task, log) {
   try {
     const messages = task.messages ?? [task.message];
     const exchanges = [];
+    const held = [];
     for (const [i, text] of messages.entries()) {
       if (messages.length > 1) log(`  message ${i + 1} of ${messages.length}`);
       const exchange = await oneMessage(hub, task, conversation, text, of, log);
       exchanges.push(exchange);
+      if (Object.keys(names).length > 0) held.push(Object.fromEntries(await Promise.all(Object.entries(names).map(async ([key, name]) => [key, (await hub.get(`/api/data/${encodeURIComponent(name)}`)).data]))));
       if (exchange.run.status !== 'done' || exchange.offeredAgain) break;
     }
     const first = exchanges[0];
@@ -204,6 +206,7 @@ export async function converse(hub, task, log) {
       run: { ...last.run, ...usesOf(exchanges) },
       answer: last.answer,
       ...(messages.length > 1 ? { messages: exchanges.map((e) => ({ ms: e.ms, status: e.run.status, firstEventMs: e.firstEventMs, firstWordsMs: e.firstWordsMs, answer: e.answer.slice(0, 1000) })) } : {}),
+      ...(held.length > 0 ? { held } : {}),
       ...(offered.length > 0 ? { offered, firstAnswer: exchanges.find((e) => e.firstAnswer).firstAnswer } : {}),
       ...(last.offeredAgain ? { offeredAgain: last.offeredAgain } : {}),
     };
@@ -401,7 +404,9 @@ export async function runTask(hub, session, rawTask, rep, log, options = {}) {
   const tilesBefore = {};
   for (const [key, name] of Object.entries(baseline.names)) tilesBefore[key] = await observeTile(hub, boardBefore, name, { languages });
 
-  const talk = await converse(hub, task, log);
+  // What the tiles hold after each message, where a check asks for it.
+  const during = new Set(task.checks.filter((c) => c.after !== undefined).map((c) => c.tile));
+  const talk = await converse(hub, task, log, Object.fromEntries(Object.entries(baseline.names).filter(([key]) => during.has(key))));
   // A builder's commit, its snapshot and its history arrive after the run's end.
   if (task.job === 'builder') {
     hub.lastCommitAt = Date.now();
@@ -422,7 +427,7 @@ export async function runTask(hub, session, rawTask, rep, log, options = {}) {
   if (Object.keys(refreshed).length > 0) boardAfter = await hub.get('/api/board?view=published');
   const tiles = {};
   for (const [key, name] of Object.entries(baseline.names)) {
-    tiles[key] = { name, before: tilesBefore[key], after: await observeTile(hub, boardAfter, name, { languages }) };
+    tiles[key] = { name, before: tilesBefore[key], after: await observeTile(hub, boardAfter, name, { languages }), ...(during.has(key) ? { held: talk.held.map((all) => all[key]) } : {}) };
   }
   if (fresh) tiles.new = { name: fresh, before: null, after: await observeTile(hub, boardAfter, fresh, { languages }) };
   for (const [key, result] of Object.entries(refreshed)) if (tiles[key]?.after) tiles[key].after.refreshed = result;

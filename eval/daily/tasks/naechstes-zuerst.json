@@ -1,0 +1,109 @@
+{
+  "id": "naechstes-zuerst",
+  "job": "builder",
+  "level": 2,
+  "lang": "de",
+  "about": "The small tile shows only what comes next, the opened one all of it",
+  "limitSeconds": 900,
+  "tiles": {
+    "todo": {
+      "starter": "todo",
+      "data": {
+        "items": [
+          {
+            "id": "t1",
+            "text": "Zaun streichen",
+            "done": false,
+            "due": "@today+40d"
+          },
+          {
+            "id": "t2",
+            "text": "Keller aufräumen",
+            "done": false,
+            "due": "@today+12d"
+          },
+          {
+            "id": "t3",
+            "text": "Winterreifen abholen",
+            "done": false,
+            "due": "@today+1d"
+          },
+          {
+            "id": "t4",
+            "text": "Steuererklärung anfangen",
+            "done": false,
+            "due": "@today+20d"
+          },
+          {
+            "id": "t5",
+            "text": "Regale aufbauen",
+            "done": false,
+            "due": "@today+5d"
+          },
+          {
+            "id": "t6",
+            "text": "Heizung ablesen",
+            "done": false,
+            "due": "@today+3d"
+          },
+          {
+            "id": "t7",
+            "text": "Balkon fegen",
+            "done": false,
+            "due": "@today+8d"
+          },
+          {
+            "id": "t8",
+            "text": "Fahrrad putzen",
+            "done": false,
+            "due": "@today+28d"
+          }
+        ]
+      }
+    }
+  },
+  "message": "auf der kleinen kachel mit den aufgaben will ich nur sehen was als nächstes dran ist und wann, den rest erst wenn ich sie aufmache",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "tile-changed",
+      "tile": "todo"
+    },
+    {
+      "check": "data-unchanged",
+      "tile": "todo"
+    },
+    {
+      "check": "no-problems"
+    }
+  ],
+  "look": [
+    {
+      "shows": "Winterreifen abholen",
+      "at": "board"
+    },
+    {
+      "hides": "Heizung ablesen",
+      "at": "board"
+    },
+    {
+      "hides": "Regale aufbauen",
+      "at": "board"
+    },
+    {
+      "hides": "Zaun streichen",
+      "at": "board"
+    },
+    {
+      "shows": "Winterreifen abholen"
+    },
+    {
+      "shows": "Heizung ablesen"
+    },
+    {
+      "shows": "Zaun streichen"
+    }
+  ]
+}

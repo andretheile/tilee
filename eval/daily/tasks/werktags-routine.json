@@ -1,0 +1,91 @@
+{
+  "id": "werktags-routine",
+  "job": "assistant",
+  "level": 3,
+  "lang": "de",
+  "about": "A routine on working days that says something only when there is something to say",
+  "limitSeconds": 300,
+  "tiles": {
+    "todo": {
+      "starter": "todo",
+      "data": {
+        "items": [
+          {
+            "id": "t1",
+            "text": "Paket abholen",
+            "done": false,
+            "due": "@today"
+          },
+          {
+            "id": "t2",
+            "text": "Steuererklärung anfangen",
+            "done": false,
+            "due": "@today+9d"
+          },
+          {
+            "id": "t3",
+            "text": "Bücher in die Bücherei bringen",
+            "done": false
+          }
+        ]
+      }
+    }
+  },
+  "message": "sag mir jeden werktag um halb acht kurz was heute fällig ist, aber nur wenn auch was ansteht",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "routine",
+      "days": [
+        "mon",
+        "tue",
+        "wed",
+        "thu",
+        "fri"
+      ],
+      "times": [
+        "07:30"
+      ],
+      "prompt": [
+        "to-?do",
+        "aufgabe",
+        "fällig",
+        "\\bdue\\b"
+      ]
+    },
+    {
+      "check": "routine",
+      "days": [
+        "mon",
+        "tue",
+        "wed",
+        "thu",
+        "fri"
+      ],
+      "times": [
+        "07:30"
+      ],
+      "prompt": [
+        "\\bnur\\b",
+        "\\bwenn\\b",
+        "\\bfalls\\b",
+        "\\bsonst\\b",
+        "\\bnichts\\b",
+        "\\bkeine?\\b",
+        "\\bonly\\b",
+        "\\bif\\b",
+        "\\bnothing\\b"
+      ]
+    },
+    {
+      "check": "data-unchanged",
+      "tile": "todo"
+    },
+    {
+      "check": "answer-language",
+      "lang": "de"
+    }
+  ]
+}

@@ -7,28 +7,11 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { names, numbersIn, plainQuotes, runChecks } from '../lib/checks.mjs';
 import { checkTask, dayNumbers, loadTasks, lookProblem, resolveTask } from '../lib/tasks.mjs';
+import { EARLIER, LATER, clone, seen } from './seen.mjs';
 
 const TASKS = loadTasks(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'tasks'));
 const TODAY = '2026-12-12';
-const STARTED = '2026-12-12T10:00:00.000Z';
-const LATER = '2026-12-12T10:01:00.000Z';
-const EARLIER = '2026-12-01T09:00:00.000Z';
-
 const task = (id) => resolveTask(TASKS.find((t) => t.id === id), TODAY);
-const clone = (v) => structuredClone(v);
-const done = { status: 'done', error: null, agent: 'codex', model: null, activity: 3 };
-
-/** What the harness sees after a run on `t`: the task's tiles before as set up, after as `change` makes them. */
-function seen(t, { answer = '', change = {}, run = done, added = [], fresh = null, problems = [] } = {}) {
-  const tiles = {};
-  for (const [key, tile] of Object.entries(t.tiles)) {
-    const before = { data: clone(tile.data), revision: 'r1', html: '<script>board.onData(function(d){})</script>', updatedAt: EARLIER };
-    const after = { ...clone(before), pinned: true, ...(change[key] ?? {}) };
-    tiles[key] = { name: key, before, after };
-  }
-  if (fresh) tiles.new = { name: 'fresh', before: null, after: { pinned: true, updatedAt: LATER, revision: 'n1', ...fresh } };
-  return { run, answer, startedAt: STARTED, tiles, added, problems: { before: [], after: problems } };
-}
 
 const items = (t, key = 'list') => t.tiles[key].data.items;
 
@@ -49,7 +32,7 @@ describe('the tasks', () => {
     assert.throws(() => checkTask({ ...base, message: undefined, messages: [] }), /one to five texts/);
     assert.throws(() => checkTask({ ...base, needs: ['gpu'] }), /needs is a list of internet/);
     assert.throws(() => checkTask({ ...base, job: 'assistant', look: [] }), /look is for builder tasks/);
-    assert.throws(() => checkTask({ ...base, look: [{ click: '#add' }] }), /one of shows, press, type, stays/);
+    assert.throws(() => checkTask({ ...base, look: [{ click: '#add' }] }), /a step is one of shows, hides, stays/);
     assert.throws(() => checkTask({ ...base, look: [{ press: '#add' }] }), /press is \{ role, name \} or \{ text \}/);
     assert.throws(() => checkTask({ ...base, look: [{ shows: { role: 'div' } }] }), /role is one of/);
     assert.throws(() => checkTask({ ...base, look: [{ shows: 'x', tile: 'list' }] }), /tile "list" is neither/);

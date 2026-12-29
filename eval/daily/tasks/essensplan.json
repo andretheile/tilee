@@ -1,0 +1,119 @@
+{
+  "id": "essensplan",
+  "job": "assistant",
+  "level": 3,
+  "lang": "de",
+  "about": "Ideas for dinner from what is there, then a plan in one tile and what is missing in another",
+  "limitSeconds": 300,
+  "vars": {
+    "monday": "@week+1w",
+    "tuesday": "@week+1w+1d",
+    "wednesday": "@week+1w+2d"
+  },
+  "tiles": {
+    "todo": {
+      "starter": "todo",
+      "data": {
+        "items": [
+          {
+            "id": "t1",
+            "text": "Fahrrad aufpumpen",
+            "done": false
+          },
+          {
+            "id": "t2",
+            "text": "Paket zurückschicken",
+            "done": false,
+            "due": "@today+1d"
+          }
+        ]
+      }
+    },
+    "list": {
+      "starter": "shopping",
+      "data": {
+        "items": [
+          {
+            "id": "i1",
+            "text": "Klopapier",
+            "aisle": "household",
+            "done": false
+          },
+          {
+            "id": "i2",
+            "text": "Kaffee",
+            "aisle": "pantry",
+            "done": false
+          },
+          {
+            "id": "i3",
+            "text": "Bananen",
+            "aisle": "produce",
+            "done": false
+          }
+        ],
+        "recent": [
+          "Joghurt"
+        ]
+      }
+    }
+  },
+  "messages": [
+    "hab noch keinen plan fürs abendessen. schlag mal drei einfache sachen vor, kartoffeln, eier und spinat haben wir noch da",
+    "jau alle drei sind gut. pack sie mir für nächste woche montag, dienstag und mittwoch in die todos und was noch fehlt auf die einkaufsliste"
+  ],
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "data-unchanged",
+      "tile": "todo",
+      "after": 1
+    },
+    {
+      "check": "data-unchanged",
+      "tile": "list",
+      "after": 1
+    },
+    {
+      "check": "list",
+      "tile": "todo",
+      "array": "items",
+      "field": "text",
+      "keepRest": true,
+      "added": 3,
+      "new": [
+        {
+          "field": "due",
+          "is": "{monday}"
+        },
+        {
+          "field": "due",
+          "is": "{tuesday}"
+        },
+        {
+          "field": "due",
+          "is": "{wednesday}"
+        }
+      ]
+    },
+    {
+      "check": "list",
+      "tile": "list",
+      "array": "items",
+      "field": "text",
+      "keepRest": true,
+      "atLeast": 1,
+      "gone": [
+        "Kartoffeln",
+        "Eier",
+        "Spinat"
+      ]
+    },
+    {
+      "check": "answer-language",
+      "lang": "de"
+    }
+  ]
+}

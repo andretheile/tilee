@@ -20,6 +20,25 @@ const TILE = `<!doctype html><style>
 const FINE = '<!doctype html><style>body { background: #fff; color: #000; font: 14px sans-serif; }</style><p>Nothing to do</p>';
 const LIST = `<!doctype html><style>body { background: #fff; color: #000; font: 14px sans-serif; } input { height: 44px; }</style><p>My books</p><form><input aria-label="New book"></form>
 <script>document.forms[0].onsubmit = (event) => { event.preventDefault(); document.body.append(document.querySelector('input').value); };</script>`;
+/** At rest it shows only the first tea; opened, a form to add one, a clock, and a table that is too wide for a phone. */
+const TEAS = `<!doctype html><meta name="viewport" content="width=device-width"><style>body { background: #fff; color: #000; font: 14px sans-serif; } .cut { overflow: hidden; width: 30px; white-space: nowrap; } input, button, select, textarea { min-height: 44px; }</style>
+<p>Assam</p><div id="more" hidden><button id="new">New tea</button><form hidden><input aria-label="Kind"><select><option>bag</option><option>loose</option></select>
+<label><input type="radio" name="points" style="position: absolute; opacity: 0; width: 1px; min-height: 1px">4 of 5</label><button>Save</button></form>
+<p id="said"></p><p>Darjeeling</p><p class="cut">Himalaya garden</p><p id="clock"></p><button id="stop">Stop</button><p id="page">page 1</p><button id="next">Next</button><textarea aria-label="Note"></textarea>
+<svg width="200" height="80"><text y="20">Jan</text></svg></div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const isOpen = location.search.includes('open');
+  $('more').hidden = !isOpen;
+  const form = document.forms[0];
+  $('new').onclick = () => { form.hidden = false; };
+  form.onsubmit = (event) => { event.preventDefault(); $('said').textContent = [form[0].value, form[1].value, form[2].checked].join(' '); };
+  let at = 0;
+  const clock = setInterval(() => { $('clock').textContent = '24:' + (59 - (at += 1)); }, 1000);
+  $('stop').onclick = () => clearInterval(clock);
+  let page = 1;
+  $('next').onclick = () => { $('page').textContent = 'page ' + (page += 1); };
+</script>`;
 /** A tile on a page of another site, which takes it away when it has the keyboard and the pointer is not on it, as the board does. */
 const page = (zone, name, more = '') => `<!doctype html><meta name="viewport" content="width=device-width"><div data-zone="${zone}" data-widget="${name}"><iframe src="http://localhost:${server.address().port}/tile/${name}${more}" width="300" height="300"></iframe></div>
 <script>onblur = () => { const tile = document.querySelector('iframe'); if (document.activeElement === tile && !tile.matches(':hover')) tile.replaceWith('stopped'); };</script>`;
@@ -34,7 +53,7 @@ before(async () => {
     const url = new URL(request.url, 'http://x');
     const [, kind, name] = url.pathname.split('/');
     response.setHeader('content-type', 'text/html; charset=utf-8');
-    if (kind === 'tile') response.end({ fine: FINE, books: LIST }[name] ?? TILE);
+    if (kind === 'tile') response.end({ fine: FINE, books: LIST, teas: TEAS }[name] ?? TILE);
     else response.end(kind === 'widget' ? page('full', name, '?open') : page('pinned', shown));
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -72,6 +91,29 @@ describe('a look in a browser', () => {
       const types = [{ type: 'The Left Hand of Darkness', into: { role: 'textbox' }, enter: true }, { shows: 'Left Hand of Darkness' }];
       const books = await looker.look({ task: { id: 'books-build', look: types }, rep: 1, name: 'books', names: { new: 'books' } });
       assert.deepEqual([books.ok, books.words], [true, '']);
+    } finally {
+      await looker.close();
+    }
+  });
+
+  it('takes the steps of a task where each says, and has words for the one that fails', async () => {
+    const looker = await startLooker(hub, path.join(folder, 'pictures'));
+    hub.shows('teas');
+    const looked = async (...steps) => (await looker.look({ task: { id: 'teas-build', look: steps }, rep: 1, name: 'teas', names: { new: 'teas' } })).words;
+    try {
+      const newTea = { press: { role: 'button', name: 'new' }, unless: { role: 'textbox', name: 'kind' } };
+      const right = await looked(
+        { shows: 'Assam', at: 'board' }, { hides: 'Darjeeling', at: 'board' }, { shows: 'Darjeeling' }, { reads: ['Assam', 'Darjeeling'], at: 'phone' },
+        newTea, newTea, { type: 'Sencha', into: { role: 'textbox', name: 'kind' } }, { choose: 'loose' }, { choose: '4' }, { press: { role: 'button', name: 'save' } }, { shows: 'Sencha loose true' },
+        { press: { role: 'button', name: 'next' }, until: 'page 5' }, { shows: 'page 5' },
+        { type: 'first', into: { role: 'textbox', name: 'note' } }, { type: ' then', into: { role: 'textbox', name: 'note' }, slowly: true }, { shows: { role: 'textbox', value: '^first then$' } },
+        { draws: 'Jan' }, { press: { role: 'button', name: 'stop' } }, { stands: '24:\\d+' },
+      );
+      assert.equal(right, '');
+      assert.match(await looked({ reads: ['Assam', 'Himalaya garden'], at: 'phone' }), /^look step 1: nobody can read \/Himalaya garden\/ without swiping sideways$/);
+      assert.match(await looked({ stands: '24:\\d+' }), /^look step 1: "24:\d+" does not stand still/);
+      assert.match(await looked({ draws: ['Jan', 'Feb'] }), /the drawing does not name \/Feb\/$/);
+      assert.match(await looked({ hides: 'Darjeeling' }), /the tile shows \/Darjeeling\/$/);
     } finally {
       await looker.close();
     }

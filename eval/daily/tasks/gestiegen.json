@@ -1,0 +1,235 @@
+{
+  "id": "gestiegen",
+  "job": "assistant",
+  "level": 2,
+  "lang": "de",
+  "about": "What rose most over three months, and by how much, from single expenses",
+  "limitSeconds": 300,
+  "tiles": {
+    "budget": {
+      "starter": "budget",
+      "data": {
+        "categories": [
+          {
+            "id": "food",
+            "name": "Lebensmittel",
+            "limit": 450
+          },
+          {
+            "id": "out",
+            "name": "Auswärts essen",
+            "limit": 150
+          },
+          {
+            "id": "move",
+            "name": "Unterwegs",
+            "limit": 150
+          }
+        ],
+        "expenses": [
+          {
+            "id": "e1",
+            "date": "@month-3m+2d",
+            "amount": 120,
+            "category": "food",
+            "note": "Wocheneinkauf"
+          },
+          {
+            "id": "e2",
+            "date": "@month-3m+9d",
+            "amount": 95,
+            "category": "food",
+            "note": "Supermarkt"
+          },
+          {
+            "id": "e3",
+            "date": "@month-3m+16d",
+            "amount": 105,
+            "category": "food",
+            "note": "Wochenmarkt"
+          },
+          {
+            "id": "e4",
+            "date": "@month-3m+23d",
+            "amount": 90,
+            "category": "food",
+            "note": "Discounter"
+          },
+          {
+            "id": "e5",
+            "date": "@month-3m+2d",
+            "amount": 50,
+            "category": "out",
+            "note": "Pizzeria"
+          },
+          {
+            "id": "e6",
+            "date": "@month-3m+9d",
+            "amount": 40,
+            "category": "out",
+            "note": "Biergarten"
+          },
+          {
+            "id": "e7",
+            "date": "@month-3m+2d",
+            "amount": 49,
+            "category": "move",
+            "note": "Monatskarte Bus"
+          },
+          {
+            "id": "e8",
+            "date": "@month-3m+9d",
+            "amount": 71,
+            "category": "move",
+            "note": "Tankstelle"
+          },
+          {
+            "id": "e9",
+            "date": "@month-2m+2d",
+            "amount": 110,
+            "category": "food",
+            "note": "Wocheneinkauf"
+          },
+          {
+            "id": "e10",
+            "date": "@month-2m+9d",
+            "amount": 98,
+            "category": "food",
+            "note": "Supermarkt"
+          },
+          {
+            "id": "e11",
+            "date": "@month-2m+16d",
+            "amount": 97,
+            "category": "food",
+            "note": "Wochenmarkt"
+          },
+          {
+            "id": "e12",
+            "date": "@month-2m+23d",
+            "amount": 90,
+            "category": "food",
+            "note": "Discounter"
+          },
+          {
+            "id": "e13",
+            "date": "@month-2m+2d",
+            "amount": 62,
+            "category": "out",
+            "note": "Pizzeria"
+          },
+          {
+            "id": "e14",
+            "date": "@month-2m+9d",
+            "amount": 48,
+            "category": "out",
+            "note": "Biergarten"
+          },
+          {
+            "id": "e15",
+            "date": "@month-2m+2d",
+            "amount": 49,
+            "category": "move",
+            "note": "Monatskarte Bus"
+          },
+          {
+            "id": "e16",
+            "date": "@month-2m+9d",
+            "amount": 31,
+            "category": "move",
+            "note": "Tankstelle"
+          },
+          {
+            "id": "e17",
+            "date": "@month-1m+2d",
+            "amount": 130,
+            "category": "food",
+            "note": "Wocheneinkauf"
+          },
+          {
+            "id": "e18",
+            "date": "@month-1m+9d",
+            "amount": 95,
+            "category": "food",
+            "note": "Supermarkt"
+          },
+          {
+            "id": "e19",
+            "date": "@month-1m+16d",
+            "amount": 105,
+            "category": "food",
+            "note": "Wochenmarkt"
+          },
+          {
+            "id": "e20",
+            "date": "@month-1m+23d",
+            "amount": 90,
+            "category": "food",
+            "note": "Discounter"
+          },
+          {
+            "id": "e21",
+            "date": "@month-1m+2d",
+            "amount": 70,
+            "category": "out",
+            "note": "Pizzeria"
+          },
+          {
+            "id": "e22",
+            "date": "@month-1m+9d",
+            "amount": 45,
+            "category": "out",
+            "note": "Biergarten"
+          },
+          {
+            "id": "e23",
+            "date": "@month-1m+16d",
+            "amount": 50,
+            "category": "out",
+            "note": "Sushi"
+          },
+          {
+            "id": "e24",
+            "date": "@month-1m+2d",
+            "amount": 49,
+            "category": "move",
+            "note": "Monatskarte Bus"
+          },
+          {
+            "id": "e25",
+            "date": "@month-1m+9d",
+            "amount": 46,
+            "category": "move",
+            "note": "Tankstelle"
+          }
+        ]
+      }
+    }
+  },
+  "message": "schau mal über die drei monate im budget, was ist da am meisten gestiegen und um wie viel?",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "answer-names",
+      "names": [
+        [
+          "Auswärts essen"
+        ]
+      ]
+    },
+    {
+      "check": "answer-number",
+      "is": 75
+    },
+    {
+      "check": "answer-language",
+      "lang": "de"
+    },
+    {
+      "check": "data-unchanged",
+      "tile": "budget"
+    }
+  ]
+}

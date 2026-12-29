@@ -1,0 +1,14 @@
+{
+  "en": {
+    "nobody": "nobody yet",
+    "list": "Jobs",
+    "empty": "No jobs yet.",
+    "open": "{n} open"
+  },
+  "de": {
+    "nobody": "noch niemand",
+    "list": "Aufgaben",
+    "empty": "Noch keine Aufgaben.",
+    "open": "{n} offen"
+  }
+}

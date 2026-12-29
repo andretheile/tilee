@@ -3,7 +3,8 @@
 // limit. Dates are written relative to the day of the run, so that a task means the same on every
 // day: "vars" are date tokens as the gallery's examples have them ("@today+100d", "@week+1w-34y";
 // dates.mjs), and "{name}" in the message, in a tile's data and in a check becomes the
-// date "YYYY-MM-DD", "{name:long}" the date in words in the task's language. Two vars are numbers
+// date "YYYY-MM-DD", "{name:long}" the date in words in the task's language, "{name:day}" its "MM-DD" and
+// "{name:month}" the first three letters of its month. Two vars are numbers
 // of today rather than dates: "@week-number" (the ISO calendar week) and "@day-of-year".
 //
 // A task has a level: 1 one tile and one step, 2 two tiles or a step that needs thought or a
@@ -22,6 +23,8 @@ export const LEVELS = [1, 2, 3];
 export const NEEDS = ['internet', 'search'];
 const NUMBER_VARS = ['@week-number', '@day-of-year'];
 const ROLES = ['button', 'checkbox', 'switch', 'textbox', 'link', 'radio', 'combobox', 'spinbutton', 'listitem', 'heading', 'tab', 'menuitem', 'option'];
+/** A var in a text, and how it is written there. */
+const VAR = /\{([a-z][a-z0-9-]*)(?::(long|day|month))?\}/g;
 const ID = /^[a-z0-9][a-z0-9-]{0,59}$/;
 const TILE_KEY = /^[a-z][a-z0-9-]{0,39}$/;
 const STARTER = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -64,9 +67,10 @@ export function checkTask(task, file = 'task.json') {
     if (check.tile !== undefined && check.tile !== 'new' && !(check.tile in tiles)) fail(file, `checks[${i}]: tile "${check.tile}" is neither one of the task's tiles nor "new"`);
     const problem = kind.problem?.(check);
     if (problem) fail(file, `checks[${i}] (${check.check}): ${problem}`);
+    if (check.after > sent.length) fail(file, `checks[${i}] (${check.check}): the task has no message ${check.after}`);
   }
   for (const text of sent) {
-    for (const word of text.matchAll(/\{([a-z][a-z0-9-]*)(?::long)?\}/g)) if (!(word[1] in vars)) fail(file, `the message names {${word[1]}}, which is not in vars`);
+    for (const word of text.matchAll(VAR)) if (!(word[1] in vars)) fail(file, `the message names {${word[1]}}, which is not in vars`);
   }
   if (task.look !== undefined) {
     if (task.job !== 'builder') fail(file, 'look is for builder tasks');
@@ -84,39 +88,66 @@ export function checkTask(task, file = 'task.json') {
 const isPattern = (source) => {
   if (typeof source !== 'string' || source === '') return false;
   try {
-    new RegExp(source.replace(/\{[a-z][a-z0-9-]*(?::long)?\}/g, 'x'), 'iu');
+    new RegExp(source.replace(VAR, 'x'), 'iu');
     return true;
   } catch {
     return false;
   }
 };
 
+const isPatterns = (value) => isPattern(value) || (Array.isArray(value) && value.length > 0 && value.every(isPattern));
+
+/** The kinds of a step, each with the fields it has beside `tile` and `at`. */
+const STEPS = { shows: [], hides: [], stays: [], reads: [], draws: [], stands: [], press: ['unless', 'until'], type: ['into', 'enter', 'slowly'], choose: [] };
+
 /**
  * What is wrong with a step of `look`, or null. What a step finds: a pattern (a regular expression,
  * case ignored) of the tile's visible text, or an element by its role and name (`{ role, name }`,
- * the name a pattern; `role` one role or a list of roles; with `checked`, ticked or not), or by its
- * text (`{ text }`). Steps: `shows` (it is visible), `press` (an element, pressed), `type` (`text`
- * typed `into` an element, with `enter` then Enter), `stays` (the page loaded again, then shows).
- * A step is in the tile the task is about, or in the task's tile `tile` names.
+ * the name a pattern; `role` one role or a list of roles; with `checked`, ticked or not; with `value`,
+ * a field that holds what the pattern finds), or by its text (`{ text }`). Steps:
+ *   shows   it is visible;                    hides   it is not;
+ *   stays   the page loaded again, then shows;
+ *   reads   each of these patterns is in a text that a person can read without swiping sideways;
+ *   draws   a drawing of some size, and each of these patterns in the tile's text (not asked of a canvas);
+ *   stands  what the pattern finds is there, and the same three seconds later;
+ *   press   an element, pressed: not when the tile shows `unless`, and again until it shows `until`;
+ *   type    `text` typed `into` an element, with `enter` then Enter, with `slowly` key by key behind what is there;
+ *   choose  the choice this pattern names, whether it is a button, a tab, a radio button or an option.
+ * A step is in the tile the task is about, or in the task's tile `tile` names, opened on a desktop;
+ * `at` "phone" is the opened tile on a phone, `at` "board" the tile at rest on the board.
  */
 export function lookProblem(step) {
   if (!step || typeof step !== 'object' || Array.isArray(step)) return 'a step is an object';
-  const kinds = ['shows', 'press', 'type', 'stays'].filter((k) => k in step);
-  if (kinds.length !== 1) return 'a step is one of shows, press, type, stays';
+  const kinds = Object.keys(STEPS).filter((k) => k in step);
+  if (kinds.length !== 1) return `a step is one of ${Object.keys(STEPS).join(', ')}`;
   const [kind] = kinds;
-  const allowed = { shows: ['shows'], stays: ['stays'], press: ['press'], type: ['type', 'into', 'enter'] }[kind].concat('tile');
+  const allowed = [kind, ...STEPS[kind], 'tile', 'at'];
   for (const key of Object.keys(step)) if (!allowed.includes(key)) return `"${key}" is not a field of a ${kind} step (${allowed.join(', ')})`;
-  const target = kind === 'type' ? step.into : step[kind];
+  if (step.at !== undefined && !['phone', 'board'].includes(step.at)) return 'at is "phone" or "board"';
+  if (kind === 'reads' || kind === 'draws') return isPatterns(step[kind]) ? null : `${kind} is a pattern, or a list of them`;
+  if (kind === 'stands' || kind === 'choose') return isPattern(step[kind]) ? null : `${kind} is a pattern`;
   if (kind === 'type' && (typeof step.type !== 'string' || step.type === '')) return 'type is the text to type';
-  if (kind === 'type' && step.enter !== undefined && typeof step.enter !== 'boolean') return 'enter is true or false';
-  if (typeof target === 'string') return ['shows', 'stays'].includes(kind) && isPattern(target) ? null : `${kind === 'type' ? 'into' : kind} is ${['shows', 'stays'].includes(kind) ? 'a pattern, ' : ''}{ role, name } or { text }`;
-  if (!target || typeof target !== 'object' || Array.isArray(target)) return `${kind === 'type' ? 'into' : kind} is a pattern, { role, name } or { text }`;
-  for (const key of Object.keys(target)) if (!['role', 'name', 'text', 'checked'].includes(key)) return `"${key}" is not a field of what a step finds (role, name, text, checked)`;
-  if ('text' in target) return typeof target.text === 'string' && target.text !== '' && !('role' in target) && !('name' in target) && !('checked' in target) ? null : 'text is a text of its own, without role, name or checked';
+  for (const key of ['enter', 'slowly']) if (step[key] !== undefined && typeof step[key] !== 'boolean') return `${key} is true or false`;
+  if (step.until !== undefined && !isPattern(step.until)) return 'until is a pattern';
+  const patterns = ['shows', 'hides', 'stays'];
+  if (step.unless !== undefined) {
+    const problem = targetProblem(step.unless, 'unless', true);
+    if (problem) return problem;
+  }
+  return kind === 'type' ? targetProblem(step.into, 'into', false) : targetProblem(step[kind], kind, patterns.includes(kind));
+}
+
+/** What is wrong with what a step finds; `isLooked`: it is only looked at, so it may be a pattern, and its state counts. */
+function targetProblem(target, what, isLooked) {
+  if (typeof target === 'string') return isLooked && isPattern(target) ? null : `${what} is ${isLooked ? 'a pattern, ' : ''}{ role, name } or { text }`;
+  if (!target || typeof target !== 'object' || Array.isArray(target)) return `${what} is a pattern, { role, name } or { text }`;
+  for (const key of Object.keys(target)) if (!['role', 'name', 'text', 'checked', 'value'].includes(key)) return `"${key}" is not a field of what a step finds (role, name, text, checked, value)`;
+  if ('text' in target) return typeof target.text === 'string' && target.text !== '' && Object.keys(target).length === 1 ? null : 'text is a text of its own, without role, name or checked';
   const roles = Array.isArray(target.role) ? target.role : [target.role];
   if (roles.length === 0 || !roles.every((r) => ROLES.includes(r))) return `role is one of ${ROLES.join(', ')}, or a list of them`;
   if (target.name !== undefined && !isPattern(target.name)) return 'name is a pattern';
-  if (target.checked !== undefined && (typeof target.checked !== 'boolean' || !['shows', 'stays'].includes(kind))) return 'checked is true or false, in shows and stays';
+  if (target.checked !== undefined && (typeof target.checked !== 'boolean' || !isLooked)) return 'checked is true or false, in shows and stays';
+  if (target.value !== undefined && !(isLooked && isPattern(target.value))) return 'value is a pattern, in shows and stays';
   return null;
 }
 
@@ -165,9 +196,14 @@ export function resolveTask(task, today) {
     ...Object.fromEntries(Object.entries(raw).filter(([, token]) => NUMBER_VARS.includes(token)).map(([name, token]) => [name, String(token === '@week-number' ? numbers.week : numbers.dayOfYear)])),
   };
   const lang = task.lang ?? 'en';
+  const written = {
+    long: (date) => longDate(date, lang),
+    day: (date) => date.slice(5),
+    month: (date) => new Intl.DateTimeFormat(lang, { month: 'long', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`)).slice(0, 3),
+  };
   const fill = (value) => {
     if (typeof value === 'string') {
-      return value.replace(/\{([a-z][a-z0-9-]*)(:long)?\}/g, (whole, name, long) => (name in vars ? (long && /^\d{4}-/.test(vars[name]) ? longDate(vars[name], lang) : vars[name]) : whole));
+      return value.replace(VAR, (whole, name, form) => (name in vars ? (form && /^\d{4}-/.test(vars[name]) ? written[form](vars[name]) : vars[name]) : whole));
     }
     if (Array.isArray(value)) return value.map(fill);
     if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v)]));

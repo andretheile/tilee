@@ -172,7 +172,7 @@ describe('the comparison', () => {
   it('refuses a context that is too small for one of the three', () => {
     const props = (n_ctx) => ({ default_generation_settings: { n_ctx } });
     assert.equal(contextOf(props(65_536)), 65_536);
-    assert.throws(() => contextOf(props(49_152)), /--ctx-size 65536/);
+    assert.throws(() => contextOf(props(49_152)), /--ctx-size 131072/);
     assert.throws(() => contextOf({}), /GET \/props/);
   });
 });

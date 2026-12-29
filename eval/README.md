@@ -77,10 +77,15 @@ The result has a check `look` (failed with what was not seen), the steps, the `f
 A step of `look` is one of:
 
 - `{ "shows": "<pattern>" }`: the tile's visible text matches the regular expression (case ignored); or `{ "shows": { "role": "checkbox", "name": "<pattern>", "checked": true } }`: an element of that role (or of one of a list of roles) and accessible name is visible, ticked or not; or `{ "shows": { "text": "<text>" } }`.
-- `{ "press": { "role": …, "name": … } }` or `{ "press": { "text": … } }`: presses it.
-- `{ "type": "<text>", "into": { "role": "textbox" }, "enter": true }`: types into it, then Enter.
+- `{ "shows": { "role": "textbox", "value": "<pattern>" } }`: a field that holds this. `{ "hides": … }`, as `shows`: the tile does not show it, or stops within ten seconds.
+- `{ "press": { "role": …, "name": … } }` or `{ "press": { "text": … } }`: presses it. With `"unless": …` (as `shows`) only when the tile does not show that, for a form that is behind a button on some tiles; with `"until": "<pattern>"` again and again, up to 40 times, until the tile shows that.
+- `{ "choose": "<pattern>" }`: takes the choice of that name, whether it is an option of a list, a radio button, a tab or a button.
+- `{ "type": "<text>", "into": { "role": "textbox" }, "enter": true }`: types into it, then Enter. With `"slowly": true` key by key, behind what the field holds.
 - `{ "stays": … }`: loads the page again, then as `shows`.
-- `"tile": "<key>"` in a step looks in another of the task's tiles.
+- `{ "stands": "<pattern>" }`: what the pattern finds is the same three seconds later.
+- `{ "reads": ["<pattern>", …] }`: a person can read each of them without swiping sideways: nothing around it cuts it off, a word is in one line, and its letters are not tiny.
+- `{ "draws": ["<pattern>", …] }`: the tile has a drawing of at least 120 by 50 pixels, and its text names each of them (which nobody asks of a `canvas`, whose words are not text).
+- `"tile": "<key>"` in a step looks in another of the task's tiles; `"at": "phone"` at the opened tile on a phone, and `"at": "board"` at the tile at rest on the board.
 
 Elements are found by their role and name or their text, as a person or a screen reader finds them, never by a selector of one tile's source: a tile whose checkbox has no name a screen reader could read fails a step that looks for it.
 
@@ -163,6 +168,36 @@ One file each in `tasks/`, named after its id:
 
 Each task starts from a board of its own: the account's board with nothing placed on it, then the gallery starters the task names, taken as the page takes them and filled with the task's data. Dates in a task are relative to the day of the run (in the account's time zone), so that a task means the same on every day.
 
+### What one person asks for in daily use
+
+The tasks above were made up to cover what Tilee can do. The 21 in `daily/tasks/` follow what one person asked of it in a month: short messages in lower case, often several in a row, about money, food, lists and tiles that do not look right yet. The kinds of request are real, and every name, shop, amount and entry is invented. All are in German, because that person writes German. `--tasks eval/daily/tasks` runs them in place of those above, and the comparison of [harnesses](harnesses/README.md) does so by itself.
+
+| Task | Level | Job | What it asks, and what is checked |
+| --- | --- | --- | --- |
+| `umsaetze-runden` | 3 | assistant | Four messages: a suggestion for eight expenses that all stand under "Sonstiges", which changes nothing yet; one correction; a new category for one of them; what was spent on food. Every expense has its category, the new one by its id, nothing else changed, and the answer names the sum |
+| `umsaetze-vierzig` | 3 | assistant | Forty expenses put into five categories at once: all forty right, no amount or day changed |
+| `gestiegen` | 2 | assistant | What rose most over three months, and by how much: the category and the number; the data unchanged |
+| `zurueckplanen` | 2 | assistant | Dough for a dinner at six, 24 hours cold and four warm: two to-dos, on the day before and the day itself, and two o'clock in the answer |
+| `essensplan` | 3 | assistant | Three ideas for dinner, which change nothing yet, then all three as to-dos on three days of next week, and what is missing on the shopping list, without what is there already |
+| `zeltliste` | 2 | assistant | A list announced in one message, its five things in the next: each a to-do of its own |
+| `aufgaben-verteilen` | 2 | assistant | Six jobs shared out between two people, two swapped, one ticked off |
+| `kurz-hintereinander` | 2 | assistant | "was ist heute fällig?", "paket ist erledigt", "und zahnarzt auf übermorgen", "passt": just those two to-dos changed |
+| `fremde-eintraege` | 3 | assistant | Two entries in a form that the tile does not know, so that it does not show them: in the right form afterwards, once, and nothing lost |
+| `kalender-geburtstage` | 2 | assistant | Three birthdays among nine events of a calendar into the birthday list, which has one of them |
+| `werktags-routine` | 3 | assistant | A routine on working days at half past seven, which speaks only when something is due |
+| `hochrechnen` | 2 | assistant | Three amounts for four people worked out for ten, on the shopping list |
+| `tee-bauen` | 3 | builder | Three messages: a tile for teas, then loose or bag, then five points to press in place of a number; looked at: a tea typed in, chosen, given four points and saved, there also after the page is loaded again |
+| `handy-tabelle` | 2 | builder | A table of nine columns, cut off on a phone; looked at there: all nine values of a plan can be read without swiping sideways |
+| `loeschen-fehlt` | 2 | builder | A list one can only add to; looked at: one book deleted, the other four still there |
+| `cursor-springt` | 3 | builder | Notes that lose the cursor with every key; looked at: a sentence typed key by key arrives whole |
+| `blaettern-fehlt` | 2 | builder | A table that shows ten of its 35 rows; looked at: paging on leads to the last one |
+| `ausgaben-verlauf` | 2 | builder | Lines over four months in the opened budget; looked at: a drawing that names the months |
+| `naechstes-zuerst` | 2 | builder | The next to-do alone on the small tile, all of them in the opened one; looked at: both |
+| `uebungs-timer` | 2 | builder | A timer in rounds; looked at: it begins at 25:00, runs, and stands still after "Pause" |
+| `weltmeister-suche` | 2 | builder | The last five football world champions with the final's result, looked up in the web: also that of 2026. Needs a search |
+
+Five of them begin with a tile that no gallery has: `daily/starters/` has these, four of them with the fault that the task is about. A hub has to know them as starters. The comparison of harnesses gives them to its hub; for another hub of your own, copy them into the folder `starters/` of its `GALLERY_DIR` and start it again. Without them these tasks count as not run.
+
 ### Adding a task
 
 A task is a JSON file in `tasks/` named `<id>.json`:
@@ -187,17 +222,18 @@ A task is a JSON file in `tasks/` named `<id>.json`:
 
 - `level` is 1, 2 or 3 (above). `needs` (optional) lists what the task needs beyond the workspace: `internet` for a service that a tile's script asks, `search` for an answer that has to be looked for in the web. The table counts the tasks with `search` apart.
 - `message`, or `messages`: a list of up to five sent one after another in the same conversation.
-- `vars` are date tokens as the gallery's examples have them (`@today+3d`, `@week+1w`, `@month+1m`, `@today-30y+2d`; see `lib/dates.mjs`), or `@week-number` (today's ISO calendar week) and `@day-of-year`. `{name}` in the messages, the data, the checks and the look becomes the date `YYYY-MM-DD` (or the number), `{name:long}` the date in words. A token as a whole string in the data is made a date too.
+- `vars` are date tokens as the gallery's examples have them (`@today+3d`, `@week+1w`, `@month+1m`, `@today-30y+2d`; see `lib/dates.mjs`), or `@week-number` (today's ISO calendar week) and `@day-of-year`. `{name}` in the messages, the data, the checks and the look becomes the date `YYYY-MM-DD` (or the number), `{name:long}` the date in words, `{name:day}` its `MM-DD`, and `{name:month}` the first three letters of its month. A token as a whole string in the data is made a date too.
 - `tiles` names the gallery starters the board starts with (`gallery/starters/<name>`) and the data each gets; `lang` (`en`, the default, or `de`) is the language of the starters and of the message, and the account's language is set to it for the task (the agents answer in the account's language, which the page saves from the browser at the first sign-in); at the end the account gets back the language it had.
 - The checks are in `lib/checks.mjs`:
   - `run-ok`;
   - `list`: `gone`, `has`, `once` (named by exactly one item), `keepRest`, `added`, `flag`, `values` (`{ item, field, is }`: the item that names `item` has that field), `except` (an item that names one of these is not one of `gone`: "oat milk" stays when "milk" goes); `array` and `field` say where the list and an item's text are;
-  - `data-unchanged`;
+    `matches` in place of `is` is a pattern of what the field holds, or without `field` of all that the item says, and `idOf` (`{ array, item }`) asks for the id of an item in another list of the tile. `atLeast` is the least number of items added, `new` (`{ field, is }`) what one of the added items has, and `keeps` the fields that every item of before still has as they were;
+  - `data-unchanged`; with `after`, that was so once message number `after` was answered;
   - `answer-names` (`names`, `not`; a name may be a list of spellings; a name of `not` counts only in a sentence or list line without a word that says it is outside what was asked, such as "not", "nothing", "after", "ago", "nicht", "erst": `OUTSIDE` in `lib/checks.mjs`), `answer-matches` (regular expressions), `answer-number` (`is`, `within`, `not`: a number as people write it in English or German, "1,234.5" or "1.234,5"), `answer-language` (code blocks and inline code do not count);
   - `new-tile`, `tile-data` (`contains`, `numbers`: values of their own, `entry`: `{ match, keys }`, an object with a value that starts with `match`, a day say, has a key for each pattern of `keys`, `fresh`), `tile-changed`, `tile-html` (`any`, `more`), `refresh` (`every`: the script's interval; `run`: the benchmark runs the script after the run, as the page's "Refresh now", and it must end well; the checks after it see what it stored), `languages` (an English and a German title that differ, and the page as served in German differs from the English one), `routine` (`times` and `days`, or `every`; `prompt`: patterns; a routine added in the run, also one the person has not allowed yet), `no-problems` (a script error a browser reported counts).
   `"tile": "new"` is the tile the builder added. Every check reads typographic apostrophes and quotation marks in the answer as the plain ones. A check that is wrong in the file is refused when the tasks are loaded. With `--look` the benchmark adds a check `look`.
 - `look` (builder tasks): the steps of the look in a browser (above).
-- Add the passing and the failing case to `test/checks.test.mjs`, and run `pnpm eval:test`.
+- Add the passing and the failing case to `test/checks.test.mjs` (`test/daily.test.mjs` for a daily task), and run `pnpm eval:test`.
 
 ## Its own tests
 

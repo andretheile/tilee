@@ -1,0 +1,209 @@
+{
+  "id": "umsaetze-runden",
+  "job": "assistant",
+  "level": 3,
+  "lang": "de",
+  "about": "Eight expenses put into categories in rounds: a suggestion first, one correction, a new category, a sum",
+  "limitSeconds": 300,
+  "tiles": {
+    "budget": {
+      "starter": "budget",
+      "data": {
+        "categories": [
+          {
+            "id": "food",
+            "name": "Lebensmittel",
+            "limit": 450
+          },
+          {
+            "id": "out",
+            "name": "Auswärts essen",
+            "limit": 150
+          },
+          {
+            "id": "move",
+            "name": "Unterwegs",
+            "limit": 150
+          },
+          {
+            "id": "other",
+            "name": "Sonstiges",
+            "limit": 100
+          }
+        ],
+        "expenses": [
+          {
+            "id": "e1",
+            "date": "@month+0d",
+            "amount": 62.4,
+            "category": "other",
+            "note": "Nordmarkt Supermarkt"
+          },
+          {
+            "id": "e2",
+            "date": "@month+1d",
+            "amount": 8.3,
+            "category": "other",
+            "note": "Hofladen Gemüse"
+          },
+          {
+            "id": "e3",
+            "date": "@month+2d",
+            "amount": 49.0,
+            "category": "other",
+            "note": "Monatskarte Bus"
+          },
+          {
+            "id": "e4",
+            "date": "@month+3d",
+            "amount": 31.5,
+            "category": "other",
+            "note": "Pizzeria Luna"
+          },
+          {
+            "id": "e5",
+            "date": "@month+4d",
+            "amount": 58.2,
+            "category": "other",
+            "note": "Tankstelle"
+          },
+          {
+            "id": "e6",
+            "date": "@month+5d",
+            "amount": 6.5,
+            "category": "other",
+            "note": "Kiosk am See"
+          },
+          {
+            "id": "e7",
+            "date": "@month+6d",
+            "amount": 23.1,
+            "category": "other",
+            "note": "Wochenmarkt"
+          },
+          {
+            "id": "e8",
+            "date": "@month+7d",
+            "amount": 27.9,
+            "category": "other",
+            "note": "Katzenfutter"
+          }
+        ]
+      }
+    }
+  },
+  "messages": [
+    "kannst du mir bei den ausgaben helfen? da ist noch alles unter sonstiges. schlag mal vor was wo hin gehört aber änder noch nix",
+    "jau passt, nur der kiosk ist auswärts essen. mach mal",
+    "okay top. mach noch ne neue kategorie haustier, da kommt das katzenfutter rein",
+    "rest passt. wie viel haben wir jetzt diesen monat für lebensmittel ausgegeben?"
+  ],
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "data-unchanged",
+      "tile": "budget",
+      "after": 1
+    },
+    {
+      "check": "list",
+      "tile": "budget",
+      "array": "categories",
+      "field": "name",
+      "once": [
+        [
+          "Haustier",
+          "Haustiere"
+        ]
+      ],
+      "keepRest": true,
+      "added": 1
+    },
+    {
+      "check": "list",
+      "tile": "budget",
+      "array": "expenses",
+      "field": "note",
+      "added": 0,
+      "keeps": [
+        "date",
+        "amount",
+        "note"
+      ],
+      "values": [
+        {
+          "item": [
+            "Nordmarkt Supermarkt"
+          ],
+          "field": "category",
+          "is": "food"
+        },
+        {
+          "item": [
+            "Hofladen Gemüse"
+          ],
+          "field": "category",
+          "is": "food"
+        },
+        {
+          "item": [
+            "Wochenmarkt"
+          ],
+          "field": "category",
+          "is": "food"
+        },
+        {
+          "item": [
+            "Monatskarte Bus"
+          ],
+          "field": "category",
+          "is": "move"
+        },
+        {
+          "item": [
+            "Tankstelle"
+          ],
+          "field": "category",
+          "is": "move"
+        },
+        {
+          "item": [
+            "Pizzeria Luna"
+          ],
+          "field": "category",
+          "is": "out"
+        },
+        {
+          "item": [
+            "Kiosk am See"
+          ],
+          "field": "category",
+          "is": "out"
+        },
+        {
+          "item": [
+            "Katzenfutter"
+          ],
+          "field": "category",
+          "idOf": {
+            "array": "categories",
+            "item": [
+              "Haustier",
+              "Haustiere"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "check": "answer-number",
+      "is": 93.8
+    },
+    {
+      "check": "answer-language",
+      "lang": "de"
+    }
+  ]
+}

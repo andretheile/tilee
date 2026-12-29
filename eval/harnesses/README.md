@@ -1,6 +1,6 @@
 # One model, three harnesses
 
-A harness is the program between Tilee and a model: it gives the model its tools, runs them and keeps the conversation. This folder measures what the harness adds, with everything else the same: OpenCode 1.19 (the one a workspace has today), OpenCode 2 and Hermes Agent, each with the same local model on the tasks of [the benchmark](../README.md).
+A harness is the program between Tilee and a model: it gives the model its tools, runs them and keeps the conversation. This folder measures what the harness adds, with everything else the same: OpenCode 1.19 (the one a workspace has today), OpenCode 2 and Hermes Agent, each with the same local model on the 21 [daily tasks](../README.md#what-one-person-asks-for-in-daily-use) of the benchmark.
 
 One command does it, on the computer with the graphics card:
 
@@ -33,41 +33,41 @@ On Windows, everything here but the model's server belongs in a WSL terminal, th
 2. **Start the model**, in a terminal of its own that stays open:
 
    ```sh
-   llama-server --model <the model's file>.gguf --alias muse-glimmer-1.5-30b --ctx-size 65536 --parallel 1 --n-gpu-layers all --host 0.0.0.0 --port 8080
+   llama-server --model <the model's file>.gguf --alias muse-glimmer-1.5-30b --ctx-size 131072 --parallel 1 --n-gpu-layers all --host 0.0.0.0 --port 8080
    ```
 
-   - `--ctx-size 65536`: Hermes refuses a model that reads less than 64,000 tokens at once, so all three get this much, more than the 49,152 of 20 December. With those the model took 13.3 GB of the card, and this takes about 0.2 GB more. See that it fits before the night: if the card runs full, the server says so as it starts, or the answers come at a fraction of the 35 tokens a second.
+   - `--ctx-size 131072`: how much the model reads at once. When a conversation comes near that, each harness has the model write a summary and goes on from it, and Hermes does so early: with 65,536 tokens it wrote two for one small tile, which took half of its time. With 131,072 it wrote none. On a card with 16 GB, everything on it together then took 14.4 GB, and the model read about 1,200 tokens a second and wrote 37. See that it fits before the night: if the card runs full, the server says so as it starts, or the answers come at a fraction of that. Then take 98304. Hermes refuses a model that reads less than 64,000.
    - `--alias`: a short name. The table has it.
    - `--host 0.0.0.0`: the harnesses run in containers, which do not reach a server that listens for `127.0.0.1` alone. Then others in the same network reach it as well, so stop it after the comparison.
 
 3. **Try it** with two tasks. The first time builds the images, which takes a good quarter of an hour; the tasks take a few minutes for each harness.
 
    ```sh
-   node eval/harnesses/compare.mjs --reps 1 -- --look --task shopping-delete --task countdown-build
+   node eval/harnesses/compare.mjs --reps 1 -- --look --task kurz-hintereinander --task loeschen-fehlt
    ```
 
    It says which model it found and how much that reads at once, or what is in the way.
 
-4. **Run it for the night**: the command at the top. On 20 December the model took about two and a quarter hours for three repetitions of 23 tasks. There are 25 now and three harnesses, so expect about eight hours. The computer must not go to sleep, or start again for an update.
+4. **Run it for the night**: the command at the top. Three repetitions of the 21 tasks with three harnesses take about eight hours. The computer must not go to sleep, or start again for an update.
 
 5. **Read the result.** The last thing it prints is the table, and everything is in `eval/results/harnesses-<time>/`: the table (`RESULTS.md`), what it was made with (`setup.txt`), a result file with every answer and every check for each repetition, the pictures of the tiles, and what each workspace logged.
 
 Ctrl-C stops it, and takes the hub and the workspace away; the repetition that it was in leaves no result. If it could not, because the computer went off, the next start takes them away. The images stay, for the next time: `docker image rm $(docker image ls --quiet 'tilee-harnesses-*')` removes them.
 
-`--harness hermes` (or `opencode-1`, `opencode-2`; repeatable) runs one alone, `--model-url` says where else the model answers (as a container sees it), `--model` which one it is where the server has several, `--out` where the results go, and `--no-build` takes the images as they are. What follows `--` goes to `bench.mjs run`: its tasks, levels and `--look`.
+`--harness hermes` (or `opencode-1`, `opencode-2`; repeatable) runs one alone, `--model-url` says where else the model answers (as a container sees it), `--model` which one it is where the server has several, `--out` where the results go, and `--no-build` takes the images as they are. What follows `--` goes to `bench.mjs run`: its tasks, levels and `--look`, and `--tasks eval/tasks` for the other 25 tasks.
 
 ## A card with 20 GB
 
 What do 4 GB more give? Room for the same model with 4 bits to a weight in place of 3: [`Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf`](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-GGUF) (15.7 GB), from Meta itself, which trained the model for these 4 bits. Meta says that it loses 2 % against the whole model on average, so a still larger file has little left to give.
 
-- **It should fit**, which nobody has tried yet. Files are counted in billions of bytes and a card's memory in units 7 % larger, so the file takes 14.6 of the card's 20 GB. On the card with 16 GB, everything else (the context, the server's own room and the desktop) came to 3.5 GB at most, in long conversations. That makes about 18.5 GB. The usual 4-bit files of others, such as `Q4_K_M` (17.3 GB), would leave nothing free.
+- **It should fit**, which nobody has tried yet. Files are counted in billions of bytes and a card's memory in units 7 % larger, so the file takes 14.6 of the card's 20 GB. On the card with 16 GB, everything else (the context, the server's own room and the desktop) came to about 3 GB. That makes about 18 GB. The usual 4-bit files of others, such as `Q4_K_M` (17.3 GB), would leave nothing free.
 - **The maker of the card does not matter.** llama.cpp has a build with Vulkan, which runs on cards of AMD, Nvidia and Intel. A build made for one maker's cards may be faster, but it is one more difference.
 
-**For a fair comparison, change the file and nothing else.** The other side is the 3-bit file on the 16 GB card, and `setup.txt` beside its results says what they were made with. Take the same revision of Tilee (`git checkout <revision>`), the same build of llama.cpp (`b13526` on 20 December), the same context of 65,536 tokens and the same options of the server. Two things must differ: `--model`, and the name in `--alias`, for example `muse-glimmer-1.5-30b-4bit`, as the table adds up what has the same name.
+**For a fair comparison, change the file and nothing else.** The other side is the 3-bit file on the 16 GB card, and `setup.txt` beside its results says what they were made with. Take the same revision of Tilee (`git checkout <revision>`), the same build of llama.cpp (`b13526` on 20 December), the same context of 131,072 tokens and the same options of the server. Two things must differ: `--model`, and the name in `--alias`, for example `muse-glimmer-1.5-30b-4bit`, as the table adds up what has the same name.
 
 1. **Run the comparison** as above with the 4-bit file, all three harnesses for the night, or one of them in a third of the time (`--harness opencode-1`).
 2. **Run one harness with the 3-bit file too**, on the same computer, if there is time. It should pass about as many tasks as on the other card. If it does not, something else differs. And only two files on one card can be compared in their time: between two cards, the time says more about the cards.
-3. **Give more repetitions to the builder's tasks**: `node eval/harnesses/compare.mjs --harness opencode-1 --reps 6 -- --look --job builder`. The 3-bit file did 44 of 45 of the assistant's tasks on 20 December, so only the builder has room to get better. Sixty runs of each file show a difference of about 15 in 100, and no smaller one.
+3. **Give more repetitions to the builder's tasks**: `node eval/harnesses/compare.mjs --harness opencode-1 --reps 6 -- --look --job builder`. The 3-bit file did 44 of 45 of the assistant's tasks on 20 December, so the builder has more room to get better. The 54 runs of each file show a difference of about 15 in 100, and no smaller one.
 4. **Put both together.** The folder `eval/results/harnesses-<time>/` holds the answers to made-up tasks on a made-up account, so it can be sent to the other person. One table over both, and a page that shows two tiles for the same task without saying which file made which:
 
    ```sh
@@ -106,4 +106,4 @@ The versions are in the [`Dockerfile`](Dockerfile), with their checksums. The ru
 - **Two settings of Hermes are not its own.** It would put the less usual of its tools behind a search for tools. Here it has five at most, and shows them all: with the search, a small model called little else. And it would ask the model for a medium effort. Here the model thinks as hard as its server lets it by default, as with both OpenCodes.
 - **All three search the web with Exa**, where a task may use the internet. It asks for no key, but answers only so often in a row. By themselves the three differ: OpenCode 1.19 offers a local model no search, and so a workspace of today has none with OpenCode, while the other two take one of several. What is searched for goes to that service, and its answers change from day to day.
 - **One model.** Another may get on better with another harness.
-- **Three repetitions show large differences, not small ones.** 25 tasks three times are 75 runs for each harness: a lead of two or three passed runs may well be chance.
+- **Three repetitions show large differences, not small ones.** 21 tasks three times are 63 runs for each harness: a lead of two or three passed runs may well be chance.

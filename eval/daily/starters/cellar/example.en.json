@@ -1,0 +1,10 @@
+{
+  "items": [
+    {
+      "id": "k1",
+      "what": "Apple sauce",
+      "amount": "6 jars",
+      "until": "2028-03"
+    }
+  ]
+}

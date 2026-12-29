@@ -17,6 +17,12 @@ services:
       - "127.0.0.1:4411:4401"
     volumes:
       - hub-data:/data
+      # The tiles that some of the daily tasks begin with, most of them with a fault to mend.
+      - ./eval/daily/starters/cellar:/usr/share/tilee/gallery/starters/cellar:ro
+      - ./eval/daily/starters/family-jobs:/usr/share/tilee/gallery/starters/family-jobs:ro
+      - ./eval/daily/starters/jotter:/usr/share/tilee/gallery/starters/jotter:ro
+      - ./eval/daily/starters/phone-plans:/usr/share/tilee/gallery/starters/phone-plans:ro
+      - ./eval/daily/starters/reading-list:/usr/share/tilee/gallery/starters/reading-list:ro
     security_opt:
       - no-new-privileges:true
     networks:

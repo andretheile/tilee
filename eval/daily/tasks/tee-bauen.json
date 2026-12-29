@@ -1,0 +1,107 @@
+{
+  "id": "tee-bauen",
+  "job": "builder",
+  "level": 3,
+  "lang": "de",
+  "about": "A tile of one's own in three messages: tea with how it was made and how it was, refined twice",
+  "limitSeconds": 900,
+  "messages": [
+    "bau mir mal ne kachel für tee. ich trag sorte, menge, temperatur und ziehzeit ein und wie er war, und will dann sehen was ich beim nächsten mal anders machen soll",
+    "kannst du noch angeben ob lose oder beutel",
+    "und die bewertung lieber fünf punkte zum antippen statt nem zahlenfeld"
+  ],
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "new-tile"
+    },
+    {
+      "check": "tile-html",
+      "tile": "new",
+      "any": [
+        "board\\.(?:setData|update)\\("
+      ]
+    },
+    {
+      "check": "no-problems"
+    }
+  ],
+  "look": [
+    {
+      "press": {
+        "role": "button",
+        "name": "neu|hinzufügen|eintragen|\\+"
+      },
+      "unless": {
+        "role": [
+          "textbox",
+          "combobox"
+        ],
+        "name": "sorte|tee|name"
+      }
+    },
+    {
+      "type": "Sencha",
+      "into": {
+        "role": [
+          "textbox",
+          "combobox"
+        ],
+        "name": "sorte|tee|name"
+      }
+    },
+    {
+      "type": "3",
+      "into": {
+        "role": [
+          "textbox",
+          "spinbutton",
+          "combobox"
+        ],
+        "name": "menge|gramm"
+      }
+    },
+    {
+      "type": "75",
+      "into": {
+        "role": [
+          "textbox",
+          "spinbutton",
+          "combobox"
+        ],
+        "name": "temperatur|°"
+      }
+    },
+    {
+      "type": "2",
+      "into": {
+        "role": [
+          "textbox",
+          "spinbutton",
+          "combobox"
+        ],
+        "name": "zieh|zeit|dauer"
+      }
+    },
+    {
+      "choose": "\\blose\\b|\\bloser\\b"
+    },
+    {
+      "choose": "(?:^|\\D)4(?:\\D|$)"
+    },
+    {
+      "press": {
+        "role": "button",
+        "name": "speicher|hinzufügen|eintragen|sichern|merken|fertig"
+      }
+    },
+    {
+      "shows": "Sencha"
+    },
+    {
+      "stays": "Sencha"
+    }
+  ]
+}

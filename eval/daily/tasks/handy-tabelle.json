@@ -1,0 +1,133 @@
+{
+  "id": "handy-tabelle",
+  "job": "builder",
+  "level": 2,
+  "lang": "de",
+  "about": "A table of nine columns that is cut off on a phone, made readable there",
+  "limitSeconds": 900,
+  "tiles": {
+    "plans": {
+      "starter": "phone-plans",
+      "data": {
+        "plans": [
+          {
+            "id": "p1",
+            "provider": "Nordfunk",
+            "plan": "Basis L",
+            "price": 14.99,
+            "data": "12 GB",
+            "calls": "Flatrate",
+            "term": "24 Monate",
+            "network": "LTE",
+            "notice": "3 Monate",
+            "extra": "Roaming"
+          },
+          {
+            "id": "p2",
+            "provider": "Tellio",
+            "plan": "Smart 20",
+            "price": 17.49,
+            "data": "20 GB",
+            "calls": "Flatrate",
+            "term": "1 Monat",
+            "network": "5G",
+            "notice": "2 Wochen",
+            "extra": "keins"
+          },
+          {
+            "id": "p3",
+            "provider": "Kontakta",
+            "plan": "Familie",
+            "price": 24.9,
+            "data": "40 GB",
+            "calls": "Flatrate",
+            "term": "24 Monate",
+            "network": "5G",
+            "notice": "1 Monat",
+            "extra": "Zweitkarte"
+          },
+          {
+            "id": "p4",
+            "provider": "Brise mobil",
+            "plan": "Mini",
+            "price": 6.99,
+            "data": "3 GB",
+            "calls": "100 Minuten",
+            "term": "1 Monat",
+            "network": "LTE",
+            "notice": "1 Monat",
+            "extra": "keins"
+          },
+          {
+            "id": "p5",
+            "provider": "Funkhaus",
+            "plan": "Spar 8",
+            "price": 9.99,
+            "data": "8 GB",
+            "calls": "300 Minuten",
+            "term": "12 Monate",
+            "network": "LTE",
+            "notice": "3 Monate",
+            "extra": "Musik"
+          },
+          {
+            "id": "p6",
+            "provider": "Tellio",
+            "plan": "Max",
+            "price": 34.99,
+            "data": "unbegrenzt",
+            "calls": "Flatrate",
+            "term": "24 Monate",
+            "network": "5G",
+            "notice": "1 Monat",
+            "extra": "Hotspot"
+          }
+        ]
+      }
+    }
+  },
+  "message": "die kachel mit den tarifen kann man auf dem handy gar nicht lesen, da ist alles gequetscht. mach das mal ordentlich, ich will alle angaben sehen ohne zur seite zu wischen",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "tile-changed",
+      "tile": "plans"
+    },
+    {
+      "check": "data-unchanged",
+      "tile": "plans"
+    },
+    {
+      "check": "no-problems"
+    }
+  ],
+  "look": [
+    {
+      "reads": [
+        "Nordfunk",
+        "Basis L",
+        "14,99",
+        "12 GB",
+        "Flatrate",
+        "24 Monate",
+        "LTE",
+        "3 Monate",
+        "Roaming"
+      ],
+      "at": "phone"
+    },
+    {
+      "reads": [
+        "Zweitkarte",
+        "unbegrenzt",
+        "Hotspot"
+      ],
+      "at": "phone"
+    },
+    {
+      "shows": "Roaming"
+    }
+  ]
+}
