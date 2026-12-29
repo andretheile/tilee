@@ -13,11 +13,15 @@ import { parseArgs } from 'node:util';
 const ACTIONS = { shell: 'bash', subagent: 'task' };
 /** Rules of the first that the second knows nothing of. It has nothing that ends a call made three times. */
 const GONE = ['doom_loop'];
+/** What the first does not offer the model whatever its rules allow, as a local model comes with no search of the web. */
+const NEVER = ['websearch'];
 
 /** The rules of the first as those of the second. In both the last that fits decides. */
 export function permissions(rules) {
   const action = (name) => Object.keys(ACTIONS).find((its) => ACTIONS[its] === name) ?? name;
-  return Object.entries(rules).filter(([name]) => !GONE.includes(name)).map(([name, effect]) => ({ action: action(name), resource: '*', effect }));
+  return Object.entries(rules)
+    .filter(([name]) => !GONE.includes(name))
+    .map(([name, effect]) => ({ action: action(name), resource: '*', effect: NEVER.includes(name) ? 'deny' : effect }));
 }
 
 /** The settings with the model, as each of the two reads them. */
