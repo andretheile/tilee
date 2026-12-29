@@ -79,6 +79,8 @@ struct Inner {
 
 /// The one that `MODEL_URL` names.
 struct Program {
+    /// What its model is called there, and how many tokens that reads.
+    serves: (ServedName, u32),
     net: Net,
     at: Url,
     /// The header by which it knows the hub, where it asks for one.
@@ -93,7 +95,8 @@ pub struct ModelsChanged;
 impl Models {
     /// The model that the operator set up, if they did, and those that administrators added.
     pub fn read(kit: &Arc<Kit>, env: &Env, net: &Net) -> Result<Self, Wrong> {
-        let (program, serves) = Program::read(env, net)?.unzip();
+        let program = Program::read(env, net)?;
+        let serves = program.as_ref().map(|program| program.serves.clone());
         let provider = Provider::read(kit, env, net)?;
         let keeps = kit.change_all(move |everyone| {
             store::has_program(everyone, serves.as_ref().map(|(name, context)| (name, *context)))?;
@@ -165,7 +168,7 @@ impl Models {
         let (answer, held): (Told, Box<dyn std::any::Any + Send>) = match (&offer.on, &offer.needs.paid, &self.0.program) {
             (_, Some(paid), _) => {
                 let (ask, bill) = self.0.provider.question(offer, paid, account, body, turn).await?;
-                (Told::Service(self.asks(&self.0.provider.net, ask).await?, Some(bill)), Box::new(here))
+                (Told::Service(self.asks(&self.0.provider.net, ask).await?, Some(Box::new(bill))), Box::new(here))
             }
             (On::Computer { .. }, ..) => {
                 let (answer, place) = self.0.computers.asks(offer.id, written(&body)?).await?;
@@ -218,8 +221,7 @@ impl Models {
 }
 
 impl Program {
-    /// The program, with the name of its model there and how many tokens that reads.
-    fn read(env: &Env, net: &Net) -> Result<Option<(Self, (ServedName, u32))>, Wrong> {
+    fn read(env: &Env, net: &Net) -> Result<Option<Self>, Wrong> {
         let Some(mut at) = env.service("MODEL_URL", "http://board-model:8080")? else { return Ok(None) };
         at.set_path("v1/chat/completions");
         let name = env.get("MODEL_NAME").ok_or_else(|| Wrong("MODEL_URL is set without MODEL_NAME, the name of the model that is there, such as qwen3.5:32b".into()))?;
@@ -230,7 +232,7 @@ impl Program {
         let places = env.count("MODEL_AT_ONCE", 1, 1000, 1)?;
         let (Ok(context), Ok(places)) = (context.try_into(), places.try_into()) else { unreachable!("they are not that large") };
         let key = env.get("MODEL_KEY_FILE").map(read_key).transpose()?;
-        Ok(Some((Self { net: net.clone(), at, key, places: Arc::new(Semaphore::new(places)) }, (name, context))))
+        Ok(Some(Self { serves: (name, context), net: net.clone(), at, key, places: Arc::new(Semaphore::new(places)) }))
     }
 }
 

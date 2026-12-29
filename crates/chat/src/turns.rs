@@ -303,8 +303,11 @@ pub(crate) fn stop(run: &str) -> Trigger {
     Trigger::new(RunCancel { run: Id::made(run) })
 }
 
-/// The agent that does the run and with what, or why it never begins. All that may have changed while it waited is asked again.
-fn its_agent<'a>(own: &Own<'_>, kept: &Kept, message: Option<&Message>, between: &'a Between) -> Answer<Result<(Agent, Setting, Option<&'a Offer>), RunError>> {
+/// The agent that does a run, how it is set, and the server's model for it where that is the server's AI.
+type Does<'a> = (Agent, Setting, Option<&'a Offer>);
+
+/// Who does the run, or why it never begins. All that may have changed while it waited is asked again.
+fn its_agent<'a>(own: &Own<'_>, kept: &Kept, message: Option<&Message>, between: &'a Between) -> Answer<Result<Does<'a>, RunError>> {
     let run = &kept.run;
     let Ok(agent) = run.agent.parse::<Agent>() else {
         // It never goes to another one than the person chose.

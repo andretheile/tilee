@@ -320,7 +320,7 @@ impl Listed {
 
 impl Priced {
     /// Keeps it as one of the server's, for `dollars` an account and month.
-    pub(crate) fn is_added(self, everyone: &Everyone<'_>, dollars: u32) -> Answer<Id> {
+    pub(crate) fn joins(self, everyone: &Everyone<'_>, dollars: u32) -> Answer<Id> {
         // Without its maker, whom nobody needs to type.
         let name = self.model.rsplit('/').next().unwrap_or_default().to_owned();
         let name = ServedName::try_from(name).unwrap_or_else(|_| self.model.clone());

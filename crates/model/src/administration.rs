@@ -172,7 +172,7 @@ impl Models {
         } else if store::key(everyone)?.is_none() {
             return Err(Refusal::invalid("key_missing", "a paid model needs a key from OpenRouter"));
         }
-        priced.is_added(everyone, is_limit(dollars)?)?;
+        priced.joins(everyone, is_limit(dollars)?)?;
         tells(&self.0.kit, everyone, Vec::new())
     }
 

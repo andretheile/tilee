@@ -31,7 +31,7 @@ const WAITS: &[u8] = b": waits\n";
 /// An answer that has begun, of whatever has the model.
 pub(crate) enum Told {
     /// With what it costs, where it is paid.
-    Service(tilee_net::Answer, Option<Bill>),
+    Service(tilee_net::Answer, Option<Box<Bill>>),
     Computer(computers::Told),
 }
 
