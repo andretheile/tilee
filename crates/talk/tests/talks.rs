@@ -56,7 +56,7 @@ const DONE: &str = "data: [DONE]\n\n";
 fn model(asked: &Asked) -> Reply {
     let last = messages(asked).pop().unwrap();
     Reply::Slowly(match last.trim_start_matches("user: ") {
-        asks if asks.starts_with("Give this conversation a title") => {
+        asks if asks.starts_with("Give this conversation a title") || asks.starts_with("Gib diesem Gespräch einen Titel") => {
             // It thinks before that too, and does not always say a title.
             let says = if messages(asked)[1] == "user: What do you call this?" { NO_TITLE } else { TITLE };
             vec![(MOMENT, THINKS), (MOMENT, says), (MOMENT, ENDS), (MOMENT, DONE)]
@@ -239,6 +239,8 @@ async fn the_model_gives_a_conversation_its_title_unless_its_person_did() {
     assert_eq!(hub.titles("anna").await, ["A warm welcome"]);
     // It was asked with all that it had read before.
     assert_eq!(messages(&hub.service.asked()[1])[1..3], ["user: Is anybody there?", "assistant: Hello you 🎈"]);
+    // In the language of its person.
+    assert!(messages(&hub.service.asked()[1])[3].starts_with("user: Gib diesem Gespräch einen Titel"));
     hub.clock.move_by(1000);
     hub.does("anna", "POST", "/api/talks/talk0002/lines", json!({ "id": "line0001", "text": "One more" })).await;
     hub.does("anna", "PATCH", "/api/talks/talk0002", json!({ "title": "  Mine \n" })).await;
