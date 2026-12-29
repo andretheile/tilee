@@ -21,6 +21,14 @@ serde_json.workspace = true
 tilee-setup.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
 
+# The window of its own. Linux has no engine that is sure to be there, so its page opens in the browser.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+tao = { version = "0.38", default-features = false, features = ["rwh_06"] }
+wry = { version = "0.58", default-features = false, features = ["os-webview"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = { version = "0.22", default-features = false }
+
 [dev-dependencies]
 tempfile.workspace = true
 

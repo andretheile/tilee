@@ -1,12 +1,13 @@
 // Somebody opens the installer on their computer and clicks their way to a Tilee of their own. It is a real one, on
 // the computer this runs on: the program as it is downloaded, Docker from Docker itself where there is none, the
-// images of these files (INSTALLER_IMAGES) or of the newest release, and what a person sees in a browser. README.md says how to run it.
+// images of these files (INSTALLER_IMAGES) or of the newest release, and what a person sees: on Windows the program's
+// own window, elsewhere its page in a browser. README.md says how to run it.
 
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { type BrowserContext, chromium, expect, test, type Page } from '@playwright/test';
 
 /** The program to try, and an archive of `docker save` with the four images it is to use: without one, those of the newest release. */
 const PROGRAM = process.env.INSTALLER ?? '';
@@ -18,21 +19,24 @@ const DOCKER = {
   win32: 'C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe',
 }[process.platform as string] ?? 'docker';
 
+/**
+ * The window's engine is a Chromium on Windows, which can be spoken to at this port: a policy of the machine tells it so
+ * (installer.yml). For a program with an administrator's rights, as here, it heeds no variable. That of a Mac cannot
+ * be spoken to at all (on-a-mac.sh).
+ */
+const IN_WINDOW = process.platform === 'win32';
+const ENGINE = 9333;
+
 const minutes = (n: number) => ({ timeout: n * 60_000 });
 
 test.skip(PROGRAM === '', 'INSTALLER names the program to try');
 
 test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
-  let page = await context.newPage();
-  const images = IMAGES ? { TILEE_SERVER_IMAGE: 'board-server:latest', TILEE_IMAGES: 'here' } : {};
-  const installer = spawn(PROGRAM, ['--no-browser'], { env: { ...process.env, ...images }, stdio: ['ignore', 'pipe', 'inherit'] });
-  const address = await new Promise<string>((said, failed) => {
-    installer.stdout.once('data', (line: Buffer) => said(line.toString().trim()));
-    installer.once('exit', (code) => failed(new Error(`the installer ended with ${code}`)));
-  });
-  const ended = new Promise((done) => installer.once('exit', done));
+  const { installer, address, ended, page: opened } = await opens(context, IMAGES ? { TILEE_SERVER_IMAGE: 'board-server:latest', TILEE_IMAGES: 'here' } : {});
+  let page = opened;
   try {
-    await page.goto(address);
+    await expect(page.getByRole('button', { name: 'Go on' })).toBeVisible();
+    windows('opened');
     await press(page, 'Go on');
     await docker(page);
 
@@ -40,11 +44,15 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     // What this computer calls its person stands there already.
     await expect(page.getByRole('textbox', { name: /^Your own user name here/ })).not.toHaveValue('', minutes(5));
     await fill(page, /^Your own user name here/, 'mira');
-    // Somebody takes the page for a leftover and closes it: what was begun goes on, and is there again.
-    await expect(page.getByText(/^This page is Tilee Server: leave it open/)).toBeVisible();
-    await page.close();
-    page = await context.newPage();
-    await page.goto(address);
+    // Somebody takes it for a leftover and closes it: what was begun goes on, and is there again.
+    if (IN_WINDOW) {
+      await goesAsideAndComesBack(page, installer.pid!);
+    } else {
+      await expect(page.getByText(/^This page is Tilee Server: leave it open/)).toBeVisible();
+      await page.close();
+      page = await context.newPage();
+      await page.goto(address);
+    }
     const open = page.getByRole('link', { name: 'Open' });
     await expect(open.or(page.getByRole('button', { name: 'Try again' })), 'the server starts').toBeVisible(minutes(15));
 
@@ -53,9 +61,16 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     await press(page, 'What else you can do');
     await choose(page, /^Your Tilee .* You have no account there yet\. What next\?$/, /^Make my own account/);
     await expect(page.getByText(/^This link is your own way in: .* An earlier one leads nowhere now\.$/)).toBeVisible(minutes(2));
-    const opened = context.waitForEvent('page');
+    const inBrowser = IN_WINDOW ? context.newPage() : context.waitForEvent('page');
     await open.last().click();
-    const board = await opened;
+    const board = await inBrowser;
+    if (IN_WINDOW) {
+      // The person's own browser has it now, and this one after it.
+      await board.goto((await open.last().getAttribute('href'))!);
+      windows('the link');
+      expect(page.url()).toBe(address);
+      expect(OWN_PLACE.every(fs.existsSync), 'it is in the Start menu').toBe(true);
+    }
     await board.getByLabel('Your name').fill('Mira');
     await board.getByLabel('Password').fill('correct horse battery staple');
     await board.getByRole('button', { name: 'Create my board' }).click();
@@ -78,27 +93,156 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     await press(page, 'What else you can do');
     await choose(page, /What next\?$/, 'Remove Tilee completely');
     await expect(page.getByText(/^This deletes your Tilee from this machine, for good: .* \(mira\)/)).toBeVisible(minutes(2));
-    await choose(page, 'Back up before that?', 'No backup');
-    await fill(page, /^This cannot be undone\. Type DELETE/, 'DELETE');
-    await expect(page.getByText('Your Tilee is deleted.')).toBeVisible(minutes(5));
-    await expect(page.getByRole('button', { name: 'Set it up anew' })).toBeVisible();
-    // The volume of the program that did it goes a moment after it.
-    const left = () => [
-      inDocker('container', 'ls', '--all', '--format', '{{.Names}}'),
-      inDocker('volume', 'ls', '--format', '{{.Name}}'),
-      inDocker('network', 'ls', '--format', '{{.Name}}'),
-      inDocker('image', 'ls', '--format', '{{.Repository}}'),
-    ].flatMap((names) => names.split('\n')).filter((name) => /^board-|^tilee$|\/tilee/.test(name));
-    await expect.poll(left, minutes(1)).toEqual([]);
+    await deletes(page);
+    await nothingIsLeft();
     expect(fs.readdirSync(backups)).not.toEqual([]);
 
-    await press(page, 'Close');
-    await expect(page.getByText('You can close this page.')).toBeVisible();
+    await closes(page);
+    if (!IN_WINDOW) await expect(page.getByText('You can close this page.')).toBeVisible();
+    await ended;
+    if (IN_WINDOW) await expect.poll(() => OWN_PLACE.filter(fs.existsSync), minutes(1)).toEqual([]);
+  } finally {
+    installer.kill();
+  }
+});
+
+// The setup of an earlier release lies there still, and the new program does not go on with that one.
+test('a computer with an earlier release gets the newest setup, which can take all of it away', async ({ context }) => {
+  const image = 'ghcr.io/andretheile/tilee-server';
+  const before = await opens(context, { TILEE_SERVER_IMAGE: `${image}:0.6.8` });
+  try {
+    await press(before.page, 'Go on');
+    await docker(before.page, 'Where is this machine?', '');
+    await choose(before.page, 'Where is this machine?', /^At home/);
+    await choose(before.page, 'How do people get to your Tilee?', /^Only in your home network/);
+    await fill(before.page, /^This machine's address in your home network/, 'localhost');
+    await fill(before.page, /^Your own user name here/, 'mira');
+    await choose(before.page, 'Is that right?', 'Yes');
+    if (IN_WINDOW) await goesAsideAndComesBack(before.page, before.installer.pid!);
+    await expect(before.page.getByRole('link', { name: 'Open' })).toBeVisible(minutes(15));
+    await closes(before.page);
+    await before.ended;
+  } finally {
+    before.installer.kill();
+  }
+  inDocker('tag', `${image}:0.6.8`, `${image}:latest`);
+
+  const { installer, page, ended } = await opens(context, {});
+  try {
+    // It begins with that by itself.
+    await choose(page, /^Your Tilee 0\.6\.8 is at http:\/\/localhost:4400\./, 'Remove Tilee completely');
+    expect(inDocker('image', 'inspect', '--format', '{{index .Config.Labels "org.opencontainers.image.version"}}', `${image}:latest`).trim()).not.toBe('0.6.8');
+    await deletes(page);
+    await nothingIsLeft();
+    await closes(page);
     await ended;
   } finally {
     installer.kill();
   }
 });
+
+/** The program, opened with these variables, and its page. */
+async function opens(context: BrowserContext, images: Record<string, string>) {
+  // The engine of one before it ends a moment after it.
+  if (IN_WINDOW) await expect.poll(() => fetch(`http://127.0.0.1:${ENGINE}/json/version`).then(() => true, () => false), minutes(1)).toBe(false);
+  const installer = spawn(PROGRAM, IN_WINDOW ? [] : ['--no-browser'], { env: { ...process.env, ...images }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const address = await new Promise<string>((said, failed) => {
+    installer.stdout.once('data', (line: Buffer) => said(line.toString().trim()));
+    installer.once('exit', (code) => failed(new Error(`the installer ended with ${code}`)));
+  });
+  const ended = new Promise((done) => installer.once('exit', done));
+  const page = IN_WINDOW ? await inWindow(address) : await context.newPage();
+  if (!IN_WINDOW) await page.goto(address);
+  return { installer, address, ended, page };
+}
+
+/** A window can be gone before the click on that is through. */
+async function closes(page: Page): Promise<void> {
+  await press(page, 'Close').catch((error: unknown) => {
+    if (!page.isClosed()) throw error;
+  });
+}
+
+async function deletes(page: Page): Promise<void> {
+  await choose(page, 'Back up before that?', 'No backup');
+  await fill(page, /^This cannot be undone\. Type DELETE/, 'DELETE');
+  await expect(page.getByText('Your Tilee is deleted.')).toBeVisible(minutes(5));
+  await expect(page.getByRole('button', { name: 'Set it up anew' })).toBeVisible();
+}
+
+/** The volume of the program that did it goes a moment after it. */
+async function nothingIsLeft(): Promise<void> {
+  const left = () => [
+    inDocker('container', 'ls', '--all', '--format', '{{.Names}}'),
+    inDocker('volume', 'ls', '--format', '{{.Name}}'),
+    inDocker('network', 'ls', '--format', '{{.Name}}'),
+    inDocker('image', 'ls', '--format', '{{.Repository}}'),
+  ].flatMap((names) => names.split('\n')).filter((name) => /^board-|^tilee$|\/tilee/.test(name));
+  await expect.poll(left, minutes(1)).toEqual([]);
+}
+
+/** The page in the program's window. */
+async function inWindow(address: string): Promise<Page> {
+  let page: Page | undefined;
+  try {
+    await expect(async () => {
+      const engine = await chromium.connectOverCDP(`http://127.0.0.1:${ENGINE}`);
+      page = engine.contexts().flatMap((context) => context.pages()).find((one) => one.url() === address);
+      expect(page).toBeDefined();
+    }).toPass(minutes(1));
+  } catch (error) {
+    windows('no window');
+    throw error;
+  }
+  return page!;
+}
+
+/** Where the program stays on Windows: its folder, and its entry in the Start menu. */
+const OWN_PLACE = IN_WINDOW
+  ? [path.join(process.env.LOCALAPPDATA!, 'Programs', 'Tilee Server'), path.join(process.env.APPDATA!, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Tilee Server.lnk')]
+  : [];
+
+/** Closed while something is at work, the window is only in the taskbar, and opened once more it is the same one. */
+async function goesAsideAndComesBack(page: Page, program: number): Promise<void> {
+  await expect(page.getByText(/^You can put this window aside/)).toBeVisible();
+  // As the button at its corner does.
+  itsWindow(program, '[Tilee.Windows]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)');
+  const isAside = () => itsWindow(program, '[Tilee.Windows]::IsIconic($window)');
+  await expect.poll(isAside, { message: 'it is put aside' }).toBe('True');
+  windows('put aside');
+  execFileSync(PROGRAM);
+  await expect.poll(isAside, { message: 'it is there again' }).toBe('False');
+}
+
+/**
+ * What Windows says to `asks` about the program's `$window`. What Get-Process calls its main window will not do: the
+ * program has another one, which is made not to be seen.
+ */
+function itsWindow(program: number, asks: string): string {
+  const script = `$ProgressPreference = 'SilentlyContinue'
+Add-Type -Namespace Tilee -Name Windows -MemberDefinition @'
+public delegate bool Each(IntPtr window, IntPtr more);
+[DllImport("user32.dll")] public static extern bool EnumWindows(Each each, IntPtr more);
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint program);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+[DllImport("user32.dll")] public static extern int GetWindowTextLength(IntPtr window);
+[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
+[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr one, IntPtr two);
+public static IntPtr Of(uint program) {
+  IntPtr found = IntPtr.Zero;
+  EnumWindows((window, more) => {
+    uint its;
+    GetWindowThreadProcessId(window, out its);
+    if (its == program && IsWindowVisible(window) && GetWindowTextLength(window) > 0) found = window;
+    return found == IntPtr.Zero;
+  }, IntPtr.Zero);
+  return found;
+}
+'@
+$window = [Tilee.Windows]::Of(${program})
+if ($window -eq [IntPtr]::Zero) { 'no window' } else { ${asks} }`;
+  return execFileSync('powershell.exe', ['-NoProfile', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { encoding: 'utf8' }).trim();
+}
 
 /** What Docker says. On Linux the session of this test is from before its person was allowed to use it. */
 function inDocker(...words: string[]): string {
@@ -106,21 +250,21 @@ function inDocker(...words: string[]): string {
   return execFileSync(command[0]!, command.slice(1), { encoding: 'utf8' });
 }
 
-/** Docker is there, or gets there; and then the images are, which a release would fetch. */
-async function docker(page: Page): Promise<void> {
-  const first = page.getByRole('group', { name: 'How do people get to your Tilee?' });
+/** Docker is there, or gets there, up to the first question; and then the images are, which a release would fetch. */
+async function docker(page: Page, question = 'How do people get to your Tilee?', images = IMAGES): Promise<void> {
+  const first = page.getByRole('group', { name: question });
   const install = page.getByRole('button', { name: 'Install Docker', exact: true });
   await expect(first.or(install)).toBeVisible(minutes(10));
   if (await first.isVisible()) return;
   await install.click();
-  if (!IMAGES) {
+  if (!images) {
     await expect(first, 'Docker is installed, runs and has fetched the program that asks').toBeVisible(minutes(25));
     return noOtherWindow();
   }
   // Of the images this tries, none has been published.
   await expect(page.getByText('Is this computer connected to the internet?').or(page.getByText(/^Docker was started and does not answer/)), 'Docker is installed and runs').toBeVisible(minutes(25));
   await noOtherWindow();
-  console.log(inDocker('load', '--input', IMAGES));
+  console.log(inDocker('load', '--input', images));
   await press(page, 'Try again');
 }
 
@@ -128,8 +272,13 @@ async function docker(page: Page): Promise<void> {
 async function noOtherWindow(): Promise<void> {
   // It opens a moment after Docker answers.
   await new Promise((done) => setTimeout(done, 30_000));
-  const screen = test.info().outputPath('what-the-computer-shows.png');
-  const windows = {
+  expect(windows('Docker runs')).not.toMatch(/Docker Desktop|Windows Subsystem for Linux/);
+}
+
+/** Takes a picture of everything that this computer shows, and says which windows are open. */
+function windows(when: string): string {
+  const screen = test.info().outputPath(`${when}.png`);
+  const looks = {
     darwin: () => {
       execFileSync('/usr/sbin/screencapture', ['-x', screen]);
       return execFileSync('/usr/bin/osascript', ['-e', 'tell application "System Events" to get name of windows of (processes whose background only is false)'], { timeout: 20_000 });
@@ -139,15 +288,15 @@ async function noOtherWindow(): Promise<void> {
       return execFileSync('powershell.exe', ['-NoProfile', '-Command', `${picture}; Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ': ' + $_.MainWindowTitle }`]);
     },
   }[process.platform as string];
-  if (!windows) return;
+  if (!looks) return '';
   let open = '';
   try {
-    open = windows().toString();
+    open = looks().toString();
   } catch (error) {
     console.log(`The computer's windows could not be looked at: ${String(error)}`);
   }
-  console.log(`The windows that are open:\n${open}`);
-  expect(open).not.toMatch(/Docker Desktop|Windows Subsystem for Linux/);
+  console.log(`The windows that are open (${when}):\n${open}`);
+  return open;
 }
 
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).last().click(minutes(5));

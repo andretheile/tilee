@@ -31,6 +31,8 @@ struct State {
     heard: Instant,
     /// It said that it closes, with so many events of the round so far.
     left: Option<usize>,
+    /// Its window was put aside, with so many events of the round so far.
+    aside: Option<usize>,
 }
 
 /// How long the program stays when it hears nothing of the page and nothing is at work.
@@ -63,7 +65,7 @@ pub struct News {
 
 impl Default for Talk {
     fn default() -> Self {
-        let state = State { german: false, has_tilee: None, round: 0, running: false, events: Vec::new(), open: None, heard: Instant::now(), left: None };
+        let state = State { german: false, has_tilee: None, round: 0, running: false, events: Vec::new(), open: None, heard: Instant::now(), left: None, aside: None };
         Self { state: Mutex::new(state), grown: watch::channel(()).0 }
     }
 }
@@ -109,6 +111,11 @@ impl Talk {
             state.open = None;
             state.events.push(json!({ "type": "end", "code": code, "gone": gone }));
         });
+    }
+
+    /// The last round took Tilee away from this computer, and none has begun since.
+    pub fn is_gone(&self) -> bool {
+        self.state().events.last().is_some_and(|last| last["type"] == "end" && last["gone"] == true)
     }
 
     pub fn tell(&self, event: impl Serialize) {
@@ -194,7 +201,18 @@ impl Talk {
     pub fn is_awaited(&self) {
         let mut state = self.state();
         state.heard = Instant::now();
-        state.left = None;
+        (state.left, state.aside) = (None, None);
+    }
+
+    /// Somebody closes the window of the page. While something is at work it is only put aside, and stays in sight:
+    /// `calls_back` says when it is needed again.
+    pub fn goes_aside(&self) -> bool {
+        let mut state = self.state();
+        let is_at_work = state.running && state.open.is_none();
+        if is_at_work {
+            state.aside = Some(state.events.len());
+        }
+        is_at_work
     }
 
     /// Whether nobody is there any more and nothing is at work. Work goes on without somebody who watches, and what
@@ -210,15 +228,15 @@ impl Talk {
         (!state.running || state.open.is_some()) && state.heard.elapsed() > patience
     }
 
-    /// Whether the page was closed while something was at work that has come to a question or its end since: then it has
-    /// to open again. Said once.
+    /// Whether the page was closed, or its window put aside, while something was at work that has come to a question or
+    /// its end since: then it has to open again. Said once. A page that closes may only be loaded anew, for so long.
     pub fn calls_back(&self, after: Duration) -> bool {
         let mut state = self.state();
-        let has_news = state.left.is_some_and(|seen| seen < state.events.len()) && (!state.running || state.open.is_some());
-        let calls = has_news && state.heard.elapsed() > after;
+        let has_news = |seen: Option<usize>| seen.is_some_and(|seen| seen < state.events.len()) && (!state.running || state.open.is_some());
+        let calls = has_news(state.aside) || has_news(state.left) && state.heard.elapsed() > after;
         if calls {
             state.heard = Instant::now();
-            state.left = None;
+            (state.left, state.aside) = (None, None);
         }
         calls
     }
@@ -356,5 +374,31 @@ mod tests {
         assert!(!talk.calls_back(NOW), "once");
         talk.leaves();
         assert!(!talk.calls_back(NOW), "whoever closes it at the end has seen that");
+    }
+
+    /// The page in a window that was put aside goes on listening, unlike one that was closed.
+    #[tokio::test]
+    async fn a_window_goes_aside_while_something_is_at_work_and_comes_back() {
+        let talk = Arc::new(Talk::default());
+        assert!(!talk.goes_aside(), "there is nothing to wait for");
+        talk.begin(false);
+        assert!(talk.goes_aside());
+        talk.tell(json!({ "type": "step", "text": "Installing Docker" }));
+        talk.news(1, 0, NOW).await;
+        assert!(!talk.calls_back(NOW), "work goes on");
+        let asks = tokio::spawn({
+            let talk = talk.clone();
+            async move { talk.ask(json!({ "type": "question", "kind": "text", "back": true })).await }
+        });
+        talk.news(1, 1, Duration::from_secs(600)).await;
+        assert!(talk.calls_back(Duration::from_secs(600)));
+        assert!(!talk.calls_back(NOW), "once");
+        assert!(!talk.goes_aside(), "it is the person's turn, so closing closes");
+        talk.answer(1, 1, "ann");
+        asks.await.unwrap();
+        assert!(talk.goes_aside());
+        talk.is_awaited();
+        talk.end(0, false);
+        assert!(!talk.calls_back(NOW), "somebody has opened it again meanwhile");
     }
 }

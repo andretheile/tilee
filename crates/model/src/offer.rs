@@ -64,8 +64,6 @@ pub(crate) struct Needs {
     pub asks: ServedName,
     /// How many tokens a conversation and its next answer have together. None while nobody can know.
     pub context: Option<u32>,
-    /// The word by which it is told to answer at once, without thinking.
-    pub at_once: Option<String>,
     pub paid: Option<store::Paid>,
 }
 
@@ -139,7 +137,7 @@ impl Models {
 
     fn offer(&self, everyone: &Everyone<'_>, account: &str, kept: Kept) -> Answer<Option<Offer>> {
         let Kept { id, has, serves: Some(Serves { name, asks, context }), .. } = kept else { return Ok(None) };
-        let mut needs = Needs { asks, context, at_once: Some(NONE.to_owned()), paid: None };
+        let mut needs = Needs { asks, context, paid: None };
         let (on, stands) = match has {
             Has::Program => (On::Server, Stands::There),
             Has::Computer { name, .. } => {
@@ -153,7 +151,6 @@ impl Models {
             Has::Provider(of) => {
                 let stands = if paid::is_spent(&of, store::spent(everyone, id, account)?) { Stands::Spent } else { Stands::There };
                 let on = On::Provider { maker: of.maker.clone(), dollars: of.dollars };
-                needs.at_once.clone_from(&of.at_once);
                 needs.paid = Some(of);
                 (on, stands)
             }
@@ -161,6 +158,3 @@ impl Models {
         Ok(Some(Offer { model: name, on, stands, id, needs }))
     }
 }
-
-/// How programs that have an open model are told not to think.
-const NONE: &str = "none";

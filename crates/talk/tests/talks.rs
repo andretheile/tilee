@@ -50,12 +50,17 @@ const THINKS: &str = "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"Hm
 const ENDS: &str = "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n";
 const TOO_LONG: &str = "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"length\"}]}\n\n";
 const TITLE: &str = "data: {\"choices\":[{\"delta\":{\"content\":\"\\\"A warm welcome\\\"\"}}]}\n\n";
+const NO_TITLE: &str = "data: {\"choices\":[{\"delta\":{\"content\":\"There is a lot that one could call this, and before I choose I would like to go through all of it with you, one by one, from the beginning.\"}}]}\n\n";
 const DONE: &str = "data: [DONE]\n\n";
 
 fn model(asked: &Asked) -> Reply {
     let last = messages(asked).pop().unwrap();
     Reply::Slowly(match last.trim_start_matches("user: ") {
-        asks if asks.starts_with("Give this conversation a title") => vec![(MOMENT, TITLE), (MOMENT, ENDS), (MOMENT, DONE)],
+        asks if asks.starts_with("Give this conversation a title") || asks.starts_with("Gib diesem Gespräch einen Titel") => {
+            // It thinks before that too, and does not always say a title.
+            let says = if messages(asked)[1] == "user: What do you call this?" { NO_TITLE } else { TITLE };
+            vec![(MOMENT, THINKS), (MOMENT, says), (MOMENT, ENDS), (MOMENT, DONE)]
+        }
         "Think." => vec![(MOMENT, THINKS), (MOMENT, THINKS), (MOMENT, HELLO), (MOMENT, ENDS), (MOMENT, DONE)],
         "Go on for ever." => vec![(MOMENT, HELLO), (LONG, DONE)],
         "Say a lot." => vec![(MOMENT, HELLO), (MOMENT, TOO_LONG), (MOMENT, DONE)],
@@ -234,6 +239,8 @@ async fn the_model_gives_a_conversation_its_title_unless_its_person_did() {
     assert_eq!(hub.titles("anna").await, ["A warm welcome"]);
     // It was asked with all that it had read before.
     assert_eq!(messages(&hub.service.asked()[1])[1..3], ["user: Is anybody there?", "assistant: Hello you 🎈"]);
+    // In the language of its person.
+    assert!(messages(&hub.service.asked()[1])[3].starts_with("user: Gib diesem Gespräch einen Titel"));
     hub.clock.move_by(1000);
     hub.does("anna", "POST", "/api/talks/talk0002/lines", json!({ "id": "line0001", "text": "One more" })).await;
     hub.does("anna", "PATCH", "/api/talks/talk0002", json!({ "title": "  Mine \n" })).await;
@@ -246,6 +253,10 @@ async fn the_model_gives_a_conversation_its_title_unless_its_person_did() {
     assert_eq!((hub.titles("anna").await, hub.service.asked().len()), (vec!["A warm welcome".into(), "Mine".into()], before + 1));
     assert_eq!(messages(hub.service.asked().last().unwrap())[1..], ["user: Is anybody there?", "assistant: Hello you 🎈", "user: And now?"]);
     assert_eq!(hub.refuses("anna", "PATCH", "/api/talks/talk0002", json!({ "title": " " })).await, "400 invalid_body");
+    // What says more than a title is none.
+    hub.clock.move_by(1000);
+    hub.says("talk0003", "line0001", "What do you call this?").await;
+    assert_eq!(hub.titles("anna").await[0], "What do you call this?");
 }
 
 #[tokio::test]
@@ -338,10 +349,10 @@ async fn it_says_that_it_thinks_and_not_what() {
 async fn a_conversation_goes_with_the_answer_that_is_written() {
     let hub = Hub::new().await;
     let mut page = hub.answers("anna", "GET", "/api/talks/events", Value::Null).await;
-    for talk in ["talk0001", "talk0002"] {
-        hub.does("anna", "POST", &format!("/api/talks/{talk}/lines"), json!({ "id": "line0001", "text": "Go on for ever." })).await;
-    }
+    hub.does("anna", "POST", "/api/talks/talk0001/lines", json!({ "id": "line0001", "text": "Go on for ever." })).await;
     hears(&mut page, "Hello").await;
+    hub.does("anna", "POST", "/api/talks/talk0002/lines", json!({ "id": "line0001", "text": "Go on for ever." })).await;
+    hears(&mut page, "\"state\":\"waits\"").await;
     hub.does("anna", "DELETE", "/api/talks/talk0001", Value::Null).await;
     // The other had to wait for it, and its account is deleted.
     hears(&mut page, "Hello").await;

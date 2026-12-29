@@ -398,7 +398,7 @@ async fn output(command: &mut Command) -> Result<Output> {
 }
 
 /// What a program said, or what it complained of.
-async fn said(command: &mut Command) -> Result<String> {
+pub(crate) async fn said(command: &mut Command) -> Result<String> {
     let ended = output(command).await?;
     if !ended.status.success() {
         let why = last_lines(&ended.stderr);
@@ -430,7 +430,7 @@ fn program_files() -> PathBuf {
     std::env::var_os("ProgramFiles").map_or_else(|| r"C:\Program Files".into(), PathBuf::from)
 }
 
-fn local_programs() -> PathBuf {
+pub(crate) fn local_programs() -> PathBuf {
     std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_default().join("Programs")
 }
 

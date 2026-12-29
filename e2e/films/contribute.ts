@@ -6,12 +6,11 @@ import type { Browser, Page } from '@playwright/test';
 const REPOSITORY = 'andretheile/tilee';
 
 /** Works today: README.md, "Run a server" and "Your AI and what it costs". */
-const WORKS = ['Apps on a server of your own', 'Open models that build them, through OpenCode'];
+const WORKS = ['Apps on a server of your own', 'Open models that build them, through OpenCode', 'The model on your own computer, for the whole server'];
 /** The open issues that keep it from being strong. */
 const TO_BUILD = [
-  { issue: 11, text: 'Connect an open model on the page, not in a terminal' },
-  { issue: 10, text: 'Use the model that runs on your own computer' },
   { issue: 14, text: 'Host open source programs that keep running' },
+  { issue: 5, text: 'Let a website you publish show live data' },
 ];
 
 const escape = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);

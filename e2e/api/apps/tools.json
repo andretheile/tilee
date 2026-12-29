@@ -59,9 +59,79 @@
     }
   },
   {
+    "name": "change_tile_data",
+    "title": "Change parts of a tile's data",
+    "description": "Changes parts of a tile's data, such as one item of a list, and leaves all the rest as it is. Read those parts first; keep the data's shape exactly and change only what the person asked for; pass the updated_at you read as base (null when the tile had no data). All the changes are made, or none. When someone changed the data meanwhile, nothing is written and the current data comes back: read those parts again, since items may have moved, and try again.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tile": {
+          "type": "string",
+          "pattern": "^(?:[a-z0-9][a-z0-9-]{0,39}|@([a-z0-9][a-z0-9_-]{0,39}(?:@[a-z0-9_.-]{1,253}(?::[1-9][0-9]{0,4})?)?)\\/([a-z0-9][a-z0-9-]{0,39}))$",
+          "description": "a tile of the person's own by its name, such as \"todo\", or one another person shares, as \"@owner/name\""
+        },
+        "changes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "add",
+                  "remove",
+                  "replace",
+                  "test"
+                ],
+                "description": "add puts value in: before the list's item at path, at the list's end with /items/-, or as the object's field at path. replace puts value in place of what is at path, and remove takes that away. test changes nothing, but unless value is what is at path, none of the changes is made: test an item's id or title before you replace or remove the item"
+              },
+              "path": {
+                "type": "string",
+                "maxLength": 500,
+                "description": "a JSON Pointer (RFC 6901), such as /items/0/done, in the data as the changes before this one left it"
+              },
+              "value": {
+                "description": "any JSON value; remove has none"
+              }
+            },
+            "required": [
+              "op",
+              "path"
+            ],
+            "additionalProperties": false
+          },
+          "description": "as in JSON Patch (RFC 6902)"
+        },
+        "base": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 40,
+          "description": "the updated_at of the data this change is based on, or null when the tile had none"
+        }
+      },
+      "required": [
+        "tile",
+        "changes",
+        "base"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "Change parts of a tile's data",
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
     "name": "write_tile_data",
     "title": "Replace a tile's data",
-    "description": "Replaces a tile's whole data. Read it first; keep its shape exactly and change only what the person asked for; pass the updated_at you read as base (null when the tile had no data). When someone changed it meanwhile, nothing is written and the current data comes back: apply the change to it and try again.",
+    "description": "Replaces a tile's whole data; to change only a part of it, use change_tile_data. Read it first; keep its shape exactly and change only what the person asked for; pass the updated_at you read as base (null when the tile had no data). When someone changed it meanwhile, nothing is written and the current data comes back: apply the change to it and try again.",
     "inputSchema": {
       "type": "object",
       "properties": {
