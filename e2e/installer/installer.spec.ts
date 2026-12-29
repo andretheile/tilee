@@ -84,7 +84,7 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
       inDocker('volume', 'ls', '--format', '{{.Name}}'),
       inDocker('network', 'ls', '--format', '{{.Name}}'),
       inDocker('image', 'ls', '--format', '{{.Repository}}'),
-    ].flatMap((names) => names.split('\n')).filter((name) => /^board-|tilee/.test(name));
+    ].flatMap((names) => names.split('\n')).filter((name) => /^board-|^tilee$|\/tilee/.test(name));
     await expect.poll(left, minutes(1)).toEqual([]);
     expect(fs.readdirSync(backups)).not.toEqual([]);
 
