@@ -25,16 +25,16 @@ function Way({ to, icon, name, about }: { to: string; icon: ReactNode; name: str
   const { host, origin } = window.location;
   return (
     <li>
-      <span className="two-links-icon" aria-hidden="true">
-        {icon}
-      </span>
-      <span className="two-links-text">
-        <span className="two-links-name">{name}</span>
-        <span className="two-links-about">{about}</span>
-        <a href={`${origin}${to}`} target={to === PLAIN_CHAT ? '_blank' : undefined} rel="noopener">
-          {to === '/' ? host : `${host}${to}`}
-        </a>
-      </span>
+      <a href={`${origin}${to}`} target={to === PLAIN_CHAT ? '_blank' : undefined} rel="noopener">
+        <span className="two-links-icon" aria-hidden="true">
+          {icon}
+        </span>
+        <span className="two-links-text">
+          <span className="two-links-name">{name}</span>
+          <span className="two-links-about">{about}</span>
+          <span className="two-links-address">{to === '/' ? host : `${host}${to}`}</span>
+        </span>
+      </a>
     </li>
   );
 }

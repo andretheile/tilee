@@ -271,7 +271,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     heading: 'account',
     icon: UserIcon,
     lead: (here) => (offersAccountSettings(here) ? t('Your account on this server: taking your tiles along, and deleting it.') : t('The code of this account’s tiles, to take along.')),
-    words: () => t('export zip backup data copy leave delete close account privacy link address plain chat#search'),
+    words: () => t('export zip backup data copy leave delete close account privacy#search'),
   },
   'sign-out': {
     heading: 'account',

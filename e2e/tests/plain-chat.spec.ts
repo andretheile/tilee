@@ -160,7 +160,7 @@ test('a new account learns of both links, and the board leads to the chat while 
   const phone = await world.page('rosa', PHONE);
   await phone.goto('/');
   const links = phone.getByTestId('two-links');
-  await expect(links.getByRole('link')).toHaveText([new URL(server.url).host, `${new URL(server.url).host}/chat`]);
+  await expect(links.locator('.two-links-address')).toHaveText([new URL(server.url).host, `${new URL(server.url).host}/chat`]);
   await fitsWidth(phone);
   const opened = phone.waitForEvent('popup');
   await links.getByRole('link').last().click();
@@ -169,9 +169,7 @@ test('a new account learns of both links, and the board leads to the chat while 
   const { page } = await world.user('sina', { name: 'Sina Example' });
   await page.goto('/');
   await expect(await menuEntry(page, 'Plain chat')).toHaveAttribute('href', '/chat');
-  await page.goto('/settings/account');
-  await expect(page.getByTestId('two-links')).toBeVisible();
-  await page.goto('/');
+  await page.keyboard.press('Escape');
 
   // An administrator keeps the model to others: the way there goes from the open page, and the chat says why.
   const chief = await world.page('chief');
