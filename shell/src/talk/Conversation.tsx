@@ -10,7 +10,7 @@ import { LoadingRows } from '../parts/Skeleton.tsx';
 import { useFollow } from '../parts/use-follow.ts';
 import { useAccount } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
-import { errorSentence, type TalkAnswer, type TalkLine } from '../server/index.ts';
+import { errorSentence, type ServerAi, type ServerAiStands, type TalkAnswer, type TalkLine } from '../server/index.ts';
 import { again, load, say, stop, thinks, useOpen } from './talks.ts';
 
 /** As much as the hub takes. */
@@ -21,24 +21,20 @@ const HEIGHT_MAX = 200;
 interface Props {
   /** Null for a new one. */
   talk: string | null;
-  /** What the server's model is called; null where the person may not use it, or there is none. */
-  model: string | null;
-  /** The computer that has it is not there. */
-  isAway: boolean;
-  /** That computer still fetches it for the first time. */
-  comes: boolean;
+  /** Whom they talk with; undefined where the person may not, or there is none. */
+  serverAi: ServerAi | undefined;
   onGo: (talk: string) => void;
 }
 
-export function Conversation({ talk, model, isAway, comes, onGo }: Props) {
+export function Conversation({ talk, serverAi, onGo }: Props) {
   const { lines, writes, failed, error, isLoaded } = useOpen(talk ?? '');
   const follow = useFollow([lines.length, writes?.text, writes?.state, failed]);
   useEffect(() => {
     if (talk !== null && !isLoaded) void load(talk);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it is opened
   }, [talk]);
-  const composer = model !== null && <Composer talk={talk} writes={writes !== null} isAway={isAway} comes={comes} onSent={() => (follow.atEnd.current = true)} onGo={onGo} />;
-  if (talk === null) return composer ? <Beginning model={model} composer={composer} /> : <NotForYou />;
+  const composer = serverAi && <Composer talk={talk} writes={writes !== null} stands={serverAi.stands} onSent={() => (follow.atEnd.current = true)} onGo={onGo} />;
+  if (talk === null) return serverAi ? <Beginning model={serverAi.model} composer={composer} /> : <NotForYou />;
   const isUnanswered = isLoaded && writes === null && lines.at(-1)?.role === 'person';
   return (
     <>
@@ -46,10 +42,10 @@ export function Conversation({ talk, model, isAway, comes, onGo }: Props) {
         <div className="talk-lines">
           {!isLoaded && (error === null ? <LoadingRows /> : <p className="talk-note">{errorSentence(error)}</p>)}
           {lines.map((line, i) => (
-            <Line key={line.id} line={line} onAgain={i === lines.length - 1 && line.role === 'answer' && writes === null && model !== null ? () => void again(talk) : null} />
+            <Line key={line.id} line={line} onAgain={i === lines.length - 1 && line.role === 'answer' && writes === null && serverAi ? () => void again(talk) : null} />
           ))}
           {writes && <Writes writes={writes} />}
-          {isUnanswered && model !== null && (
+          {isUnanswered && serverAi && (
             <div className="talk-failed" role="alert">
               <p>{failed === null ? t('There is no answer to this yet.') : errorSentence(failed)}</p>
               <button type="button" className="button button-small" onClick={() => void again(talk)}>
@@ -144,13 +140,12 @@ function Writes({ writes: { state, text } }: { writes: TalkAnswer }) {
 interface ComposerProps {
   talk: string | null;
   writes: boolean;
-  isAway: boolean;
-  comes: boolean;
+  stands: ServerAiStands;
   onSent: () => void;
   onGo: (talk: string) => void;
 }
 
-function Composer({ talk, writes, isAway, comes, onSent, onGo }: ComposerProps) {
+function Composer({ talk, writes, stands, onSent, onGo }: ComposerProps) {
   const field = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState('');
   const isThinking = thinks.use();
@@ -180,9 +175,9 @@ function Composer({ talk, writes, isAway, comes, onSent, onGo }: ComposerProps) 
         send();
       }}
     >
-      {(isAway || comes) && (
+      {stands !== 'there' && (
         <p className="talk-away" role="status">
-          {isAway
+          {stands === 'away'
             ? t('The computer that answers is switched off or asleep. Your question waits for you to ask it again once it is back.')
             : t('The computer that answers is still fetching its model, which can take an hour. Ask your question after that.')}
         </p>

@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{By, Caller, Clock, Kit, Log, Refusal, Run, RunKind, Tuning};
-use tilee_model::Model;
+use tilee_model::{Model, OfferChanged};
 use tilee_net::{Net, Parts};
 use tilee_stand_ins::{Asked, Reply, Web};
 use tokio::time::sleep;
@@ -168,10 +168,22 @@ async fn who_may_use_it_is_decided_for_the_server() {
     let service = service(|_| Reply::Slowly(vec![(MOMENT, DONE)])).await;
     let hub = Hub::new(&service, &[]).await;
     assert_eq!(hub.asks("bm_anna").await.0, 200);
-    hub.kit.change_all(|everyone| Ok((everyone.set_model_for_chosen(true)?, everyone.give_model("ben", true)?.unwrap()))).await.unwrap();
+    let gives = async |on: bool| {
+        let model = hub.model.clone();
+        hub.kit.change_all(move |everyone| model.gives(everyone, "ben", on)).await.unwrap().unwrap();
+    };
+    let (told, model) = (Arc::<Mutex<Vec<Vec<Arc<str>>>>>::default(), hub.model.clone());
+    let hears = Arc::clone(&told);
+    hub.kit.on(move |changed: &OfferChanged| hears.lock().unwrap().push(changed.accounts.clone()));
+    hub.kit.change_all(move |everyone| model.keeps_to_chosen(everyone, true)).await.unwrap();
+    gives(true).await;
     assert_eq!((hub.is_refused("bm_anna").await, hub.asks("bm_ben").await.0), ((403, "model_not_yours".into()), 200));
-    hub.kit.change_all(|everyone| Ok(everyone.give_model("ben", false)?.unwrap())).await.unwrap();
+    gives(false).await;
     assert_eq!(hub.is_refused("bm_ben").await.0, 403);
+    // It is as it was, of which nobody hears.
+    gives(false).await;
+    let all = ["anna", "ben", "carl"].map(Arc::from).to_vec();
+    assert_eq!(*told.lock().unwrap(), [all, vec!["ben".into()], vec!["ben".into()]]);
     // A run that has ended, a run's token, and nobody.
     for (key, code) in [("bm_over", "invalid_key"), ("br_anna", "token_not_allowed"), ("sk-1", "invalid_key"), ("", "invalid_key")] {
         assert_eq!(hub.is_refused(key).await.1, code, "{key}");

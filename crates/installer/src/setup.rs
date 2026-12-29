@@ -6,7 +6,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
-use serde_json::{Value, json};
+use serde_json::json;
+use tilee_setup::{Event, Question};
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::sync::mpsc;
 
@@ -39,37 +40,42 @@ impl Said<'_> {
         if self.german { de } else { en }.to_owned()
     }
     pub(crate) fn say(&self, en: &str, de: &str) {
-        self.talk.tell(json!({ "type": "say", "text": self.words(en, de) }));
+        self.talk.tell(Event::Say { text: self.words(en, de) });
     }
     fn stop(&self, en: &str, de: &str) {
-        self.talk.tell(json!({ "type": "stop", "text": self.words(en, de) }));
+        self.talk.tell(Event::Stop { text: self.words(en, de) });
     }
     /// Does something that takes a while, and shows it.
     pub(crate) async fn step<T>(&self, en: &str, de: &str, work: impl Future<Output = Result<T>>) -> Option<T> {
-        self.talk.tell(json!({ "type": "step", "text": self.words(en, de) }));
+        self.talk.tell(Event::Step { text: self.words(en, de) });
         match work.await {
             Ok(done) => {
-                self.talk.tell(json!({ "type": "done" }));
+                self.talk.tell(Event::Done);
                 Some(done)
             }
             Err(why) => {
-                self.talk.tell(json!({ "type": "failed", "text": format!("{why:#}") }));
+                self.talk.tell(Event::Failed { text: format!("{why:#}") });
                 None
             }
         }
     }
     /// The number of the answer, from 1; 0 for whoever went back to the start.
     pub(crate) async fn choose(&self, en: &str, de: &str, answers: &[(&str, &str)]) -> usize {
-        let answers: Vec<_> = answers.iter().map(|(en, de)| self.words(en, de)).collect();
-        let mut question = json!({ "type": "question", "kind": "choose", "text": self.words(en, de), "default": "1", "answers": answers });
-        if self.leads_back.load(Ordering::Relaxed) {
-            question["back"] = true.into();
-        }
-        let Some(answer) = self.talk.ask(question).await else {
+        let answers = answers.iter().map(|(en, de)| self.words(en, de)).collect();
+        let question = Question::Choose { text: self.words(en, de), default: "1".to_owned(), answers };
+        let Some(answer) = self.asks(question, self.leads_back.load(Ordering::Relaxed).then_some(true)).await else {
             self.went_back.store(true, Ordering::Relaxed);
             return 0;
         };
         answer.parse().unwrap_or(1)
+    }
+    /// The answer, or nothing from whoever took the way `back` to the start, if there is one.
+    async fn asks(&self, question: Question, back: Option<bool>) -> Option<String> {
+        let mut question = json!(Event::Question(question));
+        if let Some(back) = back {
+            question["back"] = back.into();
+        }
+        self.talk.ask(question).await
     }
 }
 
@@ -352,7 +358,7 @@ async fn server(installer: &Installer, docker: &Docker, said: &Said<'_>, had_til
     match speak(installer, docker, &image, said).await {
         Ok(ended) => ended,
         Err(why) => {
-            said.talk.tell(json!({ "type": "stop", "text": format!("{why:#}") }));
+            said.talk.tell(Event::Stop { text: format!("{why:#}") });
             Ended::With(1)
         }
     }
@@ -378,36 +384,40 @@ async fn speak(installer: &Installer, docker: &Docker, image: &str, said: &Said<
     // Closed once somebody goes back to the start: the program ends with the question that it waits at, and puts back what it
     // had changed until then.
     let mut answers = Some(program.stdin.take().context("docker's input")?);
-    let (mut ai, mut asked_before, mut is_gone) = (Ai::new(computer), false, false);
+    let (mut ai, mut asked_before, mut is_gone, mut is_newer) = (Ai::new(computer), false, false, false);
     let (heard, mut lines) = mpsc::channel(64);
     listen(program.stdout.take().context("docker's output")?, heard.clone());
     listen(program.stderr.take().context("docker's complaints")?, heard);
     // Both ends are closed once the program ended.
     while let Some(line) = lines.recv().await {
-        let Some(mut event) = event(&line) else { continue };
-        if event["type"] == "gone" {
-            is_gone = true;
-            continue;
-        }
-        if event["type"] != "question" {
-            said.talk.tell(event);
-            continue;
-        }
+        let question = match event(&line) {
+            None | Some(Event::Unknown) => continue,
+            Some(Event::Gone) => {
+                is_gone = true;
+                continue;
+            }
+            Some(Event::Question(question)) => question,
+            Some(event) => {
+                said.talk.tell(event);
+                continue;
+            }
+        };
         if answers.is_none() {
             continue;
         }
-        let answer = match event["kind"].as_str() {
-            Some("take") => Some(take_backup(installer, docker, image, event["text"].as_str().unwrap_or_default(), said).await),
-            Some("ai") => {
+        let answer = match question {
+            Question::Take { folder } => Some(take_backup(installer, docker, image, &folder, said).await),
+            Question::Ai(wanted) => {
                 said.leads_back.store(asked_before, Ordering::Relaxed);
-                let answer = ai.answer(&event, said).await;
+                let answer = ai.answer(wanted, said).await;
                 (!said.went_back.load(Ordering::Relaxed)).then_some(answer)
             }
-            _ => {
-                // The first one is the start itself: the menu, or where the setting up begins.
-                event["back"] = std::mem::replace(&mut asked_before, true).into();
-                said.talk.ask(event).await
+            Question::Unknown => {
+                is_newer = true;
+                None
             }
+            // The first one is the start itself: the menu, or where the setting up begins.
+            question => said.asks(question, Some(std::mem::replace(&mut asked_before, true))).await,
         };
         let (Some(program), Some(answer)) = (&mut answers, answer) else {
             answers = None;
@@ -422,6 +432,13 @@ async fn speak(installer: &Installer, docker: &Docker, image: &str, said: &Said<
         let images = [image, "board-server:latest"];
         let is_done = said.step("Clearing up", "Räume auf", docker.forgets(&images)).await.is_some();
         return Ok(if is_done { Ended::Gone } else { Ended::With(1) });
+    }
+    if is_newer {
+        said.stop(
+            "Your Tilee is newer than this program and asks something that it does not know. Download Tilee Server again: https://tilee.app/selfhost",
+            "Dein Tilee ist neuer als dieses Programm und fragt etwas, das es nicht kennt. Lade Tilee Server noch einmal herunter: https://tilee.app/selfhost",
+        );
+        return Ok(Ended::With(1));
     }
     Ok(if answers.is_some() { Ended::With(code) } else { Ended::Back })
 }
@@ -440,13 +457,9 @@ fn listen(output: impl tokio::io::AsyncRead + Unpin + Send + 'static, heard: mps
 }
 
 /// A line of the program's; what is no event are words of Docker's.
-fn event(line: &str) -> Option<Value> {
+fn event(line: &str) -> Option<Event> {
     let line = line.trim();
-    match serde_json::from_str::<Value>(line) {
-        Ok(event) if event["type"].is_string() => Some(event),
-        _ if line.is_empty() => None,
-        _ => Some(json!({ "type": "output", "text": line })),
-    }
+    (!line.is_empty()).then(|| serde_json::from_str(line).unwrap_or_else(|_| Event::Output { text: line.to_owned() }))
 }
 
 /// Copies a backup out of Docker into one file of the person's, and gives back where it is; nothing when that failed.
@@ -480,9 +493,9 @@ mod tests {
 
     #[test]
     fn what_is_no_event_is_shown_as_it_is() {
-        assert_eq!(event("{\"type\":\"done\"}\n"), Some(json!({ "type": "done" })));
-        assert_eq!(event("docker: no such image\r\n"), Some(json!({ "type": "output", "text": "docker: no such image" })));
-        assert_eq!(event("42"), Some(json!({ "type": "output", "text": "42" })));
+        assert_eq!(event("{\"type\":\"done\"}\n"), Some(Event::Done));
+        assert_eq!(event("docker: no such image\r\n"), Some(Event::Output { text: "docker: no such image".to_owned() }));
+        assert_eq!(event("42"), Some(Event::Output { text: "42".to_owned() }));
         assert_eq!(event(" \n"), None);
     }
 

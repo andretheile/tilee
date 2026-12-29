@@ -64,7 +64,7 @@ use tilee_boards::{Board, Boards, Stored};
 use tilee_channels::{Channel, Channels};
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Account, Answer, By, Caller, Deleting, Everyone, Kit, Own, Refusal, Routes, RunKind, Time, Turns};
-use tilee_model::{ComputerChanged, Model};
+use tilee_model::{Model, OfferChanged};
 use tilee_rules::agents::Agent;
 use tilee_rules::internet::Level;
 use tilee_rules::names::TileName;
@@ -245,7 +245,7 @@ impl Chat {
             switches.forget(account);
         });
         let offers = chat.clone();
-        kit.on(move |changed: &ComputerChanged| offers.hears_of_computer(changed));
+        kit.on(move |OfferChanged { accounts }: &OfferChanged| offers.hears_of_offers(accounts.clone()));
         chat.says_what_happens();
         chat.hears_of_tiles();
         let needs = chat.clone();

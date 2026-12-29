@@ -30,19 +30,19 @@ async fn reports(hub: &Hub, agents: &[(&str, bool)]) {
     hub.kit.work.settled().await;
 }
 
-/// Which agent answers and how that was chosen, those that are there, and the model.
+/// Which agent answers and how that was chosen, those that are there, and the server's AI.
 async fn stands(hub: &Hub) -> (Value, Value, Vec<String>, Value) {
     let (_, mut all) = hub.asks("GET", "/api/agents", Value::Null).await;
     let agents = all["agents"].as_object().unwrap().keys().cloned().collect();
-    (all["active"].take(), all["activeChosenBy"].take(), agents, all["serverModel"].take())
+    (all["active"].take(), all["activeChosenBy"].take(), agents, all["serverAi"].take())
 }
 
 /// The operator decides something about who may use it, and the accounts hear of that.
 async fn lets(hub: &Hub, for_chosen: bool, given: Option<bool>) {
-    let chat = hub.chat.clone();
+    let model = hub.model.clone();
     let sets = hub.kit.change_all(move |everyone| {
-        chat.lets_use_model(everyone, for_chosen)?;
-        given.map(|on| chat.gives_model(everyone, "anna", on)).transpose()
+        model.keeps_to_chosen(everyone, for_chosen)?;
+        given.map(|on| model.gives(everyone, "anna", on)).transpose()
     });
     sets.await.unwrap();
     hub.kit.work.settled().await;
@@ -60,10 +60,10 @@ async fn asks_model(hub: &Hub, key: &str) -> (StatusCode, String) {
 async fn it_answers_whoever_has_no_other() {
     let (hub, _model) = with_model().await;
     let (server, claude) = (json!("server"), json!("claude"));
-    let name = json!("org/glimmer:30b");
+    let offer = json!({ "model": "org/glimmer:30b", "stands": "there" });
     // Anna's Claude was signed out.
     reports(&hub, &[("claude", false), ("server", true)]).await;
-    assert_eq!(stands(&hub).await, (server.clone(), json!("takeover"), vec!["claude".into(), "server".into()], name.clone()));
+    assert_eq!(stands(&hub).await, (server.clone(), json!("takeover"), vec!["claude".into(), "server".into()], offer));
     let words = "Server AI answers the chat now, because Claude was signed out. Routines do not run with Server AI until you choose it.";
     assert_eq!(said(&hub.reads("assistant").await).last(), Some(&("agent", words)));
     // It gives way to one that she signs in to herself, without a word.
@@ -101,7 +101,7 @@ async fn it_is_there_where_its_program_is_and_the_operator_lets_it() {
     assert_eq!(stands(&hub).await.2, ["claude", "server"]);
     // A workspace without the program for it.
     assert_eq!(hub.reports(json!({ "claude": agent(true, false), "server": agent(false, true) })).await.0, 200);
-    assert_eq!((stands(&hub).await.2, stands(&hub).await.3), (vec!["claude".to_owned()], json!("org/glimmer:30b")));
+    assert_eq!((stands(&hub).await.2, stands(&hub).await.3), (vec!["claude".to_owned()], json!({ "model": "org/glimmer:30b", "stands": "there" })));
     // A server without a model says nothing of it, whatever the runner has.
     let hub = Hub::new().await;
     reports(&hub, &[("server", true)]).await;
@@ -112,8 +112,8 @@ async fn it_is_there_where_its_program_is_and_the_operator_lets_it() {
 #[tokio::test]
 async fn it_can_be_chosen_while_its_model_still_comes() {
     let hub = Hub::with_waits(&[("computerLine", 10)]).await;
-    let chat = hub.chat.clone();
-    let code = hub.kit.change_all(move |everyone| chat.computer().unwrap().expects(everyone, "anna")).await.unwrap().code;
+    let computer = hub.model.computer().unwrap().clone();
+    let code = hub.kit.change_all(move |everyone| computer.expects(everyone, "anna")).await.unwrap().code;
     let comes = async |path: &str, token: &str, body: Value| {
         let request = Request::post(path).header(HOST, "tilee.example").header(AUTHORIZATION, format!("Bearer {token}")).header("content-type", "application/json");
         let answer = hub.answer(request.body(body.to_string().into()).unwrap()).await.into_body().collect().await.unwrap().to_bytes();
@@ -125,8 +125,7 @@ async fn it_can_be_chosen_while_its_model_still_comes() {
     let line = async |does: Value| comes("/api/model/computer/line", &token, json!({ "does": does, "answers": [], "speaks": 1 })).await;
     reports(&hub, &[("claude", false), ("server", true)]).await;
     line(json!({ "is": "fetching", "model": "glimmer-30b", "percent": 3 })).await;
-    let all = async || hub.asks("GET", "/api/agents", Value::Null).await.1;
-    assert_eq!((stands(&hub).await.0, stands(&hub).await.3, &all().await["serverModelComes"]), (json!("server"), json!("glimmer-30b"), &json!(true)));
+    assert_eq!((stands(&hub).await.0, stands(&hub).await.3), (json!("server"), json!({ "model": "glimmer-30b", "stands": "comes" })));
     let mut runner = hub.runner().await;
     hub.writes("assistant", "Hello").await;
     hub.kit.work.settled().await;
@@ -134,7 +133,7 @@ async fn it_can_be_chosen_while_its_model_still_comes() {
     assert!(said(&hub.reads("assistant").await).iter().any(|(_, text)| *text == words), "{:?}", said(&hub.reads("assistant").await));
 
     line(json!({ "is": "serving", "model": "glimmer-30b", "context": 32_768 })).await;
-    assert_eq!(all().await.get("serverModelComes"), None);
+    assert_eq!(stands(&hub).await.3, json!({ "model": "glimmer-30b", "stands": "there" }));
     hub.writes("assistant", "Hello again").await;
     assert!(runner.heard().await.iter().any(|trigger| trigger["type"] == "agent-run" && trigger["servedModel"]["name"] == "glimmer-30b"));
 }

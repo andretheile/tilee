@@ -63,7 +63,7 @@ async fn the_ai_of_the_server_is_theirs_without_a_question() {
     let (world, nora) = invited_to(with_an_ai().await).await;
     let account: std::sync::Arc<str> = world.finds::<String>("SELECT id FROM users WHERE handle = 'nora'").into();
     let visit = nora.sees(VISIT).await;
-    assert_eq!((&visit["state"], &visit["agent"], &visit["serverModel"]), (&json!("agent"), &json!("server"), &json!("org/glimmer:30b")));
+    assert_eq!((&visit["state"], &visit["agent"], &visit["serverAi"]), (&json!("agent"), &json!("server"), &json!({ "model": "org/glimmer:30b", "stands": "there" })));
     // The visit lasts until the workspace has it.
     world.kit.tell(&SignedIn { account: account.clone(), agent: Agent::Claude, on_page: false });
     world.kit.work.settled().await;
@@ -97,7 +97,7 @@ async fn whom_the_ai_of_the_server_is_not_for_is_asked() {
     // The administrator keeps it to others.
     world.does("UPDATE hub_settings SET model_for_chosen = 1");
     let visit = nora.sees(VISIT).await;
-    assert_eq!((&visit["state"], &visit["agent"], visit.get("serverModel")), (&json!("agent"), &json!(null), None));
+    assert_eq!((&visit["state"], &visit["agent"], visit.get("serverAi")), (&json!("agent"), &json!(null), None));
     let refused = nora.goes_on(json!({ "agent": "server" })).await;
     assert_eq!((refused.status, refused.code()), (403, "model_not_yours"));
     // They let everybody have it, and it is there already.

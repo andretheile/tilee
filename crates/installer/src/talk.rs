@@ -1,6 +1,6 @@
 //! What is said between the installer and the person at its page: a list of events, and the answer to the question that
-//! stands open. The events are those that scripts/server writes with TILEE_TALK=1 ("speaking" there names them all).
-//! These come from here:
+//! stands open. The events are those that the ready server's program says ([`tilee_setup::Event`]). A question has `back` beside
+//! it, which says whether a way leads from there back to the start, and these come from here:
 //!
 //!   {"type":"progress","text":…}          how far the step is that goes on
 //!   {"type":"answer","to":…,"text":…}     what the person said to the question with this place in the list; without
@@ -118,8 +118,8 @@ impl Talk {
         self.state().events.last().is_some_and(|last| last["type"] == "end" && last["gone"] == true)
     }
 
-    pub fn tell(&self, event: Value) {
-        self.change(|state| state.events.push(event));
+    pub fn tell(&self, event: impl Serialize) {
+        self.change(|state| state.events.push(json!(event)));
     }
 
     /// Begins the next round in place of the one that goes on.

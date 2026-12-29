@@ -83,7 +83,7 @@ export function AgentSettings({ noBuilder, atInternet }: AgentSettingsProps) {
           </ul>
         </>
       ) : (
-        <p data-testid="server-model">{t('{agent} has one model, {model}. Whoever runs this server chose it.', { agent: AGENT_SERVICES[agent], model: all?.serverModel ?? '' })}</p>
+        <p data-testid="server-model">{t('{agent} has one model, {model}. Whoever runs this server chose it.', { agent: AGENT_SERVICES[agent], model: all?.serverAi?.model ?? '' })}</p>
       )}
       <InternetChoice noBuilder={noBuilder} atInternet={atInternet} internet={runs.internet} />
     </div>

@@ -310,6 +310,23 @@ async fn whoever_is_lost_goes_back_to_the_start() {
     assert_eq!(page.call("answer", json!({ "round": 2, "to": 0, "text": "ann" })).await.0, 204);
 }
 
+/// Somebody opens the program that they downloaded a year ago.
+#[tokio::test]
+async fn a_newer_tilee_that_asks_something_unknown_says_what_to_do() {
+    let says = r#"
+    echo '{"type":"sings","text":"La"}'
+    echo '{"type":"question","kind":"draw","text":"Your face"}'
+    read -r face || exit 1
+    exit 0 ;;
+"#;
+    let page = Page::with(&speaking(says), None).await;
+    page.call("begin", json!({ "german": false })).await;
+    let events = page.until(|event| event["type"] == "end").await;
+    let [.., said, end] = &events[..] else { panic!("{events:?}") };
+    assert!(said["type"] == "stop" && said["text"].as_str().unwrap().contains("Download Tilee Server again"), "{said}");
+    assert_eq!(*end, json!({ "type": "end", "code": 1, "gone": false }));
+}
+
 /// The ready server's image of an earlier release lies here still: the newest one is fetched, once.
 #[tokio::test]
 async fn an_older_setup_does_not_go_on() {

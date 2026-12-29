@@ -27,6 +27,7 @@ use tilee_rules::text::line;
 use tokio::sync::{Mutex as Place, Notify, mpsc};
 use tokio::time::{Instant, timeout, timeout_at};
 
+use crate::offer::{Offer, Stands, is_other_for_all};
 use crate::store::{self, Has, Serves};
 use crate::{WITHIN, away};
 
@@ -44,12 +45,9 @@ const PIECE: usize = 1024 * 1024;
 const PIECES: usize = 8;
 const NAME: usize = 60;
 
-/// Something about the computer is not as it was. The administrators' pages show it.
+/// News: something about the computer is not as it was. The administrators' pages show it.
 #[derive(Clone, Debug)]
-pub struct ComputerChanged {
-    /// The server has another model now, or none any more.
-    pub other_model: bool,
-}
+pub struct ComputerChanged;
 
 /// The computer as administrators see it.
 #[derive(Clone, Debug, Serialize, JsonSchema)]
@@ -100,6 +98,21 @@ struct Now {
     heard: Option<Instant>,
     /// What waits for an answer or is being answered, the oldest first.
     asked: Vec<Waits>,
+    /// The server's AI as everybody who has it was last told that it is.
+    told: Option<Offer>,
+}
+
+impl Now {
+    /// The server's AI, where a computer that is there or not has it.
+    fn offer(&self, is_there: bool) -> Option<Offer> {
+        let Serves { model, context } = self.has.as_ref()?.serves.clone()?;
+        let stands = match (context, is_there) {
+            (None, _) => Stands::Comes,
+            (Some(_), true) => Stands::There,
+            (Some(_), false) => Stands::Away,
+        };
+        Some(Offer { model, stands })
+    }
 }
 
 struct Waits {
@@ -125,14 +138,20 @@ impl Computer {
         // Nothing goes on yet that this could hold up.
         let has = thread::scope(|scope| scope.spawn(|| look.wait()).join()).unwrap_or_else(|_| Err(Refusal::impossible("a thread panicked")));
         let has = has.map_err(|error| Wrong(format!("what is kept of the computer with the model cannot be read: {error}")))?;
-        let this = Self(Arc::new(Inner { kit: Arc::clone(kit), now: Mutex::new(Now { has, ..Now::default() }), changed: Notify::new() }));
-        this.offers();
-        Ok(this)
+        let mut now = Now { has, ..Now::default() };
+        now.told = now.offer(false);
+        kit.offers_if("serverAi", now.told.is_some());
+        Ok(Self(Arc::new(Inner { kit: Arc::clone(kit), now: Mutex::new(now), changed: Notify::new() })))
     }
 
     /// The model that it has, also while it is switched off.
     pub(crate) fn serves(&self) -> Option<Serves> {
         self.now().has.as_ref()?.serves.clone()
+    }
+
+    pub(crate) fn offer(&self) -> Option<Offer> {
+        let now = self.now();
+        now.offer(self.is_there(&now))
     }
 
     /// As administrators see it, if there is one.
@@ -203,28 +222,32 @@ impl Computer {
 
     /// Another computer is the server's now, or none.
     fn is_now(&self, has: Option<Has>) {
-        let before = {
+        {
             let mut now = self.now();
             // Whoever waits for the one before hears that it broke off, and its line ends.
             (now.does, now.heard, now.is_open) = (None, None, false);
             now.asked.clear();
             now.line += 1;
-            std::mem::replace(&mut now.has, has)
-        };
-        self.0.changed.notify_waiters();
-        self.tells(before.and_then(|has| has.serves) != self.serves());
-    }
-
-    fn tells(&self, other_model: bool) {
-        if other_model {
-            self.offers();
+            now.has = has;
         }
-        self.0.kit.tell(&ComputerChanged { other_model });
+        self.0.changed.notify_waiters();
+        self.tells();
     }
 
-    /// Whoever is not signed in may know that this server has an AI, as of one that its operator set up.
-    fn offers(&self) {
-        self.0.kit.offers_if("serverAi", self.serves().is_some());
+    /// Something is not as it was. The accounts hear of it only where the server's AI is another one for them by that.
+    fn tells(&self) {
+        let (is_other, is_any) = {
+            let mut now = self.now();
+            let offer = now.offer(self.is_there(&now));
+            let before = std::mem::replace(&mut now.told, offer.clone());
+            (before != offer, offer.is_some())
+        };
+        self.0.kit.tell(&ComputerChanged);
+        if is_other {
+            // Whoever is not signed in may know that this server has an AI, as of one that its operator set up.
+            self.0.kit.offers_if("serverAi", is_any);
+            is_other_for_all(&self.0.kit);
+        }
     }
 
     /// Who comes with this token is the computer, or is refused.
@@ -317,7 +340,7 @@ impl Computer {
                 if let Some(has) = &mut this.now().has {
                     has.serves = Some(serves);
                 }
-                this.tells(true);
+                this.tells();
             });
             Ok(())
         });
@@ -340,7 +363,7 @@ impl Computer {
         };
         self.0.changed.notify_waiters();
         if is_other {
-            self.tells(false);
+            self.tells();
         }
         Ok(Open { computer: self.clone(), line })
     }
@@ -384,7 +407,7 @@ impl Drop for Open {
         self.computer.0.kit.work.stay(async move {
             tokio::time::sleep(away).await;
             if computer.now().line == line {
-                computer.tells(false);
+                computer.tells();
             }
         });
     }

@@ -14,6 +14,7 @@ on:
     paths:
       - '.github/workflows/installer.yml'
       - 'crates/installer/**'
+      - 'crates/setup/**'
       - 'docker/server.Dockerfile'
       - 'e2e/installer/**'
       - 'rust-toolchain.toml'

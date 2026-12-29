@@ -189,8 +189,8 @@ impl Administration {
     fn all(&self, everyone: &Everyone<'_>) -> Answer<All> {
         let accounts = overview::details(everyone)?.into_iter().map(|account| self.row(everyone, account)).collect::<Answer<_>>()?;
         let terms = self.entry.texts.terms.as_ref().map(|terms| overview::without_terms(everyone, terms, NAMED)).transpose()?;
-        let model = self.chat.model_name().map(|name| Ok::<_, Refusal>(Model { name, for_chosen: everyone.model_is_for_chosen()? })).transpose()?;
-        let computer = self.chat.computer();
+        let model = self.entry.model.name().map(|name| Ok::<_, Refusal>(Model { name, for_chosen: everyone.model_is_for_chosen()? })).transpose()?;
+        let computer = self.entry.model.computer();
         let (takes_computer, computer) = (computer.is_some(), computer.and_then(|computer| computer.shown()));
         Ok(All { accounts, max_accounts: self.joining.accounts, model, computer, takes_computer, removals: Workspaces::removals(everyone)?, terms })
     }
@@ -227,7 +227,7 @@ impl Administration {
             state,
             admin,
             builder: is_person.then_some(builder),
-            model: self.chat.model_name().map(|_| model),
+            model: self.entry.model.name().map(|_| model),
         })
     }
 
@@ -253,8 +253,7 @@ impl Administration {
         let kit = Arc::clone(&this.entry.kit);
         let switch = kit.change_all(move |everyone| {
             person.still(everyone)?;
-            this.chat.model_name().ok_or_else(no_model)?;
-            this.chat.lets_use_model(everyone, for_chosen)?;
+            this.entry.model.keeps_to_chosen(everyone, for_chosen)?;
             this.all(everyone)
         });
         switch.await.map(Json)
@@ -266,9 +265,8 @@ impl Administration {
         let kit = Arc::clone(&this.entry.kit);
         let switch = kit.change_all(move |everyone| {
             person.still(everyone)?;
-            this.chat.model_name().ok_or_else(no_model)?;
             let account = everyone.called(&handle)?.ok_or_else(|| unknown(&handle))?;
-            this.chat.gives_model(everyone, &account.id, on)?.map_err(|_| unknown(&handle))?;
+            this.entry.model.gives(everyone, &account.id, on)?.map_err(|_| unknown(&handle))?;
             this.all(everyone)
         });
         switch.await.map(Json)
@@ -279,7 +277,7 @@ impl Administration {
         let kit = Arc::clone(&this.entry.kit);
         let made = kit.change_all(move |everyone| {
             person.still(everyone)?;
-            this.chat.computer().ok_or_else(has_program)?.expects(everyone, &person.id)
+            this.entry.model.computer().ok_or_else(has_program)?.expects(everyone, &person.id)
         });
         made.await.map(Json)
     }
@@ -289,7 +287,7 @@ impl Administration {
         let (parts, all) = (Arc::clone(&this), this);
         let part = kit.change_all(move |everyone| {
             person.still(everyone)?;
-            parts.chat.computer().ok_or_else(has_program)?.leaves(everyone)
+            parts.entry.model.computer().ok_or_else(has_program)?.leaves(everyone)
         });
         part.await?;
         // The page is told what is there after that.
@@ -355,8 +353,4 @@ impl Administration {
 
 fn has_program() -> Refusal {
     Refusal::conflict("model_set_up", "whoever runs this server set up its model already (MODEL_URL)")
-}
-
-fn no_model() -> Refusal {
-    Refusal::missing("no_model", "this server has no model of its own")
 }

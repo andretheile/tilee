@@ -2,6 +2,7 @@
 
 use serde_json::{Value, json};
 use tilee_kit::{Answer, Own, Refusal};
+use tilee_model::Model;
 use tilee_rules::agents::Agent;
 use tilee_rules::internet::Level;
 use tilee_rules::said::Sentence;
@@ -84,7 +85,7 @@ impl Chat {
             },
             What::Web => self.web(own, conversation, command)?,
             What::Model | What::Effort => match chosen_agent(own)? {
-                Some(Agent::Server) => match self.model_name() {
+                Some(Agent::Server) => match self.model.as_ref().and_then(Model::name) {
                     Some(model) => say!("chat.command.server_ai", model = model.to_string()),
                     None => say!("chat.command.no_agent"),
                 },

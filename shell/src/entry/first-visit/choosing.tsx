@@ -43,7 +43,7 @@ interface Props {
 
 export function Choice({ visit, headingRef, onNone, onServer }: Props & { onNone: () => void; onServer: () => void }) {
   const { appName } = useSurroundings();
-  const offered = choicesOf(visit.serverModel, useKept(agents).value);
+  const offered = choicesOf(visit.serverAi, useKept(agents).value);
   const chosen = visit.agent;
   const [last, setPicked] = useState<AgentName | null>(chosen);
   // The server's own may have been withdrawn from the account since, and another may not be in the workspace, which says so later.
@@ -83,11 +83,11 @@ export function Choice({ visit, headingRef, onNone, onServer }: Props & { onNone
         </h1>
       </WithHint>
       <p className="auth-lead">
-        {visit.serverModel === undefined
+        {visit.serverAi === undefined
           ? t('{app} works with an AI subscription you already have, or with a key from a provider.', { app: appName })
           : t('{app} works with an AI of its own, or with one that you already have.', { app: appName })}
       </p>
-      <AgentChoices agents={offered} serverModel={visit.serverModel} picked={picked} name="welcome-agent" labelledBy="welcome-title" onPick={setPicked} />
+      <AgentChoices agents={offered} serverAi={visit.serverAi} picked={picked} name="welcome-agent" labelledBy="welcome-title" onPick={setPicked} />
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -156,9 +156,9 @@ export function ServerAi({ visit, headingRef, onBack }: Props & { onBack?: () =>
         {t('{agent} is almost ready', { agent: AGENT_SERVICES.server })}
       </h1>
       <p className="auth-lead">
-        {visit.serverModelComes
-          ? t('It needs no subscription and no sign-in. Its model, {model}, is still being fetched, which can take an hour. Your board is there before that.', { model: visit.serverModel ?? '' })
-          : t('It is {model}, an open model that needs no subscription and no sign-in. Wait here a moment, or go to your board now: it answers there as soon as it is ready.', { model: visit.serverModel ?? '' })}
+        {visit.serverAi?.stands === 'comes'
+          ? t('It needs no subscription and no sign-in. Its model, {model}, is still being fetched, which can take an hour. Your board is there before that.', { model: visit.serverAi?.model ?? '' })
+          : t('It is {model}, an open model that needs no subscription and no sign-in. Wait here a moment, or go to your board now: it answers there as soon as it is ready.', { model: visit.serverAi?.model ?? '' })}
       </p>
       <p className="auth-lead" data-testid="server-ai-reads">
         {serverAiReads()}
@@ -172,14 +172,14 @@ export function ServerAi({ visit, headingRef, onBack }: Props & { onBack?: () =>
 
 export function NoSubscription({ visit, headingRef, onBack }: Props & { onBack: () => void }) {
   const { appName } = useSurroundings();
-  const offered = choicesOf(visit.serverModel, useKept(agents).value);
+  const offered = choicesOf(visit.serverAi, useKept(agents).value);
   return (
     <div className="onb-step">
       <h1 className="auth-title" tabIndex={-1} ref={headingRef}>
         {t("You'll need one of these to chat")}
       </h1>
       <p className="auth-lead">
-        {visit.serverModel === undefined
+        {visit.serverAi === undefined
           ? t("{app} doesn't come with an AI of its own. It works with one of these: {plans}.", { app: appName, plans: planNames(offered) })
           : t('{agent} needs no subscription: go back to choose it. {app} also works with one of these: {plans}.', { agent: AGENT_SERVICES.server, app: appName, plans: planNames(offered) })}
       </p>

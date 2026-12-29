@@ -251,12 +251,14 @@ A conversation by voice is the page's. It opens the microphone in the person's t
 
 | Offers | Hides |
 |---|---|
-| `Model::name`, `Model::with`: what it is called, and what a run needs to ask it | How much of a conversation fits, and how long an answer may be |
+| `Model::offer`, `Model::offered`: the server's AI as an account has it, with its name and whether it answers, or why it is not for that account; and `OfferChanged`, which names the accounts for which it is another one now | Who may use it, and that a computer comes and goes. No other area works this out |
+| `Model::keeps_to_chosen`, `Model::gives`: an administrator's word on who may use it | |
+| `Model::name`, `Model::with`: what it is called on this server, and what a run needs to ask it | How much of a conversation fits, and how long an answer may be |
 | `Model::speaks`: goes on with a conversation, and says the answer piece by piece as it comes | What of a long conversation still fits, how a model is told to think or not, and how each program for models says that it thinks |
 | `Model::computer`: the code for a computer, what that computer is doing, and `ComputerChanged` | How a question gets to a computer that nobody can call, how its answer comes back in order, and when it counts as away |
 | Its routes, which ask the chat for whom a run acts by the key it brings | The program and its key, whose turn it is, that one account has one answer at a time, that a line now and then keeps a long wait alive, and what the program says when something is wrong |
 
-To the chat it is an agent of its own, `server`, beside the ones that people sign in to. The runner says whether the program for it is in the workspace, and the hub adds whether the account may use it, so an administrator's change reaches every open page at once. The hub keeps nothing of what is asked and answered, and the log says only that something failed and with which code.
+To the chat it is an agent of its own, `server`, beside the ones that people sign in to. The runner says whether the program for it is in the workspace, and the model whether the account may use it. The chat, the plain chat and the first visit each hear `OfferChanged` and tell their own pages, so an administrator's change reaches every open page at once. The hub keeps nothing of what is asked and answered, and the log says only that something failed and with which code.
 
 ### Plain chat
 
@@ -265,7 +267,7 @@ To the chat it is an agent of its own, `server`, beside the ones that people sig
 | Offers | Hides |
 |---|---|
 | Its routes and an event stream of its own, for the page at `/chat` | That an answer goes on without anybody looking and reaches each of a person's devices whole, also one that comes in the middle; that a conversation has one answer at a time; how a conversation gets its title; how many there may be and how long |
-| `asks_which_runs`: which runs are the assistant's in the chat of the board. Those alone may look for a conversation and read it (`bin/board chats`) | |
+| Conversations for the assistant in the chat of the board, which alone may look for one and read it (`bin/board chats`). Which runs are its is told as the area is made | |
 | What of it is in an account's archive | |
 
 The conversations are the person's who signed in, also while they act for a page account. They are in the account's own database, and nothing of what is said is in the log.
@@ -452,6 +454,7 @@ What a single area keeps there, that area reads and writes itself: the chat its 
 | Crate | What it is for |
 |---|---|
 | **rules** | What Tilee decides by rule alone: no file, no clock, no network. The hub, the runner and the provisioner ask the same crate. Types that hold only what is valid, so that nobody has to remember a check |
+| **setup** | What the ready server's program, the installer and `tilee-ai` say to each other while somebody sets up a server of their own. No part of the hub |
 | **clock** | A moment, as every program counts and writes it, and a clock that a test can set |
 | **disk** | Files that are never reached through a link, and folders replaced as a whole |
 | **sqlite** | Opens a part's own database and takes it, step by step, to the form the part knows |
@@ -519,7 +522,7 @@ flowchart LR
 
 **Provisioner.** `crates/provisioner` takes jobs from the hub and makes them so with Docker, whatever state it finds. From the hub it takes a job's kind, a handle and a token and nothing else: the image, limits, mounts and commands are its own settings, so that a hub in the wrong hands cannot start what it likes.
 
-**Installer.** `crates/installer` is for somebody without a terminal, who knows it as Tilee Server. It finds Docker or has it installed, starts [the ready server's](07-deployment-view.md) program and draws what that says and asks as a page in the browser. It decides nothing about a server: every question and sentence that is not about Docker itself is the program's (`TILEE_TALK` in `scripts/server`), so there is one of each. The page is on an address that only this computer has, and whoever asks needs the token from the address that was opened. What needs an administrator is a short script, for which the system itself asks. The code for the three systems is compiled and tested on each.
+**Installer.** `crates/installer` is for somebody without a terminal, who knows it as Tilee Server. It finds Docker or has it installed, starts [the ready server's](07-deployment-view.md) program and draws what that says and asks as a page in the browser. It decides nothing about a server: every question and sentence that is not about Docker itself is the program's (`TILEE_TALK` in `scripts/server`), so there is one of each. How the two and `tilee-ai` talk to each other is `crates/setup`. The page is on an address that only this computer has, and whoever asks needs the token from the address that was opened. What needs an administrator is a short script, for which the system itself asks. The code for the three systems is compiled and tested on each.
 
 **Link.** `crates/link` is one program for both ends. `machine` stands in for the hub on another computer: the provisioner finds its socket and the workspaces find `hub:4400` there. `gate` beside the hub lets in the machines the operator added and nobody else. What it carries it does not read.
 

@@ -352,10 +352,8 @@ export type Agents = {
   login: LoginGoing | null;
   /** How the last one ended, for a page that did not hear it, for some minutes. */
   loginEnded?: LoginTold;
-  /** The name of the server's own model, where this account may use it. Then the agent `server` is among them as soon as the workspace has the program for it. */
-  serverModel?: ServedName;
-  /** The computer that has it still gets it for the first time: nobody has an answer until then. */
-  serverModelComes?: boolean;
+  /** The server's own AI, where this account may use it. Then the agent `server` is among them as soon as the workspace has the program for it. */
+  serverAi?: ServerAi;
   /** The workspace runs with separate users. Only then a check can confirm anything. */
   separateUsers: boolean;
   workspace: WorkspaceStatus;
@@ -1636,10 +1634,8 @@ export type FirstVisit = {
   skipped: boolean;
   /** Its person has said nothing in the chat yet. */
   first: boolean;
-  /** The name of the server's own model, where they may use it. Then its AI is one to choose. */
-  serverModel?: ServedName;
-  /** The computer that has it still gets it for the first time. */
-  serverModelComes?: boolean;
+  /** The server's own AI, where they may use it. Then it is one to choose. */
+  serverAi?: ServerAi;
   workspace: WorkspaceSetup;
 };
 
@@ -5356,6 +5352,16 @@ export type SeparationState = 'confirmed' | 'failed' | 'unconfirmed' | 'not_poss
 /** The name by which the program that runs the server's model knows it, such as `qwen3.5:32b` or `Qwen/Qwen3.5-27B`. People see it, and it is a part of a name in the agent's configuration. */
 export type ServedName = string;
 
+/** The server's own AI, as whoever may use it has it. */
+export type ServerAi = {
+  /** What its model is called. */
+  model: ServedName;
+  stands: ServerAiStands;
+};
+
+/** Whether it answers. */
+export type ServerAiStands = 'there' | 'away' | 'comes';
+
 /** The open model that the server itself has. */
 export type ServerModel = {
   name: ServedName;
@@ -5882,12 +5888,8 @@ export type TalkSaid = {
 export type TalkState = 'thinks' | 'writes' | 'waits';
 
 export type Talks = {
-  /** What the server's model is called, for whoever may ask it. */
-  model: string | null;
-  /** The computer that has it is not there at the moment. */
-  away: boolean;
-  /** That computer still gets it for the first time, so it has never answered yet. */
-  comes: boolean;
+  /** Whom they talk with. Nothing for whoever may not, who still reads what was said. */
+  serverAi?: ServerAi;
   talks: Array<Talk>;
 };
 
