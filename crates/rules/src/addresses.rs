@@ -101,6 +101,7 @@ pub const RESERVED_HANDLES: &[&str] = &[
     "reset",
     "robots.txt",
     "s",
+    "selfhost",
     "settings",
     "shared",
     "signup",

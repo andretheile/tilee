@@ -29,6 +29,24 @@ docker run --rm -it -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/andreth
 
 In English or German it asks where the machine stands, how people get to it and what your user name is. Then it fetches the images of its release, checks their signature ([Official builds](#official-builds)), starts everything, looks whether it can be reached, and shows your own invitation as a link and as a picture for a phone's camera. The workspace of everyone who accepts an invitation is made by itself. It needs what [How much a server needs](#how-much-a-server-needs) says, but nothing is built, so 2 GB of memory do for one person. Docker's own guide says [how to install it](https://docs.docker.com/engine/install/); Docker Desktop works too, for trying it out or on a computer that stays on. On a system with SELinux, add `--security-opt label=disable`.
 
+### The installer
+
+The same without a terminal, for a computer at home: a program to download for macOS, Windows and Linux, on the page `/selfhost` of a server that is open to everyone (such as tilee.app) and on [the page of each release](https://github.com/andretheile/tilee/releases/latest). It opens a page in the browser and shows the questions above there, to click; opened again later, it has the menu below. The page is on an address of that computer alone (`127.0.0.1`), and only the browser that the installer opened gets in.
+
+| | The file | What it does where there is no Docker |
+|---|---|---|
+| **macOS**, one of the last three versions, 8 GB of memory | `Tilee-Server-Mac.dmg`, for Apple's and Intel's processors | Fetches Docker Desktop from docker.com, checks that Docker, Inc. signed it, and installs it after your yes |
+| **Windows** 10 or 11, 64 bits, 8 GB of memory | `Tilee-Server-Windows.exe` | The same, and WSL 2, the part of Windows that Docker needs. That takes a restart, after which it goes on by itself |
+| **Debian, Ubuntu** and what is made of them | `Tilee-Server-Linux-amd64.deb`, `Tilee-Server-Linux-arm64.deb` | Installs Docker Engine with [Docker's own script](https://get.docker.com), and lets you use Docker |
+
+Docker Desktop is free for private use, for learning and for small companies; its terms are Docker's. Let it start when you sign in to the computer (Settings, General), and let the computer not go to sleep, or nobody gets in meanwhile.
+
+**The first time, the system refuses.** Neither Apple nor Microsoft knows the installer: that takes a certificate, which costs money every year. On macOS, open the System Settings after the first try, go to Privacy & Security, scroll down to Security and press "Open Anyway". On Windows, press "More info" in the blue window, then "Run anyway". Whether a file is the one that this repository's release built, GitHub's program tells you: `gh attestation verify Tilee-Server-Windows.exe --repo andretheile/tilee`.
+
+**Backups** from the installer's page go into the folder "Tilee Backups" in your own folder, as one file each.
+
+**Another Docker than Docker's.** The installer takes the `docker` it finds, OrbStack's or Colima's too. `TILEE_DOCKER=<path>` names one in an unusual place, and `tilee-installer --no-browser` prints the page's address in place of opening it.
+
 ### How people get to it
 
 | | What you need | What it means |

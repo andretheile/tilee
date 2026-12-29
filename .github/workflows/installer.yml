@@ -176,6 +176,13 @@ jobs:
       - run: pnpm exec playwright test -c e2e/installer/playwright.config.ts
         env:
           INSTALLER_IMAGES: images/images.tar.gz
+      - name: The Docker it has now, and what runs in it
+        if: ${{ !cancelled() }}
+        run: |
+          PATH="$PATH:/Applications/Docker.app/Contents/Resources/bin:/c/Program Files/Docker/Docker/resources/bin"
+          docker version || true
+          docker info --format '{{.OperatingSystem}}, {{.KernelVersion}}' || true
+          docker ps || true
       - name: What Docker says
         if: failure()
         run: |

@@ -202,6 +202,18 @@ describe('the release workflow, the script and the hub name the same things', ()
     expect(read('crates/sharing/src/servers/build.rs')).toContain(`"${HUB_NAME}"`);
   });
 
+  it('the installers have the names that the page links, and the page the command of the guide', () => {
+    const page = read('shell/src/page/SelfHostPage.tsx');
+    const linked = [...page.matchAll(/'(Tilee-Server-[\w.-]+)'/g)].map((m) => m[1]).sort();
+    expect(linked).toEqual(['Tilee-Server-Linux-amd64.deb', 'Tilee-Server-Linux-arm64.deb', 'Tilee-Server-Mac.dmg', 'Tilee-Server-Windows.exe']);
+    expect(read('crates/installer/package/mac.sh')).toContain('$to/Tilee-Server-Mac.dmg');
+    expect(read('crates/installer/package/linux.sh')).toContain('$to/Tilee-Server-Linux-$architecture.deb');
+    expect(read('.github/workflows/installer.yml')).toContain('out/Tilee-Server-Windows.exe');
+    const command = /^const COMMAND = '(.+)';$/m.exec(page)?.[1];
+    expect(read('docker/README.md')).toContain(`\n${command}\n`);
+    expect(read('crates/installer/src/setup.rs')).toContain(`"${command?.split(' ').at(-1)}:latest"`);
+  });
+
   it('of the agents\' programs only OpenCode is in a published image, with its licence', () => {
     const args = [...workflow.matchAll(/^ {14}WITH_([A-Z]+)=([01])$/gm)].map((m) => [m[1], m[2]]);
     expect(args.filter(([, on]) => on === '1')).toEqual([['OPENCODE', '1']]);
@@ -220,7 +232,7 @@ describe('the release workflow, the script and the hub name the same things', ()
   it('only the jobs that sign may ask for a certificate, and none of them checks out or builds code', () => {
     const jobs = workflow.slice(workflow.indexOf('\njobs:\n')).split(/\n(?= {2}[a-z]+:\n)/).slice(1);
     const signing = jobs.filter((job) => /^ {6}id-token: write$/m.test(job));
-    expect(signing.map((job) => job.trim().split(':')[0])).toEqual(['publish', 'list']);
+    expect(signing.map((job) => job.trim().split(':')[0])).toEqual(['publish', 'list', 'downloads']);
     for (const job of signing) expect(job).not.toMatch(/actions\/checkout|build-push-action/);
   });
 });

@@ -199,12 +199,17 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Only OpenCode is in the published workspace.** Its licence lets anyone pass it on. The other vendors' programs come only into an image that somebody builds for themselves.
 
+**An installer with a window is the same program again.** For somebody who has no terminal, a small program for each system starts the image and draws its questions as a page in the browser. The questions stay in one place. A window of its own would need another toolkit for each system.
+
+**It is not signed yet.** Apple and Microsoft let a program pass without a warning only with a certificate that costs money every year. Until there is one, the page says what to press.
+
 **It costs** a program in Bash with every sentence in two languages, one more image, and a Docker socket in the hands of whoever starts it, who has it already.
 
 ## Put off
 
 | What | Why not now | Look again when |
 |---|---|---|
+| **Certificates for the installer**, so that no system warns of it | About 100 dollars a year at Apple alone, and Microsoft's service takes no individuals in Europe | Enough people download it, or a foundation signs it for free |
 | **PostgreSQL for accounts and sharing** | One more thing to run, for nothing | A hub has to run on two machines |
 | **Redis, or something like it, between hubs** | There is one hub | The same |
 | **A queue with workers of their own** | What takes long has its own threads in the hub | One machine is no longer enough for it |

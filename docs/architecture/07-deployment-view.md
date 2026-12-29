@@ -47,7 +47,7 @@ flowchart TB
 - **What is optional is a file.** Mail, Telegram, search by meaning, speech, numbers, events, identity providers and the link each have a `compose.<part>.yaml`, which the operator names in `.env`. A server without it runs nothing of it.
 - **What must be kept** is the hub's volume and each workspace's. `scripts/backup` copies them, except for the home volumes with the agents' sign-ins and secrets, which are in no backup.
 
-**The ready server** (`docker/server.Dockerfile`, `scripts/server`) sets all of this up with a few questions, for somebody who has only Docker. It is an image with the compose files and scripts of its release, and runs only while somebody talks to it. It works in the volume `tilee`, at the path that volume has on the computer, so that the scripts do their work as in a copy of the repository.
+**The ready server** (`docker/server.Dockerfile`, `scripts/server`) sets all of this up with a few questions, for somebody who has only Docker. It is an image with the compose files and scripts of its release, and runs only while somebody talks to it. It works in the volume `tilee`, at the path that volume has on the computer, so that the scripts do their work as in a copy of the repository. On a computer at home a program to download does the talking (`crates/installer`): it installs Docker where there is none and shows the same questions as a page.
 
 **How visitors get to it** is a file too. Caddy or Traefik stands in front with certificates. Where there is only one name, or none, the tiles are on another port of the same (`compose.one-name.yaml`, `compose.address.yaml`), which is another origin all the same. Where nobody can call the computer, `board-tailscale` takes Caddy's place and calls out (`compose.tailscale.yaml`).
 
