@@ -42,10 +42,11 @@ flowchart LR
 | **Workspace** | What a workspace's container is made of: its start, and the only way from one of its Unix users to another | `crates/workspace` |
 | **Connector** | The runner on a computer at home. It runs the scripts of the tiles its person allowed, each reaching only the addresses given for it, so that a tile can read a device there. No repository, agent or database | `crates/runner` |
 | **Provisioner** | Makes, stops and starts workspaces for the hub. The only part that holds Docker's socket | `crates/provisioner` |
-| **Installer** | A program for a Mac, a Windows or a Linux computer at home: sees to Docker there and shows the ready server's questions as a page | `crates/installer` |
+| **Installer** | Tilee Server, a program for a Mac, a Windows or a Linux computer at home: sees to Docker there and shows the ready server's questions as a page, to set it up and to manage it | `crates/installer` |
 | **Link** | Lets a further machine's provisioner and workspaces reach the hub as if they stood beside it | `crates/link` |
 | **Picture** | Draws one picture from a stranger anew and ends, so that a file made to harm a decoder meets nothing of the hub's | `crates/pictures` |
 | **Embedding service** | Turns texts into vectors, for search by meaning, with a small model | `crates/embed`; the model is named in `embed/` |
+| **AI at home** | `tilee-ai`, for a computer with a graphics card: fetches llama.cpp and a model that fits, starts it, and answers what the hub asks. It runs on Windows, macOS and Linux and calls the hub, never the other way round | `crates/ai` |
 | **Speech service** | Turns what somebody said into words, for speaking to the assistant and the builder. Python, with a small model | `speech/` |
 
 Beside the programs:
@@ -67,7 +68,7 @@ The hub runs as a server with accounts, or on a developer's computer without any
 ```mermaid
 flowchart TB
     Hub["<b>hub</b><br/>the program and its admin commands"]
-    Areas["<b>Areas</b><br/>entry, sharing, day, tiles, gallery,<br/>chat, workbench, meaning, speech, boards,<br/>workspaces, channels, scripts"]
+    Areas["<b>Areas</b><br/>entry, sharing, day, tiles, gallery,<br/>chat, talk, workbench, meaning, speech, model, boards,<br/>workspaces, channels, scripts"]
     Common["<b>What every area uses</b><br/>kit, web, mail, net, storage"]
     Parts["<b>Parts that know one thing</b><br/>views, sites, history, search,<br/>servers, events, document,<br/>check, zip, pictures"]
     Ground["<b>Ground</b><br/>rules, clock, disk, sqlite, log"]
@@ -103,9 +104,11 @@ Each is one crate with a subject whole: its service, its SQL, its timers and its
 | **tiles** | All that is served at the tiles' origin: their documents, the scripts they load, the picture behind a board, sites, the files and pictures that a workspace gives, and what somebody sees of a tile before they have it |
 | **gallery** | The library of tiles, ideas, copies, galleries elsewhere, and the searches in it |
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks |
+| **talk** | The plain chat: what a person talks about with the server's own model, without an agent and without their board |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing |
 | **meaning** | Search by meaning: which of a person's tiles and which things of the library answer what somebody asks for in their own words |
 | **speech** | The words of what a person says to the page |
+| **model** | The open model that the server has itself, for the agents of its workspaces and for the plain chat |
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
 | **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine, connecting one of a person's own, and removing the one of an account that is deleted |
 | **channels** | Telling a person something outside the page. Whoever wants to does not know whether it goes by mail, Telegram or notification, nor of queues and second tries. What a person writes to their assistant in Telegram comes in here too |
@@ -159,7 +162,7 @@ What it does by itself: a tile's document is made from the board as it stands fo
 
 A **site** is a folder of files that a workspace publishes, with a page of its own for a beginning. Its owner sees it on their board at an address made for them. Everybody sees it for as long as a tile on its owner's page shows it, which is asked at every request. It runs in a sandbox without an origin, under a host of its own too, so that it reaches neither the page nor another site. How its files are kept is in `crates/sites`, which the old hub uses as well.
 
-A **given file** is for the person, whom an assistant names it to in the chat, or it is a picture of a tile, which the tile's page knows by a key. Nothing is believed that a workspace says of it. What can be refused is refused before any of it is read, and it goes to the disk as it comes. What begins like a picture is drawn anew by a program of its own (`crates/pictures`), in turns between the accounts, and only what that drew is ever shown. Everything else is something to be saved, which no browser shows. Its address is made for the one who looks, and stays the same for an hour, so that a browser can keep the picture and the document that names it.
+A **given file** is for the person, whom an assistant names it to in the chat, or it is a picture of a tile, which the tile's page knows by a key and which is kept for 30 days when the tile is removed, so that a restored tile has it again. Nothing is believed that a workspace says of it. What can be refused is refused before any of it is read, and it goes to the disk as it comes. What begins like a picture is drawn anew by a program of its own (`crates/pictures`), in turns between the accounts, and only what that drew is ever shown. Everything else is something to be saved, which no browser shows. Its address is made for the one who looks, and stays the same for an hour, so that a browser can keep the picture and the document that names it.
 
 A **preview** is a tile that somebody sees before they have it. The gallery says what is at such an address and for whom it was made, and the page around the frame answers the tile with its example, so there is nothing in it of whoever looks. A person sees it in the look of their own board, and nobody keeps it. Visitors, who are shown some where anybody may make an account, all see the same, so anybody may keep it for a day.
 
@@ -239,6 +242,31 @@ What it does by itself: it keeps a vector for every published tile and everythin
 `crates/speech` gives the page the words of a sound (`POST /api/speech/words`). A server without the speech service (`SPEECH_URL`) has none of it, and the page then shows no microphone.
 
 A conversation by voice is the page's. It opens the microphone in the person's turn alone, cuts what it hears into phrases at the pauses, and sends each phrase to the hub as soon as it is over. What comes back is a message like any other, with a mark that it was spoken, by which the agent knows that a word may be misheard and that its answer is read aloud. The device's own voice reads the answer, and none that speaks on somebody's servers. The hub holds a sound only while the service listens to it: it is never stored, and neither it nor its words go into the log.
+
+### Model
+
+`crates/model` lets the agents in the workspaces, and the plain chat, ask the open model of this server. Either a program has the model that whoever runs the server chose (`MODEL_URL`), or a computer that an administrator connected on the page, mostly one at home. What it speaks to agents is what most programs for models speak, so no agent is tied to it.
+
+| Offers | Hides |
+|---|---|
+| `Model::name`, `Model::with`: what it is called, and what a run needs to ask it | How much of a conversation fits, and how long an answer may be |
+| `Model::speaks`: goes on with a conversation, and says the answer piece by piece as it comes | What of a long conversation still fits, and how each program for models says that it thinks |
+| `Model::computer`: the code for a computer, what that computer is doing, and `ComputerChanged` | How a question gets to a computer that nobody can call, how its answer comes back in order, and when it counts as away |
+| Its routes, which ask the chat for whom a run acts by the key it brings | The program and its key, whose turn it is, that one account has one answer at a time, that a line now and then keeps a long wait alive, and what the program says when something is wrong |
+
+To the chat it is an agent of its own, `server`, beside the ones that people sign in to. The runner says whether the program for it is in the workspace, and the hub adds whether the account may use it, so an administrator's change reaches every open page at once. The hub keeps nothing of what is asked and answered, and the log says only that something failed and with which code.
+
+### Plain chat
+
+`crates/talk` is a person's plain chat with the server's model ([decision 24](09-decisions.md#24-the-plain-chat-is-a-page-of-its-own)): their conversations, and the answers as they are written. No agent and no workspace has a part in it.
+
+| Offers | Hides |
+|---|---|
+| Its routes and an event stream of its own, for the page at `/chat` | That an answer goes on without anybody looking and reaches each of a person's devices whole, also one that comes in the middle; that a conversation has one answer at a time; how a conversation gets its title; how many there may be and how long |
+| `asks_which_runs`: which runs are the assistant's in the chat of the board. Those alone may look for a conversation and read it (`bin/board chats`) | |
+| What of it is in an account's archive | |
+
+The conversations are the person's who signed in, also while they act for a page account. They are in the account's own database, and nothing of what is said is in the log.
 
 ### Workspaces
 
@@ -489,16 +517,18 @@ flowchart LR
 
 **Provisioner.** `crates/provisioner` takes jobs from the hub and makes them so with Docker, whatever state it finds. From the hub it takes a job's kind, a handle and a token and nothing else: the image, limits, mounts and commands are its own settings, so that a hub in the wrong hands cannot start what it likes.
 
-**Installer.** `crates/installer` is for somebody without a terminal. It finds Docker or has it installed, starts [the ready server's](07-deployment-view.md) program and draws what that says and asks as a page in the browser. It decides nothing about a server: every question and sentence that is not about Docker itself is the program's (`TILEE_TALK` in `scripts/server`), so there is one of each. The page is on an address that only this computer has, and whoever asks needs the token from the address that was opened. What needs an administrator is a short script, for which the system itself asks. The code for the three systems is compiled and tested on each.
+**Installer.** `crates/installer` is for somebody without a terminal, who knows it as Tilee Server. It finds Docker or has it installed, starts [the ready server's](07-deployment-view.md) program and draws what that says and asks as a page in the browser. It decides nothing about a server: every question and sentence that is not about Docker itself is the program's (`TILEE_TALK` in `scripts/server`), so there is one of each. The page is on an address that only this computer has, and whoever asks needs the token from the address that was opened. What needs an administrator is a short script, for which the system itself asks. The code for the three systems is compiled and tested on each.
 
 **Link.** `crates/link` is one program for both ends. `machine` stands in for the hub on another computer: the provisioner finds its socket and the workspaces find `hub:4400` there. `gate` beside the hub lets in the machines the operator added and nobody else. What it carries it does not read.
+
+**AI at home.** `crates/ai` is one program without a window of its own, for somebody who does nothing but paste a line. `models` is the list it chooses from, `fetch` brings a file whole and unchanged or not at all, `engine` is all that is known of llama.cpp, `hub` holds the connection, and `computer` is what differs between the three systems. What it and the hub say to each other is in `crates/rules` (`computer`), with a number that both name, so that an old program is told that it is one.
 
 ## The page
 
 `shell/` is React and TypeScript, built with Vite. It stays TypeScript.
 
 - **It loads in parts** (`App.tsx`, `BoardApp.tsx`, `SignedIn.tsx`), so that a visitor of a public tile does without the code of the board. What only an open chat or an open window shows comes soon after the board, before anybody opens it (`useSoon` in `hooks.ts`): the conversation with the cards of all areas under its answers (`page/answers.tsx`), the settings with what each area shows there (`page/settings.tsx`), and the windows of an area (`windows.ts`, whose contents are in `opened.ts`; the notes' are `page/notes-opened.tsx`). `parts/Late.tsx` shows what stands there until then, or that it did not come.
-- **It hears of changes on one stream** (`GET /api/events`) and never talks to a workspace.
+- **It hears of changes on one stream** (`GET /api/events`, and `GET /api/talks/events` for the plain chat, which is a page of its own) and never talks to a workspace.
 - **It stands between a tile and everything else.** A tile has `window.board`, a small script the hub puts into every tile's document, which talks to the page by `postMessage`. The page reads and writes the tile's data at the hub. The tile never sees the session, nor who is looking.
 - **Every look** is a set of values and one style sheet ([`DESIGN.md`](../../DESIGN.md)); **every text** is there in English and German (`shell/src/i18n/`).
 - **Its styles** are a file for each part, in the part's folder. `shell/src/styles.css` lists them in the order of the parts, because of two equally strong rules the later one wins; what changes the parts afterwards (the older styles, narrow and touch screens, the looks) comes after them.
@@ -517,6 +547,7 @@ flowchart LR
 | **entry** | Who is signed in. The pages without a session, the menu of the account, its entries in the settings, the First steps card, and `usePasswordAgain`: a form that has the person show again that it is them | Codes, passkeys, sign-ins through other services and the way there and back; what a new session loads and an ended one forgets; where a first visit is, also on another device |
 | **day** | Today, the panels of the routines and of the rules, and their cards. The bell, for whoever says what each entry means. The panels of the notifications and of the instructions for the assistant | What was hidden or finished a moment ago and can still be taken back, and when the hub learns of it. When something new counts as seen, and how a browser becomes a device that is told |
 | **chat** | The dock, and the panel with every conversation: the assistant's, the builder's and those about tiles, and speaking with them. `underAnswer`: the places under an answer, from its text down, which other areas fill | What a conversation holds while messages come late, twice or not at all, and what stands in a message that waits for the hub, the workspace or an AI. Which conversation has something new, and where the person was reading |
+| **talk** | The page of the plain chat: the conversations, and the open one | What comes on the stream while the page still loads the same answer, and that a piece which got lost has it loaded again |
 | **notes** | The window with what an assistant knows, the tile Memory and its graph, and the notes that people show each other | How the notes of all assistants become one picture, when they are read again, and what is done to one: put right, forgotten, shown or taken back |
 | **sharing** | The dialog of a tile and that of a folder that share them, lists, what others share, tiles from other servers, and the questions about a tile | With whom each tile is shared, how far a question is, and which of the hub's answers a step of the person changes |
 | **gallery** | The page of tiles to take, for visitors too, and the first tiles for a new board. The cards under the builder's answers: what it found there instead of building, and a tile's copy for others. The window of a tile's update, the copies in a tile's Share window, and the administrators' proposals | How a take or an update goes step by step, that there is one at a time, and that the hub hears back by its hash exactly what the person was shown |

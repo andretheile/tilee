@@ -9,6 +9,25 @@ export const errors = {
   'Too many handles were checked. Wait a minute.': 'Es wurden zu viele Benutzernamen geprüft. Warte eine Minute.',
   'This invitation asks for your e-mail address first. Load the page again.': 'Diese Einladung fragt zuerst nach deiner E-Mail-Adresse. Lade die Seite neu.',
   'This request must come through the board’s own address.': 'Diese Anfrage muss über die eigene Adresse des Boards kommen.',
+  // --- The server's own AI -----------------------------------------------------------------
+  'Nobody signs in to the AI of this server: whoever runs the server decides who may use it.': 'Bei der KI dieses Servers meldet sich niemand an: Wer den Server betreibt, entscheidet, wer sie nutzen darf.',
+  'This account may not use the AI of this server.': 'Dieses Konto darf die KI dieses Servers nicht nutzen.',
+  'The AI of this server is not there at the moment, or is just starting. Try again in a few minutes.':
+    'Die KI dieses Servers ist gerade nicht da oder startet noch. Versuch’s in ein paar Minuten nochmal.',
+  'The computer that has the AI of this server is switched off or asleep. Try again once it is back.':
+    'Der Computer mit der KI dieses Servers ist ausgeschaltet oder im Ruhezustand. Versuch’s nochmal, sobald er wieder da ist.',
+  'The AI of this server broke off. Try again.': 'Die KI dieses Servers hat abgebrochen. Versuch’s nochmal.',
+  'The AI of this server did not take this. Mostly it is too long for it.': 'Die KI dieses Servers hat das nicht angenommen. Meistens ist es zu lang für sie.',
+  'The AI of this server does not answer as it should. Whoever runs the server finds the reason in its log.':
+    'Die KI dieses Servers antwortet nicht, wie sie soll. Den Grund findet im Protokoll, wer den Server betreibt.',
+  'The AI of this server is still busy with other questions of yours. Try again once they are answered.':
+    'Die KI dieses Servers ist noch mit anderen Fragen von dir beschäftigt. Versuch’s nochmal, sobald sie beantwortet sind.',
+  'There is no such conversation. It may have been deleted.': 'Diese Unterhaltung gibt es nicht. Vielleicht wurde sie gelöscht.',
+  'This conversation is as long as one can be. Go on in a new one.': 'Diese Unterhaltung ist so lang, wie eine sein kann. Mach in einer neuen weiter.',
+  'You have as many conversations as this server keeps for one person. Delete some that you no longer need.':
+    'Du hast so viele Unterhaltungen, wie dieser Server für eine Person aufhebt. Lösch welche, die du nicht mehr brauchst.',
+  'An answer is being written in this conversation. Wait for it, or stop it first.': 'In dieser Unterhaltung wird gerade eine Antwort geschrieben. Warte darauf oder stopp sie zuerst.',
+  'This server has no AI of its own.': 'Dieser Server hat keine eigene KI.',
   // --- Tiles between servers (sharing/) -----------------------------------------------------
   // Warum es nicht geht (errors.ts)
   'Name somebody on another server by their full address, such as {example}.': 'Gib für jemanden auf einem anderen Server die volle Adresse an, etwa {example}.',

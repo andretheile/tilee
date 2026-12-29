@@ -60,7 +60,7 @@ it('the numbers have the names that programs of operators ask for', async () => 
   // What a number has several of is a word from a short list, also before the first of them.
   for (const [name, values] of Object.entries({
     'tilee_http_requests_total{origin="shell",status_class': ['1xx', '2xx', '3xx', '4xx', '5xx'],
-    'tilee_sse_streams_open{bus': ['board', 'pages', 'public', 'admin'],
+    'tilee_sse_streams_open{bus': ['board', 'pages', 'public', 'admin', 'chat'],
     'tilee_given_file_answers_total{answer': ['served', 'not_valid', 'not_found', 'too_many'],
     'tilee_picture_lane_refused_total{reason': ['lane_full', 'account'],
     'tilee_pictures_total{outcome': ['drawn', 'not_picture', 'timed_out', 'memory', 'failed'],

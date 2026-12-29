@@ -31,7 +31,7 @@ import { useAsking, type Asking } from './use-asking.ts';
 import { useAttaching } from './use-attaching.ts';
 import { useComposing } from './use-composing.ts';
 import { useField, type Field } from './use-field.ts';
-import { useFollow, type Follow } from './use-follow.ts';
+import { useFollow, type Follow } from '../parts/use-follow.ts';
 import { useNoticeOffers } from './use-notice-offers.ts';
 import { useResume } from './use-resume.ts';
 import { useStanding, type Standing } from './use-standing.ts';

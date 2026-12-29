@@ -96,7 +96,7 @@ describe('stay signed in', () => {
     // The runner reads every agent, also those it did not report.
     const forRunner = (await world.api('GET', '/api/workspace/agent-access', { token: 'alice' })).body;
     expect(forRunner).toEqual({
-      agents: Object.fromEntries(['claude', 'codex', 'grok', 'antigravity', 'copilot', 'opencode'].map((a) => [a, { staySignedIn: 'always', signedInUntil: null, paused: false, pausedUntil: null }])),
+      agents: Object.fromEntries(['claude', 'codex', 'grok', 'antigravity', 'copilot', 'opencode', 'server'].map((a) => [a, { staySignedIn: 'always', signedInUntil: null, paused: false, pausedUntil: null }])),
     });
   });
 

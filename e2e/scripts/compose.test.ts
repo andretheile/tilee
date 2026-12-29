@@ -123,8 +123,8 @@ describe('every compose file', () => {
       const services = /^services:\n([\s\S]*?)(?=^\S|$(?![\s\S]))/m.exec(compose)?.[1] ?? '';
       for (const [, name] of services.matchAll(/^ {2}([\w-]+):$/gm)) {
         const text = service(compose, name!);
-        // A file that only adds to a service of another one names no image.
-        if (!/^ {4}image: /m.test(text) || /^ {4}restart: "no"$/m.test(text)) continue;
+        // A file that only adds to a service of another one names no image, or another image for the same container.
+        if (!/^ {4}image: /m.test(text) || !/^ {4}restart: /m.test(text) || /^ {4}restart: "no"$/m.test(text)) continue;
         lasting += 1;
         expect(text, `${file}: ${name}`).toMatch(/^ {4}logging:\n {6}driver: json-file\n {6}options:\n {8}max-size: 10m\n {8}max-file: "3"$/m);
       }

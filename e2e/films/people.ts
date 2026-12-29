@@ -15,6 +15,8 @@ import { firstStepsKey } from '../../shell/src/entry/first-visit/marks.ts';
 export const DESK = { width: 1040, height: 572 };
 
 export const CLAUDE: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
+/** OpenCode, with a key for models of many vendors, open ones among them. */
+export const OPENCODE: AgentState = { ...CLAUDE, version: '1.19.6', method: 'api-key', internetLevels: ['off', 'open'] };
 /** The programs of a workspace, before anybody signed in to one. */
 const PROGRAMS = { claude: '2.1.326', codex: '0.172.0', copilot: '1.0.121', antigravity: '1.11.0' };
 export type Run = Trigger & { run: string };
@@ -57,15 +59,16 @@ export function board(title: string, tiles: Record<string, Tile>, theme: Partial
 export type Size = { width: number; height: number; phone?: boolean };
 
 /**
- * Someone with this board, their workspace running and Claude Code signed in, and their page, sharp
- * enough to film. The films have few people, so a handle is `name` and what tells them apart from film to film.
+ * Someone with this board, their workspace running and Claude Code signed in, or OpenCode with an
+ * open `model`, and their page, sharp enough to film. The films have few people, so a handle is
+ * `name` and what tells them apart from film to film.
  */
-export async function person(world: World, server: ServerHub, browser: Browser, name: string, made: { files: Files; data: Record<string, unknown> }, { size = DESK, begins = false, handle = name.toLowerCase(), language, ...options }: FakeRunnerOptions & { size?: Size; handle?: string; language?: 'de'; /** Nothing is set up yet: no AI, and the card with the first steps is there. */ begins?: boolean } = {}) {
+export async function person(world: World, server: ServerHub, browser: Browser, name: string, made: { files: Files; data: Record<string, unknown> }, { size = DESK, begins = false, handle = name.toLowerCase(), language, model, ...options }: FakeRunnerOptions & { size?: Size; handle?: string; language?: 'de'; model?: string; /** Nothing is set up yet: no AI, and the card with the first steps is there. */ begins?: boolean } = {}) {
   await createAccount(server, handle, name);
   const runner = world.runner(handle, options);
   await runner.commit('The board', made.files);
   await runner.connect();
-  await runner.reportAgents(begins ? Object.fromEntries(Object.entries(PROGRAMS).map(([name, version]) => [name, { ...CLAUDE, version, signedIn: false, method: null }])) : { claude: CLAUDE });
+  await runner.reportAgents(begins ? Object.fromEntries(Object.entries(PROGRAMS).map(([name, version]) => [name, { ...CLAUDE, version, signedIn: false, method: null }])) : model ? { opencode: OPENCODE } : { claude: CLAUDE });
   await runner.reportSecrets(true);
   const { width, height, phone = false } = size;
   const context = await browser.newContext({
@@ -88,7 +91,8 @@ export async function person(world: World, server: ServerHub, browser: Browser, 
     expect(res.status, `${method} ${at}`).toBeLessThan(300);
     return res.body;
   };
-  if (!begins) await call('PUT', '/api/agents/active', { agent: 'claude' });
+  if (!begins) await call('PUT', '/api/agents/active', { agent: model ? 'opencode' : 'claude' });
+  if (model) await call('PUT', '/api/agents/models', { agent: 'opencode', builder: { model, effort: null } });
   if (language) await call('PUT', '/api/me', { language });
   for (const [widget, data] of Object.entries(made.data)) await runner.putData(widget, data);
   return { handle, runner, page, call };
@@ -116,8 +120,8 @@ export function gate(): { wait: Promise<void>; open: () => void } {
 }
 
 export const doing = (r: FakeRunner, run: Run, label: string) => r.runEvents(run.run, [{ type: 'activity', label }]);
-export const answers = (r: FakeRunner, run: Run, text: string, more: { commit?: string; widgets?: string[] } = {}) =>
-  r.runEvents(run.run, [{ type: 'end', ok: true, text, error: null, commit: more.commit ?? null, ...(more.widgets ? { widgets: more.widgets } : {}) }]);
+export const answers = (r: FakeRunner, run: Run, text: string, more: { commit?: string; widgets?: string[]; model?: string } = {}) =>
+  r.runEvents(run.run, [{ type: 'end', ok: true, text, error: null, commit: more.commit ?? null, ...(more.widgets ? { widgets: more.widgets } : {}), ...(more.model ? { model: more.model } : {}) }]);
 
 /** A tile of the films' own, from tiles/. */
 export const tile = (name: string) => fs.readFileSync(new URL(`./tiles/${name}`, import.meta.url), 'utf8');

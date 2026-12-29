@@ -71,6 +71,7 @@ import { parts } from './de/parts.ts';
 import { said } from './de/said.ts';
 import { settings } from './de/settings.ts';
 import { sharing } from './de/sharing.ts';
+import { talk } from './de/talk.ts';
 import { tile } from './de/tile.ts';
 import { visitors } from './de/visitors.ts';
 import { workbench } from './de/workbench.ts';
@@ -89,6 +90,7 @@ export const de = {
   ...parts,
   ...settings,
   ...sharing,
+  ...talk,
   ...tile,
   ...visitors,
   ...workbench,

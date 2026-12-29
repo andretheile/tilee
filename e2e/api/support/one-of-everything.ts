@@ -170,6 +170,8 @@ export async function twoPeople(world: MailWorld): Promise<TwoPeople> {
   // The invitation that he accepted is there already; one that he made while he was an administrator.
   await invite(world);
   world.db.prepare('UPDATE invites SET made_by = ? WHERE used_by IS NULL').run(idFor('quentin'));
+  // The code for a computer at home, which he made then too, in the one row that there is of it.
+  world.db.prepare('UPDATE model_computer SET made_by = ?').run(idFor('quentin'));
   // Each has a computer of their own.
   const [quentin, rosa] = [await ownBoard(world, 'quentin', '<!doctype html><p>a list of things</p>'), await ownBoard(world, 'rosa', '<!doctype html><p>a board of her own</p>')];
   for (const token of [quentin, rosa]) await does(200, 'PUT', '/api/workspace/agents', { token, body: REPORT });
@@ -191,6 +193,11 @@ export async function twoPeople(world: MailWorld): Promise<TwoPeople> {
   await does(200, 'PUT', '/api/data/todo', his({ mine: true }));
   await does(200, 'PUT', '/api/shared/rosa/todo/data', his({ written: 'by her friend, at first at much greater length than in the end' }));
   await does(200, 'PUT', '/api/shared/rosa/todo/data', his({ written: 'by her friend' }));
+  // Each wishes for something in the other's: straight into the table, as nothing on this branch writes it yet.
+  const wishes = world.db.prepare('INSERT INTO wishes (id, owner_id, widget, person_id, text, at, state_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  const now = new Date().toISOString();
+  wishes.run('wish-of-his', idFor('rosa'), 'todo', idFor('quentin'), 'Room for what Quentin brings', now, now);
+  wishes.run('wish-of-hers', idFor('quentin'), 'todo', idFor('rosa'), 'Larger letters', now, now);
   await does(201, 'POST', '/api/shares/todo/public-link', his());
   await does(200, 'PUT', '/api/me/page', his({ enabled: true }));
   await does(200, 'PUT', '/api/me/embed-hosts', his({ hosts: ['quentin.example.net'] }));

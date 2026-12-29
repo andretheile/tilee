@@ -184,12 +184,16 @@ export const helpDe: HelpWriter = (f) => {
       agent: {
         title: 'Deine KI',
         short: list(
-          `${name ?? 'Dein Board'} bringt keine eigene KI mit. Es arbeitet mit deiner, etwa Claude oder ChatGPT, über dein eigenes Abo oder deinen eigenen Schlüssel.`,
-          `Verbinde sie in ${b(t('First steps'))} oder ${b(at('agents'))}. Du meldest dich beim Anbieter selbst an.`,
+          f.serverAi
+            ? `${name ?? 'Dein Board'} arbeitet mit ${b('Server AI')}, dem offenen Modell dieses Servers, oder mit deiner eigenen KI, etwa Claude oder ChatGPT.`
+            : `${name ?? 'Dein Board'} bringt keine eigene KI mit. Es arbeitet mit deiner, etwa Claude oder ChatGPT, über dein eigenes Abo oder deinen eigenen Schlüssel.`,
+          f.serverAi
+            ? `${b('Server AI')} ist von selbst da, wenn dein Konto es nutzen darf. Deine eigene KI verbindest du unter ${b(at('agents'))}.`
+            : `Verbinde sie in ${b(t('First steps'))} oder ${b(at('agents'))}. Du meldest dich beim Anbieter selbst an.`,
           'Deine KI arbeitet, wenn du eine Nachricht schickst oder einen Knopf drückst, und von selbst nur für deine Routinen.',
         ),
         body: p(
-          `${name ?? 'Dein Board'} bringt keine eigene KI mit. Es arbeitet mit deiner, etwa Claude oder ChatGPT, angemeldet mit deinem eigenen Abo oder Schlüssel. Deine KI tut, was der Builder und der Assistent im Chat tun. Sie hat einen eigenen Ort auf dem Server oder auf deinem Computer, an dem auch die Skripte deiner Kacheln laufen.`,
+          `${f.serverAi ? `${name ?? 'Dein Board'} arbeitet mit deiner eigenen KI` : `${name ?? 'Dein Board'} bringt keine eigene KI mit. Es arbeitet mit deiner`}, etwa Claude oder ChatGPT, angemeldet mit deinem eigenen Abo oder Schlüssel. Deine KI tut, was der Builder und der Assistent im Chat tun. Sie hat einen eigenen Ort auf dem Server oder auf deinem Computer, an dem auch die Skripte deiner Kacheln laufen.`,
           'Solange du keine verbindest, hat dein Board keinen Builder, keinen Assistenten und keine Routinen.',
           h('connecting', 'Deine KI verbinden'),
           `Am schnellsten geht es mit ${b(t('First steps'))} auf deinem Board. Nach den Fragen zu deinen ersten Kacheln und deinem Aussehen kannst du unter ${b(t('Connect your AI'))} die KI wählen, die du schon nutzt, und machst weiter, etwa mit ${b(t('Connect {agent}', { agent: 'Claude' }))}. ${by(
@@ -199,8 +203,16 @@ export const helpDe: HelpWriter = (f) => {
             f.ownComputer ? `${onApp.charAt(0).toUpperCase()}${onApp.slice(1)} läuft deine KI auf deinem eigenen Computer, den du zuerst verbindest, und ${b(t('Show me the steps'))} führt dorthin. ` : '',
           )}Die Anmeldung öffnet sich von selbst, und danach der Chat des Builders, mit Beispielen für den Anfang.`,
           `Dein Board funktioniert auch ohne KI: ${b(t('Not now'))} räumt das Angebot weg, und ${b(t('First steps'))} im Kontomenü holt es zurück.`,
-          `Um eine KI in den Einstellungen zu verbinden, öffne ${b(at('agents'))} und drück ${b(t('Connect'))} daneben. Du meldest dich auf der eigenen Seite ihres Anbieters an, in einem neuen Tab; dieses Board sieht dein Passwort nie. ${b(t('Stay signed in'))} sagt, wie lange; aus ${b(t('First steps'))} heraus gilt sie, bis du dich abmeldest, wenn du nicht vorher eine Zeit gewählt hast. Die Anmeldung ist dort gespeichert, wo deine KI läuft; das Zeitlimit entfernt sie, wenn die Zeit um ist. Eine KI, die sich nicht von der Seite aus anmelden lässt, sagt stattdessen, wie es geht.`,
+          `Um eine KI in den Einstellungen zu verbinden, öffne ${b(at('agents'))} und drück ${b(t('Connect'))} daneben. Du meldest dich auf der eigenen Seite ihres Anbieters an, in einem neuen Tab; dieses Board sieht dein Passwort nie. ${b(t('Stay signed in'))} sagt, wie lange; aus ${b(t('First steps'))} heraus gilt sie, bis du dich abmeldest, wenn du nicht vorher eine Zeit gewählt hast. Die Anmeldung ist dort gespeichert, wo deine KI läuft; das Zeitlimit entfernt sie, wenn die Zeit um ist. ${b('OpenCode')} nimmt stattdessen einen Schlüssel, den du dir bei einem Anbieter wie OpenRouter machst: Wähle den Anbieter und füge den Schlüssel ein.`,
           `Sind mehrere angemeldet, wählt ${b(t('Chat'))} im selben Fenster die KI, die im Chat antwortet. ${b(t('Pause'))} pausiert eine KI für eine Weile: Der Chat und die Routinen warten.`,
+          f.serverAi !== false && h('server-ai', 'Server AI'),
+          f.serverAi !== false &&
+            `${f.serverAi ? 'Dieser Server hat auch ein eigenes offenes Modell' : 'Manche Server haben auch ein eigenes offenes Modell'}, ${b('Server AI')}. Es braucht kein Abo und keine Anmeldung und steht in ${b(at('agents'))}, wenn dein Konto es nutzen darf; das entscheidet, wer den Server betreibt. Dann antwortet es von selbst im Chat, bis du eine eigene KI verbindest. Wer den Server betreibt, stellt den Rechner, der antwortet, und könnte lesen, was du dort schreibst. Alle, die es nutzen dürfen, teilen es sich: Wenn viele gleichzeitig fragen, wartet deine Antwort, bis sie dran ist. Es kann auf einem Computer bei den Betreibern des Servers zu Hause laufen; ist der ausgeschaltet oder im Ruhezustand, ist auch Server AI nicht da, und der Chat sagt es dir. Meist ist es besser darin, als ${b(t('Assistant'))} zu antworten, als mit dem ${b(t('Builder'))} Kacheln zu bauen; dafür lohnt es sich, eine eigene KI zu verbinden.`,
+          f.serverAi !== false && h('plain-chat', t('Plain chat')),
+          f.serverAi !== false &&
+            `Darf dein Konto ${b('Server AI')} nutzen, hast du auch eine Seite, die nur mit ihm redet: ${b(t('Plain chat'))} im Kontomenü, unter der Adresse dieses Servers mit ${b('/chat')} dahinter. Sie hat eine Liste von Unterhaltungen, die nur du öffnest, behält sie, bis du sie löschst, und zeigt nach der Anmeldung auf jedem deiner Geräte dieselben. Schnell ist sie, weil sie mit deinem Board nichts zu tun hat: Sie sieht keine deiner Kacheln, ändert nichts und schaut nicht ins Internet. Auf dem Handy kannst du sie neben das Board auf den Startbildschirm legen, als eigene App.`,
+          f.serverAi !== false &&
+            `Dein Board kennt sie dagegen: Frag den ${b(t('Assistant'))}, was dort gesagt wurde, etwa „Was hat der einfache Chat zur Farbe gesagt?“, und er schaut nach. Das tut er nur, wenn du ihn fragst. Was er dort liest, geht an den Anbieter der KI, die auf deinem Board antwortet, wie alles andere, was er liest.`,
           h('runs', 'Wann deine KI arbeitet'),
           'Jedes Mal, wenn deine KI an etwas arbeitet, ist das ein Lauf. Ein Lauf verbraucht dein eigenes Abo beim Anbieter oder deinen eigenen Schlüssel. Ein größeres Modell und mehr Denken verbrauchen mehr davon; Routinen laufen oft und von selbst, dort lässt sich also am meisten sparen. Ob dein Abo so genutzt werden darf, steht in deinen Bedingungen mit dem Anbieter; die zu prüfen, ist deine Sache.',
           'Ein Lauf startet nur in diesen Fällen von selbst:',
@@ -564,7 +576,7 @@ export const helpDe: HelpWriter = (f) => {
         short: list(
           `Die Leute, die ${runApp} betreiben, können dein Board, die Daten deiner Kacheln und deine Chats lesen, aber nie dein Passwort.`,
           'Die Leute, mit denen du teilst, sehen nur die Kacheln und Notizen, die du mit ihnen teilst, und deinen Namen.',
-          'Was deine KI für ihre Arbeit liest, geht an ihren Anbieter.',
+          `Was deine KI für ihre Arbeit liest, geht an ihren Anbieter${f.serverAi ? `, außer mit ${b('Server AI')}` : ''}.`,
         ),
         body: p(
           h('server', 'Die Leute, die den Server betreiben'),
@@ -583,6 +595,8 @@ export const helpDe: HelpWriter = (f) => {
             `Teilst du eine Kachel mit jemandem auf einem anderen Server${f.otherServers ? '' : ', wo dein Server es anbietet'}, kann auch sie lesen, wer diesen Server betreibt, und erfährt deinen Namen und deine volle Adresse, auch wenn die Kachel nicht angenommen wird.`,
           h('vendor', 'Der Anbieter deiner KI'),
           'Deine KI arbeitet über das Internet mit dem Modell ihres Anbieters: Was sie für ihre Arbeit liest, etwa deine Nachrichten, die Dateien, die du anhängst, und was sie sich von deinem Board und deinen Daten ansieht, geht an den Anbieter, unter deinem Konto dort. Was der Anbieter damit tun darf, steht in deinen Bedingungen mit ihm; die zu prüfen, ist deine Sache.',
+          f.serverAi !== false &&
+            `${f.serverAi ? '' : 'Wo dein Server so etwas hat: '}${b('Server AI')} hat keinen solchen Anbieter: Was es liest, geht an das Modell, das die Betreiber des Servers selbst betreiben, und an kein Konto bei jemand anderem. Das Modell ist auf dem Server oder auf einem Computer von ihnen, dessen Besitzer es dann auch lesen könnte. Wo es läuft, können sie dir sagen. Dasselbe gilt für das, was du im ${b(t('Plain chat'))} sagst; seine Unterhaltungen bewahrt der Server auf.`,
           (f.telegram !== false || f.mail !== false || f.devices !== false) && h('messages', 'Nachrichten und Mitteilungen'),
           someChannel &&
             list(

@@ -10,6 +10,7 @@ pub mod agents;
 pub mod board;
 mod checked;
 pub mod clock;
+pub mod computer;
 pub mod data_changes;
 pub mod db_answer;
 pub mod email;

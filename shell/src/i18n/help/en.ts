@@ -182,12 +182,16 @@ export const helpEn: HelpWriter = (f) => {
       agent: {
         title: 'Your AI',
         short: list(
-          `${f.app ? app : 'Your board'} has no AI of its own. It works with yours, such as Claude or ChatGPT, on your own plan or key.`,
-          `Connect it in ${b(t('First steps'))} or ${b(at('agents'))}. You sign in on the vendor’s own site.`,
+          f.serverAi
+            ? `${f.app ? app : 'Your board'} works with ${b('Server AI')}, the open model of this server, or with your own AI, such as Claude or ChatGPT.`
+            : `${f.app ? app : 'Your board'} has no AI of its own. It works with yours, such as Claude or ChatGPT, on your own plan or key.`,
+          f.serverAi
+            ? `${b('Server AI')} is there by itself if your account may use it. You connect your own in ${b(at('agents'))}.`
+            : `Connect it in ${b(t('First steps'))} or ${b(at('agents'))}. You sign in on the vendor’s own site.`,
           'Your AI works when you send a message or press a button, and by itself only for your routines.',
         ),
         body: p(
-          `${f.app ? app : 'Your board'} has no AI of its own. It works with yours, such as Claude or ChatGPT, signed in with your own subscription or key. Your AI does what the builder and the assistant in the chat do. It has a place of its own on the server or on your computer, where your tiles’ scripts run too.`,
+          `${f.serverAi ? `${f.app ? app : 'Your board'} works with your own AI` : `${f.app ? app : 'Your board'} has no AI of its own. It works with yours`}, such as Claude or ChatGPT, signed in with your own subscription or key. Your AI does what the builder and the assistant in the chat do. It has a place of its own on the server or on your computer, where your tiles’ scripts run too.`,
           'Until you connect one, your board has no builder, no assistant and no routines.',
           h('connecting', 'Connecting your AI'),
           `The quickest way is ${b(t('First steps'))} on your board. Once it has asked about your first tiles and your look, you can pick the AI you already use under ${b(t('Connect your AI'))} and go on, for example with ${b(t('Connect {agent}', { agent: 'Claude' }))}. ${by(
@@ -197,8 +201,16 @@ export const helpEn: HelpWriter = (f) => {
             f.ownComputer ? `On ${app}, your AI runs on your own computer, which you connect first, and ${b(t('Show me the steps'))} leads to it. ` : '',
           )}The sign-in opens by itself, and after it the builder’s chat, with examples to begin with.`,
           `Your board works without an AI too: ${b(t('Not now'))} puts the offer away, and ${b(t('First steps'))} in the account menu brings it back.`,
-          `To connect an AI in the settings, open ${b(at('agents'))} and press ${b(t('Connect'))} beside it. You sign in on its vendor’s own site, in a new tab; this board never sees your password. ${b(t('Stay signed in'))} says for how long; from ${b(t('First steps'))}, that is until you sign out, unless you chose a time before. The sign-in is stored where your AI runs; the time limit removes it when the time is up. An AI that cannot be signed in from the page says how instead.`,
+          `To connect an AI in the settings, open ${b(at('agents'))} and press ${b(t('Connect'))} beside it. You sign in on its vendor’s own site, in a new tab; this board never sees your password. ${b(t('Stay signed in'))} says for how long; from ${b(t('First steps'))}, that is until you sign out, unless you chose a time before. The sign-in is stored where your AI runs; the time limit removes it when the time is up. ${b('OpenCode')} takes a key instead, which you make at a provider such as OpenRouter: choose the provider and paste the key.`,
           `If more than one AI is signed in, ${b(t('Chat'))} in the same panel chooses the one that answers the chat. ${b(t('Pause'))} pauses an AI for a while: the chat and routines wait.`,
+          f.serverAi !== false && h('server-ai', 'Server AI'),
+          f.serverAi !== false &&
+            `${f.serverAi ? 'This server also has an open model of its own' : 'Some servers also have an open model of their own'}, ${b('Server AI')}. It needs no subscription and no sign-in, and it is in ${b(at('agents'))} if whoever runs the server lets your account use it. Then it answers the chat by itself, until you connect an AI of your own. Whoever runs the server provides the computer that answers, and could read what you write to it. Everyone who may use it shares it: when many ask at once, your answer waits for its turn. It can run on a computer at the home of whoever runs the server; while that computer is switched off or asleep, Server AI is away too, and the chat says so. It is mostly better at answering in the ${b(t('Assistant'))} than at making tiles in the ${b(t('Builder'))}, so an AI of your own is worth connecting for that.`,
+          f.serverAi !== false && h('plain-chat', t('Plain chat')),
+          f.serverAi !== false &&
+            `If your account may use ${b('Server AI')}, you also have a page that only talks with it, ${b(t('Plain chat'))} in the account menu, at the address of this server with ${b('/chat')} behind it. It has a list of conversations that only you open, keeps them until you delete them, and shows the same ones on each of your devices once you sign in. It is quick because it has nothing to do with your board: it sees none of your tiles and changes nothing, and it does not look on the internet. On a phone you can put it on the home screen beside the board, as an app of its own.`,
+          f.serverAi !== false &&
+            `Your board does know of it: ask the ${b(t('Assistant'))} what was said there, such as “What did the plain chat say about the paint?”, and it looks. It does that only when you ask. What it reads there goes to the vendor of the AI that answers on your board, like everything else that it reads.`,
           h('runs', 'When your AI works'),
           `Each time your AI works on something is a run. A run uses your own plan with its vendor, or your own key. A larger model and a higher thinking level use more of it; routines run often and by themselves, so they are the place to save. Whether your plan may be used this way is in your terms with the vendor, which are yours to check.`,
           'A run starts by itself only:',
@@ -562,7 +574,7 @@ export const helpEn: HelpWriter = (f) => {
         short: list(
           `The people who run ${app} can read your board, your tiles’ data and your chats, but never your password.`,
           'The people you share with see only the tiles and notes you share with them, and your name.',
-          'What your AI reads for its work goes to its vendor.',
+          `What your AI reads for its work goes to its vendor${f.serverAi ? `, except with ${b('Server AI')}` : ''}.`,
         ),
         body: p(
           h('server', 'The people who run the server'),
@@ -581,6 +593,8 @@ export const helpEn: HelpWriter = (f) => {
             `When you share a tile with somebody on another server${f.otherServers ? '' : ', where your server offers it'}, whoever runs that server can read it too, and learns your name and your full address, also when it is not taken.`,
           h('vendor', 'The vendor of your AI'),
           'Your AI works with its vendor’s model over the internet: what it reads to do its work, such as your messages, the files you attach and what it looks at of your board and your data, goes to the vendor, under your account there. What the vendor may do with it is in your terms with them; those are yours to check.',
+          f.serverAi !== false &&
+            `${f.serverAi ? '' : 'Where your server has one, '}${b('Server AI')} has no such vendor: what it reads goes to the model that the people who run the server run themselves, and to nobody else's account. That model is on the server or on a computer of theirs, whose owner could read it too. They can tell you where it runs. The same goes for what you say in the ${b(t('Plain chat'))}, whose conversations are kept on the server.`,
           (f.telegram !== false || f.mail !== false || f.devices !== false) && h('messages', 'Messages and notifications'),
           someChannel &&
             list(

@@ -24,7 +24,7 @@ export class Stream extends EventTarget {
 }
 vi.stubGlobal('EventSource', Stream);
 
-export const HOLDER: StreamHolder = { up: () => {}, down: () => {}, stillWanted: () => Promise.resolve(false) };
+export const HOLDER: StreamHolder = { at: '/api/events', up: () => {}, down: () => {}, stillWanted: () => Promise.resolve(false) };
 
 export interface Sent {
   method: string;

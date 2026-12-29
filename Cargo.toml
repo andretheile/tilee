@@ -51,6 +51,7 @@ tilee-kit = { path = "crates/kit" }
 tilee-log = { path = "crates/log" }
 tilee-mail = { path = "crates/mail" }
 tilee-meaning = { path = "crates/meaning" }
+tilee-model = { path = "crates/model" }
 tilee-net = { path = "crates/net" }
 tilee-pictures = { path = "crates/pictures" }
 tilee-rules = { path = "crates/rules" }
@@ -63,6 +64,7 @@ tilee-speech = { path = "crates/speech" }
 tilee-sqlite = { path = "crates/sqlite" }
 tilee-stand-ins = { path = "crates/stand-ins" }
 tilee-storage = { path = "crates/storage" }
+tilee-talk = { path = "crates/talk" }
 tilee-tiles = { path = "crates/tiles" }
 tilee-views = { path = "crates/views" }
 tilee-web = { path = "crates/web" }

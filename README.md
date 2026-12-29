@@ -13,7 +13,7 @@
 
 </div>
 
-> **Status: beta, version 0.6.8.** Things still change from one version to the next, and nothing on a server that runs Tilee is safe from loss. Try ready-made tiles in the [gallery](https://tilee.app/gallery) without an account, sign up at [tilee.app](https://tilee.app) while it has places, or run Tilee yourself.
+> **Status: beta, version 0.6.9.** Things still change from one version to the next, and nothing on a server that runs Tilee is safe from loss. Try ready-made tiles in the [gallery](https://tilee.app/gallery) without an account, sign up at [tilee.app](https://tilee.app) while it has places, or run Tilee yourself.
 
 ## What it is
 
@@ -106,24 +106,25 @@ This local board has no accounts, chat, gallery, sharing or history, and runs no
 
 ## Your AI and what it costs
 
-Tilee has no AI of its own and costs nothing. Each person connects their own agent and signs in on its vendor's site, with a subscription or an API key.
+Tilee costs nothing. Each person connects their own agent and signs in on its vendor's site, with a subscription or an API key. Or the server has an open model for everyone on it, and then nobody needs either.
 
-- **Agents:** Claude Code, Codex, GitHub Copilot CLI, Grok Build and the Antigravity CLI connect from the page. OpenCode, for API keys of many providers, is signed in [from a terminal](docker/README.md#signing-in-to-an-agent). You can switch at any time, and your tiles and data stay.
+- **Agents:** Claude Code, Codex, GitHub Copilot CLI, Grok Build and the Antigravity CLI connect from the page. So does OpenCode, with the key of one of many providers. You can switch at any time, and your tiles and data stay.
 - **When it runs:** when you write to it, and by itself only for routines you set up or allowed. Looking at the board and refreshing tiles use none of your plan.
 - **Open models** work through OpenCode. In our small benchmark two hosted ones built every tile asked for, at about a cent per task ([first results](eval/REPORT.md)). A model on a graphics card at home did the assistant's job well, but is not dependable at building yet ([second results](eval/REPORT-2026-12-20.md)).
+- **A model at home for everyone on the server:** a PC with a graphics card or a Mac can be the server's AI. An administrator pastes one line into its terminal; it fetches a model that fits and connects by itself, and nothing at home has to be opened. They choose who may use it. The model can be on the server too ([how](docker/README.md#an-open-model-of-the-servers-own)).
 - **Vendors' terms** decide whether your subscription may be used on a server that someone else runs, or for routines while you are away. Check them before you sign in. An API key is the way vendors offer for servers.
 
 ## Run a server
 
-At home, without a terminal: [the installer](https://tilee.app/selfhost) for macOS, Windows and Linux, which brings Docker along. Or one command on a computer with Docker, at home or rented:
+At home, without a terminal: [Tilee Server](https://tilee.app/selfhost) for macOS, Windows and Linux, which brings Docker along and later manages it all. Or one command on a computer with Docker, at home or rented:
 
 ```sh
 docker run --rm -it -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/andretheile/tilee-server
 ```
 
-Both ask a few questions, in English or German, set everything up and show your invitation as a link and as a picture to scan. You need no domain: at home, your family gets in through a tunnel, by your router's own name, or in the home network only; on a rented server, by a name or its bare address. Nothing depends on tilee.app. [The ready server](docker/README.md#the-ready-server) says what each way means, and how the same later invites people, updates and backs up. Its workspaces have OpenCode, for API keys of many providers.
+Both ask a few questions, in English or German, set everything up and show your invitation as a link and as a picture to scan. You need no domain: at home, your family gets in through a tunnel, by your router's own name, or in the home network only; on a rented server, by a name or its bare address. Nothing depends on tilee.app. [The ready server](docker/README.md#the-ready-server) says what each way means, and how the same later invites people, updates, backs up and removes it all. The AI there is an open model on that very computer, if it has a graphics card that fits. Otherwise each person brings their own: the key of a provider in OpenCode, or Claude Code, Codex, GitHub Copilot, Grok Build or Antigravity, which they install in their own workspace with a click.
 
-By hand, or for the other vendors' agents, you need a copy of this repository on a 64-bit Linux server, two host names that point at it (one for the board, one for the tiles, best on different domains) and ports 80 and 443 open:
+By hand, you need a copy of this repository on a 64-bit Linux server, two host names that point at it (one for the board, one for the tiles, best on different domains) and ports 80 and 443 open:
 
 ```sh
 cp .env.example .env     # set BOARD_HOST and WIDGET_HOST
@@ -173,7 +174,9 @@ In the page, `board.onData(fn)` reads the tile's data, `board.update(fn)` change
 
 Tilee needs people who work on its code: the server and the workspaces in Rust, the page in TypeScript. The [good first issues](https://github.com/andretheile/tilee/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) name the files to start in and the tests to run, and [`CONTRIBUTING.md`](CONTRIBUTING.md#your-first-change-to-the-code) takes you from there to a pull request.
 
-![A clip of a change that Tilee has had. Today shows what is due today above what is overdue. Two lines of `today-lines.ts` change that, and the board beside the code follows as soon as the file is saved. The test passes, then the checks of the pull request, and two other boards show what is overdue first. At the end stands a list of issues to begin with.](docs/media/contribute.gif)
+Open source needs strong hosting, and open models that build for it. Three pieces of that are missing here: [connecting an open model on the page](https://github.com/andretheile/tilee/issues/11) instead of in a terminal, [using the model that runs on your own computer](https://github.com/andretheile/tilee/issues/10), and [hosting open source programs that keep running](https://github.com/andretheile/tilee/issues/14).
+
+![A clip with made-up people, in which a stand-in plays the AI. Sam asks for an app for a hack night, and an open model builds it on the board. Noor opens it on a phone and ticks off the projector, and it is ticked on Sam's board too. Then a list says what works today, apps on a server of your own and open models that build them, and which three pieces are still to be built.](docs/media/contribute.gif)
 
 ## Documentation
 

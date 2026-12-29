@@ -12,6 +12,7 @@
   --accent-fg: #ffffff;
   --danger: #a3001b;
   --success: #00592c;
+  --picture: #3d7a68;
   --shadow: 0 1px 2px rgb(17 24 39 / 0.06), 0 8px 24px -12px rgb(17 24 39 / 0.18);
 }
 @media (prefers-color-scheme: dark) {
@@ -26,6 +27,7 @@
     --accent-fg: #0b0b10;
     --danger: #ff9aa8;
     --success: #6ff0ae;
+    --picture: #6fc3aa;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.5);
   }
 }
@@ -34,6 +36,8 @@
   box-sizing: border-box;
 }
 body {
+  display: flex;
+  flex-direction: column;
   margin: 0;
   min-height: 100vh;
   background: var(--bg) fixed;
@@ -57,6 +61,8 @@ header {
 }
 main {
   display: grid;
+  flex: 1;
+  align-content: start;
   gap: 14px;
   padding-bottom: 40vh;
 }
@@ -243,6 +249,20 @@ details summary {
 .answers span {
   color: var(--muted);
 }
+.card .back {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.card .back:hover {
+  box-shadow: none;
+  color: var(--fg);
+}
 input {
   width: 100%;
   min-height: 46px;
@@ -267,6 +287,154 @@ input {
   height: 148px;
   border-radius: 8px;
   background: #ffffff;
+}
+
+/* ---- What comes now, in three pictures. */
+ol,
+ul {
+  margin: 0;
+  padding-left: 1.4em;
+  display: grid;
+  gap: 8px;
+}
+h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.explained .pictures {
+  padding: 0;
+  list-style: none;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+.pictures li {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+.pictures svg {
+  width: 100%;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
+}
+.pictures p {
+  font-size: 15px;
+}
+svg .ink {
+  fill: none;
+  stroke: var(--fg);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+svg .dashed {
+  stroke-dasharray: 2 7;
+}
+svg .face,
+svg .tag,
+svg .globe {
+  fill: var(--surface);
+}
+svg .tag {
+  stroke: var(--fg);
+  stroke-width: 2.5;
+}
+svg text {
+  fill: var(--fg);
+  font: 600 10.5px ui-sans-serif, system-ui, sans-serif;
+  text-anchor: middle;
+}
+svg .tile {
+  fill: var(--picture);
+}
+svg .tunnel {
+  fill: none;
+  stroke: color-mix(in srgb, var(--picture) 35%, transparent);
+  stroke-width: 26;
+  stroke-linecap: round;
+}
+
+/* ---- What takes so long that it looks broken. */
+.wait {
+  padding: 28px 24px;
+}
+.wait h2 {
+  font-size: 24px;
+  line-height: 1.25;
+}
+.wait .bar {
+  height: 12px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--fg) 12%, transparent);
+}
+.wait .bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: repeating-linear-gradient(115deg, var(--picture) 0 14px, color-mix(in srgb, var(--picture) 72%, var(--surface)) 14px 28px);
+  background-size: 200% 100%;
+  animation: goes 24s linear infinite;
+  transition: width 1s linear;
+}
+@keyframes goes {
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wait .bar span {
+    animation: none;
+  }
+}
+.wait .time {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.wait ul {
+  padding: 0;
+  list-style: none;
+}
+.wait li {
+  display: flex;
+}
+.wait li::before {
+  flex: none;
+  width: 26px;
+  font-weight: 700;
+}
+.wait li.good::before {
+  content: '✓';
+  color: var(--success);
+}
+.wait li.open {
+  color: var(--muted);
+}
+.wait li.open::before {
+  content: '…';
+}
+.wait .more {
+  color: var(--muted);
+}
+
+/* ---- While something is at work, at the foot of the window. */
+.stay {
+  position: sticky;
+  bottom: 0;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 14px;
+  text-align: center;
+}
+.stay[hidden] {
+  display: none;
+}
+@media (max-width: 620px) {
+  .explained .pictures {
+    grid-template-columns: 1fr;
+  }
 }
 @media (max-width: 480px) {
   .link {

@@ -2053,6 +2053,20 @@ a.menu-item {
   padding: 0 14px;
 }
 
+/* A provider and its key. */
+.signin-key-form {
+  display: grid;
+  gap: 8px;
+}
+
+.signin-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-self: start;
+  font-size: var(--fs-s);
+}
+
 .signin-waiting {
   display: flex;
   align-items: center;
@@ -2196,6 +2210,11 @@ a.menu-item {
 
 .first-step-main > p {
   color: var(--board-muted);
+}
+
+/* Steps that somebody follows on another computer: the page does not know how far they are. */
+.steps-to-follow .first-step-state {
+  display: none;
 }
 
 .first-step-actions {

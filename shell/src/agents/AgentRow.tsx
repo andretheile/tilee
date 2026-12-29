@@ -9,16 +9,18 @@ import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { useHeld } from '../parts/held.ts';
 import type { AgentInfo } from '../server/index.ts';
-import { AGENT_SERVICES, type AgentName } from '../shared/index.ts';
+import { AGENT_SERVICES, hasSignIn, type AgentName } from '../shared/index.ts';
 import { AccessControls } from './AccessControls.tsx';
 import { chooseAgent, signOutAgent, signOuts } from './agents.ts';
 import { availability } from './availability.ts';
 import { startLogin } from './sign-in.ts';
-import { accessText, signedOutText, stateText } from './words.ts';
+import { accessText, serverAiReads, signedOutText, stateText } from './words.ts';
 
 interface AgentRowProps {
   name: AgentName;
   agent: AgentInfo;
+  /** The name of the server's own model, where this account may use it. */
+  serverModel: string | undefined;
   /** It is the one that answers the chat. */
   answers: boolean;
   signingIn: boolean;
@@ -32,7 +34,7 @@ interface AgentRowProps {
   run: Action['run'];
 }
 
-export function AgentRow({ name, agent, answers, signingIn, signedOutNow, onSignedOut, now, reachable, waking, busy, run }: AgentRowProps) {
+export function AgentRow({ name, agent, serverModel, answers, signingIn, signedOutNow, onSignedOut, now, reachable, waking, busy, run }: AgentRowProps) {
   const signOut = useHeld(signOuts)[name];
   const available = availability(agent, now);
   const access = signingIn ? null : accessText(available, now, AGENT_SERVICES[name]);
@@ -41,10 +43,11 @@ export function AgentRow({ name, agent, answers, signingIn, signedOutNow, onSign
     <li className="agent-row" data-agent={name} data-signed-in={String(agent.signedIn)} data-availability={available.kind}>
       <div className="agent-text">
         <p className="agent-name">{AGENT_SERVICES[name]}</p>
-        <p className="agent-program">{agentRuns(name)}</p>
+        <p className="agent-program">{hasSignIn(name) ? agentRuns(name) : t('{model}, an open model of this server', { model: serverModel ?? '' })}</p>
+        {!hasSignIn(name) && <p className="agent-program">{serverAiReads()}</p>}
         <p className="agent-state" title={agent.expiresAt ? t('Ends {time}', { time: fullTime(agent.expiresAt) }) : undefined}>
           <span className="agent-dot" aria-hidden="true" />
-          {signingIn ? t('Signing in…') : stateText(agent, now, available)}
+          {signingIn ? t('Signing in…') : !hasSignIn(name) && available.kind === 'ready' ? t('Ready, without a sign-in') : stateText(agent, now, available)}
         </p>
         {access && (
           <p className="agent-access" data-testid="agent-access">
@@ -53,10 +56,11 @@ export function AgentRow({ name, agent, answers, signingIn, signedOutNow, onSign
           </p>
         )}
         {!signingIn && agent.signedIn !== false && <AccessControls name={name} agent={agent} state={available} busy={busy} run={run} />}
-        {/* What the workspace says about it, such as a sign-out that did not work: plainly, with the agent. */}
-        {agent.detail && (
-          <p className="agent-detail" data-testid="agent-detail">
-            <AlertIcon size={12} />
+        {/* What the workspace says about it, such as a sign-out that did not work: plainly, with the agent. That nobody is
+            signed in, the line above says already. */}
+        {agent.detail && agent.detailSaid?.code !== 'agent.not_signed_in' && agent.detailSaid?.code !== 'agent.opencode.no_key' && (
+          <p className={agent.program?.stands === 'comes' ? 'agent-detail agent-comes' : 'agent-detail'} data-testid="agent-detail">
+            {agent.program?.stands === 'comes' ? <SpinnerIcon size={12} /> : <AlertIcon size={12} />}
             {/* The runner's sentence in the page's language. */}
             <span>{saidText(agent.detail, agent.detailSaid)}</span>
           </p>
@@ -66,7 +70,7 @@ export function AgentRow({ name, agent, answers, signingIn, signedOutNow, onSign
             {signOut.message ? saidText(signOut.message, signOut.messageSaid) : t('The sign-out did not work.')}
           </p>
         )}
-        {signedOutNow && agent.signedIn === false && (
+        {signedOutNow && hasSignIn(name) && agent.signedIn === false && (
           <p className="agent-detail agent-signed-out" role="status" data-testid="agent-signed-out">
             {signedOutText(name)}
           </p>
@@ -80,13 +84,13 @@ export function AgentRow({ name, agent, answers, signingIn, signedOutNow, onSign
             <span>{t('Chat')}</span>
           </label>
         )}
-        {agent.signedIn !== true && (
+        {hasSignIn(name) && agent.signedIn !== true && (
           <button type="button" className="button button-small" disabled={!reachable || signingIn} onClick={() => startLogin(name)}>
             <KeyIcon size={12} />
             {agent.signedIn === false ? t('Connect') : t('Sign in')}
           </button>
         )}
-        {agent.signedIn !== false && (
+        {hasSignIn(name) && agent.signedIn !== false && (
           <button
             type="button"
             className="button button-small"

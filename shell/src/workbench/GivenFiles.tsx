@@ -10,11 +10,15 @@ import { sizeText } from '../words/storage.ts';
 
 const givenFiles = kept('GET /api/files');
 
-/** Where a given file is: in the chat (until when), or a picture of a tile. */
+/** Where a given file is: in the chat (until when), or a picture of a tile (until when, once the tile is removed). */
 function placeOf(file: GivenFile): string {
-  if (file.kind === 'widget') return t('picture "{key}" of the tile {widget}', { key: file.key ?? '', widget: file.widget ?? '' });
+  const date = file.expiresAt ? new Date(file.expiresAt).toLocaleDateString() : '';
+  if (file.kind === 'widget') {
+    const picture = { key: file.key ?? '', widget: file.widget ?? '' };
+    return date ? t('picture "{key}" of the removed tile {widget}, until {date}', { ...picture, date }) : t('picture "{key}" of the tile {widget}', picture);
+  }
   if (file.expired) return t('in the chat, removed after 30 days');
-  return t('in the chat, until {date}', { date: file.expiresAt ? new Date(file.expiresAt).toLocaleDateString() : '' });
+  return t('in the chat, until {date}', { date });
 }
 
 /** The files given to the person, how much of their room they take, and deleting one. */
@@ -30,7 +34,7 @@ export function GivenFiles() {
   return (
     <section className="given-files" data-testid="given-files" aria-label={t('Files given to you')}>
       <div className="database-summary">
-        <WithHint about={t('Files given to you')} hint={t('Deleting a file takes it out of the chat or the tile for good; a file of the chat goes by itself after 30 days.')}>
+        <WithHint about={t('Files given to you')} hint={t('Deleting a file takes it out of the chat or the tile for good; a file of the chat goes by itself after 30 days, and so does a picture of a removed tile.')}>
           <strong>{t('Files given to you')}</strong>
         </WithHint>
         {given && littleLeft(given.kept, given.limit) && <span className="database-table-size">{t('{used} of {max}', { used: sizeText(given.kept), max: sizeText(given.limit) })}</span>}
@@ -45,8 +49,10 @@ export function GivenFiles() {
               <span className="given-file-name" title={file.name}>
                 {file.name}
               </span>
-              <span className="given-file-where">{placeOf(file)}</span>
-              <span className="given-file-where">{sizeText(file.size)}</span>
+              <span className="given-file-where">
+                <span>{placeOf(file)}</span>
+                <span>{sizeText(file.size)}</span>
+              </span>
               <button
                 type="button"
                 className="button button-small button-quiet"

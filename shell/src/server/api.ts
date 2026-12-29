@@ -72,6 +72,11 @@ export type AccountSettingsResponse = {
 
 export type AccountState = 'active' | 'suspended' | 'deleting';
 
+/** Whether an agent builds for a person, or whether an account may use the server's model. */
+export type AccountSwitch = {
+  on: boolean;
+};
+
 /** An account as others are told of it. */
 export type AccountUser = {
   handle: string;
@@ -131,12 +136,20 @@ export type AdminAccount = {
   admin: boolean;
   /** Nothing for a page account, for which the persons count who act for it. */
   builder?: boolean;
+  /** It was given the server's model, which counts where only chosen accounts may use that. Nothing where there is none. */
+  model?: boolean;
 };
 
 export type AdminAccounts = {
   /** The newest first. */
   accounts: Array<AdminAccount>;
   maxAccounts: number;
+  /** On a server with a model of its own alone. */
+  model?: ServerModel;
+  /** The computer that has it, or comes to have it. */
+  computer?: ModelComputer;
+  /** An administrator may connect a computer that has the model: not where whoever runs the server said what has it. */
+  takesComputer: boolean;
   /** The workspaces of deleted accounts that are still to be removed by hand. */
   removals: Array<WorkspaceRemoval>;
   /** On a server with terms of use alone. */
@@ -278,14 +291,26 @@ export type AgentInfo = {
   separationRev: number;
   /** Those that its CLI listed for the account that is signed in. */
   models: Array<string>;
+  /** Its program, where the workspace's image leaves it to the person to put it there. Nothing where the image has it, and where nobody can have it. */
+  program?: AgentProgram;
 };
 
-/** An agent, in the order the page lists them. How each is run, the runner's adapters say. */
-export type AgentName = 'claude' | 'codex' | 'grok' | 'antigravity' | 'copilot' | 'opencode';
+/** An agent, in the order the page lists them. How each is run, the runner's adapters say. `server` is the open model that the server itself has: nobody signs in to it, and whoever runs the server says who may use it. */
+export type AgentName = 'claude' | 'codex' | 'grok' | 'antigravity' | 'copilot' | 'opencode' | 'server';
 
 export type AgentPause = {
   /** Null until it is resumed, which has to be said. */
   hours: number | null;
+};
+
+/** A program that a person puts in their own workspace, from its vendor, and takes out again. */
+export type AgentProgram = {
+  stands: 'absent' | 'here' | 'comes' | 'failed';
+  /** How much of it has come, of a hundred. */
+  percent: number | null;
+  /** How much is fetched, and how much of the server's disk it takes. */
+  downloadMegabytes: number;
+  diskMegabytes: number;
 };
 
 /** What a page shows of whether an agent is kept from its login. */
@@ -327,6 +352,10 @@ export type Agents = {
   login: LoginGoing | null;
   /** How the last one ended, for a page that did not hear it, for some minutes. */
   loginEnded?: LoginTold;
+  /** The name of the server's own model, where this account may use it. Then the agent `server` is among them as soon as the workspace has the program for it. */
+  serverModel?: ServedName;
+  /** The computer that has it still gets it for the first time: nobody has an answer until then. */
+  serverModelComes?: boolean;
   /** The workspace runs with separate users. Only then a check can confirm anything. */
   separateUsers: boolean;
   workspace: WorkspaceStatus;
@@ -737,11 +766,6 @@ export type BuilderForNew = {
   builder: boolean;
 };
 
-/** Whether an agent builds for a person. */
-export type BuilderSwitch = {
-  on: boolean;
-};
-
 /** What came of a cancel: what the runner was asked, if it is there, or that it was over already. */
 export type Cancelled = {
   trigger: string | null;
@@ -1083,6 +1107,31 @@ export type CommitSubject = {
   commit: Commit;
   /** A text of at most `MAX` characters that hides none of them. It is one line, unless it may have `LINES`. */
   subject: string;
+};
+
+/** What a computer does. */
+export type ComputerDoes =
+/** It fetches the model, and has so much of it. */
+| {
+  is: 'fetching';
+  model: ServedName;
+  percent: number;
+}
+/** It has the model on its disk, which the program for it loads now. */
+| {
+  is: 'starting';
+  model: ServedName;
+}
+/** It answers. `context` is how many tokens a conversation and its next answer have together. */
+| {
+  is: 'serving';
+  model: ServedName;
+  context: number;
+}
+| {
+  is: 'failing';
+  model: ServedName;
+  why: Trouble;
 };
 
 /** Where the page asks for it. What was confirmed for one place does not count for another. */
@@ -1581,12 +1630,16 @@ export type FinishedLine = {
 /** The first visit as the page shows it. */
 export type FirstVisit = {
   state: FirstVisitState;
-  /** The one that its person chose. */
+  /** The one that its person chose, or the server's own where they have not chosen and may use it. */
   agent: AgentName | null;
   /** They went on without one. */
   skipped: boolean;
   /** Its person has said nothing in the chat yet. */
   first: boolean;
+  /** The name of the server's own model, where they may use it. Then its AI is one to choose. */
+  serverModel?: ServedName;
+  /** The computer that has it still gets it for the first time. */
+  serverModelComes?: boolean;
   workspace: WorkspaceSetup;
 };
 
@@ -2806,6 +2859,8 @@ export type Me = {
   noPassword?: true;
   /** An administrator lets no agent build for them. */
   noBuilder?: true;
+  /** They may use the server's own model, and so have the plain chat with it at `/chat`. */
+  plainChat?: true;
   workspaceMode?: WorkspaceMode;
   terms?: TermsToAccept;
 };
@@ -2850,6 +2905,25 @@ export type ModelChoices = {
   models: Array<string>;
 };
 
+/** The computer as administrators see it. */
+export type ModelComputer = {
+  /** What it is called. */
+  name: string;
+  /** When it was connected with a code. */
+  since: string;
+  /** It is switched on and connected. */
+  there: boolean;
+  /** What it said last. Nothing before it said anything since the hub was started. */
+  does?: ComputerDoes;
+};
+
+/** What a computer is connected with. */
+export type ModelComputerCode = {
+  code: string;
+  /** Until when it can be used. */
+  until: string;
+};
+
 /** The same, with what there is to choose from. */
 export type Models = {
   choices: {
@@ -2859,6 +2933,7 @@ export type Models = {
     copilot: ModelChoices;
     grok: ModelChoices;
     opencode: ModelChoices;
+    server: ModelChoices;
   };
   defaults: {
     antigravity: {
@@ -2887,6 +2962,11 @@ export type Models = {
       routine: RunSetting;
     };
     opencode: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+    server: {
       assistant: RunSetting;
       builder: RunSetting;
       routine: RunSetting;
@@ -2925,6 +3005,11 @@ export type Models = {
       routine: RunSetting;
     };
     opencode: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+    server: {
       assistant: RunSetting;
       builder: RunSetting;
       routine: RunSetting;
@@ -2973,6 +3058,11 @@ export type ModelsChosen = {
       routine: RunSetting;
     };
     opencode: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+    server: {
       assistant: RunSetting;
       builder: RunSetting;
       routine: RunSetting;
@@ -5241,6 +5331,22 @@ export type SeparationPoint = 'commands' | 'tools' | 'network';
 /** Whether an agent is kept from its login in one of these ways. */
 export type SeparationState = 'confirmed' | 'failed' | 'unconfirmed' | 'not_possible' | 'open' | 'not_built';
 
+/** The name by which the program that runs the server's model knows it, such as `qwen3.5:32b` or `Qwen/Qwen3.5-27B`. People see it, and it is a part of a name in the agent's configuration. */
+export type ServedName = string;
+
+/** The open model that the server itself has. */
+export type ServerModel = {
+  name: ServedName;
+  /** Those accounts alone may use it that it was given to, and otherwise every account. */
+  forChosen: boolean;
+};
+
+/** Who may use the server's model. */
+export type ServerModelFor = {
+  /** Those accounts alone that it is given to. */
+  forChosen: boolean;
+};
+
 export type ServerStanding = 'official' | 'unproven' | 'changed';
 
 /** Who gets a workspace that the server makes. */
@@ -5470,6 +5576,8 @@ export type SigninOptions = {
   otherServers?: true;
   pages?: true;
   passkeys?: true;
+  /** It has an open model of its own, for all of its accounts or for some. */
+  serverAi?: true;
   telegram?: true;
   /** It has terms of use, which whoever makes an account accepts. */
   terms?: true;
@@ -5693,6 +5801,67 @@ export type TakenTile = {
   version: number | null;
   /** There is a newer version that it can be updated to. */
   newer: boolean;
+};
+
+/** A conversation in the list of them. */
+export type Talk = {
+  id: string;
+  title: string;
+  /** When something was last said in it. */
+  at: Time;
+};
+
+export type TalkAgain = {
+  thinks?: boolean;
+};
+
+/** An answer as far as it is. */
+export type TalkAnswer = {
+  state: TalkState;
+  text: string;
+};
+
+export type TalkEnded = 'stopped' | 'broke_off' | 'too_long';
+
+/** Something that was said. */
+export type TalkLine = {
+  id: string;
+  role: TalkRole;
+  text: string;
+  at: Time;
+  /** Why an answer is not a whole one. */
+  ended?: TalkEnded;
+};
+
+export type TalkOpen = {
+  lines: Array<TalkLine>;
+  /** The answer that is being written. */
+  writes?: TalkAnswer;
+};
+
+export type TalkRenamed = {
+  title: string;
+};
+
+export type TalkRole = 'person' | 'answer';
+
+export type TalkSaid = {
+  id: string;
+  text: string;
+  /** The model is to think before it answers, which takes longer. */
+  thinks?: boolean;
+};
+
+export type TalkState = 'thinks' | 'writes' | 'waits';
+
+export type Talks = {
+  /** What the server's model is called, for whoever may ask it. */
+  model: string | null;
+  /** The computer that has it is not there at the moment. */
+  away: boolean;
+  /** That computer still gets it for the first time, so it has never answered yet. */
+  comes: boolean;
+  talks: Array<Talk>;
 };
 
 /** The person's chat with the server's bot. */
@@ -6161,6 +6330,9 @@ export type Trigger = {
   trigger: string;
 };
 
+/** Why a computer cannot have the model at the moment. */
+export type Trouble = 'fetch' | 'disk' | 'start';
+
 /** One that was finished, by what its answer gave for that. */
 export type Undo = {
   undo: string;
@@ -6600,10 +6772,14 @@ export interface Routes {
   'PATCH /api/account': { body: AccountSettings; answer: AccountSettingsResponse };
   'GET /api/admin/accounts': { answer: AdminAccounts };
   'DELETE /api/admin/accounts/{handle}': { body: SureToDelete; answer: AccountsDeleted };
-  'PUT /api/admin/accounts/{handle}/builder': { body: BuilderSwitch; answer: AdminAccounts };
+  'PUT /api/admin/accounts/{handle}/builder': { body: AccountSwitch; answer: AdminAccounts };
   'GET /api/admin/accounts/{handle}/deletion': { answer: AccountDeletion };
+  'PUT /api/admin/accounts/{handle}/model': { body: AccountSwitch; answer: AdminAccounts };
   'POST /api/admin/invitations': { body: InvitationNote; answer: NewInvitation };
   'DELETE /api/admin/invitations/{id}': { answer: OneInvitation };
+  'PUT /api/admin/model': { body: ServerModelFor; answer: AdminAccounts };
+  'DELETE /api/admin/model/computer': { answer: AdminAccounts };
+  'POST /api/admin/model/computer': { answer: ModelComputerCode };
   'GET /api/admin/new-accounts': { answer: NewAccounts };
   'PUT /api/admin/new-accounts': { body: BuilderForNew; answer: NewAccounts };
   'GET /api/admin/proposals': { answer: AdminProposalsResponse };
@@ -6625,6 +6801,8 @@ export interface Routes {
   'POST /api/agents/{agent}/login': { answer: LoginBegun };
   'POST /api/agents/{agent}/logout': { answer: Trigger };
   'POST /api/agents/{agent}/pause': { body: AgentPause; answer: AgentAccessNow };
+  'DELETE /api/agents/{agent}/program': { answer: Trigger };
+  'POST /api/agents/{agent}/program': { answer: Trigger };
   'POST /api/agents/{agent}/resume': { answer: AgentAccessNow };
   'DELETE /api/arranged': { answer: ArrangedDropped };
   'GET /api/asks': { answer: Asks };
@@ -6885,6 +7063,13 @@ export interface Routes {
   'GET /api/sources': { answer: Sources };
   'POST /api/sources': { body: NewSource; answer: MadeSource };
   'DELETE /api/sources/{id}': { answer: Done };
+  'GET /api/talks': { answer: Talks };
+  'DELETE /api/talks/{talk}': { answer: Nothing };
+  'GET /api/talks/{talk}': { answer: TalkOpen };
+  'PATCH /api/talks/{talk}': { body: TalkRenamed; answer: Nothing };
+  'POST /api/talks/{talk}/again': { body: TalkAgain; answer: Nothing };
+  'POST /api/talks/{talk}/lines': { body: TalkSaid; answer: Nothing };
+  'POST /api/talks/{talk}/stop': { answer: Nothing };
   'GET /api/terms': { answer: Terms };
   'PUT /api/theme': { body: Theme; answer: BoardChanged };
   'POST /api/tile-news/looked': { body: TilesLooked };

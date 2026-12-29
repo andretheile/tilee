@@ -511,6 +511,27 @@ async fn a_run_never_has_more_internet_than_its_person_chose() {
 }
 
 #[tokio::test]
+async fn a_chat_says_once_that_its_agent_cannot_search() {
+    let hub = Hub::new().await;
+    let mut runner = hub.runner().await;
+    let mut has_notice = async |conversation: &str, note: &str| {
+        let run = hub.run(conversation, "What is new?").await;
+        next_run(&mut runner).await;
+        let start = json!([{ "type": "start", "internet": { "asked": "search", "given": "off", "note": note } }]);
+        assert_eq!(hub.says(&run, start).await.0, 200);
+        hub.ends(&run, "Nothing.").await;
+        said(&hub.reads(conversation).await).last().unwrap().0 == "internet"
+    };
+    assert!(has_notice("assistant", "This agent has no search.").await);
+    assert!(!has_notice("assistant", "This agent has no search.").await);
+    // Another agent, or another reason.
+    assert!(has_notice("assistant", "The search is broken.").await);
+    assert!(has_notice("assistant", "This agent has no search.").await);
+    assert_eq!(hub.asks("POST", "/api/chat/new", json!({ "conversation": "assistant" })).await.0, 200);
+    assert!(has_notice("assistant", "This agent has no search.").await);
+}
+
+#[tokio::test]
 async fn what_changed_while_a_run_waited_is_asked_again() {
     let hub = Hub::new().await;
     let mut runner = hub.runner().await;

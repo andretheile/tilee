@@ -1,10 +1,12 @@
 use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 use tokio::net::TcpListener;
 use tokio::task::JoinSet;
+use tokio::time::sleep;
 
 use crate::Certificate;
 
@@ -35,6 +37,8 @@ pub enum Reply {
     },
     /// These bytes, whatever they are.
     Raw(Vec<u8>),
+    /// A stream of events, each piece after a while.
+    Slowly(Vec<(Duration, &'static str)>),
     /// Never a word, on a connection that stays.
     Silence,
 }
@@ -107,6 +111,14 @@ async fn serve<F: Future<Output = Reply>>(mut stream: impl AsyncRead + AsyncWrit
     let bytes = match answer(asked).await {
         Reply::Raw(bytes) => bytes,
         Reply::Silence => std::future::pending().await,
+        Reply::Slowly(pieces) => {
+            stream.write_all(b"HTTP/1.1 200 Said\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n").await.ok()?;
+            for (pause, piece) in pieces {
+                sleep(pause).await;
+                stream.write_all(piece.as_bytes()).await.ok()?;
+            }
+            return stream.shutdown().await.ok();
+        }
         Reply::Answer { status, headers, body } => {
             let mut head = format!("HTTP/1.1 {status} Said\r\ncontent-length: {}\r\n", body.len());
             for (name, value) in headers {

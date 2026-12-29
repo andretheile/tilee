@@ -20,7 +20,7 @@ use crate::message::{Message, Notice, UNDER, Under, one_of};
 use crate::run::{ErrorKind, Internet, Kept, Origin, Run, RunError, Status};
 use crate::settings::Kind;
 use crate::turns::introduced;
-use crate::{Chat, Ended};
+use crate::{Chat, Ended, store};
 
 /// How long the reason may be why a run did not end well.
 const ERROR: usize = 500;
@@ -177,7 +177,7 @@ impl Chat {
     /// one goes.
     pub(crate) fn end(&self, own: &Own<'_>, mut kept: Kept, error: Option<RunError>, mut end: End) -> Answer<Run> {
         let had_gone = kept.run.status == Status::Running;
-        kept.token = None;
+        (kept.token, kept.model_key) = (None, None);
         kept.run.ended_at = Some(own.now());
         kept.run.status = match error.as_ref().map(|error| error.kind) {
             None => Status::Done,
@@ -199,7 +199,7 @@ impl Chat {
             message.files = mem::take(&mut end.files);
             told.messages.push(message);
         }
-        about_setting(&mut told, &kept, &end, has_answer);
+        about_setting(own, &mut told, &kept, &end, has_answer)?;
         about_files(&mut told, &end);
         let failure = failure(&kept);
         let why = failure.as_ref().map(|(_, sentence)| sentence.text.clone());
@@ -293,14 +293,19 @@ fn model(end: &End) -> Option<String> {
 }
 
 /// Says where the run was not started as the person chose: the internet, the thinking level, the model.
-fn about_setting(told: &mut Told<'_>, kept: &Kept, end: &End, has_answer: bool) {
+fn about_setting(own: &Own<'_>, told: &mut Told<'_>, kept: &Kept, end: &End, has_answer: bool) -> Answer<()> {
     let Run { agent, internet, routine, error, .. } = &kept.run;
     let name = label(agent).unwrap_or(agent);
     if let Some(internet) = internet
         && let Some(given) = internet.given
         && (given > internet.asked || given < internet.asked && (has_answer || routine.is_none()))
     {
-        told.notice(Notice::Internet, other_internet(internet, name));
+        let sentence = other_internet(internet, name);
+        // An agent that cannot do what is set cannot do it in the next run either: a chat says so once, not under each answer.
+        let is_known = given < internet.asked && routine.is_none() && store::was_said(own, &kept.run.conversation, Notice::Internet, &sentence.text)?;
+        if !is_known {
+            told.notice(Notice::Internet, sentence);
+        }
     }
     let kind = Kind::of(&kept.run).as_str();
     let (model, effort) = (kept.setting.model.as_deref(), kept.setting.effort.as_deref());
@@ -319,6 +324,7 @@ fn about_setting(told: &mut Told<'_>, kept: &Kept, end: &End, has_answer: bool) 
     {
         told.notice(Notice::Model, one_of("chat.model_refused", kind, [("agent", name.into()), ("model", model.into())]));
     }
+    Ok(())
 }
 
 /// Less internet than was chosen is said calmly. More, which no workspace that works would give, is a warning.

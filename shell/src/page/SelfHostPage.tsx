@@ -1,5 +1,5 @@
-// A Tilee of one's own, at /selfhost: the installer to download for each system, what to do then, and the same
-// in a terminal. Anyone may read it, signed in or not; the front page leads here. The files are those of the newest
+// A Tilee of one's own, at /selfhost: Tilee Server to download for each system, what to do then, and the same in
+// a terminal. Anyone may read it, signed in or not; the front page leads here. The files are those of the newest
 // release (.github/workflows/release.yml), under names that never change.
 
 import { useEffect, useId, useState, type ReactNode } from 'react';
@@ -25,7 +25,7 @@ interface Download {
   name: string;
   file: string;
   needs: () => string;
-  /** What to press until the installer is open: none of them knows its maker yet. */
+  /** What to press until it is open: none of the systems knows its maker yet. */
   open: () => ReactNode;
 }
 
@@ -109,7 +109,7 @@ export function SelfHostPage() {
           <p className="front-text">{t('It runs on a computer at your home. Your family opens it in the browser, on the phone too, and everything they put there stays on that computer.')}</p>
         </div>
 
-        <Part title={t('Download the installer')}>
+        <Part title={t('Download Tilee Server')}>
           {own === null && <p>{t('Open this page on the computer that is to run it.')}</p>}
           {/* As parts/Segmented.tsx has it: shared with this page, it would be one more file to wait for on every board. */}
           <div className="segmented" role="radiogroup" aria-label={t('Your computer')}>
@@ -139,9 +139,9 @@ export function SelfHostPage() {
             <li>
               {t('A page opens in your browser and asks a few questions, such as how your family gets to your Tilee. Everything it needs it installs by itself. That includes Docker, a program that keeps Tilee apart from the rest of the computer and is free for private use.')}
             </li>
-            <li>{t('In the end it shows a link. Open it, choose a password, and invite the others.')}</li>
+            <li>{t('In the end it shows a link. A new address on the internet takes up to 20 minutes for that, and the page says how far it is. Open the link, choose a password, and invite the others.')}</li>
           </ol>
-          <p>{t('The computer has to stay on: nobody gets in while it is off or asleep. Open the installer again whenever you want to invite somebody, make a backup or update.')}</p>
+          <p>{t('The computer has to stay on: nobody gets in while it is off or asleep. Open “Tilee Server” again whenever you want to invite somebody, make a backup, update or remove it all.')}</p>
         </Part>
 
         <Part title={t('In a terminal')}>

@@ -1,7 +1,7 @@
 // The bar's one menu, behind the person's initials.
 
 import { useCallback, useRef, useState } from 'react';
-import { HelpIcon, MoreIcon, PlayIcon, SettingsIcon, SignOutIcon, SwitchIcon } from '../parts/icons.tsx';
+import { ChatIcon, HelpIcon, MoreIcon, PlayIcon, SettingsIcon, SignOutIcon, SwitchIcon } from '../parts/icons.tsx';
 import { initials } from '../parts/people.ts';
 import { t, tx } from '../i18n/index.ts';
 import { HELP_PATH } from '../parts/Foot.tsx';
@@ -10,6 +10,7 @@ import type { AccountUser } from '../server/index.ts';
 import { personAddress } from '../shared/index.ts';
 import { useAccount } from './account.ts';
 import { actAs, signOut } from './session.ts';
+import { PLAIN_CHAT } from './TwoLinks.tsx';
 
 interface AccountMenuProps {
   /** The person signed in; null on a board without accounts, whose bar has a "…" button with the same menu. */
@@ -45,6 +46,8 @@ export function AccountMenu({ user, page = [], onSettings, onFirstSteps }: Accou
   const name = user === null ? null : (me?.user.name ?? user);
   const help: MenuEntry = { key: 'help', label: t('Help'), icon: <HelpIcon size={14} />, href: HELP_PATH };
   const steps: MenuEntry[] = onFirstSteps && !actor ? [{ key: 'first-steps', label: t('First steps'), icon: <PlayIcon size={14} />, onSelect: onFirstSteps }] : [];
+  // The person's own, also while they act for a page account.
+  const chat: MenuEntry[] = me?.plainChat ? [{ key: 'plain-chat', label: t('Plain chat'), title: t('Just talk with the AI of this server, without your board.'), icon: <ChatIcon size={14} />, href: PLAIN_CHAT, external: true }] : [];
   const person: MenuEntry[] =
     user === null
       ? []
@@ -77,7 +80,7 @@ export function AccountMenu({ user, page = [], onSettings, onFirstSteps }: Accou
             },
           },
         ];
-  const groups = [page, [help, ...steps], person].filter((group) => group.length > 0);
+  const groups = [page, chat, [help, ...steps], person].filter((group) => group.length > 0);
   const label = name === null ? t('More') : actor ? t('Account: {name}, a page account (you are {actor})', { name, actor: actor.name }) : t('Account: {name}', { name });
   return (
     <div className="account">

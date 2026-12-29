@@ -16,7 +16,7 @@ use tilee_clock::Time;
 
 use crate::Language;
 use crate::addresses::MailServer;
-use crate::agents::{Agent, RunToken, StaySignedIn, TableRight};
+use crate::agents::{Agent, RunToken, ServedModel, StaySignedIn, TableRight};
 use crate::checked::{Not, checked_text, words};
 use crate::hash::Sha256;
 use crate::internet::{Level, Site};
@@ -113,6 +113,9 @@ kinds! {
         notes: Option<RunNotes>,
         #[serde(skip_serializing_if = "Option::is_none")]
         routine: Option<Routine>,
+        /// The model that the server's own AI works with. No other agent has one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        served_model: Option<ServedModel>,
     }
 
     /// Ends a run.
@@ -150,6 +153,13 @@ kinds! {
     "login-cancel" LoginCancel { login: Id }
 
     "logout" Logout { agent: Agent }
+
+    /// Has an agent's program fetched from its vendor and put in the workspace, where the image leaves that to the person. How
+    /// far it is stands in what the runner says of its agents.
+    "program-install" ProgramInstall { agent: Agent }
+
+    /// Takes the program out of the workspace again, after it was signed out.
+    "program-remove" ProgramRemove { agent: Agent }
 
     /// The person changed for how long an agent stays signed in. The runner asks for all of it anew.
     "access-set" AccessSet {

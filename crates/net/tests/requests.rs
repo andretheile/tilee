@@ -287,3 +287,28 @@ async fn nobody_there() {
     assert!(!failure.may_have_arrived());
     assert!(Net::new(Parts { authorities: vec![b"no certificate".to_vec()], ..Parts::default() }).is_err());
 }
+
+/// A name that leads to several machines has some that take every call and hang up, or never say a word.
+#[tokio::test]
+async fn the_next_address_is_asked_where_one_does_not_speak() {
+    let certificate = Certificate::of(&["out.test"]);
+    let web = Web::start(Some(&certificate), answer).await;
+    let hangs_up = tokio::net::TcpListener::bind((HERE, 0)).await.unwrap();
+    let says_nothing = tokio::net::TcpListener::bind((HERE, 0)).await.unwrap();
+    let addresses = vec![hangs_up.local_addr().unwrap(), says_nothing.local_addr().unwrap(), web.address];
+    let calls = tokio::spawn(async move {
+        loop {
+            drop(hangs_up.accept().await);
+        }
+    });
+    let find = |addresses: Vec<std::net::SocketAddr>| Lookup::new(move |_, _| std::future::ready(Ok(addresses.clone())));
+    let net = |addresses, trusted: &Certificate| {
+        let parts = Parts { reach: Reach::only(|address| address == HERE), lookup: find(addresses), authorities: vec![trusted.pem()], ..Parts::default() };
+        Net::new(Parts { patience: Duration::from_millis(800), ..parts }).unwrap()
+    };
+    let url: Url = "https://out.test/file".parse().unwrap();
+    assert_eq!(&net(addresses.clone(), &certificate).file(&url, &FILE).await.unwrap()[..], b"what it holds");
+    let refused = net(addresses[..1].to_vec(), &certificate).file(&url, &FILE).await;
+    assert!(matches!(refused, Err(Failure::Connect { .. })), "{refused:?}");
+    calls.abort();
+}

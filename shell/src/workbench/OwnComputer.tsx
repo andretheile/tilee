@@ -5,13 +5,13 @@
 // change until it connects.
 
 import { useEffect, useId, useRef } from 'react';
+import { CopyField } from '../parts/CopyField.tsx';
 import { WithHint } from '../parts/Hint.tsx';
 import { KeyIcon, PlugIcon, SpinnerIcon, TrashIcon } from '../parts/icons.tsx';
 import { Step } from '../parts/Steps.tsx';
 import { t } from '../i18n/index.ts';
 import type { WorkspacePairing, WorkspaceToken } from '../server/index.ts';
 import { SOURCE_REPOSITORY_URL } from '../shared/index.ts';
-import { CopyField } from './CopyField.tsx';
 import type { PasswordStep } from './password-step.tsx';
 
 /** Where the files of the workspace come from: the repository as it is released, and what its documentation says of this. */
@@ -139,7 +139,7 @@ export function PairedToken({ created, onDone }: { created: WorkspaceToken; onDo
       <h3 className="settings-heading" id={id} tabIndex={-1} ref={headingRef}>
         {t('Three steps on your computer')}
       </h3>
-      <ol className="first-steps-list workspace-steps">
+      <ol className="first-steps-list steps-to-follow">
         <Step n={1} state="open" next={false} level={4} title={t('Get the files')}>
           <p>{t('Download and unpack them, and open their folder in a terminal. Docker must be running on that computer.')}</p>
           <OwnComputerLinks />

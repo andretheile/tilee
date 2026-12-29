@@ -7,7 +7,7 @@ use tilee_rules::internet::Level;
 use tilee_rules::text::line;
 
 use super::checked::{Checked, FileTools, Variables};
-use super::cli::{Args, Ask, Asked, By, Call, Cli, Login, Manual, Method, Records, SignIn, Work};
+use super::cli::{Args, Ask, Asked, By, Call, Cli, InTerminal, Login, Manual, Method, Records, SignIn, Work};
 use super::heard::{Heard, Reader, Wrong, text};
 use crate::said::say;
 use crate::users::Output;
@@ -25,9 +25,9 @@ pub const GROK: Cli = Cli {
     ],
     internet: &[Level::Off, Level::Search, Level::Open],
     separation: 1,
-    login: (Call::new("grok", &["whoami", "--format", "json"], 30), login),
+    login: Some((Call::new("grok", &["whoami", "--format", "json"], 30), login)),
     models: None,
-    sign_in: Some(SignIn {
+    sign_in: SignIn::Terminal(InTerminal {
         args: &["login", "--device-auth"],
         env: &[],
         page: &["/api/auth/login"],
@@ -129,7 +129,7 @@ impl Reader for Lines {
             }
             "error" => {
                 let message = Some(text(&event["message"])).filter(|message| !message.is_empty()).unwrap_or("Grok reported an error");
-                heard.has_failed(Wrong { kind: message.starts_with("Not signed in").then_some(ErrorKind::Auth), message: message.to_owned() });
+                heard.has_failed(Wrong::of(message.starts_with("Not signed in").then_some(ErrorKind::Auth), message));
             }
             _ => {}
         }
@@ -183,9 +183,9 @@ mod tests {
         assert_eq!((heard.session.as_deref(), heard.model.as_deref()), (Some("0a-1"), Some("grok-4")));
 
         let wrong = |lines: &[Value]| hear(Box::new(Lines), lines).1.word.unwrap().unwrap_err();
-        assert_eq!(wrong(&[end("cancelled")]).message, "Grok ended the run early (cancelled)");
+        assert_eq!(wrong(&[end("cancelled")]).message.text, "Grok ended the run early (cancelled)");
         let error = |message: &str| json!({ "type": "error", "message": message });
-        assert_eq!(wrong(&[error("Not signed in. Run grok login"), error("another")]), Wrong { kind: Some(ErrorKind::Auth), message: "Not signed in. Run grok login".into() });
+        assert_eq!(wrong(&[error("Not signed in. Run grok login"), error("another")]), Wrong::of(Some(ErrorKind::Auth), "Not signed in. Run grok login"));
     }
 
     #[test]

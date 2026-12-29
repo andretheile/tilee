@@ -197,19 +197,83 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Two origins on one name.** A tile runs on [an origin of its own](#5-a-tile-runs-on-an-origin-of-its-own). Another port is another origin, so one name is enough, or a bare address. It keeps tiles less far apart than a second domain does, which stays the advice for a server with strangers on it.
 
-**Only OpenCode is in the published workspace.** Its licence lets anyone pass it on. The other vendors' programs come only into an image that somebody builds for themselves.
+**Only OpenCode is in the published workspace.** Its licence lets anyone pass it on. The other vendors' programs each person can have installed ([23](#23-each-person-has-their-ai-installed-in-their-own-workspace)).
 
-**An installer with a window is the same program again.** For somebody who has no terminal, a small program for each system starts the image and draws its questions as a page in the browser. The questions stay in one place. A window of its own would need another toolkit for each system.
+**Without a terminal it is the same program again.** For somebody who has none, a small program for each system, Tilee Server, starts the image and draws its questions as a page in the browser. The questions stay in one place. A window of its own would need another toolkit for each system.
 
 **It is not signed yet.** Apple and Microsoft let a program pass without a warning only with a certificate that costs money every year. Until there is one, the page says what to press.
 
 **It costs** a program in Bash with every sentence in two languages, one more image, and a Docker socket in the hands of whoever starts it, who has it already.
 
+## 21. A server's own model is asked through the hub
+
+**Question.** Whoever runs a server wants an open model on it, for all of its workspaces or some of them. How do the agents reach it?
+
+**Decided.** Through the hub, which stands before the program that has the model. Each run gets a key of its own from the hub, good for as long as the run goes. On the page it is one more AI beside those that people bring, called "Server AI", without a sign-in. An administrator says whether everyone may use it, or whom.
+
+**Why not straight from the workspace to the program.** The workspaces and the program would have to be on one network, where they could reach each other; the program knows nobody and would let everyone ask without end; and taking the model from one person would mean changing networks. Through the hub, who may ask is one question at one place, accounts take turns, and the model may be on any machine that the hub reaches.
+
+**Why not a setting in OpenCode's own configuration.** That file belongs to the person, who may have providers and keys of their own in it. An agent of its own keeps the two apart: the same program, and what each is told is told for the run alone.
+
+**A model is somebody else's program.** llama.cpp's server is in the compose files because it is one program that runs on every card and without one. The hub knows only the address and OpenAI's chat completions, so vLLM or Ollama do as well. Agents that ask in another form, such as Codex, would need that form added here.
+
+**One model for a server**, as a graphics card at home holds one. Which AI a person uses for what is still one choice for the assistant and the builder together.
+
+**It is good at one of the two jobs.** The assistant's, not yet the builder's ([measured](../../eval/REPORT-2026-12-20.md)). The help says so, and people can connect another AI beside it.
+
+## 22. A computer at home asks the hub for its questions
+
+**Question.** The graphics card that a model wants is mostly in a PC at home, and the server is somewhere else. How do the two come together without anybody setting up a tunnel, a VPN or a port of their router?
+
+**Decided.** With a program of ours for that computer, `tilee-ai` (`crates/ai`), and one line for its terminal that the page shows. It connects outwards: it holds a request at the hub that is answered once somebody asks something, and brings the answer in pieces, each with a request of its own. It also does what people would otherwise have to know: which model fits the card, where to get it, how to start it.
+
+**Why requests, and not a WebSocket or one long answer.** They pass through every proxy that a hub stands behind and every network that a home has, and none of them has to be told anything. A piece that got lost is sent again. It costs up to a dozen small requests a second while an answer is written, from one computer.
+
+**Why the program is ours.** llama.cpp has all that is hard, and the program fetches it as it was released and changes nothing. What is ours is the choice and the connection. Ollama or LM Studio would have to be installed first and told how much context to give, and would still need a way to the server.
+
+**Why its models are a list in the code.** Each is a file at a fixed commit with its checksum and with how much memory it needs, so that what was tried here is what people get. "The newest" would be another one tomorrow.
+
+**Why a line for a terminal, and not a file to click.** What a browser downloads is stopped by Windows and macOS unless its maker pays both of them for a signature. What a terminal fetches is not. Where the server itself runs on such a computer, Tilee Server has the program already and starts it without a terminal.
+
+**Nobody is asked about an AI where the server has one for them.** It is there without a sign-in, so the first visit goes on with it, and an AI of one's own is a choice for later, in the settings. In place of the question stands one line on whose computer answers and who could read along.
+
+**The connection says nothing of language models but in one place.** A computer says what it does and answers questions whose body the hub passes on. Pictures and speech can take the same way, with a word for what kind of model it has.
+
+**Whoever has the computer reads the conversations.** The page and the guide say so to the administrator who connects one. It is why there is one computer for a server, which its administrator chose, and no pool of computers that anybody adds.
+
+## 23. Each person has their AI installed in their own workspace
+
+**Question.** The published workspace has only OpenCode. How does somebody with a subscription get Claude Code, Codex, GitHub Copilot CLI, Grok Build or the Antigravity CLI without building an image?
+
+**Decided.** At the page they press "Install". Their runner fetches the vendor's own package, checks its size and checksum against those of the version that we tested, and unpacks it unchanged, for this one workspace. Then they sign in with their own account, as ever.
+
+**Why not in the server's installer.** An AI belongs to one person, with their account and their vendor's terms. Whoever sets the server up decides that for nobody else, and a workspace without one carries nothing of it.
+
+**Why not the vendor's install script.** It brings whatever version is newest, and changes a home that updates keep. What the runner relies on in these programs is tried with one version ([risks](11-risks.md#vendors-change-their-agents)).
+
+**Two programs unpack most of themselves at their first start.** Whoever could write where they do that would decide what they run, with the person's sign-in at hand. In the image that is done once while it is built. Here the program does it as its own user, and the runner takes over only what has the checksum that it had when we tried it.
+
+**It costs** a download of 105 to 325 MB for each program after every update, as the container that has it is a new one then. A volume of its own would save that, and would be one more thing to clear when a workspace goes, or when a new image wants another version.
+
+## 24. The plain chat is a page of its own
+
+**Question.** The assistant reads its manual, the board and the person's notes before it answers. A family with a model on their own server also wants what other chat apps are: open it, ask, read. Where does that go?
+
+**Decided.** At `/chat`, with the same account, as an app of its own on a phone's home screen. The hub asks the model itself, with the conversation and a few lines before it, and no agent runs. Whoever may use the server's model has it, and a new account is shown both addresses.
+
+**Why not a third tab in the board's chat.** That chat is a workspace's: it waits for one to wake, its answers are runs, and its page loads the board first. Without all of that, the first word is there as soon as the model has it, also for a person whose workspace sleeps or who has none.
+
+**The board knows of the chat, and the chat nothing of the board.** The assistant may look into the conversations when its person asks it to, because "what did the chat say about that?" is a question to an assistant. The other way round, the model would need tools, and the page would be the board's chat once more. Only a run that answers the person on their board may look there, no routine and nobody else's, and its manual says when: what it reads there goes to the vendor of the person's AI, which the chat itself never does.
+
+**Only the server's own model.** Subscriptions are signed in to in a workspace, and their vendors have chat apps of their own.
+
+**It costs** a place in the queue for the one model that a server has: a question in the plain chat and a run of the same account take turns.
+
 ## Put off
 
 | What | Why not now | Look again when |
 |---|---|---|
-| **Certificates for the installer**, so that no system warns of it | About 100 dollars a year at Apple alone, and Microsoft's service takes no individuals in Europe | Enough people download it, or a foundation signs it for free |
+| **Certificates for Tilee Server**, so that no system warns of it | About 100 dollars a year at Apple alone, and Microsoft's service takes no individuals in Europe | Enough people download it, or a foundation signs it for free |
 | **PostgreSQL for accounts and sharing** | One more thing to run, for nothing | A hub has to run on two machines |
 | **Redis, or something like it, between hubs** | There is one hub | The same |
 | **A queue with workers of their own** | What takes long has its own threads in the hub | One machine is no longer enough for it |

@@ -1,5 +1,6 @@
 //! A sign-in at the page. The CLI's own runs in a terminal without a browser. The person gets the link that it shows, and a
-//! code to type in there; or the code that they bring back is typed into the terminal and forgotten.
+//! code to type in there; or the code that they bring back is typed into the terminal and forgotten. For a CLI that works
+//! with keys they paste one, which goes where it has them.
 //!
 //! Nothing else that the CLI prints is passed on or logged, and no link that leads to anybody but its vendor.
 
@@ -11,10 +12,10 @@ use tilee_rules::agents::Agent;
 use tilee_rules::said::Sentence;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::unix::pipe::Sender;
-use tokio::time::{Instant, sleep, sleep_until};
+use tokio::time::{Instant, sleep, sleep_until, timeout};
 
 use super::Agents;
-use super::cli::{By, SignIn, of};
+use super::cli::{By, Call, InTerminal, SignIn, of};
 use super::screen::Screen;
 use crate::guided::{Guide, Moment, Over, Way};
 use crate::said::say;
@@ -58,7 +59,7 @@ enum Step {
 /// Between the CLI's screen and the person.
 struct Talk<'a> {
     agent: Agent,
-    how: &'static SignIn,
+    how: &'static InTerminal,
     guide: &'a mut Guide,
     screen: Screen,
     step: Step,
@@ -70,8 +71,9 @@ impl Agents {
     /// Leads a person through the sign-in of an agent.
     pub(super) async fn sign_in(&self, agent: Agent, guide: &mut Guide) -> Over {
         let over = match &of(agent).sign_in {
-            Some(how) => self.sign_in_by(agent, how, guide).await,
-            None => Over::no("not-confirmed", or_in_a_terminal(agent, say!("login.not_confirmed", agent = agent.label()))),
+            SignIn::Terminal(how) => self.sign_in_by(agent, how, guide).await,
+            SignIn::Key(keeps) => self.take_key(agent, keeps, guide).await,
+            SignIn::None => Over::no("not-confirmed", or_in_a_terminal(agent, say!("login.not_confirmed", agent = agent.label()))),
         };
         if over.ok {
             self.times().new_login(agent);
@@ -84,7 +86,23 @@ impl Agents {
         over
     }
 
-    async fn sign_in_by(&self, agent: Agent, how: &'static SignIn, guide: &mut Guide) -> Over {
+    /// Asks for the key of a provider. Whether that provider takes it shows when it is first asked for something.
+    async fn take_key(&self, agent: Agent, keeps: &Call, guide: &mut Guide) -> Over {
+        guide.ask(None);
+        let pasted = match guide.hears().await {
+            Ok(pasted) => pasted,
+            Err(over) => return over,
+        };
+        let (cli, name) = (of(agent), agent.label());
+        let keeping = self.0.users.run(User::Agent(agent), self.command(cli, keeps.program, keeps.args), pasted.into_bytes());
+        let kept = timeout(keeps.within, keeping).await.is_ok_and(|said| said.is_ok_and(|said| said.exit == 0));
+        if kept && self.is_confirmed(agent).await != Some(false) {
+            return Over { ok: true, reason: "signed-in", said: say!("login.signed_in", agent = name) };
+        }
+        Over::no("key-not-kept", say!("login.key_not_kept", agent = name))
+    }
+
+    async fn sign_in_by(&self, agent: Agent, how: &'static InTerminal, guide: &mut Guide) -> Over {
         let (cli, name) = (of(agent), agent.label());
         let mut command = self.command(cli, cli.program, how.args);
         for browser in ["DISPLAY", "WAYLAND_DISPLAY"] {

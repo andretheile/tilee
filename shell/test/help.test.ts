@@ -64,6 +64,8 @@ function servers(): SigninOptions[] {
                     // And so do other servers and the way out for events, with what they do not touch.
                     ...(passkeys ? { otherServers: true as const } : {}),
                     ...(imprint ? { events: true as const } : {}),
+                    // And an open model of its own, with the privacy notice.
+                    ...(privacy ? { serverAi: true as const } : {}),
                     // And speaking to the chats, with the mailbox.
                     ...(mailboxes ? { voice: true as const } : {}),
                   });

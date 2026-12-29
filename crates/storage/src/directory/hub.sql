@@ -1005,7 +1005,8 @@ CREATE TABLE passkey_server (
 
 -- Files and pictures given from a workspace to its person. given_files is one row per file: a
 -- file of the chat (kind 'chat', kept until expires_at, then its bytes go and expired says so,
--- for the chat's line) or a picture of a widget (kind 'widget', under its pic_key, one per key).
+-- for the chat's line) or a picture of a widget (kind 'widget', under its pic_key, one per key;
+-- expires_at is set while its widget is gone, and then the row goes with its bytes).
 -- picture is 1 for a picture the hub encoded anew, with the type, width, height and frames the
 -- decoding gave; everything else is a download. Going with its account. given_log counts what an
 -- account gave as it arrived, a day long. telegram_outbox.file is the given file a row sends.

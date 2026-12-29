@@ -57,6 +57,8 @@ export const chat = {
   'Another AI…': 'Andere KI …',
   // --- Chat: the state above the input -------------------------------------------------------------
   "The chat works with your own AI, and you haven't connected one yet.": 'Der Chat arbeitet mit deiner eigenen KI, und du hast noch keine verbunden.',
+  '{agent} is still fetching its model, which can take an hour. It answers after that.':
+    '{agent} holt noch das Modell, das kann eine Stunde dauern. Danach kommen Antworten.',
   'Your AI is offline. You can send messages once it is back.':
     'Deine KI ist offline. Nachrichten lassen sich senden, sobald sie wieder da ist.',
   '{agent} is being checked. Messages you send now wait until the check is done, usually a minute or two.':

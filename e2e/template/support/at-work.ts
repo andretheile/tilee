@@ -51,11 +51,11 @@ export class AtWork {
 
   /**
    * Her workspace is connected, with Claude Code signed in, and has uploaded this repository. With `phone` her
-   * assistant may tell her things in Telegram. The server ends with the test.
+   * assistant may tell her things in Telegram, and `env` is the server's. The server ends with the test.
    */
-  static async with(repository: Repository = Repository.withTiles(), { phone = false }: { phone?: boolean } = {}): Promise<AtWork> {
+  static async with(repository: Repository = Repository.withTiles(), { phone = false, env = {} }: { phone?: boolean; env?: Record<string, string> } = {}): Promise<AtWork> {
     const telegram = phone ? ending(await TelegramStandIn.start()) : null;
-    const world = await server(telegram ? { every: { telegram: 100 }, env: await telegramEnv(telegram) } : {});
+    const world = await server(telegram ? { every: { telegram: 100 }, env: { ...env, ...(await telegramEnv(telegram)) } } : { env });
     await world.addUser(HANDLE);
     if (telegram) {
       await pairTelegram(world, telegram, HANDLE, CHAT);

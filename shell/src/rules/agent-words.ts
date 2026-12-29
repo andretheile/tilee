@@ -5,8 +5,15 @@
  * The agents, in the order the page lists them. A new agent is added here and then wherever the
  * compiler asks for it: every table keyed by AgentName.
  */
-export const AGENT_NAMES = ['claude', 'codex', 'grok', 'antigravity', 'copilot', 'opencode'] as const;
+export const AGENT_NAMES = ['claude', 'codex', 'grok', 'antigravity', 'copilot', 'opencode', 'server'] as const;
 export type AgentName = (typeof AGENT_NAMES)[number];
+
+/**
+ * Those that a person signs in to. Nobody signs in to `server`, the open model that the server itself has: whoever runs the
+ * server says who may use it.
+ */
+export type SignInAgent = Exclude<AgentName, 'server'>;
+export const hasSignIn = (agent: AgentName): agent is SignInAgent => agent !== 'server';
 
 /**
  * The three points of separation, whether an agent can get at its own CLI's login: through its
@@ -60,6 +67,7 @@ export const AGENT_LABELS: Record<AgentName, string> = {
   antigravity: 'Antigravity',
   copilot: 'GitHub Copilot CLI',
   opencode: 'OpenCode',
+  server: 'OpenCode',
 };
 
 /**
@@ -74,10 +82,11 @@ export const AGENT_SERVICES: Record<AgentName, string> = {
   antigravity: 'Google AI',
   copilot: 'GitHub Copilot',
   opencode: 'OpenCode',
+  server: 'Server AI',
 };
 
 /** Who makes each: also whose site one signs in on. */
-export const AGENT_VENDORS: Record<AgentName, string> = {
+export const AGENT_VENDORS: Record<SignInAgent, string> = {
   claude: 'Anthropic',
   codex: 'OpenAI',
   copilot: 'GitHub',

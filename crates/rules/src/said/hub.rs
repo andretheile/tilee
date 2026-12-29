@@ -26,6 +26,9 @@ pub const HUB: Table = crate::table! {
     "chat.page_only": "You decide this in the settings.",
     "chat.signed_in": "{agent} is connected again. Send your message again to go on.",
     "chat.took_over": "{agent} answers the chat now, because {from} was signed out. Routines do not run with {agent} until you choose it.",
+    "chat.server_ai_gone": "{agent} answers the chat now, because the server's own AI is not there for you any longer. Routines do not run with {agent} until you choose it.",
+    "chat.server_ai_comes": "Not started: the server's own AI is still being set up. Send your message again once it is there.",
+    "chat.no_server_ai": "Not started: the server's own AI is not there for you any longer. Choose another AI in Settings, Your AI.",
     "chat.agent_gone": "{next} takes the place of {agent} here: connect it in Settings, Your AI, to choose it.",
     "chat.agent_not_offered": "{agent} is not offered here, so this run did not finish. Choose another AI and send your message again.",
     "chat.auth": "Your sign-in to {agent} has ended. Sign in again, then send your message again.",
@@ -73,6 +76,7 @@ pub const HUB: Table = crate::table! {
     // --- The chat's commands ----------------------------------------------------------------------
     "chat.help": "Commands:\n\n- `/model <name>`: sets the model of this conversation, or shows it.\n- `/effort <level>`: sets the thinking level of this conversation, or shows it.\n- `/web off|search|sites|open`: sets how much internet the assistant has, or shows it.\n- `/new`: the next message starts a new conversation.\n- `/stop`: stops the run that is going here.\n- `/help`: lists these commands.\n\nAnything else that starts with `/` goes to your AI as it is, for its own commands and your skills.",
     "chat.command.no_agent": "Connect an AI and choose it for the chat first: the model and thinking level belong to an AI.",
+    "chat.command.server_ai": "The server's own AI has one model, {model}, and thinks as whoever runs the server has set it up.",
     "chat.stop.nothing": "Nothing is running in this conversation.",
     "chat.stop.stopping": "Stopping the run that is going.",
     "chat.model.choices": "Choices: {choices}; your account may offer other names too.",

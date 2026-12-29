@@ -1,17 +1,24 @@
-//! OpenCode. It works with keys that a person puts in at a terminal, so there is no sign-in at the page, and no sign-out. The
-//! program that the image has under its name gives it all that a workspace sets.
+//! OpenCode. It works with the keys of providers, which a person pastes at the page or puts in at a terminal; to sign out is to
+//! remove them all. The program that the image has under its name gives it all that a workspace sets.
+//!
+//! It works with the server's own model, too, as an agent of its own: then the hub is its only provider, which it asks with
+//! the key of the run, and nothing of the person's keys is in it.
 
 use serde_json::{Value, json};
-use tilee_rules::agents::{Agent, ErrorKind};
+use tilee_rules::agents::{Agent, ErrorKind, ServedModel};
 use tilee_rules::internet::Level;
+use tilee_rules::said::Sentence;
 
 use super::checked::{Checked, FileTools, Variables};
-use super::cli::{Args, Ask, Asked, Call, Cli, Login, Manual, Method, Records, Work};
+use super::cli::{Args, Ask, Asked, Call, Cli, Login, Manual, Method, Records, SignIn, Work};
 use super::failures::kind_of_status;
 use super::heard::{Heard, Reader, Wrong, text};
 use super::screen::Screen;
 use crate::said::say;
 use crate::users::Output;
+
+/// What the image has for its keys: it asks for one with questions at a terminal alone.
+const KEYS: &str = "/opt/board/runner/exec/board-opencode-login";
 
 pub const OPENCODE: Cli = Cli {
     agent: Agent::Opencode,
@@ -19,10 +26,10 @@ pub const OPENCODE: Cli = Cli {
     env: &[("NO_COLOR", "1")],
     internet: &[Level::Off, Level::Open],
     separation: 2,
-    login: (Call::new("opencode", &["auth", "list"], 15), login),
+    login: Some((Call::new("opencode", &["auth", "list"], 15), login)),
     models: None,
-    sign_in: None,
-    sign_out: None,
+    sign_in: SignIn::Key(Call::new(KEYS, &["keep-key"], 30)),
+    sign_out: Some(Call::new(KEYS, &["sign-out"], 30)),
     work: Work {
         asks,
         reader: || Box::new(Lines),
@@ -67,6 +74,36 @@ pub const OPENCODE: Cli = Cli {
         refuses: |_| false,
     },
 };
+
+/// The provider that the hub is for it.
+const HUB: &str = "server";
+
+pub const SERVER: Cli = Cli {
+    agent: Agent::Server,
+    login: None,
+    sign_in: SignIn::None,
+    sign_out: None,
+    work: Work { asks: asks_the_server, reader: || Box::new(OfTheServer), ..OPENCODE.work },
+    ..OPENCODE
+};
+
+fn asks_the_server(ask: &Ask<'_>) -> Asked {
+    let mut asked = asks(ask);
+    let Some((ServedModel { name, context, answer, key }, hub)) = ask.served else { return asked };
+    let mut args = Args(asked.args);
+    let model = format!("{HUB}/{}", &**name);
+    args.option("--model", Some(&model));
+    // Without one it has the model think of a title first, which nobody sees and everybody waits for.
+    args.option("--title", ask.session.is_none().then_some("Tilee"));
+    let of_model = json!({ "name": name, "tool_call": true, "limit": { "context": context, "output": answer } });
+    // The hub says by itself that it is still there, and how long an answer may take.
+    let options = json!({ "baseURL": format!("{hub}{}", ServedModel::AT), "apiKey": key, "timeout": false, "headerTimeout": false, "chunkTimeout": false });
+    let provider = json!({ "npm": "@ai-sdk/openai-compatible", "name": Agent::Server.label(), "options": options, "models": { &**name: of_model } });
+    let config = json!({ "enabled_providers": [HUB], "model": model, "small_model": model, "provider": { HUB: provider } });
+    // Its commands get none of its own variables, so the key stays with it.
+    asked.env.push(("OPENCODE_CONFIG_CONTENT", config.to_string()));
+    Asked { args: args.0, ..asked }
+}
 
 fn asks(ask: &Ask<'_>) -> Asked {
     let folder = ask.folder.to_string_lossy();
@@ -128,11 +165,42 @@ impl Reader for Lines {
                 let message = [&data["message"], &error["message"]].map(text).into_iter().find(|message| !message.is_empty());
                 let nameless = || format!("OpenCode reported an error{}", if name.is_empty() { String::new() } else { format!(" ({name})") });
                 let kind = if name == "ProviderAuthError" { Some(ErrorKind::Auth) } else { kind_of_status(&data["statusCode"]) };
-                heard.has_failed(Wrong { kind, message: message.map_or_else(nameless, str::to_owned) });
+                heard.has_failed(Wrong::of(kind, message.map_or_else(nameless, str::to_owned)));
             }
             _ => {}
         }
     }
+}
+
+/// The same with the server's own model, where the hub says what is wrong.
+struct OfTheServer;
+
+impl Reader for OfTheServer {
+    fn line(&mut self, line: &Value, heard: &mut Heard) {
+        if line["type"] == "error"
+            && let Some(wrong) = refused(&line["error"])
+        {
+            heard.has_failed(wrong);
+        }
+        Lines.line(line, heard);
+    }
+}
+
+/// What the hub refused, by its code. It is in the hub's answer, or in the last event of one that had begun.
+fn refused(error: &Value) -> Option<Wrong> {
+    let data = &error["data"];
+    let read = |text: &Value| serde_json::from_str::<Value>(text.as_str()?).ok();
+    let hubs = read(&data["responseBody"]).map(|body| body["error"].clone()).or_else(|| read(&data["message"])).filter(|hubs| hubs["message"].is_string())?;
+    let (kind, message) = match (text(&hubs["code"]), text(&error["name"])) {
+        ("model_away", _) => (ErrorKind::Unavailable, say!("run.server_ai.away")),
+        ("model_computer_off", _) => (ErrorKind::Unavailable, say!("run.server_ai.off")),
+        ("model_not_yours", _) => (ErrorKind::Unavailable, say!("run.server_ai.not_yours")),
+        ("model_misconfigured", _) => (ErrorKind::Unavailable, say!("run.server_ai.misconfigured")),
+        ("model_broke_off", _) => (ErrorKind::Crash, say!("run.server_ai.broke_off")),
+        (_, "ContextOverflowError") => (ErrorKind::Crash, say!("run.server_ai.too_long")),
+        _ => (ErrorKind::Crash, Sentence::plain(text(&hubs["message"]))),
+    };
+    Some(Wrong { kind: Some(kind), message })
 }
 
 /// It ends with how many keys it has: `└  1 credentials`.
@@ -181,13 +249,10 @@ mod tests {
         let word = |lines: &[Value]| hear(Box::new(Lines), lines).1.word;
         assert_eq!(word(&[end.clone(), line("step_start", json!({}))]), None);
         let error = |error: Value| json!({ "type": "error", "error": error });
-        let wrong = Wrong { kind: Some(ErrorKind::RateLimit), message: "slow down".into() };
+        let wrong = Wrong::of(Some(ErrorKind::RateLimit), "slow down");
         let refused = error(json!({ "name": "APIError", "data": { "message": "slow down", "statusCode": 429 } }));
         assert_eq!(word(&[end, refused, error(json!({ "name": "UnknownError" }))]), Some(Err(wrong)));
-        assert_eq!(
-            word(&[error(json!({ "name": "ProviderAuthError" }))]),
-            Some(Err(Wrong { kind: Some(ErrorKind::Auth), message: "OpenCode reported an error (ProviderAuthError)".into() }))
-        );
+        assert_eq!(word(&[error(json!({ "name": "ProviderAuthError" }))]), Some(Err(Wrong::of(Some(ErrorKind::Auth), "OpenCode reported an error (ProviderAuthError)"))));
     }
 
     #[test]
@@ -198,5 +263,43 @@ mod tests {
         assert_eq!(builder.input, "The workspace's manual, AGENTS.md (given here: OpenCode reads no file of the repository by itself):\n\n# M\n\n---\n\nHello");
         let assistant = asks(&Ask { internet: Some((Level::Off, &[])), session: Some("ses_1"), ..ask() });
         assert!(assistant.env[0].1.contains(r#""webfetch":"deny","websearch":"deny""#) && assistant.args.contains(&"--session".to_owned()));
+    }
+
+    #[test]
+    fn it_asks_the_hub_for_the_model_of_the_server() {
+        let key = format!("bm_{}", "x".repeat(43));
+        let model: ServedModel = serde_json::from_value(json!({ "name": "org/glimmer:30b", "context": 32_768, "answer": 8192, "key": key })).unwrap();
+        let first = asks_the_server(&Ask { served: Some((&model, "http://hub:4400")), ..ask() });
+        assert_eq!(first.args.join(" "), "run --format json --dir /repo --model server/org/glimmer:30b --title Tilee");
+        let config: Value = first.env.iter().find(|(name, _)| *name == "OPENCODE_CONFIG_CONTENT").map(|(_, config)| serde_json::from_str(config).unwrap()).unwrap();
+        // None of the person's own providers is asked, for a title either.
+        assert_eq!((&config["enabled_providers"], &config["small_model"]), (&json!(["server"]), &json!("server/org/glimmer:30b")));
+        let provider = &config["provider"]["server"];
+        assert_eq!((&provider["options"]["baseURL"], &provider["options"]["apiKey"]), (&json!("http://hub:4400/api/model/v1"), &json!(key)));
+        assert_eq!(provider["models"]["org/glimmer:30b"]["limit"], json!({ "context": 32_768, "output": 8192 }));
+        let next = asks_the_server(&Ask { served: Some((&model, "http://hub:4400")), session: Some("ses_1"), ..ask() });
+        assert_eq!(next.args.join(" "), "run --format json --dir /repo --session ses_1 --model server/org/glimmer:30b");
+    }
+
+    /// As 1.19.6 says them.
+    #[test]
+    fn what_the_hub_refuses_is_said_in_words_of_its_own() {
+        let word = |error: Value| match hear(Box::new(OfTheServer), &[json!({ "type": "error", "error": error })]).1.word {
+            Some(Err(Wrong { kind, message })) => (kind.unwrap(), message.said.map(|said| said.code), message.text),
+            other => panic!("{other:?}"),
+        };
+        let refused = |name: &str, status: u16, code: &str| json!({ "name": name, "data": { "message": "no", "statusCode": status, "responseBody": json!({ "error": { "code": code, "message": "no" } }).to_string() } });
+        let (kind, code, _) = word(refused("APIError", 403, "model_not_yours"));
+        assert_eq!((kind, code.as_deref()), (ErrorKind::Unavailable, Some("run.server_ai.not_yours")));
+        // It does not say what was asked, and a new conversation may help.
+        let (kind, code, _) = word(refused("ContextOverflowError", 400, "model_refused"));
+        assert_eq!((kind, code.as_deref()), (ErrorKind::Crash, Some("run.server_ai.too_long")));
+        assert_eq!(word(refused("APIError", 400, "model_refused")), (ErrorKind::Crash, None, "no".into()));
+        let last = |code: &str| json!({ "name": "UnknownError", "data": { "message": json!({ "message": "no", "type": "server_error", "code": code }).to_string() } });
+        let (kind, code, _) = word(last("model_away"));
+        assert_eq!((kind, code.as_deref()), (ErrorKind::Unavailable, Some("run.server_ai.away")));
+        // What is not the hub's is told as it is.
+        let wrong = hear(Box::new(OfTheServer), &[json!({ "type": "error", "error": { "name": "UnknownError", "data": { "message": "fetch failed" } } })]).1.word;
+        assert_eq!(wrong, Some(Err(Wrong::new("fetch failed"))));
     }
 }

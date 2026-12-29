@@ -15,7 +15,7 @@ use tilee_workspace::start::FileSpace;
 use tokio::sync::mpsc::unbounded_channel;
 use tokio::task::JoinSet;
 
-use crate::agents::Agents;
+use crate::agents::{Agents, PROGRAMS, Programs, Starts, packages};
 use crate::allowance::Allowance;
 use crate::board::{self, Awaited, Board};
 use crate::callers::Callers;
@@ -89,13 +89,18 @@ pub async fn run(
     let (front, path) = listen(front, settings)?;
     let mut env = settings.passed_on.clone();
     env.insert("BOARD_SOCKET".to_owned(), path.display().to_string());
-    let agents = Agents::open(users.clone(), env.clone(), settings.home.clone(), Arc::clone(&repository), hub.clone(), reports.clone(), log.clone())?;
+    let programs = Programs::open(PROGRAMS.into(), &settings.home, packages(), settings.programs.net_over_tls()?, log.clone())?;
+    let agents =
+        Agents::open(Starts { users: users.clone(), env: env.clone() }, settings.home.clone(), Arc::clone(&repository), programs, hub.clone(), reports.clone(), log.clone())?;
     let (callers, person) = (Callers::default(), Person::default());
     if settings.projects.are_any() {
         log.warn("projects.test-settings", &[("note", &"settings for tests with a stand-in git host")]);
     }
     if settings.mail.are_any() {
         log.warn("mail.test-settings", &[("note", &"settings for tests with a stand-in mail server")]);
+    }
+    if settings.programs.are_any() {
+        log.warn("programs.test-settings", &[("note", &"settings for tests with a stand-in for where programs come from")]);
     }
     let work = settings.home.join(WORK);
     let parts = projects::Parts {

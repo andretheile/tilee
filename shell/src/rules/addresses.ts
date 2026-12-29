@@ -94,6 +94,8 @@ const RESERVED_HANDLES: readonly string[] = [
   'hub', 'embed', 'provisioner', 'workspace', 'board', 'traefik',
   // The gallery's page.
   'gallery',
+  // The plain chat.
+  'chat',
   // Open registration page.
   'signup',
   // The help's German address (`help` is above).

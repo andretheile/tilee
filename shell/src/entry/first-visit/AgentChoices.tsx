@@ -1,14 +1,38 @@
-// The AIs to pick from, one of them, each by its subscription's name: on /welcome and on the First steps card.
+// The AIs to pick from, one of them, each by its subscription's name: on /welcome and on the First steps card. Where the
+// server has an AI of its own for this account nobody is asked, and it stands first for whoever wants to choose after all.
 
-import { AGENT_SERVICES, type AgentName } from '../../shared/index.ts';
+import { isOffered } from '../../agents/index.ts';
+import { t } from '../../i18n/index.ts';
+import type { Agents } from '../../server/index.ts';
+import { AGENT_SERVICES, type AgentName, type SignInAgent } from '../../shared/index.ts';
 
 /**
- * The agents /welcome offers: those with a guided sign-in, in the page's
- * order. e2e/api/chat checks them against the vendors' sign-in hosts.
+ * The agents /welcome offers: those that somebody can connect from the page, in its order. e2e/api/chat checks those with a
+ * sign-in at their vendor against its hosts; OpenCode takes the key of a provider.
  */
-export const ONBOARDING_AGENTS: readonly AgentName[] = ['claude', 'codex', 'copilot', 'antigravity', 'grok'];
+export const ONBOARDING_AGENTS: readonly SignInAgent[] = ['claude', 'codex', 'copilot', 'antigravity', 'grok', 'opencode'];
 
-export function AgentChoices({ agents = ONBOARDING_AGENTS, picked, name, labelledBy, onPick }: { agents?: readonly AgentName[]; picked: AgentName | null; name: string; labelledBy: string; onPick: (agent: AgentName) => void }) {
+/** Those to pick from, with the server's own AI where it has one for this account. */
+export const offeredAgents = (serverModel: string | undefined): readonly AgentName[] => (serverModel === undefined ? ONBOARDING_AGENTS : ['server', ...ONBOARDING_AGENTS]);
+
+/** The same where a workspace may have said already which agents it has, or can have: only those then. The server's own comes by itself. */
+export function choicesOf(serverModel: string | undefined, reported: Agents | null): readonly AgentName[] {
+  const offered = offeredAgents(serverModel);
+  if (!reported || Object.keys(reported.agents).length === 0) return offered;
+  const there = offered.filter((name) => name === 'server' || isOffered(name, reported));
+  return there.length > 0 ? there : offered;
+}
+
+interface Props {
+  agents: readonly AgentName[];
+  serverModel: string | undefined;
+  picked: AgentName | null;
+  name: string;
+  labelledBy: string;
+  onPick: (agent: AgentName) => void;
+}
+
+export function AgentChoices({ agents, serverModel, picked, name, labelledBy, onPick }: Props) {
   return (
     <div className="choices" role="radiogroup" aria-labelledby={labelledBy}>
       {agents.map((agent) => (
@@ -16,6 +40,8 @@ export function AgentChoices({ agents = ONBOARDING_AGENTS, picked, name, labelle
           <input type="radio" name={name} value={agent} checked={picked === agent} onChange={() => onPick(agent)} />
           <span className="choice-text">
             <span className="choice-name">{AGENT_SERVICES[agent]}</span>
+            {agent === 'opencode' && <span className="choice-note">{t('With your own key from OpenRouter, Mistral or another provider.')}</span>}
+            {agent === 'server' && <span className="choice-note">{t('{model}, an open model of this server. It needs no subscription and no sign-in.', { model: serverModel ?? '' })}</span>}
           </span>
           <span className="choice-radio" aria-hidden="true" />
         </label>

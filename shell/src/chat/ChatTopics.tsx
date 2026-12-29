@@ -8,7 +8,7 @@ import type { ChatMessage } from '../server/index.ts';
 import { TopicList } from './TopicList.tsx';
 import { TopicRail } from './TopicRail.tsx';
 import { topicsOf } from './topics.ts';
-import type { Follow } from './use-follow.ts';
+import type { Follow } from '../parts/use-follow.ts';
 import { jumpTo, jumpToEnd, useLogSeen } from './use-log.ts';
 
 /** The steps of the rail, at most and at least: below the least, the list stands in for the rail. */

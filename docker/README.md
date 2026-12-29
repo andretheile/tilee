@@ -16,6 +16,7 @@ This guide says what to do. [`docs/operator-guide.md`](../docs/operator-guide.md
 | `board-link` | The hub's end of the link to other machines that run workspaces (optional, [Workspaces on other machines](#workspaces-on-other-machines)) | `board-link-state` (its key and the machines it lets in), `board-provision`; network `board-link` |
 | `board-embed` | Search by meaning (optional, [Finding widgets by meaning](#finding-widgets-by-meaning)) | network `board-embed` |
 | `board-speech` | Speaking to the assistant and the builder (optional, [Speaking to Tilee](#speaking-to-tilee)) | network `board-speech` |
+| `board-model` | An open model for the AI in the workspaces (optional, [An open model of the server's own](#an-open-model-of-the-servers-own)) | the folder with the model's file, read-only; network `board-model` |
 
 A "widget" in commands, files and logs is what the page calls a tile. The admin CLI runs inside the hub's container: `docker exec board-hub tilee-hub admin <command>` ([The admin CLI](#the-admin-cli)).
 
@@ -27,11 +28,13 @@ One command sets up a whole Tilee: on a computer at home that stays on, or on a 
 docker run --rm -it -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/andretheile/tilee-server
 ```
 
-In English or German it asks where the machine stands, how people get to it and what your user name is. Then it fetches the images of its release, checks their signature ([Official builds](#official-builds)), starts everything, looks whether it can be reached, and shows your own invitation as a link and as a picture for a phone's camera. The workspace of everyone who accepts an invitation is made by itself. It needs what [How much a server needs](#how-much-a-server-needs) says, but nothing is built, so 2 GB of memory do for one person. Docker's own guide says [how to install it](https://docs.docker.com/engine/install/); Docker Desktop works too, for trying it out or on a computer that stays on. On a system with SELinux, add `--security-opt label=disable`.
+In English or German it asks where the machine stands, how people get to it and what your user name is. Then it fetches the images of its release, checks their signature ([Official builds](#official-builds)), starts everything, and looks whether it can be reached. A new address of Tailscale's takes 10 to 20 minutes for that, and it says so and how far it is. As soon as the address works, it shows your own invitation as a link and as a picture for a phone's camera. The workspace of everyone who accepts an invitation is made by itself. It needs what [How much a server needs](#how-much-a-server-needs) says, but nothing is built, so 2 GB of memory do for one person. Docker's own guide says [how to install it](https://docs.docker.com/engine/install/); Docker Desktop works too, for trying it out or on a computer that stays on. On a system with SELinux, add `--security-opt label=disable`.
 
-### The installer
+### Tilee Server, without a terminal
 
-The same without a terminal, for a computer at home: a program to download for macOS, Windows and Linux, on the page `/selfhost` of a server that is open to everyone (such as tilee.app) and on [the page of each release](https://github.com/andretheile/tilee/releases/latest). It opens a page in the browser and shows the questions above there, to click; opened again later, it has the menu below. The page is on an address of that computer alone (`127.0.0.1`), and only the browser that the installer opened gets in.
+The same for a computer at home: a program to download for macOS, Windows and Linux, on the page `/selfhost` of a server that is open to everyone (such as tilee.app) and on [the page of each release](https://github.com/andretheile/tilee/releases/latest). It opens a page in the browser, "Set up Tilee", with the questions above to click; opened again later, that is "Manage Tilee", with the menu below. What it can find out it does not ask: the computer's address at home, or whether it stands at home. Before the sign-in at Tailscale, three pictures show what that is for, and the steps there are named.
+
+The page is on an address of that computer alone (`127.0.0.1`), and only the browser that the program opened gets in. It is only a window onto the program: closed in the middle, the set-up goes on, and Tilee Server opened again shows it where it is. When the program needs an answer meanwhile, it opens the page by itself.
 
 | | The file | What it does where there is no Docker |
 |---|---|---|
@@ -39,13 +42,17 @@ The same without a terminal, for a computer at home: a program to download for m
 | **Windows** 10 or 11, 64 bits, 8 GB of memory | `Tilee-Server-Windows.exe` | The same, and WSL 2, the part of Windows that Docker needs. That takes a restart, after which it goes on by itself |
 | **Debian, Ubuntu** and what is made of them | `Tilee-Server-Linux-amd64.deb`, `Tilee-Server-Linux-arm64.deb` | Installs Docker Engine with [Docker's own script](https://get.docker.com), and lets you use Docker |
 
-Docker Desktop is free for private use, for learning and for small companies; its terms are Docker's. Let it start when you sign in to the computer (Settings, General), and let the computer not go to sleep, or nobody gets in meanwhile.
+Docker Desktop is free for private use, for learning and for small companies; its terms are Docker's, and nobody needs an account there. Where Tilee Server installs it, it starts with the computer and keeps its own window, tour and sign-in to itself. A Docker Desktop that was there before stays as you set it: let it start when you sign in to the computer (Settings, General). Let the computer not go to sleep, or nobody gets in meanwhile.
 
-**The first time, the system refuses.** Neither Apple nor Microsoft knows the installer: that takes a certificate, which costs money every year. On macOS, open the System Settings after the first try, go to Privacy & Security, scroll down to Security and press "Open Anyway". On Windows, press "More info" in the blue window, then "Run anyway". Whether a file is the one that this repository's release built, GitHub's program tells you: `gh attestation verify Tilee-Server-Windows.exe --repo andretheile/tilee`.
+**The first time, the system refuses.** Neither Apple nor Microsoft knows the program: that takes a certificate, which costs money every year. On macOS, open the System Settings after the first try, go to Privacy & Security, scroll down to Security and press "Open Anyway". On Windows, press "More info" in the blue window, then "Run anyway". Whether a file is the one that this repository's release built, GitHub's program tells you: `gh attestation verify Tilee-Server-Windows.exe --repo andretheile/tilee`.
 
-**Backups** from the installer's page go into the folder "Tilee Backups" in your own folder, as one file each.
+**Backups** from its page go into the folder "Tilee Backups" in your own folder, as one file each.
 
-**Another Docker than Docker's.** The installer takes the `docker` it finds, OrbStack's or Colima's too. `TILEE_DOCKER=<path>` names one in an unusual place, and `tilee-installer --no-browser` prints the page's address in place of opening it.
+**This computer as the AI.** On a computer that is strong enough it offers one question more: whether an open model on it is to be the [server's own AI](#an-open-model-of-the-servers-own). It names the best one that fits its graphics card, with the size of the download, and starts it. Nobody needs a key or a subscription then, and nobody is asked for one. "This computer as the AI" in the menu does it later, or takes another model.
+
+**Taking it away.** "Remove Tilee completely" in the menu deletes everything of it on this computer, after a backup if you like: boards, accounts, the images, the open model, and the entry by which that starts. Docker stays, and so does the computer's entry at Tailscale, which you delete there.
+
+**Another Docker than Docker's.** It takes the `docker` it finds, OrbStack's or Colima's too. `TILEE_DOCKER=<path>` names one in an unusual place, and `tilee-server --no-browser` prints the page's address in place of opening it. `TILEE_AI=<path>` names another `tilee-ai` than the release's.
 
 ### How people get to it
 
@@ -61,20 +68,21 @@ People need no app and no account anywhere but here, whichever way you choose. T
 
 ### Looking after it
 
-Without a command it shows a menu, once Tilee runs. The same with a command at the end of the line, such as `… ghcr.io/andretheile/tilee-server invite`:
+Without a command it shows a menu, once Tilee runs. As long as whoever set it up has no account, making that is its first entry, also when the first link was lost. The same with a command at the end of the line, such as `… ghcr.io/andretheile/tilee-server invite`:
 
 | Command | What it does |
 |---|---|
 | `check` | Says whether everything runs and whether people get in, and what to do if not. Its exit code is 0 when all is well |
-| `invite [<handle>]` | An invitation, as a link and as a picture. An administrator makes them on the page too (Settings, Admin, New accounts) |
+| `invite [<handle>]` | An invitation, as a link and as a picture. With a handle, a link that was made for it before ends, so this also helps when that was lost. An administrator makes them on the page too (Settings, Admin, New accounts) |
 | `password <handle>` | A link with which this person sets a new password |
-| `ai <handle>` | Gives this person's OpenCode the key of an AI provider (below) |
+| `ai <handle>` | Gives this person's OpenCode the key of an AI provider, which they can also enter on the page (below) |
 | `update` | The newest release, once its signature is good, after a backup, of which the last one is kept. A workspace in use is left as it is and named |
 | `backup [<folder>]` | A backup with everyone's files into that folder of the machine, best on another disk ([Backups](#backups)) |
 | `setup` | The questions again |
+| `remove` | Deletes all of it, for good ([Removing it](#removing-it)) |
 | `shell [<command>]` | A shell in the server's folder, where everything in this guide works as in a copy of the repository: `.env` is there to change (with `nano`), and `scripts/up --no-build` starts the server with it |
 
-**The AI.** The ready server's workspaces have [OpenCode](https://opencode.ai), whose licence lets anyone pass it on; it takes the key of many providers. The other vendors' programs (Claude Code, Codex and the rest) may not be in a published image. If you want them, build the workspace image yourself from a copy of this repository at the same release (`docker build -f docker/workspace.Dockerfile -t board-workspace .`), then replace each workspace with `shell scripts/update-workspaces`; an update of the ready server brings the published image back.
+**The AI.** With a PC with a graphics card or a Mac at home, the server needs nobody's subscription or key: Tilee Server sets that up on the computer it runs on, and any other one is connected in Settings, Admin, Accounts. It is then [the server's own AI](#an-open-model-of-the-servers-own) for whom you choose. Beside that the ready server's workspaces have [OpenCode](https://opencode.ai), whose licence lets anyone pass it on; it works with the key of one of many providers, which each person enters on the page. The other vendors' programs (Claude Code, Codex, GitHub Copilot CLI, Grok Build and the Antigravity CLI) are not in the image, but each person can install them for their own workspace, in Settings, Your AI ([Programs that people install themselves](#programs-that-people-install-themselves)).
 
 **What it is.** The container runs only while you talk to it. It holds the release's compose files and scripts, puts them with `.env` into the Docker volume `tilee`, and runs them from there. With the Docker socket it is as mighty as root on the machine, like everybody who may use Docker. It changes nothing outside Docker, but writes a backup into a folder that you name.
 
@@ -82,7 +90,11 @@ Without a command it shows a menu, once Tilee runs. The same with a command at t
 
 **At home, mind your own network.** What runs in a workspace, an agent included, can call the other machines in your home network, a router's page or a NAS for one: [Warning: workspaces can reach the host](#warning-workspaces-can-reach-the-host) says how to keep it out.
 
-**Removing it.** Back up first if you want to keep anything. `shell docker compose down` stops the server. For everything, with everybody's boards and data, for good: remove the containers whose names begin with `board-` and then the volumes that begin with `board-` and the volume `tilee`. At Tailscale, remove the machine in the list of your machines.
+### Removing it
+
+"Remove Tilee completely" in the menu, or the command `remove`, deletes it all from the machine, for good: the server, everybody's boards, files, chats and tiles, their workspaces, Tilee's images, and the open model where the same computer is the AI. It offers a backup first, says what goes, and starts only when you type DELETE. Docker stays, with everything else in it, and so does the folder "Tilee Backups". What it cannot do itself it names at the end: the machine in Tailscale's list, ports that you opened, the program that you downloaded.
+
+`shell docker compose down` only stops the server and deletes nothing.
 
 ## Deploying to a server
 
@@ -342,6 +354,7 @@ Each of these goes in `.env`, is optional, and reaches the hub through `compose.
 | `GIVEN_FILES_MB_PER_DAY` | How many MB of such files one account may give in a day | `1024` |
 | `PUBLISH_ARRIVING_MB` | How many MB of publishes from other repositories ([`docs/publishing.md`](../docs/publishing.md)) may be on their way into the hub at once, from all accounts together; one account's at most a quarter | `64` |
 | `PUBLISH_MB_PER_DAY` | How many MB of published tiles and sites one account takes in a day | `100` |
+| `MODEL_NAME`, `MODEL_URL`, `MODEL_CONTEXT`, `MODEL_AT_ONCE` | An open model that this server has for the AI in its workspaces: its name, where the program is that has it, how much it reads at once and how many answers it gives at once ([An open model of the server's own](#an-open-model-of-the-servers-own)) | no such model |
 | `GALLERIES` | The galleries of shared tile ideas the hub follows ([Galleries of tile ideas](#galleries-of-tile-ideas)): `product` and https addresses of other galleries, separated by commas, at most 8; `none` for none, and then no idea of any gallery is shown, the build's copy's included | `product` |
 | `PRODUCT_GALLERY_URL` | Where the product's own gallery is published (https), so that the hub gets ideas newer than the copy its build carries | none: the build's copy alone |
 | `TILE_LIBRARIES` | Where the scripts a tile names at `cdn.jsdelivr.net` and `cdnjs.cloudflare.com` come from. `hub`: the hub fetches each one a tile here names, keeps it and serves it from the widget origin, so no viewer's browser asks the code hosts; the hub's container needs to reach them. `direct`: every viewer's browser asks the code hosts, and they learn its address; a privacy notice must then say so ([`docs/operator-guide.md`](../docs/operator-guide.md)); only for a server that cannot reach them. A proxy in front and taking a file down: [Tiles' libraries](#tiles-libraries) | `hub` |
@@ -717,6 +730,117 @@ The hub's `SPEECH_URL` is set by `compose.speech.yaml` (`http://board-speech:808
 
 **Switching it off.** Take `compose.speech.yaml` out of `COMPOSE_FILE`, run `scripts/up --no-build`, then `docker rm -f board-speech && docker network rm board-speech`, and if you like `docker image rm board-speech:latest`.
 
+### An open model of the server's own
+
+A server can have an AI of its own: an open model that the builder, the assistant and the routines work with, for everyone on it or for the accounts you choose. On the page it is called "Server AI". Nobody needs a subscription for it and nobody signs in to it. Whoever may use it is not asked which AI they use: this one answers them from the start. The page tells them that whoever runs the server provides the computer and could read along, and they connect an AI of their own beside it in Settings, Your AI, if they like. In the workspaces OpenCode works with it. The model is in one of three places:
+
+- **on a computer at home**, a PC with a graphics card or a Mac, which an administrator connects on the page with one line for its terminal. This needs no change to the server, and is what follows first;
+- [**on the server itself**](#the-model-on-the-server-itself), when it has a graphics card;
+- [**on another machine that the server reaches**](#the-model-on-another-machine-that-the-server-reaches), with a program of your choice.
+
+**What to expect of it.** An open model that fits one graphics card is good at the assistant's job and not yet dependable at building tiles. One with 30 billion parameters on a card with 16 GB did the assistant's job in 44 of 45 runs and the builder's in 17 of 24 ([the measurements](../eval/REPORT-2026-12-20.md)). On such a card (a Radeon RX 9070 XT) the assistant took 6 to 48 seconds for an answer, and the builder two minutes for a small tile. The first answer after a pause takes some 30 seconds, as the model is loaded and the conversation read again. Without a graphics card it works, but nobody would want to wait for it: a model with 4 billion parameters took five minutes for one short answer on 4 processors, as an agent is told some 15,000 tokens before the first word of a person.
+**A computer at home.** In Settings, Admin, Accounts, choose "Connect a computer". The page then shows one line, for Windows or for a Mac and Linux. Paste it into a terminal of that computer. It fetches a small program, `tilee-ai`, which
+
+1. looks at the graphics card and picks the best model of its list that fits (`tilee-ai models` shows the list; `--model <name>` takes another one);
+2. fetches [llama.cpp](https://github.com/ggml-org/llama.cpp) and the model, 3 to 16 GB, checks both against the checksums it was built with, and goes on where it was when the network breaks off;
+3. starts the model, connects to the server, and asks whether it is to start by itself whenever you sign in to that computer. If so, it goes on without that window from then on: in the background on a Mac and on Linux, in a small window of its own on Windows. Started by hand again, it comes back into the terminal and shows what it does.
+
+The page shows how far it is. Then the AI is there for whoever connected it, and for the accounts or for everyone that an administrator lets use it.
+
+| Memory of the graphics card | Of a Mac with an M chip | The model it picks |
+|---|---|---|
+| 24 GB | 32 GB | Muse Glimmer 1.5 30B with 4 bits |
+| 16 GB | 24 GB | The same with 3 bits, which is the one measured above |
+| 10 or 12 GB | 16 GB | Qwen3.5 9B |
+| 8 GB | | Qwen3.5 4B |
+
+- **It is there while that computer is awake and the program runs.** A computer that goes to sleep takes the AI with it, and the program does not keep it awake: set that in the computer's own settings. A chat then says that the computer is switched off, asleep or not connected, and it goes on by itself once the computer is back.
+- **When nobody has asked for 15 minutes, the graphics card is free again**, for a game for example. The next question loads the model again first, which takes some seconds.
+- **Nothing at home is opened.** The program calls the server over https and asks for questions; nobody can call it. Its model listens on that computer alone. No port, no tunnel and no fixed address is needed.
+- **Whoever has that computer can read what is asked**, and could answer something else: that is every conversation with the server's AI, with what the agent read for it. Connect a computer of somebody whom everyone who uses the AI trusts. The program itself keeps none of it.
+- **The code in the line** works once and for an hour. The program changes it for a key of its own, which it keeps in its folder. "Disconnect" on the page ends that key at once. A new line can connect the same computer again, or another one in its place.
+- **What it leaves on the computer** is one folder (`%LOCALAPPDATA%\Tilee AI`, `~/Library/Application Support/Tilee AI` or `~/.local/share/tilee-ai`; `TILEE_AI_FOLDER` names another place) and the entry by which it starts. `tilee-ai remove` deletes both.
+- **For a program that sets it up** in place of a person there are `tilee-ai looks` (what the graphics card can carry, as JSON) and `tilee-ai serves` (whether it runs), and `--in-background`, which connects without a question and goes on without a window. Tilee Server uses them.
+- **On Linux** it needs the card's driver for Vulkan: `libvulkan1` with `mesa-vulkan-drivers` for AMD and Intel, and NVIDIA's own driver for an NVIDIA card.
+- **Workspaces need OpenCode** in their image, as every image built here has it. One from before that gets it with the next [update](#updating).
+
+#### The model on the server itself
+
+The program that has the model is llama.cpp's server, in a container of its own.
+
+1. **Download a model**, a file in the GGUF format that can call tools, such as from Hugging Face. It has to fit the card's memory with room to spare for what the model keeps of a conversation, which differs from one model to the next: the one above needed 1 GB beside its file of 12.3 GB, at 49,152 tokens. What does not fit is worked out by the processors, which is much slower. Read its licence, and compare the checksum with the one on the file's page:
+
+   ```sh
+   mkdir -p models
+   curl -fL -o models/model.gguf https://huggingface.co/<owner>/<repository>/resolve/main/<file>.gguf
+   sha256sum models/model.gguf
+   chmod 755 models && chmod 644 models/model.gguf    # the program runs as a user of its own
+   ```
+
+   `tilee-ai fetch --model <name>` does the same for a model of its list, with the checksum compared, and says on its last line where the file is (in the folder that `TILEE_AI_FOLDER` names).
+
+2. **Name it in `.env`** and start:
+
+   ```sh
+   # .env:
+   #   COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.model.yaml:compose.model.nvidia.yaml
+   #   MODEL_FILE=model.gguf
+   #   MODEL_NAME=qwen3.5:32b      # what people read on the page
+   scripts/up
+   ```
+
+The last compose file is for the graphics card; leave it out to use the processors.
+
+| Graphics card | Compose file | What the server needs |
+|---|---|---|
+| NVIDIA | `compose.model.nvidia.yaml` | NVIDIA's driver and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html). The image is 2.7 GB to download |
+| AMD, Intel | `compose.model.vulkan.yaml` | The driver that Linux itself has, and `MODEL_CARD_GROUP` in `.env`: the number of the group that may use the card, which `getent group render \| cut -d: -f3` prints |
+
+These two files have not been tried on such a card yet. The measurements above were made with the same program on an AMD card, outside a container. `docker logs board-model` says after each answer how many tokens a second the model read and wrote, by which you see whether the card does the work: that AMD card read about 250 and wrote about 35, 4 processors with the small model 16 and 5.
+
+`scripts/up` does not wait for the model, which may take minutes to load. Until it is there, and whenever it does not answer, a chat with it says that the server's AI is not there at the moment; the hub and everything else work as always.
+
+| Setting | What it does | When not set |
+|---|---|---|
+| `MODEL_NAME` | The name of the model on the page, which the hub also gives to the program at `MODEL_URL`: letters, digits and `. _ : -`, with at most two `/` | needed with a model |
+| `MODEL_CONTEXT` | How many tokens the model reads at once, a conversation with all that was read and done in it. At least 32768; more takes more of the card's memory | `65536` |
+| `MODEL_AT_ONCE` | How many answers it gives at once; the others wait. Two at once take the memory of two conversations and are each slower | `1` |
+| `MODEL_URL` | Where the program is that has the model. `compose.model.yaml` sets it (`http://board-model:8080`); write it into `.env` only for a model on another machine | none: a computer may be connected on the page |
+
+These are read only with `compose.model.yaml`:
+
+| Setting | What it does | When not set |
+|---|---|---|
+| `MODEL_FILE` | The name of the model's file; of a model in several files, the first | needed |
+| `MODEL_FOLDER` | The folder that it is in | `./models` |
+| `MODEL_MEMORY` | The memory limit of the program, as Docker writes it. It keeps up to 4 GB of conversations at hand, on a card too. Without a card the model is in it as well: one with a file of 2.7 GB took 8.4 GB with 65536 tokens | `16g` |
+| `MODEL_CPUS` | How many processors it may use, a whole number. Without a card, more make it faster | `2` |
+
+**The plain chat.** Whoever may use the model also has a page that only talks with it, at `/chat` behind the server's address: like other chat apps, with conversations, and without the board. There is nothing to set. New accounts are shown both addresses at their first visit, and the board has the chat in the account menu.
+
+**Who may use it.** Everyone, until an administrator (`ADMINS`) switches "Everyone here may use …" off in Settings, Admin, Accounts. Then an account may use it whose own switch, "Server AI for @handle", is on. With a computer that was connected on the page it begins the other way round: only whoever connected it may use it. A change counts at once, also for a run that is going. For the builder and the assistant an account needs a workspace, on this server or on its person's own computer; for the plain chat it needs none.
+
+**How it is shared.** One account gets one answer at a time, and has at most 4 requests here at once. So whoever asks for much waits for themselves and not everybody for them. When more accounts ask at once than `MODEL_AT_ONCE`, they take turns.
+
+#### The model on another machine that the server reaches
+
+Any program that answers as OpenAI's chat completions do can have the model: llama.cpp's server, vLLM, Ollama. Leave `compose.model.yaml` out, and write into `.env` where it is, as the hub's container reaches it, and what that program calls the model:
+
+```sh
+# .env:
+#   MODEL_URL=http://10.8.0.7:8080     # no path; the hub adds /v1/chat/completions
+#   MODEL_NAME=qwen3.5:32b
+#   MODEL_CONTEXT=65536                # what the program there gives one conversation
+```
+
+What people write goes over that way, and http hides none of it: use https, or a VPN such as WireGuard between the two machines, and never a port that is open to the internet. When the program asks for a key, put it into the file `model-key` next to `compose.yaml`, as [the relay's password](#mail) is put into its file (`chown 1000`, `chmod 600`), and add `compose.model-key.yaml`, which mounts it and sets the hub's `MODEL_KEY_FILE`. After a new key, `docker restart board-hub`.
+
+#### What is reachable, and what is kept
+
+No workspace reaches the model's program. On the server it is on the network `board-model`, which is internal (no way out of the server) and holds only the hub and the program. A run asks the hub, with a key that was made for this run and ends with it. The program runs as its own user with no capabilities and `no-new-privileges`, publishes no port, and sees its folder read-only. The hub keeps nothing of what is asked and answered and writes none of it into its log, and neither does the log of llama.cpp's server as it is set here. When something is wrong with the model, `docker logs board-hub 2>&1 | grep model.failed` says what, and `docker logs board-model` often why.
+
+**Switching it off.** Disconnect the computer on the page. Or take the model's compose files out of `COMPOSE_FILE` (and `MODEL_URL` out of `.env`), run `scripts/up`, then `docker rm -f board-model && docker network rm board-model`. Whoever used it chooses another AI in the settings; what they wrote and built stays.
+
 ### Metrics for Prometheus
 
 The hub can give a [Prometheus](https://prometheus.io) its numbers: how late its own work runs and how long the storage takes, open streams, connected runners, waiting triggers, boards held in memory, its answers by status, refusals by a limit, workspaces by sleep state, and the process's memory and age, all named `tilee_…`. Counts and times only: nothing names an account, a person, a tile, a path or an address. They are what `load` in the admin CLI shows, as a time series. Each counter starts at 0 when the hub starts.
@@ -884,6 +1008,27 @@ Every workspace has a Docker network of its own, `board-ws-<handle>`, which the 
 - **A workspace keeps its network** through `--recreate` and `scripts/update-workspaces`. `docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' board-ws-ann` shows where it is.
 - **The number of workspaces** is bounded by memory (`PROVISION_MEMORY_BUDGET`) and by the hub: its container has one network interface per workspace, and `scripts/up` connects them one after another at every start, so a hub update takes a moment longer per workspace.
 
+### Programs that people install themselves
+
+The published workspace image has OpenCode alone. Whether Claude Code, Codex, GitHub Copilot CLI, Grok Build or the Antigravity CLI runs in somebody's workspace is that person's decision. In Settings, Your AI, or at the first visit, the person presses "Install", and the runner of their workspace fetches the program from where its vendor has it for everybody, in the version this release was tested with. It installs only what has exactly the size and SHA-512 checksum written in `crates/runner/src/agents/programs.rs`, and changes nothing in it. Afterwards the person signs in with their own account, as with every agent.
+
+| Program | Fetched from | To download | On the disk |
+|---|---|---|---|
+| Claude Code | `registry.npmjs.org` | 170 MB | 370 MB |
+| Codex | `registry.npmjs.org` | 175 MB | 450 MB |
+| GitHub Copilot CLI | `registry.npmjs.org` | 165 MB | 570 MB |
+| Grok Build | `storage.googleapis.com` | 325 MB | 720 MB |
+| Antigravity CLI | `storage.googleapis.com` | 105 MB | 280 MB |
+
+- **Where it is.** In the workspace's container (`/opt/board/programs`), once for each person who installs it. It is not in any volume, and in no backup.
+- **After an update.** `scripts/update-workspaces` replaces the container, so the runner fetches the program again by itself. That takes a minute or so, in which chats with it wait; the sign-in stays. `docker exec board-hub tilee-hub admin agents ann` says `being-installed` meanwhile.
+- **What it needs.** The workspace must reach the program's host in the table over HTTPS.
+- **Two unpack themselves.** Grok Build and GitHub Copilot CLI have most of themselves packed inside, and unpack it at their first start. Each does that once as its own user, and the runner takes over only what has the recorded checksum, so that nobody in the workspace can change what the program runs.
+- **Taking it out.** "Sign out and remove" among the details of Settings, Your AI signs out first and then removes the program.
+- **The vendors' terms** apply, to the person and to you: the page links to them before anything is fetched. Everybody signs in with an account of their own; one subscription is not for the whole family. Anthropic's page [Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance) says what holds for a product or service in which Claude Code runs; read it if you run a server for others.
+
+An image that you build yourself has all of them in it, as before. `offer` for `WITH_CLAUDE`, `WITH_CODEX`, `WITH_COPILOT`, `WITH_GROK` or `WITH_ANTIGRAVITY` (`--build-arg WITH_CLAUDE=offer`, or the same name in `.env.workspace` for a workspace on your own computer) leaves that one to each person instead, and `0` leaves it out.
+
 ### Signing in to an agent
 
 Each person signs in to their own agent through the vendor's own sign-in: the CLI prints a link or a code, and the person finishes on the vendor's site. Each CLI runs as a Unix user of its own and keeps its sign-in in that user's home, in the volume `board-ws-<handle>-home`, which survives image updates and is not in the backups `scripts/backup` makes. Two ways:
@@ -898,7 +1043,7 @@ Each person signs in to their own agent through the vendor's own sign-in: the CL
 | GitHub Copilot CLI (`copilot`) | GitHub's device page and a code | `scripts/ws ann --as copilot copilot login --device-code` | The CLI asks whether to keep the sign-in as a plain file (the container has no keychain); the page answers yes, in a terminal answer `y`. A sign-out removes the file, which also resets the CLI's other state; it does not revoke the sign-in at GitHub (Settings, Applications) |
 | Antigravity CLI (`agy`) | Google's link, then the pasted code | `scripts/ws ann --as agy agy acp --login` | Its sign-in is one file, `~/.gemini/antigravity-cli/antigravity-oauth-token`. While it is signed in, Settings and `/model` suggest the models `agy models` lists for the account (asked as `agy`, at most every 10 minutes, never while the agent is paused, its time is up or a run of it is going). A model whose name ends in a thinking level (`-low`, `-medium`, `-high`, `-xhigh`, `-max`) together with another thinking level is refused by agy; when the account's list has that model at two levels or more, the run uses the name without the ending and the chat says so |
 | Grok Build (`grok`) | A link on cursor.com, without a code: Grok's sign-in goes through Cursor, and the page may say Cursor | `scripts/ws ann --as grok grok login --device-auth`, and on its menu choose "Sign in with Grok" | The image's requirements file makes the program offer that menu (`sign_in_chooser`); the page chooses Grok's row by itself. Its sign-in is one file, `~/.grok/auth.json` (its user guide; not yet seen after a real sign-in). Its runtime (about 390 MB) is in the image, `/opt/grok/runtime`, unpacked once at build and root's: nothing of it goes into the home volume, and the home program removes a `~/.grok/runtime` it finds (the program would otherwise unpack into it, and leave each earlier version's beside the next). An API key in `XAI_API_KEY` on the container is not supported: it would reach every user of the workspace |
-| OpenCode (`opencode`) | None: API keys only, no subscription | `scripts/ws ann --as opencode opencode auth login`; on [the ready server](#the-ready-server) the command `ai ann` | In the published image, and in one you build only with `--build-arg WITH_OPENCODE=1`. A model is always `provider/model` |
+| OpenCode (`opencode`) | On the page: the person chooses a provider and pastes their key for it, which their browser encrypts for their workspace. API keys only, no subscription | `scripts/ws ann --as opencode opencode auth login`; on [the ready server](#the-ready-server) the command `ai ann` | A model is always `provider/model`. It also works with [an open model of the server's own](#an-open-model-of-the-servers-own), as an AI of its own beside this one, for which nobody signs in |
 
 The users of Claude Code, Codex, GitHub Copilot CLI, the Antigravity CLI, Grok Build and OpenCode have no shell (Grok Build's may run `/bin/sh` alone, which it starts its background service with): name the command on the same line, as above. The runner checks each CLI's version and sign-in state at its start, after every sign-in or sign-out, and every hour, without using any of the person's allowance, and reports it to the hub; `docker exec board-hub tilee-hub admin agents ann` prints the last report.
 
@@ -952,7 +1097,7 @@ How it compares with a workspace on the server (`e2e/scripts/compose.test.ts` co
 
 `tools/own-machine-check [image]`, run from the repository's root on a machine with Docker, builds the image as the compose file does, starts the project once with a made-up token and a hub address nobody answers, and prints what it made: no token in any environment, the token in the runner's file, the limits, rights, network and working folder. It refuses to run while a `workspace-token` file is there, and removes what it made.
 
-A model on a server of one's own (Ollama, LM Studio) is not reachable from the workspace's network as it comes.
+A model on a machine of one's own (Ollama, LM Studio) is not reachable from the workspace's network as it comes. The hub can have it for all its workspaces: [An open model of the server's own](#an-open-model-of-the-servers-own).
 
 ### A connector at home
 
@@ -1188,7 +1333,7 @@ What a machine that you add could do in the wrong hands is in [`docs/operator-gu
 
 | Command | What it does |
 |---|---|
-| `invite [--handle <handle> [--take-listed]] [--note <text>]` | Prints a one-time invitation link, valid for 7 days; with `--handle` the person gets exactly that handle (`--take-listed`: see [Restoring](#restoring)). Needs a place left (`MAX_WORKSPACES`); refused while `REGISTRATION=closed` |
+| `invite [--handle <handle> [--anew] [--take-listed]] [--note <text>]` | Prints a one-time invitation link, valid for 7 days; with `--handle` the person gets exactly that handle (`--anew`: also when a link for it was made before and lost, which then ends; `--take-listed`: see [Restoring](#restoring)). Needs a place left (`MAX_WORKSPACES`); refused while `REGISTRATION=closed` |
 | `users` | Lists accounts, whether a workspace token exists, and when their runner was last seen; an account being deleted is marked `[being deleted]` until the hub has finished |
 | `reset-password <handle>` | Prints a one-time link to set a new password, valid for 24 hours. Setting it signs the person out everywhere, removes their passkeys, and ends a workspace token the person made themselves (their board is then kept by the hub again) |
 | `passkeys [<handle>]`, `remove-passkeys <handle> [<id>]` | Lists an account's passkeys (or how many each account has), and removes them all or one; with mail, the person is told |
@@ -1203,6 +1348,7 @@ What a machine that you add could do in the wrong hands is in [`docs/operator-gu
 | `busy [<handle>]` | Whether a workspace is in use (an agent run, a job, a sign-in or connection in progress, a take that waits, a routine due within 2 minutes) |
 | `agents <handle>` | What the runner last reported of its agents |
 | `provision <handle>` | With the provisioner: makes an account's workspace again after its last try failed for good, as "Try again" in the page does |
+| `model-computer` | Makes the code with which a computer becomes the [server's own AI](#an-open-model-of-the-servers-own), as the page's line has it; `model-computer show` names the one that is |
 | `provisioner-token [<machine>]` | Makes the provisioner's token (`scripts/start-provisioner` does this) |
 | `jobs` | The provisioner's open jobs and the last 20 that ended |
 | `forget-inventory <machine>` | Forgets the last report of a machine whose provisioner is gone for good ([Deleting an account](#deleting-an-account)); refused while it counts as connected (a report within the last 15 minutes). Its token stays |
@@ -1275,7 +1421,7 @@ A workspace brings its tooling (`bin/board`, `AGENTS.md` with `manual/`, `ASSIST
 `scripts/up` builds the hub on your server from this folder. Instead, you can run the image the project published for a release. Then you, and later other servers, can see that it is the project's own build:
 
 ```sh
-git fetch --tags && git checkout v0.6.8    # the release's own scripts and compose files
+git fetch --tags && git checkout v0.6.9    # the release's own scripts and compose files
 scripts/official-build get                 # fetches its hub, checks the signature, names it board-hub:latest
 scripts/up --no-build                      # starts it; without --no-build, scripts/up would build again
 scripts/official-build show                # which build the hub runs
@@ -1283,16 +1429,18 @@ scripts/official-build show                # which build the hub runs
 
 Every release has signed images. Back up first, as before every update. With `--no-build` nothing else is built either: when you use the provisioner, fetch it too (`scripts/official-build get hub provisioner`); when you use search by meaning or speaking to Tilee, build their images first (`docker build -f docker/embed.Dockerfile -t board-embed:latest .`, `docker build -f docker/speech.Dockerfile -t board-speech:latest .`).
 
-**What is published.** `ghcr.io/andretheile/tilee-hub`, `tilee-workspace`, `tilee-provisioner` and `tilee-server` ([the ready server](#the-ready-server)), for x86-64 and arm64, under the version (`0.6.8`). The provisioner, the ready server and OpenCode in the workspace image are there since 0.6.8. OpenCode is the only agent program in it, because its licence lets anyone pass it on: `scripts/official-build get hub provisioner workspace` suits a server whose people use OpenCode or no agent. For workspaces with another vendor's agent, build the image here as before.
+**What is published.** `ghcr.io/andretheile/tilee-hub`, `tilee-workspace`, `tilee-provisioner` and `tilee-server` ([the ready server](#the-ready-server)), for x86-64 and arm64, under the version (`0.6.9`). The provisioner, the ready server and OpenCode in the workspace image are there since 0.6.8. OpenCode is the only agent program in it, because its licence lets anyone pass it on, and each person can [install the others](#programs-that-people-install-themselves) in their own workspace: fetch it with `scripts/official-build get hub provisioner workspace`. For workspaces that have the other vendors' agents from the start, build the image here as before.
 
 **What is checked.** GitHub's release workflow (`.github/workflows/release.yml`) signs each image with a certificate made for that one run, which names the repository, the workflow and the version's tag; no signing key exists that could be stolen. The signature gets an entry in the public log of [Sigstore](https://www.sigstore.dev/), where anyone can see it and nobody can take it back. `scripts/official-build` asks for exactly that signer and that version, and names no image otherwise. Sigstore's own program does the check, in a container without rights; the server needs to reach `ghcr.io`, `pkg-containers.githubusercontent.com` and `tuf-repo-cdn.sigstore.dev`. With GitHub's command-line program you can check the same by hand:
 
 ```sh
-gh attestation verify oci://ghcr.io/andretheile/tilee-hub:0.6.8 --repo andretheile/tilee \
-  --signer-workflow andretheile/tilee/.github/workflows/release.yml --source-ref refs/tags/v0.6.8
+gh attestation verify oci://ghcr.io/andretheile/tilee-hub:0.6.9 --repo andretheile/tilee \
+  --signer-workflow andretheile/tilee/.github/workflows/release.yml --source-ref refs/tags/v0.6.9
 ```
 
 **What it does not prove.** The signature proves where an image comes from, not what a server runs. A hub started from an official build knows its release and the image's checksum and can name them to another server, and one built with `BUILD_SOURCE` says that it is changed; but a changed hub could name the official checksum just as well. Whoever controls the repository or GitHub itself can also publish an official build.
+
+**The program for a computer at home** (`tilee-ai`, [An open model of the server's own](#an-open-model-of-the-servers-own)) is on each release's page as `tilee-ai-Windows-x86_64.exe`, `tilee-ai-Darwin-arm64` and `tilee-ai-Linux-x86_64`, built by the same workflow and signed in the same way. The page of a server gives people the one of its own version. `gh attestation verify <file> --repo andretheile/tilee` checks one.
 
 **The list of releases.** Each release's page holds `checksums.json`, the checksums of its images, and `releases.json`, the same for every release so far, newest first, with its signature beside it (`releases.json.sigstore.json`). The newest list is at `https://github.com/andretheile/tilee/releases/latest/download/releases.json`, without an account. For a while after a new release is published the address answers 404, until its images are built: keep the last list you have.
 
@@ -1310,12 +1458,12 @@ The images are built from fixed versions: the base images by digest, pnpm, and i
 | Tailscale's program | `image` in `compose.tailscale.yaml` | `docker buildx imagetools inspect tailscale/tailscale:v<version>`, as for the base images. Read the release's notes for `tailscale funnel` and `tailscale status --json`, which `scripts/server` uses |
 | BuildKit, with which GitHub builds the published images | `driver-opts` of `docker/setup-buildx-action` in `.github/workflows/release.yml` (twice), `hub-image.yml` and `workspace-image.yml`, the same value in all four places | `docker buildx imagetools inspect moby/buildkit:buildx-stable-1`: the first `Digest`; `docker run --rm --entrypoint buildkitd moby/buildkit@<digest> --version` says the version to write before it |
 | cosign, which checks an official build's signature | `COSIGN_IMAGE` in `scripts/official-build` | `docker buildx imagetools inspect ghcr.io/sigstore/cosign/cosign:v<version>`: the first `Digest`; write the version in the comment above it |
-| Claude Code | `CLAUDE_CODE_VERSION` | `curl -fsS https://downloads.claude.ai/claude-code/apt/stable/dists/stable/main/binary-amd64/Packages \| grep '^Version'`: the package version with its `-1` |
-| Codex | `CODEX_VERSION` | `npm view @openai/codex version` |
-| Grok Build | `GROK_VERSION`, `GROK_SHA256_AMD64`, `GROK_SHA256_ARM64` | `curl -fsSL https://storage.googleapis.com/grok-build-public-artifacts/cli/unified/latest` for the version; the checksums are in `agent-host-<version>-linux-x86_64.sha256` and `agent-host-<version>-linux-aarch64.sha256` beside the programs there (check them against `sha256sum` of the downloads). Read `grok --help`, `grok inspect --json` and the vendor's configuration reference of the new version against `docker/grok/requirements.toml`, `crates/workspace/src/agents.rs` and `crates/runner/src/agents/grok.rs`. A raise costs one build: the new runtime is unpacked into the new image, and the old one goes with the old image; the build stops when the program no longer unpacks into `GROK_AGENT_HOST_RUNTIME_DIR` or no longer marks the folder complete with `.unpacked`. Start a run in the new image and see that nothing is unpacked again |
-| Antigravity CLI | `ANTIGRAVITY_RELEASE`, `ANTIGRAVITY_SHA512_AMD64`, `ANTIGRAVITY_SHA512_ARM64` | `curl -fsSL <base>/manifests/linux_amd64.json` and `linux_arm64.json`, with `<base>` the `DOWNLOAD_BASE_URL` of `https://antigravity.google/cli/install.sh`: the release is the folder in `url` (such as `1.5.17-4823843970351104`), the checksum is `sha512` |
+| Claude Code | `CLAUDE_CODE_VERSION` | `curl -fsS https://downloads.claude.ai/claude-code/apt/stable/dists/stable/main/binary-amd64/Packages \| grep '^Version'`: the package version with its `-1`. For those who install it themselves, `crates/runner/src/agents/programs.rs` needs the size and checksum of the same version: `npm view @anthropic-ai/claude-code-linux-x64@<version> dist.integrity` and `-linux-arm64`, and the size of each `dist.tarball` (a test compares the versions) |
+| Codex | `CODEX_VERSION` | `npm view @openai/codex version`, and for `crates/runner/src/agents/programs.rs` the `dist.integrity` and the size of `@openai/codex@<version>-linux-x64` and `-linux-arm64` |
+| Grok Build | `GROK_VERSION`, `GROK_SHA256_AMD64`, `GROK_SHA256_ARM64` | `curl -fsSL https://storage.googleapis.com/grok-build-public-artifacts/cli/unified/latest` for the version; the checksums are in `agent-host-<version>-linux-x86_64.sha256` and `agent-host-<version>-linux-aarch64.sha256` beside the programs there (check them against `sha256sum` of the downloads). Read `grok --help`, `grok inspect --json` and the vendor's configuration reference of the new version against `docker/grok/requirements.toml`, `crates/workspace/src/agents.rs` and `crates/runner/src/agents/grok.rs`. A raise costs one build: the new runtime is unpacked into the new image, and the old one goes with the old image; the build stops when the program no longer unpacks into `GROK_AGENT_HOST_RUNTIME_DIR` or no longer marks the folder complete with `.unpacked`. Start a run in the new image and see that nothing is unpacked again. For those who install it themselves, `crates/runner/src/agents/programs.rs` needs the size and SHA-512 of the same two programs, and the checksum of what each unpacks: `node docker/copilot/build-check.mjs tree` of the runtime's folder without `.host-*`, `.lock-*`, `.unpacked` and `node-compile-cache`, after `chmod -R a-w,a+rX`. The runner logs the one it found instead (`program.another-rest`) |
+| Antigravity CLI | `ANTIGRAVITY_RELEASE`, `ANTIGRAVITY_SHA512_AMD64`, `ANTIGRAVITY_SHA512_ARM64` | `curl -fsSL <base>/manifests/linux_amd64.json` and `linux_arm64.json`, with `<base>` the `DOWNLOAD_BASE_URL` of `https://antigravity.google/cli/install.sh`: the release is the folder in `url` (such as `1.5.17-4823843970351104`), the checksum is `sha512`. `crates/runner/src/agents/programs.rs` needs the same checksum in Base64, and the sizes |
 | OpenCode | `OPENCODE_VERSION`, `OPENCODE_SHA256_AMD64`, `OPENCODE_SHA256_ARM64` | `gh api repos/anomalyco/opencode/releases/latest --jq .tag_name` (and `npm view opencode-ai dist-tags.latest`, which should agree); the checksums are the `digest` of `opencode-linux-x64-baseline.tar.gz` and `opencode-linux-arm64.tar.gz` in `gh api repos/anomalyco/opencode/releases/tags/v<version>`. Read `opencode run --help` and the vendor's configuration reference of the new version against `crates/workspace/src/agents.rs` and `crates/runner/src/agents/opencode.rs`: its flags, its event lines and the configuration it takes are what they rely on |
-| GitHub Copilot CLI | `COPILOT_VERSION`, `COPILOT_SHA256_AMD64`, `COPILOT_SHA256_ARM64`, `COPILOT_TREE_SHA256_AMD64`, `COPILOT_TREE_SHA256_ARM64` | `gh release view --repo github/copilot-cli` for the version; the package checksums are the lines of `copilot-linux-x64.tar.gz` and `copilot-linux-arm64.tar.gz` in that release's `SHA256SUMS.txt`. The tree checksums are of the code the package unpacks: build once per architecture with the old values, and the build stops with the new one ("its tree's SHA-256 is …"); for an architecture you cannot build, unpack it in a container of that platform without network (`docker run --rm --platform linux/amd64 --network none`, with the package and `docker/copilot/build-check.mjs` mounted: `COPILOT_PKG_CACHE_HOME=/opt/copilot copilot --version`, remove the lock files, `chmod -R a-w,a+rX /opt/copilot`, `node build-check.mjs tree /opt/copilot`, as the Dockerfile does). Read `copilot help config`, `copilot help environment` and `copilot help permissions` of the new version against `crates/workspace/src/agents.rs` and `crates/runner/src/agents/copilot.rs` |
+| GitHub Copilot CLI | `COPILOT_VERSION`, `COPILOT_SHA256_AMD64`, `COPILOT_SHA256_ARM64`, `COPILOT_TREE_SHA256_AMD64`, `COPILOT_TREE_SHA256_ARM64` | `gh release view --repo github/copilot-cli` for the version; the package checksums are the lines of `copilot-linux-x64.tar.gz` and `copilot-linux-arm64.tar.gz` in that release's `SHA256SUMS.txt`. The tree checksums are of the code the package unpacks: build once per architecture with the old values, and the build stops with the new one ("its tree's SHA-256 is …"); for an architecture you cannot build, unpack it in a container of that platform without network (`docker run --rm --platform linux/amd64 --network none`, with the package and `docker/copilot/build-check.mjs` mounted: `COPILOT_PKG_CACHE_HOME=/opt/copilot copilot --version`, remove the lock files, `chmod -R a-w,a+rX /opt/copilot`, `node build-check.mjs tree /opt/copilot`, as the Dockerfile does). For those who install it themselves, `crates/runner/src/agents/programs.rs` needs the same tree checksums, and `dist.integrity` and the size of `@github/copilot-linux-x64@<version>` and `-linux-arm64` at npm. Read `copilot help config`, `copilot help environment` and `copilot help permissions` of the new version against `crates/workspace/src/agents.rs` and `crates/runner/src/agents/copilot.rs` |
 | Python environments | `PYTHON_VENV_VERSION`, `PYTHON313_VENV_VERSION` (the same as the image's `python3.13`), `PIP_WHL_VERSION`, `SETUPTOOLS_WHL_VERSION`, `PSYCOPG_VERSION` | `docker run --rm <NODE_IMAGE> sh -c 'apt-get update -qq && apt-cache policy python3-venv python3.13-venv python3.13 python3-pip-whl python3-setuptools-whl python3-psycopg'`. When Debian updates `python3.13`, the build fails until `PYTHON313_VENV_VERSION` follows it |
 | The readers of spreadsheets (python-calamine, openpyxl, et-xmlfile) | `docker/python/requirements.txt`, each with its hashes | `https://pypi.org/pypi/<name>/<version>/json`: for python-calamine the two wheels for Python 3.13 on `manylinux` x86_64 and aarch64, for the others their one `py3-none-any` wheel, each with its `sha256`. `pip download --no-deps --require-hashes --only-binary=:all: --platform manylinux2014_x86_64 --python-version 3.13 --implementation cp --abi cp313 -r docker/python/requirements.txt` (and `manylinux2014_aarch64`) checks them on any machine. The build fails when a wheel does not match its hash or a package is not importable at its version. Read the release notes against `workspace-template/manual/spreadsheets.md`, whose example uses them |
 | PostgreSQL | `POSTGRES_VERSION` (server, client and `libpq5`) and `POSTGRES_COMMON_VERSION` | `docker run --rm <NODE_IMAGE> sh -c 'apt-get update -qq && apt-cache policy postgresql-17 postgresql-common'`. A minor version (17.x) reads the same files: raise it, rebuild, make the workspaces again. A new major version: [A major upgrade](#a-major-upgrade) |
@@ -1323,6 +1471,8 @@ The images are built from fixed versions: the base images by digest, pnpm, and i
 | age (the archives' encryption) | `AGE_VERSION`, `AGE_SHA256_AMD64`, `AGE_SHA256_ARM64` | The release and its files at `github.com/FiloSottile/age` |
 | The embedding service | The ONNX Runtime and its hashes in `embed/requirements.txt`, and `ort` in `crates/embed/Cargo.toml`, which must know that version; `PYTHON_IMAGE` in `docker/embed.Dockerfile`, which only fetches; the model's files, revisions and checksums in `embed/model.json`, and the reference vectors in `embed/reference.json` | The runtime: the wheels for `manylinux` x86_64 and aarch64, Python 3.13, with their `sha256` from `https://pypi.org/pypi/onnxruntime/<version>/json`. Python: the digest of `python:3.13.x-slim-trixie`, as for the base images. The build compares the model's vectors with the reference, and `e2e/scripts/embed-service.test.ts` (with `BOARD_CONTAINER_TEST=1`) tries the finished image. A new model revision is a new `name` in `model.json`, so that the hub embeds everything again; the rule in `crates/gallery` that decides a match was measured for the current model and must be measured again |
 | The speech service | `PYTHON_IMAGE` in `docker/speech.Dockerfile`; the packages and their hashes in `speech/requirements.txt` and `speech/split-requirements.txt`; the model's files, revision and checksums in `speech/model.json` | Packages: the wheels for `manylinux` x86_64 and aarch64, Python 3.13, with their `sha256` from `https://pypi.org/pypi/<name>/<version>/json`; the rest as for the embedding service. `e2e/scripts/speech-service.test.ts` (with `BOARD_CONTAINER_TEST=1`) tries the finished image |
+| llama.cpp's server, for a model of the server's own | `image` in `compose.model.yaml`, `compose.model.nvidia.yaml` and `compose.model.vulkan.yaml`, the same release in all three | `docker buildx imagetools inspect ghcr.io/ggml-org/llama.cpp:server-b<release>`, and the same for `server-cuda-b<release>` and `server-vulkan-b<release>`: the first `Digest`. Not every release has images. Then try a chat with the model |
+| llama.cpp and the models of the program for a computer at home | `RELEASE` and `ARCHIVE` in `crates/ai/src/engine.rs`, the release of the row above, and the list in `crates/ai/src/models.rs` | For each of the four archives the size and `digest` that `gh api repos/ggml-org/llama.cpp/releases/tags/b<number>` gives. For a model, a file at a commit of its repository on Hugging Face: `curl -sI https://huggingface.co/<owner>/<repository>/resolve/<commit>/<file>` answers with `x-linked-size` and, as its SHA-256, `x-linked-etag`. Its need of memory is what llama.cpp says at its start with that context, and some 5 % more. The workflow "AI at home" starts the new release on Windows, macOS and Linux |
 
 The Antigravity CLI's installer cannot be told a version, and Grok Build's is not run either: the Dockerfile does their steps itself with the version fixed and the checksum checked; when an installer changes its steps or addresses, read it again before raising that CLI. The other Debian packages (git, Python, curl, the browser in which a builder sees its tile, and the rest) are not fixed: they come from Debian 13's repository at build time, with its security updates. Whether that browser still draws a tile, how long it takes and with how much memory, says `docker/workspace/see-check.mjs`, which GitHub runs in the image for both architectures.
 

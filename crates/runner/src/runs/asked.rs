@@ -2,7 +2,7 @@
 
 use tilee_net::Url;
 use tilee_rules::Language;
-use tilee_rules::agents::{Agent, Effort, ModelName, RunToken};
+use tilee_rules::agents::{Agent, Effort, ModelName, RunToken, ServedModel};
 use tilee_rules::internet::{Level, Site};
 use tilee_rules::passed_files::ATTACHED_PER_MESSAGE;
 use tilee_rules::run_paths::RunKind;
@@ -32,6 +32,8 @@ pub struct Asked {
     pub is_new: bool,
     /// What the person chose. Without, it is the CLI's own.
     pub model: Option<ModelName>,
+    /// The model of the server's own, for a run of its AI.
+    pub served_model: Option<ServedModel>,
     pub effort: Option<Effort>,
     /// What its commands show to the hub, by the runner's hand.
     pub token: RunToken,
@@ -61,6 +63,7 @@ impl Asked {
             conversation: None,
             is_new: true,
             model: None,
+            served_model: None,
             effort: None,
             token,
             internet,
@@ -105,6 +108,9 @@ impl TryFrom<AgentRun> for Asked {
         if kind != RunKind::Builder && form.notes.is_none() {
             return Err("a run of the assistant needs to know its notes".to_owned());
         }
+        if form.served_model.is_some() == form.agent.has_sign_in() {
+            return Err("a run of the server's own AI comes with its model, and no other run does".to_owned());
+        }
         let model = form.model.map(|model| form.agent.model(&model)).transpose().map_err(|why| why.to_string())?;
         let effort = form.effort.map(Effort::try_from).transpose().map_err(|why| why.to_string())?;
         let own_mcp = form.own_mcp.filter(|url| url.len() <= OWN_MCP_MAX).and_then(|url| Url::parse(&url).ok()).filter(|url| matches!(url.scheme(), "http" | "https"));
@@ -123,6 +129,7 @@ impl TryFrom<AgentRun> for Asked {
             },
             is_new: form.new_conversation,
             model,
+            served_model: form.served_model,
             effort,
             token: form.run_token,
             internet: internet(form.internet),
@@ -168,6 +175,8 @@ pub mod tests {
             (json!({ "model": "openrouter/x" }), "this agent takes a model name without"),
             (json!({ "effort": "--x" }), "a level of thinking"),
             (json!({ "notes": null }), "needs to know its notes"),
+            (json!({ "agent": "server" }), "comes with its model"),
+            (json!({ "servedModel": { "name": "x", "context": 1, "answer": 1, "key": format!("bm_{}", "x".repeat(43)) } }), "comes with its model"),
             (json!({ "notes": { "own": "../board", "read": "all" } }), "name"),
             (json!({ "notes": { "own": null, "read": "some" } }), "did not match"),
             (json!({ "run": "a/b" }), "an id of the hub's"),

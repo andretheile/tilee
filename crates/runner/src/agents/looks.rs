@@ -13,6 +13,7 @@ use tilee_rules::text::one_line;
 use tokio::time::Instant;
 
 use super::cli::{Call, Cli, Login, Method, of};
+use super::programs::Shown;
 use super::{Agents, Silent};
 use crate::said::say;
 
@@ -44,9 +45,9 @@ struct Listed {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct State {
-    installed: bool,
+    pub(super) installed: bool,
     pub(super) version: Option<String>,
-    signed_in: Option<bool>,
+    pub(super) signed_in: Option<bool>,
     method: Option<Method>,
     expires_at: Option<Time>,
     #[serde(flatten)]
@@ -54,6 +55,9 @@ pub(super) struct State {
     internet_levels: &'static [Level],
     separation_rev: u32,
     models: Vec<ModelName>,
+    /// Its program, where the image leaves that to the person.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) program: Option<Shown>,
 }
 
 /// A word on it for its person.
@@ -98,10 +102,16 @@ impl Agents {
 
     /// A run of it was asked to sign in although there is a login. It counts for none until there is another.
     pub(super) async fn login_does_not_work(&self, agent: Agent) {
-        let (asks, reads) = &of(agent).login;
+        let Some((asks, reads)) = &of(agent).login else { return };
         let login = self.ask(of(agent), asks).await.ok().and_then(|said| reads(&said));
         self.0.each[&agent].looking.lock().await.refused = login.and_then(|login| login.stamp);
         self.look(agent).await;
+    }
+
+    /// Whether its program was there when it was looked at.
+    pub(super) fn is_installed(&self, agent: Agent) -> bool {
+        let state = self.0.each[&agent].state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.as_ref().is_some_and(|state| state.installed)
     }
 
     /// The models that its account had when it was looked at.
@@ -122,6 +132,7 @@ impl Agents {
             internet_levels: cli.internet,
             separation_rev: cli.separation,
             models,
+            program: None,
         };
         let version = match self.ask(cli, &Call { program: cli.program, args: &["--version"], within: VERSION }).await {
             Ok(said) => version(&format!("{}\n{}", String::from_utf8_lossy(&said.out), said.errors)),
@@ -132,7 +143,8 @@ impl Agents {
                 return state(false, None, Login::unknown(say!("agent.not_checked")), Vec::new());
             }
         };
-        let (asks, reads) = &cli.login;
+        // Whether the account may use it, the hub knows.
+        let Some((asks, reads)) = &cli.login else { return state(true, version, Login::there(None), Vec::new()) };
         let login = self.ask(cli, asks).await.ok().and_then(|said| reads(&said));
         let mut login = login.unwrap_or_else(|| Login::unknown(say!("agent.unreadable", agent = name)));
         looked.refused.take_if(|refused| login.stamp.as_ref() != Some(&*refused));

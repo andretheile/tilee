@@ -133,7 +133,7 @@ impl Hub {
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
         let workbench = Arc::new(Workbench::new(&kit, &env, &channels, &workspaces, &boards).unwrap());
-        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench);
+        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench, None);
         let day = Day::new(&kit, &channels, &boards, &workspaces, &workbench, &chat);
         let routes = boards.routes().and(channels.routes()).and(day.routes()).and(acts(&chat, &workspaces));
         Self { router: routes.clone().serve(&kit), routes, kit, boards, clock, day, log, _data: data }

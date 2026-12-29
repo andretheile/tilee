@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { agents, chooseAgent, startLogin } from '../agents/index.ts';
 import { t } from '../i18n/index.ts';
 import { useKept, type AgentName, type ChatMessage, type Conversation } from '../server/index.ts';
-import { AGENT_SERVICES, conversationMode } from '../shared/index.ts';
+import { AGENT_SERVICES, conversationMode, hasSignIn } from '../shared/index.ts';
 import { failedRequests } from './answers.ts';
 import type { NoticeOffers, SendAgain, Step } from './Notice.tsx';
 import { sendErrorText } from './send-words.ts';
@@ -12,7 +12,7 @@ import { send } from './sending.ts';
 import type { Asking } from './use-asking.ts';
 import type { Composing } from './use-composing.ts';
 import type { Field } from './use-field.ts';
-import type { Follow } from './use-follow.ts';
+import type { Follow } from '../parts/use-follow.ts';
 import type { Standing } from './use-standing.ts';
 
 interface Of {
@@ -66,13 +66,13 @@ export function useNoticeOffers(of: Of): (message: ChatMessage) => NoticeOffers 
   const lastTakeover = last(({ notice }) => notice === 'agent');
   const failed = useMemo(() => failedRequests(messages), [messages]);
 
-  const signIn: Step | null = active && { label: t('Sign in again'), run: () => startLogin(active) };
+  const signIn: Step | null = active && hasSignIn(active) ? { label: t('Sign in again'), run: () => startLogin(active) } : null;
   const stepOf = ({ id, notice }: ChatMessage): Step | null => {
     if (notice === 'auth') return signIn;
     if (id === lastInternet) return { label: t('Internet settings'), run: onInternet };
     if (id !== lastUnavailable) return null;
     if (available.kind === 'paused') return { label: t('Resume'), run: onResume };
-    return available.kind === 'time-up' || available.kind === 'ended' || available.kind === 'signed-out' ? { label: t('Sign in again'), run: () => void (active && startLogin(active)) } : null;
+    return available.kind === 'time-up' || available.kind === 'ended' || available.kind === 'signed-out' ? signIn : null;
   };
   // After a takeover, routines wait for the person's own choice.
   const tookOver = ais?.activeChosenBy === 'takeover' ? ais.active : null;
