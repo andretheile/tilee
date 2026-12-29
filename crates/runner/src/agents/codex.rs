@@ -6,7 +6,7 @@ use tilee_rules::internet::Level;
 
 use super::activity;
 use super::checked::{Checked, FileTools, Variables};
-use super::cli::{Args, Ask, Asked, By, Call, Cli, Login, Manual, Method, Records, SignIn, Work, says};
+use super::cli::{Args, Ask, Asked, By, Call, Cli, InTerminal, Login, Manual, Method, Records, SignIn, Work, says};
 use super::failures::kind_in;
 use super::heard::{Heard, Reader, Wrong, text};
 use crate::said::say;
@@ -20,7 +20,7 @@ pub const CODEX: Cli = Cli {
     separation: 2,
     login: Some((Call::new("codex", &["login", "status"], 20), login)),
     models: None,
-    sign_in: Some(SignIn {
+    sign_in: SignIn::Terminal(InTerminal {
         args: &["login", "--device-auth"],
         env: &[],
         page: &["/codex/device"],

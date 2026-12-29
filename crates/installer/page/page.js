@@ -12,6 +12,10 @@ const t = (en, de) => (german ? de : en);
 
 let round = 0;
 let seen = 0;
+/** Whether there is a Tilee on this computer; null while that cannot be told. */
+let hasTilee = null;
+/** The first question of the round, while it is open: the one that has nothing before it. */
+let start = null;
 /** By their places in the round: the questions, to put the answers in their stead. */
 let questions = new Map();
 /** The step that goes on, and since when. */
@@ -37,16 +41,22 @@ async function call(name, body) {
 
 // ---- Before and after a round.
 
+/** What this is for now stands above everything. */
+function heading() {
+  if (hasTilee === null) return t('Set up or manage Tilee', 'Tilee einrichten oder verwalten');
+  return hasTilee ? t('Manage Tilee', 'Tilee verwalten') : t('Set up Tilee', 'Tilee einrichten');
+}
+
 function front() {
   document.title = 'Tilee Server';
   main.replaceChildren(
-    make('h1', {}, t('Your own Tilee, on this computer', 'Dein eigenes Tilee, auf diesem Rechner')),
+    make('h1', {}, heading()),
     make(
       'p',
       {},
       t(
-        'Your family uses it in the browser, on the phone too. Everything they put there stays on this computer, which has to stay switched on for that.',
-        'Deine Familie benutzt es im Browser, auch auf dem Handy. Alles, was ihr dort ablegt, bleibt auf diesem Rechner. Dafür muss er eingeschaltet bleiben.',
+        'Your own Tilee, on this computer: your family uses it in the browser, on the phone too. Everything they put there stays here, so the computer has to stay switched on.',
+        'Dein eigenes Tilee, auf diesem Rechner: Deine Familie benutzt es im Browser, auch auf dem Handy. Alles, was ihr dort ablegt, bleibt hier. Dafür muss der Rechner eingeschaltet bleiben.',
       ),
     ),
     make('div', { class: 'row' }, make('button', { type: 'button', class: 'first', onclick: begin }, t('Go on', 'Weiter'))),
@@ -154,7 +164,7 @@ function link({ url, picture }) {
 /** Leaves this question and all since the start, which is the menu once there is a server. */
 async function goBack(card, place) {
   for (const control of card.querySelectorAll('button, input')) control.disabled = true;
-  await call('back', { round, from: place });
+  await call('back', { round, from: place, german });
 }
 
 /** An answer's first words are its name: "At home: a small computer". */
@@ -190,6 +200,7 @@ function question(event, place) {
     });
     card.append(form);
   }
+  if (event.back === false) start = { card, place };
   if (event.back) card.append(make('button', { type: 'button', class: 'back', onclick: () => void goBack(card, place) }, t('Back to the start', 'Zurück zum Anfang')));
   return card;
 }
@@ -199,6 +210,7 @@ function answered({ to, text }) {
   const asked = questions.get(to);
   if (!asked) return;
   const { element, event } = asked;
+  if (start?.place === to) start = null;
   if (event.kind === 'next') return element.remove();
   const said = {
     choose: () => /^(.+?)([.:]\s|$)/s.exec(event.answers[Number(text) - 1] ?? '')?.[1] ?? '',
@@ -216,7 +228,12 @@ function show(news) {
     seen = 0;
     questions = new Map();
     step = null;
-    main.replaceChildren();
+    start = null;
+    main.replaceChildren(make('h1', {}, heading()));
+  }
+  if (news.round > 0 && news.hasTilee !== hasTilee) {
+    hasTilee = news.hasTilee;
+    main.querySelector('h1').textContent = heading();
   }
   let last = null;
   for (const event of news.events) {
@@ -271,11 +288,22 @@ for (const button of document.querySelectorAll('[data-language]')) {
       sessionStorage.setItem('german', String(german));
     } catch {}
     drawLanguages();
-    // The round that goes on stays in its language; the next one begins in this.
+    // What goes on stays in its language and the next round begins in this one. The menu itself changes at once.
     if (round === 0) front();
+    else if (start) void goBack(start.card, start.place);
   });
 }
 
+/** There is nothing to explain to somebody whose Tilee is there: its menu is what they came for. */
+async function open() {
+  const looks = call('looks').then((answer) => answer.json()).catch(() => ({ hasTilee: null }));
+  const patience = new Promise((done) => setTimeout(done, 5000, { hasTilee: null }));
+  ({ hasTilee } = await Promise.race([looks, patience]));
+  if (round > 0) return;
+  front();
+  if (hasTilee) begin();
+}
+
 drawLanguages();
-front();
+void open();
 void listen();

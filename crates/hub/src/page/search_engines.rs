@@ -100,7 +100,7 @@ impl Leave {
             ),
             "/selfhost" => (
                 format!("A Tilee of your own · {name}"),
-                Some("Run it on a computer at home, for your family: an installer for Mac, Windows and Linux, how it goes, and the one command for a terminal.".to_owned()),
+                Some("Run it on a computer at home, for your family: Tilee Server for Mac, Windows and Linux, how it goes, and the one command for a terminal.".to_owned()),
             ),
             "/help" => (format!("Help · {name}"), Some(format!("How {name} works: tiles and the gallery, your day and the chats, sharing with others, and your account."))),
             _ if path.strip_prefix("/help/").is_some_and(|part| HELP.contains(&part)) => (format!("Help · {name}"), None),

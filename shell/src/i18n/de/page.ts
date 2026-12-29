@@ -5,7 +5,7 @@ export const page = {
   'A Tilee of your own': 'Dein eigenes Tilee',
   'It runs on a computer at your home. Your family opens it in the browser, on the phone too, and everything they put there stays on that computer.':
     'Es läuft auf einem Rechner bei dir zu Hause. Deine Familie öffnet es im Browser, auch auf dem Handy, und alles, was ihr dort ablegt, bleibt auf diesem Rechner.',
-  'Download the installer': 'Lade den Installer herunter',
+  'Download Tilee Server': 'Lade Tilee Server herunter',
   'Open this page on the computer that is to run it.': 'Öffne diese Seite auf dem Rechner, auf dem es laufen soll.',
   'Your computer': 'Dein Rechner',
   'Download for {system}': 'Für {system} herunterladen',
@@ -25,12 +25,12 @@ export const page = {
     'Öffne die Datei. Beim ersten Mal zeigt Windows ein blaues Fenster, weil Microsoft diese App nicht kennt. Drücke auf {more} und dann auf {button}.',
   'More info#windows': 'Weitere Informationen',
   'Run anyway#windows': 'Trotzdem ausführen',
-  'Open the file, which installs it, then open “Tilee Server” among your apps.': 'Öffne die Datei, das installiert ihn, und öffne dann „Tilee Server“ bei deinen Apps.',
+  'Open the file, which installs it, then open “Tilee Server” among your apps.': 'Öffne die Datei, das installiert es, und öffne dann „Tilee Server“ bei deinen Apps.',
   'A page opens in your browser and asks a few questions, such as how your family gets to your Tilee. Everything it needs it installs by itself. That includes Docker, a program that keeps Tilee apart from the rest of the computer and is free for private use.':
     'In deinem Browser öffnet sich eine Seite und stellt ein paar Fragen, etwa wie deine Familie zu deinem Tilee kommt. Was fehlt, installiert sie von selbst. Dazu gehört Docker, ein Programm, das Tilee vom Rest des Rechners trennt und privat kostenlos ist.',
   'In the end it shows a link. Open it, choose a password, and invite the others.': 'Am Ende zeigt sie einen Link. Öffne ihn, wähle ein Passwort und lade die anderen ein.',
-  'The computer has to stay on: nobody gets in while it is off or asleep. Open the installer again whenever you want to invite somebody, make a backup or update.':
-    'Der Rechner muss anbleiben: Ist er aus oder im Ruhezustand, kommt niemand herein. Öffne den Installer wieder, wenn du jemanden einladen, etwas sichern oder aktualisieren möchtest.',
+  'The computer has to stay on: nobody gets in while it is off or asleep. Open “Tilee Server” again whenever you want to invite somebody, make a backup, update or remove it all.':
+    'Der Rechner muss anbleiben: Ist er aus oder im Ruhezustand, kommt niemand herein. Öffne „Tilee Server“ wieder, wenn du jemanden einladen, etwas sichern, aktualisieren oder alles entfernen möchtest.',
   'In a terminal': 'Im Terminal',
   'For a rented server, or any computer with {docker} 26 or later. It asks the same questions there.':
     'Für einen gemieteten Server oder jeden Rechner mit {docker} ab Version 26. Dort kommen dieselben Fragen.',

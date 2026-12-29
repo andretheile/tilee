@@ -24,6 +24,7 @@ case "$1 $2" in
   info*) echo "Debian GNU/Linux 13 (trixie)" ;;
   context*) echo unix:///run/user/1000/docker.sock ;;
   "image inspect") echo sha256:5 ;;
+  "container ls") if [ -e tilee ]; then echo 7f3a; fi ;;
   run*)
     case "$*" in *"--entrypoint tar"*) printf 'the backup of %s' "$*"; exit 0 ;; esac
     echo "$*" > args
@@ -152,6 +153,24 @@ async fn a_whole_conversation() {
     assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
 }
 
+/// The page opens with the menu where there is a Tilee, and its first question changes with the language.
+#[tokio::test]
+async fn it_knows_whether_there_is_a_tilee_here() {
+    let page = Page::with(&setting_up(), None).await;
+    let looks = async || serde_json::from_str::<Value>(&page.call("looks", json!({})).await.1).unwrap();
+    assert_eq!(looks().await, json!({ "hasTilee": false }));
+    std::fs::write(page.there().join("tilee"), "").unwrap();
+    assert_eq!(looks().await, json!({ "hasTilee": true }));
+
+    page.call("begin", json!({ "german": false })).await;
+    page.until(|event| event["kind"] == "text").await;
+    assert!(std::fs::read_to_string(page.there().join("args")).unwrap().contains("--env TILEE_LANGUAGE=en "));
+    std::fs::remove_file(page.there().join("args")).unwrap();
+    assert_eq!(page.call("back", json!({ "round": 1, "from": 0, "german": true })).await.0, 204);
+    page.until(|_| page.there().join("args").exists()).await;
+    assert!(std::fs::read_to_string(page.there().join("args")).unwrap().contains("--env TILEE_LANGUAGE=de "));
+}
+
 /// The ready server's program with somebody who wants this computer to be the AI, and `tilee-ai` in the middle of it.
 const SETS_UP: &str = r#"
     echo "$*" > args
@@ -208,14 +227,14 @@ async fn whoever_is_lost_goes_back_to_the_start() {
     page.call("begin", json!({ "german": false })).await;
     let events = page.until(|event| event["kind"] == "text").await;
     assert_eq!(events[0]["back"], false, "this is the start");
-    assert_eq!(page.call("back", json!({ "round": 1, "from": 0 })).await.0, 409);
+    assert_eq!(page.call("back", json!({ "round": 1, "from": 0, "german": false })).await.0, 409);
     page.call("answer", json!({ "round": 1, "to": 0, "text": "ann" })).await;
     let events = page.until(|event| event["kind"] == "choose").await;
     page.call("answer", json!({ "round": 1, "to": events.len() - 1, "text": "3" })).await;
     let events = page.until(|event| event["kind"] == "yes").await;
     let last = events.len() - 1;
     assert_eq!(events[last]["back"], true);
-    assert_eq!(page.call("back", json!({ "round": 1, "from": last })).await.0, 204);
+    assert_eq!(page.call("back", json!({ "round": 1, "from": last, "german": false })).await.0, 204);
     // The program ends with the question it waited at, and starts anew.
     for _ in 0..200 {
         let (_, news) = page.call("news", json!({ "round": 2, "seen": 0 })).await;

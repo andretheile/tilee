@@ -10,7 +10,7 @@ use tilee_rules::internet::Level;
 use tilee_rules::text::trim;
 
 use super::checked::{Checked, FileTools, Variables};
-use super::cli::{Args, Ask, Asked, By, Call, Cli, Login, Manual, Method, Records, SignIn, TO_END, Work, says};
+use super::cli::{Args, Ask, Asked, By, Call, Cli, InTerminal, Login, Manual, Method, Records, SignIn, TO_END, Work, says};
 use super::failures::{kind_in, kind_of_status};
 use super::heard::{Heard, Reader, Wrong, text};
 use crate::said::say;
@@ -24,7 +24,7 @@ pub const CLAUDE: Cli = Cli {
     separation: 1,
     login: Some((Call::new("claude", &["auth", "status", "--json"], 20), login)),
     models: None,
-    sign_in: Some(SignIn {
+    sign_in: SignIn::Terminal(InTerminal {
         args: &["auth", "login", "--claudeai"],
         env: &[],
         page: &["/oauth/authorize"],

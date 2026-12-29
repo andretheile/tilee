@@ -369,6 +369,21 @@ esac
             json!(self.kinds.carry_out(serde_json::from_value(trigger).unwrap()).await)
         }
 
+        /// Pastes a code once a sign-in asks for it.
+        async fn pastes(&self, agent: &str, code: &str) -> Value {
+            let login = format!("lg_{agent}");
+            loop {
+                let steps: Vec<Value> = self.web.asked().iter().filter_map(|asked| serde_json::from_slice(&asked.body).ok()).collect();
+                if let Some(step) = steps.iter().find(|step| step["step"] == "need-code") {
+                    let key = serde_json::from_value(step["publicKey"].clone()).unwrap();
+                    let mut code = crate::sealed::tests::seal(code, &key, "board-login-code", &login);
+                    code.as_object_mut().unwrap().extend([("id".to_owned(), json!("c")), ("type".to_owned(), json!("login-code")), ("login".to_owned(), json!(login))]);
+                    return self.asks(code).await;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        }
+
         /// Signs in to an agent, and says how that ended.
         async fn signs_in(&self, agent: &str) -> Value {
             self.asks(json!({ "id": "t", "type": "login-start", "login": format!("lg_{agent}"), "agent": agent })).await;
@@ -419,8 +434,8 @@ esac
         let there = "Claude's sign-out exited with code 3, and it is still signed in. Sign out in a terminal, as the user claude.";
         assert_eq!(stand.asks(ask).await, json!({ "ok": false, "message": there }));
         assert_eq!(stand.asks(json!({ "id": "t", "type": "logout", "agent": "codex" })).await["message"], "ChatGPT is not installed here.");
-        let none = "OpenCode has no sign-out command that can run here; sign out in a terminal, as the user opencode.";
-        assert_eq!(stand.asks(json!({ "id": "t", "type": "logout", "agent": "opencode" })).await["message"], none);
+        let none = "Server AI has no sign-out command that can run here; sign out in a terminal, as the user opencode.";
+        assert_eq!(stand.asks(json!({ "id": "t", "type": "logout", "agent": "server" })).await["message"], none);
 
         // The same when its time is up: the page shows it with the agent.
         for agent in Agent::ALL {
@@ -439,7 +454,7 @@ esac
         .await;
         let done = stand.signs_in("claude").await;
         assert!(done["message"].as_str().unwrap().starts_with("Claude did not show a sign-in link that can be shown here. Sign in from a terminal"), "{done}");
-        assert_eq!(stand.signs_in("opencode").await["messageSaid"]["values"]["a"]["code"], "login.not_confirmed");
+        assert_eq!(stand.signs_in("server").await["messageSaid"]["values"]["a"]["code"], "login.not_confirmed");
         assert_eq!(stand.signs_in("cursor").await["message"], "There is no AI called \"cursor\".");
         assert!(stand.agents.is_busy().is_none());
     }
@@ -449,19 +464,16 @@ esac
         let link = "https://claude.com/cai/oauth/authorize?code=true";
         let stand =
             Stand::new(&format!("  'auth login --claudeai') echo '{link} '; echo 'Paste code here >'; head -c 5 > code; echo 'Login successful.'; head -c 1 > code ;;")).await;
-        let page = async {
-            loop {
-                let steps: Vec<Value> = stand.web.asked().iter().filter_map(|asked| serde_json::from_slice(&asked.body).ok()).collect();
-                if let Some(step) = steps.iter().find(|step| step["step"] == "need-code") {
-                    let key = serde_json::from_value(step["publicKey"].clone()).unwrap();
-                    let mut code = crate::sealed::tests::seal("c0de", &key, "board-login-code", "lg_claude");
-                    code.as_object_mut().unwrap().extend([("id".to_owned(), json!("c")), ("type".to_owned(), json!("login-code")), ("login".to_owned(), json!("lg_claude"))]);
-                    return stand.asks(code).await;
-                }
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
-        };
-        let (done, pasted) = tokio::join!(stand.signs_in("claude"), page);
+        let (done, pasted) = tokio::join!(stand.signs_in("claude"), stand.pastes("claude", "c0de"));
         assert_eq!((&pasted["ok"], &done["message"]), (&json!(true), &json!("Claude said the sign-in worked, but it could not be confirmed. Start the sign-in again.")));
+    }
+
+    /// Where it goes is tried in a machine (e2e/workspace/agents.test.ts).
+    #[tokio::test]
+    async fn an_agent_that_works_with_keys_asks_for_one_first_of_all() {
+        let stand = Stand::new("").await;
+        let (done, pasted) = tokio::join!(stand.signs_in("opencode"), stand.pastes("opencode", "openrouter sk-or-made-up"));
+        assert_eq!((&pasted["ok"], &done["messageSaid"]["code"]), (&json!(true), &json!("login.key_not_kept")));
+        assert!(!done.to_string().contains("made-up"));
     }
 }

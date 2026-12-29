@@ -124,6 +124,15 @@ impl Computer {
         Found::Stopped(docker)
     }
 
+    /// Whether a Tilee is set up on this computer; nothing when Docker, which has it, cannot be asked now.
+    pub async fn has_tilee(&self) -> Option<bool> {
+        match self.docker().await {
+            Found::Ready(docker) => docker.has_tilee().await,
+            Found::Nothing => Some(false),
+            Found::NotAllowed(_) | Found::Stopped(_) => None,
+        }
+    }
+
     /// Whether this can start what `start` starts.
     pub fn can_start(&self) -> bool {
         self.system == System::Linux || self.desktop().exists()
@@ -247,6 +256,12 @@ impl Docker {
             Ok(Err(why)) => Err(format!("{why:#}")),
             Err(_) => Err("no answer".to_owned()),
         }
+    }
+
+    /// Its server is a container from when it was set up, whether it runs or not.
+    pub async fn has_tilee(&self) -> Option<bool> {
+        let found = said(&mut self.command(&["container", "ls", "--all", "--quiet", "--filter", "name=^/board-hub$"])).await;
+        found.ok().map(|found| !found.trim().is_empty())
     }
 
     pub async fn has_image(&self, image: &str) -> bool {

@@ -18,17 +18,17 @@ TILEE_VERSION="$version" cargo build --locked --release -p tilee-installer --tar
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-install -D -m 0755 "target/$target/release/tilee-installer" "$work/usr/bin/tilee-installer"
+install -D -m 0755 "target/$target/release/tilee-server" "$work/usr/bin/tilee-server"
 install -D -m 0644 shell/public/favicon.svg "$work/usr/share/icons/hicolor/scalable/apps/tilee-server.svg"
-install -D -m 0644 LICENSE "$work/usr/share/doc/tilee-installer/copyright"
-install -D -m 0644 THIRD-PARTY-NOTICES.md "$work/usr/share/doc/tilee-installer/THIRD-PARTY-NOTICES.md"
+install -D -m 0644 LICENSE "$work/usr/share/doc/tilee-server/copyright"
+install -D -m 0644 THIRD-PARTY-NOTICES.md "$work/usr/share/doc/tilee-server/THIRD-PARTY-NOTICES.md"
 install -D -m 0644 /dev/stdin "$work/usr/share/applications/app.tilee.server.desktop" <<'DESKTOP'
 [Desktop Entry]
 Type=Application
 Name=Tilee Server
 Comment=Your own Tilee, on this computer
 Comment[de]=Dein eigenes Tilee, auf diesem Rechner
-Exec=tilee-installer
+Exec=tilee-server
 Icon=tilee-server
 Terminal=false
 Categories=Network;Utility;
@@ -36,15 +36,17 @@ DESKTOP
 chmod 0755 "$work"
 architecture="$(dpkg --print-architecture)"
 install -D -m 0644 /dev/stdin "$work/DEBIAN/control" <<CONTROL
-Package: tilee-installer
+Package: tilee-server
 Version: ${version/-/\~}
 Architecture: $architecture
 Maintainer: Tilee <noreply@tilee.app>
 Depends: curl, xdg-utils, pkexec | policykit-1
+Conflicts: tilee-installer
+Replaces: tilee-installer
 Section: net
 Priority: optional
 Homepage: https://github.com/andretheile/tilee
-Description: Sets up a Tilee of your own on this computer
+Description: Sets up a Tilee of your own on this computer and manages it
  Opens a page in the browser that installs Docker where it is missing, asks a few
  questions, sets a Tilee server up and looks after it.
 CONTROL

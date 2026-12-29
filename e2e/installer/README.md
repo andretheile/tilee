@@ -4,7 +4,7 @@ One test that does what somebody at home does: opens the installer ([`crates/ins
 
 ```sh
 docker save board-hub board-provisioner board-server board-workspace -o images.tar
-INSTALLER=target/release/tilee-installer INSTALLER_IMAGES=images.tar pnpm exec playwright test -c e2e/installer/playwright.config.ts
+INSTALLER=target/release/tilee-server INSTALLER_IMAGES=images.tar pnpm exec playwright test -c e2e/installer/playwright.config.ts
 ```
 
 | Variable | What it is |

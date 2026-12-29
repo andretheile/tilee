@@ -71,11 +71,16 @@ enum Ended {
     Back,
 }
 
-pub async fn round(installer: &Installer, german: bool) {
-    let said = Said { talk: &installer.talk, german };
+pub async fn round(installer: &Installer) {
     loop {
+        let said = Said { talk: &installer.talk, german: installer.talk.german() };
         let ended = match docker(&installer.computer, &said).await {
-            Some(docker) => server(installer, &docker, &said).await,
+            Some(docker) => {
+                said.talk.knows_of_tilee(docker.has_tilee().await);
+                let ended = server(installer, &docker, &said).await;
+                said.talk.knows_of_tilee(docker.has_tilee().await);
+                ended
+            }
             None => Ended::With(1),
         };
         match ended {

@@ -21,6 +21,8 @@ pub struct Talk {
 }
 
 struct State {
+    german: bool,
+    has_tilee: Option<bool>,
     round: u64,
     running: bool,
     events: Vec<Value>,
@@ -39,7 +41,10 @@ struct Open {
 
 /// What the page has not seen yet.
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct News {
+    /// Whether there is a Tilee on this computer, as far as that is known.
+    pub has_tilee: Option<bool>,
     pub round: u64,
     pub running: bool,
     pub events: Vec<Value>,
@@ -47,7 +52,7 @@ pub struct News {
 
 impl Default for Talk {
     fn default() -> Self {
-        let state = State { round: 0, running: false, events: Vec::new(), open: None, heard: Instant::now(), leaving: false };
+        let state = State { german: false, has_tilee: None, round: 0, running: false, events: Vec::new(), open: None, heard: Instant::now(), leaving: false };
         Self { state: Mutex::new(state), grown: watch::channel(()).0 }
     }
 }
@@ -64,11 +69,21 @@ impl Talk {
         changed
     }
 
-    /// Begins a round, unless one goes on.
-    pub fn begin(&self) -> bool {
+    /// The language that the person has chosen.
+    pub fn german(&self) -> bool {
+        self.state().german
+    }
+
+    pub fn knows_of_tilee(&self, has_tilee: Option<bool>) {
+        self.change(|state| state.has_tilee = has_tilee);
+    }
+
+    /// Begins a round in this language, unless one goes on.
+    pub fn begin(&self, german: bool) -> bool {
         self.change(|state| {
             let begins = !state.running;
             if begins {
+                state.german = german;
                 state.round += 1;
                 state.running = true;
                 state.events.clear();
@@ -91,8 +106,12 @@ impl Talk {
 
     /// Begins the next round in place of the one that goes on.
     pub fn begin_anew(&self) {
-        self.state().running = false;
-        self.begin();
+        let german = {
+            let mut state = self.state();
+            state.running = false;
+            state.german
+        };
+        self.begin(german);
     }
 
     /// Asks and waits for the answer; nothing when the person wants to go back to the start, which a question can offer.
@@ -105,12 +124,18 @@ impl Talk {
         answered.await.ok()
     }
 
-    /// Goes back to the start from the question at this place, if that is the open one and offers it.
-    pub fn goes_back(&self, round: u64, place: usize) -> bool {
+    /// Goes back to the start from the question at this place, if that is the open one and offers it. The start itself
+    /// begins anew only in another language.
+    pub fn goes_back(&self, round: u64, place: usize, german: bool) -> bool {
         self.change(|state| {
-            let offers = state.round == round && state.events.get(place).is_some_and(|question| question["back"] == true);
+            let back = state.events.get(place).filter(|_| state.round == round).and_then(|question| question["back"].as_bool());
+            let offers = back.is_some_and(|back| back || german != state.german);
             // Whoever asks hears that by the other end, which is dropped here.
-            state.open.take_if(|open| offers && open.place == place).is_some()
+            let goes = state.open.take_if(|open| offers && open.place == place).is_some();
+            if goes {
+                state.german = german;
+            }
+            goes
         })
     }
 
@@ -144,7 +169,7 @@ impl Talk {
         state.heard = Instant::now();
         state.leaving = false;
         let seen = if state.round == round { seen } else { 0 };
-        News { round: state.round, running: state.running, events: state.events.get(seen..).unwrap_or_default().to_vec() }
+        News { has_tilee: state.has_tilee, round: state.round, running: state.running, events: state.events.get(seen..).unwrap_or_default().to_vec() }
     }
 
     /// The page closes, or is loaded anew: then it is heard again at once.
@@ -173,8 +198,8 @@ mod tests {
     #[tokio::test]
     async fn an_answer_goes_to_the_question_it_was_given_for() {
         let talk = Arc::new(Talk::default());
-        assert!(talk.begin());
-        assert!(!talk.begin(), "one round at a time");
+        assert!(talk.begin(false));
+        assert!(!talk.begin(false), "one round at a time");
         talk.tell(json!({ "type": "say", "text": "Hello" }));
         let asking = tokio::spawn({
             let talk = talk.clone();
@@ -195,22 +220,37 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_start_itself_changes_with_the_language() {
+        let talk = Arc::new(Talk::default());
+        talk.begin(false);
+        let asking = tokio::spawn({
+            let talk = talk.clone();
+            async move { talk.ask(json!({ "type": "question", "kind": "choose", "back": false })).await }
+        });
+        talk.news(1, 0, Duration::from_secs(5)).await;
+        assert!(!talk.goes_back(1, 0, false) && talk.goes_back(1, 0, true));
+        assert_eq!(asking.await.unwrap(), None);
+        talk.begin_anew();
+        assert!(talk.german());
+    }
+
+    #[tokio::test]
     async fn a_question_that_offers_it_leads_back_to_the_start() {
         let talk = Arc::new(Talk::default());
-        talk.begin();
+        talk.begin(false);
         let asks = |back: bool| {
             let talk = talk.clone();
             tokio::spawn(async move { talk.ask(json!({ "type": "question", "kind": "text", "back": back })).await })
         };
         let first = asks(false);
         talk.news(1, 0, Duration::from_secs(5)).await;
-        assert!(!talk.goes_back(1, 0), "the start itself");
+        assert!(!talk.goes_back(1, 0, false), "the start itself");
         assert!(talk.answer(1, 0, "4"));
         assert_eq!(first.await.unwrap().as_deref(), Some("4"));
         let second = asks(true);
         talk.news(1, 2, Duration::from_secs(5)).await;
-        assert!(!talk.goes_back(1, 0) && !talk.goes_back(2, 2), "neither an answered question nor another round's");
-        assert!(talk.goes_back(1, 2));
+        assert!(!talk.goes_back(1, 0, false) && !talk.goes_back(2, 2, false), "neither an answered question nor another round's");
+        assert!(talk.goes_back(1, 2, false));
         assert_eq!(second.await.unwrap(), None);
         assert!(!talk.answer(1, 2, "ann"), "it is no longer open");
         talk.begin_anew();
@@ -221,10 +261,10 @@ mod tests {
     #[tokio::test]
     async fn a_page_from_before_gets_the_whole_new_round() {
         let talk = Talk::default();
-        talk.begin();
+        talk.begin(false);
         talk.tell(json!({ "type": "say", "text": "one" }));
         talk.end(1, false);
-        assert!(talk.begin());
+        assert!(talk.begin(false));
         talk.tell(json!({ "type": "say", "text": "two" }));
         let news = talk.news(1, 2, Duration::from_secs(5)).await;
         assert_eq!((news.round, news.events), (2, vec![json!({ "type": "say", "text": "two" })]));
@@ -239,7 +279,7 @@ mod tests {
         assert!(talk.is_over(NOW, long));
         talk.news(0, 0, NOW).await;
         assert!(!talk.is_over(NOW, long), "it was only loaded anew");
-        talk.begin();
+        talk.begin(false);
         talk.leaves();
         assert!(!talk.is_over(NOW, NOW), "work goes on");
         talk.end(0, false);

@@ -1,5 +1,5 @@
 # The installers of the ready server for macOS, Windows and Linux (crates/installer; docker/README.md, "The
-# installer"): built each on its own system, and tried there from the first click to a board, with
+# Server, without a terminal"): built each on its own system, and tried there from the first click to a board, with
 # Docker installed by the installer itself (e2e/installer/README.md).
 #
 # On a pull request that touches them, and by hand, there also with what the newest release has published. release.yml calls it for a version tag: there it only builds,
@@ -72,7 +72,7 @@ jobs:
         run: |
           TILEE_VERSION="$VERSION" RUSTFLAGS='-C target-feature=+crt-static' cargo build --locked --release -p tilee-installer --target x86_64-pc-windows-msvc
           mkdir out
-          cp target/x86_64-pc-windows-msvc/release/tilee-installer.exe out/Tilee-Server-Windows.exe
+          cp target/x86_64-pc-windows-msvc/release/tilee-server.exe out/Tilee-Server-Windows.exe
       - run: ls -l out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -179,7 +179,7 @@ jobs:
         run: |
           sudo security authorizationdb write system.privilege.admin allow
           e2e/installer/on-a-mac.sh installer/Tilee-Server-Mac.dmg
-          echo "INSTALLER=/Applications/Tilee Server.app/Contents/MacOS/tilee-installer" >> "$GITHUB_ENV"
+          echo "INSTALLER=/Applications/Tilee Server.app/Contents/MacOS/tilee-server" >> "$GITHUB_ENV"
       - name: A Linux without Docker
         if: runner.os == 'Linux'
         run: |
@@ -190,7 +190,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes ./installer/Tilee-Server-Linux-amd64.deb
           printf 'polkit.addRule(function (action, subject) { return polkit.Result.YES; });\n' | sudo tee /etc/polkit-1/rules.d/00-nobody-is-here.rules
-          echo "INSTALLER=/usr/bin/tilee-installer" >> "$GITHUB_ENV"
+          echo "INSTALLER=/usr/bin/tilee-server" >> "$GITHUB_ENV"
       - name: A Windows without Docker Desktop
         if: runner.os == 'Windows'
         run: |

@@ -8,7 +8,7 @@ set -euo pipefail
 hdiutil attach -quiet -nobrowse "$1"
 cp -R '/Volumes/Tilee Server/Tilee Server.app' /Applications/
 hdiutil detach -quiet '/Volumes/Tilee Server'
-running() { pgrep -f -- 'tilee-installer-.* --stay' | wc -l; }
+running() { pgrep -f -- 'tilee-server-.* --stay' | wc -l; }
 for times in 1 2; do
   open '/Applications/Tilee Server.app'
   for _ in $(seq 30); do
@@ -17,4 +17,4 @@ for times in 1 2; do
   done
   [[ "$(running)" -eq "$times" ]] || { echo "Opened $times time(s), and $(running) of it run:"; ps ax | grep -i tilee; exit 1; }
 done
-pkill -f -- 'tilee-installer-.* --stay'
+pkill -f -- 'tilee-server-.* --stay'

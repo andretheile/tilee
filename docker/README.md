@@ -30,9 +30,9 @@ docker run --rm -it -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/andreth
 
 In English or German it asks where the machine stands, how people get to it and what your user name is. Then it fetches the images of its release, checks their signature ([Official builds](#official-builds)), starts everything, looks whether it can be reached, and shows your own invitation as a link and as a picture for a phone's camera. The workspace of everyone who accepts an invitation is made by itself. It needs what [How much a server needs](#how-much-a-server-needs) says, but nothing is built, so 2 GB of memory do for one person. Docker's own guide says [how to install it](https://docs.docker.com/engine/install/); Docker Desktop works too, for trying it out or on a computer that stays on. On a system with SELinux, add `--security-opt label=disable`.
 
-### The installer
+### Tilee Server, without a terminal
 
-The same without a terminal, for a computer at home: a program to download for macOS, Windows and Linux, on the page `/selfhost` of a server that is open to everyone (such as tilee.app) and on [the page of each release](https://github.com/andretheile/tilee/releases/latest). It opens a page in the browser and shows the questions above there, to click; opened again later, it has the menu below. The page is on an address of that computer alone (`127.0.0.1`), and only the browser that the installer opened gets in.
+The same for a computer at home: a program to download for macOS, Windows and Linux, on the page `/selfhost` of a server that is open to everyone (such as tilee.app) and on [the page of each release](https://github.com/andretheile/tilee/releases/latest). It opens a page in the browser, "Set up Tilee", with the questions above to click; opened again later, that is "Manage Tilee", with the menu below. The page is on an address of that computer alone (`127.0.0.1`), and only the browser that the program opened gets in.
 
 | | The file | What it does where there is no Docker |
 |---|---|---|
@@ -42,11 +42,13 @@ The same without a terminal, for a computer at home: a program to download for m
 
 Docker Desktop is free for private use, for learning and for small companies; its terms are Docker's. Let it start when you sign in to the computer (Settings, General), and let the computer not go to sleep, or nobody gets in meanwhile.
 
-**The first time, the system refuses.** Neither Apple nor Microsoft knows the installer: that takes a certificate, which costs money every year. On macOS, open the System Settings after the first try, go to Privacy & Security, scroll down to Security and press "Open Anyway". On Windows, press "More info" in the blue window, then "Run anyway". Whether a file is the one that this repository's release built, GitHub's program tells you: `gh attestation verify Tilee-Server-Windows.exe --repo andretheile/tilee`.
+**The first time, the system refuses.** Neither Apple nor Microsoft knows the program: that takes a certificate, which costs money every year. On macOS, open the System Settings after the first try, go to Privacy & Security, scroll down to Security and press "Open Anyway". On Windows, press "More info" in the blue window, then "Run anyway". Whether a file is the one that this repository's release built, GitHub's program tells you: `gh attestation verify Tilee-Server-Windows.exe --repo andretheile/tilee`.
 
-**Backups** from the installer's page go into the folder "Tilee Backups" in your own folder, as one file each.
+**Backups** from its page go into the folder "Tilee Backups" in your own folder, as one file each.
 
-**Another Docker than Docker's.** The installer takes the `docker` it finds, OrbStack's or Colima's too. `TILEE_DOCKER=<path>` names one in an unusual place, and `tilee-installer --no-browser` prints the page's address in place of opening it.
+**This computer as the AI.** Beside the questions above it asks which AI people are to use, and can make the computer it runs on the [server's own AI](#an-open-model-of-the-servers-own): it looks at the graphics card, names the open models that fit with the size of the download, and starts the one that you choose. Nobody needs a key or a subscription then. "This computer as the AI" in the menu does it later, or takes another model.
+
+**Another Docker than Docker's.** It takes the `docker` it finds, OrbStack's or Colima's too. `TILEE_DOCKER=<path>` names one in an unusual place, and `tilee-server --no-browser` prints the page's address in place of opening it. `TILEE_AI=<path>` names another `tilee-ai` than the release's.
 
 ### How people get to it
 
@@ -73,9 +75,10 @@ Without a command it shows a menu, once Tilee runs. The same with a command at t
 | `update` | The newest release, once its signature is good, after a backup, of which the last one is kept. A workspace in use is left as it is and named |
 | `backup [<folder>]` | A backup with everyone's files into that folder of the machine, best on another disk ([Backups](#backups)) |
 | `setup` | The questions again |
+| `remove` | Deletes all of it, for good ([Removing it](#removing-it)) |
 | `shell [<command>]` | A shell in the server's folder, where everything in this guide works as in a copy of the repository: `.env` is there to change (with `nano`), and `scripts/up --no-build` starts the server with it |
 
-**The AI.** With a PC with a graphics card or a Mac at home, the server needs nobody's subscription or key: connect it in Settings, Admin, Accounts, and it is [the server's own AI](#an-open-model-of-the-servers-own) for whom you choose. Beside that the ready server's workspaces have [OpenCode](https://opencode.ai), whose licence lets anyone pass it on; it takes the key of many providers. The other vendors' programs (Claude Code, Codex and the rest) may not be in a published image. If you want them, build the workspace image yourself from a copy of this repository at the same release (`docker build -f docker/workspace.Dockerfile -t board-workspace .`), then replace each workspace with `shell scripts/update-workspaces`; an update of the ready server brings the published image back.
+**The AI.** With a PC with a graphics card or a Mac at home, the server needs nobody's subscription or key: Tilee Server sets that up on the computer it runs on, and any other one is connected in Settings, Admin, Accounts. It is then [the server's own AI](#an-open-model-of-the-servers-own) for whom you choose. Beside that the ready server's workspaces have [OpenCode](https://opencode.ai), whose licence lets anyone pass it on; it works with the key of one of many providers, which each person enters on the page. The other vendors' programs (Claude Code, Codex and the rest) may not be in a published image. If you want them, build the workspace image yourself from a copy of this repository at the same release (`docker build -f docker/workspace.Dockerfile -t board-workspace .`), then replace each workspace with `shell scripts/update-workspaces`; an update of the ready server brings the published image back.
 
 **What it is.** The container runs only while you talk to it. It holds the release's compose files and scripts, puts them with `.env` into the Docker volume `tilee`, and runs them from there. With the Docker socket it is as mighty as root on the machine, like everybody who may use Docker. It changes nothing outside Docker, but writes a backup into a folder that you name.
 
@@ -83,7 +86,11 @@ Without a command it shows a menu, once Tilee runs. The same with a command at t
 
 **At home, mind your own network.** What runs in a workspace, an agent included, can call the other machines in your home network, a router's page or a NAS for one: [Warning: workspaces can reach the host](#warning-workspaces-can-reach-the-host) says how to keep it out.
 
-**Removing it.** Back up first if you want to keep anything. `shell docker compose down` stops the server. For everything, with everybody's boards and data, for good: remove the containers whose names begin with `board-` and then the volumes that begin with `board-` and the volume `tilee`. At Tailscale, remove the machine in the list of your machines.
+### Removing it
+
+"Remove Tilee completely" in the menu, or the command `remove`, deletes it all from the machine, for good: the server, everybody's boards, files, chats and tiles, their workspaces, Tilee's images, and the open model where the same computer is the AI. It offers a backup first, says what goes, and starts only when you type DELETE. Docker stays, with everything else in it, and so does the folder "Tilee Backups". What it cannot do itself it names at the end: the machine in Tailscale's list, ports that you opened, the program that you downloaded.
+
+`shell docker compose down` only stops the server and deletes nothing.
 
 ## Deploying to a server
 

@@ -14,6 +14,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
+use serde_json::json;
 use tokio::sync::Notify;
 
 use crate::computer::Computer;
@@ -49,6 +50,7 @@ impl Installer {
 
 pub fn router(installer: Arc<Installer>) -> Router {
     let api = Router::new()
+        .route("/api/looks", post(looks))
         .route("/api/begin", post(begin))
         .route("/api/news", post(news))
         .route("/api/answer", post(answer))
@@ -91,14 +93,21 @@ async fn with_the_token(State(installer): State<Arc<Installer>>, headers: Header
     if token == Some(&installer.token) { next.run(request).await } else { StatusCode::UNAUTHORIZED.into_response() }
 }
 
+/// Whether there is a Tilee to manage here, or one to set up.
+async fn looks(State(installer): State<Arc<Installer>>) -> impl IntoResponse {
+    let has_tilee = installer.computer.has_tilee().await;
+    installer.talk.knows_of_tilee(has_tilee);
+    Json(json!({ "hasTilee": has_tilee }))
+}
+
 #[derive(Deserialize)]
 struct Begin {
     german: bool,
 }
 
 async fn begin(State(installer): State<Arc<Installer>>, Json(begin): Json<Begin>) -> StatusCode {
-    if installer.talk.begin() {
-        tokio::spawn(async move { setup::round(&installer, begin.german).await });
+    if installer.talk.begin(begin.german) {
+        tokio::spawn(async move { setup::round(&installer).await });
     }
     StatusCode::NO_CONTENT
 }
@@ -128,10 +137,11 @@ async fn answer(State(installer): State<Arc<Installer>>, Json(answer): Json<Answ
 struct Back {
     round: u64,
     from: usize,
+    german: bool,
 }
 
 async fn back(State(installer): State<Arc<Installer>>, Json(back): Json<Back>) -> StatusCode {
-    if installer.talk.goes_back(back.round, back.from) { StatusCode::NO_CONTENT } else { StatusCode::CONFLICT }
+    if installer.talk.goes_back(back.round, back.from, back.german) { StatusCode::NO_CONTENT } else { StatusCode::CONFLICT }
 }
 
 async fn close(State(installer): State<Arc<Installer>>) -> StatusCode {

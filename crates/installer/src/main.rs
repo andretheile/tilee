@@ -1,4 +1,4 @@
-//! `tilee-installer`: opens the installer's page in the browser and ends when that is closed and nothing is at work.
+//! `tilee-server`: opens the installer's page in the browser and ends when that is closed and nothing is at work.
 // Windows opens no black window beside it.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -11,7 +11,7 @@ use tilee_installer::computer::{self, Computer};
 use tilee_installer::page::{Installer, router};
 use tilee_installer::setup::random;
 
-const USAGE: &str = "Usage: tilee-installer [--no-browser]
+const USAGE: &str = "Usage: tilee-server [--no-browser]
 
 Sets up a Tilee of your own on this computer and looks after it, in the browser.
 
@@ -47,7 +47,7 @@ fn main() -> ExitCode {
     match ended {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
-            eprintln!("tilee-installer: {why:#}");
+            eprintln!("tilee-server: {why:#}");
             ExitCode::FAILURE
         }
     }
@@ -61,7 +61,7 @@ const STAY: &str = "--stay";
 fn on_its_own() -> bool {
     let start = || -> Result<()> {
         let this = std::env::current_exe()?;
-        let copy = std::env::temp_dir().join(format!("tilee-installer-{}", random()));
+        let copy = std::env::temp_dir().join(format!("tilee-server-{}", random()));
         // Its bytes alone, without the mark of a download: the person has agreed to open it already.
         std::fs::write(&copy, std::fs::read(&this)?)?;
         #[cfg(unix)]

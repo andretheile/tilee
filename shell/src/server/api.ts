@@ -342,6 +342,8 @@ export type Agents = {
   loginEnded?: LoginTold;
   /** The name of the server's own model, where this account may use it. Then the agent `server` is among them as soon as the workspace has the program for it. */
   serverModel?: ServedName;
+  /** The computer that has it still gets it for the first time: nobody has an answer until then. */
+  serverModelComes?: boolean;
   /** The workspace runs with separate users. Only then a check can confirm anything. */
   separateUsers: boolean;
   workspace: WorkspaceStatus;
@@ -1618,12 +1620,16 @@ export type FirstVisit = {
   state: FirstVisitState;
   /** The one that its person chose. */
   agent: AgentName | null;
+  /** Those to choose from, as far as they are known before the workspace says which it has: the server's own first. */
+  agents: Array<AgentName>;
   /** They went on without one. */
   skipped: boolean;
   /** Its person has said nothing in the chat yet. */
   first: boolean;
   /** The name of the server's own model, where they may use it. Then its AI is one to choose. */
   serverModel?: ServedName;
+  /** The computer that has it still gets it for the first time. */
+  serverModelComes?: boolean;
   workspace: WorkspaceSetup;
 };
 
