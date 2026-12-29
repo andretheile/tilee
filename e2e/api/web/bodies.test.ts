@@ -28,7 +28,8 @@ const BOUNDS: [bytes: number, code: string, routes: string][] = [
     PATCH /api/talks/talk0001
     DELETE /api/admin/accounts/bob`],
   [8 * KB, 'payload_too_large', `
-    POST /api/rules /api/widgets/search /api/library
+    POST /api/rules /api/widgets/search /api/library /api/wishes /api/wishes/tiles/todo/give
+    PUT /api/wishes/id
     PATCH /api/rules/id`],
   [16 * KB, 'payload_too_large', `
     POST /api/session /api/invites/code/accept /api/password-resets/code /api/me/workspace/token /api/codes /api/codes/current/verify /api/signup

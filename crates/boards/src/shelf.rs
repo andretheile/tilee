@@ -175,6 +175,14 @@ impl Turn<'_> {
         on(self.views, move |views| Both::read(views, &history, &account, &log)).await
     }
 
+    /// A view with these files in the place of its own. What was said of it when it was sent stays.
+    pub async fn instead(&self, view: View, texts: &Texts) -> Answer<Upload> {
+        let account = Arc::clone(&self.account);
+        let stored = on(self.views, move |views| views.read(&account, view)).await?;
+        let (commit, problems) = stored.map(|stored| (stored.commit, read::reported(stored.problems.as_deref()))).unwrap_or_default();
+        Ok(Upload { commit, problems, ..Upload::of(texts, "")? })
+    }
+
     /// What a view takes on the disk.
     pub async fn size(&self, view: View) -> Answer<u64> {
         let account = Arc::clone(&self.account);

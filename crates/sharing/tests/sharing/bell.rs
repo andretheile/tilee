@@ -13,7 +13,7 @@ const NOTHING: Value = Value::Null;
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// What is in somebody's list, without what every entry has.
-async fn bell(hub: &Hub, who: &str) -> Vec<Value> {
+pub async fn bell(hub: &Hub, who: &str) -> Vec<Value> {
     hub.does(who, "GET", "/api/notices", NOTHING).await["notices"].as_array().unwrap().clone()
 }
 

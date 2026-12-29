@@ -25,7 +25,7 @@ use crate::shelf::Turn;
 use crate::space::megabytes;
 use crate::texts::Texts;
 use crate::upload::{Upload, too_large};
-use crate::{Boards, Both, CHANGES_A_MINUTE, View, aside, fault, origins};
+use crate::{Boards, Both, CHANGES_A_MINUTE, View, aside, fault, origins, withheld};
 
 /// A change of a board that was made, or that its workspace was asked for.
 pub struct Changed(Made);
@@ -382,6 +382,7 @@ impl Boards {
                 return Ok(None);
             }
             everyone.brought_back(&account, back)?;
+            withheld::end_all(everyone, &account)?;
             Ok(Some(()))
         });
         if brought.await?.is_some() {

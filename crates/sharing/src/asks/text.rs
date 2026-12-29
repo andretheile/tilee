@@ -15,7 +15,7 @@ fn one_line(text: &str) -> String {
 }
 
 /// The same, unless it is empty or longer than `most` characters.
-pub(super) fn line(text: &str, most: usize) -> Option<String> {
+pub(crate) fn line(text: &str, most: usize) -> Option<String> {
     Some(one_line(text)).filter(|line| !line.is_empty() && code_points(line) <= most)
 }
 
