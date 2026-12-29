@@ -6,7 +6,7 @@ import { WithHint } from '../parts/Hint.tsx';
 import { LoadingRows } from '../parts/Skeleton.tsx';
 import { t, tx } from '../i18n/index.ts';
 import { useKept, useLoaded } from '../server/index.ts';
-import { AGENT_NAMES, AGENT_SERVICES, RUN_KINDS, type AgentName, type RunKind } from '../shared/index.ts';
+import { AGENT_NAMES, AGENT_SERVICES, hasSignIn, RUN_KINDS, type AgentName, type RunKind } from '../shared/index.ts';
 import { agentOf, agents, models } from './agents.ts';
 import { InternetChoice } from './Internet.tsx';
 import { ModelRow } from './ModelRow.tsx';
@@ -69,16 +69,22 @@ export function AgentSettings({ noBuilder, atInternet }: AgentSettingsProps) {
           </select>
         </label>
       )}
-      <datalist id={listId}>
-        {choices.models.map((model) => (
-          <option key={model} value={model} />
-        ))}
-      </datalist>
-      <ul className="model-rows" aria-label={t('Models of {agent}', { agent: AGENT_SERVICES[agent] })}>
-        {RUN_KINDS.filter((kind) => !(noBuilder && kind === 'builder')).map((kind) => (
-          <ModelRow key={`${agent}:${kind}`} agent={agent} kind={kind} runs={runs} listId={listId} onTyping={onTyping} />
-        ))}
-      </ul>
+      {hasSignIn(agent) ? (
+        <>
+          <datalist id={listId}>
+            {choices.models.map((model) => (
+              <option key={model} value={model} />
+            ))}
+          </datalist>
+          <ul className="model-rows" aria-label={t('Models of {agent}', { agent: AGENT_SERVICES[agent] })}>
+            {RUN_KINDS.filter((kind) => !(noBuilder && kind === 'builder')).map((kind) => (
+              <ModelRow key={`${agent}:${kind}`} agent={agent} kind={kind} runs={runs} listId={listId} onTyping={onTyping} />
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p data-testid="server-model">{t('{agent} has one model, {model}. Whoever runs this server chose it.', { agent: AGENT_SERVICES[agent], model: all?.serverModel ?? '' })}</p>
+      )}
       <InternetChoice noBuilder={noBuilder} atInternet={atInternet} internet={runs.internet} />
     </div>
   );

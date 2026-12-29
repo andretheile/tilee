@@ -1,7 +1,8 @@
 // Alice at her page, with a workspace in which agents answer her.
 
 import { expect } from 'vitest';
-import type { AgentName, AgentsResponse } from '../../api/support/types.ts';
+import type { SignInAgent } from '../../../shell/src/rules/agent-words.ts';
+import type { AgentsResponse } from '../../api/support/types.ts';
 import { waitFor } from './wait.ts';
 import { createWorld, type World } from '../../api/support/world.ts';
 import { StandIn } from './agents.ts';
@@ -17,12 +18,12 @@ export interface Home {
 }
 
 /** Her workspace goes, and she is signed in to these agents in it. The first of them answers. */
-export async function atHome(...agents: [AgentName, ...AgentName[]]): Promise<Home> {
+export async function atHome(...agents: [SignInAgent, ...SignInAgent[]]): Promise<Home> {
   return atHomeOn(await createWorld(), ...agents);
 }
 
 /** The same on this server. */
-export async function atHomeOn(world: World, ...agents: [AgentName, ...AgentName[]]): Promise<Home> {
+export async function atHomeOn(world: World, ...agents: [SignInAgent, ...SignInAgent[]]): Promise<Home> {
   await world.addUser('alice');
   await world.separateUsers('alice');
   const workspace = await newWorkspace(world, 'alice');
@@ -41,13 +42,13 @@ export async function atHomeOn(world: World, ...agents: [AgentName, ...AgentName
 }
 
 /** She has this agent answer from now on. */
-export async function letAnswer(world: World, page: Page, agent: AgentName): Promise<void> {
+export async function letAnswer(world: World, page: Page, agent: SignInAgent): Promise<void> {
   await isSignedIn(page, agent);
   await asAlice(world, 'PUT', '/api/agents/active', { agent });
 }
 
 /** Waits until the server has heard that she is signed in to this agent. */
-async function isSignedIn(page: Page, agent: AgentName): Promise<void> {
+async function isSignedIn(page: Page, agent: SignInAgent): Promise<void> {
   await waitFor(async () => (await page.get<AgentsResponse>('/api/agents')).agents[agent]?.signedIn === true, 15_000);
 }
 

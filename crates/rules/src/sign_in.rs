@@ -24,7 +24,7 @@ impl Agent {
             Self::Grok => &["cursor.com"],
             Self::Antigravity => &["accounts.google.com"],
             Self::Copilot => &["github.com"],
-            Self::Opencode => &[],
+            Self::Opencode | Self::Server => &[],
         }
     }
 
@@ -36,7 +36,7 @@ impl Agent {
             Self::Antigravity => Rest::Returns { paths: &["/o/oauth2/auth", "/o/oauth2/v2/auth"], to: |back| back == "https://antigravity.google/oauth-callback" },
             // All of GitHub is there. The code is shown beside the link, so nothing has to travel in it.
             Self::Copilot => Rest::Only("/login/device"),
-            Self::Claude | Self::Codex | Self::Opencode => Rest::Any,
+            Self::Claude | Self::Codex | Self::Opencode | Self::Server => Rest::Any,
         }
     }
 

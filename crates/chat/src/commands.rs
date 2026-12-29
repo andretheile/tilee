@@ -84,6 +84,10 @@ impl Chat {
             },
             What::Web => self.web(own, conversation, command)?,
             What::Model | What::Effort => match chosen_agent(own)? {
+                Some(Agent::Server) => match self.model_name() {
+                    Some(model) => say!("chat.command.server_ai", model = model.to_string()),
+                    None => say!("chat.command.no_agent"),
+                },
                 // A chat about a tile has the assistant's.
                 Some(agent) if matches!(command.what, What::Model) => self.model(own, agent, conversation.mode().into(), command)?,
                 Some(agent) => self.effort(own, agent, conversation.mode().into(), command)?,

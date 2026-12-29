@@ -171,6 +171,16 @@ pub(crate) fn last_notice(own: &Account<'_>, conversation: &Conversation, kinds:
     last.map(|last| last.read().map_err(Refusal::from)).transpose()
 }
 
+/// Whether the conversation has a notice of this kind that says the same, and no other one since, also not that it began anew.
+pub(crate) fn was_said(own: &Account<'_>, conversation: &Conversation, about: Notice, text: &str) -> Answer<bool> {
+    let last: Option<String> = own
+        .db()
+        .prepare_cached("SELECT message ->> '$.text' FROM messages WHERE conversation = ? AND notice IN (SELECT value FROM json_each(?)) ORDER BY seq DESC LIMIT 1")?
+        .query_one(params![conversation.to_string(), Json::of(&[about, Notice::Conversation])?], |row| row.get(0))
+        .optional()?;
+    Ok(last.is_some_and(|last| last == text))
+}
+
 /// The agent sessions of the conversations.
 pub(crate) fn sessions(own: &Account<'_>) -> Answer<Vec<Session>> {
     let mut rows = own.db().prepare_cached("SELECT conversation, session, fresh FROM sessions ORDER BY conversation")?;

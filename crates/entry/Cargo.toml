@@ -24,6 +24,7 @@ tilee-disk.workspace = true
 tilee-gallery.workspace = true
 tilee-kit.workspace = true
 tilee-mail.workspace = true
+tilee-model.workspace = true
 tilee-net.workspace = true
 tilee-rules.workspace = true
 tilee-storage.workspace = true

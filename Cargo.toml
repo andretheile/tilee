@@ -51,6 +51,7 @@ tilee-kit = { path = "crates/kit" }
 tilee-log = { path = "crates/log" }
 tilee-mail = { path = "crates/mail" }
 tilee-meaning = { path = "crates/meaning" }
+tilee-model = { path = "crates/model" }
 tilee-net = { path = "crates/net" }
 tilee-pictures = { path = "crates/pictures" }
 tilee-rules = { path = "crates/rules" }

@@ -205,6 +205,40 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **It costs** a program in Bash with every sentence in two languages, one more image, and a Docker socket in the hands of whoever starts it, who has it already.
 
+## 21. A server's own model is asked through the hub
+
+**Question.** Whoever runs a server wants an open model on it, for all of its workspaces or some of them. How do the agents reach it?
+
+**Decided.** Through the hub, which stands before the program that has the model. Each run gets a key of its own from the hub, good for as long as the run goes. On the page it is one more AI beside those that people bring, called "Server AI", without a sign-in. An administrator says whether everyone may use it, or whom.
+
+**Why not straight from the workspace to the program.** The workspaces and the program would have to be on one network, where they could reach each other; the program knows nobody and would let everyone ask without end; and taking the model from one person would mean changing networks. Through the hub, who may ask is one question at one place, accounts take turns, and the model may be on any machine that the hub reaches.
+
+**Why not a setting in OpenCode's own configuration.** That file belongs to the person, who may have providers and keys of their own in it. An agent of its own keeps the two apart: the same program, and what each is told is told for the run alone.
+
+**A model is somebody else's program.** llama.cpp's server is in the compose files because it is one program that runs on every card and without one. The hub knows only the address and OpenAI's chat completions, so vLLM or Ollama do as well. Agents that ask in another form, such as Codex, would need that form added here.
+
+**One model for a server**, as a graphics card at home holds one. Which AI a person uses for what is still one choice for the assistant and the builder together.
+
+**It is good at one of the two jobs.** The assistant's, not yet the builder's ([measured](../../eval/REPORT-2026-12-20.md)). The help says so, and people can connect another AI beside it.
+
+## 22. A computer at home asks the hub for its questions
+
+**Question.** The graphics card that a model wants is mostly in a PC at home, and the server is somewhere else. How do the two come together without anybody setting up a tunnel, a VPN or a port of their router?
+
+**Decided.** With a program of ours for that computer, `tilee-ai` (`crates/ai`), and one line for its terminal that the page shows. It connects outwards: it holds a request at the hub that is answered once somebody asks something, and brings the answer in pieces, each with a request of its own. It also does what people would otherwise have to know: which model fits the card, where to get it, how to start it.
+
+**Why requests, and not a WebSocket or one long answer.** They pass through every proxy that a hub stands behind and every network that a home has, and none of them has to be told anything. A piece that got lost is sent again. It costs up to a dozen small requests a second while an answer is written, from one computer.
+
+**Why the program is ours.** llama.cpp has all that is hard, and the program fetches it as it was released and changes nothing. What is ours is the choice and the connection. Ollama or LM Studio would have to be installed first and told how much context to give, and would still need a way to the server.
+
+**Why its models are a list in the code.** Each is a file at a fixed commit with its checksum and with how much memory it needs, so that what was tried here is what people get. "The newest" would be another one tomorrow.
+
+**Why a line for a terminal, and not a file to click.** What a browser downloads is stopped by Windows and macOS unless its maker pays both of them for a signature. What a terminal fetches is not.
+
+**The connection says nothing of language models but in one place.** A computer says what it does and answers questions whose body the hub passes on. Pictures and speech can take the same way, with a word for what kind of model it has.
+
+**Whoever has the computer reads the conversations.** The page and the guide say so to the administrator who connects one. It is why there is one computer for a server, which its administrator chose, and no pool of computers that anybody adds.
+
 ## Put off
 
 | What | Why not now | Look again when |

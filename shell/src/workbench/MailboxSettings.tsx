@@ -29,6 +29,7 @@ const VENDOR_MAIL: Readonly<Record<AgentName, boolean>> = {
   antigravity: false,
   copilot: false,
   opencode: false,
+  server: false,
 };
 
 /** What is the case with the workspace, and what to do; null when a mailbox can be connected now. */

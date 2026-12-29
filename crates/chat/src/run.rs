@@ -112,6 +112,9 @@ pub(crate) struct Kept {
     /// The hash of its token, while it goes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token: Option<String>,
+    /// The hash of its key to the server's model, while it goes, where its agent is the server's own AI.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_key: Option<String>,
     /// What it has for the space under its answer so far.
     pub under: Under,
     /// How many times it told the person something away from the board.
@@ -145,6 +148,7 @@ impl Kept {
             quiet: false,
             setting: Setting::default(),
             token: None,
+            model_key: None,
             under: Under::default(),
             told: 0,
         }
@@ -164,6 +168,7 @@ impl Kept {
             sent_by: None,
             setting: Setting::default(),
             token: None,
+            model_key: None,
             under: Under::default(),
             told: 0,
             run: Run {

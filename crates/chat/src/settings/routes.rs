@@ -216,7 +216,8 @@ impl Setting {
             effort => {
                 let known = efforts(agent);
                 let effort = effort.as_str().filter(|effort| known.contains(effort));
-                Some(effort.ok_or_else(|| Refusal::invalid("invalid_effort", format!("{kind}.effort is one of {}, or null", known.join(", "))))?.to_owned())
+                let which = [&["null"], known].concat().join(", ");
+                Some(effort.ok_or_else(|| Refusal::invalid("invalid_effort", format!("{kind}.effort is one of {which}")))?.to_owned())
             }
         };
         Ok(Self { model, effort })

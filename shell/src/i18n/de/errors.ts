@@ -9,6 +9,10 @@ export const errors = {
   'Too many handles were checked. Wait a minute.': 'Es wurden zu viele Benutzernamen geprüft. Warte eine Minute.',
   'This invitation asks for your e-mail address first. Load the page again.': 'Diese Einladung fragt zuerst nach deiner E-Mail-Adresse. Lade die Seite neu.',
   'This request must come through the board’s own address.': 'Diese Anfrage muss über die eigene Adresse des Boards kommen.',
+  // --- The server's own AI -----------------------------------------------------------------
+  'Nobody signs in to the AI of this server: whoever runs the server decides who may use it.': 'Bei der KI dieses Servers meldet sich niemand an: Wer den Server betreibt, entscheidet, wer sie nutzen darf.',
+  'This account may not use the AI of this server.': 'Dieses Konto darf die KI dieses Servers nicht nutzen.',
+  'This server has no AI of its own.': 'Dieser Server hat keine eigene KI.',
   // --- Tiles between servers (sharing/) -----------------------------------------------------
   // Warum es nicht geht (errors.ts)
   'Name somebody on another server by their full address, such as {example}.': 'Gib für jemanden auf einem anderen Server die volle Adresse an, etwa {example}.',

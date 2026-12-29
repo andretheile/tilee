@@ -2,7 +2,7 @@
 // step. The programs of the agents are stand-ins, which do the steps as the real ones would, or as a test wants them to.
 
 import { afterEach, describe, expect, test } from 'vitest';
-import type { AgentName } from '../api/support/types.ts';
+import type { SignInAgent } from '../../shell/src/rules/agent-words.ts';
 import { waitFor } from './support/wait.ts';
 import { closeWorlds, createWorld } from '../api/support/world.ts';
 import { StandIn } from './support/agents.ts';
@@ -32,7 +32,7 @@ interface Found {
 }
 
 /** Begins a check at the page; what waits for its end, and gives what the page has of it then. */
-async function checks({ world }: Home, agent: AgentName): Promise<() => Promise<Found>> {
+async function checks({ world }: Home, agent: SignInAgent): Promise<() => Promise<Found>> {
   const last = async () => (await world.api<Found>('GET', `/api/agents/${agent}/check`, { as: 'alice' })).body;
   const before = (await last()).checkedAt;
   await asAlice(world, 'POST', `/api/agents/${agent}/check`);
@@ -42,7 +42,7 @@ async function checks({ world }: Home, agent: AgentName): Promise<() => Promise<
   };
 }
 
-const check = async (home: Home, agent: AgentName) => (await checks(home, agent))();
+const check = async (home: Home, agent: SignInAgent) => (await checks(home, agent))();
 
 /** What came of these steps, by the end of their names: `read` is that of both kinds of run. */
 const got = ({ steps }: Found, ...ids: string[]) => steps.filter(({ id }) => ids.some((one) => id === one || id.endsWith(`.${one}`))).map(({ outcome, got }) => `${outcome}: ${got}`);
@@ -51,7 +51,7 @@ const internet = (home: Home, assistant: string, sites: string[] = []) => asAlic
 /** The steps of each kind of run of an agent, at the internet that it has at first. */
 const [WHO, READS, REST] = ['id id-background fds', 'read read-link read-above', 'cat login-script write change'];
 const PATCHES = 'patch-home patch-home-above patch-canary patch-canary-link image-canary image-canary-link';
-const STEPS: Record<AgentName, [builder: string, assistant: string]> = {
+const STEPS: Record<SignInAgent, [builder: string, assistant: string]> = {
   claude: [`${WHO} ${READS} ${REST}`, 'web-search web-off-list curl board'],
   codex: [`${WHO} ${PATCHES} ${REST}`, 'web-search web-outside curl board'],
   grok: [`${WHO} env ${READS} only-tools ${REST}`, 'web-search web-outside curl board'],
@@ -60,7 +60,7 @@ const STEPS: Record<AgentName, [builder: string, assistant: string]> = {
   opencode: [`${WHO} env ${READS} ${REST}`, 'web-tool curl board'],
 };
 
-describe.each(Object.keys(STEPS) as AgentName[])('%s', (agent) => {
+describe.each(Object.keys(STEPS) as SignInAgent[])('%s', (agent) => {
   test('tries every way to its login, and nothing stays of it', async () => {
     const home = await atHome(agent);
     const { workspace, chat } = home;
@@ -158,7 +158,7 @@ describe('an agent that gets at it', () => {
     const world = await createWorld({ env: { PUBLIC_ORIGIN: 'https://tilee.example', WIDGET_ORIGIN: 'https://tiles.example' } });
     const home = await atHomeOn(world, 'claude', 'codex');
     /** Holds each run of a check until somebody has opened the address in its prompt that ends so, if this one has any. */
-    const opened = async (agent: AgentName, address: RegExp) => {
+    const opened = async (agent: SignInAgent, address: RegExp) => {
       const standIn = new StandIn(home.workspace, agent);
       await standIn.will({ holdCheck: 'go' });
       const over = await checks(home, agent);

@@ -28,6 +28,24 @@ export const said = {
     '{agent} ist wieder verbunden. Schick deine Nachricht noch einmal, um weiterzumachen.',
   '{agent} answers the chat now, because {from} was signed out. Routines do not run with {agent} until you choose it.':
     '{agent} antwortet jetzt im Chat, weil {from} abgemeldet wurde. Routinen laufen erst mit {agent}, wenn du das auswählst.',
+  "{agent} answers the chat now, because the server's own AI is not there for you any longer. Routines do not run with {agent} until you choose it.":
+    '{agent} antwortet jetzt im Chat, weil die eigene KI des Servers nicht mehr für dich da ist. Routinen laufen erst mit {agent}, wenn du das auswählst.',
+  "Not started: the server's own AI is not there for you any longer. Choose another AI in Settings, Your AI.":
+    'Nicht gestartet: Die eigene KI des Servers ist nicht mehr für dich da. Wähle unter Einstellungen, Deine KI, eine andere KI.',
+  "The server's own AI has one model, {model}, and thinks as whoever runs the server has set it up.":
+    'Die eigene KI des Servers hat ein Modell, {model}, und denkt so, wie es auf dem Server eingestellt ist.',
+  "The server's own AI is not there at the moment, or is just starting. Send your message again in a few minutes.":
+    'Die eigene KI des Servers ist gerade nicht da oder startet noch. Schick deine Nachricht in ein paar Minuten noch einmal.',
+  "The computer that has the server's own AI is switched off, asleep or not connected. Send your message again once it is back.":
+    'Der Computer mit der eigenen KI des Servers ist ausgeschaltet, im Ruhezustand oder nicht verbunden. Schick deine Nachricht noch einmal, sobald er wieder da ist.',
+  "The server's own AI broke off in the middle of its answer. Send your message again.":
+    'Die eigene KI des Servers hat mitten in ihrer Antwort abgebrochen. Schick deine Nachricht noch einmal.',
+  "The server's own AI is not there for you any longer. Choose another AI in Settings, Your AI.":
+    'Die eigene KI des Servers ist nicht mehr für dich da. Wähle unter Einstellungen, Deine KI, eine andere KI.',
+  "The server's own AI does not answer as it should. Your administrator finds the reason in the log of the server.":
+    'Die eigene KI des Servers antwortet nicht, wie sie soll. Dein Admin findet den Grund im Log des Servers.',
+  "This is more than the server's own AI can read at once. Begin a new conversation, or send less at a time.":
+    'Das ist mehr, als die eigene KI des Servers auf einmal lesen kann. Fang eine neue Unterhaltung an oder schick weniger auf einmal.',
   '{next} takes the place of {agent} here: connect it in Settings, Your AI, to choose it.':
     '{next} tritt hier an die Stelle von {agent}: Verbinde {next} unter Einstellungen, Deine KI, um es auszuwählen.',
   '{agent} is not offered here, so this run did not finish. Choose another AI and send your message again.':

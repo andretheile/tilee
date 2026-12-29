@@ -47,12 +47,16 @@ pub enum Event {
 pub struct Wrong {
     /// Nothing where the CLI does not say it by a word of its own. Then its text may tell.
     pub kind: Option<ErrorKind>,
-    pub message: String,
+    pub message: Sentence,
 }
 
 impl Wrong {
     pub fn new(message: impl Into<String>) -> Self {
-        Self { kind: None, message: message.into() }
+        Self::of(None, message)
+    }
+
+    pub fn of(kind: Option<ErrorKind>, message: impl Into<String>) -> Self {
+        Self { kind, message: Sentence::plain(message) }
     }
 }
 

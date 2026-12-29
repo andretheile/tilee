@@ -2198,6 +2198,11 @@ a.menu-item {
   color: var(--board-muted);
 }
 
+/* Steps that somebody follows on another computer: the page does not know how far they are. */
+.steps-to-follow .first-step-state {
+  display: none;
+}
+
 .first-step-actions {
   display: flex;
   flex-wrap: wrap;

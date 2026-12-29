@@ -170,6 +170,8 @@ export async function twoPeople(world: MailWorld): Promise<TwoPeople> {
   // The invitation that he accepted is there already; one that he made while he was an administrator.
   await invite(world);
   world.db.prepare('UPDATE invites SET made_by = ? WHERE used_by IS NULL').run(idFor('quentin'));
+  // The code for a computer at home, which he made then too, in the one row that there is of it.
+  world.db.prepare('UPDATE model_computer SET made_by = ?').run(idFor('quentin'));
   // Each has a computer of their own.
   const [quentin, rosa] = [await ownBoard(world, 'quentin', '<!doctype html><p>a list of things</p>'), await ownBoard(world, 'rosa', '<!doctype html><p>a board of her own</p>')];
   for (const token of [quentin, rosa]) await does(200, 'PUT', '/api/workspace/agents', { token, body: REPORT });

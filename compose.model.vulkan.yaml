@@ -1,0 +1,13 @@
+# With compose.model.yaml: the model on a graphics card of this server that has Vulkan, such as AMD's and
+# Intel's. The server needs the driver that Linux itself has, and nothing else.
+# docker/README.md, "An open model of the server's own".
+
+services:
+  model:
+    # The same release of llama.cpp as in compose.model.yaml, for Vulkan.
+    image: ghcr.io/ggml-org/llama.cpp:server-vulkan-b13741@sha256:980b9747963bf9cfbd58845e547f09974cd201a19369505d880b33144d2877be
+    devices:
+      - /dev/dri:/dev/dri
+    # Linux lets only this group use the card.
+    group_add:
+      - ${MODEL_CARD_GROUP:?compose.model.vulkan.yaml needs MODEL_CARD_GROUP, the number of the group that may use the graphics card}

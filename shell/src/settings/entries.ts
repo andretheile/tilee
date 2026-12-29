@@ -207,7 +207,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     heading: 'admin',
     icon: UsersIcon,
     lead: (here) => t('Only administrators see this list and its e-mail addresses. Invitations and their notes are in {place}.', { place: settingsPlace('new-accounts', here) }),
-    words: () => t('admin users people members delete mail address handle workspace terms#search'),
+    words: () => t('admin users people members delete mail address handle workspace terms server AI open model computer graphics card GPU Mac#search'),
   },
   // How new accounts come: registration, the places, and invitations.
   'new-accounts': {

@@ -2,8 +2,9 @@
 // changes there comes back. The programs of the agents are stand-ins, which do what a message says in [fake:…].
 
 import { afterEach, describe, expect, test } from 'vitest';
+import type { SignInAgent } from '../../shell/src/rules/agent-words.ts';
 import { encryptSecretValue } from '../../shell/src/server/login-crypto.ts';
-import type { AgentName, AgentsResponse, BoardResponse, NowResponse, SecretsResponse } from '../api/support/types.ts';
+import type { AgentsResponse, BoardResponse, NowResponse, SecretsResponse } from '../api/support/types.ts';
 import { waitFor } from './support/wait.ts';
 import { closeWorlds, type World } from '../api/support/world.ts';
 import { StandIn } from './support/agents.ts';
@@ -22,13 +23,13 @@ let workspace: Workspace;
 let page: Page;
 let chat: Chat;
 
-async function open(...agents: [AgentName, ...AgentName[]]): Promise<StandIn> {
+async function open(...agents: [SignInAgent, ...SignInAgent[]]): Promise<StandIn> {
   ({ world, workspace, page, chat } = await atHome(...agents));
   return new StandIn(workspace, agents[0]);
 }
 
 const agents = async () => (await page.get<AgentsResponse>('/api/agents')).agents;
-const answers = (agent: AgentName) => letAnswer(world, page, agent);
+const answers = (agent: SignInAgent) => letAnswer(world, page, agent);
 const does = (method: string, path: string, body?: unknown) => asAlice(world, method, path, body);
 
 /** The commits, latest first. */
@@ -222,7 +223,7 @@ ${commit('Prepare')}`);
 });
 
 // Two of them have no file tools of their own, and change files with commands alone.
-describe.each<[AgentName, string, string, RegExp]>([
+describe.each<[SignInAgent, string, string, RegExp]>([
   ['codex', 'ChatGPT', 'edit', /^Editing widgets\/clock\/index\.html$/],
   ['grok', 'Grok', 'shell-edit', /^Running mkdir /],
   ['opencode', 'OpenCode', 'shell-edit', /^Running mkdir /],
@@ -248,7 +249,7 @@ describe.each<[AgentName, string, string, RegExp]>([
 });
 
 describe('a file in the repository that would change how an agent works', () => {
-  test.each<[AgentName, string]>([
+  test.each<[SignInAgent, string]>([
     ['grok', '.mcp.json'],
     ['opencode', 'opencode.json'],
   ])('keeps %s from running', async (agent, file) => {
