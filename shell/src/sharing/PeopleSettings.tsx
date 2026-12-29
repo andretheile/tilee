@@ -37,9 +37,9 @@ export function PeopleSettings() {
       )}
       {stops.length > 0 && (
         <section className="settings-section" aria-labelledby={stopsId} data-testid="ask-stops">
-          <WithHint about={t('No more questions and wishes')} hint={t('People who share a tile with you can ask you something about it, and those you share one with can wish for a change. From whom you want no more of it stands here.')}>
+          <WithHint about={t('No more questions')} hint={t('People who share a tile with you can ask you something about it. Where you said “No more questions”, it stands here.')}>
             <h3 className="settings-heading" id={stopsId}>
-              {t('No more questions and wishes')}
+              {t('No more questions')}
             </h3>
           </WithHint>
           <ul className="secret-rows people-rows">
@@ -53,7 +53,7 @@ export function PeopleSettings() {
   );
 }
 
-/** A tile or a person the user wants no questions and wishes from, and the way back. */
+/** A tile or a person the user wants no questions from, and the way back. */
 function StopRow({ stop }: { stop: AskStop }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,7 +73,7 @@ function StopRow({ stop }: { stop: AskStop }) {
       <div className="secret-head">
         <span className="secret-name">{name}</span>
         <span className="secret-actions">
-          <button type="button" className="button button-small" disabled={busy} aria-label={t('Allow again: {name}', { name })} onClick={() => void allow()}>
+          <button type="button" className="button button-small" disabled={busy} aria-label={t('Allow questions again: {name}', { name })} onClick={() => void allow()}>
             {busy && <SpinnerIcon size={12} />} {t('Allow again')}
           </button>
         </span>

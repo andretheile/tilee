@@ -17,7 +17,8 @@ pub struct Tables {
 const LIBRARIES: &str = include_str!("tile_libraries.sql");
 
 impl Tables {
-    /// `hub.sqlite`.
+    /// `hub.sqlite`. Nothing here uses the tables of `wishes.sql` yet. What does is on the branch dev, whose files took
+    /// these steps in this order.
     pub const HUB: Self = Self {
         oldest: 77,
         first: &[include_str!("hub.sql"), LIBRARIES],

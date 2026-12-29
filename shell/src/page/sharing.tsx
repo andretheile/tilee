@@ -6,16 +6,15 @@ import { useAccount } from '../entry/index.ts';
 import { loadGallery, ShareCopies } from '../gallery/index.ts';
 import { useSoon } from '../parts/hooks.ts';
 import { kept, type BoardResponse } from '../server/index.ts';
-import { asks, loadSharing, movesWithAsks, otherServers, PeopleStep, shares, SurroundingsProvider, useQuestions, useWhoSees, useWishesFor, wishes, withWindows, type Surroundings } from '../sharing/index.ts';
+import { asks, loadSharing, movesWithAsks, otherServers, PeopleStep, shares, SurroundingsProvider, useQuestions, useWhoSees, withWindows, type Surroundings } from '../sharing/index.ts';
 import { PeopleStep as PlaceOfPeopleStep, tileOffers, tileQuestions } from '../tile/index.ts';
 import { wall } from '../parts/wall.ts';
 
 tileOffers.add(useWhoSees);
-tileOffers.add(useWishesFor);
 withWindows.add(loadGallery);
 tileQuestions.fill({ useQuestions });
 PlaceOfPeopleStep.fill(PeopleStep);
-// A question or a wish that the person dealt with goes from their notices too.
+// A question that the person dealt with goes from their notices too.
 movesWithAsks.add(() => kept('GET /api/notices').load());
 
 function useAround(board: BoardResponse): Surroundings {
@@ -31,12 +30,12 @@ function useAround(board: BoardResponse): Surroundings {
 }
 
 function needWhoSees(): void {
-  for (const one of [shares, asks, wishes]) void one.need();
+  for (const one of [shares, asks]) void one.need();
 }
 
 /** Everything of a signed-in person's page, with sharing in it. */
 export function WithSharing({ board, children }: { board: BoardResponse; children: ReactNode }) {
-  // The badges, the questions and the wishes at the tiles need them from the start; one that did not come is asked for with the next board.
+  // The badges and the questions at the tiles need both from the start; one that did not come is asked for with the next board.
   useWithEachBoard(needWhoSees, board.mode === 'server');
   // A wall opens none of its windows.
   useSoon(loadSharing, board.mode === 'server' && !wall);

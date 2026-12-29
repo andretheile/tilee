@@ -29,7 +29,7 @@ What words mean here. In the page, some have a German name beside them.
 | **Page account** | An account without a sign-in of its own, for a club for example, which people manage |
 | **Proposal** | Contents, a routine or a package an agent would like, waiting for a yes |
 | **Provisioner** | The program that makes workspaces |
-| **Published** | The last commit of a board, which others see; of a withheld tile, the version before |
+| **Published** | The last commit of a board, which others see |
 | **Record** | A small thing kept for an account, with a kind and an id, such as a routine |
 | **Routine** | Something the assistant does on a schedule |
 | **Rule of what must fit** | A sentence such as "every match has four cars", which the hub checks |
@@ -44,6 +44,4 @@ What words mean here. In the page, some have a German name beside them.
 | **Today** | The strip on top of a board with what matters today. `Now` in older code |
 | **Trigger** | A request of the hub's to a runner, on the stream the runner holds open |
 | **View** | One of a board's two states on the hub: draft or published |
-| **Wish** | What somebody who has a tile would like to be different in it, sent to its owner |
-| **Withheld** | A tile whose changes only its owner sees, until they give them to everybody or take them back |
 | **Workspace** | One person's container with their repository, agents, scripts and database |

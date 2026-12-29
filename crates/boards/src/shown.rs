@@ -12,12 +12,11 @@ use tilee_kit::typed::Form;
 use tilee_kit::{Answer, Caller};
 use tilee_rules::board::Board as Layout;
 use tilee_rules::manifest::{Kind, Manifest};
-use tilee_rules::names::TileName;
 use tilee_rules::problems::{Problem, Problems};
 
 use crate::board::Board;
 use crate::routes::Page;
-use crate::{Address, Boards, TileId, View, withheld};
+use crate::{Address, Boards, TileId, View};
 
 /// What an area adds to a board that is shown, and to the live connection of its pages: a routine's next run, who else
 /// may see a tile, what is wrong with a connector.
@@ -120,9 +119,6 @@ pub(crate) struct OnBoard<'a> {
     embed: Option<Frame<'a>>,
     /// Where the page has it from. Empty for one that the page draws itself, or that cannot be shown.
     url: String,
-    /// Others have an earlier version until the person gives them this one.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    withheld: Option<withheld::Told>,
 }
 
 /// How a tile shows another site.
@@ -166,16 +162,19 @@ impl Boards {
     pub(crate) async fn show(&self, caller: Caller, view: View, to: To) -> Answer<Shown> {
         let (board, other) = (self.board(&caller.account, view).await?, self.board(&caller.account, view.other()).await?);
         let frames = self.own_frames(&caller, [&board, &other]).await?;
-        let tiles = if let To::Page { .. } = to {
-            let account = Arc::clone(&caller.account);
-            let withheld = self.0.kit.look_at_all(move |everyone| withheld::all(everyone, &account)).await?;
-            let told = withheld.iter().map(|(tile, withheld)| (tile.clone(), withheld::Told::of(withheld, !board.has_same(&other, tile))));
-            self.own_tiles(&caller, view, &board, &frames, told.collect())
-        } else {
-            BTreeMap::new()
+        let mut shown = Shown {
+            layout: Fields::of(&board.layout),
+            tiles: if let To::Page { .. } = to { self.own_tiles(&caller, view, &board, &frames) } else { BTreeMap::new() },
+            caller,
+            view,
+            to,
+            board,
+            other,
+            now: Vec::new(),
+            frames,
+            answer: Fields::default(),
+            problems: Problems::default(),
         };
-        let mut shown =
-            Shown { layout: Fields::of(&board.layout), tiles, caller, view, to, board, other, now: Vec::new(), frames, answer: Fields::default(), problems: Problems::default() };
         for part in self.parts() {
             part.adds(&mut shown).await?;
         }
@@ -217,7 +216,7 @@ impl Boards {
         look.await
     }
 
-    fn own_tiles(&self, caller: &Caller, view: View, board: &Board, frames: &BTreeSet<String>, mut withheld: BTreeMap<TileName, withheld::Told>) -> BTreeMap<String, Fields> {
+    fn own_tiles(&self, caller: &Caller, view: View, board: &Board, frames: &BTreeSet<String>) -> BTreeMap<String, Fields> {
         let tiles = board.tiles.iter().map(|(name, tile)| {
             let (embed, url) = match (&tile.manifest.kind, &tile.manifest.embed) {
                 (Kind::Embed, Some(embed)) => {
@@ -229,7 +228,7 @@ impl Boards {
                 (Kind::Memory | Kind::Script, _) => (None, String::new()),
                 _ => (None, self.address(Address::Own { tile: TileId { owner: Arc::clone(&caller.account), name: name.clone() }, view })),
             };
-            (name.to_string(), Fields::of(OnBoard { manifest: &tile.manifest, revision: &tile.revision, embed, url, withheld: withheld.remove(name) }))
+            (name.to_string(), Fields::of(OnBoard { manifest: &tile.manifest, revision: &tile.revision, embed, url }))
         });
         tiles.collect()
     }

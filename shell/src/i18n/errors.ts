@@ -24,7 +24,6 @@ import {
   SECRET_NAME_PATTERN,
   SECRET_RESERVED_NAMES,
   SECRET_RESERVED_PREFIXES,
-  WISH_MAX,
 } from '../shared/index.ts';
 import { formatNumber, t } from './index.ts';
 import { settingsPlace } from '../words/settings-place.ts';
@@ -107,19 +106,6 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   ask_place: () => t('The place in the tile where the first yes would be entered is gone, or filled already.'),
   ask_ended: () => t('This question is settled already.'),
   nobody_left: () => t('Nobody is left whom you can ask again now.'),
-  // Wishing for a change of somebody else's tile, and what its owner makes of it.
-  wish_text: () => t('A wish has at most {max} characters.', { max: WISH_MAX }),
-  wish_link: () => t('A wish may not hold a web or mail address, a @name or a /command.'),
-  wish_own_tile: () => t('This tile is yours: tell your builder what should be different.'),
-  cannot_wish: () => t('The tile’s owner takes no wishes from you.'),
-  wish_too_many: () => t('You have as many open wishes for this tile as one can have. Wait for its owner, or take one back.'),
-  wished_enough: () => t('You asked and wished as much from this person today as one can. Wish again tomorrow.'),
-  wish_taken: () => t('The builder has this wish already.'),
-  wish_in: () => t('This wish is in the tile already.'),
-  still_building: () => t('The builder is still at work. Try again when it has finished.'),
-  tile_changed: () => t('The tile has changed meanwhile. Look at it once more.'),
-  not_withheld: () => t('Everybody has this version already.'),
-  no_way_back: () => t('The version of the others is not known here. Choose it in the tile’s history.'),
   // Administrators, page accounts, the first visit.
   not_admin: () => t('Only the administrators of this server may do this.'),
   invitation_ended: () => t('This invitation was used, withdrawn or ran out already.'),

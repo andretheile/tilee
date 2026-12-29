@@ -243,7 +243,7 @@ async fn the_areas_further_down_add_what_they_know() {
     let of = |name: &str| types.split_once(&format!("\nexport type {name} = {{")).unwrap().1.split("\n}").next().unwrap().to_owned();
     assert!(of("BoardLayout").ends_with("\n  now: Array<Entry>;"), "{types}");
     assert!(of("BoardResponse").ends_with("\n  nowNote: string;"), "{types}");
-    assert!(of("WidgetInfo").contains("\n  url: string;\n") && of("WidgetInfo").ends_with("\n  withheld?: TileWithheld;\n  shared?: boolean;"), "{types}");
+    assert!(of("WidgetInfo").ends_with("\n  url: string;\n  shared?: boolean;"), "{types}");
 }
 
 /// What a part adds and does not say.

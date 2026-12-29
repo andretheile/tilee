@@ -1934,11 +1934,6 @@ export type GivesAnswer = {
   answer: number;
 };
 
-export type GivesTile = {
-  /** Of the version that the owner has looked at. */
-  revision: string;
-};
-
 export type GradientPreset = 'travertine' | 'terracotta' | 'moss' | 'mist' | 'ember' | 'meadow' | 'dusk' | 'aurora';
 
 /** The versions of the list. */
@@ -3765,23 +3760,6 @@ export type NoticeEntry = {
   ask: Ask;
   tile: NoticeTile;
 }
-/** Somebody wishes for something in a tile of the person's. */
-| {
-  kind: 'wish';
-  wish: TileWish;
-  tile: NoticeTile;
-}
-/** The builder made a new version of a tile that only the person has, until they give it to everybody or take it back. */
-| {
-  kind: 'built';
-  tile: NoticeTile;
-}
-/** What the person wished for is in the tile. */
-| {
-  kind: 'wish-in';
-  wish: TileWish;
-  tile: NoticeTile;
-}
 /** Somebody wants to show the person pages of their notes: how many, and no word of them. No device is told of it. */
 | {
   kind: 'shown-notes';
@@ -5379,11 +5357,6 @@ export type SettingWords = Record<string, string>;
 /** The last part of the address of such a page: `/settings/<this>`. */
 export type SettingsPage = string;
 
-/** The tile's owner says how far a wish is. */
-export type SettlesWish = {
-  state: 'declined' | 'open' | 'in';
-};
-
 /** The SHA-256 of a text or a file, in lower-case hex. */
 export type Sha256 = string;
 
@@ -5985,12 +5958,6 @@ export type TileFailed = {
   view?: BoardView;
 };
 
-/** The change that was asked for; the pages hear how it went under this id. */
-export type TileGoesBack = {
-  /** `null` where there was nothing to take back. */
-  trigger: string | null;
-};
-
 /** What a tile holds, for somebody who may see it: `{ "data", "updatedAt", "by" }`, each null while there is nothing. */
 export type TileHolds = {
   data: unknown;
@@ -6250,38 +6217,6 @@ export type TileUpdateScript = {
   change: 'added' | 'changed' | 'removed';
 };
 
-/** A wish as its tile's owner sees it, or whoever has it. */
-export type TileWish = {
-  id: string;
-  /** The tile as this person's board names it. */
-  ref: string;
-  title: string;
-  /** Whose wish it is, for the tile's owner; whose tile it is, for whoever wishes. */
-  with: AccountUser;
-  /** The person who sees this has the wish. */
-  mine: boolean;
-  text: string;
-  state: WishState;
-  at: Time;
-  /** Since when it is so far. */
-  since: Time;
-};
-
-/** The wishes for a person's tiles, and those that they have for others'. */
-export type TileWishes = {
-  wishes: Array<TileWish>;
-};
-
-/** What the owner's page is told of it. */
-export type TileWithheld = {
-  since: Time;
-  /** Whether the owner sees another version than the others. */
-  differs: boolean;
-  goesBack: boolean;
-  /** Whether the version of the others is known, to go back to. */
-  canGoBack: boolean;
-};
-
 /** Somebody as others are told of them. */
 export type TileWriter = {
   /** Their handle; in a tile that knows its people, the id by which it knows them. */
@@ -6476,8 +6411,6 @@ export type WidgetInfo = {
   embed?: EmbedInfo;
   /** Where the page has it from. Empty for one that the page draws itself, or that cannot be shown. */
   url: string;
-  /** Others have an earlier version until the person gives them this one. */
-  withheld?: TileWithheld;
   /** How its script did. */
   refresh?: RefreshStatus;
   /** For one whose script runs at a connector. */
@@ -6623,17 +6556,6 @@ export type WidgetSize = {
   w: number;
   h: number;
 };
-
-/** What somebody wishes for in a tile. */
-export type WishRequest = {
-  /** By their handle. */
-  owner: string;
-  widget: string;
-  text: string;
-};
-
-/** How far a wish is. */
-export type WishState = 'open' | 'taken' | 'in' | 'declined';
 
 /** The body of a route that takes nothing but their password, if the server wants it. */
 export type WithPassword = {
@@ -7081,14 +7003,6 @@ export interface Routes {
   'POST /api/widgets/{tile}/jobs/{job}/start': { body: JobStart; answer: JobStarted };
   'DELETE /api/widgets/{widget}/push-address': { answer: Done };
   'POST /api/widgets/{widget}/push-address': { answer: NewPushAddress };
-  'GET /api/wishes': { answer: TileWishes };
-  'POST /api/wishes': { body: WishRequest; answer: TileWish };
-  'POST /api/wishes/tiles/{tile}/back': { answer: TileGoesBack };
-  'POST /api/wishes/tiles/{tile}/give': { body: GivesTile; answer: Done };
-  'DELETE /api/wishes/{wish}': { answer: Done };
-  'PUT /api/wishes/{wish}': { body: SettlesWish; answer: TileWish };
-  'POST /api/wishes/{wish}/stop': { answer: Done };
-  'POST /api/wishes/{wish}/take': { answer: TileWish };
   'POST /api/workspace/refresh/{tile}': { query: {
   /** `1`: the answer comes when the script is over, and says how it went. So whoever writes a script can try it without ever holding a secret. */
   wait?: string;

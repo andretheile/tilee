@@ -10,8 +10,6 @@ import type { ItemChange, PlainValue } from './item-change.ts';
 /** A question's text and an answer's, in characters. */
 export const ASK_TEXT_MAX = 160;
 export const ASK_ANSWER_MAX = 40;
-/** What somebody wishes for in a tile, in characters (crates/sharing/src/wishes.rs). */
-export const WISH_MAX = 300;
 /** So many answers a question offers. */
 export const ASK_ANSWERS_MIN = 2;
 export const ASK_ANSWERS_MAX = 5;

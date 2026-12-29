@@ -1,4 +1,4 @@
-//! What sharing has for the list behind a person's bell: questions, wishes, notes that somebody wants to show them, and tiles that
+//! What sharing has for the list behind a person's bell: questions, notes that somebody wants to show them, and tiles that
 //! are shared with them or offered to them from another server.
 //!
 //! That somebody put them on a list is not told, and neither is what that list is called: it is its owner's alone.
@@ -19,7 +19,6 @@ use crate::Sharing;
 use crate::asks::{Ask, Prepared};
 use crate::others::{Theirs, theirs};
 use crate::servers::TakenIn;
-use crate::wishes::Wish;
 
 /// So many of one kind are listed.
 const LISTED: usize = 50;
@@ -38,12 +37,6 @@ pub(crate) enum Facts<'a> {
     AskPrepared { prepared: &'a Prepared, tile: NoticeTile<'a> },
     /// A question of the person's has ended, other than by closing it.
     AskEnded { ask: &'a Ask, tile: NoticeTile<'a> },
-    /// Somebody wishes for something in a tile of the person's.
-    Wish { wish: &'a Wish, tile: NoticeTile<'a> },
-    /// The builder made a new version of a tile that only the person has, until they give it to everybody or take it back.
-    Built { tile: NoticeTile<'a> },
-    /// What the person wished for is in the tile.
-    WishIn { wish: &'a Wish, tile: NoticeTile<'a> },
     /// Somebody wants to show the person pages of their notes: how many, and no word of them. No device is told of it.
     ShownNotes { owner: &'a Named, pages: usize },
     /// Somebody on another server offers the person a tile. No device is told of it: anybody anywhere may offer one.
@@ -95,7 +88,6 @@ impl Sharing {
     async fn notices(self: &Arc<Self>, asker: &Asker) -> Answer<Vec<Entry>> {
         let (mut notices, offers) = try_join(self.question_notices(&asker.account, !asker.only_waiting), self.shown_to(&asker.account)).await?;
         notices.extend(offers.notices(LISTED));
-        notices.extend(self.wish_notices(&asker.account, asker.language, !asker.only_waiting).await?);
         if let Some(servers) = &self.servers {
             notices.extend(servers.offers(&asker.account).await?);
         }

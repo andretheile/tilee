@@ -42,7 +42,6 @@ mod stored;
 mod texts;
 mod upload;
 mod watched;
-mod withheld;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock, PoisonError, RwLock};

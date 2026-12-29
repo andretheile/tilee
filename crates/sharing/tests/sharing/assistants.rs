@@ -14,7 +14,7 @@ const NOTHING: Value = Value::Null;
 const HOUR: Duration = Duration::from_secs(60 * 60);
 
 /// Somebody's workspace with an agent that is signed in.
-pub async fn with_agent(hub: &Hub, who: &str, workspace: &Workspace) {
+async fn with_agent(hub: &Hub, who: &str, workspace: &Workspace) {
     let how = json!({ "installed": true, "signedIn": true, "version": "2.1.0", "method": "subscription", "expiresAt": null, "detail": "", "internetLevels": ["off"], "separationRev": 1, "models": [] });
     let agents = json!({ "claude": how });
     hub.does(&format!("bw_{who}"), "PUT", "/api/workspace/agents", json!({ "agents": agents })).await;
@@ -22,12 +22,12 @@ pub async fn with_agent(hub: &Hub, who: &str, workspace: &Workspace) {
 }
 
 /// Somebody writes to an assistant of theirs; the answer is what the workspace is given for that.
-pub async fn writes(hub: &Hub, who: &str, workspace: &Workspace, conversation: &str) -> Value {
+async fn writes(hub: &Hub, who: &str, workspace: &Workspace, conversation: &str) -> Value {
     hub.does(who, "POST", "/api/chat/messages", json!({ "text": "What is new?", "conversation": conversation })).await;
     workspace.notes.lock().unwrap().asked.pop().unwrap()
 }
 
-pub async fn ends(hub: &Hub, who: &str, run: &Value) {
+async fn ends(hub: &Hub, who: &str, run: &Value) {
     let path = format!("/api/workspace/runs/{}/events", run["run"].as_str().unwrap());
     hub.does(&format!("bw_{who}"), "POST", &path, json!({ "events": [{ "type": "end", "ok": true, "text": "Fine." }] })).await;
 }

@@ -44,7 +44,6 @@
 //   run (of an AI)   Lauf (die Läufe)
 //   conversation     Unterhaltung; chat: Chat; message: Nachricht
 //   notification     Mitteilung (was dich erreicht, in der Glocke und auf dem Gerät); suggestion: Vorschlag; proposal: Vorschlag
-//   wish             Wunsch (was jemand an einer Kachel geändert haben möchte)
 //   allow / approve  erlauben / freigeben
 //   internet levels  aus, suchen, Seiten, offen
 //   time zone        Zeitzone

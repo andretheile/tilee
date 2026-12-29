@@ -27,8 +27,6 @@ interface TileMenuProps {
   onShare?: () => void;
   /** The window that asks the people who have the tile, for whoever may. */
   onAsk?: () => void;
-  /** The window that wishes for a change from its owner, for a tile of somebody else's. */
-  onWish?: () => void;
   /** The person's switch that sends the tile's lines in Today to their phone too, while Telegram is paired. */
   phone?: TilePhone;
   /** Their switch for the line that says what others changed, where others may change the tile. */
@@ -66,11 +64,10 @@ function insideOf({ title, site, onRefresh, chatOf, onFile, onChange, onKnows, o
 }
 
 /** Who has it, and what the person hears of them. */
-function peopleOf({ onShare, onAsk, onWish, phone, news }: TileMenuProps): (Command & { key: string })[] {
+function peopleOf({ onShare, onAsk, phone, news }: TileMenuProps): (Command & { key: string })[] {
   return [
     onShare && { key: 'share', ...command(t('Share'), <ShareIcon size={14} />, withFocus(onShare), { dialog: true }) },
     onAsk && { key: 'ask', ...command(t('Ask the others…'), <HelpIcon size={14} />, withFocus(onAsk), { dialog: true }) },
-    onWish && { key: 'wish', ...command(t('Wish for a change…'), <PencilIcon size={14} />, withFocus(onWish), { dialog: true, title: t('Tell its owner what should be different') }) },
     // Beside Share: who else gets what the tile says. A switch, which the menu shows on or off.
     phone && {
       key: 'phone',

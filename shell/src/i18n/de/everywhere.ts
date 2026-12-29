@@ -400,9 +400,4 @@ export const everywhere = {
   '{name} wants to show you {n} page of their notes|{name} wants to show you {n} pages of their notes': '{name} möchte dir {n} Seite Notizen zeigen|{name} möchte dir {n} Seiten Notizen zeigen',
   'Look#notes': 'Ansehen',
   'No…': 'Nein …',
-  // Wishes for a change of a tile: at the tile and in the bell.
-  '{name} wishes: {text}': '{name} wünscht sich: {text}',
-  'You see the new version first. The others get it when you say so.': 'Du siehst die neue Version zuerst. Die anderen bekommen sie, wenn du es sagst.',
-  'Have it built': 'Bauen lassen',
-  'It is in the tile': 'Ist schon drin',
 } as const satisfies Record<string, string>;

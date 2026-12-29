@@ -10,4 +10,3 @@ export { ShareDialog } from './ShareDialog.tsx';
 export { SharedFolderDialog } from './SharedFolder.tsx';
 export { ShareLikeFolderDialog } from './ShareLikeFolder.tsx';
 export { StopAsksDialog } from './StopAsksDialog.tsx';
-export { WishesDialog, WishWindow } from './WishWindow.tsx';

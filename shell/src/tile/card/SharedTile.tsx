@@ -78,10 +78,8 @@ export function SharedTile({ tile, tokens, at, place, phone, news }: SharedTileP
   const collapsed = collapse?.collapsed === true;
   const article = useRef<HTMLElement>(null);
   const trouble = usePageTrouble(revision);
-  const questions = tileQuestions.useQuestions(key, title, { access, owner: owner.name });
+  const questions = tileQuestions.useQuestions(key, title, access);
   const { onAsk } = questions;
-  // Its owner has a tile of another server's there, and no wish goes that way.
-  const onWish = tile.server ? undefined : questions.onWish;
   const changesWait = useHeld(waitingTiles).includes(key);
   // Asked once, before the tile learns anything of the user.
   const asksName = people?.answer === null;
@@ -147,7 +145,7 @@ export function SharedTile({ tile, tokens, at, place, phone, news }: SharedTileP
       editable={editable}
       viewOnly={!editable && !embed && !site}
       quiet={quiet}
-      menu={<TileMenu title={title} site={site?.public ?? undefined} onAsk={onAsk && (() => onAsk())} onWish={onWish} phone={phone} news={news} places={at.places} />}
+      menu={<TileMenu title={title} site={site?.public ?? undefined} onAsk={onAsk && (() => onAsk())} phone={phone} news={news} places={at.places} />}
       marks={
         <>
           {tile.server && <UnprovenMark server={tile.server} />}

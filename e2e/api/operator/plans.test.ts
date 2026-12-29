@@ -52,7 +52,7 @@ const ON_PURPOSE: Record<string, string> = {
 };
 
 /** What a page asks as it opens. */
-const OPENS = ['me', 'board', 'now', 'notices', 'chat?conversation=assistant', 'agents', 'routines', 'jobs', 'asks', 'wishes', 'shares', 'lists', 'channels', 'shown-notes', 'data/todo', 'library'];
+const OPENS = ['me', 'board', 'now', 'notices', 'chat?conversation=assistant', 'agents', 'routines', 'jobs', 'asks', 'shares', 'lists', 'channels', 'shown-notes', 'data/todo', 'library'];
 
 let world: MailWorld;
 let search: SearchService;

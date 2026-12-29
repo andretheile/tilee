@@ -10,11 +10,11 @@ use tilee_boards::View;
 
 use crate::hub::{Hub, code, hears, tile};
 
-pub const DRAFT: &str = "/api/workspace/snapshot/draft";
-pub const PUBLISHED: &str = "/api/workspace/snapshot/published";
+const DRAFT: &str = "/api/workspace/snapshot/draft";
+const PUBLISHED: &str = "/api/workspace/snapshot/published";
 
 /// A board of these tiles, each with its page.
-pub fn board(tiles: &[(&str, &str)]) -> String {
+fn board(tiles: &[(&str, &str)]) -> String {
     let files = tiles.iter().flat_map(|(name, page)| {
         let described = json!({ "version": 1, "title": name }).to_string();
         [(format!("widgets/{name}/widget.json"), described), (format!("widgets/{name}/index.html"), (*page).to_owned())]

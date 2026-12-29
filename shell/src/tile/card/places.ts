@@ -36,7 +36,7 @@ export function useAdded(tile: OwnTile): Added {
   };
 }
 
-/** The questions about one tile to the people who share it, and what they wish from its owner. */
+/** The questions about one tile to the people who share it. */
 export interface TileQuestions {
   /** Under its bar: the one that waits for this person, a line for the others, and the windows about them. */
   strip: ReactNode;
@@ -46,13 +46,11 @@ export interface TileQuestions {
   forPage: FrameAsks | undefined;
   /** Opens the window that asks the others, from the menu or with what the tile's page filled in; none for whoever may not ask. */
   onAsk: ((from?: { request: TileAskRequest; offered: boolean }) => void) | undefined;
-  /** Opens the window that wishes for a change of somebody else's tile. */
-  onWish: (() => void) | undefined;
 }
 
 export const tileQuestions = doneElsewhere<{
-  /** A hook. `theirs`: of somebody else's tile, what the person may do in it, and its owner's name; none for one of their own. */
-  useQuestions: (tile: string, title: string, theirs?: { access: ShareAccess; owner: string }) => TileQuestions;
+  /** A hook. `access`: what the person may do in somebody else's tile; none for one of their own. */
+  useQuestions: (tile: string, title: string, access?: ShareAccess) => TileQuestions;
 }>();
 
 /** The step before a tile that knows its people, in the place of its page, until the person answers. `owner`: null for the person's own tile. */

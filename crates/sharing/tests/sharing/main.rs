@@ -14,5 +14,4 @@ mod phones;
 mod prepared;
 mod servers;
 mod shares;
-mod wishes;
 mod workspace;

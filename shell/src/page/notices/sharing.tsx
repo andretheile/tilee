@@ -1,14 +1,14 @@
-// Tiles and notes that others show the person, and questions and wishes between people.
+// Tiles and notes that others show the person, and questions between people.
 
 import { t } from '../../i18n/index.ts';
 import { answerShownNotes } from '../../notes/index.ts';
 import { kept } from '../../server/index.ts';
 import { joinAnd, sharedTitle, shownTitle } from '../../tile/index.ts';
-import { answerAsk, AskAnswers, askedNote, AsksDialog, buildWish, canBuild, dropPrepared, outcomeText, PreparedAskWindow, settleWish, SharedFolderDialog, StopAsksDialog } from '../../sharing/index.ts';
+import { answerAsk, AskAnswers, askedNote, AsksDialog, dropPrepared, outcomeText, PreparedAskWindow, SharedFolderDialog, StopAsksDialog } from '../../sharing/index.ts';
 import { NoNotesDialog, NotesOfDialog } from '../notes.tsx';
-import { goTo, onTheTile, showTile, tileTitle, type WordsOf } from './words.ts';
+import { goTo, onTheTile, tileTitle, type WordsOf } from './words.ts';
 
-type Kind = 'share' | 'shares' | 'ask' | 'ask-prepared' | 'ask-ended' | 'wish' | 'built' | 'wish-in' | 'shown-notes' | 'tile-offer';
+type Kind = 'share' | 'shares' | 'ask' | 'ask-prepared' | 'ask-ended' | 'shown-notes' | 'tile-offer';
 
 export const sharingNotices: WordsOf<Kind> = {
   share: (notice, { board }) => ({
@@ -45,27 +45,6 @@ export const sharingNotices: WordsOf<Kind> = {
     title: outcomeText(ask),
     sentence: onTheTile(board, tile),
     action: { label: t('See the answers'), run: () => opens((close) => <AsksDialog dataKey={ask.ref} title={tileTitle(board, tile)} onClose={close} />) },
-  }),
-  wish: ({ wish, tile }, { board, session }) => ({
-    title: t('{name} wishes: {text}', { name: wish.with.name, text: wish.text }),
-    sentence: canBuild(session) ? `${onTheTile(board, tile)} ${t('You see the new version first. The others get it when you say so.')}` : onTheTile(board, tile),
-    action: canBuild(session)
-      ? { label: t('Have it built'), stays: true, run: () => buildWish(wish) }
-      : { label: t('It is in the tile'), stays: true, run: () => settleWish(wish.id, 'in') },
-    also: { label: t('Not now'), stays: true, run: () => settleWish(wish.id, 'declined') },
-  }),
-  built: ({ tile }, { board }) => ({
-    title: t('The new version of {tile} waits for your yes', { tile: tileTitle(board, tile) }),
-    sentence: t('Only you have it. The others still have the one before.'),
-    action: { label: t('Look at it'), run: () => showTile(board, tile.widget) },
-  }),
-  'wish-in': ({ wish, tile }, { board }) => ({
-    title: t('What you wished for is in {tile}: {text}', { tile: tileTitle(board, tile), text: wish.text }),
-    sentence: null,
-    action: {
-      label: t('Show'),
-      run: () => (board.widgets[wish.ref] ? showTile(board, wish.ref) : goTo('/shared', `article.tile[data-widget="${CSS.escape(wish.ref)}"]`)),
-    },
   }),
   'shown-notes': ({ owner, pages }, { opens }) => ({
     title: t('{name} wants to show you {n} page of their notes|{name} wants to show you {n} pages of their notes', { name: owner.name, n: pages }),
