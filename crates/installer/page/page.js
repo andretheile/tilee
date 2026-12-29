@@ -111,7 +111,8 @@ function theEnd({ code, gone }) {
   return make(
     'div',
     { class: 'row' },
-    make('button', { type: 'button', class: 'first', onclick: begin }, again),
+    // After a link, that is what to press.
+    make('button', { type: 'button', class: !main.querySelector('.link') && 'first', onclick: begin }, again),
     make('button', { type: 'button', onclick: close }, t('Close', 'Schließen')),
   );
 }
@@ -154,6 +155,8 @@ function draw(event, place) {
       return explained(event);
     case 'wait': {
       const card = waiting(event);
+      // What came before it is done, and this is what counts now.
+      for (const done of main.querySelectorAll('.explained, .link')) done.remove();
       wait?.element.replaceWith(card);
       const isNew = !wait;
       wait = { element: card, since: wait?.since ?? Date.now() };
@@ -200,12 +203,15 @@ function link({ url, picture }) {
 // ---- What Tailscale is for: Tilee on this computer; an address, and a tunnel to it; the family with the link.
 
 const HOUSE = '<path class="ink" d="M18 62 70 22l52 40M28 56v52h84V56"/><rect class="ink" x="44" y="58" width="52" height="34" rx="4"/><path class="ink" d="M60 100h20"/><path class="tile" d="M49 63h20v11H49zM73 63h18v24H73zM49 78h20v9H49z"/>';
-const TAG = '<rect class="tag" x="194" y="22" width="78" height="26" rx="13"/><path class="ink" d="M206 35h54"/><circle class="tile" cx="206" cy="35" r="4"/>';
+/** The address, around x = 0. */
+const TAG = '<rect class="tag" x="-47" y="0" width="94" height="28" rx="14"/><circle class="tile" cx="-34" cy="14" r="4"/><text x="8" y="18">tilee….ts.net</text>';
+const PHONE = '<rect class="ink face" x="-14" width="28" height="46" rx="6"/><path class="tile" d="M-9 7H9v9H-9zM-9 19h8v18h-8zM2 19h7v18H2z"/>';
+const LAPTOP = '<rect class="ink face" x="-25" y="8" width="50" height="33" rx="4"/><path class="ink" d="M-32 46h64"/><path class="tile" d="M-19 14h20v9h-20zM5 14h14v21H5zM-19 26h20v9h-20z"/>';
 const PICTURES = {
   tailscale: [
-    `<g transform="translate(80 6)">${HOUSE}</g>`,
-    `<g transform="translate(-6 6)">${HOUSE}</g><path class="tunnel" d="M112 82h76"/><path class="ink dashed" d="M112 82h76"/><rect class="ink face" x="138" y="70" width="24" height="20" rx="4"/><path class="ink" d="M143 70v-5a7 7 0 0 1 14 0v5"/><circle class="ink globe" cx="233" cy="82" r="28"/><path class="ink" d="M205 82h56M233 54c-18 16-18 40 0 56M233 54c18 16 18 40 0 56"/>${TAG}`,
-    `<g transform="translate(-52 10)">${TAG}</g><path class="ink dashed" d="M160 60c-4 14-62 6-70 26M181 60v26M202 60c4 14 62 6 70 26"/>${[70, 161, 252].map((x) => `<g transform="translate(${x} 88)"><rect class="ink face" width="40" height="34" rx="6"/><path class="tile" d="M7 7h12v8H7zM22 7h11v20H22zM7 18h12v9H7z"/></g>`).join('')}`,
+    `<g transform="translate(80 8)">${HOUSE}</g>`,
+    `<g transform="translate(-6 8)">${HOUSE}</g><path class="tunnel" d="M116 86h72"/><path class="ink dashed" d="M116 86h72"/><rect class="ink face" x="140" y="75" width="24" height="20" rx="4"/><path class="ink" d="M145 75v-5a7 7 0 0 1 14 0v5"/><circle class="ink globe" cx="236" cy="86" r="28"/><path class="ink" d="M208 86h56M236 58c-18 16-18 40 0 56M236 58c18 16 18 40 0 56"/><g transform="translate(236 14)">${TAG}</g>`,
+    `<g transform="translate(150 12)">${TAG}</g><path class="ink dashed" d="M120 44c-8 14-52 4-60 24M150 44v24M180 44c8 14 52 4 60 24"/><g transform="translate(60 74)">${PHONE}</g><g transform="translate(150 74)">${LAPTOP}</g><g transform="translate(240 74)">${PHONE}</g>`,
   ],
 };
 

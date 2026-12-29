@@ -335,6 +335,11 @@ svg .tag {
   stroke: var(--fg);
   stroke-width: 2.5;
 }
+svg text {
+  fill: var(--fg);
+  font: 600 10.5px ui-sans-serif, system-ui, sans-serif;
+  text-anchor: middle;
+}
 svg .tile {
   fill: var(--picture);
 }
@@ -386,8 +391,11 @@ svg .tunnel {
   padding: 0;
   list-style: none;
 }
+.wait li {
+  display: flex;
+}
 .wait li::before {
-  display: inline-block;
+  flex: none;
   width: 26px;
   font-weight: 700;
 }
