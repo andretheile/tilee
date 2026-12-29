@@ -199,6 +199,7 @@ test('an app sees and calls the tools that the person allowed it', async () => {
     'insufficient_scope',
     `Bearer error="insufficient_scope", resource_metadata="${world.origin}/.well-known/oauth-protected-resource/api/mcp", scope="board:read board:write"`,
   ]);
+  expect(failed(await reader('tools/call', { name: 'change_tile_data', arguments: { tile: 'todo', changes: [{ op: 'add', path: '', value: {} }], base: null } }))).toEqual([403, 'insufficient_scope']);
   expect(failed(await reader('tools/call', { name: 'ask_assistant', arguments: { message: 'hi' } }))).toEqual([403, 'insufficient_scope']);
   expect(names(await (await only('board:read', 'board:assistant'))('tools/list'))).toEqual([...READING, 'ask_assistant', 'get_assistant_reply']);
   expect(names(await (await only('board:read', 'board:write'))('tools/list'))).toEqual(TOOLS.map((tool) => tool.name).slice(0, -2));
