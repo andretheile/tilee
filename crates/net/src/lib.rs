@@ -27,6 +27,7 @@ mod request;
 mod smtp;
 mod telegram;
 
+pub use bytes::Bytes;
 pub use connect::{Lookup, Net, NotAnAuthority, NotOpened, Parts};
 pub use file::{File, file_problem};
 pub use github::{AppSettings, AppStanding, Change, Folder, Main, NoKey, Pull, Repository, RepositoryFailure};

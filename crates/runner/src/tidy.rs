@@ -271,6 +271,7 @@ mod tests {
     use tilee_stand_ins::Reply;
 
     use super::*;
+    use crate::agents::{Programs, Starts};
     use crate::hub::tests::hub;
     use crate::repo::tests::Workspace;
     use crate::reports::Reports;
@@ -316,7 +317,16 @@ mod tests {
         std::fs::create_dir_all(home.join(".board-runner")).unwrap();
         std::fs::write(home.join(".board-runner/sessions.json"), json!({ "version": 1, "conversations": conversations }).to_string()).unwrap();
         let log = Log::new(Box::new(drop));
-        Agents::open(Users::together(), BTreeMap::new(), home.to_owned(), Arc::clone(&workspace.repository), hub.clone(), Reports::new(log.clone()), log).unwrap()
+        Agents::open(
+            Starts { users: Users::together(), env: BTreeMap::new() },
+            home.to_owned(),
+            Arc::clone(&workspace.repository),
+            Programs::none(home),
+            hub.clone(),
+            Reports::new(log.clone()),
+            log,
+        )
+        .unwrap()
     }
 
     #[tokio::test]

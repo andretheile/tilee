@@ -17,9 +17,10 @@ const OUT_THERE: Ipv4Addr = Ipv4Addr::new(93, 184, 216, 34);
 const PYPI: [&str; 2] = ["pypi.org", "files.pythonhosted.org"];
 const NPM: [&str; 2] = ["registry.npmjs.org", "registry.yarnpkg.com"];
 /// What is for the runner alone. Nothing that it starts gets these.
-const OWN: [&str; 6] = ["BOARD_TOKEN", "BOARD_ALLOWANCE", "BOARD_HUB_PLAIN_HTTP_HOST", TOGETHER, FOR_PROJECTS, FOR_MAIL];
+const OWN: [&str; 7] = ["BOARD_TOKEN", "BOARD_ALLOWANCE", "BOARD_HUB_PLAIN_HTTP_HOST", TOGETHER, FOR_PROJECTS, FOR_MAIL, FOR_PROGRAMS];
 const FOR_PROJECTS: &str = "BOARD_PROJECTS_TEST_";
 const FOR_MAIL: &str = "BOARD_MAIL_TEST_";
+const FOR_PROGRAMS: &str = "BOARD_PROGRAMS_TEST_";
 /// Set by the tests from outside alone: the runner starts everything as itself. No image, compose file or command that is
 /// published sets it.
 pub const TOGETHER: &str = "BOARD_UNSEPARATED_FOR_TESTS";
@@ -40,12 +41,13 @@ pub struct Settings {
     pub home: PathBuf,
     pub projects: StandIns,
     pub mail: StandIns,
+    pub programs: StandIns,
     /// What the programs that it starts get of its environment.
     pub passed_on: BTreeMap<String, String>,
 }
 
-/// What stands in for the hosts that projects reach, or for mail servers, in the tests from outside. Only whoever starts the
-/// container can set it.
+/// What stands in for the hosts that projects reach, for mail servers, or for where the programs of agents come from, in the
+/// tests from outside. Only whoever starts the container can set it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StandIns {
     /// Hosts, and where each is found.
@@ -79,8 +81,17 @@ impl StandIns {
 
     /// The way out, on which they are found.
     pub fn net(&self) -> Result<Net, NotAnAuthority> {
+        self.net_that_trusts(Vec::new())
+    }
+
+    /// The same for whoever speaks TLS with them itself.
+    pub fn net_over_tls(&self) -> Result<Net, NotAnAuthority> {
+        self.net_that_trusts(self.authority.iter().map(|file| std::fs::read(file).unwrap_or_default()).collect())
+    }
+
+    fn net_that_trusts(&self, authorities: Vec<Vec<u8>>) -> Result<Net, NotAnAuthority> {
         if self.hosts.is_empty() {
-            return Net::new(Parts::default());
+            return Net::new(Parts { authorities, ..Parts::default() });
         }
         // Each host has an address there that nobody asks for, for which the stand-in answers.
         let numbered = || self.hosts.iter().zip(1..).map(|((host, at), port)| (host.clone(), SocketAddr::from((OUT_THERE, port)), *at));
@@ -94,7 +105,7 @@ impl StandIns {
                 }
             }
         });
-        Net::new(Parts { lookup, stands: numbered().map(|(_, there, at)| (there, at)).collect(), ..Parts::default() })
+        Net::new(Parts { lookup, stands: numbered().map(|(_, there, at)| (there, at)).collect(), authorities, ..Parts::default() })
     }
 
     /// The hosts from which an environment of this kind is installed.
@@ -152,6 +163,7 @@ impl Settings {
             hub: hub.trim_end_matches('/').to_owned(),
             projects: StandIns::read(env, FOR_PROJECTS),
             mail: StandIns::read(env, FOR_MAIL),
+            programs: StandIns::read(env, FOR_PROGRAMS),
             passed_on: env.passed_on(&token),
             allowance: env.get("BOARD_ALLOWANCE").map(str::to_owned),
             token,

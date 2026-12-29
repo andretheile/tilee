@@ -878,8 +878,8 @@ setup() {
       "Tilee läuft. Dieser Link ist dein eigener Zugang: Öffne ihn auf dem Handy mit ausgeschaltetem WLAN, dann siehst du auch, dass es von außen geht, und wähle ein Passwort."
   fi
   show_link "$link"
-  tell "The page then asks which AI you use. Press \"I don't have any of these\": this server has OpenCode instead, which takes a key of many providers. Give it yours with $(command_or_menu ai "$handle" "Connect an AI for somebody" "Für jemanden eine KI verbinden")." \
-    "Die Seite fragt dich dann, welche KI du nutzt. Drücke auf „Ich habe keins davon“: Dieser Server hat stattdessen OpenCode, das Schlüssel vieler Anbieter nimmt. Gib ihm deinen mit $(command_or_menu ai "$handle" "Connect an AI for somebody" "Für jemanden eine KI verbinden")."
+  tell "The page then asks which AI you use. With a subscription for Claude or ChatGPT, choose it there: the page installs its program for you alone and signs you in. Otherwise press \"I don't have any of these\": this server has OpenCode too, which takes a key of many providers. Give it yours with $(command_or_menu ai "$handle" "Connect an AI for somebody" "Für jemanden eine KI verbinden")." \
+    "Die Seite fragt dich dann, welche KI du nutzt. Hast du ein Abo für Claude oder ChatGPT, dann wähle es dort: Die Seite installiert das Programm dafür nur für dich und meldet dich an. Sonst drücke auf „Ich habe keins davon“: Dieser Server hat auch OpenCode, das Schlüssel vieler Anbieter nimmt. Gib ihm deinen mit $(command_or_menu ai "$handle" "Connect an AI for somebody" "Für jemanden eine KI verbinden")."
   tell "You invite your family with $(command_or_menu invite "" "Invite somebody" "Jemanden einladen"), or on the page in Settings, Accounts. Leave this machine on: after a restart Tilee starts by itself." \
     "Deine Familie lädst du mit $(command_or_menu invite "" "Invite somebody" "Jemanden einladen") ein oder auf der Seite, in den Einstellungen unter Konten. Lass diesen Rechner an: Nach einem Neustart startet Tilee von selbst."
   if on_desktop; then
@@ -918,7 +918,7 @@ keys[sys.argv[1]] = {"type": "api", "key": sys.stdin.readline().strip()}
 with open(os.open(file + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f: json.dump(keys, f, indent=2)
 os.replace(file + ".new", file)'
 
-# OpenCode is the one agent program of the published workspace image, and has no sign-in in the page.
+# OpenCode is the one agent program that is in the published workspace image, and has no sign-in in the page.
 ai() {
   local running provider from
   [[ -n "${1:-}" ]] || stop "Whose AI? Name the user name: ai ann" "Wessen KI? Nenne den Benutzernamen: ai anna"

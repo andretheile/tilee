@@ -2,15 +2,15 @@
 // which nobody signs in to.
 
 import { useEffect, useState, type RefObject } from 'react';
-import { startLogin } from '../../agents/index.ts';
+import { agents, startLogin } from '../../agents/index.ts';
 import { WithHint } from '../../parts/Hint.tsx';
 import { SpinnerIcon } from '../../parts/icons.tsx';
 import { t } from '../../i18n/index.ts';
-import { errorSentence, type FirstVisit } from '../../server/index.ts';
+import { errorSentence, useKept, type FirstVisit } from '../../server/index.ts';
 import { settingsPlace } from '../../words/settings-place.ts';
 import { AGENT_SERVICES, hasSignIn, type AgentName, type SignInAgent } from '../../shared/index.ts';
 import { useSurroundings } from '../surroundings.ts';
-import { AgentChoices, offeredAgents, ONBOARDING_AGENTS } from './AgentChoices.tsx';
+import { AgentChoices, choicesOf, ONBOARDING_AGENTS } from './AgentChoices.tsx';
 import { chooseAi, skipWelcome } from './visit.ts';
 import { WorkspaceStrip } from './WorkspaceStrip.tsx';
 
@@ -24,8 +24,11 @@ const PLAN_NAMES: Record<SignInAgent, () => string> = {
   opencode: () => t('OpenCode#plan'),
 };
 
-/** The subscriptions a person needs one of. */
-const planNames = () => listText(ONBOARDING_AGENTS.map((agent) => PLAN_NAMES[agent]()));
+/** The subscriptions a person needs one of, for the AIs that they can choose from. */
+function planNames(choices: readonly AgentName[]): string {
+  const signedInTo = choices.filter(hasSignIn);
+  return listText((signedInTo.length > 0 ? signedInTo : ONBOARDING_AGENTS).map((agent) => PLAN_NAMES[agent]()));
+}
 
 /** "A, B, C, or D". */
 function listText(items: readonly string[]): string {
@@ -40,10 +43,11 @@ interface Props {
 
 export function Choice({ visit, headingRef, onNone, onServer }: Props & { onNone: () => void; onServer: () => void }) {
   const { appName } = useSurroundings();
-  const offered = offeredAgents(visit.serverModel);
-  // The server's own may have been chosen before it was withdrawn from the account.
-  const chosen = visit.agent && offered.includes(visit.agent) ? visit.agent : null;
-  const [picked, setPicked] = useState<AgentName | null>(chosen);
+  const offered = choicesOf(visit.serverModel, useKept(agents).value);
+  const chosen = visit.agent;
+  const [last, setPicked] = useState<AgentName | null>(chosen);
+  // The server's own may have been withdrawn from the account since, and another may not be in the workspace, which says so later.
+  const picked = last && offered.includes(last) ? last : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The hub keeps the choice: one made on another device shows here when nothing is picked yet.
@@ -73,7 +77,7 @@ export function Choice({ visit, headingRef, onNone, onServer }: Props & { onNone
         void go();
       }}
     >
-      <WithHint about={t('Which AI do you use?')} hint={t('It works with one of these: {plans}.', { plans: planNames() })}>
+      <WithHint about={t('Which AI do you use?')} hint={t('It works with one of these: {plans}.', { plans: planNames(offered) })}>
         <h1 className="auth-title" id="welcome-title" tabIndex={-1} ref={headingRef}>
           {t('Which AI do you use?')}
         </h1>
@@ -153,6 +157,7 @@ export function ServerAi({ visit, headingRef, onOther }: Props & { onOther: () =
 
 export function NoSubscription({ visit, headingRef, onBack }: Props & { onBack: () => void }) {
   const { appName } = useSurroundings();
+  const offered = choicesOf(visit.serverModel, useKept(agents).value);
   return (
     <div className="onb-step">
       <h1 className="auth-title" tabIndex={-1} ref={headingRef}>
@@ -160,8 +165,8 @@ export function NoSubscription({ visit, headingRef, onBack }: Props & { onBack: 
       </h1>
       <p className="auth-lead">
         {visit.serverModel === undefined
-          ? t("{app} doesn't come with an AI of its own. It works with your own subscription to one of these: {plans}.", { app: appName, plans: planNames() })
-          : t('{agent} needs no subscription: go back to choose it. {app} also works with your own subscription to one of these: {plans}.', { agent: AGENT_SERVICES.server, app: appName, plans: planNames() })}
+          ? t("{app} doesn't come with an AI of its own. It works with your own subscription to one of these: {plans}.", { app: appName, plans: planNames(offered) })
+          : t('{agent} needs no subscription: go back to choose it. {app} also works with your own subscription to one of these: {plans}.', { agent: AGENT_SERVICES.server, app: appName, plans: planNames(offered) })}
       </p>
       <p className="auth-lead">{t('Without one you can still use your board and see what other people share with you. You can connect an AI later, in {place}.', { place: settingsPlace('agents') })}</p>
       <OnwardOrBack back={t('Back')} onBack={onBack} />

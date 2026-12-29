@@ -291,6 +291,8 @@ export type AgentInfo = {
   separationRev: number;
   /** Those that its CLI listed for the account that is signed in. */
   models: Array<string>;
+  /** Its program, where the workspace's image leaves it to the person to put it there. Nothing where the image has it, and where nobody can have it. */
+  program?: AgentProgram;
 };
 
 /** An agent, in the order the page lists them. How each is run, the runner's adapters say. `server` is the open model that the server itself has: nobody signs in to it, and whoever runs the server says who may use it. */
@@ -299,6 +301,16 @@ export type AgentName = 'claude' | 'codex' | 'grok' | 'antigravity' | 'copilot' 
 export type AgentPause = {
   /** Null until it is resumed, which has to be said. */
   hours: number | null;
+};
+
+/** A program that a person puts in their own workspace, from its vendor, and takes out again. */
+export type AgentProgram = {
+  stands: 'absent' | 'here' | 'comes' | 'failed';
+  /** How much of it has come, of a hundred. */
+  percent: number | null;
+  /** How much is fetched, and how much of the server's disk it takes. */
+  downloadMegabytes: number;
+  diskMegabytes: number;
 };
 
 /** What a page shows of whether an agent is kept from its login. */
@@ -6814,6 +6826,8 @@ export interface Routes {
   'POST /api/agents/{agent}/login': { answer: LoginBegun };
   'POST /api/agents/{agent}/logout': { answer: Trigger };
   'POST /api/agents/{agent}/pause': { body: AgentPause; answer: AgentAccessNow };
+  'DELETE /api/agents/{agent}/program': { answer: Trigger };
+  'POST /api/agents/{agent}/program': { answer: Trigger };
   'POST /api/agents/{agent}/resume': { answer: AgentAccessNow };
   'DELETE /api/arranged': { answer: ArrangedDropped };
   'GET /api/asks': { answer: Asks };

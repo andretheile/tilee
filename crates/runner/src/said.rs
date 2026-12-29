@@ -68,6 +68,16 @@ pub const RUNNER: Table = tilee_rules::table! {
     "agent.copilot.unknown": "The state file of GitHub Copilot has an unknown form, so nobody can tell whether it is signed in. Sign out and connect it again.",
     "agent.opencode.no_key": "OpenCode has no API key yet. Put one in from a terminal: opencode auth login, as the user opencode.",
 
+    // --- The program of an agent that its person puts in the workspace -------------------------------
+    "program.not_offered": "{agent} cannot be installed here.",
+    "program.not_fetched": "The program of {agent} could not be fetched ({error}).",
+    "program.another": "What {host} sent for {agent} is not the program that this server knows, so it was not installed.",
+    "program.not_put_there": "The program of {agent} was fetched and could not be installed ({error}).",
+    "program.does_not_start": "The program of {agent} was installed and does not start here, so it was removed again.",
+    "program.comes_again": "The program of {agent} is being installed again after an update of this server. It is there in a moment.",
+    "program.tried_again": "It is tried again by itself.",
+    "program.not_there_yet": "The program of {agent} is still being installed again after an update of this server. Try it again in a few minutes.",
+
     // --- A guided sign-in ---------------------------------------------------------------------------
     "login.in_terminal": "Sign in from a terminal instead, as the user {user}, with the program's own sign-in; Settings, Your AI, says under Details how to open one.",
     "login.not_confirmed": "The guided sign-in for {agent} is not confirmed yet.",

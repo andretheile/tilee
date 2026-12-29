@@ -10,6 +10,7 @@ import type { StaySignedIn } from '../server/index.ts';
 import { AGENT_SERVICES, AGENT_VENDORS, STAY_SIGNED_IN, type SignInAgent } from '../shared/index.ts';
 import { useWindow } from '../parts/windows.ts';
 import { STAY_LABELS } from './availability.ts';
+import { InstallButton, InstallStep } from './Program.tsx';
 import { beginLogin, closeLogin, hasEnded, startLogin, type LoginView } from './sign-in.ts';
 import { SignInProgress } from './SignInProgress.tsx';
 import { SIGN_IN_TEXT } from './words.ts';
@@ -31,7 +32,7 @@ interface Shown {
 export function SignInDialog({ login, waking }: Shown) {
   const ref = useRef<HTMLDialogElement>(null);
   const [stay, setStay] = useState<StaySignedIn>(login.stay);
-  const choosing = login.phase === 'choose';
+  const { phase } = login;
   const label = AGENT_SERVICES[login.agent];
   const ended = hasEnded(login);
 
@@ -62,9 +63,15 @@ export function SignInDialog({ login, waking }: Shown) {
           >
             <h2 id="signin-title">{t('Connect {agent}', { agent: label })}</h2>
           </WithHint>
-          <CloseButton label={ended ? undefined : t('Cancel sign-in')} onClick={close} />
+          <CloseButton label={ended || phase === 'install' ? undefined : t('Cancel sign-in')} onClick={close} />
         </header>
-        {choosing ? <StayForm agent={login.agent} stay={stay} onStay={setStay} /> : <SignInProgress login={login} waking={waking} />}
+        {phase === 'install' ? (
+          <InstallStep name={login.agent} />
+        ) : phase === 'choose' ? (
+          <StayForm agent={login.agent} stay={stay} onStay={setStay} />
+        ) : (
+          <SignInProgress login={login} waking={waking} />
+        )}
         {ended && <Outcome login={login} />}
         <footer className="dialog-foot">
           <Foot login={login} onClose={close} />
@@ -119,6 +126,15 @@ function Outcome({ login }: { login: LoginView }) {
 }
 
 function Foot({ login, onClose }: { login: LoginView; onClose: () => void }) {
+  if (login.phase === 'install')
+    return (
+      <>
+        <button type="button" className="button" onClick={onClose}>
+          {t('Close')}
+        </button>
+        <InstallButton name={login.agent} />
+      </>
+    );
   if (login.phase === 'choose')
     return (
       <>

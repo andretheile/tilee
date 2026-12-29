@@ -88,7 +88,7 @@ impl Chat {
             move |everyone| Ok(chat.model_for(everyone, &of)?.is_some()),
             move |own, is_offered| {
                 let Some(report) = report.map_or_else(|| Report::last(own), |report| Ok(Some(report)))? else { return Ok(()) };
-                hears.hears_of_agents(own, &report.offers(Agent::Server, is_offered))
+                hears.hears_of_agents(own, report.offers(Agent::Server, is_offered))
             },
         );
         change.await
