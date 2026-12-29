@@ -19,7 +19,11 @@ const DOCKER = {
   win32: 'C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe',
 }[process.platform as string] ?? 'docker';
 
-/** The window's engine is a Chromium on Windows, which can be spoken to at this port. That of a Mac cannot (on-a-mac.sh). */
+/**
+ * The window's engine is a Chromium on Windows, which can be spoken to at this port: a policy of the machine tells it so
+ * (installer.yml). For a program with an administrator's rights, as here, it heeds no variable. That of a Mac cannot
+ * be spoken to at all (on-a-mac.sh).
+ */
 const IN_WINDOW = process.platform === 'win32';
 const ENGINE = 9333;
 
@@ -29,8 +33,7 @@ test.skip(PROGRAM === '', 'INSTALLER names the program to try');
 
 test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
   const images = IMAGES ? { TILEE_SERVER_IMAGE: 'board-server:latest', TILEE_IMAGES: 'here' } : {};
-  const window = IN_WINDOW ? { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${ENGINE}` } : {};
-  const installer = spawn(PROGRAM, IN_WINDOW ? [] : ['--no-browser'], { env: { ...process.env, ...images, ...window }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const installer = spawn(PROGRAM, IN_WINDOW ? [] : ['--no-browser'], { env: { ...process.env, ...images }, stdio: ['ignore', 'pipe', 'inherit'] });
   const address = await new Promise<string>((said, failed) => {
     installer.stdout.once('data', (line: Buffer) => said(line.toString().trim()));
     installer.once('exit', (code) => failed(new Error(`the installer ended with ${code}`)));
@@ -128,11 +131,16 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
 /** The page in the program's window. */
 async function inWindow(address: string): Promise<Page> {
   let page: Page | undefined;
-  await expect(async () => {
-    const engine = await chromium.connectOverCDP(`http://127.0.0.1:${ENGINE}`);
-    page = engine.contexts().flatMap((context) => context.pages()).find((one) => one.url() === address);
-    expect(page).toBeDefined();
-  }).toPass(minutes(1));
+  try {
+    await expect(async () => {
+      const engine = await chromium.connectOverCDP(`http://127.0.0.1:${ENGINE}`);
+      page = engine.contexts().flatMap((context) => context.pages()).find((one) => one.url() === address);
+      expect(page).toBeDefined();
+    }).toPass(minutes(1));
+  } catch (error) {
+    windows('no window');
+    throw error;
+  }
   return page!;
 }
 

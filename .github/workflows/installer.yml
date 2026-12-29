@@ -204,6 +204,8 @@ jobs:
           powershell -Command "Get-Service docker -ErrorAction SilentlyContinue | Stop-Service -PassThru | Set-Service -StartupType Disabled"
           docker="$(command -v docker || true)"
           if [[ -n "$docker" ]]; then mv "$docker" "$docker.away"; fi
+          # So that the test can click in the program's own window (installer.spec.ts).
+          powershell -Command "\$engine = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'; New-Item -Force \$engine | New-ItemProperty -Name 'Tilee-Server-Windows.exe' -Value '--remote-debugging-port=9333'"
           echo "INSTALLER=$(cygpath -w "$PWD/installer/Tilee-Server-Windows.exe")" >> "$GITHUB_ENV"
       - run: pnpm exec playwright test -c e2e/installer/playwright.config.ts
         env:
