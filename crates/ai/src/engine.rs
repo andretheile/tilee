@@ -200,6 +200,11 @@ impl Engine {
                 // for that and all else.
                 let is_small = cfg!(target_os = "macos") && card.all < 14_000;
                 command.args(["--cache-ram", if is_small { "1024" } else { "4096" }]);
+                // Windows keeps in the computer's memory all of a file that is mapped into it, which is as much again as the
+                // card has of the model. So it is read piece by piece.
+                if cfg!(windows) {
+                    command.args(["--load-mode", "none"]);
+                }
             }
             None => _ = command.args(["--device", "none", "--cache-ram", "1024"]),
         }
