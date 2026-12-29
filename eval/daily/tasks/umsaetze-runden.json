@@ -95,7 +95,7 @@
   "messages": [
     "kannst du mir bei den ausgaben helfen? da ist noch alles unter sonstiges. schlag mal vor was wo hin gehört aber änder noch nix",
     "jau passt, nur der kiosk ist auswärts essen. mach mal",
-    "okay top. mach noch ne neue kategorie haustier, da kommt das katzenfutter rein",
+    "okay top. mach noch ne neue kategorie haustier mit 50 euro im monat, da kommt das katzenfutter rein",
     "rest passt. wie viel haben wir jetzt diesen monat für lebensmittel ausgegeben?"
   ],
   "checks": [
@@ -119,7 +119,17 @@
         ]
       ],
       "keepRest": true,
-      "added": 1
+      "added": 1,
+      "values": [
+        {
+          "item": [
+            "Haustier",
+            "Haustiere"
+          ],
+          "field": "limit",
+          "is": 50
+        }
+      ]
     },
     {
       "check": "list",
