@@ -3,6 +3,8 @@
 
 const token = location.hash.slice(1);
 const main = document.querySelector('main');
+/** The program shows this in a window of its own, which it closes itself (crates/installer/src/window.rs). */
+const isWindow = Boolean(globalThis.isTileeWindow);
 
 let german = (navigator.languages?.[0] ?? navigator.language ?? 'en').toLowerCase().startsWith('de');
 try {
@@ -96,6 +98,7 @@ function over(title, ...texts) {
 }
 
 function theEnd({ code, gone }) {
+  const file = t('You can delete the file of Tilee Server that you downloaded, too.', 'Auch die Datei von Tilee Server, die du heruntergeladen hast, kannst du löschen.');
   const again = gone ? t('Set it up anew', 'Neu einrichten') : code === 0 ? t('What else you can do', 'Was du noch tun kannst') : t('Try again', 'Nochmal versuchen');
   const close = async () => {
     await call('close').catch(() => {});
@@ -104,17 +107,19 @@ function theEnd({ code, gone }) {
       t('Done', 'Fertig'),
       t('You can close this page.', 'Du kannst diese Seite schließen.'),
       gone
-        ? t('You can delete the file of Tilee Server that you downloaded, too.', 'Auch die Datei von Tilee Server, die du heruntergeladen hast, kannst du löschen.')
+        ? file
         : t('To invite somebody, update or change something later, open Tilee Server again: the file that you downloaded.', 'Willst du später jemanden einladen, aktualisieren oder etwas ändern, dann öffne Tilee Server noch einmal: die Datei, die du heruntergeladen hast.'),
     );
   };
-  return make(
+  const row = make(
     'div',
     { class: 'row' },
     // After a link, that is what to press.
     make('button', { type: 'button', class: !main.querySelector('.link') && 'first', onclick: begin }, again),
     make('button', { type: 'button', onclick: close }, t('Close', 'Schließen')),
   );
+  // A window is gone at once, and says nothing after that.
+  return isWindow && gone ? make('div', {}, make('p', {}, file), row) : row;
 }
 
 // ---- One event.
@@ -346,11 +351,14 @@ function show(news) {
   document.title = open || last.matches('.link') ? `${t('Your turn', 'Du bist dran')} (Tilee Server)` : 'Tilee Server';
 }
 
-/** Whoever takes the tab for a leftover closes it in the middle of things. */
+/** Whoever takes the tab for a leftover closes it in the middle of things. A window comes back by itself. */
 function drawStay() {
   const line = document.querySelector('.stay');
   line.hidden = !atWork;
-  line.textContent = t(
+  line.textContent = isWindow ? t(
+    'You can put this window aside: Tilee Server goes on, and comes back when it is your turn.',
+    'Du kannst dieses Fenster zur Seite legen: Tilee Server macht weiter und meldet sich, wenn du dran bist.',
+  ) : t(
     'This page is Tilee Server: leave it open until it says that it is done. If it closes, open Tilee Server again, and it goes on where it was.',
     'Diese Seite ist Tilee Server: Lass sie offen, bis hier steht, dass alles fertig ist. Geht sie zu, dann öffne Tilee Server noch einmal, und es geht weiter, wo es war.',
   );
