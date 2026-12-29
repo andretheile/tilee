@@ -283,7 +283,12 @@ mod tests {
         let first = folder.alone().unwrap();
         assert!(folder.alone().is_err());
         drop(first);
-        folder.alone().unwrap();
+        // A program that another test starts has every open file of this one for a moment, and the lock with it.
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while folder.alone().is_err() {
+            assert!(std::time::Instant::now() < until, "the folder is not free again");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
     }
 
     #[test]
