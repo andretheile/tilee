@@ -481,7 +481,7 @@ jobs:
           - system: Windows
             runner: windows-2025
           - system: macOS
-            runner: macos-15
+            runner: macos-15-intel
           - system: Linux
             runner: ubuntu-22.04
     runs-on: ${{ matrix.runner }}

@@ -1,6 +1,7 @@
 # The program for a computer at home (crates/ai) for the system of the machine that this runs on: tested, tried with
 # llama.cpp as it was released for that system and a small model, and put into `ai/` under the name that the
-# page's line asks for (shell/src/entry/admin/ServerModel.tsx).
+# page's line asks for (shell/src/entry/admin/ServerModel.tsx). For a Mac it is always the one for Apple's own processors;
+# on a Mac of Intel's it is built and cannot be tried, which ai-at-home.yml does on one of Apple's.
 #
 # Nothing is read from a cache that another run could have written: what a release passes on is built from its commit alone.
 name: The program for a computer at home
@@ -19,25 +20,26 @@ runs:
       shell: bash
     - run: rustup toolchain install
       shell: bash
-    - run: cargo test --release --locked -p tilee-ai -- --include-ignored --nocapture
+    # llama.cpp for a Mac is only for Apple's own processors, so on one of Intel's nothing can answer.
+    - run: cargo test --release --locked -p tilee-ai -- ${{ !(runner.os == 'macOS' && runner.arch == 'X64') && '--include-ignored' || '' }} --nocapture
       shell: bash
-    - run: cargo build --release --locked -p tilee-ai
-      shell: bash
-    # As somebody starts it who has just fetched it. `uname` names the system on a Mac and on Linux as the page's line does.
+    # `uname` names the system on a Mac and on Linux as the page's line does.
     - run: |
         case "$RUNNER_OS" in
-          Windows) name=tilee-ai-Windows-x86_64.exe built=target/release/tilee-ai.exe ;;
-          *) name="tilee-ai-$(uname -s)-$(uname -m)" built=target/release/tilee-ai ;;
+          Windows) name=tilee-ai-Windows-x86_64.exe built=release/tilee-ai.exe target=() ;;
+          macOS) name=tilee-ai-Darwin-arm64 built=aarch64-apple-darwin/release/tilee-ai target=(--target aarch64-apple-darwin) ;;
+          *) name="tilee-ai-$(uname -s)-$(uname -m)" built=release/tilee-ai target=() ;;
         esac
+        if [[ "$RUNNER_OS" == macOS ]]; then rustup target add aarch64-apple-darwin; fi
+        cargo build --release --locked -p tilee-ai "${target[@]}"
         mkdir -p ai
-        cp "$built" "ai/$name"
+        cp "target/$built" "ai/$name"
         ls -l ai
-        "ai/$name" models
-        # Without a code and without anybody to ask it ends, and says what is missing.
-        if said="$("ai/$name" < /dev/null 2>&1)"; then echo "::error::It went on without a code: $said"; exit 1; fi
-        echo "$said"
-        grep -q 'get a code' <<< "$said"
-        "ai/$name" remove
+        # Apple's own processors start only what is signed, at least by whoever built it.
+        if [[ "$RUNNER_OS" == macOS ]]; then codesign --verify --verbose "ai/$name"; fi
+      shell: bash
+    - if: ${{ !(runner.os == 'macOS' && runner.arch == 'X64') }}
+      run: .github/actions/ai-at-home/starts.sh ai/tilee-ai-*
       shell: bash
       env:
         TILEE_AI_FOLDER: ${{ runner.temp }}/tilee-ai
