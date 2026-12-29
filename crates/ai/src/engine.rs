@@ -89,6 +89,28 @@ pub struct Start<'a> {
     pub log: &'a Path,
 }
 
+/// Ends an engine that was left behind, as this program was ended too hard to do so itself. It would have the graphics card
+/// until it is idle for long enough, and no room would be left for the next one. For whoever has the folder alone.
+pub async fn ends_left_over(log: &Path) -> Result<()> {
+    let of = log.with_extension("pid");
+    let Some(pid) = fs::read_to_string(&of).await.ok().and_then(|text| text.trim().parse::<u32>().ok()).map(|pid| pid.to_string()) else { return Ok(()) };
+    let says = |program: &str, arguments: &[&str]| Command::new(program).args(arguments).stdin(Stdio::null()).output();
+    // The number may be another program's by now.
+    let is_its_own = if cfg!(windows) {
+        let filter = format!("PID eq {pid}");
+        let there = says("tasklist.exe", &["/FI", &filter, "/FO", "CSV", "/NH"]).await?.stdout;
+        String::from_utf8_lossy(&there).contains("\"llama-server.exe\"")
+    } else {
+        String::from_utf8_lossy(&says("ps", &["-o", "comm=", "-p", &pid]).await?.stdout).trim().ends_with("llama-server")
+    };
+    if is_its_own {
+        if cfg!(windows) { says("taskkill.exe", &["/F", "/PID", &pid]) } else { says("kill", &["-9", &pid]) }.await?;
+        // The system takes a moment to give the card's memory back.
+        sleep(Duration::from_secs(1)).await;
+    }
+    Ok(fs::remove_file(of).await?)
+}
+
 /// It runs, and ends with this.
 pub struct Running {
     child: Child,
@@ -184,6 +206,9 @@ impl Engine {
         // Not among its arguments, which every program on this computer can read.
         command.env("LLAMA_API_KEY", &key).stdout(log.try_clone()?).stderr(log);
         let child = command.spawn().with_context(|| format!("{} does not start", self.program.display()))?;
+        if let Some(pid) = child.id() {
+            fs::write(start.log.with_extension("pid"), pid.to_string()).await?;
+        }
         Ok(Running { child, net: net.clone(), at: format!("http://127.0.0.1:{port}/").parse()?, key })
     }
 }
@@ -292,6 +317,22 @@ fn cards(said: &str) -> Vec<Card> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    #[cfg(target_os = "linux")]
+    async fn one_that_was_left_behind_is_ended_and_no_other_program() {
+        let folder = tempfile::tempdir().unwrap();
+        let (log, own) = (folder.path().join("llama.cpp.log"), folder.path().join("llama-server"));
+        ends_left_over(&log).await.unwrap();
+        std::fs::copy("/bin/sleep", &own).unwrap();
+        for (program, ends) in [(own.as_path(), true), (Path::new("/bin/sleep"), false)] {
+            let mut left = Command::new(program).arg("600").kill_on_drop(true).spawn().unwrap();
+            std::fs::write(log.with_extension("pid"), left.id().unwrap().to_string()).unwrap();
+            ends_left_over(&log).await.unwrap();
+            assert_eq!(left.try_wait().unwrap().is_some(), ends, "{}", program.display());
+            assert!(!log.with_extension("pid").exists());
+        }
+    }
 
     #[test]
     fn a_real_card_comes_before_what_is_part_of_the_processor() {

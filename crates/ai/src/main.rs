@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
 use tilee_ai::computer::{self, Entry, Folder, Kept, Server};
-use tilee_ai::engine::{Card, Engine, Start};
+use tilee_ai::engine::{self, Card, Engine, Start};
 use tilee_ai::fetch::{NotFetched, fetch};
 use tilee_ai::hub::{Hub, Over, Tells};
 use tilee_ai::models::{MODELS, Model};
@@ -35,6 +35,9 @@ Makes this computer the AI of a Tilee server.
 /// word, and writes a thousand.
 const READS_LEAST: f64 = 100.0;
 const WRITES_LEAST: f64 = 8.0;
+
+/// What llama.cpp says, in the program's folder.
+const LOG: &str = "llama.cpp.log";
 
 #[derive(Default)]
 struct Wishes {
@@ -115,6 +118,7 @@ async fn run(mut wishes: Wishes) -> Result<()> {
         entry.stop();
     }
     let mut alone = folder.alone()?;
+    engine::ends_left_over(&folder.path(LOG)).await.context("an earlier llama.cpp still runs and cannot be ended")?;
     if wishes.does == What::Remove {
         entry.remove();
         // Windows deletes no folder with a file in it that is open.
@@ -206,7 +210,7 @@ async fn goes(wishes: &Wishes, folder: &Folder, net: &Net, asks: bool) -> Result
     });
     let serves = async {
         brought(net, model, &file, &does).await?;
-        let log = folder.path("llama.cpp.log");
+        let log = folder.path(LOG);
         let start = Start { file: &file, context: model.context, card: card.as_ref(), log: &log };
         let (mut failed, mut is_first) = (0_u32, true);
         loop {
@@ -324,8 +328,12 @@ async fn brought(net: &Net, model: &Model, file: &std::path::Path, does: &watch:
             if last.is_none_or(|(told, when): (u8, Instant)| told != percent && when.elapsed() > Duration::from_secs(2)) {
                 last = Some((percent, Instant::now()));
                 does.send_replace(Does::Fetching { model: model.served(), percent });
-                let left = (since.elapsed().as_secs_f64() / (has - first).max(1) as f64 * (size - has) as f64 / 60.0).ceil();
-                let line = format!("Fetching the model: {percent} % of {:.1} GB, {left:.0} min left", size as f64 / 1e9);
+                let mut line = format!("Fetching the model: {percent} % of {:.1} GB", size as f64 / 1e9);
+                // At first nobody knows how quick it is.
+                if has > first {
+                    let left = since.elapsed().as_secs_f64() / (has - first) as f64 * (size - has) as f64 / 60.0;
+                    line += &format!(", {:.0} min left", left.ceil());
+                }
                 if shows {
                     print!("\r{line}   ");
                     _ = io::stdout().flush();

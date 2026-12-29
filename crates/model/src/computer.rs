@@ -259,7 +259,7 @@ impl Computer {
     }
 
     /// The computer says what it does, and hears what it is to do once there is something.
-    async fn line(&self, token: String, Line { does, answers, speaks }: Line) -> Answer<Wants> {
+    async fn line(&self, token: String, Line { does, answers, comes, speaks }: Line) -> Answer<Wants> {
         understands(speaks)?;
         if let Does::Serving { model, context } = &does {
             self.has(&token, Serves { model: model.clone(), context: *context }).await?;
@@ -288,7 +288,7 @@ impl Computer {
                         .collect(),
                     over: answers.iter().filter(|id| !is_asked(id)).cloned().collect(),
                 };
-                if !wants.asked.is_empty() || !wants.over.is_empty() {
+                if comes || !wants.asked.is_empty() || !wants.over.is_empty() {
                     return Ok(wants);
                 }
             }

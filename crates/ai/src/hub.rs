@@ -85,7 +85,7 @@ impl Hub {
         let mut answers: HashMap<String, AbortHandle> = HashMap::new();
         let (mut failed, mut is_connected) = (0_u32, false);
         loop {
-            let says = Line { does: does.borrow_and_update().clone(), answers: answers.keys().cloned().collect(), speaks: SPEAKS };
+            let says = Line { does: does.borrow_and_update().clone(), answers: answers.keys().cloned().collect(), comes: !is_connected, speaks: SPEAKS };
             let line = self.line(says);
             tokio::pin!(line);
             let wants = loop {

@@ -136,6 +136,9 @@ pub struct Line {
     pub does: Does,
     /// The questions that it is answering.
     pub answers: Vec<String>,
+    /// It was away, and wants to hear at once that the server is there.
+    #[serde(default)]
+    pub comes: bool,
     pub speaks: u32,
 }
 

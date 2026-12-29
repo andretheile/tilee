@@ -147,6 +147,25 @@ async fn an_agent_is_answered_by_the_computer_at_home() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn it_hears_that_it_is_connected_while_it_fetches() {
+    let engine = engine(|_| Reply::Slowly(Vec::new())).await;
+    let world = World::new().await;
+    let mut program = world.connects(&engine, Does::Fetching { model: model(), percent: 0 }).await;
+    // It says something new before a line would have ended.
+    let does = program.does.clone();
+    let fetches = async {
+        for percent in 1..=100 {
+            sleep(Duration::from_millis(100)).await;
+            does.send_replace(Does::Fetching { model: model(), percent });
+        }
+    };
+    tokio::select! {
+        told = program.tells.recv() => assert_eq!(told, Some(Tells::Connected)),
+        () = fetches => panic!("it was not told"),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_model_stops_when_nobody_waits_for_it() {
     let engine = engine(|_| Reply::Slowly(vec![(Duration::from_millis(10), WORD), (Duration::from_secs(3600), DONE)])).await;
     let world = World::new().await;
