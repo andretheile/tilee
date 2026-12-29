@@ -7,6 +7,7 @@ import type { Agents } from '../server/index.ts';
 import { AGENT_LABELS, AGENT_NAMES, AGENT_SERVICES, hasSignIn, SEPARATION_POINTS, type AgentName } from '../shared/index.ts';
 import { agentOf } from './agents.ts';
 import { availability } from './availability.ts';
+import { RemoveProgram } from './Program.tsx';
 import { SeparationSection } from './Separation.tsx';
 
 interface AgentsDetailsProps {
@@ -68,6 +69,7 @@ export function AgentsDetails({ all, installed, signingInTo, now, reachable, wak
                   anyChecking={AGENT_NAMES.some((other) => agentOf(other, all)?.separation.checking)}
                 />
               )}
+              {hasSignIn(name) && <RemoveProgram name={name} agent={agent} reachable={reachable && !signingInTo(name)} />}
             </section>
           );
         })}

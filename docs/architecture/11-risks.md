@@ -32,7 +32,7 @@ A workspace is a container and not a machine of its own. A fault in the Linux ke
 
 Six programs we do not write change without telling us: what they print, how one signs in, what they allow. A person can also break their vendor's terms by using a subscription on somebody else's server.
 
-**What we do:** one adapter for each, versions fixed in the image, "Check" in the page, and an API key as the other way.
+**What we do:** one adapter for each, versions fixed, "Check" in the page, and an API key as the other way. The published image has only the program whose licence lets anyone pass it on; the others each person has fetched from the vendor, unchanged, into their own workspace.
 
 ### One hub, one machine
 

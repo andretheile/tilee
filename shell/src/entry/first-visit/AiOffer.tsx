@@ -8,7 +8,7 @@
 
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useAction } from '../../parts/action.ts';
-import { agentOf, agents, beginAtOnce, chooseForLater, useSignIn } from '../../agents/index.ts';
+import { agents, beginAtOnce, chooseForLater, isOffered, useSignIn } from '../../agents/index.ts';
 import { ArrowIcon } from '../../parts/icons.tsx';
 import { LoadingRows } from '../../parts/Skeleton.tsx';
 import { Onward } from '../../parts/Steps.tsx';
@@ -243,8 +243,8 @@ function Choose({ workspace, reachable, headingId, onNotNow, onWorkspaceSettings
     else chooseForLater(agent);
   };
 
-  // Of a workspace that has said which agents it has, only those.
-  const reported = workspace.kind === 'ready' ? offered.filter((name) => agentOf(name, ais)?.installed) : [];
+  // Of a workspace that has said which agents it has, or can have, only those.
+  const reported = workspace.kind === 'ready' ? offered.filter((name) => isOffered(name, ais)) : [];
   return (
     <form
       className="ai-offer-form"

@@ -77,6 +77,8 @@ export interface Trigger {
     | 'connect-code'
     | 'connect-cancel'
     | 'agent-check'
+    | 'program-install'
+    | 'program-remove'
     | 'db-query'
     | 'db-info'
     | 'job-start'
@@ -244,6 +246,8 @@ export interface AgentState {
   separationRev?: number;
   /** The models the CLI listed for its account. Left out, the fake runner reports none. */
   models?: string[];
+  /** Where its program is left to the person: whether that is there, and what it takes. */
+  program?: { stands: 'absent' | 'comes' | 'here' | 'failed'; percent: number | null; downloadMegabytes: number; diskMegabytes: number };
 }
 
 type LoginStep =
@@ -1638,7 +1642,7 @@ export class FakeRunner {
     // Answered on its own path by the test (or nowhere, a removal).
     if ((trigger.type as string) === 'project-apply' || (trigger.type as string) === 'project-remove') return;
     if (
-      ['logout', 'login-start', 'login-code', 'login-cancel', 'agent-run', 'run-cancel', 'access-set', 'pause', 'resume', 'secret-set', 'secret-delete', 'mail-set', 'mail-test', 'mail-delete', 'connect-start', 'connect-code', 'connect-cancel', 'agent-check'].includes(
+      ['logout', 'login-start', 'login-code', 'login-cancel', 'agent-run', 'run-cancel', 'access-set', 'pause', 'resume', 'secret-set', 'secret-delete', 'mail-set', 'mail-test', 'mail-delete', 'connect-start', 'connect-code', 'connect-cancel', 'agent-check', 'program-install', 'program-remove'].includes(
         trigger.type,
       )
     ) {
@@ -1774,6 +1778,11 @@ export class FakeRunner {
       case 'access-set':
       case 'pause':
       case 'resume':
+        await answer(true);
+        return;
+      // How far it is, a test reports itself.
+      case 'program-install':
+      case 'program-remove':
         await answer(true);
         return;
       // Answered at once; the report follows when the test's script sends it.

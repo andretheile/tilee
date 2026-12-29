@@ -6,7 +6,7 @@ import { hear } from './stream.ts';
 
 /** What a workspace can be asked for; crates/runner/src/triggers.rs says what goes along with each. */
 type TriggerType =
-  | 'restore' | 'refresh' | 'sync' | 'sleep' | 'logout' | 'login-start' | 'login-code' | 'login-cancel' | 'agent-run'
+  | 'restore' | 'refresh' | 'sync' | 'sleep' | 'logout' | 'program-install' | 'program-remove' | 'login-start' | 'login-code' | 'login-cancel' | 'agent-run'
   | 'run-cancel' | 'board-edit' | 'access-set' | 'pause' | 'resume' | 'agent-check' | 'secret-set' | 'secret-delete'
   | 'mail-set' | 'mail-test' | 'mail-delete' | 'connect-start' | 'connect-code' | 'connect-cancel' | 'library-take'
   | 'memory-tile' | 'script-write' | 'script-read' | 'library-update-check' | 'library-update-page'
