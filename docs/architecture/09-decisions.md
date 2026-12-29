@@ -199,7 +199,7 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Only OpenCode is in the published workspace.** Its licence lets anyone pass it on. The other vendors' programs each person can have installed ([23](#23-each-person-has-their-ai-installed-in-their-own-workspace)).
 
-**An installer with a window is the same program again.** For somebody who has no terminal, a small program for each system starts the image and draws its questions as a page in the browser. The questions stay in one place. A window of its own would need another toolkit for each system.
+**Without a terminal it is the same program again.** For somebody who has none, a small program for each system, Tilee Server, starts the image and draws its questions as a page in the browser. The questions stay in one place. A window of its own would need another toolkit for each system.
 
 **It is not signed yet.** Apple and Microsoft let a program pass without a warning only with a certificate that costs money every year. Until there is one, the page says what to press.
 
@@ -233,7 +233,9 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Why its models are a list in the code.** Each is a file at a fixed commit with its checksum and with how much memory it needs, so that what was tried here is what people get. "The newest" would be another one tomorrow.
 
-**Why a line for a terminal, and not a file to click.** What a browser downloads is stopped by Windows and macOS unless its maker pays both of them for a signature. What a terminal fetches is not.
+**Why a line for a terminal, and not a file to click.** What a browser downloads is stopped by Windows and macOS unless its maker pays both of them for a signature. What a terminal fetches is not. Where the server itself runs on such a computer, Tilee Server has the program already and starts it without a terminal.
+
+**Nobody is asked about an AI where the server has one for them.** It is there without a sign-in, so the first visit goes on with it, and an AI of one's own is a choice for later, in the settings. In place of the question stands one line on whose computer answers and who could read along.
 
 **The connection says nothing of language models but in one place.** A computer says what it does and answers questions whose body the hub passes on. Pictures and speech can take the same way, with a word for what kind of model it has.
 
@@ -271,7 +273,7 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 | What | Why not now | Look again when |
 |---|---|---|
-| **Certificates for the installer**, so that no system warns of it | About 100 dollars a year at Apple alone, and Microsoft's service takes no individuals in Europe | Enough people download it, or a foundation signs it for free |
+| **Certificates for Tilee Server**, so that no system warns of it | About 100 dollars a year at Apple alone, and Microsoft's service takes no individuals in Europe | Enough people download it, or a foundation signs it for free |
 | **PostgreSQL for accounts and sharing** | One more thing to run, for nothing | A hub has to run on two machines |
 | **Redis, or something like it, between hubs** | There is one hub | The same |
 | **A queue with workers of their own** | What takes long has its own threads in the hub | One machine is no longer enough for it |

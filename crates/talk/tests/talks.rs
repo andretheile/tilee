@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use tilee_kit::archive::{How, With};
 use tilee_kit::settings::Env;
-use tilee_kit::{By, Caller, Clock, Deleting, Kit, Log, Routes, Run, RunKind, Token, Tuning, secrets};
+use tilee_kit::{By, Caller, Clock, Deleting, Kit, Log, Refusal, Routes, Run, RunKind, Token, Tuning, secrets};
 use tilee_model::Model;
 use tilee_net::{Net, Parts};
 use tilee_stand_ins::{Asked, Reply, Web};
@@ -28,6 +28,7 @@ const LONG: Duration = Duration::from_secs(60);
 
 struct Hub {
     kit: Arc<Kit>,
+    model: Model,
     clock: Clock,
     routes: Routes,
     router: Router,
@@ -68,21 +69,26 @@ impl Hub {
     /// Anna and Ben, signed in with sessions of their names; `choir` is a session of Anna's that acts for a page account.
     async fn new() -> Self {
         let service = Web::start(None, |asked| std::future::ready(model(&asked))).await;
-        let data = tempfile::tempdir().unwrap();
         let at = format!("http://{}", service.address);
-        let env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("MODEL_URL", &at[..]), ("MODEL_NAME", "org/glimmer:30b")];
-        let env: Env = env.into_iter().collect();
+        Self::with(service, &[("MODEL_URL", &at), ("MODEL_NAME", "org/glimmer:30b")]).await
+    }
+
+    async fn with(service: Web, model: &[(&str, &str)]) -> Self {
+        let data = tempfile::tempdir().unwrap();
+        let env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE)];
+        let env: Env = env.into_iter().chain(model.iter().copied()).collect();
         let clock = Clock::new();
         clock.set(Some(NOON.parse().unwrap()));
         let log: Arc<Mutex<Vec<String>>> = Arc::default();
         let lines = Arc::clone(&log);
-        let tuning = Tuning::trial([].into(), [("talk".to_owned(), MOMENT)].into(), [].into());
+        let tuning = Tuning::trial([].into(), ["talk", "computerLine"].map(|name| (name.to_owned(), MOMENT)).into(), [].into());
         let kit = Kit::open(&env, tuning, clock.clone(), Log::new(Box::new(move |line| lines.lock().unwrap().push(line)))).unwrap();
         let model = Model::read(&kit, &env, &Net::new(Parts::default()).unwrap()).unwrap();
-        let talks = Talks::new(&kit, model, Box::new(|stream| stream));
+        let talks = Talks::new(&kit, model.clone(), Box::new(|stream| stream));
         talks.asks_which_runs(|_, run| Ok(run == "board"));
+        let of_model = model.routes(|_| async { Err(Refusal::forbidden("no_agent", "no agent asks here")) });
         let routes = talks.routes().and(runs());
-        let hub = Self { router: routes.clone().serve(&kit), routes, kit, clock, service, log, _data: data };
+        let hub = Self { router: routes.clone().and(of_model).serve(&kit), routes, kit, model, clock, service, log, _data: data };
         let [anna, ben, choir] = ["anna", "ben", "choir"].map(secrets::hash);
         hub.sql(format!(
             "INSERT INTO users (id, handle, name, password, created_at, kind, language, timezone) VALUES
@@ -343,6 +349,32 @@ async fn a_conversation_goes_with_the_answer_that_is_written() {
     hub.kit.work.settled().await;
     assert_eq!(hub.refuses("anna", "GET", "/api/talks/talk0001", Value::Null).await, "404 unknown_talk");
     assert_eq!(hub.lines("talk0002").await, ["person: Go on for ever."]);
+}
+
+/// It is at a computer at home, which needs an hour for it.
+#[tokio::test]
+async fn a_model_that_is_still_fetched_is_said_to_be() {
+    let hub = Hub::with(Web::start(None, |_| async { Reply::status(500) }).await, &[]).await;
+    let computer = hub.model.computer().unwrap().clone();
+    let expected = hub.kit.change_all(move |everyone| computer.expects(everyone, "anna")).await.unwrap();
+    let sends = async |path: &str, token: &str, body: Value| {
+        let request = Request::post(path).header(header::HOST, "tilee.example").header(header::AUTHORIZATION, format!("Bearer {token}"));
+        let answer = hub.router.clone().call(request.body(Body::from(body.to_string())).unwrap()).await.unwrap();
+        assert_eq!(answer.status(), 200, "{path}");
+        serde_json::from_slice::<Value>(&to_bytes(answer.into_body(), 10_000).await.unwrap()).unwrap()
+    };
+    let secret = expected.code.rsplit('/').next().unwrap();
+    let token = sends("/api/model/computer", "", json!({ "secret": secret, "name": "PC", "speaks": 1 })).await["token"].as_str().unwrap().to_owned();
+    let stands = async |does: Value| {
+        sends("/api/model/computer/line", &token, json!({ "does": does, "answers": [], "speaks": 1 })).await;
+        let all = hub.does("anna", "GET", "/api/talks", Value::Null).await;
+        (all["model"].clone(), all["comes"].clone(), all["away"].clone())
+    };
+    assert_eq!(stands(json!({ "is": "fetching", "model": "glimmer-30b", "percent": 3 })).await, (json!("glimmer-30b"), json!(true), json!(false)));
+    assert_eq!(stands(json!({ "is": "serving", "model": "glimmer-30b", "context": 32768 })).await, (json!("glimmer-30b"), json!(false), json!(false)));
+    // Of a model that somebody may not use they hear nothing.
+    let ben = hub.does("ben", "GET", "/api/talks", Value::Null).await;
+    assert_eq!((&ben["model"], &ben["comes"], &ben["away"]), (&Value::Null, &json!(false), &json!(false)));
 }
 
 #[tokio::test]

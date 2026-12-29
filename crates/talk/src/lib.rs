@@ -108,6 +108,8 @@ struct All {
     model: Option<String>,
     /// The computer that has it is not there at the moment.
     away: bool,
+    /// That computer still gets it for the first time, so it has never answered yet.
+    comes: bool,
     talks: Vec<Listed>,
 }
 
@@ -117,8 +119,9 @@ async fn list(State(on): State<Talks>, caller: Caller) -> Answer<Json<All>> {
     let may = on.0.kit.look_at_all(move |everyone| Ok(everyone.may_use_model(&of)?)).await?;
     let talks = on.0.kit.look(&person, store::talks).await?;
     let model = if may { on.0.model.name() } else { None };
-    let away = on.0.model.computer().and_then(tilee_model::Computer::shown).is_some_and(|computer| !computer.there);
-    Ok(Json(All { away: away && model.is_some(), model: model.map(|name| name.to_string()), talks }))
+    let away = model.is_some() && on.0.model.computer().and_then(tilee_model::Computer::shown).is_some_and(|computer| !computer.there);
+    let comes = model.is_some() && on.0.model.is_coming();
+    Ok(Json(All { away, comes, model: model.map(|name| name.to_string()), talks }))
 }
 
 /// What happens in the person's conversations, on whichever device. A page of them hears nothing of the board.

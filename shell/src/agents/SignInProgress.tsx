@@ -3,6 +3,8 @@
 // and, when the CLI waits for one, a field for the code the vendor shows; that code is encrypted
 // in this browser for the user's workspace (login-crypto.ts) before it leaves the page.
 //
+// OpenCode has no site to sign in on: the person chooses a provider and pastes their key for it, which goes the same way.
+//
 // Antigravity: the link goes to Google's sign-in, and the code comes from
 // Antigravity's own page that Google sends the browser to; each link takes one code.
 
@@ -52,7 +54,7 @@ export function SignInProgress({ login, waking }: { login: LoginView; waking: bo
         <ol className="signin-steps">
           {login.url && <OpenStep login={login} url={login.url} host={host} />}
           {login.userCode && <CodeThereStep login={login} code={login.userCode} />}
-          {wantsCode && <PasteStep login={login} host={host} />}
+          {wantsCode && (login.agent === 'opencode' ? <KeyStep login={login} /> : <PasteStep login={login} host={host} />)}
         </ol>
       )}
 
@@ -142,21 +144,122 @@ function CodeThereStep({ login, code }: { login: LoginView; code: string }) {
   );
 }
 
-/** The field for the code that the vendor shows. */
-function PasteStep({ login, host }: { login: LoginView; host: string }) {
+/** What the person pastes, and its field: with a fresh key the runner asks (again), so the field starts empty and gets the focus. */
+function usePasted(login: LoginView) {
   const field = useRef<HTMLInputElement>(null);
-  const [code, setCode] = useState('');
-  const own = SIGN_IN_TEXT[login.agent];
-  const sending = login.phase === 'sending-code' || login.phase === 'checking';
-  const ready = login.phase === 'need-code';
-
-  // A fresh key means the runner asks (again): the field starts empty and gets the focus.
+  const [pasted, setPasted] = useState('');
   const key = login.publicKey?.x;
   useEffect(() => {
     if (!key) return;
-    setCode('');
+    setPasted('');
     field.current?.focus();
   }, [key]);
+  return { field, pasted, setPasted, sending: login.phase === 'sending-code' || login.phase === 'checking', ready: login.phase === 'need-code' };
+}
+
+const Sends = ({ sending, disabled }: { sending: boolean; disabled: boolean }) => (
+  <button type="submit" className="button button-primary" disabled={disabled}>
+    {sending && <SpinnerIcon size={13} />}
+    {sending ? t('Checking') : t('Continue')}
+  </button>
+);
+
+/** Where most people have a key, or can make one. The name is OpenCode's own for it. */
+const PROVIDERS: readonly { name: string; label: string; keys: string }[] = [
+  { name: 'openrouter', label: 'OpenRouter', keys: 'https://openrouter.ai/keys' },
+  { name: 'anthropic', label: 'Anthropic', keys: 'https://platform.claude.com/keys/api-keys' },
+  { name: 'openai', label: 'OpenAI', keys: 'https://platform.openai.com/api-keys' },
+  { name: 'google', label: 'Google', keys: 'https://aistudio.google.com/apikey' },
+  { name: 'mistral', label: 'Mistral', keys: 'https://console.mistral.ai/api-keys' }, // i18n-ignore: a name
+];
+
+/** A provider and the key for it, for an AI that has no account of its own. They go to the workspace as one line, `<provider> <key>`. */
+function KeyStep({ login }: { login: LoginView }) {
+  const { field, pasted, setPasted, sending, ready } = usePasted(login);
+  const [chosen, setChosen] = useState(PROVIDERS[0]!.name);
+  const [other, setOther] = useState('');
+  const known = PROVIDERS.find(({ name }) => name === chosen);
+  const provider = known?.name ?? other.trim().toLowerCase();
+  const complete = /^[a-z0-9-]{1,60}$/.test(provider) && pasted.trim() !== '';
+  const own = SIGN_IN_TEXT[login.agent]!;
+  return (
+    <Step at={1} title={own.codeTitle}>
+      <form
+        className="signin-key-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (complete && ready) void submitLoginCode(`${provider} ${pasted.trim()}`);
+        }}
+      >
+        <select className="input" aria-label={t('Provider')} value={chosen} disabled={!ready} onChange={(event) => setChosen(event.target.value)}>
+          {PROVIDERS.map(({ name, label }) => (
+            <option key={name} value={name}>
+              {label}
+            </option>
+          ))}
+          <option value="">{t('Another provider')}</option>
+        </select>
+        {known ? (
+          <a className="signin-keys" href={known.keys} target="_blank" rel="noopener noreferrer">
+            {t('Make a key at {host}', { host: hostOf(known.keys) })}
+            <ExternalIcon size={13} />
+          </a>
+        ) : (
+          <>
+            <input
+              className="input"
+              aria-label={t('Its name at OpenCode')}
+              placeholder={t('Its name, such as deepseek')}
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              maxLength={60}
+              value={other}
+              disabled={!ready}
+              onChange={(event) => setOther(event.target.value)}
+            />
+            <a className="signin-keys" href="https://models.dev" target="_blank" rel="noopener noreferrer">
+              {t('The names are at {host}', { host: 'models.dev' })}
+              <ExternalIcon size={13} />
+            </a>
+          </>
+        )}
+        <div className="signin-code-form">
+          <input
+            ref={field}
+            type="password"
+            className="input"
+            aria-label={t('Key#provider')}
+            placeholder={t('Paste the key here')}
+            autoComplete="off"
+            maxLength={1024}
+            value={pasted}
+            disabled={!ready}
+            onChange={(event) => setPasted(event.target.value)}
+          />
+          <Sends sending={sending} disabled={!ready || !complete} />
+        </div>
+      </form>
+      {login.codeError && (
+        <p className="form-error" role="alert">
+          {toldText(login.codeError)}
+        </p>
+      )}
+      <p className="signin-note" data-testid="signin-code-note">
+        {own.codeNote}
+      </p>
+      <p className="signin-note signin-where">
+        <LockIcon size={11} /> {t('The key is encrypted here in your browser, and the server passes it on unread. It is kept only where your AI runs.')}
+      </p>
+    </Step>
+  );
+}
+
+/** The field for the code that the vendor shows. */
+function PasteStep({ login, host }: { login: LoginView; host: string }) {
+  const { field, pasted: code, setPasted: setCode, sending, ready } = usePasted(login);
+  const own = SIGN_IN_TEXT[login.agent];
 
   return (
     <Step at={login.url ? 2 : 1} title={own?.codeTitle ?? t('Paste the code shown after you sign in')}>
@@ -181,10 +284,7 @@ function PasteStep({ login, host }: { login: LoginView; host: string }) {
           disabled={!ready}
           onChange={(e) => setCode(e.target.value)}
         />
-        <button type="submit" className="button button-primary" disabled={!ready || !code.trim()}>
-          {sending && <SpinnerIcon size={13} />}
-          {sending ? t('Checking') : t('Continue')}
-        </button>
+        <Sends sending={sending} disabled={!ready || !code.trim()} />
       </form>
       {login.codeError && (
         <p className="form-error" role="alert">

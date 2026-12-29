@@ -9,7 +9,7 @@ use tilee_rules::internet::Level;
 use tilee_rules::said::Sentence;
 
 use super::checked::{Checked, FileTools, Variables};
-use super::cli::{Args, Ask, Asked, By, Call, Cli, Login, Manual, Records, SignIn, TO_END, Work, says};
+use super::cli::{Args, Ask, Asked, By, Call, Cli, InTerminal, Login, Manual, Records, SignIn, TO_END, Work, says};
 use super::failures::kind_in;
 use super::heard::{Heard, Reader, Wrong, text};
 use crate::said::say;
@@ -22,7 +22,7 @@ pub const COPILOT: Cli = Cli {
     separation: 1,
     login: Some((Call::new("/opt/board/runner/exec/board-copilot-login", &["status"], 20), |said| Login::of_file(said, unknown))),
     models: None,
-    sign_in: Some(SignIn {
+    sign_in: SignIn::Terminal(InTerminal {
         args: &["login", "--device-code"],
         env: &[],
         page: &["/login/device"],

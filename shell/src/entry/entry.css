@@ -1612,6 +1612,11 @@
   .onb-actions > .button {
     flex: 1 1 auto;
   }
+
+  /* What holds the place beside a button that stands alone. */
+  .onb-foot > span:empty {
+    display: none;
+  }
 }
 
 /* ---------------------------------------------------------------- downloading one's tiles */

@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
@@ -9,6 +10,7 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::sync::mpsc;
 
+use crate::ai::Ai;
 use crate::computer::{self, Computer, Docker, Found, Installed, System};
 use crate::page::Installer;
 use crate::talk::Talk;
@@ -23,23 +25,27 @@ const TERMS: &str = "https://www.docker.com/legal/docker-subscription-service-ag
 const PATIENCE: Duration = Duration::from_secs(300);
 
 /// The person's language, and what is said in it here.
-struct Said<'a> {
-    talk: &'a Talk,
+pub(crate) struct Said<'a> {
+    pub(crate) talk: &'a Talk,
     german: bool,
+    /// Its questions lead back to the start, too: the server's program has asked before.
+    leads_back: AtomicBool,
+    /// Somebody took that way.
+    went_back: AtomicBool,
 }
 
 impl Said<'_> {
     fn words(&self, en: &str, de: &str) -> String {
         if self.german { de } else { en }.to_owned()
     }
-    fn say(&self, en: &str, de: &str) {
+    pub(crate) fn say(&self, en: &str, de: &str) {
         self.talk.tell(json!({ "type": "say", "text": self.words(en, de) }));
     }
     fn stop(&self, en: &str, de: &str) {
         self.talk.tell(json!({ "type": "stop", "text": self.words(en, de) }));
     }
     /// Does something that takes a while, and shows it.
-    async fn step<T>(&self, en: &str, de: &str, work: impl Future<Output = Result<T>>) -> Option<T> {
+    pub(crate) async fn step<T>(&self, en: &str, de: &str, work: impl Future<Output = Result<T>>) -> Option<T> {
         self.talk.tell(json!({ "type": "step", "text": self.words(en, de) }));
         match work.await {
             Ok(done) => {
@@ -52,21 +58,49 @@ impl Said<'_> {
             }
         }
     }
-    /// The number of the answer, from 1.
-    async fn choose(&self, en: &str, de: &str, answers: &[(&str, &str)]) -> usize {
+    /// The number of the answer, from 1; 0 for whoever went back to the start.
+    pub(crate) async fn choose(&self, en: &str, de: &str, answers: &[(&str, &str)]) -> usize {
         let answers: Vec<_> = answers.iter().map(|(en, de)| self.words(en, de)).collect();
-        let answer = self.talk.ask(json!({ "type": "question", "kind": "choose", "text": self.words(en, de), "default": "1", "answers": answers })).await;
+        let mut question = json!({ "type": "question", "kind": "choose", "text": self.words(en, de), "default": "1", "answers": answers });
+        if self.leads_back.load(Ordering::Relaxed) {
+            question["back"] = true.into();
+        }
+        let Some(answer) = self.talk.ask(question).await else {
+            self.went_back.store(true, Ordering::Relaxed);
+            return 0;
+        };
         answer.parse().unwrap_or(1)
     }
 }
 
-pub async fn round(installer: &Installer, german: bool) {
-    let said = Said { talk: &installer.talk, german };
-    let code = match docker(&installer.computer, &said).await {
-        Some(docker) => server(installer, &docker, &said).await,
-        None => 1,
-    };
-    installer.talk.end(code);
+/// How a round came to its end.
+enum Ended {
+    /// With this code of the ready server's program.
+    With(i32),
+    /// Tilee was deleted from this computer.
+    Gone,
+    /// Somebody went back to the start.
+    Back,
+}
+
+pub async fn round(installer: &Installer) {
+    loop {
+        let said = Said { talk: &installer.talk, german: installer.talk.german(), leads_back: false.into(), went_back: false.into() };
+        let ended = match docker(&installer.computer, &said).await {
+            Some(docker) => {
+                said.talk.knows_of_tilee(docker.has_tilee().await);
+                let ended = server(installer, &docker, &said).await;
+                said.talk.knows_of_tilee(docker.has_tilee().await);
+                ended
+            }
+            None => Ended::With(1),
+        };
+        match ended {
+            Ended::With(code) => return installer.talk.end(code, false),
+            Ended::Gone => return installer.talk.end(0, true),
+            Ended::Back => installer.talk.begin_anew(),
+        }
+    }
 }
 
 /// Docker, answering; None when it did not get that far, which was said.
@@ -86,8 +120,8 @@ async fn docker(computer: &Computer, said: &Said<'_>) -> Option<Docker> {
             Found::Stopped(_) if computer.can_start() => {
                 if computer.system != System::Linux {
                     said.say(
-                        "If Docker shows a window of its own meanwhile, you can close it. You need no account there.",
-                        "Zeigt Docker zwischendurch ein eigenes Fenster, kannst du es schließen. Ein Konto brauchst du dort nicht.",
+                        "If a window of Docker's own opens meanwhile, close it: you need no account there, and it goes on here.",
+                        "Geht zwischendurch ein eigenes Fenster von Docker auf, dann schließe es: Ein Konto brauchst du dort nicht, und weiter geht es hier.",
                     );
                 }
                 let started = said.step("Starting Docker (the first time this takes some minutes)", "Starte Docker (das erste Mal dauert ein paar Minuten)", start(computer)).await;
@@ -167,8 +201,8 @@ async fn install(computer: &Computer, said: &Said<'_>) -> Option<()> {
         );
     } else {
         said.say(
-            &format!("Tilee runs inside Docker, a program that keeps it apart from the rest of this computer, and Docker is not here yet. Docker Desktop can be installed for you now, from docker.com (about 1 GB). It is free for yourself, for learning and for small businesses. By installing it you accept its terms: {TERMS} Your computer asks for your password."),
-            &format!("Tilee läuft in Docker, einem Programm, das es vom Rest dieses Rechners trennt, und Docker ist hier noch nicht. Docker Desktop lässt sich jetzt für dich installieren, von docker.com (etwa 1 GB). Es ist kostenlos für dich selbst, zum Lernen und für kleine Unternehmen. Mit dem Installieren nimmst du seine Bedingungen an: {TERMS} Dein Rechner fragt nach deinem Passwort."),
+            &format!("Tilee runs inside Docker, a program that keeps it apart from the rest of this computer. It is installed for you now, from docker.com (about 1 GB), and starts with this computer from then on. It is free for yourself, for learning and for small businesses; by installing it you accept its terms: {TERMS} Next, your computer asks whether that is allowed, or for your password. You need no account with Docker."),
+            &format!("Tilee läuft in Docker, einem Programm, das es vom Rest dieses Rechners trennt. Es wird jetzt für dich installiert, von docker.com (etwa 1 GB), und startet dann immer mit diesem Rechner. Es ist kostenlos für dich selbst, zum Lernen und für kleine Unternehmen; mit dem Installieren nimmst du seine Bedingungen an: {TERMS} Als Nächstes fragt dein Rechner, ob das erlaubt ist, oder nach deinem Passwort. Ein Konto bei Docker brauchst du nicht."),
         );
     }
     let answers = [("Install Docker", "Docker installieren"), ("I install it myself", "Ich installiere es selbst")];
@@ -185,14 +219,18 @@ async fn install(computer: &Computer, said: &Said<'_>) -> Option<()> {
     };
     let file = folder.0.join(name);
     said.step("Fetching Docker", "Hole Docker", download(said.talk, computer.download(), &file)).await?;
-    match said
+    let installed = said
         .step(
-            "Installing Docker (look out for a window of your computer that asks for your password)",
-            "Installiere Docker (achte auf ein Fenster deines Rechners, das nach deinem Passwort fragt)",
+            "Installing Docker (look out for a window of your computer that asks for your leave)",
+            "Installiere Docker (achte auf ein Fenster deines Rechners, das um Erlaubnis fragt)",
             computer.install(&file),
         )
-        .await?
-    {
+        .await?;
+    // Without it Docker shows its own window, which can be closed.
+    if let Ok(Err(why)) = tokio::time::timeout(Duration::from_secs(10), computer.quiets_docker()).await {
+        eprintln!("tilee-server: Docker's settings: {why:#}");
+    }
+    match installed {
         Installed::Yes => Some(()),
         Installed::AfterRestart => {
             said.say(
@@ -209,16 +247,20 @@ async fn install(computer: &Computer, said: &Said<'_>) -> Option<()> {
 }
 
 /// A folder that is this person's alone and goes with the work it was made for.
-struct Folder(PathBuf);
+pub(crate) struct Folder(PathBuf);
 
 impl Folder {
-    fn new() -> Option<Self> {
+    pub(crate) fn new() -> Option<Self> {
         let folder = std::env::temp_dir().join(format!("tilee-{}", random()));
         #[allow(unused_mut, reason = "only Unix changes it")]
         let mut builder = std::fs::DirBuilder::new();
         #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
         builder.create(&folder).ok().map(|()| Self(folder))
+    }
+
+    pub(crate) fn path(&self) -> &Path {
+        &self.0
     }
 }
 
@@ -236,7 +278,7 @@ pub fn random() -> String {
 }
 
 /// Fetches a file and says how much of it is there.
-async fn download(talk: &Talk, address: &str, file: &Path) -> Result<()> {
+pub(crate) async fn download(talk: &Talk, address: &str, file: &Path) -> Result<()> {
     let mut curl = computer::fetching(address, file).spawn().context("curl")?;
     let mut complaint = curl.stderr.take();
     let mut shown = 0;
@@ -260,51 +302,90 @@ async fn download(talk: &Talk, address: &str, file: &Path) -> Result<()> {
     Ok(())
 }
 
-/// The ready server's program from its start to its end; gives back its code.
-async fn server(installer: &Installer, docker: &Docker, said: &Said<'_>) -> i32 {
+/// The ready server's program from its start to its end.
+async fn server(installer: &Installer, docker: &Docker, said: &Said<'_>) -> Ended {
     // An image that is here already is the right one: the program itself fetches a newer one when it is to update.
     let own = std::env::var("TILEE_SERVER_IMAGE").ok().filter(|image| !image.is_empty());
     let image = own.unwrap_or_else(|| IMAGE.to_owned());
     if !docker.has_image(&image).await && said.step("Fetching the setup", "Hole die Einrichtung", docker.fetch(&image)).await.is_none() {
         said.stop("Is this computer connected to the internet?", "Ist dieser Rechner mit dem Internet verbunden?");
-        return 1;
+        return Ended::With(1);
     }
     match speak(installer, docker, &image, said).await {
-        Ok(code) => code,
+        Ok(ended) => ended,
         Err(why) => {
             said.talk.tell(json!({ "type": "stop", "text": format!("{why:#}") }));
-            1
+            Ended::With(1)
         }
     }
 }
 
-async fn speak(installer: &Installer, docker: &Docker, image: &str, said: &Said<'_>) -> Result<i32> {
+async fn speak(installer: &Installer, docker: &Docker, image: &str, said: &Said<'_>) -> Result<Ended> {
     let socket = format!("{}:/var/run/docker.sock", docker.socket(installer.computer.system).await);
     let language = format!("TILEE_LANGUAGE={}", if said.german { "de" } else { "en" });
     let address = format!("TILEE_ADDRESS={}", computer::address_at_home().unwrap_or_default());
     // For whoever tries images of their own: scripts/server says what it does.
     let images = format!("TILEE_IMAGES={}", std::env::var("TILEE_IMAGES").unwrap_or_default());
-    let args =
-        ["run", "--rm", "--interactive", "--log-driver", "none", "--volume", &socket, "--env", "TILEE_TALK=1", "--env", &language, "--env", &address, "--env", &images, image];
+    // An older image does not know this one, and never asks for it.
+    let computer = &installer.computer;
+    let on = |on: bool| if on { "1" } else { "" };
+    let brings_ai = format!("TILEE_BRINGS_AI={}", on(computer.ai().is_some() || computer.named_ai.is_some()));
+    let person = format!("TILEE_PERSON={}", computer.name_of_person());
+    let starts = format!("TILEE_DOCKER_STARTS={}", on(computer.docker_starts().await));
+    let env = ["TILEE_TALK=1", &language, &address, &images, &brings_ai, &person, &starts];
+    let mut args = vec!["run", "--rm", "--interactive", "--log-driver", "none", "--volume", &socket];
+    args.extend(env.iter().flat_map(|setting| ["--env", setting]));
+    args.push(image);
     let mut program = docker.command(&args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().context("docker")?;
-    let mut answers = program.stdin.take().context("docker's input")?;
+    // Closed once somebody goes back to the start: the program ends with the question that it waits at, and puts back what it
+    // had changed until then.
+    let mut answers = Some(program.stdin.take().context("docker's input")?);
+    let (mut ai, mut asked_before, mut is_gone) = (Ai::new(computer), false, false);
     let (heard, mut lines) = mpsc::channel(64);
     listen(program.stdout.take().context("docker's output")?, heard.clone());
     listen(program.stderr.take().context("docker's complaints")?, heard);
     // Both ends are closed once the program ended.
     while let Some(line) = lines.recv().await {
-        let Some(event) = event(&line) else { continue };
+        let Some(mut event) = event(&line) else { continue };
+        if event["type"] == "gone" {
+            is_gone = true;
+            continue;
+        }
         if event["type"] != "question" {
             said.talk.tell(event);
             continue;
         }
-        let answer =
-            if event["kind"] == "take" { take_backup(installer, docker, image, event["text"].as_str().unwrap_or_default(), said).await } else { said.talk.ask(event).await };
+        if answers.is_none() {
+            continue;
+        }
+        let answer = match event["kind"].as_str() {
+            Some("take") => Some(take_backup(installer, docker, image, event["text"].as_str().unwrap_or_default(), said).await),
+            Some("ai") => {
+                said.leads_back.store(asked_before, Ordering::Relaxed);
+                let answer = ai.answer(&event, said).await;
+                (!said.went_back.load(Ordering::Relaxed)).then_some(answer)
+            }
+            _ => {
+                // The first one is the start itself: the menu, or where the setting up begins.
+                event["back"] = std::mem::replace(&mut asked_before, true).into();
+                said.talk.ask(event).await
+            }
+        };
+        let (Some(program), Some(answer)) = (&mut answers, answer) else {
+            answers = None;
+            continue;
+        };
         // A program that has ended meanwhile says so with its last lines.
-        let _ = answers.write_all(format!("{answer}\n").as_bytes()).await;
-        let _ = answers.flush().await;
+        let _ = program.write_all(format!("{answer}\n").as_bytes()).await;
+        let _ = program.flush().await;
     }
-    Ok(program.wait().await?.code().unwrap_or(1))
+    let code = program.wait().await?.code().unwrap_or(1);
+    if is_gone {
+        let images = [image, "board-server:latest"];
+        let is_done = said.step("Clearing up", "Räume auf", docker.forgets(&images)).await.is_some();
+        return Ok(if is_done { Ended::Gone } else { Ended::With(1) });
+    }
+    Ok(if answers.is_some() { Ended::With(code) } else { Ended::Back })
 }
 
 fn listen(output: impl tokio::io::AsyncRead + Unpin + Send + 'static, heard: mpsc::Sender<String>) {

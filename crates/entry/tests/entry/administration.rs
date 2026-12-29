@@ -145,7 +145,8 @@ async fn an_administrator_decides_who_may_use_the_model_of_the_server() {
     gives("anna", true).await;
     world.kit.work.settled().await;
     let told = heard.lock().unwrap().clone();
-    assert_eq!((&told, &anna.sees("/api/me").await["plainChat"]), (&vec!["1 server-ai".to_owned(), "talks 1 talks".to_owned()], &json!(true)));
+    // Their list of AIs is another one, too.
+    assert_eq!((&told[..], &anna.sees("/api/me").await["plainChat"]), (&["1 server-ai", "talks 1 talks", "1 agents"].map(str::to_owned)[..], &json!(true)));
     gives("anna", false).await;
     assert_eq!(gives("choir", false).await, (model(true), vec![]));
     assert!(!world.may_use_model("3").await);

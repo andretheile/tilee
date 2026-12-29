@@ -28,8 +28,6 @@ afterEach(async () => {
 });
 
 const agents = () => page.get<AgentsResponse>('/api/agents');
-/** The workspace is on her own computer, where she has a terminal for the keys of OpenCode. Elsewhere it is shown once it has one. */
-const isOnHerComputer = () => world.db.prepare("UPDATE users SET workspace_mode = 'byo' WHERE handle = 'alice'").run();
 /** Waits until the page shows an agent so. */
 const shows = (agent: AgentName, that: Partial<AgentInfo>) =>
   waitFor(async () => {
@@ -72,15 +70,13 @@ async function signIn(agent: AgentName) {
 const IN_A_TERMINAL = (user: string) => `Sign in from a terminal instead, as the user ${user}, with the program's own sign-in; Settings, Your AI, says under Details how to open one.`;
 
 test('are shown with their versions, and with who is signed in, also by a terminal', async () => {
-  expect((await agents()).agents.opencode).toBeUndefined();
-  isOnHerComputer();
   const { agents: shown, active } = await agents();
   expect(active).toBeNull();
   const state = Object.fromEntries(Object.entries(shown).map(([agent, { installed, version, signedIn }]) => [agent, `${installed} ${version} ${signedIn}`]));
   expect(state).toEqual({ claude: 'true 2.1.326 false', codex: 'true 0.172.0 false', grok: 'true 2.0.15 false', antigravity: 'true 1.5.17 false', copilot: 'true 1.0.116 false', opencode: 'true 1.19.6 false' });
   expect(shown.claude).toMatchObject({ method: null, expiresAt: null, detail: 'Not signed in.', models: [], internetLevels: ['off', 'search', 'sites', 'open'], separationRev: 1 });
   expect(shown.codex).toMatchObject({ internetLevels: ['off', 'search', 'open'], separationRev: 2 });
-  expect(shown.opencode).toMatchObject({ detail: 'OpenCode has no API key yet. Put one in from a terminal: opencode auth login, as the user opencode.', internetLevels: ['off', 'open'], separationRev: 2 });
+  expect(shown.opencode).toMatchObject({ detail: 'OpenCode has no key of a provider yet.', internetLevels: ['off', 'open'], separationRev: 2 });
 
   await new StandIn(workspace, 'codex').signsIn();
   await workspace.stop();
@@ -143,9 +139,7 @@ test('a sign-in that does not work says why, and nothing of it goes on', async (
   await failed.next();
   expect(await failed.next()).toMatchObject({ step: 'done', ok: false, message: expect.stringMatching(/^The sign-in did not finish: ChatGPT exited with code 1\. ./) });
 
-  expect(await (await signIn('opencode')).next()).toMatchObject({ step: 'done', ok: false, message: `The guided sign-in for OpenCode is not confirmed yet. ${IN_A_TERMINAL('opencode')}` });
-  isOnHerComputer();
-  expect((await agents()).agents).toMatchObject({ claude: { signedIn: false }, codex: { signedIn: false }, opencode: { signedIn: false } });
+  expect((await agents()).agents).toMatchObject({ claude: { signedIn: false }, codex: { signedIn: false } });
 });
 
 test('a sign-in with a menu before its link', async () => {
@@ -196,6 +190,27 @@ describe('whose login is a file that a helper reads', () => {
     expect(await page.asks('POST', '/api/agents/copilot/logout')).toMatchObject({ ok: true });
     await shows('copilot', { signedIn: false });
   });
+});
+
+test('OpenCode takes the keys of providers, and forgets them all with its sign-out', async () => {
+  const opencode = new StandIn(workspace, 'opencode');
+  const keys = '.local/share/opencode/auth.json';
+  const no = await signIn('opencode');
+  await no.pastes('openrouter two words');
+  expect(await no.next()).toMatchObject({ step: 'done', ok: false, messageSaid: { code: 'login.key_not_kept' } });
+
+  for (const pasted of ['openrouter sk-or-made-up', 'mistral made-up-too']) {
+    const login = await signIn('opencode');
+    expect(await login.pastes(pasted)).toMatchObject({ ok: true });
+    expect(await login.next()).toMatchObject({ step: 'done', ok: true });
+  }
+  expect(await shows('opencode', { signedIn: true })).toMatchObject({ method: 'api-key' });
+  expect(JSON.parse(await opencode.home(`cat ${keys}`))).toEqual({ openrouter: { type: 'api', key: 'sk-or-made-up' }, mistral: { type: 'api', key: 'made-up-too' } });
+  expect(await opencode.home(`stat -c %a ${keys}`)).toBe('600\n');
+
+  expect(await page.asks('POST', '/api/agents/opencode/logout')).toMatchObject({ ok: true });
+  await shows('opencode', { signedIn: false });
+  expect(await opencode.home(`[ -e ${keys} ] || echo gone`)).toBe('gone\n');
 });
 
 const RECORD = '.board/agent-access.json';

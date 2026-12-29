@@ -82,6 +82,27 @@ export const agents = {
     'Die Abmeldung entfernt die Anmeldung von {agent} hier. Deine Sitzung bei {vendor} endet dadurch nicht: Melde dich dort auch ab, wenn du das willst.',
   'Signing out removes the sign-in of GitHub Copilot here. It does not revoke it at GitHub: that is done on GitHub under Settings, Applications, Authorized OAuth Apps, “GitHub Copilot CLI”.':
     'Die Abmeldung entfernt die Anmeldung von GitHub Copilot hier. Bei GitHub wird sie dadurch nicht widerrufen: Das geht auf GitHub unter Settings, Applications, Authorized OAuth Apps, „GitHub Copilot CLI“.',
+  'Signing out removes every key of OpenCode here. A key stays valid at its provider: that is where you delete it.':
+    'Die Abmeldung entfernt alle Schlüssel von OpenCode hier. Bei seinem Anbieter bleibt ein Schlüssel gültig: Dort löschst du ihn.',
+  'Whoever runs this server provides the computer that answers, and could read what you write to it.':
+    'Wer diesen Server betreibt, stellt den Rechner, der antwortet, und könnte lesen, was du dort schreibst.',
+  // --- A key in place of a sign-in ----------------------------------------------------------------
+  'OpenCode works with a key that you make at a provider, such as OpenRouter. What it uses, the provider bills you for.':
+    'OpenCode arbeitet mit einem Schlüssel, den du dir bei einem Anbieter machst, etwa OpenRouter. Was es verbraucht, rechnet der Anbieter mit dir ab.',
+  'Choose the provider and paste your key': 'Wähle den Anbieter und füge deinen Schlüssel ein',
+  'Most providers show a new key only once: copy it there right away.': 'Die meisten Anbieter zeigen einen neuen Schlüssel nur einmal: Kopiere ihn dort gleich.',
+  'Check that you copied the whole key, and that it is of the provider you chose.':
+    'Prüfe, ob du den ganzen Schlüssel kopiert hast und ob er von dem Anbieter ist, den du gewählt hast.',
+  'That key did not work. Copy the whole key and paste it again.': 'Dieser Schlüssel hat nicht funktioniert. Kopiere den ganzen Schlüssel und füge ihn nochmal ein.',
+  'Another provider': 'Ein anderer Anbieter',
+  'Make a key at {host}': 'Schlüssel machen bei {host}',
+  'Its name at OpenCode': 'Sein Name bei OpenCode',
+  'Its name, such as deepseek': 'Sein Name, etwa deepseek',
+  'The names are at {host}': 'Die Namen stehen auf {host}',
+  'Key#provider': 'Schlüssel',
+  'Paste the key here': 'Schlüssel hier einfügen',
+  'The key is encrypted here in your browser, and the server passes it on unread. It is kept only where your AI runs.':
+    'Der Schlüssel wird hier in deinem Browser verschlüsselt, und der Server reicht ihn ungelesen weiter. Er liegt nur dort, wo deine KI läuft.',
   // --- Agents: how long it stays signed in, and a pause --------------------------------------------
   'Pause {agent}': '{agent} pausieren',
   'Pause for': 'Pausieren für',

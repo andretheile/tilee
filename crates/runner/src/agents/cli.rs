@@ -46,7 +46,7 @@ pub struct Cli {
     /// How it is asked for the models of the account, where it can be.
     pub models: Option<(Call, Reads<Vec<String>>)>,
     /// How a person signs in to it at the page.
-    pub sign_in: Option<SignIn>,
+    pub sign_in: SignIn,
     pub sign_out: Option<Call>,
     pub work: Work,
     pub records: Records,
@@ -219,9 +219,19 @@ impl Login {
     }
 }
 
+/// How it gets a login.
+pub enum SignIn {
+    /// Nobody signs in to it.
+    None,
+    Terminal(InTerminal),
+    /// By the key of a provider, which its person pastes after the provider's name. This program of the image reads both
+    /// and puts them where the CLI has its keys.
+    Key(Call),
+}
+
 /// How a CLI signs a person in on the screen of a terminal. What it shows is read as text, with a link in the place of the
 /// words that lead to it.
-pub struct SignIn {
+pub struct InTerminal {
     pub args: &'static [&'static str],
     pub env: &'static [(&'static str, &'static str)],
     /// How the path of the vendor's page ends, by which its link is told from others that the CLI shows. Whether it may be

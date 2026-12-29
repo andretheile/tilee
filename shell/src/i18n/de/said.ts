@@ -891,8 +891,11 @@ export const said = {
   'The tile could not be added: {error}': 'Die Kachel konnte nicht hinzugefügt werden: {error}',
   '{title} was added, but its tile could not be placed: board.json is not a board to add to.': '{title} ist hinzugefügt, aber seine Kachel konnte nicht platziert werden: board.json ist kein Board, dem sich eine Kachel hinzufügen lässt.',
   // --- Open registration & Workspace settings ---
-  'OpenCode has no API key yet. Put one in from a terminal: opencode auth login, as the user opencode.':
-    'OpenCode hat noch keinen API-Schlüssel. Trage einen in einem Terminal ein: opencode auth login, als Benutzer opencode.',
+  'OpenCode has no key of a provider yet.': 'OpenCode hat noch keinen Schlüssel eines Anbieters.',
+  '{agent} could not take the key. Copy it once more: it is one long word.':
+    '{agent} konnte den Schlüssel nicht übernehmen. Kopiere ihn nochmal: Er ist ein einziges langes Wort.',
+  "Not started: the server's own AI is still being set up. Send your message again once it is there.":
+    'Nicht gestartet: Die eigene KI des Servers wird noch eingerichtet. Schick deine Nachricht nochmal, sobald sie da ist.',
   // A workspace of one's own.
   'Your connector "{name}" was connected for the first time with its key. It runs the scripts of the tiles you said yes to, with their keys and passwords, in your home network. If this was not you, remove it in Settings, Connectors.':
     'Dein Connector „{name}“ wurde zum ersten Mal mit seinem Schlüssel verbunden. Er führt die Skripte der Kacheln aus, zu denen du Ja gesagt hast, mit ihren Schlüsseln und Passwörtern, in deinem Heimnetz. Wenn du das nicht warst, entferne ihn in den Einstellungen unter Verbindungen.',

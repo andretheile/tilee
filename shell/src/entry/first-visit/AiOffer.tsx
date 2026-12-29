@@ -1,14 +1,15 @@
 // What the First steps card (FirstSteps.tsx) shows after its two steps, or when the page asks for it: the offer to connect
 // one's own AI. It is one choice and one press, "Continue with …": the server is asked for the workspace the AI works in,
 // and the sign-in starts by itself as soon as that is there (connectAi). "Not now" puts the card away; a board works
-// without an AI.
+// without an AI. Where the server has an AI of its own for the person there is nothing to choose: it is there with the
+// workspace, and one press asks for that where it is not made by itself. Another is a quiet link beside it.
 //
 // Also what stands in its place: a board that waits for the workspace on the person's own computer, a workspace that could
 // not be made, a server without a place for one, and, once an AI is connected, the way to the first request.
 
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useAction } from '../../parts/action.ts';
-import { agents, beginAtOnce, chooseForLater, isOffered, useSignIn } from '../../agents/index.ts';
+import { agents, beginAtOnce, chooseForLater, isOffered, serverAiReads, useSignIn } from '../../agents/index.ts';
 import { ArrowIcon } from '../../parts/icons.tsx';
 import { LoadingRows } from '../../parts/Skeleton.tsx';
 import { Onward } from '../../parts/Steps.tsx';
@@ -47,16 +48,20 @@ const whatForText = (noBuilder: boolean): string =>
 
 const notMade = (workspace: WorkspaceStep) => workspace.kind === 'making' && workspace.setup.state === 'failed';
 
-function titleOf({ workspace, agent }: Props): string {
+function titleOf({ workspace, agent }: Props, byItself: boolean): string {
   if (workspace.kind === 'waiting') return t('Your board waits for your computer');
   if (notMade(workspace)) return t("Your board isn't ready yet");
-  return agent ? t('Your AI is connected') : t('Connect your AI');
+  if (agent) return t('Your AI is connected');
+  return byItself ? t('{agent} is almost ready', { agent: AGENT_SERVICES.server }) : t('Connect your AI');
 }
 
 export function AiOffer(props: Props) {
   const { headingRef } = props;
   const headingId = useId();
   const { chosen } = useSignIn();
+  const serverModel = useKept(firstVisit).value?.serverModel;
+  // Its workspace is on its way: the server's own AI comes with it, without a word from the person.
+  const byItself = chosen === null && serverModel !== undefined && props.workspace.kind === 'making';
 
   // "Continue with …" goes with the list: the focus goes to the heading, over what happens now.
   const waited = useRef(chosen);
@@ -69,14 +74,14 @@ export function AiOffer(props: Props) {
   return (
     <section className="ai-offer" aria-labelledby={headingId} data-testid="ai-offer">
       <h3 className="first-step-title" id={headingId} tabIndex={-1} ref={headingRef}>
-        {titleOf(props)}
+        {titleOf(props, byItself)}
       </h3>
-      <Content {...props} chosen={chosen} headingId={headingId} />
+      <Content {...props} chosen={byItself ? 'server' : chosen} byItself={byItself} headingId={headingId} />
     </section>
   );
 }
 
-function Content({ chosen, headingId, ...props }: Props & { chosen: AgentName | null; headingId: string }) {
+function Content({ chosen, byItself, headingId, ...props }: Props & { chosen: AgentName | null; byItself: boolean; headingId: string }) {
   const { workspace, agent, onWorkspaceSettings } = props;
   if (workspace.kind === 'waiting') {
     return (
@@ -94,7 +99,7 @@ function Content({ chosen, headingId, ...props }: Props & { chosen: AgentName | 
   }
   if (workspace.kind === 'making' && notMade(workspace)) return <WorkspaceStrip workspace={workspace.setup} />;
   if (agent) return <Connected {...props} />;
-  if (chosen) return <Chosen workspace={workspace} agent={chosen} />;
+  if (chosen) return <Chosen workspace={workspace} agent={chosen} byItself={byItself} />;
   return <Offer {...props} headingId={headingId} />;
 }
 
@@ -115,18 +120,23 @@ function Connected({ onWrite }: Props) {
   );
 }
 
-/** The person chose an AI, whose sign-in waits for the workspace; the server's own waits for it without one. */
-function Chosen({ agent, workspace }: { agent: AgentName; workspace: WorkspaceStep }) {
+/** The person chose an AI, whose sign-in waits for the workspace; the server's own waits for it without one, `byItself` without a choice too. */
+function Chosen({ agent, workspace, byItself }: { agent: AgentName; workspace: WorkspaceStep; byItself: boolean }) {
   if (!hasSignIn(agent)) {
     return (
       <>
         {workspace.kind === 'making' ? <WorkspaceStrip workspace={workspace.setup} /> : <LoadingRows n={2} />}
         <p>{t('{agent} needs no sign-in: you can write to it as soon as its place is ready.', { agent: AGENT_SERVICES[agent] })}</p>
-        <div className="first-step-actions">
-          <button type="button" className="link-button" onClick={() => chooseForLater(null)}>
-            {t('Choose another')}
-          </button>
-        </div>
+        <p>{serverAiReads()}</p>
+        {byItself ? (
+          <p>{t('You can connect another AI at any time, in {place}.', { place: settingsPlace('agents') })}</p>
+        ) : (
+          <div className="first-step-actions">
+            <button type="button" className="link-button" onClick={() => chooseForLater(null)}>
+              {t('Choose another')}
+            </button>
+          </div>
+        )}
       </>
     );
   }
@@ -224,11 +234,16 @@ function Offer(props: Props & { headingId: string }) {
 /** The AIs to choose from, and one press: without a workspace the server is asked for it first, and the choice waits until it is there. */
 function Choose({ workspace, reachable, headingId, onNotNow, onWorkspaceSettings, lead }: Props & { headingId: string; lead: string }) {
   const me = useAccount();
-  const [picked, setPicked] = useState<AgentName | null>(firstVisit.get().value?.agent ?? null);
+  const [last, setPicked] = useState<AgentName | null>(firstVisit.get().value?.agent ?? null);
+  /** They want to see the others beside the server's own. */
+  const [looks, setLooks] = useState(false);
   const { busy, error, run } = useAction();
   const { value: ais } = useKept(agents);
   const serverModel = useKept(firstVisit).value?.serverModel;
   const offered = offeredAgents(serverModel);
+  // The server's own comes with a workspace that it makes: one press, and nothing to choose.
+  const isServers = serverModel !== undefined && workspace.kind === 'ask' && !looks;
+  const picked = last ?? (serverModel !== undefined && workspace.kind === 'ask' ? 'server' : null);
 
   // On a phone the press that goes on is below what is in view, or under the chat's button.
   const actionsRef = useRef<HTMLDivElement>(null);
@@ -253,9 +268,16 @@ function Choose({ workspace, reachable, headingId, onNotNow, onWorkspaceSettings
         if (picked) void run(() => go(picked));
       }}
     >
-      <p>{lead}</p>
+      <p>{isServers && me?.noBuilder !== true ? t("Say what you'd like to see, and it builds it.") : lead}</p>
       {workspace.kind === 'ask' && workspace.failed && <p>{t('Setting it up did not work last time. You can try again.')}</p>}
-      <AgentChoices agents={reported.length > 0 ? reported : offered} serverModel={serverModel} picked={picked} name="offer-agent" labelledBy={headingId} onPick={pick} />
+      {isServers ? (
+        <>
+          <p>{t('{agent} is {model}, an open model that needs no subscription and no sign-in.', { agent: AGENT_SERVICES.server, model: serverModel })}</p>
+          <p>{serverAiReads()}</p>
+        </>
+      ) : (
+        <AgentChoices agents={reported.length > 0 ? reported : offered} serverModel={serverModel} picked={picked} name="offer-agent" labelledBy={headingId} onPick={pick} />
+      )}
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -266,6 +288,11 @@ function Choose({ workspace, reachable, headingId, onNotNow, onWorkspaceSettings
           {!picked ? t('Connect') : hasSignIn(picked) ? t('Connect {agent}', { agent: AGENT_SERVICES[picked] }) : t('Use {agent}', { agent: AGENT_SERVICES[picked] })}
         </Onward>
         <NotNow onNotNow={onNotNow} />
+        {isServers && (
+          <button type="button" className="link-button" onClick={() => setLooks(true)}>
+            {t('Choose another')}
+          </button>
+        )}
         {workspace.kind === 'ask' && <OwnComputer onWorkspaceSettings={onWorkspaceSettings} />}
       </div>
     </form>

@@ -7,6 +7,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
+use serde_json::{Value, json};
 use tilee_ai::computer::{self, Entry, Folder, Kept, Server};
 use tilee_ai::engine::{self, Card, Engine, Start};
 use tilee_ai::fetch::{NotFetched, fetch};
@@ -24,11 +25,15 @@ Makes this computer the AI of a Tilee server.
   tilee-ai                 goes on with what was set up before
   tilee-ai fetch           fetches the model alone; the last line says where it is
   tilee-ai remove          disconnects this computer and deletes the model and all else of this program
+  tilee-ai looks           says in JSON which graphics card is here, and which models fit it, for another program
+  tilee-ai serves          says which server this computer is the AI of, if there is one
 
   --model <name>           another model than the one that fits best; tilee-ai models lists them
   --without-card           on the processor alone, which is slow and good for a try only
   --by-itself, --not-by-itself
                            whether it starts when you sign in to this computer, without being asked
+  --in-background          connects this computer, goes on by itself from then on, and ends here: for a program that has no
+                           window to leave open
 ";
 
 /// Below this an answer of an agent takes so long that nobody waits for it: it reads some 15,000 tokens before its first
@@ -45,6 +50,7 @@ struct Wishes {
     model: Option<&'static Model>,
     without_card: bool,
     by_itself: Option<bool>,
+    in_background: bool,
     does: What,
 }
 
@@ -54,6 +60,8 @@ enum What {
     Serve,
     Fetch,
     Models,
+    Looks,
+    Serves,
     Remove,
     Help,
 }
@@ -79,6 +87,8 @@ fn wishes(mut arguments: impl Iterator<Item = String>) -> Result<Wishes> {
         match &argument[..] {
             "fetch" => wishes.does = What::Fetch,
             "models" => wishes.does = What::Models,
+            "looks" => wishes.does = What::Looks,
+            "serves" => wishes.does = What::Serves,
             "remove" => wishes.does = What::Remove,
             "help" | "--help" | "-h" => wishes.does = What::Help,
             "--model" => {
@@ -89,6 +99,7 @@ fn wishes(mut arguments: impl Iterator<Item = String>) -> Result<Wishes> {
             "--without-card" => wishes.without_card = true,
             "--by-itself" => wishes.by_itself = Some(true),
             "--not-by-itself" => wishes.by_itself = Some(false),
+            "--in-background" => wishes.in_background = true,
             code if code.contains("://") => wishes.code = Some(code.parse().map_err(|not| anyhow::anyhow!("this is {not}"))?),
             other => bail!("\"{other}\" is nothing that this program knows; tilee-ai help says what it does"),
         }
@@ -112,23 +123,41 @@ async fn run(mut wishes: Wishes) -> Result<()> {
         _ => {}
     }
     let folder = Folder::of_this_computer()?;
+    if wishes.does == What::Serves {
+        folder.kept()?.server.into_iter().for_each(|server| println!("{}", server.origin));
+        return Ok(());
+    }
     let entry = Entry::of(&folder);
+    let net = Net::new(Parts::default()).context("no connection can be made")?;
+    if wishes.does == What::Looks {
+        println!("{}", looks(&folder, &net).await?);
+        return Ok(());
+    }
     // Somebody is there. The one that started by itself has nobody.
-    if wishes.does == What::Remove || io::stdin().is_terminal() {
+    if wishes.does == What::Remove || wishes.in_background || io::stdin().is_terminal() {
         entry.stop();
+    }
+    if wishes.does == What::Remove || wishes.in_background {
+        entry.ends_window();
     }
     let mut alone = folder.alone()?;
     engine::ends_left_over(&folder.path(LOG)).await.context("an earlier llama.cpp still runs and cannot be ended")?;
     if wishes.does == What::Remove {
         entry.remove();
+        let is_told = match folder.kept()?.server {
+            Some(server) => async { Hub::new(&net, &server.origin, server.token)?.leaves().await }.await.is_ok(),
+            None => true,
+        };
         // Windows deletes no folder with a file in it that is open.
         drop(alone);
         folder.remove()?;
-        // The page says until then that it is switched off, and has a button for the rest.
-        println!("The model and all else of this program is deleted. On the server's page, disconnect this computer too.");
+        println!("The model and all else of this program is deleted.");
+        if !is_told {
+            // Its page says until then that the computer is switched off, and has a button for the rest.
+            println!("The server does not know that yet. On its page, in Settings, Accounts, disconnect this computer too.");
+        }
         return Ok(());
     }
-    let net = Net::new(Parts::default()).context("no connection can be made")?;
     if goes_or_stops(&wishes, &folder, &net, true).await? == Done::StartsByItself {
         drop(alone);
         match entry.start() {
@@ -184,10 +213,20 @@ async fn goes(wishes: &Wishes, folder: &Folder, net: &Net, asks: bool) -> Result
     }
     println!("  Model           {}, {:.1} GB", model.name, model.source.size as f64 / 1e9);
 
+    let entry = Entry::of(folder);
+    let goes_on_alone = wishes.in_background && asks;
+    if goes_on_alone {
+        // Before the server hears of this computer, which would else be its AI and never there.
+        entry.make().context("it cannot start by itself on this computer")?;
+    }
     let server = match way {
         // Only now, as another computer may have its place until then, which this one could not take.
         Some(Way::New(code)) => {
-            let token = Hub::connect(net, &code, &computer::name()).await.with_context(|| format!("{} did not take the code", code.origin))?;
+            let token = Hub::connect(net, &code, &computer::name()).await;
+            if token.is_err() && goes_on_alone && kept.server.is_none() {
+                entry.remove();
+            }
+            let token = token.with_context(|| format!("{} did not take the code", code.origin))?;
             println!("This computer is now the one of {}.", code.origin);
             Server { origin: code.origin, token }
         }
@@ -198,7 +237,13 @@ async fn goes(wishes: &Wishes, folder: &Folder, net: &Net, asks: bool) -> Result
         }
     };
     (kept.server, kept.model) = (Some(server.clone()), Some(model.name.to_owned()));
+    if goes_on_alone {
+        kept.starts_by_itself = Some(true);
+    }
     folder.keep(&kept)?;
+    if goes_on_alone {
+        return Ok(Done::StartsByItself);
+    }
     let file = folder.path("models").join(model.file());
     let hub = Hub::new(net, &server.origin, server.token.clone())?;
     let at = server.origin.split("://").last().unwrap_or_default().to_owned();
@@ -253,7 +298,7 @@ async fn goes(wishes: &Wishes, folder: &Folder, net: &Net, asks: bool) -> Result
     };
     match over {
         Over::Disconnected => {
-            Entry::of(folder).remove();
+            entry.remove();
             let mut kept = folder.kept()?;
             (kept.server, kept.starts_by_itself) = (None, None);
             folder.keep(&kept)?;
@@ -263,6 +308,21 @@ async fn goes(wishes: &Wishes, folder: &Folder, net: &Net, asks: bool) -> Result
         }
         Over::OtherVersion => bail!("{at} needs a newer version of this program: get it from the page, in Settings, Accounts"),
     }
+}
+
+/// What a program needs to know that has somebody choose: the card, the models that fit it with the best one first, and
+/// the server that this computer is the AI of already. That one goes on meanwhile.
+async fn looks(folder: &Folder, net: &Net) -> Result<Value> {
+    let serves = folder.kept()?.server.map(|server| server.origin);
+    let engine = Engine::get(net, &folder.path("llama.cpp")).await?;
+    let mut card = engine.cards().await?.into_iter().next();
+    if let Some(card) = card.as_mut().filter(|_| serves.is_some()) {
+        // Its own model may be on it, which makes room for the next one.
+        card.free = card.all;
+    }
+    let is_slow = card.as_ref().is_some_and(Card::is_part_of_processor);
+    let models: Vec<_> = card.iter().flat_map(Model::all_for).map(|model| json!({ "name": model.name, "bytes": model.source.size })).collect();
+    Ok(json!({ "card": card.map(|card| card.name), "slow": is_slow, "models": models, "serves": serves }))
 }
 
 /// Fetches the model alone, and says where it is, on the last line for a script that asks.

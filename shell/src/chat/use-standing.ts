@@ -34,6 +34,8 @@ export interface Standing {
   /** It is there, or is woken for a message, which waits for it meanwhile. */
   reachable: boolean;
   waking: boolean;
+  /** It is the server's own, whose model is still being fetched: nothing answers until it is there. */
+  comes: boolean;
   /** The AI that signed in a moment ago, while the runner has not said so. */
   fresh: AgentName | null;
   /** A check of one of the AIs goes: the person's runs wait for it. */
@@ -95,6 +97,7 @@ export function useStanding(view: ChatView | null): Standing {
     online,
     reachable,
     waking: isWaking(workspace),
+    comes: active === 'server' && ais?.serverModelComes === true,
     fresh,
     checking: AGENT_NAMES.find((name) => agentOf(name, ais)?.separation.checking) ?? null,
     others: AGENT_NAMES.filter((name) => {

@@ -17,6 +17,12 @@ impl Chat {
         self.model.as_ref()?.name()
     }
 
+    /// The computer that has that model still gets it for the first time.
+    #[must_use]
+    pub fn model_comes(&self) -> bool {
+        self.model.as_ref().is_some_and(tilee_model::Model::is_coming)
+    }
+
     /// The computer that may have that model. Nothing where the operator said what has it.
     #[must_use]
     pub fn computer(&self) -> Option<&Computer> {
@@ -80,6 +86,8 @@ impl Chat {
             if let Err(refusal) = self.hears_of_offer(&account, None).await {
                 self.kit.log.warn("server-ai-not-offered", &[("account", &format_args!("@{account}")), ("error", &refusal)]);
             }
+            // Also where the same agents are there as before, but the model is another one, or answers only now.
+            self.kit.live.tell(&Topic::Account(account.into()), &Event::changed("agents"));
         }
     }
 

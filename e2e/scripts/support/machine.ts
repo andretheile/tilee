@@ -22,15 +22,19 @@ const FRESH = {
   subnets: ['172.17.0.0/16'],
   listening: [] as number[],
   /** Where names lead. */
-  names: {} as Record<string, string[]>,
+  names: { 'tilee.example.ts.net': ['203.0.113.1', '203.0.113.2', '203.0.113.3'] } as Record<string, string[]>,
   /** Whether somebody outside gets in, and whether it answers on the machine itself with a good certificate. */
   outside: true,
+  /** Which of the computers that a name leads to hang up on everybody. */
+  hangUp: [] as string[],
   inside: true,
   /** The folder the running hub was set up from; null while none runs. */
   hub: null as string | null,
   caddy: false,
   workspace: true,
   accounts: [] as string[],
+  /** Whom an invitation is for that nobody has used. */
+  invited: [] as string[],
   signedIn: false,
   busy: false,
   /** What a program in the workspace was given as its input. */
@@ -39,6 +43,10 @@ const FRESH = {
   log: '',
   newest: '9.9.9',
   tunnel: { running: false, name: 'tilee.example.ts.net', expiry: null as string | null, open: [] as string[], refuses: 0 },
+  /** What Docker has when somebody deletes a Tilee: containers, volumes, networks and images, each by its name with its labels. */
+  objects: { container: {}, volume: {}, network: {}, image: {} } as Record<'container' | 'volume' | 'network' | 'image', Record<string, Record<string, string>>>,
+  /** The computer that has the server's own AI. */
+  computer: '',
   /** up, signature, backup, in-use, compose, pull, unhealthy: what goes wrong. */
   faults: [] as string[],
 };

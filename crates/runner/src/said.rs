@@ -66,7 +66,7 @@ pub const RUNNER: Table = tilee_rules::table! {
     "agent.copilot.not_own": "The state file of GitHub Copilot does not belong to its user. Sign out and connect it again.",
     "agent.copilot.user_without_token": "GitHub Copilot names an account but keeps no sign-in in its file, so nobody can tell whether it is signed in. Sign out and connect it again.",
     "agent.copilot.unknown": "The state file of GitHub Copilot has an unknown form, so nobody can tell whether it is signed in. Sign out and connect it again.",
-    "agent.opencode.no_key": "OpenCode has no API key yet. Put one in from a terminal: opencode auth login, as the user opencode.",
+    "agent.opencode.no_key": "OpenCode has no key of a provider yet.",
 
     // --- The program of an agent that its person puts in the workspace -------------------------------
     "program.not_offered": "{agent} cannot be installed here.",
@@ -87,6 +87,7 @@ pub const RUNNER: Table = tilee_rules::table! {
     "login.host_not_allowed": "{agent} showed a sign-in link to a site that is not one of its vendor's sign-in sites, so it is not shown.",
     "login.code_refused": "{agent} did not accept the code. Each sign-in link takes one code: start the sign-in again.",
     "login.terminal_failed": "The sign-in could not be started ({error}).",
+    "login.key_not_kept": "{agent} could not take the key. Copy it once more: it is one long word.",
     "login.signed_in": "Signed in to {agent}.",
     "login.not_confirmed_after": "{agent} said the sign-in worked, but it could not be confirmed. Start the sign-in again.",
     "login.cli_stopped": "The sign-in did not finish: {agent} was stopped.",

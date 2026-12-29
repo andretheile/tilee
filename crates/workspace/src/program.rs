@@ -161,7 +161,18 @@ fn sign_in(program: &str, login: &Login, args: &[OsString]) -> ExitCode {
     match what {
         Some("status") => answer(program, home.and_then(|home| login.status(&home))),
         Some("sign-out") => answer(program, home.and_then(|home| login.sign_out(&home))),
-        _ => args.wrong("status or sign-out, please"),
+        Some("keep-key") => {
+            // It would be seen among the arguments.
+            let mut said = String::new();
+            let read = std::io::stdin().take(4096).read_to_string(&mut said);
+            let kept = || {
+                read?;
+                let (provider, key) = said.trim().split_once(' ').unwrap_or_default();
+                login.keep_key(&home?, provider, key)
+            };
+            answer(program, kept())
+        }
+        _ => args.wrong("status, sign-out or keep-key, please"),
     }
 }
 

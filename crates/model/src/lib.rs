@@ -8,6 +8,7 @@
 //! A person may speak with it themselves too ([`Model::speaks`]). Nothing of what is asked or answered is kept or logged here.
 
 mod asked;
+mod commands;
 mod computer;
 mod said;
 mod spoken;
@@ -30,6 +31,7 @@ use tilee_rules::text::one_line;
 use tokio::sync::Semaphore;
 
 use asked::Asked;
+pub use commands::commands;
 pub use computer::{Computer, ComputerChanged, Expected, Shown};
 use said::{Said, Told};
 pub use spoken::{Conversation, Piece, Speaker, Spoken};
@@ -96,13 +98,19 @@ impl Model {
         let (Ok(context), Ok(places)) = (context.try_into(), places.try_into()) else { unreachable!("they are not that large") };
         let key = env.get("MODEL_KEY_FILE").map(read_key).transpose()?;
         kit.offers("serverAi");
-        Ok(has(Has::Program(Box::new(Program { net: net.clone(), at, key, serves: Serves { model: name, context } })), places))
+        Ok(has(Has::Program(Box::new(Program { net: net.clone(), at, key, serves: Serves { model: name, context: Some(context) } })), places))
     }
 
     /// What it is called, if there is one. That of a computer is there also while that is switched off.
     #[must_use]
     pub fn name(&self) -> Option<ServedName> {
         self.serves().map(|serves| serves.model)
+    }
+
+    /// The computer still gets it for the first time, so it has never answered yet.
+    #[must_use]
+    pub fn is_coming(&self) -> bool {
+        self.serves().is_some_and(|serves| serves.context.is_none())
     }
 
     /// The computer that may have it. Nothing where the operator said what does.
@@ -114,10 +122,11 @@ impl Model {
         }
     }
 
-    /// What a run needs to use it, with the key that was made for this run.
+    /// What a run needs to use it, with the key that was made for this run. Nothing while it is still coming.
     #[must_use]
     pub fn with(&self, key: ModelKey) -> Option<ServedModel> {
         let Serves { model: name, context } = self.serves()?;
+        let context = context?;
         Some(ServedModel { name, context, answer: answer(context), key })
     }
 
@@ -148,7 +157,7 @@ impl Model {
     async fn says(self, caller: Caller, sent: Sent) -> Answer<Response> {
         let here = self.comes(&caller.account)?;
         let asked: Asked = sent.json(ASKED).await?;
-        let Serves { model, context } = self.serves().ok_or_else(away)?;
+        let (model, context) = self.serves().and_then(|serves| Some((serves.model, serves.context?))).ok_or_else(away)?;
         let body = asked.of(&model, answer(context))?;
         let asks = caller.clone();
         self.0
@@ -167,7 +176,7 @@ impl Model {
     /// Whether they still may ask is for the area that they ask.
     pub async fn speaks(&self, account: &Arc<str>, conversation: &Conversation) -> Answer<Spoken> {
         let here = self.comes(account)?;
-        let Serves { model, context } = self.serves().ok_or_else(away)?;
+        let (model, context) = self.serves().and_then(|serves| Some((serves.model, serves.context?))).ok_or_else(away)?;
         let body = conversation.asked(&model, context, answer(context))?;
         let asks = Arc::clone(account);
         self.0.kit.look_at_all(move |everyone| is_for(everyone, &asks)).await?;

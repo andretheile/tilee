@@ -108,19 +108,43 @@ async fn it_is_there_where_its_program_is_and_the_operator_lets_it() {
     assert_eq!((stands(&hub).await.2, stands(&hub).await.3), (vec![], Value::Null));
 }
 
-/// It is in every workspace, as the server's AI works through it. By itself it wants a key, which goes into it from a terminal.
+/// The model of a computer may take an hour to come. Its AI is one to choose by then, and says that it is not there yet.
 #[tokio::test]
-async fn opencode_itself_is_there_for_whoever_can_give_it_a_key() {
+async fn it_can_be_chosen_while_its_model_still_comes() {
+    let hub = Hub::with_waits(&[("computerLine", 10)]).await;
+    let chat = hub.chat.clone();
+    let code = hub.kit.change_all(move |everyone| chat.computer().unwrap().expects(everyone, "anna")).await.unwrap().code;
+    let comes = async |path: &str, token: &str, body: Value| {
+        let request = Request::post(path).header(HOST, "tilee.example").header(AUTHORIZATION, format!("Bearer {token}")).header("content-type", "application/json");
+        let answer = hub.answer(request.body(body.to_string().into()).unwrap()).await.into_body().collect().await.unwrap().to_bytes();
+        hub.kit.work.settled().await;
+        serde_json::from_slice::<Value>(&answer).unwrap()
+    };
+    let secret = code.rsplit('/').next().unwrap();
+    let token = comes("/api/model/computer", "", json!({ "secret": secret, "name": "PC", "speaks": 1 })).await["token"].as_str().unwrap().to_owned();
+    let line = async |does: Value| comes("/api/model/computer/line", &token, json!({ "does": does, "answers": [], "speaks": 1 })).await;
+    reports(&hub, &[("claude", false), ("server", true)]).await;
+    line(json!({ "is": "fetching", "model": "glimmer-30b", "percent": 3 })).await;
+    let all = async || hub.asks("GET", "/api/agents", Value::Null).await.1;
+    assert_eq!((stands(&hub).await.0, stands(&hub).await.3, &all().await["serverModelComes"]), (json!("server"), json!("glimmer-30b"), &json!(true)));
+    let mut runner = hub.runner().await;
+    hub.writes("assistant", "Hello").await;
+    hub.kit.work.settled().await;
+    let words = "Not started: the server's own AI is still being set up. Send your message again once it is there.";
+    assert!(said(&hub.reads("assistant").await).iter().any(|(_, text)| *text == words), "{:?}", said(&hub.reads("assistant").await));
+
+    line(json!({ "is": "serving", "model": "glimmer-30b", "context": 32_768 })).await;
+    assert_eq!(all().await.get("serverModelComes"), None);
+    hub.writes("assistant", "Hello again").await;
+    assert!(runner.heard().await.iter().any(|trigger| trigger["type"] == "agent-run" && trigger["servedModel"]["name"] == "glimmer-30b"));
+}
+
+/// It is in every workspace, as the server's AI works through it. By itself it wants the key of a provider, which is pasted at
+/// the page as a code is.
+#[tokio::test]
+async fn opencode_itself_is_there_for_everybody() {
     let hub = Hub::new().await;
     reports(&hub, &[("claude", false), ("opencode", false)]).await;
-    assert_eq!(stands(&hub).await.2, ["claude"]);
-    // Whoever runs the server did so for her.
-    reports(&hub, &[("claude", false), ("opencode", true)]).await;
-    assert_eq!(stands(&hub).await.2, ["claude", "opencode"]);
-    // Her workspace is on her own computer.
-    reports(&hub, &[("claude", false), ("opencode", false)]).await;
-    let moves = hub.kit.change_all(|everyone| Ok(everyone.db().execute("UPDATE users SET workspace_mode = 'byo' WHERE id = 'anna'", [])?));
-    moves.await.unwrap();
     assert_eq!(stands(&hub).await.2, ["claude", "opencode"]);
 }
 

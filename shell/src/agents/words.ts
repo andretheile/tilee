@@ -36,18 +36,45 @@ export const DEVICE_TEXT: Partial<Record<AgentName, { readonly openTitle?: strin
  * CLI's login stays valid at GitHub, where it is revoked.
  */
 const SIGN_OUT_TEXT: Partial<Record<AgentName, () => string>> = {
+  opencode: () => t('Signing out removes every key of OpenCode here. A key stays valid at its provider: that is where you delete it.'),
   copilot: () =>
     t("Signing out removes the sign-in of GitHub Copilot here. It does not revoke it at GitHub: that is done on GitHub under Settings, Applications, Authorized OAuth Apps, “GitHub Copilot CLI”."),
 };
 
+/** Whose computer the server's own AI works on, and who could read along: wherever somebody meets it first, and in the settings. */
+export const serverAiReads = (): string => t('Whoever runs this server provides the computer that answers, and could read what you write to it.');
+
+/** What the sign-in says in its own way; how a link and its code go, only where there is one. */
+interface OwnSignIn {
+  readonly lead: string;
+  readonly openTitle?: string;
+  readonly openNote?: string;
+  readonly codeTitle: string;
+  readonly codeFrom?: string;
+  readonly codeNote: string;
+  readonly failedNote: string;
+}
+
 /**
  * What the sign-in dialog says where an agent's sign-in differs from "the vendor's site shows a code":
- * where the link goes, where the code comes from, and that a link takes one code.
+ * where the link goes, where the code comes from, and that a link takes one code; or that it is a key.
  */
-export const SIGN_IN_TEXT: Partial<
-  Record<AgentName, { readonly lead: string; readonly openTitle: string; readonly openNote: string; readonly codeTitle: string; readonly codeFrom: string; readonly codeNote: string; readonly failedNote: string }>
-> = {
+export const SIGN_IN_TEXT: Partial<Record<AgentName, OwnSignIn>> = {
   // Getters: each text is read in the page's language when it is shown.
+  opencode: {
+    get lead() {
+      return t('OpenCode works with a key that you make at a provider, such as OpenRouter. What it uses, the provider bills you for.');
+    },
+    get codeTitle() {
+      return t('Choose the provider and paste your key');
+    },
+    get codeNote() {
+      return t('Most providers show a new key only once: copy it there right away.');
+    },
+    get failedNote() {
+      return t('Check that you copied the whole key, and that it is of the provider you chose.');
+    },
+  },
   antigravity: {
     get lead() {
       return t("You sign in with your Google account on Google's own site, in a new tab. A page of Google's Antigravity then shows a code, which you paste here. This server never sees your password.");
