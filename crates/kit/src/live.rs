@@ -126,6 +126,8 @@ pub enum Topic {
     Link(Arc<str>),
     /// What concerns those who run the server.
     Operators,
+    /// The conversations that an account's person has with the server's model, for their pages of those alone.
+    Talks(Arc<str>),
 }
 
 /// All live connections. Clones are the same ones.
@@ -187,8 +189,9 @@ impl Live {
             Topic::Page(_) => "pages",
             Topic::Link(_) => "public",
             Topic::Operators => "admin",
+            Topic::Talks(_) => "chat",
         };
-        for bus in ["board", "pages", "public", "admin"] {
+        for bus in ["board", "pages", "public", "admin", "chat"] {
             numbers.of("bus", bus).level("tilee_sse_streams_open", "Open live connections, by what they hear.", &self.0, move |live| {
                 let table = live.table.lock().unwrap_or_else(PoisonError::into_inner);
                 table.hears.iter().filter(|(topic, _)| hears(topic) == bus).map(|(_, hears)| hears.len()).sum::<usize>() as f64
@@ -213,6 +216,14 @@ impl Live {
     pub fn tell_everybody(&self, event: &Event) {
         for account in self.present() {
             self.tell(&Topic::Account(account), event);
+        }
+    }
+
+    /// Tells it to everybody who has a page of their conversations with the server's model open.
+    pub fn tell_all_talks(&self, event: &Event) {
+        let topics: Vec<_> = self.table().hears.keys().filter(|topic| matches!(topic, Topic::Talks(_))).cloned().collect();
+        for topic in topics {
+            self.tell(&topic, event);
         }
     }
 

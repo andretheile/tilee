@@ -5824,6 +5824,65 @@ export type TakenTile = {
   newer: boolean;
 };
 
+/** A conversation in the list of them. */
+export type Talk = {
+  id: string;
+  title: string;
+  /** When something was last said in it. */
+  at: Time;
+};
+
+export type TalkAgain = {
+  thinks?: boolean;
+};
+
+/** An answer as far as it is. */
+export type TalkAnswer = {
+  state: TalkState;
+  text: string;
+};
+
+export type TalkEnded = 'stopped' | 'broke_off' | 'too_long';
+
+/** Something that was said. */
+export type TalkLine = {
+  id: string;
+  role: TalkRole;
+  text: string;
+  at: Time;
+  /** Why an answer is not a whole one. */
+  ended?: TalkEnded;
+};
+
+export type TalkOpen = {
+  lines: Array<TalkLine>;
+  /** The answer that is being written. */
+  writes?: TalkAnswer;
+};
+
+export type TalkRenamed = {
+  title: string;
+};
+
+export type TalkRole = 'person' | 'answer';
+
+export type TalkSaid = {
+  id: string;
+  text: string;
+  /** The model is to think before it answers, which takes longer. */
+  thinks?: boolean;
+};
+
+export type TalkState = 'thinks' | 'writes' | 'waits';
+
+export type Talks = {
+  /** What the server's model is called, for whoever may ask it. */
+  model: string | null;
+  /** The computer that has it is not there at the moment. */
+  away: boolean;
+  talks: Array<Talk>;
+};
+
 /** The person's chat with the server's bot. */
 export type TelegramChannel = {
   /** Questions from people about a tile come here too, with a button for each answer. */
@@ -6779,21 +6838,7 @@ export type WorkspaceUsage = {
   reportedAt: Time;
 };
 
-/** TEMP */
-export interface Talk { id: string; title: string; at: string }
-export interface Talks { model: string | null; away: boolean; talks: Talk[] }
-export interface TalkLine { id: string; role: 'person' | 'answer'; text: string; at: string; ended?: 'stopped' | 'broke_off' | 'too_long' }
-export interface TalkAnswer { state: 'waits' | 'thinks' | 'writes'; text: string }
-export interface TalkOpen { lines: TalkLine[]; writes?: TalkAnswer }
-
 export interface Routes {
-  'GET /api/talks': { answer: Talks };
-  'GET /api/talks/{talk}': { answer: TalkOpen };
-  'POST /api/talks/{talk}/lines': { body: { id: string; text: string; thinks: boolean }; answer: Nothing };
-  'POST /api/talks/{talk}/again': { body: { thinks: boolean }; answer: Nothing };
-  'POST /api/talks/{talk}/stop': { answer: Nothing };
-  'PATCH /api/talks/{talk}': { body: { title: string }; answer: Nothing };
-  'DELETE /api/talks/{talk}': { answer: Nothing };
   'PATCH /api/account': { body: AccountSettings; answer: AccountSettingsResponse };
   'GET /api/admin/accounts': { answer: AdminAccounts };
   'DELETE /api/admin/accounts/{handle}': { body: SureToDelete; answer: AccountsDeleted };
@@ -7088,6 +7133,13 @@ export interface Routes {
   'GET /api/sources': { answer: Sources };
   'POST /api/sources': { body: NewSource; answer: MadeSource };
   'DELETE /api/sources/{id}': { answer: Done };
+  'GET /api/talks': { answer: Talks };
+  'DELETE /api/talks/{talk}': { answer: Nothing };
+  'GET /api/talks/{talk}': { answer: TalkOpen };
+  'PATCH /api/talks/{talk}': { body: TalkRenamed; answer: Nothing };
+  'POST /api/talks/{talk}/again': { body: TalkAgain; answer: Nothing };
+  'POST /api/talks/{talk}/lines': { body: TalkSaid; answer: Nothing };
+  'POST /api/talks/{talk}/stop': { answer: Nothing };
   'GET /api/terms': { answer: Terms };
   'PUT /api/theme': { body: Theme; answer: BoardChanged };
   'POST /api/tile-news/looked': { body: TilesLooked };

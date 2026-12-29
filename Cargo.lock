@@ -2183,6 +2183,7 @@ dependencies = [
  "tilee-speech",
  "tilee-stand-ins",
  "tilee-storage",
+ "tilee-talk",
  "tilee-tiles",
  "tilee-web",
  "tilee-workbench",
@@ -2575,6 +2576,27 @@ dependencies = [
  "tilee-rules",
  "tilee-sqlite",
  "tokio",
+]
+
+[[package]]
+name = "tilee-talk"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "http-body-util",
+ "rusqlite",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tilee-kit",
+ "tilee-model",
+ "tilee-net",
+ "tilee-rules",
+ "tilee-stand-ins",
+ "tilee-storage",
+ "tokio",
+ "tower-service",
 ]
 
 [[package]]
