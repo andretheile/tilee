@@ -359,4 +359,18 @@ export const errors = {
     'Ein Skript bekommt höchstens {max} Schlüssel und Passwörter, jeden mit seinem Namen.',
   'Your own scripts run once this server has been updated; if your AI runs on your own computer, update it there.':
     'Eigene Skripte laufen, sobald dieser Server ein Update hat; läuft deine KI auf deinem eigenen Computer, aktualisiere sie dort.',
+  // Wishing for a change of somebody else's tile.
+  'A wish has at most {max} characters.': 'Ein Wunsch hat höchstens {max} Zeichen.',
+  'A wish may not hold a web or mail address, a @name or a /command.': 'In einem Wunsch dürfen keine Web- oder E-Mail-Adresse, kein @Name und kein /Befehl stehen.',
+  'This tile is yours: tell your builder what should be different.': 'Diese Kachel gehört dir: Sag deinem Builder, was anders werden soll.',
+  'The tile’s owner takes no wishes from you.': 'Wem die Kachel gehört, nimmt von dir keine Wünsche an.',
+  'You have as many open wishes for this tile as one can have. Wait for its owner, or take one back.':
+    'Du hast so viele offene Wünsche für diese Kachel, wie man haben kann. Warte auf eine Antwort, oder nimm einen zurück.',
+  'You asked and wished as much from this person today as one can. Wish again tomorrow.': 'Du hast diesen Menschen heute so oft gefragt und um etwas gebeten, wie es geht. Wünsch dir morgen wieder etwas.',
+  'The builder has this wish already.': 'Diesen Wunsch hat der Builder schon.',
+  'This wish is in the tile already.': 'Dieser Wunsch ist schon in der Kachel.',
+  'The builder is still at work. Try again when it has finished.': 'Der Builder arbeitet noch. Versuch es wieder, wenn er fertig ist.',
+  'The tile has changed meanwhile. Look at it once more.': 'Die Kachel hat sich inzwischen geändert. Sieh sie dir noch einmal an.',
+  'Everybody has this version already.': 'Diese Version haben schon alle.',
+  'The version of the others is not known here. Choose it in the tile’s history.': 'Die Version der anderen ist hier nicht bekannt. Wähle sie im Verlauf der Kachel.',
 } as const satisfies Record<string, string>;

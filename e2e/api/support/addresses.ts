@@ -20,7 +20,7 @@ export const ADDRESSES = {
     /api/workspace/scripts/x /api/workspace/secrets
     /api/workspace/shared-with-me /api/workspace/shares /api/workspace/shown-notes /api/workspace/sites /api/workspace/talks
     /api/workspace/talks/x /api/workspace/tile-runs
-    /api/workspace/triggers /api/workspace/uploads/x /chat.webmanifest /index.html /manifest.webmanifest /p/x /x`.split(/\s+/),
+    /api/workspace/triggers /api/workspace/uploads/x /api/wishes /chat.webmanifest /index.html /manifest.webmanifest /p/x /x`.split(/\s+/),
   widgets: `/x /a/x/x /ajax/libs/x /f/x /gh/x /l/x /l/x/ /npm/x /p/x /p/x/ /probe/x /s/x /s/x/ /site/x /site/x/x/x/x /site/x/x/x/x/x
     /sites/x /sites/x/x /sites/x/x/x /v/x /v/x/ /w/x/x /w/x/x/`.split(/\s+/),
 };

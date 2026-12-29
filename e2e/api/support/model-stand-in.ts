@@ -34,7 +34,7 @@ export class ModelStandIn {
     const asked = JSON.parse(body) as ModelAsked;
     this.asked.push(asked);
     const question = asked.messages.at(-1)!.content;
-    const isForTitle = question.startsWith('Give this conversation a title');
+    const isForTitle = /^(Give this conversation a title|Gib diesem Gespräch einen Titel)/.test(question);
     response.writeHead(200, { 'content-type': 'text/event-stream' });
     const says = (choice: object) => response.write(`data: ${JSON.stringify({ choices: [choice] })}\n\n`);
     for (const word of (isForTitle ? this.title : this.answers(question)).split(/(?<=\s)/)) {

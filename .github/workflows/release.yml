@@ -29,12 +29,11 @@
 #    whose checksums.json) was removed is no longer in the next list.
 # 5. "check": what a server does (scripts/official-build), without signing in, the hub started, and a
 #    running Tilee with somebody on it brought over to the official build.
-# Beside all that, "program" builds the program for a computer at home on Windows, macOS and Linux, each on
-# a machine of its own, and "attach" signs the three and puts them on the release's page as soon as they
-# are there: the page of a Tilee of this version gives people their address.
-#
-# 6. "installers" builds the installers meanwhile (installer.yml), and "downloads" signs them and puts them on the
-#    release's page, where the page /selfhost links them by names that never change.
+# 6. Beside all that, "installers" builds the installers (installer.yml) and "program" the program for a computer
+#    at home, each on a machine of its system. "downloads" signs them and puts them on the release's page, where
+#    the page /selfhost and the page of a Tilee of this version link them by names that never change. It puts up
+#    what there is, and then fails when one is missing: GitHub may have no Mac free, and until "Re-run failed
+#    jobs" has found one, everybody else has their download.
 #
 # The release's page is the one made with the tag (GitHub's page "Draft a new release", which makes the
 # tag). For a tag pushed without one, a draft is made: write its text and publish it. GitHub's "release
@@ -474,7 +473,7 @@ jobs:
     name: The program for a computer at home, for ${{ matrix.system }}
     needs: names
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         # As in ai-at-home.yml.
         include:
@@ -504,6 +503,8 @@ jobs:
     name: The installers and programs on the release's page
     # After "list", which has made the page where there was none.
     needs: [names, installers, program, list]
+    # Also when one of the installers or programs could not be built.
+    if: ${{ !cancelled() && needs.list.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -522,8 +523,6 @@ jobs:
           path: files
           pattern: ai-at-home-*
           merge-multiple: true
-      - name: Under the names that the page asks for
-        run: ls files/tilee-ai-Darwin-arm64 files/tilee-ai-Linux-x86_64 files/tilee-ai-Windows-x86_64.exe
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: files/*
@@ -544,6 +543,11 @@ jobs:
             echo "::error::$RELEASE is marked as a pre-release, so the downloads on /selfhost do not lead to it. Take the mark off on the release's page, then run this job again."
             exit 1
           fi
+      - name: None is missing, under the names that the pages ask for
+        run: >-
+          ls files/Tilee-Server-Mac.dmg files/Tilee-Server-Windows.exe
+          files/Tilee-Server-Linux-amd64.deb files/Tilee-Server-Linux-arm64.deb
+          files/tilee-ai-Darwin-arm64 files/tilee-ai-Linux-x86_64 files/tilee-ai-Windows-x86_64.exe
 
   check:
     name: As a server fetches it

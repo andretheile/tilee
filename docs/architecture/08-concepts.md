@@ -31,7 +31,7 @@ What holds in every part, so that no part has to decide it again.
 
 | Data | Where | Who opens it |
 |---|---|---|
-| Accounts, sessions and tokens (as hashes), lists and shares, questions about tiles, the library, what waits to be sent | `hub.sqlite` | storage, `Directory`; what only one area keeps there, that area asks for |
+| Accounts, sessions and tokens (as hashes), lists and shares, questions about tiles and wishes for them, the library, what waits to be sent | `hub.sqlite` | storage, `Directory`; what only one area keeps there, that area asks for |
 | What an account's tiles hold and held before, proposals, the texts of Today, copies of notes shown to others; its chat and runs; the conversations of its plain chat; its small things, such as routines, rules, projects, and what its workspace last reported | `users/<number>/data.sqlite` | storage, `Store`; the chat and runs are asked for by the chat, the plain chat's by talk |
 | A board's files as the hub serves them: the draft, and what is published | `users/<number>/snapshots/`; what boards have in common once in `snapshots/blobs/` | views |
 | Published sites | `users/<number>/sites/` | sites |
@@ -142,6 +142,7 @@ flowchart LR
 - **Who may see a tile is one function** (`admit` in `access.rs`), for one person and for thousands. What is refused looks like what does not exist.
 - **Only a person in the page, with a session, changes who sees something**, allows a routine, lets an app in or makes a token. No agent, script or app reaches those routes.
 - **What an agent proposes waits for a yes**: a routine or a change of one, a package, contents for a tile, a question to others, a change of the person's settings.
+- **What another person wishes for waits for the owner's press.** No text of somebody else's starts an agent. The owner reads it, hands it on, and what comes of it is theirs alone until they give it to everybody.
 - **What decides who may do what cannot be proposed at all**: sharing, how much of the internet an agent has, signing in, apps with access. An agent can hand over the page of the settings where that is decided, and no more.
 - **An agent asks for a key by its name.** The page draws the field, outside any tile and only for a key that a tile of the person's names. The value goes from there to the workspace or the connector as from the settings, and nothing about it passes the chat.
 

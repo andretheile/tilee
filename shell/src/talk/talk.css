@@ -18,7 +18,7 @@
   flex-direction: column;
   gap: 8px;
   min-height: 0;
-  padding: max(14px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  padding: calc(14px + env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
   background: var(--board-bg);
 }
 
@@ -437,7 +437,7 @@
     clip-path: none;
     align-items: center;
     gap: 6px;
-    padding: max(6px, env(safe-area-inset-top)) 8px 6px;
+    padding: calc(14px + env(safe-area-inset-top)) 8px 6px;
   }
 
   .talk-head .icon-button,

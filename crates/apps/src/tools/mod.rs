@@ -1,4 +1,4 @@
-//! What an app can have done on a board: twelve tools, which its language model chooses by what each says of itself.
+//! What an app can have done on a board: thirteen tools, which its language model chooses by what each says of itself.
 //!
 //! A tool uses the board as somebody outside does, by the hub's own routes ([`Call::ask`]). So all holds for an app that
 //! holds there: who may do what, how much, and who is told. Around them go only reads that no route has for an app: which tiles
@@ -9,6 +9,7 @@
 //! while one goes on a page account that the person manages, whose agents mostly have the person's own account, nothing at all.
 
 pub(crate) mod assistant;
+mod changes;
 mod routines;
 mod schema;
 mod text;

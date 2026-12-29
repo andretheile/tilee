@@ -13,7 +13,7 @@
 
 </div>
 
-> **Status: beta, version 0.6.10.** Things still change from one version to the next, and nothing on a server that runs Tilee is safe from loss. Try ready-made tiles in the [gallery](https://tilee.app/gallery) without an account, sign up at [tilee.app](https://tilee.app) while it has places, or run Tilee yourself.
+> **Status: beta, version 0.6.11.** Things still change from one version to the next, and nothing on a server that runs Tilee is safe from loss. Try ready-made tiles in the [gallery](https://tilee.app/gallery) without an account, sign up at [tilee.app](https://tilee.app) while it has places, or run Tilee yourself.
 
 ## What it is
 
@@ -53,6 +53,7 @@ Tilee is a board of **tiles**. A tile is an app made for one situation in your l
 
 - **Share one tile, not your board:** with one person by their handle, with a list of people, with everyone on your server, or by a public link. You choose who can look and who can tick and add.
 - **Ask the others.** "Who can drive on Saturday?" is answered with one press, and a yes can enter itself in the tile.
+- **Wish for a change.** Whoever has your tile says what is missing. Your builder makes it with one press of yours, you look at it first, and then everybody has it.
 - **See what changed.** A tile says "Mira added 3 things" since you last looked.
 - **What must fit.** Give your assistant a rule, such as "every match has four cars". From then on the server checks it without AI and tells you in Today what does not fit.
 
