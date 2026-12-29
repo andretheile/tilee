@@ -8,7 +8,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { contextOf, modelName, order } from '../harnesses/compare.mjs';
-import { config, line, options, permissions, titled } from '../harnesses/opencode.mjs';
+import { config, line, options, permissions, SEARCH, titled } from '../harnesses/opencode.mjs';
 
 const MODEL = { url: 'http://host.docker.internal:8080/v1', name: 'a-model', context: 65_536, output: 16_384 };
 /** What the runner allows a run of the assistant without the internet (crates/runner/src/agents/opencode.rs). */
@@ -26,10 +26,10 @@ describe('OpenCode in a workspace', () => {
     ]);
   });
 
-  it('has no search of the web in either: the first offers a local model none', () => {
-    const effect = (rules) => Object.fromEntries(permissions(rules).map((rule) => [rule.action, rule.effect]));
-    const { webfetch, websearch } = effect({ ...RULES, webfetch: 'allow', websearch: 'allow' });
-    assert.deepEqual([webfetch, websearch], ['allow', 'deny']);
+  it('searches the web where the rules allow it, with the same service in both', () => {
+    const open = config(2, MODEL, { ...RULES, webfetch: 'allow', websearch: 'allow' });
+    assert.deepEqual(open.permissions.filter(({ effect }) => effect === 'allow').map(({ action }) => action).slice(-2), ['webfetch', 'websearch']);
+    assert.deepEqual(open.websearch, { provider: SEARCH });
   });
 
   it('has the same model in both', () => {
@@ -81,7 +81,7 @@ class AIAgent:
         self.given["tool_complete_callback"]("call_1", "terminal", {"command": "ls"}, json.dumps({"output": "", "exit_code": -1 if wrong else 2, "error": "no shell" if wrong else None}))
         if "[fails]" in prompt:
             return {"messages": messages, "failed": True, "error": "no answer", "final_response": None}
-        said = [self.given["enabled_toolsets"], self.given["model"], self.given["reasoning_config"], len(messages), self.given["disabled_toolsets"]]
+        said = [self.given["enabled_toolsets"], self.given["model"], self.given["reasoning_config"], len(messages)]
         return {"messages": [*messages, {"role": "assistant", "content": "Done."}], "failed": False, "final_response": json.dumps(said), "last_prompt_tokens": 12}
 `,
       'harness/model.json': JSON.stringify(MODEL),
@@ -127,13 +127,13 @@ sys.exit(module.main(sys.argv[3:]))
     assert.deepEqual([begin.providerID, begin.modelID], ['local', 'a-model']);
     // A command that ended with another code than 0 is no tool that went wrong.
     assert.deepEqual([used.callID, used.tool, used.state], ['call_1', 'bash', { input: { command: 'ls' }, status: 'completed' }]);
-    assert.deepEqual(JSON.parse(last.text), [['terminal', 'todo'], 'a-model', { enabled: true }, 1, ['search']]);
+    assert.deepEqual(JSON.parse(last.text), [['terminal', 'todo'], 'a-model', { enabled: true }, 1]);
     assert.deepEqual([end.reason, end.tokens.input], ['stop', 12]);
   });
 
   it('reads pages only where the rules let it, and thinks as hard as it is told', async () => {
     const { lines } = await run('Hello', ['--variant', 'low'], { rules: { ...RULES, webfetch: 'allow' } });
-    assert.deepEqual(JSON.parse(lines.at(-2).part.text), [['terminal', 'todo', 'web'], 'a-model', { enabled: true, effort: 'low' }, 1, ['search']]);
+    assert.deepEqual(JSON.parse(lines.at(-2).part.text), [['terminal', 'todo', 'web'], 'a-model', { enabled: true, effort: 'low' }, 1]);
   });
 
   it('goes on with a conversation, and with none that it does not know', async () => {

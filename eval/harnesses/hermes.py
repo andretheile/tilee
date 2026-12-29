@@ -17,7 +17,7 @@ from pathlib import Path
 HERMES = Path("/opt/hermes")
 HARNESS = Path("/opt/harness")
 # What Hermes calls its tools, in the words of OpenCode 1.19.
-TOOLS = {"terminal": "bash", "todo_list": "todowrite", "web_extract": "webfetch"}
+TOOLS = {"terminal": "bash", "todo_list": "todowrite", "web_extract": "webfetch", "web_search": "websearch"}
 
 
 def options(args):
@@ -105,6 +105,8 @@ def run(args, out):
         # It would put its list of steps behind a search for tools, which pays with dozens of them. With the few that it has here
         # the search is most of what the model sees, and a small one calls nothing else.
         "tools": {"tool_search": {"enabled": "off"}},
+        # The search that both OpenCodes have here (opencode.mjs). By itself it would go on to another when Exa has enough of it.
+        "web": {"backend": "exa", "provider_tier": {"exa": "free", "parallel": "paid", "firecrawl": "paid", "keenable": "paid"}},
     }
     (home / "config.yaml").write_text(json.dumps(settings))
     os.environ.update(
@@ -131,8 +133,6 @@ def run(args, out):
         max_tokens=model["output"],
         quiet_mode=True,
         enabled_toolsets=toolsets(json.loads(os.environ.get("OPENCODE_PERMISSION", "{}"))),
-        # Pages can be read where the rules say so, but not searched for: OpenCode 1.19 offers a local model no search.
-        disabled_toolsets=["search"],
         reasoning_config=thinking(asked.variant),
         skip_context_files=True,
         skip_memory=True,

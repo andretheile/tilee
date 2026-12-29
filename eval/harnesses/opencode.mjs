@@ -13,15 +13,17 @@ import { parseArgs } from 'node:util';
 const ACTIONS = { shell: 'bash', subagent: 'task' };
 /** Rules of the first that the second knows nothing of. It has nothing that ends a call made three times. */
 const GONE = ['doom_loop'];
-/** What the first does not offer the model whatever its rules allow, as a local model comes with no search of the web. */
-const NEVER = ['websearch'];
+
+/**
+ * Who searches the web where the rules allow it: Exa, which all three harnesses know and which asks for no key. By itself the
+ * first offers a local model no search, and the second takes one of several by chance.
+ */
+export const SEARCH = 'exa';
 
 /** The rules of the first as those of the second. In both the last that fits decides. */
 export function permissions(rules) {
   const action = (name) => Object.keys(ACTIONS).find((its) => ACTIONS[its] === name) ?? name;
-  return Object.entries(rules)
-    .filter(([name]) => !GONE.includes(name))
-    .map(([name, effect]) => ({ action: action(name), resource: '*', effect: NEVER.includes(name) ? 'deny' : effect }));
+  return Object.entries(rules).filter(([name]) => !GONE.includes(name)).map(([name, effect]) => ({ action: action(name), resource: '*', effect }));
 }
 
 /** The settings with the model, as each of the two reads them. */
@@ -41,6 +43,7 @@ export function config(version, model, rules) {
     // The first has its list of steps from the beginning, the second only when asked for it.
     experimental: { todo: true },
     permissions: permissions(rules),
+    websearch: { provider: SEARCH },
     providers: { local: { name: 'Local', package: '@opencode/ai/providers/openai-compatible', settings: { baseURL: model.url, apiKey: 'none' }, models: { [model.name]: itself } } },
   };
 }
@@ -79,6 +82,7 @@ function main(args) {
   const its = isRun && version === 2 ? options(titled(args).slice(1)) : { args: titled(args) };
   const settings = config(version, model, JSON.parse(process.env.OPENCODE_PERMISSION ?? '{}'));
   const env = { ...process.env, OPENCODE_CONFIG_CONTENT: JSON.stringify(settings) };
+  if (version === 1) Object.assign(env, { OPENCODE_ENABLE_EXA: '1', OPENCODE_WEBSEARCH_PROVIDER: SEARCH });
   if (version === 2) {
     // It writes where its settings are, and its sessions are not those of the first.
     const home = `${process.env.HOME}/.local/share/opencode-2`;

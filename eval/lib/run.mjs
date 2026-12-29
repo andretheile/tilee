@@ -360,7 +360,7 @@ const wantsLanguages = (task) => task.checks.some((c) => c.check === 'languages'
  */
 export async function runTask(hub, session, rawTask, rep, log, options = {}) {
   const task = resolveTask(rawTask, dateIn(session.timeZone));
-  const base = { task: task.id, job: task.job, level: task.level, rep };
+  const base = { task: task.id, job: task.job, level: task.level, ...(task.needs && { needs: task.needs }), rep };
   let baseline;
   try {
     // The agents answer in the account's language (the page saves the browser's at the first

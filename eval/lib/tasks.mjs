@@ -8,8 +8,9 @@
 //
 // A task has a level: 1 one tile and one step, 2 two tiles or a step that needs thought or a
 // follow-up, 3 a script, a routine or the database. It sends one `message`, or `messages` one after
-// another in the same conversation. `needs` names what it needs beyond the workspace ("internet"),
-// and `look` the steps a browser takes in the tile when the benchmark runs with --look (look.mjs).
+// another in the same conversation. `needs` names what it needs beyond the workspace: "internet" for a
+// service that a tile's script asks, "search" for an answer that has to be looked for in the web. `look`
+// has the steps a browser takes in the tile when the benchmark runs with --look (look.mjs).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,7 +19,7 @@ import { resolveDates } from './dates.mjs';
 
 export const JOBS = ['builder', 'assistant'];
 export const LEVELS = [1, 2, 3];
-export const NEEDS = ['internet'];
+export const NEEDS = ['internet', 'search'];
 const NUMBER_VARS = ['@week-number', '@day-of-year'];
 const ROLES = ['button', 'checkbox', 'switch', 'textbox', 'link', 'radio', 'combobox', 'spinbutton', 'listitem', 'heading', 'tab', 'menuitem', 'option'];
 const ID = /^[a-z0-9][a-z0-9-]{0,59}$/;

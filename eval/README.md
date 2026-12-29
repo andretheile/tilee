@@ -127,7 +127,7 @@ node eval/bench.mjs table                       # every file in eval/results/
 node eval/bench.mjs table eval/results/2027-*.json
 ```
 
-prints one table and writes it to `eval/RESULTS.md`: per label (files with the same label count together), the share of task runs passed for each job and, after it, per level ("L1 9/9, L2 4/8"; a result written before tasks had levels takes each task's level from its task file), for the builder also how many of its runs offered the gallery first, as "2× gallery first", and asked for a look at a tile, as "5× looked", what a person could not read or reach on its tiles with `--look`, as "0.4 a tile, 5/8 without", the median time of a run, the median time to the first words, and the tasks that failed, with how often. A task that did not start (its board could not be set up, a task that needs the internet found none, the hub refused the message, for instance because the workspace was offline or the agent signed out), or that the benchmark itself made fail, is not counted against the agent: it shows as "not run".
+prints one table and writes it to `eval/RESULTS.md`: per label (files with the same label count together), the share of task runs passed for each job and, after it, per level ("L1 9/9, L2 4/8"; a result written before tasks had levels takes each task's level from its task file), for the builder also how many of its runs offered the gallery first, as "2× gallery first", and asked for a look at a tile, as "5× looked", what a person could not read or reach on its tiles with `--look`, as "0.4 a tile, 5/8 without", the tasks whose answer has to be looked for in the web, which count for neither job, the median time of a run, the median time to the first words, and the tasks that failed, with how often. A task that did not start (its board could not be set up, a task that needs the internet found none, the hub refused the message, for instance because the workspace was offline or the agent signed out), or that the benchmark itself made fail, is not counted against the agent: it shows as "not run".
 
 ## The tasks
 
@@ -185,7 +185,7 @@ A task is a JSON file in `tasks/` named `<id>.json`:
 }
 ```
 
-- `level` is 1, 2 or 3 (above). `needs` (optional) lists what the task needs beyond the workspace: `internet`.
+- `level` is 1, 2 or 3 (above). `needs` (optional) lists what the task needs beyond the workspace: `internet` for a service that a tile's script asks, `search` for an answer that has to be looked for in the web. The table counts the tasks with `search` apart.
 - `message`, or `messages`: a list of up to five sent one after another in the same conversation.
 - `vars` are date tokens as the gallery's examples have them (`@today+3d`, `@week+1w`, `@month+1m`, `@today-30y+2d`; see `lib/dates.mjs`), or `@week-number` (today's ISO calendar week) and `@day-of-year`. `{name}` in the messages, the data, the checks and the look becomes the date `YYYY-MM-DD` (or the number), `{name:long}` the date in words. A token as a whole string in the data is made a date too.
 - `tiles` names the gallery starters the board starts with (`gallery/starters/<name>`) and the data each gets; `lang` (`en`, the default, or `de`) is the language of the starters and of the message, and the account's language is set to it for the task (the agents answer in the account's language, which the page saves from the browser at the first sign-in); at the end the account gets back the language it had.
