@@ -146,6 +146,7 @@ wait`, { database: true });
     expect((await run())?.state).toBe('running');
     await workspace.start();
     expect(await ended()).toMatchObject({ id, state: 'failed', messageSaid: { code: 'job.restarted' } });
-    expect(await workspace.asRoot('cat /home/runner/.board-runner/jobs.json')).toMatch(/"started": *\[\]/);
+    // The runner writes down that nothing is left to tell once the server has heard it, so the page can know it first.
+    await waitFor(async () => /"started": *\[\]/.test(await workspace.asRoot('cat /home/runner/.board-runner/jobs.json')));
   });
 });
