@@ -96,12 +96,14 @@ async function machine(workspaces: Array<{ handle: string; env?: Record<string, 
         const handle = /^board-ws-(.+)$/.exec(name)?.[1];
         const token = handle ? tokenOf(handle) : undefined;
         if (!handle || !token || reportedFor.get(handle) === c.id || !c.running) continue;
-        reportedFor.set(handle, c.id);
         const how = runner[handle] ?? 'report';
-        if (how === 'silent') continue;
-        if (opts.room && provisioned) await connects(handle, token);
-        const res = await world.request('PUT', '/api/workspace/agents', { token, body: how === 'lost' ? SIGNED_OUT : REPORT });
-        if (res.status !== 200) problems.push(`the report of ${handle}: ${res.status}`);
+        if (how !== 'silent') {
+          if (opts.room && provisioned) await connects(handle, token);
+          const res = await world.request('PUT', '/api/workspace/agents', { token, body: how === 'lost' ? SIGNED_OUT : REPORT });
+          if (res.status !== 200) problems.push(`the report of ${handle}: ${res.status}`);
+        }
+        // Not before the server has it: a runner that connects to a workspace put to sleep meanwhile wakes it.
+        reportedFor.set(handle, c.id);
       }
     } finally {
       playing = false;
