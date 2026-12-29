@@ -295,6 +295,12 @@ button.tile-action {
   background: transparent;
 }
 
+/* Until its page has drawn: a browser lays a ground of its own under a page that is light in a page that is dark, and an empty page is
+   light. So Safari showed every tile white while a dark board loaded. Light in light has no ground, and the tile's own colour shows. */
+.widget-frame[data-coming] {
+  color-scheme: light;
+}
+
 .tile[data-state='error']:not([data-missing]) {
   border-style: dashed;
   border-color: color-mix(in srgb, var(--board-danger) 45%, var(--board-border));

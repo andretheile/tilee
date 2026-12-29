@@ -50,6 +50,15 @@
    * What every tile gets before its own styles: the board's type on the body, tabular figures, a
    * type scale, two spacing steps and a few parts (`t-` classes). It sits in the cascade layer
    * `board`, which comes first and so loses to every rule the tile writes itself, layered or not.
+   *
+   * The cover does not scroll in its frame, also where its page is longer than the tile: the browser
+   * passes a swipe that nothing in the frame can take on to the board, so a finger that starts on a
+   * tile scrolls the board. Nothing on the cover keeps a swipe from going on to the board either.
+   *
+   * `data-coming`: the page has not been given its data. It is see-through then, and the board's plain
+   * tile shows in its place, not a "nothing here yet" for data that is on its way. And it is light,
+   * whatever the look, as the board's page has the frame meanwhile (tile.css): only where the two
+   * differ does the browser lay a ground of its own under the frame, which is white.
    */
   var BASE_CSS = `@layer board {
   :root {
@@ -224,9 +233,6 @@
   /* A press on a free spot of the cover opens the tile: the pointer says so there. */
   :root[data-view='cover'] body { cursor: pointer; }
   :root[data-view='cover'] :is(input, textarea, select, [contenteditable]:not([contenteditable='false']), [data-no-open]) { cursor: auto; }
-  /* The cover does not scroll in its frame, also where its page is longer than the tile: the browser
-     passes a swipe that nothing in the frame can take on to the board, so a finger that starts on a
-     tile scrolls the board. Nothing on the cover keeps a swipe from going on to the board either. */
   :root[data-view='cover'], :root[data-view='cover'] body { overflow: hidden !important; }
   :root[data-view='cover'], :root[data-view='cover'] * { overscroll-behavior: auto !important; }
   /* A cover that stands still (standStill) is at once where its motion ends. */
@@ -234,6 +240,7 @@
     animation-duration: 0.001ms !important; animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important; scroll-behavior: auto !important;
   }
+  :root[data-coming] { opacity: 0; color-scheme: light !important; }
 }`;
 
   /**
@@ -1649,6 +1656,7 @@
   // Before the tile's own page is parsed, so that nothing of the other view is ever painted.
   if (VIEW) root.setAttribute('data-view', VIEW);
   if (STILL) standStill();
+  if (shell !== window) root.dataset.coming = '';
   applyTheme(state.theme);
 
   window.addEventListener('message', function (event) {
@@ -1674,8 +1682,11 @@
         waitingForInit.splice(0).forEach(function (resolve) {
           resolve();
         });
+        delete root.dataset.coming;
         watchEmpty();
         if (VIEW === 'cover' || message.fit) watchExtent();
+        // By script: as a CSS animation it came a tenth of a second later in Safari's engine.
+        if (!STILL && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) document.body.animate({ opacity: [0, 1] }, { duration: 160, easing: 'ease-out' });
         break;
       case 'board:people':
         if (state.initialized) receivePeople(message.people);
@@ -1726,6 +1737,8 @@
         receiveLook(message.look);
         receiveTheme(message.theme);
         fitAll();
+        // Said before its data: that takes long, and it shows itself without.
+        delete root.dataset.coming;
         break;
       case 'board:fonts':
         receiveFonts(message.fonts);

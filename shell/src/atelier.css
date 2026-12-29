@@ -44,6 +44,8 @@
 }
 
 :root[data-mode='dark'] {
+  /* For a board that is always dark on a light system, from the first script (early.ts) until the page has its tokens. */
+  --board-bg: #0c0d10;
   --tile-rim: inset 0 1px 0 rgb(255 248 236 / 0.06);
 }
 

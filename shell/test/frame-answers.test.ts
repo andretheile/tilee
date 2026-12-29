@@ -36,7 +36,7 @@ type Told = { type: string } & Record<string, unknown>;
 function open(terms: Partial<FrameTerms> = {}, shown: Partial<FrameNow> = {}, more: Partial<DataSource> = {}) {
   const told: Told[] = [];
   const window = { postMessage: (message: Told) => void told.push(message) };
-  const element = { contentWindow: window, closest: () => null, blur: vi.fn(), matches: () => true } as unknown as HTMLIFrameElement;
+  const element = { contentWindow: window, closest: () => null, blur: vi.fn(), matches: () => true, removeAttribute: vi.fn() } as unknown as HTMLIFrameElement;
   let entry: DataEntry = { data: { n: 1 }, updatedAt: 'one', by: { id: 'mira', name: 'Mira' } as never };
   let news: (entry: DataEntry) => void = () => {};
   const source: DataSource = {
@@ -129,6 +129,24 @@ describe('a frame that starts', () => {
     expect(frame.since()).toEqual([]);
   });
 
+  it('is told how it looks where its data takes long, so that it shows itself without', async () => {
+    vi.useFakeTimers();
+    let give = (_: DataEntry) => {};
+    const slow = open({}, {}, { ensureData: () => new Promise((resolve) => (give = resolve)) });
+    slow.says({ type: 'board:ready' });
+    vi.advanceTimersByTime(999);
+    expect(slow.since()).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(slow.since()).toMatchObject([{ type: 'board:theme', theme: DARK }]);
+    give({ data: { n: 1 }, updatedAt: 'one' });
+    await settled();
+    expect(slow.since()[0]).toMatchObject({ type: 'board:init', data: { n: 1 } });
+    const quick = open();
+    await quick.start();
+    vi.advanceTimersByTime(5000);
+    expect(quick.since()).toEqual([]);
+  });
+
   it('says whether it is empty and what it draws only after it was answered, and what it draws only of a cover', async () => {
     const onEmpty = vi.fn();
     const onExtent = vi.fn();
@@ -138,7 +156,9 @@ describe('a frame that starts', () => {
     cover.says(extent);
     expect([onEmpty.mock.calls, onExtent.mock.calls]).toEqual([[], []]);
     await cover.start();
+    expect(cover.element.removeAttribute).not.toHaveBeenCalled();
     cover.says({ type: 'board:empty', empty: true });
+    expect(cover.element.removeAttribute).toHaveBeenCalledWith('data-coming');
     cover.says(extent);
     expect([onEmpty.mock.calls, onExtent.mock.calls]).toEqual([[[true]], [[{ top: 0, bottom: 40, more: false, cut: false }]]]);
     const whole = open({ cover: false }, { onExtent });
