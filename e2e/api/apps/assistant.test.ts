@@ -174,6 +174,7 @@ test('while a routine runs, an app leaves alone what others see', async () => {
   const held = await tool('write_tile_data', { tile: 'notes', data: { text: 'hi' }, base: null });
   expect([held.structuredContent.error.code, held.content[0]!.text]).toEqual(['held_by_run', expect.stringMatching(/^One of your board's own agent runs is going right now; .* \[held_by_run\]$/)]);
   expect(await code('read_tile_data', { tile: '@bob/todo' })).toBe('held_by_run');
+  expect(await code('change_tile_data', { tile: 'notes', changes: [{ op: 'add', path: '', value: {} }], base: null })).toBe('held_by_run');
   expect(await code('ask_assistant', { message: 'hi', wait_seconds: 0 })).toBe('assistant_busy');
   expect(await code('write_tile_data', { tile: 'todo', data: { a: 1 }, base: null })).toBe('done');
   expect(await code('set_today_entry', { tile: 'todo', reason: 'x', until: until() })).toBe('done');
@@ -212,6 +213,7 @@ test('while a page account works that the person manages, their apps do nothing'
   const calls: [string, Record<string, unknown>][] = [
     ['list_tiles', {}],
     ['read_tile_data', { tile: 'todo' }],
+    ['change_tile_data', { tile: 'todo', changes: [{ op: 'add', path: '/a', value: 2 }], base: null }],
     ['write_tile_data', { tile: 'todo', data: { a: 2 }, base: null }],
     ['read_today', {}],
     ['set_today_entry', { tile: 'todo', reason: 'look', until: until() }],
