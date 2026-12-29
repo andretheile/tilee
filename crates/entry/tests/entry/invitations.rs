@@ -293,8 +293,13 @@ async fn an_operator_makes_one_on_the_server_itself() {
     assert_eq!((&list[0]["madeBy"], &list[0]["handle"], &list[0]["note"]), (&json!(null), &json!("nora"), &json!("Nora, from work")));
 
     let long = "x".repeat(81);
-    for (words, says) in [(vec!["--take-listed"], "--take-listed goes with --handle <handle>"), (vec!["--anew"], "--anew goes with --handle <handle>"), (vec!["--note", &long], "--note: "), (vec!["--note"], "--note"), (vec!["nora"], "")]
-    {
+    for (words, says) in [
+        (vec!["--take-listed"], "--take-listed goes with --handle <handle>"),
+        (vec!["--anew"], "--anew goes with --handle <handle>"),
+        (vec!["--note", &long], "--note: "),
+        (vec!["--note"], "--note"),
+        (vec!["nora"], ""),
+    ] {
         let (code, _, said) = world.admin(&[&["invite"], &words[..]].concat()).await;
         assert!(code == 2 && said.starts_with(says), "{words:?} {said}");
     }

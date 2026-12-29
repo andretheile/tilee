@@ -5886,6 +5886,8 @@ export type Talks = {
   model: string | null;
   /** The computer that has it is not there at the moment. */
   away: boolean;
+  /** That computer still gets it for the first time, so it has never answered yet. */
+  comes: boolean;
   talks: Array<Talk>;
 };
 

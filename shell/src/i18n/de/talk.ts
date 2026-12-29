@@ -33,6 +33,8 @@ export const talk = {
   // --- Das Eingabefeld ---
   'The computer that answers is switched off or asleep. Your question waits for you to ask it again once it is back.':
     'Der Computer, der antwortet, ist ausgeschaltet oder schläft. Stell deine Frage nochmal, sobald er wieder da ist.',
+  'The computer that answers is still fetching its model, which can take an hour. Ask your question after that.':
+    'Der Computer, der antwortet, holt noch sein Modell, das kann eine Stunde dauern. Stell deine Frage danach.',
   Message: 'Nachricht',
   'Ask something': 'Frag etwas',
   'Thinks before it answers: better for hard questions, and slower.': 'Denkt nach, bevor es antwortet: besser bei schweren Fragen, dafür langsamer.',
