@@ -782,9 +782,13 @@ curl_entry() {
   shift 2
   curl --silent --show-error --max-time 10 --output /dev/null --resolve "$name:443:$at" --resolve "$name:8443:$at" "$@"
 }
+# Somebody took this machine off the list at Tailscale, say: no waiting helps then.
+is_signed_out() { [[ "$(tunnel_says BackendState)" == NeedsLogin ]]; }
+is_decided() { answers_outside one || is_signed_out; }
 # Waits for up to $1 seconds until one brings people here, and then for two minutes at most for the others.
 comes_through() {
-  patiently "$1" answers_outside one || return 1
+  patiently "$1" is_decided || return 1
+  if is_signed_out; then return 1; fi
   patiently "$(($1 < 120 ? $1 : 120))" answers_outside each || true
 }
 # The same for a name that is new, which takes so long that people think it is broken. It is shown all the while how far it
@@ -866,6 +870,11 @@ reachable() {
       ;;
     tailscale)
       if ! { if (($1 > 300)); then opens_up "$1"; else step "Trying the way in to $(url_now) from the internet" "Probiere den Weg aus dem Internet zu $(url_now)" comes_through "$1"; fi; }; then
+        if is_signed_out; then
+          say "✗ Tailscale no longer knows this computer, so nobody gets in from outside. Sign it in again with $(command_or_menu setup "" "Change how people get to it" "Ändern, wie alle hierher kommen")." \
+            "✗ Tailscale kennt diesen Rechner nicht mehr, also kommt niemand von außen herein. Melde ihn neu an mit $(command_or_menu setup "" "Change how people get to it" "Ändern, wie alle hierher kommen")."
+          return 1
+        fi
         say "✗ $(url_now) cannot be reached yet. That can be Tailscale's, or your connection's: look again in an hour with $(command_or_menu check "" "Check whether everything works" "Prüfen, ob alles geht")." \
           "✗ $(url_now) ist noch nicht erreichbar. Das kann an Tailscale liegen oder an deinem Anschluss: Sieh in einer Stunde noch einmal nach, mit $(command_or_menu check "" "Check whether everything works" "Prüfen, ob alles geht")."
         return 1
@@ -1423,32 +1432,40 @@ open_shell() {
 }
 
 menu() {
-  local answers=() does=() who english="" german=""
+  local answers=() does=() who old new english="" german=""
   # What a command is called here, in English and German.
   offer() {
     does+=("$1")
     answers+=("$2" "$3")
   }
+  old="$(version_of "$FOLDER")"
+  new="$(version_of "$RELEASE")"
+  # This program is of a later release than the server, which lacks what came since.
+  if [[ "$(newer_of "$old" "$new")" == "$old" ]]; then new=""; fi
+  if [[ -n "$new" ]]; then
+    offer update "Update it" "Aktualisieren"
+    english=" Version $new is out." german=" Version $new ist da."
+  fi
   who="$(still_to_come)"
   if [[ -n "$who" ]]; then
     offer own "Make my own account: $who" "Mein eigenes Konto anlegen: $who"
-    english=" You have no account there yet." german=" Du hast dort noch kein Konto."
+    english+=" You have no account there yet." german+=" Du hast dort noch kein Konto."
   fi
   offer check "Check whether everything works" "Prüfen, ob alles geht"
   offer invite "Invite somebody" "Jemanden einladen"
   offer password "Somebody forgot their password" "Jemand hat das Passwort vergessen"
-  if brings_ai; then offer computer "This computer as the AI" "Dieser Rechner als KI"; fi
+  if brings_ai && [[ -z "$new" ]]; then offer computer "This computer as the AI" "Dieser Rechner als KI"; fi
   offer ai "Connect an AI for somebody" "Für jemanden eine KI verbinden"
   offer setup "Change how people get to it" "Ändern, wie alle hierher kommen"
   offer backup "Back up now" "Jetzt sichern"
-  offer update "Update it" "Aktualisieren"
+  if [[ -z "$new" ]]; then offer update "Update it" "Aktualisieren"; fi
   offer remove "Remove Tilee completely" "Tilee ganz entfernen"
   # Somebody with a window has it closed instead, and no terminal.
   if [[ -z "$TALK" ]]; then
     offer shell "A shell, for everything else" "Eine Shell, für alles andere"
     offer nothing "Nothing" "Nichts"
   fi
-  choose "Your Tilee $(version_of "$FOLDER") is at $(url_now).$english What next?" "Dein Tilee $(version_of "$FOLDER") ist unter $(url_now).$german Was möchtest du?" 1 "${answers[@]}"
+  choose "Your Tilee $old is at $(url_now).$english What next?" "Dein Tilee $old ist unter $(url_now).$german Was möchtest du?" 1 "${answers[@]}"
   case "${does[$((ANSWER - 1))]}" in
     own) own_account "$who" ;;
     check) check ;;

@@ -13,6 +13,9 @@ use crate::said::Said;
 const BYTES_A_TOKEN: usize = 3;
 /// No event of an answer is as long.
 const EVENT_MOST: usize = 1024 * 1024;
+/// The models that think before every answer and can only be asked for how much, by a part of their names. Told not to think at
+/// all, they think as when nothing is said, and Muse does that as hard as it can.
+const ALWAYS_THINK: [&str; 2] = ["muse", "gpt-oss"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Speaker {
@@ -27,9 +30,10 @@ pub struct Conversation {
     pub before: String,
     /// The last line is the person's. What does not fit any more is left out from the beginning.
     pub lines: Vec<(Speaker, String)>,
-    /// It may think before it answers, which takes a multiple of the time.
+    /// It may think before it answers, which takes a multiple of the time. A model that always thinks does so either way, and
+    /// more with this.
     pub thinks: bool,
-    /// The most tokens of the answer, if that is to be a short one.
+    /// The most tokens of the answer and of what it thinks before, if that is to be a short one.
     pub most: Option<u32>,
 }
 
@@ -62,13 +66,16 @@ impl Conversation {
             let role = if speaker == Speaker::Person { "user" } else { "assistant" };
             json!({ "role": role, "content": text })
         }));
-        let mut body = json!({
-            "model": name, "messages": messages, "stream": true, "max_tokens": self.most.map_or(answer, |most| most.min(answer)),
+        let mut body = json!({ "model": name, "messages": messages, "stream": true, "max_tokens": self.most.map_or(answer, |most| most.min(answer)) });
+        let name = name.to_ascii_lowercase();
+        if ALWAYS_THINK.iter().any(|always| name.contains(always)) {
+            body["reasoning_effort"] = if self.thinks { "high" } else { "low" }.into();
+        } else {
             // Programs know the one or the other, and pass over what they do not know.
-            "chat_template_kwargs": { "enable_thinking": self.thinks },
-        });
-        if !self.thinks {
-            body["reasoning_effort"] = "none".into();
+            body["chat_template_kwargs"] = json!({ "enable_thinking": self.thinks });
+            if !self.thinks {
+                body["reasoning_effort"] = "none".into();
+            }
         }
         Ok(serde_json::to_vec(&body)?)
     }
@@ -170,22 +177,34 @@ mod tests {
         said.iter().map(|(speaker, text)| (*speaker, (*text).to_owned())).collect()
     }
 
-    fn asked(said: &[(Speaker, &str)], thinks: bool, most: Option<u32>) -> Value {
+    fn asked(name: &str, said: &[(Speaker, &str)], thinks: bool, most: Option<u32>) -> Value {
         let conversation = Conversation { before: "Be kind.".into(), lines: lines(said), thinks, most };
-        serde_json::from_slice(&conversation.asked("m", 100, 25).unwrap()).unwrap()
+        serde_json::from_slice(&conversation.asked(name, 100, 25).unwrap()).unwrap()
     }
 
     #[test]
     fn it_is_asked_for_an_answer_with_thoughts_or_without() {
-        let body = asked(&[(Person, "Hello")], false, None);
+        let body = asked("m", &[(Person, "Hello")], false, None);
         let expected = json!({
             "model": "m", "messages": [{ "role": "system", "content": "Be kind." }, { "role": "user", "content": "Hello" }], "stream": true, "max_tokens": 25,
             "chat_template_kwargs": { "enable_thinking": false }, "reasoning_effort": "none",
         });
         assert_eq!(body, expected);
-        let body = asked(&[(Person, "Hello")], true, Some(10));
+        let body = asked("m", &[(Person, "Hello")], true, Some(10));
         assert_eq!((&body["reasoning_effort"], &body["chat_template_kwargs"]["enable_thinking"], &body["max_tokens"]), (&Value::Null, &json!(true), &json!(10)));
-        assert_eq!(asked(&[(Person, "Hello")], true, Some(100))["max_tokens"], 25);
+        assert_eq!(asked("m", &[(Person, "Hello")], true, Some(100))["max_tokens"], 25);
+    }
+
+    #[test]
+    fn a_model_that_always_thinks_is_asked_for_little_or_for_much() {
+        for name in ["Muse-Glimmer-1.5-30B-3bit", "meta/muse-glimmer:30b", "openai/gpt-oss-20b"] {
+            let effort = |thinks| {
+                let body = asked(name, &[(Person, "Hello")], thinks, None);
+                assert!(body.get("chat_template_kwargs").is_none(), "{name}");
+                body["reasoning_effort"].clone()
+            };
+            assert_eq!([effort(false), effort(true)], ["low", "high"], "{name}");
+        }
     }
 
     #[test]

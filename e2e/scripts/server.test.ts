@@ -171,6 +171,15 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
       expect(flowing(none.out)).toContain('Keep this link: it is your own way in, and opens as soon as that address works.');
     });
 
+    it('through the tunnel: does not wait for a machine that was taken off the list at Tailscale', () => {
+      const machine = new Machine();
+      expect(machine.run([], ['1', '1', 'ann', '']).code).toBe(0);
+      machine.change({ hangUp: ['203.0.113.1', '203.0.113.2', '203.0.113.3'], tunnel: { ...machine.state.tunnel, running: false } });
+      const { code, out } = machine.run(['check'], [], { TILEE_PATIENCE: '3600' });
+      expect(code).toBe(1);
+      expect(flowing(out)).toContain('✗ Tailscale no longer knows this computer, so nobody gets in from outside. Sign it in again with the command setup.');
+    });
+
     it('says where a name leads when that is not here, and takes it only on a yes', () => {
       const machine = new Machine({ address: '8.8.4.4', names: { 'old.example.org': ['8.8.8.8'], 'tilee.example.org': ['8.8.4.4'] } });
       const { code, out } = machine.run([], ['', '1', 'no name', 'new.example.org', 'n', 'old.example.org', '', 'tilee.example.org', '', 'ann', '']);
@@ -349,7 +358,7 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
       expect(stuck.code).toBe(1);
       expect(flowing(stuck.out)).toContain('Your link could not be made (see server.log). Try it again.');
       machine.release('0.7.1');
-      const { code, out } = machine.run([], ['1'], { TILEE_IMAGES: 'here' });
+      const { code, out } = machine.run([], ['2'], { TILEE_IMAGES: 'here' });
       expect(code, out).toBe(1);
       expect(flowing(out)).toContain('Your server is updated for that first.');
       expect(flowing(out)).toContain('From version 0.7.0 to 0.7.1.');
@@ -577,6 +586,21 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
       const connected = said(machine.run([], ['4', 'ann', '6', 'No such', 'groq', 'gsk-made-up'], talking).out);
       expect(connected.filter((event) => event.kind === 'secret')).toHaveLength(1);
       expect(lines(machine).filter((call) => call.startsWith('ws '))).toEqual([expect.stringMatching(/ groq$/)]);
+    });
+
+    it('the menu of a later release has the update first, and nothing that the server cannot do yet', () => {
+      const machine = setUp();
+      machine.release('0.7.1');
+      const [menu] = said(machine.run([], [], { ...talking, TILEE_BRINGS_AI: '1' }).out);
+      expect(menu?.text).toBe('Your Tilee 0.7.0 is at http://192.168.1.20:4400. Version 0.7.1 is out. What next?');
+      expect(menu?.answers?.[0]).toBe('Update it');
+      expect(menu?.answers?.filter((answer) => answer === 'Update it')).toHaveLength(1);
+      expect(menu?.answers).toContain('Remove Tilee completely');
+      expect(menu?.answers).not.toContain('This computer as the AI');
+      const { code, out } = machine.run([], ['1'], { TILEE_IMAGES: 'here' });
+      expect(code, out).toBe(0);
+      expect(flowing(out)).toContain('From version 0.7.0 to 0.7.1.');
+      expect(said(machine.run([], [], { ...talking, TILEE_BRINGS_AI: '1' }).out)[0]?.answers).toContain('This computer as the AI');
     });
 
     it('a backup is for the program to take, and does not stay in the volume', () => {

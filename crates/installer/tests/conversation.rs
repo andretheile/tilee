@@ -24,6 +24,7 @@ case "$1 $2" in
   info*) echo "Debian GNU/Linux 13 (trixie)" ;;
   context*) echo unix:///run/user/1000/docker.sock ;;
   "image inspect") echo sha256:5 ;;
+  pull*) if [ -e offline ]; then echo "no such host" >&2; exit 1; fi; echo "$*" >> pulled ;;
   "container ls") if [ -e tilee ]; then echo 7f3a; fi ;;
   run*)
     case "$*" in *"--entrypoint tar"*) printf 'the backup of %s' "$*"; exit 0 ;; esac
@@ -129,7 +130,8 @@ async fn a_whole_conversation() {
     let page = Page::open().await;
     assert_eq!(page.call("begin", json!({ "german": true })).await.0, 204);
     let events = page.until(|event| event["kind"] == "text").await;
-    assert_eq!(events[..2], [json!({ "type": "say", "text": "Hello" }), json!({ "type": "output", "text": "a word of Docker" })]);
+    assert_eq!(events[..2], [json!({ "type": "step", "text": "Hole die neueste Einrichtung" }), json!({ "type": "done" })]);
+    assert_eq!(events[2..4], [json!({ "type": "say", "text": "Hello" }), json!({ "type": "output", "text": "a word of Docker" })]);
     let args = std::fs::read_to_string(page.there().join("args")).unwrap();
     assert!(args.starts_with("run --rm --interactive "), "{args}");
     assert!(args.contains("--env TILEE_TALK=1 --env TILEE_LANGUAGE=de ") && args.trim().ends_with(" ghcr.io/andretheile/tilee-server:latest"), "{args}");
@@ -138,9 +140,9 @@ async fn a_whole_conversation() {
     }
 
     assert_eq!(page.call("answer", json!({ "round": 1, "to": 0, "text": "no question" })).await.0, 409);
-    assert_eq!(page.call("answer", json!({ "round": 1, "to": 2, "text": "ann" })).await.0, 204);
+    assert_eq!(page.call("answer", json!({ "round": 1, "to": 4, "text": "ann" })).await.0, 204);
     page.until(|event| event["kind"] == "secret").await;
-    assert_eq!(page.call("answer", json!({ "round": 1, "to": 4, "text": "sk-made-up" })).await.0, 204);
+    assert_eq!(page.call("answer", json!({ "round": 1, "to": 6, "text": "sk-made-up" })).await.0, 204);
 
     let events = page.until(|event| event["type"] == "end").await;
     assert_eq!(std::fs::read_to_string(page.there().join("answers")).unwrap(), "ann sk-made-up");
@@ -166,7 +168,7 @@ async fn it_knows_whether_there_is_a_tilee_here() {
     page.until(|event| event["kind"] == "text").await;
     assert!(std::fs::read_to_string(page.there().join("args")).unwrap().contains("--env TILEE_LANGUAGE=en "));
     std::fs::remove_file(page.there().join("args")).unwrap();
-    assert_eq!(page.call("back", json!({ "round": 1, "from": 0, "german": true })).await.0, 204);
+    assert_eq!(page.call("back", json!({ "round": 1, "from": 2, "german": true })).await.0, 204);
     page.until(|_| page.there().join("args").exists()).await;
     assert!(std::fs::read_to_string(page.there().join("args")).unwrap().contains("--env TILEE_LANGUAGE=de "));
 }
@@ -204,7 +206,7 @@ async fn this_computer_becomes_the_ai_with_the_model_that_was_chosen() {
     assert_eq!(page.call("begin", json!({ "german": false })).await.0, 204);
     page.until(|event| event["kind"] == "text").await;
     assert!(std::fs::read_to_string(page.there().join("args")).unwrap().contains("--env TILEE_BRINGS_AI=1 "));
-    page.call("answer", json!({ "round": 1, "to": 0, "text": "ann" })).await;
+    page.call("answer", json!({ "round": 1, "to": 2, "text": "ann" })).await;
     let events = page.until(|event| event["kind"] == "choose").await;
     let question = events.last().unwrap();
     assert_eq!(question["text"], "Which open model should run on NVIDIA GeForce RTX 4090?");
@@ -228,7 +230,7 @@ async fn it_offers_the_best_model_or_none_at_all() {
     let page = Page::with(&offers, Some(AI)).await;
     page.call("begin", json!({ "german": false })).await;
     page.until(|event| event["kind"] == "text").await;
-    page.call("answer", json!({ "round": 1, "to": 0, "text": "ann" })).await;
+    page.call("answer", json!({ "round": 1, "to": 2, "text": "ann" })).await;
     let events = page.until(|event| event["kind"] == "choose").await;
     let question = events.last().unwrap();
     assert_eq!((&question["text"], &question["back"]), (&json!("Which AI do people use here?"), &json!(true)));
@@ -253,7 +255,7 @@ async fn it_offers_the_best_model_or_none_at_all() {
     let page = Page::with(&offers, Some(&slow)).await;
     page.call("begin", json!({ "german": false })).await;
     page.until(|event| event["kind"] == "text").await;
-    page.call("answer", json!({ "round": 1, "to": 0, "text": "ann" })).await;
+    page.call("answer", json!({ "round": 1, "to": 2, "text": "ann" })).await;
     let events = page.until(|event| event["kind"] == "yes").await;
     assert!(events.iter().all(|event| event["kind"] != "choose"));
 }
@@ -285,9 +287,9 @@ async fn whoever_is_lost_goes_back_to_the_start() {
     let page = Page::with(&setting_up(), Some(AI)).await;
     page.call("begin", json!({ "german": false })).await;
     let events = page.until(|event| event["kind"] == "text").await;
-    assert_eq!(events[0]["back"], false, "this is the start");
-    assert_eq!(page.call("back", json!({ "round": 1, "from": 0, "german": false })).await.0, 409);
-    page.call("answer", json!({ "round": 1, "to": 0, "text": "ann" })).await;
+    assert_eq!(events[2]["back"], false, "this is the start");
+    assert_eq!(page.call("back", json!({ "round": 1, "from": 2, "german": false })).await.0, 409);
+    page.call("answer", json!({ "round": 1, "to": 2, "text": "ann" })).await;
     let events = page.until(|event| event["kind"] == "choose").await;
     page.call("answer", json!({ "round": 1, "to": events.len() - 1, "text": "3" })).await;
     let events = page.until(|event| event["kind"] == "yes").await;
@@ -320,9 +322,38 @@ async fn a_newer_tilee_that_asks_something_unknown_says_what_to_do() {
     let page = Page::with(&speaking(says), None).await;
     page.call("begin", json!({ "german": false })).await;
     let events = page.until(|event| event["type"] == "end").await;
-    let [said, end] = &events[..] else { panic!("{events:?}") };
+    let [.., said, end] = &events[..] else { panic!("{events:?}") };
     assert!(said["type"] == "stop" && said["text"].as_str().unwrap().contains("Download Tilee Server again"), "{said}");
     assert_eq!(*end, json!({ "type": "end", "code": 1, "gone": false }));
+}
+
+/// The ready server's image of an earlier release lies here still: the newest one is fetched, once.
+#[tokio::test]
+async fn an_older_setup_does_not_go_on() {
+    let page = Page::with(&setting_up(), None).await;
+    let pulled = || std::fs::read_to_string(page.there().join("pulled")).unwrap_or_default();
+    // It would set the earlier release up.
+    std::fs::write(page.there().join("offline"), "").unwrap();
+    page.call("begin", json!({ "german": false })).await;
+    let events = page.until(|event| event["type"] == "end").await;
+    assert_eq!(events[events.len() - 2], json!({ "type": "stop", "text": "Is this computer connected to the internet?" }));
+    assert!(!page.there().join("args").exists());
+
+    // A Tilee that is here is looked after all the same.
+    std::fs::write(page.there().join("tilee"), "").unwrap();
+    page.call("begin", json!({ "german": false })).await;
+    let events = page.until(|event| event["kind"] == "text").await;
+    assert_eq!(events[2], json!({ "type": "say", "text": "It cannot be fetched now. The one that is here goes on." }));
+    assert_eq!(pulled(), "");
+
+    std::fs::remove_file(page.there().join("offline")).unwrap();
+    for (round, from, german) in [(2, 3, true), (3, 2, false)] {
+        std::fs::remove_file(page.there().join("args")).unwrap();
+        assert_eq!(page.call("back", json!({ "round": round, "from": from, "german": german })).await.0, 204);
+        page.until(|_| page.there().join("args").exists()).await;
+        page.until(|event| event["kind"] == "text").await;
+        assert_eq!(pulled(), "pull --quiet ghcr.io/andretheile/tilee-server:latest\n");
+    }
 }
 
 fn setting_up() -> String {
