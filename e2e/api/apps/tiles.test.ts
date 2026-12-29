@@ -1,4 +1,4 @@
-// What an app does with tiles: it lists them, reads what they hold, whole or in part, and writes it. The
+// What an app does with tiles: it lists them, reads what they hold and writes it, whole or in part. The
 // person has tiles of their own and one that somebody shares with them.
 
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -126,6 +126,60 @@ test('a write says what it was made from, and one that comes too late gets what 
   expect(await refused(tool('write_tile_data', { tile: 'todo', data: 1 }))).toBe('invalid_arguments');
 });
 
+test('parts of much data are changed without sending the rest', async () => {
+  const bakes = Array.from({ length: 1000 }, (_, id) => ({ id, bread: `bread ${id}`, notes: 'n'.repeat(100), at: 1.5 }));
+  const { updated_at } = (await tool('write_tile_data', { tile: 'todo', data: { 'a/b': 0, bakes, left: { flour: 2 } }, base: null })).structuredContent;
+  expect((await read({ tile: 'todo' })).too_large).toBeDefined();
+  const changed = await tool('change_tile_data', {
+    tile: 'todo',
+    base: updated_at,
+    changes: [
+      { op: 'test', path: '/bakes/7/id', value: 7 },
+      { op: 'replace', path: '/bakes/7/bread', value: 'rye' },
+      { op: 'remove', path: '/bakes/0' },
+      { op: 'add', path: '/bakes/-', value: { id: 1000, bread: 'spelt' } },
+      { op: 'add', path: '/left/salt', value: null },
+      { op: 'remove', path: '/a~1b' },
+    ],
+  });
+  expect(changed.structuredContent).toEqual({ tile: 'todo', updated_at: expect.any(String) });
+  expect([changed.isError, ofTheBoard(changed), changed.structuredContent.updated_at === updated_at]).toEqual([undefined, undefined, false]);
+  const wanted = { bakes: [...bakes.slice(1, 7), { ...bakes[7], bread: 'rye' }, ...bakes.slice(8), { id: 1000, bread: 'spelt' }], left: { flour: 2, salt: null } };
+  // All the rest is as it was, in its order too.
+  expect(JSON.stringify(await held('ann', 'todo'))).toBe(JSON.stringify(wanted));
+
+  const base = changed.structuredContent.updated_at;
+  const next = await tool('change_tile_data', { tile: 'todo', base, changes: [{ op: 'replace', path: '/left/flour', value: 1 }] });
+  expect(next.isError).toBeUndefined();
+  // A tile that holds nothing gets its first data the same way.
+  expect((await tool('change_tile_data', { tile: 'extra', base: null, changes: [{ op: 'add', path: '', value: { list: [] } }, { op: 'add', path: '/list/-', value: 1 }] })).isError).toBeUndefined();
+  expect(await held('ann', 'extra')).toEqual({ list: [1] });
+});
+
+test('all changes are made or none, and none to what somebody changed meanwhile', async () => {
+  const { updated_at: base } = (await tool('write_tile_data', { tile: 'todo', data: { items: ['a', 'b'] }, base: null })).structuredContent;
+  const add = { op: 'add', path: '/items/-', value: 'c' };
+  const change = (changes: unknown[], from: string | null = base) => tool('change_tile_data', { tile: 'todo', changes, base: from });
+  const wrong = [{ op: 'replace', path: '/items/9', value: 'x' }, { op: 'remove', path: '/nope' }, { op: 'test', path: '/items/0', value: 'b' }, { op: 'remove', path: '' }];
+  for (const last of wrong) expect(await refused(change([add, last])), JSON.stringify(last)).toBe('invalid_change');
+  expect((await change([add, wrong[0]])).structuredContent.error.message).toBe('changes.1: /items/9 leads nowhere: /items is {"type":"array","chars":13,"length":3}');
+  for (const none of [[], [{ op: 'add', path: '/x' }], [{ op: 'copy', path: '/x', value: 1 }], Array(101).fill(add)]) expect(await refused(change(none))).toBe('invalid_arguments');
+  expect(await held('ann', 'todo')).toEqual({ items: ['a', 'b'] });
+
+  // Of many that come at once from the same data, one is made.
+  const answers = await Promise.all(Array.from({ length: 8 }, (_, at) => change([{ op: 'add', path: '/items/0', value: at }])));
+  const late = answers.filter((answer) => answer.isError);
+  expect([late.length, (await held('ann', 'todo')).items.length]).toEqual([7, 3]);
+  const now = await read({ tile: 'todo' });
+  for (const answer of late) {
+    expect(answer.structuredContent).toEqual({ error: 'changed', current: { updated_at: now.updated_at, data: now.data } });
+    expect(ofTheBoard(answer)).toEqual(answer.structuredContent);
+  }
+  expect((await change([add], null)).structuredContent.error).toBe('changed');
+  expect((await change([add], late[0]!.structuredContent.current.updated_at)).isError).toBeUndefined();
+  expect((await held('ann', 'todo')).items.slice(1)).toEqual(['a', 'b', 'c']);
+});
+
 test('data may be nested as deep as nobody means it', async () => {
   const nested = (levels: number) => ({ sent: `{"tile":"todo","base":null,"data":${'['.repeat(levels)}1${']'.repeat(levels)}}` });
   expect(await refused(tool('write_tile_data', nested(200_000)))).toBe('invalid_arguments');
@@ -139,15 +193,18 @@ test("another person's tile is read, and written where it is shared to be edited
   await share('ann', 'notes', 'view');
   const bob = (await accessFor(world, 'bob', ['board:read', 'board:write'], { name: "Bob's app" })).accessToken;
   expect((await tool('write_tile_data', { tile: '@bob/shop', data: { list: ['milk'] }, base: null })).structuredContent).toEqual({ tile: '@bob/shop', updated_at: expect.any(String) });
-  expect(await held('bob', 'shop')).toEqual({ list: ['milk'] });
+  const { updated_at } = await read({ tile: '@bob/shop' });
+  expect((await tool('change_tile_data', { tile: '@bob/shop', changes: [{ op: 'add', path: '/list/-', value: 'rye' }], base: updated_at })).isError).toBeUndefined();
+  expect(await held('bob', 'shop')).toEqual({ list: ['milk', 'rye'] });
   // It is the person who changed it, as with a run of their assistant.
   expect(await read({ tile: '@bob/shop' })).toMatchObject({
     tile: '@bob/shop',
     about: { title: 'Shop', description: "Bob's list", data_notes: null },
     changed_by: { handle: 'ann', name: 'Ann Example' },
-    data: { list: ['milk'] },
+    data: { list: ['milk', 'rye'] },
   });
   expect(await refused(tool('write_tile_data', { tile: '@ann/notes', data: { text: 'x' }, base: null }, bob))).toBe('read_only');
+  expect(await refused(tool('change_tile_data', { tile: '@ann/notes', changes: [{ op: 'add', path: '', value: 'x' }], base: null }, bob))).toBe('read_only');
   expect(await held('ann', 'notes')).toBeNull();
   expect(await refused(tool('read_tile_data', { tile: '@bob/secret' }))).toBe('not_found');
   await share('bob', 'shop', 'view');

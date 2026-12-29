@@ -114,8 +114,13 @@ pub(super) fn part<'a>(value: &'a Value, pointer: &str) -> Result<&'a Value, Str
     }
     let steps = pointer.match_indices('/').map(|(at, _)| &pointer[..at]);
     let (known, there) = steps.filter_map(|path| Some((path, value.pointer(path)?))).next_back().unwrap_or(("", value));
+    Err(leads_nowhere(pointer, known, there))
+}
+
+/// That a pointer leads no further than to `known`, and what is there. Nothing of what the tile holds is in it but that.
+pub(super) fn leads_nowhere(pointer: &str, known: &str, there: &Value) -> String {
     let known = if known.is_empty() { "the data" } else { known };
-    Err(format!("{pointer} leads nowhere: {known} is {}", Value::from(sized(there))))
+    format!("{pointer} leads nowhere: {known} is {}", Value::from(sized(there)))
 }
 
 /// A part of a value, and how much of it there is.

@@ -14,6 +14,7 @@ use tilee_rules::names::TileName;
 use tilee_rules::problems::Problems;
 use url::form_urlencoded::byte_serialize;
 
+use super::changes::{self, Change};
 use super::schema::object;
 use super::text::{MOST, as_many_as_fit, length, notes, outline, page, part, shorter};
 use super::{Call, Does, Done, NotDone, Told, Tool, runs, runs_alone};
@@ -22,8 +23,10 @@ use super::{Call, Does, Done, NotDone, Told, Tool, runs, runs_alone};
 const MOST_OF_PART: usize = 200;
 const LONGEST_POINTER: u32 = 500;
 const LONGEST_DESCRIPTION: usize = 200;
+/// So many changes are made at once at the most.
+const MOST_CHANGES: usize = 100;
 
-pub(super) fn tools() -> [Tool; 3] {
+pub(super) fn tools() -> [Tool; 4] {
     [
         Tool {
             name: "list_tiles",
@@ -54,26 +57,59 @@ pub(super) fn tools() -> [Tool; 3] {
             run: runs(read),
         },
         Tool {
+            name: "change_tile_data",
+            title: "Change parts of a tile's data",
+            about: "Changes parts of a tile's data, such as one item of a list, and leaves all the rest as it is. Read those parts first; keep the data's shape exactly and change only what the person \
+                    asked for; pass the updated_at you read as base (null when the tile had no data). All the changes are made, or none. When someone changed the data meanwhile, nothing is written \
+                    and the current data comes back: read those parts again, since items may have moved, and try again.",
+            right: "board:write",
+            does: Does::Replaces,
+            takes: object(
+                &["tile", "changes", "base"],
+                [
+                    ("tile", named()),
+                    ("changes", json!({ "type": "array", "minItems": 1, "maxItems": MOST_CHANGES, "items": change(), "description": "as in JSON Patch (RFC 6902)" })),
+                    ("base", based_on()),
+                ],
+            ),
+            run: runs(change_parts),
+        },
+        Tool {
             name: "write_tile_data",
             title: "Replace a tile's data",
-            about: "Replaces a tile's whole data. Read it first; keep its shape exactly and change only what the person asked for; pass the updated_at you read as base (null when the tile had no \
-                    data). When someone changed it meanwhile, nothing is written and the current data comes back: apply the change to it and try again.",
+            about: "Replaces a tile's whole data; to change only a part of it, use change_tile_data. Read it first; keep its shape exactly and change only what the person asked for; pass the \
+                    updated_at you read as base (null when the tile had no data). When someone changed it meanwhile, nothing is written and the current data comes back: apply the change to it and try \
+                    again.",
             right: "board:write",
             does: Does::Replaces,
             takes: object(
                 &["tile", "data", "base"],
-                [
-                    ("tile", named()),
-                    ("data", json!({ "description": "the tile's new data, whole: any JSON value of at most 1 MB" })),
-                    (
-                        "base",
-                        json!({ "type": ["string", "null"], "maxLength": 40, "description": "the updated_at of the data this change is based on, or null when the tile had none" }),
-                    ),
-                ],
+                [("tile", named()), ("data", json!({ "description": "the tile's new data, whole: any JSON value of at most 1 MB" })), ("base", based_on())],
             ),
             run: runs(write),
         },
     ]
+}
+
+/// The schema of what a write says it was made from.
+fn based_on() -> Value {
+    json!({ "type": ["string", "null"], "maxLength": 40, "description": "the updated_at of the data this change is based on, or null when the tile had none" })
+}
+
+/// That of a [`Change`].
+fn change() -> Value {
+    let op = "add puts value in: before the list's item at path, at the list's end with /items/-, or as the object's field at path. replace puts value in place of what is at \
+              path, and remove takes that away. test changes nothing, but unless value is what is at path, none of the changes is made: test an item's id or title before you replace or \
+              remove the item";
+    let path = "a JSON Pointer (RFC 6901), such as /items/0/done, in the data as the changes before this one left it";
+    object(
+        &["op", "path"],
+        [
+            ("op", json!({ "type": "string", "enum": ["add", "remove", "replace", "test"], "description": op })),
+            ("path", json!({ "type": "string", "maxLength": LONGEST_POINTER, "description": path })),
+            ("value", json!({ "description": "any JSON value; remove has none" })),
+        ],
+    )
 }
 
 /// The schema of a tile's name.
@@ -300,20 +336,47 @@ struct Write {
 }
 
 async fn write(call: Call, Write { tile, data, base }: Write) -> Done {
+    let tile = Tile::read(&call, &tile).await?;
+    replace(&call, &tile, &data, base.as_deref()).await
+}
+
+#[derive(Deserialize)]
+struct ChangeParts {
+    tile: String,
+    changes: Vec<Change>,
+    base: Option<String>,
+}
+
+async fn change_parts(call: Call, ChangeParts { tile, changes, base }: ChangeParts) -> Done {
+    let tile = Tile::read(&call, &tile).await?;
+    let Held { data, updated_at, .. } = call.ask(Method::GET, &tile.data(), None).await?;
+    if updated_at != base {
+        return Ok(too_late(json!(updated_at), data));
+    }
+    let data = changes::changed(data, changes).map_err(|why| NotDone::new("invalid_change", why))?;
+    // The board looks at the base once more, for whoever wrote since.
+    replace(&call, &tile, &data, base.as_deref()).await
+}
+
+/// Writes a tile's whole data, unless it is no longer that of `base`.
+async fn replace(call: &Call, tile: &Tile, data: &Value, base: Option<&str>) -> Done {
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct Kept {
         updated_at: Option<String>,
     }
-    let tile = Tile::read(&call, &tile).await?;
     let base: String = byte_serialize(base.unwrap_or_default().as_bytes()).collect();
-    match call.ask(Method::PUT, &format!("{}?base={base}", tile.data()), Some(&data)).await {
+    match call.ask(Method::PUT, &format!("{}?base={base}", tile.data()), Some(data)).await {
         Ok(Kept { updated_at }) => Ok(Told::done(json!({ "tile": tile.to_string(), "updated_at": updated_at }))),
         Err(NotDone::Refused { code, answer: Value::Object(mut answer), .. }) if code == "changed" => {
             let mut there = |what: &str| answer.remove(what).unwrap_or_default();
-            let current = with_data(json!({ "updated_at": there("updatedAt") }), there("data"));
-            Ok(Told { says: json!({ "error": "changed", "current": current }), is_of_board: true, has_failed: true })
+            Ok(too_late(there("updatedAt"), there("data")))
         }
         Err(why) => Err(why),
     }
+}
+
+/// That someone changed the data meanwhile, with what it is now.
+fn too_late(updated_at: Value, data: Value) -> Told {
+    Told { says: json!({ "error": "changed", "current": with_data(json!({ "updated_at": updated_at }), data) }), is_of_board: true, has_failed: true }
 }
