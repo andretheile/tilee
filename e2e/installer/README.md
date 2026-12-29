@@ -2,6 +2,8 @@
 
 One test that does what somebody at home does: opens the installer ([`crates/installer`](../../crates/installer)), lets it install Docker, clicks through its questions, takes the invitation, and has a board; then looks after it, makes a backup, and removes all of it again. In the middle it closes the page and opens the program again, as people do, and looks whether Docker or Windows opened a window of its own. On Windows it does all of that in the program's own window, for which the workflow opens the window's engine to it, elsewhere on its page in Playwright's browser. Nothing is replaced. It turns the computer it runs on into a Tilee, so it belongs on one that is there for that: `.github/workflows/installer.yml` runs it on GitHub's machines with macOS, Windows and Linux, from which Docker is removed before.
 
+A second test does what somebody does whose computer has Tilee from an earlier release: it sets up 0.6.8, opens the program again, and that fetches the newest setup by itself, with which all of it goes away. The workflow has a job of its own for it, on Windows, which builds the program alone and needs no images but the published ones.
+
 ```sh
 docker save board-hub board-provisioner board-server board-workspace -o images.tar
 INSTALLER=target/release/tilee-server INSTALLER_IMAGES=images.tar pnpm exec playwright test -c e2e/installer/playwright.config.ts

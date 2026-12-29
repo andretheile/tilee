@@ -25,10 +25,12 @@ use crate::{TITLE, Talks};
 const GATHERS: Duration = Duration::from_millis(60);
 /// No model says as much in one answer.
 const ANSWER: usize = 1024 * 1024;
-/// How long a conversation waits for a title, and how long that is, in tokens.
+/// How long a conversation waits for a title, and how many tokens that has with what the model thinks before.
 const NAMES: Duration = Duration::from_secs(60);
-const NAME: u32 = 24;
-const NAME_IT: &str = "Give this conversation a title of two to five words, in the language of my question. Answer with the title alone, without quotation marks.";
+const NAME: u32 = 512;
+/// What is longer than this is no title.
+const NAME_SAYS: usize = 120;
+const NAME_IT: &str = "Give this conversation a title of two to five words, in the language in which I wrote before. Answer with the title alone, without quotation marks.";
 
 /// What pages hear of a conversation.
 #[derive(Serialize)]
@@ -181,9 +183,11 @@ impl Talks {
         let says = async {
             let (mut spoken, mut said) = (self.0.model.speaks(person, &conversation).await?, String::new());
             while let Some(piece) = spoken.piece().await? {
-                match piece {
-                    Piece::Says(text) => said += &text,
-                    Piece::Thinks => return Ok(None),
+                if let Piece::Says(text) = piece {
+                    said += &text;
+                    if said.len() > NAME_SAYS {
+                        return Ok(None);
+                    }
                 }
             }
             Ok::<_, Refusal>(as_title(&said).filter(|_| !spoken.was_too_long()))
