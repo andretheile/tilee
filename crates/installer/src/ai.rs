@@ -61,6 +61,7 @@ impl<'a> Ai<'a> {
         let word = |name: &str| event[name].as_str().unwrap_or_default();
         let done = match word("text") {
             "choose" => self.choose(word("version"), said).await,
+            "offer" => self.offer(word("version"), said).await,
             "connect" => self.connect(word("version"), word("model"), word("code"), said).await,
             "remove" => self.remove(word("version"), word("server"), said).await,
             _ => None,
@@ -114,8 +115,67 @@ impl<'a> Ai<'a> {
             let answers: Vec<_> = answers.iter().map(|(en, de)| (en.as_str(), de.as_str())).collect();
             let question = (format!("Which open model should run on {card}?"), format!("Welches offene Modell soll auf {card} laufen?"));
             let chosen = said.choose(&question.0, &question.1, &answers).await;
-            self.model = looks.models.get(chosen - 1).cloned();
+            self.model = chosen.checked_sub(1).and_then(|chosen| looks.models.get(chosen)).cloned();
             return self.model.as_ref().map(|model| model.name.clone());
+        }
+    }
+
+    /// The same while the server is set up: one question whether this computer is to be the AI, with the model that fits it
+    /// best. Nobody is asked where no model runs.
+    async fn offer(&mut self, version: &str, said: &Said<'_>) -> Option<String> {
+        let Some(looks) = said.step("Looking whether this computer can be the AI, too", "Sehe nach, ob dieser Rechner auch die KI sein kann", self.looks(version, said)).await
+        else {
+            said.say(
+                "It goes on without that. You can try it again later: open Tilee Server and choose “This computer as the AI”.",
+                "Es geht ohne das weiter. Du kannst es später noch einmal versuchen: Öffne Tilee Server und wähle „Dieser Rechner als KI“.",
+            );
+            return None;
+        };
+        let (Some(card), Some(best), false) = (&looks.card, looks.models.first(), looks.slow) else {
+            said.say(
+                "This computer has no graphics card with enough free memory for a model, so everybody connects an AI of their own on the page. Another computer can become the AI later, there in Settings, Accounts.",
+                "Dieser Rechner hat keine Grafikkarte mit genug freiem Speicher für ein Modell. Alle verbinden also auf der Seite eine eigene KI. Ein anderer Rechner kann später die KI werden, dort in den Einstellungen unter Konten.",
+            );
+            return None;
+        };
+        if let Some(server) = &looks.serves {
+            said.say(
+                &format!("This computer is the AI of {server} now, which it would no longer be."),
+                &format!("Dieser Rechner ist jetzt die KI von {server} und wäre es dann nicht mehr."),
+            );
+        }
+        let own = (
+            format!(
+                "This computer's own (recommended): the open model {} on {card}, {} to download. Nobody needs a subscription, a key or another account, and no AI company gets to see anything.",
+                best.name,
+                best.gigabytes(false)
+            ),
+            format!(
+                "Die eigene dieses Rechners (empfohlen): das offene Modell {} auf {card}, {} zum Herunterladen. Niemand braucht ein Abo, einen Schlüssel oder noch ein Konto, und keine KI-Firma bekommt etwas zu sehen.",
+                best.name,
+                best.gigabytes(true)
+            ),
+        );
+        let mut answers = vec![
+            (own.0.as_str(), own.1.as_str()),
+            (
+                "One of their own: everybody connects theirs on the page. This computer can still become the AI later.",
+                "Jeder eine eigene: Alle verbinden ihre auf der Seite. Dieser Rechner kann auch später noch die KI werden.",
+            ),
+        ];
+        if looks.models.len() > 1 {
+            answers.push((
+                "This computer's own, with another model: smaller ones answer faster and know less.",
+                "Die eigene dieses Rechners, mit einem anderen Modell: Kleinere antworten schneller und wissen weniger.",
+            ));
+        }
+        match said.choose("Which AI do people use here?", "Welche KI benutzen alle hier?", &answers).await {
+            1 => {
+                self.model = Some(best.clone());
+                Some(best.name.clone())
+            }
+            3 => self.choose(version, said).await,
+            _ => None,
         }
     }
 

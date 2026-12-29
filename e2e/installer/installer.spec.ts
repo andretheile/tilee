@@ -22,7 +22,8 @@ const minutes = (n: number) => ({ timeout: n * 60_000 });
 
 test.skip(PROGRAM === '', 'INSTALLER names the program to try');
 
-test('a computer becomes a Tilee, with clicks alone', async ({ page, context }) => {
+test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
+  let page = await context.newPage();
   const images = IMAGES ? { TILEE_SERVER_IMAGE: 'board-server:latest', TILEE_IMAGES: 'here' } : {};
   const installer = spawn(PROGRAM, ['--no-browser'], { env: { ...process.env, ...images }, stdio: ['ignore', 'pipe', 'inherit'] });
   const address = await new Promise<string>((said, failed) => {
@@ -35,11 +36,15 @@ test('a computer becomes a Tilee, with clicks alone', async ({ page, context }) 
     await press(page, 'Go on');
     await docker(page);
 
-    await choose(page, 'Where is this machine?', /^At home/);
-    await choose(page, 'How do people get to your Tilee?', /^Only in your home network/);
-    await fill(page, /^This machine's address in your home network/, 'localhost');
+    await choose(page, 'How do people get to your Tilee?', /^Only on this machine/);
+    // What this computer calls its person stands there already.
+    await expect(page.getByRole('textbox', { name: /^Your own user name here/ })).not.toHaveValue('', minutes(5));
     await fill(page, /^Your own user name here/, 'mira');
-    await choose(page, 'Is that right?', 'Yes');
+    // Somebody takes the page for a leftover and closes it: what was begun goes on, and is there again.
+    await expect(page.getByText(/^This page is Tilee Server: leave it open/)).toBeVisible();
+    await page.close();
+    page = await context.newPage();
+    await page.goto(address);
     const open = page.getByRole('link', { name: 'Open' });
     await expect(open.or(page.getByRole('button', { name: 'Try again' })), 'the server starts').toBeVisible(minutes(15));
 
@@ -75,18 +80,48 @@ test('a computer becomes a Tilee, with clicks alone', async ({ page, context }) 
 
 /** Docker is there, or gets there; and then the images are, which a release would fetch. */
 async function docker(page: Page): Promise<void> {
-  const first = page.getByRole('group', { name: 'Where is this machine?' });
+  const first = page.getByRole('group', { name: 'How do people get to your Tilee?' });
   const install = page.getByRole('button', { name: 'Install Docker', exact: true });
   await expect(first.or(install)).toBeVisible(minutes(10));
   if (await first.isVisible()) return;
   await install.click();
-  if (!IMAGES) return expect(first, 'Docker is installed, runs and has fetched the program that asks').toBeVisible(minutes(25));
+  if (!IMAGES) {
+    await expect(first, 'Docker is installed, runs and has fetched the program that asks').toBeVisible(minutes(25));
+    return noWindowOfDockers();
+  }
   // Of the images this tries, none has been published.
   await expect(page.getByText('Is this computer connected to the internet?').or(page.getByText(/^Docker was started and does not answer/)), 'Docker is installed and runs').toBeVisible(minutes(25));
+  await noWindowOfDockers();
   // On Linux the session of this test is from before its person was allowed to use Docker.
   const load = [DOCKER, 'load', '--input', IMAGES];
   execFileSync(process.platform === 'linux' ? 'sudo' : load.shift()!, load, { stdio: 'inherit' });
   await press(page, 'Try again');
+}
+
+/** Docker started without a window of its own, with its tour and its sign-in: they only confuse. */
+async function noWindowOfDockers(): Promise<void> {
+  // It opens a moment after Docker answers.
+  await new Promise((done) => setTimeout(done, 30_000));
+  const screen = test.info().outputPath('what-the-computer-shows.png');
+  const windows = {
+    darwin: () => {
+      execFileSync('/usr/sbin/screencapture', ['-x', screen]);
+      return execFileSync('/usr/bin/osascript', ['-e', 'tell application "System Events" to get name of windows of (processes whose background only is false)'], { timeout: 20_000 });
+    },
+    win32: () => {
+      const picture = `Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [System.Windows.Forms.SystemInformation]::VirtualScreen; $p = New-Object System.Drawing.Bitmap $b.Width, $b.Height; [System.Drawing.Graphics]::FromImage($p).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $p.Save('${screen}')`;
+      return execFileSync('powershell.exe', ['-NoProfile', '-Command', `${picture}; Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ': ' + $_.MainWindowTitle }`]);
+    },
+  }[process.platform as string];
+  if (!windows) return;
+  let open = '';
+  try {
+    open = windows().toString();
+  } catch (error) {
+    console.log(`The computer's windows could not be looked at: ${String(error)}`);
+  }
+  console.log(`The windows that are open:\n${open}`);
+  expect(open).not.toMatch(/Docker Desktop/);
 }
 
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).last().click(minutes(5));

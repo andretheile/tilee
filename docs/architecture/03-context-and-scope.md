@@ -88,7 +88,7 @@ flowchart LR
 
 ## What is not part of Tilee
 
-- **An AI model.** Every person brings their own agent and pays its vendor, or the server has an open model, beside the hub or on a computer at home, which other people's programs run ([decision 20](09-decisions.md#20-a-servers-own-model-is-asked-through-the-hub)).
+- **An AI model.** Every person brings their own agent and pays its vendor, or the server has an open model, beside the hub or on a computer at home, which other people's programs run ([decision 21](09-decisions.md#21-a-servers-own-model-is-asked-through-the-hub)).
 - **A dashboard, an alarm, or rules against misuse** for a large server. Tilee gives out numbers and events, and the operator's own program does the rest.
 - **TLS and certificates.** The proxy has them.
 - **Protection from the operator.** Whoever runs a server can read what is on it.

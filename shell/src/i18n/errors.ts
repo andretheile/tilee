@@ -186,6 +186,8 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   invalid_agent: () => t('This AI cannot be chosen here.'),
   unknown_agent: () => t('This AI is not offered here.'),
   not_installed: () => t('This AI is not offered here.'),
+  unknown_program: () => t('This AI is not offered here.'),
+  comes_again: () => t('Its program is being installed again after an update of this server. Try it again once it is there.'),
   notes_working: () => t('Your assistant is working. Try again when it has answered.'),
   notes_changed: () => t('This was changed in the meantime. You see it as it is now.'),
   notes_gone: () => t('This is no longer in the notes.'),

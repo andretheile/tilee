@@ -14,12 +14,18 @@ let round = 0;
 let seen = 0;
 /** Whether there is a Tilee on this computer; null while that cannot be told. */
 let hasTilee = null;
+/** Docker has to be installed first. */
+let needsDocker = false;
 /** The first question of the round, while it is open: the one that has nothing before it. */
 let start = null;
 /** By their places in the round: the questions, to put the answers in their stead. */
 let questions = new Map();
 /** The step that goes on, and since when. */
 let step = null;
+/** What takes so long that it looks broken: its card, and since when it is there. */
+let wait = null;
+/** Something is set up or changed just now, and the page is where it goes on. */
+let atWork = false;
 
 /** An element with these attributes and children; a string is text and never HTML. */
 function make(tag, { onclick, ...attributes } = {}, ...children) {
@@ -59,8 +65,24 @@ function front() {
         'Dein eigenes Tilee, auf diesem Rechner: Deine Familie benutzt es im Browser, auch auf dem Handy. Alles, was ihr dort ablegt, bleibt hier. Dafür muss der Rechner eingeschaltet bleiben.',
       ),
     ),
+    ...(hasTilee === false ? whatComes() : []),
     make('div', { class: 'row' }, make('button', { type: 'button', class: 'first', onclick: begin }, t('Go on', 'Weiter'))),
   );
+}
+
+/** What somebody who sets it up is needed for, before it begins. */
+function whatComes() {
+  const needed = [
+    ...(needsDocker
+      ? [t('Your computer asks for your leave to install Docker, the program that Tilee runs in. You need no account there.', 'Dein Rechner fragt dich um Erlaubnis, Docker zu installieren, das Programm, in dem Tilee läuft. Ein Konto brauchst du dort nicht.')]
+      : []),
+    t('To be reached from everywhere, you sign in at Tailscale, which is free. You see before what that is for.', 'Damit es von überall erreichbar ist, meldest du dich bei Tailscale an. Das ist kostenlos, und vorher siehst du, wofür es da ist.'),
+    t('At the end you choose a password for your Tilee.', 'Am Ende wählst du ein Passwort für dein Tilee.'),
+  ];
+  return [
+    make('p', {}, t('It takes about half an hour, most of it by itself. You are needed for this:', 'Es dauert etwa eine halbe Stunde, das meiste davon von selbst. Dich braucht es dafür:')),
+    make('ol', {}, ...needed.map((text) => make('li', {}, text))),
+  ];
 }
 
 function begin(event) {
@@ -128,6 +150,20 @@ function draw(event, place) {
     }
     case 'link':
       return link(event);
+    case 'explain':
+      return explained(event);
+    case 'wait': {
+      const card = waiting(event);
+      wait?.element.replaceWith(card);
+      const isNew = !wait;
+      wait = { element: card, since: wait?.since ?? Date.now() };
+      drawTime();
+      return isNew ? card : null;
+    }
+    case 'waited':
+      wait?.element.remove();
+      wait = null;
+      return null;
     case 'question': {
       const element = question(event, place);
       questions.set(place, { element, event });
@@ -159,6 +195,56 @@ function link({ url, picture }) {
   );
   const image = picture?.includes('<svg') ? [make('img', { src: `data:image/svg+xml,${encodeURIComponent(picture)}`, alt: t('The same link for the camera of a phone', 'Derselbe Link für die Kamera eines Handys') })] : [];
   return make('div', { class: 'card link' }, words, ...image);
+}
+
+// ---- What Tailscale is for: Tilee on this computer; an address, and a tunnel to it; the family with the link.
+
+const HOUSE = '<path class="ink" d="M18 62 70 22l52 40M28 56v52h84V56"/><rect class="ink" x="44" y="58" width="52" height="34" rx="4"/><path class="ink" d="M60 100h20"/><path class="tile" d="M49 63h20v11H49zM73 63h18v24H73zM49 78h20v9H49z"/>';
+const TAG = '<rect class="tag" x="194" y="22" width="78" height="26" rx="13"/><path class="ink" d="M206 35h54"/><circle class="tile" cx="206" cy="35" r="4"/>';
+const PICTURES = {
+  tailscale: [
+    `<g transform="translate(80 6)">${HOUSE}</g>`,
+    `<g transform="translate(-6 6)">${HOUSE}</g><path class="tunnel" d="M112 82h76"/><path class="ink dashed" d="M112 82h76"/><rect class="ink face" x="138" y="70" width="24" height="20" rx="4"/><path class="ink" d="M143 70v-5a7 7 0 0 1 14 0v5"/><circle class="ink globe" cx="233" cy="82" r="28"/><path class="ink" d="M205 82h56M233 54c-18 16-18 40 0 56M233 54c18 16 18 40 0 56"/>${TAG}`,
+    `<g transform="translate(-52 10)">${TAG}</g><path class="ink dashed" d="M160 60c-4 14-62 6-70 26M181 60v26M202 60c4 14 62 6 70 26"/>${[70, 161, 252].map((x) => `<g transform="translate(${x} 88)"><rect class="ink face" width="40" height="34" rx="6"/><path class="tile" d="M7 7h12v8H7zM22 7h11v20H22zM7 18h12v9H7z"/></g>`).join('')}`,
+  ],
+};
+
+/** A drawing of this page's own, which says nothing that is not in the words below it. */
+function picture(drawing) {
+  const drawn = new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 130" aria-hidden="true">${drawing}</svg>`, 'image/svg+xml').documentElement;
+  return document.adoptNode(drawn);
+}
+
+function explained({ of, text, pictures, steps }) {
+  return make(
+    'section',
+    { class: 'card explained' },
+    make('h2', {}, text),
+    make('ol', { class: 'pictures' }, ...pictures.map((words, n) => make('li', {}, ...(PICTURES[of]?.[n] ? [picture(PICTURES[of][n])] : []), make('p', {}, words)))),
+    make('h3', {}, t('What you do there', 'Was du dort tust')),
+    make('ol', { class: 'steps' }, ...steps.map((words) => make('li', {}, words))),
+  );
+}
+
+/** Large, with what is ready and the time so far, or people take it for a fault. */
+function waiting({ text, more, parts }) {
+  return make(
+    'section',
+    { class: 'card wait' },
+    make('h2', {}, text),
+    make('div', { class: 'bar', role: 'presentation' }, make('span', {})),
+    make('p', { class: 'time' }),
+    make('ul', {}, ...parts.map((part) => make('li', { class: part.startsWith('✓') ? 'good' : 'open' }, part.replace(/^✓ /, '')))),
+    make('p', { class: 'more' }, ...withLinks(more)),
+  );
+}
+
+/** Nobody knows when it is over, so the bar stands for the time and never fills. */
+function drawTime() {
+  if (!wait) return;
+  const minutes = (Date.now() - wait.since) / 60_000;
+  wait.element.querySelector('.bar span').style.width = `${Math.min(95, (minutes / 20) * 100 + 2)}%`;
+  wait.element.querySelector('.time').textContent = minutes < 1 ? t('It has just begun.', 'Es hat gerade angefangen.') : t(`${Math.floor(minutes)} min so far`, `Bisher ${Math.floor(minutes)} Min.`);
 }
 
 /** Leaves this question and all since the start, which is the menu once there is a server. */
@@ -228,6 +314,7 @@ function show(news) {
     seen = 0;
     questions = new Map();
     step = null;
+    wait = null;
     start = null;
     main.replaceChildren(make('h1', {}, heading()));
   }
@@ -243,12 +330,24 @@ function show(news) {
     main.append(element);
     last = element;
   }
+  atWork = news.running && !start;
+  drawStay();
   if (!last) return;
   last.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   const open = last.matches('.card:not(.link)') ? last.querySelector('input, button:not(.back)') : null;
   open?.focus({ preventScroll: true });
   // Somebody who does something else meanwhile sees in the tab that it is their turn.
-  document.title = open ? `${t('Your turn', 'Du bist dran')} (Tilee Server)` : 'Tilee Server';
+  document.title = open || last.matches('.link') ? `${t('Your turn', 'Du bist dran')} (Tilee Server)` : 'Tilee Server';
+}
+
+/** Whoever takes the tab for a leftover closes it in the middle of things. */
+function drawStay() {
+  const line = document.querySelector('.stay');
+  line.hidden = !atWork;
+  line.textContent = t(
+    'This page is Tilee Server: leave it open until it says that it is done. If it closes, open Tilee Server again, and it goes on where it was.',
+    'Diese Seite ist Tilee Server: Lass sie offen, bis hier steht, dass alles fertig ist. Geht sie zu, dann öffne Tilee Server noch einmal, und es geht weiter, wo es war.',
+  );
 }
 
 let leaving = false;
@@ -269,12 +368,17 @@ async function listen() {
 }
 
 setInterval(() => {
+  drawTime();
   if (!step) return;
   const seconds = Math.round((Date.now() - step.since) / 1000);
   const time = seconds < 60 ? '' : t(`${Math.floor(seconds / 60)} min`, `${Math.floor(seconds / 60)} Min.`);
   step.element.querySelector('.far').replaceChildren(...[step.far, time].filter(Boolean).map((fact) => make('span', {}, fact)));
 }, 1000);
 
+// The browser asks whether that is meant.
+addEventListener('beforeunload', (event) => {
+  if (atWork && !leaving) event.preventDefault();
+});
 addEventListener('pagehide', () => navigator.sendBeacon('/api/leaves', token));
 
 function drawLanguages() {
@@ -288,6 +392,7 @@ for (const button of document.querySelectorAll('[data-language]')) {
       sessionStorage.setItem('german', String(german));
     } catch {}
     drawLanguages();
+    drawStay();
     // What goes on stays in its language and the next round begins in this one. The menu itself changes at once.
     if (round === 0) front();
     else if (start) void goBack(start.card, start.place);
@@ -296,9 +401,9 @@ for (const button of document.querySelectorAll('[data-language]')) {
 
 /** There is nothing to explain to somebody whose Tilee is there: its menu is what they came for. */
 async function open() {
-  const looks = call('looks').then((answer) => answer.json()).catch(() => ({ hasTilee: null }));
-  const patience = new Promise((done) => setTimeout(done, 5000, { hasTilee: null }));
-  ({ hasTilee } = await Promise.race([looks, patience]));
+  const looks = call('looks').then((answer) => answer.json()).catch(() => ({ hasTilee: null, needsDocker: false }));
+  const patience = new Promise((done) => setTimeout(done, 5000, { hasTilee: null, needsDocker: false }));
+  ({ hasTilee, needsDocker } = await Promise.race([looks, patience]));
   if (round > 0) return;
   front();
   if (hasTilee) begin();

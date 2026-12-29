@@ -123,9 +123,9 @@ At home, without a terminal: [Tilee Server](https://tilee.app/selfhost) for macO
 docker run --rm -it -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/andretheile/tilee-server
 ```
 
-Both ask a few questions, in English or German, set everything up and show your invitation as a link and as a picture to scan. You need no domain: at home, your family gets in through a tunnel, by your router's own name, or in the home network only; on a rented server, by a name or its bare address. Nothing depends on tilee.app. [The ready server](docker/README.md#the-ready-server) says what each way means, and how the same later invites people, updates, backs up and removes it all. The AI there is an open model on that very computer, if it has a graphics card that fits, or the key of a provider in OpenCode.
+Both ask a few questions, in English or German, set everything up and show your invitation as a link and as a picture to scan. You need no domain: at home, your family gets in through a tunnel, by your router's own name, or in the home network only; on a rented server, by a name or its bare address. Nothing depends on tilee.app. [The ready server](docker/README.md#the-ready-server) says what each way means, and how the same later invites people, updates, backs up and removes it all. The AI there is an open model on that very computer, if it has a graphics card that fits. Otherwise each person brings their own: the key of a provider in OpenCode, or Claude Code, Codex, GitHub Copilot, Grok Build or Antigravity, which they install in their own workspace with a click.
 
-By hand, or for the other vendors' agents, you need a copy of this repository on a 64-bit Linux server, two host names that point at it (one for the board, one for the tiles, best on different domains) and ports 80 and 443 open:
+By hand, you need a copy of this repository on a 64-bit Linux server, two host names that point at it (one for the board, one for the tiles, best on different domains) and ports 80 and 443 open:
 
 ```sh
 cp .env.example .env     # set BOARD_HOST and WIDGET_HOST

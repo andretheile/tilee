@@ -27,9 +27,20 @@ struct State {
     running: bool,
     events: Vec<Value>,
     open: Option<Open>,
-    /// When the page was heard last, and whether it said that it closes.
+    /// When the page was heard last.
     heard: Instant,
-    leaving: bool,
+    /// It said that it closes, with so many events of the round so far.
+    left: Option<usize>,
+}
+
+/// How long the program stays when it hears nothing of the page and nothing is at work.
+pub struct Patience {
+    /// The page said that it closes, and would be there again at once if it were loaded anew.
+    pub after_leaving: Duration,
+    /// It may be in a sleeping tab.
+    pub with_silence: Duration,
+    /// Somebody is in the middle of a round.
+    pub with_answers: Duration,
 }
 
 /// A question without an answer yet.
@@ -52,7 +63,7 @@ pub struct News {
 
 impl Default for Talk {
     fn default() -> Self {
-        let state = State { german: false, has_tilee: None, round: 0, running: false, events: Vec::new(), open: None, heard: Instant::now(), leaving: false };
+        let state = State { german: false, has_tilee: None, round: 0, running: false, events: Vec::new(), open: None, heard: Instant::now(), left: None };
         Self { state: Mutex::new(state), grown: watch::channel(()).0 }
     }
 }
@@ -167,7 +178,7 @@ impl Talk {
     fn news_now(&self, round: u64, seen: usize) -> News {
         let mut state = self.state();
         state.heard = Instant::now();
-        state.leaving = false;
+        state.left = None;
         let seen = if state.round == round { seen } else { 0 };
         News { has_tilee: state.has_tilee, round: state.round, running: state.running, events: state.events.get(seen..).unwrap_or_default().to_vec() }
     }
@@ -176,14 +187,40 @@ impl Talk {
     pub fn leaves(&self) {
         let mut state = self.state();
         state.heard = Instant::now();
-        state.leaving = true;
+        state.left = Some(state.events.len());
     }
 
-    /// Whether nobody is there any more and nothing is at work. Work goes on without somebody who watches.
-    pub fn is_over(&self, after_leaving: Duration, after_silence: Duration) -> bool {
+    /// A page is about to open.
+    pub fn is_awaited(&self) {
+        let mut state = self.state();
+        state.heard = Instant::now();
+        state.left = None;
+    }
+
+    /// Whether nobody is there any more and nothing is at work. Work goes on without somebody who watches, and what
+    /// somebody has begun to answer waits longer for them than a page that just stands open.
+    pub fn is_over(&self, patience: &Patience) -> bool {
         let state = self.state();
-        let waits = !state.running || state.open.is_some();
-        waits && state.heard.elapsed() > if state.leaving { after_leaving } else { after_silence }
+        let is_begun = state.open.as_ref().is_some_and(|open| open.place > 0 && state.events[open.place]["back"] != false);
+        let patience = match state.left {
+            _ if state.running && is_begun => patience.with_answers,
+            Some(_) => patience.after_leaving,
+            None => patience.with_silence,
+        };
+        (!state.running || state.open.is_some()) && state.heard.elapsed() > patience
+    }
+
+    /// Whether the page was closed while something was at work that has come to a question or its end since: then it has
+    /// to open again. Said once.
+    pub fn calls_back(&self, after: Duration) -> bool {
+        let mut state = self.state();
+        let has_news = state.left.is_some_and(|seen| seen < state.events.len()) && (!state.running || state.open.is_some());
+        let calls = has_news && state.heard.elapsed() > after;
+        if calls {
+            state.heard = Instant::now();
+            state.left = None;
+        }
+        calls
     }
 }
 
@@ -273,16 +310,51 @@ mod tests {
     #[tokio::test]
     async fn it_is_over_once_the_page_is_gone_and_nothing_is_at_work() {
         let long = Duration::from_secs(600);
-        let talk = Talk::default();
-        assert!(!talk.is_over(NOW, long));
+        let gone = Patience { after_leaving: NOW, with_silence: long, with_answers: long };
+        let talk = Arc::new(Talk::default());
+        assert!(!talk.is_over(&gone));
         talk.leaves();
-        assert!(talk.is_over(NOW, long));
+        assert!(talk.is_over(&gone));
         talk.news(0, 0, NOW).await;
-        assert!(!talk.is_over(NOW, long), "it was only loaded anew");
+        assert!(!talk.is_over(&gone), "it was only loaded anew");
         talk.begin(false);
         talk.leaves();
-        assert!(!talk.is_over(NOW, NOW), "work goes on");
+        assert!(!talk.is_over(&gone), "work goes on");
+
+        // The first question is where it begins anyway; whoever has answered one finds the next one waiting.
+        let asks = |back: bool| {
+            let talk = talk.clone();
+            tokio::spawn(async move { talk.ask(json!({ "type": "question", "kind": "text", "back": back })).await })
+        };
+        let first = asks(false);
+        talk.news(1, 0, long).await;
+        talk.leaves();
+        assert!(talk.is_over(&gone));
+        talk.answer(1, 0, "ann");
+        first.await.unwrap();
+        let _second = asks(true);
+        talk.news(1, 2, long).await;
+        talk.leaves();
+        assert!(!talk.is_over(&gone));
+        assert!(talk.is_over(&Patience { with_answers: NOW, ..gone }));
         talk.end(0, false);
-        assert!(talk.is_over(NOW, NOW));
+        assert!(talk.is_over(&gone));
+    }
+
+    /// Somebody closed the page too early: it opens again once there is something to see or to answer.
+    #[test]
+    fn a_page_that_was_closed_is_called_back_when_it_is_needed() {
+        let talk = Talk::default();
+        talk.begin(false);
+        talk.tell(json!({ "type": "step", "text": "Installing Docker" }));
+        assert!(!talk.calls_back(NOW), "it is open");
+        talk.leaves();
+        talk.tell(json!({ "type": "done" }));
+        assert!(!talk.calls_back(NOW), "work goes on");
+        talk.end(0, false);
+        assert!(talk.calls_back(NOW));
+        assert!(!talk.calls_back(NOW), "once");
+        talk.leaves();
+        assert!(!talk.calls_back(NOW), "whoever closes it at the end has seen that");
     }
 }

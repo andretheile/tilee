@@ -208,6 +208,10 @@ jobs:
           docker version || true
           docker info --format '{{.OperatingSystem}}, {{.KernelVersion}}' || true
           docker ps || true
+          case "$RUNNER_OS" in
+            macOS) cat "$HOME/Library/Group Containers/group.com.docker/settings-store.json" || true ;;
+            Windows) cat "$APPDATA/Docker/settings-store.json" || true; reg query 'HKCU\Software\Microsoft\Windows\CurrentVersion\Run' || true ;;
+          esac
       - name: What Docker says
         if: failure()
         run: |

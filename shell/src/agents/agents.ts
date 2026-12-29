@@ -1,15 +1,26 @@
 // The AIs that the person's workspace has: which of them answers, for how long each is there, whether it is kept from its
 // own sign-in, and with which model and how much internet it runs. The hub's answers, and what the person changes in them.
 
+import type { Told } from '../i18n/said.ts';
 import { held } from '../parts/held.ts';
 import { ask, askOnce, hear, HubError, kept, outcomeOf, type AgentAccess, type AgentInfo, type Agents, type CheckDetails, type InternetChoice, type RunSettingChoice, type StaySignedIn, type TriggerOutcome } from '../server/index.ts';
 import type { AgentName, RunKind } from '../shared/index.ts';
+import { errorText } from './words.ts';
 
 export const agents = kept('GET /api/agents');
 export const models = kept('GET /api/agents/models');
 
 /** What is known of one; nothing before the first answer, or when it is not offered here. */
 export const agentOf = (name: AgentName, all: Agents | null = agents.get().value): AgentInfo | undefined => all?.agents[name];
+
+/** It can be connected here: its program is there, or the person can have it put there. */
+export const isOffered = (name: AgentName, all?: Agents | null): boolean => {
+  const agent = agentOf(name, all);
+  return Boolean(agent?.installed || agent?.program);
+};
+
+/** Its program is not there, and the person can have it put there. */
+export const lacksProgram = (name: AgentName, all?: Agents | null): boolean => isOffered(name, all) && !agentOf(name, all)?.installed;
 
 /** The person's last choice of how long it stays signed in. */
 export const stayOf = (name: AgentName): StaySignedIn => agentOf(name)?.access.staySignedIn ?? 'always';
@@ -65,6 +76,31 @@ export async function signOutAgent(agent: AgentName): Promise<void> {
 hear<TriggerOutcome>('trigger', ({ type }) => {
   if (type === 'logout') void agents.load();
 });
+
+// --- its program, where the server leaves that to the person ----------------------------------
+
+/** What this page asked for is under way, or did not work and why. How far a program is, the agents say. */
+export const programsAsked = held<Partial<Record<AgentName, 'going' | Told>>>({});
+
+async function askOfProgram(route: 'POST /api/agents/{agent}/program' | 'DELETE /api/agents/{agent}/program', agent: AgentName): Promise<void> {
+  if (programsAsked.get()[agent] === 'going') return;
+  const became = (now: 'going' | Told | undefined) => programsAsked.set({ ...programsAsked.get(), [agent]: now });
+  became('going');
+  try {
+    const { trigger } = await ask(route, { agent });
+    const outcome = await outcomeOf(trigger);
+    await agents.load();
+    became(outcome && !outcome.ok ? { text: outcome.message, said: outcome.messageSaid } : undefined);
+  } catch (error) {
+    became(() => errorText(error));
+  }
+}
+
+/** Has it fetched from its vendor, for this person alone. */
+export const installProgram = (agent: AgentName): Promise<void> => askOfProgram('POST /api/agents/{agent}/program', agent);
+
+/** Takes it away again, and the sign-in with it; one that is still on its way does not come. */
+export const removeProgram = (agent: AgentName): Promise<void> => askOfProgram('DELETE /api/agents/{agent}/program', agent);
 
 // --- "Check": whether one is kept from its own sign-in ----------------------------------------
 

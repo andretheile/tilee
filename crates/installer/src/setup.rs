@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
@@ -27,6 +28,10 @@ const PATIENCE: Duration = Duration::from_secs(300);
 pub(crate) struct Said<'a> {
     pub(crate) talk: &'a Talk,
     german: bool,
+    /// Its questions lead back to the start, too: the server's program has asked before.
+    leads_back: AtomicBool,
+    /// Somebody took that way.
+    went_back: AtomicBool,
 }
 
 impl Said<'_> {
@@ -53,11 +58,18 @@ impl Said<'_> {
             }
         }
     }
-    /// The number of the answer, from 1.
+    /// The number of the answer, from 1; 0 for whoever went back to the start.
     pub(crate) async fn choose(&self, en: &str, de: &str, answers: &[(&str, &str)]) -> usize {
         let answers: Vec<_> = answers.iter().map(|(en, de)| self.words(en, de)).collect();
-        let answer = self.talk.ask(json!({ "type": "question", "kind": "choose", "text": self.words(en, de), "default": "1", "answers": answers })).await;
-        answer.unwrap_or_default().parse().unwrap_or(1)
+        let mut question = json!({ "type": "question", "kind": "choose", "text": self.words(en, de), "default": "1", "answers": answers });
+        if self.leads_back.load(Ordering::Relaxed) {
+            question["back"] = true.into();
+        }
+        let Some(answer) = self.talk.ask(question).await else {
+            self.went_back.store(true, Ordering::Relaxed);
+            return 0;
+        };
+        answer.parse().unwrap_or(1)
     }
 }
 
@@ -73,7 +85,7 @@ enum Ended {
 
 pub async fn round(installer: &Installer) {
     loop {
-        let said = Said { talk: &installer.talk, german: installer.talk.german() };
+        let said = Said { talk: &installer.talk, german: installer.talk.german(), leads_back: false.into(), went_back: false.into() };
         let ended = match docker(&installer.computer, &said).await {
             Some(docker) => {
                 said.talk.knows_of_tilee(docker.has_tilee().await);
@@ -108,8 +120,8 @@ async fn docker(computer: &Computer, said: &Said<'_>) -> Option<Docker> {
             Found::Stopped(_) if computer.can_start() => {
                 if computer.system != System::Linux {
                     said.say(
-                        "If Docker shows a window of its own meanwhile, you can close it. You need no account there.",
-                        "Zeigt Docker zwischendurch ein eigenes Fenster, kannst du es schließen. Ein Konto brauchst du dort nicht.",
+                        "If a window of Docker's own opens meanwhile, close it: you need no account there, and it goes on here.",
+                        "Geht zwischendurch ein eigenes Fenster von Docker auf, dann schließe es: Ein Konto brauchst du dort nicht, und weiter geht es hier.",
                     );
                 }
                 let started = said.step("Starting Docker (the first time this takes some minutes)", "Starte Docker (das erste Mal dauert ein paar Minuten)", start(computer)).await;
@@ -189,8 +201,8 @@ async fn install(computer: &Computer, said: &Said<'_>) -> Option<()> {
         );
     } else {
         said.say(
-            &format!("Tilee runs inside Docker, a program that keeps it apart from the rest of this computer, and Docker is not here yet. Docker Desktop can be installed for you now, from docker.com (about 1 GB). It is free for yourself, for learning and for small businesses. By installing it you accept its terms: {TERMS} Your computer asks for your password."),
-            &format!("Tilee läuft in Docker, einem Programm, das es vom Rest dieses Rechners trennt, und Docker ist hier noch nicht. Docker Desktop lässt sich jetzt für dich installieren, von docker.com (etwa 1 GB). Es ist kostenlos für dich selbst, zum Lernen und für kleine Unternehmen. Mit dem Installieren nimmst du seine Bedingungen an: {TERMS} Dein Rechner fragt nach deinem Passwort."),
+            &format!("Tilee runs inside Docker, a program that keeps it apart from the rest of this computer. It is installed for you now, from docker.com (about 1 GB), and starts with this computer from then on. It is free for yourself, for learning and for small businesses; by installing it you accept its terms: {TERMS} Next, your computer asks whether that is allowed, or for your password. You need no account with Docker."),
+            &format!("Tilee läuft in Docker, einem Programm, das es vom Rest dieses Rechners trennt. Es wird jetzt für dich installiert, von docker.com (etwa 1 GB), und startet dann immer mit diesem Rechner. Es ist kostenlos für dich selbst, zum Lernen und für kleine Unternehmen; mit dem Installieren nimmst du seine Bedingungen an: {TERMS} Als Nächstes fragt dein Rechner, ob das erlaubt ist, oder nach deinem Passwort. Ein Konto bei Docker brauchst du nicht."),
         );
     }
     let answers = [("Install Docker", "Docker installieren"), ("I install it myself", "Ich installiere es selbst")];
@@ -207,14 +219,18 @@ async fn install(computer: &Computer, said: &Said<'_>) -> Option<()> {
     };
     let file = folder.0.join(name);
     said.step("Fetching Docker", "Hole Docker", download(said.talk, computer.download(), &file)).await?;
-    match said
+    let installed = said
         .step(
-            "Installing Docker (look out for a window of your computer that asks for your password)",
-            "Installiere Docker (achte auf ein Fenster deines Rechners, das nach deinem Passwort fragt)",
+            "Installing Docker (look out for a window of your computer that asks for your leave)",
+            "Installiere Docker (achte auf ein Fenster deines Rechners, das um Erlaubnis fragt)",
             computer.install(&file),
         )
-        .await?
-    {
+        .await?;
+    // Without it Docker shows its own window, which can be closed.
+    if let Ok(Err(why)) = tokio::time::timeout(Duration::from_secs(10), computer.quiets_docker()).await {
+        eprintln!("tilee-server: Docker's settings: {why:#}");
+    }
+    match installed {
         Installed::Yes => Some(()),
         Installed::AfterRestart => {
             said.say(
@@ -312,8 +328,11 @@ async fn speak(installer: &Installer, docker: &Docker, image: &str, said: &Said<
     let images = format!("TILEE_IMAGES={}", std::env::var("TILEE_IMAGES").unwrap_or_default());
     // An older image does not know this one, and never asks for it.
     let computer = &installer.computer;
-    let brings_ai = format!("TILEE_BRINGS_AI={}", if computer.ai().is_some() || computer.named_ai.is_some() { "1" } else { "" });
-    let env = ["TILEE_TALK=1", &language, &address, &images, &brings_ai];
+    let on = |on: bool| if on { "1" } else { "" };
+    let brings_ai = format!("TILEE_BRINGS_AI={}", on(computer.ai().is_some() || computer.named_ai.is_some()));
+    let person = format!("TILEE_PERSON={}", computer.name_of_person());
+    let starts = format!("TILEE_DOCKER_STARTS={}", on(computer.docker_starts().await));
+    let env = ["TILEE_TALK=1", &language, &address, &images, &brings_ai, &person, &starts];
     let mut args = vec!["run", "--rm", "--interactive", "--log-driver", "none", "--volume", &socket];
     args.extend(env.iter().flat_map(|setting| ["--env", setting]));
     args.push(image);
@@ -336,9 +355,16 @@ async fn speak(installer: &Installer, docker: &Docker, image: &str, said: &Said<
             said.talk.tell(event);
             continue;
         }
+        if answers.is_none() {
+            continue;
+        }
         let answer = match event["kind"].as_str() {
             Some("take") => Some(take_backup(installer, docker, image, event["text"].as_str().unwrap_or_default(), said).await),
-            Some("ai") => Some(ai.answer(&event, said).await),
+            Some("ai") => {
+                said.leads_back.store(asked_before, Ordering::Relaxed);
+                let answer = ai.answer(&event, said).await;
+                (!said.went_back.load(Ordering::Relaxed)).then_some(answer)
+            }
             _ => {
                 // The first one is the start itself: the menu, or where the setting up begins.
                 event["back"] = std::mem::replace(&mut asked_before, true).into();

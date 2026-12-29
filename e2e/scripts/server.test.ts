@@ -90,7 +90,7 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
         env: { COMPOSE_FILE: 'compose.yaml', BIND_ADDRESS: '0.0.0.0', PUBLIC_ORIGIN: 'http://192.168.1.20:4400', WIDGET_ORIGIN: 'http://192.168.1.20:4401' },
       },
       'this machine alone': {
-        typed: ['1', '3', 'localhost', 'ann', ''],
+        typed: ['1', '4', 'ann', ''],
         env: { COMPOSE_FILE: 'compose.yaml', BIND_ADDRESS: '127.0.0.1', PUBLIC_ORIGIN: 'http://localhost:4400', WIDGET_ORIGIN: 'http://localhost:4401' },
       },
       'a name of the router\'s': {
@@ -135,18 +135,20 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
       expect(calls).toContain('docker exec board-hub tilee-hub admin invite --handle ann');
     });
 
-    it('through the tunnel: waits for the sign-in and the leave for it, and asks that the way in never ends', () => {
+    it('through the tunnel: waits for the sign-in and the leave for it, and says how the way in never ends', () => {
       const machine = new Machine({ tunnel: { running: false, name: 'tilee.example.ts.net', expiry: '2027-06-26T10:00:00Z', open: [], refuses: 1 } });
-      const { code, out } = machine.run([], ['1', '1', 'ann', '', 'y', '']);
+      const { code, out } = machine.run([], ['1', '1', 'ann', '', 'y']);
       expect(code, out).toBe(0);
       expect(out).toContain('https://login.example.org/f/1');
       expect(flowing(out)).toContain('choose "Disable key expiry"');
       expect(flowing(out)).toContain('✓ Tilee is reachable from everywhere: https://tilee.example.ts.net');
-      expect(flowing(out)).toContain('! The way in ends on 2027-06-26.');
+      expect(flowing(out)).toContain('Your address is getting ready. That takes 10 to 20 minutes.');
+      expect(out).toContain('✓ Its entrances let people in: 3 of 3');
       const calls = lines(machine);
       expect(calls).toContain('docker exec board-tailscale tailscale funnel --bg --yes --https=443 http://hub:4400');
       expect(calls).toContain('docker exec board-tailscale tailscale funnel --bg --yes --https=8443 http://hub:4401');
       expect(machine.state.tunnel.open).toEqual(['443', '8443']);
+      expect(flowing(machine.run(['check']).out)).toContain('! The way in ends on 2027-06-26.');
     });
 
     it('through the tunnel: tries each computer that the name leads to, and says when only some of them let people in', () => {
@@ -166,6 +168,7 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
       const none = new Machine({ hangUp: ['203.0.113.1', '203.0.113.2', '203.0.113.3'] }).run([], ['1', '1', 'ann', '']);
       expect(none.code).toBe(1);
       expect(flowing(none.out)).toContain('✗ https://tilee.example.ts.net cannot be reached yet.');
+      expect(flowing(none.out)).toContain('Keep this link: it is your own way in, and opens as soon as that address works.');
     });
 
     it('says where a name leads when that is not here, and takes it only on a yes', () => {
@@ -478,18 +481,26 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
 
   // With TILEE_TALK=1, for the installer's window (crates/installer).
   describe('speaking with a program', () => {
-    interface Said { type: string; text?: string; kind?: string; default?: string; answers?: string[]; url?: string; picture?: string }
+    interface Said { type: string; text?: string; kind?: string; default?: string; answers?: string[]; url?: string; picture?: string; pictures?: string[]; steps?: string[]; parts?: string[]; of?: string }
     const said = (out: string) => out.trim().split('\n').map((line) => JSON.parse(line) as Said);
     const talking = { TILEE_TALK: '1' };
 
     it('says everything as lines of JSON, and takes the same answers', () => {
       const machine = new Machine();
-      const { code, out } = machine.run([], ['1', '1', 'ann', '', ''], { ...talking, TILEE_LANGUAGE: 'de' });
+      const { code, out } = machine.run([], ['1', 'ann', ''], { ...talking, TILEE_LANGUAGE: 'de', TILEE_PERSON: 'Ann Example' });
       expect(code, out).toBe(0);
       const events = said(out);
       const questions = events.filter((event) => event.type === 'question');
-      expect(questions[0]).toEqual({ type: 'question', kind: 'choose', text: 'Wo steht dieser Rechner?', default: '1', answers: [expect.stringMatching(/^Zu Hause/), expect.stringMatching(/^Bei einem Anbieter/)] });
-      expect(questions.map((question) => question.kind)).toEqual(['choose', 'choose', 'text', 'yes']);
+      // Whoever clicks is at home, and what they are called there is a good guess. Before Tailscale's own pages take over, it
+      // is explained what they are for.
+      expect(questions[0]).toMatchObject({ kind: 'choose', text: 'Wie kommen alle zu deinem Tilee?', default: '1', answers: [expect.stringMatching(/^Von überall, durch den Tunnel/), expect.stringMatching(/Router/), expect.stringMatching(/^Nur in deinem Heimnetz/), expect.stringMatching(/^Nur auf diesem Rechner/)] });
+      expect(questions[1]?.default).toBe('annexample');
+      expect(questions.map((question) => question.kind)).toEqual(['choose', 'text', 'next']);
+      const explained = events.findIndex((event) => event.type === 'explain');
+      expect(events[explained]).toMatchObject({ of: 'tailscale', pictures: [expect.any(String), expect.any(String), expect.any(String)], steps: expect.arrayContaining([expect.stringContaining('Connect')]) });
+      expect(explained).toBeLessThan(events.findIndex((event) => event.type === 'link'));
+      expect(events.find((event) => event.type === 'wait')).toMatchObject({ text: 'Deine Adresse wird eingerichtet. Das dauert 10 bis 20 Minuten', parts: ['✓ Tilee läuft auf diesem Rechner', '✓ Der Name ist im Internet bekannt', '✓ Seine Eingänge lassen alle herein: 3 von 3'] });
+      expect(events.filter((event) => event.type === 'waited')).toHaveLength(1);
       // Tailscale's own words are left out, but for its link.
       expect(events.filter((event) => event.type === 'link')).toEqual([
         { type: 'link', url: 'https://login.example.org/a/1', picture: '[a picture]' },
@@ -499,14 +510,14 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
       expect(steps.map((event) => event.type).join(' ')).toMatch(/^(step done ?)+$/);
       // A window has no commands to type.
       const words = events.map((event) => event.text ?? '').join('\n');
-      expect(words).toContain('OpenCode arbeitet mit dem Schlüssel vieler Anbieter');
+      expect(words).toContain('OpenCode nimmt Schlüssel vieler Anbieter');
       expect(words).not.toMatch(/Befehl|shell|docker run/);
       expect(machine.settings().BOARD_HOST).toBe('tilee.example.ts.net');
     });
 
     it('a step that fails ends with the last words of its program, and every character stays harmless', () => {
       const machine = new Machine({ faults: ['up'] });
-      const { code, out } = machine.run([], ['1', '3', '', 'ann', ''], talking);
+      const { code, out } = machine.run([], ['3', 'ann'], talking);
       expect(code).toBe(1);
       const events = said(out);
       expect(events.at(-1)?.type).toBe('failed');
@@ -548,33 +559,39 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
 
       it('is asked for with the other questions, and connected once the server runs', () => {
         const machine = new Machine();
-        const { code, out } = machine.run([], ['1', '3', '', 'ann', '1', 'Qwen3.5-9B', 'y', 'y'], brings);
+        const { code, out } = machine.run([], ['3', 'ann', 'Qwen3.5-9B', 'y'], brings);
         expect(code, out).toBe(0);
-        expect(asked(out)).toEqual([['choose', '0.7.0', undefined, undefined], ['connect', '0.7.0', 'Qwen3.5-9B', 'https://tilee.example.org/computer/s3cret']]);
+        expect(asked(out)).toEqual([['offer', '0.7.0', undefined, undefined], ['connect', '0.7.0', 'Qwen3.5-9B', 'https://tilee.example.org/computer/s3cret']]);
         const events = said(out).map((event) => event.text ?? '');
         const at = (words: string) => events.findIndex((text) => text.startsWith(words));
-        expect(at('The AI: Qwen3.5-9B, on this computer.')).toBeLessThan(at('Is that right?'));
+        expect(at('The AI: Qwen3.5-9B, on this computer.')).toBeGreaterThan(0);
+        expect(at('Is that right?')).toBe(-1);
         expect(at('Tilee runs. This link')).toBeGreaterThan(events.indexOf('connect'));
-        expect(events.join('\n')).toContain('take "Server AI", the one on this computer');
+        expect(events.join('\n')).toContain('Nobody has to connect an AI there');
         expect(lines(machine)).toContain('docker exec board-hub tilee-hub admin model-computer');
       });
 
       it.each([
-        ['whoever wants none', ['2'], [], '1'],
-        ['whoever has no card for it', ['1', ''], ['choose'], '1'],
-        ['an answer that is no name of a model', ['1', '$(id)'], ['choose'], '1'],
+        ['whoever wants none or has no card for it', [''], ['offer'], '1'],
+        ['an answer that is no name of a model', ['$(id)'], ['offer'], '1'],
         ['a program that cannot do it', [], [], ''],
       ])('is left out for %s', (_, typed, calls, TILEE_BRINGS_AI) => {
         const machine = new Machine();
-        const { code, out } = machine.run([], ['1', '3', '', 'ann', ...typed, 'y'], { ...talking, TILEE_BRINGS_AI });
+        const { code, out } = machine.run([], ['3', 'ann', ...typed], { ...talking, TILEE_BRINGS_AI });
         expect(code, out).toBe(0);
-        expect(out).toContain('OpenCode works with a key');
+        expect(out).toContain('OpenCode takes a key');
         expect(lines(machine)).not.toContain('docker exec board-hub tilee-hub admin model-computer');
         expect(asked(out).map(([what]) => what)).toEqual(calls);
       });
 
+      it('starts nothing when somebody goes back to the start from there', () => {
+        const machine = new Machine();
+        expect(machine.run([], ['3', 'ann'], brings).code).toBe(1);
+        expect(lines(machine)).not.toContain('up --no-build');
+      });
+
       it.each([['the computer', {}], ['the server', { faults: ['model-computer'] }]])('does not hold up the way in when %s fails', (_, state) => {
-        const { code, out } = new Machine(state).run([], ['1', '3', '', 'ann', '1', 'Qwen3.5-9B', 'y', ''], { ...brings, TILEE_LANGUAGE: 'de' });
+        const { code, out } = new Machine(state).run([], ['3', 'ann', 'Qwen3.5-9B', ''], { ...brings, TILEE_LANGUAGE: 'de' });
         expect(code, out).toBe(0);
         expect(out).toContain('Versuche es noch einmal mit „Dieser Rechner als KI“.');
         expect(out).toContain('/join#made-up');
@@ -601,12 +618,24 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
       expect(said(out).map((event) => event.type)).toEqual(['question', 'question']);
     });
 
-    it('takes the address in the home network from somebody who knows it', () => {
+    it('takes the address in the home network from somebody who knows it, and asks when nobody does', () => {
       const machine = new Machine({ desktop: true });
-      const { out } = machine.run([], ['1', '3'], { ...talking, TILEE_ADDRESS: '192.168.1.77' });
-      expect(said(out).filter((event) => event.type === 'question').at(-1)?.default).toBe('192.168.1.77');
-      const nonsense = machine.run([], ['1', '3'], { ...talking, TILEE_ADDRESS: '1; id' });
-      expect(said(nonsense.out).filter((event) => event.type === 'question').at(-1)?.default).toBe('localhost');
+      expect(machine.run([], ['3', 'ann'], { ...talking, TILEE_ADDRESS: '192.168.1.77' }).code).toBe(0);
+      expect(machine.settings().PUBLIC_ORIGIN).toBe('http://192.168.1.77:4400');
+      const nonsense = new Machine({ desktop: true }).run([], ['3'], { ...talking, TILEE_ADDRESS: '1; id' });
+      expect(said(nonsense.out).filter((event) => event.type === 'question').at(-1)?.text).toBe("This machine's address in your home network");
+    });
+
+    it('asks a rented server where it stands, as its address says', () => {
+      const { out } = new Machine({ address: '8.8.4.4' }).run([], [], talking);
+      expect(said(out).find((event) => event.type === 'question')).toMatchObject({ text: 'Where is this machine?', default: '2' });
+    });
+
+    it('says what is left to do only where Docker does not start by itself', () => {
+      const words = (TILEE_DOCKER_STARTS: string) => new Machine({ desktop: true }).run([], ['4', 'ann'], { ...talking, TILEE_DOCKER_STARTS }).out;
+      expect(words('')).toContain('Start Docker Desktop when you sign in');
+      expect(words('1')).not.toContain('Start Docker Desktop when you sign in');
+      expect(words('1')).toContain('Let this computer not go to sleep');
     });
   });
 

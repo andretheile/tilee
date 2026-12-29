@@ -124,13 +124,61 @@ impl Computer {
         Found::Stopped(docker)
     }
 
-    /// Whether a Tilee is set up on this computer; nothing when Docker, which has it, cannot be asked now.
-    pub async fn has_tilee(&self) -> Option<bool> {
+    /// Whether a Tilee is set up on this computer; nothing when Docker, which has it, cannot be asked now. And whether
+    /// Docker has to be installed first.
+    pub async fn looks(&self) -> (Option<bool>, bool) {
         match self.docker().await {
-            Found::Ready(docker) => docker.has_tilee().await,
-            Found::Nothing => Some(false),
-            Found::NotAllowed(_) | Found::Stopped(_) => None,
+            Found::Ready(docker) => (docker.has_tilee().await, false),
+            Found::Nothing => (Some(false), true),
+            Found::NotAllowed(_) | Found::Stopped(_) => (None, false),
         }
+    }
+
+    /// Where Docker Desktop keeps what is set in it. An older one has it elsewhere, which is not looked for.
+    fn settings_of_docker(&self) -> Option<PathBuf> {
+        let folder = match self.system {
+            System::Mac => self.home.join("Library/Group Containers/group.com.docker"),
+            System::Windows => PathBuf::from(std::env::var_os("APPDATA")?).join("Docker"),
+            System::Linux => return None,
+        };
+        Some(folder.join("settings-store.json"))
+    }
+
+    /// Before the first start of a Docker Desktop that was installed here a moment ago: it starts with the computer, as a
+    /// server has to, and keeps its own window with its tour and its sign-in to itself. What is set already stays.
+    pub async fn quiets_docker(&self) -> Result<()> {
+        let Some(file) = self.settings_of_docker() else { return Ok(()) };
+        let mut settings = match tokio::fs::read(&file).await {
+            Ok(there) => serde_json::from_slice(&there).context("Docker's settings")?,
+            Err(_) => serde_json::Map::new(),
+        };
+        for (name, value) in QUIET {
+            settings.entry(name).or_insert(value.into());
+        }
+        tokio::fs::create_dir_all(file.parent().context("a folder")?).await?;
+        Ok(tokio::fs::write(&file, serde_json::to_vec_pretty(&settings)?).await?)
+    }
+
+    /// Whether Docker starts when somebody signs in to this computer, as far as that is known.
+    pub async fn docker_starts(&self) -> bool {
+        let Some(file) = self.settings_of_docker() else { return true };
+        let settings = tokio::fs::read(&file).await.ok().and_then(|there| serde_json::from_slice::<serde_json::Value>(&there).ok());
+        settings.is_some_and(|settings| settings["AutoStart"] == true)
+    }
+
+    /// Where a program that runs says how to get to its page; for this person alone.
+    pub fn running(&self) -> PathBuf {
+        let folder = match self.system {
+            System::Mac => self.home.join("Library/Application Support/Tilee Server"),
+            System::Windows => std::env::var_os("LOCALAPPDATA").map_or_else(|| self.home.join("AppData/Local"), PathBuf::from).join("Tilee Server"),
+            System::Linux => std::env::var_os("XDG_STATE_HOME").map_or_else(|| self.home.join(".local/state"), PathBuf::from).join("tilee-server"),
+        };
+        folder.join("running")
+    }
+
+    /// What this computer calls the person.
+    pub fn name_of_person(&self) -> String {
+        std::env::var(if self.system == System::Windows { "USERNAME" } else { "USER" }).unwrap_or_default()
     }
 
     /// Whether this can start what `start` starts.
@@ -413,6 +461,9 @@ usermod --append --groups docker "$2"
 if command -v systemctl >/dev/null; then systemctl enable --now docker; fi
 "#;
 
+/// What Docker Desktop is told in place of its first questions ("Hide onboarding survey" and the like in its settings).
+const QUIET: [(&str, bool); 4] = [("AutoStart", true), ("DisplayedOnboarding", true), ("OpenUIOnStartupDisabled", true), ("ShowInstallScreen", false)];
+
 /// Windows' own number for "restart to finish".
 const RESTART: i32 = 3010;
 /// The installer, who uses Docker, and where to write what happened. Docker's small machine needs a part of Windows
@@ -455,6 +506,23 @@ mod tests {
 
     fn computer(system: System) -> Computer {
         Computer { system, home: "/home/ann".into(), named: None, named_ai: None }
+    }
+
+    /// Docker is told before its first start what it would ask in its own window; what is set already stays.
+    #[tokio::test]
+    async fn docker_keeps_its_window_to_itself() {
+        let home = tempfile::tempdir().unwrap();
+        let mac = Computer { home: home.path().to_owned(), ..computer(System::Mac) };
+        assert!(!mac.docker_starts().await);
+        mac.quiets_docker().await.unwrap();
+        assert!(mac.docker_starts().await);
+        let file = home.path().join("Library/Group Containers/group.com.docker/settings-store.json");
+        std::fs::write(&file, r#"{ "AutoStart": false, "MemoryMiB": 4096 }"#).unwrap();
+        mac.quiets_docker().await.unwrap();
+        let settings: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        assert_eq!((&settings["AutoStart"], &settings["MemoryMiB"], &settings["OpenUIOnStartupDisabled"]), (&false.into(), &4096.into(), &true.into()));
+        assert!(!mac.docker_starts().await);
+        computer(System::Linux).quiets_docker().await.unwrap();
     }
 
     #[test]

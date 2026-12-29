@@ -383,6 +383,18 @@ export const said = {
     '{agent} hat keinen Abmeldebefehl, der hier laufen kann; melde dich in einem Terminal ab, als Benutzer {user}.',
   '{agent} is not installed here.': '{agent} ist hier nicht installiert.',
   // --- What the runner says: The agents report: one agent's state (i18n/said.ts) ---
+  '{agent} cannot be installed here.': '{agent} lässt sich hier nicht installieren.',
+  'The program of {agent} could not be fetched ({error}).': 'Das Programm von {agent} ließ sich nicht herunterladen ({error}).',
+  'What {host} sent for {agent} is not the program that this server knows, so it was not installed.':
+    'Was {host} für {agent} geschickt hat, ist nicht das Programm, das dieser Server kennt, deshalb wurde es nicht installiert.',
+  'The program of {agent} was fetched and could not be installed ({error}).': 'Das Programm von {agent} wurde heruntergeladen und ließ sich nicht installieren ({error}).',
+  'The program of {agent} was installed and does not start here, so it was removed again.':
+    'Das Programm von {agent} wurde installiert und startet hier nicht, deshalb wurde es wieder entfernt.',
+  'The program of {agent} is being installed again after an update of this server. It is there in a moment.':
+    'Das Programm von {agent} wird nach einem Update dieses Servers neu installiert. Es ist gleich wieder da.',
+  'It is tried again by itself.': 'Das wird von selbst noch einmal versucht.',
+  'The program of {agent} is still being installed again after an update of this server. Try it again in a few minutes.':
+    'Das Programm von {agent} wird nach einem Update dieses Servers noch neu installiert. Versuch es in ein paar Minuten noch einmal.',
   '{agent} did not answer in time.': '{agent} hat nicht rechtzeitig geantwortet.',
   'Could not read whether {agent} is signed in.': 'Es ließ sich nicht lesen, ob {agent} angemeldet ist.',
   'Could not be checked.': 'Konnte nicht geprüft werden.',

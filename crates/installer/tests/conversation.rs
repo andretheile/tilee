@@ -104,7 +104,7 @@ impl Page {
             }
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
-        panic!("it was never said");
+        panic!("it was never said: {}", self.call("news", json!({ "round": 0, "seen": 0 })).await.1);
     }
 }
 
@@ -158,9 +158,9 @@ async fn a_whole_conversation() {
 async fn it_knows_whether_there_is_a_tilee_here() {
     let page = Page::with(&setting_up(), None).await;
     let looks = async || serde_json::from_str::<Value>(&page.call("looks", json!({})).await.1).unwrap();
-    assert_eq!(looks().await, json!({ "hasTilee": false }));
+    assert_eq!(looks().await, json!({ "hasTilee": false, "needsDocker": false }));
     std::fs::write(page.there().join("tilee"), "").unwrap();
-    assert_eq!(looks().await, json!({ "hasTilee": true }));
+    assert_eq!(looks().await, json!({ "hasTilee": true, "needsDocker": false }));
 
     page.call("begin", json!({ "german": false })).await;
     page.until(|event| event["kind"] == "text").await;
@@ -219,6 +219,65 @@ async fn this_computer_becomes_the_ai_with_the_model_that_was_chosen() {
     assert_eq!(arguments, "looks\nhttps://tilee.example.org/computer/s3cret --model Qwen-4B --in-background\n");
     let said = json!(events).to_string();
     assert!(said.contains("It fetches the model (2.7 GB) by itself") && !said.contains("s3cret"), "{said}");
+}
+
+/// While the server is set up one question is enough: the model that fits best, or everybody an AI of their own.
+#[tokio::test]
+async fn it_offers_the_best_model_or_none_at_all() {
+    let offers = setting_up().replace(r#""text":"choose""#, r#""text":"offer""#);
+    let page = Page::with(&offers, Some(AI)).await;
+    page.call("begin", json!({ "german": false })).await;
+    page.until(|event| event["kind"] == "text").await;
+    page.call("answer", json!({ "round": 1, "to": 0, "text": "ann" })).await;
+    let events = page.until(|event| event["kind"] == "choose").await;
+    let question = events.last().unwrap();
+    assert_eq!((&question["text"], &question["back"]), (&json!("Which AI do people use here?"), &json!(true)));
+    let answers: Vec<_> = question["answers"].as_array().unwrap().iter().map(|answer| answer.as_str().unwrap()).collect();
+    assert_eq!(answers.len(), 3);
+    assert!(answers[0].starts_with("This computer's own (recommended): the open model Glimmer-30B on NVIDIA GeForce RTX 4090, 16.3 GB to download."), "{answers:?}");
+    // From there, too, there is a way back to the start.
+    std::fs::remove_file(page.there().join("args")).unwrap();
+    assert_eq!(page.call("back", json!({ "round": 1, "from": events.len() - 1, "german": false })).await.0, 204);
+    page.until(|_| page.there().join("args").exists()).await;
+    page.until(|event| event["kind"] == "text").await;
+    assert_eq!(page.call("answer", json!({ "round": 2, "to": 0, "text": "ann" })).await.0, 204, "{:?}", page.call("news", json!({ "round": 0, "seen": 0 })).await);
+    let events = page.until(|event| event["kind"] == "choose").await;
+    page.call("answer", json!({ "round": 2, "to": events.len() - 1, "text": "1" })).await;
+    let events = page.until(|event| event["kind"] == "yes").await;
+    page.call("answer", json!({ "round": 2, "to": events.len() - 1, "text": "y" })).await;
+    page.until(|event| event["type"] == "end").await;
+    assert_eq!(std::fs::read_to_string(page.there().join("answers")).unwrap(), "ann Glimmer-30B y y");
+
+    // A part of the processor takes minutes for an answer: nobody is asked.
+    let slow = AI.replace(r#""slow":false"#, r#""slow":true"#);
+    let page = Page::with(&offers, Some(&slow)).await;
+    page.call("begin", json!({ "german": false })).await;
+    page.until(|event| event["kind"] == "text").await;
+    page.call("answer", json!({ "round": 1, "to": 0, "text": "ann" })).await;
+    let events = page.until(|event| event["kind"] == "yes").await;
+    assert!(events.iter().all(|event| event["kind"] != "choose"));
+}
+
+/// Somebody closed the page and opens the program once more: there is one that goes on, and its page is the one that opens.
+#[tokio::test]
+async fn opened_twice_it_is_still_the_same() {
+    use tokio::io::AsyncBufReadExt as _;
+    let home = tempfile::tempdir().unwrap();
+    let open = || {
+        let mut program = tokio::process::Command::new(env!("CARGO_BIN_EXE_tilee-server"));
+        program.arg("--no-browser").env("HOME", home.path()).env_remove("XDG_STATE_HOME").stdout(std::process::Stdio::piped()).kill_on_drop(true);
+        program.spawn().unwrap()
+    };
+    let mut first = open();
+    let address = tokio::io::BufReader::new(first.stdout.take().unwrap()).lines().next_line().await.unwrap().unwrap();
+    let second = open().wait_with_output().await.unwrap();
+    assert!(second.status.success());
+    assert_eq!(String::from_utf8(second.stdout).unwrap().trim(), address);
+    // Once that one is gone, its address leads nowhere.
+    first.kill().await.unwrap();
+    let mut third = open();
+    let anew = tokio::io::BufReader::new(third.stdout.take().unwrap()).lines().next_line().await.unwrap().unwrap();
+    assert_ne!(anew, address);
 }
 
 #[tokio::test]

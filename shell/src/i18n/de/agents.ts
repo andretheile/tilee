@@ -44,6 +44,19 @@ export const agents = {
   'Prefer a terminal? Your administrator can open one for you.': 'Lieber ein Terminal? Dein Admin kann eins für dich öffnen.',
   'Model and thinking level': 'Modell und Denkstufe',
   'Connect this AI first.': 'Verbinde diese KI zuerst.',
+  // --- Agents: a program that the person has put here (Program.tsx) --------------------------------
+  '{agent} works through {program}, a program from {vendor} that is not here yet. Installing gets it straight from {vendor}, unchanged and for you alone.':
+    '{agent} arbeitet über {program}, ein Programm von {vendor}, das noch nicht hier ist. Beim Installieren kommt es direkt von {vendor}, unverändert und nur für dich.',
+  "{vendor}'s terms apply, and you sign in with your own account.": 'Es gelten die Bedingungen von {vendor}, und du meldest dich mit deinem eigenen Konto an.',
+  'Terms of {vendor}': 'Bedingungen von {vendor}',
+  '{download} MB to download, {disk} MB on this server.': '{download} MB zum Herunterladen, {disk} MB auf diesem Server.',
+  'Install {program}': '{program} installieren',
+  'Installing {program}…': '{program} wird installiert …',
+  'Stop installing': 'Installieren abbrechen',
+  'Not installed': 'Nicht installiert',
+  'Installing, {percent}': 'Wird installiert, {percent}',
+  Install: 'Installieren',
+  'Sign out and remove {program}': 'Abmelden und {program} entfernen',
   // --- Agents: the state of an agent ---------------------------------------------------------------
   'tomorrow, on {date}': 'morgen, am {date}',
   'in {n} day, on {date}|in {n} days, on {date}': 'in {n} Tag, am {date}|in {n} Tagen, am {date}',
