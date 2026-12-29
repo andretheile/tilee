@@ -264,6 +264,24 @@ async fn the_pages_of_the_administrators_hear_of_every_change() {
 }
 
 #[tokio::test]
+async fn a_link_that_was_lost_is_made_anew() {
+    // Two have an account, so that the invitation holds the last place, which the new one takes over.
+    let world = World::with(&[&NO_MAIL[..], &[("MAX_WORKSPACES", "1")]].concat()).await;
+    let asks = async |words: &[&str]| world.admin(&[&["invite", "--handle"], words].concat()).await;
+    let lost = asks(&["nora"]).await.1.remove(0);
+    assert_eq!(asks(&["nora"]).await.2, "Failed: the handle \"nora\" is already taken");
+    let (code, out, said) = asks(&["nora", "--anew"]).await;
+    assert_eq!((code, &*said), (0, "One-time invite for the handle \"nora\", valid for 7 days. Send the link to the person."));
+
+    let person = json!({ "handle": "nora", "name": "Nora", "password": "correct horse battery" });
+    let accepts = async |link: &str| world.browser().asks("POST", &format!("/api/invites/{}/accept", code_in(link)), person.clone()).await;
+    assert_eq!(accepts(&lost).await.code(), "invalid_invite");
+    assert_eq!(accepts(&out[0]).await.status, 201);
+    // Whoever has an account is asked for the password.
+    assert_eq!(asks(&["nora", "--anew"]).await.2, "Failed: the handle \"nora\" is already taken");
+}
+
+#[tokio::test]
 async fn an_operator_makes_one_on_the_server_itself() {
     let world = World::new().await;
     let (code, out, said) = world.admin(&["invite", "--note", "Nora, from work", "--handle", "Nora"]).await;
@@ -275,7 +293,7 @@ async fn an_operator_makes_one_on_the_server_itself() {
     assert_eq!((&list[0]["madeBy"], &list[0]["handle"], &list[0]["note"]), (&json!(null), &json!("nora"), &json!("Nora, from work")));
 
     let long = "x".repeat(81);
-    for (words, says) in [(vec!["--take-listed"], "--take-listed goes with --handle <handle>"), (vec!["--note", &long], "--note: "), (vec!["--note"], "--note"), (vec!["nora"], "")]
+    for (words, says) in [(vec!["--take-listed"], "--take-listed goes with --handle <handle>"), (vec!["--anew"], "--anew goes with --handle <handle>"), (vec!["--note", &long], "--note: "), (vec!["--note"], "--note"), (vec!["nora"], "")]
     {
         let (code, _, said) = world.admin(&[&["invite"], &words[..]].concat()).await;
         assert!(code == 2 && said.starts_with(says), "{words:?} {said}");

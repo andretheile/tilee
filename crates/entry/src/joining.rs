@@ -221,7 +221,7 @@ pub fn add_person(kit: &Kit, everyone: &Everyone<'_>, handle: &str, name: &str, 
         return Err(problem.into());
     }
     let code = hash(&random_secret());
-    let invitation = NewInvitation { id: hash(&code), code, handle: None, note: None, made_by: None, places: 1_000_000, listed: false };
+    let invitation = NewInvitation { id: hash(&code), code, handle: None, note: None, made_by: None, places: 1_000_000, listed: false, anew: false };
     joining::invite(everyone, &invitation)?.map_err(|_| Refusal::impossible("a server for tests has room for everybody"))?;
     let person = NewPerson {
         id: String::new(),

@@ -970,6 +970,16 @@ need_set_up() {
   is_set_up || stop "Tilee is not set up on this machine yet. Start this without a command." "Tilee ist auf diesem Rechner noch nicht eingerichtet. Starte das hier ohne Befehl."
 }
 
+# Whether this person has an account here.
+has_account() { hub_admin users 2>/dev/null | awk -v handle="$1" '$1 == handle { found = 1 } END { exit !found }'; }
+
+# Who set this server up and has no account on it yet, if so: the link was never opened, and may be lost.
+still_to_come() {
+  local owner
+  owner="$(env_setting ADMINS | sed 's/[, ].*//')"
+  if [[ -n "$owner" ]] && hub_admin users >/dev/null 2>&1 && ! has_account "$owner"; then printf '%s\n' "$owner"; fi
+}
+
 # The way people had before, after a change that was broken off or did not work.
 way_back() {
   trap - EXIT
@@ -1075,13 +1085,15 @@ setup() {
   if ((again_now)); then
     tell "People find it at $(url_now) from now on${before:+ (before: ${before#* })}. Links from before lead nowhere, and people sign in once more there. If a computer is the AI here, connect it anew." \
       "Ab jetzt ist es unter $(url_now) zu finden${before:+ (vorher: ${before#* })}. Ältere Links führen ins Leere, und alle melden sich dort einmal neu an. Ist ein Rechner hier die KI, dann verbinde ihn neu."
+    who="$(still_to_come)"
+    if [[ -n "$who" ]]; then own_account "$who"; fi
     way_ends
     exit "$fine"
   fi
   local own_ai=""
   if [[ -n "$MODEL" ]] && connect_ai; then own_ai=1; fi
   # Data of an earlier Tilee on this machine is taken over, with its accounts.
-  if hub_admin users 2>/dev/null | grep -q "^$handle\b"; then
+  if has_account "$handle"; then
     tell "Tilee runs, with the accounts that were on this machine before: $(url_now)" "Tilee läuft, mit den Konten, die es auf diesem Rechner schon gab: $(url_now)"
     exit "$fine"
   fi
@@ -1119,10 +1131,34 @@ setup() {
   exit "$fine"
 }
 
+# The link of an invitation for this person. One that was made before holds the name, and is ended by the new one. A hub
+# from before 0.6.9 cannot do that, and this fails.
+link_for() {
+  hub_admin invite --handle "$1" 2>>"$LOG" | tail -n 1 || hub_admin invite --handle "$1" --anew 2>>"$LOG" | tail -n 1
+}
+
+# The way in for whoever set this up and has no account yet.
+own_account() {
+  local link
+  if link="$(link_for "$1")"; then
+    tell "This link is your own way in: open it, and choose a password. An earlier one leads nowhere now." "Dieser Link ist dein eigener Zugang: Öffne ihn und wähle ein Passwort. Ein früherer führt jetzt ins Leere."
+    show_link "$link"
+  elif [[ "$(version_of "$FOLDER")" != "$(version_of "$RELEASE")" ]]; then
+    tell "Your server is updated for that first." "Dafür wird dein Server erst aktualisiert."
+    to_newest
+  else
+    stop "Your link could not be made (see server.log). Try it again." "Dein Link ließ sich nicht machen (siehe server.log). Versuche es noch einmal."
+  fi
+}
+
 invite() {
-  local link options=()
-  if [[ -n "${1:-}" ]]; then check_handle "$1"; options=(--handle "$1"); fi
-  link="$(hub_admin invite ${options[@]+"${options[@]}"} | tail -n 1)" || exit 1
+  local link
+  if [[ -n "${1:-}" ]]; then
+    check_handle "$1"
+    link="$(link_for "$1")" || stop "There is no invitation for $1: somebody has that name already, or there is no place left." "Für $1 gibt es keine Einladung: Den Namen hat schon jemand, oder es ist kein Platz mehr frei."
+  else
+    link="$(hub_admin invite | tail -n 1)" || exit 1
+  fi
   tell "An invitation for one person, good for seven days:" "Eine Einladung für eine Person, sieben Tage gültig:"
   show_link "$link"
 }
@@ -1259,6 +1295,17 @@ update() {
     exit "$code"
   fi
   reachable 120 || exit 1
+  local who
+  who="$(still_to_come)"
+  if [[ -n "$who" ]]; then own_account "$who"; fi
+}
+
+# The same by the newest release's own program.
+to_newest() {
+  if [[ "${TILEE_IMAGES:-}" == here ]]; then update; return; fi
+  newest_image
+  SOCKET="$BOARD_DOCKER_SOCKET"
+  again board-server:latest update
 }
 
 # ---- deleting it
@@ -1403,12 +1450,17 @@ open_shell() {
 }
 
 menu() {
-  local answers=() does=()
+  local answers=() does=() who english="" german=""
   # What a command is called here, in English and German.
   offer() {
     does+=("$1")
     answers+=("$2" "$3")
   }
+  who="$(still_to_come)"
+  if [[ -n "$who" ]]; then
+    offer own "Make my own account: $who" "Mein eigenes Konto anlegen: $who"
+    english=" You have no account there yet." german=" Du hast dort noch kein Konto."
+  fi
   offer check "Check whether everything works" "Prüfen, ob alles geht"
   offer invite "Invite somebody" "Jemanden einladen"
   offer password "Somebody forgot their password" "Jemand hat das Passwort vergessen"
@@ -1423,8 +1475,9 @@ menu() {
     offer shell "A shell, for everything else" "Eine Shell, für alles andere"
     offer nothing "Nothing" "Nichts"
   fi
-  choose "Your Tilee $(version_of "$FOLDER") is at $(url_now). What next?" "Dein Tilee $(version_of "$FOLDER") ist unter $(url_now). Was möchtest du?" 1 "${answers[@]}"
+  choose "Your Tilee $(version_of "$FOLDER") is at $(url_now).$english What next?" "Dein Tilee $(version_of "$FOLDER") ist unter $(url_now).$german Was möchtest du?" 1 "${answers[@]}"
   case "${does[$((ANSWER - 1))]}" in
+    own) own_account "$who" ;;
     check) check ;;
     invite) invite ;;
     password)
@@ -1438,12 +1491,7 @@ menu() {
       ;;
     setup) setup ;;
     backup) backup ;;
-    update)
-      if [[ "${TILEE_IMAGES:-}" == here ]]; then update; return; fi
-      newest_image
-      SOCKET="$BOARD_DOCKER_SOCKET"
-      again board-server:latest update
-      ;;
+    update) to_newest ;;
     remove) remove ;;
     shell) open_shell ;;
   esac

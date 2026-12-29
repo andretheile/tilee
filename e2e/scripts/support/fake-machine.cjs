@@ -166,6 +166,13 @@ module.exports = (name, dir) => {
     if (a === 'exec' && args.slice(1, 4).join(' ') === 'board-hub tilee-hub admin') {
       const [command, ...more] = args.slice(4);
       if (command === 'users') answer(s.accounts.map((one) => `${one}  person`).join('\n'));
+      if (command === 'invite' && more[0] === '--handle') {
+        const [, handle, anew] = more;
+        if (anew && s.faults.includes('anew')) refuse('it is given as: invite [--handle <handle>]', 2);
+        if (s.accounts.includes(handle) || (s.invited.includes(handle) && !anew)) refuse(`Failed: the handle "${handle}" is already taken`);
+        s.invited.push(handle);
+        save();
+      }
       if (command === 'invite') answer(`An invitation\n${s.link}/join#made-up`);
       if (command === 'reset-password') s.accounts.includes(more[0]) ? answer(`${s.link}/reset#made-up`) : refuse(`no account "${more[0]}"`);
       if (command === 'model-computer' && more[0] === 'show') answer(s.computer);

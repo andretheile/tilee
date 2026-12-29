@@ -48,9 +48,13 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     const open = page.getByRole('link', { name: 'Open' });
     await expect(open.or(page.getByRole('button', { name: 'Try again' })), 'the server starts').toBeVisible(minutes(15));
 
-    // The way in that it shows, in the same browser.
+    // That link gets lost before anybody has used it, and is made anew: the way in that it shows then, in the same browser.
+    await expect(open).toBeVisible();
+    await press(page, 'What else you can do');
+    await choose(page, /^Your Tilee .* You have no account there yet\. What next\?$/, 'Make my own account: mira');
+    await expect(page.getByText(/^This link is your own way in: .* An earlier one leads nowhere now\.$/)).toBeVisible(minutes(2));
     const opened = context.waitForEvent('page');
-    await open.click();
+    await open.last().click();
     const board = await opened;
     await board.getByLabel('Your name').fill('Mira');
     await board.getByLabel('Password').fill('correct horse battery staple');

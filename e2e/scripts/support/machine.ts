@@ -33,6 +33,8 @@ const FRESH = {
   caddy: false,
   workspace: true,
   accounts: [] as string[],
+  /** Whom an invitation is for that nobody has used. */
+  invited: [] as string[],
   signedIn: false,
   busy: false,
   /** What a program in the workspace was given as its input. */

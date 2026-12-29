@@ -68,12 +68,12 @@ People need no app and no account anywhere but here, whichever way you choose. T
 
 ### Looking after it
 
-Without a command it shows a menu, once Tilee runs. The same with a command at the end of the line, such as `… ghcr.io/andretheile/tilee-server invite`:
+Without a command it shows a menu, once Tilee runs. As long as whoever set it up has no account, making that is its first entry, also when the first link was lost. The same with a command at the end of the line, such as `… ghcr.io/andretheile/tilee-server invite`:
 
 | Command | What it does |
 |---|---|
 | `check` | Says whether everything runs and whether people get in, and what to do if not. Its exit code is 0 when all is well |
-| `invite [<handle>]` | An invitation, as a link and as a picture. An administrator makes them on the page too (Settings, Admin, New accounts) |
+| `invite [<handle>]` | An invitation, as a link and as a picture. With a handle, a link that was made for it before ends, so this also helps when that was lost. An administrator makes them on the page too (Settings, Admin, New accounts) |
 | `password <handle>` | A link with which this person sets a new password |
 | `ai <handle>` | Gives this person's OpenCode the key of an AI provider, which they can also enter on the page (below) |
 | `update` | The newest release, once its signature is good, after a backup, of which the last one is kept. A workspace in use is left as it is and named |
@@ -1331,7 +1331,7 @@ What a machine that you add could do in the wrong hands is in [`docs/operator-gu
 
 | Command | What it does |
 |---|---|
-| `invite [--handle <handle> [--take-listed]] [--note <text>]` | Prints a one-time invitation link, valid for 7 days; with `--handle` the person gets exactly that handle (`--take-listed`: see [Restoring](#restoring)). Needs a place left (`MAX_WORKSPACES`); refused while `REGISTRATION=closed` |
+| `invite [--handle <handle> [--anew] [--take-listed]] [--note <text>]` | Prints a one-time invitation link, valid for 7 days; with `--handle` the person gets exactly that handle (`--anew`: also when a link for it was made before and lost, which then ends; `--take-listed`: see [Restoring](#restoring)). Needs a place left (`MAX_WORKSPACES`); refused while `REGISTRATION=closed` |
 | `users` | Lists accounts, whether a workspace token exists, and when their runner was last seen; an account being deleted is marked `[being deleted]` until the hub has finished |
 | `reset-password <handle>` | Prints a one-time link to set a new password, valid for 24 hours. Setting it signs the person out everywhere, removes their passkeys, and ends a workspace token the person made themselves (their board is then kept by the hub again) |
 | `passkeys [<handle>]`, `remove-passkeys <handle> [<id>]` | Lists an account's passkeys (or how many each account has), and removes them all or one; with mail, the person is told |

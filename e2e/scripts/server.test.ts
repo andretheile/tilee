@@ -321,6 +321,44 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
       expect(machine.run(['invite', 'Bob; id']).code).toBe(1);
     });
 
+    it('a link that was lost is made anew, for whoever set it up first of all', () => {
+      const machine = setUp();
+      expect(machine.run(['invite', 'bob']).code).toBe(0);
+      const again = machine.run(['invite', 'bob']);
+      expect(again.code, again.out).toBe(0);
+      expect(lines(machine)).toContain('docker exec board-hub tilee-hub admin invite --handle bob --anew');
+      expect(flowing(machine.run(['invite', 'ann']).out)).toContain('There is no invitation for ann: somebody has that name already');
+
+      // Nobody has an account yet, and ann's own link, which the set-up showed, is gone.
+      machine.change({ accounts: [] });
+      const { code, out } = machine.run([], ['1']);
+      expect(code, out).toBe(0);
+      expect(flowing(out)).toContain('is at http://192.168.1.20:4400. You have no account there yet. What next?');
+      expect(out).toContain('Make my own account: ann');
+      expect(flowing(out)).toContain('This link is your own way in: open it, and choose a password. An earlier one leads nowhere now.');
+      expect(out).toContain('/join#made-up');
+      expect(machine.run([], ['1'], { TILEE_LANGUAGE: 'de' }).out).toContain('Mein eigenes Konto anlegen: ann');
+      machine.change({ accounts: ['ann'] });
+      expect(machine.run([], ['1']).out).not.toContain('Make my own account');
+    });
+
+    it('a server that cannot make a lost link anew yet is updated first', () => {
+      const machine = setUp({ faults: ['anew'] });
+      machine.change({ accounts: [] });
+      const stuck = machine.run([], ['1']);
+      expect(stuck.code).toBe(1);
+      expect(flowing(stuck.out)).toContain('Your link could not be made (see server.log). Try it again.');
+      machine.release('0.7.1');
+      const { code, out } = machine.run([], ['1'], { TILEE_IMAGES: 'here' });
+      expect(code, out).toBe(1);
+      expect(flowing(out)).toContain('Your server is updated for that first.');
+      expect(flowing(out)).toContain('From version 0.7.0 to 0.7.1.');
+      machine.change({ faults: [] });
+      const own = machine.run(['update'], [], { TILEE_IMAGES: 'here' });
+      expect(own.code, own.out).toBe(0);
+      expect(flowing(own.out)).toContain('This link is your own way in');
+    });
+
     it('ai: gives a person\'s OpenCode a key, and has the workspace take notice unless it is at work', () => {
       const machine = setUp();
       const { code, out } = machine.run(['ai', 'ann'], ['', 'sk or', 'sk-or-made-up']);
