@@ -328,9 +328,7 @@ fn its_agent<'a>(own: &Own<'_>, kept: &Kept, message: Option<&Message>, between:
                 Ok(()) => Some(offer),
                 Err(why) => return Ok(Err(RunError::new(ErrorKind::Unavailable, why))),
             },
-            (None, Some(chosen)) if !between.server_ai.is_empty() => {
-                return Ok(Err(RunError::new(ErrorKind::Unavailable, say!("chat.server_ai_model_gone", model = chosen))));
-            }
+            (None, Some(_)) if !between.server_ai.is_empty() => return Ok(Err(RunError::new(ErrorKind::Unavailable, say!("chat.server_ai_model_gone")))),
             (None, _) => return Ok(Err(RunError::new(ErrorKind::Unavailable, say!("chat.no_server_ai")))),
         },
         _ => None,
@@ -345,7 +343,7 @@ fn its_agent<'a>(own: &Own<'_>, kept: &Kept, message: Option<&Message>, between:
 fn may_begin(offer: &Offer) -> Result<(), Sentence> {
     match (offer.stands, &offer.on) {
         (Stands::Comes, _) => Err(say!("chat.server_ai_comes")),
-        (Stands::Spent, On::Provider { dollars, .. }) => Err(say!("chat.server_ai_spent", dollars = dollars.to_string(), model = offer.model.to_string())),
+        (Stands::Spent, On::Provider { dollars, .. }) => Err(say!("chat.server_ai_spent", dollars = dollars.to_string(), model = offer.called())),
         (Stands::Spent | Stands::Away | Stands::There, _) => Ok(()),
     }
 }

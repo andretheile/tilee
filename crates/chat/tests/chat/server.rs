@@ -170,6 +170,22 @@ async fn nobody_signs_in_to_it_or_chooses_a_model_that_it_has_not() {
         hub.asks("POST", "/api/chat/messages", json!({ "text": command, "conversation": "assistant" })).await;
         assert_eq!(said(&hub.reads("assistant").await).last(), Some(&("command", words)));
     }
+    // By what an administrator calls it, people know it, and choose it. Its own name goes as before.
+    let models = hub.models.clone();
+    hub.kit.change_all(move |everyone| models.calls(everyone, 1, "Family AI")).await.unwrap();
+    hub.kit.work.settled().await;
+    assert_eq!(stands(&hub).await.3[0]["title"], "Family AI");
+    for (command, words) in [
+        ("/model", "The assistant uses “Family AI”. Choices: Family AI."),
+        ("/model default", "The assistant uses the default again: “Family AI”."),
+        ("/model family ai", "The assistant now uses “Family AI”."),
+        ("/model org/glimmer:30b", "The assistant now uses “Family AI”."),
+        ("/model opus", "“opus” is not one of the server's models that you may use. Choices: Family AI."),
+    ] {
+        hub.asks("POST", "/api/chat/messages", json!({ "text": command, "conversation": "assistant" })).await;
+        assert_eq!(said(&hub.reads("assistant").await).last(), Some(&("command", words)));
+    }
+    assert_eq!(hub.asks("GET", "/api/agents/models", Value::Null).await.1["settings"]["server"]["assistant"]["model"], "org/glimmer:30b");
     // Its person may pause it like any other.
     assert_eq!(hub.asks("POST", "/api/agents/server/pause", json!({ "hours": null })).await.1["access"]["paused"], true);
     assert_eq!(hub.refused("POST", "/api/chat/messages", json!({ "text": "Hello", "conversation": "assistant" })).await.1, "agent_unavailable");
@@ -272,10 +288,10 @@ async fn each_kind_of_run_has_the_model_that_was_chosen_for_it() {
         let read = hub.reads("assistant").await;
         said(&read).last().unwrap().1.to_owned()
     };
-    changes("INSERT INTO model_spent (model, account, month, spent) VALUES (7, 'anna', '2026-12', 5000000000)").await;
-    assert_eq!(last().await, "Not started: your $5 for “large-5” this month are used up. Choose another model in Settings, Models and internet, or wait until next month.");
+    changes("INSERT INTO model_spent (model, account, month, spent) VALUES (7, 'anna', '2026-12', 5000000000); UPDATE models SET title = 'The good one' WHERE id = 7").await;
+    assert_eq!(last().await, "Not started: your $5 for “The good one” this month are used up. Choose another model in Settings, Models and internet, or wait until next month.");
     changes("UPDATE models SET for_chosen = 1 WHERE id = 7").await;
-    assert_eq!(last().await, "Not started: “large-5” is not there for you any longer. Choose another model in Settings, Models and internet.");
+    assert_eq!(last().await, "Not started: the AI model that you chose is not there for you any longer. Choose another one in Settings, Models and internet.");
 }
 
 #[tokio::test]
@@ -286,4 +302,36 @@ async fn it_is_no_sign_in_to_end_with_the_workspace() {
     runner.heard().await;
     hub.chat.signs_out("anna").await.unwrap();
     assert!(runner.heard().await.is_empty());
+}
+
+/// An agent speaks of the server's models as its person knows them, and so does what it proposes.
+#[tokio::test]
+async fn an_agent_proposes_a_model_by_what_it_is_called() {
+    let (hub, _model) = with_model().await;
+    let mut runner = hub.runner().await;
+    hub.is_protected().await;
+    let sets = hub.kit.change_all(|everyone| {
+        Ok(everyone.db().execute_batch(
+            "UPDATE models SET title = 'Family AI' WHERE id = 1;
+             INSERT INTO models (id, has, name, asks, context, for_chosen, added_at, title) VALUES (7, 'computer', 'large-5', 'large-5', 65536, 0, '2026-12-24T08:00:00.000Z', 'The good one');
+             INSERT INTO model_computers (model, token, name, connected_at) VALUES (7, 'none', 'PC', '2026-12-24T08:00:00.000Z');",
+        )?)
+    });
+    sets.await.unwrap();
+    reports(&hub, &[("server", true)]).await;
+    let run = hub.run("assistant", "Use the good one").await;
+    let trigger = runner.heard().await.into_iter().find(|trigger| trigger["type"] == "agent-run").unwrap();
+    let token = trigger["runToken"].as_str().unwrap();
+    let settings = hub.gets(token, "/api/workspace/settings").await.1["settings"].take();
+    let of = settings.as_array().unwrap().iter().find(|setting| setting["name"] == "model.assistant").unwrap();
+    assert_eq!((&of["now"], &of["choices"]), (&json!("default"), &json!(["Family AI", "The good one"])));
+
+    let path = format!("/api/workspace/runs/{run}/settings");
+    let wants = async |model: &str| hub.posts(token, &path, json!({ "set": { "model.assistant": model } })).await;
+    let (status, refused) = wants("opus").await;
+    assert_eq!((status, &refused["error"]["message"]), (400, &json!("model.assistant is one of Family AI, The good one, default")));
+    let change = |value: &str| json!([{ "name": "model.assistant", "value": value, "agent": "server", "now": "default" }]);
+    assert_eq!(wants("the good one").await, (201, json!({ "shown": true, "changes": change("The good one") })));
+    // The page sets it by its own name.
+    assert_eq!(hub.asks("GET", "/api/chat/settings", Value::Null).await.1["proposals"][0]["changes"], change("large-5"));
 }

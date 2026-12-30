@@ -236,6 +236,50 @@ async fn a_computer_that_comes_again_keeps_its_people() {
 }
 
 #[tokio::test]
+async fn a_model_is_called_as_an_administrator_likes() {
+    let data = tempfile::tempdir().unwrap();
+    let hub = Hub::new(&data, NOT_NOW).await;
+    let (first, second) = (hub.connects("PC").await, hub.connects("Mac mini").await);
+    hub.line(&first, &[]).await;
+    hub.says(&second, serving("qwen-9b"), &[]).await;
+    let ids = hub.shown().await.as_array().unwrap().iter().map(|model| model["id"].as_i64().unwrap()).collect::<Vec<_>>();
+    let calls = async |id: i64, title: &'static str| {
+        let models = hub.models.clone();
+        hub.kit.change_all(move |everyone| models.calls(everyone, id, title)).await.map_err(|refusal| refusal.code().to_owned())
+    };
+    let called = async || {
+        let models = hub.models.clone();
+        let offers = hub.kit.look_at_all(move |everyone| models.offers(everyone, "anna")).await.unwrap();
+        offers.iter().map(|offer| offer.called().to_owned()).collect::<Vec<_>>()
+    };
+    hub.heard().await;
+    calls(ids[0], "  Family\n AI ").await.unwrap();
+    // Those who may use it see that at once, and the administrator still sees which model it is.
+    assert_eq!((called().await, hub.heard().await), (vec!["Family AI".to_owned(), "qwen-9b".to_owned()], vec![vec!["anna".into()]]));
+    assert_eq!((&hub.shown().await[0]["title"], &hub.shown().await[0]["model"]), (&json!("Family AI"), &json!("glimmer-30b")));
+    // What somebody chose is the same as before.
+    assert_eq!(hub.offers("anna").await[0].0, "glimmer-30b");
+    calls(ids[0], "Family AI").await.unwrap();
+    assert_eq!(hub.heard().await, Vec::<Vec<_>>::new());
+    for (id, title, code) in [
+        (ids[1], "family ai", "model_title_taken"),
+        (ids[1], "Glimmer-30B", "model_title_taken"),
+        (ids[1], "A name that nobody could read on a button", "invalid_model_title"),
+        (99, "Family AI", "no_model"),
+    ] {
+        assert_eq!(calls(id, title).await.unwrap_err(), code, "{title}");
+    }
+    // It may be called like itself, stays with the computer when that has another model, and is taken for the names of others.
+    calls(ids[1], "QWEN-9B").await.unwrap();
+    hub.says(&first, serving("other-4b"), &[]).await;
+    hub.says(&second, serving("large-9b"), &[]).await;
+    assert_eq!(called().await, ["Family AI", "QWEN-9B"]);
+    hub.says(&first, serving("qwen-9b"), &[]).await;
+    calls(ids[0], " ").await.unwrap();
+    assert_eq!(called().await, ["qwen-9b-2", "QWEN-9B"]);
+}
+
+#[tokio::test]
 async fn a_computer_that_is_off_is_said_to_be() {
     let data = tempfile::tempdir().unwrap();
     let hub = Hub::new(&data, SOON).await;

@@ -16,6 +16,8 @@ pub(crate) struct Kept {
     pub has: Has,
     /// None while a computer has not said yet which one it has.
     pub serves: Option<Serves>,
+    /// What an administrator calls it, where they do.
+    pub title: Option<String>,
     /// Those accounts alone may use it that it was given to, and otherwise every account.
     pub for_chosen: bool,
 }
@@ -34,7 +36,7 @@ pub(crate) enum Has {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Serves {
-    /// By which people know it. No two are alike.
+    /// By which people choose it. No two are alike.
     pub name: ServedName,
     /// By which it is known where it runs.
     pub asks: ServedName,
@@ -58,7 +60,7 @@ pub(crate) struct Paid {
     pub dollars: u32,
 }
 
-const SELECT: &str = "SELECT m.id, m.name, m.asks, m.context, m.for_chosen, m.has, c.name, c.connected_at, p.maker, p.answer, p.at_once, p.reads, p.writes, p.dollars
+const SELECT: &str = "SELECT m.id, m.name, m.asks, m.context, m.for_chosen, m.has, c.name, c.connected_at, p.maker, p.answer, p.at_once, p.reads, p.writes, p.dollars, m.title
      FROM models m LEFT JOIN model_computers c ON c.model = m.id LEFT JOIN model_paid p ON p.model = m.id";
 /// What costs nothing comes first: the first that an account may use is the one that it has until it chooses.
 const ORDER: &str = "ORDER BY m.has = 'provider', m.has = 'computer', m.id";
@@ -74,6 +76,7 @@ impl Kept {
         Ok(Self {
             id: row.get(0)?,
             serves: name(1)?.zip(name(2)?).map(|(name, asks)| Serves { name, asks, context }),
+            title: row.get(14)?,
             for_chosen: row.get(4)?,
             has: match &has[..] {
                 "computer" => Has::Computer { name: row.get(6)?, since: row.get::<_, Text>(7)?.0 },
@@ -123,7 +126,7 @@ pub(crate) fn has_program(everyone: &Everyone<'_>, has: Option<(&ServedName, u32
     match has {
         Some((asks, context)) => serves(everyone, id, asks, Some(context)).map(drop),
         None => {
-            everyone.db().execute("UPDATE models SET name = NULL, asks = NULL, context = NULL WHERE id = ?", [id])?;
+            everyone.db().execute("UPDATE models SET name = NULL, asks = NULL, context = NULL, title = NULL WHERE id = ?", [id])?;
             Ok(())
         }
     }
@@ -142,7 +145,7 @@ pub(crate) fn serves(everyone: &Everyone<'_>, id: Id, asks: &ServedName, context
 }
 
 fn free_name(everyone: &Everyone<'_>, id: Id, wanted: &ServedName) -> Result<ServedName> {
-    let mut is_taken = everyone.db().prepare_cached("SELECT 1 FROM models WHERE name = ? AND id <> ?")?;
+    let mut is_taken = everyone.db().prepare_cached("SELECT 1 FROM models WHERE id <> ?2 AND (name = ?1 OR title = ?1 COLLATE NOCASE)")?;
     let (mut name, mut number) = (wanted.clone(), 1);
     while is_taken.exists(params![&*name, id])? {
         number += 1;
@@ -151,6 +154,17 @@ fn free_name(everyone: &Everyone<'_>, id: Id, wanted: &ServedName) -> Result<Ser
         name = next;
     }
     Ok(name)
+}
+
+/// Whether another one is called that already, by an administrator or by its own name.
+pub(crate) fn is_called(everyone: &Everyone<'_>, id: Id, title: &str) -> Result<bool> {
+    let mut others = everyone.db().prepare_cached("SELECT 1 FROM models WHERE id <> ?1 AND (title = ?2 COLLATE NOCASE OR name = ?2 COLLATE NOCASE)")?;
+    Ok(others.exists(params![id, title])?)
+}
+
+/// Keeps what an administrator calls it, or that they do not. The answer says whether that was otherwise.
+pub(crate) fn calls(everyone: &Everyone<'_>, id: Id, title: Option<&str>) -> Result<bool> {
+    Ok(everyone.db().execute("UPDATE models SET title = ?2 WHERE id = ?1 AND title IS NOT ?2", params![id, title])? > 0)
 }
 
 /// Lets those accounts alone use it that it is given to, or every account. The answer says whether that was otherwise.

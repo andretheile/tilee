@@ -33,7 +33,7 @@ use tilee_rules::secrets::SecretName;
 use tilee_rules::settings_pages::{PAGES, SettingsPage};
 use tilee_rules::text::first_units;
 
-use super::{Kind, Setting, chosen, efforts, models};
+use super::{Kind, Listed, Setting, chosen, efforts};
 use crate::agents::chosen_agent;
 use crate::conversation::Conversation;
 use crate::message::{Message, UNDER};
@@ -225,7 +225,10 @@ impl Change {
                 Zone::named(value).ok_or_else(unknown)?.name().to_owned()
             }
             (Name::Model(_) | Name::Thinking(_), _) if value == DEFAULT => value.to_owned(),
-            (Name::Model(_), Some(Agent::Server)) => one_of(&models(own, Agent::Server)?.iter().map(String::as_str).chain([DEFAULT]).collect::<Vec<_>>())?,
+            (Name::Model(_), Some(Agent::Server)) => {
+                let models = Listed::of(own, Agent::Server)?;
+                models.meant(value).cloned().map_or_else(|| one_of(&[models.all_called(), vec![DEFAULT]].concat()), Ok)?
+            }
             (Name::Model(_), Some(agent)) => {
                 let none = |why| Refusal::invalid("invalid_value", format!("{} is \"{DEFAULT}\" or a model name of {}: {why}", name.as_str(), agent.label()));
                 agent.model(value).map_err(none)?.to_string()
@@ -239,6 +242,21 @@ impl Change {
 
     fn shown(&self, own: &Account<'_>, around: &Around) -> Answer<ChangeShown> {
         Ok(ChangeShown { change: self.clone(), now: around.now(own, self.name, self.agent)?.ok() })
+    }
+
+    /// The same for the agent that asks.
+    fn told(&self, own: &Account<'_>, around: &Around) -> Answer<ChangeShown> {
+        let ChangeShown { change: Self { name, value, agent }, now } = self.shown(own, around)?;
+        let now = now.map(|now| told(own, name, agent, now)).transpose()?;
+        Ok(ChangeShown { change: Self { name, value: told(own, name, agent, value)?, agent }, now })
+    }
+}
+
+/// A value as an agent hears it: a model by what it is called to the person, to whom the agent speaks of it.
+fn told(own: &Account<'_>, name: Name, agent: Option<Agent>, value: String) -> Answer<String> {
+    match (name, agent) {
+        (Name::Model(_), Some(agent)) => Ok(Listed::of(own, agent)?.called(&value).to_owned()),
+        _ => Ok(value),
     }
 }
 
@@ -322,13 +340,13 @@ async fn read(State(chat): State<Chat>, caller: Caller) -> Answer<Json<Value>> {
         let settings = Name::all().map(|name| {
             let mut shown = json!({ "name": name });
             match around.now(own, name, agent)? {
-                Ok(now) => shown["now"] = json!(now),
+                Ok(now) => shown["now"] = json!(told(own, name, agent, now)?),
                 Err(why) => shown["not"] = json!(why),
             }
             match (name, agent) {
                 (Name::Model(kind), Some(agent)) => {
                     shown["default"] = json!(kind.default_of(agent).model);
-                    shown["choices"] = json!(models(own, agent)?);
+                    shown["choices"] = json!(Listed::of(own, agent)?.all_called());
                 }
                 (Name::Thinking(_), Some(agent)) => shown["choices"] = json!(efforts(agent)),
                 (Name::Language, _) => shown["choices"] = json!(Language::ALL),
@@ -448,7 +466,7 @@ impl Chat {
             for change in &named {
                 let name = change.name.as_str();
                 match around.now(own, change.name, change.agent)? {
-                    Ok(now) if now == change.value => return Err(Refusal::conflict("same_value", format!("{name} is {now} already"))),
+                    Ok(now) if now == change.value => return Err(Refusal::conflict("same_value", format!("{name} is {} already", told(own, change.name, change.agent, now)?))),
                     Err(_) if change.name == Name::Switch(Toggle::MailAssistant) && proposal.is_to_be(Name::Switch(Toggle::MailOn), "on") => {}
                     Err(why) => return Err(Refusal::conflict("not_possible", format!("{name} cannot be changed: {why}"))),
                     Ok(_) => {}
@@ -461,12 +479,12 @@ impl Chat {
             chat.settings_asked(own);
 
             let mut answer = asked(message);
-            answer["changes"] = json!(proposal.changes.iter().map(|change| change.shown(own, &around)).collect::<Answer<Vec<_>>>()?);
+            answer["changes"] = json!(proposal.changes.iter().map(|change| change.told(own, &around)).collect::<Answer<Vec<_>>>()?);
             // An account may have more models than any list has, so such a name is taken, and told.
             let mut unlisted = Vec::new();
             for change in named.iter().filter(|change| matches!(change.name, Name::Model(_)) && change.value != DEFAULT) {
                 if let Some(agent) = change.agent
-                    && !models(own, agent)?.contains(&change.value)
+                    && !Listed::of(own, agent)?.names.contains(&change.value)
                 {
                     unlisted.push(change.value.clone());
                 }

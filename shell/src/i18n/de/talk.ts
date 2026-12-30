@@ -35,6 +35,6 @@ export const talk = {
   'Think longer': 'Länger nachdenken',
   'Choose a model': 'Modell wählen',
   'Model: {model}': 'Modell: {model}',
-  '{model} is not there for you any longer.': '{model} ist nicht mehr für dich da.',
+  'This model is not there for you any longer.': 'Dieses Modell ist nicht mehr für dich da.',
   'Go on with {model}': 'Weiter mit {model}',
 } as const satisfies Record<string, string>;

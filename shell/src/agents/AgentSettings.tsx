@@ -7,7 +7,7 @@ import { LoadingRows } from '../parts/Skeleton.tsx';
 import { t, tx } from '../i18n/index.ts';
 import { useKept, useLoaded } from '../server/index.ts';
 import { AGENT_NAMES, AGENT_SERVICES, hasSignIn, RUN_KINDS, type AgentName, type RunKind } from '../shared/index.ts';
-import { modelTitle } from '../words/model-names.ts';
+import { calledHere } from '../words/model-names.ts';
 import { agentOf, agents, models } from './agents.ts';
 import { InternetChoice } from './Internet.tsx';
 import { ModelRow, OfferRow } from './ModelRow.tsx';
@@ -79,7 +79,7 @@ export function AgentSettings({ noBuilder, atInternet }: AgentSettingsProps) {
         ))}
       </datalist>
       {!hasSignIn(agent) && oneModel ? (
-        <p data-testid="server-model">{t('{agent} has one model for you, {model}.', { agent: AGENT_SERVICES[agent], model: modelTitle(offers[0]?.model ?? '') })}</p>
+        <p data-testid="server-model">{t('{agent} has one model for you, {model}.', { agent: AGENT_SERVICES[agent], model: offers[0] ? calledHere(offers[0]) : '' })}</p>
       ) : (
         <ul className="model-rows" aria-label={t('Models of {agent}', { agent: AGENT_SERVICES[agent] })}>
           {RUN_KINDS.filter((kind) => !(noBuilder && kind === 'builder')).map((kind) =>

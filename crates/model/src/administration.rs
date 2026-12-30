@@ -5,6 +5,7 @@ use serde::Serialize;
 use tilee_kit::{Answer, Everyone, Refusal, Time};
 use tilee_rules::agents::ServedName;
 use tilee_rules::computer::Does;
+use tilee_rules::text::{code_points, line};
 
 use crate::computers::{self, Expected};
 use crate::paid::{Priced, dollars};
@@ -13,6 +14,8 @@ use crate::{Models, tells};
 
 /// The most that an account can be let spend on a model a month, in dollars. More than that nobody means to type.
 const DOLLARS: u32 = 1000;
+/// The characters of the name that an administrator gives a model. It stands on a button.
+const TITLE: usize = 40;
 
 /// All models of the server, as administrators see them.
 #[derive(Debug, Serialize, JsonSchema)]
@@ -29,9 +32,12 @@ pub struct ShownAll {
 #[schemars(rename = "ServerModel")]
 pub struct Shown {
     pub id: i64,
-    /// What it is called. Nothing while a computer has not said yet which one it has.
+    /// Its own name. Nothing while a computer has not said yet which one it has.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<ServedName>,
+    /// What an administrator calls it in place of that, for everybody here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     pub on: ShownOn,
     /// Those accounts alone may use it that it was given to, and otherwise every account.
     pub for_chosen: bool,
@@ -88,7 +94,7 @@ impl Models {
         Ok(ShownAll { models, has_key: store::key(everyone)?.is_some() })
     }
 
-    fn shows(&self, everyone: &Everyone<'_>, Kept { id, has, serves, for_chosen }: Kept) -> Answer<Shown> {
+    fn shows(&self, everyone: &Everyone<'_>, Kept { id, has, serves, title, for_chosen }: Kept) -> Answer<Shown> {
         let is_paid = matches!(has, Has::Provider(_));
         let people = store::people(everyone, id)?.into_iter().map(|Person { account, handle, name }| {
             let spent = is_paid.then(|| store::spent(everyone, id, &account)).transpose()?.map(dollars);
@@ -97,6 +103,7 @@ impl Models {
         Ok(Shown {
             id,
             model: serves.map(|serves| serves.name),
+            title,
             for_chosen,
             people: people.collect::<Answer<_>>()?,
             on: match has {
@@ -119,6 +126,23 @@ impl Models {
             // Those who had it before or have it now, which is everybody here in one of the two cases.
             let now = store::whose(everyone, id)?;
             tells(&self.0.kit, everyone, if on { before } else { now })?;
+        }
+        Ok(())
+    }
+
+    /// Calls it so for everybody here, in place of its own name, or by that again where `title` is empty. It stays the one that
+    /// somebody chose.
+    pub fn calls(&self, everyone: &Everyone<'_>, id: Id, title: &str) -> Answer<()> {
+        let whose = self.whose(everyone, id)?;
+        let title = line(title, TITLE + 1);
+        if code_points(&title) > TITLE {
+            return Err(Refusal::invalid("invalid_model_title", format!("what a model is called has at most {TITLE} characters")));
+        }
+        if !title.is_empty() && store::is_called(everyone, id, &title)? {
+            return Err(Refusal::conflict("model_title_taken", "another AI model of this server is called that already"));
+        }
+        if store::calls(everyone, id, Some(&title[..]).filter(|title| !title.is_empty()))? {
+            tells(&self.0.kit, everyone, whose)?;
         }
         Ok(())
     }

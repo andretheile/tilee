@@ -7,7 +7,7 @@ import { WithHint } from '../../parts/Hint.tsx';
 import { SpinnerIcon } from '../../parts/icons.tsx';
 import { t } from '../../i18n/index.ts';
 import { errorSentence, useKept, type FirstVisit } from '../../server/index.ts';
-import { modelTitle } from '../../words/model-names.ts';
+import { calledHere } from '../../words/model-names.ts';
 import { settingsPlace } from '../../words/settings-place.ts';
 import { AGENT_SERVICES, hasSignIn, type AgentName, type SignInAgent } from '../../shared/index.ts';
 import { useSurroundings } from '../surroundings.ts';
@@ -153,7 +153,7 @@ function OnwardOrBack({ onBack }: { onBack?: () => void }) {
  */
 export function WaitForServerAi({ visit, headingRef, onBack }: Props & { onBack?: () => void }) {
   const [serverAi] = visit.serverAi;
-  const model = modelTitle(serverAi?.model ?? '');
+  const model = serverAi ? calledHere(serverAi) : '';
   return (
     <div className="onb-step">
       <h1 className="auth-title" tabIndex={-1} ref={headingRef}>

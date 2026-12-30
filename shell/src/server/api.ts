@@ -283,6 +283,8 @@ export type AgentInfo = {
   separationRev: number;
   /** Those that its CLI listed for the account that is signed in, or those of the server that the account may use. */
   models: Array<string>;
+  /** What an administrator calls some of these models of the server, by the models' own names. */
+  titles?: Record<string, string>;
   /** Its program, where the workspace's image leaves it to the person to put it there. Nothing where the image has it, and where nobody can have it. */
   program?: AgentProgram;
 };
@@ -5360,8 +5362,10 @@ export type ServedName = string;
 
 /** One of the server's models, as whoever may use it has it. */
 export type ServerAi = {
-  /** What it is called. No two of a server are called alike. */
+  /** Its own name, by which it is chosen. No two of a server have the same. */
   model: ServedName;
+  /** What people here call it, where an administrator gave it another name. */
+  title?: string;
   /** Where it runs, and so who could read along. */
   on: ServerAiOn;
   stands: ServerAiStands;
@@ -5391,8 +5395,10 @@ export type ServerAiStands = 'there' | 'away' | 'comes' | 'spent';
 
 export type ServerModel = {
   id: number;
-  /** What it is called. Nothing while a computer has not said yet which one it has. */
+  /** Its own name. Nothing while a computer has not said yet which one it has. */
   model?: ServedName;
+  /** What an administrator calls it in place of that, for everybody here. */
+  title?: string;
   on: ServerModelOn;
   /** Those accounts alone may use it that it was given to, and otherwise every account. */
   forChosen: boolean;
@@ -5406,6 +5412,8 @@ export type ServerModelChange = {
   forChosen?: boolean;
   /** What each account can spend on a paid one a month. */
   dollars?: number;
+  /** What it is called to everybody here. Empty: by its own name. */
+  title?: string;
 };
 
 export type ServerModelOn =

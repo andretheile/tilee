@@ -5,7 +5,7 @@ import { isOffered } from '../../agents/index.ts';
 import { t } from '../../i18n/index.ts';
 import type { Agents, ServerAi } from '../../server/index.ts';
 import { AGENT_SERVICES, type AgentName, type SignInAgent } from '../../shared/index.ts';
-import { modelTitle } from '../../words/model-names.ts';
+import { calledHere } from '../../words/model-names.ts';
 
 /**
  * The agents /welcome offers: those that somebody can connect from the page, in its order. e2e/api/chat checks those with a
@@ -43,7 +43,7 @@ export function AgentChoices({ agents, serverAi, picked, name, labelledBy, onPic
           <span className="choice-text">
             <span className="choice-name">{AGENT_SERVICES[agent]}</span>
             {agent === 'opencode' && <span className="choice-note">{t('With your own key from OpenRouter, Mistral or another provider.')}</span>}
-            {agent === 'server' && <span className="choice-note">{t('{model}. It needs no subscription and no sign-in.', { model: modelTitle(serverAi?.model ?? '') })}</span>}
+            {agent === 'server' && <span className="choice-note">{t('{model}. It needs no subscription and no sign-in.', { model: serverAi ? calledHere(serverAi) : '' })}</span>}
           </span>
           <span className="choice-radio" aria-hidden="true" />
         </label>

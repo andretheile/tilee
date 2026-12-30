@@ -237,11 +237,13 @@ fn before(who: &str, day: &str, language: Language) -> String {
     )
 }
 
-/// What it is told of itself, as many a model takes itself for another one.
-fn who_is(Offer { model, on, .. }: &Offer) -> String {
-    match on {
-        On::Provider { maker, .. } => format!("{model}, an AI model of {maker}"),
-        On::Server | On::Computer { .. } => "an open AI model that runs on a private server".to_owned(),
+/// What it is told of itself, as many a model takes itself for another one. It knows by what name people here call it.
+fn who_is(Offer { model, title, on, .. }: &Offer) -> String {
+    match (on, title) {
+        (On::Provider { maker, .. }, None) => format!("{model}, an AI model of {maker}"),
+        (On::Provider { maker, .. }, Some(title)) => format!("{title}, which is what {model}, an AI model of {maker}, is called here"),
+        (On::Server | On::Computer { .. }, None) => "an open AI model that runs on a private server".to_owned(),
+        (On::Server | On::Computer { .. }, Some(title)) => format!("{title}, an open AI model that runs on a private server"),
     }
 }
 
