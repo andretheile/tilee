@@ -7,13 +7,14 @@ use serde_json::{Value, json};
 use tilee_kit::Answer;
 
 use crate::broke_off;
+use crate::offer::Needs;
 use crate::said::Said;
 
 /// A cautious guess at how much text one token is: fewer bytes than of any European language.
 const BYTES_A_TOKEN: usize = 3;
 /// No event of an answer is as long.
 const EVENT_MOST: usize = 1024 * 1024;
-/// The models that think before every answer and can only be asked for how much, by a part of their names. Told not to think at
+/// The open models that think before every answer and can only be asked for how much, by a part of their names. Told not to think at
 /// all, they think as when nothing is said, and Muse does that as hard as it can.
 const ALWAYS_THINK: [&str; 2] = ["muse", "gpt-oss"];
 
@@ -57,27 +58,30 @@ pub struct Spoken {
 }
 
 impl Conversation {
-    /// What the program that has the model is asked, for the model `name` that reads `context` tokens, of which an answer
-    /// has `answer`.
-    pub(crate) fn asked(&self, name: &str, context: u32, answer: u32) -> Answer<Vec<u8>> {
-        let room = usize::try_from(context - answer).unwrap_or(usize::MAX).saturating_mul(BYTES_A_TOKEN).saturating_sub(self.before.len());
+    /// What the model is asked for it. Nothing while nobody knows how much that reads.
+    pub(crate) fn asked(&self, needs: &Needs) -> Option<Value> {
+        let answer = needs.answer();
+        let room = usize::try_from(needs.context? - answer).unwrap_or(usize::MAX).saturating_mul(BYTES_A_TOKEN).saturating_sub(self.before.len());
         let mut messages = vec![json!({ "role": "system", "content": self.before })];
         messages.extend(in_turn(fitting(&self.lines, room)).into_iter().map(|(speaker, text)| {
             let role = if speaker == Speaker::Person { "user" } else { "assistant" };
             json!({ "role": role, "content": text })
         }));
-        let mut body = json!({ "model": name, "messages": messages, "stream": true, "max_tokens": self.most.map_or(answer, |most| most.min(answer)) });
-        let name = name.to_ascii_lowercase();
-        if ALWAYS_THINK.iter().any(|always| name.contains(always)) {
-            body["reasoning_effort"] = if self.thinks { "high" } else { "low" }.into();
-        } else {
-            // Programs know the one or the other, and pass over what they do not know.
-            body["chat_template_kwargs"] = json!({ "enable_thinking": self.thinks });
-            if !self.thinks {
-                body["reasoning_effort"] = "none".into();
+        let mut body = json!({ "model": *needs.asks, "messages": messages, "stream": true, "max_tokens": self.most.map_or(answer, |most| most.min(answer)) });
+        let name = needs.asks.to_ascii_lowercase();
+        let effort = match &needs.paid {
+            Some(paid) => paid.at_once.as_deref().filter(|_| !self.thinks),
+            None if ALWAYS_THINK.iter().any(|always| name.contains(always)) => Some(if self.thinks { "high" } else { "low" }),
+            None => {
+                // Programs know the one or the other, and pass over what they do not know.
+                body["chat_template_kwargs"] = json!({ "enable_thinking": self.thinks });
+                (!self.thinks).then_some("none")
             }
+        };
+        if let Some(effort) = effort {
+            body["reasoning_effort"] = effort.into();
         }
-        Ok(serde_json::to_vec(&body)?)
+        Some(body)
     }
 }
 
@@ -178,8 +182,8 @@ mod tests {
     }
 
     fn asked(name: &str, said: &[(Speaker, &str)], thinks: bool, most: Option<u32>) -> Value {
-        let conversation = Conversation { before: "Be kind.".into(), lines: lines(said), thinks, most };
-        serde_json::from_slice(&conversation.asked(name, 100, 25).unwrap()).unwrap()
+        let needs = Needs { asks: name.to_owned().try_into().unwrap(), context: Some(100), paid: None };
+        Conversation { before: "Be kind.".into(), lines: lines(said), thinks, most }.asked(&needs).unwrap()
     }
 
     #[test]

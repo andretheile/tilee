@@ -25,7 +25,7 @@ struct Table {
     runs: HashMap<Arc<str>, One>,
     /// The runs by the hashes of their tokens.
     tokens: HashMap<String, Arc<str>>,
-    /// Those with the server's model, by the hashes of their keys to it.
+    /// Those with a model of the server, by the hashes of their keys to it.
     model_keys: HashMap<String, Arc<str>>,
 }
 
@@ -58,8 +58,9 @@ pub(crate) struct SoFar {
 #[derive(Clone, Default)]
 pub(crate) struct Secrets {
     pub token: String,
-    /// What the server's model answers it for, where its agent is the server's own AI.
-    pub model_key: Option<String>,
+    /// What the server's AI answers it for, and with which of its models, where that is its agent. A run from before there
+    /// was more than one names none.
+    pub model_key: Option<(String, Option<String>)>,
 }
 
 /// A run that goes, for whoever asks with its token.
@@ -84,7 +85,7 @@ impl Going {
         let Table { runs, tokens, model_keys } = &mut *self.table();
         if let Entry::Vacant(place) = runs.entry(run) {
             tokens.insert(has.token.clone(), Arc::clone(place.key()));
-            model_keys.extend(has.model_key.clone().map(|key| (key, Arc::clone(place.key()))));
+            model_keys.extend(has.model_key.clone().map(|(key, _)| (key, Arc::clone(place.key()))));
             place.insert(One { account, kind, has, sent, heard: sent, last: now, so_far: SoFar::default() });
         }
     }
@@ -125,10 +126,15 @@ impl Going {
         table.its(table.tokens.get(hash)?)
     }
 
-    /// The run that goes with the key to the server's model that has this hash.
+    /// The run that goes with the key to a model of the server that has this hash.
     pub fn with_model_key(&self, hash: &str) -> Option<Its> {
         let table = self.table();
         table.its(table.model_keys.get(hash)?)
+    }
+
+    /// The model that a run of the server's AI works with, if it names one.
+    pub fn model_of(&self, run: &str) -> Option<String> {
+        self.with(run, |one| one.has.model_key.clone())??.1
     }
 
     /// The run goes no longer.
@@ -136,7 +142,7 @@ impl Going {
         let mut table = self.table();
         if let Some(one) = table.runs.remove(run) {
             table.tokens.remove(&one.has.token);
-            one.has.model_key.map(|key| table.model_keys.remove(&key));
+            one.has.model_key.map(|(key, _)| table.model_keys.remove(&key));
         }
     }
 

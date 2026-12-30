@@ -32,16 +32,24 @@ export const said = {
     '{agent} antwortet jetzt im Chat, weil die eigene KI des Servers nicht mehr für dich da ist. Routinen laufen erst mit {agent}, wenn du das auswählst.',
   "Not started: the server's own AI is not there for you any longer. Choose another AI in Settings, Your AI.":
     'Nicht gestartet: Die eigene KI des Servers ist nicht mehr für dich da. Wähle unter Einstellungen, Deine KI, eine andere KI.',
-  "The server's own AI has one model, {model}, and thinks as whoever runs the server has set it up.":
-    'Die eigene KI des Servers hat ein Modell, {model}, und denkt so, wie es auf dem Server eingestellt ist.',
   "The server's own AI is not there at the moment, or is just starting. Send your message again in a few minutes.":
     'Die eigene KI des Servers ist gerade nicht da oder startet noch. Schick deine Nachricht in ein paar Minuten noch einmal.',
   "The computer that has the server's own AI is switched off, asleep or not connected. Send your message again once it is back.":
     'Der Computer mit der eigenen KI des Servers ist ausgeschaltet, im Ruhezustand oder nicht verbunden. Schick deine Nachricht noch einmal, sobald er wieder da ist.',
   "The server's own AI broke off in the middle of its answer. Send your message again.":
     'Die eigene KI des Servers hat mitten in ihrer Antwort abgebrochen. Schick deine Nachricht noch einmal.',
-  "The server's own AI is not there for you any longer. Choose another AI in Settings, Your AI.":
-    'Die eigene KI des Servers ist nicht mehr für dich da. Wähle unter Einstellungen, Deine KI, eine andere KI.',
+  'This model of the server is not there for you any longer. Choose another in Settings, Models and internet, or another AI in Settings, Your AI.':
+    'Dieses Modell des Servers ist nicht mehr für dich da. Wähle ein anderes unter Einstellungen, Modelle und Internet, oder eine andere KI unter Einstellungen, Deine KI.',
+  'What you can spend on this model this month is used up. Choose another in Settings, Models and internet, or wait until next month.':
+    'Was du diesen Monat für dieses Modell ausgeben kannst, ist aufgebraucht. Wähle ein anderes unter Einstellungen, Modelle und Internet, oder warte bis zum nächsten Monat.',
+  'Not started: “{model}” is not there for you any longer. Choose another model in Settings, Models and internet.':
+    'Nicht gestartet: „{model}“ ist nicht mehr für dich da. Wähle ein anderes Modell unter Einstellungen, Modelle und Internet.',
+  'Not started: your ${dollars} for “{model}” this month are used up. Choose another model in Settings, Models and internet, or wait until next month.':
+    'Nicht gestartet: Deine {dollars} $ für „{model}“ in diesem Monat sind aufgebraucht. Wähle ein anderes Modell unter Einstellungen, Modelle und Internet, oder warte bis zum nächsten Monat.',
+  'Choices: {choices}.': 'Zur Wahl: {choices}.',
+  'The assistant now uses “{model}”.': 'Der Assistent nutzt jetzt „{model}“.',
+  'The builder now uses “{model}”.': 'Der Builder nutzt jetzt „{model}“.',
+  "“{name}” is not one of the server's models that you may use.": '„{name}“ ist keins der Modelle des Servers, die du nutzen darfst.',
   "The server's own AI does not answer as it should. Your administrator finds the reason in the log of the server.":
     'Die eigene KI des Servers antwortet nicht, wie sie soll. Dein Admin findet den Grund im Log des Servers.',
   "This is more than the server's own AI can read at once. Begin a new conversation, or send less at a time.":

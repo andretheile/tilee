@@ -591,8 +591,13 @@
   min-width: 0;
 }
 
+/* No thinking level beside it. */
+.model-field-alone,
 .model-status {
   grid-column: 2 / -1;
+}
+
+.model-status {
   min-height: 16px;
   color: var(--board-muted);
   font-size: var(--fs-s);
@@ -808,6 +813,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .model-field-alone,
   .model-status {
     grid-column: 1;
   }

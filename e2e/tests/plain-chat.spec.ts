@@ -3,7 +3,7 @@
 // chat has nothing of the board. A new account learns of both at the first visit.
 
 import type { Browser, Page } from '@playwright/test';
-import { ModelStandIn } from '../api/support/model-stand-in.ts';
+import { KEY, ModelStandIn } from '../api/support/model-stand-in.ts';
 import { G } from '../support/german.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { menuEntry, openSetting } from '../support/menu.ts';
@@ -33,7 +33,7 @@ const test = base.extend<{ world: World; model: ModelStandIn }, { server: Server
   ],
   // As it answers unless a test says otherwise.
   model: async ({ ownModel }, use) => {
-    Object.assign(ownModel, { answers: (question: string) => `You said: ${question}`, title: 'A little talk', pauseMs: 0, isAway: false });
+    Object.assign(ownModel, { answers: (question: string) => `You said: ${question}`, title: 'A little talk', pauseMs: 0, isAway: false, cost: 0.25 });
     await use(ownModel);
   },
   world: async ({ browser, server }: { browser: Browser; server: ServerHub }, use, testInfo) => serverWorld(browser, server, use, testInfo),
@@ -56,7 +56,9 @@ test('a person asks, sees the answer as it is written on each device, and finds 
   await page.goto('/chat');
   await expect(page.getByRole('heading', { name: 'Hello Nora, what is it about?' })).toBeVisible();
   await expect(page.getByText('it sees nothing of your board')).toBeVisible();
-  await expect(page.getByText('org/glimmer:30b answers')).toBeVisible();
+  await expect(page.getByText('Glimmer 30B answers')).toBeVisible();
+  // There is one, and nothing to choose.
+  await expect(page.getByRole('button', { name: /^Model:/ })).toHaveCount(0);
 
   Object.assign(model, { title: 'Paint for a door', pauseMs: 60, answers: () => `Take **chalk paint**. ${'It dries fast and hides a lot. '.repeat(6)}\n\n- Sand it first.\n- Then two coats.` });
   await asks(page, 'Which paint fits an old door?');
@@ -174,8 +176,10 @@ test('a new account learns of both links, and the board leads to the chat while 
   // An administrator keeps the model to others: the way there goes from the open page, and the chat says why.
   const chief = await world.page('chief');
   await chief.goto('/');
-  await openSetting(chief, 'Accounts', { exact: true });
-  await chief.getByRole('switch', { name: 'Everyone here may use org/glimmer:30b' }).click();
+  await openSetting(chief, 'Server AI', { exact: true });
+  await chief.locator('[data-model="org/glimmer:30b"] summary').click();
+  const who = chief.getByRole('radiogroup', { name: 'Who may use Glimmer 30B' });
+  await who.getByText('People you choose').click();
   await expect(async () => {
     const entry = await menuEntry(page, 'Plain chat');
     await expect(entry).toHaveCount(0, { timeout: 500 });
@@ -183,8 +187,69 @@ test('a new account learns of both links, and the board leads to the chat while 
   await page.goto('/chat');
   await expect(page.getByRole('heading', { name: 'There is no AI for you here' })).toBeVisible();
   await expect(field(page)).toHaveCount(0);
-  await chief.getByRole('switch', { name: 'Everyone here may use org/glimmer:30b' }).click();
+  await who.getByText('Everyone here').click();
   await expect(field(page)).toBeVisible();
+});
+
+test('who may use several models chooses one for each conversation, and goes on with another when the money for it is used up', async ({ browser, model }, testInfo) => {
+  const { hub, stop } = await startServerHub({ ADMINS: 'chief', ...model.env, ...model.paidEnv });
+  try {
+    await createAccount(hub, 'chief', 'Chief Admin');
+    await serverWorld(
+      browser,
+      hub,
+      async (world) => {
+        const page = await world.page('chief', PHONE);
+        await page.goto('/chat');
+        await expect(field(page)).toBeVisible();
+        const asks200 = async (method: string, path: string, data: object) => expect((await page.request.fetch(path, { method, data, headers: { origin: hub.url } })).status()).toBe(200);
+        await asks200('POST', '/api/admin/models/paid', { model: 'acme/large-5', dollars: 1, key: KEY });
+        // Whoever added it is one of those who may use it only once they say so.
+        await expect(page.getByRole('button', { name: /^Model:/ })).toHaveCount(0);
+        await asks200('PUT', '/api/admin/models/2/people/chief', {});
+
+        const picker = page.getByRole('button', { name: /^Model:/ });
+        await expect(picker).toHaveText('Glimmer 30B');
+        await expect(page.getByText('Glimmer 30B answers, on a computer of whoever runs this server.')).toBeVisible();
+        await picker.click();
+        const [own, paid] = [page.getByRole('menuitemradio', { name: /^Glimmer 30B/ }), page.getByRole('menuitemradio', { name: /^Large 5/ })];
+        await expect(own).toBeChecked();
+        await expect(paid).toContainText('By Acme, through OpenRouter');
+        await fitsWidth(page);
+        await page.screenshot({ path: testInfo.outputPath('choose.png') });
+        await paid.click();
+        await expect(picker).toHaveText('Large 5');
+        await expect(page.getByText('What you write goes to OpenRouter and to Acme.')).toBeVisible();
+
+        model.cost = 0.999;
+        await asks(page, 'How do I begin a speech?');
+        await expect(answers(page)).toHaveText(/You said: How do I begin/);
+        expect(model.asked.at(-1)).toMatchObject({ model: 'acme/large-5' });
+
+        // The dollar for this month is used up: nobody else answers until they say so.
+        const status = page.locator('.talk-composer').getByRole('status');
+        await expect(status).toContainText(/^You have used up your \$1 for \w+\. Large 5 answers again from /);
+        await fitsWidth(page);
+        await page.screenshot({ path: testInfo.outputPath('used-up.png') });
+        await status.getByRole('button', { name: 'Go on with Glimmer 30B' }).click();
+        await expect(status).toHaveCount(0);
+        await asks(page, 'And how does it end?');
+        await expect(answers(page)).toHaveCount(2);
+        await expect(answers(page).last()).toHaveText(/You said: And how does it end/);
+        expect(model.asked.at(-1)).toMatchObject({ model: 'org/glimmer:30b' });
+
+        // The conversation stays with that one, also where it is opened again.
+        await page.reload();
+        await expect(picker).toHaveText('Glimmer 30B');
+        await picker.click();
+        await expect(paid).toBeDisabled();
+        await expect(paid).toContainText('Used up until');
+      },
+      testInfo,
+    );
+  } finally {
+    await stop();
+  }
 });
 
 test('it is an app of its own for a home screen, and speaks German', async ({ browser, server, model }) => {

@@ -9,7 +9,7 @@ use serde::Serialize;
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::secrets::random;
 use tilee_kit::{Answer, Everyone, Refusal};
-use tilee_model::{Conversation, Piece, Speaker};
+use tilee_model::{Conversation, Offer, On, Piece, Speaker};
 use tilee_rules::Language;
 use tilee_rules::clock::Zone;
 use tilee_rules::text;
@@ -67,15 +67,15 @@ impl Talks {
         self.0.kit.live.tell(&Topic::Talks(Arc::clone(person)), &Event::changed("talks"));
     }
 
-    /// Has the last question of a conversation answered, beside the request that wants it.
-    pub(crate) fn answers(&self, place: Place, thinks: bool) {
+    /// Has the last question of a conversation answered by this model, beside the request that wants it.
+    pub(crate) fn answers(&self, place: Place, model: String, thinks: bool) {
         let this = self.clone();
         self.0.kit.work.begin(async move {
             this.tells(&place.person, &place.talk, Is::Writes { at: 0, state: State::Waits, text: "" });
             let said = select! {
                 biased;
                 () = place.stopped() => Ok(Some(Ended::Stopped)),
-                said = this.has_said(&place, thinks) => said,
+                said = this.has_said(&place, &model, thinks) => said,
             };
             if place.is_void() {
                 return;
@@ -92,7 +92,7 @@ impl Talks {
                 return this.tells_failure(&person, &talk, &why);
             }
             if ended.is_none()
-                && let Err(why) = this.names(&person, &talk).await
+                && let Err(why) = this.names(&person, &talk, &model).await
             {
                 this.0.kit.log.seldom("talk.not-named", &[("why", &why.code())]);
             }
@@ -100,9 +100,9 @@ impl Talks {
     }
 
     /// Has the model say its answer in `place`. The answer is why it is not a whole one.
-    async fn has_said(&self, place: &Place, thinks: bool) -> Answer<Option<Ended>> {
+    async fn has_said(&self, place: &Place, model: &str, thinks: bool) -> Answer<Option<Ended>> {
         let Place { person, talk, .. } = place;
-        let mut spoken = self.0.model.speaks(person, &self.conversation(person, talk, thinks).await?).await?;
+        let mut spoken = self.0.models.speaks(person, Some(model), &self.conversation(person, talk, model, thinks).await?).await?;
         let gathers = self.0.kit.tuning.wait("talk", GATHERS);
         let (mut told, mut more, mut tells) = (0, String::new(), None);
         loop {
@@ -168,7 +168,7 @@ impl Talks {
 
     /// Has the model give a conversation a title after its first answer, unless the person gave it one meanwhile. Until then
     /// the first words stand there, and if there is no title in what it says they stay.
-    async fn names(&self, person: &Arc<str>, talk: &Arc<str>) -> Answer<()> {
+    async fn names(&self, person: &Arc<str>, talk: &Arc<str>, model: &str) -> Answer<()> {
         let of = Arc::clone(talk);
         let look = self.0.kit.look(person, move |own| {
             let lines = store::lines(own, &of)?;
@@ -178,11 +178,11 @@ impl Talks {
         let of = Arc::clone(person);
         let language = self.0.kit.look_at_all(move |everyone| Ok(everyone.language(&of)?)).await?;
         // It has read all of this just now, and so reads only what is new.
-        let mut conversation = self.conversation(person, talk, false).await?;
+        let mut conversation = self.conversation(person, talk, model, false).await?;
         conversation.lines.push((Speaker::Person, name_it(language).into()));
         conversation.most = Some(NAME);
         let says = async {
-            let (mut spoken, mut said) = (self.0.model.speaks(person, &conversation).await?, String::new());
+            let (mut spoken, mut said) = (self.0.models.speaks(person, Some(model), &conversation).await?, String::new());
             while let Some(piece) = spoken.piece().await? {
                 if let Piece::Says(text) = piece {
                     said += &text;
@@ -209,31 +209,40 @@ impl Talks {
     }
 
     /// A conversation as the model is asked to go on with it.
-    async fn conversation(&self, person: &Arc<str>, talk: &Arc<str>, thinks: bool) -> Answer<Conversation> {
-        let (of, talk) = (Arc::clone(person), Arc::clone(talk));
-        let (language, zone) = self.0.kit.look_at_all(move |everyone| Ok((everyone.language(&of)?, everyone.timezone(&of)?))).await?;
+    async fn conversation(&self, person: &Arc<str>, talk: &Arc<str>, model: &str, thinks: bool) -> Answer<Conversation> {
+        let (of, talk, models, model) = (Arc::clone(person), Arc::clone(talk), self.0.models.clone(), model.to_owned());
+        let look = move |everyone: &Everyone<'_>| Ok((models.offered(everyone, &of, Some(&model))?, everyone.language(&of)?, everyone.timezone(&of)?));
+        let (offer, language, zone) = self.0.kit.look_at_all(look).await?;
         let lines = self.0.kit.look(person, move |own| store::lines(own, &talk)).await?;
         let day = Zone::named(&zone).unwrap_or_default().day(self.0.kit.clock.now().0).strftime("%A, %-d %B %Y").to_string();
         let lines = lines.into_iter().map(|Line { role, text, .. }| (if role == Role::Person { Speaker::Person } else { Speaker::Model }, text));
-        Ok(Conversation { before: before(&day, language), lines: lines.collect(), thinks, most: None })
+        Ok(Conversation { before: before(&who_is(&offer), &day, language), lines: lines.collect(), thinks, most: None })
     }
 }
 
 /// What the model has to know. Nothing in it is of the person's board, and it is the same all day, so that the model does not
 /// read a conversation anew for it.
-fn before(day: &str, language: Language) -> String {
+fn before(who: &str, day: &str, language: Language) -> String {
     let language = match language {
         Language::En => "English",
         Language::De => "German",
     };
     format!(
-        "You talk with a person in a private chat. You are an open AI model that runs on a private server.\n\
+        "You talk with a person in a private chat. You are {who}.\n\
          Today is {day}. The person's language is {language}. Answer in the language in which they write to you.\n\
          This conversation is all you have. You cannot look anything up, open links or files, remember other conversations, or do anything outside of this one, and you see \
          nothing of the person's board in Tilee, its tiles and its data. When you are asked for any of that, say briefly that this chat only talks. Never say that you did \
          something that you cannot do. When an answer depends on what may have changed since you learned it, or you are not sure, say so.\n\
          Answer to the point, at the length that the question asks for. Your answer is shown as Markdown with tables and code, without pictures and formulas."
     )
+}
+
+/// What it is told of itself, as many a model takes itself for another one.
+fn who_is(Offer { model, on, .. }: &Offer) -> String {
+    match on {
+        On::Provider { maker, .. } => format!("{model}, an AI model of {maker}"),
+        On::Server | On::Computer { .. } => "an open AI model that runs on a private server".to_owned(),
+    }
 }
 
 /// What the model is asked for a title with: in the language of the person, as it often gives one in the language in which it
@@ -283,7 +292,7 @@ mod tests {
     #[test]
     fn the_model_hears_of_the_day_and_the_language() {
         let day = Zone::named("Europe/Berlin").unwrap().day(1_798_099_200_000).strftime("%A, %-d %B %Y").to_string();
-        let before = before(&day, Language::De);
+        let before = before("an AI model", &day, Language::De);
         assert!(before.contains("Today is Thursday, 24 December 2026. The person's language is German."), "{before}");
     }
 }

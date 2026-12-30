@@ -27,7 +27,7 @@ export interface HelpFacts {
   passkeys: boolean | null;
   /** A person can connect a mailbox for the assistant to read in the workspace (MAILBOXES). */
   mailboxes: boolean | null;
-  /** The server has an open model of its own, which whoever runs it lets all accounts use, or some (MODEL_URL). */
+  /** The server has an AI of its own, with one model or several, each for all accounts or for some. */
   serverAi: boolean | null;
   /** The server turns speech into words (SPEECH_URL), so that a chat has a microphone. */
   voice: boolean | null;

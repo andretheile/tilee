@@ -49,7 +49,7 @@ pub(crate) struct State {
     pub internet_levels: Vec<Level>,
     /// The number of the way in which the runner runs it. What a check found counts for that alone.
     pub separation_rev: u32,
-    /// Those that its CLI listed for the account that is signed in.
+    /// Those that its CLI listed for the account that is signed in, or those of the server that the account may use.
     pub models: Vec<String>,
     /// Its program, where the workspace's image leaves it to the person to put it there. Nothing where the image has it, and
     /// where nobody can have it.
@@ -260,10 +260,11 @@ impl Report {
         self
     }
 
-    /// The same, with whether an agent that nobody signs in to is there for the account, which only the hub knows.
-    pub(super) fn offers(mut self, agent: Agent, is_offered: bool) -> Self {
+    /// The same, with the models that an agent has for the account to which nobody signs in, which only the hub knows. It is
+    /// there where it has any.
+    pub(super) fn offers(mut self, agent: Agent, models: Vec<String>) -> Self {
         if let Some(state) = self.agents.get_mut(agent.as_str()) {
-            state.signed_in = Some(state.installed && is_offered);
+            (state.signed_in, state.models) = (Some(state.installed && !models.is_empty()), models);
         }
         self
     }

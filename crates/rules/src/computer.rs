@@ -85,10 +85,13 @@ pub struct Connects {
     pub secret: String,
     /// What the computer is called, for people.
     pub name: String,
+    /// What it showed until now, where it was the server's already. It is the same one then, with the people that it has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub was: Option<ComputerToken>,
     pub speaks: u32,
 }
 
-/// It is the server's from now on, instead of the one before.
+/// It is one of the server's from now on.
 #[derive(Serialize, Deserialize)]
 pub struct Connected {
     pub token: ComputerToken,

@@ -97,7 +97,7 @@ export function useStanding(view: ChatView | null): Standing {
     online,
     reachable,
     waking: isWaking(workspace),
-    comes: active === 'server' && ais?.serverAi?.stands === 'comes',
+    comes: active === 'server' && ais?.serverAi.every(({ stands }) => stands === 'comes') === true,
     fresh,
     checking: AGENT_NAMES.find((name) => agentOf(name, ais)?.separation.checking) ?? null,
     others: AGENT_NAMES.filter((name) => {

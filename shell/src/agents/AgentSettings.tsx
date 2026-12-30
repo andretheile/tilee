@@ -7,9 +7,10 @@ import { LoadingRows } from '../parts/Skeleton.tsx';
 import { t, tx } from '../i18n/index.ts';
 import { useKept, useLoaded } from '../server/index.ts';
 import { AGENT_NAMES, AGENT_SERVICES, hasSignIn, RUN_KINDS, type AgentName, type RunKind } from '../shared/index.ts';
+import { modelTitle } from '../words/model-names.ts';
 import { agentOf, agents, models } from './agents.ts';
 import { InternetChoice } from './Internet.tsx';
-import { ModelRow } from './ModelRow.tsx';
+import { ModelRow, OfferRow } from './ModelRow.tsx';
 
 interface AgentSettingsProps {
   /** An administrator switched the builder off: no row for it. */
@@ -38,6 +39,9 @@ export function AgentSettings({ noBuilder, atInternet }: AgentSettingsProps) {
   if (!runs) return <LoadingRows />;
   const choices = runs.choices[agent];
   const listId = `models-${agent}`;
+  const offers = all?.serverAi ?? [];
+  // With one there is nothing to choose, unless another was chosen that is no longer there: nothing runs until that is undone.
+  const oneModel = offers.length < 2 && RUN_KINDS.every((kind) => [null, offers[0]?.model].includes(runs.settings[agent][kind].model));
   return (
     <div className="settings-body">
       <WithHint
@@ -69,21 +73,23 @@ export function AgentSettings({ noBuilder, atInternet }: AgentSettingsProps) {
           </select>
         </label>
       )}
-      {hasSignIn(agent) ? (
-        <>
-          <datalist id={listId}>
-            {choices.models.map((model) => (
-              <option key={model} value={model} />
-            ))}
-          </datalist>
-          <ul className="model-rows" aria-label={t('Models of {agent}', { agent: AGENT_SERVICES[agent] })}>
-            {RUN_KINDS.filter((kind) => !(noBuilder && kind === 'builder')).map((kind) => (
-              <ModelRow key={`${agent}:${kind}`} agent={agent} kind={kind} runs={runs} listId={listId} onTyping={onTyping} />
-            ))}
-          </ul>
-        </>
+      <datalist id={listId}>
+        {choices.models.map((model) => (
+          <option key={model} value={model} />
+        ))}
+      </datalist>
+      {!hasSignIn(agent) && oneModel ? (
+        <p data-testid="server-model">{t('{agent} has one model for you, {model}.', { agent: AGENT_SERVICES[agent], model: modelTitle(offers[0]?.model ?? '') })}</p>
       ) : (
-        <p data-testid="server-model">{t('{agent} has one model, {model}. Whoever runs this server chose it.', { agent: AGENT_SERVICES[agent], model: all?.serverAi?.model ?? '' })}</p>
+        <ul className="model-rows" aria-label={t('Models of {agent}', { agent: AGENT_SERVICES[agent] })}>
+          {RUN_KINDS.filter((kind) => !(noBuilder && kind === 'builder')).map((kind) =>
+            hasSignIn(agent) ? (
+              <ModelRow key={`${agent}:${kind}`} agent={agent} kind={kind} runs={runs} listId={listId} onTyping={onTyping} />
+            ) : (
+              <OfferRow key={`${agent}:${kind}`} kind={kind} setting={runs.settings[agent][kind]} offers={offers} />
+            ),
+          )}
+        </ul>
       )}
       <InternetChoice noBuilder={noBuilder} atInternet={atInternet} internet={runs.internet} />
     </div>

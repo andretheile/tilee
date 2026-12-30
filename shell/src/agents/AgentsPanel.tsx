@@ -93,7 +93,7 @@ export function AgentsPanel({ workspace, noWorkspace, onSleep, onModels, onFirst
               key={name}
               name={name}
               agent={agentOf(name, all)!}
-              serverAi={all.serverAi}
+              offers={all.serverAi}
               answers={all.active === name}
               signingIn={signingInTo(name)}
               signedOutNow={signedOut === name}

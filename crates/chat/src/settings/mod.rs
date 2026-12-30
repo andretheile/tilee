@@ -9,7 +9,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tilee_kit::live::Event;
-use tilee_kit::{Account, Answer, Own, Record, Routes};
+use tilee_kit::{Account, Answer, Own, Record, Refusal, Routes};
 use tilee_rules::agents::Agent;
 use tilee_rules::internet::{Level, Site};
 
@@ -159,6 +159,12 @@ impl Chat {
     pub(crate) fn chooses(&self, own: &Own<'_>, choice: Choice) -> Answer<()> {
         let Choice { runs, assistant, routine, sites } = choice;
         if let Some((agent, kinds)) = runs {
+            for model in kinds.values().filter_map(|setting| setting.model.as_deref()).filter(|_| agent == Agent::Server) {
+                let listed = models(own, agent)?;
+                if !listed.iter().any(|listed| listed == model) {
+                    return Err(Refusal::invalid("invalid_model", format!("this account may use these models of the server: {}", listed.join(", "))));
+                }
+            }
             let mut settings = all_chosen(own, agent)?;
             settings.extend(kinds);
             own.put(&Settings { agent, settings })?;
@@ -208,7 +214,7 @@ pub(crate) fn internet(own: &Account<'_>, kind: Kind, its_own: Option<Level>) ->
 }
 
 /// The models to choose from: first those that the agent's CLI listed for the account, then those that are known. The
-/// account may have others, so any other name can be typed too.
+/// account may have others, so any other name can be typed too, but not for the server's own AI.
 pub(crate) fn models(own: &Account<'_>, agent: Agent) -> Answer<Vec<String>> {
     let known: &[&str] = match agent {
         Agent::Claude => &["opus", "sonnet", "haiku", "fable"],
@@ -240,7 +246,7 @@ pub(crate) fn efforts(agent: Agent) -> &'static [&'static str] {
         Agent::Codex => &["low", "medium", "high", "xhigh", "max", "ultra"],
         Agent::Grok | Agent::Copilot => &["none", "minimal", "low", "medium", "high", "xhigh", "max"],
         Agent::Opencode => &["minimal", "low", "medium", "high", "xhigh", "max"],
-        // Whoever runs the server decides that with the model.
+        // What a model does best is known to nobody here, as it may be any.
         Agent::Server => &[],
     }
 }

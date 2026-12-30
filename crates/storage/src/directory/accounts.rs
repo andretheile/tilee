@@ -210,38 +210,6 @@ impl Everyone<'_> {
         })
     }
 
-    /// Whether an account may use the model that the server itself has.
-    pub fn may_use_model(&self, account: &str) -> Result<bool> {
-        let mut may = self.db.prepare_cached("SELECT model_given_at IS NOT NULL FROM users WHERE id = ?")?;
-        let is_given: Option<bool> = may.query_one([account], |row| row.get(0)).optional()?;
-        Ok(match is_given {
-            Some(is_given) => is_given || !self.model_is_for_chosen()?,
-            None => false,
-        })
-    }
-
-    /// Whether only those accounts may use the server's model that an administrator gave it to.
-    pub fn model_is_for_chosen(&self) -> Result<bool> {
-        Ok(self.db.prepare_cached("SELECT model_for_chosen FROM hub_settings WHERE id = 1")?.query_one([], |row| row.get(0)).optional()?.unwrap_or(false))
-    }
-
-    /// Lets every account use the server's model, or those alone that an administrator gave it to. The answer says whether
-    /// that was otherwise before.
-    pub fn set_model_for_chosen(&self, on: bool) -> Result<bool> {
-        Ok(self.db.execute("UPDATE hub_settings SET model_for_chosen = ?1 WHERE id = 1 AND model_for_chosen <> ?1", [on])? > 0)
-    }
-
-    /// Gives an account the server's model, or takes it back. The answer says whether that was otherwise before.
-    pub fn give_model(&self, account: &str, on: bool) -> Result<Outcome<bool>> {
-        self.change(|| {
-            if self.account(account)?.is_none() {
-                return Ok(Err(Refusal::NotFound));
-            }
-            let mut give = self.db.prepare_cached("UPDATE users SET model_given_at = ?2 WHERE id = ?1 AND (model_given_at IS NULL) = (?2 IS NOT NULL)")?;
-            Ok(Ok(give.execute(params![account, on.then_some(Text(self.now))])? > 0))
-        })
-    }
-
     /// Suspending an account ends its sessions, and that others act for it. Nothing else of it is deleted. False when it
     /// was so already, or there is no such account.
     pub fn suspend(&self, account: &str, suspended: bool) -> Result<bool> {

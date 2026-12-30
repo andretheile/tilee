@@ -21,7 +21,7 @@ use tilee_kit::live::Topic;
 use tilee_kit::settings::Env;
 use tilee_kit::{Account, Answer, Caller, Clock, Kit, Log, Own, Record, Routes, Tuning, secrets};
 use tilee_mail::Post;
-use tilee_model::Model;
+use tilee_model::Models;
 use tilee_net::{Net, Parts};
 use tilee_stand_ins::TelegramStandIn;
 use tilee_storage::Outcome;
@@ -38,7 +38,7 @@ pub const PHONE: i64 = 4001;
 
 pub struct Hub {
     pub kit: Arc<Kit>,
-    pub model: Model,
+    pub models: Models,
     pub chat: Chat,
     pub boards: Boards,
     router: Router,
@@ -218,8 +218,8 @@ impl Hub {
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
         let workbench = Arc::new(Workbench::new(&kit, &env, &channels, &workspaces, &boards).unwrap());
-        let model = Model::read(&kit, &env, &net).unwrap();
-        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench, Some(model.clone()));
+        let models = Models::read(&kit, &env, &net).unwrap();
+        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench, Some(models.clone()));
         let routines = Arc::<Mutex<HashMap<&'static str, Standing>>>::default();
         let stand = Arc::clone(&routines);
         chat.asks_routines(move |_, id| Ok(Some(stand.lock().unwrap().get(id).cloned().unwrap_or_default())));
@@ -234,7 +234,7 @@ impl Hub {
         let hears = Arc::clone(&ended);
         kit.on(move |news: &Ended| hears.lock().unwrap().push(news.clone()));
         let routes = chat.routes().and(channels.routes()).and(workspaces.routes()).and(boards.routes()).and(workbench.routes());
-        Self { router: routes.clone().serve(&kit), routes, kit, model, chat, boards, ended, routines, settled, log, data }
+        Self { router: routes.clone().serve(&kit), routes, kit, models, chat, boards, ended, routines, settled, log, data }
     }
 
     pub async fn has<R: Record + Send + 'static>(&self, account: &str, record: R) {

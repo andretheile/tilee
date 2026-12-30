@@ -15,5 +15,6 @@ mod own_account;
 mod page_accounts;
 mod passkeys;
 mod passwords;
+mod server_ai;
 mod sign_up;
 mod world;

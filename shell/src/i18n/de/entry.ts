@@ -380,16 +380,18 @@ export const entry = {
   'With the builder off, a person works with the assistant only: nobody makes or changes tiles for them. Their tiles, data and the builder’s conversation stay.':
     'Ist der Builder aus, arbeitet die Person nur mit dem Assistenten: Niemand baut oder ändert Kacheln für sie. Ihre Kacheln, Daten und die Unterhaltung mit dem Builder bleiben.',
   'Builder for {handle}': 'Builder für {handle}',
-  '{agent} for {handle}': '{agent} für {handle}',
-  'Whether this account may use the open model of this server. Switched off, a run that is going ends, and their other AI answers the chat if they have one.':
-    'Ob dieses Konto das offene Modell dieses Servers nutzen darf. Beim Ausschalten endet ein Lauf, der gerade läuft, und im Chat antwortet die andere KI der Person, wenn sie eine hat.',
-  'Everyone here may use {model}': 'Alle hier dürfen {model} nutzen',
-  'It is the open model of this server. An account that may use it needs no subscription and no sign-in for the chat. All of them share it: when many ask at once, they wait for each other.':
-    'Das ist das offene Modell dieses Servers. Ein Konto, das es nutzen darf, braucht für den Chat kein Abo und keine Anmeldung. Alle teilen es sich: Wenn viele gleichzeitig fragen, warten sie aufeinander.',
-  'Only the accounts you choose may use it: open an account below and switch it on there.':
-    'Nur die Konten, die du auswählst, dürfen es nutzen: Öffne unten ein Konto und schalte es dort ein.',
-  'A computer of yours can be the AI of this server, for you and for everyone you choose: a Windows or Linux computer whose graphics card has 8 GB or more, or a Mac with an M chip and 16 GB. Nobody needs a subscription for it, and nothing has to be opened in your network at home. Whoever has that computer can read what people write to this AI.':
-    'Ein Computer von dir kann die KI dieses Servers sein, für dich und für alle, die du auswählst: ein Computer mit Windows oder Linux, dessen Grafikkarte 8 GB oder mehr hat, oder ein Mac mit M-Chip und 16 GB. Niemand braucht dafür ein Abo, und in deinem Netz zu Hause muss nichts geöffnet werden. Wer diesen Computer hat, kann lesen, was die Leute dieser KI schreiben.',
+  'This server has no AI of its own yet. With one, the people you choose need no subscription for the chat.':
+    'Dieser Server hat noch keine eigene KI. Mit einer brauchen die Leute, die du auswählst, für den Chat kein Abo.',
+  'Add a model': 'Modell hinzufügen',
+  'On a computer': 'Auf einem Computer',
+  'Paid, with a key': 'Bezahlt, mit Schlüssel',
+  'Its model': 'Sein Modell',
+  'Tilee picks one': 'Tilee wählt eins aus',
+  'It has one already': 'Er hat schon eins',
+  'For a Windows or Linux computer whose graphics card has 8 GB or more, or a Mac with an M chip and 16 GB. Nothing has to be opened in your network. Whoever has that computer can read what people write to its AI.':
+    'Für einen Computer mit Windows oder Linux, dessen Grafikkarte 8 GB oder mehr hat, oder einen Mac mit M-Chip und 16 GB. In deinem Netz muss nichts geöffnet werden. Wer diesen Computer hat, kann lesen, was die Leute seiner KI schreiben.',
+  'For a computer where Ollama, LM Studio, vLLM or llama.cpp runs already. Nothing has to be opened in your network. Whoever has that computer can read what people write to its AI.':
+    'Für einen Computer, auf dem schon Ollama, LM Studio, vLLM oder llama.cpp läuft. In deinem Netz muss nichts geöffnet werden. Wer diesen Computer hat, kann lesen, was die Leute seiner KI schreiben.',
   'Connect a computer': 'Computer verbinden',
   'What the computer runs': 'Was auf dem Computer läuft',
   'Mac or Linux': 'Mac oder Linux',
@@ -404,6 +406,39 @@ export const entry = {
   'Let it work': 'Lass es arbeiten',
   'It chooses a model that fits, fetches it, 3 to 16 GB, and connects. You see here how far it is. The AI is there for as long as the program runs and the computer is awake.':
     'Es sucht ein passendes Modell aus, lädt es herunter, 3 bis 16 GB, und verbindet sich. Du siehst hier, wie weit es ist. Die KI ist da, solange das Programm läuft und der Computer wach ist.',
+  'It finds the models that you have in Ollama, LM Studio, vLLM or llama.cpp there, asks you which one, and connects. The AI is there for as long as the program runs and the computer is awake.':
+    'Es findet die Modelle, die du dort in Ollama, LM Studio, vLLM oder llama.cpp hast, fragt dich, welches es sein soll, und verbindet sich. Die KI ist da, solange das Programm läuft und der Computer wach ist.',
+  'Key from OpenRouter': 'Schlüssel von OpenRouter',
+  'You make one at {site}. The server keeps it encrypted, and nobody can see it here again.':
+    'Du machst dir einen auf {site}. Der Server bewahrt ihn verschlüsselt auf, und hier kann ihn niemand mehr sehen.',
+  'Use another key from OpenRouter': 'Einen anderen Schlüssel von OpenRouter nehmen',
+  'Price for about 700,000 words': 'Preis für rund 700.000 Wörter',
+  'Search {n} models': '{n} Modelle durchsuchen',
+  '{n} more matches. Type more of the name to see it.|{n} more match. Type more of the name to see them.': '{n} weiteres passt. Tippe mehr vom Namen, um es zu sehen.|{n} weitere passen. Tippe mehr vom Namen, um sie zu sehen.',
+  'No model matches.': 'Kein Modell passt.',
+  '{maker}. {reads} read, {writes} written.': '{maker}. {reads} gelesen, {writes} geschrieben.',
+  'Limit for each person a month': 'Grenze für jede Person im Monat',
+  'Whole dollars, from {least} to {most}.': 'Ganze Dollar, von {least} bis {most}.',
+  'You pay for everyone who uses it. At the limit it stops for that person until the next month.':
+    'Du zahlst für alle, die es nutzen. An der Grenze ist für die Person Schluss bis zum nächsten Monat.',
+  'Paid, through OpenRouter': 'Bezahlt, über OpenRouter',
+  '{money} in {month}': '{money} im {month}',
+  '{spent} of {limit}': '{spent} von {limit}',
+  'Who may use {model}': 'Wer {model} nutzen darf',
+  'Everyone here': 'Alle hier',
+  'People you choose': 'Ausgewählte Personen',
+  '{n} person|{n} people': '{n} Person|{n} Personen',
+  'Nobody yet': 'Noch niemand',
+  'Nobody here has that name or handle.': 'Hier hat niemand diesen Namen oder Benutzernamen.',
+  'More than one person here has that name. Type the handle, which starts with @.': 'Hier haben mehrere diesen Namen. Gib den Benutzernamen ein, der mit @ beginnt.',
+  'It was set up with the server itself, and is changed there.': 'Es wurde mit dem Server selbst eingerichtet und wird dort geändert.',
+  'Whoever has this computer can read what people write to its AI.': 'Wer diesen Computer hat, kann lesen, was die Leute seiner KI schreiben.',
+  'What people write goes to OpenRouter and to {maker}. OpenRouter allows adults only.':
+    'Was die Leute schreiben, geht an OpenRouter und an {maker}. OpenRouter erlaubt nur Erwachsene.',
+  'Remove this model': 'Dieses Modell entfernen',
+  'Whoever uses this model has to choose another one from now on.': 'Wer dieses Modell nutzt, muss ab dann ein anderes wählen.',
+  'Whoever uses this model has to choose another one from now on. A new line connects the computer again.':
+    'Wer dieses Modell nutzt, muss ab dann ein anderes wählen. Eine neue Zeile verbindet den Computer wieder.',
   'It cannot fetch the model at the moment and tries again in a few minutes. Is it online?':
     'Er kann das Modell gerade nicht herunterladen und versucht es in ein paar Minuten wieder. Ist er online?',
   'It has no room for the model on its disk. Make some, and start the program there again.':
@@ -416,15 +451,9 @@ export const entry = {
     'Er ist verbunden und macht sich bereit. Dauert das länger als ein paar Minuten, steht im Fenster des Programms dort, warum.',
   'It fetches the model {model}: {percent} %.': 'Er lädt das Modell {model} herunter: {percent} %.',
   'It loads the model {model}.': 'Er lädt das Modell {model} in den Speicher.',
-  'It is there and answers with {model}.': 'Er ist da und antwortet mit {model}.',
-  'Connected#computer': 'Verbunden',
   'Away#computer': 'Nicht da',
   'Getting ready': 'Macht sich bereit',
-  'Disconnect {name}?': '{name} trennen?',
-  'Whoever uses this AI has none from now on, until a computer is connected with a new line.':
-    'Wer diese KI nutzt, hat ab dann keine mehr, bis ein Computer mit einer neuen Zeile verbunden wird.',
   Disconnect: 'Trennen',
-  'Connect another computer instead': 'Stattdessen einen anderen Computer verbinden',
   'New accounts get the builder': 'Neue Konten bekommen den Builder',
   'Off: everyone who joins from now on starts with the assistant only. Existing accounts keep what they have.':
     'Aus: Wer ab jetzt dazukommt, beginnt nur mit dem Assistenten. Bestehende Konten behalten, was sie haben.',
@@ -589,12 +618,12 @@ export const entry = {
   'With your own key from OpenRouter, Mistral or another provider.': 'Mit deinem eigenen Schlüssel von OpenRouter, Mistral oder einem anderen Anbieter.',
   'a key from a provider such as OpenRouter': 'ein Schlüssel eines Anbieters wie OpenRouter',
   '{agent} is ready': '{agent} ist bereit',
-  '{agent} is {model}, an open model that needs no subscription and no sign-in.': '{agent} ist {model}, ein offenes Modell, das kein Abo und keine Anmeldung braucht.',
-  '{model}, an open model of this server. It needs no subscription and no sign-in.': '{model}, ein offenes Modell dieses Servers. Es braucht kein Abo und keine Anmeldung.',
+  '{agent} is {model} here. It needs no subscription and no sign-in.': '{agent} ist hier {model}. Das braucht kein Abo und keine Anmeldung.',
+  '{model}. It needs no subscription and no sign-in.': '{model}. Das braucht kein Abo und keine Anmeldung.',
   'Use {agent}': '{agent} nutzen',
   '{agent} is almost ready': '{agent} ist fast bereit',
-  'It is {model}, an open model that needs no subscription and no sign-in. Wait here a moment, or go to your board now: it answers there as soon as it is ready.':
-    'Das ist {model}, ein offenes Modell, das kein Abo und keine Anmeldung braucht. Warte hier kurz oder geh schon zu deinem Board: Im Chat kommen Antworten, sobald alles bereit ist.',
+  'It is {model} and needs no subscription and no sign-in. Wait here a moment, or go to your board now: it answers there as soon as it is ready.':
+    'Das ist {model} und braucht kein Abo und keine Anmeldung. Warte hier kurz oder geh schon zu deinem Board: Im Chat kommen Antworten, sobald alles bereit ist.',
   'It needs no subscription and no sign-in. Its model, {model}, is still being fetched, which can take an hour. Your board is there before that.':
     'Sie braucht kein Abo und keine Anmeldung. Ihr Modell, {model}, wird noch geholt, das kann eine Stunde dauern. Dein Board ist vorher da.',
   'You can connect another AI at any time, in {place}.': 'Eine andere KI kannst du jederzeit verbinden, unter {place}.',

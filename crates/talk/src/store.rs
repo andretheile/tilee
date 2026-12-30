@@ -1,4 +1,4 @@
-//! What an account's file has of the person's conversations with the model. All of them stay until the person deletes them.
+//! What an account's file has of the person's conversations with the models. All of them stay until the person deletes them.
 
 use rusqlite::{OptionalExtension as _, params};
 use schemars::JsonSchema;
@@ -21,6 +21,8 @@ pub(crate) struct Listed {
     pub title: String,
     /// When something was last said in it.
     pub at: Time,
+    /// Which of the server's models it goes on with. Nothing for one from before there was more than one.
+    pub model: Option<String>,
 }
 
 /// Something that was said.
@@ -59,13 +61,23 @@ pub(crate) enum Ended {
 
 /// The conversations, that in which something was said last first.
 pub(crate) fn talks(own: &Account<'_>) -> Answer<Vec<Listed>> {
-    let mut rows = own.db().prepare_cached("SELECT id, title, said_at FROM talks ORDER BY said_at DESC, id")?;
-    let talks = rows.query_map([], |row| Ok(Listed { id: row.get(0)?, title: row.get(1)?, at: Time(row.get(2)?) }))?;
+    let mut rows = own.db().prepare_cached("SELECT id, title, said_at, model FROM talks ORDER BY said_at DESC, id")?;
+    let talks = rows.query_map([], |row| Ok(Listed { id: row.get(0)?, title: row.get(1)?, at: Time(row.get(2)?), model: row.get(3)? }))?;
     Ok(talks.collect::<rusqlite::Result<_>>()?)
 }
 
 pub(crate) fn title(own: &Account<'_>, talk: &str) -> Answer<Option<String>> {
     Ok(own.db().prepare_cached("SELECT title FROM talks WHERE id = ?")?.query_one([talk], |row| row.get(0)).optional()?)
+}
+
+/// Which model a conversation goes on with, if one was chosen in it.
+pub(crate) fn model(own: &Account<'_>, talk: &str) -> Answer<Option<String>> {
+    Ok(own.db().prepare_cached("SELECT model FROM talks WHERE id = ?")?.query_one([talk], |row| row.get(0)).optional()?.flatten())
+}
+
+/// Has a conversation go on with this model; `false` where it did so before.
+pub(crate) fn goes_on_with(own: &Own<'_>, talk: &str, model: &str) -> Answer<bool> {
+    Ok(own.db().prepare_cached("UPDATE talks SET model = ?2 WHERE id = ?1 AND model IS NOT ?2")?.execute([talk, model])? > 0)
 }
 
 /// What was said in a conversation, if there is one of this name.

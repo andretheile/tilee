@@ -78,7 +78,7 @@ struct OnServer {
     #[serde(skip_serializing_if = "is_not")]
     #[schemars(extend("const" = true))]
     no_builder: bool,
-    /// They may use the server's own model, and so have the plain chat with it at `/chat`.
+    /// They may use a model of the server's own, and so have the plain chat with it at `/chat`.
     #[serde(skip_serializing_if = "is_not")]
     #[schemars(extend("const" = true))]
     plain_chat: bool,
@@ -266,7 +266,7 @@ impl Entry {
             other_servers: self.kit.settings.other_servers,
             no_password: !choices.has_password,
             no_builder: !choices.builder,
-            plain_chat: self.model.offer(everyone, person)?.is_some(),
+            plain_chat: !self.models.offers(everyone, person)?.is_empty(),
             workspace_mode: user.workspace_mode,
             terms: self.texts.to_accept(&choices).map(|(_, why)| why),
         };

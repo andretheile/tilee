@@ -212,7 +212,7 @@ fn on_or_off(on: bool) -> String {
 
 impl Change {
     /// What an agent asks for, as it is kept.
-    fn read(name: Name, value: &str, agent: Option<Agent>) -> Answer<Self> {
+    fn read(own: &Account<'_>, name: Name, value: &str, agent: Option<Agent>) -> Answer<Self> {
         let one_of = |all: &[&str]| {
             let known = all.contains(&value).then(|| value.to_owned());
             known.ok_or_else(|| Refusal::invalid("invalid_value", format!("{} is one of {}", name.as_str(), all.join(", "))))
@@ -225,6 +225,7 @@ impl Change {
                 Zone::named(value).ok_or_else(unknown)?.name().to_owned()
             }
             (Name::Model(_) | Name::Thinking(_), _) if value == DEFAULT => value.to_owned(),
+            (Name::Model(_), Some(Agent::Server)) => one_of(&models(own, Agent::Server)?.iter().map(String::as_str).chain([DEFAULT]).collect::<Vec<_>>())?,
             (Name::Model(_), Some(agent)) => {
                 let none = |why| Refusal::invalid("invalid_value", format!("{} is \"{DEFAULT}\" or a model name of {}: {why}", name.as_str(), agent.label()));
                 agent.model(value).map_err(none)?.to_string()
@@ -436,7 +437,7 @@ impl Chat {
         let change = self.kit.change_as(caller, move |own| {
             let Some((mut kept, message)) = Underway::of(own)?.take_going(&run) else { return Err(gone(own, &run)?) };
             let agent = chosen_agent(own)?;
-            let mut changes = wanted.iter().map(|(name, value)| Change::read(*name, value, agent)).collect::<Answer<Vec<_>>>()?;
+            let mut changes = wanted.iter().map(|(name, value)| Change::read(own, *name, value, agent)).collect::<Answer<Vec<_>>>()?;
             // What it proposed before still holds.
             let before = own.get::<Proposal>(&run)?.filter(|proposal| proposal.became.is_none()).map(|proposal| proposal.changes).unwrap_or_default();
             let mut proposal = Proposal { run: run.clone(), conversation: kept.run.conversation.clone(), at: own.now(), changes: before, became: None };

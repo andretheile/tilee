@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n/index.ts';
-import { errorSentence, type Models, type RunSetting } from '../server/index.ts';
+import { errorSentence, type Models, type RunSetting, type ServerAi } from '../server/index.ts';
 import { AGENT_SERVICES, MODEL_NAME_MAX, modelNameProblem, type AgentName, type RunKind } from '../shared/index.ts';
+import { modelTitle } from '../words/model-names.ts';
 import { setModel } from './agents.ts';
+import { runsOn } from './server-ai.ts';
 
 const KIND_NAMES: Record<RunKind, () => string> = {
   builder: () => t('Builder'),
@@ -154,9 +156,43 @@ export function ModelRow({
           }}
         />
       )}
-      <p className="model-status" role={error ? 'alert' : 'status'} data-error={error ? '' : undefined}>
-        {error ?? (saved ? t('Saved.') : '')}
-      </p>
+      <Status error={error} isSaved={saved} />
+    </li>
+  );
+}
+
+const Status = ({ error, isSaved }: { error: string | null; isSaved: boolean }) => (
+  <p className="model-status" role={error ? 'alert' : 'status'} data-error={error ? '' : undefined}>
+    {error ?? (isSaved ? t('Saved.') : '')}
+  </p>
+);
+
+/** The same for the server's own AI, which has the models that this person was given and no others. */
+export function OfferRow({ kind, setting, offers }: { kind: RunKind; setting: RunSetting; offers: readonly ServerAi[] }) {
+  const { error, saved, save } = useSaving('server', kind, setting);
+  const { model } = setting;
+  const kindName = KIND_NAMES[kind]();
+  return (
+    <li className="model-row" data-kind={kind}>
+      <p className="model-name">{kindName}</p>
+      <label className="model-field model-field-alone">
+        <span className="field-label">{t('Model')}</span>
+        <select className="input" aria-label={t('Model for {kind}', { kind: kindName })} value={model ?? ''} onChange={(event) => void save({ model: event.target.value || null })}>
+          <option value="">{t('default: {model}', { model: modelTitle(offers[0]?.model ?? '') })}</option>
+          {offers.map((offer) => (
+            <option key={offer.model} value={offer.model}>
+              {t('{model}: {where}', { model: modelTitle(offer.model), where: runsOn(offer) })}
+            </option>
+          ))}
+          {/* It was taken from them. Nothing runs until they choose another. */}
+          {model !== null && !offers.some((offer) => offer.model === model) && (
+            <option value={model} disabled>
+              {t('{model}: no longer there', { model: modelTitle(model) })}
+            </option>
+          )}
+        </select>
+      </label>
+      <Status error={error} isSaved={saved} />
     </li>
   );
 }

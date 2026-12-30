@@ -38,6 +38,7 @@ interface Again {
 /** The answers that are kept, each with the event that says it is another one now, or with more about that. */
 const AGAIN = {
   'GET /api/admin/accounts': 'invitations',
+  'GET /api/admin/models': 'server-models',
   'GET /api/admin/new-accounts': 'invitations',
   'GET /api/agents': 'agents',
   'GET /api/agents/models': 'models',

@@ -222,7 +222,8 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   no_check: () => t('This AI has not been checked yet.'),
   unknown_check: () => t('There is no such check.'),
   nobody_signs_in: () => t('Nobody signs in to the AI of this server: whoever runs the server decides who may use it.'),
-  model_not_yours: () => t('This account may not use the AI of this server.'),
+  model_not_yours: () => t('This AI model of the server is not there for you, or not any longer. Choose another one.'),
+  model_spent: () => t('What you can spend on this AI model this month does not reach for this. Choose another one, or wait until next month.'),
   no_model: () => t('This server has no AI of its own.'),
   model_away: () => t('The AI of this server is not there at the moment, or is just starting. Try again in a few minutes.'),
   model_computer_off: () => t('The computer that has the AI of this server is switched off or asleep. Try again once it is back.'),
@@ -230,6 +231,13 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   model_refused: () => t('The AI of this server did not take this. Mostly it is too long for it.'),
   model_misconfigured: () => t('The AI of this server does not answer as it should. Whoever runs the server finds the reason in its log.'),
   too_many_at_once: () => t('The AI of this server is still busy with other questions of yours. Try again once they are answered.'),
+  // The models of the server, for administrators.
+  invalid_key: () => t('OpenRouter does not take this key. Copy it once more from openrouter.ai, under Keys.'),
+  key_missing: () => t('A paid model needs a key from OpenRouter.'),
+  provider_away: () => t('OpenRouter does not answer at the moment. Try again in a few minutes.'),
+  unknown_model: () => t('OpenRouter does not have this model any longer.'),
+  invalid_limit: () => t('Whole dollars, from {least} to {most}.', { least: 1, most: 1000 }),
+  model_set_up: () => t('This model was set up with the server itself (MODEL_URL), and is taken away there.'),
   // The plain chat.
   unknown_talk: () => t('There is no such conversation. It may have been deleted.'),
   talk_full: () => t('This conversation is as long as one can be. Go on in a new one.'),

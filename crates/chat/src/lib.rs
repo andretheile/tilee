@@ -64,7 +64,7 @@ use tilee_boards::{Board, Boards, Stored};
 use tilee_channels::{Channel, Channels};
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Account, Answer, By, Caller, Deleting, Everyone, Kit, Own, Refusal, Routes, RunKind, Time, Turns};
-use tilee_model::{Model, OfferChanged};
+use tilee_model::{Models, OfferChanged};
 use tilee_rules::agents::Agent;
 use tilee_rules::internet::Level;
 use tilee_rules::names::TileName;
@@ -104,8 +104,8 @@ pub struct Chat {
     boards: Boards,
     channels: Channels,
     workbench: Arc<Workbench>,
-    /// The open model that the server itself has, which may come and go. Nothing in a test that has no use for it.
-    model: Option<Model>,
+    /// The models that the server itself has, which may come and go. Nothing in a test that has no use for them.
+    models: Option<Models>,
     files: Arc<Files>,
     asks: Arc<Asks>,
     going: Arc<Going>,
@@ -205,14 +205,14 @@ const ENDING: Duration = Duration::from_secs(5);
 
 impl Chat {
     #[must_use]
-    pub fn new(kit: &Arc<Kit>, workspaces: &Workspaces, boards: &Boards, channels: &Channels, workbench: &Arc<Workbench>, model: Option<Model>) -> Self {
+    pub fn new(kit: &Arc<Kit>, workspaces: &Workspaces, boards: &Boards, channels: &Channels, workbench: &Arc<Workbench>, models: Option<Models>) -> Self {
         let chat = Self {
             kit: Arc::clone(kit),
             workspaces: workspaces.clone(),
             boards: boards.clone(),
             channels: channels.clone(),
             workbench: Arc::clone(workbench),
-            model,
+            models,
             files: Files::new(kit, workbench),
             asks: Arc::default(),
             going: Arc::default(),
@@ -479,7 +479,7 @@ impl Chat {
                 let look = self.kit.look(&Arc::clone(&account), move |own| {
                     for kept in Underway::of(own)?.going() {
                         let its = Its { account: Arc::clone(&account), run: kept.run.id.as_str().into(), kind: kept.kind() };
-                        going.went_on(its, Secrets { token: kept.token.unwrap_or_default(), model_key: kept.model_key }, own.now());
+                        going.went_on(its, Secrets { token: kept.token.unwrap_or_default(), model_key: kept.model_key.map(|key| (key, kept.setting.model)) }, own.now());
                     }
                     Ok(())
                 });

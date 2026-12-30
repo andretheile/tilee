@@ -9,7 +9,7 @@
 
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useAction } from '../../parts/action.ts';
-import { agents, beginAtOnce, chooseForLater, isOffered, serverAiReads, useSignIn } from '../../agents/index.ts';
+import { agents, beginAtOnce, chooseForLater, isOffered, useSignIn, whoReads } from '../../agents/index.ts';
 import { ArrowIcon } from '../../parts/icons.tsx';
 import { LoadingRows } from '../../parts/Skeleton.tsx';
 import { Onward } from '../../parts/Steps.tsx';
@@ -17,6 +17,7 @@ import { linkTo } from '../../parts/hooks.ts';
 import { t } from '../../i18n/index.ts';
 import { still } from '../../parts/lite.ts';
 import { useKept } from '../../server/index.ts';
+import { modelTitle } from '../../words/model-names.ts';
 import { settingsPlace } from '../../words/settings-place.ts';
 import { AGENT_SERVICES, hasSignIn, type AgentName } from '../../shared/index.ts';
 import { useAccount } from '../account.ts';
@@ -55,11 +56,14 @@ function titleOf({ workspace, agent }: Props, byItself: boolean): string {
   return byItself ? t('{agent} is almost ready', { agent: AGENT_SERVICES.server }) : t('Connect your AI');
 }
 
+/** The server's own AI, by the model that answers until they choose another; undefined where there is none for them. */
+const useServerAi = () => useKept(firstVisit).value?.serverAi[0];
+
 export function AiOffer(props: Props) {
   const { headingRef } = props;
   const headingId = useId();
   const { chosen } = useSignIn();
-  const serverAi = useKept(firstVisit).value?.serverAi;
+  const serverAi = useServerAi();
   // Its workspace is on its way: the server's own AI comes with it, without a word from the person.
   const byItself = chosen === null && serverAi !== undefined && props.workspace.kind === 'making';
 
@@ -122,12 +126,13 @@ function Connected({ onWrite }: Props) {
 
 /** The person chose an AI, whose sign-in waits for the workspace; the server's own waits for it without one, `byItself` without a choice too. */
 function Chosen({ agent, workspace, byItself }: { agent: AgentName; workspace: WorkspaceStep; byItself: boolean }) {
+  const serverAi = useServerAi();
   if (!hasSignIn(agent)) {
     return (
       <>
         {workspace.kind === 'making' ? <WorkspaceStrip workspace={workspace.setup} /> : <LoadingRows n={2} />}
         <p>{t('{agent} needs no sign-in: you can write to it as soon as its place is ready.', { agent: AGENT_SERVICES[agent] })}</p>
-        <p>{serverAiReads()}</p>
+        {serverAi && <p>{whoReads(serverAi)}</p>}
         {byItself ? (
           <p>{t('You can connect another AI at any time, in {place}.', { place: settingsPlace('agents') })}</p>
         ) : (
@@ -239,7 +244,7 @@ function Choose({ workspace, reachable, headingId, onNotNow, onWorkspaceSettings
   const [looks, setLooks] = useState(false);
   const { busy, error, run } = useAction();
   const { value: ais } = useKept(agents);
-  const serverAi = useKept(firstVisit).value?.serverAi;
+  const serverAi = useServerAi();
   const offered = offeredAgents(serverAi);
   // The server's own comes with a workspace that it makes: one press, and nothing to choose.
   const isServers = serverAi !== undefined && workspace.kind === 'ask' && !looks;
@@ -272,8 +277,8 @@ function Choose({ workspace, reachable, headingId, onNotNow, onWorkspaceSettings
       {workspace.kind === 'ask' && workspace.failed && <p>{t('Setting it up did not work last time. You can try again.')}</p>}
       {isServers ? (
         <>
-          <p>{t('{agent} is {model}, an open model that needs no subscription and no sign-in.', { agent: AGENT_SERVICES.server, model: serverAi.model })}</p>
-          <p>{serverAiReads()}</p>
+          <p>{t('{agent} is {model} here. It needs no subscription and no sign-in.', { agent: AGENT_SERVICES.server, model: modelTitle(serverAi.model) })}</p>
+          <p>{whoReads(serverAi)}</p>
         </>
       ) : (
         <AgentChoices agents={reported.length > 0 ? reported : offered} serverAi={serverAi} picked={picked} name="offer-agent" labelledBy={headingId} onPick={pick} />

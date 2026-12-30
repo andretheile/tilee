@@ -42,12 +42,12 @@ const READY = { state: 'ready', step: null, requestedAt: null, since: null, mess
 describe('who has one', () => {
   it('somebody who came with an invitation', async () => {
     await comes();
-    expect(await visit()).toEqual({ state: 'agent', agent: null, skipped: false, first: true, workspace: NO_WORKSPACE });
+    expect(await visit()).toEqual({ state: 'agent', agent: null, skipped: false, first: true, serverAi: [], workspace: NO_WORKSPACE });
     expect((await world.api('GET', '/api/me', { as: 'pia' })).body).toMatchObject({ onboarding: 'agent', admin: false });
   });
 
   it('nobody whose account was there before, and no page account', async () => {
-    expect(await visit('alice')).toEqual({ state: 'done', agent: null, skipped: false, first: false, workspace: expect.anything() });
+    expect(await visit('alice')).toEqual({ state: 'done', agent: null, skipped: false, first: false, serverAi: [], workspace: expect.anything() });
     expect((await world.api('GET', '/api/me', { as: 'alice' })).body.onboarding).toBe('done');
     for (const body of [{ agent: 'claude' }, { skip: true }]) expect(await refusal(body, 'alice')).toBe('409 onboarding_done');
     await comes();
@@ -81,7 +81,7 @@ describe('the choice', () => {
   it('is one of the agents with a sign-in that the page guides, and may change', async () => {
     for (const agent of ['codex', 'grok', 'opencode', 'claude']) {
       const chosen = await says({ agent });
-      expect([chosen.status, chosen.body.onboarding]).toEqual([200, { state: 'agent', agent, skipped: false, first: true, workspace: NO_WORKSPACE }]);
+      expect([chosen.status, chosen.body.onboarding]).toEqual([200, { state: 'agent', agent, skipped: false, first: true, serverAi: [], workspace: NO_WORKSPACE }]);
       expect((await visit()).agent).toBe(agent);
     }
     for (const agent of ['cursor', 'gpt', 42, null, '']) expect([agent, await refusal({ agent })]).toEqual([agent, '400 invalid_agent']);
@@ -104,7 +104,7 @@ it('the workspace is there from the moment its runner connects first; the person
   await comes();
   const [page, administrators] = [await world.shell('pia'), await world.shell('ruth')];
   const runner = await world.runner('pia');
-  expect((await page.waitFor(({ event }) => event === 'onboarding')).data).toEqual({ state: 'agent', agent: null, skipped: false, first: true, workspace: READY });
+  expect((await page.waitFor(({ event }) => event === 'onboarding')).data).toEqual({ state: 'agent', agent: null, skipped: false, first: true, serverAi: [], workspace: READY });
   await administrators.waitFor(({ event }) => event === 'invitations');
   runner.close();
   await waitFor(async () => !(await world.online('pia')));
@@ -120,7 +120,7 @@ describe('the greeting', () => {
     expect([(await visit()).state, await messages('builder')]).toEqual(['agent', []]);
     // It counts for whichever agent it was, also for another than the chosen one.
     await signsIn(runner, 'claude');
-    const done = { state: 'done', agent: 'claude', skipped: false, first: true, workspace: READY };
+    const done = { state: 'done', agent: 'claude', skipped: false, first: true, serverAi: [], workspace: READY };
     expect((await page.waitFor(({ event, data }) => event === 'onboarding' && (data as OnboardingResponse).state === 'done')).data).toEqual(done);
     expect(await messages('builder')).toEqual([
       {

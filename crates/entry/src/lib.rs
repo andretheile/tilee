@@ -21,6 +21,7 @@ mod options;
 mod page_accounts;
 mod passkeys;
 mod passwords;
+mod server_ai;
 mod sign_up;
 mod start;
 mod store;
@@ -36,7 +37,7 @@ use tilee_day::Day;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Kit, Routes};
 use tilee_mail::Post;
-use tilee_model::Model;
+use tilee_model::Models;
 use tilee_net::Net;
 use tilee_workspaces::Workspaces;
 
@@ -59,8 +60,8 @@ pub struct On<'a> {
     pub channels: &'a Channels,
     pub workspaces: &'a Workspaces,
     pub boards: &'a Boards,
-    /// The AI that the server may have itself.
-    pub model: &'a Model,
+    /// The AI models that the server may have itself.
+    pub models: &'a Models,
     pub chat: &'a Chat,
     pub day: &'a Day,
 }
@@ -74,9 +75,9 @@ pub fn takes_anybody(env: &Env) -> Result<bool, Wrong> {
 ///
 /// This is called in the hub's runtime, as some of its work begins at once.
 pub fn routes(env: &Env, on: On<'_>) -> Result<Routes, Wrong> {
-    let On { kit, net, post, channels, workspaces, boards, model, chat, day } = on;
+    let On { kit, net, post, channels, workspaces, boards, models, chat, day } = on;
     let (shown, texts) = if kit.settings.is_local() { Default::default() } else { texts::read(env)? };
-    let entry = Arc::new(Entry::new(Arc::clone(kit), post.clone(), texts, model.clone())?);
+    let entry = Arc::new(Entry::new(Arc::clone(kit), post.clone(), texts, models.clone())?);
     let me = me::routes(&entry, day);
     if kit.settings.is_local() {
         return Ok(me);
@@ -98,7 +99,8 @@ pub fn routes(env: &Env, on: On<'_>) -> Result<Routes, Wrong> {
         .and(options::routes(&entry, &joining, &identities, workspaces))
         .and(first_visit::routes(&entry, workspaces, chat))
         .and(page_accounts::routes(&entry, &joining, env)?)
-        .and(administration::routes(&entry, &joining, workspaces, chat));
+        .and(administration::routes(&entry, &joining, workspaces, chat))
+        .and(server_ai::routes(&entry));
     start::begin(&entry, joining.registration);
     notices::begin(&entry, channels);
     deletion::begin(&entry, workspaces, chat);
