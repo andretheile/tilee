@@ -2545,7 +2545,7 @@ export type LibraryFound = {
   proposal?: ProposalView | null;
   /** What the next one starts from. Null before the first. */
   proposalCard?: ProposalCard | null;
-  /** How well it fits, or null when only words were compared. */
+  /** How well it fits, or null for one that only has the words. */
   score?: number | null;
 };
 
