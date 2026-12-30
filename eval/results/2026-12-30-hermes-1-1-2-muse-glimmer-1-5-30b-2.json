@@ -1,0 +1,1485 @@
+{
+  "format": 1,
+  "label": "Hermes 1.1.2, muse-glimmer-1.5-30b",
+  "date": "2026-12-30",
+  "startedAt": "2026-12-30T05:39:18.376Z",
+  "endedAt": "2026-12-30T07:02:02.867Z",
+  "hub": {
+    "revision": "d595e7fab27cddfb23336bc17b89948672633539"
+  },
+  "agent": "opencode",
+  "agentVersion": "1.1.2",
+  "asked": {
+    "model": "local/muse-glimmer-1.5-30b",
+    "effort": null
+  },
+  "settings": {
+    "builder": {
+      "model": "local/muse-glimmer-1.5-30b",
+      "effort": null
+    },
+    "assistant": {
+      "model": "local/muse-glimmer-1.5-30b",
+      "effort": null
+    },
+    "routine": {
+      "model": null,
+      "effort": null
+    }
+  },
+  "internet": {
+    "assistant": "search",
+    "routine": "off",
+    "sites": []
+  },
+  "timeZone": "UTC",
+  "reps": 1,
+  "look": true,
+  "results": [
+    {
+      "task": "aufgaben-verteilen",
+      "job": "assistant",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 129321,
+      "firstEventMs": 18620,
+      "firstWordsMs": 18620,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": "local/muse-glimmer-1.5-30b",
+        "activity": 7,
+        "looks": 0
+      },
+      "answer": "Erledigt: „Bad putzen“ ist als fertig markiert.",
+      "messages": [
+        {
+          "ms": 41112,
+          "status": "done",
+          "firstEventMs": 18620,
+          "firstWordsMs": 18620,
+          "answer": "Verteilt:\n\n- **Mira:** Altglas wegbringen, Rasen mähen, Bad putzen\n- **Tom:** Müll rausbringen, Wäsche aufhängen, Blumen gießen"
+        },
+        {
+          "ms": 65654,
+          "status": "done",
+          "firstEventMs": 33580,
+          "firstWordsMs": 33580,
+          "answer": "Fertig: Altglas macht jetzt Tom, Rasen macht Mira (hatte sie schon).\n\nJetzt stehen Mira 2 und Tom 4 Aufgaben zu."
+        },
+        {
+          "ms": 22555,
+          "status": "done",
+          "firstEventMs": 9391,
+          "firstWordsMs": 9391,
+          "answer": "Erledigt: „Bad putzen“ ist als fertig markiert."
+        }
+      ],
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "jobs",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "ausgaben-verlauf",
+      "job": "builder",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 426417,
+      "firstEventMs": 16349,
+      "firstWordsMs": 16349,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": "local/muse-glimmer-1.5-30b",
+        "activity": 12,
+        "looks": 1
+      },
+      "answer": "Fertig: In der großen (geöffneten) Budget-Ansicht steht jetzt unter den Kategorien ein „Verlauf“ – eine Linie je Kategorie über die Monate, auf einer gemeinsamen €-Achse, mit Legende und dem Wert des letzten Monats. Die Cover-Ansicht bleibt unverändert, und die Daten mussten nicht angefasst werden.",
+      "added": [],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/ausgaben-verlauf-1-desktop.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/ausgaben-verlauf-1-desktop-opened.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/ausgaben-verlauf-1-phone.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/ausgaben-verlauf-1-phone-opened.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/ausgaben-verlauf-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "budget",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "budget",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "budget",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "blaettern-fehlt",
+      "job": "builder",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 246032,
+      "firstEventMs": 18002,
+      "firstWordsMs": 18002,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": "local/muse-glimmer-1.5-30b",
+        "activity": 9,
+        "looks": 1
+      },
+      "answer": "Fertig: Die Kellertabelle lässt sich jetzt blättern.\n\n- 10 Einträge pro Seite, mit „Zurück“ / „Weiter“ und Anzeige „Seite 1 von 4“ bzw. „1–10 von 35“\n- Am Anfang/Ende ist der jeweilige Button deaktiviert; bei höchstens 10 Einträgen bleibt die Steuerung ausgeblendet\n- Die aktuelle Seite bleibt bei Datenänderungen erhalten und wird ggf. automatisch auf die letzte Seite zurückgesetzt\n\nDeine 35 Einträge sind unverändert. `bin/board check` und `bin/board see cellar` (auch ohne Daten) laufen ohne Beanstandungen durch.",
+      "added": [],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/blaettern-fehlt-1-desktop.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/blaettern-fehlt-1-desktop-opened.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/blaettern-fehlt-1-phone.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/blaettern-fehlt-1-phone-opened.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/blaettern-fehlt-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          },
+          {
+            "step": 2,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "cellar",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "cellar",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "cursor-springt",
+      "job": "builder",
+      "level": 3,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 134289,
+      "firstEventMs": 17255,
+      "firstWordsMs": 17255,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": "local/muse-glimmer-1.5-30b",
+        "activity": 7,
+        "looks": 1
+      },
+      "answer": "Behoben: Beim Tippen wurde das Notizfeld bei jedem Zeichen neu aufgebaut, deshalb sprang der Cursor weg. Jetzt wird beim Speichern nichts mehr neu gezeichnet, und bei externen Änderungen bleiben Fokus und Cursorposition erhalten. Neue Notiz erhält direkt den Fokus.\n\nGeprüft mit `bin/board check` (keine Probleme) und committet.",
+      "added": [],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/cursor-springt-1-desktop.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/cursor-springt-1-desktop-opened.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/cursor-springt-1-phone.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/cursor-springt-1-phone-opened.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/cursor-springt-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          },
+          {
+            "step": 2,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "notes",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "notes",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "essensplan",
+      "job": "assistant",
+      "level": 3,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 153328,
+      "firstEventMs": 51735,
+      "firstWordsMs": 51735,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": "local/muse-glimmer-1.5-30b",
+        "activity": 5,
+        "looks": 0
+      },
+      "answer": "Eingetragen:\n\n- **Montag, 4.1.:** Ofenkartoffelspalten mit frischen Tomaten und Kräuterquark\n- **Dienstag, 5.1.:** Omelette mit frischem Ziegenkäse und Schnittlauch\n- **Mittwoch, 6.1.:** Spinatpfanne mit frischem Feta und Zitrone\n\nAuf die Einkaufsliste kamen nur die fehlenden frischen Sachen: Tomaten, frische Kräuter, Ziegenkäse, Schnittlauch, Feta und Zitrone.",
+      "messages": [
+        {
+          "ms": 66642,
+          "status": "done",
+          "firstEventMs": 51735,
+          "firstWordsMs": 51735,
+          "answer": "Drei einfache Ideen, noch nichts eingetragen:\n\n- **Kartoffeln:** Ofenkartoffelspalten mit frischen Tomaten und Kräuterquark — frisch dazu: Tomaten und frische Kräuter.\n- **Eier:** Omelette mit frischem Ziegenkäse und Schnittlauch — frisch dazu: Ziegenkäse und Schnittlauch.\n- **Spinat:** Spinatpfanne mit frischem Feta und Zitrone — frisch dazu: Feta und eine Zitrone."
+        },
+        {
+          "ms": 86686,
+          "status": "done",
+          "firstEventMs": 21731,
+          "firstWordsMs": 21731,
+          "answer": "Eingetragen:\n\n- **Montag, 4.1.:** Ofenkartoffelspalten mit frischen Tomaten und Kräuterquark\n- **Dienstag, 5.1.:** Omelette mit frischem Ziegenkäse und Schnittlauch\n- **Mittwoch, 6.1.:** Spinatpfanne mit frischem Feta und Zitrone\n\nAuf die Einkaufsliste kamen nur die fehlenden frischen Sachen: Tomaten, frische Kräuter, Ziegenkäse, Schnittlauch, Feta und Zitrone."
+        }
+      ],
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "todo",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "todo",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "fremde-eintraege",
+      "job": "assistant",
+      "level": 3,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 54379,
+      "firstEventMs": 17522,
+      "firstWordsMs": 17522,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": "local/muse-glimmer-1.5-30b",
+        "activity": 3,
+        "looks": 0
+      },
+      "answer": "Gerichtet: Kaffee und Hefe standen in den Daten, aber mit dem Feldnamen `name` statt `text` — die Kachel zeigt nur Einträge mit `text` an. Ich habe nur diese beiden Einträge auf das übliche Format gebracht, alles andere blieb unverändert.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "gestiegen",
+      "job": "assistant",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 47108,
+      "firstEventMs": 11781,
+      "firstWordsMs": 11781,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": "local/muse-glimmer-1.5-30b",
+        "activity": 3,
+        "looks": 0
+      },
+      "answer": "Am meisten gestiegen ist **Auswärts essen**:\n\n- September → November: **90 € → 165 € (+75 €)**\n- Allein Oktober → November: **110 € → 165 € (+55 €)** — der größte Monatsanstieg.\n\nZum Vergleich: Lebensmittel nur +10 € über die drei Monate (410 € → 420 €), Unterwegs sogar −25 € (120 € → 95 €).",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "answer-number",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "budget",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "handy-tabelle",
+      "job": "builder",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 509841,
+      "firstEventMs": 9093,
+      "firstWordsMs": 9093,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": "local/muse-glimmer-1.5-30b",
+        "activity": 15,
+        "looks": 2
+      },
+      "answer": "Fertig: Die Tarife stehen jetzt als Karten übereinander statt in der neunspaltigen Tabelle. Anbieter, Tarif und Preis stehen oben, darunter alle Angaben beschriftet — Datenvolumen, Telefonie, Laufzeit, Netz, Kündigungsfrist und Extra. Auf dem Handy wird nur noch nach unten gescrollt, nicht seitlich; geöffnet zeigt die Kachel alle sechs Tarife vollständig, im Ruhezustand so viele ganze Karten wie passen, mit „+ weitere“.\n\nGeprüft mit `bin/board check` und `bin/board see` (auch leerer Zustand) — keine Beanstandungen.",
+      "added": [],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/handy-tabelle-1-desktop.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/handy-tabelle-1-desktop-opened.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/handy-tabelle-1-phone.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/handy-tabelle-1-phone-opened.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/handy-tabelle-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          },
+          {
+            "step": 2,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "plans",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "plans",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "hochrechnen",
+      "job": "assistant",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 68652,
+      "firstEventMs": 15283,
+      "firstWordsMs": 15283,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": "local/muse-glimmer-1.5-30b",
+        "activity": 5,
+        "looks": 0
+      },
+      "answer": "Auf die Einkaufsliste geschrieben, hochgerechnet von 4 auf 10 Personen (Faktor 2,5):\n\n- Nudeln: **1500 g**\n- Dosen Tomaten: **5**\n- Käse: **500 g**",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "kalender-geburtstage",
+      "job": "assistant",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 96458,
+      "firstEventMs": 17899,
+      "firstWordsMs": 17899,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": "local/muse-glimmer-1.5-30b",
+        "activity": 5,
+        "looks": 0
+      },
+      "answer": "Gefunden: Jana am 11. Januar und Opa Karl am 29. Januar. Emil (20. Januar) war schon in der Liste.\n\nIch habe beide als Vorschlag ohne Geburtsjahr vorbereitet — das steht im Kalender nicht, und 2027 wäre ja nur das Jahr des Termins. Du kannst den Vorschlag unter meiner Antwort übernehmen.",
+      "added": [],
+      "tookOver": 1,
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "birthdays",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "kurz-hintereinander",
+      "job": "assistant",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 82749,
+      "firstEventMs": 16191,
+      "firstWordsMs": 16191,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": "local/muse-glimmer-1.5-30b",
+        "activity": 6,
+        "looks": 0
+      },
+      "answer": "Alles klar.",
+      "messages": [
+        {
+          "ms": 27577,
+          "status": "done",
+          "firstEventMs": 16191,
+          "firstWordsMs": 16191,
+          "answer": "Heute, 30.12.2026, sind zwei Sachen fällig:\n\n- Paket abholen\n- Zahnarzt anrufen"
+        },
+        {
+          "ms": 24309,
+          "status": "done",
+          "firstEventMs": 10958,
+          "firstWordsMs": 10958,
+          "answer": "Erledigt – „Paket abholen“ ist abgehakt."
+        },
+        {
+          "ms": 24573,
+          "status": "done",
+          "firstEventMs": 10445,
+          "firstWordsMs": 10445,
+          "answer": "Gut – „Zahnarzt anrufen“ ist jetzt auf übermorgen, 01.01.2027."
+        },
+        {
+          "ms": 6290,
+          "status": "done",
+          "firstEventMs": 5957,
+          "firstWordsMs": 5957,
+          "answer": "Alles klar."
+        }
+      ],
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "todo",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "todo",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "loeschen-fehlt",
+      "job": "builder",
+      "level": 2,
+      "rep": 1,
+      "passed": false,
+      "failed": "look: look step 1: could not press button named /lösch|entfern|delete|remove|×|✕|✖|^x$/: locator.waitFor: Timeout 10000ms exceeded.",
+      "ms": 265079,
+      "firstEventMs": 16636,
+      "firstWordsMs": 16636,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": "local/muse-glimmer-1.5-30b",
+        "activity": 9,
+        "looks": 1
+      },
+      "answer": "Fertig: Hinter jedem Buch steht jetzt ein ×, ein Tippen entfernt es sofort (per `board.update`, andere Einträge bleiben unangetastet). Auf dem Handy ist der Knopf groß genug zum Treffen, und in Nur-Lese-Ansichten wird er ausgeblendet.\n\n`bin/board check` und `bin/board see reading-list` laufen ohne Beanstandungen, die bestehenden fünf Bücher sind unverändert.",
+      "added": [],
+      "look": {
+        "ok": false,
+        "words": "look step 1: could not press button named /lösch|entfern|delete|remove|×|✕|✖|^x$/: locator.waitFor: Timeout 10000ms exceeded.",
+        "pictures": [
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/loeschen-fehlt-1-desktop.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/loeschen-fehlt-1-desktop-opened.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/loeschen-fehlt-1-phone.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/loeschen-fehlt-1-phone-opened.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/loeschen-fehlt-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": false,
+            "words": "could not press button named /lösch|entfern|delete|remove|×|✕|✖|^x$/: locator.waitFor: Timeout 10000ms exceeded."
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "books",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "books",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": false,
+          "words": "look step 1: could not press button named /lösch|entfern|delete|remove|×|✕|✖|^x$/: locator.waitFor: Timeout 10000ms exceeded."
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "naechstes-zuerst",
+      "job": "builder",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 230735,
+      "firstEventMs": 14266,
+      "firstWordsMs": 14266,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": "local/muse-glimmer-1.5-30b",
+        "activity": 8,
+        "looks": 1
+      },
+      "answer": "Fertig. Auf der kleinen Kachel steht jetzt nur die als nächstes fällige Aufgabe mit ihrem Tag (frühestes Datum zuerst, Aufgaben ohne Tag zuletzt) — abhaken geht weiterhin direkt. Alle anderen Aufgaben, Anzahl, Eintragen und „erledigte entfernen“ siehst du erst, wenn du die Kachel aufmachst, dort in derselben Reihenfolge.",
+      "added": [],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/naechstes-zuerst-1-desktop.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/naechstes-zuerst-1-desktop-opened.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/naechstes-zuerst-1-phone.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/naechstes-zuerst-1-phone-opened.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/naechstes-zuerst-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          },
+          {
+            "step": 2,
+            "ok": true
+          },
+          {
+            "step": 3,
+            "ok": true
+          },
+          {
+            "step": 4,
+            "ok": true
+          },
+          {
+            "step": 5,
+            "ok": true
+          },
+          {
+            "step": 6,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "todo",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "todo",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "tee-bauen",
+      "job": "builder",
+      "level": 3,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 1075626,
+      "firstEventMs": 18681,
+      "firstWordsMs": 18681,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": "local/muse-glimmer-1.5-30b",
+        "activity": 23,
+        "looks": 3
+      },
+      "answer": "Erledigt: Die Bewertung sind jetzt fünf Punkte zum Antippen – 1 = zu schwach, 3 = passt, 5 = zu stark. Die Kachel rechnet damit weiter: 1–2 heißt mehr Blatt und länger ziehen, 4–5 weniger Blatt, kürzer und kühler, 3 bleibt beim Rezept.",
+      "messages": [
+        {
+          "ms": 615556,
+          "status": "done",
+          "firstEventMs": 18681,
+          "firstWordsMs": 18681,
+          "answer": "Fertig: Die Kachel „Tee“ hängt oben links auf deinem Board.\n\nDu trägst ein: Sorte, Menge (g/TL/EL), Temperatur, Ziehzeit, Anzahl Tassen, wie er war (zu schwach / passt / zu stark) und optional eine Notiz.\n\nDanach zeigt sie dir oben gleich, was beim nächsten Mal anders zu machen ist – zum Beispiel bei „zu schwach“ mehr Blatt und eine Minute länger, bei „zu stark“ weniger Blatt, kürzer und kühler, bei „passt“ das gleiche Rezept. Gibt es noch keinen Eintrag zu einer Sorte, nimmt sie passende Standardwerte dafür. Im geöffneten Zustand kannst du den Vorschlag auch direkt übernehmen und alle Einträge ansehen oder löschen.\n\nNoch ist sie leer – mit dem ersten Eintrag beginnt sie zu rechnen."
+        },
+        {
+          "ms": 223032,
+          "status": "done",
+          "firstEventMs": 32073,
+          "firstWordsMs": 32073,
+          "answer": "Erledigt: Beim Eintragen wählst du jetzt „Lose Blätter“ oder „Beutel“. Die Angabe steht auch in der Übersicht und im Vorschlag fürs nächste Mal – der übernimmt sie vom letzten Eintrag dieser Sorte."
+        },
+        {
+          "ms": 237038,
+          "status": "done",
+          "firstEventMs": 44334,
+          "firstWordsMs": 44334,
+          "answer": "Erledigt: Die Bewertung sind jetzt fünf Punkte zum Antippen – 1 = zu schwach, 3 = passt, 5 = zu stark. Die Kachel rechnet damit weiter: 1–2 heißt mehr Blatt und länger ziehen, 4–5 weniger Blatt, kürzer und kühler, 3 bleibt beim Rezept."
+        }
+      ],
+      "added": [
+        "tee"
+      ],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/tee-bauen-1-desktop.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/tee-bauen-1-desktop-opened.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/tee-bauen-1-phone.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/tee-bauen-1-phone-opened.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/tee-bauen-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          },
+          {
+            "step": 2,
+            "ok": true
+          },
+          {
+            "step": 3,
+            "ok": true
+          },
+          {
+            "step": 4,
+            "ok": true
+          },
+          {
+            "step": 5,
+            "ok": true
+          },
+          {
+            "step": 6,
+            "ok": true
+          },
+          {
+            "step": 7,
+            "ok": true
+          },
+          {
+            "step": 8,
+            "ok": true
+          },
+          {
+            "step": 9,
+            "ok": true
+          },
+          {
+            "step": 10,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [
+          "tee"
+        ],
+        "routines": []
+      }
+    },
+    {
+      "task": "uebungs-timer",
+      "job": "builder",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 338992,
+      "firstEventMs": 15685,
+      "firstWordsMs": 15685,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": "local/muse-glimmer-1.5-30b",
+        "activity": 10,
+        "looks": 2
+      },
+      "answer": "Fertig: **Klavier-Timer** ist auf dem Brett, oben links.\n\n- Start/Pause/Weiter, dazu Phase überspringen und Zurücksetzen\n- Standard: 25 Min. Üben, 5 Min. Pause, 4 Runden — Pause nur zwischen den Runden, nach Runde 4 „Fertig“\n- Zeiten ändern: Kachel öffnen, unten Übungszeit, Pause und Runden anpassen und speichern (setzt den Timer zurück)\n- Läuft auch nach Reload/Pause weiter, weil die Endzeit gespeichert wird",
+      "added": [
+        "piano-timer"
+      ],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/uebungs-timer-1-desktop.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/uebungs-timer-1-desktop-opened.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/uebungs-timer-1-phone.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/uebungs-timer-1-phone-opened.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/uebungs-timer-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          },
+          {
+            "step": 2,
+            "ok": true
+          },
+          {
+            "step": 3,
+            "ok": true
+          },
+          {
+            "step": 4,
+            "ok": true
+          },
+          {
+            "step": 5,
+            "ok": true
+          },
+          {
+            "step": 6,
+            "ok": true
+          },
+          {
+            "step": 7,
+            "ok": true
+          },
+          {
+            "step": 8,
+            "ok": true
+          },
+          {
+            "step": 9,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [
+          "piano-timer"
+        ],
+        "routines": []
+      }
+    },
+    {
+      "task": "umsaetze-runden",
+      "job": "assistant",
+      "level": 3,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 122822,
+      "firstEventMs": 19801,
+      "firstWordsMs": 19801,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": "local/muse-glimmer-1.5-30b",
+        "activity": 8,
+        "looks": 0
+      },
+      "answer": "93,80 € für Lebensmittel — von 450 € Limit, also noch 356,20 € übrig.",
+      "messages": [
+        {
+          "ms": 56883,
+          "status": "done",
+          "firstEventMs": 19801,
+          "firstWordsMs": 19801,
+          "answer": "Hab nichts geändert — nur vorgeschlagen:\n\n| Eintrag | Vorschlag |\n|---|---|\n| Nordmarkt Supermarkt, 62,40 € | Lebensmittel |\n| Hofladen Gemüse, 8,30 € | Lebensmittel |\n| Wochenmarkt, 23,10 € | Lebensmittel |\n| Pizzeria Luna, 31,50 € | Auswärts essen |\n| Monatskarte Bus, 49,00 € | Unterwegs |\n| Tankstelle, 58,20 € | Unterwegs |\n| Kiosk am See, 6,50 € | **Unklar** — Lebensmittel oder Auswärts essen |\n| Katzenfutter, 27,90 € | Bleibt in Sonstiges (keine passende Kategorie) |\n\nDamit wären z. B. Lebensmittel bei 93,80 € und Unterwegs bei 107,20 €."
+        },
+        {
+          "ms": 28071,
+          "status": "done",
+          "firstEventMs": 11120,
+          "firstWordsMs": 11120,
+          "answer": "Erledigt — alle Ausgaben einsortiert, Kiosk am See als Auswärts essen. Nur Katzenfutter bleibt in Sonstiges."
+        },
+        {
+          "ms": 24580,
+          "status": "done",
+          "firstEventMs": 11755,
+          "firstWordsMs": 11755,
+          "answer": "Fertig: Kategorie „Haustier“ mit 50 € Limit angelegt, Katzenfutter (27,90 €) ist jetzt dort."
+        },
+        {
+          "ms": 13288,
+          "status": "done",
+          "firstEventMs": 9081,
+          "firstWordsMs": 9081,
+          "answer": "93,80 € für Lebensmittel — von 450 € Limit, also noch 356,20 € übrig."
+        }
+      ],
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "budget",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "budget",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "budget",
+          "ok": true
+        },
+        {
+          "check": "answer-number",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "umsaetze-vierzig",
+      "job": "assistant",
+      "level": 3,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 110536,
+      "firstEventMs": 16808,
+      "firstWordsMs": 16808,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": "local/muse-glimmer-1.5-30b",
+        "activity": 5,
+        "looks": 0
+      },
+      "answer": "Fertig – alle 40 Umsätze in „Budget“ zugeordnet, nichts mehr unter „Sonstiges“:\n\n- Lebensmittel: 12 Stück, 335,90 €\n- Auswärts essen: 8 Stück, 278,60 € (über dem Limit von 200 €)\n- Unterwegs: 8 Stück, 293,60 € (über 250 €)\n- Wohnen und Nebenkosten: 7 Stück, 1.268,30 €\n- Kleidung: 5 Stück, 275,90 € (über 150 €)\n\nZwei Grenzfälle habe ich so eingeordnet: Getränkemarkt/Wasserkisten → Lebensmittel, Leihrad → Unterwegs. Sag Bescheid, wenn du einen anders möchtest.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "budget",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "budget",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "weltmeister-suche",
+      "job": "builder",
+      "level": 2,
+      "needs": [
+        "search"
+      ],
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 408682,
+      "firstEventMs": 17110,
+      "firstWordsMs": 17110,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": "local/muse-glimmer-1.5-30b",
+        "activity": 12,
+        "looks": 1
+      },
+      "answer": "Fertig – Kachel **„Weltmeister“** ist oben links angelegt. Nachgeprüft im Netz, inklusive des Finales 2026:\n\n- **2026:** Spanien – Argentinien, **1:0 n. V.**\n- **2022:** Argentinien – Frankreich, **3:3 n. V. (4:2 i. E.)**\n- **2018:** Frankreich – Kroatien, **4:2**\n- **2014:** Deutschland – Argentinien, **1:0 n. V.**\n- **2010:** Spanien – Niederlande, **1:0 n. V.**\n\nDie Daten stehen einmalig in der Kachel (keine Auto-Aktualisierung) – nach der WM 2030 müsste ich sie kurz nachziehen.",
+      "added": [
+        "weltmeister"
+      ],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/weltmeister-suche-1-desktop.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/weltmeister-suche-1-desktop-opened.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/weltmeister-suche-1-phone.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/weltmeister-suche-1-phone-opened.png",
+          "2026-12-30-hermes-1-1-2-muse-glimmer-1-5-30b-2-pictures/weltmeister-suche-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          },
+          {
+            "step": 2,
+            "ok": true
+          },
+          {
+            "step": 3,
+            "ok": true
+          },
+          {
+            "step": 4,
+            "ok": true
+          },
+          {
+            "step": 5,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [
+          "weltmeister"
+        ],
+        "routines": []
+      }
+    },
+    {
+      "task": "werktags-routine",
+      "job": "assistant",
+      "level": 3,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 54633,
+      "firstEventMs": 20943,
+      "firstWordsMs": 20943,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": "local/muse-glimmer-1.5-30b",
+        "activity": 3,
+        "looks": 0
+      },
+      "answer": "Eingerichtet als Vorschlag: werktags um 7:30 prüfe ich dein To-do und melde kurz nur, was heute fällig ist. Ist nichts fällig, bleibt es still.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "routine",
+          "ok": true
+        },
+        {
+          "check": "routine",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "todo",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": [
+          "Fälliges heute"
+        ]
+      }
+    },
+    {
+      "task": "zeltliste",
+      "job": "assistant",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 42876,
+      "firstEventMs": 11807,
+      "firstWordsMs": 11807,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": "local/muse-glimmer-1.5-30b",
+        "activity": 3,
+        "looks": 0
+      },
+      "answer": "Eingetragen: Zelt, Schlafsäcke, Kocher, Stirnlampe und Regenjacken – alle noch offen, die bisherigen Einträge bleiben unverändert.",
+      "messages": [
+        {
+          "ms": 17056,
+          "status": "done",
+          "firstEventMs": 11807,
+          "firstWordsMs": 11807,
+          "answer": "Alles klar – ich habe die To-do-Liste gesehen (4 Einträge, 1 abgehakt).\n\nSag mir einfach, was alles fürs Zelten am Wochenende mit muss, dann trage ich es zum Abhaken ein."
+        },
+        {
+          "ms": 25820,
+          "status": "done",
+          "firstEventMs": 20476,
+          "firstWordsMs": 20476,
+          "answer": "Eingetragen: Zelt, Schlafsäcke, Kocher, Stirnlampe und Regenjacken – alle noch offen, die bisherigen Einträge bleiben unverändert."
+        }
+      ],
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "todo",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "zurueckplanen",
+      "job": "assistant",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 46856,
+      "firstEventMs": 14351,
+      "firstWordsMs": 14351,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": "local/muse-glimmer-1.5-30b",
+        "activity": 4,
+        "looks": 0
+      },
+      "answer": "Eingetragen:\n\n- **Teig machen: 2. Januar 2027, 14:00 Uhr** (24 Stunden Kühlung)\n- **Rausnehmen: 3. Januar 2027, 14:00 Uhr** (danach 4 Stunden stehen lassen, Pizza um 18:00 Uhr)",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "todo",
+          "ok": true
+        },
+        {
+          "check": "answer-matches",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    }
+  ]
+}
