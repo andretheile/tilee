@@ -68,7 +68,6 @@ jobs:
 
   published:
     name: Known holes in what is published
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -108,3 +107,14 @@ jobs:
             echo "::error::$new new known holes that a newer version closes: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/security/code-scanning"
             exit 1
           fi
+      - name: Newer ones, only to compare
+        if: always()
+        run: |
+          image="$(sed -nE 's/^ +TRIVY_IMAGE: //p' .github/actions/known-holes/action.yml)"
+          for one in node:24.24.0-trixie-slim python:3.13.18-slim-trixie docker:29.10.2-cli; do
+            docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+              --volume "$RUNNER_TEMP/trivy/cache:/cache" --volume "$RUNNER_TEMP/trivy/tmp:/tmp" --volume "$RUNNER_TEMP/trivy/out:/out" \
+              "$image" image "$one" --quiet --cache-dir /cache --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --format sarif --output /out/sarif
+            jq -r --arg one "$one" '[.runs[].results[] | .locations[0].physicalLocation.artifactLocation.uri | split("/") | last] | group_by(.) | map("\($one) \(.[0]) \(length)") | .[]' "$RUNNER_TEMP/trivy/out/sarif"
+            echo "$one done"
+          done
