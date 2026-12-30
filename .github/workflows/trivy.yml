@@ -1,0 +1,123 @@
+# Looks for known holes with Trivy: weaknesses that somebody published, that are high or critical, and that a
+# newer version of the package closes. Nobody has to be told about the others, as nothing can be done yet.
+#
+#   every night          the published images (:latest), as servers fetch them, and what is listed below of main
+#   on a pull request    what a change to this repository can bring in: the packages of the lock files (npm, Rust,
+#   and a push to dev    Python) and the base images that the Dockerfiles name
+#
+# It never holds a pull request up: main's rules don't ask for it, no job waits for it, and what it finds leaves
+# it green. GitHub itself then adds a check "Trivy", red when this very pull request brings a hole in that dev
+# does not have; for that comparison dev is looked at after each push. Only the nightly run fails when a
+# published image has a hole: GitHub writes a mail about a failed run, and about a finding it writes none.
+#
+# The repository is public, and so is each log. So a log says how many holes there are, and which ones stands on
+# the repository's page under Security, Code scanning, which only those with write access see.
+#
+# Trivy was itself the way into other people's repositories once (March 2026: its releases and its actions were
+# replaced). So it runs as an image that is named by its digest (docker/README.md, "Raising a version"), without
+# an action, and is given nothing worth stealing: no token, not Docker's socket, and the repository only to read.
+name: Known holes
+
+on:
+  schedule:
+    # GitHub counts in UTC, and starts what is due at a full hour late.
+    - cron: '23 2 * * *'
+  pull_request:
+    branches: [main, dev]
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  # 0.77.0
+  TRIVY_IMAGE: ghcr.io/aquasecurity/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+jobs:
+  trivy:
+    name: Known holes in packages and images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        # With pipefail, which GitHub leaves out where no shell is named.
+        shell: bash
+    permissions:
+      contents: read
+      # For the page Security. A pull request from a fork does not get it, whatever stands here.
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Look
+        env:
+          REGISTRY: ghcr.io/${{ github.repository_owner }}
+          PUBLISHED: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP"/trivy/{cache,tmp,found}
+          docker pull --quiet "$TRIVY_IMAGE"
+          # look <name on the page Security> <what Trivy is to look at>…
+          look() {
+            local name="$1"
+            shift
+            docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+              --volume "$RUNNER_TEMP/trivy/cache:/cache" --volume "$RUNNER_TEMP/trivy/tmp:/tmp" \
+              --volume "$RUNNER_TEMP/trivy/found:/found" --volume "$PWD:/tilee:ro" \
+              "$TRIVY_IMAGE" "$@" --quiet --cache-dir /cache --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+              --format sarif --output "/found/$name.sarif"
+          }
+          # speech/ has a second list of Python packages, whose name Trivy does not know.
+          look packages fs /tilee --file-patterns 'pip:requirements\.txt$'
+          # Those that an image we publish or a server builds starts from. The others only compile.
+          while IFS='=' read -r name image; do
+            look "base-${name,,}" image "$image"
+          done < <(sed -nE 's/^ARG (DEBIAN|NODE|PYTHON)_IMAGE=/\1=/p' docker/*.Dockerfile | sort -u)
+          if [[ "$PUBLISHED" == true ]]; then
+            for part in hub provisioner server workspace; do look "$part" image "${REGISTRY,,}/tilee-$part:latest"; done
+          fi
+      - id: found
+        name: How many
+        run: |
+          cd "$RUNNER_TEMP/trivy/found"
+          jq -r '"\(input_filename | rtrimstr(".sarif")): \([.runs[].results[]?] | length)"' *.sarif | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "holes=$(jq -s '[.[].runs[].results[]?] | length' *.sarif)" >> "$GITHUB_OUTPUT"
+      - name: Which ones, on the page Security
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/trivy"
+          # Each thing looked at is a category of its own, or the next one would take its findings for repaired. By
+          # primaryLocationLineHash GitHub knows a finding again: the hole, where it is, and in which package.
+          jq -n '{version: "2.1.0", "$schema": "https://json.schemastore.org/sarif-2.1.0.json", runs: [
+              inputs | (input_filename | split("/") | last | rtrimstr(".sarif")) as $name | .runs[]
+              | .automationDetails = {id: "trivy/\($name)/"}
+              | .results |= map(.partialFingerprints = {primaryLocationLineHash:
+                  ([.ruleId, .locations[0].physicalLocation.artifactLocation.uri, (.message.text | split("\n")[0])] | join(" "))})
+            ]}' found/*.sarif | gzip | base64 --wrap 0 > upload
+          id="$(gh api "repos/$GITHUB_REPOSITORY/code-scanning/sarifs" --field commit_sha="$GITHUB_SHA" --field ref="$GITHUB_REF" \
+            --field sarif=@upload --jq .id)"
+          for _ in {1..30}; do
+            sleep 5
+            answer="$(gh api "repos/$GITHUB_REPOSITORY/code-scanning/sarifs/$id")"
+            case "$(jq -r .processing_status <<< "$answer")" in
+              complete) exit 0 ;;
+              failed) jq -r '"::error::GitHub did not take the findings: \(.errors | join("; "))"' <<< "$answer"; exit 1 ;;
+            esac
+          done
+          echo "::error::GitHub has not taken the findings in after two and a half minutes"
+          exit 1
+      - name: What is published has none
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && steps.found.outputs.holes != '0'
+        env:
+          HOLES: ${{ steps.found.outputs.holes }}
+        run: |
+          echo "::error::$HOLES known holes that a newer version closes: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/security/code-scanning"
+          exit 1
