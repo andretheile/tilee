@@ -58,6 +58,7 @@ tilee-rules = { path = "crates/rules" }
 tilee-scripts = { path = "crates/scripts" }
 tilee-search = { path = "crates/search" }
 tilee-servers = { path = "crates/servers" }
+tilee-setup = { path = "crates/setup" }
 tilee-sharing = { path = "crates/sharing" }
 tilee-sites = { path = "crates/sites" }
 tilee-speech = { path = "crates/speech" }

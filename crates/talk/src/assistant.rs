@@ -93,20 +93,12 @@ async fn read(State(on): State<Talks>, caller: Caller, Path(talk): Path<String>)
 }
 
 impl Talks {
-    /// Says once which runs are of the assistant in the chat of the board. No other may read a conversation.
-    pub fn asks_which_runs(&self, how: impl Fn(&Account<'_>, &str) -> Answer<bool> + Send + Sync + 'static) {
-        _ = self.0.is_of_board.set(Box::new(how));
-    }
-
     async fn shows<T: Send + 'static>(&self, caller: &Caller, what: impl FnOnce(&Account<'_>) -> Answer<T> + Send + 'static) -> Answer<T> {
         let refused =
             || Refusal::forbidden("board_chat_only", "only the assistant in the chat of the board reads what its person talked about in the plain chat, when they ask it to");
         let By::Run(run) = &caller.by else { return Err(refused()) };
         let (this, run) = (self.clone(), Arc::clone(&run.id));
-        let look = self.0.kit.look(&caller.account, move |own| {
-            let is_of_board = this.0.is_of_board.get().is_some_and(|is| is(own, &run).unwrap_or(false));
-            if is_of_board { what(own) } else { Err(refused()) }
-        });
+        let look = self.0.kit.look(&caller.account, move |own| if (this.0.is_of_board)(own, &run)? { what(own) } else { Err(refused()) });
         look.await
     }
 }

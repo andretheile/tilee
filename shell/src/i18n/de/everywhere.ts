@@ -227,6 +227,8 @@ export const everywhere = {
   'Let your AI sleep': 'KI schlafen lassen',
   Tiles: 'Kacheln',
   Model: 'Modell',
+  'Set up with this server': 'Mit diesem Server eingerichtet',
+  'On {name}': 'Auf {name}',
   Default: 'Standard',
   'Saved.': 'Gespeichert.',
   default: 'Standard',

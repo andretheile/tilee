@@ -7,6 +7,8 @@ import { linkTo, useDismiss } from './hooks.ts';
 export interface MenuEntry {
   key: string;
   label: string;
+  /** A line of its own under the label. */
+  about?: string;
   icon: ReactNode;
   /** A link's address; otherwise `onSelect` runs. */
   href?: string;
@@ -117,7 +119,14 @@ function Entry({ entry, onClose }: { entry: MenuEntry; onClose: () => void }) {
       }}
     >
       {entry.icon}
-      {entry.label}
+      {entry.about === undefined ? (
+        entry.label
+      ) : (
+        <span className="menu-item-text">
+          <span className="menu-item-name">{entry.label}</span>
+          <span className="menu-item-about">{entry.about}</span>
+        </span>
+      )}
     </button>
   );
 }

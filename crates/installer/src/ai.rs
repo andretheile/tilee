@@ -6,8 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use anyhow::{Context as _, Result, bail};
-use serde::Deserialize;
-use serde_json::Value;
+use tilee_setup::{ELSEWHERE, Fits, ForAi, Looks};
 
 use crate::computer::{Computer, System, command, last_lines};
 use crate::setup::{Folder, Said, download};
@@ -15,30 +14,9 @@ use crate::setup::{Folder, Said, download};
 /// Where a release has its files, each version below its own tag.
 const RELEASES: &str = "https://github.com/andretheile/tilee/releases/download";
 
-/// What `tilee-ai looks` says.
-#[derive(Deserialize)]
-struct Looks {
-    /// What the graphics card is called.
-    card: Option<String>,
-    /// It is a part of the processor, which can run a model but takes minutes for an answer.
-    slow: bool,
-    /// Those that fit it, the best one first.
-    models: Vec<Model>,
-    /// The server that this computer is the AI of already.
-    serves: Option<String>,
-}
-
-#[derive(Clone, Deserialize)]
-struct Model {
-    name: String,
-    bytes: u64,
-}
-
-impl Model {
-    fn gigabytes(&self, german: bool) -> String {
-        let said = format!("{:.1} GB", self.bytes as f64 / 1e9);
-        if german { said.replace('.', ",") } else { said }
-    }
+fn gigabytes(model: &Fits, german: bool) -> String {
+    let said = format!("{:.1} GB", model.bytes as f64 / 1e9);
+    if german { said.replace('.', ",") } else { said }
 }
 
 /// `tilee-ai`, once it was needed.
@@ -47,7 +25,7 @@ pub struct Ai<'a> {
     /// With the folder it was fetched to, which goes with the round.
     fetched: Option<(PathBuf, Folder)>,
     /// What was chosen.
-    model: Option<Model>,
+    model: Option<Fits>,
 }
 
 impl<'a> Ai<'a> {
@@ -55,16 +33,15 @@ impl<'a> Ai<'a> {
         Self { computer, fetched: None, model: None }
     }
 
-    /// Does what the server's program needs done here ("speaking" in scripts/server), and gives back the answer: something, or
-    /// nothing when it was not wanted or did not work, which was said.
-    pub async fn answer(&mut self, event: &Value, said: &Said<'_>) -> String {
-        let word = |name: &str| event[name].as_str().unwrap_or_default();
-        let done = match word("text") {
-            "choose" => self.choose(word("version"), said).await,
-            "offer" => self.offer(word("version"), said).await,
-            "connect" => self.connect(word("version"), word("model"), word("code"), said).await,
-            "remove" => self.remove(word("version"), word("server"), said).await,
-            _ => None,
+    /// Does what the server's program needs done here, and gives back the answer: something, or nothing when it was not wanted
+    /// or did not work, which was said.
+    pub async fn answer(&mut self, wanted: ForAi, said: &Said<'_>) -> String {
+        let done = match wanted {
+            ForAi::Choose { version } => self.choose(&version, said).await,
+            ForAi::Offer { version } => self.offer(&version, said).await,
+            ForAi::Connect { version, model, code } => self.connect(&version, &model, &code, said).await,
+            ForAi::Remove { version, server } => self.remove(&version, &server, said).await,
+            ForAi::Unknown => None,
         };
         done.unwrap_or_default()
     }
@@ -75,8 +52,8 @@ impl<'a> Ai<'a> {
             let looks = said.step("Looking at this computer's graphics card", "Sehe mir die Grafikkarte dieses Rechners an", self.looks(version, said)).await?;
             let Some(card) = looks.card else {
                 said.say(
-                    "This computer has no graphics card that can run a model. It takes one with 8 GB, or a Mac with an M chip and 16 GB. It goes on without: another computer can become the AI later, on the page in Settings, Accounts.",
-                    "Dieser Rechner hat keine Grafikkarte, auf der ein Modell läuft. Nötig ist eine mit 8 GB oder ein Mac mit M-Chip und 16 GB. Es geht ohne weiter: Ein anderer Rechner kann später die KI werden, auf der Seite in den Einstellungen unter Konten.",
+                    "This computer has no graphics card that can run a model. It takes one with 8 GB, or a Mac with an M chip and 16 GB. It goes on without: another computer can become the AI later, on the page in Settings, Server AI.",
+                    "Dieser Rechner hat keine Grafikkarte, auf der ein Modell läuft. Nötig ist eine mit 8 GB oder ein Mac mit M-Chip und 16 GB. Es geht ohne weiter: Ein anderer Rechner kann später die KI werden, auf der Seite in den Einstellungen unter Server AI.",
                 );
                 return None;
             };
@@ -102,7 +79,7 @@ impl<'a> Ai<'a> {
                     &format!("{card} ist Teil des Prozessors dieses Rechners. Ein Modell läuft darauf, aber eine Antwort dauert Minuten."),
                 );
             }
-            let gb = looks.models.iter().map(|model| (model.gigabytes(false), model.gigabytes(true))).collect::<Vec<_>>();
+            let gb = looks.models.iter().map(|model| (gigabytes(model, false), gigabytes(model, true))).collect::<Vec<_>>();
             let mut answers = Vec::new();
             for (n, (model, (en, de))) in looks.models.iter().zip(&gb).enumerate() {
                 let is_best = n == 0 && !looks.slow;
@@ -133,8 +110,8 @@ impl<'a> Ai<'a> {
         };
         let (Some(card), Some(best), false) = (&looks.card, looks.models.first(), looks.slow) else {
             said.say(
-                "This computer has no graphics card with enough free memory for a model, so everybody connects an AI of their own on the page. Another computer can become the AI later, there in Settings, Accounts.",
-                "Dieser Rechner hat keine Grafikkarte mit genug freiem Speicher für ein Modell. Alle verbinden also auf der Seite eine eigene KI. Ein anderer Rechner kann später die KI werden, dort in den Einstellungen unter Konten.",
+                "This computer has no graphics card with enough free memory for a model, so everybody connects an AI of their own on the page. Another computer can become the AI later, there in Settings, Server AI.",
+                "Dieser Rechner hat keine Grafikkarte mit genug freiem Speicher für ein Modell. Alle verbinden also auf der Seite eine eigene KI. Ein anderer Rechner kann später die KI werden, dort in den Einstellungen unter Server AI.",
             );
             return None;
         };
@@ -148,12 +125,12 @@ impl<'a> Ai<'a> {
             format!(
                 "This computer's own (recommended): the open model {} on {card}, {} to download. Nobody needs a subscription, a key or another account, and no AI company gets to see anything.",
                 best.name,
-                best.gigabytes(false)
+                gigabytes(best, false)
             ),
             format!(
                 "Die eigene dieses Rechners (empfohlen): das offene Modell {} auf {card}, {} zum Herunterladen. Niemand braucht ein Abo, einen Schlüssel oder noch ein Konto, und keine KI-Firma bekommt etwas zu sehen.",
                 best.name,
-                best.gigabytes(true)
+                gigabytes(best, true)
             ),
         );
         let mut answers = vec![
@@ -190,7 +167,7 @@ impl<'a> Ai<'a> {
         let connects = self.runs(version, &arguments, said);
         said.step("Making this computer the AI", "Mache diesen Rechner zur KI", connects).await?;
         let size = self.model.as_ref().filter(|chosen| chosen.name == model);
-        let (en, de) = size.map(|model| (format!(" ({})", model.gigabytes(false)), format!(" ({})", model.gigabytes(true)))).unwrap_or_default();
+        let (en, de) = size.map(|model| (format!(" ({})", gigabytes(model, false)), format!(" ({})", gigabytes(model, true)))).unwrap_or_default();
         said.say(
             &format!("This computer is the server's AI now. It fetches the model{en} by itself, and answers once that is there. It starts whenever you sign in to this computer."),
             &format!("Dieser Rechner ist jetzt die KI des Servers. Er holt das Modell{de} von selbst und antwortet, sobald es da ist. Sie startet jedes Mal, wenn du dich an diesem Rechner anmeldest."),
@@ -207,7 +184,7 @@ impl<'a> Ai<'a> {
     async fn remove(&mut self, version: &str, server: &str, said: &Said<'_>) -> Option<String> {
         let serves = said.step("Looking whether this computer is the AI", "Sehe nach, ob dieser Rechner die KI ist", self.runs(version, &["serves"], said)).await?;
         if serves.trim() != server {
-            return Some("elsewhere".to_owned());
+            return Some(ELSEWHERE.to_owned());
         }
         let removes = self.runs(version, &["remove"], said);
         said.step("Deleting the model from this computer", "Lösche das Modell von diesem Rechner", removes).await?;

@@ -1,0 +1,30 @@
+{
+  "about": "What the programs that set up a server say to each other, each form once, as crates/setup reads and writes it. `events`: a line of scripts/server with TILEE_TALK=1, whose tests hold every line it says to these. `looks`: what `tilee-ai looks` prints. A form that was released stays here as it is.",
+  "events": [
+    {"type":"say","text":"Tilee runs."},
+    {"type":"stop","text":"Tilee needs Docker 26 or later."},
+    {"type":"step","text":"Backing up"},
+    {"type":"done"},
+    {"type":"failed","text":"the hub does not start"},
+    {"type":"link","url":"https://tilee.example.org/join#made-up","picture":"<svg/>"},
+    {"type":"explain","of":"tailscale","text":"The way to your Tilee","pictures":["At home","A tunnel","Everybody"],"steps":["Sign in","Press \"Connect\""]},
+    {"type":"wait","text":"Your address is being set up","more":"Nobody can make that faster","parts":["✓ Tilee runs on this computer","Its entrances let people in"]},
+    {"type":"waited"},
+    {"type":"output","text":"a line of another program's"},
+    {"type":"gone"},
+    {"type":"question","kind":"text","text":"What is your name?","default":"ann"},
+    {"type":"question","kind":"secret","text":"The key","default":""},
+    {"type":"question","kind":"yes","text":"Is that right?","default":"y"},
+    {"type":"question","kind":"next","text":"On to Tailscale","default":""},
+    {"type":"question","kind":"choose","text":"What next?","default":"1","answers":["Invite somebody","Update"]},
+    {"type":"question","kind":"take","text":"backup-to-take"},
+    {"type":"question","kind":"ai","text":"choose","version":"0.7.0"},
+    {"type":"question","kind":"ai","text":"offer","version":"0.7.0"},
+    {"type":"question","kind":"ai","text":"connect","version":"0.7.0","model":"Glimmer-30B","code":"https://tilee.example.org/computer/s3cret"},
+    {"type":"question","kind":"ai","text":"remove","version":"0.7.0","server":"https://tilee.example.org"}
+  ],
+  "looks": [
+    {"card":"NVIDIA GeForce RTX 4090","slow":false,"models":[{"name":"Glimmer-30B","bytes":16312345678}],"serves":"https://tilee.example.org"},
+    {"card":null,"slow":false,"models":[],"serves":null}
+  ]
+}

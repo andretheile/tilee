@@ -14,6 +14,7 @@ on:
     paths:
       - '.github/workflows/installer.yml'
       - 'crates/installer/**'
+      - 'crates/setup/**'
       - 'docker/server.Dockerfile'
       - 'e2e/installer/**'
       - 'rust-toolchain.toml'
@@ -35,7 +36,7 @@ concurrency:
 
 env:
   # As in test.yml.
-  NODE_VERSION: 24.22.3
+  NODE_VERSION: 24.24.0
   COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
 
 jobs:

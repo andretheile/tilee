@@ -34,8 +34,23 @@ export const agents = {
   'Ends {time}': 'Endet am {time}',
   'Signing in…': 'Wird angemeldet …',
   'Ready, without a sign-in': 'Bereit, ohne Anmeldung',
-  '{model}, an open model of this server': '{model}, ein offenes Modell dieses Servers',
-  '{agent} has one model, {model}. Whoever runs this server chose it.': '{agent} hat ein Modell, {model}. Ausgesucht hat es, wer diesen Server betreibt.',
+  '{model}: {where}': '{model}: {where}',
+  'A model that is no longer there': 'Ein Modell, das nicht mehr da ist',
+  '{agent} has one model for you, {model}.': '{agent} hat für dich ein Modell, {model}.',
+  '{model} answers, on a computer of whoever runs this server. They could read along.':
+    'Es antwortet {model} auf einem Computer der Person, die diesen Server betreibt. Sie könnte mitlesen.',
+  '{model} answers, on {name}. Whoever has that computer could read along.': 'Es antwortet {model} auf {name}. Wer diesen Computer hat, könnte mitlesen.',
+  '{model} answers. What you write goes to OpenRouter and to {maker}.': 'Es antwortet {model}. Was du schreibst, geht an OpenRouter und an {maker}.',
+  'By {maker}, through OpenRouter': 'Von {maker}, über OpenRouter',
+  '{where}, switched off now': '{where}, gerade ausgeschaltet',
+  '{where}, not ready yet': '{where}, noch nicht bereit',
+  'Used up until {date}': 'Aufgebraucht bis {date}',
+  'The computer that answers is switched off or asleep. Your question waits for you to ask it again once it is back.':
+    'Der Computer, der antwortet, ist ausgeschaltet oder schläft. Stell deine Frage nochmal, sobald er wieder da ist.',
+  'The computer that answers is still fetching its model, which can take an hour. Ask your question after that.':
+    'Der Computer, der antwortet, holt noch sein Modell, das kann eine Stunde dauern. Stell deine Frage danach.',
+  'You have used up your {money} for {month}. {model} answers again from {date}.':
+    'Deine {money} für {month} sind aufgebraucht. {model} antwortet wieder ab dem {date}.',
   'The sign-out did not work.': 'Die Abmeldung hat nicht geklappt.',
   'This AI answers the chat': 'Diese KI antwortet im Chat',
   'Sign out now': 'Jetzt abmelden',
@@ -84,8 +99,6 @@ export const agents = {
     'Die Abmeldung entfernt die Anmeldung von GitHub Copilot hier. Bei GitHub wird sie dadurch nicht widerrufen: Das geht auf GitHub unter Settings, Applications, Authorized OAuth Apps, „GitHub Copilot CLI“.',
   'Signing out removes every key of OpenCode here. A key stays valid at its provider: that is where you delete it.':
     'Die Abmeldung entfernt alle Schlüssel von OpenCode hier. Bei seinem Anbieter bleibt ein Schlüssel gültig: Dort löschst du ihn.',
-  'Whoever runs this server provides the computer that answers, and could read what you write to it.':
-    'Wer diesen Server betreibt, stellt den Rechner, der antwortet, und könnte lesen, was du dort schreibst.',
   // --- A key in place of a sign-in ----------------------------------------------------------------
   'OpenCode works with a key that you make at a provider, such as OpenRouter. What it uses, the provider bills you for.':
     'OpenCode arbeitet mit einem Schlüssel, den du dir bei einem Anbieter machst, etwa OpenRouter. Was es verbraucht, rechnet der Anbieter mit dir ab.',

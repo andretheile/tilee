@@ -13,7 +13,8 @@ use serde_json::{Value, json};
 use tilee_kit::live::Event;
 use tilee_kit::typed::{Body, get, post, put};
 use tilee_kit::{Answer, Caller, Refusal, Routes, Sent, Who};
-use tilee_rules::agents::{Agent, ServedName, StaySignedIn};
+use tilee_model::Offers;
+use tilee_rules::agents::{Agent, StaySignedIn};
 use tilee_rules::triggers;
 use tilee_workspaces::{Status, Trigger, Why};
 
@@ -77,14 +78,9 @@ struct All {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Option<Told>")]
     login_ended: Option<Value>,
-    /// The name of the server's own model, where this account may use it. Then the agent `server` is among them as soon as
-    /// the workspace has the program for it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    server_model: Option<ServedName>,
-    /// The computer that has it still gets it for the first time: nobody has an answer until then.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    #[schemars(extend("default" = false))]
-    server_model_comes: bool,
+    /// The server's own models that this account may use. With any, the agent `server` is among them as soon as the workspace
+    /// has the program for it.
+    server_ai: Offers,
     /// The workspace runs with separate users. Only then a check can confirm anything.
     separate_users: bool,
     workspace: Status,
@@ -102,10 +98,9 @@ struct Shown {
 
 async fn all(State(chat): State<Chat>, caller: Caller) -> Answer<Json<All>> {
     let (asks, account) = (chat.clone(), caller.account.clone());
-    let look = chat.kit.look_at_all(move |everyone| Ok((asks.workspaces.status(everyone, &account)?, asks.model_for(everyone, &account)?)));
-    let (workspace, server_model) = look.await?;
+    let look = chat.kit.look_at_all(move |everyone| Ok((asks.workspaces.status(everyone, &account)?, asks.server_ai(everyone, &account)?)));
+    let (workspace, server_ai) = look.await?;
     let separate_users = chat.workbench.is_protected(&caller.account).await?;
-    let server_model_comes = server_model.is_some() && chat.model_comes();
     let (login, login_ended) = (chat.signing.now(&caller.account), chat.signing.last_end(&caller.account));
     let kit = chat.kit.clone();
     let look = kit.look(&caller.account, move |own| {
@@ -115,12 +110,12 @@ async fn all(State(chat): State<Chat>, caller: Caller) -> Answer<Json<All>> {
         };
         let is_offered = |(agent, state): &(Agent, &report::State)| match agent {
             // Whoever may not use the server's AI, or has no program for it, has no use for a word on it.
-            Agent::Server => server_model.is_some() && state.is_signed_in(),
+            Agent::Server => !server_ai.is_empty() && state.is_signed_in(),
             _ => true,
         };
         let agents = Report::of(own)?.agents().filter(is_offered).map(shown).collect::<Answer<_>>()?;
         let (active, active_chosen_by) = Chosen::of(own)?.unzip();
-        Ok(Json(All { active, active_chosen_by, agents, login, login_ended, server_model, server_model_comes, separate_users, workspace }))
+        Ok(Json(All { active, active_chosen_by, agents, login, login_ended, server_ai, separate_users, workspace }))
     });
     look.await
 }

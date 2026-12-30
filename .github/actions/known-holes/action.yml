@@ -1,0 +1,60 @@
+# Looks for known holes with Trivy: weaknesses that somebody published, that are high or critical, and that a
+# newer version of the package closes. About the others nothing can be done yet, so they are left out.
+#
+# Trivy was itself the way into other people's repositories once (March 2026: its releases and its actions were
+# replaced). So it runs as an image that is named by its digest (docker/README.md, "Raising a version"), without
+# an action of its makers, and is given nothing worth stealing: no token, not Docker's socket, and the repository
+# only to read.
+name: Known holes
+description: Looks at the packages of the lock files, the base images and, if asked to, the published images.
+inputs:
+  tree:
+    description: The folder with the files of the repository.
+    default: .
+  found:
+    description: The folder for what is found, a SARIF file for each thing looked at.
+    required: true
+  published:
+    description: Whether to look at the published images too, as servers fetch them.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        # 0.77.0
+        TRIVY_IMAGE: ghcr.io/aquasecurity/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+        TREE: ${{ inputs.tree }}
+        FOUND: ${{ inputs.found }}
+        PUBLISHED: ${{ inputs.published }}
+        REGISTRY: ghcr.io/${{ github.repository_owner }}
+      run: |
+        tree="$(realpath "$TREE")"
+        mkdir -p "$FOUND" "$RUNNER_TEMP"/trivy/{cache,tmp,out}
+        docker pull --quiet "$TRIVY_IMAGE"
+        # look <name> <what Trivy is to look at>…
+        look() {
+          local name="$1"
+          shift
+          docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+            --volume "$RUNNER_TEMP/trivy/cache:/cache" --volume "$RUNNER_TEMP/trivy/tmp:/tmp" \
+            --volume "$RUNNER_TEMP/trivy/out:/out" --volume "$tree:/tilee:ro" \
+            "$TRIVY_IMAGE" "$@" --quiet --skip-version-check --disable-telemetry --cache-dir /cache \
+            --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --format sarif --output /out/sarif
+          # Each thing looked at is a category of its own on the page Security, or the next one would take its
+          # findings for repaired. GitHub knows a finding again by primaryLocationLineHash, and so does the comparison
+          # in trivy.yml: the hole, the package, and where it is. Another version of the package is the same finding.
+          jq --arg name "$name" '.runs[] |= (.automationDetails = {id: "trivy/\($name)/"} | .results |= map(
+              .partialFingerprints = {primaryLocationLineHash: "\(.ruleId) in \(.message.text | split("\n")[0]
+                | ltrimstr("Package: ")) (\(.locations[0].physicalLocation.artifactLocation.uri))"}))' \
+            "$RUNNER_TEMP/trivy/out/sarif" > "$FOUND/$name.sarif"
+        }
+        # speech/ has a second list of Python packages, whose name Trivy does not know.
+        look packages fs /tilee --file-patterns 'pip:requirements\.txt$'
+        # Those that an image we publish or a server builds starts from. The others only compile.
+        while IFS='=' read -r name image; do
+          look "base-${name,,}" image "$image"
+        done < <(sed -nE 's/^ARG (DEBIAN|NODE|PYTHON)_IMAGE=/\1=/p' "$tree"/docker/*.Dockerfile | sort -u)
+        if [[ "$PUBLISHED" == true ]]; then
+          for part in hub provisioner server workspace; do look "$part" image "${REGISTRY,,}/tilee-$part:latest"; done
+        fi

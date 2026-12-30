@@ -15,8 +15,8 @@ use tilee_chat::{Chat, SignedIn, Wrote};
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::typed::{Body, get};
 use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes, Who};
-use tilee_model::ComputerChanged;
-use tilee_rules::agents::{Agent, ServedName};
+use tilee_model::{Models, OfferChanged, Offers};
+use tilee_rules::agents::Agent;
 use tilee_workspaces::{Setup, SetupChanged, Workspaces};
 
 use crate::entry::{Entry, not_signed_in};
@@ -25,7 +25,7 @@ use crate::invitations::tell_operators;
 const BODY: usize = 1024;
 
 /// The agents that somebody can sign in to from the page, which is what the first visit leads to. The server's own AI is one
-/// more, where the server has one.
+/// more, for whoever may use one of its models.
 const OFFERED: [Agent; 6] = [Agent::Claude, Agent::Codex, Agent::Copilot, Agent::Antigravity, Agent::Grok, Agent::Opencode];
 
 /// Where an account is with its first visit.
@@ -50,19 +50,15 @@ struct Visit {
     skipped: bool,
     /// Its person has said nothing in the chat yet.
     first: bool,
-    /// The name of the server's own model, where they may use it. Then its AI is one to choose.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    server_model: Option<ServedName>,
-    /// The computer that has it still gets it for the first time.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    #[schemars(extend("default" = false))]
-    server_model_comes: bool,
+    /// The server's own models that they may use. With any, its AI is one to choose.
+    server_ai: Offers,
     workspace: Setup,
 }
 
 struct FirstVisits {
     kit: Arc<Kit>,
     workspaces: Workspaces,
+    models: Models,
     chat: Chat,
 }
 
@@ -89,16 +85,12 @@ struct Chosen {
 
 /// `/api/onboarding`
 pub(crate) fn routes(entry: &Entry, workspaces: &Workspaces, chat: &Chat) -> Routes {
-    let all = Arc::new(FirstVisits { kit: Arc::clone(&entry.kit), workspaces: workspaces.clone(), chat: chat.clone() });
-    let (changes, signs_in, writes, comes) = (Arc::clone(&all), Arc::clone(&all), Arc::clone(&all), Arc::clone(&all));
+    let all = Arc::new(FirstVisits { kit: Arc::clone(&entry.kit), workspaces: workspaces.clone(), models: entry.models.clone(), chat: chat.clone() });
+    let (changes, signs_in, writes, offers) = (Arc::clone(&all), Arc::clone(&all), Arc::clone(&all), Arc::clone(&all));
     all.kit.on(move |changed: &SetupChanged| changes.tell_again(&changed.account));
     all.kit.on(move |news: &SignedIn| signs_in.kit.work.begin(Arc::clone(&signs_in).is_signed_in(news.clone())));
     all.kit.on(move |news: &Wrote| writes.has_written(&news.account));
-    all.kit.on(move |changed: &ComputerChanged| {
-        if changed.other_model {
-            comes.tell_all_again();
-        }
-    });
+    all.kit.on(move |changed: &OfferChanged| offers.is_offered_anew(changed.accounts.clone()));
     Routes::new().at("/api/onboarding", Who::PERSON, get(FirstVisits::show).put(FirstVisits::choose).with_state(all))
 }
 
@@ -122,7 +114,7 @@ impl FirstVisits {
         let sent = sent.any_json(BODY).await?;
         let wrong = || Refusal::invalid("invalid_body", "the body is { \"agent\": \"<name>\" } or { \"skip\": true }");
         let agent = match serde_json::from_value(sent).map_err(|_| wrong())? {
-            Choice::Agent { agent } => Some(this.offered(&agent)?),
+            Choice::Agent { agent } => Some(offered(&agent)?),
             Choice::Without { skip: true } => None,
             Choice::Without { .. } => return Err(wrong()),
         };
@@ -130,8 +122,8 @@ impl FirstVisits {
         let choose = this.kit.change_all(move |everyone| {
             let this = chooses;
             caller.still(everyone)?;
-            if agent == Some(Agent::Server) && this.chat.model_for(everyone, &caller.account)?.is_none() {
-                return Err(Refusal::forbidden("model_not_yours", "whoever runs this server does not let this account use its AI"));
+            if agent == Some(Agent::Server) {
+                this.models.offered(everyone, &caller.account, None)?;
             }
             let (account, state) = (&*caller.account, if agent.is_some() { "agent" } else { "done" });
             let mut choose = everyone.db().prepare_cached("UPDATE onboarding SET agent = ?2, state = ?3, skipped = ?2 IS NULL WHERE user_id = ?1 AND state = 'agent'")?;
@@ -155,27 +147,17 @@ impl FirstVisits {
         Ok(())
     }
 
-    /// The one that is named, if somebody can choose it here.
-    fn offered(&self, named: &Value) -> Answer<Agent> {
-        let mut offered = OFFERED.to_vec();
-        offered.extend(self.chat.model_name().map(|_| Agent::Server));
-        let names = || offered.iter().map(|agent| format!("\"{agent}\" ({})", agent.label())).collect::<Vec<_>>().join(", ");
-        let agent = named.as_str().and_then(|name| name.parse().ok()).filter(|agent| offered.contains(agent));
-        agent.ok_or_else(|| Refusal::invalid("invalid_agent", format!("the AI to choose is one of {}", names())))
-    }
-
     fn of(&self, everyone: &Everyone<'_>, account: &str) -> Answer<Visit> {
         let profile = everyone.account(account)?.ok_or_else(not_signed_in)?;
         let workspace = self.workspaces.setup(everyone, &profile)?;
         let mut kept = everyone.db().prepare_cached("SELECT agent, skipped, first_message_at IS NULL FROM onboarding WHERE user_id = ?")?;
         let kept = kept.query_one([account], |row| Ok((row.get::<_, Option<String>>(0)?, row.get(1)?, row.get(2)?))).optional()?;
         let (agent, skipped, first) = kept.unwrap_or_default();
-        let server_model = self.chat.model_for(everyone, account)?;
-        let server_model_comes = server_model.is_some() && self.chat.model_comes();
+        let server_ai = self.models.offers(everyone, account)?;
         let state = stage(everyone, account)?;
-        let by_itself = (state == Stage::Agent && server_model.is_some()).then_some(Agent::Server);
+        let by_itself = (state == Stage::Agent && !server_ai.is_empty()).then_some(Agent::Server);
         let agent = agent.and_then(|agent| agent.parse().ok()).or(by_itself);
-        Ok(Visit { state, agent, skipped, first, server_model, server_model_comes, workspace })
+        Ok(Visit { state, agent, skipped, first, server_ai, workspace })
     }
 
     /// Tells the account's pages how it is once the change is made.
@@ -234,16 +216,16 @@ impl FirstVisits {
         }));
     }
 
-    /// The server has an AI of its own now, or none any more: whoever is asked just now which one they use sees it.
-    fn tell_all_again(self: &Arc<Self>) {
+    /// The server's own models are others for these accounts: whoever is asked just now which AI they use sees it.
+    fn is_offered_anew(self: &Arc<Self>, accounts: Vec<Arc<str>>) {
         let this = Arc::clone(self);
         self.kit.work.begin(async move {
-            let asked = this.kit.look_at_all(|everyone| {
-                let mut asked = everyone.db().prepare_cached("SELECT user_id FROM onboarding WHERE state = 'agent'")?;
-                Ok(asked.query_map([], |row| row.get::<_, String>(0))?.collect::<Result<Vec<_>, _>>()?)
+            let asked = this.kit.look_at_all(move |everyone| {
+                let is_asked = |account: &Arc<str>| Ok::<_, Refusal>(stage(everyone, account)? == Stage::Agent);
+                accounts.into_iter().filter_map(|account| is_asked(&account).map(|is| is.then_some(account)).transpose()).collect::<Answer<Vec<_>>>()
             });
             for account in asked.await.unwrap_or_default() {
-                this.tell_again(&account.into());
+                this.tell_again(&account);
             }
         });
     }
@@ -260,4 +242,11 @@ impl FirstVisits {
             Ok(())
         }));
     }
+}
+
+/// The one that is named, if somebody can choose it here.
+fn offered(named: &Value) -> Answer<Agent> {
+    let names = || OFFERED.iter().map(|agent| format!("\"{agent}\" ({})", agent.label())).collect::<Vec<_>>().join(", ");
+    let agent = named.as_str().and_then(|name| name.parse().ok()).filter(|agent| *agent == Agent::Server || OFFERED.contains(agent));
+    agent.ok_or_else(|| Refusal::invalid("invalid_agent", format!("the AI to choose is one of {}", names())))
 }

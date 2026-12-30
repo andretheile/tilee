@@ -58,12 +58,19 @@ pub(crate) fn of(chat: &Chat) -> Routes {
         .and(asks_the_model(chat))
 }
 
-/// Where the agents that work with the server's own model ask it. The key of a run to it is good for nothing else, as the
+/// Where the agents that work with a model of the server ask it. The key of a run to it is good for that model alone, as the
 /// agent's own program has it.
 fn asks_the_model(chat: &Chat) -> Routes {
-    let Some(model) = &chat.model else { return Routes::new() };
+    let Some(models) = &chat.models else { return Routes::new() };
     let chat = chat.clone();
-    model.routes(move |key| acts(chat.clone(), key, |chat, hash| chat.going.with_model_key(hash)))
+    models.routes(move |key| {
+        let chat = chat.clone();
+        async move {
+            let caller = acts(chat.clone(), key, |chat, hash| chat.going.with_model_key(hash)).await?;
+            let model = if let By::Run(run) = &caller.by { chat.going.model_of(&run.id) } else { None };
+            Ok((caller, model))
+        }
+    })
 }
 
 impl Chat {

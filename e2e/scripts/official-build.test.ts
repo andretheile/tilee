@@ -200,10 +200,11 @@ describe('the release workflow, the script and the hub name the same things', ()
     expect(workflow).toContain('/tilee-${{ matrix.part }}');
     expect(read('scripts/official-build')).toContain(`${parts.join(' | ')}) parts+=`);
     expect(read('crates/sharing/src/servers/build.rs')).toContain(`"${HUB_NAME}"`);
+    expect(read('.github/actions/known-holes/action.yml'), 'looked at every night').toContain(`for part in ${parts.join(' ')}; do`);
   });
 
   it('the page asks for the programs for a computer at home that a release has', () => {
-    const page = read('shell/src/entry/admin/ServerModel.tsx');
+    const page = read('shell/src/entry/admin/AddModel.tsx');
     expect(page).toContain('/releases/download/v${version}/tilee-ai`');
     for (const name of ['tilee-ai-Windows-x86_64.exe', 'tilee-ai-Darwin-arm64', 'tilee-ai-Linux-x86_64']) expect(workflow).toContain(` files/${name}`);
     expect(page).toContain('${PROGRAM}-Windows-x86_64.exe');

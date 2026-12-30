@@ -194,6 +194,7 @@ fn refused(error: &Value) -> Option<Wrong> {
     let (kind, message) = match (text(&hubs["code"]), text(&error["name"])) {
         ("model_away", _) => (ErrorKind::Unavailable, say!("run.server_ai.away")),
         ("model_computer_off", _) => (ErrorKind::Unavailable, say!("run.server_ai.off")),
+        ("model_spent", _) => (ErrorKind::Unavailable, say!("run.server_ai.spent")),
         ("model_not_yours", _) => (ErrorKind::Unavailable, say!("run.server_ai.not_yours")),
         ("model_misconfigured", _) => (ErrorKind::Unavailable, say!("run.server_ai.misconfigured")),
         ("model_broke_off", _) => (ErrorKind::Crash, say!("run.server_ai.broke_off")),
@@ -291,6 +292,8 @@ mod tests {
         let refused = |name: &str, status: u16, code: &str| json!({ "name": name, "data": { "message": "no", "statusCode": status, "responseBody": json!({ "error": { "code": code, "message": "no" } }).to_string() } });
         let (kind, code, _) = word(refused("APIError", 403, "model_not_yours"));
         assert_eq!((kind, code.as_deref()), (ErrorKind::Unavailable, Some("run.server_ai.not_yours")));
+        let (kind, code, _) = word(refused("APIError", 402, "model_spent"));
+        assert_eq!((kind, code.as_deref()), (ErrorKind::Unavailable, Some("run.server_ai.spent")));
         // It does not say what was asked, and a new conversation may help.
         let (kind, code, _) = word(refused("ContextOverflowError", 400, "model_refused"));
         assert_eq!((kind, code.as_deref()), (ErrorKind::Crash, Some("run.server_ai.too_long")));

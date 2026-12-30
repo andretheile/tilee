@@ -17,6 +17,7 @@ on:
       - crates/ai/**
       - crates/net/**
       - crates/rules/**
+      - crates/setup/**
       - Cargo.toml
       - Cargo.lock
       - rust-toolchain.toml
@@ -29,6 +30,7 @@ on:
       - crates/ai/**
       - crates/net/**
       - crates/rules/**
+      - crates/setup/**
       - Cargo.toml
       - Cargo.lock
       - rust-toolchain.toml

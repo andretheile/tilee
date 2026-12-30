@@ -13,7 +13,7 @@ use crate::agents::{Report, chosen_agent};
 use crate::conversation::Conversation;
 use crate::message::{Message, Notice, one_of};
 use crate::run::Underway;
-use crate::settings::{self, Choice, Internet, Kind, Setting};
+use crate::settings::{self, Choice, Internet, Kind, Listed, Setting};
 
 /// A message that is a command, such as `/model sonnet`.
 pub(crate) struct Command {
@@ -84,10 +84,6 @@ impl Chat {
             },
             What::Web => self.web(own, conversation, command)?,
             What::Model | What::Effort => match chosen_agent(own)? {
-                Some(Agent::Server) => match self.model_name() {
-                    Some(model) => say!("chat.command.server_ai", model = model.to_string()),
-                    None => say!("chat.command.no_agent"),
-                },
                 // A chat about a tile has the assistant's.
                 Some(agent) if matches!(command.what, What::Model) => self.model(own, agent, conversation.mode().into(), command)?,
                 Some(agent) => self.effort(own, agent, conversation.mode().into(), command)?,
@@ -100,10 +96,17 @@ impl Chat {
     }
 
     fn model(&self, own: &Own<'_>, agent: Agent, kind: Kind, command: &Command) -> Answer<Sentence> {
-        let models = settings::models(own, agent)?;
-        let choices = if models.is_empty() { say!("chat.model.type_name") } else { say!("chat.model.choices", choices = models.join(", ")) };
-        let (chosen, default) = (settings::chosen(own, agent, kind)?, kind.default_of(agent).model);
-        let says = |code: &str, model: &str| one_of(code, kind.as_str(), [("model", model.into())]);
+        let models = Listed::of(own, agent)?;
+        // The server has these, and no other that somebody could name.
+        let has_only_these = agent == Agent::Server;
+        let choices = match models.all_called().join(", ") {
+            listed if has_only_these => say!("chat.model.only", choices = listed),
+            listed if listed.is_empty() => say!("chat.model.type_name"),
+            listed => say!("chat.model.choices", choices = listed),
+        };
+        let chosen = settings::chosen(own, agent, kind)?;
+        let default = if has_only_these { models.names.first().cloned() } else { kind.default_of(agent).model };
+        let says = |code: &str, model: &str| one_of(code, kind.as_str(), [("model", models.called(model).into())]);
         let says_own = |code: &str| one_of(code, kind.as_str(), [("agent", agent.label().into())]);
         Ok(match command.wanted() {
             Wanted::ToSee => {
@@ -118,6 +121,13 @@ impl Chat {
                 self.chooses(own, Choice::run(agent, kind, Setting { model: None, ..chosen }))?;
                 default.map_or_else(|| says_own("chat.model.reset_own"), |model| says("chat.model.reset", &model))
             }
+            Wanted::This(name) if has_only_these => match models.meant(name) {
+                Some(model) => {
+                    self.chooses(own, Choice::run(agent, kind, Setting { model: Some(model.clone()), ..chosen }))?;
+                    says("chat.model.set_only", model)
+                }
+                None => Sentence::joined([say!("chat.model.not_there", name = first_units(name, 80)), choices]),
+            },
             Wanted::This(name) => match agent.model(name) {
                 Ok(model) => {
                     self.chooses(own, Choice::run(agent, kind, Setting { model: Some(model.to_string()), ..chosen }))?;
@@ -130,6 +140,9 @@ impl Chat {
 
     fn effort(&self, own: &Own<'_>, agent: Agent, kind: Kind, command: &Command) -> Answer<Sentence> {
         let efforts = settings::efforts(agent);
+        if efforts.is_empty() {
+            return Ok(say!("chat.effort.none", agent = agent.label()));
+        }
         let levels = say!("chat.effort.levels", levels = efforts.join(", "));
         let (chosen, default) = (settings::chosen(own, agent, kind)?, kind.default_of(agent).effort);
         let says = |code: &str, effort: &str| one_of(code, kind.as_str(), [("effort", effort.into())]);
@@ -206,7 +219,7 @@ mod tests {
 
     #[test]
     fn every_answer_has_its_sentence() {
-        let of_model = ["model.uses", "model.uses_default", "model.uses_own", "model.reset", "model.reset_own", "model.set"];
+        let of_model = ["model.uses", "model.uses_default", "model.uses_own", "model.reset", "model.reset_own", "model.set", "model.set_only"];
         let of_effort = ["effort.at", "effort.at_default", "effort.at_own", "effort.reset", "effort.set"];
         for code in of_model.into_iter().chain(of_effort) {
             for kind in ["assistant", "builder"] {

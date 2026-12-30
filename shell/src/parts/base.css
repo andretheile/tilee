@@ -16,8 +16,8 @@
   --tile-edge: 1px;
   --bar-row: calc(var(--bar) + 2 * var(--tile-edge));
   --pad: clamp(16px, 3.2vw, 40px);
-  /* How far down the page's upper edge lies over it (.screen-edge below): what stands at the top keeps clear of it. */
-  --screen-edge: 0px;
+  /* What a bar that would begin at the very top leaves free under an iPhone's clock (below). */
+  --clock-room: 0px;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
   --hover: color-mix(in srgb, var(--board-fg) 6%, transparent);
@@ -84,38 +84,14 @@
 }
 
 /*
- * Opened from an iPhone's home screen, the page begins right below the clock, and iOS (26 and later) blurs its first
- * 40 pixels or so, with the buttons in them. No setting turns that off. iOS leaves it out where the page has one plain
- * colour fixed at its upper edge: it looks at one point, 4 pixels down in the middle, for something fixed or sticky with a
- * `background-color` that lets nothing through, at least nine tenths of the screen wide and more than 10 pixels high,
- * and gives the clock's bar the same colour. So this has 11 pixels, and no picture, no blur and no `pointer-events`
- * of its own. It lies over what scrolls and over the plain chat's list, and under everything that fills the screen, which
- * is such a plain colour itself. Not on a wide screen, where the board's bar stays in view and is the edge.
+ * Opened from an iPhone's home screen, the page begins right below the clock and scrolls through under it, blurred by iOS.
+ * iOS paints the clock's place in one plain colour instead as soon as something fixed or sticky with a `background-color`
+ * is as wide as the screen at the page's upper edge: so nothing of that kind stands there while the board scrolls.
  */
-.screen-edge {
-  display: none;
-}
-
 @supports (-webkit-touch-callout: none) {
   @media (display-mode: standalone) and (max-width: 720px) {
     :root {
-      --screen-edge: 11px;
-    }
-
-    .screen-edge {
-      display: block;
-      position: fixed;
-      top: 0;
-      right: 0;
-      left: 0;
-      z-index: 24;
-      height: var(--screen-edge);
-      background-color: var(--board-bg);
-    }
-
-    /* The plain chat stands on the lighter ground, its open list on the page's. */
-    :root:has(.talk-list:not([data-open])) .screen-edge {
-      background-color: var(--board-surface);
+      --clock-room: 11px;
     }
   }
 }

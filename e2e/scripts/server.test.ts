@@ -416,7 +416,7 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
     const wsOf = (handle: string, machine = 'main') => ({ 'board.workspace': handle, 'board.provisioned': machine });
     /** What such a server has in Docker, beside what is somebody else's there. */
     const full = (state = {}) => {
-      const machine = setUp({ computer: '', ...state });
+      const machine = setUp(state);
       const own = { 'com.docker.compose.project.working_dir': machine.folder };
       const ours = {
         container: { 'board-hub': own, 'board-extra-1': own, 'board-provisioner': { 'board.role': 'provisioner' }, 'board-ws-ann': wsOf('ann'), 'board-ws-bob': { 'board.workspace': 'bob' } },
@@ -485,7 +485,7 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
 
     const talking = { TILEE_TALK: '1', TILEE_BRINGS_AI: '1', TILEE_LANGUAGE: 'de' };
     it('in a window: backs up first, has the model deleted, and leaves the last image to the installer', () => {
-      const { machine, others } = full({ computer: "Ann's PC" });
+      const { machine, others } = full({ computers: ["Ann's PC", ''] });
       const { code, out } = machine.run([], ['9', '1', '/home/ann/Tilee Backups/1.tar', 'löschen', 'y'], talking);
       expect(code, out).toBe(0);
       const events = out.trim().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>);
@@ -500,18 +500,21 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
       ['a backup that nobody took', ['9', '1', '']],
       ['a model that would stay', ['9', '2', 'löschen', '', 'n']],
     ])('in a window: deletes nothing after %s', (_, typed) => {
-      const { machine } = full({ computer: "Ann's PC" });
+      const { machine } = full({ computers: ["Ann's PC"] });
       const before = machine.state.objects;
       const { code, out } = machine.run([], typed, talking);
       expect(code, out).toBe(1);
       expect(machine.state.objects).toEqual(before);
     });
 
-    it('in a window: names the computer that was the AI when that is another one', () => {
-      const { machine, others } = full({ computer: "Ann's PC" });
-      const { code, out } = machine.run([], ['9', '2', 'löschen', 'elsewhere'], talking);
+    it.each([
+      ['that is another one', 'elsewhere', ["Ann's PC"], "Eine KI kam von Ann's PC."],
+      ['there are more than this one', 'y', ["Ann's PC\nStudio\nLoft", 'Studio\nLoft'], 'Eine KI kam von Studio, Loft.'],
+    ])('in a window: names the computers that still have a model when %s', (_, answers, computers, says) => {
+      const { machine, others } = full({ computers });
+      const { code, out } = machine.run([], ['9', '2', 'löschen', answers], talking);
       expect(code, out).toBe(0);
-      expect(out).toContain("Der Rechner „Ann's PC“ war die KI.");
+      expect(out).toContain(says);
       expect(machine.state.objects).toEqual(others);
     });
 

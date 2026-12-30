@@ -36,6 +36,10 @@ export const NAMES_NO_ACCOUNT: Record<string, string> = {
   library_starters: 'the build\'s starters, and whether an administrator hid one',
   passkey_server: 'the server\'s own values for passkeys',
   hub_settings: 'the one row of what administrators set for the server in the page; it names nobody',
+  models: 'the AI models of the server; whom one is given to and who spent what are tables of their own',
+  model_computers: 'the computers that have some of them, by the name that each says it has; who made the code is model_codes\'',
+  model_paid: 'what a paid model is asked with, what it costs, and the limit for each account',
+  model_key: 'the server\'s own key to the provider of paid models',
   telegram_offset: 'where the bot\'s updates go on',
   provisioners: 'the provisioners\' machines and tokens; the inventory is the provisioner\'s own report of its machine, which names a removed workspace while its volumes wait for their day, replaced by its next report every 5 minutes',
   open_signups: 'HMACs of a client and an address, kept 24 hours to count sign-ups; they name nobody',
@@ -170,8 +174,13 @@ export async function twoPeople(world: MailWorld): Promise<TwoPeople> {
   // The invitation that he accepted is there already; one that he made while he was an administrator.
   await invite(world);
   world.db.prepare('UPDATE invites SET made_by = ? WHERE used_by IS NULL').run(idFor('quentin'));
-  // The code for a computer at home, which he made then too, in the one row that there is of it.
-  world.db.prepare('UPDATE model_computer SET made_by = ?').run(idFor('quentin'));
+  // The code for a computer at home, which he made then too, and what each of them has of a model of the server.
+  world.db.prepare("INSERT INTO model_codes (code, made_by, ends) VALUES ('a hash', ?, '9999-01-01T00:00:00.000Z')").run(idFor('quentin'));
+  const model = world.db.prepare("INSERT INTO models (has, for_chosen, added_at) VALUES ('provider', 1, '2026-12-01T00:00:00.000Z')").run().lastInsertRowid;
+  for (const handle of ['quentin', 'rosa']) {
+    world.db.prepare("INSERT INTO model_people (model, account, given_at) VALUES (?, ?, '2026-12-01T00:00:00.000Z')").run(model, idFor(handle));
+    world.db.prepare("INSERT INTO model_spent (model, account, month, spent) VALUES (?, ?, '2026-12', 1)").run(model, idFor(handle));
+  }
   // Each has a computer of their own.
   const [quentin, rosa] = [await ownBoard(world, 'quentin', '<!doctype html><p>a list of things</p>'), await ownBoard(world, 'rosa', '<!doctype html><p>a board of her own</p>')];
   for (const token of [quentin, rosa]) await does(200, 'PUT', '/api/workspace/agents', { token, body: REPORT });

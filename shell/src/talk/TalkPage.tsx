@@ -15,7 +15,8 @@ const OPEN = /^\/chat\/([A-Za-z0-9_-]{8,40})\/?$/;
 export function TalkPage({ path }: { path: string }) {
   const talk = OPEN.exec(path)?.[1] ?? null;
   const all = useLoaded(talks).value;
-  const title = all?.talks.find(({ id }) => id === talk)?.title ?? null;
+  const listed = all?.talks.find(({ id }) => id === talk);
+  const title = listed?.title ?? null;
   // The list on a phone.
   const [isListOpen, setListOpen] = useState(false);
   const close = useCallback(() => setListOpen(false), []);
@@ -39,7 +40,8 @@ export function TalkPage({ path }: { path: string }) {
             <NewTalkIcon size={18} />
           </button>
         </header>
-        <Conversation key={talk ?? 'new'} talk={talk} model={all?.model ?? null} isAway={all?.away === true} comes={all?.comes === true} onGo={go} />
+        {/* A new one begins with the model of the last. */}
+        <Conversation key={talk ?? 'new'} talk={talk} offers={all?.serverAi} last={talk === null ? all?.talks[0]?.model : listed?.model} onGo={go} />
       </main>
     </div>
   );

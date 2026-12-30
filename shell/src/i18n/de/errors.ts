@@ -11,7 +11,18 @@ export const errors = {
   'This request must come through the board’s own address.': 'Diese Anfrage muss über die eigene Adresse des Boards kommen.',
   // --- The server's own AI -----------------------------------------------------------------
   'Nobody signs in to the AI of this server: whoever runs the server decides who may use it.': 'Bei der KI dieses Servers meldet sich niemand an: Wer den Server betreibt, entscheidet, wer sie nutzen darf.',
-  'This account may not use the AI of this server.': 'Dieses Konto darf die KI dieses Servers nicht nutzen.',
+  'This AI model of the server is not there for you, or not any longer. Choose another one.':
+    'Dieses KI-Modell des Servers ist nicht für dich da, oder nicht mehr. Wähle ein anderes.',
+  'What you can spend on this AI model this month does not reach for this. Choose another one, or wait until next month.':
+    'Was du diesen Monat für dieses KI-Modell ausgeben kannst, reicht dafür nicht. Wähle ein anderes, oder warte bis zum nächsten Monat.',
+  'OpenRouter does not take this key. Copy it once more from openrouter.ai, under Keys.':
+    'OpenRouter nimmt diesen Schlüssel nicht. Kopier ihn noch einmal von openrouter.ai, unter „Keys“.',
+  'A paid model needs a key from OpenRouter.': 'Ein bezahltes Modell braucht einen Schlüssel von OpenRouter.',
+  'OpenRouter does not answer at the moment. Try again in a few minutes.': 'OpenRouter antwortet gerade nicht. Versuch’s in ein paar Minuten nochmal.',
+  'OpenRouter does not have this model any longer.': 'OpenRouter hat dieses Modell nicht mehr.',
+  'Another AI model of this server is called that already.': 'Ein anderes KI-Modell dieses Servers heißt schon so.',
+  'This model was set up with the server itself (MODEL_URL), and is taken away there.':
+    'Dieses Modell wurde mit dem Server selbst eingerichtet (MODEL_URL) und wird auch dort entfernt.',
   'The AI of this server is not there at the moment, or is just starting. Try again in a few minutes.':
     'Die KI dieses Servers ist gerade nicht da oder startet noch. Versuch’s in ein paar Minuten nochmal.',
   'The computer that has the AI of this server is switched off or asleep. Try again once it is back.':

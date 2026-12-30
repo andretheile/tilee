@@ -183,7 +183,7 @@ export const helpEn: HelpWriter = (f) => {
         title: 'Your AI',
         short: list(
           f.serverAi
-            ? `${f.app ? app : 'Your board'} works with ${b('Server AI')}, the open model of this server, or with your own AI, such as Claude or ChatGPT.`
+            ? `${f.app ? app : 'Your board'} works with ${b('Server AI')}, the AI of this server, or with your own AI, such as Claude or ChatGPT.`
             : `${f.app ? app : 'Your board'} has no AI of its own. It works with yours, such as Claude or ChatGPT, on your own plan or key.`,
           f.serverAi
             ? `${b('Server AI')} is there by itself if your account may use it. You connect your own in ${b(at('agents'))}.`
@@ -205,10 +205,14 @@ export const helpEn: HelpWriter = (f) => {
           `If more than one AI is signed in, ${b(t('Chat'))} in the same panel chooses the one that answers the chat. ${b(t('Pause'))} pauses an AI for a while: the chat and routines wait.`,
           f.serverAi !== false && h('server-ai', 'Server AI'),
           f.serverAi !== false &&
-            `${f.serverAi ? 'This server also has an open model of its own' : 'Some servers also have an open model of their own'}, ${b('Server AI')}. It needs no subscription and no sign-in, and it is in ${b(at('agents'))} if whoever runs the server lets your account use it. Then it answers the chat by itself, until you connect an AI of your own. Whoever runs the server provides the computer that answers, and could read what you write to it. Everyone who may use it shares it: when many ask at once, your answer waits for its turn. It can run on a computer at the home of whoever runs the server; while that computer is switched off or asleep, Server AI is away too, and the chat says so. It is mostly better at answering in the ${b(t('Assistant'))} than at making tiles in the ${b(t('Builder'))}, so an AI of your own is worth connecting for that.`,
+            `${f.serverAi ? 'This server also has an AI of its own' : 'Some servers also have an AI of their own'}, ${b('Server AI')}. It needs no subscription and no sign-in, and it is in ${b(at('agents'))} if whoever runs the server lets your account use it. Then it answers the chat by itself, until you connect an AI of your own. It has one model or several, and you see those that your account may use; with several, ${b(at('agent'))} chooses one for each kind of work.`,
+          f.serverAi !== false &&
+            `Most of them are open models, each on a computer of whoever runs the server or at their home. That person could read what you write to them. Everyone who may use such a model shares it: when many ask at once, your answer waits for its turn. While its computer is switched off or asleep, the model is away too, and the chat says so. Others are paid: what you write to them goes through OpenRouter to the company that makes the model, and whoever runs the server pays. You have a limit for each of them; once it is used up, that model answers you again from the next month. The page says beside each model where it is.`,
+          f.serverAi !== false &&
+            `An open model is mostly better at answering in the ${b(t('Assistant'))} than at making tiles in the ${b(t('Builder'))}, so an AI of your own is worth connecting for that.`,
           f.serverAi !== false && h('plain-chat', t('Plain chat')),
           f.serverAi !== false &&
-            `If your account may use ${b('Server AI')}, you also have a page that only talks with it, ${b(t('Plain chat'))} in the account menu, at the address of this server with ${b('/chat')} behind it. It has a list of conversations that only you open, keeps them until you delete them, and shows the same ones on each of your devices once you sign in. It is quick because it has nothing to do with your board: it sees none of your tiles and changes nothing, and it does not look on the internet. On a phone you can put it on the home screen beside the board, as an app of its own.`,
+            `If your account may use ${b('Server AI')}, you also have a page that only talks with it, ${b(t('Plain chat'))} in the account menu, at the address of this server with ${b('/chat')} behind it. It has a list of conversations that only you open, keeps them until you delete them, and shows the same ones on each of your devices once you sign in. It is quick because it has nothing to do with your board: it sees none of your tiles and changes nothing, and it does not look on the internet. On a phone you can put it on the home screen beside the board, as an app of its own. If your account may use several models, you choose one for each conversation, below the text field.`,
           f.serverAi !== false &&
             `Your board does know of it: ask the ${b(t('Assistant'))} what was said there, such as “What did the plain chat say about the paint?”, and it looks. It does that only when you ask. What it reads there goes to the vendor of the AI that answers on your board, like everything else that it reads.`,
           h('runs', 'When your AI works'),
@@ -526,6 +530,7 @@ export const helpEn: HelpWriter = (f) => {
           h('administrators', 'For administrators'),
           `If you are one of the server’s administrators, the settings end with the section ${b(t('Admin'))}. ${b(at('accounts'))} lists every account on the server${f.mail === false ? '' : ' with its e-mail address'}, how it came and its workspace. There ${b(t('Delete'))} deletes another account, with your password and its handle typed again, as the server’s admin command does${f.mail === false ? '' : ', and its person gets the mail that says so'}. An account named in ADMINS is not deleted there. A workspace that could not be made has ${b(t('Try again'))} in its account’s row. Under the list are the workspaces of deleted accounts that wait to be removed on the server by hand${by(f.terms, ', and who has not accepted the terms of use', ', and, where the server has terms of use, who has not accepted them', '')}. ${b(at('new-accounts'))} says whether people can register by themselves, only with an invitation, or not at all (the server’s settings decide that), how many places are left, and is where you make the links that invite new people.`,
           `As an administrator you can switch the builder off for a person, with the switch ${b(t('Builder'))} in their row in ${b(at('accounts'))}. That person then works with the assistant only: nobody makes or changes tiles for them, and their tiles, data and the builder’s conversation stay until it is switched on again. ${b(t('New accounts get the builder'))}, in ${b(at('new-accounts'))}, decides it for everyone who joins from then on.`,
+          `${b(at('server-ai'))} has the models that this server gives to its people. ${b(t('Add a model'))} connects a computer with a good graphics card: Tilee picks an open model that fits it, or the computer gives one that it has already in Ollama, LM Studio, vLLM or llama.cpp. Or it adds a paid model with your key from OpenRouter. You say for each model whether everyone here may use it, or whom you choose. For a paid one you pay for everybody, so it has a limit in dollars for each person and month.`,
         ),
         see: ['who-reads-what', 'more-help'],
       },
@@ -577,7 +582,7 @@ export const helpEn: HelpWriter = (f) => {
         short: list(
           `The people who run ${app} can read your board, your tiles’ data and your chats, but never your password.`,
           'The people you share with see only the tiles and notes you share with them, and your name.',
-          `What your AI reads for its work goes to its vendor${f.serverAi ? `, except with ${b('Server AI')}` : ''}.`,
+          `What your AI reads for its work goes to its vendor.${f.serverAi ? ` With ${b('Server AI')}, the page says who can read along.` : ''}`,
         ),
         body: p(
           h('server', 'The people who run the server'),
@@ -597,7 +602,7 @@ export const helpEn: HelpWriter = (f) => {
           h('vendor', 'The vendor of your AI'),
           'Your AI works with its vendor’s model over the internet: what it reads to do its work, such as your messages, the files you attach and what it looks at of your board and your data, goes to the vendor, under your account there. What the vendor may do with it is in your terms with them; those are yours to check.',
           f.serverAi !== false &&
-            `${f.serverAi ? '' : 'Where your server has one, '}${b('Server AI')} has no such vendor: what it reads goes to the model that the people who run the server run themselves, and to nobody else's account. That model is on the server or on a computer of theirs, whose owner could read it too. They can tell you where it runs. The same goes for what you say in the ${b(t('Plain chat'))}, whose conversations are kept on the server.`,
+            `${f.serverAi ? '' : 'Where your server has one, '}${b('Server AI')} is not under an account of yours. What an open model of it reads goes to the server or to a computer of the people who run it, and to nobody else; whoever has that computer could read it too. What a paid model reads goes to OpenRouter and to the company that makes the model, under the account of the people who run the server. The page says beside each model which it is. The same goes for what you say in the ${b(t('Plain chat'))}, whose conversations are kept on the server.`,
           (f.telegram !== false || f.mail !== false || f.devices !== false) && h('messages', 'Messages and notifications'),
           someChannel &&
             list(

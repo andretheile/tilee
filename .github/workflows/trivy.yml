@@ -1,0 +1,111 @@
+# Looks for known holes in what Tilee is made of (.github/actions/known-holes), at two times:
+#
+#   on a pull request    in the packages of the lock files (npm, Rust, Python) and in the base images that the
+#                        Dockerfiles name, before and after the change. The holes that this very change brings in
+#                        are named in a warning.
+#   every night          in the same of main, and in the published images as servers fetch them. A hole that is new
+#                        there makes the run fail, because GitHub writes a mail about that and about a finding none.
+#
+# It never holds a pull request up: no rule asks for it, no job waits for it, and what it finds leaves it green.
+#
+# The repository is public, and so is each log. What a pull request would bring in is nowhere yet and may stand
+# there. Of what is found at night the log only says how many: which ones stands on the repository's page under
+# Security, Code scanning, which only those with write access see. A finding dismissed there stays dismissed.
+name: Known holes
+
+on:
+  pull_request:
+    branches: [main, dev]
+  schedule:
+    # GitHub counts in UTC, and starts what is due at a full hour late.
+    - cron: '23 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    # With pipefail, which GitHub leaves out where no shell is named.
+    shell: bash
+
+jobs:
+  change:
+    name: Known holes that a change brings in
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # GitHub's merge of the pull request; the commit before it is the branch that it goes to.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - run: git worktree add --detach "$RUNNER_TEMP/before" HEAD^1
+      - uses: ./.github/actions/known-holes
+        with:
+          tree: ${{ runner.temp }}/before
+          found: ${{ runner.temp }}/found-before
+      - uses: ./.github/actions/known-holes
+        with:
+          found: ${{ runner.temp }}/found-after
+      - name: Which are new
+        run: |
+          holes() { jq -r '.runs[].results[].partialFingerprints.primaryLocationLineHash' "$RUNNER_TEMP/$1"/*.sarif | sort -u; }
+          holes found-before > "$RUNNER_TEMP/before.txt"
+          holes found-after > "$RUNNER_TEMP/after.txt"
+          new="$(comm -13 "$RUNNER_TEMP/before.txt" "$RUNNER_TEMP/after.txt")"
+          if [[ -z "$new" ]]; then
+            echo "This change brings no known hole in." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            sed 's/^/::warning title=This change brings a known hole in::/' <<< "$new"
+            { echo "This change brings known holes in, each closed by a newer version:"; echo; sed 's/^/- /' <<< "$new"; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  published:
+    name: Known holes in what is published
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # The page Security.
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/known-holes
+        with:
+          found: ${{ runner.temp }}/found
+          published: 'true'
+      - name: On the page Security
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCANS: repos/${{ github.repository }}/code-scanning
+        run: |
+          cd "$RUNNER_TEMP"
+          jq -r '"\(input_filename | ltrimstr("found/") | rtrimstr(".sarif")): \([.runs[].results[]] | length)"' found/*.sarif | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -s '.[0] + {runs: map(.runs[])}' found/*.sarif | gzip | base64 --wrap 0 > upload
+          start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          id="$(gh api "$SCANS/sarifs" --field commit_sha="$GITHUB_SHA" --field ref="$GITHUB_REF" --field sarif=@upload --jq .id)"
+          status=pending
+          for _ in {1..30}; do
+            sleep 5
+            status="$(gh api "$SCANS/sarifs/$id" --jq .processing_status)"
+            [[ "$status" == pending ]] || break
+          done
+          [[ "$status" == complete ]] || { echo "::error::GitHub did not take the findings: $status"; exit 1; }
+          # The newest come first, a hundred at most.
+          new="$(gh api "$SCANS/alerts?tool_name=Trivy&state=open&ref=$GITHUB_REF&sort=created&direction=desc&per_page=100" \
+            | jq --arg start "$start" '[.[] | select(.created_at >= $start)] | length')"
+          if [[ "$new" == 100 ]]; then new="100 or more"; fi
+          echo "New: $new" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$new" != 0 ]]; then
+            echo "::error::$new new known holes that a newer version closes: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/security/code-scanning"
+            exit 1
+          fi

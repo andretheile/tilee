@@ -107,20 +107,6 @@ fn an_administrator_takes_the_builder_from_a_person_and_gives_it_back() {
 }
 
 #[test]
-fn the_model_of_the_server_is_for_everyone_until_it_is_for_chosen_accounts() {
-    let server = Server::with_people();
-    let may = || ["1", "2", "3"].map(|account| server.now(move |everyone| everyone.may_use_model(account)));
-    assert_eq!((may(), server.now(|everyone| everyone.model_is_for_chosen())), ([true; 3], false));
-    let give = |account: &'static str, on| -> Outcome<bool> { server.now(move |everyone| everyone.give_model(account, on)) };
-    assert_eq!((give("1", true), give("1", true), give("3", true), give("9", true)), (Ok(true), Ok(false), Ok(true), Err(Refusal::NotFound)));
-    let for_chosen = |on| server.now(move |everyone| everyone.set_model_for_chosen(on));
-    assert_eq!((for_chosen(true), for_chosen(true), may()), (true, false, [true, false, true]));
-    assert_eq!((give("1", false), may()), (Ok(true), [false, false, true]));
-    // Who was chosen is still known when it is for everyone meanwhile.
-    assert_eq!((for_chosen(false), may(), for_chosen(true), may()), (true, [true; 3], true, [false, false, true]));
-}
-
-#[test]
 fn a_person_manages_page_accounts_and_has_an_address() {
     let server = Server::with_people();
     server.does("INSERT INTO users (id, handle, name, password, created_at, kind, workspace_mode) VALUES ('4', 'club', 'A club', '', '', 'page', 'hub')", &[]);

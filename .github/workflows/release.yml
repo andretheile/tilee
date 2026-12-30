@@ -33,10 +33,12 @@
 #    at home, each on a machine of its system. "downloads" signs them and puts them on the release's page, where
 #    the page /selfhost and the page of a Tilee of this version link them by names that never change. It puts up
 #    what there is, and then fails when one is missing: GitHub may have no Mac free, and until "Re-run failed
-#    jobs" has found one, everybody else has their download.
+#    jobs" has found one, the others are on the page already. Only with all of them it becomes the newest
+#    release, to which /selfhost leads.
 #
 # The release's page is the one made with the tag (GitHub's page "Draft a new release", which makes the
-# tag). For a tag pushed without one, a draft is made: write its text and publish it. GitHub's "release
+# tag; take the tick off "Set as the latest release", or the downloads on /selfhost are missing until the files
+# are there). For a tag pushed without one, a draft is made: write its text and publish it. GitHub's "release
 # immutability" must stay off while releases are published before this workflow ran: it would refuse the
 # files.
 #
@@ -50,7 +52,8 @@
 # secret is used. Every action is pinned to a commit, its tag beside it, and BuildKit, the builder's own
 # image, by its digest, its version beside it (docker/README.md, "Raising a version").
 #
-# One more image is one more `part` in "build" and in "publish", and its name in scripts/official-build.
+# One more image is one more `part` in "build" and in "publish", and its name in scripts/official-build and
+# .github/actions/known-holes.
 # At the very first push of a new image GitHub may refuse one of the two architectures ("denied") while
 # the other one's push makes the package: run the workflow again. Should the new package be private,
 # "check" fails until its owner makes it public in the package's settings.
@@ -70,7 +73,7 @@ concurrency:
 
 env:
   # As in test.yml.
-  NODE_VERSION: 24.22.3
+  NODE_VERSION: 24.24.0
 
 jobs:
   names:
@@ -532,22 +535,33 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE: ${{ needs.names.outputs.release }}
         run: gh release upload "$RELEASE" files/* --repo "$GITHUB_REPOSITORY" --clobber
-      # The page /selfhost and a server's look for a newer version go to releases/latest, where GitHub counts no pre-release.
-      - name: It is found as the newest release
-        if: needs.names.outputs.release != '' && !contains(needs.names.outputs.release, '-')
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE: ${{ needs.names.outputs.release }}
-        run: |
-          if [[ "$(gh release view "$RELEASE" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease)" == true ]]; then
-            echo "::error::$RELEASE is marked as a pre-release, so the downloads on /selfhost do not lead to it. Take the mark off on the release's page, then run this job again."
-            exit 1
-          fi
       - name: None is missing, under the names that the pages ask for
         run: >-
           ls files/Tilee-Server-Mac.dmg files/Tilee-Server-Windows.exe
           files/Tilee-Server-Linux-amd64.deb files/Tilee-Server-Linux-arm64.deb
           files/tilee-ai-Darwin-arm64 files/tilee-ai-Linux-x86_64 files/tilee-ai-Windows-x86_64.exe
+      # The page /selfhost and a server's look for a newer version go to releases/latest. So a release is published without
+      # being that, and becomes it here, when its files are there: until then they lead to the one before, which has its own.
+      # A run that is started again for an earlier release changes nothing.
+      - name: It is the newest release from now on
+        if: needs.names.outputs.release != '' && !contains(needs.names.outputs.release, '-')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ needs.names.outputs.release }}
+        run: |
+          page() { gh release view "$RELEASE" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease --jq "$1"; }
+          if [[ "$(page .isDraft)" == true ]]; then
+            echo "::notice::$RELEASE is a draft: once it is published, it is the newest release."
+            exit 0
+          fi
+          if [[ "$(page .isPrerelease)" == true ]]; then
+            echo "::error::$RELEASE is marked as a pre-release, so the downloads on /selfhost do not lead to it. Take the mark off on the release's page, then run this job again."
+            exit 1
+          fi
+          newest="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          if [[ "$(printf '%s\n' "$newest" "$RELEASE" | sort -V | tail -n 1)" == "$RELEASE" ]]; then
+            gh release edit "$RELEASE" --repo "$GITHUB_REPOSITORY" --latest
+          fi
 
   check:
     name: As a server fetches it

@@ -1021,8 +1021,8 @@ test('a server with an AI of its own: one press asks for its place, and the othe
         const page = await context.newPage();
         await page.goto('/');
         await page.getByRole('button', { name: 'No AI yet' }).click();
-        await expect(offer(page)).toContainText('Server AI is org/glimmer:30b, an open model that needs no subscription and no sign-in.');
-        await expect(offer(page)).toContainText('Whoever runs this server provides the computer that answers, and could read what you write to it.');
+        await expect(offer(page)).toContainText('Server AI is Glimmer 30B here. It needs no subscription and no sign-in.');
+        await expect(offer(page)).toContainText('Glimmer 30B answers, on a computer of whoever runs this server. They could read along.');
         await expect(offer(page).getByRole('radio')).toHaveCount(0);
         await fitsWidth(page);
         await page.screenshot({ path: testInfo.outputPath('offer-server-ai.png'), fullPage: true });

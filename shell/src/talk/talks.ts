@@ -1,4 +1,4 @@
-// The person's conversations with the server's own model: the list of them, the ones that were open on this page, and the
+// The person's conversations with the server's own models: the list of them, the ones that were open on this page, and the
 // answer that is being written. The hub writes an answer whether a page is there or not, and tells every page of the person
 // each piece of it, so that a conversation goes on where another device left it.
 
@@ -23,7 +23,7 @@ export interface Open {
 
 const NOTHING: Open = { lines: [], writes: null, failed: null, error: null, isLoaded: false };
 
-/** The list, and what this page has to know of the server's model. */
+/** The list, and what this page has to know of the server's models. */
 export const talks = kept('GET /api/talks');
 
 const open = held<Readonly<Record<string, Open>>>({});
@@ -32,6 +32,15 @@ export const useOpen = (talk: string): Open => useHeld(open)[talk] ?? NOTHING;
 
 /** Whether the next questions are to be thought about first. It belongs to the page, not to a conversation. */
 export const thinks = store(false);
+
+const NEW = '';
+/** The models that were chosen on this page, for a conversation each. The hub learns of one with the next question. */
+const picked = held<Readonly<Record<string, string | undefined>>>({});
+
+/** Which model was chosen here for a conversation, or for a new one. */
+export const usePicked = (talk: string | null): string | undefined => useHeld(picked)[talk ?? NEW];
+
+export const pick = (talk: string | null, model: string): void => picked.set({ ...picked.get(), [talk ?? NEW]: model });
 
 function change(talk: string, to: (now: Open) => Open): void {
   const now = open.get();
@@ -74,25 +83,27 @@ whenMissed(() => {
 
 const newId = (): string => Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => byte.toString(16).padStart(2, '0')).join('');
 
-/** Asks something, in a new conversation without `talk`. The answer is the conversation it is in; `onIts` hears it before anything is sent. */
-export async function say(text: string, talk: string | null, onIts: (talk: string) => void): Promise<void> {
+/** Asks a model something, in a new conversation without `talk`. The answer is the conversation it is in; `onIts` hears it before anything is sent. */
+export async function say(text: string, talk: string | null, model: string, onIts: (talk: string) => void): Promise<void> {
   const [id, to] = [newId(), talk ?? newId()];
+  // The list knows it only later. The next new one begins with the model of the last once more.
+  if (talk === null) picked.set({ ...picked.get(), [NEW]: undefined, [to]: model });
   // It stands there at once. The hub's own line takes its place.
   change(to, (now) => ({ ...now, isLoaded: true, error: null, failed: null, lines: added(now.lines, { id, role: 'person', text, at: new Date().toISOString() }), writes: { state: 'waits', text: '' } }));
   onIts(to);
   try {
-    await ask('POST /api/talks/{talk}/lines', { talk: to, body: { id, text, thinks: thinks.get() } });
+    await ask('POST /api/talks/{talk}/lines', { talk: to, body: { id, text, model, thinks: thinks.get() } });
   } catch (error) {
     change(to, (now) => ({ ...now, lines: now.lines.filter((line) => line.id !== id), writes: null, failed: error }));
     throw error;
   }
 }
 
-/** Asks for another answer to the last question. */
-export async function again(talk: string): Promise<void> {
+/** Asks a model for another answer to the last question. */
+export async function again(talk: string, model: string): Promise<void> {
   change(talk, (now) => ({ ...now, failed: null, lines: now.lines.at(-1)?.role === 'answer' ? now.lines.slice(0, -1) : now.lines, writes: { state: 'waits', text: '' } }));
   try {
-    await askOnce('POST /api/talks/{talk}/again', { talk, body: { thinks: thinks.get() } });
+    await askOnce('POST /api/talks/{talk}/again', { talk, body: { model, thinks: thinks.get() } });
   } catch (error) {
     await load(talk);
     change(talk, (now) => ({ ...now, failed: error }));

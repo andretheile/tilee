@@ -41,9 +41,6 @@ const SIGN_OUT_TEXT: Partial<Record<AgentName, () => string>> = {
     t("Signing out removes the sign-in of GitHub Copilot here. It does not revoke it at GitHub: that is done on GitHub under Settings, Applications, Authorized OAuth Apps, “GitHub Copilot CLI”."),
 };
 
-/** Whose computer the server's own AI works on, and who could read along: wherever somebody meets it first, and in the settings. */
-export const serverAiReads = (): string => t('Whoever runs this server provides the computer that answers, and could read what you write to it.');
-
 /** What the sign-in says in its own way; how a link and its code go, only where there is one. */
 interface OwnSignIn {
   readonly lead: string;

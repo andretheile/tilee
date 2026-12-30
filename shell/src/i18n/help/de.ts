@@ -185,7 +185,7 @@ export const helpDe: HelpWriter = (f) => {
         title: 'Deine KI',
         short: list(
           f.serverAi
-            ? `${name ?? 'Dein Board'} arbeitet mit ${b('Server AI')}, dem offenen Modell dieses Servers, oder mit deiner eigenen KI, etwa Claude oder ChatGPT.`
+            ? `${name ?? 'Dein Board'} arbeitet mit ${b('Server AI')}, der KI dieses Servers, oder mit deiner eigenen KI, etwa Claude oder ChatGPT.`
             : `${name ?? 'Dein Board'} bringt keine eigene KI mit. Es arbeitet mit deiner, etwa Claude oder ChatGPT, über dein eigenes Abo oder deinen eigenen Schlüssel.`,
           f.serverAi
             ? `${b('Server AI')} ist von selbst da, wenn dein Konto es nutzen darf. Deine eigene KI verbindest du unter ${b(at('agents'))}.`
@@ -207,10 +207,14 @@ export const helpDe: HelpWriter = (f) => {
           `Sind mehrere angemeldet, wählt ${b(t('Chat'))} im selben Fenster die KI, die im Chat antwortet. ${b(t('Pause'))} pausiert eine KI für eine Weile: Der Chat und die Routinen warten.`,
           f.serverAi !== false && h('server-ai', 'Server AI'),
           f.serverAi !== false &&
-            `${f.serverAi ? 'Dieser Server hat auch ein eigenes offenes Modell' : 'Manche Server haben auch ein eigenes offenes Modell'}, ${b('Server AI')}. Es braucht kein Abo und keine Anmeldung und steht in ${b(at('agents'))}, wenn dein Konto es nutzen darf; das entscheidet, wer den Server betreibt. Dann antwortet es von selbst im Chat, bis du eine eigene KI verbindest. Wer den Server betreibt, stellt den Rechner, der antwortet, und könnte lesen, was du dort schreibst. Alle, die es nutzen dürfen, teilen es sich: Wenn viele gleichzeitig fragen, wartet deine Antwort, bis sie dran ist. Es kann auf einem Computer bei den Betreibern des Servers zu Hause laufen; ist der ausgeschaltet oder im Ruhezustand, ist auch Server AI nicht da, und der Chat sagt es dir. Meist ist es besser darin, als ${b(t('Assistant'))} zu antworten, als mit dem ${b(t('Builder'))} Kacheln zu bauen; dafür lohnt es sich, eine eigene KI zu verbinden.`,
+            `${f.serverAi ? 'Dieser Server hat auch eine eigene KI' : 'Manche Server haben auch eine eigene KI'}, ${b('Server AI')}. Sie braucht kein Abo und keine Anmeldung und steht in ${b(at('agents'))}, wenn dein Konto sie nutzen darf; das entscheidet, wer den Server betreibt. Dann antwortet sie von selbst im Chat, bis du eine eigene KI verbindest. Sie hat ein Modell oder mehrere, und du siehst die, die dein Konto nutzen darf; bei mehreren wählst du unter ${b(at('agent'))} für jede Art von Arbeit eines aus.`,
+          f.serverAi !== false &&
+            `Die meisten sind offene Modelle, jedes auf einem Computer der Betreiber des Servers, vielleicht bei ihnen zu Hause. Sie könnten lesen, was du dort schreibst. Alle, die so ein Modell nutzen dürfen, teilen es sich: Wenn viele gleichzeitig fragen, wartet deine Antwort, bis sie dran ist. Ist sein Computer ausgeschaltet oder im Ruhezustand, ist auch das Modell nicht da, und der Chat sagt es dir. Andere kosten Geld: Was du ihnen schreibst, geht über OpenRouter an die Firma, die das Modell macht, und bezahlt wird es von den Betreibern des Servers. Für jedes davon hast du eine Grenze; ist sie erreicht, antwortet dir das Modell ab dem nächsten Monat wieder. Bei jedem Modell steht auf der Seite, wo es ist.`,
+          f.serverAi !== false &&
+            `Meist ist ein offenes Modell besser darin, als ${b(t('Assistant'))} zu antworten, als mit dem ${b(t('Builder'))} Kacheln zu bauen; dafür lohnt es sich, eine eigene KI zu verbinden.`,
           f.serverAi !== false && h('plain-chat', t('Plain chat')),
           f.serverAi !== false &&
-            `Darf dein Konto ${b('Server AI')} nutzen, hast du auch eine Seite, die nur mit ihm redet: ${b(t('Plain chat'))} im Kontomenü, unter der Adresse dieses Servers mit ${b('/chat')} dahinter. Sie hat eine Liste von Unterhaltungen, die nur du öffnest, behält sie, bis du sie löschst, und zeigt nach der Anmeldung auf jedem deiner Geräte dieselben. Schnell ist sie, weil sie mit deinem Board nichts zu tun hat: Sie sieht keine deiner Kacheln, ändert nichts und schaut nicht ins Internet. Auf dem Handy kannst du sie neben das Board auf den Startbildschirm legen, als eigene App.`,
+            `Darf dein Konto ${b('Server AI')} nutzen, hast du auch eine Seite, die nur mit ihm redet: ${b(t('Plain chat'))} im Kontomenü, unter der Adresse dieses Servers mit ${b('/chat')} dahinter. Sie hat eine Liste von Unterhaltungen, die nur du öffnest, behält sie, bis du sie löschst, und zeigt nach der Anmeldung auf jedem deiner Geräte dieselben. Schnell ist sie, weil sie mit deinem Board nichts zu tun hat: Sie sieht keine deiner Kacheln, ändert nichts und schaut nicht ins Internet. Auf dem Handy kannst du sie neben das Board auf den Startbildschirm legen, als eigene App. Darf dein Konto mehrere Modelle nutzen, wählst du unter dem Textfeld für jede Unterhaltung eines aus.`,
           f.serverAi !== false &&
             `Dein Board kennt sie dagegen: Frag den ${b(t('Assistant'))}, was dort gesagt wurde, etwa „Was hat der einfache Chat zur Farbe gesagt?“, und er schaut nach. Das tut er nur, wenn du ihn fragst. Was er dort liest, geht an den Anbieter der KI, die auf deinem Board antwortet, wie alles andere, was er liest.`,
           h('runs', 'Wann deine KI arbeitet'),
@@ -528,6 +532,7 @@ export const helpDe: HelpWriter = (f) => {
           h('administrators', 'Für Admins'),
           `Bist du einer der Admins des Servers, enden die Einstellungen mit dem Abschnitt ${b(t('Admin'))}. Unter ${b(at('accounts'))} steht jedes Konto des Servers${f.mail === false ? '' : ', mit seiner E-Mail-Adresse'}, wie es hierherkam, und sein Arbeitsbereich. Dort löscht ${b(t('Delete'))} ein anderes Konto, mit deinem Passwort und seinem Benutzernamen zur Bestätigung, so wie der Admin-Befehl des Servers${f.mail === false ? '' : ', und seine Person bekommt die E-Mail, die das sagt'}. Ein Konto, das in ADMINS steht, wird dort nicht gelöscht. Ein Arbeitsbereich, der sich nicht einrichten ließ, hat ${b(t('Try again'))} in der Zeile seines Kontos. Unter der Liste stehen die Arbeitsbereiche gelöschter Konten, die auf dem Server von Hand entfernt werden müssen${by(f.terms, ', und wer die Nutzungsbedingungen nicht angenommen hat', ', und, wo der Server Nutzungsbedingungen hat, wer sie nicht angenommen hat', '')}. ${b(at('new-accounts'))} sagt, ob sich Leute selbst registrieren können, nur mit Einladung oder gar nicht (das legen die Einstellungen des Servers fest), wie viele Plätze frei sind, und dort machst du die Links, die neue Leute einladen.`,
           `Als Admin kannst du den Builder für eine Person ausschalten, mit dem Schalter ${b(t('Builder'))} in ihrer Zeile unter ${b(at('accounts'))}. Die Person arbeitet dann nur mit dem Assistenten: Niemand baut oder ändert Kacheln für sie, und ihre Kacheln, Daten und die Unterhaltung mit dem Builder bleiben, bis er wieder an ist. ${b(t('New accounts get the builder'))} unter ${b(at('new-accounts'))} legt es für alle fest, die ab dann dazukommen.`,
+          `Unter ${b(at('server-ai'))} stehen die Modelle, die dieser Server seinen Leuten gibt. ${b(t('Add a model'))} verbindet einen Computer mit einer guten Grafikkarte: Tilee sucht ein offenes Modell aus, das darauf passt, oder der Computer gibt eines, das er in Ollama, LM Studio, vLLM oder llama.cpp schon hat. Oder du nimmst ein bezahltes Modell dazu, mit deinem Schlüssel von OpenRouter. Für jedes Modell sagst du, ob alle hier es nutzen dürfen oder wen du auswählst. Ein bezahltes zahlst du für alle, deshalb hat es eine Grenze in Dollar für jede Person und jeden Monat.`,
         ),
         see: ['who-reads-what', 'more-help'],
       },
@@ -579,7 +584,7 @@ export const helpDe: HelpWriter = (f) => {
         short: list(
           `Die Leute, die ${runApp} betreiben, können dein Board, die Daten deiner Kacheln und deine Chats lesen, aber nie dein Passwort.`,
           'Die Leute, mit denen du teilst, sehen nur die Kacheln und Notizen, die du mit ihnen teilst, und deinen Namen.',
-          `Was deine KI für ihre Arbeit liest, geht an ihren Anbieter${f.serverAi ? `, außer mit ${b('Server AI')}` : ''}.`,
+          `Was deine KI für ihre Arbeit liest, geht an ihren Anbieter.${f.serverAi ? ` Bei ${b('Server AI')} sagt die Seite, wer mitliest.` : ''}`,
         ),
         body: p(
           h('server', 'Die Leute, die den Server betreiben'),
@@ -599,7 +604,7 @@ export const helpDe: HelpWriter = (f) => {
           h('vendor', 'Der Anbieter deiner KI'),
           'Deine KI arbeitet über das Internet mit dem Modell ihres Anbieters: Was sie für ihre Arbeit liest, etwa deine Nachrichten, die Dateien, die du anhängst, und was sie sich von deinem Board und deinen Daten ansieht, geht an den Anbieter, unter deinem Konto dort. Was der Anbieter damit tun darf, steht in deinen Bedingungen mit ihm; die zu prüfen, ist deine Sache.',
           f.serverAi !== false &&
-            `${f.serverAi ? '' : 'Wo dein Server so etwas hat: '}${b('Server AI')} hat keinen solchen Anbieter: Was es liest, geht an das Modell, das die Betreiber des Servers selbst betreiben, und an kein Konto bei jemand anderem. Das Modell ist auf dem Server oder auf einem Computer von ihnen, dessen Besitzer es dann auch lesen könnte. Wo es läuft, können sie dir sagen. Dasselbe gilt für das, was du im ${b(t('Plain chat'))} sagst; seine Unterhaltungen bewahrt der Server auf.`,
+            `${f.serverAi ? '' : 'Wo dein Server so etwas hat: '}${b('Server AI')} läuft nicht unter einem Konto von dir. Was ein offenes Modell davon liest, geht an den Server oder an einen Computer seiner Betreiber und an niemanden sonst; wer diesen Computer hat, könnte es auch lesen. Was ein bezahltes Modell liest, geht an OpenRouter und an die Firma, die das Modell macht, unter dem Konto der Betreiber des Servers. Bei jedem Modell steht auf der Seite, welches von beidem es ist. Dasselbe gilt für das, was du im ${b(t('Plain chat'))} sagst; seine Unterhaltungen bewahrt der Server auf.`,
           (f.telegram !== false || f.mail !== false || f.devices !== false) && h('messages', 'Nachrichten und Mitteilungen'),
           someChannel &&
             list(

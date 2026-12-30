@@ -207,9 +207,9 @@
     height: 48px;
   }
 
-  /* The status line begins under the page's upper edge. */
+  /* The status line does not touch an iPhone's clock. */
   :root[data-style='terminal'] .page {
-    padding-top: var(--screen-edge);
+    padding-top: var(--clock-room);
   }
 
   /* The frames bring their own room above the line. */

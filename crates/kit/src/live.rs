@@ -219,14 +219,6 @@ impl Live {
         }
     }
 
-    /// Tells it to everybody who has a page of their conversations with the server's model open.
-    pub fn tell_all_talks(&self, event: &Event) {
-        let topics: Vec<_> = self.table().hears.keys().filter(|topic| matches!(topic, Topic::Talks(_))).cloned().collect();
-        for topic in topics {
-            self.tell(&topic, event);
-        }
-    }
-
     /// The accounts that have a page of their own open. Nobody else hears what is told to an account now.
     #[must_use]
     pub fn present(&self) -> Vec<Arc<str>> {

@@ -13,6 +13,7 @@ use tilee_day::Day;
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::typed::{Body, delete, get, post, put};
 use tilee_kit::{Answer, Asks, By, Caller, Confirmed, Everyone, Place, Refusal, Routes, Who};
+use tilee_model::OfferChanged;
 use tilee_rules::Language;
 use tilee_rules::clock::Zone;
 use tilee_rules::text::first_units;
@@ -77,7 +78,7 @@ struct OnServer {
     #[serde(skip_serializing_if = "is_not")]
     #[schemars(extend("const" = true))]
     no_builder: bool,
-    /// They may use the server's own model, and so have the plain chat with it at `/chat`.
+    /// They may use a model of the server's own, and so have the plain chat with it at `/chat`.
     #[serde(skip_serializing_if = "is_not")]
     #[schemars(extend("const" = true))]
     plain_chat: bool,
@@ -132,6 +133,13 @@ pub(crate) fn routes(entry: &Arc<Entry>, day: &Day) -> Routes {
     if entry.kit.settings.is_local() {
         return routes;
     }
+    let live = entry.kit.live.clone();
+    // Whether they have the plain chat.
+    entry.kit.on(move |OfferChanged { accounts }: &OfferChanged| {
+        for account in accounts {
+            live.tell(&Topic::Account(Arc::clone(account)), &Event::changed("server-ai"));
+        }
+    });
     routes.at("/api/me", Who::PERSON, put(Entry::choose).with_state((state(), day.clone()))).at("/api/me", Who::PERSON, delete(Entry::delete_me).with_state(state())).at(
         "/api/me/terms",
         Who::PERSON,
@@ -258,7 +266,7 @@ impl Entry {
             other_servers: self.kit.settings.other_servers,
             no_password: !choices.has_password,
             no_builder: !choices.builder,
-            plain_chat: self.chat.model_for(everyone, person)?.is_some(),
+            plain_chat: !self.models.offers(everyone, person)?.is_empty(),
             workspace_mode: user.workspace_mode,
             terms: self.texts.to_accept(&choices).map(|(_, why)| why),
         };
