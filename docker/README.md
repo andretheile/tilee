@@ -676,7 +676,7 @@ A server that shows another key than before is in doubt, and nothing is exchange
 
 ### Finding widgets by meaning
 
-Before the builder makes a new tile, it asks whether one of the person's own tiles or the gallery's already does it (`bin/board library search`). On its own the hub answers by words. With the embedding service it answers by meaning: a small model on this server, Google's EmbeddingGemma 2 (Apache 2.0, text only), turns every published tile and every request into a vector, and the hub compares them. Nothing leaves the server for this.
+Before the builder makes a new tile, it asks whether one of the person's own tiles or the gallery's already does it (`bin/board library search`). On its own the hub answers by words. With the embedding service it answers by meaning: a small model on this server, Google's EmbeddingGemma 2 (Apache 2.0, text only), turns every published tile and every request into a vector, and the hub compares them. What only has the words of a request comes after what means the same, because a single word often means too little to come close to a tile. The gallery's search field finds tiles the same way for whoever is signed in. Nothing leaves the server for this.
 
 **Switching it on.**
 
@@ -686,7 +686,7 @@ docker build -f docker/embed.Dockerfile -t board-embed:latest .    # once, and a
 scripts/up --no-build
 ```
 
-The build downloads the model's files from Hugging Face (about 350 MB, no account), checks each against its SHA-256 in `embed/model.json`, and fails when the model's vectors for a fixed example differ from the reference. The running container fetches nothing. `docker logs board-embed` says `ready` a few seconds after the start; until then, searches are by words. The hub then embeds every published tile of every account in the background (about a second per tile) and every new or changed tile after each commit; an account's searches are by words until all its tiles are embedded. `docker logs board-hub | grep embed` shows retries when the service does not answer; they never delay or break an upload.
+The build downloads the model's files from Hugging Face (about 350 MB, no account), checks each against its SHA-256 in `embed/model.json`, and fails when the model's vectors for a fixed example differ from the reference. The running container fetches nothing. `docker logs board-embed` says `ready` a few seconds after the start; until then, searches are by words alone. The hub then embeds every published tile of every account in the background (about a second per tile) and every new or changed tile after each commit; an account's searches are by words alone until all its tiles are embedded. `docker logs board-hub | grep index.` shows retries when the service does not answer; they never delay or break an upload.
 
 **What it costs**, measured on 2 processors of an AMD EPYC with AVX2: the image takes about 445 MB on disk. The service holds about 240 MB of memory, and for a batch of long texts, with what the system keeps of its files, up to about 1 GB. A search takes about 40 ms, a part of a tile as the hub sends it about 1 second. `docker logs board-embed` shows the time of each request on your server.
 

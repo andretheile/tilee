@@ -1,6 +1,7 @@
 // Looking for a tile by what it is about, with the service that turns texts into vectors: the best first,
-// each person’s own tiles and the library, and nothing of what others have. Without the service, or while a
-// tile is not read yet, the words decide, so that none is missed.
+// each person’s own tiles and the library, and nothing of what others have. What only has the words comes
+// after that. Without the service, or while a tile is not read yet, the words alone decide, so that none is
+// missed.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { publish } from '../support/board.ts';
@@ -35,6 +36,14 @@ describe('with the service', () => {
     expect((await search('build me something completely different')).body).toEqual({ by: 'meaning', matches: [] });
     // The service gets the question as it is, and nothing about who asks.
     expect(service.requests.filter(({ task }) => task === 'query')).toEqual([{ task: 'query', texts: [ABOUT_HIVES] }, { task: 'query', texts: ['build me something completely different'] }]);
+  });
+
+  it('a word that a tile has finds it, after what is alike and without how much', async () => {
+    await publish(world, 'alice', tiles({ hives: HIVES, honey: { title: 'Jars', description: 'What is left in the cellar' } }));
+    await world.round('index');
+    expect((await search('honey')).body).toMatchObject({ by: 'meaning', matches: [{ widget: 'hives', score: expect.any(Number) }, { widget: 'honey', score: null }] });
+    // One of the words that a starter is filed under, which the service does not read.
+    expect((await gallery('groceries')).body).toMatchObject({ by: 'meaning', entries: [{ id: 'st_shopping', score: null }] });
   });
 
   it('it finds an entry of the library for everybody, until the entry goes', async () => {

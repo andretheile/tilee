@@ -4130,7 +4130,7 @@ async function tellUser(args) {
 
 // Before a new widget is built, the user's own
 // widgets and the library's entries that fit the request, by meaning when the board's server can,
-// by words otherwise; an entry read in full before it is offered; a widget prepared for the library
+// and by words; an entry read in full before it is offered; a widget prepared for the library
 // in offers/<widget>/, which the user offers on the board page and never the agent; and the cards
 // of a builder's answer that offer up to three entries instead of building.
 const ENTRY_RE = /^(?:le_[A-Za-z0-9_-]{12}|st_[a-z0-9][a-z0-9-]{0,39}|gi_(?:product|g[0-9a-f]{10})_[a-z0-9][a-z0-9-]{0,39})$/;
@@ -4224,8 +4224,9 @@ async function librarySearch(rest) {
   const matches = Array.isArray(res.matches) ? res.matches : [];
   const own = matches.filter((m) => m && m.kind !== 'entry');
   const entries = matches.filter((m) => m && m.kind === 'entry' && isObj(m.entry));
-  const how = res.by === 'meaning' ? 'by meaning' : 'by words (the search by meaning is not available right now, so only what has every word in its name, title, description or tags was found)';
-  const score = (m) => (typeof m.score === 'number' ? ` (score ${m.score.toFixed(2)})` : '');
+  const byMeaning = res.by === 'meaning';
+  const how = byMeaning ? 'by meaning and by words' : 'by words (the search by meaning is not available right now, so only what has every word in its name, title, description or tags was found)';
+  const score = (m) => (typeof m.score === 'number' ? ` (score ${m.score.toFixed(2)})` : byMeaning ? ' (it only has the words)' : '');
   if (matches.length === 0) {
     console.log(`No widget of the user's and no entry of the library fits "${words}" (searched ${how}). Build it.`);
     return 0;

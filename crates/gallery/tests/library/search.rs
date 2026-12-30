@@ -142,6 +142,27 @@ async fn a_request_finds_what_means_the_same_as_soon_as_all_is_known() {
 }
 
 #[tokio::test]
+async fn what_only_has_the_words_is_found_after_what_means_the_same() {
+    let service = EmbeddingStandIn::start().await;
+    let hub = Hub::with_meaning(&service).await;
+    let find = async |request: &str| hub.does("rt_builder", "POST", "/api/widgets/search", json!({ "q": request })).await;
+    // The service reads neither the name of a folder nor what an entry is filed under.
+    hub.has_board("anna", &[("basket", tile("Errands", json!({}))), ("week", tile("Basket", json!({ "description": "What is still to buy" })))]).await;
+    hub.settles().await;
+    let found = find("basket").await;
+    assert_eq!((&found["by"], names(&found)), (&json!("meaning"), vec!["week", "basket"]));
+    assert!(found["matches"][0]["score"].is_f64() && found["matches"][1]["score"].is_null(), "{found}");
+    let found = find("groceries").await;
+    assert_eq!((&found["by"], names(&found), &found["matches"][0]["entry"]["score"]), (&json!("meaning"), vec!["st_shopping"], &Value::Null));
+    let listed = hub.gets("anna", "/api/library?q=groceries").await;
+    assert_eq!((&listed["by"], &listed["entries"][0]["id"], &listed["entries"][0]["score"]), (&json!("meaning"), &json!("st_shopping"), &Value::Null));
+    // What was taken from an entry stands for it here too.
+    hub.has_board("anna", &[("groceries", tile("Errands", json!({ "from": { "entry": "st_shopping", "version": 1, "by": "Tilee" } })))]).await;
+    hub.settles().await;
+    assert_eq!(names(&find("groceries").await), ["groceries"]);
+}
+
+#[tokio::test]
 async fn the_texts_of_the_library_are_known_in_each_language_that_they_have() {
     let service = EmbeddingStandIn::start().await;
     let hub = Hub::with_meaning(&service).await;
