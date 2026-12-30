@@ -30,7 +30,8 @@
 # 5. "check": what a server does (scripts/official-build), without signing in, the hub started, and a
 #    running Tilee with somebody on it brought over to the official build.
 # 6. Beside all that, "installers" builds the installers (installer.yml) and "program" the program for a computer
-#    at home, each on a machine of its system. "downloads" signs them and puts them on the release's page, where
+#    at home, each on a machine of its system. Only for a Mac "installers" builds both, so that a release waits
+#    for one Mac and not for two. "downloads" signs them and puts them on the release's page, where
 #    the page /selfhost and the page of a Tilee of this version link them by names that never change. It puts up
 #    what there is, and then fails when one is missing: GitHub may have no Mac free, and until "Re-run failed
 #    jobs" has found one, the others are on the page already. Only with all of them it becomes the newest
@@ -471,6 +472,8 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/installer.yml
+    with:
+      program: true
 
   program:
     name: The program for a computer at home, for ${{ matrix.system }}
@@ -478,12 +481,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # As in ai-at-home.yml.
+        # As in ai-at-home.yml, but the one for a Mac, which "installers" builds.
         include:
           - system: Windows
             runner: windows-2025
-          - system: macOS
-            runner: macos-15-intel
           - system: Linux
             runner: ubuntu-22.04
     runs-on: ${{ matrix.runner }}
