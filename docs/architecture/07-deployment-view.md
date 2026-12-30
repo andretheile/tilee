@@ -49,7 +49,7 @@ flowchart TB
 - **What is optional is a file.** Mail, Telegram, search by meaning, speech, an open model, numbers, events, identity providers and the link each have a `compose.<part>.yaml`, which the operator names in `.env`. A server without it runs nothing of it.
 - **What must be kept** is the hub's volume and each workspace's. `scripts/backup` copies them, except for the home volumes with the agents' sign-ins and secrets, which are in no backup.
 
-**The ready server** (`docker/server.Dockerfile`, `scripts/server`) sets all of this up with a few questions, for somebody who has only Docker. It is an image with the compose files and scripts of its release, and runs only while somebody talks to it. It works in the volume `tilee`, at the path that volume has on the computer, so that the scripts do their work as in a copy of the repository. On a computer at home a program to download does the talking (`crates/installer`): it installs Docker where there is none and shows the same questions as a page.
+**The ready server** (`docker/server.Dockerfile`, `scripts/server`) sets all of this up with a few questions, for somebody who has only Docker. It is an image with the compose files and scripts of its release, and runs only while somebody talks to it. It works in the volume `tilee`, at the path that volume has on the computer, so that the scripts do their work as in a copy of the repository. On a computer at home a program to download does the talking (`crates/installer`): it installs Docker where there is none and shows the same questions in a window. Where that computer's graphics card can carry an open model, it also offers to start `tilee-ai` there, outside Docker, as [below](#at-peoples-homes).
 
 **How visitors get to it** is a file too. Caddy or Traefik stands in front with certificates. Where there is only one name, or none, the tiles are on another port of the same (`compose.one-name.yaml`, `compose.address.yaml`), which is another origin all the same. Where nobody can call the computer, `board-tailscale` takes Caddy's place and calls out (`compose.tailscale.yaml`).
 
@@ -88,6 +88,7 @@ The hub gives a new workspace to the machine with the most room, and every later
 
 - **A workspace on one's own computer** (`compose.workspace.yaml`) is the same container. It connects to its hub by HTTPS, so it needs no open port. The agents' sign-ins, keys, scripts and database stay on that computer. The board and its data still go through the hub.
 - **A connector** (`compose.connector.yaml`) is the same image without agents, on a Raspberry Pi for example. It runs only the scripts its person allowed.
+- **A computer with one of the server's models** runs `tilee-ai` (`crates/ai`) without Docker, as it needs the graphics card: with llama.cpp and a model that the program fetched, or beside an Ollama, LM Studio or vLLM that is there already. It calls the hub by HTTPS, so it needs no open port either. A server can have several, and whoever has such a computer can read what is asked of it.
 - **Without Docker,** `pnpm dev` runs a hub for one person, with a folder as the board, for whoever works on Tilee or tries it.
 
 ## From a commit to a server

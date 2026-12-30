@@ -199,7 +199,7 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Only OpenCode is in the published workspace.** Its licence lets anyone pass it on. The other vendors' programs each person can have installed ([23](#23-each-person-has-their-ai-installed-in-their-own-workspace)).
 
-**Without a terminal it is the same program again.** For somebody who has none, a small program for each system, Tilee Server, starts the image and draws its questions as a page in the browser. The questions stay in one place. A window of its own would need another toolkit for each system.
+**Without a terminal it is the same program again.** For somebody who has none, a small program for each system, Tilee Server, starts the image and draws its questions as a page. The questions stay in one place. On a Mac and on Windows the page stands in a window of its own, drawn by the browser engine that the system brings; on Linux, where not every system brings one, it opens in the browser.
 
 **It is not signed yet.** Apple and Microsoft let a program pass without a warning only with a certificate that costs money every year. Until there is one, the page says what to press.
 

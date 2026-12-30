@@ -193,8 +193,8 @@ export const helpDe: HelpWriter = (f) => {
           'Deine KI arbeitet, wenn du eine Nachricht schickst oder einen Knopf drückst, und von selbst nur für deine Routinen.',
         ),
         body: p(
-          `${f.serverAi ? `${name ?? 'Dein Board'} arbeitet mit deiner eigenen KI` : `${name ?? 'Dein Board'} bringt keine eigene KI mit. Es arbeitet mit deiner`}, etwa Claude oder ChatGPT, angemeldet mit deinem eigenen Abo oder Schlüssel. Deine KI tut, was der Builder und der Assistent im Chat tun. Sie hat einen eigenen Ort auf dem Server oder auf deinem Computer, an dem auch die Skripte deiner Kacheln laufen.`,
-          'Solange du keine verbindest, hat dein Board keinen Builder, keinen Assistenten und keine Routinen.',
+          `${f.serverAi ? `${name ?? 'Dein Board'} arbeitet mit ${b('Server AI')}, der KI dieses Servers, wenn dein Konto sie nutzen darf, oder mit deiner eigenen KI` : `${name ?? 'Dein Board'} bringt keine eigene KI mit. Es arbeitet mit deiner`}, etwa Claude oder ChatGPT, angemeldet mit deinem eigenen Abo oder Schlüssel. Deine KI tut, was der Builder und der Assistent im Chat tun. Sie hat einen eigenen Ort auf dem Server oder auf deinem Computer, an dem auch die Skripte deiner Kacheln laufen.`,
+          `${f.serverAi ? 'Ohne eine von beiden' : 'Solange du keine verbindest,'} hat dein Board keinen Builder, keinen Assistenten und keine Routinen.`,
           h('connecting', 'Deine KI verbinden'),
           `Am schnellsten geht es mit ${b(t('First steps'))} auf deinem Board. Nach den Fragen zu deinen ersten Kacheln und deinem Aussehen kannst du unter ${b(t('Connect your AI'))} die KI wählen, die du schon nutzt, und machst weiter, etwa mit ${b(t('Connect {agent}', { agent: 'Claude' }))}. ${by(
             f.managedOnRequest,
@@ -211,7 +211,7 @@ export const helpDe: HelpWriter = (f) => {
           f.serverAi !== false &&
             `Die meisten sind offene Modelle, jedes auf einem Computer der Betreiber des Servers, vielleicht bei ihnen zu Hause. Sie könnten lesen, was du dort schreibst. Alle, die so ein Modell nutzen dürfen, teilen es sich: Wenn viele gleichzeitig fragen, wartet deine Antwort, bis sie dran ist. Ist sein Computer ausgeschaltet oder im Ruhezustand, ist auch das Modell nicht da, und der Chat sagt es dir. Andere kosten Geld: Was du ihnen schreibst, geht über OpenRouter an die Firma, die das Modell macht, und bezahlt wird es von den Betreibern des Servers. Für jedes davon hast du eine Grenze; ist sie erreicht, antwortet dir das Modell ab dem nächsten Monat wieder. Bei jedem Modell steht auf der Seite, wo es ist.`,
           f.serverAi !== false &&
-            `Meist ist ein offenes Modell besser darin, als ${b(t('Assistant'))} zu antworten, als mit dem ${b(t('Builder'))} Kacheln zu bauen; dafür lohnt es sich, eine eigene KI zu verbinden.`,
+            `Ein offenes Modell braucht meist länger als andere KIs, vor allem, wenn es im ${b(t('Builder'))} Kacheln baut, und ein kleines scheitert daran auch mal. Baust du viele Kacheln, lohnt es sich, dafür eine eigene KI zu verbinden.`,
           f.serverAi !== false && h('plain-chat', t('Plain chat')),
           f.serverAi !== false &&
             `Darf dein Konto ${b('Server AI')} nutzen, hast du auch eine Seite, die nur mit ihm redet: ${b(t('Plain chat'))} im Kontomenü, unter der Adresse dieses Servers mit ${b('/chat')} dahinter. Sie hat eine Liste von Unterhaltungen, die nur du öffnest, behält sie, bis du sie löschst, und zeigt nach der Anmeldung auf jedem deiner Geräte dieselben. Schnell ist sie, weil sie mit deinem Board nichts zu tun hat: Sie sieht keine deiner Kacheln, ändert nichts und schaut nicht ins Internet. Auf dem Handy kannst du sie neben das Board auf den Startbildschirm legen, als eigene App. Darf dein Konto mehrere Modelle nutzen, wählst du unter dem Textfeld für jede Unterhaltung eines aus.`,
@@ -639,6 +639,8 @@ export const helpDe: HelpWriter = (f) => {
           // Der Weg zu den Betreibern ist ihr Impressum, wo es eins gibt.
           by(f.imprint, 'Wer sie sind, steht in ihrem Impressum, unten verlinkt.', '', ''),
           by(f.privacy, f.imprint ? 'Ihre Datenschutzerklärung ist ebenfalls unten verlinkt.' : 'Ihre Datenschutzerklärung ist unten verlinkt.', '', ''),
+          h('own-server', 'Ein eigener Server'),
+          `So einen Server kannst du auch selbst betreiben, auf einem Computer bei dir zu Hause für deine Familie, mit einem offenen Modell als KI für euch alle, wenn seine Grafikkarte dafür reicht. Die Adresse dieses Servers mit ${b('/selfhost')} dahinter führt zum Programm, das ihn einrichtet.`,
         ),
       },
     },
@@ -663,7 +665,8 @@ function ownComputer(f: HelpFacts, whether: string): string {
   return p(
     `Deine KI und die Skripte deiner Kacheln laufen auf diesem Server oder auf deinem eigenen Computer. ${whether}`,
     h('without', 'Ohne KI'),
-    'Solange keine KI verbunden ist, kannst du Kacheln ohne Skript aus der Galerie nehmen, sie anordnen, teilen und das Aussehen ändern, aber es gibt keinen Chat und keine Routine. Eine Kachel mit Skript zeigt, was sie zuletzt hatte.',
+    'Solange keine KI verbunden ist, kannst du Kacheln ohne Skript aus der Galerie nehmen, sie anordnen, teilen und das Aussehen ändern, aber es gibt keinen Builder, keinen Assistenten und keine Routine. Eine Kachel mit Skript zeigt, was sie zuletzt hatte.',
+    f.serverAi && `Den ${b(t('Plain chat'))} gibt es trotzdem, wenn dein Konto ${b('Server AI')} nutzen darf (siehe „Deine KI“).`,
     by(
       f.managedOnRequest,
       `Am einfachsten läuft deine KI auf dem Server: ${b(t('Run it on this server'))} unter ${b(at('workspace'))}, solange der Server Plätze frei hat. Das dauert etwa eine Minute. Auch ${b(t('First steps'))} macht das, wenn du dort deine KI verbindest (siehe „Deine KI“).`,
