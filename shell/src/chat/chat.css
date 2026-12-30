@@ -1684,9 +1684,11 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   font-weight: var(--fw-strong);
 }
 
+/* As wide as the chat and no wider, whatever width the field asks for: beside three buttons it asks for more than a narrow phone has. */
 .chat-foot {
   display: grid;
   flex: none;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--board-border);

@@ -79,3 +79,35 @@ test('a board that is always dark opens dark on a light system, before the page\
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');
   await expect(page.locator(pinned('echo'))).toHaveCount(0);
 });
+
+test('on a slow line the plain tiles stand still until the board is there', async ({ world }) => {
+  const { page } = await world.user(uniqueHandle('slow-'), { files: () => ({ ...boardFiles(1), ...DARK }) });
+  const outline = page.locator('.skeleton[data-shape="page"]');
+  // What shows of the outline in each picture that the browser draws, from the first one until the board is there.
+  await page.addInitScript(() => {
+    const seen: number[] = [];
+    Object.assign(window, { seen });
+    const look = () => {
+      if (document.querySelector('.tile')) return;
+      const outline = document.querySelector('.skeleton');
+      if (outline) seen.push(Number(getComputedStyle(outline).opacity));
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  const [releasePage, releaseBoard] = [await hold(page, /\/assets\/BoardApp-/), await hold(page, /\/assets\/SignedIn-/)];
+  await page.goto('/');
+  await expect(outline).toHaveCSS('opacity', '1');
+  const before = await outline.elementHandle();
+  releasePage();
+  // The page's code draws an outline of its own in its place, which goes on where the first one was.
+  await expect.poll(() => before!.evaluate((outline) => outline.isConnected)).toBe(false);
+  await expect(outline).toHaveCSS('opacity', '1');
+  await expect(outline.locator('.skeleton-card')).toHaveCount(6);
+  await expect(outline.locator('.skeleton-bar, .skeleton-control')).toHaveCount(0);
+  releaseBoard();
+  await expect(page.locator(pinned('echo'))).toBeVisible();
+  const seen = await page.evaluate(() => (window as unknown as { seen: number[] }).seen);
+  expect(seen).toContain(1);
+  expect(seen.slice(seen.indexOf(1)).filter((opacity) => opacity < 1)).toEqual([]);
+});

@@ -166,6 +166,8 @@ test('on a phone everything fits and is large enough for a finger', async ({ wor
     expect(box.x + box.width).toBeLessThanOrEqual(360);
   }
   expect((await field.boundingBox())!.width).toBeGreaterThan(140);
+  // Nothing is wider than the chat, which could else stand a little to the side.
+  expect(await panel.evaluate((chat) => chat.scrollWidth - chat.clientWidth)).toBe(0);
   // The phone's keyboard stays away.
   await expect(field).not.toBeFocused();
   await expect(line).toContainText('Reading aloud', { timeout: 15_000 });
