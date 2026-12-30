@@ -44,7 +44,7 @@ These hold for every page around the tiles, in every style. Whoever adds to a pa
 - **What is switched or chosen is saved at once.** Only something typed waits for its button, which stays in view, and leaving it asks first (`shell/src/parts/settings-foot.tsx`).
 - **What a page shows is in its address:** the tile, the folder, the entry of the settings, a filter, a search, the open chat. A reload or a link shows the same.
 - A whole row is pressed, and shows that it can be before the pointer is on it. A long list shows its first entries and "Show more".
-- One drawing of what loads, in the shape of what comes, and never an empty state before the answer is there (`shell/src/parts/Skeleton.tsx`).
+- One drawing of what loads, in the shape of what comes, and never an empty state before the answer is there. The board's is its plain tiles, without lines in them (`shell/src/parts/Skeleton.tsx`).
 - A tile's cover fills the size it has, first with the next most useful rows (`board.fitRows`). A chart has straight lines and square marks.
 - An AI is called by its name, with the program and its maker beside it, and never by a logo: their owners do not allow it (`shell/src/words/agent-names.ts`). The fixed-width font only for what a machine reads.
 
