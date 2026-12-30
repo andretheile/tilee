@@ -8,8 +8,8 @@ import { ModelStandIn } from '../api/support/model-stand-in.ts';
 import { startServerHub } from '../support/hub.ts';
 import { boardFiles, claudeReady, createAccount, expect, serverWorld, test } from '../support/server.ts';
 
-/** An iPhone of 393 by 852, less the 59 pixels of the clock's bar. */
-const PHONE = { width: 393, height: 793 };
+/** As wide as an iPhone, and so low that the four small tiles of the test's board are something to scroll in every look. */
+const PHONE = { width: 393, height: 400 };
 
 /** The page takes itself for an iPhone's app from the home screen. */
 async function fromHomeScreen(page: Page): Promise<void> {
@@ -34,18 +34,13 @@ const topOf = async (page: Page, name: string) => (await page.getByRole('button'
 
 for (const style of ['day', 'glaze', 'leaf', 'lines', 'terminal', 'contrast']) {
   test(`the board scrolls through under the clock in the look ${style}, and its buttons stand clear of it`, async ({ world }) => {
-    const files = {
-      ...boardFiles(1),
-      'board.json': JSON.stringify({ version: 1, title: 'Tall board', pinned: [{ widget: 'echo', x: 0, y: 0, w: 4, h: 9 }, { widget: 'version', x: 4, y: 0, w: 4, h: 9 }] }),
-      'theme.json': JSON.stringify({ version: 1, style, mode: 'light' }),
-    };
+    const files = { ...boardFiles(1), 'theme.json': JSON.stringify({ version: 1, style, mode: 'light' }) };
     const { page } = await claudeReady(world, 'clock', { files: () => files, viewport: PHONE });
     await fromHomeScreen(page);
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-style', style);
     expect(await topOf(page, 'Notifications')).toBeGreaterThanOrEqual(11);
     expect(await paintsTheClock(page)).toBeNull();
-    // The tiles arrive a moment after the bar: until then there is nothing to scroll.
     await expect.poll(() => page.evaluate(() => (window.scrollTo(0, 120), window.scrollY))).toBeGreaterThan(60);
     expect(await paintsTheClock(page)).toBeNull();
   });
