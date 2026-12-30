@@ -295,10 +295,17 @@ button.tile-action {
   background: transparent;
 }
 
-/* Until its page has drawn: a browser lays a ground of its own under a page that is light in a page that is dark, and an empty page is
-   light. So Safari showed every tile white while a dark board loaded. Light in light has no ground, and the tile's own colour shows. */
+/* Until its page has drawn (coming.ts): a browser lays a ground of its own under a page that is light in a page that is dark, and an
+   empty page is light. So Safari showed every tile white while a dark board loaded. Light in light has no ground, and the tile's own
+   colour shows. */
 .widget-frame[data-coming] {
   color-scheme: light;
+}
+
+/* Safari lays that ground under every page whose head has come and whose body has not, whatever the two are: a page that arrives in
+   pieces, as on a phone, was white until its last piece. */
+.widget-frame[data-coming='page'] {
+  opacity: 0;
 }
 
 .tile[data-state='error']:not([data-missing]) {

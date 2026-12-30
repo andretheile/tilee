@@ -36,7 +36,7 @@ type Told = { type: string } & Record<string, unknown>;
 function open(terms: Partial<FrameTerms> = {}, shown: Partial<FrameNow> = {}, more: Partial<DataSource> = {}) {
   const told: Told[] = [];
   const window = { postMessage: (message: Told) => void told.push(message) };
-  const element = { contentWindow: window, closest: () => null, blur: vi.fn(), matches: () => true, removeAttribute: vi.fn() } as unknown as HTMLIFrameElement;
+  const element = { contentWindow: window, closest: () => null, blur: vi.fn(), matches: () => true, dataset: { coming: 'page' } } as unknown as HTMLIFrameElement;
   let entry: DataEntry = { data: { n: 1 }, updatedAt: 'one', by: { id: 'mira', name: 'Mira' } as never };
   let news: (entry: DataEntry) => void = () => {};
   const source: DataSource = {
@@ -153,12 +153,13 @@ describe('a frame that starts', () => {
     const extent = { type: 'board:extent', top: 0, bottom: 40, more: false };
     const cover = open({}, { onEmpty, onExtent });
     cover.says({ type: 'board:empty', empty: true });
+    expect(cover.element.dataset).toEqual({ coming: 'page' });
     cover.says(extent);
     expect([onEmpty.mock.calls, onExtent.mock.calls]).toEqual([[], []]);
     await cover.start();
-    expect(cover.element.removeAttribute).not.toHaveBeenCalled();
+    expect(cover.element.dataset).toEqual({ coming: 'data' });
     cover.says({ type: 'board:empty', empty: true });
-    expect(cover.element.removeAttribute).toHaveBeenCalledWith('data-coming');
+    expect(cover.element.dataset).toEqual({});
     cover.says(extent);
     expect([onEmpty.mock.calls, onExtent.mock.calls]).toEqual([[[true]], [[{ top: 0, bottom: 40, more: false, cut: false }]]]);
     const whole = open({ cover: false }, { onExtent });
