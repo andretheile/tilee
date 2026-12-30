@@ -37,16 +37,19 @@ function onMessage(event: MessageEvent): void {
   previews.get(event.source)?.(event.data);
 }
 
+/** Whether its tile is empty: a page says so for the first time once it has drawn its data. */
+const hasDrawn = (raw: unknown): boolean => typeof raw === 'object' && raw !== null && 'type' in raw && raw.type === 'board:empty';
+
 const isEscape = (raw: unknown): boolean => typeof raw === 'object' && raw !== null && 'type' in raw && raw.type === 'board:key' && 'key' in raw && raw.key === 'Escape';
 
 /**
  * Answers the messages of one preview frame, and only those whose source is its window: keyed by
  * the frame, never by the name its SDK reports (an entry's widget may be named as one of the
  * viewer's own). `style` is the look the page shows, whose fonts the frame gets once it is ready.
- * `onEscape`: Escape was pressed in it and its tile did not use the key. Returns what tells it a new
- * theme, and what ends it when the frame goes.
+ * `onDrew`: its page has drawn its data. `onEscape`: Escape was pressed in it and its tile did not
+ * use the key. Returns what tells it a new theme, and what ends it when the frame goes.
  */
-function connectPreview(frame: Window, answerer: PreviewAnswerer, style: () => ThemeStyle, onReady: () => void, onEscape: () => void): { setTheme: (tokens: ThemeTokens) => void; stop: () => void } {
+function connectPreview(frame: Window, answerer: PreviewAnswerer, style: () => ThemeStyle, onReady: () => void, onDrew: () => void, onEscape: () => void): { setTheme: (tokens: ThemeTokens) => void; stop: () => void } {
   if (!listening) {
     window.addEventListener('message', onMessage);
     listening = true;
@@ -61,6 +64,7 @@ function connectPreview(frame: Window, answerer: PreviewAnswerer, style: () => T
     const wasReady = answerer.ready;
     post(answerer.receive(raw));
     if (isEscape(raw)) onEscape();
+    if (wasReady && hasDrawn(raw)) onDrew();
     if (wasReady || !answerer.ready) return;
     onReady();
     fonts();
@@ -182,7 +186,7 @@ function usePreviewAnswers(ref: RefObject<HTMLIFrameElement | null>, life: strin
     const escaped = () => {
       if (document.activeElement === ref.current) escapeRef.current();
     };
-    const connection = connectPreview(frame, answerer, () => tokensRef.current.style, () => (answers.current.ready = true), escaped);
+    const connection = connectPreview(frame, answerer, () => tokensRef.current.style, () => (answers.current.ready = true), () => ref.current?.removeAttribute('data-coming'), escaped);
     answers.current = { ready: false, loads: 0, ...connection };
     return () => {
       answers.current = { ...answers.current, setTheme: () => {}, stop: () => {} };
@@ -315,6 +319,8 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
         referrerPolicy="no-referrer"
         // Out of the person's pointer and Tab until it is tried.
         inert={!trying}
+        // Taken off once its page has drawn.
+        data-coming=""
         data-preview-frame={name}
         onLoad={loaded}
       />

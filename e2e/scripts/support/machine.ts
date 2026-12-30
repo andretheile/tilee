@@ -22,15 +22,19 @@ const FRESH = {
   subnets: ['172.17.0.0/16'],
   listening: [] as number[],
   /** Where names lead. */
-  names: {} as Record<string, string[]>,
+  names: { 'tilee.example.ts.net': ['203.0.113.1', '203.0.113.2', '203.0.113.3'] } as Record<string, string[]>,
   /** Whether somebody outside gets in, and whether it answers on the machine itself with a good certificate. */
   outside: true,
+  /** Which of the computers that a name leads to hang up on everybody. */
+  hangUp: [] as string[],
   inside: true,
   /** The folder the running hub was set up from; null while none runs. */
   hub: null as string | null,
   caddy: false,
   workspace: true,
   accounts: [] as string[],
+  /** Whom an invitation is for that nobody has used. */
+  invited: [] as string[],
   signedIn: false,
   busy: false,
   /** What a program in the workspace was given as its input. */
@@ -39,6 +43,10 @@ const FRESH = {
   log: '',
   newest: '9.9.9',
   tunnel: { running: false, name: 'tilee.example.ts.net', expiry: null as string | null, open: [] as string[], refuses: 0 },
+  /** What Docker has when somebody deletes a Tilee: containers, volumes, networks and images, each by its name with its labels. */
+  objects: { container: {}, volume: {}, network: {}, image: {} } as Record<'container' | 'volume' | 'network' | 'image', Record<string, Record<string, string>>>,
+  /** The computers that have an AI model for the server, one on each line: what it says the first time, and so on. The last stays. */
+  computers: [''],
   /** up, signature, backup, in-use, compose, pull, unhealthy: what goes wrong. */
   faults: [] as string[],
 };
@@ -47,6 +55,20 @@ export interface Call {
   name: string;
   args: string[];
   env: Record<string, string>;
+}
+
+type Event = Record<string, unknown>;
+/** What a line has in it, whatever it says: each name with the kind of its value, and what it is by itself. */
+const formOf = (event: Event) =>
+  JSON.stringify(
+    Object.entries(event)
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([name, value]) => [name, name === 'type' || name === 'kind' || (name === 'text' && event.kind === 'ai') ? value : Array.isArray(value) ? value.length > 0 && value.map((one) => typeof one)[0] : typeof value]),
+  );
+const FORMS = new Set((JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/test-vectors/setup.json'), 'utf8')) as { events: Event[] }).events.map(formOf));
+/** The installer reads each line as crates/setup has it, so nothing else may be said to it. */
+function expectForms(out: string): void {
+  for (const line of out.split('\n').filter(Boolean)) if (!FORMS.has(formOf(JSON.parse(line) as Event))) throw new Error(`docs/test-vectors/setup.json has no such line: ${line}`);
 }
 
 export class Machine {
@@ -113,6 +135,7 @@ export class Machine {
         ...env,
       },
     });
+    if (env.TILEE_TALK) expectForms(r.stdout);
     return { code: r.status, out: `${r.stdout}${r.stderr}` };
   }
 }

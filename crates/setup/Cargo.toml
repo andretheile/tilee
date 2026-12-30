@@ -1,0 +1,16 @@
+[package]
+name = "tilee-setup"
+description = "What the programs that set up a server of one's own say to each other"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

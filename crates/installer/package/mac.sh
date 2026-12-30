@@ -18,17 +18,17 @@ programs=()
 for target in aarch64-apple-darwin x86_64-apple-darwin; do
   rustup target add "$target"
   TILEE_VERSION="$version" cargo build --locked --release -p tilee-installer --target "$target"
-  programs+=("target/$target/release/tilee-installer")
+  programs+=("target/$target/release/tilee-server")
 done
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 app="$work/disk/Tilee Server.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-lipo -create -output "$app/Contents/MacOS/tilee-installer" "${programs[@]}"
+lipo -create -output "$app/Contents/MacOS/tilee-server" "${programs[@]}"
 cp "$here/tilee.icns" "$app/Contents/Resources/"
 cp LICENSE NOTICE THIRD-PARTY-NOTICES.md "$app/Contents/Resources/"
-# It has no window and no place in the Dock: its page is in the browser.
+# Its page is on an address of this computer, which has no certificate.
 cat >"$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -36,13 +36,14 @@ cat >"$app/Contents/Info.plist" <<PLIST
 <dict>
   <key>CFBundleIdentifier</key><string>app.tilee.server</string>
   <key>CFBundleName</key><string>Tilee Server</string>
-  <key>CFBundleExecutable</key><string>tilee-installer</string>
+  <key>CFBundleExecutable</key><string>tilee-server</string>
   <key>CFBundleIconFile</key><string>tilee</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${version%%-*}</string>
   <key>CFBundleVersion</key><string>${version%%-*}</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
-  <key>LSUIElement</key><true/>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict>
 </plist>
 PLIST

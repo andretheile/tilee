@@ -1,6 +1,7 @@
 //! The first visit of an account that has a workspace of the server's: its person sees how far that is, and chooses the AI
-//! that is to work there, or goes on without one. Once they have signed in to one, or the server's own is there for them, it
-//! is over, and they are greeted. An account that was made in another way has none.
+//! that is to work there, or goes on without one. Where the server has an AI of its own that they may use, it is that one
+//! without a question: they connect another in the settings if they like. Once they have signed in to one, or the server's own
+//! is there for them, it is over, and they are greeted. An account that was made in another way has none.
 
 use std::sync::Arc;
 
@@ -14,7 +15,8 @@ use tilee_chat::{Chat, SignedIn, Wrote};
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::typed::{Body, get};
 use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes, Who};
-use tilee_rules::agents::{Agent, ServedName};
+use tilee_model::{Models, OfferChanged, Offers};
+use tilee_rules::agents::Agent;
 use tilee_workspaces::{Setup, SetupChanged, Workspaces};
 
 use crate::entry::{Entry, not_signed_in};
@@ -23,8 +25,8 @@ use crate::invitations::tell_operators;
 const BODY: usize = 1024;
 
 /// The agents that somebody can sign in to from the page, which is what the first visit leads to. The server's own AI is one
-/// more, where the server has one.
-const OFFERED: [Agent; 5] = [Agent::Claude, Agent::Codex, Agent::Copilot, Agent::Antigravity, Agent::Grok];
+/// more, for whoever may use one of its models.
+const OFFERED: [Agent; 6] = [Agent::Claude, Agent::Codex, Agent::Copilot, Agent::Antigravity, Agent::Grok, Agent::Opencode];
 
 /// Where an account is with its first visit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -42,21 +44,21 @@ pub(crate) enum Stage {
 #[schemars(rename = "FirstVisit")]
 struct Visit {
     state: Stage,
-    /// The one that its person chose.
+    /// The one that its person chose, or the server's own where they have not chosen and may use it.
     agent: Option<Agent>,
     /// They went on without one.
     skipped: bool,
     /// Its person has said nothing in the chat yet.
     first: bool,
-    /// The name of the server's own model, where they may use it. Then its AI is one to choose.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    server_model: Option<ServedName>,
+    /// The server's own models that they may use. With any, its AI is one to choose.
+    server_ai: Offers,
     workspace: Setup,
 }
 
 struct FirstVisits {
     kit: Arc<Kit>,
     workspaces: Workspaces,
+    models: Models,
     chat: Chat,
 }
 
@@ -83,11 +85,12 @@ struct Chosen {
 
 /// `/api/onboarding`
 pub(crate) fn routes(entry: &Entry, workspaces: &Workspaces, chat: &Chat) -> Routes {
-    let all = Arc::new(FirstVisits { kit: Arc::clone(&entry.kit), workspaces: workspaces.clone(), chat: chat.clone() });
-    let (changes, signs_in, writes) = (Arc::clone(&all), Arc::clone(&all), Arc::clone(&all));
+    let all = Arc::new(FirstVisits { kit: Arc::clone(&entry.kit), workspaces: workspaces.clone(), models: entry.models.clone(), chat: chat.clone() });
+    let (changes, signs_in, writes, offers) = (Arc::clone(&all), Arc::clone(&all), Arc::clone(&all), Arc::clone(&all));
     all.kit.on(move |changed: &SetupChanged| changes.tell_again(&changed.account));
     all.kit.on(move |news: &SignedIn| signs_in.kit.work.begin(Arc::clone(&signs_in).is_signed_in(news.clone())));
     all.kit.on(move |news: &Wrote| writes.has_written(&news.account));
+    all.kit.on(move |changed: &OfferChanged| offers.is_offered_anew(changed.accounts.clone()));
     Routes::new().at("/api/onboarding", Who::PERSON, get(FirstVisits::show).put(FirstVisits::choose).with_state(all))
 }
 
@@ -99,14 +102,19 @@ pub(crate) fn stage(everyone: &Everyone<'_>, account: &str) -> Answer<Stage> {
 
 impl FirstVisits {
     async fn show(State(this): State<Arc<Self>>, caller: Caller) -> Answer<Json<Visit>> {
-        Arc::clone(&this.kit).look_at_all(move |everyone| this.of(everyone, &caller.account)).await.map(Json)
+        let (looks, account) = (Arc::clone(&this), Arc::clone(&caller.account));
+        let visit = this.kit.look_at_all(move |everyone| looks.of(everyone, &caller.account)).await?;
+        if visit.state == Stage::Agent && visit.agent == Some(Agent::Server) {
+            this.ends_if_there(account).await?;
+        }
+        Ok(Json(visit))
     }
 
     async fn choose(State(this): State<Arc<Self>>, caller: Caller, sent: Body<Choice>) -> Answer<Json<Chosen>> {
         let sent = sent.any_json(BODY).await?;
         let wrong = || Refusal::invalid("invalid_body", "the body is { \"agent\": \"<name>\" } or { \"skip\": true }");
         let agent = match serde_json::from_value(sent).map_err(|_| wrong())? {
-            Choice::Agent { agent } => Some(this.offered(&agent)?),
+            Choice::Agent { agent } => Some(offered(&agent)?),
             Choice::Without { skip: true } => None,
             Choice::Without { .. } => return Err(wrong()),
         };
@@ -114,8 +122,8 @@ impl FirstVisits {
         let choose = this.kit.change_all(move |everyone| {
             let this = chooses;
             caller.still(everyone)?;
-            if agent == Some(Agent::Server) && this.chat.model_for(everyone, &caller.account)?.is_none() {
-                return Err(Refusal::forbidden("model_not_yours", "whoever runs this server does not let this account use its AI"));
+            if agent == Some(Agent::Server) {
+                this.models.offered(everyone, &caller.account, None)?;
             }
             let (account, state) = (&*caller.account, if agent.is_some() { "agent" } else { "done" });
             let mut choose = everyone.db().prepare_cached("UPDATE onboarding SET agent = ?2, state = ?3, skipped = ?2 IS NULL WHERE user_id = ?1 AND state = 'agent'")?;
@@ -125,20 +133,18 @@ impl FirstVisits {
             Ok(Chosen { onboarding: this.tells(everyone, &caller.account)? })
         });
         let chosen = choose.await?;
-        // It may be there since before it was chosen. Nobody signs in to it, so there is no other word on that.
-        if agent == Some(Agent::Server) && this.chat.has_server_ai(&account).await? {
-            this.kit.work.begin(Arc::clone(&this).is_signed_in(SignedIn { account, agent: Agent::Server, on_page: false }));
+        if agent == Some(Agent::Server) {
+            this.ends_if_there(account).await?;
         }
         Ok(Json(chosen))
     }
 
-    /// The one that is named, if somebody can choose it here.
-    fn offered(&self, named: &Value) -> Answer<Agent> {
-        let mut offered = OFFERED.to_vec();
-        offered.extend(self.chat.model_name().map(|_| Agent::Server));
-        let names = || offered.iter().map(|agent| format!("\"{agent}\" ({})", agent.label())).collect::<Vec<_>>().join(", ");
-        let agent = named.as_str().and_then(|name| name.parse().ok()).filter(|agent| offered.contains(agent));
-        agent.ok_or_else(|| Refusal::invalid("invalid_agent", format!("the AI to choose is one of {}", names())))
+    /// The server's own AI may be there since before it was the one. Nobody signs in to it, so there is no other word on that.
+    async fn ends_if_there(self: Arc<Self>, account: Arc<str>) -> Answer<()> {
+        if self.chat.has_server_ai(&account).await? {
+            self.kit.work.begin(Arc::clone(&self).is_signed_in(SignedIn { account, agent: Agent::Server, on_page: false }));
+        }
+        Ok(())
     }
 
     fn of(&self, everyone: &Everyone<'_>, account: &str) -> Answer<Visit> {
@@ -147,8 +153,11 @@ impl FirstVisits {
         let mut kept = everyone.db().prepare_cached("SELECT agent, skipped, first_message_at IS NULL FROM onboarding WHERE user_id = ?")?;
         let kept = kept.query_one([account], |row| Ok((row.get::<_, Option<String>>(0)?, row.get(1)?, row.get(2)?))).optional()?;
         let (agent, skipped, first) = kept.unwrap_or_default();
-        let server_model = self.chat.model_for(everyone, account)?;
-        Ok(Visit { state: stage(everyone, account)?, agent: agent.and_then(|agent| agent.parse().ok()), skipped, first, server_model, workspace })
+        let server_ai = self.models.offers(everyone, account)?;
+        let state = stage(everyone, account)?;
+        let by_itself = (state == Stage::Agent && !server_ai.is_empty()).then_some(Agent::Server);
+        let agent = agent.and_then(|agent| agent.parse().ok()).or(by_itself);
+        Ok(Visit { state, agent, skipped, first, server_ai, workspace })
     }
 
     /// Tells the account's pages how it is once the change is made.
@@ -160,7 +169,7 @@ impl FirstVisits {
     }
 
     /// An agent works for the account now. If its person just signed in to it themselves, or it is the server's and they chose
-    /// that, it is the end of their first visit, and it greets them, unless it is not to build for them.
+    /// no other, it is the end of their first visit, and it greets them, unless it is not to build for them.
     async fn is_signed_in(self: Arc<Self>, SignedIn { account, agent, on_page }: SignedIn) {
         let (this, person) = (Arc::clone(&self), Arc::clone(&account));
         let ends = self.kit.change_all(move |everyone| {
@@ -174,7 +183,8 @@ impl FirstVisits {
                 let live = this.kit.live.clone();
                 everyone.after(move || tell_operators(&live));
             }
-            let mut end = db.prepare_cached("UPDATE onboarding SET state = 'done', agent = ?2, greeted = 1 WHERE user_id = ?1 AND state = 'agent' AND (?3 OR agent = ?2)")?;
+            let mut end =
+                db.prepare_cached("UPDATE onboarding SET state = 'done', agent = ?2, greeted = 1 WHERE user_id = ?1 AND state = 'agent' AND (?3 OR agent IS NULL OR agent = ?2)")?;
             let is_theirs = on_page || agent == Agent::Server;
             if !is_theirs || end.execute(params![&*person, agent.as_str(), on_page])? == 0 {
                 return Ok(false);
@@ -206,6 +216,20 @@ impl FirstVisits {
         }));
     }
 
+    /// The server's own models are others for these accounts: whoever is asked just now which AI they use sees it.
+    fn is_offered_anew(self: &Arc<Self>, accounts: Vec<Arc<str>>) {
+        let this = Arc::clone(self);
+        self.kit.work.begin(async move {
+            let asked = this.kit.look_at_all(move |everyone| {
+                let is_asked = |account: &Arc<str>| Ok::<_, Refusal>(stage(everyone, account)? == Stage::Agent);
+                accounts.into_iter().filter_map(|account| is_asked(&account).map(|is| is.then_some(account)).transpose()).collect::<Answer<Vec<_>>>()
+            });
+            for account in asked.await.unwrap_or_default() {
+                this.tell_again(&account);
+            }
+        });
+    }
+
     /// Tells the account's pages how it is now: its workspace is on its way, or there.
     fn tell_again(self: &Arc<Self>, account: &Arc<str>) {
         let (this, account) = (Arc::clone(self), Arc::clone(account));
@@ -218,4 +242,11 @@ impl FirstVisits {
             Ok(())
         }));
     }
+}
+
+/// The one that is named, if somebody can choose it here.
+fn offered(named: &Value) -> Answer<Agent> {
+    let names = || OFFERED.iter().map(|agent| format!("\"{agent}\" ({})", agent.label())).collect::<Vec<_>>().join(", ");
+    let agent = named.as_str().and_then(|name| name.parse().ok()).filter(|agent| *agent == Agent::Server || OFFERED.contains(agent));
+    agent.ok_or_else(|| Refusal::invalid("invalid_agent", format!("the AI to choose is one of {}", names())))
 }

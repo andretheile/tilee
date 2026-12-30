@@ -6,7 +6,6 @@ use tilee_kit::live::Topic;
 use crate::world::{PASSWORD, World};
 
 const ALL: &str = "/api/admin/accounts";
-const MODEL: &str = "/api/admin/model";
 const REMOVALS: &str = "/api/admin/workspace-removals";
 
 #[tokio::test]
@@ -122,36 +121,4 @@ async fn a_workspace_waits_until_somebody_says_that_they_removed_it() {
     let done = removed("Dora").await;
     assert_eq!((done.status, &done.body["removals"]), (200, &json!([])));
     assert_eq!(removed("dora").await.status, 404);
-}
-
-#[tokio::test]
-async fn an_administrator_decides_who_may_use_the_model_of_the_server() {
-    let world = World::with(&[("MODEL_URL", "http://127.0.0.1:9"), ("MODEL_NAME", "org/glimmer:30b")]).await;
-    let (anna, berta) = (world.browser_of("anna"), world.browser_of("berta"));
-    let who = |all: &Value| {
-        let given = all["accounts"].as_array().unwrap().iter().filter(|account| account["model"] == true).map(|account| account["handle"].as_str().unwrap().to_owned());
-        (all["model"].clone(), given.collect::<Vec<_>>())
-    };
-    let model = |for_chosen: bool| json!({ "name": "org/glimmer:30b", "forChosen": for_chosen });
-    assert_eq!(who(&berta.sees(ALL).await), (model(false), vec![]));
-    let gives = async |handle: &str, on: bool| who(&berta.asks("PUT", &format!("{ALL}/{handle}/model"), json!({ "on": on })).await.body);
-    assert_eq!(gives("choir", true).await, (model(false), vec!["choir".to_owned()]));
-    assert_eq!(who(&berta.asks("PUT", MODEL, json!({ "forChosen": true })).await.body), (model(true), vec!["choir".to_owned()]));
-    assert_eq!([world.may_use_model("1").await, world.may_use_model("3").await], [false, true]);
-    assert_eq!(gives("choir", false).await, (model(true), vec![]));
-    assert!(!world.may_use_model("3").await);
-    for (browser, path, body, status, code) in [
-        (&berta, format!("{ALL}/nobody/model"), json!({ "on": true }), 404, "unknown_account"),
-        (&anna, format!("{ALL}/anna/model"), json!({ "on": true }), 403, "not_admin"),
-        (&anna, MODEL.to_owned(), json!({ "forChosen": false }), 403, "not_admin"),
-        (&berta, MODEL.to_owned(), json!({ "on": true }), 400, "invalid_body"),
-    ] {
-        let refused = browser.asks("PUT", &path, body).await;
-        assert_eq!((refused.status, refused.code()), (status, code), "{path}");
-    }
-    // A server without one.
-    let world = world.again(&[]).await;
-    let refused = world.browser_of("berta").asks("PUT", MODEL, json!({ "forChosen": false })).await;
-    assert_eq!((refused.status, refused.code()), (404, "no_model"));
-    assert_eq!(world.browser_of("berta").sees(ALL).await.get("model"), None);
 }

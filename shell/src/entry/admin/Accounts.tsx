@@ -1,5 +1,4 @@
-// Settings, "Accounts", for administrators: the server's own AI and who may use it; every account of the server
-// with when it came and was last seen; the workspaces of deleted accounts that wait to be removed on the server; and, where
+// Settings, "Accounts", for administrators: every account of the server with when it came and was last seen; the workspaces of deleted accounts that wait to be removed on the server; and, where
 // the server has terms of use, who has not accepted the current text. A filter by text stands above a long list, which is shown 50 at a time. It follows the `invitations`
 // event, which the hub sends to administrators when any of this changes.
 
@@ -14,7 +13,6 @@ import type { DeletionKept } from '../Confirm.tsx';
 import { confirmationFor } from '../password-again.tsx';
 import { AccountRow } from './AccountRow.tsx';
 import { Removals } from './Removals.tsx';
-import { ServerModel } from './ServerModel.tsx';
 import { retryWorkspace } from './retry-workspace.ts';
 
 const accounts = kept('GET /api/admin/accounts');
@@ -55,7 +53,6 @@ export function AccountsSettings() {
 
   return (
     <div className="settings-body accounts">
-      <ServerModel data={data} />
       <section className="settings-section" data-testid="accounts">
         {littleLeft(data.accounts.length, data.maxAccounts) && <p className="dialog-notice">{t('{n} of {max} accounts', { n: data.accounts.length, max: data.maxAccounts })}</p>}
         {data.accounts.length > FILTER_FROM && (
@@ -97,7 +94,6 @@ export function AccountsSettings() {
                 key={account.handle}
                 account={account}
                 own={account.handle === me}
-                choosesModel={data.model?.forChosen === true}
                 now={now}
                 open={open === account.handle}
                 onRetry={() => retryWorkspace(account.handle)}

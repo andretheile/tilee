@@ -39,11 +39,11 @@ test('an invitation leads to /welcome; a sign-in started before the workspace wa
     // /welcome, not the board: the workspace is being set up, and the AI is to be chosen.
     await expect(page).toHaveURL(`${server.url}/welcome`);
     await expect(page.getByRole('heading', { name: 'Which AI do you use?' })).toBeVisible();
-    await expect(page.getByText(/works with an AI subscription you already have\.$/)).toBeVisible();
+    await expect(page.getByText(/works with an AI subscription you already have, or with a key from a provider\.$/)).toBeVisible();
     // Nothing is wrong with the workspace: the page has no word about it.
     await expect(page.getByTestId('workspace-strip')).toHaveCount(0);
     const choices = page.getByRole('radiogroup', { name: 'Which AI do you use?' });
-    await expect(choices.locator('.choice-name')).toHaveText(['Claude', 'ChatGPT', 'GitHub Copilot', 'Google AI', 'Grok']);
+    await expect(choices.locator('.choice-name')).toHaveText(['Claude', 'ChatGPT', 'GitHub Copilot', 'Google AI', 'Grok', 'OpenCode']);
     await expect(choices.getByRole('radio', { name: /Grok/ })).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeDisabled();
 
@@ -165,7 +165,7 @@ test('without a subscription: what is needed, and on to the board', async ({ ser
   await page.getByRole('button', { name: "I don't have any of these" }).click();
   await expect(page.getByRole('heading', { name: "You'll need one of these to chat" })).toBeVisible();
   await expect(
-    page.getByText(/doesn't come with an AI of its own\. It works with your own subscription to one of these: Claude Pro or Max, a paid ChatGPT plan, GitHub Copilot, Google AI with your Google account, or SuperGrok or X Premium Plus\./),
+    page.getByText(/doesn't come with an AI of its own\. It works with one of these: Claude Pro or Max, a paid ChatGPT plan, GitHub Copilot, Google AI with your Google account, SuperGrok or X Premium Plus, or a key from a provider such as OpenRouter\./),
   ).toBeVisible();
   await expect(page.getByText('Without one you can still use your board and see what other people share with you. You can connect an AI later, in Settings, Your AI.')).toBeVisible();
   await page.getByRole('button', { name: 'Back' }).click();

@@ -8,19 +8,21 @@ import { fullTime } from '../parts/hooks.ts';
 import { t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { useHeld } from '../parts/held.ts';
-import type { AgentInfo } from '../server/index.ts';
+import type { AgentInfo, ServerAi } from '../server/index.ts';
 import { AGENT_SERVICES, hasSignIn, type AgentName } from '../shared/index.ts';
+import { calledHere } from '../words/model-names.ts';
 import { AccessControls } from './AccessControls.tsx';
 import { chooseAgent, signOutAgent, signOuts } from './agents.ts';
 import { availability } from './availability.ts';
 import { startLogin } from './sign-in.ts';
+import { runsOn, whoReads } from './server-ai.ts';
 import { accessText, signedOutText, stateText } from './words.ts';
 
 interface AgentRowProps {
   name: AgentName;
   agent: AgentInfo;
-  /** The name of the server's own model, where this account may use it. */
-  serverModel: string | undefined;
+  /** The models of the server's own AI that this account may use. */
+  offers: readonly ServerAi[];
   /** It is the one that answers the chat. */
   answers: boolean;
   signingIn: boolean;
@@ -34,7 +36,19 @@ interface AgentRowProps {
   run: Action['run'];
 }
 
-export function AgentRow({ name, agent, serverModel, answers, signingIn, signedOutNow, onSignedOut, now, reachable, waking, busy, run }: AgentRowProps) {
+/** What the server's own AI is: its model, and who could read along; or each of them, with where it runs. */
+function Offers({ offers }: { offers: readonly ServerAi[] }) {
+  const [first, ...others] = offers;
+  if (!first) return null;
+  if (others.length === 0) return <p className="agent-program">{whoReads(first)}</p>;
+  return offers.map((offer) => (
+    <p key={offer.model} className="agent-program">
+      {t('{model}: {where}', { model: calledHere(offer), where: runsOn(offer) })}
+    </p>
+  ));
+}
+
+export function AgentRow({ name, agent, offers, answers, signingIn, signedOutNow, onSignedOut, now, reachable, waking, busy, run }: AgentRowProps) {
   const signOut = useHeld(signOuts)[name];
   const available = availability(agent, now);
   const access = signingIn ? null : accessText(available, now, AGENT_SERVICES[name]);
@@ -43,7 +57,7 @@ export function AgentRow({ name, agent, serverModel, answers, signingIn, signedO
     <li className="agent-row" data-agent={name} data-signed-in={String(agent.signedIn)} data-availability={available.kind}>
       <div className="agent-text">
         <p className="agent-name">{AGENT_SERVICES[name]}</p>
-        <p className="agent-program">{hasSignIn(name) ? agentRuns(name) : t('{model}, an open model of this server', { model: serverModel ?? '' })}</p>
+        {hasSignIn(name) ? <p className="agent-program">{agentRuns(name)}</p> : <Offers offers={offers} />}
         <p className="agent-state" title={agent.expiresAt ? t('Ends {time}', { time: fullTime(agent.expiresAt) }) : undefined}>
           <span className="agent-dot" aria-hidden="true" />
           {signingIn ? t('Signing in…') : !hasSignIn(name) && available.kind === 'ready' ? t('Ready, without a sign-in') : stateText(agent, now, available)}
@@ -55,10 +69,11 @@ export function AgentRow({ name, agent, serverModel, answers, signingIn, signedO
           </p>
         )}
         {!signingIn && agent.signedIn !== false && <AccessControls name={name} agent={agent} state={available} busy={busy} run={run} />}
-        {/* What the workspace says about it, such as a sign-out that did not work: plainly, with the agent. */}
-        {agent.detail && (
-          <p className="agent-detail" data-testid="agent-detail">
-            <AlertIcon size={12} />
+        {/* What the workspace says about it, such as a sign-out that did not work: plainly, with the agent. That nobody is
+            signed in, the line above says already. */}
+        {agent.detail && agent.detailSaid?.code !== 'agent.not_signed_in' && agent.detailSaid?.code !== 'agent.opencode.no_key' && (
+          <p className={agent.program?.stands === 'comes' ? 'agent-detail agent-comes' : 'agent-detail'} data-testid="agent-detail">
+            {agent.program?.stands === 'comes' ? <SpinnerIcon size={12} /> : <AlertIcon size={12} />}
             {/* The runner's sentence in the page's language. */}
             <span>{saidText(agent.detail, agent.detailSaid)}</span>
           </p>

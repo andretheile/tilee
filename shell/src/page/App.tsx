@@ -9,7 +9,8 @@ import { chunk } from '../chunks.ts';
 import { StandardLookUnlessBoard } from '../look/index.ts';
 import { PageBuildNotice, ReachBanner } from '../parts/Connection.tsx';
 import { BoardStatus, Part, PartFailed, UntilItStops } from '../parts/Part.tsx';
-import { useApplyTheme, usePath, useThemeTokens, WAITING_THEME } from '../parts/hooks.ts';
+import { useApplyTheme, usePath, useThemeTokens } from '../parts/hooks.ts';
+import { BOARD_WAITING } from './waiting.ts';
 import { useLanguage } from '../i18n/index.ts';
 import { wall } from '../parts/wall.ts';
 import { LoadingRows } from '../parts/Skeleton.tsx';
@@ -19,11 +20,14 @@ const boardPart = chunk(() => import('./BoardApp.tsx'));
 const helpPart = chunk(() => import('../help/index.ts'));
 const noticePart = chunk(() => import('./NoticePage.tsx'));
 const selfHostPart = chunk(() => import('./SelfHostPage.tsx'));
+const talkPart = chunk(() => import('./TalkApp.tsx'));
 const wallPart = chunk(() => import('./Wall.tsx'));
 const visitorBoard = chunk(() => import('./VisitorBoard.tsx'));
 
 const PUBLIC_ROUTE = /^\/p\/([A-Za-z0-9_-]{1,100})\/?$/;
 const EXPLORE_ROUTE = /^\/explore\/?$/;
+/** The plain chat, and one conversation of it. */
+const TALK_ROUTE = /^\/chat(?:\/|$)/;
 /** How to have a Tilee of one's own. */
 const SELF_HOST_ROUTE = /^\/selfhost\/?$/;
 /** The help and the page of one part of it; which parts there are, the help knows (help/address.ts). */
@@ -89,6 +93,14 @@ function Routes() {
       </Part>
     );
   }
+  // The plain chat has a session of its own, and nothing of a board.
+  if (TALK_ROUTE.test(path)) {
+    return (
+      <Part of={talkPart} waiting={(failed) => <TextComing failed={failed} />}>
+        {({ TalkApp }) => <TalkApp path={path} />}
+      </Part>
+    );
+  }
   const handle = PAGE_ROUTE.exec(path)?.[1];
   if (handle && !isReservedHandle(handle)) return <PageView key={handle} handle={handle} board={visitorBoard} />;
   return (
@@ -100,7 +112,7 @@ function Routes() {
 
 /** Before the board's code is there: what the board itself shows while it loads, so that nothing changes when it takes over. */
 function BoardComing({ failed }: { failed: boolean }) {
-  useApplyTheme(useThemeTokens(WAITING_THEME), false);
+  useApplyTheme(useThemeTokens(BOARD_WAITING), false);
   return <BoardStatus connection={failed ? undefined : 'connecting'}>{failed ? <PartFailed /> : undefined}</BoardStatus>;
 }
 

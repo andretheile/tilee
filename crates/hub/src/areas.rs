@@ -14,12 +14,13 @@ use tilee_kit::archive::Archive;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, Commands, Kit, Refusal, Routes, Who};
 use tilee_mail::Post;
-use tilee_model::Model;
+use tilee_model::Models;
 use tilee_net::Net;
 use tilee_rules::Language;
 use tilee_rules::board::Board as Layout;
 use tilee_scripts::Scripts;
 use tilee_sharing::Sharing;
+use tilee_talk::Talks;
 use tilee_tiles::Tiles;
 use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
@@ -59,8 +60,11 @@ impl Areas {
         let of_boards = boards.clone();
         channels.titles(move |account, tile, language| title(of_boards.clone(), account, tile, language));
         let workbench = Arc::new(Workbench::new(kit, env, &channels, &workspaces, &boards)?);
-        let model = Model::read(kit, env, net)?;
-        let chat = Chat::new(kit, &workspaces, &boards, &channels, &workbench, Some(model));
+        let models = Models::read(kit, env, net)?;
+        let says_build = SaysBuild::new(page, kit);
+        let chat = Chat::new(kit, &workspaces, &boards, &channels, &workbench, Some(models.clone()));
+        let of_chat = chat.clone();
+        let talks = Talks::new(kit, models.clone(), Box::new(move |stream| says_build.greets(stream)), Box::new(move |own, run| of_chat.is_for_the_board(own, run)));
         if let Some(tools) = tilee_apps::tools_at(env, &kit.settings)? {
             chat.keeps_from(tools);
         }
@@ -90,12 +94,16 @@ impl Areas {
             boards.routes(),
             workbench.routes(),
             chat.routes(),
+            talks.routes(),
             gallery.routes(),
             tiles.routes(),
             day.routes(),
             sharing.routes(),
             tilee_speech::routes(kit, env, net)?,
-            tilee_entry::routes(env, tilee_entry::On { kit, net, post: &post, channels: &channels, workspaces: &workspaces, boards: &boards, chat: &chat, day: &day })?,
+            tilee_entry::routes(
+                env,
+                tilee_entry::On { kit, net, post: &post, channels: &channels, workspaces: &workspaces, boards: &boards, models: &models, chat: &chat, day: &day },
+            )?,
         ];
         let board = areas.into_iter().fold(health(env)?, Routes::and);
         let on = tilee_apps::On { kit, net, boards: &boards, assistant: Arc::new(ForApps::new(kit, chat)), is_site: Box::new(tiles.is_name_of_a_site()), board: &board };
@@ -115,13 +123,14 @@ pub(crate) fn commands(net: &Net) -> Commands {
         .and(tilee_gallery::commands())
         .and(tilee_tiles::commands())
         .and(tilee_sharing::commands())
+        .and(tilee_model::commands())
         .and(tilee_mail::commands(net))
 }
 
 /// What the areas have in an account's archive.
 pub(crate) fn archive() -> Archive {
     let of_people = tilee_channels::archive().and(tilee_boards::archive()).and(tilee_chat::archive());
-    of_people.and(tilee_tiles::archive()).and(tilee_day::archive()).and(tilee_sharing::archive()).and(tilee_workbench::archive())
+    of_people.and(tilee_tiles::archive()).and(tilee_day::archive()).and(tilee_sharing::archive()).and(tilee_workbench::archive()).and(tilee_talk::archive())
 }
 
 /// What a tile of an account is called on its board, or the board itself when somebody gave it a title.

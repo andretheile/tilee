@@ -34,8 +34,23 @@ export const agents = {
   'Ends {time}': 'Endet am {time}',
   'Signing in…': 'Wird angemeldet …',
   'Ready, without a sign-in': 'Bereit, ohne Anmeldung',
-  '{model}, an open model of this server': '{model}, ein offenes Modell dieses Servers',
-  '{agent} has one model, {model}. Whoever runs this server chose it.': '{agent} hat ein Modell, {model}. Ausgesucht hat es, wer diesen Server betreibt.',
+  '{model}: {where}': '{model}: {where}',
+  'A model that is no longer there': 'Ein Modell, das nicht mehr da ist',
+  '{agent} has one model for you, {model}.': '{agent} hat für dich ein Modell, {model}.',
+  '{model} answers, on a computer of whoever runs this server. They could read along.':
+    'Es antwortet {model} auf einem Computer der Person, die diesen Server betreibt. Sie könnte mitlesen.',
+  '{model} answers, on {name}. Whoever has that computer could read along.': 'Es antwortet {model} auf {name}. Wer diesen Computer hat, könnte mitlesen.',
+  '{model} answers. What you write goes to OpenRouter and to {maker}.': 'Es antwortet {model}. Was du schreibst, geht an OpenRouter und an {maker}.',
+  'By {maker}, through OpenRouter': 'Von {maker}, über OpenRouter',
+  '{where}, switched off now': '{where}, gerade ausgeschaltet',
+  '{where}, not ready yet': '{where}, noch nicht bereit',
+  'Used up until {date}': 'Aufgebraucht bis {date}',
+  'The computer that answers is switched off or asleep. Your question waits for you to ask it again once it is back.':
+    'Der Computer, der antwortet, ist ausgeschaltet oder schläft. Stell deine Frage nochmal, sobald er wieder da ist.',
+  'The computer that answers is still fetching its model, which can take an hour. Ask your question after that.':
+    'Der Computer, der antwortet, holt noch sein Modell, das kann eine Stunde dauern. Stell deine Frage danach.',
+  'You have used up your {money} for {month}. {model} answers again from {date}.':
+    'Deine {money} für {month} sind aufgebraucht. {model} antwortet wieder ab dem {date}.',
   'The sign-out did not work.': 'Die Abmeldung hat nicht geklappt.',
   'This AI answers the chat': 'Diese KI antwortet im Chat',
   'Sign out now': 'Jetzt abmelden',
@@ -44,6 +59,19 @@ export const agents = {
   'Prefer a terminal? Your administrator can open one for you.': 'Lieber ein Terminal? Dein Admin kann eins für dich öffnen.',
   'Model and thinking level': 'Modell und Denkstufe',
   'Connect this AI first.': 'Verbinde diese KI zuerst.',
+  // --- Agents: a program that the person has put here (Program.tsx) --------------------------------
+  '{agent} works through {program}, a program from {vendor} that is not here yet. Installing gets it straight from {vendor}, unchanged and for you alone.':
+    '{agent} arbeitet über {program}, ein Programm von {vendor}, das noch nicht hier ist. Beim Installieren kommt es direkt von {vendor}, unverändert und nur für dich.',
+  "{vendor}'s terms apply, and you sign in with your own account.": 'Es gelten die Bedingungen von {vendor}, und du meldest dich mit deinem eigenen Konto an.',
+  'Terms of {vendor}': 'Bedingungen von {vendor}',
+  '{download} MB to download, {disk} MB on this server.': '{download} MB zum Herunterladen, {disk} MB auf diesem Server.',
+  'Install {program}': '{program} installieren',
+  'Installing {program}…': '{program} wird installiert …',
+  'Stop installing': 'Installieren abbrechen',
+  'Not installed': 'Nicht installiert',
+  'Installing, {percent}': 'Wird installiert, {percent}',
+  Install: 'Installieren',
+  'Sign out and remove {program}': 'Abmelden und {program} entfernen',
   // --- Agents: the state of an agent ---------------------------------------------------------------
   'tomorrow, on {date}': 'morgen, am {date}',
   'in {n} day, on {date}|in {n} days, on {date}': 'in {n} Tag, am {date}|in {n} Tagen, am {date}',
@@ -69,6 +97,25 @@ export const agents = {
     'Die Abmeldung entfernt die Anmeldung von {agent} hier. Deine Sitzung bei {vendor} endet dadurch nicht: Melde dich dort auch ab, wenn du das willst.',
   'Signing out removes the sign-in of GitHub Copilot here. It does not revoke it at GitHub: that is done on GitHub under Settings, Applications, Authorized OAuth Apps, “GitHub Copilot CLI”.':
     'Die Abmeldung entfernt die Anmeldung von GitHub Copilot hier. Bei GitHub wird sie dadurch nicht widerrufen: Das geht auf GitHub unter Settings, Applications, Authorized OAuth Apps, „GitHub Copilot CLI“.',
+  'Signing out removes every key of OpenCode here. A key stays valid at its provider: that is where you delete it.':
+    'Die Abmeldung entfernt alle Schlüssel von OpenCode hier. Bei seinem Anbieter bleibt ein Schlüssel gültig: Dort löschst du ihn.',
+  // --- A key in place of a sign-in ----------------------------------------------------------------
+  'OpenCode works with a key that you make at a provider, such as OpenRouter. What it uses, the provider bills you for.':
+    'OpenCode arbeitet mit einem Schlüssel, den du dir bei einem Anbieter machst, etwa OpenRouter. Was es verbraucht, rechnet der Anbieter mit dir ab.',
+  'Choose the provider and paste your key': 'Wähle den Anbieter und füge deinen Schlüssel ein',
+  'Most providers show a new key only once: copy it there right away.': 'Die meisten Anbieter zeigen einen neuen Schlüssel nur einmal: Kopiere ihn dort gleich.',
+  'Check that you copied the whole key, and that it is of the provider you chose.':
+    'Prüfe, ob du den ganzen Schlüssel kopiert hast und ob er von dem Anbieter ist, den du gewählt hast.',
+  'That key did not work. Copy the whole key and paste it again.': 'Dieser Schlüssel hat nicht funktioniert. Kopiere den ganzen Schlüssel und füge ihn nochmal ein.',
+  'Another provider': 'Ein anderer Anbieter',
+  'Make a key at {host}': 'Schlüssel machen bei {host}',
+  'Its name at OpenCode': 'Sein Name bei OpenCode',
+  'Its name, such as deepseek': 'Sein Name, etwa deepseek',
+  'The names are at {host}': 'Die Namen stehen auf {host}',
+  'Key#provider': 'Schlüssel',
+  'Paste the key here': 'Schlüssel hier einfügen',
+  'The key is encrypted here in your browser, and the server passes it on unread. It is kept only where your AI runs.':
+    'Der Schlüssel wird hier in deinem Browser verschlüsselt, und der Server reicht ihn ungelesen weiter. Er liegt nur dort, wo deine KI läuft.',
   // --- Agents: how long it stays signed in, and a pause --------------------------------------------
   'Pause {agent}': '{agent} pausieren',
   'Pause for': 'Pausieren für',

@@ -15,7 +15,7 @@ for name in start prep db pipe; do ln -s "$program" "/opt/board/runner/exec/boar
 # What a service starts as its user, for the runner.
 for name in open terminal repo upload tidy project command intake see mail; do ln -s "$program" "/opt/board/runner/exec/board-$name"; done
 # What stands around an agent's program: its home before a run, its login, the tools that it is told to use.
-for name in agy-home agy-login agy-refuse agy-share codex-env codex-home copilot-home copilot-login grok-home opencode-home webfetch; do
+for name in agy-home agy-login agy-refuse agy-share codex-env codex-home copilot-home copilot-login grok-home opencode-home opencode-login webfetch; do
   ln -s "$program" "/opt/board/runner/exec/board-$name"
 done
 

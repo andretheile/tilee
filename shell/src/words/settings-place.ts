@@ -4,6 +4,7 @@
 // the browser, so that the help's texts can use it where they are checked outside one.
 
 import { t } from '../i18n/index.ts';
+import { AGENT_SERVICES } from '../shared/index.ts';
 
 export type SettingsEntry =
   | 'look'
@@ -27,6 +28,7 @@ export type SettingsEntry =
   | 'page-accounts'
   | 'lists'
   | 'people'
+  | 'server-ai'
   | 'accounts'
   | 'new-accounts'
   | 'proposals'
@@ -83,6 +85,7 @@ const NAMES: Record<SettingsEntry, (state: NameState | null) => string> = {
   'page-accounts': () => t('Page accounts'),
   lists: () => t('Your lists'),
   people: () => t('Your name in tiles'),
+  'server-ai': () => AGENT_SERVICES.server,
   accounts: () => t('Accounts'),
   'new-accounts': () => t('New accounts'),
   proposals: () => t('Proposed for everyone'),
@@ -117,6 +120,7 @@ const SLUGS: Record<ShownEntry, string> = {
   page: 'page-settings',
   'page-accounts': 'page-accounts',
   people: 'your-name-in-tiles',
+  'server-ai': 'server-ai',
   accounts: 'accounts',
   'new-accounts': 'new-accounts',
   proposals: 'proposed-for-everyone',

@@ -976,6 +976,22 @@ a.menu-item {
   outline: none;
 }
 
+/* An entry that says more than its name. */
+.menu-item-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.menu-item-name {
+  font-weight: var(--fw-strong);
+}
+
+.menu-item-about {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
 /* A switch in a menu: a check at the end while it is on. */
 .menu-item-check {
   display: inline-flex;
@@ -1682,7 +1698,7 @@ a.menu-item {
 /*
  * What stands in place of what still loads (Skeleton.tsx): still shapes in the size of what follows. It
  * holds its place from the first moment and shows only after a while, so that what comes at once never
- * flickers. Nothing in it moves.
+ * flickers. Nothing in it moves. --skeleton-since: how long one like it stood there before it.
  */
 .skeleton {
   --skeleton-fill: color-mix(in srgb, var(--board-fg) 9%, transparent);
@@ -1691,7 +1707,7 @@ a.menu-item {
   width: 100%;
   min-width: 0;
   text-align: left;
-  animation: fade-in 0.2s 0.3s both;
+  animation: fade-in 0.2s calc(0.3s - var(--skeleton-since, 0ms)) both;
 }
 
 .skeleton-bar,
@@ -2051,6 +2067,20 @@ a.menu-item {
   flex: none;
   height: 38px;
   padding: 0 14px;
+}
+
+/* A provider and its key. */
+.signin-key-form {
+  display: grid;
+  gap: 8px;
+}
+
+.signin-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-self: start;
+  font-size: var(--fs-s);
 }
 
 .signin-waiting {

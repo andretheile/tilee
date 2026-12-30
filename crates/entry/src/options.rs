@@ -75,7 +75,7 @@ has! {
     other_servers,
     pages,
     passkeys,
-    /// It has an open model of its own, for all of its accounts or for some.
+    /// It has an AI model of its own, for all of its accounts or for some.
     server_ai,
     telegram,
     /// It has terms of use, which whoever makes an account accepts.

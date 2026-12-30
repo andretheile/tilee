@@ -168,7 +168,7 @@ fn a_file_of_the_first_form_gets_what_it_lacks_and_keeps_what_it_has() {
     hub.write("anna", "todo", "[1]");
     hub.close();
     let before = Connection::open(hub.file("anna")).unwrap();
-    let later = ["messages", "runs", "sessions", "records", "records_version"].map(|table| format!("DROP TABLE {table};")).concat();
+    let later = ["messages", "runs", "sessions", "records", "records_version", "talks", "talk_lines"].map(|table| format!("DROP TABLE {table};")).concat();
     before.execute_batch(&format!("{later} PRAGMA user_version = 1")).unwrap();
     drop(before);
 

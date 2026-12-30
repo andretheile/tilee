@@ -32,7 +32,7 @@ What holds in every part, so that no part has to decide it again.
 | Data | Where | Who opens it |
 |---|---|---|
 | Accounts, sessions and tokens (as hashes), lists and shares, questions about tiles and wishes for them, the library, what waits to be sent | `hub.sqlite` | storage, `Directory`; what only one area keeps there, that area asks for |
-| What an account's tiles hold and held before, proposals, the texts of Today, copies of notes shown to others; its chat and runs; its small things, such as routines, rules, projects, and what its workspace last reported | `users/<number>/data.sqlite` | storage, `Store`; the chat and runs are asked for by the chat |
+| What an account's tiles hold and held before, proposals, the texts of Today, copies of notes shown to others; its chat and runs; the conversations of its plain chat; its small things, such as routines, rules, projects, and what its workspace last reported | `users/<number>/data.sqlite` | storage, `Store`; the chat and runs are asked for by the chat, the plain chat's by talk |
 | A board's files as the hub serves them: the draft, and what is published | `users/<number>/snapshots/`; what boards have in common once in `snapshots/blobs/` | views |
 | Published sites | `users/<number>/sites/` | sites |
 | The last states of a board without a workspace | `users/<number>/hub-history/` | history |
@@ -50,7 +50,7 @@ What holds in every part, so that no part has to decide it again.
 
 **A form changes forwards.** A database is taken step by step to the form the program knows, and a program refuses a file from a newer one. Going back after such a step means restoring a backup ([deployments](../deployments.md#migrations-and-going-back)).
 
-**What two programs of ours say to each other is described once,** in `crates/rules`: `triggers.rs` for the hub and a workspace's runner, `provisioning.rs` for the hub and a provisioner. Both sides are built from it, though one may run an older or a newer version than the other. So a form that was released stays as it is, what is new in one may be missing, and a runner passes over what it does not know.
+**What two programs of ours say to each other is described once,** in `crates/rules`: `triggers.rs` for the hub and a workspace's runner, `provisioning.rs` for the hub and a provisioner, `computer.rs` for the hub and a computer with the server's model. What the programs that set a server up say to each other is in a crate of its own, `crates/setup`, as the installer is made for three systems and would take the rest of the rules with it. Both sides are built from it, though one may run an older or a newer version than the other. So a form that was released stays as it is, what is new in one may be missing, and a runner passes over what it does not know. `scripts/server` is no Rust: its tests hold each line that it says to `docs/test-vectors/setup.json`.
 
 ## Order
 

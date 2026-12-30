@@ -67,6 +67,13 @@ impl Kit {
         self.addresses.seal_steadily(purpose, fields, self.clock.now())
     }
 
+    /// The same for what the hub keeps, such as the key to another service: it holds for good, and a copy of the database alone
+    /// says nothing of it.
+    #[must_use]
+    pub fn seal_to_keep(&self, purpose: &str, fields: &impl Serialize) -> String {
+        self.addresses.seal_with(random_bytes(), purpose, plain(fields, i64::MAX))
+    }
+
     /// What was sealed for this purpose, while it holds.
     #[must_use]
     pub fn unseal<T: DeserializeOwned>(&self, purpose: &str, sealed: &str) -> Option<T> {

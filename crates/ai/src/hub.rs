@@ -9,7 +9,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tilee_net::{Ask, Failure, Net, StatusCode, Url, header};
-use tilee_rules::computer::{ANSWERS, CONNECTS, Code, ComputerToken, Connected, Connects, Does, LINE, Line, Piece, Question, SPEAKS, Wants};
+use tilee_rules::computer::{ANSWERS, CONNECTS, Code, ComputerToken, Connected, Connects, Does, LEAVES, LINE, Line, Piece, Question, SPEAKS, Wants};
 use tokio::sync::{mpsc, watch};
 use tokio::task::{AbortHandle, Id, JoinSet};
 use tokio::time::{sleep, timeout};
@@ -42,7 +42,7 @@ pub enum NotDone {
 /// Why the connection is over for good.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Over {
-    /// Somebody disconnected this computer on the page, or connected another one.
+    /// Somebody disconnected this computer on the page.
     Disconnected,
     /// The server needs another version of this program.
     OtherVersion,
@@ -69,13 +69,19 @@ impl Hub {
         Ok(Self { net: net.clone(), origin: address(origin)?, token })
     }
 
-    /// Comes with a code, and gets the token by which the server knows this computer from now on.
-    pub async fn connect(net: &Net, Code { origin, secret }: &Code, name: &str) -> Result<ComputerToken, NotDone> {
-        let connects = Connects { secret: secret.clone(), name: name.to_owned(), speaks: SPEAKS };
+    /// Comes with a code, and gets the token by which the server knows this computer from now on. With the token `was` that it
+    /// had there until now it is the same one still, for the same people.
+    pub async fn connect(net: &Net, Code { origin, secret }: &Code, name: &str, was: Option<ComputerToken>) -> Result<ComputerToken, NotDone> {
+        let connects = Connects { secret: secret.clone(), name: name.to_owned(), was, speaks: SPEAKS };
         let mut url = address(origin)?;
         url.set_path(CONNECTS);
         let Connected { token } = asks(net, Ask::post(url, "application/json", written(&connects)), WITHIN, SAID).await?;
         Ok(token)
+    }
+
+    /// Says that this computer is the server's no longer.
+    pub async fn leaves(&self) -> Result<(), NotDone> {
+        send(&self.net, self.post(LEAVES, Bytes::new()), WITHIN, SAID).await.map(drop)
     }
 
     /// Holds the line until the connection is over. `does` says what this computer does, and `asker` who answers, while

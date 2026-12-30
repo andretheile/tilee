@@ -222,7 +222,9 @@ async fn the_log_has_neither_a_text_nor_a_vector() {
     service.embed("document", &["title: zebracorn | text: zebracorn"]).await;
     service.post(r#"{"task":"query","texts":["zebracorn"],"x":1}"#).await;
     let log = service.log();
-    assert!(!log.contains("zebracorn") && !log.contains("0.0"), "{log}");
+    // Without the time that a line begins with: 15:03:00.014 has a "0.0" too.
+    let said: Vec<&str> = log.lines().map(|line| line.split_once(' ').unwrap().1).collect();
+    assert!(!said.iter().any(|said| said.contains("zebracorn") || said.contains("0.0")), "{log}");
     assert!(log.contains(r#"embed task=query texts=1 characters="[17]" tokens="[2]" truncated=0 waited_ms="#), "{log}");
     assert!(log.contains("refused status=400 code=invalid_body"), "{log}");
 }

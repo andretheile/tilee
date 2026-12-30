@@ -11,7 +11,7 @@ use tilee_rules::text::units;
 
 use super::activity::names_file;
 use super::checked::{Checked, FileTools, Variables};
-use super::cli::{Args, Ask, Asked, By, Call, Cli, Login, Manual, Records, SignIn, Work, has_line};
+use super::cli::{Args, Ask, Asked, By, Call, Cli, InTerminal, Login, Manual, Records, SignIn, Work, has_line};
 use super::heard::{Heard, Reader, Wrong, text};
 use crate::said::say;
 use crate::users::Output;
@@ -32,7 +32,7 @@ pub const ANTIGRAVITY: Cli = Cli {
     separation: 3,
     login: Some((Call::new("/opt/board/runner/exec/board-agy-login", &["status"], 20), |said| Login::of_file(said, unknown))),
     models: Some((Call::new("agy", &["models"], 30), models)),
-    sign_in: Some(SignIn {
+    sign_in: SignIn::Terminal(InTerminal {
         args: &["acp", "--login"],
         // It never tries to open a browser then.
         env: &[("SSH_CONNECTION", "board")],

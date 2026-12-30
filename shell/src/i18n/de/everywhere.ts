@@ -227,6 +227,8 @@ export const everywhere = {
   'Let your AI sleep': 'KI schlafen lassen',
   Tiles: 'Kacheln',
   Model: 'Modell',
+  'Set up with this server': 'Mit diesem Server eingerichtet',
+  'On {name}': 'Auf {name}',
   Default: 'Standard',
   'Saved.': 'Gespeichert.',
   default: 'Standard',
@@ -320,6 +322,8 @@ export const everywhere = {
   'Too many sign-ins were started. Wait 10 minutes, then try again.':
     'Es wurden zu viele Anmeldungen gestartet. Warte 10 Minuten und versuch es dann nochmal.',
   'This AI is not offered here.': 'Diese KI wird hier nicht angeboten.',
+  'Its program is being installed again after an update of this server. Try it again once it is there.':
+    'Ihr Programm wird nach einem Update dieses Servers neu installiert. Versuch es noch einmal, sobald es da ist.',
   'This sign-in has ended. Start it again.': 'Diese Anmeldung ist beendet. Starte sie nochmal.',
   'Too many connections were started. Wait 10 minutes, then try again.':
     'Es wurden zu viele Verbindungen gestartet. Warte 10 Minuten und versuch es dann nochmal.',

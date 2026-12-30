@@ -1456,6 +1456,63 @@
   color: color-mix(in srgb, var(--board-danger) 80%, var(--board-fg));
 }
 
+/* An AI model of the server among the others, with how it stands at its end. */
+.model-stands {
+  align-self: flex-start;
+  margin-top: 8px;
+}
+
+.model-people {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.model-people li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.inv .model-people .avatar {
+  width: 28px;
+  height: 28px;
+  font-size: var(--fs-s);
+}
+
+.model-person {
+  flex: 1;
+  min-width: 0;
+}
+
+.model-removes {
+  justify-self: start;
+}
+
+.model-limit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.model-limit .input {
+  width: 96px;
+}
+
+.model-new {
+  display: grid;
+  gap: 14px;
+}
+
+.model-new-does {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .inv-confirm {
   display: grid;
   gap: 8px;
@@ -1612,6 +1669,11 @@
   .onb-actions > .button {
     flex: 1 1 auto;
   }
+
+  /* What holds the place beside a button that stands alone. */
+  .onb-foot > span:empty {
+    display: none;
+  }
 }
 
 /* ---------------------------------------------------------------- downloading one's tiles */
@@ -1661,4 +1723,75 @@
   .page-account-add .input {
     height: 44px;
   }
+}
+
+/* ---------------------------------------------------------------- the two links */
+
+.two-links {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.onb-card > .two-links {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--board-border);
+}
+
+.two-links-title {
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
+}
+
+.two-links ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.two-links li a {
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--board-border);
+  border-radius: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.two-links li a:hover {
+  border-color: var(--board-muted);
+}
+
+.two-links-icon {
+  flex: none;
+  padding-top: 2px;
+}
+
+.two-links-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.two-links-name {
+  font-weight: var(--fw-strong);
+}
+
+.two-links-about,
+.two-links-note {
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
+.two-links-address {
+  margin-top: 3px;
+  font-size: var(--fs-m);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
 }

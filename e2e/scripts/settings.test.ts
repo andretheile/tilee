@@ -70,8 +70,8 @@ const SERVICE_NEEDS: Record<string, string> = { MODEL_FILE: 'compose.model.yaml'
 const FIXED_IN_COMPOSE: Record<string, string> = { MODE: 'server', HOST: '0.0.0.0', DATA_DIR: '/data', ALLOWED_HOSTS: 'hub:4400' };
 /** Set by the image (docker/hub.Dockerfile): the ports compose maps and the proxies use, where the page and the gallery are in it, and the commit, release and repository of the build. */
 const FIXED_IN_IMAGE = ['PORT', 'WIDGET_PORT', 'SHELL_DIST_DIR', 'GALLERY_DIR', 'REVISION', 'BUILD_RELEASE', 'BUILD_SOURCE'];
-/** Read by the hub, but passed by no file here: local mode's workspace, the tests' stand-ins for Telegram and the gallery's host, and an operator's own certificate authorities, which a file of theirs mounts. */
-const NOT_PASSED = ['WORKSPACE_DIR', 'TELEGRAM_API_URL', 'GALLERY_API_URL', 'EXTRA_CA_FILE'];
+/** Read by the hub, but passed by no file here: local mode's workspace, the tests' stand-ins for Telegram, the gallery's host and the provider of paid models, and an operator's own certificate authorities, which a file of theirs mounts. */
+const NOT_PASSED = ['WORKSPACE_DIR', 'TELEGRAM_API_URL', 'GALLERY_API_URL', 'OPENROUTER_URL', 'EXTRA_CA_FILE'];
 /** Words in the hub's sources that are written as settings are, and are none. */
 const NO_SETTINGS = ['GET', 'METRICS_TOKEN', 'EVENTS_TOKEN', 'TELEGRAM_TOKEN', 'TELEGRAM_BOT_TOKEN', 'GALLERY_APP_KEY', 'GALLERY_TOKEN', 'GITHUB_TOKEN'];
 

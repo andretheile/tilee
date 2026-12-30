@@ -13,7 +13,8 @@ use serde_json::{Value, json};
 use tilee_kit::live::Event;
 use tilee_kit::typed::{Body, get, post, put};
 use tilee_kit::{Answer, Caller, Refusal, Routes, Sent, Who};
-use tilee_rules::agents::{Agent, ServedName, StaySignedIn};
+use tilee_model::Offers;
+use tilee_rules::agents::{Agent, StaySignedIn};
 use tilee_rules::triggers;
 use tilee_workspaces::{Status, Trigger, Why};
 
@@ -36,6 +37,7 @@ pub(crate) fn of(chat: &Chat) -> Routes {
         .at("/api/agents/active", Who::PERSON, put(choose).with_state(chat.clone()))
         .at("/api/agents/{agent}/login", Who::PERSON, post(sign_in).with_state(chat.clone()))
         .at("/api/agents/{agent}/logout", Who::PERSON, post(sign_out).with_state(chat.clone()))
+        .at("/api/agents/{agent}/program", Who::PERSON, post(install).delete(remove).with_state(chat.clone()))
         .at("/api/agents/{agent}/access", Who::PERSON, put(stay).with_state(chat.clone()))
         .at("/api/agents/{agent}/pause", Who::PERSON, post(pause).with_state(chat.clone()))
         .at("/api/agents/{agent}/resume", Who::PERSON, post(resume).with_state(chat.clone()))
@@ -76,10 +78,9 @@ struct All {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Option<Told>")]
     login_ended: Option<Value>,
-    /// The name of the server's own model, where this account may use it. Then the agent `server` is among them as soon as
-    /// the workspace has the program for it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    server_model: Option<ServedName>,
+    /// The server's own models that this account may use. With any, the agent `server` is among them as soon as the workspace
+    /// has the program for it.
+    server_ai: Offers,
     /// The workspace runs with separate users. Only then a check can confirm anything.
     separate_users: bool,
     workspace: Status,
@@ -97,10 +98,9 @@ struct Shown {
 
 async fn all(State(chat): State<Chat>, caller: Caller) -> Answer<Json<All>> {
     let (asks, account) = (chat.clone(), caller.account.clone());
-    let look = chat.kit.look_at_all(move |everyone| Ok((asks.workspaces.status(everyone, &account)?, asks.model_for(everyone, &account)?)));
-    let (workspace, server_model) = look.await?;
+    let look = chat.kit.look_at_all(move |everyone| Ok((asks.workspaces.status(everyone, &account)?, asks.server_ai(everyone, &account)?)));
+    let (workspace, server_ai) = look.await?;
     let separate_users = chat.workbench.is_protected(&caller.account).await?;
-    let own_machine = workspace.own_machine;
     let (login, login_ended) = (chat.signing.now(&caller.account), chat.signing.last_end(&caller.account));
     let kit = chat.kit.clone();
     let look = kit.look(&caller.account, move |own| {
@@ -110,14 +110,12 @@ async fn all(State(chat): State<Chat>, caller: Caller) -> Answer<Json<All>> {
         };
         let is_offered = |(agent, state): &(Agent, &report::State)| match agent {
             // Whoever may not use the server's AI, or has no program for it, has no use for a word on it.
-            Agent::Server => server_model.is_some() && state.is_signed_in(),
-            // Its keys are put in from a terminal, which people have on their own computer alone.
-            Agent::Opencode => own_machine || state.signed_in != Some(false),
+            Agent::Server => !server_ai.is_empty() && state.is_signed_in(),
             _ => true,
         };
         let agents = Report::of(own)?.agents().filter(is_offered).map(shown).collect::<Answer<_>>()?;
         let (active, active_chosen_by) = Chosen::of(own)?.unzip();
-        Ok(Json(All { active, active_chosen_by, agents, login, login_ended, server_model, separate_users, workspace }))
+        Ok(Json(All { active, active_chosen_by, agents, login, login_ended, server_ai, separate_users, workspace }))
     });
     look.await
 }
@@ -262,6 +260,33 @@ async fn sign_out(State(chat): State<Chat>, caller: Caller, Path(agent): Path<St
     let agent = with_sign_in(&agent)?;
     let asked = chat.workspaces.ask(&caller.account, Trigger::new(triggers::Logout { agent }).for_pages(json!({ "agent": agent })).wakes(Why::SignOut)).await?;
     Ok((StatusCode::ACCEPTED, Json(tilee_workbench::Told { trigger: asked.id })))
+}
+
+/// Has the agent's program fetched from its vendor into this one workspace. How far that is stands with the agent. Only what
+/// the runner offered can be asked for, which a runner of before this never did.
+async fn install(State(chat): State<Chat>, caller: Caller, Path(agent): Path<String>) -> Answer<(StatusCode, Json<tilee_workbench::Told>)> {
+    let agent = known(&agent)?;
+    of_the_person(&chat, &caller, agent).await?;
+    let asked = Trigger::new(triggers::ProgramInstall { agent }).for_pages(json!({ "agent": agent })).wakes(Why::SignIn);
+    let asked = chat.workspaces.ask(&caller.account, asked).await?;
+    Ok((StatusCode::ACCEPTED, Json(tilee_workbench::Told { trigger: asked.id })))
+}
+
+/// Has it taken out of the workspace again, and the agent signed out before. While it is still fetched, that ends.
+async fn remove(State(chat): State<Chat>, caller: Caller, Path(agent): Path<String>) -> Answer<(StatusCode, Json<tilee_workbench::Told>)> {
+    let agent = known(&agent)?;
+    if of_the_person(&chat, &caller, agent).await? {
+        return Err(Refusal::conflict("comes_again", format!("the program of {} is being installed again after an update; remove it once it is there", agent.label())));
+    }
+    let asked = Trigger::new(triggers::ProgramRemove { agent }).for_pages(json!({ "agent": agent })).wakes(Why::SignOut);
+    let asked = chat.workspaces.ask(&caller.account, asked).await?;
+    Ok((StatusCode::ACCEPTED, Json(tilee_workbench::Told { trigger: asked.id })))
+}
+
+/// Refuses an agent whose program is not left to the person here, and answers whether it is just coming again.
+async fn of_the_person(chat: &Chat, caller: &Caller, agent: Agent) -> Answer<bool> {
+    let state = chat.kit.look(&caller.account, move |own| Ok(Report::of(own)?.get(agent).filter(|state| state.program.is_some()).map(report::State::comes_again)));
+    state.await?.ok_or_else(|| Refusal::missing("unknown_program", format!("the program of {} is not one to install or remove in your workspace", agent.label())))
 }
 
 pub(super) fn known(agent: &str) -> Answer<Agent> {

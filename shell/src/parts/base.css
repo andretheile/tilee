@@ -16,6 +16,8 @@
   --tile-edge: 1px;
   --bar-row: calc(var(--bar) + 2 * var(--tile-edge));
   --pad: clamp(16px, 3.2vw, 40px);
+  /* What a bar that would begin at the very top leaves free under an iPhone's clock (below). */
+  --clock-room: 0px;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
   --hover: color-mix(in srgb, var(--board-fg) 6%, transparent);
@@ -79,6 +81,19 @@
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+/*
+ * Opened from an iPhone's home screen, the page begins right below the clock and scrolls through under it, blurred by iOS.
+ * iOS paints the clock's place in one plain colour instead as soon as something fixed or sticky with a `background-color`
+ * is as wide as the screen at the page's upper edge: so nothing of that kind stands there while the board scrolls.
+ */
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) and (max-width: 720px) {
+    :root {
+      --clock-room: 11px;
+    }
+  }
 }
 
 html {

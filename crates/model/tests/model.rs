@@ -1,4 +1,4 @@
-//! The server's model, as the agents of several accounts ask it.
+//! The model of the operator's own program, as the agents of several accounts ask it.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{By, Caller, Clock, Kit, Log, Refusal, Run, RunKind, Tuning};
-use tilee_model::Model;
+use tilee_model::{Models, OfferChanged};
 use tilee_net::{Net, Parts};
 use tilee_stand_ins::{Asked, Reply, Web};
 use tokio::time::sleep;
@@ -26,19 +26,19 @@ const MOMENT: Duration = Duration::from_millis(5);
 
 struct Hub {
     kit: Arc<Kit>,
-    model: Model,
+    models: Models,
     router: Router,
     log: Arc<Mutex<Vec<String>>>,
     data: TempDir,
 }
 
-fn read(data: &TempDir, more: &[(&str, &str)], log: &Arc<Mutex<Vec<String>>>) -> Result<(Arc<Kit>, Model), Wrong> {
+fn read(data: &TempDir, more: &[(&str, &str)], log: &Arc<Mutex<Vec<String>>>) -> Result<(Arc<Kit>, Models), Wrong> {
     let env: Env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", "https://tilee.example")].into_iter().chain(more.iter().copied()).collect();
     let lines = Arc::clone(log);
     let tuning = Tuning::trial([].into(), [("model".to_owned(), BEAT)].into(), [].into());
     let kit = Kit::open(&env, tuning, Clock::new(), Log::new(Box::new(move |line| lines.lock().unwrap().push(line)))).unwrap();
-    let model = Model::read(&kit, &env, &Net::new(Parts::default()).unwrap())?;
-    Ok((kit, model))
+    let models = Models::read(&kit, &env, &Net::new(Parts::default()).unwrap())?;
+    Ok((kit, models))
 }
 
 impl Hub {
@@ -46,7 +46,7 @@ impl Hub {
     async fn new(service: &Web, more: &[(&str, &str)]) -> Self {
         let (data, log) = (tempfile::tempdir().unwrap(), Arc::default());
         let at = format!("http://{}", service.address);
-        let (kit, model) = read(&data, &[&[("MODEL_URL", &at[..]), ("MODEL_NAME", "org/glimmer:30b")], more].concat(), &log).unwrap();
+        let (kit, models) = read(&data, &[&[("MODEL_URL", &at[..]), ("MODEL_NAME", "org/glimmer:30b")], more].concat(), &log).unwrap();
         let made = kit.change_all(|everyone| {
             for name in ["anna", "ben", "carl"] {
                 everyone.db().execute("INSERT INTO users (id, handle, name, password, created_at, kind) VALUES (?1, ?1, ?1, '', '2026-01-01T00:00:00.000Z', 'person')", [name])?;
@@ -54,13 +54,13 @@ impl Hub {
             Ok(())
         });
         made.await.unwrap();
-        let routes = model.routes(|key| async move {
+        let routes = models.routes(|key| async move {
             match key.trim_start_matches("bm_") {
                 "over" => Err(Refusal::unknown("invalid_key", "its run has ended")),
-                account => Ok(Caller::new(account, By::Run(Run { id: "r".into(), kind: RunKind::Assistant }), |_| Ok(true))),
+                account => Ok((Caller::new(account, By::Run(Run { id: "r".into(), kind: RunKind::Assistant }), |_| Ok(true)), None)),
             }
         });
-        Self { router: routes.serve(&kit), kit, model, log, data }
+        Self { router: routes.serve(&kit), kit, models, log, data }
     }
 
     async fn sends(&self, key: &str, body: impl Into<Body>) -> axum::response::Response {
@@ -71,6 +71,12 @@ impl Hub {
     async fn asks(&self, key: &str) -> (u16, String) {
         let answer = self.sends(key, hello().to_string()).await;
         (answer.status().as_u16(), String::from_utf8(to_bytes(answer.into_body(), 1 << 20).await.unwrap().into()).unwrap())
+    }
+
+    /// The names of those that this account may use.
+    async fn offers(&self, account: &'static str) -> Vec<String> {
+        let models = self.models.clone();
+        self.kit.look_at_all(move |everyone| Ok(models.offers(everyone, account)?.iter().map(|offer| offer.model.to_string()).collect())).await.unwrap()
     }
 
     async fn is_refused(&self, key: &str) -> (u16, String) {
@@ -157,7 +163,7 @@ async fn whoever_leaves_gives_up_the_turn() {
 async fn an_account_has_only_so_many_requests_there() {
     let service = service(|_| Reply::Silence).await;
     let hub = Hub::new(&service, &[]).await;
-    let mut there = join_all([(); 4].map(|()| hub.sends("bm_anna", hello().to_string()))).await;
+    let mut there = join_all([(); 6].map(|()| hub.sends("bm_anna", hello().to_string()))).await;
     assert_eq!(hub.is_refused("bm_anna").await, (429, "too_many_at_once".into()));
     drop(there.pop());
     assert_eq!(hub.sends("bm_anna", hello().to_string()).await.status(), 200);
@@ -168,10 +174,26 @@ async fn who_may_use_it_is_decided_for_the_server() {
     let service = service(|_| Reply::Slowly(vec![(MOMENT, DONE)])).await;
     let hub = Hub::new(&service, &[]).await;
     assert_eq!(hub.asks("bm_anna").await.0, 200);
-    hub.kit.change_all(|everyone| Ok((everyone.set_model_for_chosen(true)?, everyone.give_model("ben", true)?.unwrap()))).await.unwrap();
+    let gives = async |on: bool| {
+        let models = hub.models.clone();
+        hub.kit.change_all(move |everyone| models.gives(everyone, 1, "ben", on)).await.unwrap();
+    };
+    let (told, models) = (Arc::<Mutex<Vec<Vec<Arc<str>>>>>::default(), hub.models.clone());
+    let hears = Arc::clone(&told);
+    hub.kit.on(move |changed: &OfferChanged| hears.lock().unwrap().push(changed.accounts.clone()));
+    hub.kit.change_all(move |everyone| models.keeps_to_chosen(everyone, 1, true)).await.unwrap();
+    gives(true).await;
     assert_eq!((hub.is_refused("bm_anna").await, hub.asks("bm_ben").await.0), ((403, "model_not_yours".into()), 200));
-    hub.kit.change_all(|everyone| Ok(everyone.give_model("ben", false)?.unwrap())).await.unwrap();
+    assert_eq!((hub.offers("anna").await, hub.offers("ben").await), (vec![], vec!["org/glimmer:30b".to_owned()]));
+    // It is set up elsewhere, and so is no administrator's to take away.
+    let removes = hub.models.clone();
+    assert_eq!(hub.kit.change_all(move |everyone| removes.removes(everyone, 1)).await.unwrap_err().code(), "model_set_up");
+    gives(false).await;
     assert_eq!(hub.is_refused("bm_ben").await.0, 403);
+    // It is as it was, of which nobody hears.
+    gives(false).await;
+    let all = ["anna", "ben", "carl"].map(Arc::from).to_vec();
+    assert_eq!(*told.lock().unwrap(), [all, vec!["ben".into()], vec!["ben".into()]]);
     // A run that has ended, a run's token, and nobody.
     for (key, code) in [("bm_over", "invalid_key"), ("br_anna", "token_not_allowed"), ("sk-1", "invalid_key"), ("", "invalid_key")] {
         assert_eq!(hub.is_refused(key).await.1, code, "{key}");
@@ -229,7 +251,8 @@ async fn what_goes_wrong_later_is_the_last_event() {
 #[tokio::test]
 async fn it_is_set_up_in_full_or_not_at_all() {
     let (data, log) = (tempfile::tempdir().unwrap(), Arc::default());
-    assert_eq!(read(&data, &[("MODEL_NAME", "x")], &log).unwrap().1.name(), None);
+    let (kit, _) = read(&data, &[("MODEL_NAME", "x")], &log).unwrap();
+    assert!(!kit.offered().contains("serverAi"));
     let url = ("MODEL_URL", "http://board-model:8080");
     for (more, wrong) in [
         (&[url][..], "MODEL_URL is set without MODEL_NAME"),
@@ -245,7 +268,9 @@ async fn it_is_set_up_in_full_or_not_at_all() {
     let service = service(|_| Reply::Silence).await;
     let hub = Hub::new(&service, &[("MODEL_CONTEXT", "131072")]).await;
     let key = format!("bm_{}", "x".repeat(43));
-    let model = json!(hub.model.with(key.clone().try_into().unwrap()));
+    let models = hub.models.clone();
+    let offer = hub.kit.look_at_all(move |everyone| models.offered(everyone, "anna", None)).await.unwrap();
+    let model = json!(offer.with(key.clone().try_into().unwrap()));
     assert_eq!(model, json!({ "name": "org/glimmer:30b", "context": 131_072, "answer": 16_384, "key": key }));
     drop(hub.data);
 }

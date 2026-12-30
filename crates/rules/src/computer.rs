@@ -22,6 +22,8 @@ pub const CONNECTS: &str = "/api/model/computer";
 pub const LINE: &str = "/api/model/computer/line";
 /// Where the pieces of an answer go: `<this>/<id>`.
 pub const ANSWERS: &str = "/api/model/computer/answers";
+/// Where the computer says that it is the server's no longer.
+pub const LEAVES: &str = "/api/model/computer/leaves";
 
 /// The version of what is said here. A hub says it to a computer that it no longer understands.
 pub const SPEAKS: u32 = 1;
@@ -83,10 +85,13 @@ pub struct Connects {
     pub secret: String,
     /// What the computer is called, for people.
     pub name: String,
+    /// What it showed until now, where it was the server's already. It is the same one then, with the people that it has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub was: Option<ComputerToken>,
     pub speaks: u32,
 }
 
-/// It is the server's from now on, instead of the one before.
+/// It is one of the server's from now on.
 #[derive(Serialize, Deserialize)]
 pub struct Connected {
     pub token: ComputerToken,

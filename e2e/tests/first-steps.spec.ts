@@ -27,6 +27,7 @@ import { startServerHub } from '../support/hub.ts';
 import { codeOf, newBrowserContext, nthMail, startMailHub, type MailHub } from '../support/mail.ts';
 import { apiCall, boardFiles, createAccount, expect, PASSWORD, signIn, test as base, uniqueHandle } from '../support/server.ts';
 import { chooseInMenu, menuEntry, openSetting } from '../support/menu.ts';
+import { fitsWidth } from '../support/page.ts';
 import { G } from '../support/german.ts';
 
 interface Hybrid {
@@ -163,7 +164,7 @@ test('a registered person: two steps, then the offer: one AI picked, and the wor
     await expect(steps(page)).toHaveCount(0);
     await expect(heading).toBeVisible();
     const choices = offer(page).getByRole('radiogroup', { name: 'Connect your AI' });
-    await expect(choices.locator('.choice-name')).toHaveText(['Claude', 'ChatGPT', 'GitHub Copilot', 'Google AI', 'Grok']);
+    await expect(choices.locator('.choice-name')).toHaveText(['Claude', 'ChatGPT', 'GitHub Copilot', 'Google AI', 'Grok', 'OpenCode']);
     await expect(offer(page).getByRole('button', { name: 'Connect', exact: true })).toBeDisabled();
 
     // One press: the workspace is asked for, with the words of /welcome while it is made; the tile stays
@@ -999,6 +1000,40 @@ test("a server without a place left: ready-made tiles work without one, and one'
         await expect(page.getByRole('dialog')).toContainText('Every place is taken right now.');
       } finally {
         await context.close();
+      }
+    },
+  );
+});
+
+test('a server with an AI of its own: one press asks for its place, and the others are a quiet link', async ({ browser }, testInfo) => {
+  let socket = '';
+  await ownHub(
+    (place) => {
+      socket = place;
+      return { WORKSPACE_MODE: 'hybrid', PROVISIONER_SOCKET: place, MAX_WORKSPACES: '8', MODEL_URL: 'http://127.0.0.1:9', MODEL_NAME: 'org/glimmer:30b' };
+    },
+    async (mail) => {
+      const stand = new StandInProvisioner(socket, mail.server.admin('provisioner-token'));
+      expect(await stand.connect()).toBe(200);
+      const context = await newBrowserContext(browser, mail.server, { viewport: { width: 390, height: 844 } });
+      try {
+        await register(context, mail, uniqueHandle('uma'));
+        const page = await context.newPage();
+        await page.goto('/');
+        await page.getByRole('button', { name: 'No AI yet' }).click();
+        await expect(offer(page)).toContainText('Server AI is Glimmer 30B here. It needs no subscription and no sign-in.');
+        await expect(offer(page)).toContainText('Glimmer 30B answers, on a computer of whoever runs this server. They could read along.');
+        await expect(offer(page).getByRole('radio')).toHaveCount(0);
+        await fitsWidth(page);
+        await page.screenshot({ path: testInfo.outputPath('offer-server-ai.png'), fullPage: true });
+        await offer(page).getByRole('button', { name: 'Choose another' }).click();
+        await expect(offer(page).getByRole('radio')).toHaveCount(7);
+        await expect(offer(page).getByRole('radio', { name: /^Server AI/ })).toBeChecked();
+        await offer(page).getByRole('button', { name: 'Use Server AI' }).click();
+        await expect(offer(page)).toContainText('Server AI needs no sign-in: you can write to it as soon as its place is ready.');
+      } finally {
+        await context.close();
+        await stand.disconnect();
       }
     },
   );

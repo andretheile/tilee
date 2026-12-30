@@ -11,13 +11,17 @@ use anyhow::{Context as _, Result, bail};
 use serde::{Deserialize, Serialize};
 use tilee_rules::computer::ComputerToken;
 
+use crate::own::Own;
+
 /// What it keeps between two starts.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Kept {
     pub server: Option<Server>,
-    /// The name of its model, once one was chosen.
+    /// The name of the model that it fetched, once one was chosen.
     pub model: Option<String>,
+    /// The one that answers instead, which this computer had before.
+    pub own: Option<Own>,
     /// Whether it starts by itself. Nothing before anybody was asked.
     pub starts_by_itself: Option<bool>,
 }
@@ -191,6 +195,18 @@ impl Entry {
         };
     }
 
+    /// The same on Windows, where it is found by its place. It is not in `stop`, as whoever closes a window knows better.
+    pub fn ends_window(&self) {
+        if cfg!(windows) {
+            let program = self.program.display().to_string().replace('\'', "''");
+            let ends = format!(
+                "Get-Process tilee-ai -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -eq '{program}' -and $_.Id -ne {} }} | Stop-Process -Force",
+                std::process::id()
+            );
+            _ = run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", &ends].map(OsString::from));
+        }
+    }
+
     /// How cmd.exe starts it in a window of its own, which is small at first and can be closed.
     fn in_small_window(&self) -> String {
         format!(r#"/c start "{NAME}" /min "{}""#, self.program.display())
@@ -254,7 +270,7 @@ mod tests {
         assert!(folder.kept().unwrap().server.is_none());
         let token = ComputerToken::try_from(format!("bh_{}", "a".repeat(43))).unwrap();
         let server = Some(Server { origin: "https://tilee.example".into(), token: token.clone() });
-        folder.keep(&Kept { server, model: Some("Qwen3.5-4B".into()), starts_by_itself: None }).unwrap();
+        folder.keep(&Kept { server, model: Some("Qwen3.5-4B".into()), ..Kept::default() }).unwrap();
         let kept = folder.kept().unwrap();
         assert!(kept.server.is_some_and(|server| server.token == token) && kept.model.as_deref() == Some("Qwen3.5-4B"));
         #[cfg(unix)]
@@ -271,7 +287,12 @@ mod tests {
         let first = folder.alone().unwrap();
         assert!(folder.alone().is_err());
         drop(first);
-        folder.alone().unwrap();
+        // A program that another test starts has every open file of this one for a moment, and the lock with it.
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while folder.alone().is_err() {
+            assert!(std::time::Instant::now() < until, "the folder is not free again");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
     }
 
     #[test]

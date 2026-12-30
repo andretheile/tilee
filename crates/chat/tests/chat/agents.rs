@@ -81,7 +81,7 @@ async fn a_report_is_shown_and_told_when_it_is_another() {
         state
     };
     let shown = json!({
-        "separateUsers": false, "agents": { "claude": shows(claude), "codex": shows(codex) }, "active": "claude", "activeChosenBy": "user",
+        "separateUsers": false, "agents": { "claude": shows(claude), "codex": shows(codex) }, "active": "claude", "activeChosenBy": "user", "serverAi": [],
         "workspace": { "online": false, "lastSeen": NOW }, "login": null
     });
     assert_eq!(agents(&hub).await, shown);
@@ -312,4 +312,52 @@ async fn all_agents_sign_out_before_a_workspace_goes() {
     let signs_out = hub.chat.signs_out("anna");
     drop(runner);
     signs_out.await.unwrap();
+}
+
+#[tokio::test]
+async fn a_person_has_a_program_put_in_their_workspace_and_taken_out_again() {
+    let hub = Hub::new().await;
+    let left = |stands: &str, percent: Value, installed: bool, signed_in: Value| {
+        let mut state = agent(signed_in);
+        (state["installed"], state["version"]) = (installed.into(), Value::Null);
+        state["program"] = json!({ "stands": stands, "percent": percent, "downloadMegabytes": 172, "diskMegabytes": 372 });
+        state
+    };
+    let mut runner = hub.runner().await;
+    told(&mut runner).await;
+    reports(&hub, json!({ "claude": left("absent", Value::Null, false, Value::Null), "codex": agent(false) })).await;
+    let program = |state: Value| state["agents"]["claude"]["program"].clone();
+    assert_eq!(program(agents(&hub).await), json!({ "stands": "absent", "percent": null, "downloadMegabytes": 172, "diskMegabytes": 372 }));
+
+    // Only one that the workspace offers.
+    for method in ["POST", "DELETE"] {
+        let (status, body) = hub.asks(method, "/api/agents/codex/program", Value::Null).await;
+        assert_eq!((status, &body["error"]["code"]), (404, &json!("unknown_program")));
+    }
+    let path = "/api/agents/claude/program";
+    assert_eq!(hub.asks("POST", path, Value::Null).await.0, 202);
+    assert_eq!(told(&mut runner).await, [json!({ "type": "program-install", "agent": "claude" })]);
+    reports(&hub, json!({ "claude": left("comes", json!(40), false, Value::Null) })).await;
+    assert_eq!(program(agents(&hub).await)["percent"], 40);
+    // There is nothing to sign in to yet.
+    assert_eq!(hub.asks("POST", "/api/agents/claude/login", Value::Null).await.1["error"]["code"], "not_installed");
+
+    reports(&hub, json!({ "claude": left("here", Value::Null, true, json!(true)) })).await;
+    assert_eq!(agents(&hub).await["active"], "claude");
+    // After an update of the workspace it is fetched again, and all is as it was meanwhile.
+    let news = Arc::new(Mutex::new(0));
+    let hears = Arc::clone(&news);
+    hub.kit.on(move |_: &SignedIn| *hears.lock().unwrap() += 1);
+    for state in [left("comes", json!(0), true, Value::Null), left("comes", json!(70), true, Value::Null)] {
+        reports(&hub, json!({ "claude": state, "codex": agent(true) })).await;
+        let now = agents(&hub).await;
+        let claude = &now["agents"]["claude"];
+        assert_eq!((&now["active"], &claude["installed"], &claude["signedIn"], &claude["program"]["stands"]), (&json!("claude"), &json!(true), &json!(true), &json!("comes")));
+    }
+    assert_eq!(hub.asks("DELETE", path, Value::Null).await.1["error"]["code"], "comes_again");
+    reports(&hub, json!({ "claude": left("here", Value::Null, true, json!(true)), "codex": agent(true) })).await;
+    assert_eq!(*news.lock().unwrap(), 1, "only the other one signed in");
+    told(&mut runner).await;
+    assert_eq!(hub.asks("DELETE", path, Value::Null).await.0, 202);
+    assert_eq!(told(&mut runner).await, [json!({ "type": "program-remove", "agent": "claude" })]);
 }

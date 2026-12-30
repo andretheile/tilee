@@ -200,10 +200,11 @@ describe('the release workflow, the script and the hub name the same things', ()
     expect(workflow).toContain('/tilee-${{ matrix.part }}');
     expect(read('scripts/official-build')).toContain(`${parts.join(' | ')}) parts+=`);
     expect(read('crates/sharing/src/servers/build.rs')).toContain(`"${HUB_NAME}"`);
+    expect(read('.github/actions/known-holes/action.yml'), 'looked at every night').toContain(`for part in ${parts.join(' ')}; do`);
   });
 
   it('the page asks for the programs for a computer at home that a release has', () => {
-    const page = read('shell/src/entry/admin/ServerModel.tsx');
+    const page = read('shell/src/entry/admin/AddModel.tsx');
     expect(page).toContain('/releases/download/v${version}/tilee-ai`');
     for (const name of ['tilee-ai-Windows-x86_64.exe', 'tilee-ai-Darwin-arm64', 'tilee-ai-Linux-x86_64']) expect(workflow).toContain(` files/${name}`);
     expect(page).toContain('${PROGRAM}-Windows-x86_64.exe');
@@ -223,8 +224,11 @@ describe('the release workflow, the script and the hub name the same things', ()
   });
 
   it('of the agents\' programs only OpenCode is in a published image, with its licence', () => {
-    const args = [...workflow.matchAll(/^ {14}WITH_([A-Z]+)=([01])$/gm)].map((m) => [m[1], m[2]]);
+    const args = [...workflow.matchAll(/^ {14}WITH_([A-Z]+)=(\w+)$/gm)].map((m) => [m[1], m[2]]);
     expect(args.filter(([, on]) => on === '1')).toEqual([['OPENCODE', '1']]);
+    // What each person can have put in their own workspace, by the vendor's own package.
+    expect(args.filter(([, on]) => on === 'offer').map(([name]) => name)).toEqual(['CLAUDE', 'CODEX', 'GROK', 'ANTIGRAVITY', 'COPILOT']);
+    expect(args.every(([, on]) => ['0', '1', 'offer'].includes(on!))).toBe(true);
     expect(args.map(([name]) => name).sort()).toEqual(['ANTIGRAVITY', 'CLAUDE', 'CODEX', 'COPILOT', 'GROK', 'OPENCODE']);
     expect(read('docker/workspace.Dockerfile')).toContain('COPY docker/opencode/LICENSE /opt/board/opencode/');
     expect(read('docker/opencode/LICENSE')).toMatch(/^MIT License\n\nCopyright /);

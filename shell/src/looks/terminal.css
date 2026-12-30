@@ -207,6 +207,11 @@
     height: 48px;
   }
 
+  /* The status line does not touch an iPhone's clock. */
+  :root[data-style='terminal'] .page {
+    padding-top: var(--clock-room);
+  }
+
   /* The frames bring their own room above the line. */
   :root[data-style='terminal'] .board-bar[data-place='board'] {
     margin-bottom: 4px;

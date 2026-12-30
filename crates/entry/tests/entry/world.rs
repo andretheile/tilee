@@ -25,9 +25,9 @@ use tilee_kit::clients::Client;
 use tilee_kit::live::Topic;
 use tilee_kit::secrets::hash;
 use tilee_kit::settings::Env;
-use tilee_kit::{Clock, Console, Kit, Log, Time, Tuning};
+use tilee_kit::{Clock, Console, Kit, Log, Refusal, Time, Tuning};
 use tilee_mail::Post;
-use tilee_model::Model;
+use tilee_model::Models;
 use tilee_net::{Net, Parts};
 use tilee_stand_ins::{Certificate, RELAY_PASSWORD, RELAY_USER, Received, RelayStandIn};
 use tilee_workbench::Workbench;
@@ -127,10 +127,12 @@ impl World {
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
         let channels = Channels::open(&kit, &env, &net, &post).unwrap();
         let workbench = Arc::new(Workbench::new(&kit, &env, &channels, &workspaces, &boards).unwrap());
-        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench, Some(Model::read(&kit, &env, &net).map_err(|wrong| wrong.0)?));
+        let models = Models::read(&kit, &env, &net).map_err(|wrong| wrong.0)?;
+        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench, Some(models.clone()));
         let day = Day::new(&kit, &channels, &boards, &workspaces, &workbench, &chat);
-        let on = On { kit: &kit, net: &net, post: &post, channels: &channels, workspaces: &workspaces, boards: &boards, chat: &chat, day: &day };
-        let router = tilee_entry::routes(&env, on).map_err(|wrong| wrong.0)?.and(boards.routes()).and(channels.routes()).serve(&kit);
+        let on = On { kit: &kit, net: &net, post: &post, channels: &channels, workspaces: &workspaces, boards: &boards, models: &models, chat: &chat, day: &day };
+        let of_models = models.routes(|_| async { Err(Refusal::forbidden("no_agent", "no agent asks here")) });
+        let router = tilee_entry::routes(&env, on).map_err(|wrong| wrong.0)?.and(boards.routes()).and(channels.routes()).and(of_models).serve(&kit);
         kit.work.settled().await;
         let file = PathBuf::from(data).join("hub.sqlite");
         let started = as_events(&log);
@@ -147,10 +149,6 @@ impl World {
         let browser = self.browser();
         browser.cookies.lock().unwrap().insert("__Host-board_session".into(), handle.into());
         browser
-    }
-
-    pub async fn may_use_model(&self, account: &'static str) -> bool {
-        self.kit.look_at_all(move |everyone| Ok(everyone.may_use_model(account)?)).await.unwrap()
     }
 
     pub fn does(&self, sql: &str) {
@@ -252,6 +250,7 @@ impl World {
                 Topic::Page(account) => format!("page {account}"),
                 Topic::Link(link) => format!("link {link}"),
                 Topic::Operators => "operators".into(),
+                Topic::Talks(person) => format!("talks {person}"),
             };
             hears.lock().unwrap().push(format!("{who} {}", event.name));
         });

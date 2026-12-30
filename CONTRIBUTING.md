@@ -91,6 +91,8 @@ After all of these but the journeys passed for a push to `dev` or `main`, its jo
 
 Two more build an image when something that goes into it changes, for x86-64 and arm64, and publish nothing: `hub-image.yml`, which also starts the hub, and `workspace-image.yml`, for the workspace image without agent programs; neither runs a suite. `installer.yml` builds the installers on macOS, Windows and Linux when they or the ready server's program change, and tries each on its system.
 
+`trivy.yml` looks for known holes with [Trivy](https://trivy.dev), high and critical ones that a newer version closes. On a pull request it looks at the packages of the lock files and at the base images, and names in a warning what your change would bring in; it stays green and holds nothing up. Every night it looks at the published images too, and fails when a hole is new there. The log then only says how many, since everybody can read it: which ones stands on the repository's page under Security, Code scanning, for those with write access.
+
 Dependabot (`.github/dependabot.yml`) opens pull requests to `dev`, not to `main`, once a week: one for the minor and patch updates of the packages, one for those of the Rust crates, one for those of the actions, and one for each major update; a release has to be several days old before it is offered. It does not watch the base images in `docker/` (it does not read `ARG … _IMAGE=`): those are raised by hand, as [`docker/README.md`](docker/README.md) says. Its pull requests run the same checks as yours, and are read and merged like yours.
 
 ### A release

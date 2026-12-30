@@ -7,8 +7,9 @@ import { askedFirst, forgetFirst } from './board-shown.ts';
 import type { Connection } from '../parts/Connection.tsx';
 import { account, firstVisit, followAccount, followFirstVisit } from '../entry/index.ts';
 import { heardPageBuild } from '../parts/page-build.ts';
+import { isSessionOver } from './session-over.ts';
 import { store } from '../parts/store.ts';
-import { closeStream, hear, HubError, openStream, send, sendsBy, sentBefore, signedOut, streamOpen, whenSignedIn, whenSignedOut, type StreamHolder } from '../server/index.ts';
+import { closeStream, hear, openStream, send, sendsBy, sentBefore, signedOut, streamOpen, whenSignedIn, whenSignedOut, type StreamHolder } from '../server/index.ts';
 import { visitBegins } from '../tile/index.ts';
 import { wall } from '../parts/wall.ts';
 import { sayingWhy } from '../workspace/index.ts';
@@ -18,15 +19,11 @@ export const auth = store<'unknown' | 'signed-in' | 'signed-out'>('unknown');
 /** How the live stream stands. */
 export const connection = store<Connection>('connecting');
 
-/** The answers of a step that asks for the password again: a 401 that says nothing of the session. */
-const PASSWORD_STEP_REFUSALS = new Set(['bad_credentials', 'confirmation_required', 'bad_passkey']);
-
-// Any other 401 means that the hub knows this browser no more.
 sendsBy(async <T>(method: string, url: string, body?: unknown, again?: boolean) => {
   try {
     return await sayingWhy(() => send<T>(method, url, body, again));
   } catch (error) {
-    if (error instanceof HubError && error.status === 401 && !PASSWORD_STEP_REFUSALS.has(error.code)) signedOut();
+    if (isSessionOver(error)) signedOut();
     throw error;
   }
 });
@@ -37,6 +34,7 @@ let isRunning = false;
 let endVisits = () => {};
 
 const stream: StreamHolder = {
+  at: '/api/events',
   up: () => connection.set('live'),
   down: connection.set,
   // Asking for the board tells whether the hub is down or the session ended (signed out elsewhere, or a new password): a 401

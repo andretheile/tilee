@@ -10,6 +10,7 @@ use std::time::Duration;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tilee_kit::{Account, Answer, Record, Time};
+use tilee_model::Offers;
 use tilee_rules::agents::Agent;
 use tilee_rules::internet::Level;
 use tilee_rules::private_text::looks_private;
@@ -49,8 +50,40 @@ pub(crate) struct State {
     pub internet_levels: Vec<Level>,
     /// The number of the way in which the runner runs it. What a check found counts for that alone.
     pub separation_rev: u32,
-    /// Those that its CLI listed for the account that is signed in.
+    /// Those that its CLI listed for the account that is signed in, or those of the server that the account may use.
     pub models: Vec<String>,
+    /// What an administrator calls some of these models of the server, by the models' own names.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub titles: BTreeMap<String, String>,
+    /// Its program, where the workspace's image leaves it to the person to put it there. Nothing where the image has it, and
+    /// where nobody can have it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub program: Option<Program>,
+}
+
+/// A program that a person puts in their own workspace, from its vendor, and takes out again.
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "AgentProgram")]
+pub(crate) struct Program {
+    pub stands: Stands,
+    /// How much of it has come, of a hundred.
+    percent: Option<u8>,
+    /// How much is fetched, and how much of the server's disk it takes.
+    download_megabytes: u32,
+    disk_megabytes: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+#[schemars(inline)]
+pub(crate) enum Stands {
+    Absent,
+    /// It is being fetched. An agent that is installed all the same had it before the workspace was updated.
+    Comes,
+    Here,
+    /// It could not be had, for the reason in `detail`.
+    Failed,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -137,6 +170,7 @@ struct ReportedState {
     /// An older runner sends none.
     #[serde(default)]
     models: UpTo<String, 64>,
+    program: Option<Program>,
 }
 
 /// Each once, from the strictest to the most open.
@@ -218,10 +252,25 @@ impl Report {
         self
     }
 
-    /// The same, with whether an agent that nobody signs in to is there for the account, which only the hub knows.
-    pub(super) fn offers(mut self, agent: Agent, is_offered: bool) -> Self {
-        if let Some(state) = self.agents.get_mut(agent.as_str()) {
-            state.signed_in = Some(state.installed && is_offered);
+    /// The same, where an agent whose program comes again after an update is as it was before: its login is where it was, and
+    /// nobody can ask the program for it yet.
+    pub(crate) fn still_as(mut self, before: &Self) -> Self {
+        for (name, state) in &mut self.agents {
+            if let Some(was) = before.agents.get(name).filter(|was| was.installed && state.comes_again()) {
+                let is = std::mem::replace(state, was.clone());
+                (state.detail, state.detail_said, state.program) = (is.detail, is.detail_said, is.program);
+            }
+        }
+        self
+    }
+
+    /// The same, with the server's models that the account may use, which only the hub knows. The server's AI is there where
+    /// there is any.
+    pub(super) fn offers(mut self, offers: &Offers) -> Self {
+        if let Some(state) = self.agents.get_mut(Agent::Server.as_str()) {
+            state.signed_in = Some(state.installed && !offers.is_empty());
+            state.models = offers.iter().map(|offer| offer.model.to_string()).collect();
+            state.titles = offers.iter().filter_map(|offer| Some((offer.model.to_string(), offer.title.clone()?))).collect();
         }
         self
     }
@@ -236,6 +285,11 @@ impl State {
     /// It can be used, as far as anybody can tell.
     pub fn is_signed_in(&self) -> bool {
         self.installed && self.signed_in == Some(true)
+    }
+
+    /// Its program was there before the workspace was updated, and is fetched again.
+    pub fn comes_again(&self) -> bool {
+        self.installed && self.program.is_some_and(|program| program.stands == Stands::Comes)
     }
 }
 
@@ -257,6 +311,8 @@ impl ReportedState {
             internet_levels: self.internet_levels.0,
             separation_rev: self.separation_rev.0,
             models: models.iter().map(|model| model.to_string()).collect(),
+            titles: BTreeMap::new(),
+            program: self.program,
         }
     }
 }

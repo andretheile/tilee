@@ -1,5 +1,5 @@
-// One account in the administrators' list: who, where their board runs, the switches of the builder and of the server's own
-// AI, "Try again" for a workspace that could not be made, and "Delete".
+// One account in the administrators' list: who, where their board runs, the switch of the builder, "Try again" for a
+// workspace that could not be made, and "Delete".
 
 import { useState } from 'react';
 import { initials } from '../../parts/people.ts';
@@ -8,7 +8,6 @@ import { SwitchRow } from '../../parts/SwitchRow.tsx';
 import { fullTime, relativeTime } from '../../parts/hooks.ts';
 import { t } from '../../i18n/index.ts';
 import { ask, errorSentence, kept, type AdminAccount, type AdminAccounts } from '../../server/index.ts';
-import { AGENT_SERVICES } from '../../shared/index.ts';
 import { DeletePanel } from './DeletePanel.tsx';
 import { actionText, cameText, dayText, setupChip, workspaceText } from './words.ts';
 
@@ -17,8 +16,6 @@ const accounts = kept('GET /api/admin/accounts');
 interface RowProps {
   account: AdminAccount;
   own: boolean;
-  /** Only the accounts that it is given to may use the server's own AI. */
-  choosesModel: boolean;
   now: number;
   /** Its deletion is asked about. */
   open: boolean;
@@ -111,9 +108,9 @@ function Setup({ account, onRetry, onError }: Pick<RowProps, 'account' | 'onRetr
   );
 }
 
-export function AccountRow({ account, own, choosesModel, now, open, onRetry, onOpen, onClose, onDeleted }: RowProps) {
+export function AccountRow({ account, own, now, open, onRetry, onOpen, onClose, onDeleted }: RowProps) {
   const [error, setError] = useState<string | null>(null);
-  const { handle, builder, model } = account;
+  const { handle, builder } = account;
   const at = `@${handle}`;
   const deletable = !own && !account.admin && account.state !== 'deleting';
   return (
@@ -132,15 +129,6 @@ export function AccountRow({ account, own, choosesModel, now, open, onRetry, onO
                 hint={t('With the builder off, a person works with the assistant only: nobody makes or changes tiles for them. Their tiles, data and the builder’s conversation stay.')}
                 on={builder}
                 onTurn={(on) => ask('PUT /api/admin/accounts/{handle}/builder', { handle, body: { on } })}
-                onError={setError}
-              />
-            )}
-            {choosesModel && model !== undefined && (
-              <MayUse
-                label={t('{agent} for {handle}', { agent: AGENT_SERVICES.server, handle: at })}
-                hint={t('Whether this account may use the open model of this server. Switched off, a run that is going ends, and their other AI answers the chat if they have one.')}
-                on={model}
-                onTurn={(on) => ask('PUT /api/admin/accounts/{handle}/model', { handle, body: { on } })}
                 onError={setError}
               />
             )}

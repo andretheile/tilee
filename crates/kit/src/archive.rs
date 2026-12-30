@@ -34,6 +34,9 @@ use crate::{Answer, Refusal};
 pub trait Archived: Default + Serialize + DeserializeOwned + Send + Sync + 'static {
     /// Their names. Each is there in every file.
     const FIELDS: &'static [&'static str];
+    /// Whether a file that an older hub wrote has none of them. Then it is as if [`Default`] was in it, and what the account
+    /// has stays.
+    const IS_NEWER: bool = false;
 
     /// Takes in what is between the accounts.
     fn take_between(&mut self, everyone: &Everyone<'_>, account: &str, with: With) -> Answer<()> {
@@ -358,6 +361,9 @@ impl<T: Archived> Fields for Of<T> {
     }
 
     fn read(&self, file: &mut Map<String, Value>) -> Result<Arc<dyn Fields>, String> {
+        if T::IS_NEWER && !T::FIELDS.iter().any(|name| file.contains_key(*name)) {
+            return Ok(Arc::new(Self(T::default())));
+        }
         let mut own = Map::new();
         for name in T::FIELDS {
             let (name, value) = file.remove_entry(*name).ok_or_else(|| format!("it has no \"{name}\""))?;

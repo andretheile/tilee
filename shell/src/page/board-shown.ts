@@ -1,25 +1,37 @@
 // Whether this browser showed a board when somebody last used it, so that the first script (early.ts) may
-// ask for the board and its code before anybody knows whether there is still a session: right nearly always,
-// and a wrong guess costs a download that is not needed or one that starts a moment later, never more.
+// ask for the board and its code before anybody knows whether there is still a session, and the page is dark from
+// the start where the board is: right nearly always, and a wrong guess costs a download that is not needed or one
+// that starts a moment later, never more.
 
 const STORAGE_KEY = 'board-shown';
 
 /** What showed: the board of an account, or one that is not asked for before the page knows more (a wall's, one without accounts). */
 type Shown = 'account' | 'other';
 
-export function boardShownLast(): Shown | null {
+/** What is kept: `account` or `other`, and `light` or `dark` after it for a board that is always so; empty where nothing is. */
+function kept(): string[] {
   try {
-    const kept = window.localStorage.getItem(STORAGE_KEY);
-    return kept === null ? null : kept === 'account' ? 'account' : 'other';
+    return window.localStorage.getItem(STORAGE_KEY)?.split(' ') ?? [];
   } catch {
-    return null;
+    return [];
   }
 }
 
+export function boardShownLast(): Shown | null {
+  const [shown] = kept();
+  return shown === undefined ? null : shown === 'account' ? 'account' : 'other';
+}
+
+/** Whether that board is always light or always dark, for the page before the board is here; null where it follows the system. */
+export function modeShownLast(): 'light' | 'dark' | null {
+  const mode = kept()[1];
+  return mode === 'light' || mode === 'dark' ? mode : null;
+}
+
 /** Kept once a board is here, taken away (null) on the sign-in page. */
-export function keepBoardShown(shown: Shown | null): void {
+export function keepBoardShown(shown: Shown | null, mode: 'light' | 'dark' | 'auto' = 'auto'): void {
   try {
-    if (shown) window.localStorage.setItem(STORAGE_KEY, shown);
+    if (shown) window.localStorage.setItem(STORAGE_KEY, mode === 'auto' ? shown : `${shown} ${mode}`);
     else window.localStorage.removeItem(STORAGE_KEY);
   } catch {
     // This browser keeps nothing: the board's code is asked for when the board answers.

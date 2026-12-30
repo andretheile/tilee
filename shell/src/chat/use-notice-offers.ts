@@ -12,7 +12,7 @@ import { send } from './sending.ts';
 import type { Asking } from './use-asking.ts';
 import type { Composing } from './use-composing.ts';
 import type { Field } from './use-field.ts';
-import type { Follow } from './use-follow.ts';
+import type { Follow } from '../parts/use-follow.ts';
 import type { Standing } from './use-standing.ts';
 
 interface Of {

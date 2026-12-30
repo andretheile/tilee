@@ -7,12 +7,13 @@
 // page's own (crates/web/src/build.rs). What it asks for is the same module the page imports later, so the
 // browser asks once; and a failed request is the page's to handle (chunks.ts), not this script's.
 
-import { askFirst, boardShownLast } from './page/board-shown.ts';
+import { askFirst, boardShownLast, modeShownLast } from './page/board-shown.ts';
 import { unsignedLanguage } from './i18n/which.ts';
 
 const path = window.location.pathname;
 /** The board's own addresses. One that is missing here only loads a moment later: App.tsx decides. */
 const BOARD = /^\/(?:$|(?:folder|forgot|gallery|invite|lists|login|oauth|reset|settings|shared|signup|welcome|widget)(?:\/|$))/;
+const TALK = /^\/chat(?:\/|$)/;
 const HELP = /^\/(?:help|hilfe)(?:\/|$)/;
 
 const language = unsignedLanguage();
@@ -21,6 +22,13 @@ if (language === 'de') {
   void import('./i18n/said-table.ts').catch(() => {});
 }
 if (BOARD.test(path)) {
+  // This script is nearly always here before anything is painted, so a dark board on a light system does not begin white. The
+  // first paint does not wait for it (`blocking`), as a script that never comes would leave the page empty for good.
+  const mode = modeShownLast();
+  if (mode) {
+    document.documentElement.dataset.mode = mode;
+    document.documentElement.style.colorScheme = mode;
+  }
   void import('./page/BoardApp.tsx').catch(() => {});
   // Its larger half, which the sign-in page does without: where a board showed last, one will again. So the hub is asked
   // for that board too, but not at an address that makes a wall of this browser, or no longer one (wall.ts).
@@ -28,6 +36,7 @@ if (BOARD.test(path)) {
   if (last) void import('./page/SignedIn.tsx').catch(() => {});
   if (last === 'account' && !new URLSearchParams(window.location.search).has('wall')) askFirst();
 }
+if (TALK.test(path)) void import('./page/TalkApp.tsx').catch(() => {});
 if (HELP.test(path)) {
   void import('./help/index.ts').catch(() => {});
   // That language's text of it too. Each import stands alone: the bundler preloads what a statement may

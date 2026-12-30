@@ -15,8 +15,9 @@ use crate::{deletion, invitations, page_accounts, passkeys};
 pub fn commands(net: &Net) -> Commands {
     Commands::new()
         .at(
-            "invite [--handle <handle> [--take-listed]] [--note <text>]",
-            "Print a one-time invite link, valid for 7 days. With --handle the invited person gets exactly that handle; --note says whom it is for, for the \
+            "invite [--handle <handle> [--anew] [--take-listed]] [--note <text>]",
+            "Print a one-time invite link, valid for 7 days. With --handle the invited person gets exactly that handle, and --anew ends the \
+             link that was made for it before, when that was lost; --note says whom it is for, for the \
              administrators' list in the page. Needs a place left (MAX_WORKSPACES); refused while REGISTRATION=closed. A handle that a provisioner's report lists as a \
              workspace, and nothing else holds, is taken only with --take-listed: when that workspace is this person's (after restoring the hub's data from a backup \
              older than it).",

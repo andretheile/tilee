@@ -50,6 +50,7 @@ const ENTRY_ORDER: readonly SettingsEntry[] = [
   'connectors',
   'apps',
   'page-accounts',
+  'server-ai',
   'accounts',
   'new-accounts',
   'proposals',
@@ -100,6 +101,7 @@ export function offeredEntries(here: Here, asked: ShownEntry | null = null, sear
     // Administrators only.
     'new-accounts': admin,
     // Not while acting for a page account: that session is no administrator's for the hub.
+    'server-ai': admin && own,
     accounts: admin && own,
     proposals: admin && board?.galleryProposals === true,
     language: true,

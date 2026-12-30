@@ -66,14 +66,14 @@ export const setNewPassword = async (password: string): Promise<void> => arrive(
 /** A new password from a link that an administrator made. */
 export const resetPassword = async (code: string, password: string): Promise<void> => arrive(await ask('POST /api/password-resets/{code}', { code, body: { password } }));
 
-/** Ends the session in this browser and leaves for the sign-in page. */
-export async function signOut(): Promise<void> {
+/** Ends the session in this browser and leaves for the sign-in page, at `to`. */
+export async function signOut(to = '/'): Promise<void> {
   try {
     await leaving();
     await ask('DELETE /api/session');
   } finally {
     signedOut();
-    navigate('/', { replace: true });
+    navigate(to, { replace: true });
   }
 }
 

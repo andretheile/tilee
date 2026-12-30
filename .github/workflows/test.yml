@@ -45,7 +45,7 @@ concurrency:
 env:
   # As the hub's image is built with (NODE_IMAGE in docker/hub.Dockerfile); pnpm comes from package.json's
   # packageManager, through corepack.
-  NODE_VERSION: 24.22.3
+  NODE_VERSION: 24.24.0
   COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
 
 jobs:
