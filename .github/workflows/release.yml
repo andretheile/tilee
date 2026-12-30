@@ -52,7 +52,8 @@
 # secret is used. Every action is pinned to a commit, its tag beside it, and BuildKit, the builder's own
 # image, by its digest, its version beside it (docker/README.md, "Raising a version").
 #
-# One more image is one more `part` in "build" and in "publish", and its name in scripts/official-build and trivy.yml.
+# One more image is one more `part` in "build" and in "publish", and its name in scripts/official-build and
+# .github/actions/known-holes.
 # At the very first push of a new image GitHub may refuse one of the two architectures ("denied") while
 # the other one's push makes the package: run the workflow again. Should the new package be private,
 # "check" fails until its owner makes it public in the package's settings.
