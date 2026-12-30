@@ -59,7 +59,7 @@ jobs:
       - name: Look
         env:
           REGISTRY: ghcr.io/${{ github.repository_owner }}
-          PUBLISHED: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+          PUBLISHED: true
         run: |
           mkdir -p "$RUNNER_TEMP"/trivy/{cache,tmp,found}
           docker pull --quiet "$TRIVY_IMAGE"
@@ -87,6 +87,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/trivy/found"
           jq -r '"\(input_filename | rtrimstr(".sarif")): \([.runs[].results[]?] | length)"' *.sarif | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -r '(input_filename | rtrimstr(".sarif")) as $n | .runs[] | (.tool.driver.rules // []) as $r | [.results[]? | $r[.ruleIndex].name] | group_by(.) | map("\($n) \(.[0]) \(length)") | .[]' *.sarif
           echo "holes=$(jq -s '[.[].runs[].results[]?] | length' *.sarif)" >> "$GITHUB_OUTPUT"
       - name: Which ones, on the page Security
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
