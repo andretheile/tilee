@@ -69,7 +69,7 @@ export const HELP_DEPENDS: Record<HelpPartId, readonly (keyof HelpFacts)[]> = {
   look: [],
   wall: [],
   account: ['mail', 'telegram', 'devices', 'passkeys', 'registration', 'ownComputer', 'terms', 'apps', 'otherServers'],
-  'own-computer': ['ownComputer', 'managedOnRequest'],
+  'own-computer': ['ownComputer', 'managedOnRequest', 'serverAi'],
   keyboard: [],
   'who-reads-what': ['mail', 'telegram', 'devices', 'voice', 'ownComputer', 'serverAi', 'otherServers', 'events'],
   'more-help': ['mail', 'registration', 'privacy', 'imprint'],

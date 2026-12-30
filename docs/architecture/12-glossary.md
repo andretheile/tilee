@@ -27,6 +27,7 @@ What words mean here. In the page, some have a German name beside them.
 | **News** | What one area of the hub tells the others: that something happened |
 | **Page** | The web page of the board. A person's **public page** shows some of their tiles to everybody |
 | **Page account** | An account without a sign-in of its own, for a club for example, which people manage |
+| **Plain chat** | The page at `/chat` that only talks with a model of the server and knows nothing of the board |
 | **Proposal** | Contents, a routine or a package an agent would like, waiting for a yes |
 | **Provisioner** | The program that makes workspaces |
 | **Published** | The last commit of a board, which others see; of a withheld tile, the version before |
@@ -36,11 +37,14 @@ What words mean here. In the page, some have a German name beside them.
 | **Run** | One answer of an agent, from its start to its end, with a token of its own |
 | **Runner** | The program in a workspace that talks to the hub |
 | **Script** | A small program of a tile's that fetches its data, without an AI |
+| **Server AI** | The AI that a server has for its people, with one model or several: open ones, on the server or on a computer at home, and paid ones. Nobody signs in to it |
 | **Share** | A right of somebody's to a tile: to look, or to change what is in it |
 | **Site** | A static website that an account publishes |
 | **Stage** | A server that follows a branch: `dev.tilee.app`, `tilee.app` |
 | **Starter** | A ready-made tile that comes with Tilee |
 | **Tile** | An app on a board: a card at rest, and the whole of it opened. `widget` in files, code and the API |
+| **Tilee Server** | The program with which somebody without a terminal sets up a Tilee at home and looks after it. In code the installer |
+| **`tilee-ai`** | The program on a computer at home that has one of the server's models |
 | **Today** | The strip on top of a board with what matters today. `Now` in older code |
 | **Trigger** | A request of the hub's to a runner, on the stream the runner holds open |
 | **View** | One of a board's two states on the hub: draft or published |

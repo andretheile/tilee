@@ -4,17 +4,21 @@
 //   pnpm films -g build        this one
 //   DRAFT=1 pnpm films         only a sheet of pictures of each, to look at
 //
-// They land in e2e/films/out/. By hand, the README's GIFs are copied to docs/media/, and the .small
+// `chat` is one picture and no film. They land in e2e/films/out/. By hand, the README's GIFs and that picture are copied to docs/media/, and the .small
 // files of those in the documentation pages (/help/tiles) to shell/src/clips/. It needs ffmpeg. The
 // people and their boards are made up, and a stand-in plays the AI.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Browser, Page } from '@playwright/test';
+import type { ServerModels } from '../../shell/src/server/api.ts';
 import { DEFAULT_THEME, themeBase } from '../../shell/src/shared/theme.ts';
-import { TEMPLATE_WORKSPACE } from '../support/hub.ts';
+import { ModelStandIn } from '../api/support/model-stand-in.ts';
+import { startServerHub, TEMPLATE_WORKSPACE } from '../support/hub.ts';
 import { day, notedPage } from '../support/known-pages.ts';
-import { expect, frame, pinned, test } from '../support/server.ts';
+import { modelComputer } from '../support/model-computer.ts';
+import { api } from '../support/page.ts';
+import { createAccount, expect, frame, pinned, serverWorld, signIn, test } from '../support/server.ts';
 import { ask, card, message, MISSING, pieces } from './contribute.ts';
 import { Film, type Screen } from './film.ts';
 import { answers, board, DESK, doing, gate, open, person, rest, tile, type Run } from './people.ts';
@@ -522,4 +526,56 @@ test('contribute', async ({ world, server, browser }) => {
     await film.show(3000);
   });
   for (const page of [sam.page, noor.page, ...cards]) await page.context().close();
+});
+
+test('chat', async ({ browser }, testInfo) => {
+  const talks = [
+    ['Fractions for Mila', 'How do I explain fractions to a child of nine?', 'Cut a pizza: half of it is as much as two quarters.'],
+    ['Pancakes for six', 'What do I need for pancakes for six people?', '500 g of flour, 1 l of milk and 6 eggs.'],
+    ['Paint for the old door', 'Which paint fits an old wooden door?', 'Chalk paint covers well and dries fast:\n\n1. **Sand** the door and wipe off the dust.\n2. Two thin coats, with four hours between them.\n3. Seal it with **wax**, as it is touched a lot.\n\nHalf a litre is enough for both sides.'],
+  ] as const;
+  const model = await ModelStandIn.start();
+  model.answers = (question) => talks.find(([, asked]) => asked === question)![2];
+  const { hub, stop } = await startServerHub({ ADMINS: 'kim' });
+  try {
+    await createAccount(hub, 'kim', 'Kim');
+    await createAccount(hub, 'alex', 'Alex');
+    await serverWorld(browser, hub, async () => {
+      const [desk, phone] = await Promise.all(([['kim', { width: 860, height: 580 }], ['alex', { width: 340, height: 640 }]] as const).map(async ([handle, viewport]) => {
+        const context = await browser.newContext({ baseURL: hub.url, viewport, deviceScaleFactor: handle === 'alex' ? 3 : 2, colorScheme: 'light', reducedMotion: 'reduce' });
+        await signIn(context, hub, handle);
+        return context.newPage();
+      })) as [Page, Page];
+      // Two computers at home, each with a model that has a name for the family.
+      for (const [name, called, served] of [['PC in the study', 'Family AI', 'muse-glimmer-1.5-30b'], ['Mac mini', 'Homework AI', 'qwen3.5-9b']] as const) {
+        const { code } = (await api(desk, hub.url, 'POST', '/api/admin/models/computer')).body as { code: string };
+        (await modelComputer(hub, code, name, model.env.MODEL_URL)).does({ is: 'serving', model: served, context: 65_536 });
+        await expect(async () => {
+          const { models } = (await api(desk, hub.url, 'GET', '/api/admin/models')).body as ServerModels;
+          const { id } = models.find(({ model }) => model === served)!;
+          expect((await api(desk, hub.url, 'PUT', `/api/admin/models/${id}`, { title: called, forChosen: false })).status).toBe(200);
+        }).toPass({ timeout: 10_000 });
+      }
+      await desk.goto('/chat');
+      for (const [title, question, answer] of talks) {
+        model.title = title;
+        await desk.getByRole('button', { name: 'New conversation' }).first().click();
+        await desk.getByRole('textbox', { name: 'Message' }).fill(question);
+        await desk.getByRole('button', { name: 'Send', exact: true }).click();
+        await expect(desk.locator('.talk-line[data-role="answer"]')).toContainText(answer.slice(0, 12));
+        await expect(desk.getByRole('link', { name: title })).toBeVisible();
+      }
+      await phone.goto('/chat');
+      await phone.getByRole('button', { name: /^Model:/ }).click();
+      await expect(phone.getByRole('menuitemradio')).toHaveCount(2);
+      const film = new Film(browser, 'chat', [{ page: desk, x: 50, y: 48, w: 1280 }, { page: phone, x: 1396, y: 48, w: 460, phone: true }]);
+      film.say('A chat for the whole family, answered by a PC at home.');
+      await film.show(400);
+      await film.picture();
+      for (const page of [desk, phone]) await page.context().close();
+    }, testInfo);
+  } finally {
+    await stop();
+    await model.close();
+  }
 });
