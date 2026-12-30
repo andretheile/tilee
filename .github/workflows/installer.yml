@@ -26,6 +26,11 @@ on:
         type: boolean
         default: false
   workflow_call:
+    inputs:
+      program:
+        description: On the Mac build the program for a computer at home too
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -53,7 +58,7 @@ jobs:
           - { system: Linux on x86-64, runner: ubuntu-24.04 }
           - { system: Linux on arm64, runner: ubuntu-24.04-arm }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    timeout-minutes: ${{ inputs.program && matrix.system == 'macOS' && 45 || 20 }}
     defaults:
       run:
         shell: bash
@@ -79,6 +84,16 @@ jobs:
         with:
           name: installer-${{ matrix.runner }}
           path: out/*
+          if-no-files-found: error
+          retention-days: 7
+      # Often GitHub has one Mac free and not a second, so for a release one builds both.
+      - if: inputs.program && runner.os == 'macOS'
+        uses: ./.github/actions/ai-at-home
+      - if: inputs.program && runner.os == 'macOS'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ai-at-home-macOS
+          path: ai/*
           if-no-files-found: error
           retention-days: 7
 
