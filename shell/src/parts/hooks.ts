@@ -56,6 +56,12 @@ export function revealNextLook(): void {
   revealUntil = performance.now() + REVEAL_WITHIN_MS;
 }
 
+/** Tells the device the colour around the page, which it may give the bar with the clock: the body's own (--page-edge). */
+export function showPageEdge(): void {
+  const colour = getComputedStyle(document.body).backgroundColor;
+  for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.setAttribute('content', colour);
+}
+
 /**
  * Puts the tokens on the shell's own root as the same CSS variables widgets get, and the style, font
  * size and tile translucency as attributes and variables the stylesheet reads.
@@ -107,6 +113,7 @@ export function useApplyTheme(tokens: ThemeTokens, known = true, standard = fals
         root.style.removeProperty('--tile-fill');
         root.style.removeProperty('--tile-backdrop');
       }
+      showPageEdge();
     };
 
     applyNewest = apply;

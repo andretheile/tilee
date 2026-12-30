@@ -1,9 +1,10 @@
 // The list of conversations, the newest first, with what can be done to one, and at its foot who is signed in.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BoardMark, CloseIcon, MoreIcon, NewTalkIcon, PencilIcon, SignOutIcon, TrashIcon } from '../parts/icons.tsx';
 import { Head, useModal } from '../parts/Dialog.tsx';
 import { MenuPopover, type MenuEntry } from '../parts/MenuPopover.tsx';
+import { showPageEdge } from '../parts/hooks.ts';
 import { initials } from '../parts/people.ts';
 import { LoadingRows } from '../parts/Skeleton.tsx';
 import { signOut, useAccount } from '../entry/index.ts';
@@ -37,6 +38,8 @@ interface Props {
 
 export function TalkList({ all, open, isOpen, onGo, onClose }: Props) {
   const [removing, setRemoving] = useState<Talk | null>(null);
+  // The list and the conversation have a ground of their own each.
+  useLayoutEffect(showPageEdge, [isOpen]);
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();

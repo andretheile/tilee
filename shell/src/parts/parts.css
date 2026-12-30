@@ -22,7 +22,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px 16px;
-  padding: calc(var(--pad) * 0.9) 0 calc(var(--pad) * 0.75);
+  padding: max(calc(var(--pad) * 0.9), var(--clock-room)) 0 calc(var(--pad) * 0.75);
 }
 
 .topbar-heading {
@@ -212,7 +212,7 @@
 .reach-banner {
   position: fixed;
   top: 10px;
-  top: max(10px, env(safe-area-inset-top));
+  top: max(10px, var(--clock-room), env(safe-area-inset-top));
   left: 50%;
   z-index: 1000;
   display: flex;
@@ -1774,7 +1774,7 @@ a.menu-item {
   align-items: center;
   justify-content: space-between;
   min-height: 44px;
-  padding: calc(var(--pad) * 0.9) 0 calc(var(--pad) * 0.75);
+  padding: max(calc(var(--pad) * 0.9), var(--clock-room)) 0 calc(var(--pad) * 0.75);
   font-size: var(--fs-title);
 }
 
