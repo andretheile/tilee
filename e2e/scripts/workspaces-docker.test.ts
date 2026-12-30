@@ -340,10 +340,11 @@ const base = 'http://127.0.0.1:4499/control';
     expect(r.out).toMatch(new RegExp(`${a}: updated in \\d+ s, with memory 2g, cpus 2, pids 1024, allowance 8g; signed in as before: none`));
     expect(r.out).toMatch(new RegExp(`${b}: updated in \\d+ s, with memory 1536m, cpus 1.5, pids 700, allowance 3g; signed in as before: none`));
     expect(r.out.indexOf(`${a}: updated`)).toBeLessThan(r.out.indexOf(`${b}: updated`));
-    // Woken before anything else, then updated as the others.
+    // Woken once a, which runs, is done, then updated as the others, before the busy one is tried again.
     expect(r.out).toContain(`${c}: asleep: woken through the hub (awake); it is updated in its turn and falls asleep again by itself`);
-    expect(r.out.indexOf(`${c}: asleep: woken`)).toBeLessThan(r.out.indexOf(`${a}: updated`));
+    expect(r.out.indexOf(`${a}: updated`)).toBeLessThan(r.out.indexOf(`${c}: asleep: woken`));
     expect(r.out).toMatch(new RegExp(`${c}: updated in \\d+ s`));
+    expect(r.out.indexOf(`${c}: updated`)).toBeLessThan(r.out.indexOf(`${b}: updated`));
     expect(r.out).toContain(`asleep, woken through the hub for the update (they fall asleep again by themselves): ${c}`);
     const woken = inspect('container', `board-ws-${c}`);
     expect(woken.Image).toBe(secondId);
