@@ -3,7 +3,7 @@
 
 import { useId, useRef } from 'react';
 import { useAction } from '../parts/action.ts';
-import { GRADIENTS } from './Backdrop.tsx';
+import { GRADIENTS } from './gradients.ts';
 import { Hint } from '../parts/Hint.tsx';
 import { ImageIcon, SpinnerIcon, TrashIcon } from '../parts/icons.tsx';
 import { errorSentence, HubError } from '../server/index.ts';

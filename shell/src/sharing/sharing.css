@@ -836,7 +836,7 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: calc(var(--pad) * 0.9) 0 calc(var(--pad) * 0.7);
+  padding: max(calc(var(--pad) * 0.9), var(--clock-room)) 0 calc(var(--pad) * 0.7);
 }
 
 .page-identity {
@@ -938,7 +938,7 @@
 .page-view[data-full] .page-head {
   flex: none;
   gap: 10px;
-  padding: 8px var(--pad);
+  padding: max(8px, var(--clock-room)) var(--pad) 8px;
   border-bottom: 1px solid var(--board-border);
   background: var(--tile-fill, var(--board-surface));
 }
@@ -1018,7 +1018,7 @@
 
 .explore-page {
   max-width: 880px;
-  padding-top: calc(var(--pad) * 1.2);
+  padding-top: max(calc(var(--pad) * 1.2), var(--clock-room));
 }
 
 .explore-list {

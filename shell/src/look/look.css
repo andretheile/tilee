@@ -376,6 +376,21 @@
   pointer-events: none;
 }
 
+/*
+ * Under an iPhone's clock (parts/base.css) there is one colour and no gradient or picture: the layer begins in that colour
+ * and becomes itself where iOS blurs, so that no edge shows. `--out` is how far a blurred layer reaches past the window.
+ */
+.board-backdrop::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 1;
+  height: calc(var(--out, 0px) + var(--clock-room));
+  background-image: linear-gradient(var(--page-edge, var(--board-bg)) var(--out, 0px), transparent);
+}
+
 /* dim: the page colour over the picture or gradient, from 0 to 0.7. */
 .board-backdrop::after {
   content: '';
