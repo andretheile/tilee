@@ -169,7 +169,8 @@ until [ "$(psql -XAtc "select count(*) from pg_stat_activity where usename = 'sc
     expect(await workspace.ended).not.toBe(0);
     expect(workspace.logged('db.server-ended')).toHaveLength(1);
     await workspace.start();
-    expect(await sql('select 1')).toBe('1\n');
+    // The workspace is connected before its database answers, which first reads again what the killed one left.
+    expect(await waitFor(() => sql('select 1').catch(() => false as const))).toBe('1\n');
   });
 
   test('is there for a tile that connects a service', async () => {
