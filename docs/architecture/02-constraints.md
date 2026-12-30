@@ -7,7 +7,7 @@ What was given, and what every solution has to live with. What we chose ourselve
 | Constraint | What follows |
 |---|---|
 | **People bring their own agent**: Claude Code, Codex, GitHub Copilot CLI, Grok Build, the Antigravity CLI or OpenCode, each a command-line program with a sign-in for its vendor | They run as they are, in a Linux container, and change without notice. Each one's peculiarities are kept in one adapter |
-| **No vendor's program is passed on** | The published workspace image holds no agent. A server that wants them builds the image itself |
+| **Most vendors' programs may not be passed on** | The published workspace image holds OpenCode alone, whose licence allows it. Each person has the others installed in their own workspace, or a server builds the image with them itself |
 | **A tile is a page somebody else wrote**, and it runs in the browsers people have | What a tile may do is what a browser's sandbox and policy can enforce. A gap there, such as WebRTC, stays open |
 | **A server is a 64-bit Linux machine with Docker**, x86-64 or arm64, with Docker Engine 26 and Compose 2.26 or later | No Kubernetes, no cloud service that has to be there. A Raspberry Pi counts as a server |
 | **Two host names**, one for the page and one for the tiles | A tile's origin is never the page's |

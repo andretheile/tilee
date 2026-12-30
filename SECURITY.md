@@ -16,6 +16,8 @@ This is a small project without a bug bounty. Reports are answered as soon as we
 - The tile sandbox: anything that lets a tile, a shared or public view, another account or a workspace reach what it should not.
 - What the hub takes from outside: a tile idea fetched from a gallery, a publish from another repository, and what a workspace sends, including one on its person's own computer.
 - The workspace image and the runner (`docker/`, `crates/runner/`, `crates/workspace/`, `workspace-template/bin/board`), including the separate Unix users inside a workspace and what each agent CLI can reach; the provisioner (`crates/provisioner/`), the embedding service (`embed/`) and the server's scripts (`scripts/`).
+- The server's own AI (`crates/model/`), the plain chat (`crates/talk/`) and `tilee-ai` (`crates/ai/`): who may ask a model, what a run's key opens, and what the hub can have a computer at home do.
+- Tilee Server (`crates/installer/`) and the ready server (`docker/server.Dockerfile`): who gets to its page, and what it fetches and starts.
 - A security statement in this repository's documents that is not true.
 
 ## Out of scope

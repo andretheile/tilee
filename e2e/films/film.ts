@@ -246,6 +246,13 @@ export class Film {
     return sharp(grounds.get(screens)!.get(caption)!).composite(layers).removeAlpha().raw().toBuffer();
   }
 
+  /** What stands at the end, as one picture (`<name>.png`), for a story that needs no film. */
+  async picture(): Promise<void> {
+    fs.mkdirSync(OUT, { recursive: true });
+    const pixels = await this.#draw(await this.#grounds(), this.#cuts.at(-1)!);
+    await sharp(pixels, { raw: { width: WIDTH, height: HEIGHT, channels: 3 } }).png({ palette: true, quality: 90, effort: 10 }).toFile(path.join(OUT, `${this.#name}.png`));
+  }
+
   /** Draws every picture and writes the film. */
   async write(): Promise<void> {
     fs.mkdirSync(OUT, { recursive: true });

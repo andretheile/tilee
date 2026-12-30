@@ -1,9 +1,8 @@
 // The AI that a server has of its own, on the page: it is a new person's without a question and without a sign-in; the
 // settings show it beside the AIs that a person connects, without what belongs to a sign-in; an administrator says of each
 // of its models whether everyone may use it, or whom, connects a computer at home that has one, and adds one to pay for. The
-// fake runner plays the workspace,
-// and a few lines here that computer; the hub's own tests hold what a run may ask of the model and how the computer answers
-// (crates/model, crates/chat, crates/ai).
+// fake runner plays the workspace, and support/model-computer.ts that computer; the hub's own tests hold what a run may ask
+// of the model and how the computer answers (crates/model, crates/chat, crates/ai).
 
 import type { Browser, Page } from '@playwright/test';
 import { firstStepsKey } from '../../shell/src/entry/first-visit/marks.ts';
@@ -11,6 +10,7 @@ import { KEY, ModelStandIn } from '../api/support/model-stand-in.ts';
 import type { AgentState } from '../support/fake-runner.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { openAgents, openSetting } from '../support/menu.ts';
+import { modelComputer } from '../support/model-computer.ts';
 import { fitsWidth } from '../support/page.ts';
 import { boardFiles, createAccount, expect, serverWorld, test as base, type World } from '../support/server.ts';
 
@@ -218,36 +218,6 @@ test('an administrator lets everyone use it, or only the accounts that they choo
   await expect(cleo).toBeVisible();
 });
 
-/** What `tilee-ai` does on a computer at home, as far as the page sees it: it comes with a code and then says what it does. */
-async function computer(server: ServerHub, code: string, name: string) {
-  const asks = async (path: string, body: object, token = '', signal?: AbortSignal) => {
-    const answer = await fetch(`${server.url}/api/model/computer${path}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) },
-      body: JSON.stringify({ ...body, speaks: 1 }),
-      signal,
-    });
-    return { status: answer.status, body: (await answer.json()) as { token: string } };
-  };
-  const came = await asks('', { secret: code.split('/computer/')[1], name });
-  expect(came.status).toBe(200);
-  let line = new AbortController();
-  return {
-    /** Holds a line that says this until it says something else. */
-    does(does: object) {
-      line.abort();
-      line = new AbortController();
-      const { signal } = line;
-      void (async () => {
-        while (!signal.aborted) if ((await asks('/line', { does, answers: [] }, came.body.token, signal)).status !== 200) return;
-      })().catch(() => undefined);
-    },
-    /** What the server says to it now. */
-    line: () => asks('/line', { does: { is: 'starting', model: MODEL }, answers: [] }, came.body.token),
-    off: () => line.abort(),
-  };
-}
-
 test('an administrator connects a computer at home that has the AI, and sees how far it is', async ({ browser }, testInfo) => {
   const { hub: server, stop } = await startServerHub({ ADMINS: 'chief' });
   try {
@@ -275,7 +245,7 @@ test('an administrator connects a computer at home that has the AI, and sees how
         await page.screenshot({ path: testInfo.outputPath('add-a-computer.png') });
 
         // The steps go as soon as somebody followed them, and the computer is one of the models instead, open.
-        const home = await computer(server, code, 'Chief’s PC');
+        const home = await modelComputer(server, code, 'Chief’s PC');
         await expect(adds).toHaveCount(0);
         const row = page.getByRole('list', { name: 'Models' }).locator('.account-row');
         await expect(row).toContainText('Chief’s PC');
