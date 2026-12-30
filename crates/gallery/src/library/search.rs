@@ -1,7 +1,8 @@
 //! What fits a request in somebody's own words: of the library for whoever looks through the gallery, and of their own
 //! tiles too for their builder, so that it builds nothing that is there.
 //!
-//! It is found by what the request means, as long as that can be said for all there is, and else by its words.
+//! It is found by what the request means, as long as that can be said for all there is, and by its words. What means the
+//! same comes first. A single word often means too little to come close to a tile, even to one that is called so.
 
 use std::collections::HashSet;
 use std::sync::{Arc, LazyLock};
@@ -33,8 +34,8 @@ pub struct Search {
     own: Option<Arc<Board>>,
 }
 
-/// How it was searched.
-#[derive(Clone, Copy, Serialize, JsonSchema)]
+/// How it was searched, and how something was found. What means the same fits better than what only has the words.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 #[schemars(inline)]
 pub enum By {
@@ -45,7 +46,8 @@ pub enum By {
 /// Something that fits.
 pub struct Match<'a> {
     pub what: What<'a>,
-    /// How well, compared with the others that were found.
+    by: By,
+    /// How well, compared with the others that were found the same way.
     fit: f64,
 }
 
@@ -79,21 +81,16 @@ impl Search {
         if self.near.is_some() { By::Meaning } else { By::Words }
     }
 
-    /// How well a match fits, as far as that says something to others: by words it is only an order.
-    pub fn score(&self, one: &Match<'_>) -> Option<f64> {
-        self.near.as_ref().map(|_| (one.fit * 1000.0).round() / 1000.0)
-    }
-
     /// The best of what fits, at most so many. An entry is left out when a tile that was taken from it fits too.
     pub fn best(&self, most: usize) -> Vec<Match<'_>> {
-        let mut found: Vec<_> = match &self.near {
-            Some(near) => self.near(near).map(|one| (one.what.place(), one)).collect(),
-            None => self.by_words().map(|one| (one.what.place(), one)).collect(),
-        };
+        let near = self.near.iter().flat_map(|near| self.near(near));
+        let mut found: Vec<_> = near.map(|one| (one.what.place(), one)).collect();
+        let is_near: HashSet<_> = found.iter().map(|(place, _)| place.clone()).collect();
+        found.extend(self.by_words().map(|one| (one.what.place(), one)).filter(|(place, _)| !is_near.contains(place)));
         let from = |(_, one): &(_, Match<'_>)| if let What::Own(_, tile) = one.what { Some(tile.manifest.from.as_ref()?.entry.clone()) } else { None };
         let taken: HashSet<_> = found.iter().filter_map(from).collect();
         found.retain(|((is_entry, name), _)| !(*is_entry && taken.contains(name)));
-        found.sort_by(|(a, better), (b, worse)| worse.fit.total_cmp(&better.fit).then_with(|| a.cmp(b)));
+        found.sort_by(|(a, better), (b, worse)| better.by.cmp(&worse.by).then_with(|| worse.fit.total_cmp(&better.fit)).then_with(|| a.cmp(b)));
         found.into_iter().take(most).map(|(_, one)| one).collect()
     }
 
@@ -101,9 +98,9 @@ impl Search {
     fn near<'a>(&'a self, near: &'a Near) -> impl Iterator<Item = Match<'a>> {
         let own = near.own.iter().filter_map(|(name, fit)| {
             let (name, tile) = self.own.as_ref()?.tiles.get_key_value(name)?;
-            Some(Match { what: What::Own(name, tile), fit: *fit })
+            Some(Match { what: What::Own(name, tile), by: By::Meaning, fit: *fit })
         });
-        own.chain(near.library.iter().filter_map(|(id, fit)| Some(Match { what: What::Entry(self.shelf.get(&id.parse().ok()?)?), fit: *fit })))
+        own.chain(near.library.iter().filter_map(|(id, fit)| Some(Match { what: What::Entry(self.shelf.get(&id.parse().ok()?)?), by: By::Meaning, fit: *fit })))
     }
 
     /// What has every word of the request that counts. What has more of them in its title fits better.
@@ -111,7 +108,14 @@ impl Search {
         let words = words(&self.request);
         let own = self.own.iter().flat_map(|board| &board.tiles).map(|(name, tile)| What::Own(name, tile));
         let all = own.chain(self.shelf.entries().iter().map(What::Entry)).take(if words.is_empty() { 0 } else { usize::MAX });
-        all.filter_map(move |what| Some(Match { what, fit: what.count(&words)? }))
+        all.filter_map(move |what| Some(Match { what, by: By::Words, fit: what.count(&words)? }))
+    }
+}
+
+impl Match<'_> {
+    /// How well it fits, as far as that says something to others: by words it is only an order.
+    pub fn score(&self) -> Option<f64> {
+        (self.by == By::Meaning).then(|| (self.fit * 1000.0).round() / 1000.0)
     }
 }
 
