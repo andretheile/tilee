@@ -200,6 +200,7 @@ describe('the release workflow, the script and the hub name the same things', ()
     expect(workflow).toContain('/tilee-${{ matrix.part }}');
     expect(read('scripts/official-build')).toContain(`${parts.join(' | ')}) parts+=`);
     expect(read('crates/sharing/src/servers/build.rs')).toContain(`"${HUB_NAME}"`);
+    expect(read('.github/actions/known-holes/action.yml'), 'looked at every night').toContain(`for part in ${parts.join(' ')}; do`);
   });
 
   it('the page asks for the programs for a computer at home that a release has', () => {
