@@ -428,33 +428,31 @@ RUN if [ "${WITH_COPILOT}" = "1" ]; then \
     fi
 
 # OpenCode (https://github.com/anomalyco/opencode, MIT), the agent that works with an open model of
-# the server's own and with any provider a person has a key for: the release's one program for Linux
-# (Bun's runtime with its code inside) at its fixed version, checked against the SHA-256 the release
-# publishes (GitHub's digest of the asset, `gh api repos/anomalyco/opencode/releases/tags/v1.19.6`);
-# for amd64 the "baseline" build, which needs no AVX2. npm's package would run an install script as
-# root and fetch the program without a checksum of ours. Installed as root's /opt/opencode/opencode,
-# mode 0755, on no search path, so it never updates itself: `opencode` is the image's program in
-# front of it (crates/workspace/src/stand_ins.rs, linked below), which sets OpenCode's switches for
-# every start. Its version, asked as `nobody` with a throwaway home, goes into /opt/board/agent-clis.txt
-# with the program's checksum.
-ARG OPENCODE_VERSION=1.19.6
-ARG OPENCODE_SHA256_AMD64=8443113b3f3dfebf8b0fa91c4377e5519a62b9231732d9344a5df001e4a852b3
-ARG OPENCODE_SHA256_ARM64=5b68c1f4c5e75b4134e664cc8f36d634d64208d4fcfe5bcf3b48bab699c2dbac
+# the server's own and with any provider a person has a key for: its one program for Linux (Bun's
+# runtime with its code inside) at its fixed version, from the npm package that holds nothing else,
+# checked against the recorded SHA-256 of that package; for amd64 the "baseline" build, which needs
+# no AVX2. The package `@opencode/cli` in front of it would run an install script as root and fetch
+# the program without a checksum of ours. Installed as root's /opt/opencode/opencode, mode 0755, on
+# no search path, so it never updates itself: `opencode` is the image's program in front of it
+# (crates/workspace/src/opencode.rs, linked below), which sets OpenCode's switches for every start.
+# Its version, asked as `nobody` with a throwaway home, goes into /opt/board/agent-clis.txt with the
+# program's checksum.
+ARG OPENCODE_VERSION=2.6.7
+ARG OPENCODE_SHA256_AMD64=c25f16a0ccd911d9f84ebb672b6dfb6504479d0458e3238c27840624c17af2a8
+ARG OPENCODE_SHA256_ARM64=844e642c5e194f58e0fa30d975edf222ba16549f449a51b726377f034640d5c7
 RUN if [ "${WITH_OPENCODE}" = "1" ]; then \
       case "$(dpkg --print-architecture)" in \
-        amd64) file=opencode-linux-x64-baseline.tar.gz; sum="${OPENCODE_SHA256_AMD64}" ;; \
-        arm64) file=opencode-linux-arm64.tar.gz; sum="${OPENCODE_SHA256_ARM64}" ;; \
+        amd64) name=cli-linux-x64-baseline; sum="${OPENCODE_SHA256_AMD64}" ;; \
+        arm64) name=cli-linux-arm64; sum="${OPENCODE_SHA256_ARM64}" ;; \
         *) echo "no OpenCode for $(dpkg --print-architecture)" >&2; exit 1 ;; \
       esac \
-   && curl -fsSL "https://github.com/anomalyco/opencode/releases/download/v${OPENCODE_VERSION}/${file}" -o /tmp/opencode.tar.gz \
-   && echo "${sum}  /tmp/opencode.tar.gz" | sha256sum -c --quiet - \
-   && tar -tvzf /tmp/opencode.tar.gz \
-   && mkdir /tmp/opencode && tar -xzf /tmp/opencode.tar.gz -C /tmp/opencode \
-   && bin="$(find /tmp/opencode -type f -name opencode | head -n 1)" \
-   && [ -n "${bin}" ] \
+   && curl -fsSL "https://registry.npmjs.org/@opencode/${name}/-/${name}-${OPENCODE_VERSION}.tgz" -o /tmp/opencode.tgz \
+   && echo "${sum}  /tmp/opencode.tgz" | sha256sum -c --quiet - \
+   && tar -tvzf /tmp/opencode.tgz \
+   && mkdir /tmp/opencode && tar -xzf /tmp/opencode.tgz -C /tmp/opencode package/bin/opencode \
    && install -d -m 0755 -o root -g root /opt/opencode \
-   && install -m 0755 -o root -g root "${bin}" /opt/opencode/opencode \
-   && rm -rf /tmp/opencode /tmp/opencode.tar.gz \
+   && install -m 0755 -o root -g root /tmp/opencode/package/bin/opencode /opt/opencode/opencode \
+   && rm -rf /tmp/opencode /tmp/opencode.tgz \
    && home="$(mktemp -d)" && chown nobody:nogroup "${home}" \
    && out="$(setpriv --reuid=nobody --regid=nogroup --clear-groups env -i HOME="${home}" TMPDIR="${home}" PATH=/usr/bin:/bin OPENCODE_DISABLE_MODELS_FETCH=true OPENCODE_DISABLE_AUTOUPDATE=true /opt/opencode/opencode --version </dev/null 2>/dev/null | tail -n 1)" \
    && rm -rf "${home}" \
@@ -582,10 +580,11 @@ COPY docker/antigravity/agents/ /opt/board/antigravity/agents/
 # workspace), which sets these values but removes nothing another file named: the switches that the
 # image's `opencode` program sets are what keep the repository out.
 # Both root's, which no user of the workspace can change; the folder holds the .gitignore OpenCode
-# would otherwise try to write there. board-opencode-home clears what
+# would otherwise try to write there, and service.json, which has it start no server that stays: each
+# start has one of its own and ends it. board-opencode-home clears what
 # it would still read from its home. Its licence goes wherever the image goes.
 COPY docker/opencode/opencode.json /etc/opencode/
-COPY docker/opencode/opencode.json /opt/board/opencode/xdg/opencode/
+COPY docker/opencode/opencode.json docker/opencode/service.json /opt/board/opencode/xdg/opencode/
 COPY docker/opencode/LICENSE /opt/board/opencode/
 # For Grok Build: its system requirements (docker/grok/requirements.toml), root's, which it reads at
 # every start whoever starts it. board-grok-home clears what it would still read from its
@@ -597,8 +596,8 @@ COPY docker/grok/requirements.toml /etc/grok/
 COPY docker/postgres/ /etc/board/db/
 RUN chown -R root:root /etc/board && chmod 0755 /etc/board /etc/board/db && chmod 0644 /etc/board/db/* \
  && printf 'node_modules\npackage.json\npackage-lock.json\nbun.lock\n.gitignore\n' > /opt/board/opencode/xdg/opencode/.gitignore \
- && chown -R root:root /etc/opencode /opt/board/opencode && chmod 0755 /etc/opencode /opt/board/opencode /opt/board/opencode/xdg /opt/board/opencode/xdg/opencode && chmod 0644 /etc/opencode/opencode.json /opt/board/opencode/xdg/opencode/opencode.json /opt/board/opencode/xdg/opencode/.gitignore \
- && python3 -I -c 'import json, sys; [json.load(open(f)) for f in sys.argv[1:]]' /etc/opencode/opencode.json /opt/board/opencode/xdg/opencode/opencode.json \
+ && chown -R root:root /etc/opencode /opt/board/opencode && chmod 0755 /etc/opencode /opt/board/opencode /opt/board/opencode/xdg /opt/board/opencode/xdg/opencode && chmod 0644 /etc/opencode/opencode.json /opt/board/opencode/xdg/opencode/*.json /opt/board/opencode/xdg/opencode/.gitignore \
+ && python3 -I -c 'import json, sys; [json.load(open(f)) for f in sys.argv[1:]]' /etc/opencode/opencode.json /opt/board/opencode/xdg/opencode/*.json \
  && if [ "${WITH_OPENCODE}" = "1" ]; then \
       ln -s /opt/board/bin/tilee-workspace /usr/local/bin/opencode \
    && home="$(mktemp -d)" && chown opencode:opencode "${home}" \

@@ -16,7 +16,7 @@ export const DESK = { width: 1040, height: 572 };
 
 export const CLAUDE: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
 /** OpenCode, with a key for models of many vendors, open ones among them. */
-export const OPENCODE: AgentState = { ...CLAUDE, version: '1.19.6', method: 'api-key', internetLevels: ['off', 'open'] };
+export const OPENCODE: AgentState = { ...CLAUDE, version: '2.6.7', method: 'api-key', internetLevels: ['off', 'open'] };
 /** The programs of a workspace, before anybody signed in to one. */
 const PROGRAMS = { claude: '2.1.326', codex: '0.172.0', copilot: '1.0.121', antigravity: '1.11.0' };
 export type Run = Trigger & { run: string };

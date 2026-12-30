@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// The same model with OpenCode 1.19, with OpenCode 2 and with Hermes, by the benchmark's tasks (README.md):
+// Tilee with a model on this computer, by the benchmark's tasks (README.md):
 //
-//   node eval/harnesses/compare.mjs [--reps <n>] [--harness <name>]... [--model-url <address>] [--model <name>]
-//                                   [--out <folder>] [--no-build] [-- <options of bench.mjs run>...]
+//   node eval/local/run.mjs [--reps <n>] [--model-url <address>] [--model <name>] [--out <folder>] [--no-build]
+//                           [--no-look] [-- <options of bench.mjs run>...]
 //
-// Every repetition of a harness has a hub, an account and a workspace of its own, which are gone after it.
+// Every repetition has a hub, an account and a workspace of its own, which are gone after it.
 
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -16,27 +16,17 @@ import { parseArgs } from 'node:util';
 import { Hub } from '../lib/hub.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
-const HERE = path.join(ROOT, 'eval/harnesses');
+const HERE = path.join(ROOT, 'eval/local');
 const TOKEN = path.join(HERE, 'workspace-token');
 /** The tasks, unless --tasks among the benchmark's own options says others. */
 const TASKS = 'eval/daily/tasks';
-/** What each is called in the table, by the target that makes its image. */
-const HARNESSES = { 'opencode-1': 'OpenCode', 'opencode-2': 'OpenCode', hermes: 'Hermes' };
 const HUB = 'http://localhost:4410';
 const ACCOUNT = 'evaltester';
-/** Hermes starts with no model that reads less at once. */
-const LEAST_CONTEXT = 64_000;
-/** How much the model may write in one answer, its thoughts among it. */
-const OUTPUT = 16_384;
+/** Tilee offers no model that reads less at once. */
+const LEAST_CONTEXT = 32_768;
 
 const log = (line) => console.log(line);
-const image = (name) => `tilee-harnesses-${name}:local`;
-
-/** The harnesses in the order of a repetition. Each repetition begins with another, so that a computer that gets slower in the night is not one harness's. */
-export function order(names, rep) {
-  const first = (rep - 1) % names.length;
-  return [...names.slice(first), ...names.slice(0, first)];
-}
+const image = (name) => `tilee-eval-${name}:local`;
 
 /** The model as its server names it: the one asked for, or the only one that is there. */
 export function modelName(asked, served) {
@@ -44,16 +34,16 @@ export function modelName(asked, served) {
   if (asked && !names.includes(asked)) throw new Error(`the model's server has no model "${asked}", but ${names.join(', ') || 'none'}`);
   const name = asked ?? (names.length === 1 ? names[0] : null);
   if (!name) throw new Error(`say with --model which model it is: ${names.join(', ') || 'the server names none'}`);
-  // It becomes a part of `local/<name>`.
-  if (!/^[\w.:-]+$/.test(name)) throw new Error(`"${name}" is no name to give to a harness: start llama.cpp's server with --alias <a short name>`);
+  // The hub takes no other (MODEL_NAME).
+  if (!/^[\w.:-]+(\/[\w.:-]+){0,2}$/.test(name)) throw new Error(`"${name}" is no name that Tilee can give to a model: start llama.cpp's server with --alias <a short name>`);
   return name;
 }
 
 /** How much the model reads at once, by what llama.cpp's server says of itself. */
 export function contextOf(props) {
   const context = props?.default_generation_settings?.n_ctx;
-  if (!Number.isInteger(context)) throw new Error("the model's server does not say how large its context is (GET /props): this comparison is made for llama.cpp's server");
-  if (context < LEAST_CONTEXT) throw new Error(`the model's server has a context of ${context} tokens, and Hermes refuses less than ${LEAST_CONTEXT}: start it with --ctx-size 131072`);
+  if (!Number.isInteger(context)) throw new Error("the model's server does not say how large its context is (GET /props): this is made for llama.cpp's server");
+  if (context < LEAST_CONTEXT) throw new Error(`the model's server has a context of ${context} tokens, and Tilee needs ${LEAST_CONTEXT} at least: start it with --ctx-size 131072`);
   return context;
 }
 
@@ -69,10 +59,11 @@ function run(program, args, { shown = false, env = {} } = {}) {
   });
 }
 
-const FILES = ['-p', 'tilee-harnesses', '-f', 'compose.workspace.yaml', '-f', 'eval/harnesses/compose.yaml'];
-const compose = (args, harness = 'opencode-1', model = null) => run('docker', ['compose', ...FILES, ...args], { env: { BOARD_HUB_URL: 'http://hub:4400', TILEE_WORKSPACE_IMAGE: image(harness), ...(model && { HARNESS_MODEL: JSON.stringify(model) }) } });
+const FILES = ['-p', 'tilee-eval', '-f', 'compose.workspace.yaml', '-f', 'eval/local/compose.yaml'];
+/** The model is the hub's (MODEL_URL, MODEL_NAME, MODEL_CONTEXT), as it is on a server that has one. */
+const compose = (args, model = {}) => run('docker', ['compose', ...FILES, ...args], { env: { BOARD_HUB_URL: 'http://hub:4400', TILEE_WORKSPACE_IMAGE: image('workspace'), ...model } });
 
-/** Asks the model's server from a container, as the harnesses do: that it answers this computer says nothing of them. */
+/** Asks the model's server from a container, as the hub does: that it answers this computer says nothing of the hub. */
 async function ask(address) {
   const args = ['run', '--rm', '--add-host', 'host.docker.internal:host-gateway', '--entrypoint', 'curl', image('workspace'), '-sS', '--fail', '--noproxy', '*', '--max-time', '20', address];
   try {
@@ -87,13 +78,13 @@ async function build(name, args) {
   await run('docker', ['build', '-t', image(name), ...args], { shown: true });
 }
 
-/** The workspace as Tilee ships it, with no agent but OpenCode. */
+/** The workspace as Tilee publishes it: with no agent but OpenCode. */
 function buildWorkspace() {
   const without = ['CLAUDE', 'CODEX', 'GROK', 'ANTIGRAVITY', 'COPILOT'].map((agent) => `WITH_${agent}=0`);
   return build('workspace', ['-f', 'docker/workspace.Dockerfile', ...[...without, 'WITH_OPENCODE=1'].flatMap((given) => ['--build-arg', given]), '.']);
 }
 
-/** Everything of the comparison that runs, and all that it kept. */
+/** All of it that runs, and all that it kept. */
 async function clear() {
   // Compose reads the file even to take away what was made with it.
   if (!fs.existsSync(TOKEN)) fs.writeFileSync(TOKEN, '', { mode: 0o600 });
@@ -101,11 +92,11 @@ async function clear() {
   fs.rmSync(TOKEN, { force: true });
 }
 
-/** A new hub with the one account; its password, which is written nowhere. */
-async function newHub() {
+/** A new hub with the model and the one account; its password, which is written nowhere. */
+async function newHub(model) {
   fs.writeFileSync(TOKEN, '', { mode: 0o600 });
-  await compose(['up', '--detach', '--wait', 'hub']);
-  const admin = async (...args) => (await compose(['exec', '-T', 'hub', 'tilee-hub', 'admin', ...args])).trim();
+  await compose(['up', '--detach', '--wait', 'hub'], model);
+  const admin = async (...args) => (await compose(['exec', '-T', 'hub', 'tilee-hub', 'admin', ...args], model)).trim();
   const code = (await admin('invite')).split('/').at(-1);
   const password = randomBytes(24).toString('base64url');
   const accepted = await fetch(`${HUB}/api/invites/${code}/accept`, { method: 'POST', headers: { 'content-type': 'application/json', origin: HUB }, body: JSON.stringify({ handle: ACCOUNT, name: 'Eval', password }) });
@@ -114,7 +105,7 @@ async function newHub() {
   return password;
 }
 
-/** Waits until the workspace has said that its agent is there; the agent's version. The board shows from then on. */
+/** Waits until the workspace has said that OpenCode is there; its version. The board shows from then on. */
 async function ready(password) {
   const hub = new Hub(HUB);
   await hub.signIn(ACCOUNT, password);
@@ -124,7 +115,7 @@ async function ready(password) {
       if (error.code !== 'onboarding_done') throw error;
     });
     for (let left = 90; left > 0; left -= 1) {
-      const state = (await hub.get('/api/agents')).agents?.opencode;
+      const state = (await hub.get('/api/agents')).agents?.server;
       if (state?.signedIn && state.version) return state.version;
       await sleep(2000);
     }
@@ -134,19 +125,19 @@ async function ready(password) {
   throw new Error('the workspace did not come up within three minutes');
 }
 
-/** One repetition of one harness. What its workspace logged is kept beside the results. */
-async function repetition(harness, rep, model, out, options) {
-  const password = await newHub();
+/** One repetition. What its workspace logged is kept beside the results. */
+async function repetition(rep, model, out, options) {
+  const password = await newHub(model);
   try {
-    await compose(['up', '--detach', 'workspace'], harness, model);
+    await compose(['up', '--detach', 'workspace'], model);
     const version = await ready(password);
-    const label = `${HARNESSES[harness]} ${version}, ${model.name}`;
+    const label = `OpenCode ${version}, ${model.MODEL_NAME}`;
     log(`\n=== ${label}, repetition ${rep} ===\n`);
-    const args = ['eval/bench.mjs', 'run', '--test-account', ACCOUNT, '--label', label, '--agent', 'opencode', '--model', `local/${model.name}`, '--tasks', TASKS, '--out', out, ...options];
+    const args = ['eval/bench.mjs', 'run', '--test-account', ACCOUNT, '--label', label, '--agent', 'server', '--model', model.MODEL_NAME, '--tasks', TASKS, '--out', out, ...options];
     await run(process.execPath, args, { shown: true, env: { TILEE_EVAL_HUB: HUB, TILEE_EVAL_LOGIN: ACCOUNT, TILEE_EVAL_PASSWORD: password } });
   } finally {
-    const said = await compose(['logs', '--no-color', 'workspace'], harness).catch((error) => error.message);
-    fs.writeFileSync(path.join(out, `${harness}-${rep}.log`), said);
+    const said = await compose(['logs', '--no-color', 'workspace'], model).catch((error) => error.message);
+    fs.writeFileSync(path.join(out, `workspace-${rep}.log`), said);
   }
 }
 
@@ -156,30 +147,25 @@ async function main() {
     allowNegative: true,
     options: {
       reps: { type: 'string', default: '3' },
-      harness: { type: 'string', multiple: true, default: Object.keys(HARNESSES) },
-      'model-url': { type: 'string', default: 'http://host.docker.internal:8080/v1' },
+      'model-url': { type: 'string', default: 'http://host.docker.internal:8080' },
       model: { type: 'string' },
-      out: { type: 'string', default: path.join('eval/results', `harnesses-${new Date().toISOString().slice(0, 16).replace(':', '')}`) },
+      out: { type: 'string', default: path.join('eval/results', `local-${new Date().toISOString().slice(0, 16).replace(':', '')}`) },
       build: { type: 'boolean', default: true },
+      look: { type: 'boolean', default: true },
     },
   });
   const reps = Number(values.reps);
   if (!Number.isInteger(reps) || reps < 1) throw new Error('--reps is a whole number from 1');
-  const unknown = values.harness.find((name) => !(name in HARNESSES));
-  if (unknown) throw new Error(`--harness is one of ${Object.keys(HARNESSES).join(', ')}, not ${unknown}`);
-  const url = values['model-url'].replace(/\/+$/, '');
+  const url = values['model-url'].replace(/(\/v1)?\/*$/, '');
 
   if (values.build) await buildWorkspace();
-  const name = modelName(values.model, (await ask(`${url}/models`)).data ?? []);
-  const props = await ask(`${url.replace(/\/v1$/, '')}/props`);
-  const model = { url, name, context: contextOf(props), output: OUTPUT };
+  const name = modelName(values.model, (await ask(`${url}/v1/models`)).data ?? []);
+  const props = await ask(`${url}/props`);
+  const model = { MODEL_URL: url, MODEL_NAME: name, MODEL_CONTEXT: String(contextOf(props)) };
   const revision = (await run('git', ['rev-parse', 'HEAD'])).trim();
-  const setup = `Model ${name} (${path.win32.basename(props.model_path ?? 'its file is not known')}), llama.cpp ${props.build_info ?? 'of an unknown version'}, a context of ${model.context} tokens, Tilee ${revision}`;
+  const setup = `Model ${name} (${path.win32.basename(props.model_path ?? 'its file is not known')}), llama.cpp ${props.build_info ?? 'of an unknown version'}, a context of ${model.MODEL_CONTEXT} tokens, Tilee ${revision}`;
   log(setup);
-  if (values.build) {
-    await build('hub', ['-f', 'docker/hub.Dockerfile', '--build-arg', `REVISION=${revision}`, '.']);
-    for (const harness of values.harness) await build(harness, ['--target', harness, '--build-arg', `WORKSPACE_IMAGE=${image('workspace')}`, 'eval/harnesses']);
-  }
+  if (values.build) await build('hub', ['-f', 'docker/hub.Dockerfile', '--build-arg', `REVISION=${revision}`, '.']);
 
   const out = path.resolve(ROOT, values.out);
   fs.mkdirSync(out, { recursive: true });
@@ -188,27 +174,24 @@ async function main() {
   // Ctrl-C reaches the benchmark too, which ends. Then this ends as well, after it has taken away what it made.
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => (stopped.by = signal));
   for (let rep = 1; rep <= reps && !stopped.by; rep += 1) {
-    for (const harness of order(values.harness, rep)) {
-      if (stopped.by) break;
-      try {
-        await clear();
-        await repetition(harness, rep, model, out, positionals);
-      } catch (error) {
-        log(`${harness}, repetition ${rep}: ${error.message}`);
-        failed.push(`${harness} #${rep}`);
-      }
+    try {
+      await clear();
+      await repetition(rep, model, out, [...(values.look ? ['--look'] : []), ...positionals]);
+    } catch (error) {
+      log(`Repetition ${rep}: ${error.message}`);
+      failed.push(rep);
     }
   }
   await clear();
   const results = fs.readdirSync(out).filter((file) => file.endsWith('.json')).map((file) => path.join(out, file));
   if (results.length > 0) await run(process.execPath, ['eval/bench.mjs', 'table', '--out', path.join(out, 'RESULTS.md'), ...results], { shown: true });
-  if (failed.length > 0) log(`Not done: ${failed.join(', ')}. The reason is above, and what the workspace said is in ${path.relative(ROOT, out)}.`);
+  if (failed.length > 0) log(`Not done: repetition ${failed.join(', ')}. The reason is above, and what the workspace said is in ${path.relative(ROOT, out)}.`);
   process.exitCode = failed.length > 0 || stopped.by ? 1 : 0;
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch((error) => {
-    console.error(`compare: ${error.message}`);
+    console.error(`eval/local: ${error.message}`);
     process.exitCode = 1;
   });
 }

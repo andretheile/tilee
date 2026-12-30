@@ -51,9 +51,9 @@ const TOOLS = {
   },
   // Grok
   Shell: { shell: (command) => ({ command }) },
+  // OpenCode
+  shell: { shell: (command) => ({ command }), page: (url) => ['webfetch', { url, format: 'text' }] },
 };
-/** OpenCode's tool has the name of Copilot's. */
-const OPENCODE = { shell: (command) => ({ command, description: 'A step' }), page: (url) => ['webfetch', { url, format: 'text' }] };
 
 const added = (file, line) => `*** Begin Patch\n*** Add File: ${file}\n+${line}\n*** End Patch`;
 const moved = (from, line, more, to) => `*** Begin Patch\n*** Update File: ${from}\n*** Move to: ${to}\n@@\n ${line}\n+${more}\n*** End Patch`;
@@ -86,7 +86,7 @@ const FAILED = /exit(?:ed with)? code (?!0\b)-?\d+|does not exist|error/i;
 /** What comes after the calls so far: one more, or the last words. `answers` are what the tools said to them. */
 function next(message, offered, answers) {
   const shell = Object.keys(TOOLS).find((name) => offered.includes(name));
-  const tools = shell === 'bash' && !offered.includes('read_bash') ? OPENCODE : TOOLS[shell];
+  const tools = TOOLS[shell];
   const steps = [...message.matchAll(/^(\d+)\. \[([a-z-]+)\] (.*)$/gm)].map(([, number, kind, line]) => [kind, [...line.matchAll(/`([^`]+)`/g)].map((given) => given[1]), number]);
   const file = /\[fake:run (\S+?)\]/.exec(message)?.[1];
   if (!tools || (steps.length === 0 && !file)) return { say: 'A stand-in has nothing to say to this.' };

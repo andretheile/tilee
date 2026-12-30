@@ -605,6 +605,7 @@ export const helpDe: HelpWriter = (f) => {
           'Deine KI arbeitet über das Internet mit dem Modell ihres Anbieters: Was sie für ihre Arbeit liest, etwa deine Nachrichten, die Dateien, die du anhängst, und was sie sich von deinem Board und deinen Daten ansieht, geht an den Anbieter, unter deinem Konto dort. Was der Anbieter damit tun darf, steht in deinen Bedingungen mit ihm; die zu prüfen, ist deine Sache.',
           f.serverAi !== false &&
             `${f.serverAi ? '' : 'Wo dein Server so etwas hat: '}${b('Server AI')} läuft nicht unter einem Konto von dir. Was ein offenes Modell davon liest, geht an den Server oder an einen Computer seiner Betreiber und an niemanden sonst; wer diesen Computer hat, könnte es auch lesen. Was ein bezahltes Modell liest, geht an OpenRouter und an die Firma, die das Modell macht, unter dem Konto der Betreiber des Servers. Bei jedem Modell steht auf der Seite, welches von beidem es ist. Dasselbe gilt für das, was du im ${b(t('Plain chat'))} sagst; seine Unterhaltungen bewahrt der Server auf.`,
+          `Sucht ${f.serverAi === false ? '' : `${b('Server AI')} oder `}${b('OpenCode')} im Internet, gehen die Suchwörter an Exa, einen Suchdienst.`,
           (f.telegram !== false || f.mail !== false || f.devices !== false) && h('messages', 'Nachrichten und Mitteilungen'),
           someChannel &&
             list(

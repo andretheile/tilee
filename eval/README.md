@@ -44,12 +44,12 @@ node eval/bench.mjs tasks                                   # the tasks, with th
 node eval/bench.mjs run --test-account evaltester --label "codex gpt-5 server" --task shopping-delete
 node eval/bench.mjs run --test-account evaltester --label "codex gpt-5 server" --reps 3
 node eval/bench.mjs run --test-account evaltester --label "codex gpt-5 server" --level 2 --level 3 --look
-node eval/bench.mjs run --test-account evaltester --label "opencode local own-pc" --agent opencode --model qwen3-coder --job assistant
+node eval/bench.mjs run --test-account evaltester --label "deepseek openrouter" --agent opencode --model openrouter/deepseek/deepseek-v4.1-flash --job assistant
 node eval/bench.mjs clean --test-account evaltester         # lists the account's tiles and removes them
 ```
 
 - `--label` names the run in the table: say the agent, the model and the machine.
-- `--agent` chooses the chat's agent (else the one chosen on the page); `--model` and `--effort` set the model and thinking level of the builder and the assistant for that agent, and stay set. Without them, the account's settings are used and recorded.
+- `--agent` chooses the chat's agent (else the one chosen on the page; `server` is the server's own AI); `--model` and `--effort` set the model and thinking level of the builder and the assistant for that agent, and stay set. Without them, the account's settings are used and recorded.
 - `--task <id>` (repeatable), `--job builder|assistant` and `--level <n>` (repeatable) pick tasks; without any, all run. `--level 2 --level 3` runs the harder tasks only.
 - `--reps <n>` runs each task n times in a row. Each repetition starts from the same board and the same data, and ends with what it added removed.
 - `--look` looks at each builder task's tile in a browser after its run (below). Without it nothing changes and no browser is needed.
@@ -113,9 +113,9 @@ Give `WITH_BROWSER=0` with every start of the second: the compose file builds th
 
 In the table, "looked" counts the runs in which the builder asked for a look. The second label has some too: the manual tells every builder to look, and there it hears that it has no browser and goes on without. "Faults" says how many each label left. Then compare the pictures.
 
-### One model in several harnesses
+### A model on your own computer
 
-[`harnesses/`](harnesses/README.md) runs the tasks with OpenCode 1.19, OpenCode 2 and Hermes Agent on the same local model, one after the other, each with a hub and a workspace of its own in Docker: one command for a computer with a graphics card, without a server and without a test account to make.
+[`local/`](local/README.md) runs the daily tasks with a model on your own graphics card, each repetition with a hub and a workspace of its own in Docker: one command, without a server and without a test account to make.
 
 ### When the builder offers the gallery first
 
@@ -123,7 +123,7 @@ The builder's manual (`workspace-template/manual/library.md`) tells it to search
 
 ## Results
 
-The first results, with what they show and what they do not, are in [`REPORT.md`](REPORT.md). The second, of 20 December 2026, are in [`REPORT-2026-12-20.md`](REPORT-2026-12-20.md): two local models on all 23 tasks. The third, of 25 December 2026, are in [`REPORT-2026-12-25.md`](REPORT-2026-12-25.md): a builder with and without a look at its tile. How the hub does under load and under stress is in [`LOAD.md`](LOAD.md) and [`STRESS.md`](STRESS.md).
+The first results, with what they show and what they do not, are in [`REPORT.md`](REPORT.md). The second, of 20 December 2026, are in [`REPORT-2026-12-20.md`](REPORT-2026-12-20.md): two local models on all 23 tasks. The third, of 25 December 2026, are in [`REPORT-2026-12-25.md`](REPORT-2026-12-25.md): a builder with and without a look at its tile. The fourth, of 30 December 2026, are in [`REPORT-2026-12-30.md`](REPORT-2026-12-30.md): a local model in three agent programs, on what one person asks for in daily use. How the hub does under load and under stress is in [`LOAD.md`](LOAD.md) and [`STRESS.md`](STRESS.md).
 
 Each run writes `eval/results/<date>-<label>.json`: the label, the date and times, the hub's revision (where the hub was built with one), the agent and its version, the model and thinking level asked for and the account's settings, the internet level of the assistant, the time zone the dates were made in, whether it looked (`look`), and per task and repetition: its level, passed or not, the failing check's words, the result of every check, the time, the time to the first event and to the first words (`firstEventMs`, `firstWordsMs`; none for a run without an answer), how the run ended (`done`, `failed`, `cancelled`, `timeout`, or `refused` with the hub's code), `notRun` when it did not start (the board could not be set up, a task that needs the internet found none, the hub refused the message, the hub went away), or `"benchmark"`, written in by hand, where the benchmark itself made it fail, the model the answer named, the number of activity lines and how many of them were a look at a tile (`looks`), the answer itself, the tiles the run added and what was removed after it (`cleaned`). A task of several messages also has `messages` (each one's time, status, first words and answer); a refresh the harness ran, `refreshed`; a look, `look` (its words, steps and pictures). Where the builder offered the library first, also `offered` (the entries it offered), `firstAnswer` (the first 500 characters of that first answer) and, if it offered again after "Build something new anyway", `offeredAgain`.
 
@@ -170,7 +170,7 @@ Each task starts from a board of its own: the account's board with nothing place
 
 ### What one person asks for in daily use
 
-The tasks above were made up to cover what Tilee can do. The 21 in `daily/tasks/` follow what one person asked of it in a month: short messages in lower case, often several in a row, about money, food, lists and tiles that do not look right yet. The kinds of request are real, and every name, shop, amount and entry is invented. All are in German, because that person writes German. `--tasks eval/daily/tasks` runs them in place of those above, and the comparison of [harnesses](harnesses/README.md) does so by itself.
+The tasks above were made up to cover what Tilee can do. The 21 in `daily/tasks/` follow what one person asked of it in a month: short messages in lower case, often several in a row, about money, food, lists and tiles that do not look right yet. The kinds of request are real, and every name, shop, amount and entry is invented. All are in German, because that person writes German. `--tasks eval/daily/tasks` runs them in place of those above, and the benchmark [on your own computer](local/README.md) does so by itself.
 
 | Task | Level | Job | What it asks, and what is checked |
 | --- | --- | --- | --- |
@@ -196,7 +196,7 @@ The tasks above were made up to cover what Tilee can do. The 21 in `daily/tasks/
 | `uebungs-timer` | 2 | builder | A timer in rounds; looked at: it begins at 25:00, shows 30:00 once that is typed in, runs, and stands still after "Pause" |
 | `weltmeister-suche` | 2 | builder | The last five football world champions with the final's result, looked up in the web: also that of 2026. Needs a search |
 
-Five of them begin with a tile that no gallery has: `daily/starters/` has these, four of them with the fault that the task is about. A hub has to know them as starters. The comparison of harnesses gives them to its hub; for another hub of your own, copy them into the folder `starters/` of its `GALLERY_DIR` and start it again. Without them these tasks count as not run.
+Five of them begin with a tile that no gallery has: `daily/starters/` has these, four of them with the fault that the task is about. A hub has to know them as starters. The benchmark on your own computer gives them to its hub; for another hub of your own, copy them into the folder `starters/` of its `GALLERY_DIR` and start it again. Without them these tasks count as not run.
 
 ### Adding a task
 

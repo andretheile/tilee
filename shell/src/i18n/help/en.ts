@@ -603,6 +603,7 @@ export const helpEn: HelpWriter = (f) => {
           'Your AI works with its vendor’s model over the internet: what it reads to do its work, such as your messages, the files you attach and what it looks at of your board and your data, goes to the vendor, under your account there. What the vendor may do with it is in your terms with them; those are yours to check.',
           f.serverAi !== false &&
             `${f.serverAi ? '' : 'Where your server has one, '}${b('Server AI')} is not under an account of yours. What an open model of it reads goes to the server or to a computer of the people who run it, and to nobody else; whoever has that computer could read it too. What a paid model reads goes to OpenRouter and to the company that makes the model, under the account of the people who run the server. The page says beside each model which it is. The same goes for what you say in the ${b(t('Plain chat'))}, whose conversations are kept on the server.`,
+          `When ${f.serverAi === false ? '' : `${b('Server AI')} or `}${b('OpenCode')} searches the web, the words it searches for go to Exa, a search service.`,
           (f.telegram !== false || f.mail !== false || f.devices !== false) && h('messages', 'Messages and notifications'),
           someChannel &&
             list(

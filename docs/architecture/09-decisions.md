@@ -225,7 +225,7 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **A limit is money, for each person, model and month,** and not a number of questions, since one question of an agent can cost a hundred times what another does. The hub works out before each answer how long it may be for what is left, and counts what it cost afterwards. One answer at a time for each account and model keeps that true without locking anything. A paid model belongs to nobody until it is given to somebody, as whoever runs the server pays for all of them.
 
-**It is good at one of the two jobs.** The assistant's, not yet the builder's ([measured](../../eval/REPORT-2026-12-20.md)). The help says so, and people can connect another AI beside it.
+**It is better at one of the two jobs.** The assistant's. As the builder it was not dependable at first ([measured on 20 December](../../eval/REPORT-2026-12-20.md)); since [25](#25-opencode-2-works-with-the-open-models) it is, on a card with 16 GB, but it takes minutes for what other AIs do in one. The help says so, and people can connect another AI beside it.
 
 ## 22. A computer at home asks the hub for its questions
 
@@ -276,6 +276,18 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 **Only the server's own models.** Subscriptions are signed in to in a workspace, and their vendors have chat apps of their own. Whoever may use several of the server's chooses one for each conversation, and each question says which.
 
 **It costs** a place in the queue for a model: a question in the plain chat and a run of the same account take turns there.
+
+## 25. OpenCode 2 works with the open models
+
+**Question.** An open model needs a program that gives it its tools, runs them and keeps the conversation. Until now that was OpenCode 1.19. Is it the best one for what people do with Tilee?
+
+**Decided.** OpenCode 2. One local model did 21 tasks from daily use three times each in OpenCode 1.19, in OpenCode 2 and in Hermes Agent ([measured on 30 December 2026](../../eval/REPORT-2026-12-30.md)). OpenCode 2 passed all 63 runs, Hermes 62 and OpenCode 1.19 58. Between the first two the numbers show no difference. OpenCode 2 is a single program that a workspace starts as it started the old one, goes on with the keys and the conversations that people have, and is the version that is still developed.
+
+**Its version is fixed,** as that of every agent program. The one in the image is the one that was measured. [`eval/local/`](../../eval/local/README.md) measures the next one.
+
+**It costs** time: a tile takes about half as long again as with OpenCode 1.19. And it takes the old conversations over by itself in the background, for as long as it runs. A run begins only once its own is there, which took some seconds with a thousand of them.
+
+**It searches the web with Exa,** where a run may use the internet. That asks for no key and no account, so it works with every model. The words that it searches for go to that service, and the page and the [operator guide](../operator-guide.md#how-much-internet-a-run-has) say so.
 
 ## Put off
 
