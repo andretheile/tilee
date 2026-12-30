@@ -374,9 +374,9 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
       expect(code, out).toBe(0);
       const calls = lines(machine);
       // The key is on no command line, where every program of the machine could read it.
-      expect(calls.filter((call) => call.startsWith('ws '))).toEqual([expect.stringMatching(/^ws ann --as opencode python3 -I -c [^]* openrouter$/)]);
+      expect(calls.filter((call) => call.startsWith('ws '))).toEqual(['ws ann --as opencode /opt/board/runner/exec/board-opencode-login keep-key']);
       expect(calls.join('\n')).not.toContain('sk-or-made-up');
-      expect(machine.state.typed).toBe('sk-or-made-up\n');
+      expect(machine.state.typed).toBe('openrouter sk-or-made-up\n');
       expect(calls).toContain('docker restart board-ws-ann');
       expect(flowing(out)).toContain('OpenCode is connected for ann.');
       machine.change({ busy: true });
@@ -588,7 +588,7 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
       expect(menu?.answers).toHaveLength(8);
       const connected = said(machine.run([], ['4', 'ann', '6', 'No such', 'groq', 'gsk-made-up'], talking).out);
       expect(connected.filter((event) => event.kind === 'secret')).toHaveLength(1);
-      expect(lines(machine).filter((call) => call.startsWith('ws '))).toEqual([expect.stringMatching(/ groq$/)]);
+      expect(machine.state.typed).toMatch(/^groq /);
     });
 
     it('the menu of a later release has the update first, and nothing that the server cannot do yet', () => {

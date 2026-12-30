@@ -63,7 +63,7 @@ module.exports = (name, dir) => {
   }
   if (name === 'update-workspaces') answer('', s.faults.includes('in-use') ? 4 : 0);
   if (name === 'ws') {
-    if (args.includes('python3')) s.typed = fs.readFileSync(0, 'utf8');
+    if (args.includes('keep-key')) s.typed = fs.readFileSync(0, 'utf8');
     s.signedIn = true;
     save();
     answer('Login successful');
@@ -184,7 +184,7 @@ module.exports = (name, dir) => {
       if (command === 'model-computer') s.faults.includes('model-computer') ? refuse('Failed: MODEL_URL says already what has this server\'s model') : answer(`${s.link}/computer/s3cret`);
       if (command === 'busy') answer('', s.busy ? 3 : 0);
       if (command === 'wake') answer('awake');
-      if (command === 'agents') answer(`claude  not-installed\nopencode 1.19.6 ${s.signedIn ? 'signed-in' : 'signed-out'}`);
+      if (command === 'agents') answer(`claude  not-installed\nopencode 2.6.7 ${s.signedIn ? 'signed-in' : 'signed-out'}`);
     }
   }
   refuse(`fake machine: unknown call ${name} ${line}`, 64);
