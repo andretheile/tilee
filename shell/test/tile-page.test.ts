@@ -96,6 +96,8 @@ describe('what is in a tile', () => {
   });
 
   it('is read again after a gap in the stream, and by nobody for whoever signs in next', async () => {
+    // After a gap the page asks for some answers at a random moment of the next two seconds (kept.ts): here at once, and not in a later test.
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
     await ensureData('shopping');
     Stream.now.onopen();
     Stream.now.onerror();
@@ -111,6 +113,7 @@ describe('what is in a tile', () => {
     Stream.now.onopen();
     await settled();
     expect(asked).toEqual([]);
+    random.mockRestore();
   });
 
   it('that comes for somebody who signed out meanwhile is not kept for whoever signs in next', async () => {
