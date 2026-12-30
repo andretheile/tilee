@@ -1,7 +1,7 @@
 // Settings, "Server AI", for administrators: the AI models of this server, on which computer each runs or that it is a paid
 // one, how it stands, and who may use it. What is chosen here holds at once. A model is added in AddModel.tsx.
 
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useAction } from '../../parts/action.ts';
 import { SpinnerIcon, TrashIcon } from '../../parts/icons.tsx';
 import { initials } from '../../parts/people.ts';
@@ -9,7 +9,7 @@ import { Segmented } from '../../parts/Segmented.tsx';
 import { LoadingRows } from '../../parts/Skeleton.tsx';
 import { formatDate, formatNumber, t } from '../../i18n/index.ts';
 import { ask, errorSentence, kept, useLoaded, type AdminAccount, type ServerModel, type ServerModelChange, type ServerModelPerson, type Trouble } from '../../server/index.ts';
-import { modelTitle, money } from '../../words/model-names.ts';
+import { MODEL_TITLE_MAX, modelTitle, money } from '../../words/model-names.ts';
 import { AddModel, KeyField, LimitField, limitOf } from './AddModel.tsx';
 
 const models = kept('GET /api/admin/models');
@@ -110,10 +110,11 @@ function whoReads(on: ServerModel['on']): string {
   }
 }
 
-function ModelRow({ model: { id: number, model, on, forChosen, people }, isNew }: { model: ServerModel; isNew: boolean }) {
+function ModelRow({ model: { id: number, model, title: given, on, forChosen, people }, isNew }: { model: ServerModel; isNew: boolean }) {
   const id = String(number);
   const { busy, error, run } = useAction();
-  const title = model ? modelTitle(model) : on.is === 'computer' ? on.name : '';
+  const own = model && modelTitle(model);
+  const title = given ?? own ?? (on.is === 'computer' ? on.name : '');
   const does = on.is === 'computer' ? doing(on, model !== undefined) : null;
   const change = (body: ServerModelChange, key: string) => run(async () => models.put(await ask('PUT /api/admin/models/{id}', { id, body })), key);
   return (
@@ -125,7 +126,8 @@ function ModelRow({ model: { id: number, model, on, forChosen, people }, isNew }
               <span className="inv-person">{title}</span>
             </span>
             <span className="inv-sub">
-              {model && <span>{where(on)}</span>}
+              {given && own && <span>{own}</span>}
+              {(model ?? given) && <span>{where(on)}</span>}
               <span>{!forChosen ? t('Everyone here') : people.length === 0 ? t('Nobody yet') : t('{n} person|{n} people', { n: people.length })}</span>
               {on.is === 'provider' && <span>{t('{money} in {month}', { money: money(on.spent), month: formatDate(new Date(), { month: 'long', timeZone: 'UTC' }) })}</span>}
             </span>
@@ -136,6 +138,7 @@ function ModelRow({ model: { id: number, model, on, forChosen, people }, isNew }
                 {does}
               </p>
             )}
+            <Name given={given} own={own} onChange={(title) => change({ title }, 'name')} />
             <Segmented
               label={t('Who may use {model}', { model: title })}
               value={forChosen}
@@ -269,6 +272,48 @@ function AddPerson({ without, onAdd }: { without: readonly ServerModelPerson[]; 
         </p>
       )}
     </>
+  );
+}
+
+/** What people here read in place of the model's own name, which is kept as soon as the field is left. */
+function Name({ given = '', own, onChange }: { given: string | undefined; own: string | undefined; onChange: (title: string) => Promise<unknown> }) {
+  const [text, setText] = useState(given);
+  const [isSaved, setSaved] = useState(false);
+  const id = useId();
+  useEffect(() => setText(given), [given]);
+  const save = async () => {
+    if (text.trim() === given) return;
+    await onChange(text);
+    setSaved(true);
+  };
+  return (
+    <div className="field">
+      <label className="field-label" htmlFor={id}>
+        {t('Name')}
+      </label>
+      <input
+        id={id}
+        className="input"
+        aria-describedby={`${id}-hint`}
+        autoComplete="off"
+        maxLength={MODEL_TITLE_MAX}
+        placeholder={own}
+        value={text}
+        onChange={(event) => {
+          setText(event.target.value);
+          setSaved(false);
+        }}
+        onBlur={() => void save()}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter') return;
+          event.preventDefault();
+          void save();
+        }}
+      />
+      <span id={`${id}-hint`} className="field-hint" role="status">
+        {isSaved && text === given ? t('Saved.') : t("Everyone here sees this name instead of the model's own. Leave it empty to show that one again.")}
+      </span>
+    </div>
   );
 }
 

@@ -21,7 +21,14 @@ impl Tables {
     pub const HUB: Self = Self {
         oldest: 77,
         first: &[include_str!("hub.sql"), LIBRARIES],
-        steps: &[include_str!("looks.sql"), include_str!("wishes.sql"), include_str!("model.sql"), include_str!("computer.sql"), include_str!("models.sql")],
+        steps: &[
+            include_str!("looks.sql"),
+            include_str!("wishes.sql"),
+            include_str!("model.sql"),
+            include_str!("computer.sql"),
+            include_str!("models.sql"),
+            include_str!("model_titles.sql"),
+        ],
     };
 
     /// The oldest version a file may have.

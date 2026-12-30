@@ -13,7 +13,7 @@ import { useFollow } from '../parts/use-follow.ts';
 import { useAccount } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { errorSentence, type ServerAi, type TalkAnswer, type TalkLine } from '../server/index.ts';
-import { modelTitle } from '../words/model-names.ts';
+import { calledHere } from '../words/model-names.ts';
 import { again, load, pick, say, stop, thinks, useOpen, usePicked } from './talks.ts';
 
 /** As much as the hub takes. */
@@ -46,7 +46,7 @@ function useWith(talk: string | null, offers: readonly ServerAi[], last: string 
   const wanted = picked ?? last ?? null;
   const known = offers.find(({ model }) => model === wanted);
   const ai = known ?? (talk === null || wanted === null ? offers[0] : undefined);
-  const why = ai ? whyAway(ai) : t('{model} is not there for you any longer.', { model: modelTitle(wanted ?? '') });
+  const why = ai ? whyAway(ai) : t('This model is not there for you any longer.');
   return { ai, why, other: why === null ? undefined : offers.find(({ stands }) => stands === 'there') };
 }
 
@@ -109,7 +109,7 @@ function Trouble({ children, other, onGoOn }: { children: string; other: ServerA
       <p>{children}</p>
       {other && (
         <button type="button" className="button button-small" onClick={() => onGoOn(other)}>
-          {t('Go on with {model}', { model: modelTitle(other.model) })}
+          {t('Go on with {model}', { model: calledHere(other) })}
         </button>
       )}
     </>
@@ -286,10 +286,10 @@ function Picker({ ai, offers, onPick }: { ai: ServerAi | undefined; offers: read
     setOpen(false);
     button.current?.focus();
   }, []);
-  const title = ai ? modelTitle(ai.model) : t('Choose a model');
+  const title = ai ? calledHere(ai) : t('Choose a model');
   const entries = offers.map((offer) => ({
     key: offer.model,
-    label: modelTitle(offer.model),
+    label: calledHere(offer),
     about: whereNow(offer),
     icon: offer === ai ? <CheckIcon size={14} /> : <span className="talk-model-other" />,
     checked: offer === ai,

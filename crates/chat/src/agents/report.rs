@@ -10,6 +10,7 @@ use std::time::Duration;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tilee_kit::{Account, Answer, Record, Time};
+use tilee_model::Offers;
 use tilee_rules::agents::Agent;
 use tilee_rules::internet::Level;
 use tilee_rules::private_text::looks_private;
@@ -51,6 +52,9 @@ pub(crate) struct State {
     pub separation_rev: u32,
     /// Those that its CLI listed for the account that is signed in, or those of the server that the account may use.
     pub models: Vec<String>,
+    /// What an administrator calls some of these models of the server, by the models' own names.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub titles: BTreeMap<String, String>,
     /// Its program, where the workspace's image leaves it to the person to put it there. Nothing where the image has it, and
     /// where nobody can have it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -260,11 +264,13 @@ impl Report {
         self
     }
 
-    /// The same, with the models that an agent has for the account to which nobody signs in, which only the hub knows. It is
-    /// there where it has any.
-    pub(super) fn offers(mut self, agent: Agent, models: Vec<String>) -> Self {
-        if let Some(state) = self.agents.get_mut(agent.as_str()) {
-            (state.signed_in, state.models) = (Some(state.installed && !models.is_empty()), models);
+    /// The same, with the server's models that the account may use, which only the hub knows. The server's AI is there where
+    /// there is any.
+    pub(super) fn offers(mut self, offers: &Offers) -> Self {
+        if let Some(state) = self.agents.get_mut(Agent::Server.as_str()) {
+            state.signed_in = Some(state.installed && !offers.is_empty());
+            state.models = offers.iter().map(|offer| offer.model.to_string()).collect();
+            state.titles = offers.iter().filter_map(|offer| Some((offer.model.to_string(), offer.title.clone()?))).collect();
         }
         self
     }
@@ -305,6 +311,7 @@ impl ReportedState {
             internet_levels: self.internet_levels.0,
             separation_rev: self.separation_rev.0,
             models: models.iter().map(|model| model.to_string()).collect(),
+            titles: BTreeMap::new(),
             program: self.program,
         }
     }

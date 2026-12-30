@@ -13,7 +13,7 @@ use crate::agents::{Report, chosen_agent};
 use crate::conversation::Conversation;
 use crate::message::{Message, Notice, one_of};
 use crate::run::Underway;
-use crate::settings::{self, Choice, Internet, Kind, Setting};
+use crate::settings::{self, Choice, Internet, Kind, Listed, Setting};
 
 /// A message that is a command, such as `/model sonnet`.
 pub(crate) struct Command {
@@ -96,17 +96,17 @@ impl Chat {
     }
 
     fn model(&self, own: &Own<'_>, agent: Agent, kind: Kind, command: &Command) -> Answer<Sentence> {
-        let models = settings::models(own, agent)?;
+        let models = Listed::of(own, agent)?;
         // The server has these, and no other that somebody could name.
         let has_only_these = agent == Agent::Server;
-        let choices = match models.join(", ") {
+        let choices = match models.all_called().join(", ") {
             listed if has_only_these => say!("chat.model.only", choices = listed),
             listed if listed.is_empty() => say!("chat.model.type_name"),
             listed => say!("chat.model.choices", choices = listed),
         };
         let chosen = settings::chosen(own, agent, kind)?;
-        let default = if has_only_these { models.first().cloned() } else { kind.default_of(agent).model };
-        let says = |code: &str, model: &str| one_of(code, kind.as_str(), [("model", model.into())]);
+        let default = if has_only_these { models.names.first().cloned() } else { kind.default_of(agent).model };
+        let says = |code: &str, model: &str| one_of(code, kind.as_str(), [("model", models.called(model).into())]);
         let says_own = |code: &str| one_of(code, kind.as_str(), [("agent", agent.label().into())]);
         Ok(match command.wanted() {
             Wanted::ToSee => {
@@ -121,7 +121,7 @@ impl Chat {
                 self.chooses(own, Choice::run(agent, kind, Setting { model: None, ..chosen }))?;
                 default.map_or_else(|| says_own("chat.model.reset_own"), |model| says("chat.model.reset", &model))
             }
-            Wanted::This(name) if has_only_these => match models.iter().find(|model| model.eq_ignore_ascii_case(name)) {
+            Wanted::This(name) if has_only_these => match models.meant(name) {
                 Some(model) => {
                     self.chooses(own, Choice::run(agent, kind, Setting { model: Some(model.clone()), ..chosen }))?;
                     says("chat.model.set_only", model)

@@ -42,10 +42,10 @@ impl Chat {
         let hears = self.clone();
         let change = self.kit.change_if(
             account,
-            move |everyone| Ok(chat.server_ai(everyone, &of)?.iter().map(|offer| offer.model.to_string()).collect()),
-            move |own, models| {
+            move |everyone| chat.server_ai(everyone, &of),
+            move |own, offers| {
                 let Some(report) = report.map_or_else(|| Report::last(own), |report| Ok(Some(report)))? else { return Ok(()) };
-                hears.hears_of_agents(own, report.offers(Agent::Server, models))
+                hears.hears_of_agents(own, report.offers(&offers))
             },
         );
         change.await

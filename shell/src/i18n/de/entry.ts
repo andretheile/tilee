@@ -424,6 +424,8 @@ export const entry = {
   'Paid, through OpenRouter': 'Bezahlt, über OpenRouter',
   '{money} in {month}': '{money} im {month}',
   '{spent} of {limit}': '{spent} von {limit}',
+  "Everyone here sees this name instead of the model's own. Leave it empty to show that one again.":
+    'Diesen Namen sehen alle hier statt des eigenen des Modells. Ohne ihn steht wieder der eigene da.',
   'Who may use {model}': 'Wer {model} nutzen darf',
   'Everyone here': 'Alle hier',
   'People you choose': 'Ausgewählte Personen',

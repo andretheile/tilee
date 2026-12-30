@@ -15,8 +15,11 @@ use crate::{ANSWER_MOST, Models, paid};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[schemars(rename = "ServerAi")]
 pub struct Offer {
-    /// What it is called. No two of a server are called alike.
+    /// Its own name, by which it is chosen. No two of a server have the same.
     pub model: ServedName,
+    /// What people here call it, where an administrator gave it another name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     /// Where it runs, and so who could read along.
     pub on: On,
     pub stands: Stands,
@@ -76,6 +79,12 @@ impl Needs {
 }
 
 impl Offer {
+    /// What it is called to people.
+    #[must_use]
+    pub fn called(&self) -> &str {
+        self.title.as_deref().unwrap_or(&self.model)
+    }
+
     /// What a run needs to use it, with the key that was made for this run. Nothing while it is still coming.
     #[must_use]
     pub fn with(&self, key: ModelKey) -> Option<ServedModel> {
@@ -136,7 +145,7 @@ impl Models {
     }
 
     fn offer(&self, everyone: &Everyone<'_>, account: &str, kept: Kept) -> Answer<Option<Offer>> {
-        let Kept { id, has, serves: Some(Serves { name, asks, context }), .. } = kept else { return Ok(None) };
+        let Kept { id, has, serves: Some(Serves { name, asks, context }), title, .. } = kept else { return Ok(None) };
         let mut needs = Needs { asks, context, paid: None };
         let (on, stands) = match has {
             Has::Program => (On::Server, Stands::There),
@@ -155,6 +164,6 @@ impl Models {
                 (on, stands)
             }
         };
-        Ok(Some(Offer { model: name, on, stands, id, needs }))
+        Ok(Some(Offer { model: name, title, on, stands, id, needs }))
     }
 }

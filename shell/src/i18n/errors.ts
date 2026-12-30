@@ -27,6 +27,7 @@ import {
   WISH_MAX,
 } from '../shared/index.ts';
 import { formatNumber, t } from './index.ts';
+import { MODEL_TITLE_MAX } from '../words/model-names.ts';
 import { settingsPlace } from '../words/settings-place.ts';
 
 /**
@@ -237,6 +238,8 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   provider_away: () => t('OpenRouter does not answer at the moment. Try again in a few minutes.'),
   unknown_model: () => t('OpenRouter does not have this model any longer.'),
   invalid_limit: () => t('Whole dollars, from {least} to {most}.', { least: 1, most: 1000 }),
+  invalid_model_title: () => t('The name may have at most {n} characters.', { n: MODEL_TITLE_MAX }),
+  model_title_taken: () => t('Another AI model of this server is called that already.'),
   model_set_up: () => t('This model was set up with the server itself (MODEL_URL), and is taken away there.'),
   // The plain chat.
   unknown_talk: () => t('There is no such conversation. It may have been deleted.'),

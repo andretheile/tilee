@@ -26,6 +26,8 @@ struct Change {
     for_chosen: Option<bool>,
     /// What each account can spend on a paid one a month.
     dollars: Option<u32>,
+    /// What it is called to everybody here. Empty: by its own name.
+    title: Option<String>,
 }
 
 /// A paid model that is to be one of the server's.
@@ -92,10 +94,11 @@ async fn all(State(this): On, _: Administrator) -> Answer<Json<ShownAll>> {
 }
 
 async fn change(State(this): On, Administrator(person): Administrator, Path(id): Path<i64>, sent: Body<Change>) -> Answer<Json<ShownAll>> {
-    let Change { for_chosen, dollars } = sent.json(BODY).await?;
+    let Change { for_chosen, dollars, title } = sent.json(BODY).await?;
     let changes = move |this: &Entry, everyone: &Everyone<'_>| {
         for_chosen.map(|on| this.models.keeps_to_chosen(everyone, id, on)).transpose()?;
         dollars.map(|dollars| this.models.limits(everyone, id, dollars)).transpose()?;
+        title.map(|title| this.models.calls(everyone, id, &title)).transpose()?;
         Ok(())
     };
     this.changes_models(person, changes).await

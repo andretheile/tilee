@@ -35,7 +35,7 @@ export const agents = {
   'Signing in…': 'Wird angemeldet …',
   'Ready, without a sign-in': 'Bereit, ohne Anmeldung',
   '{model}: {where}': '{model}: {where}',
-  '{model}: no longer there': '{model}: nicht mehr da',
+  'A model that is no longer there': 'Ein Modell, das nicht mehr da ist',
   '{agent} has one model for you, {model}.': '{agent} hat für dich ein Modell, {model}.',
   '{model} answers, on a computer of whoever runs this server. They could read along.':
     'Es antwortet {model} auf einem Computer der Person, die diesen Server betreibt. Sie könnte mitlesen.',

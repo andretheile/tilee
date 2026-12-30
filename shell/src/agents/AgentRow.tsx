@@ -10,7 +10,7 @@ import { saidText } from '../i18n/said.ts';
 import { useHeld } from '../parts/held.ts';
 import type { AgentInfo, ServerAi } from '../server/index.ts';
 import { AGENT_SERVICES, hasSignIn, type AgentName } from '../shared/index.ts';
-import { modelTitle } from '../words/model-names.ts';
+import { calledHere } from '../words/model-names.ts';
 import { AccessControls } from './AccessControls.tsx';
 import { chooseAgent, signOutAgent, signOuts } from './agents.ts';
 import { availability } from './availability.ts';
@@ -43,7 +43,7 @@ function Offers({ offers }: { offers: readonly ServerAi[] }) {
   if (others.length === 0) return <p className="agent-program">{whoReads(first)}</p>;
   return offers.map((offer) => (
     <p key={offer.model} className="agent-program">
-      {t('{model}: {where}', { model: modelTitle(offer.model), where: runsOn(offer) })}
+      {t('{model}: {where}', { model: calledHere(offer), where: runsOn(offer) })}
     </p>
   ));
 }

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n/index.ts';
 import { errorSentence, type Models, type RunSetting, type ServerAi } from '../server/index.ts';
 import { AGENT_SERVICES, MODEL_NAME_MAX, modelNameProblem, type AgentName, type RunKind } from '../shared/index.ts';
-import { modelTitle } from '../words/model-names.ts';
+import { calledHere } from '../words/model-names.ts';
 import { setModel } from './agents.ts';
 import { runsOn } from './server-ai.ts';
 
@@ -178,16 +178,16 @@ export function OfferRow({ kind, setting, offers }: { kind: RunKind; setting: Ru
       <label className="model-field model-field-alone">
         <span className="field-label">{t('Model')}</span>
         <select className="input" aria-label={t('Model for {kind}', { kind: kindName })} value={model ?? ''} onChange={(event) => void save({ model: event.target.value || null })}>
-          <option value="">{t('default: {model}', { model: modelTitle(offers[0]?.model ?? '') })}</option>
+          <option value="">{t('default: {model}', { model: offers[0] ? calledHere(offers[0]) : '' })}</option>
           {offers.map((offer) => (
             <option key={offer.model} value={offer.model}>
-              {t('{model}: {where}', { model: modelTitle(offer.model), where: runsOn(offer) })}
+              {t('{model}: {where}', { model: calledHere(offer), where: runsOn(offer) })}
             </option>
           ))}
           {/* It was taken from them. Nothing runs until they choose another. */}
           {model !== null && !offers.some((offer) => offer.model === model) && (
             <option value={model} disabled>
-              {t('{model}: no longer there', { model: modelTitle(model) })}
+              {t('A model that is no longer there')}
             </option>
           )}
         </select>

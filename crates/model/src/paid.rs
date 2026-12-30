@@ -158,7 +158,7 @@ fn tokens(bytes: usize) -> i64 {
 }
 
 fn is_too_much(offer: &Offer, Paid { dollars, .. }: &Paid) -> Refusal {
-    let why = format!("what is left of this account's ${dollars} for this month is not enough for this; {} answers again next month", &*offer.model);
+    let why = format!("what is left of this account's ${dollars} for this month is not enough for this; {} answers again next month", offer.called());
     Refusal::new(StatusCode::PAYMENT_REQUIRED, "model_spent", why)
 }
 

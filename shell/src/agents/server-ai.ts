@@ -3,7 +3,7 @@
 
 import { formatDate, t } from '../i18n/index.ts';
 import type { ServerAi } from '../server/index.ts';
-import { modelTitle, money } from '../words/model-names.ts';
+import { calledHere, money } from '../words/model-names.ts';
 
 /** Where a model runs, beside its name. */
 export function runsOn({ on }: ServerAi): string {
@@ -18,15 +18,16 @@ export function runsOn({ on }: ServerAi): string {
 }
 
 /** Who gets to read what is written to a model, before the first word to it. */
-export function whoReads({ model, on }: ServerAi): string {
-  const title = modelTitle(model);
+export function whoReads(ai: ServerAi): string {
+  const { on } = ai;
+  const model = calledHere(ai);
   switch (on.is) {
     case 'server':
-      return t('{model} answers, on a computer of whoever runs this server. They could read along.', { model: title });
+      return t('{model} answers, on a computer of whoever runs this server. They could read along.', { model });
     case 'computer':
-      return t('{model} answers, on {name}. Whoever has that computer could read along.', { model: title, name: on.name });
+      return t('{model} answers, on {name}. Whoever has that computer could read along.', { model, name: on.name });
     case 'provider':
-      return t('{model} answers. What you write goes to OpenRouter and to {maker}.', { model: title, maker: on.maker });
+      return t('{model} answers. What you write goes to OpenRouter and to {maker}.', { model, maker: on.maker });
   }
 }
 
@@ -36,7 +37,8 @@ function nextMonth(now: Date): Date {
 }
 
 /** Why a model does not answer now; nothing where it does. */
-export function whyAway({ model, on, stands }: ServerAi): string | null {
+export function whyAway(ai: ServerAi): string | null {
+  const { on, stands } = ai;
   switch (stands) {
     case 'there':
       return null;
@@ -49,7 +51,7 @@ export function whyAway({ model, on, stands }: ServerAi): string | null {
       return t('You have used up your {money} for {month}. {model} answers again from {date}.', {
         money: money(on.is === 'provider' ? on.dollars : 0),
         month: formatDate(now, { month: 'long', timeZone: 'UTC' }),
-        model: modelTitle(model),
+        model: calledHere(ai),
         date: formatDate(nextMonth(now), { day: 'numeric', month: 'long' }),
       });
     }

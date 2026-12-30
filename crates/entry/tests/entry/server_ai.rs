@@ -46,12 +46,17 @@ async fn an_administrator_decides_who_may_use_a_model() {
     gives("DELETE", "anna").await;
     assert_eq!(who(&gives("DELETE", "choir").await), [(name, json!(true), vec![])]);
     assert!(!plain_chat(&anna).await);
+    // What it is called to everybody, until that is empty.
+    let titles = async |title: &str| berta.asks("PUT", &one, json!({ "title": title })).await.body["models"][0]["title"].take();
+    assert_eq!((titles("Family AI").await, titles("").await), (json!("Family AI"), Value::Null));
     for (browser, method, path, body, status, code) in [
         (&berta, "PUT", format!("{one}/people/nobody"), Value::Null, 404, "unknown_account"),
         (&anna, "PUT", format!("{one}/people/anna"), Value::Null, 403, "not_admin"),
         (&anna, "PUT", one.clone(), json!({ "forChosen": false }), 403, "not_admin"),
         (&anna, "GET", MODELS.to_owned(), Value::Null, 403, "not_admin"),
         (&berta, "PUT", one.clone(), json!({ "on": true }), 400, "invalid_body"),
+        (&anna, "PUT", one.clone(), json!({ "title": "Mine" }), 403, "not_admin"),
+        (&berta, "PUT", one.clone(), json!({ "title": "x".repeat(41) }), 400, "invalid_model_title"),
         (&berta, "PUT", format!("{MODELS}/99"), json!({ "forChosen": false }), 404, "no_model"),
         // It is there for as long as whoever runs the server says so with its settings.
         (&berta, "DELETE", one.clone(), Value::Null, 409, "model_set_up"),

@@ -20,6 +20,7 @@ export const errors = {
   'A paid model needs a key from OpenRouter.': 'Ein bezahltes Modell braucht einen Schlüssel von OpenRouter.',
   'OpenRouter does not answer at the moment. Try again in a few minutes.': 'OpenRouter antwortet gerade nicht. Versuch’s in ein paar Minuten nochmal.',
   'OpenRouter does not have this model any longer.': 'OpenRouter hat dieses Modell nicht mehr.',
+  'Another AI model of this server is called that already.': 'Ein anderes KI-Modell dieses Servers heißt schon so.',
   'This model was set up with the server itself (MODEL_URL), and is taken away there.':
     'Dieses Modell wurde mit dem Server selbst eingerichtet (MODEL_URL) und wird auch dort entfernt.',
   'The AI of this server is not there at the moment, or is just starting. Try again in a few minutes.':

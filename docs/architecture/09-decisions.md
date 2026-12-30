@@ -217,7 +217,7 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **A model is somebody else's program.** llama.cpp's server is in the compose files because it is one program that runs on every card and without one. The hub knows only the address and OpenAI's chat completions, so vLLM or Ollama do as well. Agents that ask in another form, such as Codex, would need that form added here.
 
-**Several models are one AI to a person,** who chooses a model of it as they do with Claude or ChatGPT. A list of AIs that has one entry for each computer would ask people about machines. What the model is called is how it is known everywhere: to the page, to `/model`, to a run. So no two of a server have the same name, and one that is gone and comes back is the same one.
+**Several models are one AI to a person,** who chooses a model of it as they do with Claude or ChatGPT. A list of AIs that has one entry for each computer would ask people about machines. A model's own name is how it is known everywhere: in what somebody chose, in a conversation, to a run. So no two of a server have the same name, and one that is gone and comes back is the same one. The name that an administrator gives it stands beside that and is for people alone, so a new one changes nobody's choice.
 
 **A model that somebody chose is never replaced by another.** Where it was taken away, or its money is spent, the person hears so and chooses again. Models differ in who reads what is written to them, so going on with the next one would send words where nobody meant them to go.
 

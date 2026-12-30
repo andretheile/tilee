@@ -353,6 +353,19 @@ test('an administrator adds a model that they pay for, and a limit for each pers
         await limit.fill('20');
         await limit.press('Enter');
         await expect(row.locator('.model-people')).toContainText('$0 of $20');
+
+        // People read the name that it is given here, and the administrator which model that is.
+        const name = row.getByRole('textbox', { name: 'Name', exact: true });
+        await expect(name).toHaveAttribute('placeholder', 'Large 5');
+        await name.fill(MODEL);
+        await name.press('Enter');
+        await expect(row.getByRole('alert')).toHaveText('Another AI model of this server is called that already.');
+        await name.fill(' Family  AI ');
+        await name.press('Enter');
+        await expect(row.locator('.inv-person').first()).toHaveText('Family AI');
+        await expect(row.locator('summary')).toContainText(/Large 5\s*Paid, through OpenRouter/);
+        await expect(name).toHaveValue('Family AI');
+        await expect(row.getByRole('alert')).toHaveCount(0);
         await fitsWidth(page);
         await page.screenshot({ path: testInfo.outputPath('models.png') });
 
@@ -362,14 +375,14 @@ test('an administrator adds a model that they pay for, and a limit for each pers
         await member.goto('/');
         await openSetting(member, 'Models and internet', { exact: true });
         const builder = member.getByRole('combobox', { name: 'Model for Builder' });
-        await expect(builder.locator('option')).toHaveText([`default: ${TITLE}`, `${TITLE}: Set up with this server`, 'Large 5: By Acme, through OpenRouter']);
+        await expect(builder.locator('option')).toHaveText([`default: ${TITLE}`, `${TITLE}: Set up with this server`, 'Family AI: By Acme, through OpenRouter']);
         await builder.selectOption('large-5');
         await expect(member.locator('[data-kind="builder"]')).toContainText('Saved.');
 
         await row.getByRole('button', { name: 'Remove this model' }).click();
         await row.getByRole('alertdialog').getByRole('button', { name: 'Remove this model' }).click();
         await expect(row).toHaveCount(0);
-        await expect(builder.locator('option:checked')).toHaveText('Large 5: no longer there');
+        await expect(builder.locator('option:checked')).toHaveText('A model that is no longer there');
       },
       testInfo,
     );

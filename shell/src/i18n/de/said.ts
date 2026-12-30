@@ -42,8 +42,8 @@ export const said = {
     'Dieses Modell des Servers ist nicht mehr für dich da. Wähle ein anderes unter Einstellungen, Modelle und Internet, oder eine andere KI unter Einstellungen, Deine KI.',
   'What you can spend on this model this month is used up. Choose another in Settings, Models and internet, or wait until next month.':
     'Was du diesen Monat für dieses Modell ausgeben kannst, ist aufgebraucht. Wähle ein anderes unter Einstellungen, Modelle und Internet, oder warte bis zum nächsten Monat.',
-  'Not started: “{model}” is not there for you any longer. Choose another model in Settings, Models and internet.':
-    'Nicht gestartet: „{model}“ ist nicht mehr für dich da. Wähle ein anderes Modell unter Einstellungen, Modelle und Internet.',
+  'Not started: the AI model that you chose is not there for you any longer. Choose another one in Settings, Models and internet.':
+    'Nicht gestartet: Das KI-Modell, das du gewählt hast, ist nicht mehr für dich da. Wähle ein anderes unter Einstellungen, Modelle und Internet.',
   'Not started: your ${dollars} for “{model}” this month are used up. Choose another model in Settings, Models and internet, or wait until next month.':
     'Nicht gestartet: Deine {dollars} $ für „{model}“ in diesem Monat sind aufgebraucht. Wähle ein anderes Modell unter Einstellungen, Modelle und Internet, oder warte bis zum nächsten Monat.',
   'Choices: {choices}.': 'Zur Wahl: {choices}.',
