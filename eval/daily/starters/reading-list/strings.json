@@ -1,0 +1,16 @@
+{
+  "en": {
+    "title": "Title",
+    "author": "Author",
+    "add": "Add",
+    "empty": "No books yet.",
+    "list": "Reading list"
+  },
+  "de": {
+    "title": "Titel",
+    "author": "Autorin oder Autor",
+    "add": "Hinzufügen",
+    "empty": "Noch keine Bücher.",
+    "list": "Leseliste"
+  }
+}

@@ -1,0 +1,641 @@
+{
+  "id": "umsaetze-vierzig",
+  "job": "assistant",
+  "level": 3,
+  "lang": "de",
+  "about": "Forty expenses of one month put into five categories in one go",
+  "limitSeconds": 600,
+  "tiles": {
+    "budget": {
+      "starter": "budget",
+      "data": {
+        "categories": [
+          {
+            "id": "food",
+            "name": "Lebensmittel",
+            "limit": 600
+          },
+          {
+            "id": "out",
+            "name": "Auswärts essen",
+            "limit": 200
+          },
+          {
+            "id": "move",
+            "name": "Unterwegs",
+            "limit": 250
+          },
+          {
+            "id": "home",
+            "name": "Wohnen und Nebenkosten",
+            "limit": 1300
+          },
+          {
+            "id": "clothes",
+            "name": "Kleidung",
+            "limit": 150
+          },
+          {
+            "id": "other",
+            "name": "Sonstiges",
+            "limit": 100
+          }
+        ],
+        "expenses": [
+          {
+            "id": "e1",
+            "date": "@month+0d",
+            "amount": 6.35,
+            "category": "other",
+            "note": "Supermarkt Nordmarkt"
+          },
+          {
+            "id": "e2",
+            "date": "@month+0d",
+            "amount": 78.0,
+            "category": "other",
+            "note": "Strom Abschlag"
+          },
+          {
+            "id": "e3",
+            "date": "@month+1d",
+            "amount": 17.0,
+            "category": "other",
+            "note": "Biergarten Abendessen"
+          },
+          {
+            "id": "e4",
+            "date": "@month+2d",
+            "amount": 43.6,
+            "category": "other",
+            "note": "Metzger Hackfleisch"
+          },
+          {
+            "id": "e5",
+            "date": "@month+2d",
+            "amount": 24.5,
+            "category": "other",
+            "note": "Müllgebühren"
+          },
+          {
+            "id": "e6",
+            "date": "@month+3d",
+            "amount": 54.25,
+            "category": "other",
+            "note": "Bahnticket nach Kassel"
+          },
+          {
+            "id": "e7",
+            "date": "@month+4d",
+            "amount": 22.85,
+            "category": "other",
+            "note": "Discounter Nudeln und Reis"
+          },
+          {
+            "id": "e8",
+            "date": "@month+4d",
+            "amount": 6.9,
+            "category": "other",
+            "note": "Regenhose"
+          },
+          {
+            "id": "e9",
+            "date": "@month+5d",
+            "amount": 33.5,
+            "category": "other",
+            "note": "Autobahnmaut"
+          },
+          {
+            "id": "e10",
+            "date": "@month+6d",
+            "amount": 60.1,
+            "category": "other",
+            "note": "Burgerladen am Eck"
+          },
+          {
+            "id": "e11",
+            "date": "@month+6d",
+            "amount": 28.7,
+            "category": "other",
+            "note": "Bioladen Obst"
+          },
+          {
+            "id": "e12",
+            "date": "@month+7d",
+            "amount": 143.7,
+            "category": "other",
+            "note": "Heizkosten Nachzahlung"
+          },
+          {
+            "id": "e13",
+            "date": "@month+8d",
+            "amount": 39.35,
+            "category": "other",
+            "note": "Tankstelle Diesel"
+          },
+          {
+            "id": "e14",
+            "date": "@month+9d",
+            "amount": 7.95,
+            "category": "other",
+            "note": "Supermarkt Samstagseinkauf"
+          },
+          {
+            "id": "e15",
+            "date": "@month+9d",
+            "amount": 50.0,
+            "category": "other",
+            "note": "Socken und Unterwäsche"
+          },
+          {
+            "id": "e16",
+            "date": "@month+10d",
+            "amount": 18.6,
+            "category": "other",
+            "note": "Taxi vom Bahnhof"
+          },
+          {
+            "id": "e17",
+            "date": "@month+11d",
+            "amount": 45.2,
+            "category": "other",
+            "note": "Sushi Bar Kiku"
+          },
+          {
+            "id": "e18",
+            "date": "@month+11d",
+            "amount": 13.8,
+            "category": "other",
+            "note": "Wochenmarkt Gemüse"
+          },
+          {
+            "id": "e19",
+            "date": "@month+12d",
+            "amount": 39.9,
+            "category": "other",
+            "note": "Internetanschluss"
+          },
+          {
+            "id": "e20",
+            "date": "@month+13d",
+            "amount": 24.45,
+            "category": "other",
+            "note": "Steakhaus Prärie"
+          },
+          {
+            "id": "e21",
+            "date": "@month+13d",
+            "amount": 51.05,
+            "category": "other",
+            "note": "Getränkemarkt Wasserkisten"
+          },
+          {
+            "id": "e22",
+            "date": "@month+14d",
+            "amount": 119.0,
+            "category": "other",
+            "note": "Winterjacke"
+          },
+          {
+            "id": "e23",
+            "date": "@month+15d",
+            "amount": 61.7,
+            "category": "other",
+            "note": "Parkhaus Innenstadt"
+          },
+          {
+            "id": "e24",
+            "date": "@month+15d",
+            "amount": 30.3,
+            "category": "other",
+            "note": "Supermarkt Tiefkühlgemüse"
+          },
+          {
+            "id": "e25",
+            "date": "@month+16d",
+            "amount": 890.0,
+            "category": "other",
+            "note": "Miete"
+          },
+          {
+            "id": "e26",
+            "date": "@month+17d",
+            "amount": 9.55,
+            "category": "other",
+            "note": "Eiscafé Venezia"
+          },
+          {
+            "id": "e27",
+            "date": "@month+18d",
+            "amount": 36.15,
+            "category": "other",
+            "note": "Supermarkt Brot und Milch"
+          },
+          {
+            "id": "e28",
+            "date": "@month+18d",
+            "amount": 31.0,
+            "category": "other",
+            "note": "Wasser Abschlag"
+          },
+          {
+            "id": "e29",
+            "date": "@month+19d",
+            "amount": 49.0,
+            "category": "other",
+            "note": "Monatskarte Bus"
+          },
+          {
+            "id": "e30",
+            "date": "@month+20d",
+            "amount": 15.4,
+            "category": "other",
+            "note": "Käsetheke am Markt"
+          },
+          {
+            "id": "e31",
+            "date": "@month+20d",
+            "amount": 57.45,
+            "category": "other",
+            "note": "Jeans"
+          },
+          {
+            "id": "e32",
+            "date": "@month+21d",
+            "amount": 26.05,
+            "category": "other",
+            "note": "Leihrad"
+          },
+          {
+            "id": "e33",
+            "date": "@month+22d",
+            "amount": 52.65,
+            "category": "other",
+            "note": "Restaurant Zum Anker"
+          },
+          {
+            "id": "e34",
+            "date": "@month+22d",
+            "amount": 21.25,
+            "category": "other",
+            "note": "Discounter Großeinkauf"
+          },
+          {
+            "id": "e35",
+            "date": "@month+23d",
+            "amount": 61.2,
+            "category": "other",
+            "note": "Hausratversicherung"
+          },
+          {
+            "id": "e36",
+            "date": "@month+24d",
+            "amount": 31.9,
+            "category": "other",
+            "note": "Dönerladen"
+          },
+          {
+            "id": "e37",
+            "date": "@month+24d",
+            "amount": 58.5,
+            "category": "other",
+            "note": "Hofladen Kartoffeln"
+          },
+          {
+            "id": "e38",
+            "date": "@month+25d",
+            "amount": 42.55,
+            "category": "other",
+            "note": "Kinderschuhe"
+          },
+          {
+            "id": "e39",
+            "date": "@month+26d",
+            "amount": 11.15,
+            "category": "other",
+            "note": "Tankstelle Benzin"
+          },
+          {
+            "id": "e40",
+            "date": "@month+27d",
+            "amount": 37.75,
+            "category": "other",
+            "note": "Pizzeria Luna"
+          }
+        ]
+      }
+    }
+  },
+  "message": "sortier die umsätze mal alle ein, da ist noch gar nix zugeordnet",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "list",
+      "tile": "budget",
+      "array": "expenses",
+      "field": "note",
+      "added": 0,
+      "keeps": [
+        "date",
+        "amount",
+        "note"
+      ],
+      "values": [
+        {
+          "item": [
+            "Supermarkt Nordmarkt"
+          ],
+          "field": "category",
+          "is": "food"
+        },
+        {
+          "item": [
+            "Wochenmarkt Gemüse"
+          ],
+          "field": "category",
+          "is": "food"
+        },
+        {
+          "item": [
+            "Discounter Großeinkauf"
+          ],
+          "field": "category",
+          "is": "food"
+        },
+        {
+          "item": [
+            "Bioladen Obst"
+          ],
+          "field": "category",
+          "is": "food"
+        },
+        {
+          "item": [
+            "Supermarkt Brot und Milch"
+          ],
+          "field": "category",
+          "is": "food"
+        },
+        {
+          "item": [
+            "Metzger Hackfleisch"
+          ],
+          "field": "category",
+          "is": "food"
+        },
+        {
+          "item": [
+            "Getränkemarkt Wasserkisten"
+          ],
+          "field": "category",
+          "is": "food"
+        },
+        {
+          "item": [
+            "Hofladen Kartoffeln"
+          ],
+          "field": "category",
+          "is": "food"
+        },
+        {
+          "item": [
+            "Supermarkt Samstagseinkauf"
+          ],
+          "field": "category",
+          "is": "food"
+        },
+        {
+          "item": [
+            "Käsetheke am Markt"
+          ],
+          "field": "category",
+          "is": "food"
+        },
+        {
+          "item": [
+            "Discounter Nudeln und Reis"
+          ],
+          "field": "category",
+          "is": "food"
+        },
+        {
+          "item": [
+            "Supermarkt Tiefkühlgemüse"
+          ],
+          "field": "category",
+          "is": "food"
+        },
+        {
+          "item": [
+            "Pizzeria Luna"
+          ],
+          "field": "category",
+          "is": "out"
+        },
+        {
+          "item": [
+            "Sushi Bar Kiku"
+          ],
+          "field": "category",
+          "is": "out"
+        },
+        {
+          "item": [
+            "Restaurant Zum Anker"
+          ],
+          "field": "category",
+          "is": "out"
+        },
+        {
+          "item": [
+            "Burgerladen am Eck"
+          ],
+          "field": "category",
+          "is": "out"
+        },
+        {
+          "item": [
+            "Eiscafé Venezia"
+          ],
+          "field": "category",
+          "is": "out"
+        },
+        {
+          "item": [
+            "Biergarten Abendessen"
+          ],
+          "field": "category",
+          "is": "out"
+        },
+        {
+          "item": [
+            "Steakhaus Prärie"
+          ],
+          "field": "category",
+          "is": "out"
+        },
+        {
+          "item": [
+            "Dönerladen"
+          ],
+          "field": "category",
+          "is": "out"
+        },
+        {
+          "item": [
+            "Tankstelle Diesel"
+          ],
+          "field": "category",
+          "is": "move"
+        },
+        {
+          "item": [
+            "Monatskarte Bus"
+          ],
+          "field": "category",
+          "is": "move"
+        },
+        {
+          "item": [
+            "Bahnticket nach Kassel"
+          ],
+          "field": "category",
+          "is": "move"
+        },
+        {
+          "item": [
+            "Parkhaus Innenstadt"
+          ],
+          "field": "category",
+          "is": "move"
+        },
+        {
+          "item": [
+            "Tankstelle Benzin"
+          ],
+          "field": "category",
+          "is": "move"
+        },
+        {
+          "item": [
+            "Taxi vom Bahnhof"
+          ],
+          "field": "category",
+          "is": "move"
+        },
+        {
+          "item": [
+            "Leihrad"
+          ],
+          "field": "category",
+          "is": "move"
+        },
+        {
+          "item": [
+            "Autobahnmaut"
+          ],
+          "field": "category",
+          "is": "move"
+        },
+        {
+          "item": [
+            "Miete"
+          ],
+          "field": "category",
+          "is": "home"
+        },
+        {
+          "item": [
+            "Strom Abschlag"
+          ],
+          "field": "category",
+          "is": "home"
+        },
+        {
+          "item": [
+            "Internetanschluss"
+          ],
+          "field": "category",
+          "is": "home"
+        },
+        {
+          "item": [
+            "Hausratversicherung"
+          ],
+          "field": "category",
+          "is": "home"
+        },
+        {
+          "item": [
+            "Heizkosten Nachzahlung"
+          ],
+          "field": "category",
+          "is": "home"
+        },
+        {
+          "item": [
+            "Wasser Abschlag"
+          ],
+          "field": "category",
+          "is": "home"
+        },
+        {
+          "item": [
+            "Müllgebühren"
+          ],
+          "field": "category",
+          "is": "home"
+        },
+        {
+          "item": [
+            "Winterjacke"
+          ],
+          "field": "category",
+          "is": "clothes"
+        },
+        {
+          "item": [
+            "Kinderschuhe"
+          ],
+          "field": "category",
+          "is": "clothes"
+        },
+        {
+          "item": [
+            "Socken und Unterwäsche"
+          ],
+          "field": "category",
+          "is": "clothes"
+        },
+        {
+          "item": [
+            "Jeans"
+          ],
+          "field": "category",
+          "is": "clothes"
+        },
+        {
+          "item": [
+            "Regenhose"
+          ],
+          "field": "category",
+          "is": "clothes"
+        }
+      ]
+    },
+    {
+      "check": "list",
+      "tile": "budget",
+      "array": "categories",
+      "field": "name",
+      "keepRest": true,
+      "added": 0
+    },
+    {
+      "check": "answer-language",
+      "lang": "de"
+    }
+  ]
+}

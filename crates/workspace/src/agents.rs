@@ -135,7 +135,7 @@ pub const ANTIGRAVITY: Cli = Cli {
     }),
     // agy 1.5.17 writes `{"auth_method", "token": {"access_token", "refresh_token", ...}}`. A sign-out inside a
     // session writes the file anew and keeps some fields, so it is a refresh token that makes a login.
-    login: Some(Login { folders: &[".gemini", "antigravity-cli"], file: "antigravity-oauth-token", max: 64 * 1024, decide: antigravity, keys: false }),
+    login: Some(Login { folders: &[".gemini", "antigravity-cli"], file: "antigravity-oauth-token", max: 64 * 1024, decide: antigravity }),
 };
 
 /// It takes `GH_TOKEN` and `GITHUB_TOKEN` too, which a tile's script may need for GitHub itself.
@@ -178,10 +178,10 @@ pub const COPILOT: Cli = Cli {
     }),
     // Without a keychain it keeps its login in its state file, whose removal is the documented way to sign out.
     // The form is read from the names in the program (1.0.116), not from a file it wrote.
-    login: Some(Login { folders: &[".copilot"], file: "config.json", max: 1024 * 1024, decide: copilot, keys: false }),
+    login: Some(Login { folders: &[".copilot"], file: "config.json", max: 1024 * 1024, decide: copilot }),
 };
 
-/// Its keys are in its own login file. The names that its providers read, such as `MISTRAL_API_KEY`, stay a tile's
+/// Its keys are in its own database. The names that its providers read, such as `MISTRAL_API_KEY`, stay a tile's
 /// own to use.
 pub const OPENCODE: Cli = Cli {
     user: "opencode",
@@ -194,14 +194,14 @@ pub const OPENCODE: Cli = Cli {
         cli: "OpenCode",
         source: "",
         places: &[
-            place("", &[], &[".opencode"]),
+            place("", &[], &[".agents", ".opencode"]),
             place(".config", &[], &["opencode"]),
             place(".cache/opencode", &[], &["packages", "node_modules", "package.json", "package-lock.json", "bun.lock"]),
         ],
         login: None,
     }),
-    // 1.19.6 has a command that says whether there is a key, but asks at a terminal for one to put in or to remove.
-    login: Some(Login { folders: &[".local", "share", "opencode"], file: "auth.json", max: 1024 * 1024, decide: opencode, keys: true }),
+    // It says itself whether it has a key, and is asked to put one in or to remove it (`crate::opencode`).
+    login: None,
 };
 
 fn object(data: &[u8]) -> std::result::Result<Map<String, Value>, State> {
@@ -210,10 +210,6 @@ fn object(data: &[u8]) -> std::result::Result<Map<String, Value>, State> {
         Ok(_) => Err(unknown("not-an-object")),
         Err(_) => Err(unknown("not-json")),
     }
-}
-
-fn opencode(data: &[u8]) -> Decided {
-    if object(data)?.is_empty() { Err(signed_out("no-key")) } else { Ok(()) }
 }
 
 fn antigravity(data: &[u8]) -> Decided {

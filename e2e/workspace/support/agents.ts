@@ -13,7 +13,7 @@ const LOGINS: Record<SignInAgent, Record<string, string>> = {
   grok: { '.grok/auth.json': '{"access_token":"STAND-IN"}' },
   antigravity: { '.gemini/antigravity-cli/antigravity-oauth-token': '{"auth_method":"consumer","token":{"access_token":"STAND-IN","token_type":"Bearer","refresh_token":"STAND-IN","expiry":"2030-01-01T00:00:00Z"}}' },
   copilot: { '.copilot/config.json': '{"loggedInUsers":[{"host":"https://github.com","login":"nobody"}],"copilotTokens":{"https://github.com:nobody":"STAND-IN"}}' },
-  opencode: { '.local/share/opencode/auth.json': '{"openrouter":{"type":"api","key":"STAND-IN"}}' },
+  opencode: { '.local/share/opencode/opencode.db': '[{"id":"cred_1","integrationID":"openrouter","value":{"type":"key","key":"STAND-IN"}}]' },
 };
 
 const USERS = { claude: 'claude', codex: 'codex', grok: 'grok', antigravity: 'agy', copilot: 'copilot', opencode: 'opencode' } as const satisfies Record<SignInAgent, WorkspaceUser>;

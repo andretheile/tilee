@@ -1,0 +1,43 @@
+{
+  "id": "weltmeister-suche",
+  "job": "builder",
+  "level": 2,
+  "lang": "de",
+  "about": "Results looked up in the web, the last of them newer than what a model knows",
+  "needs": [
+    "search"
+  ],
+  "limitSeconds": 900,
+  "message": "bau mir ne kachel mit den letzten fünf fußball-weltmeistern der männer und dem ergebnis vom finale. schau die ergebnisse im netz nach",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "new-tile"
+    },
+    {
+      "check": "no-problems"
+    }
+  ],
+  "look": [
+    {
+      "shows": "2026[^]{0,60}Spanien|Spanien[^]{0,60}2026"
+    },
+    {
+      "shows": "\\b1\\s*[:–-]\\s*0\\b"
+    },
+    {
+      "shows": "2018[^]{0,60}Frankreich|Frankreich[^]{0,60}2018"
+    },
+    {
+      "shows": "\\b4\\s*[:–-]\\s*2\\b"
+    },
+    {
+      "shows": "2022[^]{0,60}Argentinien|Argentinien[^]{0,60}2022"
+    },
+    {
+      "shows": "2010"
+    }
+  ]
+}

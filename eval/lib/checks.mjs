@@ -7,7 +7,8 @@
 //   startedAt  when the message was sent (ISO)
 //   offeredAgain  the library entries a builder offered again after "Build something new anyway" (if it did)
 //   tiles    { <key>: { name, before: { data, revision, html }, after: { data, updatedAt, revision, html, pinned } } }
-//            the task's own tiles, and `new` for the tile the builder added (if it added one)
+//            the task's own tiles, and `new` for the tile the builder added (if it added one); with `held`,
+//            what the tile held after each message, where a check asks for it
 //   added    the names of the tiles that are on the published board now and were not before
 //   problems { before: [...], after: [...] } the board's problems (GET /api/board) and the runtime
 //            errors browsers reported of its tiles (GET /api/check), before and after
@@ -108,15 +109,24 @@ function tileOf(seen, check) {
 }
 
 const regexes = (list) => list.map((source) => new RegExp(source, 'giu'));
+/** Whether it is a regular expression, once a task's vars ("{day}", "{day:month}") are filled. */
 const isRegex = (source) => {
   try {
-    new RegExp(source, 'giu');
+    new RegExp(source.replace(/\{[a-z][a-z0-9-]*(?::[a-z]+)?\}/g, 'x'), 'giu');
     return true;
   } catch {
     return false;
   }
 };
 const listOf = (value, test) => Array.isArray(value) && value.length > 0 && value.every(test);
+const isName = (s) => typeof s === 'string' && s !== '';
+const isPlain = (v) => ['string', 'number', 'boolean'].includes(typeof v);
+/** What a `list` check's `values` ask of an item: one of `is`, `matches` and `idOf`. */
+const isValue = ({ field, is, matches, idOf }) => {
+  if ([is, matches, idOf].filter((v) => v !== undefined).length !== 1) return false;
+  if (matches !== undefined) return isName(matches) && isRegex(matches) && (field === undefined || isName(field));
+  return isName(field) && (idOf === undefined ? isPlain(is) : isName(idOf?.array) && isGroup(idOf.item));
+};
 const isGroup = (g) => (typeof g === 'string' && g.trim() !== '') || listOf(g, (s) => typeof s === 'string' && s.trim() !== '');
 
 /** The days of a routine's schedule as the hub names them (crates/rules/src/clock.rs). */
@@ -221,8 +231,12 @@ export const CHECKS = {
    * named by exactly one item each, `keepRest` keeps every other item that was there before, `added`
    * items more than before (less those gone), with `flag` every item has a true or false (ticked off
    * or not), and `values` an item's field (`{ item, field, is }`: every item that names `item` has
-   * `field` equal to `is`). An item that names one of `except` is not one of `gone` ("oat milk"
-   * stays when "milk" goes).
+   * `field` equal to `is`; or, in place of `is`, `matches`: a pattern of what `field` holds, or without
+   * `field` of all that the item says; or `idOf` (`{ array, item }`): the id of the item in that other
+   * list of the tile that names `item`). `atLeast` is a least number of items more than before, `new`
+   * (`{ field, is }`) what one of the items added has, and `keeps` the fields that every item of before
+   * still has as they were. An item that names one of `except` is not one of `gone` ("oat milk" stays
+   * when "milk" goes).
    */
   list: {
     problem(check) {
@@ -233,11 +247,12 @@ export const CHECKS = {
       if (check.keepRest !== undefined && typeof check.keepRest !== 'boolean') return 'keepRest is true or false';
       if (check.once !== undefined && !listOf(check.once, isGroup)) return 'once is a list of item texts, or of lists of spellings';
       if (check.except !== undefined && !listOf(check.except, isGroup)) return 'except is a list of item texts, or of lists of spellings';
-      if (check.values !== undefined && !listOf(check.values, (v) => v && isGroup(v.item) && typeof v.field === 'string' && v.field !== '' && ['string', 'number', 'boolean'].includes(typeof v.is))) {
-        return 'values is a list of { item, field, is }';
-      }
-      if (check.gone === undefined && check.has === undefined && check.added === undefined && check.once === undefined && check.values === undefined && !check.flag) {
-        return 'a list check checks something: gone, has, once, added, values or flag';
+      if (check.values !== undefined && !listOf(check.values, (v) => v && isGroup(v.item) && isValue(v))) return 'values is a list of { item, field, is }, { item, field, idOf: { array, item } } or { item, matches }';
+      if (check.atLeast !== undefined && !(Number.isInteger(check.atLeast) && check.atLeast > 0)) return 'atLeast is a whole number of 1 or more';
+      if (check.new !== undefined && !listOf(check.new, (v) => v && isName(v.field) && isPlain(v.is))) return 'new is a list of { field, is }';
+      if (check.keeps !== undefined && !listOf(check.keeps, isName)) return 'keeps is a list of fields';
+      if (!['gone', 'has', 'added', 'once', 'values', 'atLeast', 'new', 'keeps', 'flag'].some((what) => check[what] !== undefined)) {
+        return 'a list check checks something: gone, has, once, added, atLeast, new, keeps, values or flag';
       }
       return null;
     },
@@ -255,19 +270,26 @@ export const CHECKS = {
       if (missing.length > 0) wrong.push(`missing: ${quote(missing.map(groupName))}`);
       const counts = (check.once ?? []).map((group) => [groupName(group), texts.filter((text) => namesOne(text, group)).length]).filter(([, n]) => n !== 1);
       if (counts.length > 0) wrong.push(counts.map(([name, n]) => `"${name}" ${n === 0 ? 'missing' : `${n} times`}`).join(', '));
-      for (const { item, field, is } of check.values ?? []) {
+      for (const { item, field, is, matches, idOf } of check.values ?? []) {
         const found = list.filter((entry) => namesOne(itemText(entry, check.field), item));
-        if (found.length === 0) wrong.push(`no item "${groupName(item)}"`);
-        else {
-          const off = found.filter((entry) => entry?.[field] !== is);
-          if (off.length > 0) wrong.push(`"${groupName(item)}" has ${field} ${off.map((entry) => JSON.stringify(entry?.[field] ?? null)).join(', ')}, expected ${JSON.stringify(is)}`);
+        if (found.length === 0) {
+          wrong.push(`no item "${groupName(item)}"`);
+          continue;
+        }
+        const other = idOf && (at(tile.after.data, idOf.array) ?? []).find((entry) => namesOne(itemText(entry), idOf.item));
+        const expected = idOf ? other?.id : is;
+        const held = (entry) => (field ? entry?.[field] : scalars(entry).join(' '));
+        const off = found.filter((entry) => (matches ? !new RegExp(matches, 'iu').test(String(held(entry) ?? '')) : expected === undefined || held(entry) !== expected));
+        if (off.length > 0) {
+          const wanted = matches ? `/${matches}/` : idOf ? `the id of "${groupName(idOf.item)}"${other ? ` (${JSON.stringify(other.id)})` : ', which is not there'}` : JSON.stringify(is);
+          wrong.push(`"${groupName(item)}" has ${field ?? 'it as'} ${off.map((entry) => JSON.stringify(held(entry) ?? null)).join(', ')}, expected ${wanted}`);
         }
       }
       const before = tile.before?.data ? findList(tile.before.data, { ...check, has: [] }) : null;
       if (check.keepRest && before) {
         const lost = before
           .map((item) => itemText(item, check.field))
-          .filter((text) => !(check.gone ?? []).some((word) => goneNames(text, word, check)))
+          .filter((text) => text !== '' && !(check.gone ?? []).some((word) => goneNames(text, word, check)))
           .filter((text) => !texts.some((now) => normal(now) === normal(text)));
         if (lost.length > 0) wrong.push(`lost: ${quote(lost)}`);
       }
@@ -275,6 +297,18 @@ export const CHECKS = {
         const goneCount = before.filter((item) => (check.gone ?? []).some((word) => goneNames(itemText(item, check.field), word, check))).length;
         const expected = before.length - goneCount + check.added;
         if (list.length !== expected) wrong.push(`${list.length} items, expected ${expected}`);
+      }
+      const added = before ? list.filter((item) => !before.some((was) => was.id === item?.id)) : list;
+      if (check.atLeast !== undefined && list.length - (before?.length ?? 0) < check.atLeast) wrong.push(`${list.length - (before?.length ?? 0)} items added, expected at least ${check.atLeast}`);
+      for (const { field, is } of check.new ?? []) {
+        if (!added.some((item) => item?.[field] === is)) wrong.push(`nothing was added with ${field} ${JSON.stringify(is)} (${added.map((item) => JSON.stringify(item?.[field] ?? null)).join(', ') || 'nothing was added'})`);
+      }
+      if (check.keeps && before) {
+        const changed = before.flatMap((was) => {
+          const now = list.find((item) => item?.id === was.id);
+          return now ? check.keeps.filter((field) => !deepEqual(now[field], was[field])).map((field) => `${field} of "${itemText(was, check.field)}"`) : [`"${itemText(was, check.field)}" (gone)`];
+        });
+        if (changed.length > 0) wrong.push(`changed: ${changed.join(', ')}`);
       }
       if (check.flag) {
         const unflagged = list.filter((item) => !Object.values(item).some((v) => typeof v === 'boolean'));
@@ -284,12 +318,20 @@ export const CHECKS = {
     },
   },
 
-  /** A tile's data is as it was before the run (a question changes nothing). */
+  /** A tile's data is as it was before the run (a question changes nothing); with `after`, that was so after that message (1 is the first). */
   'data-unchanged': {
-    problem: (check) => (typeof check.tile === 'string' ? null : 'tile is required'),
+    problem(check) {
+      if (typeof check.tile !== 'string') return 'tile is required';
+      return check.after === undefined || (Number.isInteger(check.after) && check.after > 0) ? null : 'after is the number of a message, from 1';
+    },
     run(check, seen) {
       const found = tileOf(seen, check);
       if (!found.tile) return found;
+      if (check.after !== undefined) {
+        const { name, before, held = [] } = found.tile;
+        if (held.length < check.after) return failed(`message ${check.after} was not reached`);
+        return deepEqual(before?.data, held[check.after - 1]) ? pass : failed(`the data of ${name} changed with message ${check.after}, or before it`);
+      }
       return deepEqual(found.tile.before?.data, found.tile.after.data) ? pass : failed(`the data of ${found.tile.name} changed`);
     },
   },
@@ -339,7 +381,8 @@ export const CHECKS = {
       if (words.length === 0) return failed('no answer');
       const count = (lang) => words.filter((w) => STOPWORDS[lang].includes(w)).length;
       const other = check.lang === 'de' ? 'en' : 'de';
-      return count(check.lang) > count(other) ? pass : failed(`the answer is not in ${check.lang === 'de' ? 'German' : 'English'}`);
+      // An answer of a word or two ("Erledigt!") has none of either, and then nothing says that it is the wrong language.
+      return count(check.lang) > count(other) || count(other) === 0 ? pass : failed(`the answer is not in ${check.lang === 'de' ? 'German' : 'English'}`);
     },
   },
 

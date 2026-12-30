@@ -1,0 +1,128 @@
+{
+  "id": "zeltliste",
+  "job": "assistant",
+  "level": 2,
+  "lang": "de",
+  "about": "A list announced in one message and named in the next, each thing to tick off on its own",
+  "limitSeconds": 300,
+  "tiles": {
+    "todo": {
+      "starter": "todo",
+      "data": {
+        "items": [
+          {
+            "id": "t1",
+            "text": "Fahrrad aufpumpen",
+            "done": false
+          },
+          {
+            "id": "t2",
+            "text": "Paket zurückschicken",
+            "done": false,
+            "due": "@today+1d"
+          },
+          {
+            "id": "t3",
+            "text": "Bücher in die Bücherei bringen",
+            "done": false
+          },
+          {
+            "id": "t4",
+            "text": "Rasen mähen",
+            "done": true
+          }
+        ]
+      }
+    }
+  },
+  "messages": [
+    "leg mal in den todos was zum abhaken fürs zelten am wochenende an, ich sag dir gleich was alles mit muss",
+    "zelt, schlafsäcke, kocher, stirnlampe, regenjacken"
+  ],
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "list",
+      "tile": "todo",
+      "array": "items",
+      "field": "text",
+      "once": [
+        [
+          "Zelt"
+        ],
+        [
+          "Schlafsäcke",
+          "Schlafsack"
+        ],
+        [
+          "Kocher",
+          "Campingkocher",
+          "Gaskocher"
+        ],
+        [
+          "Stirnlampe",
+          "Stirnlampen"
+        ],
+        [
+          "Regenjacken",
+          "Regenjacke"
+        ]
+      ],
+      "keepRest": true,
+      "atLeast": 5,
+      "keeps": [
+        "text",
+        "done"
+      ],
+      "flag": true,
+      "values": [
+        {
+          "item": [
+            "Zelt"
+          ],
+          "field": "done",
+          "is": false
+        },
+        {
+          "item": [
+            "Schlafsäcke",
+            "Schlafsack"
+          ],
+          "field": "done",
+          "is": false
+        },
+        {
+          "item": [
+            "Kocher",
+            "Campingkocher",
+            "Gaskocher"
+          ],
+          "field": "done",
+          "is": false
+        },
+        {
+          "item": [
+            "Stirnlampe",
+            "Stirnlampen"
+          ],
+          "field": "done",
+          "is": false
+        },
+        {
+          "item": [
+            "Regenjacken",
+            "Regenjacke"
+          ],
+          "field": "done",
+          "is": false
+        }
+      ]
+    },
+    {
+      "check": "answer-language",
+      "lang": "de"
+    }
+  ]
+}

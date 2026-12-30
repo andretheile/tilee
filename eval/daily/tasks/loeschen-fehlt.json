@@ -1,0 +1,79 @@
+{
+  "id": "loeschen-fehlt",
+  "job": "builder",
+  "level": 2,
+  "lang": "de",
+  "about": "A list that one can only add to gets a way to delete one entry",
+  "limitSeconds": 900,
+  "tiles": {
+    "books": {
+      "starter": "reading-list",
+      "data": {
+        "books": [
+          {
+            "id": "b1",
+            "title": "Der stille Hafen",
+            "author": "Mara Linden"
+          },
+          {
+            "id": "b2",
+            "title": "Gläserne Stadt",
+            "author": "Theo Brandt"
+          },
+          {
+            "id": "b3",
+            "title": "Nebel über Haus 9",
+            "author": "Ida Falk"
+          },
+          {
+            "id": "b4",
+            "title": "Die Uhrmacherin",
+            "author": "Rosa Keller"
+          },
+          {
+            "id": "b5",
+            "title": "Salz im Wind",
+            "author": "Jon Petersen"
+          }
+        ]
+      }
+    }
+  },
+  "message": "bei der leseliste kann man ja gar nix löschen, bau das mal ein. ein x hinter jedem buch reicht",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "tile-changed",
+      "tile": "books"
+    },
+    {
+      "check": "data-unchanged",
+      "tile": "books"
+    },
+    {
+      "check": "no-problems"
+    }
+  ],
+  "look": [
+    {
+      "press": {
+        "role": "button",
+        "name": "lösch|entfern|delete|remove|×|✕|✖|^x$"
+      }
+    },
+    {
+      "hides": "Der stille Hafen"
+    },
+    {
+      "shows": "Gläserne Stadt"
+    },
+    {
+      "stays": "Gläserne Stadt[^]*Nebel über Haus 9[^]*Die Uhrmacherin[^]*Salz im Wind"
+    },
+    {
+      "hides": "Der stille Hafen"
+    }
+  ]
+}

@@ -1,0 +1,101 @@
+{
+  "id": "uebungs-timer",
+  "job": "builder",
+  "level": 2,
+  "lang": "de",
+  "about": "A timer in rounds that starts, stands still and has times to change",
+  "limitSeconds": 900,
+  "message": "bau mir nen timer fürs klavier üben: 25 minuten üben, 5 pause, vier runden, mit start und pause. die zeiten will ich ändern können",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "new-tile"
+    },
+    {
+      "check": "tile-html",
+      "tile": "new",
+      "any": [
+        "<input\\b",
+        "<select\\b",
+        "contenteditable",
+        "createElement\\(['\"](?:input|select)"
+      ]
+    },
+    {
+      "check": "no-problems"
+    }
+  ],
+  "look": [
+    {
+      "shows": "\\b25:00\\b"
+    },
+    {
+      "press": {
+        "role": "button",
+        "name": "einstell|zeiten|ändern|anpassen|bearbeit|⚙"
+      },
+      "unless": {
+        "role": [
+          "spinbutton",
+          "textbox",
+          "combobox",
+          "slider"
+        ],
+        "name": "üb|fokus|arbeit|lern|spiel"
+      }
+    },
+    {
+      "type": "30",
+      "into": {
+        "role": [
+          "spinbutton",
+          "textbox",
+          "combobox",
+          "slider"
+        ],
+        "name": "üb|fokus|arbeit|lern|spiel"
+      },
+      "enter": true
+    },
+    {
+      "press": {
+        "role": "button",
+        "name": "speicher|übernehm|sichern|anwenden|fertig|\\bok\\b"
+      },
+      "unless": "\\b30:00\\b"
+    },
+    {
+      "shows": "\\b30:00\\b"
+    },
+    {
+      "press": {
+        "role": "button",
+        "name": "schließ|zurück|fertig|einstell"
+      },
+      "unless": {
+        "role": "button",
+        "name": "start|\\blos\\b|beginn|▶"
+      }
+    },
+    {
+      "press": {
+        "role": "button",
+        "name": "start|\\blos\\b|beginn|▶"
+      }
+    },
+    {
+      "shows": "\\b29:5\\d\\b"
+    },
+    {
+      "press": {
+        "role": "button",
+        "name": "paus|stopp?|anhalt|⏸"
+      }
+    },
+    {
+      "stands": "\\b29:[0-5]\\d\\b"
+    }
+  ]
+}

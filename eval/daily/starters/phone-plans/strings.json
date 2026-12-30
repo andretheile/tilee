@@ -1,0 +1,28 @@
+{
+  "en": {
+    "provider": "Provider",
+    "plan": "Plan",
+    "price": "Price",
+    "data": "Data",
+    "calls": "Calls",
+    "term": "Term",
+    "network": "Network",
+    "notice": "Notice",
+    "extra": "Extra",
+    "empty": "No plans yet.",
+    "aMonth": "a month"
+  },
+  "de": {
+    "provider": "Anbieter",
+    "plan": "Tarif",
+    "price": "Preis",
+    "data": "Datenvolumen",
+    "calls": "Telefonie",
+    "term": "Laufzeit",
+    "network": "Netz",
+    "notice": "Kündigungsfrist",
+    "extra": "Extra",
+    "empty": "Noch keine Tarife.",
+    "aMonth": "im Monat"
+  }
+}

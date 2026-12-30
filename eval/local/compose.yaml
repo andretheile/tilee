@@ -1,0 +1,49 @@
+# A hub with a model of this computer and a workspace for the benchmark (README.md), on one computer and for nothing else.
+# run.mjs starts it, on top of the compose file of a workspace on one's own computer, whose users, rights and limits it keeps:
+#   docker compose -p tilee-eval -f compose.workspace.yaml -f eval/local/compose.yaml …
+
+services:
+  hub:
+    image: tilee-eval-hub:local
+    pull_policy: never
+    init: true
+    environment:
+      MODE: server
+      ALLOWED_HOSTS: hub:4400
+      PUBLIC_ORIGIN: http://localhost:4410
+      WIDGET_ORIGIN: http://localhost:4411
+      # The server's own AI, as compose.yaml has it. None while all of it is taken away.
+      MODEL_URL: ${MODEL_URL:-}
+      MODEL_NAME: ${MODEL_NAME:-}
+      MODEL_CONTEXT: ${MODEL_CONTEXT:-}
+    # The model's server is a program of this computer.
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    ports:
+      - "127.0.0.1:4410:4400"
+      - "127.0.0.1:4411:4401"
+    volumes:
+      - hub-data:/data
+      # The tiles that some of the daily tasks begin with, most of them with a fault to mend.
+      - ./eval/daily/starters/cellar:/usr/share/tilee/gallery/starters/cellar:ro
+      - ./eval/daily/starters/family-jobs:/usr/share/tilee/gallery/starters/family-jobs:ro
+      - ./eval/daily/starters/jotter:/usr/share/tilee/gallery/starters/jotter:ro
+      - ./eval/daily/starters/phone-plans:/usr/share/tilee/gallery/starters/phone-plans:ro
+      - ./eval/daily/starters/reading-list:/usr/share/tilee/gallery/starters/reading-list:ro
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - workspace
+
+  workspace:
+    pull_policy: never
+    build: !reset null
+    environment:
+      BOARD_HUB_PLAIN_HTTP_HOST: hub
+
+secrets:
+  workspace_token:
+    file: ./eval/local/workspace-token
+
+volumes:
+  hub-data:

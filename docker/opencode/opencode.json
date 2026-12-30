@@ -1,13 +1,17 @@
 {
-  "$schema": "https://opencode.ai/config.json",
   "shell": "/opt/board/shim/bash",
-  "autoupdate": false,
+  "update": "disable",
   "share": "disabled",
-  "snapshot": false,
-  "plugin": [],
-  "mcp": {},
+  "snapshots": false,
+  "automations": false,
+  "plugins": [],
+  "skills": [],
+  "instructions": [],
+  "mcp": { "servers": {} },
   "lsp": false,
   "formatter": false,
-  "instructions": [],
-  "disabled_providers": ["opencode"]
+  "compaction": { "background": false },
+  "websearch": { "provider": "exa" },
+  "experimental": { "todo": true },
+  "policies": [{ "action": "provider.use", "resource": "opencode", "effect": "deny" }]
 }

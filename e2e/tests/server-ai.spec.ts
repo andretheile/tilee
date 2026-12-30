@@ -19,9 +19,9 @@ const MODEL = 'qwen3.5:32b';
 const TITLE = 'Qwen3.5 32B';
 
 /** OpenCode for the server's model, as a runner reports it: there, and nobody signs in to it. */
-const SERVER_AI: AgentState = { installed: true, version: '1.19.6', signedIn: true, method: null, expiresAt: null, detail: '' };
+const SERVER_AI: AgentState = { installed: true, version: '2.6.7', signedIn: true, method: null, expiresAt: null, detail: '' };
 /** OpenCode for a person's own keys, of which there is none yet. */
-const OPENCODE: AgentState = { installed: true, version: '1.19.6', signedIn: false, method: null, expiresAt: null, detail: 'OpenCode has no key of a provider yet.', detailSaid: { code: 'agent.opencode.no_key' } };
+const OPENCODE: AgentState = { installed: true, version: '2.6.7', signedIn: false, method: null, expiresAt: null, detail: 'OpenCode has no key of a provider yet.', detailSaid: { code: 'agent.opencode.no_key' } };
 const CLAUDE: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
 
 /** A server with a model, on which nothing has to answer: no test here goes so far. */

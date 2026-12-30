@@ -43,9 +43,11 @@ async function makeImage(): Promise<ChildProcess> {
   const ended = endOf(made).then((code) => Promise.reject(new Error(`the image could not be made (${code}): ${said.join('\n')}`)));
   await Promise.race([waitFor(() => said.includes('made'), 20_000), ended]);
   ended.catch(() => {});
-  // What the agents' homes are set up from, and Codex by the full path by which its tools work as another user.
+  // What the agents' homes are set up from, Codex by the full path by which its tools work as another user, and OpenCode
+  // behind the image's own program.
   const rest = `cd /mnt/image/opt; install -m 0755 "$1" board/bin/tilee-runner; cp -R "$2" board/workspace-template; cp -R "$4" fake-cli
     install -D -m 0755 "$3" ../usr/local/bin/node; install -m 0755 "$4/codex-image" ../usr/local/bin/codex
+    install -D -m 0755 fake-cli/opencode opencode/opencode; rm fake-cli/opencode; ln -s /opt/board/bin/tilee-workspace ../usr/local/bin/opencode
     ln -sf ../../lib/postgresql/17/bin/psql ../usr/local/bin/psql
     for agent in antigravity codex copilot; do cp -R "$5/$agent" board/; done
     install -d -m 0755 ../etc/claude-code; install -m 0644 "$5"/claude-code/*.json ../etc/claude-code/

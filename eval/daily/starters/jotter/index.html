@@ -1,0 +1,55 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px); }
+  #notes { display: grid; gap: 10px; }
+  textarea { display: block; width: 100%; min-height: 72px; resize: vertical; }
+  .add { align-self: flex-start; min-height: 44px; }
+</style>
+</head>
+<body>
+<div id="notes"></div>
+<p class="t-muted" id="empty" hidden>{{t.empty}}</p>
+<button class="t-button add t-detail" id="add" type="button">{{t.add}}</button>
+<script>
+  // Data: { "notes": [ { "id": string, "text": string } ] }
+  const T = /*STRINGS*/{};
+  const $ = (id) => document.getElementById(id);
+  let notes = [];
+
+  function save() {
+    render();
+    board.setData({ notes });
+  }
+
+  function render() {
+    $('empty').hidden = notes.length > 0;
+    $('notes').innerHTML = '';
+    notes.forEach((note, i) => {
+      const field = document.createElement('textarea');
+      field.className = 't-field';
+      field.setAttribute('aria-label', T.note.replace('{n}', i + 1));
+      field.value = note.text;
+      field.addEventListener('input', () => {
+        note.text = field.value;
+        save();
+      });
+      $('notes').append(field);
+    });
+  }
+
+  $('add').addEventListener('click', () => {
+    notes.push({ id: Date.now().toString(36), text: '' });
+    save();
+  });
+  board.onData((data) => {
+    notes = structuredClone(data?.notes ?? []);
+    render();
+  });
+</script>
+</body>
+</html>

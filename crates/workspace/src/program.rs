@@ -13,11 +13,12 @@ use crate::exec::Serve;
 use crate::fenced::Becoming;
 use crate::home::{self, Home};
 use crate::login::Login;
+use crate::opencode::OpenCode;
 use crate::refusal::{Refusal, Result};
 use crate::start::{AsRunner, Keep};
 use crate::step::{self, Step as _};
 use crate::terminal::{self, Within};
-use crate::{agents, database, exec, fenced, mail, open, prepare, projects, repo, request, share, stand_ins, start, tidy, upload};
+use crate::{agents, database, exec, fenced, mail, open, opencode, prepare, projects, repo, request, share, stand_ins, start, tidy, upload};
 
 /// An argument that a program does not take.
 const USAGE: u8 = 2;
@@ -63,7 +64,8 @@ pub fn run(called: &OsStr, args: &[OsString]) -> Option<ExitCode> {
         Within::NAME => step::run::<Within>(),
         "git" => stand_ins::git(),
         "board-agy-refuse" => stand_ins::refuse(),
-        "opencode" => stand_ins::opencode(args),
+        "opencode" => opencode::start(args),
+        "board-opencode-login" => keys(name, args),
         "board-webfetch" => webfetch(),
         "board-agy-share" => share(name, args),
         "board-repo" => {
@@ -147,32 +149,46 @@ fn prepare(program: &str, home: &Home, args: &[OsString]) -> ExitCode {
     answer(program, at.map_or_else(own_home, Ok).and_then(|at| home.prepare(&at, source, stand_in)))
 }
 
-fn sign_in(program: &str, login: &Login, args: &[OsString]) -> ExitCode {
-    let mut args = Args::of(program, args);
+/// What a program for a login is asked for, and the home that it is about.
+fn asked<'a>(args: &mut Args<'a>) -> Result<(Option<&'a str>, Result<PathBuf>), ExitCode> {
     let what = args.next().and_then(OsStr::to_str);
     let mut at = None;
     while let Some(flag) = args.next() {
         match args.next() {
             Some(value) if flag == "--home" => at = Some(PathBuf::from(value)),
-            _ => return args.unknown(flag),
+            _ => return Err(args.unknown(flag)),
         }
     }
-    let home = at.map_or_else(own_home, Ok);
-    match what {
-        Some("status") => answer(program, home.and_then(|home| login.status(&home))),
-        Some("sign-out") => answer(program, home.and_then(|home| login.sign_out(&home))),
-        Some("keep-key") => {
+    Ok((what, at.map_or_else(own_home, Ok)))
+}
+
+fn sign_in(program: &str, login: &Login, args: &[OsString]) -> ExitCode {
+    let mut args = Args::of(program, args);
+    match asked(&mut args) {
+        Ok((Some("status"), home)) => answer(program, home.and_then(|home| login.status(&home))),
+        Ok((Some("sign-out"), home)) => answer(program, home.and_then(|home| login.sign_out(&home))),
+        Ok(_) => args.wrong("status or sign-out, please"),
+        Err(exit) => exit,
+    }
+}
+
+fn keys(program: &str, args: &[OsString]) -> ExitCode {
+    let mut args = Args::of(program, args);
+    match asked(&mut args) {
+        Ok((Some("sign-out"), home)) => answer(program, home.and_then(|home| OpenCode::of(&home).sign_out(&home))),
+        Ok((Some("keep-key"), home)) => {
             // It would be seen among the arguments.
             let mut said = String::new();
             let read = std::io::stdin().take(4096).read_to_string(&mut said);
             let kept = || {
                 read?;
                 let (provider, key) = said.trim().split_once(' ').unwrap_or_default();
-                login.keep_key(&home?, provider, key)
+                OpenCode::of(&home?).keep_key(provider, key)
             };
             answer(program, kept())
         }
-        _ => args.wrong("status, sign-out or keep-key, please"),
+        Ok(_) => args.wrong("sign-out or keep-key, please"),
+        Err(exit) => exit,
     }
 }
 

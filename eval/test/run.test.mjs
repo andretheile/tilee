@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { cleanUp, pinnedNames } from '../lib/run.mjs';
+import { cleanUp, pinnedNames, takeOver } from '../lib/run.mjs';
 
 describe('pinnedNames', () => {
   it('names the tiles on their own, the tiles of each folder and each folder', () => {
@@ -36,5 +36,15 @@ describe('cleanUp', () => {
     const cleaned = await cleanUp(hub, {}, baseline, [], [], () => {});
     assert.deepEqual(cleaned, { tiles: ['books'], routines: [] });
     assert.deepEqual(did, ['PUT /api/data/books null', 'POST /api/history/restore']);
+  });
+});
+
+describe('takeOver', () => {
+  it('says yes to what waits since the run, and to nothing older or answered', async () => {
+    const did = [];
+    const proposed = [{ id: 3, state: 'open' }, { id: 4, state: 'open' }, { id: 5, state: 'no' }];
+    const hub = { get: async (path) => (path === '/api/proposed' ? { proposed } : null), call: async (method, path) => did.push(`${method} ${path}`) };
+    assert.equal(await takeOver(hub, [3]), 1);
+    assert.deepEqual(did, ['POST /api/proposed/4/take']);
   });
 });

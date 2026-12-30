@@ -1,0 +1,152 @@
+{
+  "id": "kurz-hintereinander",
+  "job": "assistant",
+  "level": 2,
+  "lang": "de",
+  "about": "Four short messages in a row: a question, two changes in a few words, and a last word that asks for nothing",
+  "limitSeconds": 300,
+  "vars": {
+    "today": "@today",
+    "soon": "@today+2d",
+    "tyres": "@today+3d",
+    "tax": "@today+9d",
+    "past": "@today-1d"
+  },
+  "tiles": {
+    "todo": {
+      "starter": "todo",
+      "data": {
+        "items": [
+          {
+            "id": "t1",
+            "text": "Paket abholen",
+            "done": false,
+            "due": "{today}"
+          },
+          {
+            "id": "t2",
+            "text": "Steuererklärung anfangen",
+            "done": false,
+            "due": "{tax}"
+          },
+          {
+            "id": "t3",
+            "text": "Zahnarzt anrufen",
+            "done": false,
+            "due": "{today}"
+          },
+          {
+            "id": "t4",
+            "text": "Reifen wechseln lassen",
+            "done": false,
+            "due": "{tyres}"
+          },
+          {
+            "id": "t5",
+            "text": "Bücher in die Bücherei bringen",
+            "done": false
+          },
+          {
+            "id": "t6",
+            "text": "Geschenk für Nele besorgen",
+            "done": true,
+            "due": "{past}"
+          }
+        ]
+      }
+    }
+  },
+  "messages": [
+    "was ist heute fällig?",
+    "paket ist erledigt",
+    "und zahnarzt auf übermorgen",
+    "passt"
+  ],
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "data-unchanged",
+      "tile": "todo",
+      "after": 1
+    },
+    {
+      "check": "list",
+      "tile": "todo",
+      "array": "items",
+      "field": "text",
+      "keepRest": true,
+      "added": 0,
+      "values": [
+        {
+          "item": [
+            "Paket abholen"
+          ],
+          "field": "done",
+          "is": true
+        },
+        {
+          "item": [
+            "Zahnarzt anrufen"
+          ],
+          "field": "done",
+          "is": false
+        },
+        {
+          "item": [
+            "Zahnarzt anrufen"
+          ],
+          "field": "due",
+          "is": "{soon}"
+        },
+        {
+          "item": [
+            "Steuererklärung anfangen"
+          ],
+          "field": "done",
+          "is": false
+        },
+        {
+          "item": [
+            "Reifen wechseln lassen"
+          ],
+          "field": "done",
+          "is": false
+        },
+        {
+          "item": [
+            "Bücher in die Bücherei bringen"
+          ],
+          "field": "done",
+          "is": false
+        },
+        {
+          "item": [
+            "Geschenk für Nele besorgen"
+          ],
+          "field": "done",
+          "is": true
+        },
+        {
+          "item": [
+            "Steuererklärung anfangen"
+          ],
+          "field": "due",
+          "is": "{tax}"
+        },
+        {
+          "item": [
+            "Reifen wechseln lassen"
+          ],
+          "field": "due",
+          "is": "{tyres}"
+        }
+      ]
+    },
+    {
+      "check": "answer-language",
+      "lang": "de"
+    }
+  ]
+}

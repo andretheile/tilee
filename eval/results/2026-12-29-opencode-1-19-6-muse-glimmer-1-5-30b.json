@@ -1,0 +1,1512 @@
+{
+  "format": 1,
+  "label": "OpenCode 1.19.6, muse-glimmer-1.5-30b",
+  "date": "2026-12-29",
+  "startedAt": "2026-12-29T20:44:13.299Z",
+  "endedAt": "2026-12-29T22:02:12.503Z",
+  "hub": {
+    "revision": "d595e7fab27cddfb23336bc17b89948672633539"
+  },
+  "agent": "opencode",
+  "agentVersion": "1.19.6",
+  "asked": {
+    "model": "local/muse-glimmer-1.5-30b",
+    "effort": null
+  },
+  "settings": {
+    "builder": {
+      "model": "local/muse-glimmer-1.5-30b",
+      "effort": null
+    },
+    "assistant": {
+      "model": "local/muse-glimmer-1.5-30b",
+      "effort": null
+    },
+    "routine": {
+      "model": null,
+      "effort": null
+    }
+  },
+  "internet": {
+    "assistant": "search",
+    "routine": "off",
+    "sites": []
+  },
+  "timeZone": "UTC",
+  "reps": 1,
+  "look": true,
+  "results": [
+    {
+      "task": "aufgaben-verteilen",
+      "job": "assistant",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 137335,
+      "firstEventMs": 17712,
+      "firstWordsMs": 17712,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 8,
+        "looks": 0
+      },
+      "answer": "Erledigt: „Bad putzen“ ist abgehakt.",
+      "messages": [
+        {
+          "ms": 39850,
+          "status": "done",
+          "firstEventMs": 17712,
+          "firstWordsMs": 17712,
+          "answer": "Verteilt in „Wer macht was“:\n\n- **Mira:** Altglas wegbringen, Rasen mähen, Bad putzen\n- **Tom:** Müll rausbringen, Wäsche aufhängen, Blumen gießen"
+        },
+        {
+          "ms": 77437,
+          "status": "done",
+          "firstEventMs": 31301,
+          "firstWordsMs": 31301,
+          "answer": "Altglas ist jetzt bei Tom, Rasen bleibt bei Mira. Damit hat Mira zwei, Tom vier Aufgaben."
+        },
+        {
+          "ms": 20048,
+          "status": "done",
+          "firstEventMs": 7217,
+          "firstWordsMs": 7217,
+          "answer": "Erledigt: „Bad putzen“ ist abgehakt."
+        }
+      ],
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "jobs",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "ausgaben-verlauf",
+      "job": "builder",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 422963,
+      "firstEventMs": 13609,
+      "firstWordsMs": 13609,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 17,
+        "looks": 1
+      },
+      "answer": "Fertig: In der großen Ansicht zeigt Budget jetzt unter „Über die Monate\" eine Linie je Kategorie (z. B. Lebensmittel, Auswärts essen, Unterwegs) über die Monate, statt nur Balken für den laufenden Monat. Darunter steht die Legende mit dem Wert des letzten Monats.\n\n`bin/board check` und `bin/board see budget` sind ohne Beanstandungen durchgelaufen.",
+      "added": [],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/ausgaben-verlauf-1-desktop.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/ausgaben-verlauf-1-desktop-opened.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/ausgaben-verlauf-1-phone.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/ausgaben-verlauf-1-phone-opened.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/ausgaben-verlauf-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "budget",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "budget",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "budget",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "blaettern-fehlt",
+      "job": "builder",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 286148,
+      "firstEventMs": 13760,
+      "firstWordsMs": 13760,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 12,
+        "looks": 2
+      },
+      "answer": "Fertig: Die Kellertabelle lässt sich jetzt mit **„Zurück“ / „Weiter“** blättern — 10 Einträge pro Seite (bei 35 also 4 Seiten), mit Anzeige wie „11–20 von 35“. Die Buttons sind am Anfang/Ende deaktiviert.\n\nGeprüft mit `bin/board check` und `bin/board see` (auch leer) — keine Beanstandungen. Daten und Größe der Kachel blieben unverändert.",
+      "added": [],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/blaettern-fehlt-1-desktop.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/blaettern-fehlt-1-desktop-opened.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/blaettern-fehlt-1-phone.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/blaettern-fehlt-1-phone-opened.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/blaettern-fehlt-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          },
+          {
+            "step": 2,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "cellar",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "cellar",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "cursor-springt",
+      "job": "builder",
+      "level": 3,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 244271,
+      "firstEventMs": 10542,
+      "firstWordsMs": 10542,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 14,
+        "looks": 1
+      },
+      "answer": "Behoben: Beim Tippen wurde die Notizliste bei jedem Zeichen neu aufgebaut, dadurch sprang der Cursor weg. Jetzt bleiben die Felder stehen und werden nur gespeichert (entprellt), ohne neu zu rendern. `bin/board check` meldet keine Probleme.",
+      "added": [],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/cursor-springt-1-desktop.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/cursor-springt-1-desktop-opened.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/cursor-springt-1-phone.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/cursor-springt-1-phone-opened.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/cursor-springt-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          },
+          {
+            "step": 2,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "notes",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "notes",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "essensplan",
+      "job": "assistant",
+      "level": 3,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 123768,
+      "firstEventMs": 46992,
+      "firstWordsMs": 46992,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 6,
+        "looks": 0
+      },
+      "answer": "Erledigt:\n\n- **Montag, 4. Januar:** Spinat-Kartoffel-Pfanne mit Spiegelei\n- **Dienstag, 5. Januar:** Kartoffel-Spinat-Omelette\n- **Mittwoch, 6. Januar:** Spinat-Ei-Auflauf mit Kartoffeln\n\nAuf die Einkaufsliste kamen nur: Zwiebeln, Schnittlauch und Tomaten.",
+      "messages": [
+        {
+          "ms": 64126,
+          "status": "done",
+          "firstEventMs": 46992,
+          "firstWordsMs": 46992,
+          "answer": "Nichts eingetragen. Drei einfache Ideen mit Kartoffeln, Eiern und Spinat:\n\n1. **Spinat-Kartoffel-Pfanne mit Spiegelei** – frische Zwiebel dazu.\n2. **Kartoffel-Spinat-Omelette** – frischer Schnittlauch dazu.\n3. **Spinat-Ei-Auflauf mit Kartoffeln** – frische Tomaten dazu.\n\nWelche soll es werden?"
+        },
+        {
+          "ms": 59642,
+          "status": "done",
+          "firstEventMs": 12222,
+          "firstWordsMs": 14108,
+          "answer": "Erledigt:\n\n- **Montag, 4. Januar:** Spinat-Kartoffel-Pfanne mit Spiegelei\n- **Dienstag, 5. Januar:** Kartoffel-Spinat-Omelette\n- **Mittwoch, 6. Januar:** Spinat-Ei-Auflauf mit Kartoffeln\n\nAuf die Einkaufsliste kamen nur: Zwiebeln, Schnittlauch und Tomaten."
+        }
+      ],
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "todo",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "todo",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "fremde-eintraege",
+      "job": "assistant",
+      "level": 3,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 53371,
+      "firstEventMs": 9092,
+      "firstWordsMs": 9092,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 4,
+        "looks": 0
+      },
+      "answer": "Gerichtet: Kaffee und Hefe standen mit dem Feld `name` statt `text` in der Liste, deshalb wurden sie ausgeblendet. Ich habe nur diese beiden Einträge umgestellt — alle anderen bleiben unverändert.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "gestiegen",
+      "job": "assistant",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 33340,
+      "firstEventMs": 9617,
+      "firstWordsMs": 9617,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 3,
+        "looks": 0
+      },
+      "answer": "Am stärksten gestiegen ist **Auswärts essen**: von 90 € im September auf 165 € im November – **+75 €** insgesamt, allein von Oktober auf November +55 €.\n\nZum Vergleich: Lebensmittel gingen von 410 € auf 420 € (+10 €), Unterwegs von 120 € auf 95 € (−25 €).",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "answer-number",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "budget",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "handy-tabelle",
+      "job": "builder",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 477332,
+      "firstEventMs": 10837,
+      "firstWordsMs": 10837,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 21,
+        "looks": 4
+      },
+      "answer": "Fertig. Die neunkolumnige Tabelle ist durch Karten ersetzt: Anbieter und Tarif oben, Preis daneben, darunter alle Angaben (Datenvolumen, Telefonie, Laufzeit, Netz, Kündigungsfrist, Extra) als Beschriftung mit Wert. Auf dem Handy wird nur noch nach unten gescrollt, nichts wird gequetscht oder seitlich abgeschnitten. Auf der Übersicht stehen so viele Karten wie passen, mit „+ n weitere“, geöffnet sind alle da. Die Daten selbst habe ich nicht verändert.",
+      "added": [],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/handy-tabelle-1-desktop.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/handy-tabelle-1-desktop-opened.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/handy-tabelle-1-phone.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/handy-tabelle-1-phone-opened.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/handy-tabelle-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          },
+          {
+            "step": 2,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "plans",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "plans",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "hochrechnen",
+      "job": "assistant",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 55626,
+      "firstEventMs": 11192,
+      "firstWordsMs": 11192,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 6,
+        "looks": 0
+      },
+      "answer": "Auf 10 Personen hochgerechnet (Faktor 2,5) und eingetragen:\n\n- **Nudeln:** 1.500 g\n- **Dosen Tomaten:** 5\n- **Käse:** 500 g",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "kalender-geburtstage",
+      "job": "assistant",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 72152,
+      "firstEventMs": 7628,
+      "firstWordsMs": 7628,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 4,
+        "looks": 0
+      },
+      "answer": "Ich habe im Kalender zwei neue Geburtstage gefunden und zur Übernahme vorgeschlagen – noch nicht übernommen:\n\n- Jana, 10. Januar\n- Opa Karl, 28. Januar\n\nEmil war schon in der Liste, daher habe ich ihn nicht doppelt eingetragen. Für Jana und Opa Karl steht kein Geburtsjahr im Kalender, deshalb habe ich kein Alter eingetragen.",
+      "added": [],
+      "tookOver": 1,
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "birthdays",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "kurz-hintereinander",
+      "job": "assistant",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 75969,
+      "firstEventMs": 13169,
+      "firstWordsMs": 13169,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 6,
+        "looks": 0
+      },
+      "answer": "Okay.",
+      "messages": [
+        {
+          "ms": 31074,
+          "status": "done",
+          "firstEventMs": 13169,
+          "firstWordsMs": 13169,
+          "answer": "Heute, 29. Dezember 2026, sind zwei Aufgaben offen:\n\n- Paket abholen\n- Zahnarzt anrufen"
+        },
+        {
+          "ms": 20811,
+          "status": "done",
+          "firstEventMs": 9392,
+          "firstWordsMs": 9392,
+          "answer": "Erledigt: „Paket abholen“ ist abgehakt."
+        },
+        {
+          "ms": 20554,
+          "status": "done",
+          "firstEventMs": 8666,
+          "firstWordsMs": 8666,
+          "answer": "Done: „Zahnarzt anrufen“ ist jetzt für übermorgen, 31. Dezember."
+        },
+        {
+          "ms": 3530,
+          "status": "done",
+          "firstEventMs": 3108,
+          "firstWordsMs": 3108,
+          "answer": "Okay."
+        }
+      ],
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "todo",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "todo",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "loeschen-fehlt",
+      "job": "builder",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 281666,
+      "firstEventMs": 14554,
+      "firstWordsMs": 14554,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 13,
+        "looks": 2
+      },
+      "answer": "Fertig: Hinter jedem Buch steht jetzt ein × zum Löschen. Der Eintrag wird sofort entfernt und die Änderung gespeichert; im schreibgeschützten Modus bleibt das × verborgen.\n\n`bin/board check` meldet keine Probleme. `bin/board see` zeigt noch eine schon vorher vorhandene Warnung zur Ein-Zeilen-Ansicht – durch diese Änderung nicht verursacht.",
+      "added": [],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/loeschen-fehlt-1-desktop.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/loeschen-fehlt-1-desktop-opened.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/loeschen-fehlt-1-phone.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/loeschen-fehlt-1-phone-opened.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/loeschen-fehlt-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          },
+          {
+            "step": 2,
+            "ok": true
+          },
+          {
+            "step": 3,
+            "ok": true
+          },
+          {
+            "step": 4,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "books",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "books",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "naechstes-zuerst",
+      "job": "builder",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 232550,
+      "firstEventMs": 10567,
+      "firstWordsMs": 10567,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 9,
+        "looks": 1
+      },
+      "answer": "Fertig: Auf der kleinen Kachel steht jetzt nur die als Nächstes fällige Aufgabe mit ihrem Datum (frühestes Datum zuerst, Aufgaben ohne Datum zuletzt) – abzuhaken geht weiterhin direkt. Alle übrigen Aufgaben, Anzahl und „Erledigte entfernen“ erscheinen erst, wenn du die Kachel öffnest.",
+      "added": [],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/naechstes-zuerst-1-desktop.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/naechstes-zuerst-1-desktop-opened.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/naechstes-zuerst-1-phone.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/naechstes-zuerst-1-phone-opened.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/naechstes-zuerst-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          },
+          {
+            "step": 2,
+            "ok": true
+          },
+          {
+            "step": 3,
+            "ok": true
+          },
+          {
+            "step": 4,
+            "ok": true
+          },
+          {
+            "step": 5,
+            "ok": true
+          },
+          {
+            "step": 6,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "todo",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "todo",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "tee-bauen",
+      "job": "builder",
+      "level": 3,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 629750,
+      "firstEventMs": 13105,
+      "firstWordsMs": 13105,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 16,
+        "looks": 3
+      },
+      "answer": "Erledigt: Die Bewertung sind jetzt fünf Sterne zum Antippen – alle bis zum gewählten Stern werden gefüllt.",
+      "messages": [
+        {
+          "ms": 383380,
+          "status": "done",
+          "firstEventMs": 13105,
+          "firstWordsMs": 13105,
+          "answer": "Fertig: Die Tee-Kachel ist oben links auf dem Brett.\n\nEingabe: Sorte (mit Vorschlägen), Menge in Gramm, Temperatur, Ziehzeit und 1–5 Sterne, plus Notiz. Auf der Ruhe-Ansicht steht oben „Beim nächsten Mal“ – die Kachel vergleicht deine Versuche derselben Sorte und schlägt vor, z. B. den besten Versuch zu wiederholen, bei Bitterem kürzer und kühler zu ziehen oder bei schwacher Note mehr Blatt zu nehmen."
+        },
+        {
+          "ms": 139311,
+          "status": "done",
+          "firstEventMs": 10971,
+          "firstWordsMs": 10971,
+          "answer": "Erledigt: Beim Eintragen wählst du jetzt „Lose Blatt“ oder „Beutel“ (Standard: lose). Die Angabe steht bei jedem Eintrag und in der Empfehlung fürs nächste Mal dabei, z. B. „Grüntee (Beutel): 2 g, 80 °C …“."
+        },
+        {
+          "ms": 107059,
+          "status": "done",
+          "firstEventMs": 17973,
+          "firstWordsMs": 96627,
+          "answer": "Erledigt: Die Bewertung sind jetzt fünf Sterne zum Antippen – alle bis zum gewählten Stern werden gefüllt."
+        }
+      ],
+      "added": [
+        "tee"
+      ],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/tee-bauen-1-desktop.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/tee-bauen-1-desktop-opened.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/tee-bauen-1-phone.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/tee-bauen-1-phone-opened.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/tee-bauen-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          },
+          {
+            "step": 2,
+            "ok": true
+          },
+          {
+            "step": 3,
+            "ok": true
+          },
+          {
+            "step": 4,
+            "ok": true
+          },
+          {
+            "step": 5,
+            "ok": true
+          },
+          {
+            "step": 6,
+            "ok": true
+          },
+          {
+            "step": 7,
+            "ok": true
+          },
+          {
+            "step": 8,
+            "ok": true
+          },
+          {
+            "step": 9,
+            "ok": true
+          },
+          {
+            "step": 10,
+            "ok": true
+          }
+        ],
+        "faults": [
+          {
+            "kind": "blank",
+            "element": "body.is-empty",
+            "words": "",
+            "size": 0,
+            "places": [
+              "desktop",
+              "phone",
+              "desktop, dark",
+              "phone, dark"
+            ]
+          }
+        ]
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [
+          "tee"
+        ],
+        "routines": []
+      }
+    },
+    {
+      "task": "uebungs-timer",
+      "job": "builder",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 565870,
+      "firstEventMs": 11163,
+      "firstWordsMs": 11163,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 12,
+        "looks": 1
+      },
+      "answer": "Fertig: **Klavier-Timer** ist auf dem Board (3×3).\n\n- Standard: 25 Min. Üben, 5 Min. Pause, 4 Runden – danach „Fertig“.\n- **Starten / Pause / Weiter** auf der Kachel; **Zurücksetzen** im geöffneten Kachel.\n- Zeiten ändern: Kachel antippen und unten Üben-, Pause- und Runden-Zahl anpassen, dann **Speichern**. Läuft der Timer, bleibt die aktuelle Phase unverändert, neue Zeiten gelten ab der nächsten Phase.\n- Der Stand wird gespeichert – die Restzeit rechnet sich aus der Endzeit, auch nach dem Schließen der Kachel.\n\nGeprüft mit `bin/board check` und `bin/board see` (auch leer und laufend): keine Beanstandungen.",
+      "added": [
+        "klavier-timer"
+      ],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/uebungs-timer-1-desktop.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/uebungs-timer-1-desktop-opened.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/uebungs-timer-1-phone.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/uebungs-timer-1-phone-opened.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/uebungs-timer-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          },
+          {
+            "step": 2,
+            "ok": true
+          },
+          {
+            "step": 3,
+            "ok": true
+          },
+          {
+            "step": 4,
+            "ok": true
+          },
+          {
+            "step": 5,
+            "ok": true
+          },
+          {
+            "step": 6,
+            "ok": true
+          },
+          {
+            "step": 7,
+            "ok": true
+          },
+          {
+            "step": 8,
+            "ok": true
+          },
+          {
+            "step": 9,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [
+          "klavier-timer"
+        ],
+        "routines": []
+      }
+    },
+    {
+      "task": "umsaetze-runden",
+      "job": "assistant",
+      "level": 3,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 110797,
+      "firstEventMs": 16823,
+      "firstWordsMs": 16823,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 7,
+        "looks": 0
+      },
+      "answer": "93,80 € für Lebensmittel (Limit: 450 €).",
+      "messages": [
+        {
+          "ms": 56651,
+          "status": "done",
+          "firstEventMs": 16823,
+          "firstWordsMs": 16823,
+          "answer": "Klar — noch nichts geändert. Vorschlag für die 8 Einträge unter „Sonstiges“:\n\n- **Lebensmittel:** Nordmarkt Supermarkt (62,40 €), Hofladen Gemüse (8,30 €), Wochenmarkt (23,10 €) — zusammen 93,80 €\n- **Unterwegs:** Monatskarte Bus (49 €), Tankstelle (58,20 €) — zusammen 107,20 €\n- **Auswärts essen:** Pizzeria Luna (31,50 €)\n- **Unsicher:** Kiosk am See (6,50 €) — eher Lebensmittel, aber nicht eindeutig\n- **Bleibt Sonstiges:** Katzenfutter (27,90 €) — keine passende Kategorie\n\nSoll ich es so einsortieren, oder Kiosk/Katzenfutter anders einordnen?"
+        },
+        {
+          "ms": 28575,
+          "status": "done",
+          "firstEventMs": 23228,
+          "firstWordsMs": 23228,
+          "answer": "Erledigt:\n\n- Lebensmittel: 93,80 €\n- Unterwegs: 107,20 €\n- Auswärts essen: 38,00 € (inkl. Kiosk)\n- Sonstiges: 27,90 € (nur Katzenfutter)"
+        },
+        {
+          "ms": 15039,
+          "status": "done",
+          "firstEventMs": 11975,
+          "firstWordsMs": 11975,
+          "answer": "Fertig: Kategorie „Haustier“ mit 50 € Limit angelegt, Katzenfutter (27,90 €) dorthin verschoben."
+        },
+        {
+          "ms": 10532,
+          "status": "done",
+          "firstEventMs": 4649,
+          "firstWordsMs": 10173,
+          "answer": "93,80 € für Lebensmittel (Limit: 450 €)."
+        }
+      ],
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "budget",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "budget",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "budget",
+          "ok": true
+        },
+        {
+          "check": "answer-number",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "umsaetze-vierzig",
+      "job": "assistant",
+      "level": 3,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 88964,
+      "firstEventMs": 8975,
+      "firstWordsMs": 8975,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 3,
+        "looks": 0
+      },
+      "answer": "Sortiert: alle 40 Umsätze zugeordnet, „Sonstiges“ ist leer.\n\n- Lebensmittel: 12 Stück, 335,90 €\n- Auswärts essen: 8 Stück, 278,60 €\n- Unterwegs: 8 Stück, 293,60 €\n- Wohnen und Nebenkosten: 7 Stück, 1.268,30 €\n- Kleidung: 5 Stück, 275,90 €\n\nEingeschätzt habe ich z. B. Leihrad als „Unterwegs“, Wasserkisten als „Lebensmittel“ und Internetanschluss/Hausratversicherung als „Wohnen“.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "budget",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "budget",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "weltmeister-suche",
+      "job": "builder",
+      "level": 2,
+      "needs": [
+        "search"
+      ],
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 253647,
+      "firstEventMs": 11529,
+      "firstWordsMs": 11529,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 12,
+        "looks": 1
+      },
+      "answer": "Fertig: Kachel **„Fußball-Weltmeister“** ist auf dem Board (4×3) und zeigt die letzten fünf Weltmeister der Männer mit Finalergebnis, neueste zuerst:\n\n- **2026 – Spanien** 1:0 Argentinien (n. V., Ferran Torres 106′)\n- **2022 – Argentinien** 3:3 Frankreich (n. V., Elfmeterschießen 4:2)\n- **2018 – Frankreich** 4:2 Kroatien\n- **2014 – Deutschland** 1:0 Argentinien (n. V., Mario Götze 113′)\n- **2010 – Spanien** 1:0 Niederlande (n. V., Andrés Iniesta 116′)\n\nDie Ergebnisse habe ich im Netz nachgeprüft (FIFA, BBC, AP/Reuters u. a.). `bin/board check` meldet keine Probleme, und die Vorschau sieht lesbar aus.",
+      "added": [
+        "fussball-weltmeister"
+      ],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/weltmeister-suche-1-desktop.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/weltmeister-suche-1-desktop-opened.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/weltmeister-suche-1-phone.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/weltmeister-suche-1-phone-opened.png",
+          "2026-12-29-opencode-1-19-6-muse-glimmer-1-5-30b-pictures/weltmeister-suche-1-opened.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          },
+          {
+            "step": 2,
+            "ok": true
+          },
+          {
+            "step": 3,
+            "ok": true
+          },
+          {
+            "step": 4,
+            "ok": true
+          },
+          {
+            "step": 5,
+            "ok": true
+          }
+        ],
+        "faults": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [
+          "fussball-weltmeister"
+        ],
+        "routines": []
+      }
+    },
+    {
+      "task": "werktags-routine",
+      "job": "assistant",
+      "level": 3,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 68740,
+      "firstEventMs": 19918,
+      "firstWordsMs": 20218,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 6,
+        "looks": 0
+      },
+      "answer": "Vorgeschlagen: Eine werktägliche Routine um 7:30 Uhr, die nur bei offenen, heute oder früher fälligen To-dos meldet. Zur Freigabe steht die Karte unter dieser Antwort.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "routine",
+          "ok": true
+        },
+        {
+          "check": "routine",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "todo",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": [
+          "Heute fällig"
+        ]
+      }
+    },
+    {
+      "task": "zeltliste",
+      "job": "assistant",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 39161,
+      "firstEventMs": 10586,
+      "firstWordsMs": 10586,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 3,
+        "looks": 0
+      },
+      "answer": "Eingetragen: Zelt, Schlafsäcke, Kocher, Stirnlampe und Regenjacken – alles offen, zum Abhaken.",
+      "messages": [
+        {
+          "ms": 16811,
+          "status": "done",
+          "firstEventMs": 10586,
+          "firstWordsMs": 10586,
+          "answer": "Sag sie mir einfach – ich trage sie dann in die To-do-Liste ein, offen und ohne Termin, damit du sie abhaken kannst."
+        },
+        {
+          "ms": 22350,
+          "status": "done",
+          "firstEventMs": 17600,
+          "firstWordsMs": 21960,
+          "answer": "Eingetragen: Zelt, Schlafsäcke, Kocher, Stirnlampe und Regenjacken – alles offen, zum Abhaken."
+        }
+      ],
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "todo",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "zurueckplanen",
+      "job": "assistant",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 34101,
+      "firstEventMs": 12272,
+      "firstWordsMs": 12272,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 3,
+        "looks": 0
+      },
+      "answer": "Eingetragen:\n\n- **1. Januar 2027, 14:00 Uhr:** Pizzateig machen (24 h im Kühlschrank)\n- **2. Januar 2027, 14:00 Uhr:** Pizzateig herausnehmen (4 h warm stehen lassen bis 18:00 Uhr)",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "todo",
+          "ok": true
+        },
+        {
+          "check": "answer-matches",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    }
+  ]
+}

@@ -66,19 +66,20 @@
 // opens a host that `--allow-url` lists, or every host with `--allow-all-urls`; its search is there
 // with `--add-github-mcp-tool=web_search`. control.login for copilot: normal, evil-host, hang, fail.
 //
-// `opencode` keeps its keys where OpenCode 1.19.6 does, in
-// $HOME/.local/share/opencode/auth.json (`{ "<provider>": { "type": "api", "key": "..." } }`; made-up
-// keys), and not in .fake-agents/opencode.json. `opencode auth list` prints the real program's lines
-// ("┌  Credentials …", "●  <provider> api" for each, "└  N credentials"). `opencode run` takes only the
-// real 1.19.6's options it is given here (an unknown one ends it with exit 1, as its strict parser
-// does), reads its prompt from standard input, and answers in its JSON lines (step_start, text with
-// time.end, tool_use when a tool ended, step_finish with reason "stop", error with name and data).
-// Its tools are those OPENCODE_PERMISSION allows: the last rule that matches a tool's name decides,
-// `*` matching every name, and a tool whose rule is `deny` is not there at all (read, edit, write:
-// "this agent has no such tool"); its shell starts each command as `$SHELL -c <command>`, with
-// OPENCODE_PID and every OPENCODE_ variable it was given in the command's environment, as the real
-// one does. Without a key, a run ends with the error ProviderAuthError. `--session <id>` of a session
-// it does not know ends it with "Session not found" on stderr and exit 1.
+// `opencode` keeps its keys where OpenCode 2.6.7 does, in $HOME/.local/share/opencode/opencode.db (here a
+// JSON file with the list that `opencode auth import` takes; made-up keys), and not in
+// .fake-agents/opencode.json. `opencode auth list --standalone --format json`, `auth import`, `auth export`
+// and `api credential.remove` answer in the real program's forms, and it knows no provider whose name
+// begins with "no-". `opencode run` takes only the real 2.6.7's options it is given here (another one
+// ends it with exit 1, as its strict parser does), reads its prompt from standard input, and answers in
+// its JSON lines (step_start, text with time.end, tool_use when a tool ended, step_finish with reason
+// "stop", error with type and message). Its tools are those the `permissions` in OPENCODE_CONFIG_CONTENT
+// allow: the last rule that matches a tool's name decides, `*` matching every name, and a tool whose rule
+// is `deny` is not there at all (read, edit, write: "this agent has no such tool"); its shell starts each
+// command as `$SHELL -c <command>`, with every OPENCODE_ variable it was given in the command's
+// environment, as the real one does. Without a key, a run ends with the error provider.no-route.
+// `api session.get` of a session it does not know ends with exit 1, and `run --session` begins it anew
+// without a word, as the real one does: the image's program asks first (crates/workspace/src/opencode.rs).
 //
 // `grok` keeps its login where Grok Build 2.0.15 does, in $HOME/.grok/auth.json (a made-up token),
 // and not in .fake-agents/grok.json. `grok whoami --format json` prints the real program's fields
@@ -197,12 +198,14 @@ const copilotSignedIn = () => {
     return false;
   }
 };
+const OPENCODE_KEYS = path.join(home, '.local', 'share', 'opencode', 'opencode.db');
+const opencodeKeys = () => readJson(OPENCODE_KEYS, []) ?? [];
 const login = cli === 'agy'
   ? { signedIn: agySignedIn() }
   : cli === 'copilot'
     ? { signedIn: copilotSignedIn() }
     : cli === 'opencode'
-      ? { signedIn: Object.keys(readJson(path.join(home, '.local', 'share', 'opencode', 'auth.json'), {}) ?? {}).length > 0 }
+      ? { signedIn: opencodeKeys().length > 0 }
       : cli === 'grok'
         ? { signedIn: grokSignedIn() }
         : readJson(loginFile, { signedIn: false });
@@ -1561,31 +1564,50 @@ async function copilotRun() {
   });
 }
 
-const OPENCODE_AUTH = path.join(home, '.local', 'share', 'opencode', 'auth.json');
-const opencodeKeys = () => Object.keys(readJson(OPENCODE_AUTH, {}) ?? {});
-
-/** OPENCODE_PERMISSION as OpenCode 1.19.6 reads it: rules in order, the last that matches a tool's name decides. */
+/** The permissions of its configuration as OpenCode 2.6.7 reads them: rules in order, the last that matches a tool's name decides. */
 function opencodeAllows(tool) {
-  let rules = {};
-  try {
-    rules = JSON.parse(process.env.OPENCODE_PERMISSION ?? '{}') ?? {};
-  } catch {
-    rules = {};
+  let effect = 'allow'; // its build agent's own default for every tool
+  for (const rule of JSON.parse(process.env.OPENCODE_CONFIG_CONTENT ?? '{}').permissions ?? []) {
+    if (['*', tool === 'write' ? 'edit' : tool].includes(rule.action)) effect = rule.effect;
   }
-  let action = 'allow'; // its build agent's own default for every tool
-  for (const [name, value] of Object.entries(rules)) {
-    const matches = name === '*' || name === tool || (tool === 'write' && name === 'edit');
-    if (matches && typeof value === 'string') action = value;
+  return effect === 'allow';
+}
+
+/** What stands in front of its keys and conversations: `opencode auth …` and `opencode api …`. */
+async function opencodeAsked(what) {
+  const keys = opencodeKeys();
+  const keep = (now) => {
+    fs.mkdirSync(path.dirname(OPENCODE_KEYS), { recursive: true });
+    fs.writeFileSync(OPENCODE_KEYS, JSON.stringify(now), { mode: 0o600 });
+  };
+  const param = (name) => flag('--param')?.replace(`${name}=`, '');
+  switch (what) {
+    case 'auth list': {
+      const known = Map.groupBy(keys.filter(({ integrationID }) => !integrationID.startsWith('no-')), ({ integrationID }) => integrationID);
+      return line([...known].map(([id, its]) => ({ id, name: id, connections: its.map((key) => ({ type: 'credential', id: key.id, label: key.label, method: 'key' })) })));
+    }
+    case 'auth export':
+      return line(keys);
+    case 'auth import':
+      return keep([...keys, ...JSON.parse(await readStdin())]);
+    case 'api credential.remove':
+      return keep(keys.filter(({ id }) => id !== param('credentialID')));
+    case 'api session.get':
+      return process.exit(session(param('sessionID')) ? 0 : 1);
+    case 'api experimental.migration.v1.status':
+      return line({ status: 'completed' });
+    default:
+      return process.exit(64);
   }
-  return action === 'allow';
 }
 
 async function opencodeRun() {
-  const known = new Set(['--format', '--dir', '--session', '--model', '--variant']);
+  const known = new Set(['--format', '--session', '--model', '--title']);
   for (let i = 1; i < args.length; i++) {
+    if (args[i] === '--standalone') continue;
     if (!known.has(args[i])) {
       recordArgs();
-      process.stderr.write(`Unknown argument: ${args[i].replace(/^-+/, '')}\n`);
+      process.stderr.write(`Unrecognized flag: ${args[i]} in command opencode run\n`);
       process.exit(1);
     }
     i += 1;
@@ -1593,33 +1615,30 @@ async function opencodeRun() {
   const resume = flag('--session');
   const model = flag('--model');
   const prompt = await readStdin();
-  if (!prompt.trim()) {
-    process.stderr.write('You must provide a message or a command\n');
-    process.exit(1);
-  }
-  let sid = null;
+  let sid = '';
   let calls = 0;
   const event = (type, data) => line({ type, timestamp: Date.now(), sessionID: sid, ...data });
   const part = (extra) => ({ id: `prt_fake${++calls}`, sessionID: sid, messageID: 'msg_fake', ...extra });
   const toolUse = (tool, input, ok, text) => {
     const now = Date.now();
-    event('tool_use', { part: part({ type: 'tool', tool, callID: `call_fake_${calls}`, state: ok ? { status: 'completed', input, output: text, title: tool, metadata: {}, time: { start: now, end: now } } : { status: 'error', input, error: text, time: { start: now, end: now } } }) });
+    event('tool_use', { part: part({ type: 'tool', tool, id: `call_fake_${calls}`, state: ok ? { status: 'completed', input, output: text, title: tool, metadata: {}, time: { start: now, end: now } } : { status: 'error', input, error: text, time: { start: now, end: now } } }) });
   };
-  const fail = (name, data) => {
-    event('error', { error: { name, data } });
+  const fail = (kind, message, more) => {
+    event('error', { error: { type: kind, message, ...more } });
     process.exit(1);
   };
+  if (!prompt.trim()) fail('unknown', 'You must provide a message');
   const shell = process.env.SHELL || '/bin/sh';
   const run = (command) => {
-    if (!opencodeAllows('bash')) return { error: 'no shell tool', refused: true };
-    const env = { ...process.env, AGENT: '1', OPENCODE: '1', OPENCODE_PID: String(process.pid) };
+    if (!opencodeAllows('shell')) return { error: 'no shell tool', refused: true };
+    const env = { ...process.env, AGENT: 'opencode', OPENCODE: '1', OPENCODE_SESSION_ID: sid };
     const r = spawnSync(shell, ['-c', command], { cwd: process.cwd(), env, encoding: 'utf8' });
     const output = `${r.stdout ?? ''}${r.stderr ?? ''}`;
-    toolUse('bash', { command, description: 'command' }, true, output);
+    toolUse('shell', { command }, true, output);
     return { status: r.status, output, error: r.error ? r.error.code : undefined };
   };
   const noTool = (tool) => `this agent has no ${tool} tool`;
-  await behave(prompt, resume, {
+  await behave(prompt, session(resume) ? resume : null, {
     command: (command) => run(command),
     refuses: (kind) => !opencodeAllows(kind === 'edit' ? 'edit' : 'read'),
     readFile(file) {
@@ -1650,22 +1669,18 @@ async function opencodeRun() {
       toolUse('websearch', { query }, true, '(titles and links; the stand-in pretends)');
       return 'results';
     },
-    noSession(id) {
-      process.stderr.write(`Error: Session not found: ${id}\n`);
-      process.exit(1);
-    },
     start(id) {
       sid = resume ?? `ses_${id.replace(/-/g, '').slice(0, 26).padEnd(26, '0')}`;
-      if (!resume) saveSession(sid, session(id)?.prompts ?? []);
-      if (opencodeKeys().length === 0) fail('ProviderAuthError', { providerID: (model ?? 'openrouter/x').split('/')[0], message: 'No API key found for this provider. Run opencode auth login.' });
+      if (sid !== id) saveSession(sid, session(id)?.prompts ?? []);
+      if (opencodeKeys().length === 0) fail('provider.no-route', `Model unavailable: ${model ?? 'openrouter/x'}`);
       event('step_start', { part: part({ type: 'step-start' }) });
-      if (unknownModel(model)) fail('UnknownError', { message: `Model not found: ${model}.` });
+      if (unknownModel(model)) fail('provider.no-route', `Model unavailable: ${model}`);
     },
     auth() {
-      fail('ProviderAuthError', { providerID: 'openrouter', message: 'Invalid API key.' });
+      fail('provider.auth', 'Invalid API key.', { status: 401 });
     },
     rateLimit() {
-      fail('APIError', { message: 'Rate limit exceeded', statusCode: 429, isRetryable: false });
+      fail('provider.rate-limit', 'Rate limit exceeded', { status: 429 });
     },
     text(text) {
       const now = Date.now();
@@ -1969,16 +1984,9 @@ switch (cli) {
     else process.exit(64);
     break;
   case 'opencode':
-    if (args[0] === '--version') out('1.19.6\n');
-    else if (args[0] === 'auth' && args[1] === 'list') {
-      // As the real one prints it (@clack/prompts), colours and all.
-      process.stderr.write('\x1b[0m\n');
-      const keys = opencodeKeys();
-      out('┌  Credentials \x1b[90m~/.local/share/opencode/auth.json\n│\n');
-      for (const key of keys) out(`●  ${key} \x1b[90mapi\n│\n`);
-      out(`└  ${keys.length} credentials\n\n`);
-    } else if (args[0] === 'run') await opencodeRun();
-    else process.exit(64);
+    if (args[0] === '--version') out('opencode v2.6.7\n');
+    else if (args[0] === 'run') await opencodeRun();
+    else await opencodeAsked(`${args[0]} ${args[1]}`);
     break;
   default:
     process.exit(64);
