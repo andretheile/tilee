@@ -100,9 +100,10 @@ jobs:
             [[ "$status" == pending ]] || break
           done
           [[ "$status" == complete ]] || { echo "::error::GitHub did not take the findings: $status"; exit 1; }
-          # The newest come first. More than a hundred new ones are as bad as a hundred.
+          # The newest come first, a hundred at most.
           new="$(gh api "$SCANS/alerts?tool_name=Trivy&state=open&ref=$GITHUB_REF&sort=created&direction=desc&per_page=100" \
             | jq --arg start "$start" '[.[] | select(.created_at >= $start)] | length')"
+          if [[ "$new" == 100 ]]; then new="100 or more"; fi
           echo "New: $new" | tee -a "$GITHUB_STEP_SUMMARY"
           if [[ "$new" != 0 ]]; then
             echo "::error::$new new known holes that a newer version closes: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/security/code-scanning"
