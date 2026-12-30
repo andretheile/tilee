@@ -43,7 +43,7 @@ describe('with the service', () => {
     await world.round('index');
     expect((await search('honey')).body).toMatchObject({ by: 'meaning', matches: [{ widget: 'hives', score: expect.any(Number) }, { widget: 'honey', score: null }] });
     // One of the words that a starter is filed under, which the service does not read.
-    expect((await gallery('groceries')).body).toMatchObject({ by: 'meaning', entries: [{ id: 'st_shopping', score: null }] });
+    expect((await gallery('household')).body).toMatchObject({ by: 'meaning', entries: [{ id: 'st_shopping', score: null }] });
   });
 
   it('it finds an entry of the library for everybody, until the entry goes', async () => {

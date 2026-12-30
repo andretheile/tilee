@@ -146,20 +146,21 @@ async fn what_only_has_the_words_is_found_after_what_means_the_same() {
     let service = EmbeddingStandIn::start().await;
     let hub = Hub::with_meaning(&service).await;
     let find = async |request: &str| hub.does("rt_builder", "POST", "/api/widgets/search", json!({ "q": request })).await;
-    // The service reads neither the name of a folder nor what an entry is filed under.
-    hub.has_board("anna", &[("basket", tile("Errands", json!({}))), ("week", tile("Basket", json!({ "description": "What is still to buy" })))]).await;
+    // The service reads neither the name of a folder nor what an entry is filed under. In place of the model it has numbers
+    // of words, and a word whose number is that of a frequent one would be near to much of the library: these two are not.
+    hub.has_board("anna", &[("honey", tile("Errands", json!({}))), ("week", tile("Honey", json!({ "description": "What is left in the cellar" })))]).await;
     hub.settles().await;
-    let found = find("basket").await;
-    assert_eq!((&found["by"], names(&found)), (&json!("meaning"), vec!["week", "basket"]));
+    let found = find("honey").await;
+    assert_eq!((&found["by"], names(&found)), (&json!("meaning"), vec!["week", "honey"]));
     assert!(found["matches"][0]["score"].is_f64() && found["matches"][1]["score"].is_null(), "{found}");
-    let found = find("groceries").await;
+    let found = find("household").await;
     assert_eq!((&found["by"], names(&found), &found["matches"][0]["entry"]["score"]), (&json!("meaning"), vec!["st_shopping"], &Value::Null));
-    let listed = hub.gets("anna", "/api/library?q=groceries").await;
+    let listed = hub.gets("anna", "/api/library?q=household").await;
     assert_eq!((&listed["by"], &listed["entries"][0]["id"], &listed["entries"][0]["score"]), (&json!("meaning"), &json!("st_shopping"), &Value::Null));
     // What was taken from an entry stands for it here too.
-    hub.has_board("anna", &[("groceries", tile("Errands", json!({ "from": { "entry": "st_shopping", "version": 1, "by": "Tilee" } })))]).await;
+    hub.has_board("anna", &[("household", tile("Errands", json!({ "from": { "entry": "st_shopping", "version": 1, "by": "Tilee" } })))]).await;
     hub.settles().await;
-    assert_eq!(names(&find("groceries").await), ["groceries"]);
+    assert_eq!(names(&find("household").await), ["household"]);
 }
 
 #[tokio::test]
