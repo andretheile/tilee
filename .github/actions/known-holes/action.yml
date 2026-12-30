@@ -39,8 +39,8 @@ runs:
           docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
             --volume "$RUNNER_TEMP/trivy/cache:/cache" --volume "$RUNNER_TEMP/trivy/tmp:/tmp" \
             --volume "$RUNNER_TEMP/trivy/out:/out" --volume "$tree:/tilee:ro" \
-            "$TRIVY_IMAGE" "$@" --quiet --cache-dir /cache --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
-            --format sarif --output /out/sarif
+            "$TRIVY_IMAGE" "$@" --quiet --skip-version-check --disable-telemetry --cache-dir /cache \
+            --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --format sarif --output /out/sarif
           # Each thing looked at is a category of its own on the page Security, or the next one would take its
           # findings for repaired. GitHub knows a finding again by primaryLocationLineHash, and so does the comparison
           # in trivy.yml: the hole, the package, and where it is. Another version of the package is the same finding.

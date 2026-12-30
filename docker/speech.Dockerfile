@@ -16,7 +16,7 @@
 
 # Python 3.13.18 on Debian 13 (trixie), slim: the digest of the multi-platform index (amd64 and
 # arm64), read from Docker Hub for python:3.13.18-slim-trixie.
-ARG PYTHON_IMAGE=python:3.13.18-slim-trixie@sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559962cd8c1fce50
+ARG PYTHON_IMAGE=python:3.13.18-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
 
 # ---------------------------------------------------------------- packages and the model's files
 FROM ${PYTHON_IMAGE} AS build

@@ -89,7 +89,7 @@ updates:
           - minor
           - patch
 
-  # Not configured: `docker`. The base images are named in `ARG NODE_IMAGE=node:24.22.3-trixie-slim@sha256:…`
+  # Not configured: `docker`. The base images are named in `ARG NODE_IMAGE=node:24.24.0-trixie-slim@sha256:…`
   # (and RUST_IMAGE, DEBIAN_IMAGE, PYTHON_IMAGE, DOCKER_CLI_IMAGE) and used as `FROM ${NODE_IMAGE}` in docker/*.Dockerfile.
   # Dependabot's Dockerfile parser reads only lines that begin with FROM and a literal image; it does
   # not read ARG lines or resolve ${…}, so it would open no pull request for them, and a configuration

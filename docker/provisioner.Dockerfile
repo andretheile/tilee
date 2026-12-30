@@ -15,8 +15,8 @@
 ARG DEBIAN_IMAGE=debian:13.8-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 # The Docker command-line program, a static binary, from Docker's official image: the digest of the
 # multi-platform index (amd64 and arm64 among others), read with
-# `docker buildx imagetools inspect docker:28.5.2-cli`. It talks to any engine of API 1.24 or later.
-ARG DOCKER_CLI_IMAGE=docker:28.5.2-cli@sha256:625d9431a9f54c5a2bc90f24f0e1c3d55b1349fd857dd85035f98c2c9acbdd4d
+# `docker buildx imagetools inspect docker:29.10.2-cli`. It talks to any engine of API 1.24 or later.
+ARG DOCKER_CLI_IMAGE=docker:29.10.2-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439
 # Rust 1.97.0 on the same Debian, as in hub.Dockerfile (rust-toolchain.toml has the same version).
 ARG RUST_IMAGE=rust:1.97.0-slim-trixie@sha256:686a437ead83701e8f871e66e838c3ec55f46b5fc235b025756396ac823bdc51
 
@@ -39,7 +39,7 @@ RUN sh rust.sh programs tilee-provisioner
 
 # ---------------------------------------------------------------- the provisioner
 FROM ${DEBIAN_IMAGE}
-ARG DOCKER_VERSION_FIXED=28.5.2
+ARG DOCKER_VERSION_FIXED=29.10.2
 ARG BASH_VERSION_FIXED=5.2.37
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 # The provisioner's user (4411) and the group of the hub's socket folder (4410); the
