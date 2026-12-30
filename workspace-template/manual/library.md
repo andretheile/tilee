@@ -10,7 +10,7 @@ Before you build a new widget, and only then (not for a change to a widget, a qu
 bin/board library search "<words>"
 ```
 
-It prints the user's own widgets that fit, then the library's entries that fit, best first, at most three in all. An entry's line says who offered it (or that it is a starter), whether it has a script and which sites that script contacts, and which secrets its widget declares. One marked `(it only has the words)` was found by its words alone and may be about something else.
+It prints the user's own widgets that fit, then the library's entries that fit, best first, at most three in all. An entry's line says who offered it (or that it is a starter), whether it has a script and which sites that script contacts, and which secrets its widget declares.
 
 - One of the user's own widgets fits: do not build a second one. Say which one it is, and offer to change it or to build a new one anyway.
 - An entry looks close: read it before you offer it.

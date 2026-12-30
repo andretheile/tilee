@@ -4226,7 +4226,7 @@ async function librarySearch(rest) {
   const entries = matches.filter((m) => m && m.kind === 'entry' && isObj(m.entry));
   const byMeaning = res.by === 'meaning';
   const how = byMeaning ? 'by meaning and by words' : 'by words (the search by meaning is not available right now, so only what has every word in its name, title, description or tags was found)';
-  const score = (m) => (typeof m.score === 'number' ? ` (score ${m.score.toFixed(2)})` : byMeaning ? ' (it only has the words)' : '');
+  const score = (m) => (typeof m.score === 'number' ? ` (score ${m.score.toFixed(2)})` : byMeaning ? ' (only its words match: it may be about something else)' : '');
   if (matches.length === 0) {
     console.log(`No widget of the user's and no entry of the library fits "${words}" (searched ${how}). Build it.`);
     return 0;
