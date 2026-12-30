@@ -41,9 +41,9 @@
 # through the vendor's own flow, either with the guided sign-in on the board page (the runner
 # starts the CLI's sign-in in a pseudo-terminal) or in a terminal (scripts/ws).
 
-# Node 24.22.3 on Debian 13 (trixie), slim: the digest of the multi-platform index (amd64 and arm64),
-# read with `docker buildx imagetools inspect node:24.22.3-trixie-slim`.
-ARG NODE_IMAGE=node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4
+# Node 24.24.0 on Debian 13 (trixie), slim: the digest of the multi-platform index (amd64 and arm64),
+# read with `docker buildx imagetools inspect node:24.24.0-trixie-slim`.
+ARG NODE_IMAGE=node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6
 # As the channel in rust-toolchain.toml.
 ARG RUST_IMAGE=rust:1.97.0-slim-trixie@sha256:686a437ead83701e8f871e66e838c3ec55f46b5fc235b025756396ac823bdc51
 
@@ -385,10 +385,10 @@ RUN if [ "${WITH_COPILOT}" = "1" ]; then \
 # descriptor that AGE_PASSPHRASE_FD names, so that no passphrase is ever an argument, in the environment
 # or in a file. Only scripts/export-workspace and scripts/import-workspace run it, in short-lived
 # containers of this image; nothing in a workspace uses it. The release's own archives, fixed by
-# their SHA-256 as GitHub's release page gives them (v1.3.1, 2025-12-28).
-ARG AGE_VERSION=1.3.1
-ARG AGE_SHA256_AMD64=bdc69c09cbdd6cf8b1f333d372a1f58247b3a33146406333e30c0f26e8f51377
-ARG AGE_SHA256_ARM64=c6878a324421b69e3e20b00ba17c04bc5c6dab0030cfe55bf8f68fa8d9e9093a
+# their SHA-256 as GitHub's release page gives them (v1.4.0, 2026-12-01).
+ARG AGE_VERSION=1.4.0
+ARG AGE_SHA256_AMD64=63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd
+ARG AGE_SHA256_ARM64=2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436
 RUN case "$(dpkg --print-architecture)" in \
       amd64) arch=amd64; sum="${AGE_SHA256_AMD64}" ;; \
       arm64) arch=arm64; sum="${AGE_SHA256_ARM64}" ;; \

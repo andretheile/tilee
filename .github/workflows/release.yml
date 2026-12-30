@@ -73,7 +73,7 @@ concurrency:
 
 env:
   # As in test.yml.
-  NODE_VERSION: 24.22.3
+  NODE_VERSION: 24.24.0
 
 jobs:
   names:
