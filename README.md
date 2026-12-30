@@ -71,6 +71,8 @@ Six looks, each in light and dark: Calm, Glazed tiles, Tear-off calendar, One li
 
 A PC with a graphics card, or a Mac with an M chip, can be the AI for everyone on your server. It runs an open model, so nobody needs a subscription or a key, and what you write goes to that computer and to no AI vendor.
 
+**Tried and measured:** on a PC with a Radeon card with 16 GB, the open model Muse Glimmer 1.5 30B did 21 everyday tasks as the Assistant and the Builder, three times each, and failed none. See [the results](eval/REPORT-2026-12-30.md) and [the benchmark with all its tasks](eval/README.md), or [run it on your own computer](eval/local/README.md).
+
 ![Two screens with made-up people, in which a stand-in plays the AI. On a computer, Kim has asked the chat which paint fits an old wooden door and has an answer in three steps; beside it is the list of Kim's conversations. On a phone, Alex begins one and chooses between two models: “Family AI”, on the PC in the study, and “Homework AI”, on the Mac mini.](docs/media/chat.png)
 
 - **A chat for the family,** at `/chat` behind your server's address. You ask, read, and go on later on another device. Everybody has conversations of their own, and on a phone it can stand on the home screen as an app beside the board. It only talks: it sees nothing of the board and does not look on the internet.
@@ -80,7 +82,7 @@ A PC with a graphics card, or a Mac with an M chip, can be the AI for everyone o
 
 **Everything on one computer:** [Tilee Server](https://tilee.app/selfhost) sets up the board and the chat on a PC or a Mac, with the model if its graphics card can carry one, and without a terminal ([more](#run-a-server)).
 
-**What to expect.** In our newest benchmark a model on a graphics card with 16 GB did 21 everyday tasks three times each, and failed none. It is slower than the large AIs: a task took the Assistant half a minute to 3 minutes, and a tile the Builder mostly 4 to 10 minutes ([results](eval/REPORT-2026-12-30.md)). That was a PC with a Radeon card. A card from 8 GB or a Mac from 16 GB gets a smaller model, which we have not measured, and we have not tried a large one on a Mac or an NVIDIA card yet. [Measure yours](eval/local/README.md), and [tell us](https://github.com/andretheile/tilee/issues) how it does. The AI is there while its computer is awake, and whoever has that computer could read what is asked. [The guide](docker/README.md#the-servers-own-ai) has the details.
+**What to expect.** It is slower than the large AIs: in that benchmark a task took the Assistant half a minute to 3 minutes, and a tile the Builder mostly 4 to 10 minutes. A card from 8 GB or a Mac from 16 GB gets a smaller model, which we have not measured, and we have not tried a large one on a Mac or an NVIDIA card yet: [tell us](https://github.com/andretheile/tilee/issues) how yours does. The AI is there while its computer is awake, and whoever has that computer could read what is asked. [The guide](docker/README.md#the-servers-own-ai) has the details.
 
 ## How it fits together
 
