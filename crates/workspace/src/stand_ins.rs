@@ -1,8 +1,6 @@
 //! Programs that stand in the place of others, for the agents' CLIs that start those.
 
-use std::ffi::OsString;
-use std::os::unix::process::CommandExt as _;
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 
 use serde::Deserialize;
 use serde_json::json;
@@ -22,34 +20,6 @@ pub fn git() -> ExitCode {
 pub fn refuse() -> ExitCode {
     eprintln!("This workspace runs no workflow scripts and no MCP servers of the Antigravity CLI.");
     ExitCode::from(126)
-}
-
-const OPENCODE: &str = "/opt/opencode/opencode";
-
-/// What keeps the repository out of OpenCode (1.19.6): no project configuration with its plugins, tools, agents
-/// and commands, no plugin at all, no instructions or skills of other agents, nothing fetched, no update, and
-/// the image's configuration, which nobody in the workspace can change. The runner gives every start of its own
-/// the same.
-pub const OPENCODE_SWITCHES: [(&str, &str); 10] = [
-    ("OPENCODE_DISABLE_PROJECT_CONFIG", "true"),
-    ("OPENCODE_DISABLE_CLAUDE_CODE", "true"),
-    ("OPENCODE_DISABLE_EXTERNAL_SKILLS", "true"),
-    ("OPENCODE_PURE", "true"),
-    ("OPENCODE_DISABLE_DEFAULT_PLUGINS", "true"),
-    ("OPENCODE_DISABLE_LSP_DOWNLOAD", "true"),
-    ("OPENCODE_DISABLE_MODELS_FETCH", "true"),
-    ("OPENCODE_DISABLE_AUTOUPDATE", "true"),
-    ("OPENCODE_DISABLE_TERMINAL_TITLE", "true"),
-    ("XDG_CONFIG_HOME", "/opt/board/opencode/xdg"),
-];
-
-/// `opencode`: every start of it by its name, a person's in a terminal too. It becomes the real program, which
-/// lies on no search path. Without the switches `opencode auth login` in the repository would load its
-/// plugins beside the person's keys.
-pub fn opencode(args: &[OsString]) -> ExitCode {
-    let error = Command::new(OPENCODE).arg0("opencode").args(args).envs(OPENCODE_SWITCHES).exec();
-    eprintln!("opencode: {OPENCODE}: {error} (this image has no OpenCode: build it with WITH_OPENCODE=1)");
-    ExitCode::from(127)
 }
 
 /// Claude Code's managed hook before every page it fetches, which decides by what the runner put into its

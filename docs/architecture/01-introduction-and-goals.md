@@ -1,6 +1,6 @@
 # 1. Introduction and goals
 
-Tilee is a board of **tiles**. A tile is an app for one situation in somebody's life: a shopping list, a duty roster, a plan of who drives on Saturday. Its owner tells an AI coding agent of their own what they want, and the agent writes the tile. Everybody the tile is shared with just uses it, without an AI. Whoever likes runs Tilee on a server of their own.
+Tilee is a board of **tiles**. A tile is an app for one situation in somebody's life: a shopping list, a duty roster, a plan of who drives on Saturday. Its owner tells an AI coding agent of their own what they want, and the agent writes the tile. Everybody the tile is shared with just uses it, without an AI. Whoever likes runs Tilee on a server of their own, with an open model of their own as the AI for everybody there.
 
 What a person can do with it is in the [README](../../README.md#what-it-does). This chapter has what shapes the architecture.
 
@@ -17,6 +17,7 @@ What a person can do with it is in the [README](../../README.md#what-it-does). T
 | R7 | Run on somebody's own small server | One command, one computer, nothing else to operate |
 | R8 | Serve very many people on one server | No work that grows with the number of accounts, and more machines where one is full |
 | R9 | Share a tile with somebody on another server | Servers that need not trust each other |
+| R10 | Give everybody on a server an AI without a subscription, for their board and for a chat like any other | The model is on a computer that nobody can call, and answers for many. Who may ask it is decided at one place |
 
 ## Quality goals
 

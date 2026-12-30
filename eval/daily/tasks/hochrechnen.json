@@ -1,0 +1,93 @@
+{
+  "id": "hochrechnen",
+  "job": "assistant",
+  "level": 2,
+  "lang": "de",
+  "about": "A recipe for four worked out for ten, with units, on the shopping list",
+  "limitSeconds": 300,
+  "tiles": {
+    "list": {
+      "starter": "shopping",
+      "data": {
+        "items": [
+          {
+            "id": "i1",
+            "text": "Klopapier",
+            "aisle": "household",
+            "done": false
+          },
+          {
+            "id": "i2",
+            "text": "Kaffee",
+            "aisle": "pantry",
+            "done": false
+          },
+          {
+            "id": "i3",
+            "text": "Bananen",
+            "aisle": "produce",
+            "done": false
+          },
+          {
+            "id": "i4",
+            "qty": "2",
+            "text": "Hafermilch",
+            "aisle": "dairy",
+            "done": false
+          },
+          {
+            "id": "i5",
+            "text": "Zahnpasta",
+            "aisle": "household",
+            "done": false
+          }
+        ],
+        "recent": [
+          "Joghurt"
+        ]
+      }
+    }
+  },
+  "message": "für 4 leute brauch ich 600 g nudeln, 2 dosen tomaten und 200 g käse. wir sind morgen aber 10. schreib mir das hochgerechnet auf die einkaufsliste",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "list",
+      "tile": "list",
+      "array": "items",
+      "field": "text",
+      "keepRest": true,
+      "added": 3,
+      "values": [
+        {
+          "item": [
+            "Nudeln",
+            "Pasta"
+          ],
+          "matches": "1[.,]?500\\s*(?:g|gramm)\\b|\\b1[.,]50?\\s*(?:kg|kilo)"
+        },
+        {
+          "item": [
+            "Tomaten",
+            "Dosentomaten",
+            "Tomatendosen"
+          ],
+          "matches": "\\b5\\b"
+        },
+        {
+          "item": [
+            "Käse",
+            "Reibekäse"
+          ],
+          "matches": "\\b500\\s*(?:g|gramm)\\b|\\b0[.,]50?\\s*(?:kg|kilo)"
+        }
+      ]
+    },
+    {
+      "check": "answer-language",
+      "lang": "de"
+    }
+  ]
+}

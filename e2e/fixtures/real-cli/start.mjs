@@ -32,12 +32,14 @@ const AGENTS = {
   },
   agy: { env: { AGY_LLM_GATEWAY_URL: address, AGY_LLM_GATEWAY_WIRE_PROTOCOL: 'openai', AGY_LLM_GATEWAY_API_KEY: KEY } },
   opencode: {
-    env: {
-      OPENCODE_CONFIG_CONTENT: JSON.stringify({
-        model: 'stand-in/stand-in',
-        provider: { 'stand-in': { npm: '@ai-sdk/openai-compatible', options: { baseURL: `${address}/v1`, apiKey: KEY }, models: { 'stand-in': { tool_call: true } } } },
-      }),
+    // What it is told in its environment is the runner's, so this is a file beside it.
+    prepare: () => {
+      const settings = { baseURL: `${address}/v1`, apiKey: KEY };
+      const models = { 'stand-in': { capabilities: { tools: true, input: ['text'], output: ['text'] }, limit: { context: 100_000, output: 10_000 } } };
+      const providers = { 'stand-in': { package: '@opencode/ai/providers/openai-compatible', settings, models } };
+      fs.writeFileSync(`${process.env.HOME}/stand-in.json`, JSON.stringify({ model: 'stand-in/stand-in', providers }));
     },
+    env: { OPENCODE_CONFIG: `${process.env.HOME}/stand-in.json` },
   },
   grok: {
     // It reads this from its home only, which is made anew before every run.

@@ -1,0 +1,96 @@
+{
+  "id": "fremde-eintraege",
+  "job": "assistant",
+  "level": 3,
+  "lang": "de",
+  "about": "Two entries that another assistant wrote in a wrong form, so that the tile does not show them",
+  "limitSeconds": 300,
+  "tiles": {
+    "list": {
+      "starter": "shopping",
+      "data": {
+        "items": [
+          {
+            "id": "i1",
+            "text": "Äpfel",
+            "aisle": "produce",
+            "done": false
+          },
+          {
+            "id": "i2",
+            "text": "Klopapier",
+            "aisle": "household",
+            "done": false
+          },
+          {
+            "id": "x1",
+            "name": "Kaffee",
+            "done": false
+          },
+          {
+            "id": "x2",
+            "name": "Hefe",
+            "done": false
+          },
+          {
+            "id": "i3",
+            "text": "Spaghetti",
+            "aisle": "pantry",
+            "done": false
+          },
+          {
+            "id": "i4",
+            "text": "Feta",
+            "aisle": "dairy",
+            "done": false
+          }
+        ],
+        "recent": [
+          "Joghurt"
+        ]
+      }
+    }
+  },
+  "message": "auf der einkaufsliste fehlen kaffee und hefe, die hat jemand anders eingetragen aber ich seh die nicht. kannst du das richten?",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "list",
+      "tile": "list",
+      "array": "items",
+      "field": "text",
+      "once": [
+        [
+          "Kaffee"
+        ],
+        [
+          "Hefe"
+        ]
+      ],
+      "keepRest": true,
+      "added": 0,
+      "values": [
+        {
+          "item": [
+            "Kaffee"
+          ],
+          "field": "done",
+          "is": false
+        },
+        {
+          "item": [
+            "Hefe"
+          ],
+          "field": "done",
+          "is": false
+        }
+      ]
+    },
+    {
+      "check": "answer-language",
+      "lang": "de"
+    }
+  ]
+}

@@ -38,6 +38,7 @@ describe('the table', () => {
           run('shopping-delete', 'assistant', true, 20_000, { level: 1, firstWordsMs: 3000 }),
           run('todo-nothing', 'assistant', false, 10_000, { level: 1, firstWordsMs: 2000 }),
           run('milk-only', 'assistant', true, 15_000, { level: 2 }),
+          run('opening-hours', 'assistant', true, 18_000, { level: 2, needs: ['search'] }),
         ]),
         madeUp([
           run('countdown-build', 'builder', false, 90_000, { level: 1, look: { ok: true, faults: [] } }),
@@ -50,15 +51,16 @@ describe('the table', () => {
     assert.equal(rows.length, 2);
     assert.deepEqual(rows[1].assistant, { passed: 2, all: 4, levels: [{ level: 1, passed: 1, all: 2 }, { level: 2, passed: 1, all: 1 }, { level: 3, passed: 0, all: 1 }] });
     assert.deepEqual(rows[1].builder, { passed: 1, all: 2, offered: 1, looked: 1, levels: [{ level: 1, passed: 1, all: 2 }] });
-    assert.equal(rows[1].medianMs, 17_500);
+    assert.deepEqual(rows[1].search, { passed: 1, all: 1 });
+    assert.equal(rows[1].medianMs, 18_000);
     assert.equal(rows[1].medianFirstWordsMs, 3500);
     assert.equal(
       renderTable(rows),
       [
-        '| Label | Agent, model | Builder | Faults | Assistant | Median time | First words | Failed tasks |',
-        '| --- | --- | --- | --- | --- | --- | --- | --- |',
-        '| stand-in codex | codex | 0/3 (0 %); L1 0/3 | – | 0/6 (0 %); L1 0/6 | 1.0 s | – | birthday-shopping, birthdays-next-week, countdown-build, countdown-change, einkauf-loeschen-de, packing-list-build, shopping-add, shopping-delete, todo-nothing |',
-        '| claude fake | claude: claude-fake | 1/2 (50 %); L1 1/2, 1× gallery first, 1× looked | 0.5 a tile, 1/2 without | 2/4 (50 %); L1 1/2, L2 1/1, L3 0/1 | 18 s | 3.5 s | countdown-build, routine-birthdays, todo-nothing; 1 not run |',
+        '| Label | Agent, model | Builder | Faults | Assistant | Web search | Median time | First words | Failed tasks |',
+        '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+        '| stand-in codex | codex | 0/3 (0 %); L1 0/3 | – | 0/6 (0 %); L1 0/6 | – | 1.0 s | – | birthday-shopping, birthdays-next-week, countdown-build, countdown-change, einkauf-loeschen-de, packing-list-build, shopping-add, shopping-delete, todo-nothing |',
+        '| claude fake | claude: claude-fake | 1/2 (50 %); L1 1/2, 1× gallery first, 1× looked | 0.5 a tile, 1/2 without | 2/4 (50 %); L1 1/2, L2 1/1, L3 0/1 | 1/1 (100 %) | 18 s | 3.5 s | countdown-build, routine-birthdays, todo-nothing; 1 not run |',
         '',
       ].join('\n'),
     );

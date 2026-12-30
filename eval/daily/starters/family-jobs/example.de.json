@@ -1,0 +1,10 @@
+{
+  "jobs": [
+    {
+      "id": "j1",
+      "what": "Fenster putzen",
+      "who": null,
+      "done": false
+    }
+  ]
+}

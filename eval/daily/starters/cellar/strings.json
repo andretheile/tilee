@@ -1,0 +1,16 @@
+{
+  "en": {
+    "what": "What",
+    "amount": "How much",
+    "until": "Keeps until",
+    "shown": "{n} of {all}",
+    "empty": "Nothing in the cellar."
+  },
+  "de": {
+    "what": "Was",
+    "amount": "Wie viel",
+    "until": "Haltbar bis",
+    "shown": "{n} von {all}",
+    "empty": "Nichts im Keller."
+  }
+}

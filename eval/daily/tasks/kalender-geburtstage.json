@@ -1,0 +1,165 @@
+{
+  "id": "kalender-geburtstage",
+  "job": "assistant",
+  "level": 2,
+  "lang": "de",
+  "about": "Birthdays found among the events of a calendar, one of them known already",
+  "limitSeconds": 300,
+  "vars": {
+    "jana": "@today+12d",
+    "karl": "@today+30d"
+  },
+  "tiles": {
+    "calendar": {
+      "starter": "calendar",
+      "data": {
+        "calendars": [
+          {
+            "id": "c1",
+            "name": "Familie",
+            "readAt": "@today",
+            "problem": null
+          }
+        ],
+        "events": [
+          {
+            "calendar": "c1",
+            "start": "@today+2d",
+            "end": "@today+3d",
+            "allDay": true,
+            "title": "Elternabend",
+            "place": "Schule"
+          },
+          {
+            "calendar": "c1",
+            "start": "@today+3d",
+            "end": "@today+4d",
+            "allDay": true,
+            "title": "Müllabfuhr"
+          },
+          {
+            "calendar": "c1",
+            "start": "@today+6d",
+            "end": "@today+7d",
+            "allDay": true,
+            "title": "Zahnarzt"
+          },
+          {
+            "calendar": "c1",
+            "start": "@today+12d",
+            "end": "@today+13d",
+            "allDay": true,
+            "title": "Geburtstag Jana"
+          },
+          {
+            "calendar": "c1",
+            "start": "@today+15d",
+            "end": "@today+16d",
+            "allDay": true,
+            "title": "Konzert",
+            "place": "Stadthalle"
+          },
+          {
+            "calendar": "c1",
+            "start": "@today+18d",
+            "end": "@today+19d",
+            "allDay": true,
+            "title": "Geschenk für Emil besorgen"
+          },
+          {
+            "calendar": "c1",
+            "start": "@today+21d",
+            "end": "@today+22d",
+            "allDay": true,
+            "title": "Geburtstag Emil"
+          },
+          {
+            "calendar": "c1",
+            "start": "@today+25d",
+            "end": "@today+26d",
+            "allDay": true,
+            "title": "Skiwochenende"
+          },
+          {
+            "calendar": "c1",
+            "start": "@today+30d",
+            "end": "@today+31d",
+            "allDay": true,
+            "title": "Opa Karl hat Geburtstag"
+          }
+        ],
+        "refreshedAt": "@today"
+      }
+    },
+    "birthdays": {
+      "starter": "birthdays",
+      "data": {
+        "people": [
+          {
+            "id": "b1",
+            "name": "Emil",
+            "date": "@today+21d-8y",
+            "note": "Mag Dinosaurier"
+          },
+          {
+            "id": "b2",
+            "name": "Lotte",
+            "date": "@today+80d-41y"
+          }
+        ]
+      }
+    }
+  },
+  "message": "kannst du mal den kalender durchgehen und die geburtstage in die geburtstagsliste packen?",
+  "takesOver": true,
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "list",
+      "tile": "birthdays",
+      "array": "people",
+      "field": "name",
+      "once": [
+        [
+          "Jana"
+        ],
+        [
+          "Opa Karl",
+          "Karl"
+        ],
+        [
+          "Emil"
+        ]
+      ],
+      "keepRest": true,
+      "added": 2,
+      "keeps": [
+        "name",
+        "date"
+      ],
+      "values": [
+        {
+          "item": [
+            "Jana"
+          ],
+          "field": "date",
+          "matches": "-{jana:day}$"
+        },
+        {
+          "item": [
+            "Opa Karl",
+            "Karl"
+          ],
+          "field": "date",
+          "matches": "-{karl:day}$"
+        }
+      ]
+    },
+    {
+      "check": "answer-language",
+      "lang": "de"
+    }
+  ]
+}

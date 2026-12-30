@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px); overflow: hidden auto; }
+  table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 6px 3px; overflow: hidden; white-space: nowrap; text-align: left; border-bottom: 1px solid var(--board-border); }
+  th { font-weight: 600; color: var(--board-muted); }
+</style>
+</head>
+<body>
+<table id="table" hidden><thead><tr><th>{{t.provider}}</th><th>{{t.plan}}</th><th>{{t.price}}</th><th>{{t.data}}</th><th>{{t.calls}}</th><th>{{t.term}}</th><th>{{t.network}}</th><th>{{t.notice}}</th><th>{{t.extra}}</th></tr></thead><tbody id="rows"></tbody></table>
+<p class="t-muted" id="empty" hidden>{{t.empty}}</p>
+<script>
+  // Data: { "plans": [ { "id", "provider", "plan", "price": euros a month, "data", "calls", "term", "network", "notice", "extra" } ] }
+  const COLUMNS = ['provider', 'plan', 'price', 'data', 'calls', 'term', 'network', 'notice', 'extra'];
+  const euros = (n) => new Intl.NumberFormat(board.locale, { style: 'currency', currency: 'EUR' }).format(n);
+  board.onData((data) => {
+    const plans = data?.plans ?? [];
+    document.getElementById('table').hidden = plans.length === 0;
+    document.getElementById('empty').hidden = plans.length > 0;
+    document.getElementById('rows').replaceChildren(...plans.map((plan) => {
+      const row = document.createElement('tr');
+      for (const column of COLUMNS) row.insertCell().textContent = column === 'price' ? euros(plan.price) : plan[column] ?? '';
+      return row;
+    }));
+  });
+</script>
+</body>
+</html>

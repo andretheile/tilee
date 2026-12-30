@@ -104,6 +104,17 @@ ${commit('Prepare')}`);
     expect(await says('Still there?')).toBe('Done: Still there?.');
   });
 
+  test('begins again with OpenCode too, which would go on with a conversation that it lost as if nothing had been said', async () => {
+    const opencode = await open('opencode');
+    await (await chat.says('My name is Ann')).answer();
+    await opencode.home('rm .fake-agents/sessions/*');
+    await (await chat.says('Still there?')).answer();
+    // So it is given the workspace's manual once more.
+    const asked = (await opencode.wasAsked()).flat();
+    expect(asked.every((prompt) => /^The workspace's manual, AGENTS\.md [^]*Still there\?$/.test(prompt))).toBe(true);
+    expect(asked).not.toEqual([]);
+  });
+
   test('says why it did not work, and what it changed until then is a commit all the same', async () => {
     const claude = await open('claude');
     const fails = async (text: string) => {

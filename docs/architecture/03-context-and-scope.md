@@ -10,6 +10,7 @@ flowchart LR
     Admin(["Operator and administrator"])
     Tilee["<b>Tilee</b><br/>boards, tiles and their data,<br/>agents and scripts at work"]
     Vendors["Vendors of AI agents"]
+    Models["Programs with an open model,<br/>makers of paid models"]
     Sources["Web pages and services<br/>that tiles read"]
     Reach["Mail, Telegram,<br/>push services"]
     Apps["AI apps a person let in"]
@@ -27,6 +28,7 @@ flowchart LR
     Watch --> Tilee
     Tilee <--> Servers
     Tilee --> Vendors
+    Tilee --> Models
     Tilee --> Sources
     Tilee --> Reach
     Tilee --> Galleries
@@ -39,6 +41,8 @@ flowchart LR
 | **Visitors without an account** | Nothing that is kept | Public tiles and pages, the gallery to try |
 | **Operator and administrator** | Settings, limits, their own legal texts | A running server, backups, numbers |
 | **Vendors of AI agents** | An answer to each step of an agent, a sign-in | What the person's agent sends them. They are reached from the person's workspace, never by the hub |
+| **Programs with an open model**, such as llama.cpp or Ollama, beside the hub or on a computer at home | The answers of the server's own AI | What its runs and the plain chat ask |
+| **Makers of paid models**, through OpenRouter | The same, and what each answer cost | The same, under the operator's key |
 | **Web pages and services** | Weather, calendars, prices | Requests of a tile's script, from the workspace or from a connector at home |
 | **Mail, Telegram, push services** | Messages of a paired chat (Telegram) | What a person asked to be told outside the board |
 | **AI apps a person let in**, such as Claude | Reads and writes through MCP | What that person allowed, and at most what their assistant may |
@@ -56,7 +60,7 @@ flowchart LR
     App["AI app's vendor"] -->|"HTTPS: /api/mcp, /api/oauth"| Proxy
     CI["Pipeline"] -->|"HTTPS: /api/publish"| Proxy
     Other["Other Tilee server"] <-->|"HTTPS: signed messages"| Proxy
-    Home["Workspace or connector<br/>on a computer at home"] -->|HTTPS| Proxy
+    Home["Workspace, connector or<br/>an open model (tilee-ai)<br/>on a computer at home"] -->|HTTPS| Proxy
     Proxy -->|":4400 page and API<br/>:4401 tiles"| Hub["<b>Hub</b>"]
     Workspace["Workspaces"] -->|"http://hub:4400,<br/>a network for each"| Hub
     Provisioner["Provisioner"] -->|Unix socket| Hub

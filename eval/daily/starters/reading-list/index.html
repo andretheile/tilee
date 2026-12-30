@@ -1,0 +1,48 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { display: flex; flex-direction: column; gap: 10px; padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px); }
+  ul { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0; }
+  li { padding: 8px 0; border-bottom: 1px solid var(--board-border); }
+  li span { display: block; color: var(--board-muted); font-size: var(--t-s); }
+  form { display: flex; flex-wrap: wrap; gap: 8px; }
+  form input { flex: 1 1 140px; min-width: 0; min-height: 44px; }
+  form button { min-height: 44px; }
+</style>
+</head>
+<body>
+<ul id="list" aria-label="{{t.list}}"></ul>
+<p class="t-muted" id="empty" hidden>{{t.empty}}</p>
+<form class="t-detail" id="add" autocomplete="off">
+  <input class="t-field" id="title" maxlength="120" placeholder="{{t.title}}" aria-label="{{t.title}}">
+  <input class="t-field" id="author" maxlength="80" placeholder="{{t.author}}" aria-label="{{t.author}}">
+  <button class="t-button t-primary" type="submit">{{t.add}}</button>
+</form>
+<script>
+  // Data: { "books": [ { "id": string, "title": string, "author": string } ] }
+  const $ = (id) => document.getElementById(id);
+  board.onData((data) => {
+    const books = data?.books ?? [];
+    $('empty').hidden = books.length > 0;
+    $('list').replaceChildren(...books.map((book) => {
+      const row = document.createElement('li');
+      const author = document.createElement('span');
+      author.textContent = book.author ?? '';
+      row.append(book.title, author);
+      return row;
+    }));
+  });
+  $('add').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const book = { id: Date.now().toString(36), title: $('title').value.trim(), author: $('author').value.trim() };
+    if (!book.title) return;
+    $('add').reset();
+    board.update((data) => ({ ...data, books: [...(data?.books ?? []), book] }));
+  });
+</script>
+</body>
+</html>

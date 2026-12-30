@@ -73,7 +73,7 @@ test('are shown with their versions, and with who is signed in, also by a termin
   const { agents: shown, active } = await agents();
   expect(active).toBeNull();
   const state = Object.fromEntries(Object.entries(shown).map(([agent, { installed, version, signedIn }]) => [agent, `${installed} ${version} ${signedIn}`]));
-  expect(state).toEqual({ claude: 'true 2.1.326 false', codex: 'true 0.172.0 false', grok: 'true 2.0.15 false', antigravity: 'true 1.5.17 false', copilot: 'true 1.0.116 false', opencode: 'true 1.19.6 false' });
+  expect(state).toEqual({ claude: 'true 2.1.326 false', codex: 'true 0.172.0 false', grok: 'true 2.0.15 false', antigravity: 'true 1.5.17 false', copilot: 'true 1.0.116 false', opencode: 'true 2.6.7 false' });
   expect(shown.claude).toMatchObject({ method: null, expiresAt: null, detail: 'Not signed in.', models: [], internetLevels: ['off', 'search', 'sites', 'open'], separationRev: 1 });
   expect(shown.codex).toMatchObject({ internetLevels: ['off', 'search', 'open'], separationRev: 2 });
   expect(shown.opencode).toMatchObject({ detail: 'OpenCode has no key of a provider yet.', internetLevels: ['off', 'open'], separationRev: 2 });
@@ -194,23 +194,24 @@ describe('whose login is a file that a helper reads', () => {
 
 test('OpenCode takes the keys of providers, and forgets them all with its sign-out', async () => {
   const opencode = new StandIn(workspace, 'opencode');
-  const keys = '.local/share/opencode/auth.json';
-  const no = await signIn('opencode');
-  await no.pastes('openrouter two words');
-  expect(await no.next()).toMatchObject({ step: 'done', ok: false, messageSaid: { code: 'login.key_not_kept' } });
+  const keys = async () => JSON.parse(await opencode.home('cat .local/share/opencode/opencode.db')).map((one: { integrationID: string; value: unknown }) => [one.integrationID, one.value]);
+  for (const pasted of ['openrouter two words', 'no-provider made-up-key']) {
+    const no = await signIn('opencode');
+    await no.pastes(pasted);
+    expect(await no.next()).toMatchObject({ step: 'done', ok: false, messageSaid: { code: 'login.key_not_kept' } });
+  }
 
-  for (const pasted of ['openrouter sk-or-made-up', 'mistral made-up-too']) {
+  for (const pasted of ['openrouter sk-or-made-up', 'mistral made-up-first', 'mistral made-up-too']) {
     const login = await signIn('opencode');
     expect(await login.pastes(pasted)).toMatchObject({ ok: true });
     expect(await login.next()).toMatchObject({ step: 'done', ok: true });
   }
   expect(await shows('opencode', { signedIn: true })).toMatchObject({ method: 'api-key' });
-  expect(JSON.parse(await opencode.home(`cat ${keys}`))).toEqual({ openrouter: { type: 'api', key: 'sk-or-made-up' }, mistral: { type: 'api', key: 'made-up-too' } });
-  expect(await opencode.home(`stat -c %a ${keys}`)).toBe('600\n');
+  expect(await keys()).toEqual([['openrouter', { type: 'key', key: 'sk-or-made-up' }], ['mistral', { type: 'key', key: 'made-up-too' }]]);
 
   expect(await page.asks('POST', '/api/agents/opencode/logout')).toMatchObject({ ok: true });
   await shows('opencode', { signedIn: false });
-  expect(await opencode.home(`[ -e ${keys} ] || echo gone`)).toBe('gone\n');
+  expect(await keys()).toEqual([]);
 });
 
 const RECORD = '.board/agent-access.json';

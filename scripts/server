@@ -1159,18 +1159,6 @@ password() {
   show_link "$link"
 }
 
-# Puts a key from standard input where OpenCode has its keys, for the provider that is named, beside what is
-# there: the same as `opencode auth login` writes, without its questions.
-KEEP_KEY='import json, os, sys
-file = os.path.expanduser("~/.local/share/opencode/auth.json")
-os.makedirs(os.path.dirname(file), mode=0o700, exist_ok=True)
-try:
-    with open(file) as f: keys = json.load(f)
-except (OSError, ValueError): keys = {}
-keys[sys.argv[1]] = {"type": "api", "key": sys.stdin.readline().strip()}
-with open(os.open(file + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f: json.dump(keys, f, indent=2)
-os.replace(file + ".new", file)'
-
 # OpenCode is the one agent program that is in the published workspace image. Its person enters a key on the page, too;
 # this is for whoever does it for somebody else.
 ai() {
@@ -1207,7 +1195,8 @@ ai() {
       if [[ "$ANSWER" =~ ^[[:graph:]]{8,}$ ]]; then break; fi
       say "That is no key: it is one long word." "Das ist kein Schlüssel: Er ist ein einziges langes Wort."
     done
-    "$FOLDER/scripts/ws" "$1" --as opencode python3 -I -c "$KEEP_KEY" "$provider" <<<"$ANSWER" >>"$LOG" 2>&1 \
+    # What the page does with a pasted key, too: `opencode auth login` without its questions.
+    "$FOLDER/scripts/ws" "$1" --as opencode /opt/board/runner/exec/board-opencode-login keep-key <<<"$provider $ANSWER" >>"$LOG" 2>&1 \
       || stop "The key could not be put into the workspace." "Der Schlüssel ließ sich nicht in den Arbeitsbereich legen."
   fi
   # The workspace looks at its agents' sign-ins when it starts, and otherwise once an hour.

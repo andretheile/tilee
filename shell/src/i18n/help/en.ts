@@ -191,8 +191,8 @@ export const helpEn: HelpWriter = (f) => {
           'Your AI works when you send a message or press a button, and by itself only for your routines.',
         ),
         body: p(
-          `${f.serverAi ? `${f.app ? app : 'Your board'} works with your own AI` : `${f.app ? app : 'Your board'} has no AI of its own. It works with yours`}, such as Claude or ChatGPT, signed in with your own subscription or key. Your AI does what the builder and the assistant in the chat do. It has a place of its own on the server or on your computer, where your tiles’ scripts run too.`,
-          'Until you connect one, your board has no builder, no assistant and no routines.',
+          `${f.serverAi ? `${f.app ? app : 'Your board'} works with ${b('Server AI')}, the AI of this server, if your account may use it, or with your own AI` : `${f.app ? app : 'Your board'} has no AI of its own. It works with yours`}, such as Claude or ChatGPT, signed in with your own subscription or key. Your AI does what the builder and the assistant in the chat do. It has a place of its own on the server or on your computer, where your tiles’ scripts run too.`,
+          `${f.serverAi ? 'Without either' : 'Until you connect one'}, your board has no builder, no assistant and no routines.`,
           h('connecting', 'Connecting your AI'),
           `The quickest way is ${b(t('First steps'))} on your board. Once it has asked about your first tiles and your look, you can pick the AI you already use under ${b(t('Connect your AI'))} and go on, for example with ${b(t('Connect {agent}', { agent: 'Claude' }))}. ${by(
             f.managedOnRequest,
@@ -209,7 +209,7 @@ export const helpEn: HelpWriter = (f) => {
           f.serverAi !== false &&
             `Most of them are open models, each on a computer of whoever runs the server or at their home. That person could read what you write to them. Everyone who may use such a model shares it: when many ask at once, your answer waits for its turn. While its computer is switched off or asleep, the model is away too, and the chat says so. Others are paid: what you write to them goes through OpenRouter to the company that makes the model, and whoever runs the server pays. You have a limit for each of them; once it is used up, that model answers you again from the next month. The page says beside each model where it is.`,
           f.serverAi !== false &&
-            `An open model is mostly better at answering in the ${b(t('Assistant'))} than at making tiles in the ${b(t('Builder'))}, so an AI of your own is worth connecting for that.`,
+            `An open model mostly takes longer than other AIs, above all for making tiles in the ${b(t('Builder'))}, and a small one may fail at that. If you make many tiles, an AI of your own is worth connecting for that.`,
           f.serverAi !== false && h('plain-chat', t('Plain chat')),
           f.serverAi !== false &&
             `If your account may use ${b('Server AI')}, you also have a page that only talks with it, ${b(t('Plain chat'))} in the account menu, at the address of this server with ${b('/chat')} behind it. It has a list of conversations that only you open, keeps them until you delete them, and shows the same ones on each of your devices once you sign in. It is quick because it has nothing to do with your board: it sees none of your tiles and changes nothing, and it does not look on the internet. On a phone you can put it on the home screen beside the board, as an app of its own. If your account may use several models, you choose one for each conversation, below the text field.`,
@@ -603,6 +603,7 @@ export const helpEn: HelpWriter = (f) => {
           'Your AI works with its vendor’s model over the internet: what it reads to do its work, such as your messages, the files you attach and what it looks at of your board and your data, goes to the vendor, under your account there. What the vendor may do with it is in your terms with them; those are yours to check.',
           f.serverAi !== false &&
             `${f.serverAi ? '' : 'Where your server has one, '}${b('Server AI')} is not under an account of yours. What an open model of it reads goes to the server or to a computer of the people who run it, and to nobody else; whoever has that computer could read it too. What a paid model reads goes to OpenRouter and to the company that makes the model, under the account of the people who run the server. The page says beside each model which it is. The same goes for what you say in the ${b(t('Plain chat'))}, whose conversations are kept on the server.`,
+          `When ${f.serverAi === false ? '' : `${b('Server AI')} or `}${b('OpenCode')} searches the web, the words it searches for go to Exa, a search service.`,
           (f.telegram !== false || f.mail !== false || f.devices !== false) && h('messages', 'Messages and notifications'),
           someChannel &&
             list(
@@ -636,6 +637,8 @@ export const helpEn: HelpWriter = (f) => {
           // The way to the operator is their imprint, where there is one.
           by(f.imprint, 'Who they are is in their imprint, linked below.', '', ''),
           by(f.privacy, f.imprint ? 'Their privacy notice is linked below too.' : 'Their privacy notice is linked below.', '', ''),
+          h('own-server', 'A server of your own'),
+          `You can run a server like this one yourself, on a computer at home for your family, with an open model as the AI for all of you if its graphics card can carry one. The address of this server with ${b('/selfhost')} behind it leads to the program that sets it up.`,
         ),
       },
     },
@@ -660,7 +663,8 @@ function ownComputer(f: HelpFacts, whether: string): string {
   return p(
     `Your AI and your tiles’ scripts run on this server or on your own computer. ${whether}`,
     h('without', 'Without an AI'),
-    'Until an AI is connected, you can take tiles from the gallery that need no script, arrange them, share them and change the look, but there is no chat and no routine. A tile with a script shows what it last had.',
+    'Until an AI is connected, you can take tiles from the gallery that need no script, arrange them, share them and change the look, but there is no builder, no assistant and no routine. A tile with a script shows what it last had.',
+    f.serverAi && `The ${b(t('Plain chat'))} is there all the same if your account may use ${b('Server AI')} (see “Your AI”).`,
     by(
       f.managedOnRequest,
       `The simplest way is to let your AI run on the server: ${b(t('Run it on this server'))} in ${b(at('workspace'))}, as long as the server has places left. It takes about a minute. ${b(t('First steps'))} does it too when you connect your AI there (see “Your AI”).`,

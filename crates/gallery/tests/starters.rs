@@ -21,6 +21,18 @@ fn every_starter_and_idea_of_the_product_is_right() {
 }
 
 #[test]
+fn a_hub_takes_the_starters_of_the_benchmark() {
+    let daily = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../eval/daily");
+    let read = Starters::read(&daily, "Tilee");
+    // It has no ideas in words, which a gallery has.
+    assert!(read.faults().iter().all(|fault| fault.starts_with("ideas.json")), "{:?}", read.faults());
+    assert_eq!(read.iter().count(), fs::read_dir(daily.join("starters")).unwrap().count());
+    for starter in read.iter() {
+        assert_eq!(page_problems(&starter.files()[0].content), [] as [&str; 0], "{}", starter.name());
+    }
+}
+
+#[test]
 fn a_starter_has_every_word_that_its_page_uses_and_no_other() {
     for starter in product().iter() {
         let page = &starter.files()[0];

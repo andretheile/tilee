@@ -1,0 +1,250 @@
+{
+  "id": "ausgaben-verlauf",
+  "job": "builder",
+  "level": 2,
+  "lang": "de",
+  "about": "Lines across four months, one for each category, added to a tile that shows one month",
+  "limitSeconds": 900,
+  "vars": {
+    "m1": "@month-3m",
+    "m2": "@month-2m",
+    "m3": "@month-1m",
+    "m4": "@month"
+  },
+  "tiles": {
+    "budget": {
+      "starter": "budget",
+      "data": {
+        "categories": [
+          {
+            "id": "food",
+            "name": "Lebensmittel",
+            "limit": 450
+          },
+          {
+            "id": "out",
+            "name": "Auswärts essen",
+            "limit": 150
+          },
+          {
+            "id": "move",
+            "name": "Unterwegs",
+            "limit": 150
+          }
+        ],
+        "expenses": [
+          {
+            "id": "e1",
+            "date": "@month-3m+0d",
+            "amount": 164.0,
+            "category": "food",
+            "note": "Supermarkt"
+          },
+          {
+            "id": "e2",
+            "date": "@month-3m+6d",
+            "amount": 246.0,
+            "category": "food",
+            "note": "Supermarkt"
+          },
+          {
+            "id": "e3",
+            "date": "@month-3m+0d",
+            "amount": 36.0,
+            "category": "out",
+            "note": "Restaurant"
+          },
+          {
+            "id": "e4",
+            "date": "@month-3m+6d",
+            "amount": 54.0,
+            "category": "out",
+            "note": "Restaurant"
+          },
+          {
+            "id": "e5",
+            "date": "@month-3m+0d",
+            "amount": 48.0,
+            "category": "move",
+            "note": "Tankstelle"
+          },
+          {
+            "id": "e6",
+            "date": "@month-3m+6d",
+            "amount": 72.0,
+            "category": "move",
+            "note": "Tankstelle"
+          },
+          {
+            "id": "e7",
+            "date": "@month-2m+0d",
+            "amount": 158.0,
+            "category": "food",
+            "note": "Supermarkt"
+          },
+          {
+            "id": "e8",
+            "date": "@month-2m+6d",
+            "amount": 237.0,
+            "category": "food",
+            "note": "Supermarkt"
+          },
+          {
+            "id": "e9",
+            "date": "@month-2m+0d",
+            "amount": 44.0,
+            "category": "out",
+            "note": "Restaurant"
+          },
+          {
+            "id": "e10",
+            "date": "@month-2m+6d",
+            "amount": 66.0,
+            "category": "out",
+            "note": "Restaurant"
+          },
+          {
+            "id": "e11",
+            "date": "@month-2m+0d",
+            "amount": 32.0,
+            "category": "move",
+            "note": "Tankstelle"
+          },
+          {
+            "id": "e12",
+            "date": "@month-2m+6d",
+            "amount": 48.0,
+            "category": "move",
+            "note": "Tankstelle"
+          },
+          {
+            "id": "e13",
+            "date": "@month-1m+0d",
+            "amount": 168.0,
+            "category": "food",
+            "note": "Supermarkt"
+          },
+          {
+            "id": "e14",
+            "date": "@month-1m+6d",
+            "amount": 252.0,
+            "category": "food",
+            "note": "Supermarkt"
+          },
+          {
+            "id": "e15",
+            "date": "@month-1m+0d",
+            "amount": 66.0,
+            "category": "out",
+            "note": "Restaurant"
+          },
+          {
+            "id": "e16",
+            "date": "@month-1m+6d",
+            "amount": 99.0,
+            "category": "out",
+            "note": "Restaurant"
+          },
+          {
+            "id": "e17",
+            "date": "@month-1m+0d",
+            "amount": 38.0,
+            "category": "move",
+            "note": "Tankstelle"
+          },
+          {
+            "id": "e18",
+            "date": "@month-1m+6d",
+            "amount": 57.0,
+            "category": "move",
+            "note": "Tankstelle"
+          },
+          {
+            "id": "e19",
+            "date": "@month+0d",
+            "amount": 152.0,
+            "category": "food",
+            "note": "Supermarkt"
+          },
+          {
+            "id": "e20",
+            "date": "@month+6d",
+            "amount": 228.0,
+            "category": "food",
+            "note": "Supermarkt"
+          },
+          {
+            "id": "e21",
+            "date": "@month+0d",
+            "amount": 56.0,
+            "category": "out",
+            "note": "Restaurant"
+          },
+          {
+            "id": "e22",
+            "date": "@month+6d",
+            "amount": 84.0,
+            "category": "out",
+            "note": "Restaurant"
+          },
+          {
+            "id": "e23",
+            "date": "@month+0d",
+            "amount": 52.0,
+            "category": "move",
+            "note": "Tankstelle"
+          },
+          {
+            "id": "e24",
+            "date": "@month+6d",
+            "amount": 78.0,
+            "category": "move",
+            "note": "Tankstelle"
+          }
+        ]
+      }
+    }
+  },
+  "message": "zeig im budget in der großen ansicht noch wie sich die kategorien über die monate entwickeln, als linien und nicht als balken",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "tile-changed",
+      "tile": "budget"
+    },
+    {
+      "check": "data-unchanged",
+      "tile": "budget"
+    },
+    {
+      "check": "tile-html",
+      "tile": "budget",
+      "any": [
+        "polyline",
+        "<path",
+        "['\"]path['\"]",
+        "lineTo\\(",
+        "type:\\s*['\"]line"
+      ],
+      "more": true
+    },
+    {
+      "check": "no-problems"
+    }
+  ],
+  "look": [
+    {
+      "draws": [
+        "{m1:month}",
+        "{m2:month}",
+        "{m3:month}",
+        "{m4:month}"
+      ]
+    },
+    {
+      "shows": "Lebensmittel"
+    }
+  ]
+}
