@@ -1,15 +1,15 @@
-// Opened from an iPhone's home screen: iOS blurs the page's first pixels, with the buttons in them, unless something
-// fixed with one plain colour is at the point it looks at, 4 pixels down in the middle (.screen-edge in
-// shell/src/parts/base.css). Chromium cannot be such an app, so the tests answer its two questions with yes; whether iOS
-// then leaves the blur out only an iPhone shows.
+// Opened from an iPhone's home screen, the page begins right below the clock and scrolls through under it. iOS paints the
+// clock's place in one plain colour instead when something fixed or sticky as wide as the screen has one at the point it
+// looks at, 4 pixels down in the middle. Chromium cannot be such an app, so the tests answer the page's two questions about
+// that with yes; what iOS then draws only an iPhone shows.
 
 import type { Page } from '@playwright/test';
 import { ModelStandIn } from '../api/support/model-stand-in.ts';
 import { startServerHub } from '../support/hub.ts';
 import { boardFiles, claudeReady, createAccount, expect, serverWorld, test } from '../support/server.ts';
 
-/** An iPhone of 393 by 852, less the 59 pixels of the clock's bar. */
-const PHONE = { width: 393, height: 793 };
+/** As wide as an iPhone, and so low that the four small tiles of the test's board are something to scroll in every look. */
+const PHONE = { width: 393, height: 400 };
 
 /** The page takes itself for an iPhone's app from the home screen. */
 async function fromHomeScreen(page: Page): Promise<void> {
@@ -20,38 +20,33 @@ async function fromHomeScreen(page: Page): Promise<void> {
   });
 }
 
-/** What iOS finds at its point: how it is placed, how large it is, and whether its colour lets something through. */
-const edge = (page: Page) =>
+/** What stands at the point iOS looks at, fixed or sticky and as wide as the screen, with a colour of its own. */
+const paintsTheClock = (page: Page) =>
   page.evaluate(() => {
-    const met = document.elementFromPoint(innerWidth / 2, 4)!;
-    const { position, backgroundColor, backdropFilter } = getComputedStyle(met);
-    const { width, height } = met.getBoundingClientRect();
-    return { position, wide: width === innerWidth, high: height > 10, plain: /^rgb\(/.test(backgroundColor) && backdropFilter === 'none', color: backgroundColor };
+    for (let at = document.elementFromPoint(innerWidth / 2, 4); at; at = at.parentElement) {
+      const { position, backgroundColor } = getComputedStyle(at);
+      if (/fixed|sticky/.test(position) && at.getBoundingClientRect().width >= innerWidth * 0.9 && backgroundColor !== 'rgba(0, 0, 0, 0)') return at.className;
+    }
+    return null;
   });
-const PLAIN = { position: 'fixed', wide: true, high: true, plain: true };
 
 const topOf = async (page: Page, name: string) => (await page.getByRole('button', { name }).first().boundingBox())!.y;
 
 for (const style of ['day', 'glaze', 'leaf', 'lines', 'terminal', 'contrast']) {
-  test(`the board has a plain upper edge in the look ${style}, and its buttons stand below it`, async ({ world }) => {
-    const { page } = await claudeReady(world, 'edge', { files: () => ({ ...boardFiles(1), 'theme.json': JSON.stringify({ version: 1, style, mode: 'light' }) }), viewport: PHONE });
-    // In a browser's tab there is none.
-    await expect(page.locator('html')).toHaveAttribute('data-style', style);
-    await expect(page.locator('.screen-edge')).toBeHidden();
-
+  test(`the board scrolls through under the clock in the look ${style}, and its buttons stand clear of it`, async ({ world }) => {
+    const files = { ...boardFiles(1), 'theme.json': JSON.stringify({ version: 1, style, mode: 'light' }) };
+    const { page } = await claudeReady(world, 'clock', { files: () => files, viewport: PHONE });
     await fromHomeScreen(page);
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-style', style);
-    await expect(page.locator('.screen-edge')).toBeVisible();
-    expect(await edge(page)).toMatchObject(PLAIN);
     expect(await topOf(page, 'Notifications')).toBeGreaterThanOrEqual(11);
-    // Also where a tile is under it.
-    await page.evaluate(() => window.scrollTo(0, 120));
-    expect(await edge(page)).toMatchObject(PLAIN);
+    expect(await paintsTheClock(page)).toBeNull();
+    await expect.poll(() => page.evaluate(() => (window.scrollTo(0, 120), window.scrollY))).toBeGreaterThan(60);
+    expect(await paintsTheClock(page)).toBeNull();
   });
 }
 
-test('the plain chat has it too, also over its open list, and its bar stands clear of the clock', async ({ browser }, testInfo) => {
+test('the plain chat has its bar clear of the clock', async ({ browser }, testInfo) => {
   const model = await ModelStandIn.start();
   const { hub, stop } = await startServerHub({ ADMINS: 'chief', ...model.env });
   await createAccount(hub, 'chief', 'Chief Admin');
@@ -59,17 +54,8 @@ test('the plain chat has it too, also over its open list, and its bar stands cle
     const page = await world.page('chief', PHONE);
     await page.goto('/chat');
     expect(await topOf(page, 'Conversations')).toBeGreaterThanOrEqual(14);
-
-    await fromHomeScreen(page);
-    await page.reload();
-    await expect(page.getByRole('button', { name: 'Conversations' })).toBeVisible();
-    const closed = await edge(page);
-    expect(closed).toMatchObject(PLAIN);
-    expect(closed.color).toBe(await page.locator('.talk').evaluate((el) => getComputedStyle(el).backgroundColor));
-    expect(await topOf(page, 'Conversations')).toBeGreaterThanOrEqual(14);
     await page.getByRole('button', { name: 'Conversations' }).click();
-    await expect(page.getByRole('navigation', { name: 'Conversations' })).toBeVisible();
-    expect(await edge(page)).toMatchObject(PLAIN);
+    expect(await topOf(page, 'Close')).toBeGreaterThanOrEqual(14);
   }, testInfo);
   await stop();
   await model.close();

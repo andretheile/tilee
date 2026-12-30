@@ -736,7 +736,7 @@
   /* The name and the buttons share one row. */
   :root[data-style='leaf'] .board-bar {
     flex-wrap: nowrap;
-    padding-top: max(8px, var(--screen-edge));
+    padding-top: max(8px, var(--clock-room));
     padding-bottom: 8px;
   }
 
