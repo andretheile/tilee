@@ -99,7 +99,7 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     await press(page, 'Save');
     await expect(page.getByRole('status')).toHaveText('Saved.', minutes(5));
     await expect(async () => {
-      await board.goto('http://localhost:4400/');
+      await board.goto('http://localhost:4400/', { timeout: 10_000 });
       await expect(board).toHaveTitle(/Our Tilee/, { timeout: 3000 });
     }).toPass(minutes(2));
 
@@ -112,8 +112,10 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     expect(await fetch('http://localhost:4400/').then(() => true, () => false), 'nobody gets in').toBe(false);
     await press(page, 'Start');
     await expect(page.getByRole('heading', { name: 'Your Tilee runs' })).toBeVisible(minutes(5));
-    await board.goto('http://localhost:4400/');
-    await expect(board.locator('.account-button')).toBeVisible(minutes(2));
+    await expect(async () => {
+      await board.goto('http://localhost:4400/', { timeout: 10_000 });
+      await expect(board.locator('.account-button')).toBeVisible({ timeout: 10_000 });
+    }).toPass(minutes(2));
 
     await press(page, 'Backups');
     await press(page, 'Back up now');
