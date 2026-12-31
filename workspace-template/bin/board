@@ -777,7 +777,7 @@ function validateRunsAt(m, bad, warn) {
   if (isObj(m.refresh) && m.refresh.database === true) bad('a tile that runs at a connector cannot use the workspace database: remove "refresh.database"');
   if (isObj(m.refresh) && m.refresh.files === true) bad('a tile that runs at a connector cannot use the file space: remove "refresh.files"');
   if (isObj(m.refresh) && m.refresh.whileAsleep !== undefined) warn('"refresh.whileAsleep" means nothing at a connector, which does not sleep with the workspace: remove it');
-  for (const key of ['project', 'connect', 'jobs']) if (m[key] !== undefined) bad(`a tile that runs at a connector has no ${key}: remove "${key}"`);
+  for (const key of ['project', 'connect', 'jobs', 'actions']) if (m[key] !== undefined) bad(`a tile that runs at a connector has no ${key}: remove "${key}"`);
   if (m.queries !== undefined) warn('"queries" read the workspace database, which a tile that runs at a connector does not fill');
   if (m.reaches === undefined) return;
   if (!Array.isArray(m.reaches) || m.reaches.length > 8) return bad('"reaches" must be a list of at most 8 places, such as [{ "name": "plug", "label": "The plug\'s address" }]: names, never addresses');
@@ -808,7 +808,7 @@ function validateExtras(name, problems) {
     // The tile of a site, sites/<site>/; it has no index.html and no data.
     if (typeof m.site !== 'string' || !NAME_RE.test(m.site)) bad('a site needs "site": the name of its folder under sites/, such as "simulator"');
     else if (!fs.existsSync(path.join(ROOT, 'sites', m.site))) bad(`there is no sites/${m.site}/ for this tile to show`);
-    for (const key of ['refresh', 'connect', 'intake', 'jobs', 'queries', 'setup']) if (m[key] !== undefined) bad(`a site has no data, so it has no ${key}: remove "${key}" (a job of another widget can build a site)`);
+    for (const key of ['refresh', 'connect', 'intake', 'jobs', 'actions', 'queries', 'setup']) if (m[key] !== undefined) bad(`a site has no data, so it has no ${key}: remove "${key}" (a job of another widget can build a site)`);
     if (fs.existsSync(path.join(ROOT, 'widgets', name, 'index.html'))) {
       problems.push({ level: 'warning', file: `widgets/${name}/index.html`, message: 'a site\'s tile shows sites/<site>/ and never this file, which is not uploaded: delete it' });
     }
@@ -817,7 +817,7 @@ function validateExtras(name, problems) {
   if (m.site !== undefined) warn('"site" is read only with "kind": "site"');
   if (m.kind === 'memory') {
     // What the assistant knows: the board's page draws it for its owner alone, from memory/.
-    for (const key of ['refresh', 'connect', 'intake', 'jobs', 'queries', 'setup', 'project', 'runsAt', 'reaches', 'embed']) if (m[key] !== undefined) bad(`a tile of what the assistant knows has no data and no script: remove "${key}"`);
+    for (const key of ['refresh', 'connect', 'intake', 'jobs', 'actions', 'queries', 'setup', 'project', 'runsAt', 'reaches', 'embed']) if (m[key] !== undefined) bad(`a tile of what the assistant knows has no data and no script: remove "${key}"`);
     if (fs.existsSync(path.join(ROOT, 'widgets', name, 'index.html'))) {
       problems.push({ level: 'warning', file: `widgets/${name}/index.html`, message: 'the board draws this tile from the assistant\'s notes and never shows this file, which is not uploaded: delete it' });
     }
@@ -828,7 +828,7 @@ function validateExtras(name, problems) {
   if (m.kind === 'script') {
     // A script of the user's own: the board's page draws what it printed, for its owner alone.
     if (!isObj(m.refresh)) bad('the tile of a script needs "refresh": { "command": "./refresh.py", "every": "1h" }');
-    for (const key of ['connect', 'intake', 'jobs', 'queries', 'setup', 'takes', 'runsAt', 'reaches', 'embed']) if (m[key] !== undefined) bad(`the tile of a script shows what it printed and has no more than "refresh": remove "${key}"`);
+    for (const key of ['connect', 'intake', 'jobs', 'actions', 'queries', 'setup', 'takes', 'runsAt', 'reaches', 'embed']) if (m[key] !== undefined) bad(`the tile of a script shows what it printed and has no more than "refresh": remove "${key}"`);
     if (fs.existsSync(path.join(ROOT, 'widgets', name, 'index.html'))) {
       problems.push({ level: 'warning', file: `widgets/${name}/index.html`, message: 'the board draws this tile from what its script printed and never shows this file, which is not uploaded: delete it' });
     }
@@ -839,6 +839,7 @@ function validateExtras(name, problems) {
     if (problem) bad(`"embed.url": ${problem}`);
     if (m.refresh !== undefined) bad('an embed has no data, so it has no refresh script: remove "refresh"');
     if (m.connect !== undefined) bad('an embed has no data, so it has no connect script: remove "connect"');
+    if (m.actions !== undefined) bad('an embed has no page of yours, so it has no actions: remove "actions"');
     if (m.intake !== undefined) bad('an embed has no data, so it reads no files: remove "intake"');
     if (m.setup !== undefined) bad('an embed has no data, so it has no set-up steps: remove "setup"');
     if (m.dataVersion !== undefined) warn('an embed has no data, so "dataVersion" means nothing: remove it');
@@ -895,6 +896,7 @@ function validateExtras(name, problems) {
       if (!Array.isArray(params) || params.length > MAX_QUERY_PARAMS || !params.every((k) => QUERY_KINDS.includes(k))) bad(`"queries.${name}.params" must be a list of at most ${MAX_QUERY_PARAMS} kinds, each one of ${QUERY_KINDS.join(', ')}, for $1, $2, ...`);
     }
   }
+  if (m.actions !== undefined) validateActions(name, m, rel, problems);
   if (m.connect !== undefined) {
     const c = m.connect;
     if (!isObj(c)) return bad('"connect" must be an object { "command", "title", "secrets" }');
@@ -912,6 +914,30 @@ function validateExtras(name, problems) {
   }
 }
 
+// "actions": what the tile's buttons do at a service on the internet (manual/actions.md). The hub's check
+// (crates/rules/src/manifest/actions.rs) says the same.
+const ACTION_KEYS = ['command', 'hosts', 'secrets', 'can'];
+function validateActions(name, m, rel, problems) {
+  const bad = (message) => problems.push({ level: 'error', file: rel, message: `${message}; see manual/actions.md` });
+  const a = m.actions;
+  if (!isObj(a)) return bad('"actions" must be an object { "command", "hosts", "secrets", "can" }');
+  if (m.project !== undefined) return bad('a tile of a project has no actions yet: remove "actions"');
+  if (typeof a.command !== 'string' || !a.command.trim()) bad('"actions.command" must be a non-empty string, such as "./action.mjs"');
+  else checkScript(name, a.command, 'action', rel, problems);
+  if (!Array.isArray(a.hosts) || !a.hosts.length || !a.hosts.every((h) => typeof h === 'string' && h.trim())) bad('"actions.hosts" must be the host names that the script calls, such as ["api.example.com"]');
+  const p = secretListProblem(a.secrets, 'actions');
+  if (p) bad(p);
+  for (const key of Object.keys(a)) if (!ACTION_KEYS.includes(key)) bad(`"actions.${key.slice(0, 40)}" is not a field of actions (only ${ACTION_KEYS.join(', ')})`);
+  if (!isObj(a.can) || !Object.keys(a.can).length || Object.keys(a.can).length > MAX_ACTIONS) return bad(`"actions.can" must name 1 to ${MAX_ACTIONS} actions, such as { "volume": { "title": "Change the volume", "input": { "percent": "number" } } }`);
+  for (const [action, x] of Object.entries(a.can)) {
+    if (!JOB_RE.test(action)) { bad(`"actions.can": "${action.slice(0, 40)}" is not the name of an action: lowercase letters, digits and hyphens, starting with a letter`); continue; }
+    if (!isObj(x)) { bad(`"actions.can.${action}" must be an object { "title", "reads", "input" }`); continue; }
+    if (typeof x.title !== 'string' || !x.title.trim() || x.title.length > MAX_ACTION_TITLE) bad(`"actions.can.${action}.title" must say in at most ${MAX_ACTION_TITLE} characters what the user agrees to, such as "Change the volume"`);
+    if (x.reads !== undefined && typeof x.reads !== 'boolean') bad(`"actions.can.${action}.reads" is true (it changes nothing at the service) or false`);
+    if (x.input !== undefined && (!isObj(x.input) || Object.keys(x.input).length > MAX_ACTION_INPUT || !Object.entries(x.input).every(([k, kind]) => QUERY_RE.test(k) && QUERY_KINDS.includes(kind)))) bad(`"actions.can.${action}.input" must name at most ${MAX_ACTION_INPUT} values, each one of ${QUERY_KINDS.join(', ')}, such as { "percent": "number" }`);
+  }
+}
+
 // The set-up steps the page shows on the tile: the hub's check (crates/rules/src/manifest, setupOf) says the same.
 const SETUP_STEPS_MAX = 6;
 const SETUP_ID_RE = /^[a-z][a-z0-9-]{0,23}$/;
@@ -926,7 +952,7 @@ function setupProblem(m) {
   if (!Array.isArray(list) || list.length === 0) return `"setup" must be a list of steps, such as ${SETUP_EXAMPLE}`;
   if (list.length > SETUP_STEPS_MAX) return `"setup" may name at most ${SETUP_STEPS_MAX} steps`;
   const jobs = isObj(m.jobs) ? m.jobs : {};
-  const lists = [isObj(m.refresh) ? m.refresh.secrets : undefined, isObj(m.connect) ? m.connect.secrets : undefined, ...Object.values(jobs).map((j) => (isObj(j) ? j.secrets : undefined))];
+  const lists = [m.refresh, m.connect, m.actions, ...Object.values(jobs)].map((part) => (isObj(part) ? part.secrets : undefined));
   const secrets = new Set(lists.filter(Array.isArray).flat());
   const ids = new Set();
   for (const [i, step] of list.entries()) {
@@ -4369,8 +4395,8 @@ async function libraryPrepare(rest) {
   if (playbook !== null) fs.writeFileSync(rel(target, OFFER_PLAYBOOK), playbook);
   console.log(`Made offers/${name}/ with ${[...files, ...(playbook !== null ? [OFFER_PLAYBOOK] : [])].join(', ')}${left.length ? ` (left out: ${left.join(', ')}; an offer has the page, the manifest and the scripts its widget.json names only)` : ''}.`);
   if (playbook !== null) console.log(PLAYBOOK_REACH(name));
-  if (isObj(manifest) && (manifest.queries !== undefined || manifest.intake !== undefined || (manifest.jobs !== undefined && !project))) {
-    const taken = [['queries', manifest.queries !== undefined], ['intake', manifest.intake !== undefined], ['jobs', manifest.jobs !== undefined && !project]].filter(([, there]) => there).map(([key]) => key).join(' and ');
+  if (isObj(manifest) && (manifest.queries !== undefined || manifest.intake !== undefined || manifest.actions !== undefined || (manifest.jobs !== undefined && !project))) {
+    const taken = [['queries', manifest.queries !== undefined], ['intake', manifest.intake !== undefined], ['actions', manifest.actions !== undefined], ['jobs', manifest.jobs !== undefined && !project]].filter(([, there]) => there).map(([key]) => key).join(' and ');
     const them = taken === 'intake' ? 'it' : 'them';
     console.log(`Its widget.json declares ${taken}, which an offer may not have: take ${them} out of offers/${name}/widget.json\n` +
       `if the widget works without ${them}, or tell the user that this widget cannot be offered.`);
@@ -4589,7 +4615,7 @@ function declaredSecrets() {
   for (const name of validateLocal().widgets) {
     const m = readManifest(name);
     if (!isObj(m)) continue;
-    for (const part of [m.refresh, m.connect]) {
+    for (const part of [m.refresh, m.connect, m.actions, ...(isObj(m.jobs) ? Object.values(m.jobs) : [])]) {
       for (const n of isObj(part) && Array.isArray(part.secrets) ? part.secrets : []) {
         if (typeof n !== 'string') continue;
         const list = byName.get(n) || [];
@@ -4640,7 +4666,7 @@ async function secretCommand(args) {
   if (problem) throw new CliError(problem, 2);
   const out = process.env.BOARD_SECRETS_OUT;
   if (!out) {
-    throw new CliError('secret update works only inside a refresh or connect script or a job that the runner started (BOARD_SECRETS_OUT is not set).\n' +
+    throw new CliError('secret update works only inside a refresh, connect or action script or a job that the runner started (BOARD_SECRETS_OUT is not set).\n' +
       'A secret is set by the user on the board page, never by an agent.', 2);
   }
   if (process.stdin.isTTY) throw usageError('secret update reads the new value from stdin, but nothing is piped in.');
@@ -4661,7 +4687,7 @@ async function secretCommand(args) {
 const DB_SOCKET_DIR = '/run/board/db';
 const LOCAL_DB = 'This board has no database: each hosted workspace has its own (PostgreSQL), and a local board has none.';
 const IDENT_RE = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/;
-// What the hub takes in widget.json: jobs and named queries.
+// What the hub takes in widget.json: jobs, named queries and actions.
 const JOB_RE = /^[a-z][a-z0-9-]{0,39}$/;
 const MAX_JOBS = 10;
 const QUERY_RE = /^[a-z][a-z0-9_]{0,39}$/;
@@ -4669,6 +4695,10 @@ const MAX_QUERIES = 20;
 const MAX_QUERY_PARAMS = 10;
 const MAX_QUERY_SQL = 8000;
 const QUERY_KINDS = ['text', 'number', 'date', 'boolean'];
+// The actions of a tile.
+const MAX_ACTIONS = 20;
+const MAX_ACTION_INPUT = 10;
+const MAX_ACTION_TITLE = 60;
 
 function jobLimitMs(limit) {
   const m = /^(\d+)([mh])$/.exec(typeof limit === 'string' ? limit : '');

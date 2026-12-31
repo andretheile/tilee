@@ -53,6 +53,9 @@ export interface FrameActions {
   stop: () => void;
 }
 
+/** By what of its frame shows: on a phone the board cuts it below the last line. */
+const isLookedAt = (frame: HTMLElement) => inView(frame.parentElement ?? frame);
+
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** The actions that one frame asks for, for as long as its document lives. */
@@ -82,7 +85,7 @@ export function frameActions(): FrameActions {
   const look = (talk: FrameTalk) => {
     const state = talk.now().does?.actions?.state;
     const frame = talk.element();
-    if (state === 'away' || (state === 'ready' && !(frame && inView(frame)))) return;
+    if (state === 'away' || (state === 'ready' && !(frame && isLookedAt(frame)))) return;
     for (const [name, one] of [...waiting]) {
       waiting.delete(name);
       if (state !== 'ready') {
@@ -129,7 +132,7 @@ export function frameActions(): FrameActions {
       }
       return no('not_allowed', state === 'off' ? SWITCHED_OFF : NOT_ALLOWED);
     }
-    if (action.reads) return state === 'ready' && inView(frame) ? ask(talk, name, { input, ids: [id] }) : wait(talk, name, id, input);
+    if (action.reads) return state === 'ready' && isLookedAt(frame) ? ask(talk, name, { input, ids: [id] }) : wait(talk, name, id, input);
     if (performance.now() - pressedAt > PRESS_COUNTS_MS) {
       onRuntimeError(
         t('A button did nothing. The board does what changes something outside of a tile only right after you pressed, tapped or typed in it. Run such an action in a click, change or submit handler.'),

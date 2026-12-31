@@ -88,16 +88,16 @@ function Asked({ its }: { its: ActionsOfTile }) {
   const added = its.added;
   const isNew = (name: string) => added?.actions.includes(name) === true;
   return (
-    <div className="tile-actions">
+    <div className="tile-does">
       <Stands its={its} />
       <h3 className="tile-run-heading" id={heading}>
         {t('They may do this')}
       </h3>
-      <ul className="tile-actions-list" aria-labelledby={heading}>
+      <ul className="tile-does-list" aria-labelledby={heading}>
         {its.actions.map(({ name, title, reads }) => (
           <li key={name} data-action={name}>
             <span>{title}</span>
-            {isNew(name) && <strong className="tile-actions-new">{t('New#action')}</strong>}
+            {isNew(name) && <strong className="tile-does-new">{t('New#action')}</strong>}
             {reads && <span className="field-hint">{t('also by itself, while you look at the tile')}</span>}
           </li>
         ))}
