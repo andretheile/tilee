@@ -820,6 +820,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'library.problem.script_missing': (v) => t('widget.json names {command}, which is not in this offer.', vals(v)),
   'library.problem.not_named': () => t('widget.json does not name this script; an offer holds only the scripts its widget.json names.'),
   'library.problem.queries': () => t('A tile with queries cannot be offered: they would read the database of whoever takes it.'),
+  'library.problem.actions': () => t('A tile whose buttons do something at a service ("actions" in widget.json) cannot be offered yet. Without them, it can.'),
   'library.problem.intake': () => t('A tile with a script of its own that reads files ("intake" in widget.json) cannot be offered yet. Without it, it can.'),
   'library.problem.project': () => t('A tile that runs one of your projects cannot be offered: the project would not come with it, and nothing of a project is passed on.'),
   'library.problem.project_unknown': (v) => t('widget.json names the project {name}, which you do not have.', vals(v)),

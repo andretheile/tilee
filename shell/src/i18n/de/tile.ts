@@ -1,6 +1,10 @@
 // Die deutschen Sätze, die nur tile/ zeigt. Wie wir schreiben, steht in ../de.ts.
 
 export const tile = {
+  // --- What a tile's buttons do outside of it (for whoever builds the tile) ---------------------------
+  'A button did nothing. The board does what changes something outside of a tile only right after you pressed, tapped or typed in it. Run such an action in a click, change or submit handler.':
+    'Ein Knopf hat nichts getan. Das Board tut nur dann etwas außerhalb einer Kachel, wenn du gerade in ihr gedrückt, getippt oder geschrieben hast. So eine Aktion gehört in einen Handler für click, change oder submit.',
+
   // --- Tiles between servers (sharing/) -----------------------------------------------------
   '“{title}” from {name} is not here at the moment': '„{title}“ von {name} ist gerade nicht da',
   'It is on another server, which has not sent it. It comes back by itself.': 'Sie ist auf einem anderen Server, der sie nicht geschickt hat. Sie kommt von selbst wieder.',

@@ -274,6 +274,9 @@ impl Described {
         if raw.contains_key("queries") {
             add(Reason::Queries, say!("library.problem.queries"));
         }
+        if raw.contains_key("actions") {
+            add(Reason::NotAllowed, say!("library.problem.actions"));
+        }
         if raw.contains_key("intake") {
             add(Reason::NotAllowed, say!("library.problem.intake"));
         }

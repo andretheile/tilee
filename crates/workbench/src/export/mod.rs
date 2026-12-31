@@ -275,7 +275,7 @@ impl Found {
 /// Whether a tile has something that only a workspace runs, as its description says, which need not be right.
 fn names_a_script(manifest: &str) -> bool {
     let manifest = serde_json::from_str::<serde_json::Map<_, _>>(manifest).unwrap_or_default();
-    ["refresh", "connect", "jobs"].iter().any(|name| manifest.contains_key(*name))
+    ["refresh", "connect", "jobs", "actions"].iter().any(|name| manifest.contains_key(*name))
 }
 
 fn too_many(wait: Wait) -> Refusal {

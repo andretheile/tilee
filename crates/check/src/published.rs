@@ -131,9 +131,9 @@ const NEVER: [(&[&str], Reason, &str); 5] = [
     (&["jobs"], Reason::Jobs, "A published widget has no jobs: they would run in the workspace."),
     (&["queries"], Reason::Queries, "A published widget has no queries: they would read the workspace's database."),
     (
-        &["refresh", "connect", "intake"],
+        &["refresh", "connect", "intake", "actions"],
         Reason::Script,
-        "A published widget has no script that refreshes it, connects it or reads files: nothing of it runs in the workspace, and it gets no secret.",
+        "A published widget has no script that refreshes it, connects it, reads files or does what its buttons say: nothing of it runs in the workspace, and it gets no secret.",
     ),
     (&["from"], Reason::From, "Leave \"from\" out: the hub writes it, with the source and its version."),
     (&["project"], Reason::Project, "A published widget names no project: nothing of a workspace's project is published."),

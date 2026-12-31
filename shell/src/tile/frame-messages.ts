@@ -5,6 +5,12 @@ import type { PeopleState, QueryAnswer, QueryParam, TileMark, TileWriter } from 
 import type { FrameAsks, ThemeTokens, TileAskRequest } from '../shared/index.ts';
 
 /**
+ * How the actions of a tile stand for the person looking: they work (`ready`); wait for their yes (`waiting`); are switched
+ * off (`off`); or cannot be done now, as the workspace is not there (`away`).
+ */
+export type ActionsState = 'ready' | 'waiting' | 'off' | 'away';
+
+/**
  * Messages from a widget frame to the shell. `base` is the
  * `updatedAt` a write of `board.update` was based on, null for "nothing stored"; `board.setData`
  * sends none and replaces whatever is there. `after` names the write (its `id`) whose data this one
@@ -35,6 +41,10 @@ export type WidgetToShellMessage =
   | { type: 'board:extent'; top: number; bottom: number; more: boolean; cut?: boolean }
   /** One of the widget's named queries; `params` is null when they were not plain values. */
   | { type: 'board:query'; id: number | string; name: string; params: QueryParam[] | null }
+  /** `board.run`: one of the tile's actions, with its values by name; `input` is null when they were not plain values. */
+  | { type: 'board:run'; id: number | string; name: string; input: Record<string, QueryParam> | null }
+  /** `board.start`: the tile's own refresh (`refresh`) or one of its jobs (`job:<name>`), right after the person's press in it. */
+  | { type: 'board:start'; id: number | string; what: string }
   /**
    * The person's own mark under `key`, set to `value` or cleared; or,
    * `all`, every mark of the key (its owner only). `keys` clears several at once, as one change. Taken
@@ -85,9 +95,10 @@ export type ShellToWidgetMessage =
    * tiles (looks.ts), empty for a style without one; apart from `theme`, which the tile's own code
    * reads. `fit`: the page shows this open tile as high as what it draws, so the SDK says that
    * (`board:extent`) as it does of a cover. `graph`: the page shows the tile's notes in its own graph
-   * when the tile asks for it (`board:graph`).
+   * when the tile asks for it (`board:graph`). `actions` and `starts` (what `board.start` takes) only on
+   * the board of the tile's owner, where it has such.
    */
-  | ({ type: 'board:init'; name: string; theme: ThemeTokens; look: string; readOnly: boolean; people?: PeopleState; asks?: FrameAsks; fit?: true; graph?: true } & WidgetDataState)
+  | ({ type: 'board:init'; name: string; theme: ThemeTokens; look: string; readOnly: boolean; people?: PeopleState; asks?: FrameAsks; fit?: true; graph?: true; actions?: ActionsState; starts?: readonly string[] } & WidgetDataState)
   /**
    * `again`: the same data once more, sent to a frame that was given an
    * answer with `stale: true` once its workspace may answer anew, so that its `onData` handlers run and
@@ -110,6 +121,16 @@ export type ShellToWidgetMessage =
   /** The answer to board:query, or why there is none. */
   | { type: 'board:query-result'; id: number | string; ok: true; result: QueryAnswer }
   | { type: 'board:query-result'; id: number | string; ok: false; error: string; code: string }
+  /** How its actions stand now, to a frame that was given `actions` in its `board:init`. */
+  | { type: 'board:actions'; actions: ActionsState }
+  /** The action `id` only looks something up, and waits until the person looks at the tile (`waiting`), or is done now. */
+  | { type: 'board:run-waits'; id: number | string; waiting: boolean }
+  /** The answer to board:run: what the tile's script printed, or why nothing was done or came of it. */
+  | { type: 'board:run-result'; id: number | string; ok: true; answer: unknown }
+  | { type: 'board:run-result'; id: number | string; ok: false; error: string; code: string }
+  /** The answer to board:start: it goes on, or the page's window that starts it is open; or why not. */
+  | { type: 'board:start-result'; id: number | string; ok: true }
+  | { type: 'board:start-result'; id: number | string; ok: false; error: string; code: string }
   /**
    * The people and marks anew, to a frame that was given `people` in its
    * `board:init`; null once the tile no longer knows its people here.

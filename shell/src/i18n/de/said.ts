@@ -846,6 +846,8 @@ export const said = {
   'widget.json names {command}, which is not in this offer.': 'widget.json nennt {command}, das nicht in diesem Angebot ist.',
   'The instructions for the assistant do not have the form they must have: {problem}': 'Die Anweisungen für den Assistenten haben nicht die Form, die sie haben müssen: {problem}',
   'widget.json does not name this script; an offer holds only the scripts its widget.json names.': 'widget.json nennt dieses Skript nicht; ein Angebot enthält nur die Skripte, die seine widget.json nennt.',
+  'A tile whose buttons do something at a service ("actions" in widget.json) cannot be offered yet. Without them, it can.':
+    'Eine Kachel, deren Knöpfe etwas bei einem Dienst tun („actions“ in widget.json), lässt sich noch nicht anbieten. Ohne sie geht es.',
   'A tile with a script of its own that reads files ("intake" in widget.json) cannot be offered yet. Without it, it can.':
     'Eine Kachel mit einem eigenen Skript, das Dateien liest („intake“ in widget.json), lässt sich noch nicht anbieten. Ohne es geht es.',
   'A tile with queries cannot be offered: they would read the database of whoever takes it.': 'Eine Kachel mit Abfragen lässt sich nicht anbieten: Sie würden die Datenbank dessen lesen, der sie übernimmt.',
