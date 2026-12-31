@@ -132,7 +132,7 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
 
     await closes(page);
     if (!IN_WINDOW) await expect(page.getByText('You can close this page.')).toBeVisible();
-    await ended;
+    await ended();
     if (IN_WINDOW) await expect.poll(() => OWN_PLACE.filter(fs.existsSync), minutes(1)).toEqual([]);
   } finally {
     installer.kill();
@@ -153,10 +153,12 @@ test('a computer with an earlier release gets the newest setup, which can take a
     await choose(before.page, 'Is that right?', 'Yes');
     if (IN_WINDOW) await goesAsideAndComesBack(before.page, before.installer.pid!);
     await expect(before.page.getByRole('link', { name: 'Open' })).toBeVisible(minutes(15));
-    // Whoever has no use for it now closes it as any other page or window, and it ends.
+    // Whoever has no use for it now closes it as any other page or window, and it ends. The link comes before the last
+    // sentences, and until those are there something is still at work.
+    await expect(before.page.getByRole('button', { name: 'To the overview' })).toBeVisible(minutes(1));
     if (IN_WINDOW) closesWindow(before.installer.pid!);
     else await before.page.close();
-    await before.ended;
+    await before.ended();
   } finally {
     before.installer.kill();
   }
@@ -172,7 +174,7 @@ test('a computer with an earlier release gets the newest setup, which can take a
         await settings!.click();
         await page.getByRole('button', { name: 'Remove Tilee completely' }).click({ timeout: 5_000 });
       } else {
-        await goesOn!.click({ timeout: 5_000 });
+        if (await goesOn!.isVisible()) await goesOn!.click();
         await page.getByRole('group', { name: /^Your Tilee 0\.6\.8 is at http:\/\/localhost:4400\./ }).getByRole('button', { name: 'Remove Tilee completely' }).click(minutes(3));
       }
       await expect(page.getByRole('group', { name: 'Back up before that?' })).toBeVisible();
@@ -181,7 +183,7 @@ test('a computer with an earlier release gets the newest setup, which can take a
     await deletes(page);
     await nothingIsLeft();
     await closes(page);
-    await ended;
+    await ended();
   } finally {
     installer.kill();
   }
@@ -196,7 +198,8 @@ async function opens(context: BrowserContext, images: Record<string, string>) {
     installer.stdout.once('data', (line: Buffer) => said(line.toString().trim()));
     installer.once('exit', (code) => failed(new Error(`the installer ended with ${code}`)));
   });
-  const ended = new Promise((done) => installer.once('exit', done));
+  // With a limit of its own, so that one that stays is seen here and not at the end of all the time there is.
+  const ended = () => expect.poll(() => installer.exitCode ?? installer.signalCode, { message: 'the program ends', timeout: 60_000 }).not.toBeNull();
   const page = IN_WINDOW ? await inWindow(address) : await context.newPage();
   if (!IN_WINDOW) await page.goto(address);
   return { installer, address, ended, page };
