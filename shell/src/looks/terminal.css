@@ -207,7 +207,7 @@
     height: 48px;
   }
 
-  /* The status line does not touch an iPhone's clock. */
+  /* The status line stands clear of an iPhone's clock. */
   :root[data-style='terminal'] .page {
     padding-top: var(--clock-room);
   }

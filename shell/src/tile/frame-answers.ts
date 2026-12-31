@@ -8,6 +8,7 @@
 import { HubError, type PeopleState } from '../server/index.ts';
 import { nowLinesOf, tileLook, type ThemeTokens } from '../shared/index.ts';
 import { sendFonts } from '../parts/fonts.ts';
+import { dataDrawn, pageCame } from './coming.ts';
 import type { DataSource, PeopleChange } from './data-source.ts';
 import type { ShellToWidgetMessage, WidgetToShellMessage } from './frame-messages.ts';
 import { askOthers, frameMarks, openGraph } from './frame-presses.ts';
@@ -123,6 +124,7 @@ function answer(talk: FrameTalk, message: WidgetToShellMessage, { start, started
   const now = talk.now();
   switch (message.type) {
     case 'board:ready':
+      pageCame(element());
       return void start();
     case 'board:set-data':
       return writes.take(talk, message);
@@ -150,7 +152,7 @@ function answer(talk: FrameTalk, message: WidgetToShellMessage, { start, started
     case 'board:empty':
       if (!started) return;
       // It says so for the first time once it has drawn its data.
-      element()?.removeAttribute('data-coming');
+      dataDrawn(element());
       return now.onEmpty?.(message.empty);
     // Only of its cover or where it was asked: the band it drew there.
     case 'board:extent':

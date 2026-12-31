@@ -11,6 +11,11 @@
   background: var(--board-surface);
 }
 
+/* What is around the page, an iPhone's clock among it, goes on in the conversation's colour. */
+:root:has(.talk) {
+  --page-edge: var(--board-surface);
+}
+
 /* ---------------------------------------------------------------- the list */
 
 .talk-list {
@@ -18,7 +23,7 @@
   flex-direction: column;
   gap: 8px;
   min-height: 0;
-  padding: calc(14px + env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  padding: calc(max(14px, var(--clock-room)) + env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
   background: var(--board-bg);
 }
 
@@ -498,7 +503,7 @@
     clip-path: none;
     align-items: center;
     gap: 6px;
-    padding: calc(14px + env(safe-area-inset-top)) 8px 6px;
+    padding: calc(max(14px, var(--clock-room)) + env(safe-area-inset-top)) 8px 6px;
   }
 
   .talk-head .icon-button,
@@ -524,6 +529,10 @@
     width: min(320px, 86vw);
     visibility: hidden;
     transform: translateX(-100%);
+  }
+
+  :root:has(.talk-list[data-open]) {
+    --page-edge: var(--board-bg);
   }
 
   .talk-list[data-open] {

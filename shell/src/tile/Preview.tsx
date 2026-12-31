@@ -18,6 +18,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { createPortal } from 'react-dom';
 import type { ThemeStyle, ThemeTokens } from '../shared/index.ts';
 import { guardFrame, ownWidgetVerdict, takeKeyboard } from '../parts/focus-guard.ts';
+import { dataDrawn, PAGE_COMING, pageCame } from './coming.ts';
 import { frameAddress } from './frame-address.ts';
 import { t, useLanguage } from '../i18n/index.ts';
 import { sendFonts } from '../parts/fonts.ts';
@@ -186,7 +187,11 @@ function usePreviewAnswers(ref: RefObject<HTMLIFrameElement | null>, life: strin
     const escaped = () => {
       if (document.activeElement === ref.current) escapeRef.current();
     };
-    const connection = connectPreview(frame, answerer, () => tokensRef.current.style, () => (answers.current.ready = true), () => ref.current?.removeAttribute('data-coming'), escaped);
+    const onReady = () => {
+      answers.current.ready = true;
+      pageCame(ref.current);
+    };
+    const connection = connectPreview(frame, answerer, () => tokensRef.current.style, onReady, () => dataDrawn(ref.current), escaped);
     answers.current = { ready: false, loads: 0, ...connection };
     return () => {
       answers.current = { ...answers.current, setTheme: () => {}, stop: () => {} };
@@ -294,6 +299,7 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
     setTried(trying ? null : key);
   };
   const loaded = () => {
+    pageCame(ref.current);
     answers.current.loads += 1;
     // A document loads once; a second load means it navigated away.
     if (answers.current.loads > 1) {
@@ -319,8 +325,8 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
         referrerPolicy="no-referrer"
         // Out of the person's pointer and Tab until it is tried.
         inert={!trying}
-        // Taken off once its page has drawn.
-        data-coming=""
+        // Until its page has drawn.
+        data-coming={PAGE_COMING}
         data-preview-frame={name}
         onLoad={loaded}
       />

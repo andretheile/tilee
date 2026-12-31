@@ -42,12 +42,14 @@ test('a tile is the plain tile of the look until its page has drawn its data', a
   const frame = page.locator(`${pinned('echo')} iframe`);
   await expect(frame).toBeAttached();
   const plain = await page.locator(pinned('echo')).evaluate((tile) => getComputedStyle(tile).backgroundColor.match(/\d+/g)!.slice(0, 3).join());
-  // No page yet, then a page without its data.
+  // No page yet, then a page without its data. Before all of it is there its frame shows nothing: Safari lays white under a page in pieces.
   await expect.poll(() => coloursIn(page)).toEqual([plain]);
+  await expect(frame).toHaveCSS('opacity', '0');
   releasePage();
   await expect(page.frameLocator(`${pinned('echo')} iframe`).locator('html[data-coming]')).toBeAttached();
   expect(await coloursIn(page)).toEqual([plain]);
-  await expect(frame).toHaveAttribute('data-coming', '');
+  await expect(frame).toHaveAttribute('data-coming', 'data');
+  await expect(frame).toHaveCSS('opacity', '1');
   releaseData();
   await expect(frame).not.toHaveAttribute('data-coming');
   await expect.poll(async () => (await coloursIn(page)).length).toBeGreaterThan(1);
@@ -62,6 +64,14 @@ test('a tile whose data does not come is shown as it is after a moment', async (
   await expect(tile).not.toHaveAttribute('data-coming');
   await expect(tile).toHaveCSS('opacity', '1');
   await expect(tile).toHaveCSS('color-scheme', 'dark');
+});
+
+test('what comes in place of a tile\'s page is shown, though it never says that it is there', async ({ world }) => {
+  const { page } = await world.user(uniqueHandle('comes-not-'), { files: () => ({ ...boardFiles(1), ...DARK }) });
+  await page.route(/\/w\//, (route) => route.fulfill({ status: 502, contentType: 'text/html', body: '<p>Not now</p>' }));
+  await page.goto('/');
+  await expect(page.frameLocator(`${pinned('echo')} iframe`).getByText('Not now')).toBeVisible();
+  await expect(page.locator(`${pinned('echo')} iframe`)).toHaveCSS('opacity', '1');
 });
 
 test('a board that is always dark opens dark on a light system, before the page\'s code is there', async ({ world }) => {

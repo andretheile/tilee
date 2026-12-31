@@ -1074,7 +1074,7 @@
 .help-mark-corner {
   position: absolute;
   z-index: 2;
-  top: max(16px, env(safe-area-inset-top));
+  top: max(16px, var(--clock-room), env(safe-area-inset-top));
   right: max(16px, env(safe-area-inset-right));
 }
 
