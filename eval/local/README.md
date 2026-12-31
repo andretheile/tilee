@@ -8,7 +8,7 @@ node eval/local/run.mjs --reps 3
 
 For every repetition it starts a hub and a workspace of their own in Docker, makes the account `evaltester` on that hub, runs `eval/bench.mjs` there, and takes all of it away again. So no run finds the tiles or the assistant's notes of another, no real account and no server is involved, and nobody signs in anywhere.
 
-What it gave on a card with 16 GB is in the [report of 30 December 2026](../REPORT-2026-12-30.md): 63 of 63 runs passed.
+What it gave on a card with 16 GB is in the [report of 30 December 2026](../REPORT-2026-12-30.md): 63 of 63 runs passed, and 21 of 21 the night after, through Tilee's own hub.
 
 ## What it needs
 
@@ -33,10 +33,11 @@ On Windows, everything here but the model's server belongs in a WSL terminal, th
 2. **Start the model**, in a terminal of its own that stays open:
 
    ```sh
-   llama-server --model <the model's file>.gguf --alias muse-glimmer-1.5-30b --ctx-size 131072 --parallel 1 --n-gpu-layers all --host 0.0.0.0 --port 8080
+   llama-server --model <the model's file>.gguf --alias muse-glimmer-1.5-30b --ctx-size 131072 --parallel 1 --n-gpu-layers all --cache-ram 4096 --host 0.0.0.0 --port 8080
    ```
 
    - `--ctx-size 131072`: how much the model reads at once. When a conversation comes near that, OpenCode has the model write a summary and goes on from it, which takes time. On a card with 16 GB, everything on it together took 14.4 GB with this. See that it fits before the night: if the card runs full, the server says so as it starts, or the answers come at a fraction of the speed. Then take 98304. Tilee needs 32768 at least.
+   - `--cache-ram 4096`: how many MiB of the computer's memory the server may fill with conversations that it has read, so that it need not read them again. By itself it takes up to 8192.
    - `--alias`: a short name. The table has it.
    - `--host 0.0.0.0`: the hub runs in a container, which does not reach a server that listens for `127.0.0.1` alone. Then others in the same network reach it as well, so stop it after the benchmark.
 
@@ -78,6 +79,7 @@ What do 4 GB more give? Room for the same model with 4 bits to a weight in place
 ## On Windows
 
 - **Start the server with `--load-mode none`** as well. Otherwise Windows keeps the whole file in the computer's memory too, beside WSL and Docker.
+- **Leave Windows some memory.** On a PC with 32 GB, of which WSL may take 24, Windows had less than 0.2 GB left for some seconds: Docker Desktop, a Tilee Server and `--cache-ram 4096` were too much together. Close what the benchmark does not need. Less for `--cache-ram`, such as 1024, should help too, which nobody has measured yet.
 - **With Docker Desktop**, a container reaches a Windows program that listens for `127.0.0.1` alone, so `--host 0.0.0.0` can stay out.
 - **With Docker installed in WSL itself**, `host.docker.internal` is WSL and not Windows. Where WSL's network is mirrored (`wslinfo --networking-mode`), WSL reaches the server at `127.0.0.1`, and a small relay there takes the hub to it. Its port must be another than the server's, as Windows and WSL share them. With the server at `--host 127.0.0.1 --port 8081`, and `172.17.0.1` the address of Docker's bridge (`ip address show docker0`):
 
@@ -91,4 +93,5 @@ What do 4 GB more give? Room for the same model with 4 bits to a weight in place
 
 - **One model with one program.** Which program stands between Tilee and the model was settled [on 30 December](../REPORT-2026-12-30.md): OpenCode 2.
 - **Three repetitions show large differences, not small ones.** 21 tasks three times are 63 runs: a lead of two or three passed runs may well be chance.
+- **A tile that passed can still look wrong.** The checks find words that are cut off, but not everything that a person sees at once ([what they missed](../REPORT-2026-12-30.md#once-more-through-tilees-own-hub)). So look at the pictures.
 - **The web is not the same every day.** One task searches it, with Exa, which asks for no key but answers only so often in a row. What is searched for goes to that service.
