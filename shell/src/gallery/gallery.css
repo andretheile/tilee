@@ -172,9 +172,114 @@
   margin-top: 14px;
 }
 
+/* A press anywhere on the card opens its tile (OpenedEntry.tsx), but for what has a press of its own. */
+.gallery-card-open::after {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  content: '';
+}
+
 .gallery-card > :is(.gallery-actions, .gallery-on-board, .gallery-proposal) {
   position: relative;
   z-index: 2;
+}
+
+/*
+ * A tile opened from its card, as large as the window: what is said of it, the tile, and what can be done with it. In
+ * every look, so that none gives it back the frame and the corners of its windows.
+ */
+:root .dialog.gallery-opened[open] {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+}
+
+.gallery-opened-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 10px 0 20px;
+}
+
+.gallery-opened-head > h2 {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* It never takes the tile's room: more than a few lines scroll. */
+.gallery-opened-says {
+  flex: none;
+  max-height: 24vh;
+  padding: 0 20px 12px;
+  overflow: auto;
+}
+
+.gallery-opened-says > .gallery-card-desc {
+  max-width: 90ch;
+  margin: 0;
+}
+
+.tile.gallery-opened-tile {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  border: solid var(--board-border);
+  border-width: 1px 0;
+  border-radius: 0;
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
+.gallery-opened-foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 12px;
+  padding: 10px 20px;
+}
+
+.gallery-opened-foot > .gallery-actions {
+  justify-content: flex-end;
+  margin: 0;
+  padding: 0;
+}
+
+@media (max-width: 720px) {
+  /* The way out stands before the title, as in an opened tile of the board. */
+  .gallery-opened-head {
+    padding: 0 16px 0 6px;
+  }
+
+  .gallery-opened-head > .icon-button {
+    order: -1;
+  }
+
+  .gallery-opened-says {
+    padding: 0 16px 12px;
+  }
+
+  .gallery-opened-foot {
+    padding: 10px 16px;
+  }
 }
 
 /* Beside others its words may take two lines, which start where the text does. */
@@ -188,7 +293,7 @@
 
 /* Compact for a mouse only: on a touch screen the rule of 44 pixels holds (touch screens, below). */
 @media (hover: hover) and (pointer: fine) {
-  .gallery-card :is(.gallery-actions, .preview-try-slot, .gallery-on-board) .button {
+  .gallery-card :is(.gallery-actions, .gallery-on-board) .button {
     height: 30px;
     padding: 0 10px;
     font-size: var(--fs-s);

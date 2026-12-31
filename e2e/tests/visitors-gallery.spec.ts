@@ -11,6 +11,7 @@
 import type { Page } from '@playwright/test';
 import { codeOf, newBrowserContext, nthMail, opened, startMailHub } from '../support/mail.ts';
 import { expect, PASSWORD, skipFirstVisit, test, uniqueHandle } from '../support/server.ts';
+import { closeOpened, openCard } from '../support/gallery.ts';
 import { G } from '../support/german.ts';
 import { fitsWidth } from '../support/page.ts';
 
@@ -161,19 +162,24 @@ test('"Try it" in the visitor\'s gallery opens the tile whole: milk is added to 
     page.on('request', (request) => {
       if (request.method() !== 'GET') writes.push(request.url());
     });
-    await shopping.getByRole('button', { name: 'Try it: Shopping list' }).click();
-    await tile.getByRole('textbox', { name: 'New item' }).click();
+    const opened = await openCard(shopping);
+    const whole = opened.frameLocator('iframe');
+    await whole.getByRole('textbox', { name: 'New item' }).click();
     await page.keyboard.type('Milk');
     await page.keyboard.press('Enter');
-    const milk = tile.getByRole('checkbox', { name: 'Milk', exact: true });
+    const milk = whole.getByRole('checkbox', { name: 'Milk', exact: true });
     await milk.click();
-    await expect(milk).toHaveAttribute('aria-checked', 'true');
-    // Done, it stays open with what was tried in it.
-    await shopping.getByRole('button', { name: 'Done trying: Shopping list' }).click();
-    await expect(shopping.locator('iframe')).toHaveAttribute('inert', '');
     await expect(milk).toHaveAttribute('aria-checked', 'true');
     await fitsWidth(page);
     expect(writes).toEqual([]);
+    // Closed, nothing of it is kept; opened again, it leads to the sign-up as the card does.
+    await closeOpened(opened);
+    await openCard(shopping);
+    await expect(whole.getByRole('textbox', { name: 'New item' })).toBeVisible();
+    await expect(milk).toHaveCount(0);
+    await opened.getByRole('button', { name: 'Sign up to take it' }).click();
+    await expect(page).toHaveURL(`${mail.server.url}/signup`);
+    await expect(opened).toHaveCount(0);
   } finally {
     await context.close();
     await mail.stop();
@@ -216,18 +222,22 @@ test('a stranger on a phone sees the front page of an open hub: what it is, a pi
     expect(asked.some((path) => path.startsWith('/gallery/s/chores/'))).toBe(false);
 
     const shopping = part.locator('article[data-entry="st_shopping"]');
-    await shopping.getByRole('button', { name: 'Try it: Shopping list' }).click();
-    const tile = shopping.frameLocator('iframe');
+    const opened = await openCard(shopping);
+    await expect(page).toHaveURL(`${mail.server.url}/?try=st_shopping`);
+    const tile = opened.frameLocator('iframe');
     await tile.getByRole('textbox', { name: 'New item' }).click();
     await page.keyboard.type('Milk');
     await page.keyboard.press('Enter');
     await expect(tile.getByRole('checkbox', { name: 'Milk', exact: true })).toBeVisible();
-    // Down to the last one and back: what was tried is there still.
+    // A reload shows the same tile, with its example as it was.
+    await page.reload();
+    await expect(tile.getByRole('textbox', { name: 'New item' })).toBeVisible();
+    await expect(tile.getByRole('checkbox', { name: 'Milk', exact: true })).toHaveCount(0);
+    await closeOpened(opened);
+    await expect(page).toHaveURL(`${mail.server.url}/`);
     const chores = part.locator('article[data-entry="st_chores"]');
     await chores.locator('.gallery-preview').scrollIntoViewIfNeeded();
     await expect(chores.locator('iframe')).toHaveCount(1);
-    await shopping.locator('.gallery-preview').scrollIntoViewIfNeeded();
-    await expect(tile.getByRole('checkbox', { name: 'Milk', exact: true })).toBeVisible();
     await fitsWidth(page);
 
     await chores.getByRole('button', { name: 'Sign up to take it' }).click();
