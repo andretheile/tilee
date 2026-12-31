@@ -8,6 +8,7 @@ import { askOnce, errorSentence, type IdentityProvider, type Registration } from
 import { settingsPlace } from '../../words/settings-place.ts';
 import { leaveFor, useLeaving } from '../leaving-for.ts';
 import { forgetConfirmation } from '../password-again.tsx';
+import { keepWayBack } from './way-back.ts';
 
 /**
  * Why a provider's callback did not sign in or add the sign-in: the `signin` of `/?signin=<code>`,
@@ -52,6 +53,7 @@ export function ProviderButtons({ providers, invite, divider = true, disabled = 
     setError(null);
     try {
       const { url } = await askOnce('POST /api/signin/oidc/{provider}', { provider: provider.id, body: { purpose: 'signin', ...(invite === undefined ? {} : { invite }) } });
+      keepWayBack();
       leaveFor(url);
     } catch (failure) {
       setError(errorSentence(failure));

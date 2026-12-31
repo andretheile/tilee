@@ -6,6 +6,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { REPORT } from '../api/support/board.ts';
+import { triggers } from '../api/support/connector-world.ts';
 import { Machine as Provisioned } from '../api/support/machine.ts';
 import { idFor } from '../api/support/numbers.ts';
 import { built } from '../api/support/trial.ts';
@@ -30,6 +31,10 @@ interface Machine {
   provisioned: Provisioned | null;
   /** What the stand-in provisioner does with a start: carry it out (the container runs, its runner connects) or fail it. */
   starts: 'run' | 'fail';
+  /** What a runner answers when the server asks whether its workspace can sleep (machine(…, { room })). */
+  mayStop: boolean;
+  /** The most workspaces that ran at the same time after a start. */
+  mostAwake: number;
   docker: FakeDocker;
   /** What the runner of a workspace does when its container is new: report its agents, report claude signed out, or nothing. */
   runner: Record<string, 'report' | 'lost' | 'silent'>;
@@ -48,9 +53,11 @@ afterEach(async () => {
 
 /**
  * A machine with the server and these workspaces, made by scripts/add-workspace (each with its own limits,
- * as BOARD_WS_* gave them), each of whose runners has reported REPORT (claude signed in).
+ * as BOARD_WS_* gave them), each of whose runners has reported REPORT (claude signed in). `room`: how many
+ * of them the memory budget lets run at once; the provisioner refuses a start beyond that, holds what it is
+ * asked while it is paused, and stops what the server puts to sleep to make room.
  */
-async function machine(workspaces: Array<{ handle: string; env?: Record<string, string>; args?: string[] }>, opts: { sleeping?: boolean } = {}): Promise<Machine> {
+async function machine(workspaces: Array<{ handle: string; env?: Record<string, string>; args?: string[] }>, opts: { sleeping?: boolean; room?: number } = {}): Promise<Machine> {
   const world = await (opts.sleeping ? Provisioned.world({ every: { sleep: 100, provisioning: 100 }, waits: { 'sleep-wake': 8000 } }) : createWorld());
   const docker = new FakeDocker();
   docker.addHub();
@@ -69,6 +76,16 @@ async function machine(workspaces: Array<{ handle: string; env?: Record<string, 
       ?.stdin?.trim();
   // The runners, as the test plays them.
   const problems: string[] = [];
+  const streams: EventStream[] = [];
+  let provisioned: Provisioned | null = null;
+  /** The runners that are connected, by their workspace. */
+  const lines = new Map<string, { stream: EventStream; token: string }>();
+  const connects = async (handle: string, token: string) => {
+    lines.get(handle)?.stream.close();
+    const stream = await world.events('/api/workspace/triggers', { token });
+    streams.push(stream);
+    lines.set(handle, { stream, token });
+  };
   let playing = false;
   let stopped = false;
   const play = async () => {
@@ -79,11 +96,14 @@ async function machine(workspaces: Array<{ handle: string; env?: Record<string, 
         const handle = /^board-ws-(.+)$/.exec(name)?.[1];
         const token = handle ? tokenOf(handle) : undefined;
         if (!handle || !token || reportedFor.get(handle) === c.id || !c.running) continue;
-        reportedFor.set(handle, c.id);
         const how = runner[handle] ?? 'report';
-        if (how === 'silent') continue;
-        const res = await world.request('PUT', '/api/workspace/agents', { token, body: how === 'lost' ? SIGNED_OUT : REPORT });
-        if (res.status !== 200) problems.push(`the report of ${handle}: ${res.status}`);
+        if (how !== 'silent') {
+          if (opts.room && provisioned) await connects(handle, token);
+          const res = await world.request('PUT', '/api/workspace/agents', { token, body: how === 'lost' ? SIGNED_OUT : REPORT });
+          if (res.status !== 200) problems.push(`the report of ${handle}: ${res.status}`);
+        }
+        // Not before the server has it: a runner that connects to a workspace put to sleep meanwhile wakes it.
+        reportedFor.set(handle, c.id);
       }
     } finally {
       playing = false;
@@ -99,26 +119,50 @@ async function machine(workspaces: Array<{ handle: string; env?: Record<string, 
   const madeWith = new Map(workspaces.map((w) => [w.handle, tokenOf(w.handle)]));
   // The provisioner, played: its inventory says it starts and stops every workspace, and a start makes the
   // container run and its runner connect (or fails, as `starts` says).
-  const provisioned = opts.sleeping ? await Provisioned.connect(world) : null;
+  provisioned = opts.sleeping ? await Provisioned.connect(world) : null;
   await provisioned?.has(workspaces);
-  const streams: EventStream[] = [];
   const done = new Set<string>();
+  const awake = () => Object.entries(docker.read().containers).filter(([name, c]) => name.startsWith('board-ws-') && c.running).length;
   const start = async (id: string, handle: string) => {
     const { provisioner } = provisioned!;
     if (m.starts === 'fail') return void (await provisioner.done(id, false, 'start_failed', 'docker start failed'));
+    if (opts.room && awake() >= opts.room) return void (await provisioner.done(id, false, 'memory_budget', 'no room'));
+    const runs = () =>
+      docker.update((s) => {
+        s.containers[`board-ws-${handle}`]!.running = true;
+      });
+    // Its place is taken before the next one is looked at.
+    if (opts.room) runs();
     await provisioner.step(id, 'accepted');
     if (stopped) return;
-    docker.update((s) => {
-      s.containers[`board-ws-${handle}`]!.running = true;
-    });
+    runs();
+    m.mostAwake = Math.max(m.mostAwake, awake());
     await provisioner.done(id, true, null, 'started');
-    streams.push(await world.events('/api/workspace/triggers', { token: tokenOf(handle) ?? madeWith.get(handle) }));
+    await connects(handle, tokenOf(handle) ?? madeWith.get(handle)!);
+  };
+  const stop = async (id: string, handle: string) => {
+    const { provisioner } = provisioned!;
+    await provisioner.step(id, 'accepted');
+    docker.update((s) => {
+      s.containers[`board-ws-${handle}`]!.running = false;
+    });
+    lines.get(handle)?.stream.close();
+    lines.delete(handle);
+    await provisioner.done(id, true, null, 'stopped');
   };
   const serving = setInterval(() => {
+    if (opts.room && docker.read().provisionerPaused) return;
     for (const { type, id, handle } of provisioned?.provisioner.jobs ?? []) {
-      if (type !== 'start' || done.has(id)) continue;
+      if (done.has(id) || (type !== 'start' && !(type === 'stop' && opts.room))) continue;
       done.add(id);
-      void start(id, handle);
+      void (type === 'start' ? start : stop)(id, handle);
+    }
+    for (const { stream, token } of opts.room ? lines.values() : []) {
+      for (const { id } of triggers(stream, 'sleep')) {
+        if (done.has(id)) continue;
+        done.add(id);
+        void world.request('POST', `/api/workspace/triggers/${id}/result`, { token, body: { ok: m.mayStop, message: m.mayStop ? '' : 'busy' } });
+      }
     }
   }, 50);
   await until('every runner to report', async () => {
@@ -130,6 +174,8 @@ async function machine(workspaces: Array<{ handle: string; env?: Record<string, 
     world,
     provisioned,
     starts: 'run',
+    mayStop: true,
+    mostAwake: 0,
     docker,
     runner,
     started: () => docker.calls().filter((c) => c.args[0] === 'run' && c.args.includes('--detach')).map((c) => c.args[c.args.indexOf('--name') + 1]!),
@@ -435,7 +481,7 @@ describe('while it works, the provisioner is paused', () => {
 });
 
 describe('a workspace that sleeps', () => {
-  it('is woken through the hub before the provisioner is paused, updated as the others, and left to fall asleep by itself; one stopped for another reason is left alone and named', async () => {
+  it('is woken through the hub while the provisioner is not paused, updated as the others, and left to fall asleep by itself; one stopped for another reason is left alone and named', async () => {
     const m = await machine([{ handle: 'ann' }, { handle: 'bob' }, { handle: 'cyd' }], { sleeping: true });
     m.docker.addContainer('board-provisioner', { labels: { 'board.role': 'provisioner' } });
     asleep(m, 'ann');
@@ -454,12 +500,14 @@ describe('a workspace that sleeps', () => {
     expect(image(m, 'cyd')).toBe(NEXT_ID);
     expect(image(m, 'bob')).toBe(IMAGE_ID);
     expect(m.docker.read().containers['board-ws-bob']!.running).toBe(false);
-    // The wake before the pause: a paused provisioner starts nothing.
-    const calls = m.docker.calls();
-    const wake = calls.findIndex((c) => c.args[0] === 'exec' && c.args.at(-2) === 'wake' && c.args.at(-1) === 'ann');
-    const pause = calls.findIndex((c) => c.args.join(' ').endsWith('board-provisioner pause'));
-    expect(wake).toBeGreaterThanOrEqual(0);
-    expect(wake).toBeLessThan(pause);
+    // Not woken while the provisioner is paused, which starts nothing then; and both are made again while it is.
+    const steps = m.docker.calls().flatMap((c) => {
+      const said = c.args.join(' ');
+      if (c.args[0] === 'exec' && c.args[1] === 'board-provisioner') return [c.args.at(-1)!];
+      if (c.args[0] === 'exec' && said.endsWith(' wake ann')) return ['wake ann'];
+      return c.args[0] === 'run' && c.args.includes('--detach') ? [c.args[c.args.indexOf('--name') + 1]!] : [];
+    });
+    expect(steps).toEqual(['pause', 'board-ws-cyd', 'resume', 'wake ann', 'pause', 'board-ws-ann', 'resume']);
     expect(m.provisioned!.provisioner.jobs.filter((j) => j.type === 'start').map((j) => j.handle)).toEqual(['ann']);
     // Nothing here puts it to sleep again: that is the hub's, by itself.
     expect(m.provisioned!.provisioner.jobs.filter((j) => j.type === 'stop')).toEqual([]);
@@ -477,6 +525,47 @@ describe('a workspace that sleeps', () => {
     expect(r.stdout).not.toContain('ann: not running; left as it is');
     expect(image(m, 'ann')).toBe(IMAGE_ID);
     expect(image(m, 'bob')).toBe(NEXT_ID);
+  }, 120_000);
+
+  it('more that sleep than may be awake together: they are woken and updated in turn, and none is left behind', async () => {
+    const handles = ['ann', 'bob', 'cyd', 'dan', 'eve'];
+    const m = await machine(handles.map((handle) => ({ handle })), { sleeping: true, room: 2 });
+    m.docker.addContainer('board-provisioner', { labels: { 'board.role': 'provisioner' } });
+    for (const handle of handles) asleep(m, handle);
+    const r = await m.update(['--image', NEXT]);
+    expect(r.code, r.stdout + r.stderr).toBe(0);
+    expect(handles.filter((handle) => image(m, handle) !== NEXT_ID), r.stdout).toEqual([]);
+    expect([...m.started()].sort(), r.stdout).toEqual(handles.map((handle) => `board-ws-${handle}`));
+    expect(m.mostAwake).toBe(2);
+    expect(r.stdout).not.toContain('left as they are');
+    expect(m.docker.read().provisionerPaused).toBe(false);
+  }, 180_000);
+
+  it('no room, as nothing that runs can sleep: it is named, the exit code is 4, and a later run brings it up to date', async () => {
+    const m = await machine([{ handle: 'ann' }, { handle: 'bob' }], { sleeping: true, room: 1 });
+    m.mayStop = false;
+    asleep(m, 'bob');
+    const full = await m.update(['--image', NEXT]);
+    expect(full.code, full.stdout + full.stderr).toBe(4);
+    expect(full.stdout).toContain('asleep, and not woken this time, left as they are: bob');
+    expect(full.stdout).toContain('bob: asleep, and there is no room to wake it now (not awake: @ann could not be put to sleep to make room)');
+    expect([image(m, 'ann'), image(m, 'bob')]).toEqual([NEXT_ID, IMAGE_ID]);
+
+    m.mayStop = true;
+    const later = await m.update(['--image', NEXT]);
+    expect(later.code, later.stdout + later.stderr).toBe(0);
+    expect(later.stdout).toContain(`ann: runs ${NEXT}`);
+    expect(image(m, 'bob')).toBe(NEXT_ID);
+  }, 180_000);
+
+  it('one that has the image already is not woken for it', async () => {
+    const m = await machine([{ handle: 'ann' }, { handle: 'bob' }], { sleeping: true });
+    expect((await m.update(['--image', NEXT])).code).toBe(0);
+    asleep(m, 'ann');
+    const r = await m.update(['--image', NEXT]);
+    expect(r.code, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout).toMatch(/ann: asleep, on board-workspace:next \(b+\) already/);
+    expect(m.provisioned!.provisioner.jobs).toEqual([]);
   }, 120_000);
 
   it('--dry-run says it would wake it, and wakes nothing', async () => {

@@ -1,0 +1,48 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { display: flex; flex-direction: column; gap: 8px; padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px); }
+  ul { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0; }
+  label { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+  .who { margin-left: auto; color: var(--board-muted); font-size: var(--t-s); }
+  .done .what { text-decoration: line-through; color: var(--board-muted); }
+</style>
+</head>
+<body>
+<div class="t-muted" id="open"></div>
+<ul id="list" aria-label="{{t.list}}"></ul>
+<p class="t-muted" id="empty" hidden>{{t.empty}}</p>
+<script>
+  // Data: { "jobs": [ { "id": string, "what": string, "who": string | null, "done": boolean } ] }
+  // "who" is the first name of the one who does it, as it is shown, or null while it is nobody's.
+  const T = /*STRINGS*/{};
+  const $ = (id) => document.getElementById(id);
+  board.onData((data) => {
+    const jobs = data?.jobs ?? [];
+    $('empty').hidden = jobs.length > 0;
+    $('open').textContent = T.open.replace('{n}', jobs.filter((job) => !job.done).length);
+    $('list').replaceChildren(...jobs.map((job) => {
+      const row = document.createElement('li');
+      const label = document.createElement('label');
+      const [tick, what, who] = ['input', 'span', 'span'].map((tag) => document.createElement(tag));
+      tick.type = 'checkbox';
+      tick.checked = job.done;
+      tick.disabled = board.readOnly;
+      tick.addEventListener('change', () => board.update((now) => ({ ...now, jobs: now.jobs.map((one) => (one.id === job.id ? { ...one, done: tick.checked } : one)) })));
+      what.className = 'what';
+      what.textContent = job.what;
+      who.className = 'who';
+      who.textContent = job.who ?? T.nobody;
+      row.classList.toggle('done', job.done);
+      label.append(tick, what, who);
+      row.append(label);
+      return row;
+    }));
+  });
+</script>
+</body>
+</html>

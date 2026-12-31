@@ -281,7 +281,7 @@ impl Connector {
         let Some(HomeTile { user, reaches }) = self.rules.of(tile) else { return NotStarted::Other("it has no user here".to_owned()).into() };
         let launch = Launch {
             tile,
-            does: Does::Refresh,
+            does: Some(Does::Refresh),
             user: User::Home(*user),
             script,
             secrets: script.secrets.clone(),

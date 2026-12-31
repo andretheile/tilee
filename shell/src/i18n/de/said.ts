@@ -28,6 +28,32 @@ export const said = {
     '{agent} ist wieder verbunden. Schick deine Nachricht noch einmal, um weiterzumachen.',
   '{agent} answers the chat now, because {from} was signed out. Routines do not run with {agent} until you choose it.':
     '{agent} antwortet jetzt im Chat, weil {from} abgemeldet wurde. Routinen laufen erst mit {agent}, wenn du das auswählst.',
+  "{agent} answers the chat now, because the server's own AI is not there for you any longer. Routines do not run with {agent} until you choose it.":
+    '{agent} antwortet jetzt im Chat, weil die eigene KI des Servers nicht mehr für dich da ist. Routinen laufen erst mit {agent}, wenn du das auswählst.',
+  "Not started: the server's own AI is not there for you any longer. Choose another AI in Settings, Your AI.":
+    'Nicht gestartet: Die eigene KI des Servers ist nicht mehr für dich da. Wähle unter Einstellungen, Deine KI, eine andere KI.',
+  "The server's own AI is not there at the moment, or is just starting. Send your message again in a few minutes.":
+    'Die eigene KI des Servers ist gerade nicht da oder startet noch. Schick deine Nachricht in ein paar Minuten noch einmal.',
+  "The computer that has the server's own AI is switched off, asleep or not connected. Send your message again once it is back.":
+    'Der Computer mit der eigenen KI des Servers ist ausgeschaltet, im Ruhezustand oder nicht verbunden. Schick deine Nachricht noch einmal, sobald er wieder da ist.',
+  "The server's own AI broke off in the middle of its answer. Send your message again.":
+    'Die eigene KI des Servers hat mitten in ihrer Antwort abgebrochen. Schick deine Nachricht noch einmal.',
+  'This model of the server is not there for you any longer. Choose another in Settings, Models and internet, or another AI in Settings, Your AI.':
+    'Dieses Modell des Servers ist nicht mehr für dich da. Wähle ein anderes unter Einstellungen, Modelle und Internet, oder eine andere KI unter Einstellungen, Deine KI.',
+  'What you can spend on this model this month is used up. Choose another in Settings, Models and internet, or wait until next month.':
+    'Was du diesen Monat für dieses Modell ausgeben kannst, ist aufgebraucht. Wähle ein anderes unter Einstellungen, Modelle und Internet, oder warte bis zum nächsten Monat.',
+  'Not started: the AI model that you chose is not there for you any longer. Choose another one in Settings, Models and internet.':
+    'Nicht gestartet: Das KI-Modell, das du gewählt hast, ist nicht mehr für dich da. Wähle ein anderes unter Einstellungen, Modelle und Internet.',
+  'Not started: your ${dollars} for “{model}” this month are used up. Choose another model in Settings, Models and internet, or wait until next month.':
+    'Nicht gestartet: Deine {dollars} $ für „{model}“ in diesem Monat sind aufgebraucht. Wähle ein anderes Modell unter Einstellungen, Modelle und Internet, oder warte bis zum nächsten Monat.',
+  'Choices: {choices}.': 'Zur Wahl: {choices}.',
+  'The assistant now uses “{model}”.': 'Der Assistent nutzt jetzt „{model}“.',
+  'The builder now uses “{model}”.': 'Der Builder nutzt jetzt „{model}“.',
+  "“{name}” is not one of the server's models that you may use.": '„{name}“ ist keins der Modelle des Servers, die du nutzen darfst.',
+  "The server's own AI does not answer as it should. Your administrator finds the reason in the log of the server.":
+    'Die eigene KI des Servers antwortet nicht, wie sie soll. Dein Admin findet den Grund im Log des Servers.',
+  "This is more than the server's own AI can read at once. Begin a new conversation, or send less at a time.":
+    'Das ist mehr, als die eigene KI des Servers auf einmal lesen kann. Fang eine neue Unterhaltung an oder schick weniger auf einmal.',
   '{next} takes the place of {agent} here: connect it in Settings, Your AI, to choose it.':
     '{next} tritt hier an die Stelle von {agent}: Verbinde {next} unter Einstellungen, Deine KI, um es auszuwählen.',
   '{agent} is not offered here, so this run did not finish. Choose another AI and send your message again.':
@@ -365,6 +391,18 @@ export const said = {
     '{agent} hat keinen Abmeldebefehl, der hier laufen kann; melde dich in einem Terminal ab, als Benutzer {user}.',
   '{agent} is not installed here.': '{agent} ist hier nicht installiert.',
   // --- What the runner says: The agents report: one agent's state (i18n/said.ts) ---
+  '{agent} cannot be installed here.': '{agent} lässt sich hier nicht installieren.',
+  'The program of {agent} could not be fetched ({error}).': 'Das Programm von {agent} ließ sich nicht herunterladen ({error}).',
+  'What {host} sent for {agent} is not the program that this server knows, so it was not installed.':
+    'Was {host} für {agent} geschickt hat, ist nicht das Programm, das dieser Server kennt, deshalb wurde es nicht installiert.',
+  'The program of {agent} was fetched and could not be installed ({error}).': 'Das Programm von {agent} wurde heruntergeladen und ließ sich nicht installieren ({error}).',
+  'The program of {agent} was installed and does not start here, so it was removed again.':
+    'Das Programm von {agent} wurde installiert und startet hier nicht, deshalb wurde es wieder entfernt.',
+  'The program of {agent} is being installed again after an update of this server. It is there in a moment.':
+    'Das Programm von {agent} wird nach einem Update dieses Servers neu installiert. Es ist gleich wieder da.',
+  'It is tried again by itself.': 'Das wird von selbst noch einmal versucht.',
+  'The program of {agent} is still being installed again after an update of this server. Try it again in a few minutes.':
+    'Das Programm von {agent} wird nach einem Update dieses Servers noch neu installiert. Versuch es in ein paar Minuten noch einmal.',
   '{agent} did not answer in time.': '{agent} hat nicht rechtzeitig geantwortet.',
   'Could not read whether {agent} is signed in.': 'Es ließ sich nicht lesen, ob {agent} angemeldet ist.',
   'Could not be checked.': 'Konnte nicht geprüft werden.',
@@ -582,10 +620,10 @@ export const said = {
   'embed is only read when "kind" is "embed"; it is ignored': 'embed wird nur gelesen, wenn "kind" gleich "embed" ist; es wird ignoriert',
   'an embed has no data, so its refresh is ignored': 'eine eingebettete Seite hat keine Daten, deshalb wird ihr refresh ignoriert',
   'an embed has no data, so its connect is ignored': 'eine eingebettete Seite hat keine Daten, deshalb wird ihr connect ignoriert',
-  'an embed has no data, so its queries and jobs are ignored': 'eine eingebettete Seite hat keine Daten, deshalb werden ihre queries und jobs ignoriert',
+  'an embed has no data, so its queries, jobs and actions are ignored': 'eine eingebettete Seite hat keine Daten, deshalb werden ihre queries, jobs und actions ignoriert',
   'a site needs "site": the name of its folder under sites/': 'eine Website braucht "site": den Namen ihres Ordners unter sites/',
   'site is only read when "kind" is "site"; it is ignored': 'site wird nur gelesen, wenn "kind" "site" ist; es wird ignoriert',
-  'a site has no data, so its refresh, connect, queries and jobs are ignored': 'eine Website hat keine Daten, deshalb werden ihre refresh, connect, queries und jobs ignoriert',
+  'a site has no data, so its refresh, connect, queries, jobs and actions are ignored': 'eine Website hat keine Daten, deshalb werden ihre refresh, connect, queries, jobs und actions ignoriert',
   'a tile of what the assistant knows has no data and no script; all it needs beside "kind" is its title and size, and the rest is ignored':
     'eine Kachel mit dem, was der Assistent weiß, hat keine Daten und kein Skript; neben "kind" braucht sie nur Titel und Größe, und alles andere wird ignoriert',
   'this tile shows what the assistant knows, not a document; this file is ignored': 'diese Kachel zeigt, was der Assistent weiß, und kein Dokument; diese Datei wird ignoriert',
@@ -809,6 +847,8 @@ export const said = {
   'widget.json names {command}, which is not in this offer.': 'widget.json nennt {command}, das nicht in diesem Angebot ist.',
   'The instructions for the assistant do not have the form they must have: {problem}': 'Die Anweisungen für den Assistenten haben nicht die Form, die sie haben müssen: {problem}',
   'widget.json does not name this script; an offer holds only the scripts its widget.json names.': 'widget.json nennt dieses Skript nicht; ein Angebot enthält nur die Skripte, die seine widget.json nennt.',
+  'A tile whose buttons do something at a service ("actions" in widget.json) cannot be offered yet. Without them, it can.':
+    'Eine Kachel, deren Knöpfe etwas bei einem Dienst tun („actions“ in widget.json), lässt sich noch nicht anbieten. Ohne sie geht es.',
   'A tile with a script of its own that reads files ("intake" in widget.json) cannot be offered yet. Without it, it can.':
     'Eine Kachel mit einem eigenen Skript, das Dateien liest („intake“ in widget.json), lässt sich noch nicht anbieten. Ohne es geht es.',
   'A tile with queries cannot be offered: they would read the database of whoever takes it.': 'Eine Kachel mit Abfragen lässt sich nicht anbieten: Sie würden die Datenbank dessen lesen, der sie übernimmt.',
@@ -862,8 +902,11 @@ export const said = {
   'The tile could not be added: {error}': 'Die Kachel konnte nicht hinzugefügt werden: {error}',
   '{title} was added, but its tile could not be placed: board.json is not a board to add to.': '{title} ist hinzugefügt, aber seine Kachel konnte nicht platziert werden: board.json ist kein Board, dem sich eine Kachel hinzufügen lässt.',
   // --- Open registration & Workspace settings ---
-  'OpenCode has no API key yet. Put one in from a terminal: opencode auth login, as the user opencode.':
-    'OpenCode hat noch keinen API-Schlüssel. Trage einen in einem Terminal ein: opencode auth login, als Benutzer opencode.',
+  'OpenCode has no key of a provider yet.': 'OpenCode hat noch keinen Schlüssel eines Anbieters.',
+  '{agent} could not take the key. Copy it once more: it is one long word.':
+    '{agent} konnte den Schlüssel nicht übernehmen. Kopiere ihn nochmal: Er ist ein einziges langes Wort.',
+  "Not started: the server's own AI is still being set up. Send your message again once it is there.":
+    'Nicht gestartet: Die eigene KI des Servers wird noch eingerichtet. Schick deine Nachricht nochmal, sobald sie da ist.',
   // A workspace of one's own.
   'Your connector "{name}" was connected for the first time with its key. It runs the scripts of the tiles you said yes to, with their keys and passwords, in your home network. If this was not you, remove it in Settings, Connectors.':
     'Dein Connector „{name}“ wurde zum ersten Mal mit seinem Schlüssel verbunden. Er führt die Skripte der Kacheln aus, zu denen du Ja gesagt hast, mit ihren Schlüsseln und Passwörtern, in deinem Heimnetz. Wenn du das nicht warst, entferne ihn in den Einstellungen unter Verbindungen.',

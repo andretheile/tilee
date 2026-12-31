@@ -181,7 +181,7 @@ pub const COPILOT: Cli = Cli {
     login: Some(Login { folders: &[".copilot"], file: "config.json", max: 1024 * 1024, decide: copilot }),
 };
 
-/// Its keys are in its own login file. The names that its providers read, such as `MISTRAL_API_KEY`, stay a tile's
+/// Its keys are in its own database. The names that its providers read, such as `MISTRAL_API_KEY`, stay a tile's
 /// own to use.
 pub const OPENCODE: Cli = Cli {
     user: "opencode",
@@ -194,12 +194,13 @@ pub const OPENCODE: Cli = Cli {
         cli: "OpenCode",
         source: "",
         places: &[
-            place("", &[], &[".opencode"]),
+            place("", &[], &[".agents", ".opencode"]),
             place(".config", &[], &["opencode"]),
             place(".cache/opencode", &[], &["packages", "node_modules", "package.json", "package-lock.json", "bun.lock"]),
         ],
         login: None,
     }),
+    // It says itself whether it has a key, and is asked to put one in or to remove it (`crate::opencode`).
     login: None,
 };
 

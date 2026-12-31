@@ -137,8 +137,8 @@ describe('a source\'s token', () => {
 
   test('opens no other address, whether it works or not', async () => {
     const { token } = await Publisher.of(world, 'alice', { widgets: ['x'], sites: ['x'] });
-    // The one that is left out is a file for everybody.
-    const others = ['/', '/api/publish', '/api/publish/widgets/x/other', '/api/publish/sites/x/data', '/api/public/x', ...ADDRESSES.shell].filter((path) => path !== '/manifest.webmanifest');
+    // The two that are left out are files for everybody.
+    const others = ['/', '/api/publish', '/api/publish/widgets/x/other', '/api/publish/sites/x/data', '/api/public/x', ...ADDRESSES.shell].filter((path) => !path.endsWith('.webmanifest'));
     const own = ['/api/publish/widgets/x', '/api/publish/widgets/x/data', '/api/publish/sites/x'];
     const wrong: string[] = [];
     for (const sent of [token, `bs_${'Z'.repeat(43)}`]) {

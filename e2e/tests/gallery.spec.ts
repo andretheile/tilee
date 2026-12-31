@@ -1,7 +1,7 @@
 // The gallery and the library on the page, end to end: the real hub, the fake runner of e2e/support
 // (which takes from the library and uploads prepared copies as the real runner does), and a
 // browser. The page /gallery with its cards, filters, search
-// and live previews; adding, starting from and withdrawing; the script step of another person's
+// and live previews; a tile opened from its card; adding, starting from and withdrawing; the script step of another person's
 // entry; an idea's request; Copies for others in a tile's Share dialog; the offer cards under a
 // builder's answer; a preview that asks for data, a query or a link and gets none, with nothing of it
 // reaching the hub; in English and German, on a phone and with the keyboard alone.
@@ -13,7 +13,7 @@ import type { Locator, Page, Request } from '@playwright/test';
 import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine } from '../../shell/src/gallery/rules.ts';
 import { de } from '../../shell/src/i18n/de.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
-import { openCard } from '../support/gallery.ts';
+import { closeOpened, openCard } from '../support/gallery.ts';
 import { boardFiles, expect, pinned, test, type UserOptions, type World } from '../support/server.ts';
 import { chooseToAdd, moreWays, noticeOf, openNotices } from '../support/menu.ts';
 import { api } from '../support/page.ts';
@@ -132,12 +132,13 @@ for (const lang of ['en', 'de'] as const) {
     await expect(entry.getByRole('button', { name: say(lang, 'Add to my board') })).toBeVisible();
     // The preview is the widget itself, fed with its example.
     await expect(entry.frameLocator('iframe').locator('#v')).toHaveText('count 7');
-    // A press on the card opens the tile in it, and with it stands the rest.
+    // A press on the card opens the tile as large as the window, and with it stands the rest.
     await expect(entry.getByRole('button', { name: say(lang, 'Start from this') })).toHaveCount(0);
     await expect(entry.locator('.gallery-facts')).not.toContainText('api.example.org');
-    await openCard(entry);
-    await expect(entry.locator('.gallery-facts')).toContainText(say(lang, 'Gets its data from {hosts}', { hosts: 'api.example.org' }));
-    await expect(entry.getByRole('button', { name: say(lang, 'Start from this') })).toBeVisible();
+    const opened = await openCard(entry);
+    await expect(opened.locator('.gallery-facts')).toContainText(say(lang, 'Gets its data from {hosts}', { hosts: 'api.example.org' }));
+    await expect(opened.getByRole('button', { name: say(lang, 'Start from this') })).toBeVisible();
+    await closeOpened(opened);
 
     // The page's own tile first, then 20 starters, in the page's language, which their heading calls so; the To-do shows its example.
     const starters = page.locator('section[aria-labelledby="gallery-starters"] article.gallery-card');
@@ -150,7 +151,9 @@ for (const lang of ['en', 'de'] as const) {
     // Its first task, ticked off with a press: the cover and the opened list both hold it, and only one shows.
     await expect(todo.frameLocator('iframe').getByRole('checkbox', { name: lang === 'de' ? 'Vermieterin wegen der Heizung anrufen' : 'Ring the landlord about the radiator' })).toBeVisible();
     // The weather starter, opened, names the one host its script contacts.
-    await expect((await openCard(card(page, 'st_weather'))).locator('.gallery-facts')).toContainText(say(lang, 'Gets its data from {hosts}', { hosts: 'api.open-meteo.com' }));
+    const forecast = await openCard(card(page, 'st_weather'));
+    await expect(forecast.locator('.gallery-facts')).toContainText(say(lang, 'Gets its data from {hosts}', { hosts: 'api.open-meteo.com' }));
+    await closeOpened(forecast);
 
     // Ideas: title, sentence, what they need, and "Ask for this".
     const ideas = page.locator('section[aria-labelledby="gallery-ideas"] article.gallery-idea');
@@ -477,9 +480,9 @@ test('a copy with instructions for the assistant shows them to its owner before 
   const page = viewer.page;
   await page.goto('/gallery');
   const without = say('de', 'It comes without the instructions for the assistant its maker wrote for it: those come only through the gallery shared with everyone.');
-  await expect((await openCard(card(page, entry))).getByTestId('gallery-playbook')).toHaveText(without);
-  // By key: a click right after the scroll to it can still land in the opened tile's frame.
-  await card(page, entry).getByRole('button', { name: say('de', 'Add to my board') }).press('Enter');
+  const opened = await openCard(card(page, entry));
+  await expect(opened.getByTestId('gallery-playbook')).toHaveText(without);
+  await opened.getByRole('button', { name: say('de', 'Add to my board') }).click();
   const step = page.locator('dialog.take-dialog');
   await expect(step.getByTestId('take-playbook')).toHaveText(without);
   await step.getByRole('button', { name: say('de', 'Add to my board') }).click();
@@ -782,9 +785,9 @@ document.getElementById('go').addEventListener('click', function () {
   const popups: Page[] = [];
   page.context().on('page', (p) => popups.push(p));
   await page.goto('/gallery');
-  const frame = card(page, probe).frameLocator('iframe');
-  await expect(frame.locator('#init')).not.toHaveText('none');
-  const init = JSON.parse((await frame.locator('#init').textContent()) ?? '{}') as Record<string, any>;
+  const shown = card(page, probe).frameLocator('iframe');
+  await expect(shown.locator('#init')).not.toHaveText('none');
+  const init = JSON.parse((await shown.locator('#init').textContent()) ?? '{}') as Record<string, any>;
   // Its own name, its example, nobody as the last writer, the viewer's dark theme; nothing else.
   expect(init).toMatchObject({ type: 'board:init', name: 'echo', data: { n: 1 }, by: null, byMe: false, readOnly: false, updatedAt: '1970-01-01T00:00:00.000Z' });
   expect(init.theme.mode).toBe('dark');
@@ -796,6 +799,7 @@ document.getElementById('go').addEventListener('click', function () {
   const before = asked.length;
   // A preview has the pointer only once the person tries it.
   await card(page, probe).getByRole('button', { name: 'Try it: Probe' }).click();
+  const frame = page.getByRole('dialog', { name: 'Probe' }).frameLocator('iframe');
   await frame.locator('#go').click();
   await expect(frame.locator('#write')).toHaveText('written');
   await expect(frame.locator('#query')).toHaveText('refused not_available');
@@ -926,6 +930,82 @@ test('with the keyboard alone: choose a filter, search, add a starter, take anot
   await expect(more).toBeFocused();
 });
 
+// --- a tile opened from its card -------------
+
+for (const [device, options] of Object.entries({
+  desk: { viewport: { width: 1280, height: 800 } },
+  phone: { viewport: { width: 390, height: 844 }, touch: true },
+} satisfies Record<string, UserOptions>)) {
+  test(`on a ${device} a press on a card opens its tile as large as the window, to be tried and taken; the address says it, and Back closes it`, async ({ world }) => {
+    const viewer = await person(world, `gallery-open-${device}-`, 'en', options);
+    const page = viewer.page;
+    const { width, height } = options.viewport;
+    await page.goto('/gallery?show=starters');
+    // Every tile can be opened, also those whose preview is not live: only twelve are at once.
+    await expect(page.locator('article.gallery-card[data-starter]').getByRole('button', { name: /^Try it: / })).toHaveCount(20);
+    const shopping = card(page, 'st_shopping');
+    await shopping.scrollIntoViewIfNeeded();
+    await expect(shopping.frameLocator('iframe').getByRole('checkbox').first()).toBeVisible();
+    const before = { card: await box(shopping), scrolled: await page.evaluate(() => window.scrollY) };
+    const opened = await openCard(shopping);
+    await expect(opened).toHaveAccessibleName('Shopping list');
+    await expect(page).toHaveURL(/\/gallery\?show=starters&try=st_shopping$/);
+    await expect.poll(() => box(opened)).toEqual({ x: 0, y: 0, width, height });
+    // The tile has the window's whole width and most of its height, and its foot is in sight.
+    const tile = await box(opened.locator('iframe'));
+    expect([tile.x, tile.width]).toEqual([0, width]);
+    expect(tile.height).toBeGreaterThan(height * 0.7);
+    await expect(opened.getByRole('button', { name: 'Add to my board' })).toBeInViewport({ ratio: 1 });
+    // It is used at once, with the fields that its cover leaves out.
+    const inside = opened.frameLocator('iframe');
+    await inside.getByRole('textbox', { name: 'New item' }).click();
+    await page.keyboard.type('Milk');
+    await page.keyboard.press('Enter');
+    await expect(inside.getByRole('checkbox', { name: 'Milk', exact: true })).toBeVisible();
+
+    // Back closes it, and the gallery stands where it stood.
+    await page.goBack();
+    await expect(opened).toHaveCount(0);
+    await expect(page).toHaveURL(/\/gallery\?show=starters$/);
+    expect(await box(shopping)).toEqual(before.card);
+    expect(await page.evaluate(() => window.scrollY)).toBe(before.scrolled);
+
+    // A link to it opens it. Closed, the gallery is there.
+    await page.goto('/gallery?try=st_shopping');
+    await expect(opened.frameLocator('iframe').getByRole('textbox', { name: 'New item' })).toBeVisible();
+    await expect(opened.frameLocator('iframe').getByRole('checkbox', { name: 'Milk', exact: true })).toHaveCount(0);
+    await closeOpened(opened);
+    await expect(page).toHaveURL(/\/gallery$/);
+
+    // Taken from there, it is on the board.
+    await openCard(shopping);
+    await opened.getByRole('button', { name: 'Add to my board' }).click();
+    await opened.getByRole('link', { name: 'Open my board' }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.locator(pinned('shopping'))).toBeInViewport();
+  });
+}
+
+test('what another person made is taken from its opened tile after the step, which leads back to it', async ({ world }) => {
+  const owner = await person(world, 'gallery-step-owner-', 'en', { name: 'Ottilie Owner' });
+  const note = await offered(owner, 'note', NOTE_FILES);
+  const viewer = await person(world, 'gallery-step-', 'en');
+  const page = viewer.page;
+  await page.goto('/gallery');
+  const opened = await openCard(card(page, note));
+  await opened.getByRole('button', { name: 'Add to my board' }).click();
+  const step = page.locator('dialog.take-dialog');
+  await expect(step).toBeVisible();
+  await step.getByRole('button', { name: 'Back' }).click();
+  await expect(step).toHaveCount(0);
+  await expect(opened.frameLocator('iframe').locator('#v')).toHaveText('an example');
+  await expect(opened.getByRole('button', { name: 'Add to my board' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await step.getByRole('button', { name: 'Add to my board' }).click();
+  await expect(opened.getByText('Added.')).toBeVisible();
+  await expect(opened.getByRole('link', { name: 'Open my board' })).toBeFocused();
+});
+
 // --- what keeps the gallery safe -------------
 
 test('a preview frame keeps a widget frame\'s sandbox, and one that loads a second time is dropped for the plain tile', async ({ world }) => {
@@ -941,9 +1021,10 @@ test('a preview frame keeps a widget frame\'s sandbox, and one that loads a seco
   expect(await frame.getAttribute('src')).toMatch(/\/l\/[A-Za-z0-9_-]+\/\?locale=en(-[A-Za-z0-9]+)*#view=cover$/);
   await expect(card(page, again).frameLocator('iframe').locator('#v')).toHaveText('{"n":1}');
   await card(page, again).getByRole('button', { name: 'Try it: Again' }).click();
-  await card(page, again).frameLocator('iframe').locator('#again').click();
-  await expect(card(page, again).locator('iframe')).toHaveCount(0);
-  await expect(card(page, again).locator('.gallery-plain[data-stopped]')).toHaveText('Again');
+  const opened = page.getByRole('dialog', { name: 'Again' });
+  await opened.frameLocator('iframe').locator('#again').click();
+  await expect(opened.locator('iframe')).toHaveCount(0);
+  await expect(opened.locator('.gallery-plain[data-stopped]')).toHaveText('Again');
 });
 
 test('an entry an administrator removed is gone from the gallery once its preview finds it gone, without an event', async ({ world, server }) => {
@@ -1020,7 +1101,9 @@ test('one take at a time: while one waits every take button waits; a take the hu
   await card(page, 'st_weather').getByRole('button', { name: 'Add to my board' }).click();
   await viewer.runner.waitForTrigger('library-take');
   await expect(card(page, 'st_todo').getByRole('button', { name: 'Add to my board' })).toBeDisabled();
-  await expect((await openCard(card(page, 'st_todo'))).getByRole('button', { name: 'Start from this' })).toBeDisabled();
+  const opened = await openCard(card(page, 'st_todo'));
+  await expect(opened.getByRole('button', { name: 'Start from this' })).toBeDisabled();
+  await closeOpened(opened);
   release();
   await expect(card(page, 'st_weather').locator('.gallery-added')).toBeVisible();
   await expect(card(page, 'st_todo').getByRole('button', { name: 'Add to my board' })).toBeEnabled();

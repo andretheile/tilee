@@ -1,6 +1,5 @@
-// Settings, "Accounts", for administrators: every account of the server with when it came and was last seen; the workspaces
-// of deleted accounts that wait to be removed on the server; and, where the server has terms of use, who has not accepted
-// the current text. A filter by text stands above a long list, which is shown 50 at a time. It follows the `invitations`
+// Settings, "Accounts", for administrators: every account of the server with when it came and was last seen; the workspaces of deleted accounts that wait to be removed on the server; and, where
+// the server has terms of use, who has not accepted the current text. A filter by text stands above a long list, which is shown 50 at a time. It follows the `invitations`
 // event, which the hub sends to administrators when any of this changes.
 
 import { useId, useState } from 'react';
@@ -97,7 +96,6 @@ export function AccountsSettings() {
                 own={account.handle === me}
                 now={now}
                 open={open === account.handle}
-               
                 onRetry={() => retryWorkspace(account.handle)}
                 onOpen={() => {
                   setDone(null);

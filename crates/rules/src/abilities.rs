@@ -19,6 +19,8 @@ words! {
         Scripts = "scripts",
         /// To give a refresh script what was sent to its tile's push address.
         Receive = "receive",
+        /// To run the actions of tiles.
+        Actions = "actions",
     }
 }
 
@@ -56,9 +58,9 @@ mod tests {
     #[test]
     fn a_runner_says_what_it_can_do() {
         let all: Abilities = Ability::ALL.into_iter().collect();
-        assert_eq!(all.to_string(), "intake, scripts, receive");
+        assert_eq!(all.to_string(), "intake, scripts, receive, actions");
         assert_eq!(Abilities::said_in(&all.to_string()), all);
-        assert_eq!(Abilities::said_in("later-1,later-2,receive,scripts,BAD WORD,intake"), all);
+        assert_eq!(Abilities::said_in("later-1,later-2,actions,receive,scripts,BAD WORD,intake"), all);
         assert!(all.has(Ability::Scripts));
         for none in ["", " , ,", "folder, FOLDERS, notes entries"] {
             assert_eq!(Abilities::said_in(none), Abilities::default(), "{none}");

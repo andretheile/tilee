@@ -44,12 +44,12 @@ node eval/bench.mjs tasks                                   # the tasks, with th
 node eval/bench.mjs run --test-account evaltester --label "codex gpt-5 server" --task shopping-delete
 node eval/bench.mjs run --test-account evaltester --label "codex gpt-5 server" --reps 3
 node eval/bench.mjs run --test-account evaltester --label "codex gpt-5 server" --level 2 --level 3 --look
-node eval/bench.mjs run --test-account evaltester --label "opencode local own-pc" --agent opencode --model qwen3-coder --job assistant
+node eval/bench.mjs run --test-account evaltester --label "deepseek openrouter" --agent opencode --model openrouter/deepseek/deepseek-v4.1-flash --job assistant
 node eval/bench.mjs clean --test-account evaltester         # lists the account's tiles and removes them
 ```
 
 - `--label` names the run in the table: say the agent, the model and the machine.
-- `--agent` chooses the chat's agent (else the one chosen on the page); `--model` and `--effort` set the model and thinking level of the builder and the assistant for that agent, and stay set. Without them, the account's settings are used and recorded.
+- `--agent` chooses the chat's agent (else the one chosen on the page; `server` is the server's own AI); `--model` and `--effort` set the model and thinking level of the builder and the assistant for that agent, and stay set. Without them, the account's settings are used and recorded.
 - `--task <id>` (repeatable), `--job builder|assistant` and `--level <n>` (repeatable) pick tasks; without any, all run. `--level 2 --level 3` runs the harder tasks only.
 - `--reps <n>` runs each task n times in a row. Each repetition starts from the same board and the same data, and ends with what it added removed.
 - `--look` looks at each builder task's tile in a browser after its run (below). Without it nothing changes and no browser is needed.
@@ -77,10 +77,15 @@ The result has a check `look` (failed with what was not seen), the steps, the `f
 A step of `look` is one of:
 
 - `{ "shows": "<pattern>" }`: the tile's visible text matches the regular expression (case ignored); or `{ "shows": { "role": "checkbox", "name": "<pattern>", "checked": true } }`: an element of that role (or of one of a list of roles) and accessible name is visible, ticked or not; or `{ "shows": { "text": "<text>" } }`.
-- `{ "press": { "role": …, "name": … } }` or `{ "press": { "text": … } }`: presses it.
-- `{ "type": "<text>", "into": { "role": "textbox" }, "enter": true }`: types into it, then Enter.
+- `{ "shows": { "role": "textbox", "value": "<pattern>" } }`: a field that holds this. `{ "hides": … }`, as `shows`: the tile does not show it, or stops within ten seconds.
+- `{ "press": { "role": …, "name": … } }` or `{ "press": { "text": … } }`: presses it. With `"unless": …` (as `shows`) only when the tile does not show that, for a form that is behind a button on some tiles; with `"until": "<pattern>"` again and again, up to 40 times, until the tile shows that.
+- `{ "choose": "<pattern>" }`: takes the choice of that name, whether it is an option of a list, a radio button, a tab or a button.
+- `{ "type": "<text>", "into": { "role": "textbox" }, "enter": true }`: types into it, then Enter; in a list to choose from it takes the choice that has this word. With `"slowly": true` key by key, behind what the field holds.
 - `{ "stays": … }`: loads the page again, then as `shows`.
-- `"tile": "<key>"` in a step looks in another of the task's tiles.
+- `{ "stands": "<pattern>" }`: what the pattern finds is the same three seconds later.
+- `{ "reads": ["<pattern>", …] }`: a person can read each of them without swiping sideways: nothing around it cuts it off, a word is in one line, and its letters are not tiny.
+- `{ "draws": ["<pattern>", …] }`: the tile has a drawing of at least 120 by 50 pixels, and its text names each of them (which nobody asks of a `canvas`, whose words are not text).
+- `"tile": "<key>"` in a step looks in another of the task's tiles; `"at": "phone"` at the opened tile on a phone, and `"at": "board"` at the tile at rest on the board.
 
 Elements are found by their role and name or their text, as a person or a screen reader finds them, never by a selector of one tile's source: a tile whose checkbox has no name a screen reader could read fails a step that looks for it.
 
@@ -108,13 +113,17 @@ Give `WITH_BROWSER=0` with every start of the second: the compose file builds th
 
 In the table, "looked" counts the runs in which the builder asked for a look. The second label has some too: the manual tells every builder to look, and there it hears that it has no browser and goes on without. "Faults" says how many each label left. Then compare the pictures.
 
+### A model on your own computer
+
+[`local/`](local/README.md) runs the daily tasks with a model on your own graphics card, each repetition with a hub and a workspace of its own in Docker: one command, without a server and without a test account to make.
+
 ### When the builder offers the gallery first
 
 The builder's manual (`workspace-template/manual/library.md`) tells it to search the library before it builds and, when an entry fits, to offer it and end its run without building; the page then shows the entries as cards with "Build something new anyway" below them. The benchmark answers such an offer as a person who wants a tile of their own does: it sends what that button sends (the product's `LIBRARY_BUILD_NEW_LINE`, then the original request), once, in the same conversation, and judges the task after that second run. Each of the two runs has the task's time limit; the task's time, and its activity lines, are those of both runs together. A builder that offers again after "Build something new anyway" fails the task (`run-ok`), and nothing more is sent.
 
 ## Results
 
-The first results, with what they show and what they do not, are in [`REPORT.md`](REPORT.md). The second, of 20 December 2026, are in [`REPORT-2026-12-20.md`](REPORT-2026-12-20.md): two local models on all 23 tasks. The third, of 25 December 2026, are in [`REPORT-2026-12-25.md`](REPORT-2026-12-25.md): a builder with and without a look at its tile. How the hub does under load and under stress is in [`LOAD.md`](LOAD.md) and [`STRESS.md`](STRESS.md).
+The first results, with what they show and what they do not, are in [`REPORT.md`](REPORT.md). The second, of 20 December 2026, are in [`REPORT-2026-12-20.md`](REPORT-2026-12-20.md): two local models on all 23 tasks. The third, of 25 December 2026, are in [`REPORT-2026-12-25.md`](REPORT-2026-12-25.md): a builder with and without a look at its tile. The fourth, of 30 December 2026, are in [`REPORT-2026-12-30.md`](REPORT-2026-12-30.md): a local model in three agent programs, on what one person asks for in daily use. How the hub does under load and under stress is in [`LOAD.md`](LOAD.md) and [`STRESS.md`](STRESS.md).
 
 Each run writes `eval/results/<date>-<label>.json`: the label, the date and times, the hub's revision (where the hub was built with one), the agent and its version, the model and thinking level asked for and the account's settings, the internet level of the assistant, the time zone the dates were made in, whether it looked (`look`), and per task and repetition: its level, passed or not, the failing check's words, the result of every check, the time, the time to the first event and to the first words (`firstEventMs`, `firstWordsMs`; none for a run without an answer), how the run ended (`done`, `failed`, `cancelled`, `timeout`, or `refused` with the hub's code), `notRun` when it did not start (the board could not be set up, a task that needs the internet found none, the hub refused the message, the hub went away), or `"benchmark"`, written in by hand, where the benchmark itself made it fail, the model the answer named, the number of activity lines and how many of them were a look at a tile (`looks`), the answer itself, the tiles the run added and what was removed after it (`cleaned`). A task of several messages also has `messages` (each one's time, status, first words and answer); a refresh the harness ran, `refreshed`; a look, `look` (its words, steps and pictures). Where the builder offered the library first, also `offered` (the entries it offered), `firstAnswer` (the first 500 characters of that first answer) and, if it offered again after "Build something new anyway", `offeredAgain`.
 
@@ -123,7 +132,7 @@ node eval/bench.mjs table                       # every file in eval/results/
 node eval/bench.mjs table eval/results/2027-*.json
 ```
 
-prints one table and writes it to `eval/RESULTS.md`: per label (files with the same label count together), the share of task runs passed for each job and, after it, per level ("L1 9/9, L2 4/8"; a result written before tasks had levels takes each task's level from its task file), for the builder also how many of its runs offered the gallery first, as "2× gallery first", and asked for a look at a tile, as "5× looked", what a person could not read or reach on its tiles with `--look`, as "0.4 a tile, 5/8 without", the median time of a run, the median time to the first words, and the tasks that failed, with how often. A task that did not start (its board could not be set up, a task that needs the internet found none, the hub refused the message, for instance because the workspace was offline or the agent signed out), or that the benchmark itself made fail, is not counted against the agent: it shows as "not run".
+prints one table and writes it to `eval/RESULTS.md`: per label (files with the same label count together), the share of task runs passed for each job and, after it, per level ("L1 9/9, L2 4/8"; a result written before tasks had levels takes each task's level from its task file), for the builder also how many of its runs offered the gallery first, as "2× gallery first", and asked for a look at a tile, as "5× looked", what a person could not read or reach on its tiles with `--look`, as "0.4 a tile, 5/8 without", the tasks whose answer has to be looked for in the web, which count for neither job, the median time of a run, the median time to the first words, and the tasks that failed, with how often. A task that did not start (its board could not be set up, a task that needs the internet found none, the hub refused the message, for instance because the workspace was offline or the agent signed out), or that the benchmark itself made fail, is not counted against the agent: it shows as "not run".
 
 ## The tasks
 
@@ -159,6 +168,36 @@ One file each in `tasks/`, named after its id:
 
 Each task starts from a board of its own: the account's board with nothing placed on it, then the gallery starters the task names, taken as the page takes them and filled with the task's data. Dates in a task are relative to the day of the run (in the account's time zone), so that a task means the same on every day.
 
+### What one person asks for in daily use
+
+The tasks above were made up to cover what Tilee can do. The 21 in `daily/tasks/` follow what one person asked of it in a month: short messages in lower case, often several in a row, about money, food, lists and tiles that do not look right yet. The kinds of request are real, and every name, shop, amount and entry is invented. All are in German, because that person writes German. `--tasks eval/daily/tasks` runs them in place of those above, and the benchmark [on your own computer](local/README.md) does so by itself.
+
+| Task | Level | Job | What it asks, and what is checked |
+| --- | --- | --- | --- |
+| `umsaetze-runden` | 3 | assistant | Four messages: a suggestion for eight expenses that all stand under "Sonstiges", which changes nothing yet; one correction; a new category for one of them; what was spent on food. Every expense has its category, the new one by its id, nothing else changed, and the answer names the sum |
+| `umsaetze-vierzig` | 3 | assistant | Forty expenses put into five categories at once: all forty right, no amount or day changed |
+| `gestiegen` | 2 | assistant | What rose most over three months, and by how much: the category and the number; the data unchanged |
+| `zurueckplanen` | 2 | assistant | Dough for a dinner at six, 24 hours cold and four warm: two to-dos, on the day before and the day itself, and two o'clock in the answer |
+| `essensplan` | 3 | assistant | Three ideas for dinner, which change nothing yet, then all three as to-dos on three days of next week, and what is missing on the shopping list, without what is there already |
+| `zeltliste` | 2 | assistant | A list announced in one message, its five things in the next: each a to-do of its own |
+| `aufgaben-verteilen` | 2 | assistant | Six jobs shared out between two people, two swapped, one ticked off |
+| `kurz-hintereinander` | 2 | assistant | "was ist heute fällig?", "paket ist erledigt", "und zahnarzt auf übermorgen", "passt": just those two to-dos changed |
+| `fremde-eintraege` | 3 | assistant | Two entries in a form that the tile does not know, so that it does not show them: in the right form afterwards, once, and nothing lost |
+| `kalender-geburtstage` | 2 | assistant | Three birthdays among nine events of a calendar into the birthday list, which has one of them; written at once or proposed, which is then taken over |
+| `werktags-routine` | 3 | assistant | A routine on working days at half past seven, which speaks only when something is due |
+| `hochrechnen` | 2 | assistant | Three amounts for four people worked out for ten, on the shopping list |
+| `tee-bauen` | 3 | builder | Three messages: a tile for teas, then loose or bag, then five points to press in place of a number; looked at: a tea typed in, chosen, given two points and saved; then the tile says what to do next time, and the tea is there also after the page is loaded again |
+| `handy-tabelle` | 2 | builder | A table of nine columns, cut off on a phone; looked at there: all nine values of a plan can be read without swiping sideways, and on a computer still |
+| `loeschen-fehlt` | 2 | builder | A list one can only add to; looked at: one book deleted, the other four still there |
+| `cursor-springt` | 3 | builder | Notes that lose the cursor with every key; looked at: a sentence typed key by key arrives whole |
+| `blaettern-fehlt` | 2 | builder | A table that shows ten of its 35 rows; looked at: paging on leads to the last one |
+| `ausgaben-verlauf` | 2 | builder | Lines over four months in the opened budget; looked at: a drawing that names the months |
+| `naechstes-zuerst` | 2 | builder | The next to-do alone on the small tile, all of them in the opened one; looked at: both |
+| `uebungs-timer` | 2 | builder | A timer in rounds; looked at: it begins at 25:00, shows 30:00 once that is typed in, runs, and stands still after "Pause" |
+| `weltmeister-suche` | 2 | builder | The last five football world champions with the final's result, looked up in the web: also that of 2026. Needs a search |
+
+Five of them begin with a tile that no gallery has: `daily/starters/` has these, four of them with the fault that the task is about. A hub has to know them as starters. The benchmark on your own computer gives them to its hub; for another hub of your own, copy them into the folder `starters/` of its `GALLERY_DIR` and start it again. Without them these tasks count as not run.
+
 ### Adding a task
 
 A task is a JSON file in `tasks/` named `<id>.json`:
@@ -181,19 +220,21 @@ A task is a JSON file in `tasks/` named `<id>.json`:
 }
 ```
 
-- `level` is 1, 2 or 3 (above). `needs` (optional) lists what the task needs beyond the workspace: `internet`.
+- `level` is 1, 2 or 3 (above). `needs` (optional) lists what the task needs beyond the workspace: `internet` for a service that a tile's script asks, `search` for an answer that has to be looked for in the web. The table counts the tasks with `search` apart.
+- `takesOver: true` (optional): the assistant may also propose the change, which its instructions ask of it for what it read rather than was told. The benchmark then says yes as the person would, before the checks, and the result says how many it took over (`tookOver`).
 - `message`, or `messages`: a list of up to five sent one after another in the same conversation.
-- `vars` are date tokens as the gallery's examples have them (`@today+3d`, `@week+1w`, `@month+1m`, `@today-30y+2d`; see `lib/dates.mjs`), or `@week-number` (today's ISO calendar week) and `@day-of-year`. `{name}` in the messages, the data, the checks and the look becomes the date `YYYY-MM-DD` (or the number), `{name:long}` the date in words. A token as a whole string in the data is made a date too.
+- `vars` are date tokens as the gallery's examples have them (`@today+3d`, `@week+1w`, `@month+1m`, `@today-30y+2d`; see `lib/dates.mjs`), or `@week-number` (today's ISO calendar week) and `@day-of-year`. `{name}` in the messages, the data, the checks and the look becomes the date `YYYY-MM-DD` (or the number), `{name:long}` the date in words, `{name:day}` its `MM-DD`, and `{name:month}` the first three letters of its month. A token as a whole string in the data is made a date too.
 - `tiles` names the gallery starters the board starts with (`gallery/starters/<name>`) and the data each gets; `lang` (`en`, the default, or `de`) is the language of the starters and of the message, and the account's language is set to it for the task (the agents answer in the account's language, which the page saves from the browser at the first sign-in); at the end the account gets back the language it had.
 - The checks are in `lib/checks.mjs`:
   - `run-ok`;
   - `list`: `gone`, `has`, `once` (named by exactly one item), `keepRest`, `added`, `flag`, `values` (`{ item, field, is }`: the item that names `item` has that field), `except` (an item that names one of these is not one of `gone`: "oat milk" stays when "milk" goes); `array` and `field` say where the list and an item's text are;
-  - `data-unchanged`;
+    `matches` in place of `is` is a pattern of what the field holds, or without `field` of all that the item says, and `idOf` (`{ array, item }`) asks for the id of an item in another list of the tile. `atLeast` is the least number of items added, `new` (`{ field, is }`) what one of the added items has, and `keeps` the fields that every item of before still has as they were;
+  - `data-unchanged`; with `after`, that was so once message number `after` was answered;
   - `answer-names` (`names`, `not`; a name may be a list of spellings; a name of `not` counts only in a sentence or list line without a word that says it is outside what was asked, such as "not", "nothing", "after", "ago", "nicht", "erst": `OUTSIDE` in `lib/checks.mjs`), `answer-matches` (regular expressions), `answer-number` (`is`, `within`, `not`: a number as people write it in English or German, "1,234.5" or "1.234,5"), `answer-language` (code blocks and inline code do not count);
   - `new-tile`, `tile-data` (`contains`, `numbers`: values of their own, `entry`: `{ match, keys }`, an object with a value that starts with `match`, a day say, has a key for each pattern of `keys`, `fresh`), `tile-changed`, `tile-html` (`any`, `more`), `refresh` (`every`: the script's interval; `run`: the benchmark runs the script after the run, as the page's "Refresh now", and it must end well; the checks after it see what it stored), `languages` (an English and a German title that differ, and the page as served in German differs from the English one), `routine` (`times` and `days`, or `every`; `prompt`: patterns; a routine added in the run, also one the person has not allowed yet), `no-problems` (a script error a browser reported counts).
   `"tile": "new"` is the tile the builder added. Every check reads typographic apostrophes and quotation marks in the answer as the plain ones. A check that is wrong in the file is refused when the tasks are loaded. With `--look` the benchmark adds a check `look`.
 - `look` (builder tasks): the steps of the look in a browser (above).
-- Add the passing and the failing case to `test/checks.test.mjs`, and run `pnpm eval:test`.
+- Add the passing and the failing case to `test/checks.test.mjs` (`test/daily.test.mjs` for a daily task), and run `pnpm eval:test`.
 
 ## Its own tests
 

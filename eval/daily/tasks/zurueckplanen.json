@@ -1,0 +1,77 @@
+{
+  "id": "zurueckplanen",
+  "job": "assistant",
+  "level": 2,
+  "lang": "de",
+  "about": "Two times counted back from a dinner, over midnight, each put on its day",
+  "limitSeconds": 300,
+  "vars": {
+    "day": "@today+4d",
+    "before": "@today+3d"
+  },
+  "tiles": {
+    "todo": {
+      "starter": "todo",
+      "data": {
+        "items": [
+          {
+            "id": "t1",
+            "text": "Fahrrad aufpumpen",
+            "done": false
+          },
+          {
+            "id": "t2",
+            "text": "Rechnung vom Elektriker bezahlen",
+            "done": false,
+            "due": "@today+9d"
+          },
+          {
+            "id": "t3",
+            "text": "Altkleider wegbringen",
+            "done": true
+          }
+        ]
+      }
+    }
+  },
+  "message": "ich will am {day:long} um 18 uhr pizza machen. der teig muss vorher 24 stunden in den kühlschrank und danach noch 4 stunden warm stehen. wann muss ich den machen und wann rausholen? trag mir beides in die todos ein",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "list",
+      "tile": "todo",
+      "array": "items",
+      "field": "text",
+      "keepRest": true,
+      "added": 2,
+      "keeps": [
+        "text",
+        "done",
+        "due"
+      ],
+      "new": [
+        {
+          "field": "due",
+          "is": "{before}"
+        },
+        {
+          "field": "due",
+          "is": "{day}"
+        }
+      ]
+    },
+    {
+      "check": "answer-matches",
+      "any": [
+        "\\b14(?:[:.]00)?\\s*uhr",
+        "\\b14:00\\b"
+      ]
+    },
+    {
+      "check": "answer-language",
+      "lang": "de"
+    }
+  ]
+}

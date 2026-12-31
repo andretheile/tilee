@@ -12,7 +12,7 @@ import { ROOT } from './support/docker.ts';
 
 const read = (file: string) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
-const COMPOSE_FILES = ['compose.yaml', 'compose.proxy.yaml', 'compose.traefik.yaml', 'compose.traefik.acme.yaml', 'compose.embed.yaml', 'compose.speech.yaml', 'compose.mail.yaml', 'compose.privacy.yaml', 'compose.imprint.yaml', 'compose.terms.yaml', 'compose.telegram.yaml', 'compose.metrics.yaml', 'compose.events.yaml', 'compose.gallery.yaml', 'compose.oidc.yaml'];
+const COMPOSE_FILES = ['compose.yaml', 'compose.proxy.yaml', 'compose.one-name.yaml', 'compose.address.yaml', 'compose.tailscale.yaml', 'compose.traefik.yaml', 'compose.traefik.acme.yaml', 'compose.embed.yaml', 'compose.speech.yaml', 'compose.mail.yaml', 'compose.privacy.yaml', 'compose.imprint.yaml', 'compose.terms.yaml', 'compose.telegram.yaml', 'compose.metrics.yaml', 'compose.events.yaml', 'compose.gallery.yaml', 'compose.oidc.yaml', 'compose.model.yaml', 'compose.model.nvidia.yaml', 'compose.model.vulkan.yaml', 'compose.model-key.yaml'];
 
 /**
  * Set by a file that switches a part on, to the same value on every server, and by no other file
@@ -38,6 +38,8 @@ const SET_BY_FILE: Record<string, { file: string; value: string }> = {
   EVENTS_TOKEN_FILE: { file: 'compose.events.yaml', value: '/run/secrets/events-token' },
   // Where the identity providers' file is mounted.
   OIDC_FILE: { file: 'compose.oidc.yaml', value: '/run/secrets/oidc.json' },
+  // Where the key of a model on another machine is mounted.
+  MODEL_KEY_FILE: { file: 'compose.model-key.yaml', value: '/run/secrets/model-key' },
 };
 /**
  * Passed from .env by a file that switches a part on, and by no other file (compose.mail.yaml).
@@ -55,15 +57,21 @@ const FROM_ENV_BY_FILE: Record<string, { file: string; required: boolean }> = {
   GALLERY_APP_ID: { file: 'compose.gallery.yaml', required: false },
   GALLERY_PROPOSE_REPOSITORY: { file: 'compose.gallery.yaml', required: false },
 };
-/** The settings of the services beside the hub from .env (compose.embed.yaml, compose.speech.yaml), with the default each has there. */
-const SERVICE_FROM_ENV: Record<string, string> = { EMBED_BACKEND: 'model', EMBED_MEMORY: '3g', EMBED_CPUS: '2', SPEECH_BACKEND: 'model', SPEECH_MEMORY: '2g', SPEECH_CPUS: '2' };
+/** The settings of the services beside the hub from .env (compose.embed.yaml, compose.speech.yaml, compose.model.yaml), with the default each has there. */
+const SERVICE_FROM_ENV: Record<string, string> = {
+  EMBED_BACKEND: 'model', EMBED_MEMORY: '3g', EMBED_CPUS: '2',
+  SPEECH_BACKEND: 'model', SPEECH_MEMORY: '2g', SPEECH_CPUS: '2',
+  MODEL_FOLDER: './models', MODEL_MEMORY: '16g', MODEL_CPUS: '2',
+};
+/** Those without which such a service does not start, and the file that asks for each. */
+const SERVICE_NEEDS: Record<string, string> = { MODEL_FILE: 'compose.model.yaml', MODEL_CARD_GROUP: 'compose.model.vulkan.yaml' };
 
 /** Set to these values in compose.yaml, the same on every server. */
 const FIXED_IN_COMPOSE: Record<string, string> = { MODE: 'server', HOST: '0.0.0.0', DATA_DIR: '/data', ALLOWED_HOSTS: 'hub:4400' };
 /** Set by the image (docker/hub.Dockerfile): the ports compose maps and the proxies use, where the page and the gallery are in it, and the commit, release and repository of the build. */
 const FIXED_IN_IMAGE = ['PORT', 'WIDGET_PORT', 'SHELL_DIST_DIR', 'GALLERY_DIR', 'REVISION', 'BUILD_RELEASE', 'BUILD_SOURCE'];
-/** Read by the hub, but passed by no file here: local mode's workspace, the tests' stand-ins for Telegram and the gallery's host, and an operator's own certificate authorities, which a file of theirs mounts. */
-const NOT_PASSED = ['WORKSPACE_DIR', 'TELEGRAM_API_URL', 'GALLERY_API_URL', 'EXTRA_CA_FILE'];
+/** Read by the hub, but passed by no file here: local mode's workspace, the tests' stand-ins for Telegram, the gallery's host and the provider of paid models, and an operator's own certificate authorities, which a file of theirs mounts. */
+const NOT_PASSED = ['WORKSPACE_DIR', 'TELEGRAM_API_URL', 'GALLERY_API_URL', 'OPENROUTER_URL', 'EXTRA_CA_FILE'];
 /** Words in the hub's sources that are written as settings are, and are none. */
 const NO_SETTINGS = ['GET', 'METRICS_TOKEN', 'EVENTS_TOKEN', 'TELEGRAM_TOKEN', 'TELEGRAM_BOT_TOKEN', 'GALLERY_APP_KEY', 'GALLERY_TOKEN', 'GITHUB_TOKEN'];
 
@@ -159,7 +167,7 @@ describe('the settings the hub reads, and the compose files', () => {
   it('.env.example and docker/README.md name every setting passed from .env', () => {
     const example = read('.env.example');
     const readme = read('docker/README.md');
-    for (const name of [...passedFromEnv(), ...Object.keys(SERVICE_FROM_ENV), ...Object.keys(FROM_ENV_BY_FILE)]) {
+    for (const name of [...passedFromEnv(), ...Object.keys(SERVICE_FROM_ENV), ...Object.keys(SERVICE_NEEDS), ...Object.keys(FROM_ENV_BY_FILE)]) {
       expect(example, `.env.example: ${name}`).toMatch(new RegExp(`^#?${name}=`, 'm'));
       expect(readme, `docker/README.md: ${name}`).toContain(`\`${name}\``);
     }
@@ -184,6 +192,26 @@ describe('the settings the hub reads, and the compose files', () => {
     // The service is on that network and on no other; the hub joins it.
     expect(text).toMatch(new RegExp(`\\n {2}${word}:\\n[\\s\\S]*\\n {4}networks:\\n {6}- ${word}\\n\\nnetworks:`));
     expect(text).toContain(`\n  hub:\n    environment:\n      ${its}URL: http://board-${word}:8080\n    networks:\n      - ${word}\n`);
+  });
+
+  it('compose.model.yaml gives the program with the model what the hub counts on, and only the hub reaches it', () => {
+    const text = read('compose.model.yaml');
+    for (const [name, fallback] of Object.entries(SERVICE_FROM_ENV).filter(([name]) => name.startsWith('MODEL_'))) expect(text).toContain(`\${${name}:-${fallback}}`);
+    for (const [name, file] of Object.entries(SERVICE_NEEDS)) expect(read(file)).toContain(`\${${name}:?${file} needs ${name}, `);
+    // With neither set, the program has room for as much as the hub lets runs ask for.
+    const hubs = read('crates/model/src/lib.rs');
+    const context = Number(/const CONTEXT: u64 = ([\d_]+);/.exec(hubs)![1]!.replaceAll('_', ''));
+    expect(text).toContain(`LLAMA_ARG_KV_UNIFIED_PER_SLOT: \${MODEL_CONTEXT:-${context}}\n`);
+    expect(hubs).toContain('env.count("MODEL_AT_ONCE", 1, 1000, 1)');
+    expect(text).toContain('LLAMA_ARG_N_PARALLEL: ${MODEL_AT_ONCE:-1}\n');
+    // compose.yaml passes the address from .env, for a model on another machine; here it is this one.
+    expect(composeEnvironment('compose.model.yaml').get('MODEL_URL')).toBe('http://board-model:8080');
+    expect(text).toContain('\n    networks:\n      - model\n\nnetworks:\n  model:\n    name: board-model\n    internal: true\n');
+    expect(text).not.toMatch(/^\s*ports:/m);
+    // One release of the program in all three files, each image with its checksum.
+    const releases = ['compose.model.yaml', 'compose.model.nvidia.yaml', 'compose.model.vulkan.yaml'].map((file) => /\n {4}image: ghcr\.io\/ggml-org\/llama\.cpp:server-(?:cuda-|vulkan-)?(b\d+)@sha256:[0-9a-f]{64}\n/.exec(read(file))?.[1]);
+    expect(new Set(releases).size).toBe(1);
+    expect(releases[0]).toBeDefined();
   });
 
   // What the operator writes themselves: secrets, and the server's texts.

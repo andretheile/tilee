@@ -1,0 +1,16 @@
+{
+  "plans": [
+    {
+      "id": "p1",
+      "provider": "Nordfunk",
+      "plan": "Klein",
+      "price": 9.99,
+      "data": "5 GB",
+      "calls": "Flatrate",
+      "term": "24 Monate",
+      "network": "LTE",
+      "notice": "1 Monat",
+      "extra": "keins"
+    }
+  ]
+}

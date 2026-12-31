@@ -1,6 +1,8 @@
 //! The first visit of whoever was invited.
 
 use serde_json::{Value, json};
+use tilee_chat::SignedIn;
+use tilee_rules::agents::Agent;
 use tilee_workspaces::SetupChanged;
 
 use crate::world::{Answered, Browser, World};
@@ -15,7 +17,10 @@ impl Browser {
 
 /// Nora, who was invited a moment ago, and her browser.
 async fn invited() -> (World, Browser) {
-    let world = World::new().await;
+    invited_to(World::new().await).await
+}
+
+async fn invited_to(world: World) -> (World, Browser) {
     let code = world.invites(&[]).await;
     let nora = world.browser();
     nora.wants_account(Some(&code), "nora@example.org").await;
@@ -30,13 +35,13 @@ async fn whoever_was_invited_chooses_an_ai() {
     let (world, nora) = invited().await;
     let first = nora.sees(VISIT).await;
     let workspace = json!({ "state": "none", "step": null, "requestedAt": null, "since": "2026-12-24T08:00:00.123Z", "message": null });
-    assert_eq!(first, json!({ "state": "agent", "agent": null, "skipped": false, "first": true, "workspace": workspace }));
+    assert_eq!(first, json!({ "state": "agent", "agent": null, "skipped": false, "first": true, "serverAi": [], "workspace": workspace }));
     let (heard, account) = (world.hears(), world.finds::<String>("SELECT id FROM users WHERE handle = 'nora'"));
-    for agent in ["codex", "claude"] {
+    for agent in ["opencode", "claude"] {
         let chosen = nora.goes_on(json!({ "agent": agent })).await;
         assert_eq!((chosen.status, &chosen.body["onboarding"]["agent"], &chosen.body["onboarding"]["state"]), (200, &json!(agent), &json!("agent")));
     }
-    for agent in [json!("opencode"), json!("cursor"), json!(42), json!(null), json!("")] {
+    for agent in [json!("cursor"), json!(42), json!(null), json!("")] {
         let refused = nora.goes_on(json!({ "agent": agent })).await;
         assert_eq!((refused.status, refused.code()), (400, "invalid_agent"), "{agent}");
     }
@@ -46,6 +51,66 @@ async fn whoever_was_invited_chooses_an_ai() {
     }
     assert_eq!(nora.sees(VISIT).await["agent"], "claude");
     assert_eq!(*heard.lock().unwrap(), [format!("{account} onboarding"), format!("{account} onboarding")]);
+}
+
+/// A server with an AI of its own.
+async fn with_an_ai() -> World {
+    World::with(&[("MODEL_URL", "http://127.0.0.1:9"), ("MODEL_NAME", "org/glimmer:30b")]).await
+}
+
+#[tokio::test]
+async fn the_ai_of_the_server_is_theirs_without_a_question() {
+    let (world, nora) = invited_to(with_an_ai().await).await;
+    let account: std::sync::Arc<str> = world.finds::<String>("SELECT id FROM users WHERE handle = 'nora'").into();
+    let visit = nora.sees(VISIT).await;
+    assert_eq!(
+        (&visit["state"], &visit["agent"], &visit["serverAi"]),
+        (&json!("agent"), &json!("server"), &json!([{ "model": "org/glimmer:30b", "on": { "is": "server" }, "stands": "there" }]))
+    );
+    // The visit lasts until the workspace has it.
+    world.kit.tell(&SignedIn { account: account.clone(), agent: Agent::Claude, on_page: false });
+    world.kit.work.settled().await;
+    assert_eq!(nora.sees(VISIT).await["state"], "agent");
+    world.kit.tell(&SignedIn { account, agent: Agent::Server, on_page: false });
+    world.kit.work.settled().await;
+    let done = nora.sees(VISIT).await;
+    assert_eq!((&done["state"], &done["agent"], &done["skipped"]), (&json!("done"), &json!("server"), &json!(false)));
+}
+
+#[tokio::test]
+async fn whoever_chose_another_is_not_done_with_the_ai_of_the_server() {
+    let (world, nora) = invited_to(with_an_ai().await).await;
+    let account: std::sync::Arc<str> = world.finds::<String>("SELECT id FROM users WHERE handle = 'nora'").into();
+    let is_there = || world.kit.tell(&SignedIn { account: account.clone(), agent: Agent::Server, on_page: false });
+    nora.goes_on(json!({ "agent": "claude" })).await;
+    is_there();
+    world.kit.work.settled().await;
+    let visit = nora.sees(VISIT).await;
+    assert_eq!((&visit["state"], &visit["agent"]), (&json!("agent"), &json!("claude")));
+    assert_eq!(nora.goes_on(json!({ "agent": "server" })).await.body["onboarding"]["state"], "agent");
+    is_there();
+    world.kit.work.settled().await;
+    assert_eq!(nora.sees(VISIT).await["state"], "done");
+}
+
+#[tokio::test]
+async fn whom_the_ai_of_the_server_is_not_for_is_asked() {
+    let (world, nora) = invited_to(with_an_ai().await).await;
+    let account: std::sync::Arc<str> = world.finds::<String>("SELECT id FROM users WHERE handle = 'nora'").into();
+    // The administrator keeps it to others.
+    world.does("UPDATE models SET for_chosen = 1");
+    let visit = nora.sees(VISIT).await;
+    assert_eq!((&visit["state"], &visit["agent"], &visit["serverAi"]), (&json!("agent"), &json!(null), &json!([])));
+    let refused = nora.goes_on(json!({ "agent": "server" })).await;
+    assert_eq!((refused.status, refused.code()), (403, "model_not_yours"));
+    // They let everybody have it, and it is there already.
+    world.does("UPDATE models SET for_chosen = 0");
+    let report = "INSERT INTO records (kind, id, record) VALUES ('agents-report', '', ?)";
+    let there = json!({ "agents": { "server": { "installed": true, "signedIn": true } }, "at": "2026-12-24T08:00:00.000Z" }).to_string();
+    world.kit.change(&account, move |own| Ok(own.db().execute(report, [there])?)).await.unwrap();
+    assert_eq!(nora.sees(VISIT).await["agent"], "server");
+    world.kit.work.settled().await;
+    assert_eq!(nora.sees(VISIT).await["state"], "done");
 }
 
 #[tokio::test]
@@ -66,7 +131,7 @@ async fn other_accounts_have_none() {
     let world = World::new().await;
     let ready = json!({ "state": "ready", "step": null, "requestedAt": null, "since": null, "message": null });
     let anna = world.browser_of("anna");
-    assert_eq!(anna.sees(VISIT).await, json!({ "state": "done", "agent": null, "skipped": false, "first": false, "workspace": ready }));
+    assert_eq!(anna.sees(VISIT).await, json!({ "state": "done", "agent": null, "skipped": false, "first": false, "serverAi": [], "workspace": ready }));
     assert_eq!(anna.goes_on(json!({ "agent": "claude" })).await.code(), "onboarding_done");
     let (_world, nora) = invited().await;
     nora.asks("POST", "/api/page-accounts", json!({ "handle": "garden", "name": "Garden" })).await;

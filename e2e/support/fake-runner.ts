@@ -77,6 +77,8 @@ export interface Trigger {
     | 'connect-code'
     | 'connect-cancel'
     | 'agent-check'
+    | 'program-install'
+    | 'program-remove'
     | 'db-query'
     | 'db-info'
     | 'job-start'
@@ -101,6 +103,8 @@ export interface Trigger {
     | 'export'
     // A file that a tile's own reader reads.
     | 'intake'
+    // An action of a tile.
+    | 'action-run'
     // A tile's instructions for the assistant, switched off or on again.
     | 'playbook-set'
     // The person looks at their assistants' notes, or changes something there.
@@ -149,6 +153,11 @@ export interface Trigger {
   limits?: { ms: number; rows: number; bytes: number };
   /** `job-start`: which job of which widget; `id` is the job's. */
   job?: string;
+  /** `action-run`: which action of which widget, what the tile gave it, what the person agreed to, and how long it may take. */
+  action?: string;
+  input?: unknown;
+  agreed?: { hosts: string[]; secrets: string[]; actions: Record<string, boolean> };
+  ms?: number;
   /** `agent-check`: the check, and the run tokens of its two runs. */
   check?: string;
   runTokens?: { builder: string; assistant: string };
@@ -246,6 +255,8 @@ export interface AgentState {
   separationRev?: number;
   /** The models the CLI listed for its account. Left out, the fake runner reports none. */
   models?: string[];
+  /** Where its program is left to the person: whether that is there, and what it takes. */
+  program?: { stands: 'absent' | 'comes' | 'here' | 'failed'; percent: number | null; downloadMegabytes: number; diskMegabytes: number };
 }
 
 type LoginStep =
@@ -281,6 +292,9 @@ type RunEvent =
       /** How long the agent's conversation is now, where it says it. */
       contextTokens?: number;
     };
+
+/** What an action script printed, or why there is nothing. */
+export type ActionAnswer = { answer: unknown } | { error: { code: string; message: string } };
 
 interface RefreshStatus {
   ok: boolean | null;
@@ -354,6 +368,8 @@ export interface FakeRunnerOptions {
    * until a test reports for it; a stop is answered with `{ stopped: true }` either way.
    */
   onJob?: (job: Trigger & { id: string; widget: string; job: string }, runner: FakeRunner) => Promise<void>;
+  /** Plays a tile's action script; what it returns is the answer to the hub, and none goes there for undefined. */
+  onAction?: (action: string, input: Record<string, unknown>, trigger: Trigger) => ActionAnswer | undefined;
   /**
    * A board edit from the page. Returning an answer replaces what the runner
    * does; returning nothing lets it write and commit the edit, as the real runner does.
@@ -891,6 +907,12 @@ export class FakeRunner {
       case 'job-stop':
         await this.jobEvent(id, { stopped: true });
         return;
+      case 'action-run': {
+        const nothing: ActionAnswer = { error: { code: 'failed', message: 'this fake workspace has no script for it' } };
+        const answer = this.#options.onAction ? this.#options.onAction(trigger.action ?? '', trigger.input as Record<string, unknown>, trigger) : nothing;
+        if (answer !== undefined) await this.#call('POST', `/api/workspace/action-answers/${id}`, answer);
+        return;
+      }
     }
   }
 
@@ -1549,7 +1571,7 @@ export class FakeRunner {
     this.#connected = (async () => {
       const res = await fetch(`${this.hubUrl}/api/workspace/triggers`, {
         // As the real runner says it (crates/runner/src/hub).
-        headers: { authorization: `Bearer ${this.token}`, 'x-board-knows': 'intake, scripts, receive' },
+        headers: { authorization: `Bearer ${this.token}`, 'x-board-knows': 'intake, scripts, receive, actions' },
         signal: controller.signal,
       });
       if (!res.ok || !res.body) throw new Error(`trigger stream answered ${res.status}`);
@@ -1590,7 +1612,7 @@ export class FakeRunner {
       return;
     }
     // Answered on their own paths, never with a trigger result.
-    if (trigger.type === 'db-query' || trigger.type === 'db-info' || trigger.type === 'job-start' || trigger.type === 'job-stop') {
+    if (trigger.type === 'db-query' || trigger.type === 'db-info' || trigger.type === 'job-start' || trigger.type === 'job-stop' || trigger.type === 'action-run') {
       await this.#handleWorkspaceTrigger(trigger).catch(() => {});
       return;
     }
@@ -1640,7 +1662,7 @@ export class FakeRunner {
     // Answered on its own path by the test (or nowhere, a removal).
     if ((trigger.type as string) === 'project-apply' || (trigger.type as string) === 'project-remove') return;
     if (
-      ['logout', 'login-start', 'login-code', 'login-cancel', 'agent-run', 'run-cancel', 'access-set', 'pause', 'resume', 'secret-set', 'secret-delete', 'mail-set', 'mail-test', 'mail-delete', 'connect-start', 'connect-code', 'connect-cancel', 'agent-check'].includes(
+      ['logout', 'login-start', 'login-code', 'login-cancel', 'agent-run', 'run-cancel', 'access-set', 'pause', 'resume', 'secret-set', 'secret-delete', 'mail-set', 'mail-test', 'mail-delete', 'connect-start', 'connect-code', 'connect-cancel', 'agent-check', 'program-install', 'program-remove'].includes(
         trigger.type,
       )
     ) {
@@ -1776,6 +1798,11 @@ export class FakeRunner {
       case 'access-set':
       case 'pause':
       case 'resume':
+        await answer(true);
+        return;
+      // How far it is, a test reports itself.
+      case 'program-install':
+      case 'program-remove':
         await answer(true);
         return;
       // Answered at once; the report follows when the test's script sends it.

@@ -1,0 +1,21 @@
+# Tilee Server, tried
+
+One test that does what somebody at home does: opens the installer ([`crates/installer`](../../crates/installer)), lets it install Docker, clicks through its questions, takes the invitation, and has a board; then looks after it, makes a backup, and removes all of it again. In the middle it closes the page and opens the program again, as people do, and looks whether Docker or Windows opened a window of its own. On Windows it does all of that in the program's own window, for which the workflow opens the window's engine to it, elsewhere on its page in Playwright's browser. Nothing is replaced. It turns the computer it runs on into a Tilee, so it belongs on one that is there for that: `.github/workflows/installer.yml` runs it on GitHub's machines with macOS, Windows and Linux, from which Docker is removed before.
+
+A second test does what somebody does whose computer has Tilee from an earlier release: it sets up 0.6.8, opens the program again, and that fetches the newest setup by itself, with which all of it goes away. The workflow has a job of its own for it, on Windows, which builds the program alone and needs no images but the published ones.
+
+```sh
+docker save board-hub board-provisioner board-server board-workspace -o images.tar
+INSTALLER=target/release/tilee-server INSTALLER_IMAGES=images.tar pnpm exec playwright test -c e2e/installer/playwright.config.ts
+```
+
+| Variable | What it is |
+|---|---|
+| `INSTALLER` | The program. Without it the test is left out |
+| `INSTALLER_IMAGES` | An archive of `docker save` with `board-hub`, `board-provisioner`, `board-server` and `board-workspace`. It is loaded once the installer has installed Docker; where Docker is there already, they have to be in it. Without it, the installer fetches the newest release's, as it does for everybody |
+
+After a release, try what people download now: start the workflow "Installers" by hand with `published` (Actions, Installers, Run workflow). It builds nothing and takes the installers from where `/selfhost` links to, and these fetch the release's signed images.
+
+The window of a Mac cannot be clicked through by Playwright, so `on-a-mac.sh` opens the application, looks whether its window shows the page, opens it a second time and closes it. GitHub's Macs with Apple's own processors run no Docker Desktop, so there that is all. The pictures of the screen are among the workflow's artifacts.
+
+What it cannot show: the warning of macOS and Windows about a program they do not know, and the windows in which they ask for a password. On GitHub's machines both are switched off, as nobody sits there.

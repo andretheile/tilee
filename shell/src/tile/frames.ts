@@ -6,6 +6,10 @@ import { keyboardSeenAt } from '../parts/focus-guard.ts';
 import type { QueryParam } from '../server/index.ts';
 import type { WidgetToShellMessage } from './frame-messages.ts';
 
+/** A plain value, as a query or an action takes it. */
+const isPlainValue = (v: unknown): v is QueryParam =>
+  v === null || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length <= 4000);
+
 type Handler = (message: WidgetToShellMessage) => void;
 
 const handlers = new Map<HTMLIFrameElement, Handler>();
@@ -63,12 +67,20 @@ function parse(data: unknown): WidgetToShellMessage | null {
       if (typeof message.id !== 'number' && typeof message.id !== 'string') return null;
       if (typeof message.name !== 'string' || message.name.length > 64) return null;
       const raw = message.params;
-      const plain =
-        Array.isArray(raw) &&
-        raw.length <= 32 &&
-        raw.every((v) => v === null || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length <= 4000));
+      const plain = Array.isArray(raw) && raw.length <= 32 && raw.every(isPlainValue);
       return { type: 'board:query', id: message.id, name: message.name, params: plain ? (raw as QueryParam[]) : null };
     }
+    case 'board:run': {
+      if (typeof message.id !== 'number' && typeof message.id !== 'string') return null;
+      if (typeof message.name !== 'string' || message.name.length > 64) return null;
+      const input = message.input;
+      const plain = input !== null && typeof input === 'object' && !Array.isArray(input) && Object.keys(input).length <= 32 && Object.values(input).every(isPlainValue);
+      return { type: 'board:run', id: message.id, name: message.name, input: plain ? (input as Record<string, QueryParam>) : null };
+    }
+    case 'board:start':
+      if (typeof message.id !== 'number' && typeof message.id !== 'string') return null;
+      if (typeof message.what !== 'string' || message.what.length > 80) return null;
+      return { type: 'board:start', id: message.id, what: message.what };
     case 'board:mark': {
       // A key, and a value or what to clear; nothing else of the message
       // goes on, a person's name least of all: the hub sets the mark of the person looking.
@@ -178,7 +190,7 @@ export function openWidgetLink(raw: string, frame: HTMLIFrameElement | null): bo
  * Whether the person has just pressed, tapped or typed in this frame: the browser still counts their
  * action as active, and the frame is the focused element, which a press inside a frame makes it. A
  * press on another tile, on the page around it or in a second frame of the same tile is not one.
- * Opening a link (above) and setting a mark ask this, and a write of another account's tile (below).
+ * Opening a link (above), setting a mark and what a tile's buttons do outside of it ask this, and a write of another account's tile (below).
  */
 export function pressedOn(frame: HTMLIFrameElement | null): boolean {
   const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;

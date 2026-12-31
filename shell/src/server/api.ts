@@ -72,6 +72,11 @@ export type AccountSettingsResponse = {
 
 export type AccountState = 'active' | 'suspended' | 'deleting';
 
+/** Whether an agent builds for a person. */
+export type AccountSwitch = {
+  on: boolean;
+};
+
 /** An account as others are told of it. */
 export type AccountUser = {
   handle: string;
@@ -95,6 +100,47 @@ export type AccountsDeleted = {
 export type ActAs = {
   handle: string;
 };
+
+/** What the tile's script printed, or null. */
+export type ActionAnswer = {
+  answer: unknown;
+};
+
+/** The values for an action, by their names. Nothing sent is none. */
+export type ActionInput = {
+  input?: Record<string, unknown>;
+};
+
+/** What the page showed when its person agreed. */
+export type ActionsAllowed = {
+  digest: string;
+};
+
+/** What a person agrees to for one tile. */
+export type ActionsOfTile = {
+  widget: TileName;
+  stand: ActionsStand;
+  /** Says what is shown here. Whoever agrees to it names it. */
+  digest: string;
+  actions: Array<{
+    name: string;
+    title: string;
+    reads: boolean;
+  }>;
+  /** The hosts that a project's programs reach, in the order a person is shown them, each once. Two lists of the same hosts are equal, whatever their order. */
+  hosts: Array<Host>;
+  secrets: Array<SecretName>;
+  /** When they agreed or switched them off, and what of this they had never agreed to until then. Both are left out while they were never asked. */
+  at?: Time;
+  added?: {
+    actions: Array<string>;
+    hosts: Array<string>;
+    secrets: Array<SecretName>;
+  };
+};
+
+/** How the actions of a tile stand. */
+export type ActionsStand = 'allowed' | 'off' | 'waiting';
 
 /** The one that answers it now. */
 export type ActiveAgent = {
@@ -276,16 +322,30 @@ export type AgentInfo = {
   internetLevels: Array<InternetLevel>;
   /** The number of the way in which the runner runs it. What a check found counts for that alone. */
   separationRev: number;
-  /** Those that its CLI listed for the account that is signed in. */
+  /** Those that its CLI listed for the account that is signed in, or those of the server that the account may use. */
   models: Array<string>;
+  /** What an administrator calls some of these models of the server, by the models' own names. */
+  titles?: Record<string, string>;
+  /** Its program, where the workspace's image leaves it to the person to put it there. Nothing where the image has it, and where nobody can have it. */
+  program?: AgentProgram;
 };
 
-/** An agent, in the order the page lists them. How each is run, the runner's adapters say. */
-export type AgentName = 'claude' | 'codex' | 'grok' | 'antigravity' | 'copilot' | 'opencode';
+/** An agent, in the order the page lists them. How each is run, the runner's adapters say. `server` is the open model that the server itself has: nobody signs in to it, and whoever runs the server says who may use it. */
+export type AgentName = 'claude' | 'codex' | 'grok' | 'antigravity' | 'copilot' | 'opencode' | 'server';
 
 export type AgentPause = {
   /** Null until it is resumed, which has to be said. */
   hours: number | null;
+};
+
+/** A program that a person puts in their own workspace, from its vendor, and takes out again. */
+export type AgentProgram = {
+  stands: 'absent' | 'here' | 'comes' | 'failed';
+  /** How much of it has come, of a hundred. */
+  percent: number | null;
+  /** How much is fetched, and how much of the server's disk it takes. */
+  downloadMegabytes: number;
+  diskMegabytes: number;
 };
 
 /** What a page shows of whether an agent is kept from its login. */
@@ -327,6 +387,8 @@ export type Agents = {
   login: LoginGoing | null;
   /** How the last one ended, for a page that did not hear it, for some minutes. */
   loginEnded?: LoginTold;
+  /** The server's own models that this account may use. With any, the agent `server` is among them as soon as the workspace has the program for it. */
+  serverAi: Array<ServerAi>;
   /** The workspace runs with separate users. Only then a check can confirm anything. */
   separateUsers: boolean;
   workspace: WorkspaceStatus;
@@ -737,11 +799,6 @@ export type BuilderForNew = {
   builder: boolean;
 };
 
-/** Whether an agent builds for a person. */
-export type BuilderSwitch = {
-  on: boolean;
-};
-
 /** What came of a cancel: what the runner was asked, if it is there, or that it was over already. */
 export type Cancelled = {
   trigger: string | null;
@@ -1083,6 +1140,31 @@ export type CommitSubject = {
   commit: Commit;
   /** A text of at most `MAX` characters that hides none of them. It is one line, unless it may have `LINES`. */
   subject: string;
+};
+
+/** What a computer does. */
+export type ComputerDoes =
+/** It fetches the model, and has so much of it. */
+| {
+  is: 'fetching';
+  model: ServedName;
+  percent: number;
+}
+/** It has the model on its disk, which the program for it loads now. */
+| {
+  is: 'starting';
+  model: ServedName;
+}
+/** It answers. `context` is how many tokens a conversation and its next answer have together. */
+| {
+  is: 'serving';
+  model: ServedName;
+  context: number;
+}
+| {
+  is: 'failing';
+  model: ServedName;
+  why: Trouble;
 };
 
 /** Where the page asks for it. What was confirmed for one place does not count for another. */
@@ -1581,12 +1663,14 @@ export type FinishedLine = {
 /** The first visit as the page shows it. */
 export type FirstVisit = {
   state: FirstVisitState;
-  /** The one that its person chose. */
+  /** The one that its person chose, or the server's own where they have not chosen and may use it. */
   agent: AgentName | null;
   /** They went on without one. */
   skipped: boolean;
   /** Its person has said nothing in the chat yet. */
   first: boolean;
+  /** The server's own models that they may use. With any, its AI is one to choose. */
+  serverAi: Array<ServerAi>;
   workspace: WorkspaceSetup;
 };
 
@@ -2502,7 +2586,7 @@ export type LibraryFound = {
   proposal?: ProposalView | null;
   /** What the next one starts from. Null before the first. */
   proposalCard?: ProposalCard | null;
-  /** How well it fits, or null when only words were compared. */
+  /** How well it fits, or null for one that only has the words. */
   score?: number | null;
 };
 
@@ -2811,6 +2895,8 @@ export type Me = {
   noPassword?: true;
   /** An administrator lets no agent build for them. */
   noBuilder?: true;
+  /** They may use a model of the server's own, and so have the plain chat with it at `/chat`. */
+  plainChat?: true;
   workspaceMode?: WorkspaceMode;
   terms?: TermsToAccept;
 };
@@ -2855,6 +2941,13 @@ export type ModelChoices = {
   models: Array<string>;
 };
 
+/** What a computer is connected with. */
+export type ModelComputerCode = {
+  code: string;
+  /** Until when it can be used. */
+  until: string;
+};
+
 /** The same, with what there is to choose from. */
 export type Models = {
   choices: {
@@ -2864,6 +2957,7 @@ export type Models = {
     copilot: ModelChoices;
     grok: ModelChoices;
     opencode: ModelChoices;
+    server: ModelChoices;
   };
   defaults: {
     antigravity: {
@@ -2892,6 +2986,11 @@ export type Models = {
       routine: RunSetting;
     };
     opencode: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+    server: {
       assistant: RunSetting;
       builder: RunSetting;
       routine: RunSetting;
@@ -2930,6 +3029,11 @@ export type Models = {
       routine: RunSetting;
     };
     opencode: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+    server: {
       assistant: RunSetting;
       builder: RunSetting;
       routine: RunSetting;
@@ -2978,6 +3082,11 @@ export type ModelsChosen = {
       routine: RunSetting;
     };
     opencode: {
+      assistant: RunSetting;
+      builder: RunSetting;
+      routine: RunSetting;
+    };
+    server: {
       assistant: RunSetting;
       builder: RunSetting;
       routine: RunSetting;
@@ -4114,6 +4223,32 @@ export type PageWidget = {
   site?: SiteInfo;
 };
 
+/** A model that can be added. */
+export type PaidModel = {
+  /** As the provider knows it, such as `mistralai/mistral-large`. */
+  model: ServedName;
+  /** As people know it. */
+  title: string;
+  /** Who made it. */
+  maker: string;
+  /** What a million tokens cost that it reads, and that it writes, in dollars. */
+  reads: number;
+  writes: number;
+};
+
+/** A paid model that is to be one of the server's. */
+export type PaidModelAdded = {
+  model: string;
+  /** What each account can spend on it a month. */
+  dollars: number;
+  /** The key of whoever pays, where the server has none yet or is to have another one. */
+  key?: string;
+};
+
+export type PaidModelsKey = {
+  key: string;
+};
+
 export type Palette = {
   /** A colour, written `#4f7cff`. */
   bg: string;
@@ -4853,7 +4988,7 @@ export type PutDataResponse = {
   by: TileWriter | null;
 };
 
-/** What a parameter of a query is. */
+/** What a parameter of a query is, or a value of an action. */
 export type QueryParamKind = 'text' | 'number' | 'date' | 'boolean';
 
 /** Why a share ended, as this side keeps it. */
@@ -5263,6 +5398,104 @@ export type SeparationPoint = 'commands' | 'tools' | 'network';
 /** Whether an agent is kept from its login in one of these ways. */
 export type SeparationState = 'confirmed' | 'failed' | 'unconfirmed' | 'not_possible' | 'open' | 'not_built';
 
+/** The name by which the program that runs the server's model knows it, such as `qwen3.5:32b` or `Qwen/Qwen3.5-27B`. People see it, and it is a part of a name in the agent's configuration. */
+export type ServedName = string;
+
+/** One of the server's models, as whoever may use it has it. */
+export type ServerAi = {
+  /** Its own name, by which it is chosen. No two of a server have the same. */
+  model: ServedName;
+  /** What people here call it, where an administrator gave it another name. */
+  title?: string;
+  /** Where it runs, and so who could read along. */
+  on: ServerAiOn;
+  stands: ServerAiStands;
+};
+
+/** Where a model runs. */
+export type ServerAiOn =
+/** Where whoever runs the server set it up. */
+| {
+  is: 'server';
+}
+/** On a computer that an administrator connected. */
+| {
+  is: 'computer';
+  name: string;
+}
+/** At the company that made it, or another one, through the provider that whoever runs the server pays. */
+| {
+  is: 'provider';
+  maker: string;
+  /** What each account can spend on it a month. */
+  dollars: number;
+};
+
+/** Whether it answers. */
+export type ServerAiStands = 'there' | 'away' | 'comes' | 'spent';
+
+export type ServerModel = {
+  id: number;
+  /** Its own name. Nothing while a computer has not said yet which one it has. */
+  model?: ServedName;
+  /** What an administrator calls it in place of that, for everybody here. */
+  title?: string;
+  on: ServerModelOn;
+  /** Those accounts alone may use it that it was given to, and otherwise every account. */
+  forChosen: boolean;
+  /** Whom it was given to. */
+  people: Array<ServerModelPerson>;
+};
+
+/** What is to be another way with a model. What is not named stays. */
+export type ServerModelChange = {
+  /** Those accounts alone may use it that it is given to, or else every account. */
+  forChosen?: boolean;
+  /** What each account can spend on a paid one a month. */
+  dollars?: number;
+  /** What it is called to everybody here. Empty: by its own name. */
+  title?: string;
+};
+
+export type ServerModelOn =
+/** The one that whoever runs the server set up with it (`MODEL_URL`), which is changed there. */
+| {
+  is: 'server';
+}
+| {
+  is: 'computer';
+  name: string;
+  /** When it was connected with a code. */
+  since: string;
+  /** It is switched on and connected. */
+  there: boolean;
+  /** What it said last. Nothing before it said anything since the hub was started. */
+  does?: ComputerDoes;
+}
+| {
+  is: 'provider';
+  maker: string;
+  /** What each account can spend on it a month. */
+  dollars: number;
+  /** What all accounts together spent on it this month, in dollars. */
+  spent: number;
+};
+
+/** Somebody whom a model was given to. */
+export type ServerModelPerson = {
+  handle: string;
+  name: string;
+  /** What they spent on a paid one this month, in dollars. */
+  spent?: number;
+};
+
+/** All models of the server, as administrators see them. */
+export type ServerModels = {
+  models: Array<ServerModel>;
+  /** There is a key to the provider of paid ones. */
+  hasKey: boolean;
+};
+
 export type ServerStanding = 'official' | 'unproven' | 'changed';
 
 /** Who gets a workspace that the server makes. */
@@ -5497,6 +5730,8 @@ export type SigninOptions = {
   otherServers?: true;
   pages?: true;
   passkeys?: true;
+  /** It has an AI model of its own, for all of its accounts or for some. */
+  serverAi?: true;
   telegram?: true;
   /** It has terms of use, which whoever makes an account accepts. */
   terms?: true;
@@ -5722,6 +5957,72 @@ export type TakenTile = {
   newer: boolean;
 };
 
+/** A conversation in the list of them. */
+export type Talk = {
+  id: string;
+  title: string;
+  /** When something was last said in it. */
+  at: Time;
+  /** Which of the server's models it goes on with. Nothing for one from before there was more than one. */
+  model: string | null;
+};
+
+/** An answer as far as it is. */
+export type TalkAnswer = {
+  state: TalkState;
+  text: string;
+};
+
+export type TalkEnded = 'stopped' | 'broke_off' | 'too_long';
+
+/** How a question is to be answered. */
+export type TalkHow = {
+  /** Which of the server's models answers, by its name. The conversation goes on with that. Without it, the one answers that it has, and in a new one the first that its person may use. */
+  model?: string;
+  /** The model is to think before it answers, which takes longer. */
+  thinks?: boolean;
+};
+
+/** Something that was said. */
+export type TalkLine = {
+  id: string;
+  role: TalkRole;
+  text: string;
+  at: Time;
+  /** Why an answer is not a whole one. */
+  ended?: TalkEnded;
+};
+
+export type TalkOpen = {
+  lines: Array<TalkLine>;
+  /** The answer that is being written. */
+  writes?: TalkAnswer;
+};
+
+export type TalkRenamed = {
+  title: string;
+};
+
+export type TalkRole = 'person' | 'answer';
+
+/** How a question is to be answered. */
+export type TalkSaid = {
+  id: string;
+  text: string;
+  /** Which of the server's models answers, by its name. The conversation goes on with that. Without it, the one answers that it has, and in a new one the first that its person may use. */
+  model?: string;
+  /** The model is to think before it answers, which takes longer. */
+  thinks?: boolean;
+};
+
+export type TalkState = 'thinks' | 'writes' | 'waits';
+
+export type Talks = {
+  /** Whom they can talk with. Whoever has none still reads what was said. */
+  serverAi: Array<ServerAi>;
+  talks: Array<Talk>;
+};
+
 /** The person's chat with the server's bot. */
 export type TelegramChannel = {
   /** Questions from people about a tile come here too, with a button for each answer. */
@@ -5862,6 +6163,12 @@ export type ThemeToday = 'headline' | 'card';
 
 /** A look in other colours. Which style has which, its look says. */
 export type ThemeVariant = 'calm' | 'atelier' | 'clean' | 'paper' | 'soft' | 'neon' | 'mint' | 'butter' | 'sky' | 'stone' | 'green' | 'amber' | 'blue';
+
+export type TileActions = {
+  available: boolean;
+  reason: 'not_protected' | 'needs_update' | null;
+  tiles: Array<ActionsOfTile>;
+};
 
 /** One as a page gets it. */
 export type TileChat = {
@@ -6226,6 +6533,9 @@ export type Trigger = {
   trigger: string;
 };
 
+/** Why a computer cannot have the model at the moment. */
+export type Trouble = 'fetch' | 'disk' | 'start';
+
 /** One that was finished, by what its answer gave for that. */
 export type Undo = {
   undo: string;
@@ -6322,6 +6632,25 @@ export type WantedSecret = {
 
 /** A day of the week, in JSON as `mon` to `sun`. */
 export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+
+/** One of them. */
+export type WidgetAction = {
+  /** What the person agrees to, in a few words. */
+  title: string;
+  /** It changes nothing, so the tile may have it done by itself while the person looks at it. */
+  reads?: boolean;
+  /** What the tile gives it, by name. */
+  input?: Record<string, QueryParamKind>;
+};
+
+/** The actions of a tile, and what their script gets. */
+export type WidgetActions = {
+  command: string;
+  /** All that the script reaches. */
+  hosts: Array<Host>;
+  secrets?: Array<SecretName>;
+  can: Record<string, WidgetAction>;
+};
 
 /** The script that connects a service, which only the person starts. */
 export type WidgetConnect = {
@@ -6461,6 +6790,8 @@ export type WidgetManifest = {
   queries?: Record<string, WidgetQuery>;
   /** Long scripts that the person starts. */
   jobs?: Record<string, WidgetJob>;
+  /** What its buttons do at a service, once its person agreed to it. */
+  actions?: WidgetActions;
   /** What the person does to set it up, in this order. */
   setup?: Array<WidgetSetupStep>;
   runsAt?: WidgetRunsAt;
@@ -6681,12 +7012,22 @@ export type WorkspaceUsage = {
 
 export interface Routes {
   'PATCH /api/account': { body: AccountSettings; answer: AccountSettingsResponse };
+  'GET /api/actions': { answer: TileActions };
   'GET /api/admin/accounts': { answer: AdminAccounts };
   'DELETE /api/admin/accounts/{handle}': { body: SureToDelete; answer: AccountsDeleted };
-  'PUT /api/admin/accounts/{handle}/builder': { body: BuilderSwitch; answer: AdminAccounts };
+  'PUT /api/admin/accounts/{handle}/builder': { body: AccountSwitch; answer: AdminAccounts };
   'GET /api/admin/accounts/{handle}/deletion': { answer: AccountDeletion };
   'POST /api/admin/invitations': { body: InvitationNote; answer: NewInvitation };
   'DELETE /api/admin/invitations/{id}': { answer: OneInvitation };
+  'GET /api/admin/models': { answer: ServerModels };
+  'POST /api/admin/models/computer': { answer: ModelComputerCode };
+  'PUT /api/admin/models/key': { body: PaidModelsKey; answer: ServerModels };
+  'GET /api/admin/models/paid': { answer: Array<PaidModel> };
+  'POST /api/admin/models/paid': { body: PaidModelAdded; answer: ServerModels };
+  'DELETE /api/admin/models/{id}': { answer: ServerModels };
+  'PUT /api/admin/models/{id}': { body: ServerModelChange; answer: ServerModels };
+  'DELETE /api/admin/models/{id}/people/{handle}': { answer: ServerModels };
+  'PUT /api/admin/models/{id}/people/{handle}': { answer: ServerModels };
   'GET /api/admin/new-accounts': { answer: NewAccounts };
   'PUT /api/admin/new-accounts': { body: BuilderForNew; answer: NewAccounts };
   'GET /api/admin/proposals': { answer: AdminProposalsResponse };
@@ -6708,6 +7049,8 @@ export interface Routes {
   'POST /api/agents/{agent}/login': { answer: LoginBegun };
   'POST /api/agents/{agent}/logout': { answer: Trigger };
   'POST /api/agents/{agent}/pause': { body: AgentPause; answer: AgentAccessNow };
+  'DELETE /api/agents/{agent}/program': { answer: Trigger };
+  'POST /api/agents/{agent}/program': { answer: Trigger };
   'POST /api/agents/{agent}/resume': { answer: AgentAccessNow };
   'DELETE /api/arranged': { answer: ArrangedDropped };
   'GET /api/asks': { answer: Asks };
@@ -6968,6 +7311,13 @@ export interface Routes {
   'GET /api/sources': { answer: Sources };
   'POST /api/sources': { body: NewSource; answer: MadeSource };
   'DELETE /api/sources/{id}': { answer: Done };
+  'GET /api/talks': { answer: Talks };
+  'DELETE /api/talks/{talk}': { answer: Nothing };
+  'GET /api/talks/{talk}': { answer: TalkOpen };
+  'PATCH /api/talks/{talk}': { body: TalkRenamed; answer: Nothing };
+  'POST /api/talks/{talk}/again': { body: TalkHow; answer: Nothing };
+  'POST /api/talks/{talk}/lines': { body: TalkSaid; answer: Nothing };
+  'POST /api/talks/{talk}/stop': { answer: Nothing };
   'GET /api/terms': { answer: Terms };
   'PUT /api/theme': { body: Theme; answer: BoardChanged };
   'POST /api/tile-news/looked': { body: TilesLooked };
@@ -6978,6 +7328,9 @@ export interface Routes {
   'POST /api/wake': { answer: WakeResponse };
   'POST /api/widget-errors': { body: TileFailed; answer: Done };
   'DELETE /api/widgets/{tile}': { answer: BoardChanged };
+  'POST /api/widgets/{tile}/actions/allow': { body: ActionsAllowed; answer: ActionsOfTile };
+  'POST /api/widgets/{tile}/actions/off': { answer: ActionsOfTile };
+  'POST /api/widgets/{tile}/actions/{action}/run': { body: ActionInput; answer: ActionAnswer };
   'POST /api/widgets/{tile}/connect': { answer: ConnectBegun };
   'DELETE /api/widgets/{tile}/contents': { answer: EarlierForgotten };
   'GET /api/widgets/{tile}/contents': { answer: EarlierContentsResponse };

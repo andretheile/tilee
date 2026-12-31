@@ -26,7 +26,7 @@ function subscribeDark(callback: () => void): () => void {
 
 export const prefersDark = (): boolean => window.matchMedia(darkQuery).matches;
 
-/** The look while a board loads: the standard look in the system's light or dark. */
+/** The look before anything says another: the standard look in the system's light or dark. While a board loads, page/waiting.ts. */
 export const WAITING_THEME: ThemeFile = { ...DEFAULT_THEME, mode: 'auto' };
 
 /** Theme tokens for theme.json as this device draws them (lite.ts), following the system colour scheme when the mode is `auto`. */
@@ -54,6 +54,12 @@ let tonesSet: readonly string[] = [];
 
 export function revealNextLook(): void {
   revealUntil = performance.now() + REVEAL_WITHIN_MS;
+}
+
+/** Tells the device the colour around the page, which it may give the bar with the clock: the body's own (--page-edge). */
+export function showPageEdge(): void {
+  const colour = getComputedStyle(document.body).backgroundColor;
+  for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.setAttribute('content', colour);
 }
 
 /**
@@ -107,6 +113,7 @@ export function useApplyTheme(tokens: ThemeTokens, known = true, standard = fals
         root.style.removeProperty('--tile-fill');
         root.style.removeProperty('--tile-backdrop');
       }
+      showPageEdge();
     };
 
     applyNewest = apply;

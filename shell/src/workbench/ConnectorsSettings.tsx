@@ -7,6 +7,7 @@
 // board lives on the hub is told that it has no connector, and why.
 
 import { useId, useState } from 'react';
+import { CopyField } from '../parts/CopyField.tsx';
 import { PlugIcon, SpinnerIcon } from '../parts/icons.tsx';
 import { useUnsaved } from '../parts/settings-foot.tsx';
 import { LoadingRows } from '../parts/Skeleton.tsx';
@@ -15,7 +16,6 @@ import { t } from '../i18n/index.ts';
 import { useLoaded, type ConnectorToken } from '../server/index.ts';
 import { ConnectorView, type Remembered } from './ConnectorView.tsx';
 import { connectors, createConnector } from './connectors.ts';
-import { CopyField } from './CopyField.tsx';
 import { usePasswordStep } from './password-step.tsx';
 
 export function ConnectorsSettings() {

@@ -16,11 +16,12 @@ use tilee_clock::Time;
 
 use crate::Language;
 use crate::addresses::MailServer;
-use crate::agents::{Agent, RunToken, StaySignedIn, TableRight};
+use crate::agents::{Agent, RunToken, ServedModel, StaySignedIn, TableRight};
 use crate::checked::{Not, checked_text, words};
 use crate::hash::Sha256;
 use crate::internet::{Level, Site};
 use crate::json::said;
+use crate::manifest::Agreed;
 use crate::names::{KeptFile, SourceVersion, TileName};
 use crate::notes::{Change, EntryId};
 use crate::projects::agreed::{Project, Repository, with_hash};
@@ -113,6 +114,9 @@ kinds! {
         notes: Option<RunNotes>,
         #[serde(skip_serializing_if = "Option::is_none")]
         routine: Option<Routine>,
+        /// The model that the server's own AI works with. No other agent has one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        served_model: Option<ServedModel>,
     }
 
     /// Ends a run.
@@ -150,6 +154,13 @@ kinds! {
     "login-cancel" LoginCancel { login: Id }
 
     "logout" Logout { agent: Agent }
+
+    /// Has an agent's program fetched from its vendor and put in the workspace, where the image leaves that to the person. How
+    /// far it is stands in what the runner says of its agents.
+    "program-install" ProgramInstall { agent: Agent }
+
+    /// Takes the program out of the workspace again, after it was signed out.
+    "program-remove" ProgramRemove { agent: Agent }
 
     /// The person changed for how long an agent stays signed in. The runner asks for all of it anew.
     "access-set" AccessSet {
@@ -327,6 +338,18 @@ kinds! {
 
     /// Ends the job that has the id of this trigger.
     "job-stop" JobStop {}
+
+    /// Runs one action of a tile, which its person agreed to.
+    "action-run" ActionRun {
+        widget: TileName,
+        action: String,
+        /// The values that the action takes, or null in their place.
+        input: Map<String, Value>,
+        /// What the person agreed to. It is run while it asks for no more than that.
+        agreed: Agreed,
+        /// How long it may take, in milliseconds, with its wait for a place.
+        ms: u32,
+    }
 
     /// Has a tile read a file that its person handed to it.
     "intake" Intake {

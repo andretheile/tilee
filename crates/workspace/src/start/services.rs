@@ -24,6 +24,8 @@ use crate::wire::borrowed;
 /// One user for each project, and one for the commands of each that the runner runs for an agent.
 pub const PROJECTS: [&str; 4] = ["project1", "project2", "project3", "project4"];
 const COMMANDS: [&str; 4] = ["projcmd1", "projcmd2", "projcmd3", "projcmd4"];
+/// As whom the script of a tile does an action, one at a time each.
+pub const ACTIONS: [&str; 2] = ["action1", "action2"];
 /// As whom a tile's own reader of a file runs.
 const READER: &str = "intake";
 /// As whom the browser runs in which a builder sees a tile.
@@ -63,6 +65,7 @@ fn of_a_workspace() -> Result<Vec<Service>> {
     // Each tile's script and job runs with that tile's secrets, and as the same user as the next one's.
     all.push(service("script", Rules { fresh: true, ..any.clone() }, Some(1343)));
     all.push(service("job", Rules { fresh: true, ..any.clone() }, Some(1344)));
+    all.extend(ACTIONS.into_iter().zip(1327..).map(|(user, keeper)| again(user, Rules { fresh: true, ..any.clone() }, keeper)));
     // An agent's commands: a builder's as work, an assistant's as quiet. The runner has git and its own helpers
     // run as work, and as quiet the board's command, for what an assistant's run begins with; what either leaves it has
     // removed. It says when a run of either kind begins and ends.

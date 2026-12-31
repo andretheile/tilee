@@ -18,6 +18,8 @@ export interface Added {
   commands: readonly TileCommand[];
   windows: readonly ReactNode[];
   onPush: (() => void) | undefined;
+  onJobs: ((button: HTMLElement) => void) | undefined;
+  onActions: (() => void) | undefined;
   onShare: (() => void) | undefined;
   /** Who else sees it, where somebody does. */
   seenBy: { note: string; mark: ReactNode } | null;
@@ -31,6 +33,8 @@ export function useAdded(tile: OwnTile): Added {
     commands: all.flatMap((one) => one.commands ?? []),
     windows: all.map((one) => one.windows),
     onPush: all.find((one) => one.onPush)?.onPush,
+    onJobs: all.find((one) => one.onJobs)?.onJobs,
+    onActions: all.find((one) => one.onActions)?.onActions,
     onShare: all.find((one) => one.onShare)?.onShare,
     seenBy: all.find((one) => one.seenBy)?.seenBy ?? null,
   };

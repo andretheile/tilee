@@ -123,7 +123,7 @@ GIVE_UP_MINUTES="$(setting DEPLOY_BUSY_GIVE_UP_MINUTES 180)"
 MAX_FAILURES="$(setting DEPLOY_MAX_FAILURES 5)"
 ROLE="$(setting DEPLOY_ROLE)"
 ROLE_FILE="$(setting DEPLOY_ROLE_FILE /etc/board-role)"
-read -r -a KEEP_FILES <<<"$(setting DEPLOY_KEEP_FILES ".env smtp-password telegram-token gallery-app-key.pem oidc.json metrics-token events-token privacy.md imprint.md terms.md workspace-token")"
+read -r -a KEEP_FILES <<<"$(setting DEPLOY_KEEP_FILES ".env smtp-password telegram-token gallery-app-key.pem oidc.json metrics-token events-token privacy.md imprint.md terms.md model-key models workspace-token")"
 POLL="${DEPLOY_POLL_SECONDS:-5}"
 for n in HEALTH_SECONDS GIVE_UP_MINUTES MAX_FAILURES KEEP_BACKUPS MIN_FREE_GB POLL; do
   [[ "${!n}" =~ ^[0-9]{1,6}$ ]] || die "$n is not a whole number"
@@ -764,8 +764,8 @@ update_workspaces() {
   say "scripts/update-workspaces"
   (cd "$INSTALL" && readable logged scripts/update-workspaces) || code=$?
   case "$code" in
-    0) state_rm workspaces; say "every workspace runs the new image" ;;
-    4) state_put workspaces "$commit busy ones left; tried again at the next run"; say "some workspaces were busy and still run the image before; tried again at the next run" ;;
+    0) state_rm workspaces; say "the workspaces run the new image; the log of scripts/update-workspaces names any that it left as it is" ;;
+    4) state_put workspaces "$commit busy ones left, or asleep without room to wake; tried again at the next run"; say "some workspaces were busy, or asleep without room to wake them, and still run the image before; tried again at the next run" ;;
     5) state_put workspaces "$commit stopped at a workspace (exit code 5); a person looks: docker/README.md, Updating"; say "STOPPED at a workspace (exit code 5):"; logged_tail 10 ;;
     *) state_put workspaces "$commit could not begin (exit code $code); tried again at the next run"; say "scripts/update-workspaces could not begin (exit code $code):"; logged_tail 10 ;;
   esac

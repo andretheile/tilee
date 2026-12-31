@@ -41,7 +41,7 @@ async fn nothing_chosen_is_the_default_of_each_kind_of_run() {
     assert_eq!(stands["internet"], json!({ "assistant": "search", "routine": "off", "sites": [] }));
     assert_eq!(stands["internetDefaults"], json!({ "assistant": "search", "routine": "off" }));
     assert_eq!(stands["choices"]["claude"], json!({ "models": ["opus", "sonnet", "haiku", "fable"], "efforts": ["low", "medium", "high", "xhigh", "max"] }));
-    assert_eq!(stands["choices"].as_object().unwrap().len(), 6);
+    assert_eq!(stands["choices"].as_object().unwrap().len(), 7);
 }
 
 #[tokio::test]

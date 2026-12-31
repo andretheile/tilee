@@ -50,6 +50,15 @@
    * What every tile gets before its own styles: the board's type on the body, tabular figures, a
    * type scale, two spacing steps and a few parts (`t-` classes). It sits in the cascade layer
    * `board`, which comes first and so loses to every rule the tile writes itself, layered or not.
+   *
+   * The cover does not scroll in its frame, also where its page is longer than the tile: the browser
+   * passes a swipe that nothing in the frame can take on to the board, so a finger that starts on a
+   * tile scrolls the board. Nothing on the cover keeps a swipe from going on to the board either.
+   *
+   * `data-coming`: the page has not been given its data. It is see-through then, and the board's plain
+   * tile shows in its place, not a "nothing here yet" for data that is on its way. And it is light,
+   * whatever the look, as the board's page has the frame meanwhile (tile.css): only where the two
+   * differ does the browser lay a ground of its own under the frame, which is white.
    */
   var BASE_CSS = `@layer board {
   :root {
@@ -224,9 +233,6 @@
   /* A press on a free spot of the cover opens the tile: the pointer says so there. */
   :root[data-view='cover'] body { cursor: pointer; }
   :root[data-view='cover'] :is(input, textarea, select, [contenteditable]:not([contenteditable='false']), [data-no-open]) { cursor: auto; }
-  /* The cover does not scroll in its frame, also where its page is longer than the tile: the browser
-     passes a swipe that nothing in the frame can take on to the board, so a finger that starts on a
-     tile scrolls the board. Nothing on the cover keeps a swipe from going on to the board either. */
   :root[data-view='cover'], :root[data-view='cover'] body { overflow: hidden !important; }
   :root[data-view='cover'], :root[data-view='cover'] * { overscroll-behavior: auto !important; }
   /* A cover that stands still (standStill) is at once where its motion ends. */
@@ -234,6 +240,7 @@
     animation-duration: 0.001ms !important; animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important; scroll-behavior: auto !important;
   }
+  :root[data-coming] { opacity: 0; color-scheme: light !important; }
 }`;
 
   /**
@@ -284,7 +291,7 @@
    * `updatedAt` is the version of `data` a board.update is based on; `by` and `byMe` say who changed
    * it last. Who is looking the widget is told only where it knows its people:
    * `people`, `me` and `marks` stay null everywhere else. `asks` stays null off a person's own board.
-   * @type {{ data: unknown, updatedAt: string | null, by: BoardBy | null, byMe: boolean, theme: BoardThemeTokens, readOnly: boolean, initialized: boolean, people: ReadonlyArray<BoardPerson> | null, me: BoardPerson | null, marks: Readonly<Record<string, ReadonlyArray<BoardMark>>> | null, asks: ReadonlyArray<BoardAsk> | null, canAsk: boolean, canOpenGraph: boolean }}
+   * @type {{ data: unknown, updatedAt: string | null, by: BoardBy | null, byMe: boolean, theme: BoardThemeTokens, readOnly: boolean, initialized: boolean, people: ReadonlyArray<BoardPerson> | null, me: BoardPerson | null, marks: Readonly<Record<string, ReadonlyArray<BoardMark>>> | null, asks: ReadonlyArray<BoardAsk> | null, canAsk: boolean, canOpenGraph: boolean, actions: BoardActions | null, starts: ReadonlyArray<string> }}
    */
   var state = {
     data: undefined,
@@ -300,6 +307,8 @@
     asks: null,
     canAsk: false,
     canOpenGraph: false,
+    actions: null,
+    starts: [],
   };
   /** @type {Array<(data: unknown) => void>} */
   var dataListeners = [];
@@ -311,6 +320,8 @@
   var asksListeners = [];
   /** @type {Array<(id: string) => void>} */
   var openNoteListeners = [];
+  /** @type {Array<(actions: BoardActions | null) => void>} */
+  var actionsListeners = [];
   /** @type {Map<number, { key: string | null, resolve: (marks: any) => void, reject: (error: Error) => void, timer: number }>} */
   var marking = new Map();
   /** @type {Array<(theme: BoardThemeTokens) => void>} */
@@ -1057,6 +1068,99 @@
     });
   }
 
+  // --------------------------------------------------- what the tile's buttons do
+  // board.run: one of the actions in widget.json, done by the tile's script at a service on the internet. board.start: the
+  // tile's own refresh or a job. The board takes both only of the tile's owner, on their own board, and what changes
+  // something only after their press in the tile; board.actions and board.canStart say what goes here.
+  /** An action ends within 10 seconds, after at most 5 behind another one; past this the board did not answer. */
+  var RUN_TIMEOUT_MS = 30000;
+  /** @type {Map<number, { what: string, resolve: (answer: any) => void, reject: (error: Error) => void, timer: number }>} */
+  var running = new Map();
+
+  /**
+   * @param {string} what
+   * @param {string} message
+   * @param {string} code
+   */
+  function refusal(what, message, code) {
+    var error = /** @type {Error & { code?: string }} */ (new Error(what + ': ' + message));
+    error.code = code;
+    return error;
+  }
+
+  /**
+   * Sends the board `message` and gives its answer, or refuses with an Error whose `code` says why.
+   * @param {string} what
+   * @param {object} message
+   */
+  function askBoard(what, message) {
+    return new Promise(function (resolve, reject) {
+      var id = nextId++;
+      running.set(id, { what: what, resolve: resolve, reject: reject, timer: 0 });
+      waitFor(id);
+      post(Object.assign({ id: id }, message));
+    });
+  }
+
+  /** @param {number} id */
+  function waitFor(id) {
+    var one = running.get(id);
+    if (!one) return;
+    window.clearTimeout(one.timer);
+    one.timer = window.setTimeout(function () {
+      ran({ id: id, ok: false, error: 'the board did not answer', code: 'no_answer' });
+    }, RUN_TIMEOUT_MS);
+  }
+
+  /**
+   * Has one of the actions of widget.json done: its name, and its values by name; a Date becomes its ISO time. Resolves
+   * with what the tile's script printed, or null. One that only reads waits while nobody looks at the tile. Rejects with an
+   * Error whose `code` says why: not_allowed, workspace_away, no_press, action_failed, too_slow, ...
+   * @param {string} name
+   * @param {Record<string, unknown>} [input]
+   * @returns {Promise<any>}
+   */
+  function run(name, input) {
+    if (typeof name !== 'string' || !name) return Promise.reject(new TypeError('board.run expects the name of an action from widget.json'));
+    var given = input === undefined || input === null ? {} : input;
+    if (typeof given !== 'object' || Array.isArray(given)) return Promise.reject(new TypeError('board.run: the values of an action come by name, such as { percent: 40 }'));
+    /** @type {Record<string, string | number | boolean | null>} */
+    var values = {};
+    var names = Object.keys(given);
+    for (var i = 0; i < names.length; i++) {
+      var key = /** @type {string} */ (names[i]);
+      var value = given[key];
+      if (value === undefined) continue;
+      if (value instanceof Date) value = value.toISOString();
+      if (value !== null && typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
+        return Promise.reject(new TypeError('board.run: ' + key + ' must be text, a number, a date, true, false or null'));
+      }
+      values[key] = value;
+    }
+    return askBoard('board.run', { type: 'board:run', name: name, input: values });
+  }
+
+  /**
+   * Starts the tile's own refresh (`refresh`), or opens the board's window that starts one of its jobs (`job:<name>`), right
+   * after the person's press in the tile. Resolves once it goes on, or the window is open; what comes of it comes with the data.
+   * @param {string} what
+   * @returns {Promise<void>}
+   */
+  function start(what) {
+    if (typeof what !== 'string' || !what) return Promise.reject(new TypeError("board.start expects 'refresh' or 'job:<name>' of widget.json"));
+    return askBoard('board.start', { type: 'board:start', what: what });
+  }
+
+  /** The board answered board.run or board.start. @param {Record<string, any>} message */
+  function ran(message) {
+    var one = running.get(message.id);
+    if (!one) return;
+    running.delete(message.id);
+    window.clearTimeout(one.timer);
+    if (message.ok) one.resolve(message.type === 'board:run-result' ? message.answer : undefined);
+    else one.reject(refusal(one.what, message.error ? String(message.error) : 'it did not work', typeof message.code === 'string' ? message.code : 'failed'));
+  }
+
   /**
    * @param {string} message
    * @param {string | undefined} stack
@@ -1563,6 +1667,9 @@
     get canOpenGraph() {
       return state.canOpenGraph;
     },
+    get actions() {
+      return state.actions;
+    },
     /** @param {(data: unknown) => void} fn */
     onData: function (fn) {
       var off = hear('board.onData', dataListeners, fn);
@@ -1572,6 +1679,18 @@
     setData: setData,
     update: update,
     query: query,
+    run: run,
+    /** @param {(actions: BoardActions | null) => void} fn */
+    onActions: function (fn) {
+      var off = hear('board.onActions', actionsListeners, fn);
+      if (state.initialized) notify([fn], state.actions);
+      return off;
+    },
+    start: start,
+    /** @param {string} what */
+    canStart: function (what) {
+      return state.starts.indexOf(what) >= 0;
+    },
     picture: picture,
     fitRows: fitRows,
     /** @param {(people: ReadonlyArray<BoardPerson> | null) => void} fn */
@@ -1649,6 +1768,7 @@
   // Before the tile's own page is parsed, so that nothing of the other view is ever painted.
   if (VIEW) root.setAttribute('data-view', VIEW);
   if (STILL) standStill();
+  if (shell !== window) root.dataset.coming = '';
   applyTheme(state.theme);
 
   window.addEventListener('message', function (event) {
@@ -1667,15 +1787,21 @@
         // The tile's open questions, only on a board of the person's; listeners hear of them after the data too.
         receiveAsks(message.asks);
         state.canOpenGraph = message.graph === true;
+        state.actions = message.actions || null;
+        state.starts = Array.isArray(message.starts) ? message.starts : [];
         receiveData(message);
         notify(peopleListeners, state.people);
         notifyMarks(null);
         notify(asksListeners, state.asks);
+        notify(actionsListeners, state.actions);
         waitingForInit.splice(0).forEach(function (resolve) {
           resolve();
         });
+        delete root.dataset.coming;
         watchEmpty();
         if (VIEW === 'cover' || message.fit) watchExtent();
+        // By script: as a CSS animation it came a tenth of a second later in Safari's engine.
+        if (!STILL && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) document.body.animate({ opacity: [0, 1] }, { duration: 160, easing: 'ease-out' });
         break;
       case 'board:people':
         if (state.initialized) receivePeople(message.people);
@@ -1726,6 +1852,8 @@
         receiveLook(message.look);
         receiveTheme(message.theme);
         fitAll();
+        // Said before its data: that takes long, and it shows itself without.
+        delete root.dataset.coming;
         break;
       case 'board:fonts':
         receiveFonts(message.fonts);
@@ -1744,6 +1872,19 @@
         asked.reject(refused);
         break;
       }
+      case 'board:actions':
+        state.actions = message.actions;
+        if (state.initialized) notify(actionsListeners, state.actions);
+        break;
+      case 'board:run-waits':
+        // While nobody looks at the tile the answer takes as long as that.
+        if (message.waiting !== true) waitFor(message.id);
+        else if (running.has(message.id)) window.clearTimeout(/** @type {{ timer: number }} */ (running.get(message.id)).timer);
+        break;
+      case 'board:run-result':
+      case 'board:start-result':
+        ran(message);
+        break;
       case 'board:set-data-waits': {
         var held = pending.get(message.id);
         if (held) held.wait(message.waiting === true);

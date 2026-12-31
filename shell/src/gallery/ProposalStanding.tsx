@@ -13,7 +13,9 @@ export function ProposalStanding({ proposal, className, children }: { proposal: 
   const admin = useAccount()?.admin === true;
   return (
     <div className={className} data-testid="proposal" data-state={proposal.state} data-proposal={proposal.id}>
-      <p role="status">{proposalStateText(proposal.state, admin)}</p>
+      <p role="status">
+        {t('Version {version}.', { version: proposal.version })} {proposalStateText(proposal.state, admin)}
+      </p>
       {proposal.galleryHas !== null && (
         <p className="gallery-proposal-reason" data-testid="gallery-has">
           {t('It could not be sent: the gallery has version {version} of it already. Propose it again as the next version.', { version: proposal.galleryHas })}

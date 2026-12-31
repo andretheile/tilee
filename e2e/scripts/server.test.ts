@@ -1,0 +1,767 @@
+// The ready server's program (scripts/server), run for real with bash on a machine of stand-ins: what it asks,
+// what it writes into .env for each way to be reached, and that it changes nothing or goes back when something
+// is not as it should be. That a Tilee really comes up from it, with real images and a browser, is a journey
+// (e2e/journeys/tests/ready.spec.ts).
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanupTmp, ROOT } from './support/docker.ts';
+import { flowing, Machine } from './support/machine.ts';
+
+afterEach(() => cleanupTmp());
+
+const lines = (machine: Machine) => machine.calls().map(({ name, args }) => [name, ...args].join(' '));
+/** At home, only in the home network, as ann. */
+const HOME = ['1', '3', '', 'ann', ''];
+
+// It reads the machine's memory from /proc, and runs in a container, which is always Linux.
+describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
+  describe('the container somebody starts', () => {
+    it('makes the volume and starts itself again: on the machine\'s network, the volume at its own path, and the settings with it', () => {
+      const machine = new Machine();
+      const { code, out } = machine.run(['invite', 'bob'], [], { TILEE_IMAGES: 'here' }, true);
+      expect(code, out).toBe(0);
+      const calls = machine.calls();
+      expect(calls.map(({ args }) => args.join(' '))).toContain('volume create --label board.role=server tilee');
+      const run = calls.at(-1)!.args;
+      const text = run.join(' ');
+      expect(text).toContain('--network host');
+      expect(text).toContain('--volume /var/lib/docker/volumes/tilee/_data:/var/lib/docker/volumes/tilee/_data');
+      expect(text).toContain('--volume /run/user/1000/docker.sock:/var/run/docker.sock');
+      expect(text).toContain('--env BOARD_DOCKER_SOCKET=/run/user/1000/docker.sock');
+      expect(text).toContain('--env TILEE_IMAGES=here');
+      expect(text).toContain('--env TILEE_LANGUAGE=en');
+      expect(run.slice(-3)).toEqual([`sha256:${'5'.repeat(64)}`, 'invite', 'bob']);
+      // It has what it needs and no more: Docker's socket is power enough.
+      expect(text).not.toMatch(/--privileged|--pid|--cap-add/);
+    });
+
+    it('hands a backup its folder of the machine, and wants its whole path', () => {
+      const machine = new Machine({ volume: 'server' });
+      expect(machine.run(['backup', '/srv/backups'], [], {}, true).code).toBe(0);
+      expect(lines(machine).at(-1)).toContain('--volume /srv/backups:/srv/backups');
+      const { code, out } = machine.run(['backup', 'backups'], [], {}, true);
+      expect(code).toBe(1);
+      expect(flowing(out)).toContain('A folder for backups is a full path of this machine');
+    });
+
+    it.each([
+      ['no Docker', { docker: '' }, 'Docker of this machine cannot be reached'],
+      ['an old Docker', { docker: '24.0.7' }, 'Tilee needs Docker 26 or later, and this machine has 24.0.7'],
+      ['a Docker that limits no memory', { memoryLimit: false }, 'cgroup_enable=memory'],
+      ['somebody else\'s volume of that name', { volume: '' }, 'is not this program\'s. Nothing was changed.'],
+    ])('stops before anything changes: %s', (_, state, words) => {
+      const machine = new Machine(state);
+      const { code, out } = machine.run([], [], {}, true);
+      expect(code).toBe(1);
+      expect(flowing(out)).toContain(words);
+      expect(lines(machine).filter((call) => /docker (run|volume create)/.test(call))).toEqual([]);
+    });
+
+    it('updates with the newest release\'s own program, once its signature is good', () => {
+      const machine = new Machine({ volume: 'server' });
+      expect(machine.run(['update'], [], {}, true).code).toBe(0);
+      const calls = lines(machine);
+      expect(calls).toContain('official-build get --version 9.9.9 server');
+      expect(calls.at(-1)).toMatch(/ board-server:latest update$/);
+      machine.change({ faults: ['signature'] });
+      const { code, out } = machine.run(['update'], [], {}, true);
+      expect(code).toBe(1);
+      expect(flowing(out)).toContain('The newest release was not taken (see above). Nothing was changed.');
+      expect(lines(machine).filter((call) => call.startsWith('docker run'))).toEqual([]);
+    });
+  });
+
+  describe('setting up', () => {
+    it('asks for the language when nobody named one, and remembers it', () => {
+      const machine = new Machine();
+      const first = machine.run([], ['2', ...HOME], { TILEE_LANGUAGE: '' });
+      expect(first.code, first.out).toBe(0);
+      expect(first.out).toContain('Wo steht dieser Rechner?');
+      expect(first.out).not.toContain('Where is this machine?');
+      expect(machine.run([], ['9'], { TILEE_LANGUAGE: '' }).out).toContain('Was möchtest du?');
+    });
+
+    // [what is typed after "At home" or "At a provider", what .env then says]
+    const WAYS = {
+      'the home network alone': {
+        typed: ['1', '3', '', 'ann', ''],
+        env: { COMPOSE_FILE: 'compose.yaml', BIND_ADDRESS: '0.0.0.0', PUBLIC_ORIGIN: 'http://192.168.1.20:4400', WIDGET_ORIGIN: 'http://192.168.1.20:4401' },
+      },
+      'this machine alone': {
+        typed: ['1', '4', 'ann', ''],
+        env: { COMPOSE_FILE: 'compose.yaml', BIND_ADDRESS: '127.0.0.1', PUBLIC_ORIGIN: 'http://localhost:4400', WIDGET_ORIGIN: 'http://localhost:4401' },
+      },
+      'a name of the router\'s': {
+        typed: ['1', '2', 'https://Abc.MyFritz.example/', 'ann', ''],
+        env: { COMPOSE_FILE: 'compose.yaml:compose.proxy.yaml:compose.one-name.yaml', BOARD_HOST: 'abc.myfritz.example', WIDGET_HOST: 'abc.myfritz.example:8443' },
+      },
+      'a server with one name': {
+        typed: ['2', '1', 'tilee.example.org', '', 'ann', ''],
+        env: { COMPOSE_FILE: 'compose.yaml:compose.proxy.yaml:compose.one-name.yaml', BOARD_HOST: 'tilee.example.org', WIDGET_HOST: 'tilee.example.org:8443' },
+      },
+      'a server with two names': {
+        typed: ['2', '1', 'tilee.example.org', 'tiles.example.net', 'ann', ''],
+        env: { COMPOSE_FILE: 'compose.yaml:compose.proxy.yaml', BOARD_HOST: 'tilee.example.org', WIDGET_HOST: 'tiles.example.net' },
+      },
+      'a server without a name': {
+        typed: ['2', '2', '10.0.0.7', '8.8.4.4', 'ann', ''],
+        env: { COMPOSE_FILE: 'compose.yaml:compose.proxy.yaml:compose.one-name.yaml:compose.address.yaml', BOARD_HOST: '8.8.4.4', WIDGET_HOST: '8.8.4.4:8443' },
+      },
+      'Tailscale\'s tunnel': {
+        typed: ['1', '1', 'ann', ''],
+        env: { COMPOSE_FILE: 'compose.yaml:compose.tailscale.yaml', BOARD_HOST: 'tilee.example.ts.net', WIDGET_HOST: 'tilee.example.ts.net:8443' },
+      },
+    };
+    const NAMES = { 'tilee.example.ts.net': ['203.0.113.1'], 'abc.myfritz.example': ['8.8.8.8'], 'tilee.example.org': ['8.8.8.8'] };
+    it.each(Object.entries(WAYS).flatMap(([way, wanted]) => (['en', 'de'] as const).map((language) => ({ way, language, ...wanted }))))('$way, in $language', ({ typed, env, language }) => {
+      const machine = new Machine({ names: NAMES });
+      const { code, out } = machine.run([], typed, { TILEE_LANGUAGE: language });
+      expect(code, out).toBe(0);
+      const { COMPOSE_FILE, BIND_ADDRESS, PUBLIC_ORIGIN, WIDGET_ORIGIN, BOARD_HOST, WIDGET_HOST, ...others } = machine.settings();
+      expect({ COMPOSE_FILE, BIND_ADDRESS, PUBLIC_ORIGIN, WIDGET_ORIGIN, BOARD_HOST, WIDGET_HOST }).toEqual({ BIND_ADDRESS: undefined, PUBLIC_ORIGIN: undefined, WIDGET_ORIGIN: undefined, BOARD_HOST: undefined, WIDGET_HOST: undefined, ...env });
+      // Workspaces are made by themselves, sleep, and go with their account.
+      expect(others).toMatchObject({ ADMINS: 'ann', PROVISIONER_SOCKET: '/run/board-provision/hub.sock', PROVISION_SLEEP: 'on', PROVISION_REMOVE: 'on' });
+      expect(others.PROVISION_MEMORY_BUDGET).toMatch(/^\d+m$/);
+      // Every file it names is one the release has.
+      for (const file of env.COMPOSE_FILE.split(':')) expect(fs.existsSync(path.join(ROOT, file)), file).toBe(true);
+      expect(fs.statSync(path.join(machine.folder, '.env')).mode & 0o777).toBe(0o600);
+      expect(out).toContain('https://tilee.example.org/join#made-up');
+      expect(out).toContain('[a picture]');
+      expect(flowing(out)).toContain(language === 'de' ? 'Tilee läuft. Dieser Link ist dein eigener Zugang' : 'Tilee runs. This link is your own way in');
+      const calls = lines(machine);
+      expect(calls.indexOf('official-build get hub provisioner workspace')).toBeLessThan(calls.indexOf('up --no-build'));
+      expect(calls).toContain('docker exec board-hub tilee-hub admin invite --handle ann');
+    });
+
+    it('through the tunnel: waits for the sign-in and the leave for it, and says how the way in never ends', () => {
+      const machine = new Machine({ tunnel: { running: false, name: 'tilee.example.ts.net', expiry: '2027-06-26T10:00:00Z', open: [], refuses: 1 } });
+      const { code, out } = machine.run([], ['1', '1', 'ann', '', 'y']);
+      expect(code, out).toBe(0);
+      expect(out).toContain('https://login.example.org/f/1');
+      expect(flowing(out)).toContain('choose "Disable key expiry"');
+      expect(flowing(out)).toContain('✓ Tilee is reachable from everywhere: https://tilee.example.ts.net');
+      expect(flowing(out)).toContain('Your address is getting ready. That takes 10 to 20 minutes.');
+      expect(out).toContain('✓ Its entrances let people in: 3 of 3');
+      const calls = lines(machine);
+      expect(calls).toContain('docker exec board-tailscale tailscale funnel --bg --yes --https=443 http://hub:4400');
+      expect(calls).toContain('docker exec board-tailscale tailscale funnel --bg --yes --https=8443 http://hub:4401');
+      expect(machine.state.tunnel.open).toEqual(['443', '8443']);
+      expect(flowing(machine.run(['check']).out)).toContain('! The way in ends on 2027-06-26.');
+    });
+
+    it('through the tunnel: tries each computer that the name leads to, and says when only some of them let people in', () => {
+      const machine = new Machine({ hangUp: ['203.0.113.2'] });
+      const some = machine.run([], ['1', '1', 'ann', '']);
+      expect(some.code, some.out).toBe(0);
+      expect(flowing(some.out)).toContain("! Tilee is reachable at https://tilee.example.ts.net, but not through each of Tailscale's entrances yet.");
+      expect(some.out).not.toContain('from everywhere: ');
+      expect(some.out).toContain('https://tilee.example.org/join#made-up');
+      const tried = lines(machine).filter((line) => line.startsWith('curl ') && line.includes('--resolve'));
+      for (const at of ['203.0.113.1', '203.0.113.2', '203.0.113.3']) expect(tried.some((line) => line.includes(`tilee.example.ts.net:443:${at} `)), at).toBe(true);
+      for (const there of ['https://tilee.example.ts.net/api/health', 'https://tilee.example.ts.net:8443/']) expect(tried.some((line) => line.endsWith(there)), there).toBe(true);
+
+    });
+
+    it('through the tunnel: says when none of its computers lets anybody in', () => {
+      const none = new Machine({ hangUp: ['203.0.113.1', '203.0.113.2', '203.0.113.3'] }).run([], ['1', '1', 'ann', '']);
+      expect(none.code).toBe(1);
+      expect(flowing(none.out)).toContain('✗ https://tilee.example.ts.net cannot be reached yet.');
+      expect(flowing(none.out)).toContain('Keep this link: it is your own way in, and opens as soon as that address works.');
+    });
+
+    it('through the tunnel: does not wait for a machine that was taken off the list at Tailscale', () => {
+      const machine = new Machine();
+      expect(machine.run([], ['1', '1', 'ann', '']).code).toBe(0);
+      machine.change({ hangUp: ['203.0.113.1', '203.0.113.2', '203.0.113.3'], tunnel: { ...machine.state.tunnel, running: false } });
+      const { code, out } = machine.run(['check'], [], { TILEE_PATIENCE: '3600' });
+      expect(code).toBe(1);
+      expect(flowing(out)).toContain('✗ Tailscale no longer knows this computer, so nobody gets in from outside. Sign it in again with the command setup.');
+    });
+
+    it('says where a name leads when that is not here, and takes it only on a yes', () => {
+      const machine = new Machine({ address: '8.8.4.4', names: { 'old.example.org': ['8.8.8.8'], 'tilee.example.org': ['8.8.4.4'] } });
+      const { code, out } = machine.run([], ['', '1', 'no name', 'new.example.org', 'n', 'old.example.org', '', 'tilee.example.org', '', 'ann', '']);
+      expect(code, out).toBe(0);
+      expect(out).toContain('That is no such name.');
+      expect(out).toContain('new.example.org leads nowhere yet: it needs an entry (A) with 8.8.4.4.');
+      expect(out).toContain('old.example.org leads to 8.8.8.8, and this machine is 8.8.4.4.');
+      expect(machine.settings().BOARD_HOST).toBe('tilee.example.org');
+    });
+
+    it('takes only a user name that the server takes too', () => {
+      const machine = new Machine();
+      const { code, out } = machine.run([], ['1', '3', '', 'Ann Example', '-ann', 'local', 'ANN', '']);
+      expect(code, out).toBe(0);
+      expect(out.match(/Only a to z/g)).toHaveLength(3);
+      expect(machine.settings().ADMINS).toBe('ann');
+    });
+
+    it('leaves networks alone that the machine is in already', () => {
+      const machine = new Machine({ routes: ['192.168.240.0/20', '10.0.0.0/9'], subnets: ['172.28.0.0/24'] });
+      expect(machine.run([], HOME).code).toBe(0);
+      const { HUB_NETWORK_SUBNET, CADDY_ADDRESS, PROVISION_SUBNETS } = machine.settings();
+      expect(HUB_NETWORK_SUBNET).toBe('10.213.0.0/24');
+      expect(CADDY_ADDRESS).toBe('10.213.0.250');
+      expect(PROVISION_SUBNETS).toBe('10.128.0.0/16');
+    });
+
+    it.each([
+      ['a port that is taken', { listening: [443], names: NAMES }, ['2', '1', 'tilee.example.org', '', 'ann', ''], 'Another program on this machine uses port 443'],
+      ['a Tilee set up from a checkout', { hub: '/home/ann/tilee' }, HOME, 'A Tilee runs on this machine already, set up from /home/ann/tilee.'],
+      ['a signature that is not good', { faults: ['signature'] }, HOME, 'Fetching Tilee and checking its signature … that did not work:'],
+      ['nobody who answers', {}, ['1'], 'There is nobody to answer. Start it with docker run -it'],
+    ])('starts nothing: %s', (_, state, typed, words) => {
+      const machine = new Machine(state);
+      const { code, out } = machine.run([], typed);
+      expect(code).toBe(1);
+      expect(flowing(out)).toContain(words);
+      expect(lines(machine)).not.toContain('up --no-build');
+      expect(fs.existsSync(path.join(machine.folder, '.ready'))).toBe(false);
+    });
+
+    it('starts from the first question again after a start that failed', () => {
+      const machine = new Machine({ faults: ['up'] });
+      const failed = machine.run([], HOME);
+      expect(failed.code).toBe(1);
+      expect(failed.out).toContain('the hub does not start');
+      machine.change({ faults: [] });
+      const { code, out } = machine.run([], HOME);
+      expect(code, out).toBe(0);
+      expect(out).toContain('Where is this machine?');
+    });
+  });
+
+  /** A machine on which a Tilee is set up in the home network. */
+  const setUp = (state = {}) => {
+    const machine = new Machine(state);
+    const { code, out } = machine.run([], HOME);
+    expect(code, out).toBe(0);
+    machine.change({ accounts: ['ann'] });
+    machine.calls();
+    return machine;
+  };
+
+  describe('changing how people get to it', () => {
+    const NAME = ['2', '1', 'tilee.example.org', '', ''];
+    const names = { 'tilee.example.org': ['8.8.8.8'] };
+
+    it('stops the old way, starts the new one, and keeps what the operator added', () => {
+      const machine = setUp({ names });
+      fs.appendFileSync(path.join(machine.folder, '.env'), 'PASSKEYS=on\n');
+      fs.writeFileSync(path.join(machine.folder, '.env'), machine.read('.env').replace(/^COMPOSE_FILE=.*$/m, 'COMPOSE_FILE=compose.yaml:compose.mail.yaml'));
+      const { code, out } = machine.run(['setup'], NAME);
+      expect(code, out).toBe(0);
+      expect(machine.settings()).toMatchObject({ COMPOSE_FILE: 'compose.yaml:compose.proxy.yaml:compose.one-name.yaml:compose.mail.yaml', BOARD_HOST: 'tilee.example.org', PASSKEYS: 'on', ADMINS: 'ann' });
+      expect(machine.settings().PUBLIC_ORIGIN).toBeUndefined();
+      const calls = lines(machine);
+      expect(calls.indexOf('docker compose --env-file .env.before down')).toBeLessThan(calls.indexOf('up --no-build'));
+      expect(flowing(out)).toContain('People find it at https://tilee.example.org from now on (before: http://192.168.1.20:4400).');
+      // Nobody is asked who they are, and nobody is invited.
+      expect(calls.join('\n')).not.toContain('admin invite');
+    });
+
+    it('changes nothing when Compose does not take the new way with a file of the operator\'s', () => {
+      const machine = setUp({ names });
+      const before = machine.read('.env');
+      machine.change({ faults: ['compose'] });
+      const { code, out } = machine.run(['setup'], NAME);
+      expect(code).toBe(1);
+      expect(out).toContain('service "extra" depends on undefined service');
+      expect(flowing(out)).toContain('Nothing was changed.');
+      expect(machine.read('.env')).toBe(before);
+      expect(machine.state.hub).toBe(machine.folder);
+    });
+
+    it('goes back to how it was when the new way does not get up', () => {
+      const machine = setUp({ names });
+      const before = machine.read('.env');
+      machine.change({ faults: ['up'] });
+      const { code, out } = machine.run(['setup'], NAME);
+      expect(code).toBe(1);
+      expect(out).toContain('Going back to how it was');
+      expect(machine.read('.env')).toBe(before);
+      expect(lines(machine).filter((call) => call === 'up --no-build')).toHaveLength(2);
+    });
+  });
+
+  describe('looking after it', () => {
+    it('wants to be set up first', () => {
+      const { code, out } = new Machine().run(['check']);
+      expect(code).toBe(1);
+      expect(flowing(out)).toContain('Tilee is not set up on this machine yet.');
+    });
+
+    it('check: all is well, and a newer version is there', () => {
+      const { code, out } = setUp().run(['check']);
+      expect(code, out).toBe(0);
+      expect(out).toContain('✓ The server runs (0.7.0)');
+      expect(out).toContain('✓ Workspaces are made by themselves');
+      expect(out).toContain('✓ Tilee answers at http://192.168.1.20:4400');
+      expect(out).toContain('! Version 9.9.9 is out: you get it with the command update');
+    });
+
+    it('check: says why there is no certificate, in the certificate authority\'s words', () => {
+      const machine = new Machine({ names: { 'tilee.example.org': ['8.8.8.8'] } });
+      expect(machine.run([], ['2', '1', 'tilee.example.org', '', 'ann', '']).code).toBe(0);
+      const log = [
+        { level: 'info', msg: 'serving' },
+        { level: 'error', error: 'HTTP 400', problem: { detail: '203.0.113.10: Timeout during connect\u001b[31m (likely firewall problem)' } },
+      ];
+      machine.change({ inside: false, caddy: true, log: log.map((entry) => JSON.stringify(entry)).join('\n') });
+      const { code, out } = machine.run(['check'], [], { TILEE_LANGUAGE: 'de' });
+      expect(code).toBe(1);
+      expect(flowing(out)).toContain('✗ Für https://tilee.example.org gibt es noch kein Zertifikat, also kommt niemand herein.');
+      expect(out).toContain('203.0.113.10: Timeout during connect');
+      // Words from outside do nothing to the terminal.
+      expect(out).not.toContain('\u001b');
+    });
+
+    it('invitations and passwords, as a link and as a picture', () => {
+      const machine = setUp();
+      const invited = machine.run(['invite', 'bob']);
+      expect(invited.code, invited.out).toBe(0);
+      expect(invited.out).toContain('/join#made-up');
+      expect(invited.out).toContain('[a picture]');
+      expect(machine.run(['password', 'ann']).out).toContain('/reset#made-up');
+      expect(lines(machine)).toEqual(expect.arrayContaining(['docker exec board-hub tilee-hub admin invite --handle bob', 'docker exec board-hub tilee-hub admin reset-password ann']));
+      expect(machine.run(['password', 'nobody']).code).toBe(1);
+      expect(machine.run(['invite', 'Bob; id']).code).toBe(1);
+    });
+
+    it('a link that was lost is made anew, for whoever set it up first of all', () => {
+      const machine = setUp();
+      expect(machine.run(['invite', 'bob']).code).toBe(0);
+      const again = machine.run(['invite', 'bob']);
+      expect(again.code, again.out).toBe(0);
+      expect(lines(machine)).toContain('docker exec board-hub tilee-hub admin invite --handle bob --anew');
+      expect(flowing(machine.run(['invite', 'ann']).out)).toContain('There is no invitation for ann: somebody has that name already');
+
+      // Nobody has an account yet, and ann's own link, which the set-up showed, is gone.
+      machine.change({ accounts: [] });
+      const { code, out } = machine.run([], ['1']);
+      expect(code, out).toBe(0);
+      expect(flowing(out)).toContain('is at http://192.168.1.20:4400. You have no account there yet. What next?');
+      expect(out).toContain('Make my own account: ann');
+      expect(flowing(out)).toContain('This link is your own way in: open it, and choose a password. An earlier one leads nowhere now.');
+      expect(out).toContain('/join#made-up');
+      expect(machine.run([], ['1'], { TILEE_LANGUAGE: 'de' }).out).toContain('Mein eigenes Konto anlegen: ann');
+      machine.change({ accounts: ['ann'] });
+      expect(machine.run([], ['1']).out).not.toContain('Make my own account');
+    });
+
+    it('a server that cannot make a lost link anew yet is updated first', () => {
+      const machine = setUp({ faults: ['anew'] });
+      machine.change({ accounts: [] });
+      const stuck = machine.run([], ['1']);
+      expect(stuck.code).toBe(1);
+      expect(flowing(stuck.out)).toContain('Your link could not be made (see server.log). Try it again.');
+      machine.release('0.7.1');
+      const { code, out } = machine.run([], ['2'], { TILEE_IMAGES: 'here' });
+      expect(code, out).toBe(1);
+      expect(flowing(out)).toContain('Your server is updated for that first.');
+      expect(flowing(out)).toContain('From version 0.7.0 to 0.7.1.');
+      machine.change({ faults: [] });
+      const own = machine.run(['update'], [], { TILEE_IMAGES: 'here' });
+      expect(own.code, own.out).toBe(0);
+      expect(flowing(own.out)).toContain('This link is your own way in');
+    });
+
+    it('ai: gives a person\'s OpenCode a key, and has the workspace take notice unless it is at work', () => {
+      const machine = setUp();
+      const { code, out } = machine.run(['ai', 'ann'], ['', 'sk or', 'sk-or-made-up']);
+      expect(code, out).toBe(0);
+      const calls = lines(machine);
+      // The key is on no command line, where every program of the machine could read it.
+      expect(calls.filter((call) => call.startsWith('ws '))).toEqual(['ws ann --as opencode /opt/board/runner/exec/board-opencode-login keep-key']);
+      expect(calls.join('\n')).not.toContain('sk-or-made-up');
+      expect(machine.state.typed).toBe('openrouter sk-or-made-up\n');
+      expect(calls).toContain('docker restart board-ws-ann');
+      expect(flowing(out)).toContain('OpenCode is connected for ann.');
+      machine.change({ busy: true });
+      // What a provider wants beside a key OpenCode asks itself.
+      expect(flowing(machine.run(['ai', 'ann'], ['6']).out)).toContain('The workspace is at work just now');
+      const more = lines(machine);
+      expect(more).toContain('ws ann --as opencode opencode auth login');
+      expect(more).not.toContain('docker restart board-ws-ann');
+    });
+
+    it('backup: into the folder somebody names, with everyone\'s files', () => {
+      const machine = setUp();
+      const target = path.join(machine.folder, '../disk');
+      expect(machine.run(['backup', target]).code).toBe(0);
+      expect(flowing(machine.run(['backup']).out)).toContain('on the same disk as Tilee');
+      expect(lines(machine).filter((call) => call.startsWith('backup'))).toEqual([`backup ${target} --files`, `backup ${machine.folder}/backups --files`]);
+    });
+
+    it('the menu does the same as the commands', () => {
+      const machine = setUp();
+      const { code, out } = machine.run([], ['3', 'ann']);
+      expect(code, out).toBe(0);
+      expect(out).toContain('Your Tilee 0.7.0 is at http://192.168.1.20:4400.');
+      expect(out).toContain('/reset#made-up');
+      expect(machine.run([], ['10']).code).toBe(0);
+    });
+
+    it('knows no other commands, and names its own', () => {
+      const { code, out } = setUp().run(['uninstall']);
+      expect(code).toBe(1);
+      expect(flowing(out)).toContain('The commands: setup, check, invite, password, ai, update, backup, remove, shell.');
+    });
+  });
+
+  describe('deleting it', () => {
+    const REMOVE = ['remove'];
+    const wsOf = (handle: string, machine = 'main') => ({ 'board.workspace': handle, 'board.provisioned': machine });
+    /** What such a server has in Docker, beside what is somebody else's there. */
+    const full = (state = {}) => {
+      const machine = setUp(state);
+      const own = { 'com.docker.compose.project.working_dir': machine.folder };
+      const ours = {
+        container: { 'board-hub': own, 'board-extra-1': own, 'board-provisioner': { 'board.role': 'provisioner' }, 'board-ws-ann': wsOf('ann'), 'board-ws-bob': { 'board.workspace': 'bob' } },
+        volume: {
+          'board-hub-data': {}, 'board-provision': {}, 'board-provisioner-state': {}, 'board-provisioner-token': {}, 'board-tailscale': {}, 'board-caddy-data': {},
+          'board-ws-ann-repo': wsOf('ann'), 'board-ws-ann-home': wsOf('ann'), 'board-ws-ann-db': wsOf('ann'), 'board-ws-ann-files': wsOf('ann'), 'board-ws-gone-files': wsOf('gone'),
+          'board-aside-ann-repo': { 'board.aside': 'ann' },
+        },
+        network: { 'board-hub-net': {}, 'board-ws-ann': wsOf('ann') },
+        image: {
+          'board-hub:latest': {}, 'board-provisioner:latest': {}, 'board-workspace:latest': {}, 'ghcr.io/andretheile/tilee-hub:0.6.9': {}, 'ghcr.io/andretheile/tilee-hub:0.6.8': {},
+          [`ghcr.io/andretheile/tilee-workspace@sha256:${'7'.repeat(64)}`]: {}, 'caddy:2.11-alpine': {},
+        },
+      };
+      const others = {
+        container: { nextcloud: {}, 'board-ws-thea': wsOf('thea', 'second'), 'tilee-try-ws-ann': wsOf('ann'), 'other-hub': { 'com.docker.compose.project.working_dir': '/srv/other' } },
+        volume: { photos: {}, 'board-ws-thea-db': wsOf('thea', 'second'), 'board-ws-notes': {}, 'try-ann-db': wsOf('ann') },
+        network: { 'board-ws-thea': wsOf('thea', 'second'), home: {} },
+        image: { 'nextcloud:32': {}, 'tilee-try:latest': {}, 'board-games:latest': {} },
+      };
+      const both = (kind: keyof typeof ours) => ({ ...ours[kind], ...others[kind] });
+      machine.change({ objects: { container: both('container'), volume: both('volume'), network: both('network'), image: both('image') } });
+      return { machine, others };
+    };
+
+    it('takes all that is this server\'s and nothing else, and its own folder last', () => {
+      const { machine, others } = full();
+      const { code, out } = machine.run(REMOVE, ['1', 'delete']);
+      expect(code, out).toBe(0);
+      expect(flowing(out)).toContain('the boards, files, chats and tiles of everybody (ann)');
+      expect(flowing(out)).toContain('Your Tilee is deleted.');
+      expect(machine.state.objects).toEqual(others);
+      const calls = lines(machine);
+      // The provisioner would make a workspace anew.
+      expect(calls.findIndex((call) => call.startsWith('docker container stop') && call.endsWith('board-provisioner'))).toBeLessThan(calls.findIndex((call) => call.startsWith('docker container rm')));
+      expect(calls.at(-1)).toMatch(/^docker run --detach --rm --pull never --network none .* sh tilee$/);
+      expect(flowing(out)).toContain('This program itself goes with: docker image rm ghcr.io/andretheile/tilee-server');
+    });
+
+    it.each([
+      ['whoever wants a backup first', ['2']],
+      ['whoever keeps it', ['3']],
+      ['whoever presses Enter alone', ['']],
+      ['anything but the word', ['1', 'yes']],
+      ['no word at all', ['1', '']],
+    ])('deletes nothing for %s', (_, typed) => {
+      const { machine } = full();
+      const before = machine.state.objects;
+      const { code, out } = machine.run(REMOVE, typed);
+      expect(code, out).toBe(0);
+      expect(flowing(out)).toContain('Nothing was deleted.');
+      expect(machine.state.objects).toEqual(before);
+      expect(lines(machine).filter((call) => /docker (run|compose|container (rm|stop))/.test(call))).toEqual([]);
+    });
+
+    it('says so when some of it stays, for another try', () => {
+      const { machine } = full();
+      machine.change({ faults: ['stays board-hub-data'] });
+      const { code, out } = machine.run(REMOVE, ['1', 'delete']);
+      expect(code).toBe(1);
+      expect(flowing(out)).toContain('Some of it is still there. Try it again.');
+      expect(lines(machine).some((call) => call.startsWith('docker run'))).toBe(false);
+      // The menu still offers it.
+      expect(fs.existsSync(path.join(machine.folder, '.ready'))).toBe(true);
+    });
+
+    const talking = { TILEE_TALK: '1', TILEE_BRINGS_AI: '1', TILEE_LANGUAGE: 'de' };
+    it('in a window: backs up first, has the model deleted, and leaves the last image to the installer', () => {
+      const { machine, others } = full({ computers: ["Ann's PC", ''] });
+      const { code, out } = machine.run([], ['9', '1', '/home/ann/Tilee Backups/1.tar', 'löschen', 'y'], talking);
+      expect(code, out).toBe(0);
+      const events = out.trim().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>);
+      expect(events.filter((event) => event.type === 'question').map((event) => event.kind)).toEqual(['choose', 'choose', 'take', 'text', 'ai']);
+      expect(events.find((event) => event.kind === 'ai')).toMatchObject({ text: 'remove', server: 'http://192.168.1.20:4400' });
+      expect(events.at(-1)).toEqual({ type: 'gone' });
+      expect(out).not.toContain("Ann's PC");
+      expect(machine.state.objects).toEqual(others);
+    });
+
+    it.each([
+      ['a backup that nobody took', ['9', '1', '']],
+      ['a model that would stay', ['9', '2', 'löschen', '', 'n']],
+    ])('in a window: deletes nothing after %s', (_, typed) => {
+      const { machine } = full({ computers: ["Ann's PC"] });
+      const before = machine.state.objects;
+      const { code, out } = machine.run([], typed, talking);
+      expect(code, out).toBe(1);
+      expect(machine.state.objects).toEqual(before);
+    });
+
+    it.each([
+      ['that is another one', 'elsewhere', ["Ann's PC"], "Eine KI kam von Ann's PC."],
+      ['there are more than this one', 'y', ["Ann's PC\nStudio\nLoft", 'Studio\nLoft'], 'Eine KI kam von Studio, Loft.'],
+    ])('in a window: names the computers that still have a model when %s', (_, answers, computers, says) => {
+      const { machine, others } = full({ computers });
+      const { code, out } = machine.run([], ['9', '2', 'löschen', answers], talking);
+      expect(code, out).toBe(0);
+      expect(out).toContain(says);
+      expect(machine.state.objects).toEqual(others);
+    });
+
+    it('through the tunnel: takes the machine out of its account, and says what is left to do there', () => {
+      const machine = new Machine();
+      expect(machine.run([], ['1', '1', 'ann', '']).code).toBe(0);
+      machine.change({ objects: { container: { 'board-tailscale': { 'com.docker.compose.project.working_dir': machine.folder } }, volume: {}, network: {}, image: {} } });
+      const { code, out } = machine.run(REMOVE, ['1', 'DELETE']);
+      expect(code, out).toBe(0);
+      expect(lines(machine)).toContain('docker exec board-tailscale tailscale logout');
+      expect(flowing(out)).toContain('open https://login.tailscale.com/admin/machines, press the three dots beside "tilee" and choose "Remove".');
+    });
+  });
+
+  // With TILEE_TALK=1, for the installer's window (crates/installer).
+  describe('speaking with a program', () => {
+    interface Said { type: string; text?: string; kind?: string; default?: string; answers?: string[]; url?: string; picture?: string; pictures?: string[]; steps?: string[]; parts?: string[]; of?: string }
+    const said = (out: string) => out.trim().split('\n').map((line) => JSON.parse(line) as Said);
+    const talking = { TILEE_TALK: '1' };
+
+    it('says everything as lines of JSON, and takes the same answers', () => {
+      const machine = new Machine();
+      const { code, out } = machine.run([], ['1', 'ann', ''], { ...talking, TILEE_LANGUAGE: 'de', TILEE_PERSON: 'Ann Example' });
+      expect(code, out).toBe(0);
+      const events = said(out);
+      const questions = events.filter((event) => event.type === 'question');
+      // Whoever clicks is at home, and what they are called there is a good guess. Before Tailscale's own pages take over, it
+      // is explained what they are for.
+      expect(questions[0]).toMatchObject({ kind: 'choose', text: 'Wie kommen alle zu deinem Tilee?', default: '1', answers: [expect.stringMatching(/^Von überall, durch den Tunnel/), expect.stringMatching(/Router/), expect.stringMatching(/^Nur in deinem Heimnetz/), expect.stringMatching(/^Nur auf diesem Rechner/)] });
+      expect(questions[1]?.default).toBe('annexample');
+      expect(questions.map((question) => question.kind)).toEqual(['choose', 'text', 'next']);
+      const explained = events.findIndex((event) => event.type === 'explain');
+      expect(events[explained]).toMatchObject({ of: 'tailscale', pictures: [expect.any(String), expect.any(String), expect.any(String)], steps: expect.arrayContaining([expect.stringContaining('Connect')]) });
+      expect(explained).toBeLessThan(events.findIndex((event) => event.type === 'link'));
+      expect(events.find((event) => event.type === 'wait')).toMatchObject({ text: 'Deine Adresse wird eingerichtet. Das dauert 10 bis 20 Minuten', parts: ['✓ Tilee läuft auf diesem Rechner', '✓ Der Name ist im Internet bekannt', '✓ Seine Eingänge lassen alle herein: 3 von 3'] });
+      expect(events.filter((event) => event.type === 'waited')).toHaveLength(1);
+      // Tailscale's own words are left out, but for its link.
+      expect(events.filter((event) => event.type === 'link')).toEqual([
+        { type: 'link', url: 'https://login.example.org/a/1', picture: '[a picture]' },
+        { type: 'link', url: 'https://tilee.example.org/join#made-up', picture: '[a picture]' },
+      ]);
+      const steps = events.filter((event) => ['step', 'done', 'failed'].includes(event.type));
+      expect(steps.map((event) => event.type).join(' ')).toMatch(/^(step done ?)+$/);
+      // A window has no commands to type.
+      const words = events.map((event) => event.text ?? '').join('\n');
+      expect(words).toContain('OpenCode nimmt Schlüssel vieler Anbieter');
+      expect(words).not.toMatch(/Befehl|shell|docker run/);
+      expect(machine.settings().BOARD_HOST).toBe('tilee.example.ts.net');
+    });
+
+    it('a step that fails ends with the last words of its program, and every character stays harmless', () => {
+      const machine = new Machine({ faults: ['up'] });
+      const { code, out } = machine.run([], ['3', 'ann'], talking);
+      expect(code).toBe(1);
+      const events = said(out);
+      expect(events.at(-1)?.type).toBe('failed');
+      expect(events.at(-1)?.text).toContain('the hub does not start');
+      machine.change({ faults: [], hub: machine.folder, log: 'a "quoted" \\ word\u001b[31m\ttoo' });
+      fs.writeFileSync(path.join(machine.folder, '.ready'), '');
+      machine.change({ faults: ['unhealthy'] });
+      const words = said(machine.run(['check'], [], talking).out);
+      expect(words.find((event) => event.type === 'output')?.text?.trim()).toBe('a "quoted" \\ word[31m too');
+    });
+
+    it('the menu has no shell, and the end of the answers is the end', () => {
+      const machine = setUp();
+      const { code, out } = machine.run([], [], talking);
+      expect(code).toBe(1);
+      const [menu] = said(out);
+      expect(menu).toMatchObject({ kind: 'choose', text: 'Your Tilee 0.7.0 is at http://192.168.1.20:4400. What next?' });
+      expect(menu?.answers).toHaveLength(8);
+      const connected = said(machine.run([], ['4', 'ann', '6', 'No such', 'groq', 'gsk-made-up'], talking).out);
+      expect(connected.filter((event) => event.kind === 'secret')).toHaveLength(1);
+      expect(machine.state.typed).toMatch(/^groq /);
+    });
+
+    it('the menu of a later release has the update first, and nothing that the server cannot do yet', () => {
+      const machine = setUp();
+      machine.release('0.7.1');
+      const [menu] = said(machine.run([], [], { ...talking, TILEE_BRINGS_AI: '1' }).out);
+      expect(menu?.text).toBe('Your Tilee 0.7.0 is at http://192.168.1.20:4400. Version 0.7.1 is out. What next?');
+      expect(menu?.answers?.[0]).toBe('Update it');
+      expect(menu?.answers?.filter((answer) => answer === 'Update it')).toHaveLength(1);
+      expect(menu?.answers).toContain('Remove Tilee completely');
+      expect(menu?.answers).not.toContain('This computer as the AI');
+      const { code, out } = machine.run([], ['1'], { TILEE_IMAGES: 'here' });
+      expect(code, out).toBe(0);
+      expect(flowing(out)).toContain('From version 0.7.0 to 0.7.1.');
+      expect(said(machine.run([], [], { ...talking, TILEE_BRINGS_AI: '1' }).out)[0]?.answers).toContain('This computer as the AI');
+    });
+
+    it('a backup is for the program to take, and does not stay in the volume', () => {
+      const machine = setUp();
+      const { code, out } = machine.run(['backup'], ['/home/ann/Tilee Backups/1.tar'], talking);
+      expect(code, out).toBe(0);
+      expect(said(out).find((event) => event.kind === 'take')?.text).toBe('backup-to-take');
+      expect(lines(machine)).toContain(`backup ${machine.folder}/backup-to-take --files`);
+      expect(out).toContain('The backup is in /home/ann/Tilee Backups/1.tar.');
+      expect(fs.existsSync(path.join(machine.folder, 'backup-to-take'))).toBe(false);
+      expect(machine.run(['backup'], [''], talking).code).toBe(1);
+    });
+
+    describe('the AI on this computer', () => {
+      const brings = { ...talking, TILEE_BRINGS_AI: '1' };
+      interface Asks { kind?: string; text?: string; version?: string; model?: string; code?: string }
+      const asked = (out: string) => (said(out) as Asks[]).filter((event) => event.kind === 'ai').map(({ text, version, model, code }) => [text, version, model, code]);
+
+      it('is asked for with the other questions, and connected once the server runs', () => {
+        const machine = new Machine();
+        const { code, out } = machine.run([], ['3', 'ann', 'Qwen3.5-9B', 'y'], brings);
+        expect(code, out).toBe(0);
+        expect(asked(out)).toEqual([['offer', '0.7.0', undefined, undefined], ['connect', '0.7.0', 'Qwen3.5-9B', 'https://tilee.example.org/computer/s3cret']]);
+        const events = said(out).map((event) => event.text ?? '');
+        const at = (words: string) => events.findIndex((text) => text.startsWith(words));
+        expect(at('The AI: Qwen3.5-9B, on this computer.')).toBeGreaterThan(0);
+        expect(at('Is that right?')).toBe(-1);
+        expect(at('Tilee runs. This link')).toBeGreaterThan(events.indexOf('connect'));
+        expect(events.join('\n')).toContain('Nobody has to connect an AI there');
+        expect(lines(machine)).toContain('docker exec board-hub tilee-hub admin model-computer');
+      });
+
+      it.each([
+        ['whoever wants none or has no card for it', [''], ['offer'], '1'],
+        ['an answer that is no name of a model', ['$(id)'], ['offer'], '1'],
+        ['a program that cannot do it', [], [], ''],
+      ])('is left out for %s', (_, typed, calls, TILEE_BRINGS_AI) => {
+        const machine = new Machine();
+        const { code, out } = machine.run([], ['3', 'ann', ...typed], { ...talking, TILEE_BRINGS_AI });
+        expect(code, out).toBe(0);
+        expect(out).toContain('OpenCode takes a key');
+        expect(lines(machine)).not.toContain('docker exec board-hub tilee-hub admin model-computer');
+        expect(asked(out).map(([what]) => what)).toEqual(calls);
+      });
+
+      it('starts nothing when somebody goes back to the start from there', () => {
+        const machine = new Machine();
+        expect(machine.run([], ['3', 'ann'], brings).code).toBe(1);
+        expect(lines(machine)).not.toContain('up --no-build');
+      });
+
+      it.each([['the computer', {}], ['the server', { faults: ['model-computer'] }]])('does not hold up the way in when %s fails', (_, state) => {
+        const { code, out } = new Machine(state).run([], ['3', 'ann', 'Qwen3.5-9B', ''], { ...brings, TILEE_LANGUAGE: 'de' });
+        expect(code, out).toBe(0);
+        expect(out).toContain('Versuche es noch einmal mit „Dieser Rechner als KI“.');
+        expect(out).toContain('/join#made-up');
+      });
+
+      it('comes and goes with the menu too', () => {
+        const machine = setUp();
+        const comes = machine.run([], ['4', '1', 'Qwen3.5-4B', 'y'], brings);
+        expect(comes.code, comes.out).toBe(0);
+        expect(said(comes.out)[0]?.answers).toHaveLength(9);
+        expect(asked(comes.out).map(([what]) => what)).toEqual(['choose', 'connect']);
+        const goes = machine.run([], ['4', '2', 'y'], brings);
+        expect(goes.code, goes.out).toBe(0);
+        expect(asked(goes.out)).toEqual([['remove', '0.7.0', undefined, undefined]]);
+        expect(goes.out).toContain('This computer is no longer the AI.');
+        expect(machine.run([], ['4', '2', ''], brings).code).toBe(1);
+      });
+    });
+
+    it('ends without a word, and as it was, when the person goes back to the start', () => {
+      const machine = setUp();
+      const { code, out } = machine.run([], ['4'], talking);
+      expect(code).toBe(1);
+      expect(said(out).map((event) => event.type)).toEqual(['question', 'question']);
+    });
+
+    it('takes the address in the home network from somebody who knows it, and asks when nobody does', () => {
+      const machine = new Machine({ desktop: true });
+      expect(machine.run([], ['3', 'ann'], { ...talking, TILEE_ADDRESS: '192.168.1.77' }).code).toBe(0);
+      expect(machine.settings().PUBLIC_ORIGIN).toBe('http://192.168.1.77:4400');
+      const nonsense = new Machine({ desktop: true }).run([], ['3'], { ...talking, TILEE_ADDRESS: '1; id' });
+      expect(said(nonsense.out).filter((event) => event.type === 'question').at(-1)?.text).toBe("This machine's address in your home network");
+    });
+
+    it('asks a rented server where it stands, as its address says', () => {
+      const { out } = new Machine({ address: '8.8.4.4' }).run([], [], talking);
+      expect(said(out).find((event) => event.type === 'question')).toMatchObject({ text: 'Where is this machine?', default: '2' });
+    });
+
+    it('says what is left to do only where Docker does not start by itself', () => {
+      const words = (TILEE_DOCKER_STARTS: string) => new Machine({ desktop: true }).run([], ['4', 'ann'], { ...talking, TILEE_DOCKER_STARTS }).out;
+      expect(words('')).toContain('Start Docker Desktop when you sign in');
+      expect(words('1')).not.toContain('Start Docker Desktop when you sign in');
+      expect(words('1')).toContain('Let this computer not go to sleep');
+    });
+  });
+
+  describe('an update', () => {
+    it('backs up, checks the signature, and only then changes the server\'s files', () => {
+      const machine = setUp();
+      machine.release('0.8.0');
+      fs.writeFileSync(path.join(machine.folder, 'smtp-password'), 'made up');
+      const { code, out } = machine.run(['update']);
+      expect(code, out).toBe(0);
+      const steps = lines(machine).filter((call) => /^(backup|official-build|up|update-workspaces)\b/.test(call));
+      expect(steps).toEqual([`backup ${machine.folder}/before-update.new`, 'official-build get hub provisioner workspace', 'up --no-build', 'update-workspaces']);
+      expect(JSON.parse(machine.read('package.json')).version).toBe('0.8.0');
+      expect(machine.read('smtp-password')).toBe('made up');
+      expect(fs.existsSync(path.join(machine.folder, 'before-update'))).toBe(true);
+    });
+
+    it('leaves everything as it is without a good signature', () => {
+      const machine = setUp();
+      machine.release('0.8.0');
+      machine.change({ faults: ['signature'] });
+      expect(machine.run(['update']).code).toBe(1);
+      expect(JSON.parse(machine.read('package.json')).version).toBe('0.7.0');
+      expect(lines(machine)).not.toContain('up --no-build');
+    });
+
+    it('has nothing to do on the newest version, but finishes one that was broken off', () => {
+      const machine = setUp();
+      expect(flowing(machine.run(['update']).out)).toContain('This is the newest version already: 0.7.0.');
+      machine.release('0.8.0');
+      machine.change({ faults: ['up'] });
+      expect(machine.run(['update']).code).toBe(1);
+      machine.change({ faults: [] });
+      machine.calls();
+      expect(machine.run(['update']).code).toBe(0);
+      expect(lines(machine)).toContain('up --no-build');
+      expect(flowing(machine.run(['update']).out)).toContain('This is the newest version already: 0.8.0.');
+    });
+
+    it('never goes back to an older version, however well that is signed', () => {
+      const machine = setUp();
+      machine.release('0.7.0-rc.2');
+      expect(flowing(machine.run(['update']).out)).toContain('what was fetched is older: 0.7.0-rc.2.');
+      machine.release('0.6.9');
+      const { code, out } = machine.run(['update']);
+      expect(code, out).toBe(0);
+      expect(flowing(out)).toContain('This server has version 0.7.0, and what was fetched is older: 0.6.9. Nothing was changed.');
+      expect(lines(machine).filter((call) => /^(backup|official-build|up)\b/.test(call))).toEqual([]);
+      machine.release('0.10.0-rc.1');
+      expect(machine.run(['update']).out).toContain('From version 0.7.0 to 0.10.0-rc.1.');
+      machine.release('0.10.0');
+      expect(machine.run(['update']).out).toContain('From version 0.10.0-rc.1 to 0.10.0.');
+    });
+
+    it('says which workspaces are left for later', () => {
+      const machine = setUp();
+      machine.release('0.8.0');
+      machine.change({ faults: ['in-use'] });
+      const { code, out } = machine.run(['update'], [], { TILEE_LANGUAGE: 'de' });
+      expect(code, out).toBe(0);
+      expect(flowing(out)).toContain('Einige Arbeitsbereiche wurden gerade benutzt und blieben, wie sie sind.');
+    });
+  });
+});

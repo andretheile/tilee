@@ -70,7 +70,7 @@ function Paired({ telegram, bot, action: { busy, run }, onUnpaired }: { telegram
         hint={
           <>
             <p>{t('What you write to {bot} there goes to your assistant.', { bot })}</p>
-            {telegram.topics && <p>{t('Each of your tile chats has a topic of its own there; what you write in General goes to the assistant of your board.')}</p>}
+            {telegram.topics && <p>{t('When you open a tile chat, the bot asks you in General whether it gets a topic of its own there; what you write in General goes to the assistant of your board.')}</p>}
           </>
         }
       >

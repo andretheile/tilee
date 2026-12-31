@@ -84,6 +84,14 @@ repository others made, under which licence, and what a copy has to carry.
 - **Licence:** the recordings that the voice was made from are Thorsten Müller's
   [Thorsten-Voice](https://www.thorsten-voice.de/) dataset, given to everybody under CC0 1.0.
 
+### The licence of OpenCode
+
+- **Where:** `docker/opencode/LICENSE`, an unchanged copy from
+  [anomalyco/opencode](https://github.com/anomalyco/opencode). The program itself is not in this repository.
+- **Licence:** MIT. **Copyright:** Copyright (c) 2025 opencode
+- **What a copy carries:** the workspace image that a release publishes has OpenCode in it, and this file
+  in `/opt/board/opencode`.
+
 ## Fetched when installing or building, not in this repository
 
 These are not part of this repository. Each comes under its own licence:
@@ -92,9 +100,12 @@ These are not part of this repository. Each comes under its own licence:
   folder under `node_modules`, and a built image carries them that way too.
 - **The Rust crates** listed in `Cargo.lock`, compiled into the programs under
   `crates/`. Each one names its licence in its own `Cargo.toml`: MIT, Apache 2.0, ISC, Zlib,
-  BSD-2-Clause, BSD-3-Clause, Unicode-3.0, CDLA-Permissive-2.0 or IJG. `cargo tree --edges normal --format '{p} {l}'` lists
-  them. Compiled in with them are the C sources of libwebp (`libwebp-sys`, Copyright 2010 Google Inc.,
-  BSD-3-Clause) and of SQLite (`libsqlite3-sys`), which is in the public domain. This software is based in
+  BSD-2-Clause, BSD-3-Clause, Unicode-3.0, CDLA-Permissive-2.0, IJG or MPL-2.0. `cargo tree --edges normal --format '{p} {l}'` lists
+  them. The one under MPL-2.0 is `option-ext`, unchanged, in Tilee Server for the Mac; its source is on
+  [crates.io](https://crates.io/crates/option-ext). Compiled in with them are the C sources of libwebp (`libwebp-sys`, Copyright 2010 Google Inc.,
+  BSD-3-Clause) and of SQLite (`libsqlite3-sys`), which is in the public domain, and in Tilee Server for Windows the
+  part of Microsoft's WebView2 that finds the browser engine of the system (`webview2-com-sys`, Copyright (C) Microsoft
+  Corporation, BSD-3-Clause). This software is based in
   part on the work of the Independent JPEG Group (`jpeg-encoder`).
 - **The ONNX Runtime** by Microsoft (MIT licence), with which the embedding service computes its model,
   taken from its Python package (`embed/requirements.txt`) while `docker/embed.Dockerfile` is built. Its
@@ -119,4 +130,7 @@ These are not part of this repository. Each comes under its own licence:
   which each carries in its own `*.dist-info` folder in the image.
 - **The base images** named in `docker/*.Dockerfile`, and the Debian packages installed into them.
 - **The coding agents' command-line programs** that `docker/workspace.Dockerfile` installs into the
-  workspace image. Each comes under its vendor's own terms, and a built workspace image contains them.
+  workspace image. Each comes under its vendor's own terms, and a built workspace image contains them. The
+  one that a release publishes has only OpenCode, which is under the MIT licence.
+- **Docker's command-line program and Docker Compose** (Apache License 2.0), copied from Docker's own
+  image into those of the provisioner and of the ready server.

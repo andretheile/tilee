@@ -8,7 +8,7 @@ import type { TileMenuEntry } from './TileMenuPopover.tsx';
 
 /** The commands about what is in a tile, in the order in which its menu has them: the tile's own, and those that areas add. */
 export const TILE_COMMANDS = [
-  'site', 'refresh', 'update', 'setup', 'chat', 'file', 'change', 'script', 'jobs', 'connect', 'project-settings', 'home', 'knows', 'history',
+  'site', 'refresh', 'update', 'setup', 'chat', 'file', 'change', 'script', 'jobs', 'buttons', 'actions', 'connect', 'project-settings', 'home', 'knows', 'history',
 ] as const;
 
 export interface TileCommand extends Omit<TileMenuEntry, 'run'> {
@@ -42,6 +42,10 @@ export interface TileAddition {
   windows?: ReactNode;
   /** Opens the window with the tile's push address: the tile's history leads there. */
   onPush?: () => void;
+  /** Opens the window that starts its jobs, under `button`: a button of the tile's own page may lead there. */
+  onJobs?: (button: HTMLElement) => void;
+  /** Opens the window in which the person allows what its buttons do outside of it: at a press on one before that. */
+  onActions?: () => void;
   /** Opens the window that shares it. */
   onShare?: () => void;
   /** Somebody else sees it: who, for the tooltip of its title and its menu, and the mark in its bar. */

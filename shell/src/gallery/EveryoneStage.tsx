@@ -1,6 +1,7 @@
 // Stage 3 of a copy's way to others: the entry in this server's gallery proposed for the gallery for everyone, or where
 // its proposal stands. A proposal whose send failed because the gallery has the version already waits with that said, and
-// is proposed again here as the next version, which replaces the waiting one.
+// is proposed again here as the next version, which replaces the waiting one. The version named here is the gallery's own,
+// which has nothing to do with how often the tile was offered on this server.
 
 import { LoadingRows } from '../parts/Skeleton.tsx';
 import { t } from '../i18n/index.ts';
@@ -17,7 +18,7 @@ interface Props {
   /** Its entry with its proposal and card; null while it loads. */
   entry: LibraryEntryFull | null;
   loadError: string | null;
-  carried: string | null;
+  carried: unknown;
   working: boolean;
   onPin: () => void;
   onStale: () => void;
@@ -61,7 +62,8 @@ export function ForEveryone({ n, offered, proposal, takeBack, children: propose 
   if (!offered) return stage('later', <p className="share-hint">{t('Public, under an open licence. Possible once it is in this server’s gallery.')}</p>);
   const standing = proposal && <ProposalStanding proposal={proposal} className="copy-proposal" />;
   if (proposal && proposalOpen(proposal)) {
-    const again = proposal.state === 'waiting' && proposal.galleryHas !== null;
+    // One of an older version waits when the newer one could not be proposed with its offer.
+    const again = proposal.state === 'waiting' && (proposal.galleryHas !== null || proposal.entryVersion < offered.version);
     return stage(
       again ? 'open' : 'waits',
       <>

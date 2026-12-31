@@ -831,27 +831,34 @@
 @media (max-width: 720px) {
   :root[data-style='glaze'] .board-bar,
   :root[data-style='glaze'] .board-bar[data-scrolled] {
-    grid-template-rows: minmax(66px, auto) calc((100vw - 21px) / 8);
+    /* The plates reach up to an iPhone's clock; what is on them begins below its blur, 11 pixels of it their own room. */
+    --bar-clock: max(0px, var(--clock-room) - 11px);
+    grid-template-rows: minmax(calc(66px + var(--bar-clock)), auto) calc((100vw - 21px) / 8);
     grid-template-columns: minmax(0, 1fr) auto;
     height: auto;
   }
 
   :root[data-style='glaze'] .board-bar:not(:has(> .ornament)),
   :root[data-style='glaze'] .board-bar[data-scrolled]:not(:has(> .ornament)) {
-    grid-template-rows: minmax(66px, auto);
+    grid-template-rows: minmax(calc(66px + var(--bar-clock)), auto);
   }
 
   :root[data-style='glaze'] .board-bar > .topbar-heading,
   :root[data-style='glaze'] .board-bar:not(:has(> .ornament)) > .topbar-heading {
     grid-column: 1;
     grid-row: 1;
-    padding: 0 0 0 16px;
+    padding: var(--bar-clock) 0 0 16px;
   }
 
   :root[data-style='glaze'] .board-bar > .topbar-actions {
     grid-column: 2;
     grid-row: 1;
-    padding: 0 10px;
+    padding: var(--bar-clock) 10px 0;
+  }
+
+  /* The clock stands on the wall's plain colour, and the plates come out of it. */
+  :root[data-style='glaze'] .board-bar > :is(.topbar-heading, .topbar-actions) {
+    background: linear-gradient(var(--plain), var(--board-surface) var(--bar-clock));
   }
 
   :root[data-style='glaze'] .board-bar > .ornament {

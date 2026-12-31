@@ -1,0 +1,603 @@
+/*
+ * The plain chat: the list at the left and the conversation beside it; on a phone the list lies over the conversation while
+ * it is open.
+ */
+
+.talk {
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--board-surface);
+}
+
+/* What is around the page, an iPhone's clock among it, goes on in the conversation's colour. */
+:root:has(.talk) {
+  --page-edge: var(--board-surface);
+}
+
+/* ---------------------------------------------------------------- the list */
+
+.talk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: calc(max(14px, var(--clock-room)) + env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  background: var(--board-bg);
+}
+
+.talk-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  padding: 0 8px;
+}
+
+.talk-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-strong);
+}
+
+.talk-new {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-pill);
+  background: var(--board-surface);
+  color: var(--board-fg);
+  font: inherit;
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+
+.talk-new:hover {
+  background: color-mix(in srgb, var(--board-fg) 4%, var(--board-surface));
+}
+
+.talk-scroll {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -10px;
+  padding: 4px 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.talk-scroll ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.talk-day {
+  padding: 14px 10px 5px;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+}
+
+.talk-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-l);
+}
+
+.talk-row:hover,
+.talk-row[data-menu] {
+  background: var(--hover);
+}
+
+.talk-row[data-open] {
+  background: color-mix(in srgb, var(--board-fg) 9%, transparent);
+}
+
+.talk-link {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 4px 9px 10px;
+  overflow: hidden;
+  color: var(--board-fg);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.talk-more {
+  flex: none;
+  margin-right: 4px;
+  opacity: 0;
+}
+
+.talk-row:is(:hover, :focus-within, [data-menu]) .talk-more,
+.talk-row[data-open] .talk-more {
+  opacity: 1;
+}
+
+.talk-row-menu {
+  top: calc(100% - 2px);
+  min-width: 170px;
+}
+
+.talk-rename {
+  width: 100%;
+  height: 38px;
+}
+
+.talk-person {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 4px 0 8px;
+  border-top: 1px solid var(--board-border);
+}
+
+.talk-person-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--fw-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.talk-to-board {
+  flex: none;
+  color: var(--board-accent);
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+  text-decoration: none;
+}
+
+.talk-to-board:hover {
+  text-decoration: underline;
+}
+
+/* ---------------------------------------------------------------- the conversation */
+
+.talk-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--board-border);
+}
+
+/* The list has all of it on a wide screen. */
+/* Beside the list the title is there for a screen reader alone. */
+.talk-head {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.talk-head .icon-button,
+.talk-close,
+.talk-shade {
+  display: none;
+}
+
+.talk-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-strong);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.talk-log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.talk-lines,
+.talk-foot > .talk-composer,
+.talk-beginning {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.talk-lines {
+  display: grid;
+  gap: 26px;
+  padding-top: 36px;
+  padding-bottom: 28px;
+}
+
+.talk-line {
+  min-width: 0;
+  font-size: var(--fs-xl);
+  line-height: 1.6;
+}
+
+.talk-line[data-role='person'] {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.talk-bubble {
+  max-width: min(84%, 560px);
+  padding: 10px 16px;
+  border-radius: 20px 20px 6px 20px;
+  background: color-mix(in srgb, var(--board-fg) 7%, var(--board-surface));
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.talk-line code {
+  padding: 1px 4px;
+  border-radius: var(--radius-s);
+  background: var(--hover);
+}
+
+.talk-line .md-pre code {
+  padding: 0;
+  background: none;
+}
+
+.talk-does {
+  display: flex;
+  gap: 2px;
+  margin: 6px 0 0 -7px;
+}
+
+.talk-waits,
+.talk-note {
+  color: var(--board-muted);
+}
+
+.talk-note {
+  margin-top: 8px;
+  font-size: var(--fs-m);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .talk-waits {
+    animation: talk-waits 1.6s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes talk-waits {
+  to {
+    opacity: 0.45;
+  }
+}
+
+.talk-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 12px 16px;
+  border-radius: var(--radius-xl);
+  background: var(--subtle);
+}
+
+.talk-failed p {
+  flex: 1 1 260px;
+}
+
+/* ---------------------------------------------------------------- where the person writes */
+
+.talk-foot {
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+.talk-field {
+  padding: 12px 10px 10px 16px;
+  border: 1px solid var(--board-border);
+  border-radius: 24px;
+  background: var(--board-surface);
+  box-shadow: 0 2px 12px -4px rgb(20 20 24 / 0.12);
+  transition: border-color 0.15s;
+}
+
+.talk-field:focus-within {
+  border-color: var(--board-accent);
+}
+
+.talk-field textarea {
+  display: block;
+  width: 100%;
+  max-height: min(200px, 30dvh);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--board-fg);
+  font: inherit;
+  /* Below 16 pixels an iPhone makes the whole page larger while somebody writes. */
+  font-size: max(16px, var(--fs-xl));
+  line-height: 1.5;
+  resize: none;
+}
+
+:root .talk-field textarea:focus-visible {
+  outline: none;
+}
+
+.talk-field textarea::placeholder {
+  color: var(--board-muted);
+  opacity: 1;
+}
+
+.talk-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 8px 0 0 -8px;
+}
+
+/* The menu reaches as far as the field, not only as far as its button. */
+.talk-field {
+  position: relative;
+}
+
+.talk-models {
+  min-width: 0;
+}
+
+.talk-model {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--hover);
+  color: var(--board-fg);
+  font: inherit;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+
+.talk-model > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.talk-model > svg {
+  flex: none;
+}
+
+.talk-models-menu {
+  top: auto;
+  right: auto;
+  bottom: calc(100% + 8px);
+  left: 0;
+  width: min(330px, 100%);
+  max-height: min(420px, 50dvh);
+}
+
+.talk-models-menu .menu-item {
+  align-items: baseline;
+}
+
+/* Where the check is on the one that was chosen. */
+.talk-model-other {
+  flex: none;
+  width: 14px;
+}
+
+.talk-think {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px 0 9px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--board-muted);
+  font: inherit;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+
+.talk-think:hover {
+  background: var(--hover);
+}
+
+.talk-think[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--board-accent) 14%, transparent);
+  color: var(--board-accent);
+}
+
+.talk-send {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--board-accent);
+  color: var(--board-accent-fg);
+  cursor: pointer;
+}
+
+.talk-send:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+.talk-away {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 0 16px 10px;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
+/* ---------------------------------------------------------------- a new conversation */
+
+.talk-beginning {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  gap: 22px;
+  min-height: 0;
+  padding-bottom: 12vh;
+}
+
+.talk-beginning h2 {
+  font-size: clamp(24px, 1.6vw + 16px, 32px);
+  font-weight: var(--fw-strong);
+  letter-spacing: -0.015em;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.talk-about {
+  display: grid;
+  gap: 6px;
+  max-width: 560px;
+  margin: 0 auto;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+  text-align: center;
+  text-wrap: pretty;
+}
+
+/* ---------------------------------------------------------------- a phone */
+
+@media (max-width: 760px) {
+  .talk {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .talk-main {
+    border-left: 0;
+  }
+
+  .talk-head {
+    position: static;
+    display: flex;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    align-items: center;
+    gap: 6px;
+    padding: calc(max(14px, var(--clock-room)) + env(safe-area-inset-top)) 8px 6px;
+  }
+
+  .talk-head .icon-button,
+  .talk-close {
+    display: grid;
+    width: 44px;
+    height: 44px;
+    color: var(--board-fg);
+  }
+
+  .talk-close {
+    margin-right: -8px;
+  }
+
+  .talk-new-small:disabled {
+    visibility: hidden;
+  }
+
+  .talk-list {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 21;
+    width: min(320px, 86vw);
+    visibility: hidden;
+    transform: translateX(-100%);
+  }
+
+  :root:has(.talk-list[data-open]) {
+    --page-edge: var(--board-bg);
+  }
+
+  .talk-list[data-open] {
+    visibility: visible;
+    transform: none;
+  }
+
+  .talk-shade[data-open] {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    background: rgb(12 13 16 / 0.42);
+  }
+
+  .talk-new,
+  .talk-link {
+    min-height: 44px;
+    line-height: 26px;
+  }
+
+  .talk-more {
+    width: 44px;
+    height: 44px;
+    margin-right: 0;
+    opacity: 1;
+  }
+
+  .talk-lines,
+  .talk-foot > .talk-composer,
+  .talk-beginning {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .talk-lines {
+    padding-top: 16px;
+  }
+
+  .talk-foot {
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+
+  /* The field stands at the thumb, as in a conversation. */
+  .talk-beginning {
+    grid-template-rows: 1fr auto auto;
+    align-content: stretch;
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+
+  .talk-beginning h2 {
+    align-self: center;
+  }
+
+  .talk-about {
+    order: 1;
+  }
+
+  .talk-beginning > .talk-composer {
+    order: 2;
+  }
+}
+
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  .talk-list {
+    transition: transform 0.2s ease, visibility 0.2s;
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "plans": [
+    {
+      "id": "p1",
+      "provider": "Nordfunk",
+      "plan": "Small",
+      "price": 9.99,
+      "data": "5 GB",
+      "calls": "unlimited",
+      "term": "24 months",
+      "network": "LTE",
+      "notice": "1 month",
+      "extra": "none"
+    }
+  ]
+}

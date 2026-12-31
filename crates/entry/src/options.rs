@@ -75,6 +75,8 @@ has! {
     other_servers,
     pages,
     passkeys,
+    /// It has an AI model of its own, for all of its accounts or for some.
+    server_ai,
     telegram,
     /// It has terms of use, which whoever makes an account accepts.
     terms,
@@ -104,6 +106,7 @@ async fn show(State(this): State<Arc<Server>>) -> Answer<Json<Options>> {
         other_servers: set.other_servers,
         pages: set.pages,
         passkeys: offers("passkeys"),
+        server_ai: offers("serverAi"),
         telegram: offers("telegram"),
         terms: texts.terms.is_some(),
         voice: offers("voice"),

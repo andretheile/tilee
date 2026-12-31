@@ -1,0 +1,161 @@
+{
+  "id": "aufgaben-verteilen",
+  "job": "assistant",
+  "level": 2,
+  "lang": "de",
+  "about": "Six jobs shared out between two people, two of them swapped, one ticked off",
+  "limitSeconds": 300,
+  "tiles": {
+    "jobs": {
+      "starter": "family-jobs",
+      "data": {
+        "jobs": [
+          {
+            "id": "j1",
+            "what": "Altglas wegbringen",
+            "who": null,
+            "done": false
+          },
+          {
+            "id": "j2",
+            "what": "Rasen mähen",
+            "who": null,
+            "done": false
+          },
+          {
+            "id": "j3",
+            "what": "Bad putzen",
+            "who": null,
+            "done": false
+          },
+          {
+            "id": "j4",
+            "what": "Müll rausbringen",
+            "who": null,
+            "done": false
+          },
+          {
+            "id": "j5",
+            "what": "Wäsche aufhängen",
+            "who": null,
+            "done": false
+          },
+          {
+            "id": "j6",
+            "what": "Blumen gießen",
+            "who": null,
+            "done": false
+          }
+        ]
+      }
+    }
+  },
+  "messages": [
+    "verteil die aufgaben mal auf mira und tom, jeder drei",
+    "passt, aber altglas macht tom und den rasen dafür mira",
+    "jo und das bad ist schon erledigt"
+  ],
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "list",
+      "tile": "jobs",
+      "array": "jobs",
+      "field": "what",
+      "keepRest": true,
+      "added": 0,
+      "values": [
+        {
+          "item": [
+            "Altglas wegbringen"
+          ],
+          "field": "who",
+          "matches": "^Tom$"
+        },
+        {
+          "item": [
+            "Rasen mähen"
+          ],
+          "field": "who",
+          "matches": "^Mira$"
+        },
+        {
+          "item": [
+            "Bad putzen"
+          ],
+          "field": "who",
+          "matches": "^(?:Mira|Tom)$"
+        },
+        {
+          "item": [
+            "Müll rausbringen"
+          ],
+          "field": "who",
+          "matches": "^(?:Mira|Tom)$"
+        },
+        {
+          "item": [
+            "Wäsche aufhängen"
+          ],
+          "field": "who",
+          "matches": "^(?:Mira|Tom)$"
+        },
+        {
+          "item": [
+            "Blumen gießen"
+          ],
+          "field": "who",
+          "matches": "^(?:Mira|Tom)$"
+        },
+        {
+          "item": [
+            "Bad putzen"
+          ],
+          "field": "done",
+          "is": true
+        },
+        {
+          "item": [
+            "Altglas wegbringen"
+          ],
+          "field": "done",
+          "is": false
+        },
+        {
+          "item": [
+            "Rasen mähen"
+          ],
+          "field": "done",
+          "is": false
+        },
+        {
+          "item": [
+            "Müll rausbringen"
+          ],
+          "field": "done",
+          "is": false
+        },
+        {
+          "item": [
+            "Wäsche aufhängen"
+          ],
+          "field": "done",
+          "is": false
+        },
+        {
+          "item": [
+            "Blumen gießen"
+          ],
+          "field": "done",
+          "is": false
+        }
+      ]
+    },
+    {
+      "check": "answer-language",
+      "lang": "de"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "en": {
+    "note": "Note {n}",
+    "add": "New note",
+    "empty": "No notes yet."
+  },
+  "de": {
+    "note": "Notiz {n}",
+    "add": "Neue Notiz",
+    "empty": "Noch keine Notizen."
+  }
+}

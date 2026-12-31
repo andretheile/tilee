@@ -219,8 +219,8 @@ describe('a new password ends them', () => {
     expect(await useLink(await linkFor('anna'))).toBe(200);
     expect((await browser.api('GET', '/api/me')).status).toBe(401);
     expect(said(await world.signsIn(device))).toEqual(NOT_SIGNED_IN);
-    const mail = (await world.mailsTo('anna@example.org')).at(-1)!;
-    expect([mail.subject, mail.text]).toEqual(['Your Example password was set anew', expect.stringContaining('Its passkeys were removed with it')]);
+    const mail = await world.mailTo('anna@example.org', 'Your Example password was set anew');
+    expect(mail.text).toContain('Its passkeys were removed with it');
   });
 
   it('by a code sent by mail: the same, and without passkeys the mail does not name them', async () => {

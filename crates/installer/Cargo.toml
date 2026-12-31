@@ -1,0 +1,40 @@
+[package]
+name = "tilee-installer"
+description = "The installer of a Tilee of one's own for Mac, Windows and Linux: sees to Docker and shows the ready server's questions as a page"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# What it is called on somebody's computer, where it stays and looks after the server.
+[[bin]]
+name = "tilee-server"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+getrandom = "0.4"
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tilee-setup.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
+
+# The window of its own. Linux has no engine that is sure to be there, so its page opens in the browser.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+tao = { version = "0.38", default-features = false, features = ["rwh_06"] }
+wry = { version = "0.58", default-features = false, features = ["os-webview"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = { version = "0.22", default-features = false }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+# Its icon, its name and what Windows shows before it runs.
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[lints]
+workspace = true

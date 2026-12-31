@@ -6,7 +6,7 @@ import { askedLabel } from '../../parts/asked-settings.ts';
 import { toChat } from '../../parts/to-chat.ts';
 import { navigate } from '../../parts/hooks.ts';
 import { formatDate, t } from '../../i18n/index.ts';
-import { AGENT_SERVICES } from '../../shared/index.ts';
+import { AGENT_SERVICES, hasSignIn } from '../../shared/index.ts';
 import { tileTitle, type WordsOf } from './words.ts';
 
 export const chatNotices: WordsOf<'settings-proposal' | 'proposed-data' | 'signin'> = {
@@ -52,7 +52,7 @@ export const chatNotices: WordsOf<'settings-proposal' | 'proposed-data' | 'signi
       sentence: notice.ended
         ? t('Sign in again to use the chat.')
         : t('Sign in again before {date}, so that the chat keeps working.', { date: formatDate(notice.expiresAt, { day: 'numeric', month: 'long' }) }),
-      action: { label: t('Sign in again'), disabled: signIn.get().login !== null, run: () => startLogin(notice.agent) },
+      action: { label: t('Sign in again'), disabled: signIn.get().login !== null, run: () => void (hasSignIn(notice.agent) && startLogin(notice.agent)) },
     };
   },
 };

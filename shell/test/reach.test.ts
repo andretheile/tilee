@@ -12,7 +12,7 @@ vi.stubGlobal('fetch', (address: string) => {
 const kept = new Map<string, string>();
 vi.stubGlobal('localStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) });
 const { hubGet, sentBefore } = await import('../src/server/reach.ts');
-const { askedFirst, askFirst, boardShownLast, forgetFirst, keepBoardShown } = await import('../src/page/board-shown.ts');
+const { askedFirst, askFirst, boardShownLast, forgetFirst, keepBoardShown, modeShownLast } = await import('../src/page/board-shown.ts');
 
 const says = (what: string) => () => Promise.resolve(Response.json({ what }));
 const read = async (address: string) => ((await (await hubGet(address)).json()) as { what: string }).what;
@@ -63,4 +63,17 @@ it('a browser keeps which board showed last, also as an earlier page wrote it', 
   expect(boardShownLast()).toBe('other');
   keepBoardShown(null);
   expect(boardShownLast()).toBeNull();
+});
+
+it('a browser keeps whether that board is always light or always dark, and nothing of one that follows the system', () => {
+  keepBoardShown('account', 'dark');
+  expect([boardShownLast(), modeShownLast()]).toEqual(['account', 'dark']);
+  keepBoardShown('other', 'light');
+  expect([boardShownLast(), modeShownLast()]).toEqual(['other', 'light']);
+  keepBoardShown('account', 'auto');
+  expect([boardShownLast(), modeShownLast()]).toEqual(['account', null]);
+  kept.set('board-shown', 'account pink');
+  expect(modeShownLast()).toBeNull();
+  keepBoardShown(null);
+  expect(modeShownLast()).toBeNull();
 });

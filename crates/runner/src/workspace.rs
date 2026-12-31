@@ -15,7 +15,7 @@ use tilee_workspace::start::FileSpace;
 use tokio::sync::mpsc::unbounded_channel;
 use tokio::task::JoinSet;
 
-use crate::agents::Agents;
+use crate::agents::{Agents, PROGRAMS, Programs, Starts, packages};
 use crate::allowance::Allowance;
 use crate::board::{self, Awaited, Board};
 use crate::callers::Callers;
@@ -30,7 +30,7 @@ use crate::projects::{self, Projects};
 use crate::repo::{Held, Repository};
 use crate::reports::{Kind, Reporter, Reports};
 use crate::runs::{self, Runs};
-use crate::scripts::{Jobs, Launcher, ReaderParts, Readers, Scripts, Starter, Writable};
+use crate::scripts::{Actions, Jobs, Launcher, ReaderParts, Readers, Scripts, Starter, Writable};
 use crate::secrets::Secrets;
 use crate::see::{self, Sees};
 use crate::settings::Settings;
@@ -39,7 +39,7 @@ use crate::socket::{self, Door, Socket};
 use crate::tidy::{self, Tidy};
 use crate::triggers::{Kinds, Triggers};
 use crate::uploads::Uploads;
-use crate::users::{Slot, User, Users};
+use crate::users::{Seat, Slot, User, Users};
 
 const LINE: &str = "/api/workspace/triggers";
 const SECRETS: &str = ".board/secrets.json";
@@ -89,13 +89,18 @@ pub async fn run(
     let (front, path) = listen(front, settings)?;
     let mut env = settings.passed_on.clone();
     env.insert("BOARD_SOCKET".to_owned(), path.display().to_string());
-    let agents = Agents::open(users.clone(), env.clone(), settings.home.clone(), Arc::clone(&repository), hub.clone(), reports.clone(), log.clone())?;
+    let programs = Programs::open(PROGRAMS.into(), &settings.home, packages(), settings.programs.net_over_tls()?, log.clone())?;
+    let agents =
+        Agents::open(Starts { users: users.clone(), env: env.clone() }, settings.home.clone(), Arc::clone(&repository), programs, hub.clone(), reports.clone(), log.clone())?;
     let (callers, person) = (Callers::default(), Person::default());
     if settings.projects.are_any() {
         log.warn("projects.test-settings", &[("note", &"settings for tests with a stand-in git host")]);
     }
     if settings.mail.are_any() {
         log.warn("mail.test-settings", &[("note", &"settings for tests with a stand-in mail server")]);
+    }
+    if settings.programs.are_any() {
+        log.warn("programs.test-settings", &[("note", &"settings for tests with a stand-in for where programs come from")]);
     }
     let work = settings.home.join(WORK);
     let parts = projects::Parts {
@@ -112,7 +117,7 @@ pub async fn run(
         log: log.clone(),
     };
     let projects = Projects::open(parts, &work)?;
-    let writers = [User::Script, User::Job].into_iter().chain(Slot::all().map(User::Project));
+    let writers = [User::Script, User::Job].into_iter().chain(Slot::all().map(User::Project)).chain(Seat::all().map(User::Action));
     let writable = Writable::open(&users, &settings.home.join(".board"), writers)?;
     let starter = Arc::new(Starter {
         repository: Arc::clone(&repository),
@@ -122,6 +127,7 @@ pub async fn run(
         launcher: Launcher { users: users.clone(), callers: callers.clone(), secrets: secrets.clone(), person: person.clone(), env: env.clone(), writable },
     });
     let jobs = Jobs::open(Arc::clone(&starter), work.join("jobs.json"), hub.clone(), log.clone())?;
+    let actions = Actions::open(Arc::clone(&starter), settings.projects.clone(), hub.clone(), log.clone())?;
     let scripts = Scripts::new(starter, hub.clone(), reports.clone(), log.clone());
     let parts = board::Parts {
         repository: Arc::clone(&repository),
@@ -204,6 +210,7 @@ pub async fn run(
     board.answer(&mut kinds);
     scripts.answer(&mut kinds);
     jobs.answer(&mut kinds);
+    actions.answer(&mut kinds);
     projects.answer(&mut kinds);
     agents.answer(&mut kinds);
     runs.answer(&mut kinds);
@@ -228,8 +235,8 @@ pub async fn run(
     let watch = board.clone().watch().await;
     let all = reporter.kinds();
     let mut triggers = Triggers::new(kinds, LINE, hub.clone(), log.clone());
-    // A file is read for a tile only where the reader has a user of its own.
-    let abilities: Abilities = [Ability::Scripts, Ability::Receive].into_iter().chain(apart.then_some(Ability::Intake)).collect();
+    // A file is read for a tile, and an action done, only where that has a user of its own.
+    let abilities: Abilities = if apart { Ability::ALL.into_iter().collect() } else { [Ability::Scripts, Ability::Receive].into_iter().collect() };
     let mut line = hub.line(LINE, &abilities, log.clone());
     log.info("runner.start", &[("dir", &settings.repository.display()), ("hub", &settings.hub)]);
     // What it sends of a board is much to put together, and nothing else is to wait for it.
@@ -245,6 +252,7 @@ pub async fn run(
     beside.spawn(projects.clone().keep());
     beside.spawn(kept.keep_order());
     beside.spawn(jobs.clone().keep());
+    beside.spawn(actions.keep());
     beside.spawn(tidy.keep());
     log.info("socket.listening", &[("path", &path.display())]);
     beside.spawn(socket::serve(socket, front));

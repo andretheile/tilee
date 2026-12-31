@@ -17,12 +17,17 @@
 # e2e/scripts/dockerfiles.test.ts checks.
 #
 # Each agent CLI can be left out with its build argument (WITH_CLAUDE, WITH_CODEX, WITH_GROK,
-# WITH_ANTIGRAVITY, WITH_COPILOT =0; OpenCode comes in only with WITH_OPENCODE=1), for one when a
-# vendor's download is broken. With all six at 0 the image has no agent program: the one that may be
-# published, as it redistributes no vendor's program (compose.connector.yaml builds it so, and
-# compose.workspace.yaml when WITH_AGENTS=0 is set; .github/workflows/release.yml
-# publishes it). It then leaves out, too, the tools only the agent programs use, and the browser in which
-# a builder sees its tile (WITH_BROWSER, below).
+# WITH_ANTIGRAVITY, WITH_COPILOT, WITH_OPENCODE =0), for one when a
+# vendor's download is broken. All but WITH_OPENCODE can also be `offer`: the program is not in the
+# image, and each person can have it put in their own workspace, at the board's page. The runner then
+# fetches the vendor's own package, of the version below, checks it and puts it there as it is
+# (crates/runner/src/agents/programs.rs, which names the packages and their checksums).
+#
+# With all six at 0 the image has no agent program (compose.connector.yaml
+# builds it so, and compose.workspace.yaml when WITH_AGENTS=0 is set). It then leaves out, too, the tools
+# only the agent programs use, and the browser in which a builder sees its tile (WITH_BROWSER, below).
+# The image that .github/workflows/release.yml publishes has OpenCode alone, whose licence lets anyone pass
+# it on (docker/opencode/LICENSE), and offers all the others.
 #
 # Every version is fixed: the base image by digest, each
 # agent CLI by version, Grok Build's, Antigravity's, Copilot's and OpenCode's packages also by checksum, and pnpm. A build
@@ -36,9 +41,9 @@
 # through the vendor's own flow, either with the guided sign-in on the board page (the runner
 # starts the CLI's sign-in in a pseudo-terminal) or in a terminal (scripts/ws).
 
-# Node 24.22.3 on Debian 13 (trixie), slim: the digest of the multi-platform index (amd64 and arm64),
-# read with `docker buildx imagetools inspect node:24.22.3-trixie-slim`.
-ARG NODE_IMAGE=node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4
+# Node 24.24.0 on Debian 13 (trixie), slim: the digest of the multi-platform index (amd64 and arm64),
+# read with `docker buildx imagetools inspect node:24.24.0-trixie-slim`.
+ARG NODE_IMAGE=node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6
 # As the channel in rust-toolchain.toml.
 ARG RUST_IMAGE=rust:1.97.0-slim-trixie@sha256:686a437ead83701e8f871e66e838c3ec55f46b5fc235b025756396ac823bdc51
 
@@ -67,8 +72,8 @@ ARG WITH_CODEX=1
 ARG WITH_GROK=1
 ARG WITH_ANTIGRAVITY=1
 ARG WITH_COPILOT=1
-# OpenCode is off by default on a server (below, before its install).
-ARG WITH_OPENCODE=0
+# OpenCode is what works with an open model of the server's own.
+ARG WITH_OPENCODE=1
 # Claude Code: the package version in the stable channel of Anthropic's apt repository.
 ARG CLAUDE_CHANNEL=stable
 ARG CLAUDE_CODE_VERSION=2.1.326-1
@@ -102,9 +107,9 @@ ENV DEBIAN_FRONTEND=noninteractive \
     AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true
 
 # ripgrep (the agent programs' search), less (their pager) and bubblewrap (a sandbox they look for)
-# only when at least one agent program is built in.
+# only when at least one agent program is built in or offered.
 RUN case "${WITH_CLAUDE}${WITH_CODEX}${WITH_GROK}${WITH_ANTIGRAVITY}${WITH_COPILOT}${WITH_OPENCODE}" in \
-      *1*) for_agents="ripgrep less bubblewrap" ;; \
+      *1*|*offer*) for_agents="ripgrep less bubblewrap" ;; \
       *) for_agents="" ;; \
     esac \
  && apt-get update \
@@ -380,10 +385,10 @@ RUN if [ "${WITH_COPILOT}" = "1" ]; then \
 # descriptor that AGE_PASSPHRASE_FD names, so that no passphrase is ever an argument, in the environment
 # or in a file. Only scripts/export-workspace and scripts/import-workspace run it, in short-lived
 # containers of this image; nothing in a workspace uses it. The release's own archives, fixed by
-# their SHA-256 as GitHub's release page gives them (v1.3.1, 2025-12-28).
-ARG AGE_VERSION=1.3.1
-ARG AGE_SHA256_AMD64=bdc69c09cbdd6cf8b1f333d372a1f58247b3a33146406333e30c0f26e8f51377
-ARG AGE_SHA256_ARM64=c6878a324421b69e3e20b00ba17c04bc5c6dab0030cfe55bf8f68fa8d9e9093a
+# their SHA-256 as GitHub's release page gives them (v1.4.0, 2026-12-01).
+ARG AGE_VERSION=1.4.0
+ARG AGE_SHA256_AMD64=63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd
+ARG AGE_SHA256_ARM64=2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436
 RUN case "$(dpkg --print-architecture)" in \
       amd64) arch=amd64; sum="${AGE_SHA256_AMD64}" ;; \
       arm64) arch=arm64; sum="${AGE_SHA256_ARM64}" ;; \
@@ -422,34 +427,32 @@ RUN if [ "${WITH_COPILOT}" = "1" ]; then \
    && rm -rf "${HOME}"; \
     fi
 
-# OpenCode (https://github.com/anomalyco/opencode, MIT), off by default on a server
-# (WITH_OPENCODE=1 builds it in; compose.workspace.yaml does): the release's one program for Linux
-# (Bun's runtime with its code inside) at its fixed version, checked against the SHA-256 the release
-# publishes (GitHub's digest of the asset, `gh api repos/anomalyco/opencode/releases/tags/v1.19.6`);
-# for amd64 the "baseline" build, which needs no AVX2. npm's package would run an install script as
-# root and fetch the program without a checksum of ours. Installed as root's /opt/opencode/opencode,
-# mode 0755, on no search path, so it never updates itself: `opencode` is the image's program in
-# front of it (crates/workspace/src/stand_ins.rs, linked below), which sets OpenCode's switches for
-# every start. Its version, asked as `nobody` with a throwaway home, goes into /opt/board/agent-clis.txt
-# with the program's checksum.
-ARG OPENCODE_VERSION=1.19.6
-ARG OPENCODE_SHA256_AMD64=8443113b3f3dfebf8b0fa91c4377e5519a62b9231732d9344a5df001e4a852b3
-ARG OPENCODE_SHA256_ARM64=5b68c1f4c5e75b4134e664cc8f36d634d64208d4fcfe5bcf3b48bab699c2dbac
+# OpenCode (https://github.com/anomalyco/opencode, MIT), the agent that works with an open model of
+# the server's own and with any provider a person has a key for: its one program for Linux (Bun's
+# runtime with its code inside) at its fixed version, from the npm package that holds nothing else,
+# checked against the recorded SHA-256 of that package; for amd64 the "baseline" build, which needs
+# no AVX2. The package `@opencode/cli` in front of it would run an install script as root and fetch
+# the program without a checksum of ours. Installed as root's /opt/opencode/opencode, mode 0755, on
+# no search path, so it never updates itself: `opencode` is the image's program in front of it
+# (crates/workspace/src/opencode.rs, linked below), which sets OpenCode's switches for every start.
+# Its version, asked as `nobody` with a throwaway home, goes into /opt/board/agent-clis.txt with the
+# program's checksum.
+ARG OPENCODE_VERSION=2.6.7
+ARG OPENCODE_SHA256_AMD64=c25f16a0ccd911d9f84ebb672b6dfb6504479d0458e3238c27840624c17af2a8
+ARG OPENCODE_SHA256_ARM64=844e642c5e194f58e0fa30d975edf222ba16549f449a51b726377f034640d5c7
 RUN if [ "${WITH_OPENCODE}" = "1" ]; then \
       case "$(dpkg --print-architecture)" in \
-        amd64) file=opencode-linux-x64-baseline.tar.gz; sum="${OPENCODE_SHA256_AMD64}" ;; \
-        arm64) file=opencode-linux-arm64.tar.gz; sum="${OPENCODE_SHA256_ARM64}" ;; \
+        amd64) name=cli-linux-x64-baseline; sum="${OPENCODE_SHA256_AMD64}" ;; \
+        arm64) name=cli-linux-arm64; sum="${OPENCODE_SHA256_ARM64}" ;; \
         *) echo "no OpenCode for $(dpkg --print-architecture)" >&2; exit 1 ;; \
       esac \
-   && curl -fsSL "https://github.com/anomalyco/opencode/releases/download/v${OPENCODE_VERSION}/${file}" -o /tmp/opencode.tar.gz \
-   && echo "${sum}  /tmp/opencode.tar.gz" | sha256sum -c --quiet - \
-   && tar -tvzf /tmp/opencode.tar.gz \
-   && mkdir /tmp/opencode && tar -xzf /tmp/opencode.tar.gz -C /tmp/opencode \
-   && bin="$(find /tmp/opencode -type f -name opencode | head -n 1)" \
-   && [ -n "${bin}" ] \
+   && curl -fsSL "https://registry.npmjs.org/@opencode/${name}/-/${name}-${OPENCODE_VERSION}.tgz" -o /tmp/opencode.tgz \
+   && echo "${sum}  /tmp/opencode.tgz" | sha256sum -c --quiet - \
+   && tar -tvzf /tmp/opencode.tgz \
+   && mkdir /tmp/opencode && tar -xzf /tmp/opencode.tgz -C /tmp/opencode package/bin/opencode \
    && install -d -m 0755 -o root -g root /opt/opencode \
-   && install -m 0755 -o root -g root "${bin}" /opt/opencode/opencode \
-   && rm -rf /tmp/opencode /tmp/opencode.tar.gz \
+   && install -m 0755 -o root -g root /tmp/opencode/package/bin/opencode /opt/opencode/opencode \
+   && rm -rf /tmp/opencode /tmp/opencode.tgz \
    && home="$(mktemp -d)" && chown nobody:nogroup "${home}" \
    && out="$(setpriv --reuid=nobody --regid=nogroup --clear-groups env -i HOME="${home}" TMPDIR="${home}" PATH=/usr/bin:/bin OPENCODE_DISABLE_MODELS_FETCH=true OPENCODE_DISABLE_AUTOUPDATE=true /opt/opencode/opencode --version </dev/null 2>/dev/null | tail -n 1)" \
    && rm -rf "${home}" \
@@ -467,7 +470,7 @@ RUN if [ "${WITH_OPENCODE}" = "1" ]; then \
 ARG WITH_BROWSER=
 COPY docker/workspace/fonts.conf /etc/fonts/local.conf
 RUN case "${WITH_BROWSER}:${WITH_CLAUDE}${WITH_CODEX}${WITH_GROK}${WITH_ANTIGRAVITY}${WITH_COPILOT}${WITH_OPENCODE}" in \
-      1:*|:*1*) ;; \
+      1:*|:*1*|:*offer*) ;; \
       *) exit 0 ;; \
     esac \
  && printf '%s\n' 'path-exclude=/usr/lib/*/libgallium-*' 'path-exclude=/usr/lib/*/dri/*' 'path-exclude=/usr/lib/chromium/libVkLayer_*' \
@@ -487,6 +490,28 @@ COPY docker/workspace/users.sh docker/workspace/programs.sh /tmp/board-setup/
 RUN sh /tmp/board-setup/users.sh \
  && find / -xdev -type f -perm /6000 -exec chmod ug-s {} + \
  && if find / -xdev -type f -perm /6000 | grep -q .; then echo "a setuid or setgid program is left" >&2; exit 1; fi
+
+# A program that is offered and not in the image: its folder is the runner's, so that nobody else changes what is
+# started from it, and the link leads into it. Until a person has the program put there, the link leads nowhere, and
+# whoever starts it is told that there is none. The folder is the container's own and goes with it; the runner puts the
+# program into the next one. Grok Build and GitHub Copilot CLI unpack the rest of themselves at their first start: each does
+# that as its own user in `scratch`, and the runner takes over what is the recorded one into `rest`, to which the folder
+# leads where the image would have it (crates/runner/src/agents/programs.rs).
+RUN offer() { \
+      install -d -m 0755 -o root -g root /opt/board/programs \
+   && install -d -m 0755 -o runner -g runner "/opt/board/programs/$1" \
+   && ln -s "/opt/board/programs/$1/program" "/usr/local/bin/$2" \
+   && if [ -n "${3:-}" ]; then \
+        install -d -m 0755 -o "$2" -g "$2" "/opt/board/programs/$1/scratch" \
+     && install -d -m 0755 -o root -g root "$(dirname "$3")" \
+     && ln -s "/opt/board/programs/$1/rest" "$3"; \
+      fi; \
+    } \
+ && if [ "${WITH_CLAUDE}" = "offer" ]; then offer claude claude; fi \
+ && if [ "${WITH_CODEX}" = "offer" ]; then offer codex codex; fi \
+ && if [ "${WITH_GROK}" = "offer" ]; then offer grok grok /opt/grok/runtime; fi \
+ && if [ "${WITH_ANTIGRAVITY}" = "offer" ]; then offer antigravity agy; fi \
+ && if [ "${WITH_COPILOT}" = "offer" ]; then offer copilot copilot /opt/copilot; fi
 
 # The runner; the one program that is all the others of a workspace, under a name for each; and the
 # template a new workspace starts from.
@@ -555,10 +580,12 @@ COPY docker/antigravity/agents/ /opt/board/antigravity/agents/
 # workspace), which sets these values but removes nothing another file named: the switches that the
 # image's `opencode` program sets are what keep the repository out.
 # Both root's, which no user of the workspace can change; the folder holds the .gitignore OpenCode
-# would otherwise try to write there. board-opencode-home clears what
-# it would still read from its home.
+# would otherwise try to write there, and service.json, which has it start no server that stays: each
+# start has one of its own and ends it. board-opencode-home clears what
+# it would still read from its home. Its licence goes wherever the image goes.
 COPY docker/opencode/opencode.json /etc/opencode/
-COPY docker/opencode/opencode.json /opt/board/opencode/xdg/opencode/
+COPY docker/opencode/opencode.json docker/opencode/service.json /opt/board/opencode/xdg/opencode/
+COPY docker/opencode/LICENSE /opt/board/opencode/
 # For Grok Build: its system requirements (docker/grok/requirements.toml), root's, which it reads at
 # every start whoever starts it. board-grok-home clears what it would still read from its
 # home.
@@ -569,8 +596,8 @@ COPY docker/grok/requirements.toml /etc/grok/
 COPY docker/postgres/ /etc/board/db/
 RUN chown -R root:root /etc/board && chmod 0755 /etc/board /etc/board/db && chmod 0644 /etc/board/db/* \
  && printf 'node_modules\npackage.json\npackage-lock.json\nbun.lock\n.gitignore\n' > /opt/board/opencode/xdg/opencode/.gitignore \
- && chown -R root:root /etc/opencode /opt/board/opencode && chmod 0755 /etc/opencode /opt/board/opencode /opt/board/opencode/xdg /opt/board/opencode/xdg/opencode && chmod 0644 /etc/opencode/opencode.json /opt/board/opencode/xdg/opencode/opencode.json /opt/board/opencode/xdg/opencode/.gitignore \
- && python3 -I -c 'import json, sys; [json.load(open(f)) for f in sys.argv[1:]]' /etc/opencode/opencode.json /opt/board/opencode/xdg/opencode/opencode.json \
+ && chown -R root:root /etc/opencode /opt/board/opencode && chmod 0755 /etc/opencode /opt/board/opencode /opt/board/opencode/xdg /opt/board/opencode/xdg/opencode && chmod 0644 /etc/opencode/opencode.json /opt/board/opencode/xdg/opencode/*.json /opt/board/opencode/xdg/opencode/.gitignore \
+ && python3 -I -c 'import json, sys; [json.load(open(f)) for f in sys.argv[1:]]' /etc/opencode/opencode.json /opt/board/opencode/xdg/opencode/*.json \
  && if [ "${WITH_OPENCODE}" = "1" ]; then \
       ln -s /opt/board/bin/tilee-workspace /usr/local/bin/opencode \
    && home="$(mktemp -d)" && chown opencode:opencode "${home}" \

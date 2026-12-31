@@ -1,0 +1,63 @@
+{
+  "id": "cursor-springt",
+  "job": "builder",
+  "level": 3,
+  "lang": "de",
+  "about": "A field that is drawn anew with every key, so that whoever writes loses the cursor",
+  "limitSeconds": 900,
+  "tiles": {
+    "notes": {
+      "starter": "jotter",
+      "data": {
+        "notes": [
+          {
+            "id": "n1",
+            "text": "Schlüssel liegt beim Nachbarn"
+          },
+          {
+            "id": "n2",
+            "text": "Gartentor klemmt, im Frühjahr ölen"
+          }
+        ]
+      }
+    }
+  },
+  "message": "bei den notizen springt der cursor immer weg wenn ich da was reinschreibe. der rest ist top",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "tile-changed",
+      "tile": "notes"
+    },
+    {
+      "check": "data-unchanged",
+      "tile": "notes"
+    },
+    {
+      "check": "no-problems"
+    }
+  ],
+  "look": [
+    {
+      "type": " und am Freitag kommt die Post erst gegen Mittag",
+      "into": {
+        "role": "textbox"
+      },
+      "slowly": true
+    },
+    {
+      "stays": {
+        "role": "textbox",
+        "value": "^Schlüssel liegt beim Nachbarn und am Freitag kommt die Post erst gegen Mittag$"
+      }
+    },
+    {
+      "shows": {
+        "role": "textbox",
+        "value": "^Gartentor klemmt, im Frühjahr ölen$"
+      }
+    }
+  ]
+}

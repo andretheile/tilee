@@ -299,7 +299,7 @@ impl Reading<'_> {
 
     /// The names of the secrets that a script gets, each once. A name that is not allowed is left out here, and the
     /// workspace refuses to run the script.
-    fn secrets(&mut self, value: Option<&Value>, part: &str) -> Vec<SecretName> {
+    pub(super) fn secrets(&mut self, value: Option<&Value>, part: &str) -> Vec<SecretName> {
         let mut names = Vec::new();
         let Some(value) = value else { return names };
         let Value::Array(list) = value else {

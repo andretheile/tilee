@@ -3,6 +3,13 @@
 export const entry = {
   'Back to your own board': 'Zurück zu deinem eigenen Board',
   Handle: 'Benutzername',
+  // --- The board and the plain chat of one account (TwoLinks.tsx) ---
+  'Your two links': 'Deine zwei Links',
+  'Plain chat': 'Einfacher Chat',
+  'Tiles, your day, and an assistant that works with them.': 'Kacheln, dein Tag und ein Assistent, der damit arbeitet.',
+  'Just talk with the AI of this server, without your board.': 'Einfach mit der KI dieses Servers reden, ohne dein Board.',
+  'You sign in to both with the same account. On a phone, you can put each on the home screen.':
+    'Du meldest dich bei beiden mit demselben Konto an. Auf dem Handy kannst du jeden für sich auf den Startbildschirm legen.',
   // --- Signing in, the invitation page, a new password (entry/signing-in/) -------------------------------
   'to your board': 'bei deinem Board',
   'Your browser blocks all cookies, and signing in needs one. Allow cookies for this page, then load it again.':
@@ -43,7 +50,8 @@ export const entry = {
   // The panel beside the card (AuthLayout), the front page (FrontPage.tsx) and the picture of both (FamilyWeek.tsx).
   'They run on {app}, so there is nothing to host. Share them with your family, team or club, and they just use them.':
     'Sie laufen auf {app}, du musst also nichts selbst hosten. Teile sie mit Familie, Team oder Verein, und alle benutzen sie einfach.',
-  'More about {app}': 'Mehr über {app}',
+  // The way to /selfhost, on the front page.
+  'Or run it on a computer at home': 'Oder betreibe es auf einem Rechner bei dir zu Hause',
   'Try the tiles': 'Kacheln ausprobieren',
   'An example: from Kim’s shifts and Alex’s calendar, a tile works out who takes Emil to daycare. On Thursday nobody can collect him, so it asks Grandma.':
     'Ein Beispiel: Aus Kims Dienstplan und Alex’ Kalender berechnet eine Kachel, wer Emil in die Kita bringt. Am Donnerstag kann ihn niemand holen, also fragt sie Oma.',
@@ -61,7 +69,6 @@ export const entry = {
   Grandma: 'Oma',
   'On Grandma’s phone': 'Auf Omas Handy',
   'Can you collect Emil on Thursday at 16:00?': 'Kannst du Emil am Donnerstag um 16:00 holen?',
-  'Source on GitHub': 'Quellcode auf GitHub',
   'Gallery on GitHub': 'Galerie auf GitHub',
   // --- Errors of signing in and of an invitation (entry/forms.tsx) -------------------------------------
   'The server is restarting. Try again in a moment.': 'Der Server startet gerade neu. Versuch es gleich nochmal.',
@@ -373,6 +380,82 @@ export const entry = {
   'With the builder off, a person works with the assistant only: nobody makes or changes tiles for them. Their tiles, data and the builder’s conversation stay.':
     'Ist der Builder aus, arbeitet die Person nur mit dem Assistenten: Niemand baut oder ändert Kacheln für sie. Ihre Kacheln, Daten und die Unterhaltung mit dem Builder bleiben.',
   'Builder for {handle}': 'Builder für {handle}',
+  'This server has no AI of its own yet. With one, the people you choose need no subscription for the chat.':
+    'Dieser Server hat noch keine eigene KI. Mit einer brauchen die Leute, die du auswählst, für den Chat kein Abo.',
+  'Add a model': 'Modell hinzufügen',
+  'On a computer': 'Auf einem Computer',
+  'Paid, with a key': 'Bezahlt, mit Schlüssel',
+  'Its model': 'Sein Modell',
+  'Tilee picks one': 'Tilee wählt eins aus',
+  'It has one already': 'Er hat schon eins',
+  'For a Windows or Linux computer whose graphics card has 8 GB or more, or a Mac with an M chip and 16 GB. Nothing has to be opened in your network. Whoever has that computer can read what people write to its AI.':
+    'Für einen Computer mit Windows oder Linux, dessen Grafikkarte 8 GB oder mehr hat, oder einen Mac mit M-Chip und 16 GB. In deinem Netz muss nichts geöffnet werden. Wer diesen Computer hat, kann lesen, was die Leute seiner KI schreiben.',
+  'For a computer where Ollama, LM Studio, vLLM or llama.cpp runs already. Nothing has to be opened in your network. Whoever has that computer can read what people write to its AI.':
+    'Für einen Computer, auf dem schon Ollama, LM Studio, vLLM oder llama.cpp läuft. In deinem Netz muss nichts geöffnet werden. Wer diesen Computer hat, kann lesen, was die Leute seiner KI schreiben.',
+  'Connect a computer': 'Computer verbinden',
+  'What the computer runs': 'Was auf dem Computer läuft',
+  'Mac or Linux': 'Mac oder Linux',
+  'Open a terminal on that computer': 'Öffne auf diesem Computer ein Terminal',
+  'Press the Windows key, type “Terminal” and press Enter.': 'Drück die Windows-Taste, tippe „Terminal“ und drück die Eingabetaste.',
+  'On a Mac, press Command and the space bar, type “Terminal” and press Enter.': 'Auf einem Mac drückst du Befehl und die Leertaste, tippst „Terminal“ und drückst die Eingabetaste.',
+  'Paste this line and press Enter': 'Füg diese Zeile ein und drück die Eingabetaste',
+  'The line for that computer': 'Die Zeile für diesen Computer',
+  'Copy line': 'Zeile kopieren',
+  'It works once, until {time}. It is only for you: whoever has it can put their own computer there.':
+    'Sie gilt einmal, bis {time}. Sie ist nur für dich: Wer sie hat, kann den eigenen Computer an diese Stelle setzen.',
+  'Let it work': 'Lass es arbeiten',
+  'It chooses a model that fits, fetches it, 3 to 16 GB, and connects. You see here how far it is. The AI is there for as long as the program runs and the computer is awake.':
+    'Es sucht ein passendes Modell aus, lädt es herunter, 3 bis 16 GB, und verbindet sich. Du siehst hier, wie weit es ist. Die KI ist da, solange das Programm läuft und der Computer wach ist.',
+  'It finds the models that you have in Ollama, LM Studio, vLLM or llama.cpp there, asks you which one, and connects. The AI is there for as long as the program runs and the computer is awake.':
+    'Es findet die Modelle, die du dort in Ollama, LM Studio, vLLM oder llama.cpp hast, fragt dich, welches es sein soll, und verbindet sich. Die KI ist da, solange das Programm läuft und der Computer wach ist.',
+  'Key from OpenRouter': 'Schlüssel von OpenRouter',
+  'You make one at {site}. The server keeps it encrypted, and nobody can see it here again.':
+    'Du machst dir einen auf {site}. Der Server bewahrt ihn verschlüsselt auf, und hier kann ihn niemand mehr sehen.',
+  'Use another key from OpenRouter': 'Einen anderen Schlüssel von OpenRouter nehmen',
+  'Price for about 700,000 words': 'Preis für rund 700.000 Wörter',
+  'Search {n} models': '{n} Modelle durchsuchen',
+  '{n} more matches. Type more of the name to see it.|{n} more match. Type more of the name to see them.': '{n} weiteres passt. Tippe mehr vom Namen, um es zu sehen.|{n} weitere passen. Tippe mehr vom Namen, um sie zu sehen.',
+  'No model matches.': 'Kein Modell passt.',
+  '{maker}. {reads} read, {writes} written.': '{maker}. {reads} gelesen, {writes} geschrieben.',
+  'Limit for each person a month': 'Grenze für jede Person im Monat',
+  'Whole dollars, from {least} to {most}.': 'Ganze Dollar, von {least} bis {most}.',
+  'You pay for everyone who uses it. At the limit it stops for that person until the next month.':
+    'Du zahlst für alle, die es nutzen. An der Grenze ist für die Person Schluss bis zum nächsten Monat.',
+  'Paid, through OpenRouter': 'Bezahlt, über OpenRouter',
+  '{money} in {month}': '{money} im {month}',
+  '{spent} of {limit}': '{spent} von {limit}',
+  "Everyone here sees this name instead of the model's own. Leave it empty to show that one again.":
+    'Diesen Namen sehen alle hier statt des eigenen des Modells. Ohne ihn steht wieder der eigene da.',
+  'Who may use {model}': 'Wer {model} nutzen darf',
+  'Everyone here': 'Alle hier',
+  'People you choose': 'Ausgewählte Personen',
+  '{n} person|{n} people': '{n} Person|{n} Personen',
+  'Nobody yet': 'Noch niemand',
+  'Nobody here has that name or handle.': 'Hier hat niemand diesen Namen oder Benutzernamen.',
+  'More than one person here has that name. Type the handle, which starts with @.': 'Hier haben mehrere diesen Namen. Gib den Benutzernamen ein, der mit @ beginnt.',
+  'It was set up with the server itself, and is changed there.': 'Es wurde mit dem Server selbst eingerichtet und wird dort geändert.',
+  'Whoever has this computer can read what people write to its AI.': 'Wer diesen Computer hat, kann lesen, was die Leute seiner KI schreiben.',
+  'What people write goes to OpenRouter and to {maker}. OpenRouter allows adults only.':
+    'Was die Leute schreiben, geht an OpenRouter und an {maker}. OpenRouter erlaubt nur Erwachsene.',
+  'Remove this model': 'Dieses Modell entfernen',
+  'Whoever uses this model has to choose another one from now on.': 'Wer dieses Modell nutzt, muss ab dann ein anderes wählen.',
+  'Whoever uses this model has to choose another one from now on. A new line connects the computer again.':
+    'Wer dieses Modell nutzt, muss ab dann ein anderes wählen. Eine neue Zeile verbindet den Computer wieder.',
+  'It cannot fetch the model at the moment and tries again in a few minutes. Is it online?':
+    'Er kann das Modell gerade nicht herunterladen und versucht es in ein paar Minuten wieder. Ist er online?',
+  'It has no room for the model on its disk. Make some, and start the program there again.':
+    'Auf seiner Festplatte ist kein Platz für das Modell. Schaff welchen und starte das Programm dort noch einmal.',
+  'The model does not start there. The window of the program on that computer says more.':
+    'Das Modell startet dort nicht. Mehr steht im Fenster des Programms auf diesem Computer.',
+  'It is switched off, asleep or not connected. The AI is there again as soon as it is.':
+    'Er ist ausgeschaltet, im Ruhezustand oder nicht verbunden. Sobald er wieder da ist, ist es auch die KI.',
+  'It has connected and gets ready. When this takes longer than a few minutes, the window of the program there says why.':
+    'Er ist verbunden und macht sich bereit. Dauert das länger als ein paar Minuten, steht im Fenster des Programms dort, warum.',
+  'It fetches the model {model}: {percent} %.': 'Er lädt das Modell {model} herunter: {percent} %.',
+  'It loads the model {model}.': 'Er lädt das Modell {model} in den Speicher.',
+  'Away#computer': 'Nicht da',
+  'Getting ready': 'Macht sich bereit',
+  Disconnect: 'Trennen',
   'New accounts get the builder': 'Neue Konten bekommen den Builder',
   'Off: everyone who joins from now on starts with the assistant only. Existing accounts keep what they have.':
     'Aus: Wer ab jetzt dazukommt, beginnt nur mit dem Assistenten. Bestehende Konten behalten, was sie haben.',
@@ -484,6 +567,7 @@ export const entry = {
   // Step 2: the looks of the Look settings, tried on the board (ChooseLook.tsx).
   'Choose your look': 'Wähle dein Aussehen',
   'Your board has the look {look} now.': 'Dein Board hat jetzt das Aussehen {look}.',
+  "Say what you'd like to see, and it builds it.": 'Sag, was du sehen möchtest, und sie baut es.',
   "Say what you'd like to see, and your own AI builds it.": 'Sag, was du sehen möchtest, und deine eigene KI baut es.',
   'Then you sign in to {agent}: the page for it opens here by itself.':
     'Danach meldest du dich bei {agent} an: Die Seite dafür öffnet sich hier von selbst.',
@@ -530,13 +614,29 @@ export const entry = {
     'Die Person, die {app} betreibt, weiß Bescheid und kümmert sich darum. Wir schreiben dir, sobald er bereit ist. Du musst nichts tun.',
   'This usually takes less than a minute.': 'Das dauert meist weniger als eine Minute.',
   'Which AI do you use?': 'Welche KI nutzt du?',
-  '{app} works with an AI subscription you already have.': '{app} arbeitet mit einem KI-Abo, das du schon hast.',
+  '{app} works with an AI subscription you already have, or with a key from a provider.':
+    '{app} arbeitet mit einem KI-Abo, das du schon hast, oder mit dem Schlüssel eines Anbieters.',
+  '{app} works with an AI of its own, or with one that you already have.': '{app} arbeitet mit einer eigenen KI oder mit einer, die du schon hast.',
+  'With your own key from OpenRouter, Mistral or another provider.': 'Mit deinem eigenen Schlüssel von OpenRouter, Mistral oder einem anderen Anbieter.',
+  'a key from a provider such as OpenRouter': 'ein Schlüssel eines Anbieters wie OpenRouter',
+  '{agent} is ready': '{agent} ist bereit',
+  '{agent} is {model} here. It needs no subscription and no sign-in.': '{agent} ist hier {model}. Das braucht kein Abo und keine Anmeldung.',
+  '{model}. It needs no subscription and no sign-in.': '{model}. Das braucht kein Abo und keine Anmeldung.',
+  'Use {agent}': '{agent} nutzen',
+  '{agent} is almost ready': '{agent} ist fast bereit',
+  'It is {model} and needs no subscription and no sign-in. Wait here a moment, or go to your board now: it answers there as soon as it is ready.':
+    'Das ist {model} und braucht kein Abo und keine Anmeldung. Warte hier kurz oder geh schon zu deinem Board: Im Chat kommen Antworten, sobald alles bereit ist.',
+  'It needs no subscription and no sign-in. Its model, {model}, is still being fetched, which can take an hour. Your board is there before that.':
+    'Sie braucht kein Abo und keine Anmeldung. Ihr Modell, {model}, wird noch geholt, das kann eine Stunde dauern. Dein Board ist vorher da.',
+  'You can connect another AI at any time, in {place}.': 'Eine andere KI kannst du jederzeit verbinden, unter {place}.',
+  '{agent} needs no sign-in: you can write to it as soon as its place is ready.': '{agent} braucht keine Anmeldung: Du kannst schreiben, sobald alles eingerichtet ist.',
+  '{agent} needs no subscription: go back to choose it. {app} also works with one of these: {plans}.':
+    '{agent} braucht kein Abo: Geh zurück, um das zu wählen. {app} arbeitet auch mit einem von diesen: {plans}.',
   'It works with one of these: {plans}.': 'Es geht mit einem von diesen: {plans}.',
   "I don't have any of these": 'Ich habe keins davon',
   '{list}, or {last}': '{list} oder {last}',
   "You'll need one of these to chat": 'Zum Chatten brauchst du eins davon',
-  "{app} doesn't come with an AI of its own. It works with your own subscription to one of these: {plans}.":
-    '{app} bringt keine eigene KI mit. Es arbeitet mit deinem eigenen Abo bei einem dieser Anbieter: {plans}.',
+  "{app} doesn't come with an AI of its own. It works with one of these: {plans}.": '{app} bringt keine eigene KI mit. Es arbeitet mit einem von diesen: {plans}.',
   'Without one you can still use your board and see what other people share with you. You can connect an AI later, in {place}.':
     'Auch ohne kannst du dein Board nutzen und sehen, was andere mit dir teilen. Eine KI kannst du später verbinden, unter {place}.',
   'Go to my board': 'Zu meinem Board',
@@ -570,7 +670,6 @@ export const entry = {
     'Starte mit deiner E-Mail-Adresse, um dein Board bei {app} zu erstellen.',
   '{n} board is left on this server.|{n} boards are left on this server.': 'Auf diesem Server ist noch {n} Board frei.|Auf diesem Server sind noch {n} Boards frei.',
   'No board is left on this server right now.': 'Auf diesem Server ist gerade kein Board mehr frei.',
-  'OpenCode#plan': 'OpenCode',
   // --- The notices: the bell in the bar and its panel ---------------------------------------------
   'See what you can build': 'Sieh dir an, was du bauen kannst',
   // Apps mit Zugriff (MCP): die Seite, auf der man eine KI-App aufs Board lässt (Authorize.tsx), der

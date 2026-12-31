@@ -7,14 +7,21 @@ use std::time::Duration;
 use serde::Serialize;
 use tilee_clock::Time;
 use tilee_net::Url;
-use tilee_rules::agents::Agent;
+use tilee_rules::agents::{Agent, ServedModel};
 use tilee_rules::internet::{Level, Site};
 use tilee_rules::said::Sentence;
 use tilee_workspace::login::State;
 
 use super::checked::Checked;
 use super::heard::Reader;
-use super::{antigravity::ANTIGRAVITY, claude::CLAUDE, codex::CODEX, copilot::COPILOT, grok::GROK, opencode::OPENCODE};
+use super::{
+    antigravity::ANTIGRAVITY,
+    claude::CLAUDE,
+    codex::CODEX,
+    copilot::COPILOT,
+    grok::GROK,
+    opencode::{OPENCODE, SERVER},
+};
 use crate::said::say;
 use crate::users::Output;
 
@@ -34,12 +41,12 @@ pub struct Cli {
     pub internet: &'static [Level],
     /// The number of the way in which its runs are kept from its login. What a check of that found counts for this way alone.
     pub separation: u32,
-    /// How it is asked whether it is signed in.
-    pub login: (Call, Reads<Login>),
+    /// How it is asked whether it is signed in, where somebody signs in to it.
+    pub login: Option<(Call, Reads<Login>)>,
     /// How it is asked for the models of the account, where it can be.
     pub models: Option<(Call, Reads<Vec<String>>)>,
     /// How a person signs in to it at the page.
-    pub sign_in: Option<SignIn>,
+    pub sign_in: SignIn,
     pub sign_out: Option<Call>,
     pub work: Work,
     pub records: Records,
@@ -101,6 +108,8 @@ pub struct Ask<'a> {
     /// The session that it goes on with.
     pub session: Option<&'a str>,
     pub model: Option<&'a str>,
+    /// The model of the server's own, and the hub's address, by which it is asked.
+    pub served: Option<(&'a ServedModel, &'a str)>,
     pub effort: Option<&'a str>,
     /// How much of the internet its own tools have in a run of the assistant. The builder's have all of it.
     pub internet: Option<(Level, &'a [Site])>,
@@ -210,9 +219,19 @@ impl Login {
     }
 }
 
+/// How it gets a login.
+pub enum SignIn {
+    /// Nobody signs in to it.
+    None,
+    Terminal(InTerminal),
+    /// By the key of a provider, which its person pastes after the provider's name. This program of the image reads both
+    /// and puts them where the CLI has its keys.
+    Key(Call),
+}
+
 /// How a CLI signs a person in on the screen of a terminal. What it shows is read as text, with a link in the place of the
 /// words that lead to it.
-pub struct SignIn {
+pub struct InTerminal {
     pub args: &'static [&'static str],
     pub env: &'static [(&'static str, &'static str)],
     /// How the path of the vendor's page ends, by which its link is told from others that the CLI shows. Whether it may be
@@ -250,6 +269,7 @@ pub fn of(agent: Agent) -> &'static Cli {
         Agent::Antigravity => &ANTIGRAVITY,
         Agent::Copilot => &COPILOT,
         Agent::Opencode => &OPENCODE,
+        Agent::Server => &SERVER,
     }
 }
 
@@ -274,6 +294,7 @@ pub mod tests {
             folder: Path::new("/repo"),
             session: None,
             model: None,
+            served: None,
             effort: None,
             internet: None,
             kept: &[],

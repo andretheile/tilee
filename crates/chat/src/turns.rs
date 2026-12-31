@@ -6,9 +6,11 @@ use std::sync::Arc;
 use tilee_boards::{Board, View};
 use tilee_channels::TileChat;
 use tilee_kit::{Account, Answer, Everyone, Own, Refusal, secrets};
+use tilee_model::{Offer, Offers, On, Stands};
 use tilee_rules::Language;
-use tilee_rules::agents::{Agent, RunToken, label};
+use tilee_rules::agents::{Agent, ModelKey, RunToken, label};
 use tilee_rules::run_paths::RunKind;
+use tilee_rules::said::Sentence;
 use tilee_rules::say;
 use tilee_rules::triggers::{self, AgentRun, Id, RunCancel, RunNotes};
 use tilee_storage::State;
@@ -17,10 +19,10 @@ use tilee_workspaces::{Outcome, Trigger};
 use crate::agents::{self, held_back};
 use crate::conversation::{Conversation, Mode};
 use crate::ending::End;
-use crate::going::Its;
+use crate::going::{Its, Secrets};
 use crate::message::{Message, Notice, one_of};
 use crate::run::{ErrorKind, Internet, Kept, Origin, Run, RunError, Status, Underway};
-use crate::settings::{Kind, internet, setting};
+use crate::settings::{Kind, Setting, internet, setting};
 use crate::told::{self, Around, Prompt, listener};
 use crate::{Chat, Settled, SettledSince, store};
 
@@ -37,6 +39,8 @@ struct Ahead {
 struct Between {
     run: String,
     has_builder: bool,
+    /// The server's own models that the account may use.
+    server_ai: Offers,
     language: Option<Language>,
     settled: Vec<Settled>,
 }
@@ -104,7 +108,7 @@ impl Chat {
             account,
             move |everyone| {
                 let may = mode == Mode::Builder || asks.follows_what_it_may(everyone, &of)?;
-                if may { Between::of(everyone, &of, ahead, settled) } else { Ok(None) }
+                if may { asks.between(everyone, &of, ahead, settled) } else { Ok(None) }
             },
             move |own, between| match between {
                 Some(between) => chat.begin(own, mode, &board, &between),
@@ -153,21 +157,30 @@ impl Chat {
             self.clear(own, &kept.run.conversation)?;
             return Ok(Begun::Again);
         }
-        let agent = match its_agent(own, &kept, message.as_ref(), between)? {
-            Ok(agent) => agent,
+        let (agent, setting, offer) = match its_agent(own, &kept, message.as_ref(), between)? {
+            Ok(its) => its,
             Err(why) => {
                 self.end(own, kept, Some(why), End::default())?;
                 return Ok(Begun::Again);
             }
         };
         let kind = Kind::of(&kept.run);
-        kept.setting = setting(own, agent, kind)?;
+        kept.setting = setting;
         let its_own = kept.run.routine.as_ref().map(|routine| self.standing(own, &routine.id)).transpose()?.flatten().and_then(|standing| standing.internet);
         let internet = internet(own, kind, its_own)?;
         kept.run.internet = internet.as_ref().map(|(asked, _)| Internet { asked: *asked, given: None, note: None, note_said: None });
         let (token, now) = (format!("{}{}", RunToken::PREFIX, secrets::random_secret()), own.now());
-        let hash = secrets::hash(&token);
-        kept.token = Some(hash.clone());
+        let made = |_| Refusal::impossible("a secret that no run would take");
+        let served_model = match offer {
+            Some(offer) => {
+                // It keeps to this one, whatever its person chooses meanwhile.
+                kept.setting.model = Some(offer.model.to_string());
+                offer.with(format!("{}{}", ModelKey::PREFIX, secrets::random_secret()).try_into().map_err(made)?)
+            }
+            None => None,
+        };
+        (kept.token, kept.model_key) = (Some(secrets::hash(&token)), served_model.as_ref().map(|model| secrets::hash(&model.key)));
+        let has = Secrets { token: secrets::hash(&token), model_key: kept.model_key.clone().map(|key| (key, kept.setting.model.clone())) };
         (kept.run.status, kept.run.started_at) = (Status::Running, Some(now));
         let prompt = kept.prompt.take();
 
@@ -192,9 +205,9 @@ impl Chat {
                 Kind::Assistant => RunKind::Assistant,
                 Kind::Routine => RunKind::Routine,
             },
-            model: kept.setting.model.clone(),
+            model: kept.setting.model.clone().filter(|_| served_model.is_none()),
             effort: kept.setting.effort.clone(),
-            run_token: token.try_into().map_err(|_| Refusal::impossible("a token that no run would take"))?,
+            run_token: token.try_into().map_err(made)?,
             internet: internet.map_or_else(Default::default, |(level, sites)| triggers::Internet { level: Some(level), sites }),
             raw: kept.raw,
             own_mcp: self.asks.apps_tools.get().cloned(),
@@ -202,11 +215,12 @@ impl Chat {
             language: between.language,
             notes,
             routine: kept.run.routine.as_ref().map(|routine| triggers::Routine { id: routine.id.clone(), title: routine.title.clone(), quiet: kept.quiet }),
+            served_model,
         };
         store::keep_run(own, &kept)?;
         let its = Its { account: own.id().into(), run: kept.run.id.as_str().into(), kind: kept.kind() };
         let going = Arc::clone(&self.going);
-        own.after(move || going.begins(its, hash, now));
+        own.after(move || going.begins(its, has, now));
         self.show_run(own, &kept.run)?;
         Ok(Begun::Goes(Box::new(Goes { waited: now.0 - kept.taken_at.0, run: kept.run, prompt, introduces, left_out, agent_run: Trigger::new(agent_run) })))
     }
@@ -245,7 +259,8 @@ impl Chat {
         if introduces {
             introduced(own, &kept.run.conversation, None)?;
         }
-        (kept.run.status, kept.run.started_at, kept.token, kept.prompt) = (Status::Queued, None, None, prompt);
+        (kept.run.status, kept.run.started_at, kept.prompt) = (Status::Queued, None, prompt);
+        (kept.token, kept.model_key) = (None, None);
         store::keep_run(own, &kept)?;
         let (going, id) = (Arc::clone(&self.going), kept.run.id.clone());
         own.after(move || going.over(&id));
@@ -288,8 +303,11 @@ pub(crate) fn stop(run: &str) -> Trigger {
     Trigger::new(RunCancel { run: Id::made(run) })
 }
 
-/// The agent that does the run, or why it never begins. All that may have changed while it waited is asked again.
-fn its_agent(own: &Own<'_>, kept: &Kept, message: Option<&Message>, between: &Between) -> Answer<Result<Agent, RunError>> {
+/// The agent that does a run, how it is set, and the server's model for it where that is the server's AI.
+type Does<'a> = (Agent, Setting, Option<&'a Offer>);
+
+/// Who does the run, or why it never begins. All that may have changed while it waited is asked again.
+fn its_agent<'a>(own: &Own<'_>, kept: &Kept, message: Option<&Message>, between: &'a Between) -> Answer<Result<Does<'a>, RunError>> {
     let run = &kept.run;
     let Ok(agent) = run.agent.parse::<Agent>() else {
         // It never goes to another one than the person chose.
@@ -302,10 +320,32 @@ fn its_agent(own: &Own<'_>, kept: &Kept, message: Option<&Message>, between: &Be
     if run.conversation == Conversation::Builder && !between.has_builder {
         return Ok(Err(RunError::new(ErrorKind::Cancelled, say!("chat.cancelled_before"))));
     }
+    let setting = setting(own, agent, Kind::of(run))?;
+    let offer = match (agent, setting.model.as_deref()) {
+        (Agent::Server, chosen) => match (between.server_ai.named(chosen), chosen) {
+            // Its run hears from the hub when a computer is off, and says so.
+            (Some(offer), _) => match may_begin(offer) {
+                Ok(()) => Some(offer),
+                Err(why) => return Ok(Err(RunError::new(ErrorKind::Unavailable, why))),
+            },
+            (None, Some(_)) if !between.server_ai.is_empty() => return Ok(Err(RunError::new(ErrorKind::Unavailable, say!("chat.server_ai_model_gone")))),
+            (None, _) => return Ok(Err(RunError::new(ErrorKind::Unavailable, say!("chat.no_server_ai")))),
+        },
+        _ => None,
+    };
     Ok(match held_back(own, agent)? {
         Some(why) => Err(RunError::new(ErrorKind::Unavailable, say!("chat.not_started", reason = agents::NoAgent::sentence(why)))),
-        None => Ok(agent),
+        None => Ok((agent, setting, offer)),
     })
+}
+
+/// Why no run begins with a model of the server that its person may use.
+fn may_begin(offer: &Offer) -> Result<(), Sentence> {
+    match (offer.stands, &offer.on) {
+        (Stands::Comes, _) => Err(say!("chat.server_ai_comes")),
+        (Stands::Spent, On::Provider { dollars, .. }) => Err(say!("chat.server_ai_spent", dollars = dollars.to_string(), model = offer.called())),
+        (Stands::Spent | Stands::Away | Stands::There, _) => Ok(()),
+    }
 }
 
 /// Keeps who was told what a chat about a tile is about, if anybody was.
@@ -320,14 +360,15 @@ pub(crate) fn introduced(own: &Own<'_>, conversation: &Conversation, listener: O
     Ok(())
 }
 
-impl Between {
+impl Chat {
     /// Nothing for an account that is not served, whose runs do not begin.
-    fn of(everyone: &Everyone<'_>, account: &str, Ahead { run, person, .. }: Ahead, settled: Vec<Settled>) -> Answer<Option<Self>> {
+    fn between(&self, everyone: &Everyone<'_>, account: &str, Ahead { run, person, .. }: Ahead, settled: Vec<Settled>) -> Answer<Option<Between>> {
         if everyone.state(account)? != State::Served {
             return Ok(None);
         }
         let language = everyone.choices(account)?.and_then(|choices| choices.language?.parse().ok());
         let has_builder = everyone.choices(&person)?.is_some_and(|choices| choices.builder);
-        Ok(Some(Self { run, has_builder, language, settled }))
+        let server_ai = self.server_ai(everyone, account)?;
+        Ok(Some(Between { run, has_builder, server_ai, language, settled }))
     }
 }

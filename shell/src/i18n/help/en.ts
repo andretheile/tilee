@@ -126,7 +126,7 @@ export const helpEn: HelpWriter = (f) => {
           h('visitors', 'Without an account'),
           `On a server where anyone can sign up, someone without an account can look through its gallery too, from ${b(t('Try the tiles'))} on the first page they see: the starters and the tiles of the galleries it follows, each live with made-up data. ${b(t('Sign up to take it'))} leads to the sign-up, and afterwards your gallery shows the tile you chose; you add it to your board yourself. Three starters to try stand on that first page too.`,
           h('offering', 'Letting others take a copy of yours'),
-          `To let others take a copy of a tile of yours, ask the builder for it in its chat, in your own words, such as “put my weather tile into the gallery”. It makes a copy with made-up example data in place of yours and nothing personal, and the next step stands under its answer: the copy, live and file by file, your consent with its full text, and ${b(t('Offer it here'))}, which puts it into this server’s gallery: everyone with an account on ${app} can see it and take a copy. Nothing is offered without that press of yours; the builder cannot do it. The tile’s ${b(t('Share'))} dialog shows the same steps under ${b(t('Copies for others'))}: there ${b(t('Ask the builder to make it'))} sends the builder that request for you, and ${b(t('Withdraw'))} takes the tile out of the gallery again; copies others took stay with them. Your own card in the gallery has ${b(t('Copies for others'))} too, which opens the same place. When the builder changes a tile of yours that is in the gallery, a line under its answer says so, and ${b(t('Make a new copy'))} asks it for one (the dialog says the same). The new version is then one step, under the builder’s answer and in the dialog alike: what changed since the version you offered, in words, your consent again, and one button that offers it here and, if your last version went to the gallery for everyone, proposes it there too with last time’s card. Copies others took keep their version until they say yes to the new one.`,
+          `To let others take a copy of a tile of yours, ask the builder for it in its chat, in your own words, such as “put my weather tile into the gallery”. It makes a copy with made-up example data in place of yours and nothing personal, and the next step stands under its answer: the copy, live and file by file, your consent with its full text, and ${b(t('Offer it here'))}, which puts it into this server’s gallery: everyone with an account on ${app} can see it and take a copy. Nothing is offered without that press of yours; the builder cannot do it. The tile’s ${b(t('Share'))} dialog shows the same steps under ${b(t('Copies for others'))}: there ${b(t('Ask the builder to make it'))} sends the builder that request for you, and ${b(t('Withdraw'))} takes the tile out of the gallery again; copies others took stay with them. Your own card in the gallery has ${b(t('Copies for others'))} too, which opens the same place. When the builder changes a tile of yours that is in the gallery, a line under its answer says so, and ${b(t('Make a new copy'))} asks it for one (the dialog says the same). The new version is then one step, under the builder’s answer and in the dialog alike: what changed since the version you offered, in words, your consent again, and one button that offers it here and, if your last version went to the gallery for everyone, proposes it there too with last time’s card. The gallery for everyone counts its versions by itself. Copies others took keep their version until they say yes to the new one.`,
           f.galleryProposals === true
             ? `The third step, ${b(t('In the gallery for everyone'))}, proposes it to the gallery that every server of this product can follow. Its card is filled in from your tile and your name; ${b(t('Propose it for everyone'))}, after a consent of its own, proposes exactly the copy in this server’s gallery. Nothing leaves this server until its administrator has looked at it and sent it; the proposal then names you by your handle on this server, publicly. The step says where it stands: waiting, proposed at the gallery with a link, in the gallery, or not taken. While it waits, ${b(t('Take it back'))} takes it back, also on your card in the gallery; once that gallery has taken it, it cannot be taken back. A new version proposed while the last proposal has not ended takes its place; your notifications say how a proposal ended, and when one could not be sent because that gallery has the version already.`
             : f.galleryProposals === false
@@ -182,13 +182,17 @@ export const helpEn: HelpWriter = (f) => {
       agent: {
         title: 'Your AI',
         short: list(
-          `${f.app ? app : 'Your board'} has no AI of its own. It works with yours, such as Claude or ChatGPT, on your own plan or key.`,
-          `Connect it in ${b(t('First steps'))} or ${b(at('agents'))}. You sign in on the vendor’s own site.`,
+          f.serverAi
+            ? `${f.app ? app : 'Your board'} works with ${b('Server AI')}, the AI of this server, or with your own AI, such as Claude or ChatGPT.`
+            : `${f.app ? app : 'Your board'} has no AI of its own. It works with yours, such as Claude or ChatGPT, on your own plan or key.`,
+          f.serverAi
+            ? `${b('Server AI')} is there by itself if your account may use it. You connect your own in ${b(at('agents'))}.`
+            : `Connect it in ${b(t('First steps'))} or ${b(at('agents'))}. You sign in on the vendor’s own site.`,
           'Your AI works when you send a message or press a button, and by itself only for your routines.',
         ),
         body: p(
-          `${f.app ? app : 'Your board'} has no AI of its own. It works with yours, such as Claude or ChatGPT, signed in with your own subscription or key. Your AI does what the builder and the assistant in the chat do. It has a place of its own on the server or on your computer, where your tiles’ scripts run too.`,
-          'Until you connect one, your board has no builder, no assistant and no routines.',
+          `${f.serverAi ? `${f.app ? app : 'Your board'} works with ${b('Server AI')}, the AI of this server, if your account may use it, or with your own AI` : `${f.app ? app : 'Your board'} has no AI of its own. It works with yours`}, such as Claude or ChatGPT, signed in with your own subscription or key. Your AI does what the builder and the assistant in the chat do. It has a place of its own on the server or on your computer, where your tiles’ scripts run too.`,
+          `${f.serverAi ? 'Without either' : 'Until you connect one'}, your board has no builder, no assistant and no routines.`,
           h('connecting', 'Connecting your AI'),
           `The quickest way is ${b(t('First steps'))} on your board. Once it has asked about your first tiles and your look, you can pick the AI you already use under ${b(t('Connect your AI'))} and go on, for example with ${b(t('Connect {agent}', { agent: 'Claude' }))}. ${by(
             f.managedOnRequest,
@@ -197,8 +201,20 @@ export const helpEn: HelpWriter = (f) => {
             f.ownComputer ? `On ${app}, your AI runs on your own computer, which you connect first, and ${b(t('Show me the steps'))} leads to it. ` : '',
           )}The sign-in opens by itself, and after it the builder’s chat, with examples to begin with.`,
           `Your board works without an AI too: ${b(t('Not now'))} puts the offer away, and ${b(t('First steps'))} in the account menu brings it back.`,
-          `To connect an AI in the settings, open ${b(at('agents'))} and press ${b(t('Connect'))} beside it. You sign in on its vendor’s own site, in a new tab; this board never sees your password. ${b(t('Stay signed in'))} says for how long; from ${b(t('First steps'))}, that is until you sign out, unless you chose a time before. The sign-in is stored where your AI runs; the time limit removes it when the time is up. An AI that cannot be signed in from the page says how instead.`,
+          `To connect an AI in the settings, open ${b(at('agents'))} and press ${b(t('Connect'))} beside it. You sign in on its vendor’s own site, in a new tab; this board never sees your password. ${b(t('Stay signed in'))} says for how long; from ${b(t('First steps'))}, that is until you sign out, unless you chose a time before. The sign-in is stored where your AI runs; the time limit removes it when the time is up. ${b('OpenCode')} takes a key instead, which you make at a provider such as OpenRouter: choose the provider and paste the key.`,
           `If more than one AI is signed in, ${b(t('Chat'))} in the same panel chooses the one that answers the chat. ${b(t('Pause'))} pauses an AI for a while: the chat and routines wait.`,
+          f.serverAi !== false && h('server-ai', 'Server AI'),
+          f.serverAi !== false &&
+            `${f.serverAi ? 'This server also has an AI of its own' : 'Some servers also have an AI of their own'}, ${b('Server AI')}. It needs no subscription and no sign-in, and it is in ${b(at('agents'))} if whoever runs the server lets your account use it. Then it answers the chat by itself, until you connect an AI of your own. It has one model or several, and you see those that your account may use; with several, ${b(at('agent'))} chooses one for each kind of work.`,
+          f.serverAi !== false &&
+            `Most of them are open models, each on a computer of whoever runs the server or at their home. That person could read what you write to them. Everyone who may use such a model shares it: when many ask at once, your answer waits for its turn. While its computer is switched off or asleep, the model is away too, and the chat says so. Others are paid: what you write to them goes through OpenRouter to the company that makes the model, and whoever runs the server pays. You have a limit for each of them; once it is used up, that model answers you again from the next month. The page says beside each model where it is.`,
+          f.serverAi !== false &&
+            `An open model mostly takes longer than other AIs, above all for making tiles in the ${b(t('Builder'))}, and a small one may fail at that. If you make many tiles, an AI of your own is worth connecting for that.`,
+          f.serverAi !== false && h('plain-chat', t('Plain chat')),
+          f.serverAi !== false &&
+            `If your account may use ${b('Server AI')}, you also have a page that only talks with it, ${b(t('Plain chat'))} in the account menu, at the address of this server with ${b('/chat')} behind it. It has a list of conversations that only you open, keeps them until you delete them, and shows the same ones on each of your devices once you sign in. It is quick because it has nothing to do with your board: it sees none of your tiles and changes nothing, and it does not look on the internet. On a phone you can put it on the home screen beside the board, as an app of its own. If your account may use several models, you choose one for each conversation, below the text field.`,
+          f.serverAi !== false &&
+            `Your board does know of it: ask the ${b(t('Assistant'))} what was said there, such as “What did the plain chat say about the paint?”, and it looks. It does that only when you ask. What it reads there goes to the vendor of the AI that answers on your board, like everything else that it reads.`,
           h('runs', 'When your AI works'),
           `Each time your AI works on something is a run. A run uses your own plan with its vendor, or your own key. A larger model and a higher thinking level use more of it; routines run often and by themselves, so they are the place to save. Whether your plan may be used this way is in your terms with the vendor, which are yours to check.`,
           'A run starts by itself only:',
@@ -514,6 +530,7 @@ export const helpEn: HelpWriter = (f) => {
           h('administrators', 'For administrators'),
           `If you are one of the server’s administrators, the settings end with the section ${b(t('Admin'))}. ${b(at('accounts'))} lists every account on the server${f.mail === false ? '' : ' with its e-mail address'}, how it came and its workspace. There ${b(t('Delete'))} deletes another account, with your password and its handle typed again, as the server’s admin command does${f.mail === false ? '' : ', and its person gets the mail that says so'}. An account named in ADMINS is not deleted there. A workspace that could not be made has ${b(t('Try again'))} in its account’s row. Under the list are the workspaces of deleted accounts that wait to be removed on the server by hand${by(f.terms, ', and who has not accepted the terms of use', ', and, where the server has terms of use, who has not accepted them', '')}. ${b(at('new-accounts'))} says whether people can register by themselves, only with an invitation, or not at all (the server’s settings decide that), how many places are left, and is where you make the links that invite new people.`,
           `As an administrator you can switch the builder off for a person, with the switch ${b(t('Builder'))} in their row in ${b(at('accounts'))}. That person then works with the assistant only: nobody makes or changes tiles for them, and their tiles, data and the builder’s conversation stay until it is switched on again. ${b(t('New accounts get the builder'))}, in ${b(at('new-accounts'))}, decides it for everyone who joins from then on.`,
+          `${b(at('server-ai'))} has the models that this server gives to its people. ${b(t('Add a model'))} connects a computer with a good graphics card: Tilee picks an open model that fits it, or the computer gives one that it has already in Ollama, LM Studio, vLLM or llama.cpp. Or it adds a paid model with your key from OpenRouter. You say for each model whether everyone here may use it, or whom you choose. For a paid one you pay for everybody, so it has a limit in dollars for each person and month.`,
         ),
         see: ['who-reads-what', 'more-help'],
       },
@@ -565,7 +582,7 @@ export const helpEn: HelpWriter = (f) => {
         short: list(
           `The people who run ${app} can read your board, your tiles’ data and your chats, but never your password.`,
           'The people you share with see only the tiles and notes you share with them, and your name.',
-          'What your AI reads for its work goes to its vendor.',
+          `What your AI reads for its work goes to its vendor.${f.serverAi ? ` With ${b('Server AI')}, the page says who can read along.` : ''}`,
         ),
         body: p(
           h('server', 'The people who run the server'),
@@ -584,6 +601,9 @@ export const helpEn: HelpWriter = (f) => {
             `When you share a tile with somebody on another server${f.otherServers ? '' : ', where your server offers it'}, whoever runs that server can read it too, and learns your name and your full address, also when it is not taken.`,
           h('vendor', 'The vendor of your AI'),
           'Your AI works with its vendor’s model over the internet: what it reads to do its work, such as your messages, the files you attach and what it looks at of your board and your data, goes to the vendor, under your account there. What the vendor may do with it is in your terms with them; those are yours to check.',
+          f.serverAi !== false &&
+            `${f.serverAi ? '' : 'Where your server has one, '}${b('Server AI')} is not under an account of yours. What an open model of it reads goes to the server or to a computer of the people who run it, and to nobody else; whoever has that computer could read it too. What a paid model reads goes to OpenRouter and to the company that makes the model, under the account of the people who run the server. The page says beside each model which it is. The same goes for what you say in the ${b(t('Plain chat'))}, whose conversations are kept on the server.`,
+          `When ${f.serverAi === false ? '' : `${b('Server AI')} or `}${b('OpenCode')} searches the web, the words it searches for go to Exa, a search service.`,
           (f.telegram !== false || f.mail !== false || f.devices !== false) && h('messages', 'Messages and notifications'),
           someChannel &&
             list(
@@ -617,6 +637,8 @@ export const helpEn: HelpWriter = (f) => {
           // The way to the operator is their imprint, where there is one.
           by(f.imprint, 'Who they are is in their imprint, linked below.', '', ''),
           by(f.privacy, f.imprint ? 'Their privacy notice is linked below too.' : 'Their privacy notice is linked below.', '', ''),
+          h('own-server', 'A server of your own'),
+          `You can run a server like this one yourself, on a computer at home for your family, with an open model as the AI for all of you if its graphics card can carry one. The address of this server with ${b('/selfhost')} behind it leads to the program that sets it up.`,
         ),
       },
     },
@@ -641,7 +663,8 @@ function ownComputer(f: HelpFacts, whether: string): string {
   return p(
     `Your AI and your tiles’ scripts run on this server or on your own computer. ${whether}`,
     h('without', 'Without an AI'),
-    'Until an AI is connected, you can take tiles from the gallery that need no script, arrange them, share them and change the look, but there is no chat and no routine. A tile with a script shows what it last had.',
+    'Until an AI is connected, you can take tiles from the gallery that need no script, arrange them, share them and change the look, but there is no builder, no assistant and no routine. A tile with a script shows what it last had.',
+    f.serverAi && `The ${b(t('Plain chat'))} is there all the same if your account may use ${b('Server AI')} (see “Your AI”).`,
     by(
       f.managedOnRequest,
       `The simplest way is to let your AI run on the server: ${b(t('Run it on this server'))} in ${b(at('workspace'))}, as long as the server has places left. It takes about a minute. ${b(t('First steps'))} does it too when you connect your AI there (see “Your AI”).`,

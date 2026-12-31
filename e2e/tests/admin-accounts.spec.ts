@@ -94,7 +94,7 @@ test('an administrator finds every account with its address, filters them, and d
     await expect(settingsList(page).getByRole('link', { name: 'Accounts', exact: true })).toBeVisible();
     // "admin" finds the section's entries, and only them.
     await settingsWindow(page).getByRole('searchbox', { name: 'Search the settings' }).fill('admin');
-    await expect(settingsList(page).locator('.settings-entry-name')).toHaveText(['Accounts', 'New accounts']);
+    await expect(settingsList(page).locator('.settings-entry-name')).toHaveText(['Server AI', 'Accounts', 'New accounts']);
 
     const dialog = await openAccounts(page);
     const list = dialog.getByRole('list', { name: 'Accounts' });

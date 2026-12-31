@@ -1,32 +1,36 @@
 // /welcome, the first visit of an account an invitation made. It shows the state of the person's workspace, the choice of
 // the AI they already pay for, and the guided sign-in as a page. It ends when a sign-in ends well: the board then opens
 // the chat on the builder with the hub's greeting. Or it ends when the person goes on without an AI: the chat stays
-// closed, and the First steps card (FirstSteps.tsx) begins with the first tiles.
+// closed, and the First steps card (FirstSteps.tsx) begins with the first tiles. Where the server has an AI of its own for the
+// person nobody is asked and nobody signs in: it is theirs, and they connect another in the settings if they like.
 //
 // The page is read by people without technical knowledge: plain sentences, with the server's own name (APP_NAME) in place
 // of "Tilee".
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { useSignIn } from '../../agents/index.ts';
+import { useSignIn, whoReads } from '../../agents/index.ts';
 import { CheckIcon } from '../../parts/icons.tsx';
 import { t } from '../../i18n/index.ts';
 import { HelpMark, PageFoot } from '../../parts/Foot.tsx';
 import { useHeld } from '../../parts/held.ts';
-import type { FirstVisit } from '../../server/index.ts';
-import { AGENT_SERVICES, type AgentName } from '../../shared/index.ts';
+import type { FirstVisit, ServerAi } from '../../server/index.ts';
+import { AGENT_SERVICES, hasSignIn, type AgentName } from '../../shared/index.ts';
 import { useSurroundings } from '../surroundings.ts';
-import { Choice, NoSubscription } from './choosing.tsx';
+import { TwoLinks } from '../TwoLinks.tsx';
+import { Choice, NoSubscription, WaitForServerAi } from './choosing.tsx';
 import { SignInStep } from './SignInStep.tsx';
 import { leaveWelcome, welcome } from './visit.ts';
 
-type View = 'choose' | 'none' | 'sign-in' | 'connected';
+type View = 'choose' | 'none' | 'server' | 'sign-in' | 'connected';
 
 export function WelcomePage({ visit }: { visit: FirstVisit }) {
   const { appName } = useSurroundings();
   const { login } = useSignIn();
   const connected = useHeld(welcome)?.connected ?? null;
-  const [none, setNone] = useState(false);
-  const view: View = connected ? 'connected' : login ? 'sign-in' : none ? 'none' : 'choose';
+  // Where the person went from the choice; null while they went nowhere, and what the hub says of their AI decides.
+  const [went, setWent] = useState<'choose' | 'none' | 'server' | null>(null);
+  const waits = visit.agent !== null && !hasSignIn(visit.agent) && visit.serverAi.length > 0;
+  const view: View = connected ? 'connected' : login ? 'sign-in' : (went ?? (waits ? 'server' : 'choose'));
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -50,14 +54,18 @@ export function WelcomePage({ visit }: { visit: FirstVisit }) {
       <main className="onb-card" data-view={view}>
         <Stepper done={view === 'connected'} />
         {view === 'connected' && connected ? (
-          <Connected agent={connected} headingRef={headingRef} />
+          <Connected agent={connected} serverAi={visit.serverAi[0]} headingRef={headingRef} />
         ) : view === 'sign-in' && login ? (
           <SignInStep login={login} headingRef={headingRef} />
         ) : view === 'none' ? (
-          <NoSubscription visit={visit} headingRef={headingRef} onBack={() => setNone(false)} />
+          <NoSubscription visit={visit} headingRef={headingRef} onBack={() => setWent('choose')} />
+        ) : view === 'server' ? (
+          <WaitForServerAi visit={visit} headingRef={headingRef} onBack={went === 'server' ? () => setWent('choose') : undefined} />
         ) : (
-          <Choice visit={visit} headingRef={headingRef} onNone={() => setNone(true)} />
+          <Choice visit={visit} headingRef={headingRef} onNone={() => setWent('none')} onServer={() => setWent('server')} />
         )}
+        {/* Whoever only wants to talk is where they want to be without a choice here, which waits for them on the board. */}
+        {visit.serverAi.length > 0 && view !== 'sign-in' && <TwoLinks />}
       </main>
       {/* The server's links. */}
       <PageFoot />
@@ -90,7 +98,7 @@ function Stepper({ done }: { done: boolean }) {
   );
 }
 
-function Connected({ agent, headingRef }: { agent: AgentName; headingRef: RefObject<HTMLHeadingElement | null> }) {
+function Connected({ agent, serverAi, headingRef }: { agent: AgentName; serverAi: ServerAi | undefined; headingRef: RefObject<HTMLHeadingElement | null> }) {
   const label = AGENT_SERVICES[agent];
   return (
     <div className="onb-step">
@@ -100,8 +108,9 @@ function Connected({ agent, headingRef }: { agent: AgentName; headingRef: RefObj
         </span>
         <div>
           <h1 className="signin-outcome-title" tabIndex={-1} ref={headingRef}>
-            {t('{agent} is connected', { agent: label })}
+            {hasSignIn(agent) ? t('{agent} is connected', { agent: label }) : t('{agent} is ready', { agent: label })}
           </h1>
+          {!hasSignIn(agent) && serverAi && <p className="signin-outcome-text">{whoReads(serverAi)}</p>}
           <p className="signin-outcome-text">{t('Your board is ready. Next, you choose your first tiles.')}</p>
         </div>
       </div>

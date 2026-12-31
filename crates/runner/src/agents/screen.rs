@@ -15,12 +15,6 @@ pub struct Screen {
 }
 
 impl Screen {
-    pub fn of(shown: &[u8]) -> Self {
-        let mut screen = Self::default();
-        screen.takes(shown);
-        screen
-    }
-
     pub fn takes(&mut self, shown: &[u8]) {
         for &byte in shown {
             let is_letter = self.begun.first().is_some_and(|first| !first.is_ascii());
@@ -125,6 +119,14 @@ fn length(first: u8) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    impl Screen {
+        fn of(shown: &[u8]) -> Self {
+            let mut screen = Self::default();
+            screen.takes(shown);
+            screen
+        }
+    }
 
     #[test]
     fn it_is_the_text_that_a_person_reads_however_it_comes() {

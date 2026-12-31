@@ -2,8 +2,9 @@
 // changes there comes back. The programs of the agents are stand-ins, which do what a message says in [fake:…].
 
 import { afterEach, describe, expect, test } from 'vitest';
+import type { SignInAgent } from '../../shell/src/rules/agent-words.ts';
 import { encryptSecretValue } from '../../shell/src/server/login-crypto.ts';
-import type { AgentName, AgentsResponse, BoardResponse, NowResponse, SecretsResponse } from '../api/support/types.ts';
+import type { AgentsResponse, BoardResponse, NowResponse, SecretsResponse } from '../api/support/types.ts';
 import { waitFor } from './support/wait.ts';
 import { closeWorlds, type World } from '../api/support/world.ts';
 import { StandIn } from './support/agents.ts';
@@ -22,13 +23,13 @@ let workspace: Workspace;
 let page: Page;
 let chat: Chat;
 
-async function open(...agents: [AgentName, ...AgentName[]]): Promise<StandIn> {
+async function open(...agents: [SignInAgent, ...SignInAgent[]]): Promise<StandIn> {
   ({ world, workspace, page, chat } = await atHome(...agents));
   return new StandIn(workspace, agents[0]);
 }
 
 const agents = async () => (await page.get<AgentsResponse>('/api/agents')).agents;
-const answers = (agent: AgentName) => letAnswer(world, page, agent);
+const answers = (agent: SignInAgent) => letAnswer(world, page, agent);
 const does = (method: string, path: string, body?: unknown) => asAlice(world, method, path, body);
 
 /** The commits, latest first. */
@@ -101,6 +102,17 @@ ${commit('Prepare')}`);
     // The agent knows nothing of it any more, and begins again.
     await claude.home('rm .fake-agents/sessions/*');
     expect(await says('Still there?')).toBe('Done: Still there?.');
+  });
+
+  test('begins again with OpenCode too, which would go on with a conversation that it lost as if nothing had been said', async () => {
+    const opencode = await open('opencode');
+    await (await chat.says('My name is Ann')).answer();
+    await opencode.home('rm .fake-agents/sessions/*');
+    await (await chat.says('Still there?')).answer();
+    // So it is given the workspace's manual once more.
+    const asked = (await opencode.wasAsked()).flat();
+    expect(asked.every((prompt) => /^The workspace's manual, AGENTS\.md [^]*Still there\?$/.test(prompt))).toBe(true);
+    expect(asked).not.toEqual([]);
   });
 
   test('says why it did not work, and what it changed until then is a commit all the same', async () => {
@@ -222,7 +234,7 @@ ${commit('Prepare')}`);
 });
 
 // Two of them have no file tools of their own, and change files with commands alone.
-describe.each<[AgentName, string, string, RegExp]>([
+describe.each<[SignInAgent, string, string, RegExp]>([
   ['codex', 'ChatGPT', 'edit', /^Editing widgets\/clock\/index\.html$/],
   ['grok', 'Grok', 'shell-edit', /^Running mkdir /],
   ['opencode', 'OpenCode', 'shell-edit', /^Running mkdir /],
@@ -248,7 +260,7 @@ describe.each<[AgentName, string, string, RegExp]>([
 });
 
 describe('a file in the repository that would change how an agent works', () => {
-  test.each<[AgentName, string]>([
+  test.each<[SignInAgent, string]>([
     ['grok', '.mcp.json'],
     ['opencode', 'opencode.json'],
   ])('keeps %s from running', async (agent, file) => {

@@ -11,9 +11,10 @@ import { chooseLanguage, setTimezone } from '../entry/index.ts';
 import { LANGUAGE_NAMES, t, type Language } from '../i18n/index.ts';
 import { zoneLabel } from '../i18n/zones.ts';
 import { askedLabel } from '../parts/asked-settings.ts';
-import { ask, errorSentence, HubError, kept, useKept, type AgentName, type AskedChange, type AskedSetting, type AskedSettings as Asked, type ChannelName } from '../server/index.ts';
+import { ask, errorSentence, HubError, kept, useKept, type AgentName, type AskedChange, type AskedSettings as Asked, type ChannelName, type ServerAi } from '../server/index.ts';
 import { AGENT_SERVICES } from '../shared/index.ts';
 import { joinAnd } from '../tile/index.ts';
+import { calledHere } from '../words/model-names.ts';
 import { setSleep } from '../workspace/index.ts';
 import { page, shownBoard } from './around.ts';
 import { ofAgent, stepsOf, type AskedStep } from './asked-settings.ts';
@@ -25,13 +26,14 @@ const askedSettings = kept('GET /api/chat/settings');
 let loading: Promise<void> | null = null;
 const loadAsked = (): Promise<void> => (loading ??= askedSettings.load().finally(() => (loading = null)));
 
-function valueText(name: AskedSetting, value: string): string {
+function valueText({ name, agent }: AskedChange, value: string, offers: readonly ServerAi[]): string {
   if (name === 'language') return LANGUAGE_NAMES[value as Language] ?? value;
   if (name === 'timezone') return zoneLabel(value);
   if (value === 'default') return t('Default');
   if (value === 'on') return t('on');
   if (value === 'off') return t('off');
-  return value;
+  const offer = agent === 'server' ? offers.find(({ model }) => model === value) : undefined;
+  return offer ? calledHere(offer) : value;
 }
 
 /** The label with the AI it is for, where that is not the one that answers the chat now. */
@@ -87,7 +89,7 @@ async function answer({ run, changes }: Asked, yes: boolean): Promise<void> {
 function SettingsCard({ run }: { run: string }) {
   // Asked for anew with every card that comes: the settings may have changed since the list was read.
   useEffect(() => void loadAsked(), [run]);
-  const active = useKept(agents).value?.active ?? null;
+  const { active = null, serverAi = [] } = useKept(agents).value ?? {};
   const asked = useKept(askedSettings).value?.proposals.find((one) => one.run === run);
   if (!asked) return null;
   const { became, changes } = asked;
@@ -95,7 +97,7 @@ function SettingsCard({ run }: { run: string }) {
   if (became !== null) {
     const settings = joinAnd(changes.map((change) => changeLabel(change, active)));
     const says = () => {
-      if (became === 'set') return joinAnd(changes.map((change) => t('{setting}: {value}', { setting: changeLabel(change, active), value: valueText(change.name, change.value) })));
+      if (became === 'set') return joinAnd(changes.map((change) => t('{setting}: {value}', { setting: changeLabel(change, active), value: valueText(change, change.value, serverAi) })));
       return became === 'no' ? t('Not changed: {settings}', { settings }) : t('There is a newer suggestion: {settings}', { settings });
     };
     return (
@@ -115,8 +117,8 @@ function SettingsCard({ run }: { run: string }) {
       rows={changes.map((change) => ({
         key: change.name,
         label: changeLabel(change, active),
-        before: change.now === null ? t('off') : valueText(change.name, change.now),
-        after: valueText(change.name, change.value),
+        before: change.now === null ? t('off') : valueText(change, change.now, serverAi),
+        after: valueText(change, change.value, serverAi),
       }))}
       blocked={isGone ? t('This can no longer be changed.') : null}
       onChange={() => answer(asked, true)}

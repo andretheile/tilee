@@ -32,7 +32,7 @@ What holds in every part, so that no part has to decide it again.
 | Data | Where | Who opens it |
 |---|---|---|
 | Accounts, sessions and tokens (as hashes), lists and shares, questions about tiles and wishes for them, the library, what waits to be sent | `hub.sqlite` | storage, `Directory`; what only one area keeps there, that area asks for |
-| What an account's tiles hold and held before, proposals, the texts of Today, copies of notes shown to others; its chat and runs; its small things, such as routines, rules, projects, and what its workspace last reported | `users/<number>/data.sqlite` | storage, `Store`; the chat and runs are asked for by the chat |
+| What an account's tiles hold and held before, proposals, the texts of Today, copies of notes shown to others; its chat and runs; the conversations of its plain chat; its small things, such as routines, rules, projects, and what its workspace last reported | `users/<number>/data.sqlite` | storage, `Store`; the chat and runs are asked for by the chat, the plain chat's by talk |
 | A board's files as the hub serves them: the draft, and what is published | `users/<number>/snapshots/`; what boards have in common once in `snapshots/blobs/` | views |
 | Published sites | `users/<number>/sites/` | sites |
 | The last states of a board without a workspace | `users/<number>/hub-history/` | history |
@@ -50,7 +50,7 @@ What holds in every part, so that no part has to decide it again.
 
 **A form changes forwards.** A database is taken step by step to the form the program knows, and a program refuses a file from a newer one. Going back after such a step means restoring a backup ([deployments](../deployments.md#migrations-and-going-back)).
 
-**What two programs of ours say to each other is described once,** in `crates/rules`: `triggers.rs` for the hub and a workspace's runner, `provisioning.rs` for the hub and a provisioner. Both sides are built from it, though one may run an older or a newer version than the other. So a form that was released stays as it is, what is new in one may be missing, and a runner passes over what it does not know.
+**What two programs of ours say to each other is described once,** in `crates/rules`: `triggers.rs` for the hub and a workspace's runner, `provisioning.rs` for the hub and a provisioner, `computer.rs` for the hub and a computer with the server's model. What the programs that set a server up say to each other is in a crate of its own, `crates/setup`, as the installer is made for three systems and would take the rest of the rules with it. Both sides are built from it, though one may run an older or a newer version than the other. So a form that was released stays as it is, what is new in one may be missing, and a runner passes over what it does not know. `scripts/server` is no Rust: its tests hold each line that it says to `docs/test-vectors/setup.json`.
 
 ## Order
 
@@ -86,7 +86,7 @@ What the hub does depends on who is active, not on who has an account.
 - **Who is concerned is asked once, for all of them together,** never one by one: everybody who may see a tile that changed, for example. It is the same rule as for one person, in `crates/storage/src/directory/sharing/access.rs`.
 - **What takes long has its own threads and its own bounds**, so that it holds up nobody who does not need it.
 - **What is for many is written once.**
-- **Nobody comes back at the same moment** ([after a restart](06-runtime-view.md#9-the-hub-starts-again)).
+- **Nobody comes back at the same moment** ([after a restart](06-runtime-view.md#10-the-hub-starts-again)).
 
 [The hub under load](../../eval/README.md#the-hub-under-load) measures it with made-up accounts.
 
@@ -142,6 +142,7 @@ flowchart LR
 - **Who may see a tile is one function** (`admit` in `access.rs`), for one person and for thousands. What is refused looks like what does not exist.
 - **Only a person in the page, with a session, changes who sees something**, allows a routine, lets an app in or makes a token. No agent, script or app reaches those routes.
 - **What an agent proposes waits for a yes**: a routine or a change of one, a package, contents for a tile, a question to others, a change of the person's settings.
+- **What a tile's buttons do outside of Tilee has a yes of its own**, once for each tile, to the actions, hosts and keys together, and only its owner presses them. An agent can write such a tile, and neither agree for its person nor press.
 - **What another person wishes for waits for the owner's press.** No text of somebody else's starts an agent. The owner reads it, hands it on, and what comes of it is theirs alone until they give it to everybody.
 - **What decides who may do what cannot be proposed at all**: sharing, how much of the internet an agent has, signing in, apps with access. An agent can hand over the page of the settings where that is decided, and no more.
 - **An agent asks for a key by its name.** The page draws the field, outside any tile and only for a key that a tile of the person's names. The value goes from there to the workspace or the connector as from the settings, and nothing about it passes the chat.

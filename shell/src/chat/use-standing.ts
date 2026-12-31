@@ -5,7 +5,7 @@ import { session } from '../entry/index.ts';
 import { useNow, useNowUntil } from '../parts/hooks.ts';
 import { canReach, isWaking } from '../rules/workspace.ts';
 import { useKept, type AgentName, type Agents } from '../server/index.ts';
-import { AGENT_NAMES, AGENT_SERVICES } from '../shared/index.ts';
+import { AGENT_NAMES, AGENT_SERVICES, hasSignIn } from '../shared/index.ts';
 import { t } from '../i18n/index.ts';
 import { useWorkspace } from '../workspace/index.ts';
 import type { ChatView } from './conversations.ts';
@@ -34,6 +34,8 @@ export interface Standing {
   /** It is there, or is woken for a message, which waits for it meanwhile. */
   reachable: boolean;
   waking: boolean;
+  /** It is the server's own, whose model is still being fetched: nothing answers until it is there. */
+  comes: boolean;
   /** The AI that signed in a moment ago, while the runner has not said so. */
   fresh: AgentName | null;
   /** A check of one of the AIs goes: the person's runs wait for it. */
@@ -76,6 +78,8 @@ export function useStanding(view: ChatView | null): Standing {
     if (fresh) return 'getting-ready';
     if (!active || !agent?.installed) return 'no-agent';
     if (available.kind === 'paused' || available.kind === 'time-up') return available.kind;
+    // What the chat last said of a sign-in is of another AI then.
+    if (!hasSignIn(active)) return 'ready';
     return agent.signedIn === false || saysExpired ? 'expired' : 'ready';
   };
   const is = status();
@@ -93,6 +97,7 @@ export function useStanding(view: ChatView | null): Standing {
     online,
     reachable,
     waking: isWaking(workspace),
+    comes: active === 'server' && ais?.serverAi.every(({ stands }) => stands === 'comes') === true,
     fresh,
     checking: AGENT_NAMES.find((name) => agentOf(name, ais)?.separation.checking) ?? null,
     others: AGENT_NAMES.filter((name) => {

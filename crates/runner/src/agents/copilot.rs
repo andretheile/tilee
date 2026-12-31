@@ -9,7 +9,7 @@ use tilee_rules::internet::Level;
 use tilee_rules::said::Sentence;
 
 use super::checked::{Checked, FileTools, Variables};
-use super::cli::{Args, Ask, Asked, By, Call, Cli, Login, Manual, Records, SignIn, TO_END, Work, says};
+use super::cli::{Args, Ask, Asked, By, Call, Cli, InTerminal, Login, Manual, Records, SignIn, TO_END, Work, says};
 use super::failures::kind_in;
 use super::heard::{Heard, Reader, Wrong, text};
 use crate::said::say;
@@ -20,9 +20,9 @@ pub const COPILOT: Cli = Cli {
     env: &[("COPILOT_AUTO_UPDATE", "false"), ("COPILOT_DISABLE_LOGIN_SHELL_ENV", "1"), ("USE_TGREP", "false"), ("COPILOT_TELEMETRY_DISABLED", "true"), ("NO_COLOR", "1")],
     internet: &[Level::Off, Level::Search, Level::Sites, Level::Open],
     separation: 1,
-    login: (Call::new("/opt/board/runner/exec/board-copilot-login", &["status"], 20), |said| Login::of_file(said, unknown)),
+    login: Some((Call::new("/opt/board/runner/exec/board-copilot-login", &["status"], 20), |said| Login::of_file(said, unknown))),
     models: None,
-    sign_in: Some(SignIn {
+    sign_in: SignIn::Terminal(InTerminal {
         args: &["login", "--device-code"],
         env: &[],
         page: &["/login/device"],
@@ -180,7 +180,7 @@ fn wrong(kind: &str, message: &str) -> Wrong {
         _ if is_policy || is_signed_out => Some(ErrorKind::Auth),
         _ => kind_in(&message),
     };
-    Wrong { kind, message }
+    Wrong::of(kind, message)
 }
 
 fn unknown(why: &str) -> Sentence {
@@ -237,8 +237,8 @@ mod tests {
         let word = |lines: &[Value]| hear(Box::<Lines>::default(), lines).1.word;
         let error = |kind: &str, message: &str| line("session.error", json!({ "errorType": kind, "message": message }));
         assert_eq!(word(&[start, done(1)]), None);
-        assert_eq!(word(&[error("quota", "No more"), done(0)]), Some(Err(Wrong { kind: Some(ErrorKind::RateLimit), message: "No more".into() })));
-        let policy = Wrong { kind: Some(ErrorKind::Auth), message: "Access denied by policy settings: no".into() };
+        assert_eq!(word(&[error("quota", "No more"), done(0)]), Some(Err(Wrong::of(Some(ErrorKind::RateLimit), "No more"))));
+        let policy = Wrong::of(Some(ErrorKind::Auth), "Access denied by policy settings: no");
         assert_eq!([word(&[error("policy", "no")]), word(&[error("", "Access denied by policy settings: no")])], [Some(Err(policy.clone())), Some(Err(policy))]);
         assert_eq!(word(&[error("", "")]), Some(Err(Wrong::new("GitHub Copilot reported an error (unknown)"))));
     }

@@ -10,7 +10,7 @@ use tilee_rules::internet::Level;
 use tilee_rules::text::trim;
 
 use super::checked::{Checked, FileTools, Variables};
-use super::cli::{Args, Ask, Asked, By, Call, Cli, Login, Manual, Method, Records, SignIn, TO_END, Work, says};
+use super::cli::{Args, Ask, Asked, By, Call, Cli, InTerminal, Login, Manual, Method, Records, SignIn, TO_END, Work, says};
 use super::failures::{kind_in, kind_of_status};
 use super::heard::{Heard, Reader, Wrong, text};
 use crate::said::say;
@@ -22,9 +22,9 @@ pub const CLAUDE: Cli = Cli {
     env: &[],
     internet: &[Level::Off, Level::Search, Level::Sites, Level::Open],
     separation: 1,
-    login: (Call::new("claude", &["auth", "status", "--json"], 20), login),
+    login: Some((Call::new("claude", &["auth", "status", "--json"], 20), login)),
     models: None,
-    sign_in: Some(SignIn {
+    sign_in: SignIn::Terminal(InTerminal {
         args: &["auth", "login", "--claudeai"],
         env: &[],
         page: &["/oauth/authorize"],
@@ -223,7 +223,7 @@ impl Lines {
         if let (Some(ErrorKind::RateLimit), Some(Some(again))) = (kind, self.used_up) {
             message = format!("{message} (resets at {again})");
         }
-        Wrong { kind, message }
+        Wrong::of(kind, message)
     }
 }
 
@@ -335,12 +335,12 @@ mod tests {
             result
         };
         let refused = |code: &str| json!({ "type": "assistant", "error": code, "message": { "content": [{ "type": "text", "text": "API Error" }] } });
-        assert_eq!(wrong(&[refused("authentication_failed"), failed(json!({}))]), Wrong { kind: Some(ErrorKind::Auth), message: "API Error".into() });
-        assert_eq!(wrong(&[failed(json!({ "result": "You've hit your limit", "errors": ["again"] }))]).message, "You've hit your limit again");
-        assert_eq!(wrong(&[failed(json!({ "api_error_status": 529 }))]), Wrong { kind: Some(ErrorKind::RateLimit), message: "Claude reported an error".into() });
+        assert_eq!(wrong(&[refused("authentication_failed"), failed(json!({}))]), Wrong::of(Some(ErrorKind::Auth), "API Error"));
+        assert_eq!(wrong(&[failed(json!({ "result": "You've hit your limit", "errors": ["again"] }))]).message.text, "You've hit your limit again");
+        assert_eq!(wrong(&[failed(json!({ "api_error_status": 529 }))]), Wrong::of(Some(ErrorKind::RateLimit), "Claude reported an error"));
         let used_up = |at: Value| json!({ "type": "rate_limit_event", "rate_limit_info": { "status": "rejected", "resetsAt": at } });
         for at in [json!(1_900_000_000), json!("2030-03-17T17:46:40.000Z")] {
-            assert_eq!(wrong(&[used_up(at), failed(json!({}))]).message, "Claude reported an error (resets at 2030-03-17T17:46:40.000Z)");
+            assert_eq!(wrong(&[used_up(at), failed(json!({}))]).message.text, "Claude reported an error (resets at 2030-03-17T17:46:40.000Z)");
         }
         let retried = json!({ "type": "system", "subtype": "api_retry", "error": "overloaded", "error_status": 529 });
         assert_eq!(wrong(&[retried.clone(), failed(json!({ "terminal_reason": "api_error" }))]).kind, Some(ErrorKind::RateLimit));

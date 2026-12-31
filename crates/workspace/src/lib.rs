@@ -21,6 +21,7 @@ pub mod login;
 pub mod mail;
 pub mod memory;
 pub mod open;
+mod opencode;
 mod prepare;
 pub mod processes;
 pub mod program;

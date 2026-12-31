@@ -2,28 +2,28 @@
 // one's words (e2e/fixtures/fake-cli/fake-cli.mjs) and reads what a test wants of it from its home.
 
 import { waitFor } from './wait.ts';
-import type { AgentName } from '../../api/support/types.ts';
+import type { SignInAgent } from '../../../shell/src/rules/agent-words.ts';
 import type { Workspace, WorkspaceUser } from './workspace.ts';
 
 /** What the program of an agent has below its home when it is signed in. Nobody was ever given one of these logins. */
-const LOGINS: Record<AgentName, Record<string, string>> = {
+const LOGINS: Record<SignInAgent, Record<string, string>> = {
   // The stand-ins of the first two go by a file of their own, and never open that of the real one.
   claude: { '.fake-agents/claude.json': '{"signedIn":true}', '.claude/.credentials.json': '{"claudeAiOauth":{"accessToken":"STAND-IN"}}' },
   codex: { '.fake-agents/codex.json': '{"signedIn":true}', '.codex/auth.json': '{"tokens":{"access_token":"STAND-IN"}}' },
   grok: { '.grok/auth.json': '{"access_token":"STAND-IN"}' },
   antigravity: { '.gemini/antigravity-cli/antigravity-oauth-token': '{"auth_method":"consumer","token":{"access_token":"STAND-IN","token_type":"Bearer","refresh_token":"STAND-IN","expiry":"2030-01-01T00:00:00Z"}}' },
   copilot: { '.copilot/config.json': '{"loggedInUsers":[{"host":"https://github.com","login":"nobody"}],"copilotTokens":{"https://github.com:nobody":"STAND-IN"}}' },
-  opencode: { '.local/share/opencode/auth.json': '{"openrouter":{"type":"api","key":"STAND-IN"}}' },
+  opencode: { '.local/share/opencode/opencode.db': '[{"id":"cred_1","integrationID":"openrouter","value":{"type":"key","key":"STAND-IN"}}]' },
 };
 
-const USERS = { claude: 'claude', codex: 'codex', grok: 'grok', antigravity: 'agy', copilot: 'copilot', opencode: 'opencode' } as const satisfies Record<AgentName, WorkspaceUser>;
+const USERS = { claude: 'claude', codex: 'codex', grok: 'grok', antigravity: 'agy', copilot: 'copilot', opencode: 'opencode' } as const satisfies Record<SignInAgent, WorkspaceUser>;
 
 export class StandIn {
   readonly #workspace: Workspace;
-  readonly #agent: AgentName;
+  readonly #agent: SignInAgent;
   readonly #user: WorkspaceUser;
 
-  constructor(workspace: Workspace, agent: AgentName) {
+  constructor(workspace: Workspace, agent: SignInAgent) {
     this.#workspace = workspace;
     this.#agent = agent;
     this.#user = USERS[agent];

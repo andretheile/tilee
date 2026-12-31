@@ -3,12 +3,14 @@
 //
 // Needs no React: WidgetFrame.tsx draws the frame, connects this to it, and says each time it was drawn. What a tile writes
 // is in frame-writes.ts, what it gets only after a press in it in frame-presses.ts, when it asks a sleeping workspace again
-// in stale.ts.
+// in stale.ts. What its buttons do outside of the tile is in frame-actions.ts.
 
 import { HubError, type PeopleState } from '../server/index.ts';
 import { nowLinesOf, tileLook, type ThemeTokens } from '../shared/index.ts';
 import { sendFonts } from '../parts/fonts.ts';
+import { dataDrawn, pageCame } from './coming.ts';
 import type { DataSource, PeopleChange } from './data-source.ts';
+import { frameActions, startOwn, type FrameActions } from './frame-actions.ts';
 import type { ShellToWidgetMessage, WidgetToShellMessage } from './frame-messages.ts';
 import { askOthers, frameMarks, openGraph } from './frame-presses.ts';
 import { stateOf, type FrameNow, type FrameTalk, type FrameTerms, type Said } from './frame-talk.ts';
@@ -113,21 +115,27 @@ interface Before {
   started: boolean;
   writes: FrameWrites;
   mark: ReturnType<typeof frameMarks>;
+  actions: FrameActions;
   /** Hears of each answer to a query. */
   answered: StaleClock['answered'];
 }
 
 /** Answers one message of a frame. */
-function answer(talk: FrameTalk, message: WidgetToShellMessage, { start, started, writes, mark, answered }: Before): void {
+function answer(talk: FrameTalk, message: WidgetToShellMessage, { start, started, writes, mark, actions, answered }: Before): void {
   const { terms, element } = talk;
   const now = talk.now();
   switch (message.type) {
     case 'board:ready':
+      pageCame(element());
       return void start();
     case 'board:set-data':
       return writes.take(talk, message);
     case 'board:query':
       return askQuery(talk, message, answered);
+    case 'board:run':
+      return actions.run(talk, message);
+    case 'board:start':
+      return startOwn(talk, message);
     case 'board:mark':
       return mark(talk, message);
     case 'board:ask':
@@ -148,18 +156,23 @@ function answer(talk: FrameTalk, message: WidgetToShellMessage, { start, started
     case 'board:file-drag':
       return now.onFileDrag?.();
     case 'board:empty':
-      if (started) now.onEmpty?.(message.empty);
-      return;
+      if (!started) return;
+      // It says so for the first time once it has drawn its data.
+      dataDrawn(element());
+      return now.onEmpty?.(message.empty);
     // Only of its cover or where it was asked: the band it drew there.
     case 'board:extent':
       if (started && (terms.cover || terms.fits)) now.onExtent?.({ top: message.top, bottom: message.bottom, more: message.more, cut: message.cut === true });
   }
 }
 
+/** A page shows nothing until it hears from the board. Where its data takes longer than this, it is told how it looks and shows itself without. */
+const LATE_MS = 1000;
+
 const look = (tokens: ThemeTokens) => ({ theme: tokens, look: tileLook(tokens) });
 
 /** What is new for a frame that started, since the page was last drawn. */
-function tellNew(frame: Window, before: FrameNow, { tokens, asks, openNote }: FrameNow): void {
+function tellNew(frame: Window, before: FrameNow, { tokens, asks, openNote, does }: FrameNow): void {
   const post = (message: ShellToWidgetMessage) => frame.postMessage(message, '*');
   if (tokens !== before.tokens) {
     post({ type: 'board:theme', ...look(tokens) });
@@ -167,6 +180,8 @@ function tellNew(frame: Window, before: FrameNow, { tokens, asks, openNote }: Fr
   }
   // Its open questions, only when what this frame is told of them changed.
   if (before.asks && asks && !same(before.asks, asks)) post({ type: 'board:asks', asks });
+  const state = does?.actions?.state;
+  if (state && before.does?.actions && state !== before.does.actions.state) post({ type: 'board:actions', actions: state });
   // The note chosen in the graph: at once here, or as soon as a document that is still loading has started (start).
   tellNote(openNote, frame);
 }
@@ -196,6 +211,7 @@ export function frameAnswers(terms: FrameTerms, element: () => HTMLIFrameElement
   let started = false;
   const writes = frameWrites();
   const mark = frameMarks();
+  const actions = frameActions();
 
   const connect = ({ name, dataKey, source }: Shown): (() => void) => {
     const frame = element();
@@ -220,9 +236,11 @@ export function frameAnswers(terms: FrameTerms, element: () => HTMLIFrameElement
     const start = async () => {
       if (asked) return;
       asked = true;
+      const late = window.setTimeout(() => post({ type: 'board:theme', ...look(now.tokens) }), LATE_MS);
       const [entry, known] = await Promise.all([source.ensureData(dataKey), terms.knowsPeople && source.ensurePeople ? source.ensurePeople(dataKey) : null]);
+      window.clearTimeout(late);
       people.give(known);
-      const { tokens, asks, openNote } = now;
+      const { tokens, asks, openNote, does } = now;
       post({
         type: 'board:init',
         name,
@@ -233,6 +251,8 @@ export function frameAnswers(terms: FrameTerms, element: () => HTMLIFrameElement
         ...(asks ? { asks } : {}),
         ...(terms.fits ? { fit: true as const } : {}),
         ...(terms.hasGraph ? { graph: true as const } : {}),
+        ...(does?.actions ? { actions: does.actions.state } : {}),
+        ...(does && does.starts.length > 0 ? { starts: does.starts } : {}),
       });
       started = true;
       tellNote(openNote, element()?.contentWindow);
@@ -241,7 +261,7 @@ export function frameAnswers(terms: FrameTerms, element: () => HTMLIFrameElement
 
     source.expectData?.(dataKey);
     const ends = [
-      registerFrame(frame, (message) => answer(talk, message, { start, started, writes, mark, answered: stale.answered })),
+      registerFrame(frame, (message) => answer(talk, message, { start, started, writes, mark, actions, answered: stale.answered })),
       source.subscribeData(dataKey, (entry) => {
         stale.changed();
         if (started) post({ type: 'board:data', ...stateOf(entry, who()) });
@@ -254,6 +274,7 @@ export function frameAnswers(terms: FrameTerms, element: () => HTMLIFrameElement
           })
         : undefined,
       stale.stop,
+      actions.stop,
     ];
     return () => {
       active = false;

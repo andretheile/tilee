@@ -84,6 +84,21 @@ impl fmt::Display for Slot {
     }
 }
 
+/// One of the places that a workspace has for the actions of its tiles, each with a user of its own. One action runs there
+/// at a time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Seat(u8);
+
+impl Seat {
+    pub fn all() -> impl Iterator<Item = Self> {
+        (1..=ACTIONS.len() as u8).map(Self)
+    }
+
+    pub const fn number(self) -> u8 {
+        self.0
+    }
+}
+
 /// The users of the image that the runner has programs started as.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum User {
@@ -101,6 +116,8 @@ pub enum User {
     Project(Slot),
     /// As whom the commands of a project run that an assistant calls. It reaches no network.
     Command(Slot),
+    /// As whom the script of a tile does an action. It keeps nothing, and reaches the hosts that the tile's person agreed to.
+    Action(Seat),
     /// Who reads the person's mailbox. It keeps nothing, and reaches mail servers alone.
     Mail,
     /// As whom the reader of a tile reads a file. It reaches no network.
@@ -113,6 +130,7 @@ pub enum User {
 
 const PROJECTS: [&str; MAX] = ["project1", "project2", "project3", "project4"];
 const COMMANDS: [&str; MAX] = ["projcmd1", "projcmd2", "projcmd3", "projcmd4"];
+const ACTIONS: [&str; 2] = ["action1", "action2"];
 
 impl User {
     /// Its name, which its service has too.
@@ -123,14 +141,22 @@ impl User {
             Self::Job => "job",
             Self::Quiet => "quiet",
             Self::Agent(Agent::Antigravity) => "agy",
+            // The same program works with the server's model.
+            Self::Agent(Agent::Server) => Agent::Opencode.as_str(),
             Self::Agent(agent) => agent.as_str(),
             Self::Project(slot) => PROJECTS[slot.0 as usize - 1],
             Self::Command(slot) => COMMANDS[slot.0 as usize - 1],
+            Self::Action(seat) => ACTIONS[seat.0 as usize - 1],
             Self::Mail => "imap",
             Self::Reader => "intake",
             Self::Browser => "browser",
             Self::Home(user) => user.name(),
         }
+    }
+
+    /// Its service is started again when it is gone, and nothing else needs it.
+    const fn has_place_of_its_own(self) -> bool {
+        matches!(self, Self::Project(_) | Self::Command(_) | Self::Action(_))
     }
 }
 
@@ -340,7 +366,7 @@ impl Users {
             // ends them now.
             Answer::AllEnded { left, .. } => {
                 let left = format!("{left} processes of {service} are still there after it ended them");
-                if matches!(user, User::Project(_) | User::Command(_)) {
+                if user.has_place_of_its_own() {
                     return Err(Refusal::new("EBUSY", left));
                 }
                 let refusal = gone(service, &left);
@@ -395,11 +421,11 @@ impl Users {
         answered.await.inspect_err(|refusal| self.lost(user, refusal))
     }
 
-    /// Remembers a service that is gone. Those for projects are started again, and nothing else needs one.
+    /// Remembers a service that is gone, unless it is started again.
     fn lost(&self, user: User, refusal: &Refusal) {
         if let How::Apart { gone, .. } = &*self.0
             && refusal.is(GONE)
-            && !matches!(user, User::Project(_) | User::Command(_))
+            && !user.has_place_of_its_own()
         {
             gone.send_if_modified(|gone| gone.is_none() && gone.replace(format!("{}: {refusal}", user.name())).is_none());
         }

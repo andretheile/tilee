@@ -4,7 +4,7 @@
 import { relativeTime } from '../parts/hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { errorSentence, HubError, notWoken, offlineSentence, type AgentInfo } from '../server/index.ts';
-import { AGENT_SERVICES, AGENT_VENDORS, type AgentName } from '../shared/index.ts';
+import { AGENT_SERVICES, AGENT_VENDORS, type AgentName, type SignInAgent } from '../shared/index.ts';
 import { atText, leftText, untilText, type Availability } from './availability.ts';
 
 /**
@@ -36,18 +36,42 @@ export const DEVICE_TEXT: Partial<Record<AgentName, { readonly openTitle?: strin
  * CLI's login stays valid at GitHub, where it is revoked.
  */
 const SIGN_OUT_TEXT: Partial<Record<AgentName, () => string>> = {
+  opencode: () => t('Signing out removes every key of OpenCode here. A key stays valid at its provider: that is where you delete it.'),
   copilot: () =>
     t("Signing out removes the sign-in of GitHub Copilot here. It does not revoke it at GitHub: that is done on GitHub under Settings, Applications, Authorized OAuth Apps, “GitHub Copilot CLI”."),
 };
 
+/** What the sign-in says in its own way; how a link and its code go, only where there is one. */
+interface OwnSignIn {
+  readonly lead: string;
+  readonly openTitle?: string;
+  readonly openNote?: string;
+  readonly codeTitle: string;
+  readonly codeFrom?: string;
+  readonly codeNote: string;
+  readonly failedNote: string;
+}
+
 /**
  * What the sign-in dialog says where an agent's sign-in differs from "the vendor's site shows a code":
- * where the link goes, where the code comes from, and that a link takes one code.
+ * where the link goes, where the code comes from, and that a link takes one code; or that it is a key.
  */
-export const SIGN_IN_TEXT: Partial<
-  Record<AgentName, { readonly lead: string; readonly openTitle: string; readonly openNote: string; readonly codeTitle: string; readonly codeFrom: string; readonly codeNote: string; readonly failedNote: string }>
-> = {
+export const SIGN_IN_TEXT: Partial<Record<AgentName, OwnSignIn>> = {
   // Getters: each text is read in the page's language when it is shown.
+  opencode: {
+    get lead() {
+      return t('OpenCode works with a key that you make at a provider, such as OpenRouter. What it uses, the provider bills you for.');
+    },
+    get codeTitle() {
+      return t('Choose the provider and paste your key');
+    },
+    get codeNote() {
+      return t('Most providers show a new key only once: copy it there right away.');
+    },
+    get failedNote() {
+      return t('Check that you copied the whole key, and that it is of the provider you chose.');
+    },
+  },
   antigravity: {
     get lead() {
       return t("You sign in with your Google account on Google's own site, in a new tab. A page of Google's Antigravity then shows a code, which you paste here. This server never sees your password.");
@@ -114,7 +138,7 @@ export function stateText(agent: AgentInfo, now: number, state: Availability): s
  * What "Sign out now" does and does not end, as for every agent;
  * an agent whose login is revoked somewhere of its own says where (SIGN_OUT_TEXT).
  */
-export function signedOutText(name: AgentName): string {
+export function signedOutText(name: SignInAgent): string {
   return (
     SIGN_OUT_TEXT[name]?.() ??
     t("Signing out removes the sign-in of {agent} here. It does not end your session at {vendor}: sign out there too if you want that.", {

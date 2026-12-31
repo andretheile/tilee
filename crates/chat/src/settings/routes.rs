@@ -12,7 +12,7 @@ use tilee_kit::{Account, Answer, Caller, Refusal, Routes, Who};
 use tilee_rules::agents::{Agent, NoModelName};
 use tilee_rules::internet::{Level, Site};
 
-use super::{Choice, Internet, Kind, Kinds, Setting, all_chosen, efforts, models};
+use super::{Choice, Internet, Kind, Kinds, Listed, Setting, all_chosen, efforts};
 use crate::Chat;
 use crate::agents::names;
 use crate::heard::UpTo;
@@ -76,7 +76,7 @@ fn all_are_there(schema: &mut Schema) {
 
 async fn read(State(chat): State<Chat>, caller: Caller) -> Answer<Json<All>> {
     let look = chat.kit.look(&caller.account, |own| {
-        let choices = Agent::ALL.into_iter().map(|agent| Ok((agent.as_str(), Choices { efforts: efforts(agent), models: models(own, agent)? })));
+        let choices = Agent::ALL.into_iter().map(|agent| Ok((agent.as_str(), Choices { efforts: efforts(agent), models: Listed::of(own, agent)?.names })));
         let defaults = Agent::ALL.map(|agent| (agent.as_str(), Kind::ALL.map(|kind| (kind, kind.default_of(agent))).into()));
         let Internet { assistant, routine, .. } = Internet::default();
         let Chosen { internet, settings } = Chosen::of(own)?;
@@ -216,7 +216,8 @@ impl Setting {
             effort => {
                 let known = efforts(agent);
                 let effort = effort.as_str().filter(|effort| known.contains(effort));
-                Some(effort.ok_or_else(|| Refusal::invalid("invalid_effort", format!("{kind}.effort is one of {}, or null", known.join(", "))))?.to_owned())
+                let which = [&["null"], known].concat().join(", ");
+                Some(effort.ok_or_else(|| Refusal::invalid("invalid_effort", format!("{kind}.effort is one of {which}")))?.to_owned())
             }
         };
         Ok(Self { model, effort })

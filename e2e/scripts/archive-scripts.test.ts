@@ -177,7 +177,7 @@ describe('scripts/export-workspace', () => {
     const r = run(m, 'export-workspace', ['alice', out, '--live']);
     expect(r.status, r.out).toBe(0);
     expect(calls(m).filter((c) => c.includes('pg_dump'))).toEqual([
-      'exec --user db board-ws-alice pg_dump --username=backup --dbname=board --schema=public --schema=coach --schema=sleep_log --large-objects --format=custom --compress=6',
+      'exec --user db board-ws-alice pg_dump --username=backup --dbname=board --schema=public --schema=coach --schema=sleep_log --large-objects --format=custom --compress=6 --lock-wait-timeout=60s',
     ]);
     expect(manifestOf(out).contents).toContain("the database, dumped by its own server: the schema public and each project's schema");
   }, 60_000);

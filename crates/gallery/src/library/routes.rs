@@ -120,7 +120,7 @@ struct Listed<'a> {
 struct Found<'a> {
     #[serde(flatten)]
     entry: Shown<'a>,
-    /// How well it fits, or null when only words were compared.
+    /// How well it fits, or null for one that only has the words.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(extend("null" = true))]
     score: Option<Option<f64>>,
@@ -146,7 +146,7 @@ async fn list(State(library): On, caller: Caller, Query(mut asked): Query<Asked>
                 let mut entries = Vec::new();
                 for one in search.best(FOUND_MOST) {
                     if let What::Entry(entry) = one.what {
-                        entries.push(found(entry, Some(search.score(&one))));
+                        entries.push(found(entry, Some(one.score())));
                     }
                 }
                 Listed { by: Some(search.by()), entries }
@@ -186,7 +186,7 @@ async fn search(State(library): On, caller: Caller, sent: Sent) -> Answer<Respon
     let reader = library.kit.look_at_all(move |everyone| Reader::of(everyone, &caller, None)).await?;
     let answer = spawn_blocking(move || {
         let matches = search.best(MATCHES_MOST).into_iter().map(|one| {
-            let score = search.score(&one);
+            let score = one.score();
             match one.what {
                 What::Own(widget, Tile { manifest, .. }) => {
                     Matched::Own { widget, title: manifest.title_in(reader.language), description: manifest.description.as_deref().unwrap_or_default(), score }

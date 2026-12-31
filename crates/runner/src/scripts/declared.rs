@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use serde_json::{Map, Value};
 use tilee_rules::intake::Intake;
-use tilee_rules::manifest::{self, LongScript, Refreshing, Script, uses_database, windows_over_limit};
+use tilee_rules::manifest::{self, Acting, Agreed, LongScript, Refreshing, Script, uses_database, windows_over_limit};
 use tilee_rules::names::TileName;
 use tilee_rules::secrets::SecretName;
 use tilee_rules::snapshot::FILE_MAX_BYTES;
@@ -76,6 +76,13 @@ pub async fn job(repository: &Repository, tile: &TileName, name: &str) -> Result
     let job = LongScript::of(&manifest_of(repository, tile).await?, name, &repository.tile(tile));
     let job = job.ok_or_else(|| format!("Widget \"{tile}\" has no job \"{}\".", first_units(name, 40)))?;
     startable(repository, tile, &format!("job {name}"), job, |job| &job.script).await
+}
+
+/// The script that does an action of a tile, or why it is not to be run.
+pub async fn acting(repository: &Repository, tile: &TileName, name: &str, agreed: &Agreed) -> Result<Acting, String> {
+    let acting = Acting::of(&manifest_of(repository, tile).await?, name, agreed, &repository.tile(tile));
+    let acting = acting.ok_or_else(|| format!("Widget \"{tile}\" has no action \"{}\".", first_units(name, 40)))?;
+    startable(repository, tile, "action", acting, |acting| &acting.script).await
 }
 
 /// The script with which a tile reads a file, and which files that are; or why it cannot be run.

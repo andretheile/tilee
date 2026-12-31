@@ -1,5 +1,5 @@
-// One account in the administrators' list: who, where their board runs, the builder's switch, "Try again" for a workspace
-// that could not be made, and "Delete".
+// One account in the administrators' list: who, where their board runs, the switch of the builder, "Try again" for a
+// workspace that could not be made, and "Delete".
 
 import { useState } from 'react';
 import { initials } from '../../parts/people.ts';
@@ -7,7 +7,7 @@ import { SpinnerIcon, TrashIcon } from '../../parts/icons.tsx';
 import { SwitchRow } from '../../parts/SwitchRow.tsx';
 import { fullTime, relativeTime } from '../../parts/hooks.ts';
 import { t } from '../../i18n/index.ts';
-import { ask, errorSentence, kept, type AdminAccount } from '../../server/index.ts';
+import { ask, errorSentence, kept, type AdminAccount, type AdminAccounts } from '../../server/index.ts';
 import { DeletePanel } from './DeletePanel.tsx';
 import { actionText, cameText, dayText, setupChip, workspaceText } from './words.ts';
 
@@ -59,30 +59,22 @@ function Facts({ account, now }: Pick<RowProps, 'account' | 'now'>) {
 
 type OnError = (error: string | null) => void;
 
-/** Whether the person may use the builder. */
-function BuilderSwitch({ handle, on, onError }: { handle: string; on: boolean; onError: OnError }) {
+/** Something that the account may use or not, as an administrator says. */
+function MayUse({ label, hint, on, onTurn, onError }: { label: string; hint: string; on: boolean; onTurn: (on: boolean) => Promise<AdminAccounts>; onError: OnError }) {
   const [switching, setSwitching] = useState(false);
   const turn = async (next: boolean) => {
     if (switching) return;
     setSwitching(true);
     onError(null);
     try {
-      accounts.put(await ask('PUT /api/admin/accounts/{handle}/builder', { handle, body: { on: next } }));
+      accounts.put(await onTurn(next));
     } catch (failure) {
       onError(errorSentence(failure));
     } finally {
       setSwitching(false);
     }
   };
-  return (
-    <SwitchRow
-      label={t('Builder for {handle}', { handle: `@${handle}` })}
-      hint={t('With the builder off, a person works with the assistant only: nobody makes or changes tiles for them. Their tiles, data and the builder’s conversation stay.')}
-      checked={on}
-      busy={switching}
-      onChange={(next) => void turn(next)}
-    />
-  );
+  return <SwitchRow label={label} hint={hint} checked={on} busy={switching} onChange={(next) => void turn(next)} />;
 }
 
 /** How far the account's workspace is, and "Try again" where it could not be made. */
@@ -118,6 +110,8 @@ function Setup({ account, onRetry, onError }: Pick<RowProps, 'account' | 'onRetr
 
 export function AccountRow({ account, own, now, open, onRetry, onOpen, onClose, onDeleted }: RowProps) {
   const [error, setError] = useState<string | null>(null);
+  const { handle, builder } = account;
+  const at = `@${handle}`;
   const deletable = !own && !account.admin && account.state !== 'deleting';
   return (
     <li className="inv account-row" data-handle={account.handle} data-state={account.state}>
@@ -129,7 +123,15 @@ export function AccountRow({ account, own, now, open, onRetry, onOpen, onClose, 
           <Summary account={account} own={own} now={now} />
           <div className="fold-body">
             <Facts account={account} now={now} />
-            {account.builder !== undefined && <BuilderSwitch handle={account.handle} on={account.builder} onError={setError} />}
+            {builder !== undefined && (
+              <MayUse
+                label={t('Builder for {handle}', { handle: at })}
+                hint={t('With the builder off, a person works with the assistant only: nobody makes or changes tiles for them. Their tiles, data and the builder’s conversation stay.')}
+                on={builder}
+                onTurn={(on) => ask('PUT /api/admin/accounts/{handle}/builder', { handle, body: { on } })}
+                onError={setError}
+              />
+            )}
             {deletable && !open && (
               <button type="button" className="button button-small" aria-label={t('Delete the account {handle}', { handle: `@${account.handle}` })} onClick={onOpen}>
                 <TrashIcon size={11} /> {t('Delete')}

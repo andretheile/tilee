@@ -18,7 +18,19 @@ const LIBRARIES: &str = include_str!("tile_libraries.sql");
 
 impl Tables {
     /// `hub.sqlite`.
-    pub const HUB: Self = Self { oldest: 77, first: &[include_str!("hub.sql"), LIBRARIES], steps: &[include_str!("looks.sql"), include_str!("wishes.sql")] };
+    pub const HUB: Self = Self {
+        oldest: 77,
+        first: &[include_str!("hub.sql"), LIBRARIES],
+        steps: &[
+            include_str!("looks.sql"),
+            include_str!("wishes.sql"),
+            include_str!("model.sql"),
+            include_str!("computer.sql"),
+            include_str!("models.sql"),
+            include_str!("model_titles.sql"),
+            include_str!("withdrawn.sql"),
+        ],
+    };
 
     /// The oldest version a file may have.
     pub const fn oldest(&self) -> i32 {
@@ -209,6 +221,32 @@ mod tests {
         let (_other, other) = self::file();
         MADE_UP.bring(&other).unwrap();
         assert_eq!(content(&file), content(&other));
+    }
+
+    /// The step at which one model became several.
+    #[test]
+    fn whoever_had_the_one_model_of_a_server_has_it_still() {
+        let before = Tables { steps: &Tables::HUB.steps[..4], ..Tables::HUB };
+        let people = "INSERT INTO users (id, handle, name, password, created_at, kind, model_given_at)
+             VALUES ('1', 'anna', 'Anna', '', '', 'person', '2026-12-01T00:00:00.000Z'), ('2', 'ben', 'Ben', '', '', 'person', NULL);
+             INSERT INTO hub_settings (id, model_for_chosen) VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET model_for_chosen = 1;";
+        let computer = "UPDATE model_computer SET token = 't', name = 'PC', connected_at = '2026-12-02T00:00:00.000Z', model = 'glimmer', context = 65536;";
+        let of = |more: &str| {
+            let (_dir, file) = file();
+            before.bring(&file).unwrap();
+            Connection::open(&file).unwrap().execute_batch(&format!("{people}{more}")).unwrap();
+            Tables::HUB.bring(&file).unwrap();
+            let db = Connection::open(&file).unwrap();
+            let mut all = db
+                .prepare(
+                    "SELECT concat_ws(' ', m.has, m.name, m.context, m.for_chosen, c.token, c.name, p.account) FROM models m
+                     LEFT JOIN model_computers c ON c.model = m.id LEFT JOIN model_people p ON p.model = m.id ORDER BY m.id",
+                )
+                .unwrap();
+            all.query_map([], |row| row.get(0)).unwrap().collect::<rusqlite::Result<Vec<String>>>().unwrap()
+        };
+        assert_eq!(of(""), ["program 1 1"]);
+        assert_eq!(of(computer), ["program 1 1", "computer glimmer 65536 1 t PC 1"]);
     }
 
     /// Files of these versions are there: what they were made with, and the steps they took, are fixed.

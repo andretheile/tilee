@@ -1,0 +1,37 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { display: flex; flex-direction: column; gap: 8px; padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px); }
+  .rows { flex: 1; min-height: 0; overflow-y: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 7px 4px; text-align: left; border-bottom: 1px solid var(--board-border); }
+  th { font-weight: 600; font-size: var(--t-s); color: var(--board-muted); }
+  .shown { margin: 0; font-size: var(--t-s); }
+</style>
+</head>
+<body>
+<div class="rows"><table><thead><tr><th>{{t.what}}</th><th>{{t.amount}}</th><th>{{t.until}}</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="shown t-muted" id="shown"></p>
+<script>
+  // Data: { "items": [ { "id": string, "what": string, "amount": string, "until": "YYYY-MM" } ] }
+  const T = /*STRINGS*/{};
+  const ROWS = 10;
+  const month = (s) => new Intl.DateTimeFormat(board.locale, { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${s}-01T00:00:00Z`));
+  board.onData((data) => {
+    const items = data?.items ?? [];
+    document.getElementById('rows').replaceChildren(...items.slice(0, ROWS).map((item) => {
+      const row = document.createElement('tr');
+      row.insertCell().textContent = item.what;
+      row.insertCell().textContent = item.amount;
+      row.insertCell().textContent = month(item.until);
+      return row;
+    }));
+    document.getElementById('shown').textContent = items.length === 0 ? T.empty : T.shown.replace('{n}', Math.min(ROWS, items.length)).replace('{all}', items.length);
+  });
+</script>
+</body>
+</html>

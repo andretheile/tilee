@@ -5,7 +5,7 @@ import { atText, startLogin, untilText, useSignIn } from '../agents/index.ts';
 import { AgentIcon, ClockIcon, KeyIcon, PlugIcon, SpinnerIcon } from '../parts/icons.tsx';
 import { notThereSentence } from '../server/index.ts';
 import { t } from '../i18n/index.ts';
-import { AGENT_SERVICES } from '../shared/index.ts';
+import { AGENT_SERVICES, hasSignIn } from '../shared/index.ts';
 import { whyNotThere } from '../workspace/index.ts';
 import type { Resume } from './use-resume.ts';
 import type { Standing } from './use-standing.ts';
@@ -41,13 +41,18 @@ interface Props {
 }
 
 export function StandingLine(props: Props) {
-  const { checking } = props.standing;
+  const { checking, comes, status, label } = props.standing;
   return (
     <>
       {checking && (
         // A run would interrupt the check; messages wait meanwhile.
         <Line icon={<SpinnerIcon size={13} />} tone="calm" testId="chat-checking">
           {t('{agent} is being checked. Messages you send now wait until the check is done, usually a minute or two.', { agent: AGENT_SERVICES[checking] })}
+        </Line>
+      )}
+      {comes && status === 'ready' && (
+        <Line icon={<SpinnerIcon size={13} />} tone="calm" testId="chat-model-comes">
+          {t('{agent} is still fetching its model, which can take an hour. It answers after that.', { agent: label })}
         </Line>
       )}
       <Why {...props} />
@@ -58,7 +63,7 @@ export function StandingLine(props: Props) {
 function Why({ standing: { status, active, label: agent, available, now }, resume, onAgents, onFirstSteps }: Props) {
   const notThere = whyNotThere.use();
   const { login } = useSignIn();
-  const again = { label: t('Sign in again'), disabled: login !== null, run: () => void (active && startLogin(active)) };
+  const again = { label: t('Sign in again'), disabled: login !== null, run: () => void (active && hasSignIn(active) && startLogin(active)) };
   const connect = (run: () => void) => ({ label: t('Connect your AI'), run });
   const noAi = t("The chat works with your own AI, and you haven't connected one yet.");
   switch (status) {

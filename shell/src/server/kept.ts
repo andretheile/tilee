@@ -37,7 +37,10 @@ interface Again {
 
 /** The answers that are kept, each with the event that says it is another one now, or with more about that. */
 const AGAIN = {
+  // Whether they can be done at all is the workspace's to say.
+  'GET /api/actions': { on: ['actions', 'workspace'], onEveryPage: true },
   'GET /api/admin/accounts': 'invitations',
+  'GET /api/admin/models': 'server-models',
   'GET /api/admin/new-accounts': 'invitations',
   'GET /api/agents': 'agents',
   'GET /api/agents/models': 'models',
@@ -53,8 +56,8 @@ const AGAIN = {
   'GET /api/lists': { on: ['shares'], sinceStream: true },
   // The key it is sealed for comes with the workspace's report of its keys.
   'GET /api/mailbox': { on: ['mailbox', 'secrets'], whileShown: true },
-  // An administrator switched the person's builder.
-  'GET /api/me': { on: ['builder'], onEveryPage: true },
+  // An administrator switched the person's builder, or the server's AI for them; or that came, or went.
+  'GET /api/me': { on: ['builder', 'server-ai'], onEveryPage: true },
   // Nobody but the person changes these, in the window that shows them.
   'GET /api/me/ask-stops': { on: [] },
   'GET /api/me/identities': { on: [] },
@@ -83,6 +86,7 @@ const AGAIN = {
   'GET /api/shared': 'shared',
   'GET /api/shares': { on: ['shares'], sinceStream: true, onEveryPage: true },
   'GET /api/sources': 'sources',
+  'GET /api/talks': { on: ['talks'], onEveryPage: true },
   'GET /api/wishes': { on: ['wishes'], onEveryPage: true },
 } as const satisfies Partial<Record<Read, string | Again>>;
 

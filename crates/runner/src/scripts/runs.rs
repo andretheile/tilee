@@ -66,7 +66,8 @@ pub struct Launcher {
 /// A script that is to run.
 pub struct Launch<'a> {
     pub tile: &'a TileName,
-    pub does: Does,
+    /// By which `bin/board` knows it. Without, it answers it nothing.
+    pub does: Option<Does>,
     pub user: User,
     pub script: &'a Script,
     /// The secrets that it gets.
@@ -84,7 +85,7 @@ pub struct Writable(PathBuf);
 pub struct Started {
     pub running: Running,
     pub given: Given,
-    pub known: Going,
+    pub known: Option<Going>,
     /// In the project that its tile names.
     pub place: Option<Place>,
 }
@@ -134,7 +135,11 @@ impl Launcher {
         // Of two that have the same name the later one counts.
         let env = settings.into_iter().chain(self.env.clone()).chain(self.person.variables()).chain(given.env.clone()).chain(more).collect();
         let command = Command { program: script.program.to_string_lossy().into_owned(), args: script.args.clone(), env, folder };
-        let started = self.callers.start(callers::Script::new(tile.clone(), does, user), self.users.start(user, command)).await;
+        let starts = self.users.start(user, command);
+        let started = match does {
+            Some(does) => self.callers.start(callers::Script::new(tile.clone(), does, user), starts).await.map(|(running, known)| (running, Some(known))),
+            None => starts.await.map(|running| (running, None)),
+        };
         let (running, known) = started.map_err(|refusal| match refusal.code.as_str() {
             "EACCES" => NotStarted::NotExecutable,
             "ENOENT" => NotStarted::NotFound,
@@ -157,7 +162,7 @@ impl Starter {
         let more = more.into_iter().map(|(name, value)| (name.to_owned(), value));
         let launch = Launch {
             tile,
-            does,
+            does: Some(does),
             user: place.as_ref().map_or(does.user(), |place| place.user),
             script,
             secrets: script.secrets.iter().filter(|secret| !self.projects.is_fetch_secret(secret)).cloned().collect(),

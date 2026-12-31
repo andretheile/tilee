@@ -73,12 +73,13 @@ test('the take shows the instructions and takes them only with the tick; the men
   await page.goto('/gallery');
   const card = page.locator(`article.gallery-card[data-entry="${IDEA}"]`);
   await expect(card).toBeVisible({ timeout: 15_000 });
-  await expect((await openCard(card)).getByTestId('gallery-playbook')).toHaveText(
+  const opened = await openCard(card);
+  await expect(opened.getByTestId('gallery-playbook')).toHaveText(
     'It comes with instructions for your assistant, reviewed in the gallery shared with everyone. You read them when you take it and decide whether your assistant follows them.',
   );
 
   // The step: the whole text, where it comes from, what it reaches, and the box, unticked.
-  await card.getByRole('button', { name: 'Add to my board' }).click();
+  await opened.getByRole('button', { name: 'Add to my board' }).click();
   const dialog = page.locator('dialog.take-dialog');
   const part = dialog.getByTestId('take-instructions');
   await expect(part.getByRole('heading', { name: 'Instructions for your assistant' })).toBeVisible();

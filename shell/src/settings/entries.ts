@@ -202,6 +202,13 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     lead: () => t('A tile that is shared with you by name, and whose owner let it know its people, asks you once whether it may show your name. Here are your answers, and the marks you set there. What a tile kept in its data while it showed your name stays there after a no.'),
     words: () => t('privacy shown name question ask stop#search'),
   },
+  // The AI models of the server: on which computers, paid ones, and who may use which.
+  'server-ai': {
+    heading: 'admin',
+    icon: PlugIcon,
+    lead: () => t('AI models that this server has for the people here, who then need no subscription of their own: on computers of yours, or paid ones with your key. You say who may use which. One on a computer answers one question after another.'),
+    words: () => t('admin model open computer graphics card GPU Mac Ollama OpenRouter key paid price limit#search'),
+  },
   // Every account on the hub, with deleting one.
   accounts: {
     heading: 'admin',

@@ -19,7 +19,7 @@ use crate::projects;
 use crate::secrets::{MAX, SecretName};
 use crate::text::{first_units, trim};
 
-type Object = Map<String, Value>;
+pub(super) type Object = Map<String, Value>;
 
 /// A script to start: a file in its tile's folder, without a shell.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -157,14 +157,14 @@ pub fn secrets(manifest: &Object) -> impl Iterator<Item = SecretName> {
 fn scripts(manifest: &Object) -> impl Iterator<Item = &Object> {
     let object = |name: &str| manifest.get(name).and_then(Value::as_object);
     let jobs = object("jobs").into_iter().flat_map(|jobs| jobs.values().filter_map(Value::as_object));
-    object("refresh").into_iter().chain(object("connect")).chain(jobs)
+    object("refresh").into_iter().chain(object("connect")).chain(jobs).chain(object("actions"))
 }
 
 /// A script as a widget.json has it: `what` it is there, and what is said of it.
-struct Declared<'a> {
-    what: &'a str,
-    script: Option<&'a Object>,
-    manifest: &'a Object,
+pub(super) struct Declared<'a> {
+    pub what: &'a str,
+    pub script: Option<&'a Object>,
+    pub manifest: &'a Object,
 }
 
 impl Declared<'_> {
@@ -198,7 +198,7 @@ impl Declared<'_> {
         said.ok_or_else(|| format!("\"{}.{field}\" is true ({yes}) or false", self.what))
     }
 
-    fn script(&self, folder: &Path) -> Result<Script, String> {
+    pub fn script(&self, folder: &Path) -> Result<Script, String> {
         let (command, secrets) = (self.command()?, self.secrets()?);
         let uses_database = self.yes_or_no("database", "the script uses the workspace database")?;
         let project = self.manifest.get("project").map(project).transpose().map_err(|why| format!("\"project\": {why}"))?;

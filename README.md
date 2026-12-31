@@ -4,7 +4,9 @@
 
 **Personal apps you can change until they fit. Your own AI coding agent builds and changes them, Tilee runs them, and the people you share them with just use them.**
 
-[What it is](#what-it-is) · [What it does](#what-it-does) · [Try it](#try-it-on-your-computer) · [Your AI](#your-ai-and-what-it-costs) · [Run a server](#run-a-server) · [Security](#security-and-privacy) · [Docs](#documentation)
+All of it can run on your own PC, with an open model as the AI for the whole family and without a subscription.
+
+[What it is](#what-it-is) · [What it does](#what-it-does) · [AI at home](#your-own-ai-at-home) · [Try it](#try-it-on-your-computer) · [Your AI](#your-ai-and-what-it-costs) · [Run a server](#run-a-server) · [Security](#security-and-privacy) · [Docs](#documentation)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/board-dark.png">
@@ -13,7 +15,7 @@
 
 </div>
 
-> **Status: beta, version 0.6.6.** Things still change from one version to the next, and nothing on a server that runs Tilee is safe from loss. Try ready-made tiles in the [gallery](https://tilee.app/gallery) without an account, sign up at [tilee.app](https://tilee.app) while it has places, or run Tilee yourself.
+> **Status: beta, version 0.6.15.** Things still change from one version to the next, and nothing on a server that runs Tilee is safe from loss. Try ready-made tiles in the [gallery](https://tilee.app/gallery) without an account, sign up at [tilee.app](https://tilee.app) while it has places, or run Tilee yourself.
 
 ## What it is
 
@@ -65,6 +67,23 @@ Six looks, each in light and dark: Calm, Glazed tiles, Tear-off calendar, One li
 
 ![The same board in the six looks: Calm, Glazed tiles and Tear-off calendar above, One line each, Terminal and Contrast below.](docs/media/looks.png)
 
+## Your own AI at home
+
+A PC with a graphics card, or a Mac with an M chip, can be the AI for everyone on your server. It runs an open model, so nobody needs a subscription or a key, and what you write goes to that computer and to no AI vendor.
+
+**Tried and measured:** on a PC with a Radeon card with 16 GB, the open model Muse Glimmer 1.5 30B did 21 everyday tasks as the Assistant and the Builder, three times each, and failed none. See [the results](eval/REPORT-2026-12-30.md) and [the benchmark with all its tasks](eval/README.md), or [run it on your own computer](eval/local/README.md).
+
+![Two screens with made-up people, in which a stand-in plays the AI. On a computer, Kim has asked the chat which paint fits an old wooden door and has an answer in three steps; beside it is the list of Kim's conversations. On a phone, Alex begins one and chooses between two models: “Family AI”, on the PC in the study, and “Homework AI”, on the Mac mini.](docs/media/chat.png)
+
+- **A chat for the family,** at `/chat` behind your server's address. You ask, read, and go on later on another device. Everybody has conversations of their own, and on a phone it can stand on the home screen as an app beside the board. It only talks: it sees nothing of the board and does not look on the internet.
+- **The same AI on the board.** There it is the Assistant, does the routines and builds tiles as the Builder. When it searches the web for that, the search words go to Exa, a search service.
+- **Several models, with names of your own,** such as "Family AI" and "Homework AI", on as many computers as you like. You say who may use which, and people choose one for each conversation. With your key from OpenRouter you can add paid ones, with a monthly limit for each person.
+- **One line connects a computer.** You paste it into the terminal there. It fetches a model that fits the graphics card, or takes one that Ollama, LM Studio, vLLM or llama.cpp has there already. The computer calls your server, so nothing at home has to be opened.
+
+**Everything on one computer:** [Tilee Server](https://tilee.app/selfhost) sets up the board and the chat on a PC or a Mac, with the model if its graphics card can carry one, and without a terminal ([more](#run-a-server)).
+
+**What to expect.** It is slower than the large AIs: in that benchmark a task took the Assistant half a minute to 3 minutes, and a tile the Builder mostly 4 to 10 minutes. A card from 8 GB or a Mac from 16 GB gets a smaller model, which we have not measured, and we have not tried a large one on a Mac or an NVIDIA card yet: [tell us](https://github.com/andretheile/tilee/issues) how yours does. The AI is there while its computer is awake, and whoever has that computer could read what is asked. [The guide](docker/README.md#the-servers-own-ai) has the details.
+
 ## How it fits together
 
 ```mermaid
@@ -73,11 +92,13 @@ flowchart LR
     Hub -->|second origin| Tiles["Tiles in sandboxed frames"]
     Browser --- Tiles
     Workspace["Workspace (Docker): board as a Git repository, your agent, scripts, PostgreSQL"] -->|connects out| Hub
+    Model["Open model on a computer at home (optional)"] -->|connects out| Hub
 ```
 
 - **The hub** is the server. It keeps accounts, boards and tile data, decides who sees what, and serves the page. No agent runs on it.
 - **A workspace** is one person's Docker container, on the hub's server or on their own computer. It holds their board as a Git repository, their agent with its sign-in, and their tiles' scripts and database. It always connects to the hub, never the other way round.
-- **Without a workspace** the hub keeps a board by itself: tiles from the gallery that need no script, sharing and the look all work, and there is no agent.
+- **An open model** can be the AI for everyone on the server. Its computer connects to the hub too, and answers what the chat and the agents ask.
+- **Without a workspace** the hub keeps a board by itself: tiles from the gallery that need no script, sharing, the look and the family chat all work, and there is no agent.
 
 [`docs/architecture/`](docs/architecture/README.md) has the details.
 
@@ -107,19 +128,27 @@ This local board has no accounts, chat, gallery, sharing or history, and runs no
 
 ## Your AI and what it costs
 
-Tilee has no AI of its own and costs nothing. Each person connects their own agent and signs in on its vendor's site, with a subscription or an API key.
+Tilee costs nothing. The AI is an [open model at home](#your-own-ai-at-home) for everyone on the server, or each person connects their own agent and signs in on its vendor's site, with a subscription or an API key. Both work side by side.
 
-- **Agents:** Claude Code, Codex, GitHub Copilot CLI, Grok Build and the Antigravity CLI connect from the page. OpenCode, for API keys of many providers, is signed in [from a terminal](docker/README.md#signing-in-to-an-agent). You can switch at any time, and your tiles and data stay.
+- **Agents:** Claude Code, Codex, GitHub Copilot CLI, Grok Build and the Antigravity CLI connect from the page, which also installs them where a server does not have them. So does OpenCode, with the key of one of many providers. You can switch at any time, and your tiles and data stay.
 - **When it runs:** when you write to it, and by itself only for routines you set up or allowed. Looking at the board and refreshing tiles use none of your plan.
-- **Open models** work through OpenCode. In our small benchmark two hosted ones built every tile asked for, at about a cent per task ([first results](eval/REPORT.md)). A model on a graphics card at home did the assistant's job well, but is not dependable at building yet ([second results](eval/REPORT-2026-12-20.md)).
+- **Open models from a provider** work through OpenCode. In our small benchmark two of them built every tile asked for, at about a cent per task ([results](eval/REPORT.md)).
 - **Vendors' terms** decide whether your subscription may be used on a server that someone else runs, or for routines while you are away. Check them before you sign in. An API key is the way vendors offer for servers.
 
 ## Run a server
 
-You need a 64-bit Linux server, two host names that point at it (one for the board, one for the tiles, best on different domains) and ports 80 and 443 open. In a copy of this repository on the server:
+At home, without a terminal: [Tilee Server](https://tilee.app/selfhost) for macOS, Windows and Linux, which brings Docker along and later manages it all. Or one command on a computer with Docker, at home or rented:
 
 ```sh
-cp .env.example .env     # set BOARD_HOST, WIDGET_HOST and ACME_EMAIL
+docker run --rm -it -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/andretheile/tilee-server
+```
+
+Both ask a few questions, in English or German, set everything up and show your invitation as a link and as a picture to scan. You need no domain: at home, your family gets in through a tunnel, by your router's own name, or in the home network only; on a rented server, by a name or its bare address. Nothing depends on tilee.app. [The ready server](docker/README.md#the-ready-server) says what each way means, and how the same later invites people, updates, backs up and removes it all. If the computer's graphics card can carry an open model, that is [the AI for everyone](#your-own-ai-at-home). Otherwise each person connects their own.
+
+By hand, you need a copy of this repository on a 64-bit Linux server, two host names that point at it (one for the board, one for the tiles, best on different domains) and ports 80 and 443 open:
+
+```sh
+cp .env.example .env     # set BOARD_HOST and WIDGET_HOST
 docker build -f docker/workspace.Dockerfile -t board-workspace .
 scripts/up               # builds and starts the hub behind Caddy, and waits until it is healthy
 ```
@@ -166,7 +195,9 @@ In the page, `board.onData(fn)` reads the tile's data, `board.update(fn)` change
 
 Tilee needs people who work on its code: the server and the workspaces in Rust, the page in TypeScript. The [good first issues](https://github.com/andretheile/tilee/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) name the files to start in and the tests to run, and [`CONTRIBUTING.md`](CONTRIBUTING.md#your-first-change-to-the-code) takes you from there to a pull request.
 
-![A clip of a change that Tilee has had. Today shows what is due today above what is overdue. Two lines of `today-lines.ts` change that, and the board beside the code follows as soon as the file is saved. The test passes, then the checks of the pull request, and two other boards show what is overdue first. At the end stands a list of issues to begin with.](docs/media/contribute.gif)
+Open source needs strong hosting, and open models that build for it. Two pieces of that are missing here: [hosting open source programs that keep running](https://github.com/andretheile/tilee/issues/14), and [letting a website that you publish show live data](https://github.com/andretheile/tilee/issues/5).
+
+![A clip with made-up people, in which a stand-in plays the AI. Sam asks for an app for a hack night, and an open model builds it on the board. Noor opens it on a phone and ticks off the projector, and it is ticked on Sam's board too. Then a list says what works today, apps on a server of your own and open models that build them, also one on your own computer, and which two pieces are still to be built.](docs/media/contribute.gif)
 
 ## Documentation
 

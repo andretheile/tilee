@@ -146,7 +146,7 @@ describe('contrast of every style, variant and colour plate', () => {
   });
 
   it('day and calm keep their text at 7:1 on every colour of the mist gradient, where the page sets text without a plate', () => {
-    const source = fs.readFileSync(new URL('../src/look/Backdrop.tsx', import.meta.url), 'utf8');
+    const source = fs.readFileSync(new URL('../src/look/gradients.ts', import.meta.url), 'utf8');
     const mist = /mist: \{\s*light:\s*'([^']+)',\s*dark:\s*'([^']+)'/.exec(source);
     expect(mist).not.toBeNull();
     for (const [mode, css] of [['light', mist![1]!], ['dark', mist![2]!]] as const) {
@@ -481,6 +481,8 @@ describe('the first paint', () => {
     expect(light).toMatchObject({ ...expected(waiting.light), '--board-radius': `${waiting.light.radius}px`, '--board-font': waiting.light.font });
     const dark = first(/@media \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-mode\]\) \{([^}]*)\}/);
     expect(dark).toEqual(expected(waiting.dark));
+    // And in the dark that the first script says, on a light system too: only the ground is seen before the page has its tokens.
+    expect(first(/^:root\[data-mode='dark'\] \{([^}]*)\}/m)).toEqual({ '--board-bg': waiting.dark.bg });
     expect(html).toContain(`<meta name="theme-color" content="${waiting.light.bg}" media="(prefers-color-scheme: light)" />`);
     expect(html).toContain(`<meta name="theme-color" content="${waiting.dark.bg}" media="(prefers-color-scheme: dark)" />`);
   });

@@ -28,7 +28,7 @@ import { RESULT_FORMAT, readResult, renderTable, resultsDocument, summarize } fr
 const EVAL_DIR = path.dirname(fileURLToPath(import.meta.url));
 const TASKS_DIR = path.join(EVAL_DIR, 'tasks');
 const RESULTS_DIR = path.join(EVAL_DIR, 'results');
-const AGENTS = ['claude', 'codex', 'grok', 'antigravity', 'copilot', 'opencode'];
+const AGENTS = ['claude', 'codex', 'grok', 'antigravity', 'copilot', 'opencode', 'server'];
 
 const log = (line) => console.log(line);
 

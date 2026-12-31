@@ -1,5 +1,5 @@
 //! What is known of the runs that go for only as long as they do: what each said so far, when it was last heard of, and
-//! the tokens that their agents act with. Whether a run goes is what is stored of it; this follows from that, and is
+//! the tokens and keys that their agents act with. Whether a run goes is what is stored of it; this follows from that, and is
 //! made anew when the hub starts, while the agents work on.
 
 use std::collections::hash_map::Entry;
@@ -25,12 +25,14 @@ struct Table {
     runs: HashMap<Arc<str>, One>,
     /// The runs by the hashes of their tokens.
     tokens: HashMap<String, Arc<str>>,
+    /// Those with a model of the server, by the hashes of their keys to it.
+    model_keys: HashMap<String, Arc<str>>,
 }
 
 struct One {
     account: Arc<str>,
     kind: RunKind,
-    token: String,
+    has: Secrets,
     /// The workspace has it.
     sent: bool,
     /// The workspace said something about it.
@@ -52,6 +54,15 @@ pub(crate) struct SoFar {
     activity_said: VecDeque<Option<Said>>,
 }
 
+/// What a run shows to the hub, as hashes.
+#[derive(Clone, Default)]
+pub(crate) struct Secrets {
+    pub token: String,
+    /// What the server's AI answers it for, and with which of its models, where that is its agent. A run from before there
+    /// was more than one names none.
+    pub model_key: Option<(String, Option<String>)>,
+}
+
 /// A run that goes, for whoever asks with its token.
 pub(crate) struct Its {
     pub account: Arc<str>,
@@ -61,20 +72,21 @@ pub(crate) struct Its {
 
 impl Going {
     /// A run goes from now on, and whoever has its token acts for it.
-    pub fn begins(&self, run: Its, token: String, now: Time) {
-        self.goes(run, token, now, false);
+    pub fn begins(&self, run: Its, has: Secrets, now: Time) {
+        self.goes(run, has, now, false);
     }
 
     /// A run went already when the hub stopped, so its workspace has it. Nothing changes for one that is known.
-    pub fn went_on(&self, run: Its, token: String, now: Time) {
-        self.goes(run, token, now, true);
+    pub fn went_on(&self, run: Its, has: Secrets, now: Time) {
+        self.goes(run, has, now, true);
     }
 
-    fn goes(&self, Its { account, run, kind }: Its, token: String, now: Time, sent: bool) {
-        let Table { runs, tokens } = &mut *self.table();
+    fn goes(&self, Its { account, run, kind }: Its, has: Secrets, now: Time, sent: bool) {
+        let Table { runs, tokens, model_keys } = &mut *self.table();
         if let Entry::Vacant(place) = runs.entry(run) {
-            tokens.insert(token.clone(), Arc::clone(place.key()));
-            place.insert(One { account, kind, token, sent, heard: sent, last: now, so_far: SoFar::default() });
+            tokens.insert(has.token.clone(), Arc::clone(place.key()));
+            model_keys.extend(has.model_key.clone().map(|(key, _)| (key, Arc::clone(place.key()))));
+            place.insert(One { account, kind, has, sent, heard: sent, last: now, so_far: SoFar::default() });
         }
     }
 
@@ -111,16 +123,26 @@ impl Going {
     /// The run that goes with the token that has this hash.
     pub fn with_token(&self, hash: &str) -> Option<Its> {
         let table = self.table();
-        let run = table.tokens.get(hash)?;
-        let One { account, kind, .. } = table.runs.get(run)?;
-        Some(Its { account: Arc::clone(account), run: Arc::clone(run), kind: kind.clone() })
+        table.its(table.tokens.get(hash)?)
+    }
+
+    /// The run that goes with the key to a model of the server that has this hash.
+    pub fn with_model_key(&self, hash: &str) -> Option<Its> {
+        let table = self.table();
+        table.its(table.model_keys.get(hash)?)
+    }
+
+    /// The model that a run of the server's AI works with, if it names one.
+    pub fn model_of(&self, run: &str) -> Option<String> {
+        self.with(run, |one| one.has.model_key.clone())??.1
     }
 
     /// The run goes no longer.
     pub fn over(&self, run: &str) {
         let mut table = self.table();
         if let Some(one) = table.runs.remove(run) {
-            table.tokens.remove(&one.token);
+            table.tokens.remove(&one.has.token);
+            one.has.model_key.map(|(key, _)| table.model_keys.remove(&key));
         }
     }
 
@@ -136,6 +158,13 @@ impl Going {
 
     fn table(&self) -> MutexGuard<'_, Table> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Table {
+    fn its(&self, run: &Arc<str>) -> Option<Its> {
+        let One { account, kind, .. } = self.runs.get(run)?;
+        Some(Its { account: Arc::clone(account), run: Arc::clone(run), kind: kind.clone() })
     }
 }
 

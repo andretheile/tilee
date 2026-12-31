@@ -13,7 +13,7 @@ use crate::error::{Error, Result};
 ///
 /// Times are milliseconds since 1970. What a row says of its contents stands before them, so that it is
 /// read without them.
-const STEPS: [&str; 3] = [TILES, CHAT, RECORDS];
+const STEPS: [&str; 5] = [TILES, CHAT, RECORDS, TALKS, TALKS_MODEL];
 
 /// How long a statement waits for another process that writes to the file.
 const BUSY: Duration = Duration::from_secs(2);
@@ -194,6 +194,37 @@ CREATE TABLE records (
 CREATE INDEX records_due ON records (due) WHERE due IS NOT NULL;
 CREATE TABLE records_version (version INTEGER NOT NULL) STRICT;
 INSERT INTO records_version VALUES (0);
+";
+
+const TALKS: &str = "
+-- The person's own conversations with the server's model. `said_at`: when something was last said in it; `size`: the
+-- bytes of its lines.
+CREATE TABLE talks (
+  id      TEXT PRIMARY KEY,
+  title   TEXT NOT NULL,
+  said_at INTEGER NOT NULL,
+  size    INTEGER NOT NULL
+) STRICT;
+CREATE INDEX talks_age ON talks (said_at);
+
+-- What was said in them, in the order of `seq`, by the 'person' or as an 'answer'. `ended`: why an answer is not a
+-- whole one, NULL for one that is.
+CREATE TABLE talk_lines (
+  seq     INTEGER PRIMARY KEY AUTOINCREMENT,
+  talk    TEXT NOT NULL,
+  id      TEXT NOT NULL,
+  role    TEXT NOT NULL,
+  said_at INTEGER NOT NULL,
+  ended   TEXT,
+  text    TEXT NOT NULL,
+  UNIQUE (talk, id)
+) STRICT;
+CREATE INDEX talk_lines_talk ON talk_lines (talk, seq);
+";
+
+const TALKS_MODEL: &str = "
+-- Which of the server's models a conversation goes on with, by its name. NULL where none was chosen in it yet.
+ALTER TABLE talks ADD COLUMN model TEXT;
 ";
 
 /// Who wrote last where the file may not say it, for as long as the file is open: only so that one

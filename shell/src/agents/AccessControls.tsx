@@ -3,7 +3,7 @@ import type { Action } from '../parts/action.ts';
 import { SpinnerIcon } from '../parts/icons.tsx';
 import { t } from '../i18n/index.ts';
 import type { AgentInfo, StaySignedIn } from '../server/index.ts';
-import { AGENT_SERVICES, STAY_SIGNED_IN, type AgentName } from '../shared/index.ts';
+import { AGENT_SERVICES, hasSignIn, STAY_SIGNED_IN, type AgentName } from '../shared/index.ts';
 import { pauseAgent, resumeAgent, staySignedIn } from './agents.ts';
 import { PAUSE_CHOICES, STAY_LABELS, type Availability } from './availability.ts';
 
@@ -15,7 +15,7 @@ interface AccessControlsProps {
   run: Action['run'];
 }
 
-/** "Stay signed in", "Extend", "Pause" and "Resume" for one agent that is signed in. */
+/** "Stay signed in", "Extend", "Pause" and "Resume" for one agent that is signed in; the last two alone where nobody signs in. */
 export function AccessControls({ name, agent, state, busy, run }: AccessControlsProps) {
   const [choosingPause, setChoosingPause] = useState(false);
   const stay = agent.access?.staySignedIn ?? 'always';
@@ -54,25 +54,27 @@ export function AccessControls({ name, agent, state, busy, run }: AccessControls
   }
   return (
     <div className="agent-access-actions">
-      <label className="agent-stay">
-        <span className="agent-access-label">{t('Stay signed in')}</span>
-        <select
-          className="input agent-stay-select"
-          aria-label={t('How long {agent} stays signed in', { agent: label })}
-          value={String(stay)}
-          disabled={busy !== null}
-          onChange={(event) => {
-            const value = event.target.value === 'always' ? 'always' : (Number(event.target.value) as StaySignedIn);
-            void run(() => staySignedIn(name, value), `stay:${name}`);
-          }}
-        >
-          {STAY_SIGNED_IN.map((choice) => (
-            <option key={String(choice)} value={String(choice)}>
-              {STAY_LABELS[choice]}
-            </option>
-          ))}
-        </select>
-      </label>
+      {hasSignIn(name) && (
+        <label className="agent-stay">
+          <span className="agent-access-label">{t('Stay signed in')}</span>
+          <select
+            className="input agent-stay-select"
+            aria-label={t('How long {agent} stays signed in', { agent: label })}
+            value={String(stay)}
+            disabled={busy !== null}
+            onChange={(event) => {
+              const value = event.target.value === 'always' ? 'always' : (Number(event.target.value) as StaySignedIn);
+              void run(() => staySignedIn(name, value), `stay:${name}`);
+            }}
+          >
+            {STAY_SIGNED_IN.map((choice) => (
+              <option key={String(choice)} value={String(choice)}>
+                {STAY_LABELS[choice]}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {stay !== 'always' && state.kind === 'ready' && (
         <button
           type="button"

@@ -3,13 +3,15 @@
 # build the hub runs. docker/README.md, "Official builds", says what the signature proves.
 #
 #   scripts/official-build get                    fetch the hub of the version this folder holds
-#   scripts/official-build get hub workspace      and the workspace image, which has no agent programs
+#   scripts/official-build get hub provisioner workspace   also the program that makes workspaces, and the
+#                                                 workspace image, whose only agent program is OpenCode
 #   scripts/official-build get --version 0.6.0    the images of another version (this folder must hold it)
 #   scripts/official-build show                   which build the hub runs; exit code 1 for no official one
 #
 # "get" pulls ghcr.io/andretheile/tilee-<part>:<version>, checks its signature, and only then names it
-# board-<part>:latest, the image that scripts/up --no-build and scripts/add-workspace start. Nothing that
-# runs changes. When one check fails, no image is named.
+# board-<part>:latest, the image that scripts/up --no-build and scripts/add-workspace start (board-server
+# is the ready server's own program, scripts/server, which updates itself so). Nothing that runs changes.
+# When one check fails, no image is named.
 #
 # The check: GitHub's release workflow of that repository, running for exactly that version's tag, signed
 # exactly this image, and the signature is in the public log. Sigstore's cosign does it, in a container
@@ -27,7 +29,7 @@ source "$here/lib.sh"
 COSIGN_IMAGE="ghcr.io/sigstore/cosign/cosign@sha256:14c59b6bf8c81a92558aef3628978860e0ca4997797cff8d1bb363d61266134d"
 
 usage() {
-  sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 }
 
@@ -60,9 +62,9 @@ get() {
         version="${2#v}"
         shift
         ;;
-      hub | workspace) parts+=("$1") ;;
+      hub | provisioner | server | workspace) parts+=("$1") ;;
       -h | --help) usage ;;
-      *) die "unknown argument $1; the images are hub and workspace" ;;
+      *) die "unknown argument $1; the images are hub, provisioner, server and workspace" ;;
     esac
     shift
   done

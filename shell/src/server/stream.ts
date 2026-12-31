@@ -1,5 +1,6 @@
-// The live stream of the page (`GET /api/events`): the one connection by which the hub says what changed. The
-// browser opens a stream again by itself after a short gap; one that it gave up is opened anew here.
+// The live stream of the page (`GET /api/events`, and `GET /api/talks/events` for the plain chat): the one connection by
+// which the hub says what changed. The browser opens a stream again by itself after a short gap; one that it gave up is
+// opened anew here.
 
 import { useCallback, useSyncExternalStore } from 'react';
 import { reconnectPause } from './reach.ts';
@@ -7,6 +8,8 @@ import { whenSignedOut } from './session.ts';
 
 /** Whoever has the session: opens the stream, and is told how it is. */
 export interface StreamHolder {
+  /** Where the hub says what the page is about. */
+  readonly at: '/api/events' | '/api/talks/events';
   /** The stream is up; `again`: what the hub said since the page loaded its state went past it. */
   up(again: boolean): void;
   /** It is not up: never was yet, comes back by itself, or was given up by the browser. */
@@ -91,7 +94,7 @@ export function closeStream(): void {
 /** Opens the stream, in place of one that is there. */
 export function openStream(holder: StreamHolder): void {
   closeStream();
-  const events = new EventSource('/api/events');
+  const events = new EventSource(holder.at);
   source = events;
   events.onopen = () => {
     isUp = true;

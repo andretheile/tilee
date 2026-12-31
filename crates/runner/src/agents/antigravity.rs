@@ -11,7 +11,7 @@ use tilee_rules::text::units;
 
 use super::activity::names_file;
 use super::checked::{Checked, FileTools, Variables};
-use super::cli::{Args, Ask, Asked, By, Call, Cli, Login, Manual, Records, SignIn, Work, has_line};
+use super::cli::{Args, Ask, Asked, By, Call, Cli, InTerminal, Login, Manual, Records, SignIn, Work, has_line};
 use super::heard::{Heard, Reader, Wrong, text};
 use crate::said::say;
 use crate::users::Output;
@@ -30,9 +30,9 @@ pub const ANTIGRAVITY: Cli = Cli {
     ],
     internet: &[Level::Off, Level::Search, Level::Open],
     separation: 3,
-    login: (Call::new("/opt/board/runner/exec/board-agy-login", &["status"], 20), |said| Login::of_file(said, unknown)),
+    login: Some((Call::new("/opt/board/runner/exec/board-agy-login", &["status"], 20), |said| Login::of_file(said, unknown))),
     models: Some((Call::new("agy", &["models"], 30), models)),
-    sign_in: Some(SignIn {
+    sign_in: SignIn::Terminal(InTerminal {
         args: &["acp", "--login"],
         // It never tries to open a browser then.
         env: &[("SSH_CONNECTION", "board")],
@@ -157,7 +157,7 @@ impl Reader for Lines {
                     status => {
                         let said = [&result["error"], &result["error"]["message"]].into_iter().filter_map(Value::as_str).find(|said| !said.is_empty());
                         let message = said.map_or_else(|| format!("Google AI ended with status {}", if status.is_empty() { "unknown" } else { status }), str::to_owned);
-                        heard.has_failed(Wrong { kind: matches!(status, "CANCELED" | "INTERRUPTED").then_some(ErrorKind::Cancelled), message });
+                        heard.has_failed(Wrong::of(matches!(status, "CANCELED" | "INTERRUPTED").then_some(ErrorKind::Cancelled), message));
                     }
                 }
             }
@@ -255,7 +255,7 @@ mod tests {
 
         let failed = |result: Value| hear(Box::new(Lines), &[json!({ "event": "result", "result": result })]).1.word.unwrap().unwrap_err();
         assert_eq!(failed(json!({ "status": "ERROR", "error": { "message": "no" } })), Wrong::new("no"));
-        assert_eq!(failed(json!({ "status": "CANCELED" })), Wrong { kind: Some(ErrorKind::Cancelled), message: "Google AI ended with status CANCELED".into() });
+        assert_eq!(failed(json!({ "status": "CANCELED" })), Wrong::of(Some(ErrorKind::Cancelled), "Google AI ended with status CANCELED"));
     }
 
     #[test]

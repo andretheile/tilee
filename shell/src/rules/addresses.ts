@@ -94,10 +94,14 @@ const RESERVED_HANDLES: readonly string[] = [
   'hub', 'embed', 'provisioner', 'workspace', 'board', 'traefik',
   // The gallery's page.
   'gallery',
+  // The plain chat.
+  'chat',
   // Open registration page.
   'signup',
   // The help's German address (`help` is above).
   'hilfe',
+  // How to have a Tilee of one's own.
+  'selfhost',
   // The addresses of the operator's other texts.
   ...OPERATOR_TEXT_ADDRESSES.imprint,
   ...OPERATOR_TEXT_ADDRESSES.terms,

@@ -23,7 +23,7 @@ ARG DEBIAN_IMAGE=debian:13.8-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6
 ARG RUST_IMAGE=rust:1.97.0-slim-trixie@sha256:686a437ead83701e8f871e66e838c3ec55f46b5fc235b025756396ac823bdc51
 # Python 3.13.18 on the same Debian, which only fetches and is not in the image: the digest of the
 # multi-platform index (amd64 and arm64), read from Docker Hub for python:3.13.18-slim-trixie.
-ARG PYTHON_IMAGE=python:3.13.18-slim-trixie@sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559962cd8c1fce50
+ARG PYTHON_IMAGE=python:3.13.18-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
 
 # ---------------------------------------------------------------- the model's files and what computes them
 FROM ${PYTHON_IMAGE} AS model

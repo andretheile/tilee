@@ -293,7 +293,7 @@ impl Workspaces {
     /// Asks the workspace something that it answers in a form of its own, `T`, which is what the kind of trigger says. An
     /// answer that is no `T` is none.
     ///
-    /// A runner answers at `/api/workspace/{notes,assistant,kept,db}-answers/{id}`, whichever its kind is told.
+    /// A runner answers at `/api/workspace/{notes,assistant,kept,db,action}-answers/{id}`, whichever its kind is told.
     pub async fn ask_for<T: DeserializeOwned + Send + 'static>(&self, account: &str, trigger: Trigger) -> Result<T, Unanswered> {
         self.awake_for(account, &trigger).await;
         self.lines.ask_for(account, trigger).await

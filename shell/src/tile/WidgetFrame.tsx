@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import { guardFrame, usedAt } from '../parts/focus-guard.ts';
 import { t, useLanguage } from '../i18n/index.ts';
 import { lite } from '../parts/lite.ts';
+import { PAGE_COMING, pageCame } from './coming.ts';
 import { frameAddress } from './frame-address.ts';
 import { frameAnswers } from './frame-answers.ts';
 import type { FrameProps } from './frame-talk.ts';
@@ -99,8 +100,11 @@ function WidgetDocument({ held, onTookKeyboard, ...props }: FrameProps & { held:
       // Another account's: out of the person's pointer and Tab until they press it into use.
       inert={use.inert || covered}
       data-covered={covered ? '' : undefined}
+      // Until its page has drawn (frame-answers.ts).
+      data-coming={PAGE_COMING}
       data-widget-frame={dataKey}
       onLoad={() => {
+        pageCame(ref.current);
         // A widget document loads exactly once. A second load means it navigated away.
         loads.current += 1;
         if (loads.current > 1) props.onFault(t('It tried to open another page, so the board stopped it.'));

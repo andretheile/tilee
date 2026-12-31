@@ -416,7 +416,7 @@ test('an administrator with passkeys and a workspace of their own on offer: ever
       Account: ['Language', 'Time zone', 'Passkeys', 'Download and delete', 'Sign out'],
       Advanced: ['Projects', 'Publishing', 'Connectors', 'Page accounts'],
       // The administrator's entries, under a heading of their own at the end.
-      Admin: ['Accounts', 'New accounts'],
+      Admin: ['Server AI', 'Accounts', 'New accounts'],
     });
     const dialog = settingsWindow(page);
     for (const name of (await shown(page)).filter((name) => name !== 'Your page' && name !== 'Your lists')) {
