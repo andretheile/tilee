@@ -10,6 +10,7 @@ mod looks;
 mod proposals;
 mod starters;
 mod takedowns;
+mod withdrawn;
 
 use std::path::PathBuf;
 use std::sync::Arc;

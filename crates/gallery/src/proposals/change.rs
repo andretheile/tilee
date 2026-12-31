@@ -55,9 +55,25 @@ pub fn branch(Proposal { told, hash, .. }: &Proposal) -> String {
     format!("{}-{}-v{}-{}", told.of.as_str(), told.name, told.version, &hash[..12])
 }
 
-/// The version that the gallery has of something, whose file at this path says it. It has to be a lower one.
+/// The version that the gallery has of something, whose file at this path says it.
+async fn version_at(main: &Main<'_>, path: &str) -> Result<Option<u32>, RepositoryFailure> {
+    Ok(main.file(path).await?.as_deref().and_then(version_in))
+}
+
+/// The version that the gallery has of a tile. One that it does not have is not named to it: nobody sent that yet.
+pub(super) async fn version_of(main: &Main<'_>, tile: &str) -> Result<Option<u32>, RepositoryFailure> {
+    let path = card_path(tile);
+    if main.files().await?.contains(&path) { version_at(main, &path).await } else { Ok(None) }
+}
+
+/// Where the gallery has the card of a tile.
+fn card_path(tile: &str) -> String {
+    format!("{}/{}", tile_path(tile), Card::FILE)
+}
+
+/// The same, which has to be a lower one than this.
 pub(super) async fn replaces(main: &Main<'_>, path: &str, version: u32) -> Result<Option<u32>, NotSent> {
-    let there = main.file(path).await?.as_deref().and_then(version_in);
+    let there = version_at(main, path).await?;
     match there.filter(|there| *there >= version) {
         Some(there) => Err(has_version(Failure::VERSION, there)),
         None => Ok(there),
@@ -76,7 +92,7 @@ fn has_version(code: &'static str, version: u32) -> NotSent {
 impl<'a> Changes<'a> {
     pub async fn of(proposal: &'a Proposal, files: &'a Files, main: &Main<'_>) -> Result<Self, NotSent> {
         let told = &proposal.told;
-        let replaces = replaces(main, &format!("{}/{}", tile_path(&told.name), Card::FILE), told.version).await?;
+        let replaces = replaces(main, &card_path(&told.name), told.version).await?;
         let project = match &proposal.project {
             Some(project) => Some((project, There::of(project, &files.project, &told.name, main).await?)),
             None => None,

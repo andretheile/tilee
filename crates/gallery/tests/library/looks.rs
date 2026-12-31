@@ -231,6 +231,10 @@ async fn a_person_shares_a_look_and_takes_it_back() {
     assert_eq!(hub.does("anna", "DELETE", &path, Value::Null).await, json!({ "ok": true }));
     assert_eq!(hub.looks("ben").await, [Value::Null; 0]);
     assert_eq!(hub.gets("ben", "/api/board").await["theme"]["wears"]["light"]["bg"], "#f3e9d7");
+    // Shared again, it is the one that Ben took, in its next version.
+    assert_eq!(hub.shares("anna", "kitchen", "Kitchen").await.1["id"], *id);
+    let shown = &hub.looks("ben").await[0];
+    assert_eq!((&shown["version"], &shown["taken"], &shown["onBoard"][0]["version"]), (&json!(3), &json!(1), &json!(1)));
 }
 
 #[tokio::test]
@@ -288,7 +292,11 @@ async fn what_is_shared_is_looked_through_and_only_a_person_shares_it() {
     assert_eq!(hub.looks("anna").await[0]["mine"]["isRemoved"], true);
     assert_eq!(hub.does_not_share("anna", "kitchen", "Kitchen").await, "409 entry_removed");
     hub.does("anna", "DELETE", &format!("/api/gallery/looks/{}", id.as_str().unwrap()), Value::Null).await;
-    for title in ["1", "2", "3", "4", "5", "6", "7", "8", "9"] {
+    // What an administrator took down does not go on.
+    let (_, anew) = hub.shares("anna", "kitchen", "Kitchen").await;
+    assert_ne!(anew["id"], id);
+    assert_eq!(hub.looks("ben").await[0]["version"], 1);
+    for title in ["1", "2", "3", "4", "5", "6", "7", "8"] {
         assert_eq!(hub.shares("anna", "kitchen", title).await.0, 201);
     }
     assert_eq!(hub.does_not_share("anna", "kitchen", "10").await, "429 too_many_offers");

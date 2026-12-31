@@ -31,6 +31,7 @@ use tilee_net::{Pull, Repository};
 use tilee_rules::names::TileName;
 use tilee_workbench::projects::{Standing, standing};
 use tokio::sync::{Mutex, oneshot};
+use tokio::time::timeout;
 
 use crate::On;
 use crate::followed::Kept;
@@ -49,6 +50,8 @@ type Ids = (String, Option<String>);
 
 /// A person may have a folder made so many times an hour.
 const FOLDERS_AN_HOUR: usize = 20;
+/// So long they wait for the gallery to say which version it has.
+const VERSION: Duration = Duration::from_secs(10);
 
 pub struct Proposals {
     kit: Arc<Kit>,
@@ -170,7 +173,19 @@ impl Proposals {
             let why = "the idea's files are not the ones you saw; make the folder again and look at it before you propose it";
             return Err(Refusal::conflict("changed", why));
         }
-        self.keep(caller, (entry, version), move |_, stored, offered| stored.propose(offered, &folder.kept(&consent))).await
+        let there = self.version_there(&folder.name).await?;
+        self.keep(caller, (entry, version), move |_, stored, offered| stored.propose(offered, &folder.kept(&consent), there)).await
+    }
+
+    /// The version that the gallery has of a tile. Others put versions there too, which only the gallery itself knows. None as
+    /// well when it does not answer: then the hub goes by what it knows, and the gallery is asked again before anything is sent.
+    async fn version_there(&self, tile: &TileName) -> Answer<Option<u32>> {
+        let asks = async { change::version_of(&self.repository.main().await?, tile).await };
+        match timeout(self.kit.tuning.wait("gallery-version", VERSION), asks).await {
+            Ok(Ok(there)) => Ok(there),
+            Ok(Err(failure)) => self.failed(failure).await.map(|_| None),
+            Err(_) => Ok(None),
+        }
     }
 
     /// Keeps what a person proposes of this version of an entry.

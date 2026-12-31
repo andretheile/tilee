@@ -228,7 +228,12 @@ export const gallery = {
   'Look at every file': 'Jede Datei ansehen',
   'Version {version} in this server’s gallery': 'Version {version} in der Galerie dieses Servers',
   'Copies people took keep their version until they say yes to this one.': 'Kopien, die Leute genommen haben, behalten ihre Version, bis sie zu dieser Ja sagen.',
-  'Version {version} for everyone too': 'Version {version} auch für alle',
+  'Version {version} in the gallery for everyone': 'Version {version} in der Galerie für alle',
+  'Version {version}.': 'Version {version}.',
+  'It becomes version {version} there.': 'Sie wird dort Version {version}.',
+  'The gallery has version {version} of “{name}” already. Yours takes its place as version {next}, without what was changed there. Propose it again if you want that.':
+    'Die Galerie hat schon Version {version} von „{name}“. Deine tritt als Version {next} an ihre Stelle, ohne das, was dort geändert wurde. Schlag sie noch einmal vor, wenn du das willst.',
+  'Or give it another name.': 'Oder gib ihr einen anderen Namen.',
   'With last time’s card: “{title}”, credited to {name}.': 'Mit der Karte vom letzten Mal: „{title}“, genannt wird {name}.',
   'With last time’s card: “{title}”, credited to nobody.': 'Mit der Karte vom letzten Mal: „{title}“, ohne Namen.',
   'Change the card': 'Die Karte ändern',

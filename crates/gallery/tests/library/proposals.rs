@@ -230,7 +230,7 @@ async fn a_new_version_keeps_its_name_and_takes_the_place_of_the_one_that_is_ope
     let (status, refused) = world.tries(&entry, typed("walks", 2)).await;
     assert_eq!((status, &refused["error"]["code"], &refused["card"]), (409, &json!("name_fixed"), &card));
     let (status, refused) = world.tries(&entry, typed("runs", 3)).await;
-    assert_eq!((status, &refused["error"]["code"], &refused["card"]["version"]), (409, &json!("version"), &json!(2)));
+    assert_eq!((status, &refused["error"]["code"], &refused["version"]), (409, &json!("version"), &json!(2)));
 
     let second = world.proposes(&entry, typed("runs", 2)).await;
     assert_eq!(world.sends(&second).await["replaces"], 1);
@@ -248,9 +248,9 @@ async fn a_new_version_keeps_its_name_and_takes_the_place_of_the_one_that_is_ope
     // That one was replaced is no news.
     assert_eq!(keys(&world.notices("anna").await), [format!("proposal:{first}:merged")]);
 
-    // The gallery took it meanwhile, which the hub learns when it sends the next one.
-    github.merge(3);
+    // The gallery takes it while the next one waits, which the hub learns when it sends that.
     let fourth = world.proposes(&entry, typed("runs", 2)).await;
+    github.merge(3);
     let (status, refused) = world.ruth(&fourth, "send").await;
     assert_eq!((status, &refused["error"]["code"], &refused["failure"]["code"], &refused["failure"]["detail"]), (409, &json!("send_failed"), &json!("version"), &json!("2")));
     assert_eq!((&refused["proposal"]["state"], &refused["proposal"]["failure"]), (&json!("waiting"), &refused["failure"]));
@@ -512,6 +512,49 @@ async fn an_entry_and_an_account_take_what_waits_with_them() {
     assert_eq!((left.len(), &left[0]["id"], &left[0]["handle"], &left[0]["entry"]), (1, &json!(sent), &json!(""), &Value::Null));
     assert_eq!(hub.refuses("ruth", "GET", &format!("/api/admin/proposals/{waits}"), Value::Null).await, "404 unknown_proposal");
     assert_eq!(hub.gets("ruth", &format!("/api/admin/proposals/{sent}")).await["files"], json!([]));
+}
+
+#[tokio::test]
+async fn a_tile_that_was_withdrawn_goes_on_where_it_was() {
+    let world = World::new(&[]).await;
+    let World { hub, .. } = &world;
+    hub.offers("anna", "runs", &copy()).await;
+    let entry = hub.offers("anna", "runs", &copy().with("index.html", "<!doctype html><p>2</p>")).await;
+    let id = world.proposes(&entry, with(typed("harbour-runs", 1), "entryVersion", json!(2))).await;
+    world.sends(&id).await;
+    world.ruth(&id, "merge").await;
+    hub.does("anna", "DELETE", &format!("/api/library/{entry}"), Value::Null).await;
+
+    let again = hub.offers("anna", "runs", &copy()).await;
+    assert_eq!((&again, &hub.gets("anna", &format!("/api/library/{again}")).await["version"]), (&entry, &json!(3)));
+    let (_, card) = world.mine(&again).await;
+    assert_eq!((&card["name"], &card["nameFixed"], &card["version"]), (&json!("harbour-runs"), &json!(true), &json!(2)));
+}
+
+#[tokio::test]
+async fn the_gallery_says_which_version_is_the_next() {
+    let world = World::new(&[("tiles/runs/idea.json", r#"{ "version": 5 }"#)]).await;
+    let World { hub, github } = &world;
+    let entry = hub.offers("anna", "runs", &copy()).await;
+    // It got there another way, so its person hears that theirs takes its place before it does.
+    let (status, refused) = world.tries(&entry, typed("runs", 1)).await;
+    assert_eq!((status, &refused["error"]["code"], &refused["version"]), (409, &json!("version"), &json!(6)));
+    let first = world.proposes(&entry, typed("runs", 6)).await;
+    // What waits says so too, and also once it was taken back.
+    assert_eq!(world.mine(&entry).await.1["version"], 6);
+    assert_eq!(hub.asks("anna", "DELETE", &format!("/api/library/{entry}/proposal"), Value::Null).await.0, 204);
+    assert_eq!(world.tries(&entry, typed("runs", 1)).await.1["version"], 6);
+    assert!(world.all().await.iter().all(|one| one["id"] != json!(first)));
+    // By another name it is another tile, which the gallery does not hear of until it is sent.
+    world.proposes(&entry, typed("walks", 1)).await;
+    assert!(github.asked().iter().all(|asked| !asked.path.contains("walks")));
+    let id = world.proposes(&entry, typed("runs", 6)).await;
+    assert_eq!(world.sends(&id).await["replaces"], 5);
+
+    // While the gallery does not answer, what is known has to do.
+    let is_head = is("GET", "/git/ref/heads/main");
+    github.fail(move |asked| is_head(asked).then(|| reply(502, "{}")));
+    world.proposes(&entry, typed("runs", 6)).await;
 }
 
 #[tokio::test]

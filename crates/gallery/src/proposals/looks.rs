@@ -111,7 +111,7 @@ impl Proposals {
             let file = File { path: format!("{name}.json"), content: look.text() };
             let hash = sha256(&file.content);
             let new = New { of: Thing::Look, name: &name, version, title: &look.words.en.title, files: &[file], project: None, hash, consent: CONSENT.0 };
-            stored.propose(of, &new)
+            stored.propose(of, &new, None)
         });
         Ok(keep.await?.told)
     }
