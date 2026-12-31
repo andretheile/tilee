@@ -126,9 +126,13 @@ export class Machine {
     return Object.fromEntries(this.read('.env').split('\n').filter((line) => /^[A-Z]/.test(line)).map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
   }
 
-  /** The program with these answers typed, one line each: in the container that works, unless `first` is set. */
-  run(args: string[], answers: string[] = [], env: Record<string, string> = {}, first = false): { code: number | null; out: string } {
-    const r = spawnSync('/bin/bash', [path.join(this.#release, 'scripts', 'server'), ...args], {
+  /**
+   * The program with these answers typed, one line each: in the container that works, unless `first` is set. Whoever types
+   * is gone after the last one, or `stays` for so many seconds.
+   */
+  run(args: string[], answers: string[] = [], env: Record<string, string> = {}, first = false, stays = 0): { code: number | null; out: string } {
+    const typed = stays > 0 ? ['-c', `{ cat; /bin/sleep ${stays}; } | /bin/bash "$0" "$@"`] : [];
+    const r = spawnSync('/bin/bash', [...typed, path.join(this.#release, 'scripts', 'server'), ...args], {
       encoding: 'utf8',
       input: answers.map((answer) => `${answer}\n`).join(''),
       timeout: 60_000,
