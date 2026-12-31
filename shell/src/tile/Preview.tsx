@@ -4,15 +4,16 @@
 // out, an entry withdrawn meanwhile: the hub answers those with a page of its own) tells the page
 // that its list is stale.
 //
-// A preview gets neither focus nor input until the person presses "Try it" on it (on a card of the gallery, the card), and
-// loses both again when they press anywhere else, move the focus elsewhere, or it leaves the
-// visible part; one at a time in the page. `inert` keeps the person's own pointer and Tab out of a
-// preview not tried; what keeps the preview itself from taking the keyboard is the page's watch
-// (focus-guard.ts): it takes the keyboard back at once, and a preview that took it is stopped.
+// A preview gets neither focus nor input until the person presses "Try it" on it, and loses both again when they
+// press anywhere else, move the focus elsewhere, or it leaves the visible part; one at a time in the page.
+// `inert` keeps the person's own pointer and Tab out of a preview not tried; what keeps the preview itself from
+// taking the keyboard is the page's watch (focus-guard.ts): it takes the keyboard back at once, and a preview that
+// took it is stopped.
 //
-// A tile the person has already, drawn with contents that are only proposed (Proposed.tsx, `live`), takes
-// input at once and shows its open view, as it does opened on the board: it is no stranger's code there.
-// Escape pressed in it is told to whoever shows it, which closes, as an opened tile does.
+// One in a window that a person opened for it (`live`: a tile of the gallery opened from its card, a tile of theirs with
+// contents that are only proposed) takes input at once and shows its open view, as a tile opened on the board does: their
+// press opened it. The watch over the keyboard stays. Escape pressed in it is told to whoever shows it, which closes, as
+// an opened tile does.
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
@@ -23,7 +24,7 @@ import { frameAddress } from './frame-address.ts';
 import { t, useLanguage } from '../i18n/index.ts';
 import { sendFonts } from '../parts/fonts.ts';
 import { previewAnswerer, type PreviewAnswerer } from './preview.ts';
-import { CheckIcon, ExpandIcon, KeyboardIcon, TryIcon } from '../parts/icons.tsx';
+import { CheckIcon, KeyboardIcon, TryIcon } from '../parts/icons.tsx';
 import type { ShellToWidgetMessage } from './frame-messages.ts';
 
 // --- the frames: a listener of their own, apart from frames.ts ---------------------------------
@@ -98,22 +99,12 @@ interface Props {
   onStale?: () => void;
   /**
    * Where "Try it" goes: an element of the card that stands before the frame in the page, so that Tab
-   * from the button goes into the frame: beside the name on a card of the gallery, among the buttons
-   * elsewhere. Nothing of the preview is covered by it.
+   * from the button goes into the frame. Nothing of the preview is covered by it. Null: it is only looked at, or `live`.
    */
   tryIn: HTMLElement | null;
   /** The small button, where the card's other buttons are small (an offer card in the chat). */
   small?: boolean;
-  /**
-   * "Try it" opens the tile whole, as a press on it does on a board: the document loads once more in its
-   * open view, with the fields its cover leaves out, and stays open until the frame goes. The button is
-   * then a small mark that takes a press anywhere on its card (tile.css). Without it the cover is what
-   * is tried, by a button in words.
-   */
-  opens?: boolean;
-  /** Whether the tile stands open here; false again when its frame goes. */
-  onOpen?: (open: boolean) => void;
-  /** A tile the person has already: open and to be used at once, without "Try it". What it is told and may ask stays a preview's. */
+  /** In a window opened for it: the whole tile, to be used at once, without "Try it". What it is told and may ask stays a preview's. */
   live?: boolean;
   /** Escape was pressed in it, and its tile did not use the key: the page itself does not see the keys pressed in a frame. */
   onEscape?: () => void;
@@ -229,41 +220,36 @@ function StoppedPreview({ why, title, onShowAgain }: { why: 'navigated' | 'keybo
   );
 }
 
-/** "Try it", where the card has its place; a small mark on a card whose tile opens whole. */
-function TryButton({ title, trying, small, opens, onPress }: { title: string; trying: boolean; small: boolean; opens: boolean; onPress: () => void }) {
-  const mark = opens && !trying;
+/** "Try it", where the card has its place. */
+function TryButton({ title, trying, small, onPress }: { title: string; trying: boolean; small: boolean; onPress: () => void }) {
   return (
     <button
       type="button"
-      className={mark ? 'icon-button preview-try preview-try-card' : small ? 'button button-small preview-try' : 'button preview-try'}
-      title={mark ? t('Try it') : undefined}
+      className={small ? 'button button-small preview-try' : 'button preview-try'}
       aria-pressed={trying}
       aria-label={trying ? t('Done trying: {title}', { title }) : t('Try it: {title}', { title })}
       onClick={onPress}
     >
-      {trying ? <CheckIcon size={12} /> : mark ? <ExpandIcon size={13} /> : <TryIcon size={13} />}
-      {!mark && (trying ? t('Done#trying') : t('Try it'))}
+      {trying ? <CheckIcon size={12} /> : <TryIcon size={13} />}
+      {trying ? t('Done#trying') : t('Try it')}
     </button>
   );
 }
 
-function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, small = false, opens = false, onOpen, live = false, onEscape }: Props) {
+function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, small = false, live = false, onEscape }: Props) {
   const ref = useRef<HTMLIFrameElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const key = useId();
   const trying = useSyncExternalStore(subscribeTried, () => tried === key) || live;
   // Fixed for the frame's life: a new address is a new frame (the caller keys it). A preview shows the
-  // tile as it rests on a board: its cover (the tile base reads the view from the address, once, so that
-  // the open view is a document of its own).
-  const [cover] = useState(() => frameAddress(url, 'cover'));
-  const [whole] = useState(() => frameAddress(url, 'open'));
-  const [open, setOpen] = useState(live);
+  // tile as it rests on a board, its cover, and in a window of its own whole, as opened there.
+  const [address] = useState(() => frameAddress(url, live ? 'open' : 'cover'));
   /** Dropped: it navigated away (a second load), or it took the keyboard by itself. */
   const [stopped, setStopped] = useState<'navigated' | 'keyboard' | null>(null);
   const [shown, setShown] = useState(0);
-  const latest = useRef({ trying, onStale, onOpen });
-  latest.current = { trying, onStale, onOpen };
-  const answers = usePreviewAnswers(ref, `${shown}:${open}:${stopped}`, { name, example, tokens }, () => onEscape?.());
+  const latest = useRef({ trying, onStale });
+  latest.current = { trying, onStale };
+  const answers = usePreviewAnswers(ref, `${shown}:${stopped}`, { name, example, tokens }, () => onEscape?.());
 
   /** It is dropped, and shown no more. */
   const stop = (why: 'navigated' | 'keyboard') => {
@@ -280,24 +266,14 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
     // pointer and Tab cannot reach it, it is inert to them).
     const own = ownWidgetVerdict();
     return guardFrame(frame, { decide: (evidence) => (latest.current.trying ? own(evidence) : 'stop'), onStopped: () => stop('keyboard') });
-  }, [shown, stopped, open]);
+  }, [shown, stopped]);
 
   useTryEnds(ref, box, tryIn, trying && !live);
-
-  useEffect(() => {
-    if (!open) return;
-    latest.current.onOpen?.(true);
-    return () => latest.current.onOpen?.(false);
-  }, [open]);
 
   // Gone from the page while tried: nothing is tried any more.
   useEffect(() => () => (tried === key ? setTried(null) : undefined), [key]);
 
   if (stopped) return <StoppedPreview why={stopped} title={title} onShowAgain={() => (setStopped(null), setShown((n) => n + 1))} />;
-  const press = () => {
-    if (opens && !trying) setOpen(true);
-    setTried(trying ? null : key);
-  };
   const loaded = () => {
     pageCame(ref.current);
     answers.current.loads += 1;
@@ -312,13 +288,13 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
     }, READY_WITHIN_MS);
   };
   return (
-    <div ref={box} className="preview" data-trying={trying && !live ? '' : undefined} data-open={open ? '' : undefined}>
-      {tryIn && createPortal(<TryButton title={title} trying={trying} small={small} opens={opens} onPress={press} />, tryIn)}
+    <div ref={box} className="preview" data-trying={trying && !live ? '' : undefined} data-open={live ? '' : undefined}>
+      {tryIn && createPortal(<TryButton title={title} trying={trying} small={small} onPress={() => setTried(trying ? null : key)} />, tryIn)}
       <iframe
-        key={`${shown}:${open}`}
+        key={shown}
         ref={ref}
         className="widget-frame preview-frame"
-        src={open ? whole : cover}
+        src={address}
         title={t('Preview of {title}', { title })}
         // As every widget: allow-forms only lets submit handlers run.
         sandbox="allow-scripts allow-forms"

@@ -19,6 +19,7 @@ import { LOGIN_PATH } from '../words/login-path.ts';
 import { CardFace, type CardsHere } from './CardFace.tsx';
 import { visitorEntries } from './library.ts';
 import { needsWorkspace } from './needs.ts';
+import { OpenedEntry } from './OpenedEntry.tsx';
 import { useLivePreviews, useStale } from './previews.ts';
 import { entriesFor, entryMatches, type GalleryFilter } from './search.ts';
 import { FoundShelf, GalleriesShelf, GalleryTools, StartersShelf, useGalleryView } from './Shelves.tsx';
@@ -123,27 +124,31 @@ function VisitorBar({ app, full }: { app: string; full: boolean }) {
 /** `full`: no place is left on the server: the card says so in place of its action. */
 export function VisitorCard({ entry, cards, full }: { entry: VisitorEntry; cards: CardsHere; full: boolean }) {
   const titleId = useId();
+  // A new account starts with a board on the hub: open registration never makes a workspace by itself.
+  const shown = { ...cards, entry, example: { value: entry.example }, needsWorkspace: needsWorkspace(entry, true), onHub: true };
+  const signUp = (primary: boolean) =>
+    full ? (
+      <p className="field-hint">{noBoardLeft()}</p>
+    ) : (
+      <button
+        type="button"
+        className={primary ? 'button button-primary' : 'button'}
+        aria-describedby={titleId}
+        onClick={() => {
+          keepChosenTile(entry.id);
+          navigate('/signup');
+        }}
+      >
+        {t('Sign up to take it')}
+      </button>
+    );
   return (
-    <article className="gallery-card" aria-labelledby={titleId} data-entry={entry.id} data-starter={entry.starter ? '' : undefined} data-gallery={entry.gallery ? entry.gallery.id : undefined}>
-      {/* A new account starts with a board on the hub: open registration never makes a workspace by itself. */}
-      <CardFace {...cards} entry={entry} titleId={titleId} example={{ value: entry.example }} needsWorkspace={needsWorkspace(entry, true)} onHub />
-      <div className="gallery-actions">
-        {full ? (
-          <p className="field-hint">{noBoardLeft()}</p>
-        ) : (
-          <button
-            type="button"
-            className="button"
-            aria-describedby={titleId}
-            onClick={() => {
-              keepChosenTile(entry.id);
-              navigate('/signup');
-            }}
-          >
-            {t('Sign up to take it')}
-          </button>
-        )}
-      </div>
-    </article>
+    <>
+      <article className="gallery-card" aria-labelledby={titleId} data-entry={entry.id} data-starter={entry.starter ? '' : undefined} data-gallery={entry.gallery ? entry.gallery.id : undefined}>
+        <CardFace {...shown} titleId={titleId} />
+        <div className="gallery-actions">{signUp(false)}</div>
+      </article>
+      <OpenedEntry {...shown}>{signUp(true)}</OpenedEntry>
+    </>
   );
 }

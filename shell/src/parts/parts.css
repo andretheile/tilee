@@ -2305,7 +2305,7 @@ a.menu-item {
   min-width: 0;
 }
 
-.gallery-card-head .preview-try-slot {
+.gallery-card-head > .icon-button {
   flex: none;
 }
 

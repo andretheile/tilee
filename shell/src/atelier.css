@@ -166,8 +166,9 @@
 }
 
 /* Tactile press feedback across controls (a button, never a tile) */
+/* Not the mark of a gallery's card, which takes a press anywhere on the card: a transform would shrink that place to the mark. */
 :root[data-style='atelier'] .button:active:not(:disabled),
-:root[data-style='atelier'] .icon-button:active:not(:disabled) {
+:root[data-style='atelier'] .icon-button:active:not(:disabled, .gallery-card-open) {
   transform: scale(0.975);
 }
 

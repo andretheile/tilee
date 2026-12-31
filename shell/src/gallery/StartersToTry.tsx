@@ -14,6 +14,7 @@ import type { VisitorEntry } from '../server/index.ts';
 import type { ThemeTokens } from '../shared/index.ts';
 import { visitorEntries } from './library.ts';
 import { useLivePreviews } from './previews.ts';
+import { useTried } from './trying.ts';
 import { VisitorCard } from './VisitorGallery.tsx';
 
 /** The shopping list, shared costs and chores: what people share a home with, and each needs no script. */
@@ -67,10 +68,13 @@ export function StartersToTry({ id, tokens }: { id: string; tokens: ThemeTokens 
   const options = useServerOptions();
   const headingId = useId();
   const place = useRef<HTMLDivElement>(null);
-  const entries = useToTry(useSeen(place));
+  const seen = useSeen(place);
+  // A link to one that stands open needs no scrolling.
+  const linked = useTried() !== null;
+  const entries = useToTry(seen || linked);
   const cards = Array.isArray(entries) ? entries : null;
   const { ids, observe } = useLivePreviews((cards ?? []).map((entry) => entry.id), IN_SIGHT);
-  /** Three frames may stay: scrolled away and back, a tile still holds what was tried in it. */
+  /** Three frames may stay: scrolled away and back, none loads again. */
   const [live, setLive] = useState<ReadonlySet<string>>(() => new Set());
   if ([...ids].some((one) => !live.has(one))) setLive(new Set([...live, ...ids]));
   if (entries === 'failed' || cards?.length === 0) return null;

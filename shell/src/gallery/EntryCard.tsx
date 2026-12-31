@@ -18,11 +18,13 @@ import { changeRequest, updateLabel } from '../words/taken-tiles.ts';
 import { CardFace, type CardsHere } from './CardFace.tsx';
 import { loadFull, withdrawEntry } from './library.ts';
 import { canShareWithEveryone, needsWorkspace } from './needs.ts';
+import { OpenedEntry } from './OpenedEntry.tsx';
 import { ProposalStanding, TakeBack } from './ProposalStanding.tsx';
 import { withdrawProposal } from './proposals.ts';
 import { useSurroundings } from './surroundings.ts';
 import { onBoardLine } from './take-words.ts';
 import { TileUpdateDialog } from './TileUpdate.tsx';
+import { useTrying } from './trying.ts';
 import { Installing, takeLabel, useTake, type Take, type TakeAction } from './use-take.tsx';
 
 interface Props {
@@ -38,9 +40,8 @@ export function EntryCard({ entry, cards, chosen, onGone }: Props) {
   const { onHub, noBuilder } = session.use();
   // Said before the press, so that a take can no longer fail after it for want of a workspace.
   const needs = needsWorkspace(entry, onHub);
-  const full = useFull(entry, cards.live.ids.has(entry.id), onGone);
-  /** The tile stands open in its card, to be tried. */
-  const [open, setOpen] = useState(false);
+  const open = useTrying(entry.id);
+  const full = useFull(entry, open || cards.live.ids.has(entry.id), onGone);
   const titleId = useId();
   const card = useRef<HTMLElement>(null);
   const take = useTake({
@@ -56,45 +57,50 @@ export function EntryCard({ entry, cards, chosen, onGone }: Props) {
       navigate('/');
     },
   });
+  const shown = { ...cards, entry, example: full && { value: full.example }, needsWorkspace: needs, onHub };
+  /** What can be done with it. `opened`: in the tile's window, where the builder can start from it too. */
+  const taking = (opened: boolean) => (
+    <>
+      <div className="gallery-actions">
+        {take.state.phase === 'done' && take.state.action === 'add' ? (
+          <Added widget={take.state.widget} card={card} />
+        ) : needs ? (
+          <ConnectFirst titleId={titleId} />
+        ) : (
+          <>
+            {opened && !noBuilder && <TakeButton action="start" titleId={titleId} take={take} />}
+            <TakeButton action="add" titleId={titleId} take={take} primary={opened} />
+          </>
+        )}
+      </div>
+      {/* Said once, where the person is. */}
+      {opened === open && <TakeStanding take={take} title={entry.title} />}
+    </>
+  );
   return (
-    <article
-      ref={card}
-      className="gallery-card"
-      aria-labelledby={titleId}
-      data-entry={entry.id}
-      data-starter={entry.starter ? '' : undefined}
-      data-mine={entry.mine ? '' : undefined}
-      data-gallery={entry.gallery ? entry.gallery.id : undefined}
-      data-chosen={chosen ? '' : undefined}
-    >
-      <CardFace {...cards} entry={entry} titleId={titleId} example={full && { value: full.example }} needsWorkspace={needs} onHub={onHub} onOpen={setOpen} />
-      {chosen && (
-        <p className="gallery-chosen" role="status">
-          {t('You chose this tile before you signed up. Add it to your board when you like.')}
-        </p>
-      )}
-      {entry.onBoard && entry.onBoard.length > 0 && <OnBoard entry={entry} tiles={entry.onBoard} titleId={titleId} onUpdated={onGone} />}
-      {entry.mine ? (
-        <OwnEntry entry={entry} titleId={titleId} onGone={onGone} />
-      ) : (
-        <>
-          <div className="gallery-actions">
-            {take.state.phase === 'done' && take.state.action === 'add' ? (
-              <Added widget={take.state.widget} card={card} />
-            ) : needs ? (
-              <ConnectFirst titleId={titleId} />
-            ) : (
-              <>
-                <TakeButton action="add" titleId={titleId} take={take} />
-                {open && !noBuilder && <TakeButton action="start" titleId={titleId} take={take} />}
-              </>
-            )}
-          </div>
-          <TakeStanding take={take} title={entry.title} />
-        </>
-      )}
-      {take.dialog}
-    </article>
+    <>
+      <article
+        ref={card}
+        className="gallery-card"
+        aria-labelledby={titleId}
+        data-entry={entry.id}
+        data-starter={entry.starter ? '' : undefined}
+        data-mine={entry.mine ? '' : undefined}
+        data-gallery={entry.gallery ? entry.gallery.id : undefined}
+        data-chosen={chosen ? '' : undefined}
+      >
+        <CardFace {...shown} titleId={titleId} />
+        {chosen && (
+          <p className="gallery-chosen" role="status">
+            {t('You chose this tile before you signed up. Add it to your board when you like.')}
+          </p>
+        )}
+        {entry.onBoard && entry.onBoard.length > 0 && <OnBoard entry={entry} tiles={entry.onBoard} titleId={titleId} onUpdated={onGone} />}
+        {entry.mine ? <OwnEntry entry={entry} titleId={titleId} onGone={onGone} /> : taking(false)}
+        {take.dialog}
+      </article>
+      <OpenedEntry {...shown}>{!entry.mine && taking(true)}</OpenedEntry>
+    </>
   );
 }
 
@@ -155,11 +161,11 @@ function ConnectFirst({ titleId }: { titleId: string }) {
   );
 }
 
-/** `titleId`: the card's title: a list of buttons that say the same tells them apart by it. */
-function TakeButton({ action, titleId, take }: { action: TakeAction; titleId: string; take: Take }) {
+/** `titleId`: the card's title: a list of buttons that say the same tells them apart by it. `primary`: what its window is for. */
+function TakeButton({ action, titleId, take, primary = false }: { action: TakeAction; titleId: string; take: Take; primary?: boolean }) {
   const mine = take.busy === action;
   return (
-    <button type="button" className="button" disabled={take.busy !== null || take.waiting} aria-describedby={titleId} onClick={() => take.start(action)}>
+    <button type="button" className={primary ? 'button button-primary' : 'button'} disabled={take.busy !== null || take.waiting} aria-describedby={titleId} onClick={() => take.start(action)}>
       {mine && <SpinnerIcon size={13} />}
       {mine && take.wakes ? waitingWord() : takeLabel(action, 'gallery')}
     </button>
