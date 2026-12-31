@@ -734,6 +734,50 @@ test('on a phone: an honest widget\'s field tapped and typed into works; a widge
   await expect(tile.getByTestId('frame-stopped')).toBeVisible();
 });
 
+/**
+ * An honest widget that gets the keyboard in ways that leave nothing under the pointer: a pad that is drawn on, whose
+ * touch it keeps for itself, and a button that puts the focus into the field once what it did is saved, half a second later.
+ */
+const LATE_FOCUS =
+  '<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:8px"><input id="f" aria-label="Note"> <button id="b" type="button">Tick</button>' +
+  '<div id="pad" style="height:40px;margin-top:8px;background:#cde">Draw</div><p id="v">none</p><script>' +
+  'var f = document.getElementById("f"); f.addEventListener("input", function () { document.getElementById("v").textContent = "typed:" + f.value; });' +
+  'document.getElementById("b").addEventListener("click", function () { document.getElementById("v").textContent = "saving"; setTimeout(function () { document.getElementById("v").textContent = "saved"; f.focus(); }, 500); });' +
+  'document.getElementById("pad").addEventListener("touchstart", function (e) { e.preventDefault(); f.focus(); }, { passive: false });' +
+  '</script></body></html>\n';
+
+test('on a phone: an honest widget that gets the keyboard where no tap is seen stays while nobody writes; it is stopped when it takes it from the chat', async ({ world }) => {
+  const user = await person(world, 'kbd-phone-late-', { files: boardWith('late', 'Late', LATE_FOCUS), touch: true, viewport: { width: 390, height: 844 } });
+  const page = user.page;
+  await page.goto('/');
+  const tile = page.locator(pinned('late'));
+  const frame = tile.locator('iframe');
+  const inside = tile.frameLocator('iframe');
+  // A finger on the pad: the page sees no pointer on the tile.
+  await inside.locator('#pad').tap();
+  await expect(frame).toHaveAttribute('data-has-keyboard', '');
+  await page.keyboard.type('milk');
+  await expect(inside.locator('#v')).toHaveText('typed:milk');
+  // Ticked, and the person taps the page before the tile is done.
+  await inside.locator('#b').tap();
+  await page.getByRole('heading', { level: 1 }).tap();
+  await expect(frame).not.toHaveAttribute('data-has-keyboard', '');
+  await expect(inside.locator('#v')).toHaveText('saved');
+  await expect(frame).toHaveAttribute('data-has-keyboard', '');
+  await page.waitForTimeout(300);
+  await expect(tile.getByTestId('frame-stopped')).toHaveCount(0);
+  // The same while they write into the chat.
+  await inside.locator('#b').evaluate((button) => setTimeout(() => (button as HTMLElement).click(), 1500));
+  await page.getByRole('button', { name: 'Chat', exact: true }).tap();
+  const input = page.getByRole('textbox', { name: 'Message to the assistant' });
+  await input.tap();
+  const typed = 'my secret words on a phone, and some more';
+  await page.keyboard.type(typed, { delay: 80 });
+  expect(atMostOneLost(await input.inputValue(), typed), await input.inputValue()).toBe(true);
+  await page.getByRole('button', { name: 'Back to the board' }).tap();
+  await expect(tile.getByTestId('frame-stopped')).toBeVisible();
+});
+
 // --- another account's widget -------------------------------------------------------------------
 
 /** Alice's widget, shared with everyone on the server; Bob looks at it in "Shared with me". */
@@ -798,6 +842,19 @@ test('another account\'s widget that takes the keyboard by itself is stopped; wi
   await inside.locator('#f').tap();
   await bob.page.keyboard.type('milk');
   await expect(inside.locator('#v')).toHaveText('typed:milk');
+  await expect(tile.getByTestId('frame-stopped')).toHaveCount(0);
+});
+
+test('on a phone: another account\'s widget that puts the focus into its field after the person left it loses the keyboard again and stays', async ({ world }) => {
+  const { bob, alice, tile } = await shared(world, LATE_FOCUS, { touch: true, viewport: { width: 390, height: 844 } });
+  const inside = tile.frameLocator('iframe');
+  await tile.getByRole('button', { name: /^Press to use: / }).tap();
+  await inside.locator('#b').tap();
+  await bob.page.locator('section').filter({ hasText: `@${alice.handle}` }).getByRole('heading', { name: 'Alice' }).tap();
+  await expect(tile.locator('iframe')).toHaveAttribute('inert', '');
+  await expect(inside.locator('#v')).toHaveText('saved');
+  await bob.page.waitForTimeout(300);
+  expect(await bob.page.evaluate(() => document.activeElement?.tagName)).not.toBe('IFRAME');
   await expect(tile.getByTestId('frame-stopped')).toHaveCount(0);
 });
 
