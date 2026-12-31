@@ -35,8 +35,8 @@ pub struct Installer {
     pub talk: Talk,
     pub look: Look,
     pub computer: Computer,
-    /// The ready server's image is the newest one: it was fetched since this program was opened.
-    pub has_newest: AtomicBool,
+    /// The ready server's image was fetched since this program was opened.
+    was_fetched: AtomicBool,
     fetching: tokio::sync::Mutex<()>,
     /// This program is where the person finds it later.
     pub is_kept: AtomicBool,
@@ -68,12 +68,11 @@ pub async fn is_here(address: &str, shows: bool) -> bool {
 impl Installer {
     /// Answering at `address`, for whoever has the token.
     pub fn new(computer: Computer, home: PathBuf, address: SocketAddr, token: String) -> Arc<Self> {
-        let has_newest = AtomicBool::new(setup::is_own_image());
         Arc::new(Self {
             talk: Talk::default(),
             look: Look::default(),
             computer,
-            has_newest,
+            was_fetched: AtomicBool::new(false),
             fetching: tokio::sync::Mutex::default(),
             is_kept: AtomicBool::new(false),
             home,
@@ -93,12 +92,17 @@ impl Installer {
         self.home.join("Tilee Backups")
     }
 
-    /// Sees to the newest image of the ready server, once while this program is open.
+    /// Whether the newest image of the ready server is here. One that somebody named is taken as it is.
+    pub async fn has_newest(&self, docker: &Docker) -> bool {
+        (setup::is_own_image() || self.was_fetched.load(Ordering::Relaxed)) && docker.has_image(&image()).await
+    }
+
+    /// Sees to it, once while this program is open.
     pub async fn fetches_newest(&self, docker: &Docker) -> anyhow::Result<()> {
         let _one_at_a_time = self.fetching.lock().await;
-        if !self.has_newest.load(Ordering::Relaxed) {
+        if !self.has_newest(docker).await {
             docker.fetch(&image()).await?;
-            self.has_newest.store(true, Ordering::Relaxed);
+            self.was_fetched.store(true, Ordering::Relaxed);
         }
         Ok(())
     }

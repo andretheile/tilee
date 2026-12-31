@@ -352,16 +352,11 @@ pub(crate) async fn download(talk: &Talk, address: &str, file: &Path) -> Result<
 /// The ready server's program from its start to its end.
 async fn server(installer: &Installer, docker: &Docker, task: &Task, said: &Said<'_>, had_tilee: bool) -> Ended {
     let image = image();
-    let is_here = docker.has_image(&image).await;
     // One that is here may be of an earlier release: it would set up that one, and lacks what came since.
-    if !is_here || !installer.has_newest.load(Ordering::Relaxed) {
+    if !installer.has_newest(docker).await {
         // Without a connection it still looks after a Tilee that is here.
-        let is_enough = is_here && had_tilee;
+        let is_enough = had_tilee && docker.has_image(&image).await;
         let fetches = async {
-            // Somebody deleted it since.
-            if !is_here {
-                installer.has_newest.store(false, Ordering::Relaxed);
-            }
             match installer.fetches_newest(docker).await {
                 Err(_) if is_enough => Ok(false),
                 fetched => fetched.map(|()| true),

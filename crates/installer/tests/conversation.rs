@@ -47,6 +47,7 @@ esac
 
 struct Page {
     address: SocketAddr,
+    token: String,
     folder: TempDir,
 }
 
@@ -72,7 +73,7 @@ impl Page {
         let installer: Arc<Installer> = Installer::new(computer, folder.path().to_owned(), address, TOKEN.to_owned());
         assert_eq!(installer.address(), format!("http://{address}/#{TOKEN}"));
         tokio::spawn(async move { axum::serve(listener, router(installer)).await });
-        Self { address, folder }
+        Self { address, token: TOKEN.to_owned(), folder }
     }
 
     fn there(&self) -> &Path {
@@ -91,7 +92,7 @@ impl Page {
     }
 
     async fn call(&self, name: &str, body: Value) -> (u16, String) {
-        let headers = format!("Content-Type: application/json\r\nX-Tilee-Token: {TOKEN}\r\n");
+        let headers = format!("Content-Type: application/json\r\nX-Tilee-Token: {}\r\n", self.token);
         self.ask(&format!("POST /api/{name}"), &self.address.to_string(), &headers, &body.to_string()).await
     }
 
@@ -495,6 +496,33 @@ async fn an_older_setup_does_not_go_on() {
         page.until(|event| event["kind"] == "text").await;
         assert_eq!(pulled(), "pull --quiet ghcr.io/andretheile/tilee-server:latest\n");
     }
+}
+
+/// An image of one's own is not here yet, cannot be fetched, and is put here by hand meanwhile: it is taken as it is.
+#[tokio::test]
+async fn an_image_of_ones_own_is_never_fetched_once_it_is_here() {
+    use tokio::io::AsyncBufReadExt as _;
+    let docker = setting_up().replace(r#""image inspect") echo sha256:5 ;;"#, r#""image inspect") if [ -e loaded ]; then echo sha256:5; else exit 1; fi ;;"#);
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("docker");
+    std::fs::write(&file, docker).unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(folder.path().join("offline"), "").unwrap();
+    let mut program = tokio::process::Command::new(env!("CARGO_BIN_EXE_tilee-server"));
+    program.arg("--no-browser").env("HOME", folder.path()).env_remove("XDG_STATE_HOME").env("TILEE_DOCKER", &file).env("TILEE_SERVER_IMAGE", "my-own:latest");
+    let mut program = program.stdout(std::process::Stdio::piped()).kill_on_drop(true).spawn().unwrap();
+    let address = tokio::io::BufReader::new(program.stdout.take().unwrap()).lines().next_line().await.unwrap().unwrap();
+    let (address, token) = address.trim_start_matches("http://").split_once("/#").unwrap();
+    let page = Page { address: address.parse().unwrap(), token: token.to_owned(), folder };
+
+    assert_eq!(page.begin("", &[]).await, 204);
+    let events = page.until(|event| event["type"] == "end").await;
+    assert_eq!(events[events.len() - 2], json!({ "type": "stop", "text": "Is this computer connected to the internet?" }));
+    std::fs::write(page.there().join("loaded"), "").unwrap();
+    assert_eq!(page.begin("", &[]).await, 204);
+    let events = page.until(|event| event["kind"] == "text" || event["type"] == "end").await;
+    assert_eq!(events[0]["kind"], "text", "{events:?}");
+    assert!(page.args().contains(" my-own:latest"), "{}", page.args());
 }
 
 fn setting_up() -> String {
