@@ -80,13 +80,14 @@ Without a command it shows a menu, once Tilee runs. As long as whoever set it up
 | `ai <handle>` | Gives this person's OpenCode the key of an AI provider, which they can also enter on the page (below) |
 | `update` | The newest release, once its signature is good, after a backup, of which the last one is kept. A workspace in use is left as it is and named |
 | `backup [<folder>]` | A backup with everyone's files into that folder of the machine, best on another disk ([Backups](#backups)) |
+| `copies [now]` | Every night an encrypted copy of a backup in another place: a disk, a Nextcloud, storage with an access key, or anything else that rclone knows. It asks for the place the first time; later it makes one now, shows the key, brings one back, or ends it ([Copies in another place](#copies-in-another-place)) |
 | `setup` | The questions again |
 | `remove` | Deletes all of it, for good ([Removing it](#removing-it)) |
 | `shell [<command>]` | A shell in the server's folder, where everything in this guide works as in a copy of the repository: `.env` is there to change (with `nano`), and `scripts/up --no-build` starts the server with it |
 
 **The AI.** With a PC with a graphics card or a Mac at home, the server needs nobody's subscription or key: Tilee Server sets that up on the computer it runs on, and any other one is connected in Settings, Admin, Server AI. It is then [the server's own AI](#the-servers-own-ai) for whom you choose, on their boards and in a chat of its own at `/chat`. Beside that the ready server's workspaces have [OpenCode](https://opencode.ai), whose licence lets anyone pass it on; it works with the key of one of many providers, which each person enters on the page. The other vendors' programs (Claude Code, Codex, GitHub Copilot CLI, Grok Build and the Antigravity CLI) are not in the image, but each person can install them for their own workspace, in Settings, Your AI ([Programs that people install themselves](#programs-that-people-install-themselves)).
 
-**What it is.** The container runs only while you talk to it. It holds the release's compose files and scripts, puts them with `.env` into the Docker volume `tilee`, and runs them from there. With the Docker socket it is as mighty as root on the machine, like everybody who may use Docker. It changes nothing outside Docker, but writes a backup into a folder that you name.
+**What it is.** The container runs only while you talk to it. It holds the release's compose files and scripts, puts them with `.env` into the Docker volume `tilee`, and runs them from there. With the Docker socket it is as mighty as root on the machine, like everybody who may use Docker. It changes nothing outside Docker, but writes a backup into a folder that you name. Once you have chosen a place for copies, a second container stays, `board-copies`: it makes them at night, and has the Docker socket too, but no network.
 
 **Not in it.** [Finding widgets by meaning](#finding-widgets-by-meaning), [Speaking to Tilee](#speaking-to-tilee) and [Workspaces on other machines](#workspaces-on-other-machines) need images that are not published, so they need a copy of this repository. The same goes for a server where another web server has ports 80 and 443 already ([Behind an existing Traefik](#behind-an-existing-traefik)). Mail, Telegram and the other optional parts work from its `shell`: their files go beside `.env`.
 
@@ -94,7 +95,7 @@ Without a command it shows a menu, once Tilee runs. As long as whoever set it up
 
 ### Removing it
 
-"Remove Tilee completely" in the menu, or the command `remove`, deletes it all from the machine, for good: the server, everybody's boards, files, chats and tiles, their workspaces, Tilee's images, and the open model where the same computer is the AI. It offers a backup first, says what goes, and starts only when you type DELETE. Docker stays, with everything else in it, and so does the folder "Tilee Backups". What it cannot do itself it names at the end: the machine in Tailscale's list, ports that you opened, the program that you downloaded.
+"Remove Tilee completely" in the menu, or the command `remove`, deletes it all from the machine, for good: the server, everybody's boards, files, chats and tiles, their workspaces, Tilee's images, and the open model where the same computer is the AI. It offers a backup first, says what goes, and starts only when you type DELETE. Docker stays, with everything else in it, and so do the folder "Tilee Backups" and the copies in another place. It shows the key of those once more, as that goes too. What it cannot do itself it names at the end: the machine in Tailscale's list, ports that you opened, the program that you downloaded.
 
 `shell docker compose down` only stops the server and deletes nothing.
 
@@ -1481,6 +1482,7 @@ The images are built from fixed versions: the base images by digest, pnpm, and i
 | Tailscale's program | `image` in `compose.tailscale.yaml` | `docker buildx imagetools inspect tailscale/tailscale:v<version>`, as for the base images. Read the release's notes for `tailscale funnel` and `tailscale status --json`, which `scripts/server` uses |
 | BuildKit, with which GitHub builds the published images | `driver-opts` of `docker/setup-buildx-action` in `.github/workflows/release.yml` (twice), `hub-image.yml` and `workspace-image.yml`, the same value in all four places | `docker buildx imagetools inspect moby/buildkit:buildx-stable-1`: the first `Digest`; `docker run --rm --entrypoint buildkitd moby/buildkit@<digest> --version` says the version to write before it |
 | cosign, which checks an official build's signature | `COSIGN_IMAGE` in `scripts/official-build` | `docker buildx imagetools inspect ghcr.io/sigstore/cosign/cosign:v<version>`: the first `Digest`; write the version in the comment above it |
+| rclone, which brings copies of the backups to another place | `RCLONE_IMAGE` in `scripts/copies` | `docker buildx imagetools inspect rclone/rclone:<version>`: the first `Digest`; write the version in the comment above it |
 | Trivy, which looks for known holes | `TRIVY_IMAGE` in `.github/actions/known-holes/action.yml` | `docker buildx imagetools inspect ghcr.io/aquasecurity/trivy:<version>`: the first `Digest`; write the version in the comment above it. Take one that has been out for some weeks: its releases were replaced by harmful ones once |
 | Claude Code | `CLAUDE_CODE_VERSION` | `curl -fsS https://downloads.claude.ai/claude-code/apt/stable/dists/stable/main/binary-amd64/Packages \| grep '^Version'`: the package version with its `-1`. For those who install it themselves, `crates/runner/src/agents/programs.rs` needs the size and checksum of the same version: `npm view @anthropic-ai/claude-code-linux-x64@<version> dist.integrity` and `-linux-arm64`, and the size of each `dist.tarball` (a test compares the versions) |
 | Codex | `CODEX_VERSION` | `npm view @openai/codex version`, and for `crates/runner/src/agents/programs.rs` the `dist.integrity` and the size of `@openai/codex@<version>-linux-x64` and `-linux-arm64` |
@@ -1531,8 +1533,39 @@ With `--files` it also brings a copy of every file space up to date in `/srv/bac
 - The `board-ws-*-home` volumes are never included: they hold the agents' sign-ins and the secrets for tiles' scripts. Losing one means signing in and entering secrets again. Nor are the tiles' Python environments (`.board/venvs`), which `bin/board venv` makes again.
 - The target folder, each dated folder and every file are readable only by you, also when the folder existed with wider rights; a target folder you do not own is refused.
 - The archives hold everyone's tile data and history: store them as carefully as the server itself. The hub's data can also hold a mail that waits to be sent, for at most 5 minutes, with its address and text (for a code mail, the code; such a code is of no use later).
-- Run it daily, for example from cron (`0 3 * * * cd /path/to/this/repository && scripts/backup /srv/backups/board`), copy the folders off the server, and keep a copy of `.env`, `smtp-password`, `telegram-token`, `gallery-app-key.pem`, `metrics-token` and `events-token` with them: the backup does not hold these.
+- Run it daily, for example from cron (`0 3 * * * cd /path/to/this/repository && scripts/backup /srv/backups/board`), copy the folders off the server ([Copies in another place](#copies-in-another-place) does both), and keep a copy of `.env`, `smtp-password`, `telegram-token`, `gallery-app-key.pem`, `metrics-token` and `events-token` with them: the backup does not hold these.
 - `tar` keeps the hard links between board files; a copy without them is correct and only larger. Never keep a backup made with hard links (rsnapshot, `cp -al`) on the same disk as the hub's volume: it holds a second name of every file, so the hub can never free one and the disk only grows.
+
+### Copies in another place
+
+A backup on the server's own disk helps after a mistake, not when the disk breaks or the server is gone. In [a ready server](#tilee-server-without-a-terminal) the menu has "Copies of the backups in another place", which asks for all of it and makes one every night. Everywhere else `scripts/copies` makes a backup, encrypts it, sends it to a place of your choice and keeps the newest few there:
+
+```sh
+scripts/copies set --folder /mnt/usb/tilee                         # a folder on another disk, or of a NAS that is mounted
+scripts/copies set "Our cloud" my-bucket/tilee --keep 7 <my.conf   # any storage that rclone knows
+scripts/copies key                                                 # what opens them: write it down in another place
+scripts/copies now                                                 # a first one
+```
+
+For every night, from cron: `0 3 * * * cd /path/to/this/repository && scripts/copies now`. It ends with 1 and the reason when something went wrong, and `copies/state.json` holds when the last one went.
+
+**The place** is a storage that [rclone](https://rclone.org/overview/) knows, given as the section of rclone's configuration file for it, or as what `rclone config dump` prints for that one. `set` writes a small file there, reads it and deletes it before it takes the place.
+
+| Place | Its section |
+|---|---|
+| Storage with an access key (S3): Backblaze B2, Hetzner, IONOS, Cloudflare R2, Amazon, or Google Cloud Storage with an [HMAC key](https://cloud.google.com/storage/docs/authentication/hmackeys) | `[place]`, `type = s3`, `provider = Other` (`GCS` for Google, `AWS` for Amazon, `Cloudflare` for R2), `endpoint = https://…`, `region = …` where the provider names one, `access_key_id = …`, `secret_access_key = …`. The bucket has to be there, and a key for that bucket alone does |
+| Nextcloud and other WebDAV | `[place]`, `type = webdav`, `vendor = nextcloud` (or `other`), `url = https://…/remote.php/dav/files/<user>`, `user = …`, `pass = …`: an app password, as `rclone obscure` prints it |
+| Another computer (SFTP), Google Drive, Dropbox, OneDrive and the rest | `rclone config` on any computer asks for what it needs; then `rclone config dump` |
+
+- **A copy is one file,** `tilee-<this server>-<date and time>.tar.age`: the backup with everyone's file spaces, and `.env` with the other files that no backup holds. It is encrypted before it leaves the machine, so whoever runs the storage cannot read it.
+- **The key is made once and is only on this server.** Without it nobody opens a copy, so keep it somewhere else too, in a password manager for one. A copy also opens without these scripts: `age --decrypt --output copy.tar tilee-….tar.age` asks for the key.
+- **How many stay:** `--keep`, 7 when it is left out. The older ones go only when the new one has arrived whole. Copies of another server in the same place are never touched, so a new server cannot push out those of one that is lost.
+- **Mind the price of "cold" storage.** Archive and similar classes bill a file for at least 30 to 365 days even when it goes after a few, so copies that change every night cost less in the ordinary class.
+- **Room:** putting one together takes about twice the size of a backup on the server's disk, for some minutes. With less it starts nothing and says so. Every night the whole copy is sent.
+- **Not in a copy:** what is not in a backup either, the agents' sign-ins and the tiles' secrets.
+- rclone comes as a container that gets the encrypted copy and the place's sign-in, and nothing else of the machine. If others' data is in your copies, whoever stores them works for you: name them in your privacy notice.
+
+**Bringing one back:** `scripts/copies list` shows them, and `scripts/copies fetch <copy> <folder>` fetches one, opens it, checks it and puts it into a new folder. On a new server, `set` the same place first; a copy of the old one then asks for the old one's key. `backup/` in that folder is the `B` of the next section, `files/` the file spaces, and `settings/` has the old `.env`.
 
 ### Restoring
 

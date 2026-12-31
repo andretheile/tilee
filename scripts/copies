@@ -1,0 +1,420 @@
+#!/usr/bin/env bash
+# Copies of the backups in another place, so that a broken disk does not take the server and its backups
+# together: a folder on another disk, or any storage that rclone knows (https://rclone.org/overview/).
+#
+#   scripts/copies set --folder /mnt/usb/tilee [<name>] [--keep 7]   the place is a folder of this machine
+#   scripts/copies set <name> <path> [--keep 7] <rclone.conf   the place is a storage: what it is called here,
+#                                        the bucket or folder there, and its sign-in on standard input, as a
+#                                        section of rclone's file or what `rclone config dump` prints
+#   scripts/copies now                   makes a backup (scripts/backup --files) and sends it there
+#   scripts/copies nightly               the same once a night, for as long as it runs
+#   scripts/copies list                  the copies that are there
+#   scripts/copies key                   the key that opens them
+#   scripts/copies fetch <copy> <folder> brings one back, opened, into a new folder; the copy of another server
+#                                        asks for its key
+#   scripts/copies off                   makes no more of them; those that are there stay
+#
+# A copy is one file, tilee-<this server>-<UTC date and time>.tar.age, with
+#   backup/     the dated folder of scripts/backup, with its SHA256SUMS
+#   files/      the file spaces
+#   settings/   .env and the other files that no backup holds
+# It is encrypted with age before it leaves the machine, with the key that `set` makes and `key` shows. Whoever
+# keeps the copies cannot read them, and without the key nobody can: write it down in another place. `age -d`
+# opens a copy without this script.
+#
+# When a copy has arrived whole, the older ones of this server go but for the newest (--keep, 7 when unset). Copies
+# of another server in the same place are never touched, so a new server cannot push out those of a lost one.
+#
+# Everything about it is in copies/ beside .env, readable only by you: settings, id, key, place/rclone.conf, state.json
+# (when the last one went, and what is wrong) and work/, where a copy is put together. That takes twice the room of
+# a backup for some minutes; with less it starts nothing. rclone runs in a container that sees the encrypted copy
+# and the place's sign-in, and nothing else of the machine.
+#
+# It ends with 0 when all of it worked, and otherwise with 1 and the reason.
+set -euo pipefail
+umask 077
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib.sh
+source "$here/lib.sh"
+
+# The multi-platform index of rclone 1.76.1.
+RCLONE_IMAGE="${BOARD_RCLONE_IMAGE:-rclone/rclone@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134}"
+ROOT="$(cd "$here/.." && pwd)"
+COPIES="$ROOT/copies"
+WORK="$COPIES/work"
+# What the server keeps for itself beside the release's files, as tools/deploy has it.
+KEPT=(.env smtp-password telegram-token gallery-app-key.pem oidc.json metrics-token events-token privacy.md imprint.md terms.md model-key)
+# In a folder of this machine: says that the disk is there, and not only the empty folder it is mounted on.
+MARK=.tilee-copies
+STAMP='[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z'
+# When a night begins, in UTC.
+NIGHT=2
+
+one() { if [[ -f "$COPIES/settings" ]]; then sed -n "s/^$1=//p" "$COPIES/settings" | tail -n 1; fi; }
+is_set() { [[ -s "$COPIES/settings" && -s "$COPIES/key" && -s "$COPIES/id" ]]; }
+need_set() { is_set || die "no place is set for copies: scripts/copies set"; }
+# Why a program failed, by the last line it wrote into the file $1.
+last_words() { grep -v '^[[:space:]]*$' "$1" | tail -n 1 | terminal_safe | sed -E 's#^[0-9]{4}/[0-9/]+ [0-9:]+ ##; s/^(ERROR|NOTICE|CRITICAL) *: *//; s/, *(RequestID|HostID): [^,]*//g' | cut -c1-300; }
+
+# rclone with what it needs of this machine: the encrypted copy (/copy) and the place, which is a folder of this
+# machine (/place, as whoever that belongs to) or the storage of place/rclone.conf. That one is not read-only, as some
+# storages give a new sign-in each time. It makes no bucket: a key for one alone may not. Standard input is passed on.
+place_is() { if [[ -n "$(one FOLDER)" ]]; then echo /place; else echo "place:$(one PATH_THERE)"; fi; }
+rclone() {
+  local folder who mounts=()
+  folder="$(one FOLDER)"
+  who="$(id -u):$(id -g)"
+  if [[ -n "$folder" ]]; then
+    who="$(docker run --rm --network none --mount "type=bind,source=$folder,target=/place,readonly" --entrypoint stat "$RCLONE_IMAGE" -c %u:%g /place </dev/null 2>/dev/null)" \
+      || { echo "there is no folder $folder on this machine" >&2; return 1; }
+    mounts=(--network none --mount "type=bind,source=$folder,target=/place")
+    set -- "$@" --config=
+  else
+    mounts=(--mount "type=bind,source=$COPIES/place,target=/config/rclone")
+  fi
+  mkdir -p "$WORK/out"
+  chmod 755 "$WORK/out"
+  docker run --rm --interactive --user "$who" --read-only --cap-drop ALL --security-opt no-new-privileges:true --log-driver none \
+    "${mounts[@]}" --mount "type=bind,source=$WORK/out,target=/copy,readonly" \
+    "$RCLONE_IMAGE" "$@" --cache-dir /tmp --contimeout 30s --s3-no-check-bucket --gcs-no-check-bucket
+}
+# The same, with its last words as the reason when it fails.
+WHY=""
+fetch_rclone() { docker image inspect "$RCLONE_IMAGE" >/dev/null 2>&1 || docker pull --quiet "$RCLONE_IMAGE" >/dev/null || die "rclone's image could not be fetched"; }
+asked() {
+  if rclone "$@" 2>"$WORK/said" </dev/null; then return 0; fi
+  WHY="$(last_words "$WORK/said")"
+  return 1
+}
+
+# age of the workspaces' image, from standard input to standard output, with the key in the file $2: $1 is --encrypt or
+# --decrypt.
+age() {
+  docker run --rm --interactive --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true --log-driver none \
+    --user "$(id -u):$(id -g)" --mount "type=bind,source=$2,target=/key,readonly" --entrypoint sh "$WORKSPACE_IMAGE" \
+    -c 'exec 3</key; AGE_PASSPHRASE_FD=3 AGE_PASSPHRASE_WORK_FACTOR=18 AGE_PASSPHRASE_MAX_WORK_FACTOR=18 exec age "$1" -j batchpass' sh "$1"
+}
+
+# state.json with what changed: place and kept from the settings, and `last <name> <size>` or `failed <why>`.
+note() {
+  python3 -I - "$COPIES/state.json" "$(one NAME)" "$(one KEEP)" "$@" <<'EOF'
+import json, os, sys, time
+file, place, kept, what, *more = sys.argv[1:]
+try:
+    with open(file, encoding='utf-8') as f:
+        state = json.load(f)
+except (OSError, ValueError):
+    state = {}
+now = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+state |= {'place': place, 'kept': int(kept)}
+if what == 'last':
+    state['last'] = {'at': now, 'size': int(more[1])}
+    state.pop('failed', None)
+elif what == 'failed':
+    state['failed'] = {'at': now, 'why': more[0]}
+elif what == 'set':
+    state = {'place': place, 'kept': int(kept)}
+with open(file + '.new', 'w', encoding='utf-8') as f:
+    json.dump(state, f, ensure_ascii=False)
+os.replace(file + '.new', file)
+EOF
+}
+
+# One run at a time, and none while the ready server's program changes the server (scripts/server, alone).
+alone() {
+  mkdir -p "$WORK"
+  exec 8>>"$COPIES/lock"
+  flock --nonblock 8 || die "another run of this is still going"
+  # What a run that was killed left. The lock says that none is going now.
+  rm -rf "$WORK/backup" "$WORK/out"
+}
+with_the_server() {
+  if [[ -e "$ROOT/.lock" ]]; then
+    exec 7>>"$ROOT/.lock"
+    flock --timeout 3600 7 || return 1
+  fi
+}
+
+# ---------------------------------------------------------------- the place
+
+# What was typed or pasted as one section [place] of rclone's file.
+section() {
+  python3 -I -c '
+import configparser, json, sys
+text = sys.stdin.read().strip()
+def no(why):
+    sys.exit("copies: " + why)
+if text.startswith("{"):
+    try:
+        found = json.loads(text)
+    except ValueError:
+        no("that is not all of what `rclone config dump` prints")
+    if isinstance(found.get("type"), str):
+        found = {"place": found}
+else:
+    parser = configparser.RawConfigParser()
+    parser.optionxform = str
+    try:
+        parser.read_string(text)
+    except configparser.Error:
+        no("that is no section of a file of rclone, which begins with [a name]")
+    found = {name: dict(parser[name]) for name in parser.sections()}
+if len(found) != 1:
+    no("there must be one storage in it, and there are %d: %s" % (len(found), ", ".join(sorted(found)) or "none"))
+place = next(iter(found.values()))
+if not isinstance(place, dict) or not place.get("type"):
+    no("the storage has no type")
+if place["type"] in ("local", "alias", "crypt", "chunker", "union", "combine", "compress", "hasher", "cache"):
+    no("a storage of the type %s leads to another one, which is not in it; give that one itself (for a folder of this machine: --folder)" % place["type"])
+lines = ["[place]"]
+for name, value in place.items():
+    value = json.dumps(value) if isinstance(value, dict) else str(value)
+    if "\n" in name + value or "\r" in name + value:
+        no("a line break is in the value of " + name.split("\n")[0])
+    lines.append("%s = %s" % (name, value))
+print("\n".join(lines))'
+}
+
+new_key() { python3 -I -c 'import secrets; print("-".join("".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(4)) for _ in range(6)))'; }
+
+# Writes a small file there, reads it and deletes it.
+try() {
+  local file
+  file="tilee-$(<"$COPIES/id")-try.txt"
+  mkdir -p "$WORK/out"
+  new_key >"$WORK/out/$file"
+  chmod 644 "$WORK/out/$file"
+  asked copyto "/copy/$file" "$(place_is)/$file" --retries 1 --low-level-retries 2 || return 1
+  asked cat "$(place_is)/$file" --retries 1 >"$WORK/read" || return 1
+  cmp -s "$WORK/read" "$WORK/out/$file" || { WHY="what was written there comes back changed"; return 1; }
+  asked deletefile "$(place_is)/$file" --retries 1 || return 1
+  rm -f "$WORK/read" "$WORK/out/$file"
+}
+
+set_place() {
+  local keep="" folder="" name="" path="" words=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --keep | --folder)
+        [[ $# -ge 2 ]] || die "$1 needs a value"
+        if [[ "$1" == --keep ]]; then keep="$2"; else folder="${2%/}"; fi
+        shift 2
+        ;;
+      -*) die "unknown option $1" ;;
+      *) words+=("$1"); shift ;;
+    esac
+  done
+  alone
+  keep="${keep:-$(one KEEP)}"
+  keep="${keep:-7}"
+  [[ "$keep" =~ ^[1-9][0-9]{0,2}$ ]] || die "--keep is how many copies stay: 1 to 999"
+  if [[ -n "$folder" ]]; then
+    [[ ${#words[@]} -le 1 ]] || die "a folder of this machine needs no path beside --folder"
+    # Docker takes no comma in such a path.
+    [[ "$folder" == /?* && "$folder" != *[$',"\n\r']* ]] || die "--folder is the whole path of a folder of this machine, such as /mnt/usb/tilee"
+    name="${words[0]:-$folder}"
+  else
+    [[ ${#words[@]} -eq 2 ]] || die "say what the place is called and the bucket or folder there, or --folder"
+    name="${words[0]}"
+    path="$(sed 's#^/*##; s#/*$##' <<<"${words[1]}")"
+    [[ -n "$path" && "$path" != *[$'\n\r']* ]] || die "the bucket or folder of the place is one line"
+  fi
+  [[ -n "$name" && "$name" != *[$'\n\r']* ]] || die "the name of the place is one line"
+
+  # The place before comes back when this one does not work.
+  local before="$COPIES/before" file
+  rm -rf "$before"
+  mkdir "$before"
+  for file in settings place; do if [[ -e "$COPIES/$file" ]]; then mv "$COPIES/$file" "$before/"; fi; done
+  back() {
+    rm -rf "$COPIES/settings" "$COPIES/place" "$WORK"
+    for file in settings place; do if [[ -e "$before/$file" ]]; then mv "$before/$file" "$COPIES/"; fi; done
+    rm -rf "$before"
+  }
+  trap back EXIT
+  [[ -s "$COPIES/id" ]] || head -c 3 /dev/urandom | od -An -tx1 | tr -d ' \n' >"$COPIES/id"
+  printf 'NAME=%s\nFOLDER=%s\nPATH_THERE=%s\nKEEP=%s\n' "$name" "$folder" "$path" "$keep" >"$COPIES/settings"
+  if [[ -z "$folder" ]]; then
+    mkdir "$COPIES/place"
+    section >"$COPIES/place/rclone.conf" || exit 1
+  fi
+  fetch_rclone
+  try || die "nothing can be kept there: $WHY"
+  if [[ -n "$folder" ]]; then echo "Tilee keeps copies of its backups here." | rclone rcat "/place/$MARK" || die "nothing can be kept in $folder"; fi
+  [[ -s "$COPIES/key" ]] || new_key >"$COPIES/key"
+  trap - EXIT
+  rm -rf "$before" "$WORK"
+  note set
+  echo "Copies go to $name from now on, encrypted. The newest $keep stay. The key that opens them: scripts/copies key"
+}
+
+# ---------------------------------------------------------------- making one
+
+# The names of this server's copies into THERE, the oldest first.
+THERE=""
+copies() {
+  asked lsf --files-only "$(place_is)" >"$WORK/there" || return 1
+  THERE="$({ grep -E "^tilee-$(<"$COPIES/id")-$STAMP\.tar\.age\$" "$WORK/there" || true; } | sort)"
+}
+
+# How many kilobytes the data takes now, without what a backup leaves out.
+size_now() {
+  local volume mounts=()
+  while IFS= read -r volume; do
+    if [[ "$volume" =~ ^board-ws-.+-(repo|db|files)$ || "$volume" == "${BOARD_HUB_VOLUME:-board-hub-data}" ]]; then mounts+=(--mount "type=volume,source=$volume,target=/data/$volume,readonly"); fi
+  done < <(docker volume ls --format '{{.Name}}')
+  [[ ${#mounts[@]} -gt 0 ]] || die "there is no data of a Tilee on this machine"
+  # A file may go while it is counted.
+  docker run --rm --network none --user 0 --log-driver none "${mounts[@]}" --entrypoint sh "$WORKSPACE_IMAGE" -c 'du -sk /data 2>/dev/null | cut -f1' </dev/null
+}
+
+# Fails with the reason in WHY. Not in a subshell, which would keep that to itself.
+make() {
+  local need free name dir parts=() file old missing=""
+  if [[ -n "$(one FOLDER)" ]] && ! asked cat "/place/$MARK" >/dev/null; then
+    WHY="$(one FOLDER) is not there, or not the folder that was chosen: is the disk connected?"
+    return 1
+  fi
+  need="$(size_now)" || { WHY="how much there is to copy could not be told"; return 1; }
+  free="$(df -Pk "$WORK" | awk 'NR == 2 { print $4 }')"
+  if ! [[ "$need" =~ ^[0-9]+$ && "$free" =~ ^[0-9]+$ ]] || ((free < need * 2 + 2097152)); then
+    WHY="too little room on the server's disk to put a copy together: $((need / 524288 + 2)) GB are needed, $((free / 1048576)) GB are free"
+    return 1
+  fi
+
+  with_the_server || { WHY="the server was being changed for an hour"; return 1; }
+  if ! "$here/backup" "$WORK/backup" --files >"$WORK/said" 2>&1; then
+    WHY="the backup failed: $(last_words "$WORK/said")"
+    return 1
+  fi
+  exec 7>&-
+  missing="$(sed -n 's/^Warning: not in this backup, or not whole (above is why): //p' "$WORK/said" | tail -n 1)"
+  dir="$(find "$WORK/backup" -mindepth 1 -maxdepth 1 -name '2*Z' -printf '%f\n')"
+  [[ "$dir" =~ ^$STAMP$ ]] || { WHY="the backup has no folder with its date"; return 1; }
+
+  # One tar straight into age. S: what a link points to stays as it is.
+  name="tilee-$(<"$COPIES/id")-$dir.tar.age"
+  parts=(--transform "s,^\./$dir,backup,S" --transform 's,^\./files,files,S' -C "$WORK/backup" "./$dir")
+  if [[ -d "$WORK/backup/files" ]]; then parts+=(./files); fi
+  mkdir -p "$WORK/settings"
+  for file in "${KEPT[@]}"; do if [[ -f "$ROOT/$file" ]]; then cp -p "$ROOT/$file" "$WORK/settings/"; fi; done
+  parts+=(-C "$WORK" settings)
+  mkdir -p "$WORK/out"
+  if ! tar --create "${parts[@]}" 2>"$WORK/said" | age --encrypt "$COPIES/key" >"$WORK/out/$name" 2>>"$WORK/said"; then
+    WHY="the copy could not be encrypted: $(last_words "$WORK/said")"
+    return 1
+  fi
+  rm -rf "$WORK/backup" "$WORK/settings"
+  # Read by whoever the folder on the other disk belongs to. $WORK itself is closed to them.
+  chmod 644 "$WORK/out/$name"
+
+  asked copyto "/copy/$name" "$(place_is)/$name" || { WHY="it did not get there: $WHY"; return 1; }
+  # Size, and the checksum where the storage has one.
+  if ! asked check /copy "$(place_is)" --include "/$name" --one-way; then
+    WHY="it did not arrive whole: $WHY"
+    rclone deletefile "$(place_is)/$name" </dev/null 2>/dev/null || true
+    return 1
+  fi
+  note last "$name" "$(stat -c %s "$WORK/out/$name")"
+  echo "$name is there ($(du -h "$WORK/out/$name" | cut -f1))"
+
+  # Only now the older ones go, and never the one of this run.
+  copies || { WHY="the older copies could not be looked at: $WHY"; return 1; }
+  if ! grep -qxF -- "$name" <<<"$(tail -n "$(one KEEP)" <<<"$THERE")"; then
+    WHY="there are newer copies than this one, so none was deleted: is this machine's clock right?"
+    return 1
+  fi
+  while IFS= read -r old; do
+    [[ -n "$old" ]] || continue
+    asked deletefile "$(place_is)/$old" || { WHY="$old could not be deleted: $WHY"; return 1; }
+    echo "$old is deleted"
+  done < <(head -n "-$(one KEEP)" <<<"$THERE")
+  if [[ -n "$missing" ]]; then
+    WHY="not everything is in the last copy: $missing"
+    return 1
+  fi
+}
+
+now() {
+  need_set
+  alone
+  if make; then
+    rm -rf "$WORK"
+    return 0
+  fi
+  rm -rf "$WORK"
+  note failed "$WHY"
+  die "$WHY"
+}
+
+# Whether none has arrived since the night began.
+is_due() {
+  local last night failed
+  night=$((($(date -u +%s) - NIGHT * 3600) / 86400 * 86400 + NIGHT * 3600))
+  last="$(json_value "$COPIES/state.json" last.at 2>/dev/null || true)"
+  [[ -z "$last" ]] || (($(date -u -d "$last" +%s) < night)) || return 1
+  # After one that failed, not before an hour is over.
+  failed="$(json_value "$COPIES/state.json" failed.at 2>/dev/null || true)"
+  [[ -z "$failed" ]] || (($(date -u +%s) - $(date -u -d "$failed" +%s) >= 3600))
+}
+
+# A computer that was off at night makes up for it once it is on. After a failure it tries again an hour later.
+nightly() {
+  trap 'exit 0' TERM INT
+  while :; do
+    if is_set && is_due; then "$here/copies" now || true; fi
+    sleep 300 &
+    wait $! || true
+  done
+}
+
+# ---------------------------------------------------------------- looking, and bringing one back
+
+list() {
+  need_set
+  mkdir -p "$WORK"
+  asked lsjson --files-only "$(place_is)" >"$WORK/there" || die "the place does not answer: $WHY"
+  python3 -I -c 'import json, re, sys
+for file in sorted(json.load(open(sys.argv[1], encoding="utf-8")), key=lambda file: file["Name"]):
+    if match := re.fullmatch(r"tilee-([0-9a-f]{6})-\d{4}-\d\d-\d\dT\d{6}Z\.tar\.age", file["Name"]):
+        print(file["Name"], file["Size"], "this server" if match[1] == sys.argv[2] else "another server")' "$WORK/there" "$(<"$COPIES/id")"
+}
+
+fetch() {
+  local name="${1:-}" target="${2:-}" key="$COPIES/key"
+  need_set
+  [[ "$name" =~ ^tilee-([0-9a-f]{6})-$STAMP\.tar\.age$ ]] || die "scripts/copies fetch <copy> <folder>, with a name that scripts/copies list shows"
+  [[ -n "$target" && ! -e "$target" ]] || die "name a folder that is not there yet"
+  alone
+  mkdir -p "$WORK/out"
+  if [[ "${BASH_REMATCH[1]}" != "$(<"$COPIES/id")" ]]; then
+    key="$WORK/key"
+    read_given "The key of that server's copies: " | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]' >"$key"
+    [[ -s "$key" ]] || die "no key was given"
+  fi
+  trap 'rm -rf "$WORK"' EXIT
+  # Through standard output, as rclone sees nothing here that it could write to.
+  asked cat "$(place_is)/$name" >"$WORK/$name" || die "it could not be fetched: $WHY"
+  mkdir -p "$target"
+  if ! age --decrypt "$key" <"$WORK/$name" 2>"$WORK/said" | tar --extract --no-same-owner -C "$target" 2>/dev/null; then
+    rm -rf "$target"
+    die "it does not open: the key is another one, or the copy is damaged"
+  fi
+  if ! (cd "$target/backup" && sha256sum --check --strict --quiet SHA256SUMS); then die "what is in $target does not match its SHA256SUMS"; fi
+  echo "$target holds it, open and whole: keep it readable by you alone. How it goes back: docker/README.md, \"Restoring\", with $target/backup"
+}
+
+case "${1:-}" in
+  set) shift; set_place "$@" ;;
+  now) now ;;
+  nightly) nightly ;;
+  list) list ;;
+  key) need_set; cat "$COPIES/key" ;;
+  # A password from standard input, as rclone's file wants it (scripts/server).
+  obscure) fetch_rclone; docker run --rm --interactive --network none --log-driver none "$RCLONE_IMAGE" obscure - --config= ;;
+  fetch) shift; fetch "$@" ;;
+  # The key and the id stay for the copies that stay.
+  off) need_set; alone; rm -rf "$COPIES/place" "$COPIES/settings" "$COPIES/state.json" "$WORK"; echo "No more copies are made. Those that are there stay, and $COPIES/key opens them" ;;
+  *) sed -n '2,37p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac
