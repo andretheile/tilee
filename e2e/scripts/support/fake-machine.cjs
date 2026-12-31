@@ -62,6 +62,30 @@ module.exports = (name, dir) => {
     fs.mkdirSync(args[0], { recursive: true });
     answer('backed up');
   }
+  if (name === 'copies') {
+    const folder = path.join(path.dirname(path.dirname(process.argv[1])), 'copies');
+    const [command, ...rest] = args;
+    if (command === 'obscure') answer(`obscured-${fs.readFileSync(0, 'utf8').trim()}`);
+    if (command === 'set') {
+      s.given = fs.readFileSync(0, 'utf8');
+      const fails = s.faults.includes('no-place');
+      s.faults = s.faults.filter((fault) => fault !== 'no-place');
+      save();
+      if (fails) refuse('copies: nothing can be kept there: 403 Forbidden');
+      const words = rest.filter((word, at) => !word.startsWith('--') && !['--keep', '--folder'].includes(rest[at - 1]));
+      fs.mkdirSync(folder, { recursive: true });
+      for (const [file, text] of Object.entries({ settings: 'KEEP=7', id: 'aaaaaa', key: 'made-up-key', 'state.json': JSON.stringify({ place: words[0], kept: Number(rest[rest.indexOf('--keep') + 1]) }) })) fs.writeFileSync(path.join(folder, file), text);
+      answer('set');
+    }
+    if (command === 'list') answer(s.copies.map((one) => `${one} 5000000 ${one.startsWith('tilee-aaaaaa') ? 'this' : 'another'} server`).join('\n'));
+    if (command === 'fetch') {
+      s.given = fs.readFileSync(0, 'utf8');
+      save();
+      fs.mkdirSync(rest[1]);
+    }
+    if (command === 'off') for (const file of ['settings', 'state.json']) fs.rmSync(path.join(folder, file));
+    answer('done');
+  }
   if (name === 'update-workspaces') answer('', s.faults.includes('in-use') ? 4 : 0);
   if (name === 'ws') {
     if (args.includes('keep-key')) s.typed = fs.readFileSync(0, 'utf8');
@@ -122,7 +146,7 @@ module.exports = (name, dir) => {
       // This program's own container.
       if (format === '{{.Image}}') answer(`sha256:${'5'.repeat(64)}`);
       if (format.includes('docker.sock')) answer(s.socket);
-      const there = { 'board-hub': s.hub !== null, 'board-provisioner': s.hub !== null, 'board-caddy': s.caddy, 'board-tailscale': s.tunnel.running, 'board-ws-ann': s.workspace }[which];
+      const there = { 'board-hub': s.hub !== null, 'board-provisioner': s.hub !== null, 'board-caddy': s.caddy, 'board-tailscale': s.tunnel.running, 'board-ws-ann': s.workspace, 'board-copies': 'board-copies' in s.objects.container }[which];
       // Several at once, which is how the workspaces are looked at.
       if (format === '{{.Name}} {{.State.Status}}' && args.length === 4) refuse('"docker container inspect" requires at least 1 argument.');
       if (format === '{{.Name}} {{.State.Status}}') answer(args.slice(4).map((one) => `/${one} ${s.asleep.includes(one) ? 'exited' : 'running'}`).join('\n'));

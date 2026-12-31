@@ -309,6 +309,18 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Not done yet:** buttons for people the owner names, tiles from a gallery with buttons, the actions of a project (its own contract would name them), and devices at home through the connector.
 
+## 27. Copies of the backups go wherever the operator likes
+
+**Question.** A backup on the server's own disk is lost with it. Where should a copy go, and who may read it there?
+
+**Decided.** Wherever whoever runs the server likes. [rclone](https://rclone.org) knows a folder, a Nextcloud, storage with an access key and some seventy other services, so Tilee has code for none of them. A copy is encrypted before it leaves, with [age](https://age-encryption.org), which the workspaces' image has anyway. The place is therefore only a matter of price and trust in its reliability, not of who can read it.
+
+**The key is made by the server and shown once a place is set.** A password that somebody thinks up is weaker, and they would type it once and forget it. A key that only the server has would be lost with the server. So it asks the person to keep it somewhere else, and shows it again at any time, also before Tilee is removed.
+
+**Each server has a mark of its own in the names,** and clears up only its own copies. After a disaster the new server is often given the same place, and must not push out the copies it is about to need.
+
+**It costs** the whole copy every night, as an encrypted file has nothing in common with the one before it. A program such as restic sends only what changed, but its copies open only with that program, and a broken part can take several of them with it. At the size of a household's Tilee the whole copy is cheap enough.
+
 ## Put off
 
 | What | Why not now | Look again when |

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { ROOT, tmpDir } from './docker.ts';
 
 const PROGRAMS = ['curl', 'docker', 'getent', 'ip', 'qrencode', 'sleep', 'ss'];
-const SCRIPTS = ['backup', 'official-build', 'up', 'update-workspaces', 'ws'];
+const SCRIPTS = ['backup', 'copies', 'official-build', 'up', 'update-workspaces', 'ws'];
 
 const FRESH = {
   docker: '28.5.2',
@@ -53,7 +53,10 @@ const FRESH = {
   objects: { container: {}, volume: {}, network: {}, image: {} } as Record<'container' | 'volume' | 'network' | 'image', Record<string, Record<string, string>>>,
   /** The computers that have an AI model for the server, one on each line: what it says the first time, and so on. The last stays. */
   computers: [''],
-  /** up, signature, backup, in-use, compose, pull, unhealthy, --json: what goes wrong. */
+  /** What scripts/copies was given on its standard input, and the copies that are at the place. */
+  given: '',
+  copies: [] as string[],
+  /** no-place, up, signature, backup, in-use, compose, pull, unhealthy, --json: what goes wrong. */
   faults: [] as string[],
 };
 type State = typeof FRESH;

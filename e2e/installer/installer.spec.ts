@@ -124,13 +124,28 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     expect(fs.readdirSync(backups).some((name) => fs.statSync(path.join(backups, name)).size > 10_000)).toBe(true);
     await expect(page.getByRole('listitem').filter({ hasText: '.tar' })).not.toHaveCount(0);
 
-    // And takes all of it away again, but the backups and Docker.
+    // Copies of them go to a folder of this computer, as to one on another disk.
+    const copies = fs.mkdtempSync(path.join(os.homedir(), 'Copies of Tilee '));
+    await press(page, 'Choose a place');
+    await choose(page, /^Where should copies of your backups go\?/, /^A folder/);
+    await fill(page, /^The whole path of the folder/, copies);
+    await fill(page, /^How many copies stay there\?/, '2');
+    await expect(page.getByText(/^This key opens the copies\./)).toBeVisible(minutes(5));
+    await press(page, 'I have it in another place');
+    await expect(page.getByText('It has arrived.')).toBeVisible(minutes(5));
+    const copied = () => fs.readdirSync(copies).filter((name) => name.endsWith('.tar.age'));
+    expect(copied()).toHaveLength(1);
+    await press(page, 'Done');
+    await expect(page.getByText(/; the newest 2 stay$/)).toBeVisible(minutes(1));
+
+    // And takes all of it away again, but the backups, their copies and Docker.
     await press(page, 'Settings');
     await press(page, 'Remove Tilee completely');
     await expect(page.getByText(/^This deletes your Tilee from this machine, for good: .* \(mira\)/)).toBeVisible(minutes(2));
     await deletes(page);
     await nothingIsLeft();
     expect(fs.readdirSync(backups)).not.toEqual([]);
+    expect(copied()).toHaveLength(1);
 
     await closes(page);
     if (!IN_WINDOW) await expect(page.getByText('You can close this page.')).toBeVisible();
