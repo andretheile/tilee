@@ -44,6 +44,7 @@ const fakeWindow = {
   clearInterval: () => {},
   setTimeout: () => 0,
   focus: () => {},
+  matchMedia: () => ({ matches: false }),
 };
 const activation = { isActive: false };
 let clock = 100_000;
@@ -70,6 +71,8 @@ function keyboardTo(element: FakeElement, at: number): void {
 beforeAll(async () => {
   vi.stubGlobal('HTMLElement', FakeElement);
   vi.stubGlobal('HTMLIFrameElement', FakeFrame);
+  vi.stubGlobal('HTMLInputElement', class {});
+  vi.stubGlobal('HTMLTextAreaElement', class {});
   vi.stubGlobal('document', page);
   vi.stubGlobal('window', fakeWindow);
   vi.stubGlobal('navigator', { userActivation: activation });
