@@ -80,8 +80,7 @@ pub(crate) fn deletes(name: &SecretName) -> Trigger {
 pub(crate) fn used(board: &Board, connector: Option<&str>) -> BTreeMap<String, Vec<String>> {
     let mut used: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (name, tile) in board.tiles.iter().map(|(name, tile)| (name, &tile.manifest)).filter(|(_, tile)| tile.runs_at.as_ref().map(|at| &*at.connector) == connector) {
-        let (refresh, connect) = (tile.refresh.iter().flat_map(|refresh| &refresh.secrets), tile.connect.iter().flat_map(|connect| &connect.secrets));
-        for secret in refresh.chain(connect) {
+        for secret in tile.secrets() {
             let by = used.entry(secret.to_string()).or_default();
             if by.last().is_none_or(|last| *last != **name) {
                 by.push(name.to_string());

@@ -3,7 +3,7 @@
 # the image is built, and by the tests of crates/workspace, which make a machine like it.
 #
 # Every number stays what it is: volumes hold files by them. No user may have a number from 1301 to 1304, 1321 to
-# 1326 and 1341 to 1348: those keep a service from the signals of its own user (crates/workspace/src/start/services.rs).
+# 1328 and 1341 to 1348: those keep a service from the signals of its own user (crates/workspace/src/start/services.rs).
 # The user 1004 and the group 1112 are nobody's.
 set -eu
 
@@ -87,6 +87,15 @@ folder 0755 root root /var/lib/board/projects
 folder 0755 root root /var/lib/board/project-runs
 folder 0755 runner runner /var/lib/board/project-commands
 folder 0755 root root /var/lib/board/homes
+folder 0755 root root /var/lib/board/action-run
+for n in 1 2; do
+  # An action of a tile, which reaches the runner's proxy and neither the runner's socket nor the database.
+  asked "$((1125 + n))" "action$n"
+  user "$((1016 + n))" "action$n" $nologin "/var/lib/board/action-run/action$n" shell,posix-sh
+  folder 0700 "action$n" "action$n" "/var/lib/board/action-run/action$n"
+  folder 2710 runner "action$n" "/run/board/action$n-out"
+  join runner "ask-action$n"
+done
 for n in 1 2 3 4; do
   # A project, with a folder that the agents' commands may read, and the user of its commands, which reads that
   # folder and no other project's.
@@ -136,6 +145,6 @@ for n in 1 2 3 4; do
   test "$(getent group "project-read$n" | cut -d: -f4)" = "projcmd$n,work,quiet"
   test "$(getent group "home$n" | cut -d: -f4)" = runner
 done
-for id in 1301 1302 1303 1304 1321 1322 1323 1324 1325 1326 1341 1342 1343 1344 1345 1346 1347 1348; do
+for id in 1301 1302 1303 1304 1321 1322 1323 1324 1325 1326 1327 1328 1341 1342 1343 1344 1345 1346 1347 1348; do
   if getent passwd "$id"; then echo "the user of number $id would reach a service" >&2; exit 1; fi
 done

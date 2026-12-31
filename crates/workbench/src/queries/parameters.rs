@@ -1,12 +1,7 @@
 //! What a tile gives for the `$1`, `$2` and so on of its query. Nothing else of what a page sends reaches a workspace.
 
 use serde_json::Value;
-use tilee_rules::clock;
 use tilee_rules::manifest::Parameter;
-use tilee_rules::text::units;
-
-/// How long a text may be, in UTF-16 units.
-const TEXT: usize = 1000;
 
 /// Says what is wrong when there are not exactly as many values as the query has parameters, each of its kind or null.
 pub(super) fn check(kinds: &[Parameter], values: &[Value]) -> Result<(), String> {
@@ -16,25 +11,11 @@ pub(super) fn check(kinds: &[Parameter], values: &[Value]) -> Result<(), String>
         return Err(format!("this query takes {} parameter{s}{names}, not {}", kinds.len(), values.len()));
     }
     for (at, (kind, value)) in kinds.iter().zip(values).enumerate() {
-        if let Some(what) = fault(*kind, value) {
+        if let Some(what) = kind.fault(value) {
             return Err(format!("${} ({kind}) {what}", at + 1));
         }
     }
     Ok(())
-}
-
-fn fault(kind: Parameter, value: &Value) -> Option<&'static str> {
-    match (kind, value) {
-        (_, Value::Null) | (Parameter::Number, Value::Number(_)) | (Parameter::Boolean, Value::Bool(_)) => None,
-        (Parameter::Text, Value::String(text)) if units(text) > TEXT => Some("has more than 1000 characters"),
-        (Parameter::Text, Value::String(text)) if text.contains('\0') => Some("must not contain a NUL character"),
-        (Parameter::Text, Value::String(_)) => None,
-        (Parameter::Date, Value::String(date)) if clock::day(date).is_some() || clock::moment(date).is_some() => None,
-        (Parameter::Text, _) => Some("must be a text"),
-        (Parameter::Number, _) => Some("must be a finite number"),
-        (Parameter::Boolean, _) => Some("must be true or false"),
-        (Parameter::Date, _) => Some("must be a date such as \"2026-11-27\" or a date and time with its time zone, such as \"2026-11-27T07:00:00Z\""),
-    }
 }
 
 #[cfg(test)]

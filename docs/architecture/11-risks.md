@@ -22,6 +22,12 @@ No policy of today's browsers refuses WebRTC to a frame. So a tile can send what
 
 **What we do:** the page says so before anybody takes a tile, and shows its scripts. A tile holds only its own data and does not know who is looking.
 
+### What a tile's buttons can do
+
+A tile with actions has a script that holds a key to a service. An agent wrote both and can change both. The person agreed to actions, hosts and a key, and nothing measures whether the script does what an action's title says: it can do whatever the key allows at those hosts. Nor can the page tell on which button of the tile somebody pressed.
+
+**What we do:** the page says both where the person agrees. A changing action needs a press in the tile seconds before, hosts and keys beyond the agreed ones do not reach the script, one press switches all of it off, and such tiles stay with their owner.
+
 ### Workspaces share their machine's kernel
 
 A workspace is a container and not a machine of its own. A fault in the Linux kernel could let somebody out of it, onto a server with other people's boards.

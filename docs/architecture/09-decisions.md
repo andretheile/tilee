@@ -291,6 +291,24 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **It searches the web with Exa,** where a run may use the internet. That asks for no key and no account, so it works with every model. The words that it searches for go to that service, and the page and the [operator guide](../operator-guide.md#how-much-internet-a-run-has) say so.
 
+## 26. A tile's buttons reach a service through a script of the tile
+
+**Question.** People want a tile that does something: play the next song, dim a lamp. A tile has no network, and that is most of what keeps a board safe. How does a press get out?
+
+**Decided.** The tile asks for an action by its name, and a script of the tile does it in its person's workspace. `widget.json` says which actions there are, in words, and which hosts and keys the script gets. The person agrees to that once, and is asked again when it becomes more.
+
+**Why not open the network for the tile's page.** Then its page would hold the key, and could send what it shows to any host it was given, for everyone who looks at it. A script gets the key, and the page never does.
+
+**Why not calls that the hub makes.** A service's calls could be described in `widget.json`, with the key put in by the hub. Then the hub would hold keys that it cannot read today, and would call strangers' addresses with them. And most services need more than one call for one press: a sign-in renewed, a device looked for first.
+
+**Why a script anew for each press.** Nothing has to be kept alive, restarted or watched, and nothing of one press is left for the next. A program that waited for presses would save 50 milliseconds of about half a second, which the service's own answer takes.
+
+**Why users of their own, and why two.** A press must not wait behind a refresh, which may take a minute, and what it reaches is narrower: the hosts that were agreed to. Two of them let two tiles go at once. A third would cost memory in every workspace for a moment that hardly comes.
+
+**A press, and not a promise of the tile's.** The browser tells the page that somebody pressed inside the tile's frame, not what. So the page can hold back what a tile does by itself, and cannot tell a press on "Next" from one on "Buy". That is said where the person agrees, and it is why a tile with buttons can be neither shared with its buttons nor offered in a gallery yet.
+
+**Not done yet:** buttons for people the owner names, tiles from a gallery with buttons, the actions of a project (its own contract would name them), and devices at home through the connector.
+
 ## Put off
 
 | What | Why not now | Look again when |

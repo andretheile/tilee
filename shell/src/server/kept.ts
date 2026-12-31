@@ -37,6 +37,8 @@ interface Again {
 
 /** The answers that are kept, each with the event that says it is another one now, or with more about that. */
 const AGAIN = {
+  // Whether they can be done at all is the workspace's to say.
+  'GET /api/actions': { on: ['actions', 'workspace'], onEveryPage: true },
   'GET /api/admin/accounts': 'invitations',
   'GET /api/admin/models': 'server-models',
   'GET /api/admin/new-accounts': 'invitations',

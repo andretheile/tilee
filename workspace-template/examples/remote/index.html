@@ -1,0 +1,136 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { display: flex; flex-direction: column; gap: 12px; overflow: hidden; padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px); }
+  :root[data-view='open'] body { overflow-y: auto; }
+  [hidden] { display: none !important; }
+  .song { min-width: 0; }
+  .song div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .buttons { display: flex; gap: 8px; }
+  .buttons svg { display: block; width: 20px; height: 20px; fill: currentColor; }
+  .volume { display: grid; gap: 6px; }
+  .volume input { width: 100%; margin: 0; accent-color: var(--board-accent); }
+  ul { list-style: none; margin: 0; padding: 0; }
+  .speakers button { width: 100%; border: 0; padding: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+  .speakers button[aria-pressed='true'] { color: var(--board-accent); font-weight: 600; }
+  .said { font-size: var(--t-s); color: var(--board-danger); }
+  body.is-empty > :not(.t-empty), body:not(.is-empty) > .t-empty { display: none; }
+  @media (max-height: 100px) { .buttons, .said { display: none; } body { justify-content: center; } }
+  @media (pointer: coarse) { .volume input, .speakers button { min-height: 44px; } }
+</style>
+</head>
+<body>
+<div class="song"><div class="t-lead" id="title"></div><div class="t-muted" id="by"></div></div>
+<div class="buttons" id="buttons" hidden>
+  <button class="t-button" type="button" data-what="previous" aria-label="Previous song"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14l-11-7z"/></svg></button>
+  <button class="t-button t-primary" type="button" data-what="toggle" id="toggle"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="toggle-icon"/></svg></button>
+  <button class="t-button" type="button" data-what="next" aria-label="Next song"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+</div>
+<div class="said" id="said" role="status"></div>
+<label class="volume t-detail" id="volume-row" hidden><span class="t-label">Volume</span><input type="range" id="volume" min="0" max="100"></label>
+<div class="t-detail" id="speakers-part" hidden><div class="t-label">Speakers</div><ul class="speakers" id="speakers"></ul></div>
+<div class="t-empty"><strong>Nothing to see here</strong>Only the owner of this tile sees what plays.</div>
+<script>
+  // No data: what plays comes with the answers of the tile's actions (widget.json, action.mjs) and is stored nowhere.
+  // `now` answers { playing, title, by, volume, speaker }, null for nothing, { signIn: true } or { waitSeconds }.
+  const PLAYING_SECONDS = 10, QUIET_SECONDS = 60;   // how often it asks: rarely while nothing plays
+  const $ = (id) => document.getElementById(id);
+  const opened = document.documentElement.dataset.view !== 'cover';
+
+  let player;          // undefined until the first answer
+  let speakers = null;
+  let timer = 0;
+
+  /** What stands in place of a song: the first thing that is in its way. */
+  function instead() {
+    if (board.actions === 'waiting') return ['Not switched on yet', 'Allow its buttons above.'];
+    if (board.actions === 'off') return ['Switched off', 'Switch its buttons on in the menu of this tile.'];
+    if (player?.signIn) return ['Not connected', 'Press “Connect Example Music” in the menu of this tile.'];
+    if (player === undefined) return ['…', board.actions === 'away' ? 'Your workspace is not there right now.' : 'Asking Example Music'];
+    return player ? null : ['Nothing plays', 'Start something in the app first.'];
+  }
+
+  function draw() {
+    // Null for everyone but the owner on their own board: no buttons, and nothing to ask for.
+    document.body.classList.toggle('is-empty', board.actions === null);
+    const words = instead();
+    $('title').textContent = words ? words[0] : player.title;
+    $('by').textContent = words ? words[1] : player.by;
+    // Also while they wait for the yes: a press then brings up the board's window that asks for it. And before the first
+    // answer, so that the tile keeps its height.
+    const asks = player === undefined && board.actions !== 'off';
+    for (const part of ['buttons', 'volume-row']) $(part).hidden = words !== null && !asks && board.actions !== 'waiting';
+    $('speakers-part').hidden = words !== null || !speakers?.length;
+    for (const button of document.querySelectorAll('button, input')) button.disabled = board.actions === 'away' || (asks && board.actions === 'ready');
+    $('toggle').setAttribute('aria-label', player?.playing ? 'Pause' : 'Play');
+    $('toggle-icon').setAttribute('d', player?.playing ? 'M6 5h4v14H6zM14 5h4v14h-4z' : 'M7 4v16l13-8z');
+    if (words) return;
+    if (!$('volume').matches(':active')) $('volume').value = player.volume;   // not under the person's finger
+    $('speakers').replaceChildren(...(speakers ?? []).map(({ id, name }) => {
+      const row = Object.assign(document.createElement('li'), { className: 't-row' });
+      const button = Object.assign(document.createElement('button'), { type: 'button', textContent: name, onclick: () => change('speaker', { id }, { speaker: id }) });
+      button.setAttribute('aria-pressed', String(id === player.speaker));
+      row.append(button);
+      return row;
+    }));
+  }
+
+  /** Asks what plays, and again some time after the answer: never at a fixed interval, which would pile up. */
+  async function look() {
+    clearTimeout(timer);
+    let seconds = QUIET_SECONDS;
+    try {
+      const answer = await board.run('now');   // waits while nobody looks at the tile
+      seconds = answer?.waitSeconds ?? (answer?.playing ? PLAYING_SECONDS : QUIET_SECONDS);
+      if (!answer?.waitSeconds) player = answer;
+      if (player !== undefined) $('said').textContent = '';
+      if (opened && player && !player.signIn && !speakers) speakers = await board.run('speakers').then((list) => (Array.isArray(list) ? list : null));
+    } catch (error) {
+      // What was shown stays; onActions looks again when the actions work again. `replaced`: another look goes on.
+      if (['not_allowed', 'not_here', 'replaced'].includes(error.code)) return;
+      if (player === undefined) $('said').textContent = 'Example Music did not answer.';
+    }
+    clearTimeout(timer);
+    timer = setTimeout(look, seconds * 1000);
+    draw();
+  }
+
+  /** At a press: shows the change at once, has it done, and looks a moment later, when the service knows it itself. */
+  async function change(action, input, shown) {
+    const before = player;
+    if (player) player = { ...player, ...shown };
+    $('said').textContent = '';
+    draw();
+    try {
+      const answer = await board.run(action, input);
+      if (answer?.waitSeconds) throw new Error('too many calls');
+      if (answer?.signIn) player = answer;
+    } catch (error) {
+      player = before;
+      // The board asks for the yes itself.
+      if (error.code !== 'not_allowed') $('said').textContent = error.code === 'workspace_away' ? 'Your workspace is not there right now.' : 'That did not work. Try again.';
+    }
+    draw();
+    clearTimeout(timer);
+    timer = setTimeout(look, 1000);
+  }
+
+  $('buttons').onclick = (event) => {
+    const what = event.target.closest('button')?.dataset.what;
+    if (what === 'toggle') change('play', { what: player?.playing ? 'pause' : 'play' }, { playing: !player?.playing });
+    else if (what) change('play', { what }, {});
+  };
+  // `change` comes once, when the finger lets go; `input` would come for every step.
+  $('volume').onchange = () => change('volume', { percent: Number($('volume').value) }, { volume: Number($('volume').value) });
+
+  board.onActions((state) => {
+    draw();
+    if (state === 'ready') look();
+  });
+</script>
+</body>
+</html>

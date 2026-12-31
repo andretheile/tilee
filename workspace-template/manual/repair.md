@@ -11,7 +11,7 @@ The user asked you to repair one tile. Its last good data is still stored and st
 
 ## The way
 
-1. `bin/board check` shows the error, `widgets/<name>/refresh.mjs` what was asked and how the answer is read, `git log -- widgets/<name>` what changed last. If the failing began with a change, putting that change back may be the whole repair (AGENTS.md, "Undo a change to a widget").
+1. `bin/board check` shows the error, `widgets/<name>/refresh.mjs` what was asked and how the answer is read, `git log -- widgets/<name>` what changed last. If the failing began with a change, putting that change back may be the whole repair (AGENTS.md, "Undo a change").
 2. Keep the good data outside this folder: `bin/board data get <name> > /tmp/<name>-before.json`. It is there until you have answered.
 3. Find the cause before you change anything. A key that is refused, a service that is down or asks for fewer requests is nothing to repair here: say so, and leave the script as it is.
 4. Look at the answer as it is now, with the script's own request, when it needs no secret. You never have a secret's value, so for a script with one, let the script say what the answer looks like: the names of its fields and their types on the error output, never a value of the secret.
@@ -20,3 +20,5 @@ The user asked you to repair one tile. Its last good data is still stored and st
 7. `bin/board check`, commit, and tell the user in one or two sentences what was wrong and what you changed. When the shape of the data had to change, say so too: the tile's history brings back its files, not its data.
 
 A tile with `runsAt` runs at the user's home: `bin/board refresh` does not run it, and your change waits for their yes there (`manual/home.md`). A tile with `from` was taken from the library or a gallery (`manual/library.md`): repair it here, and say that a later update would replace your change.
+
+When `bin/board check` says that an action failed ("Action “volume” failed: ..."), a button of the tile did: all of the above holds for its action script too. It stores nothing, so there is no data to keep; `manual/actions.md` says how to try it.

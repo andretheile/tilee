@@ -27,8 +27,18 @@
 // its own elements, a frame of another process that grabs again keeps the keyboard while the page's
 // `activeElement` and `hasFocus()` say otherwise, and nothing tells the page (measured). So a press
 // into a widget within the typing second is stopped too: the person brings it back with one press.
+//
+// A finger leaves less to see than a mouse. A long press that selects text in a frame, a finger that
+// draws in it, or a page that focuses its field once a tick is saved brings the keyboard there while
+// `:hover` stays where the last tap was; and Safari moves `:hover` to what is tapped on the page some
+// 30 ms before the keyboard leaves the frame. So on a touch screen a frame without the person's way in
+// is stopped only while somebody writes elsewhere (`writesElsewhere`). When nobody does, there is
+// nothing to take (`idle`): a frame of the person's own keeps the keyboard, and one that may not have it
+// (another account's, a preview) loses it again without a word.
 
-export type Evidence = 'person' | 'unsure' | 'none';
+/** `idle`: no way in was seen, on a touch screen on which nobody writes. */
+export type Evidence = 'person' | 'unsure' | 'idle' | 'none';
+/** `stop` for a frame that is `idle` only takes the keyboard back. */
 export type Verdict = 'allow' | 'stop';
 
 interface Guarded {
@@ -41,6 +51,12 @@ interface Guarded {
 const TAB_MS = 1000;
 /** How long after a key that wrote into a field of the page no frame is let in. */
 const TYPING_MS = 1000;
+/** How long after a field or another frame had the keyboard a touch screen counts as written on. */
+const WRITING_MS = 1000;
+/** An on-screen keyboard takes more of the page's height than this, a browser's own bars take less. */
+const KEYS_PX = 150;
+/** A phone or a tablet: `:hover` is where the last tap was. */
+const TOUCH = '(hover: none)';
 /** How often the page looks where the keyboard is, besides the window's blur. */
 const LOOK_MS = 25;
 /**
@@ -64,6 +80,10 @@ let lastTab = -Infinity;
 /** When the person last wrote into a field of the page, and into which. */
 let typedAt = -Infinity;
 let typedIn: Element | null = null;
+/** When a field of the page was last seen with the keyboard. */
+let fieldAt = -Infinity;
+/** The most height the page had at its present width: without an on-screen keyboard. */
+let tallest = { width: 0, height: 0 };
 /** Where the keyboard legitimately is: an element of the page, or a frame the person went into. */
 let place: HTMLElement | null = null;
 let allowed: HTMLIFrameElement | null = null;
@@ -133,6 +153,26 @@ function isField(target: EventTarget | null): boolean {
 export function lookLessAtRest({ wall }: { wall: boolean }): void {
   rests = true;
   isWall = wall;
+}
+
+/** Whether an on-screen keyboard shows, by the height it takes from the page. */
+function keysShow(): boolean {
+  const view = window.visualViewport;
+  if (!view) return true;
+  const [width, height] = [Math.round(view.width * view.scale), view.height * view.scale];
+  if (width !== tallest.width || height > tallest.height) tallest = { width, height };
+  return tallest.height - height > KEYS_PX;
+}
+
+/**
+ * Whether somebody writes, or did a moment ago, elsewhere than in `frame`: in a field of the page, or in
+ * another frame, which counts while the on-screen keyboard shows and as long as it may still be on its
+ * way after they came in. Without a touch screen the page cannot tell, and says yes.
+ */
+function writesElsewhere(frame: HTMLIFrameElement, t: number): boolean {
+  if (!window.matchMedia(TOUCH).matches || t - fieldAt < WRITING_MS) return true;
+  const otherAt = heldBy === frame ? heldByOtherAt : heldAt;
+  return t - otherAt < WRITING_MS && (keysShow() || t - lastLetInAt < WRITING_MS);
 }
 
 /** Looks every `ms` from here on. */
@@ -223,11 +263,14 @@ function start(): void {
       true,
     );
   }
+  keysShow();
+  window.visualViewport?.addEventListener('resize', keysShow);
   document.addEventListener(
     'focusin',
     (event) => {
       const target = event.target;
       if (target instanceof HTMLIFrameElement) noteHolder(target, now());
+      if (isField(target)) fieldAt = now();
       if (target instanceof HTMLElement && !(target instanceof HTMLIFrameElement)) {
         place = target;
         allowed = null;
@@ -249,13 +292,13 @@ function start(): void {
 function evidenceFor(frame: HTMLIFrameElement): Evidence {
   const t = now();
   if (lastTab === lastInput && t - lastTab < TAB_MS) return 'person';
-  if (!frame.matches(':hover')) return 'none';
+  if (!frame.matches(':hover')) return writesElsewhere(frame, t) ? 'none' : 'idle';
   return t - typedAt < TYPING_MS ? 'unsure' : 'person';
 }
 
-/** The focus out of `frame`, back to where it was (or to nobody). */
-function takeBack(frame: HTMLIFrameElement): void {
-  const back = place && place.isConnected && place !== document.body && !place.closest('[inert]') ? place : null;
+/** The focus out of `frame`, back to where it was (or to nobody). `idle`: to no field, which would bring the on-screen keyboard up. */
+function takeBack(frame: HTMLIFrameElement, idle = false): void {
+  const back = place && place.isConnected && place !== document.body && !place.closest('[inert]') && !(idle && isField(place)) ? place : null;
   const restore = () => {
     if (document.activeElement !== frame && document.activeElement !== document.body && document.activeElement !== null) return;
     // Out of the frame, then the page's own window, then its element.
@@ -274,15 +317,19 @@ function takeBack(frame: HTMLIFrameElement): void {
 function look(): void {
   watchAction();
   const active = document.activeElement;
+  if (isField(active)) fieldAt = now();
   const entry = active instanceof HTMLIFrameElement && active !== allowed ? guarded.get(active) : undefined;
   if (entry && active instanceof HTMLIFrameElement) {
-    if (entry.decide(evidenceFor(active)) === 'allow') {
+    const evidence = evidenceFor(active);
+    if (entry.decide(evidence) === 'allow') {
       const t = now();
-      letIn.set(active, { at: t, until: markWaitUntil(active, t) });
+      letIn.set(active, { at: t, until: markWaitUntil(active, t, evidence) });
       lastLetInAt = t;
       allowed = active;
       // A Tab that led here is used up: another frame that grabs after it is not its doing.
       if (lastTab === lastInput) lastTab = -Infinity;
+    } else if (evidence === 'idle') {
+      takeBack(active, true);
     } else {
       takeBack(active);
       entry.onStopped();
@@ -307,10 +354,11 @@ function noteHolder(frame: HTMLIFrameElement, t: number): void {
 /**
  * Until when `frame`, let in now, gives no mark: now, when it came in by a press or key inside
  * it; otherwise until the person's last action that was not inside it has run out (5 seconds), or one
- * second after a press on its own "Press to use" when that was the last.
+ * second after a press on its own "Press to use" when that was the last. One that came in with nobody
+ * writing (`idle`) is not taken for pressed: what counts may be a tap in the frame it took the keyboard from.
  */
-function markWaitUntil(frame: HTMLIFrameElement, t: number): number {
-  const fresh = !counting || (t - edgeAt <= EDGE_MS && lastLetInAt < edgeAt - EDGE_MS);
+function markWaitUntil(frame: HTMLIFrameElement, t: number, evidence: Evidence): number {
+  const fresh = evidence !== 'idle' && (!counting || (t - edgeAt <= EDGE_MS && lastLetInAt < edgeAt - EDGE_MS));
   if (fresh && t - lastInput >= ACTION_COUNTS_MS) return t;
   // Another frame that had the keyboard may have had a press in it until the look after it was last seen there.
   const otherFrame = Math.min(t, (heldBy === frame ? heldByOtherAt : heldAt) + every);
@@ -402,7 +450,7 @@ export function takeKeyboard(frame: HTMLIFrameElement): void {
   showKeyboard();
 }
 
-/** The verdict for a widget of the person's own: their way in is allowed, anything else stopped. */
+/** The verdict for a widget of the person's own: their way in is allowed, and what takes nothing from anybody; anything else stopped. */
 export function ownWidgetVerdict(): (evidence: Evidence) => Verdict {
-  return (evidence) => (evidence === 'person' ? 'allow' : 'stop');
+  return (evidence) => (evidence === 'person' || evidence === 'idle' ? 'allow' : 'stop');
 }

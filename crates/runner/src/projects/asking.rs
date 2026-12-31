@@ -15,8 +15,9 @@ use super::agreed::{is_in, short};
 use super::follow::{FETCHED, New, host_of};
 use super::named::{Named, name_from};
 use super::shown::{many, of_the_build, of_the_repository};
-use super::{How, MAX, Projects, UNREADABLE, proxy};
+use super::{How, MAX, Projects, UNREADABLE};
 use crate::hub::HubFailure;
+use crate::proxy::Whose;
 use crate::scripts::declared_secrets;
 use tilee_rules::projects::agreed::{self, Of, Project};
 
@@ -102,7 +103,7 @@ impl Projects {
             Repository { fetch_secret: Some(secret), how: Text::try_from("commit").ok(), ..Repository::at(address, commit) }
         } else {
             let step = room.step().await.map_err(|failure| failure.message)?;
-            let source = Source { address: address.clone(), secret: None, proxy: Some(proxy::address(room.slot())), ca: self.0.with.stand_ins.authority.clone() };
+            let source = Source { address: address.clone(), secret: None, proxy: Some(Whose::Project(room.slot()).address()), ca: self.0.with.stand_ins.authority.clone() };
             let hosts = Host::try_from(address.host()).into_iter().collect();
             let seen = step.ask::<Repository>(&Ask::Look { source, named: named.to_owned(), current: None }, hosts, FETCHED).await;
             // It is nobody's room still.
