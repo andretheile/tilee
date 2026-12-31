@@ -816,8 +816,9 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
           settings: { ADMINS: 'ann' }, cannot: [], copies: { place: '', kept: 7 }, logs: ['board-hub', 'board-ws-ben', 'server.log'],
         });
         expect(all.at(-1)).toMatchObject({ newest: '9.9.9', reached: 'yes' });
-        // The same is not said twice.
-        expect(new Set(all.map((state) => JSON.stringify(state))).size).toBe(all.length);
+        // Nothing is said while all is as before. The machine's free memory can go and come back meanwhile, though.
+        const texts = all.map((state) => JSON.stringify(state));
+        expect(texts.filter((text, n) => text === texts[n - 1])).toEqual([]);
       });
 
       it('asks Docker for no more than the pulse while nothing happens', () => {

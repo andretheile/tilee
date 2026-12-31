@@ -1787,7 +1787,7 @@ watch() {
     ((code == 0 || code > 128))
   }
   while :; do
-    pulse="$(pulse_now || true; cat "$aside/newest" "$aside/reached" 2>/dev/null || true)"
+    pulse="$(pulse_now || true; cat "$aside/newest" "$aside/reached" "$FOLDER/copies/state.json" 2>/dev/null || true)"
     if ((SECONDS < slow)) && [[ "$pulse" == "$felt" ]]; then
       listens || return 0
       continue
