@@ -57,10 +57,7 @@ async fn a_tile_does_what_its_person_agreed_to() {
     let (world, mut runner) = World::with_actions().await;
     let shown = world.of_music().await;
     let actions = json!([{ "name": "now", "title": "See what is playing", "reads": true }, { "name": "volume", "title": "Change the volume", "reads": false }]);
-    assert_eq!(
-        shown,
-        json!({ "widget": "music", "stand": "waiting", "digest": shown["digest"], "actions": actions, "hosts": ["api.example.com"], "secrets": ["TOKEN"] })
-    );
+    assert_eq!(shown, json!({ "widget": "music", "stand": "waiting", "digest": shown["digest"], "actions": actions, "hosts": ["api.example.com"], "secrets": ["TOKEN"] }));
     assert_eq!(world.presses(ANNA, "now", json!({})).await.code(), (409, "not_allowed"));
     assert_eq!(world.allows(&json!("0")).await.code(), (409, "actions_changed"));
     let mut page = world.page("anna").await;
@@ -70,10 +67,7 @@ async fn a_tile_does_what_its_person_agreed_to() {
     let (answer, asked) = tokio::join!(world.presses(ANNA, "volume", json!({ "percent": 40 })), world.acts(&mut runner, json!({ "answer": { "percent": 40 } })));
     assert_eq!(answer.ok(), json!({ "answer": { "percent": 40 } }));
     let agreed = json!({ "hosts": ["api.example.com"], "secrets": ["TOKEN"], "actions": { "now": true, "volume": false } });
-    assert_eq!(
-        asked,
-        json!({ "type": "action-run", "id": asked["id"], "widget": "music", "action": "volume", "input": { "percent": 40 }, "agreed": agreed, "ms": 10000 })
-    );
+    assert_eq!(asked, json!({ "type": "action-run", "id": asked["id"], "widget": "music", "action": "volume", "input": { "percent": 40 }, "agreed": agreed, "ms": 10000 }));
     assert_eq!(world.presses(ANNA, "volume", json!({ "percent": "40" })).await.code(), (400, "invalid_input"));
     assert_eq!(world.presses(ANNA, "volume", json!({ "url": "x" })).await.code(), (400, "invalid_input"));
     assert_eq!(world.presses(ANNA, "off", json!({})).await.code(), (404, "unknown_action"));

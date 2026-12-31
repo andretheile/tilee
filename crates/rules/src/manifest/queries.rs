@@ -8,8 +8,8 @@ use serde_json::{Map, Value};
 use super::scripts::is_name;
 use super::{Reading, sql};
 use crate::checked::words;
-use crate::{clock, json};
 use crate::text::{first_units, trim, units};
+use crate::{clock, json};
 
 const QUERIES_MAX: usize = 20;
 const PARAMETERS_MAX: usize = 10;

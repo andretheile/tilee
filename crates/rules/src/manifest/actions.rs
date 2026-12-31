@@ -160,7 +160,7 @@ fn action(value: &Value) -> Result<Action, String> {
         None => IndexMap::new(),
         Some(input) => {
             let input = input.as_object().filter(|input| input.len() <= INPUT_MAX).ok_or_else(kinds)?;
-            let value = |(name, kind): (&String, &Value)| Some((name.clone(), kind.as_str()?.parse().ok()?)).filter(|_| is_name(name, 40, b'_'));
+            let value = |(name, kind): (&String, &Value)| if is_name(name, 40, b'_') { Some((name.clone(), kind.as_str()?.parse().ok()?)) } else { None };
             json::entries(input).map(value).collect::<Option<_>>().ok_or_else(kinds)?
         }
     };
@@ -292,7 +292,9 @@ mod tests {
             let (count, said) = says(change);
             assert!(count == Some(2) && said.len() == 1 && said[0].starts_with(why) && said[0].ends_with("; the action is left out"), "{said:?}");
         }
-        for (more, why) in [(json!({ "project": "coach" }), "a tile of a project"), (json!({ "runsAt": "home", "refresh": { "command": "./r.py", "every": "1h" } }), "a tile whose script")] {
+        for (more, why) in
+            [(json!({ "project": "coach" }), "a tile of a project"), (json!({ "runsAt": "home", "refresh": { "command": "./r.py", "every": "1h" } }), "a tile whose script")]
+        {
             let mut file = json!({ "actions": music() });
             file.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
             let (tile, said) = read(file);

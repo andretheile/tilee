@@ -62,10 +62,13 @@ interface OfTile {
   stand: string;
   digest: string;
 }
-/** The person looks at what the tile asks for, once the server has it, and agrees. */
+/** The person looks at what the tile asks for, once the server has it and knows that this workspace can do it, and agrees. */
 async function allows(name: string): Promise<void> {
-  const its = await waitFor(async () => (await page.get<{ tiles: OfTile[] }>('/api/actions')).tiles.find((one) => one.widget === name && one.stand === 'waiting'), 20_000);
-  expect((await world.api('POST', `/api/widgets/${name}/actions/allow`, { as: 'alice', body: { digest: its!.digest } })).status).toBe(200);
+  const { digest } = await waitFor(async () => {
+    const { available, tiles } = await page.get<{ available: boolean; tiles: OfTile[] }>('/api/actions');
+    return available && tiles.find((one) => one.widget === name && one.stand === 'waiting');
+  }, 20_000);
+  expect((await world.api('POST', `/api/widgets/${name}/actions/allow`, { as: 'alice', body: { digest } })).status).toBe(200);
 }
 /** What the tile gets for it: an answer, or the code of a refusal. */
 async function acts(name: string, action: string, input: object = {}): Promise<any> {
