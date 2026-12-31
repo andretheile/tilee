@@ -407,7 +407,110 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
     it('knows no other commands, and names its own', () => {
       const { code, out } = setUp().run(['uninstall']);
       expect(code).toBe(1);
-      expect(flowing(out)).toContain('The commands: setup, check, invite, password, ai, update, backup, remove, shell.');
+      expect(flowing(out)).toContain('The commands: setup, check, invite, password, suspend, unsuspend, ai, set, stop, start, restart, update, backup, remove, shell.');
+    });
+  });
+
+  describe('stopping it, and its settings', () => {
+    /** A Tilee on a name of its own, with ann, who runs it, and ben. */
+    const running = (more: Parameters<Machine['change']>[0] = {}) => {
+      const machine = new Machine({ names: { 'tilee.example.org': ['8.8.8.8'] } });
+      expect(machine.run([], ['1', '2', 'tilee.example.org', 'ann', '']).code).toBe(0);
+      const workspace = (handle: string) => ({ [`board-ws-${handle}`]: { 'board.workspace': handle, 'board.provisioned': 'main' } });
+      machine.change({ accounts: ['ann', 'ben'], objects: { container: { 'board-hub': { 'com.docker.compose.project.working_dir': machine.folder }, ...workspace('ann'), ...workspace('ben') }, volume: {}, network: {}, image: {} }, asleep: ['board-ws-ben'], ...more });
+      machine.calls();
+      return machine;
+    };
+
+    it('stops the part that would wake a workspace first, and starts again only the workspaces that ran', () => {
+      const machine = running();
+      const { code, out } = machine.run(['stop']);
+      expect(code, out).toBe(0);
+      expect(flowing(out)).toContain('Tilee is stopped, and nobody gets in.');
+      expect(lines(machine).filter((call) => / stop/.test(call))).toEqual(['docker stop board-provisioner', 'docker stop board-ws-ann', 'docker compose stop']);
+      // Stopped twice, it still knows which ran.
+      machine.change({ asleep: ['board-ws-ben', 'board-ws-ann'] });
+      expect(machine.run(['stop']).code).toBe(0);
+      machine.calls();
+      expect(machine.run(['start']).code).toBe(0);
+      expect(lines(machine).filter((call) => /^up| start /.test(call))).toEqual(['up --no-build', 'docker start board-ws-ann']);
+      expect(machine.run(['restart']).code).toBe(0);
+      expect(lines(machine).filter((call) => /^up| (start|stop)( |$)/.test(call))).toEqual(['docker stop board-provisioner', 'docker stop board-ws-ann', 'docker compose stop', 'up --no-build', 'docker start board-ws-ann']);
+    });
+
+    it('changes the settings it is given, and starts the server with them', () => {
+      const machine = running();
+      const { code, out } = machine.run(['set', 'APP_NAME=Our Tilee', 'ADMINS=ann,ben', 'MAX_WORKSPACES=12', 'PROVISION_MEMORY_BUDGET=1536m', 'PASSKEYS=on', 'SERVERS=on']);
+      expect(code, out).toBe(0);
+      expect(machine.settings()).toMatchObject({ APP_NAME: '"Our Tilee"', ADMINS: 'ann,ben', MAX_WORKSPACES: '12', PROVISION_MAX_WORKSPACES: '12', PROVISION_MEMORY_BUDGET: '1536m', PASSKEYS: 'on', SERVERS: 'on', BOARD_HOST: 'tilee.example.org' });
+      expect(lines(machine)).toContain('up --no-build');
+      expect(fs.existsSync(path.join(machine.folder, '.env.before'))).toBe(false);
+      // The name is Tilee again.
+      expect(machine.run(['set', 'APP_NAME=']).code).toBe(0);
+      expect(machine.settings().APP_NAME).toBeUndefined();
+    });
+
+    it.each([
+      ['no setting of these', 'COMPOSE_FILE=other.yaml', 'There is no setting COMPOSE_FILE here.'],
+      ['a name that Compose would read as more', 'APP_NAME=$HOME', 'The name has at most 40 letters'],
+      ['nobody who runs it', 'ADMINS= , ', 'Somebody has to run this Tilee'],
+      ['somebody who is not here', 'ADMINS=ann,carl', 'Nobody here is called carl.'],
+      ['no place', 'MAX_WORKSPACES=0', 'a number from 1 to 999'],
+      ['too little memory for any workspace', 'PROVISION_MEMORY_BUDGET=512m', 'The memory for workspaces is from 1536m'],
+      ['more memory than there is', 'PROVISION_MEMORY_BUDGET=9999999m', 'The memory for workspaces is from 1536m'],
+      ['a switch in between', 'PAGES=maybe', 'PAGES is on or off.'],
+      ['no value', 'PAGES', 'A setting is given as NAME=value'],
+    ])('changes nothing for %s', (_, setting, words) => {
+      const machine = running();
+      const before = machine.read('.env');
+      const { code, out } = machine.run(['set', 'MAILBOXES=on', setting]);
+      expect(code).toBe(1);
+      expect(flowing(out)).toContain(words);
+      expect(machine.read('.env')).toBe(before);
+      expect(lines(machine)).not.toContain('up --no-build');
+    });
+
+    it('goes back to the settings before when the server does not start with the new ones', () => {
+      const machine = running({ faults: ['up'] });
+      const before = machine.read('.env');
+      expect(machine.run(['set', 'MAILBOXES=on']).code).toBe(1);
+      expect(machine.read('.env')).toBe(before);
+      expect(lines(machine).filter((call) => call === 'up --no-build')).toHaveLength(2);
+    });
+
+    it('only keeps them while the server is stopped', () => {
+      const machine = running({ stopped: true });
+      const { code, out } = machine.run(['set', 'MAILBOXES=on']);
+      expect(code, out).toBe(0);
+      expect(flowing(out)).toContain('It holds from the next start on.');
+      expect(machine.settings().MAILBOXES).toBe('on');
+      expect(lines(machine)).not.toContain('up --no-build');
+    });
+
+    it('switches off what the way to it does not allow, and does not switch it on there', () => {
+      const machine = running();
+      expect(machine.run(['set', 'PASSKEYS=on', 'MCP=on', 'SERVERS=on', 'PAGES=on']).code).toBe(0);
+      expect(machine.run(['setup'], ['1', '3', '', '']).code).toBe(0);
+      expect(machine.settings()).toMatchObject({ PUBLIC_ORIGIN: 'http://192.168.1.20:4400', PAGES: 'on' });
+      expect(Object.keys(machine.settings()).filter((name) => ['PASSKEYS', 'MCP', 'SERVERS'].includes(name))).toEqual([]);
+      expect(flowing(machine.run(['set', 'PASSKEYS=on']).out)).toContain('PASSKEYS needs another way to this Tilee');
+      // This machine alone counts as encrypted, as in a browser.
+      expect(machine.run(['setup'], ['1', '4', '']).code).toBe(0);
+      expect(machine.run(['set', 'PASSKEYS=on', 'MCP=on']).code).toBe(0);
+      expect(machine.run(['set', 'SERVERS=on']).code).toBe(1);
+    });
+
+    it('locks somebody out and lets them in again, but nobody who runs it', () => {
+      const machine = running();
+      expect(flowing(machine.run(['suspend', 'ben']).out)).toContain('ben is suspended');
+      expect(machine.state.suspended).toEqual(['ben']);
+      expect(flowing(machine.run(['unsuspend', 'ben']).out)).toContain('ben can sign in again');
+      expect(machine.state.suspended).toEqual([]);
+      const { code, out } = machine.run(['suspend', 'ann']);
+      expect(code).toBe(1);
+      expect(flowing(out)).toContain('ann is an administrator of this Tilee.');
+      expect(machine.run(['suspend', 'carl']).code).toBe(1);
+      expect(flowing(machine.run(['suspend']).out)).toContain('Whom?');
     });
   });
 
@@ -579,6 +682,69 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
       expect(words.find((event) => event.type === 'output')?.text?.trim()).toBe('a "quoted" \\ word[31m too');
     });
 
+    it('says which stage of the setting up begins', () => {
+      const stages = (typed: string[], env: Record<string, string> = {}) => said(new Machine().run([], typed, { ...talking, ...env }).out).filter((event) => event.type === 'stage').map((event) => event.of);
+      expect(stages(['1', 'ann', ''])).toEqual(['way', 'person', 'tunnel', 'start', 'account']);
+      expect(stages(['4', 'ann', ''], { TILEE_BRINGS_AI: '1' })).toEqual(['way', 'person', 'ai', 'start', 'account']);
+    });
+
+    describe('watching it', () => {
+      const states = (out: string) => said(out).filter((event) => event.type === 'state').map((event) => (event as unknown as { state: Record<string, unknown> }).state);
+
+      it('says how it is at once, and again when something has changed, until nobody listens', () => {
+        const machine = new Machine({ names: { 'tilee.example.ts.net': ['203.0.113.1'] }, tunnel: { running: false, name: 'tilee.example.ts.net', expiry: '2027-06-26T10:00:00Z', open: [], refuses: 0 } });
+        expect(machine.run([], ['1', '1', 'ann', '']).code).toBe(0);
+        const models = [{ name: 'Glimmer-30B', on: 'computer' }];
+        machine.change({ accounts: ['ben'], models, asleep: ['board-ws-ben'], objects: { container: { 'board-hub': { 'com.docker.compose.project.working_dir': machine.folder }, 'board-ws-ben': { 'board.workspace': 'ben' } }, volume: {}, network: {}, image: {} } });
+        // Each empty line has it look anew, and the way in from outside is looked at meanwhile.
+        const { code, out } = machine.run(['watch'], ['', '', '', ''], talking);
+        expect(code, out).toBe(0);
+        const all = states(out);
+        expect(all[0]).toMatchObject({
+          version: '0.7.0', url: 'https://tilee.example.ts.net', picture: '[a picture]', way: 'tailscale', runs: 'yes', makes: true, ends: '2027-06-26', awaits: 'ann',
+          people: [{ handle: 'ben', is: 'person', state: 'active' }], workspaces: { ben: 'exited' }, models, disk: { free: expect.any(Number), size: expect.any(Number) }, memory: { free: expect.any(Number), size: expect.any(Number) },
+          settings: { ADMINS: 'ann' }, cannot: [], logs: ['board-hub', 'board-ws-ben', 'server.log'],
+        });
+        expect(all.at(-1)).toMatchObject({ newest: '9.9.9', reached: 'yes' });
+        // The same is not said twice.
+        expect(new Set(all.map((state) => JSON.stringify(state))).size).toBe(all.length);
+      });
+
+      it('asks Docker for no more than the pulse while nothing happens', () => {
+        const machine = new Machine();
+        expect(machine.run([], HOME).code).toBe(0);
+        machine.change({ accounts: ['ann'], objects: { container: { 'board-hub': { 'com.docker.compose.project.working_dir': machine.folder } }, volume: {}, network: {}, image: {} } });
+        machine.calls();
+        expect(states(machine.run(['watch'], [], talking, false, 12).out).at(-1)).toMatchObject({ runs: 'yes', newest: '9.9.9' });
+        const calls = machine.calls().map((call) => call.args.join(' '));
+        const [pulses, looks] = [/^container ls --all --format \{\{\.ID/, /^container inspect -f \{\{\.State\.Status\}\} \{\{if/].map((what) => calls.filter((call) => what.test(call)).length);
+        // It looks at once, and again when it has heard what the newest version is.
+        expect([pulses, looks]).toEqual([3, 2]);
+      });
+
+      it('of one that is stopped, says what can be known, and what this way does not allow', () => {
+        const machine = new Machine();
+        expect(machine.run([], HOME).code).toBe(0);
+        machine.change({ stopped: true });
+        const { out } = machine.run(['watch'], [], talking);
+        // Nobody has a workspace there yet, which is no fault.
+        expect(out).not.toContain('did not expect');
+        const [state] = states(out);
+        expect(state).toMatchObject({ runs: 'stopped', way: 'home', url: 'http://192.168.1.20:4400', reached: '', awaits: '', cannot: ['PASSKEYS', 'MCP', 'SERVERS'] });
+        expect(state).not.toHaveProperty('people');
+      });
+
+      it('knows the people of a server that is older than this program, and nothing before there is one', () => {
+        const machine = new Machine();
+        expect(states(machine.run(['watch'], [], talking).out)).toEqual([{}]);
+        expect(machine.run([], HOME).code).toBe(0);
+        machine.change({ accounts: ['ann'], faults: ['--json'] });
+        const [state] = states(machine.run(['watch'], [], talking).out);
+        expect(state).toMatchObject({ people: [{ handle: 'ann', is: 'person', state: 'active' }] });
+        expect(state).not.toHaveProperty('models');
+      });
+    });
+
     it('the menu has no shell, and the end of the answers is the end', () => {
       const machine = setUp();
       const { code, out } = machine.run([], [], talking);
@@ -660,6 +826,14 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
         expect(code, out).toBe(0);
         expect(out).toContain('Versuche es noch einmal mit „Dieser Rechner als KI“.');
         expect(out).toContain('/join#made-up');
+      });
+
+      it('is set up and taken away without the menu too, and only where a program can do it', () => {
+        const machine = new Machine({ computers: ["Ann's PC", ''] });
+        expect(machine.run([], ['4', 'ann', '', ''], talking).code).toBe(0);
+        expect(said(machine.run(['computer', 'set'], ['Glimmer-4B', 'y'], brings).out).filter((event) => event.type === 'question').map((event) => event.text)).toEqual(['choose', 'connect']);
+        expect(said(machine.run(['computer', 'remove'], ['y'], brings).out).filter((event) => event.type === 'question').map((event) => event.text)).toEqual(['remove']);
+        expect(machine.run(['computer', 'set'], [], talking).code).toBe(1);
       });
 
       it('comes and goes with the menu too', () => {

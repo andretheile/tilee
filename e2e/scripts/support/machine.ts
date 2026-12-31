@@ -30,9 +30,15 @@ const FRESH = {
   inside: true,
   /** The folder the running hub was set up from; null while none runs. */
   hub: null as string | null,
+  /** Whether somebody stopped it, and which containers of workspaces sleep. */
+  stopped: false,
+  asleep: [] as string[],
   caddy: false,
   workspace: true,
   accounts: [] as string[],
+  suspended: [] as string[],
+  /** The models the hub says there are; null from one that cannot say it. */
+  models: null as { name: string | null; on: string }[] | null,
   /** Whom an invitation is for that nobody has used. */
   invited: [] as string[],
   signedIn: false,
@@ -47,7 +53,7 @@ const FRESH = {
   objects: { container: {}, volume: {}, network: {}, image: {} } as Record<'container' | 'volume' | 'network' | 'image', Record<string, Record<string, string>>>,
   /** The computers that have an AI model for the server, one on each line: what it says the first time, and so on. The last stays. */
   computers: [''],
-  /** up, signature, backup, in-use, compose, pull, unhealthy: what goes wrong. */
+  /** up, signature, backup, in-use, compose, pull, unhealthy, --json: what goes wrong. */
   faults: [] as string[],
 };
 type State = typeof FRESH;
@@ -120,9 +126,13 @@ export class Machine {
     return Object.fromEntries(this.read('.env').split('\n').filter((line) => /^[A-Z]/.test(line)).map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
   }
 
-  /** The program with these answers typed, one line each: in the container that works, unless `first` is set. */
-  run(args: string[], answers: string[] = [], env: Record<string, string> = {}, first = false): { code: number | null; out: string } {
-    const r = spawnSync('/bin/bash', [path.join(this.#release, 'scripts', 'server'), ...args], {
+  /**
+   * The program with these answers typed, one line each: in the container that works, unless `first` is set. Whoever types
+   * is gone after the last one, or `stays` for so many seconds.
+   */
+  run(args: string[], answers: string[] = [], env: Record<string, string> = {}, first = false, stays = 0): { code: number | null; out: string } {
+    const typed = stays > 0 ? ['-c', `{ cat; /bin/sleep ${stays}; } | /bin/bash "$0" "$@"`] : [];
+    const r = spawnSync('/bin/bash', [...typed, path.join(this.#release, 'scripts', 'server'), ...args], {
       encoding: 'utf8',
       input: answers.map((answer) => `${answer}\n`).join(''),
       timeout: 60_000,

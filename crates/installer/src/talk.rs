@@ -5,12 +5,13 @@
 //!   {"type":"progress","text":…}          how far the step is that goes on
 //!   {"type":"answer","to":…,"text":…}     what the person said to the question with this place in the list; without
 //!                                         a text when it was a secret
-//!   {"type":"end","code":…,"gone":…}      the end of a round, 0 when all went well; gone: there is no Tilee here any more
+//!   {"type":"end","code":…,"gone":…}      the end of a round, 0 when all went well; gone: there is no Tilee here any more;
+//!                                         and "left":true when somebody left it before its end
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::{oneshot, watch};
 
@@ -20,13 +21,25 @@ pub struct Talk {
     grown: watch::Sender<()>,
 }
 
+/// What a round is for: a command of the ready server's program with what stands behind it, "docker" for Docker alone, or
+/// nothing for the setting up and, where that is done, the program's menu.
+#[derive(Clone, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Task {
+    #[serde(default)]
+    pub does: String,
+    #[serde(default)]
+    pub with: Vec<String>,
+}
+
 struct State {
     german: bool,
-    has_tilee: Option<bool>,
+    task: Task,
     round: u64,
     running: bool,
     events: Vec<Value>,
     open: Option<Open>,
+    /// Somebody wants no more of this round.
+    given_up: bool,
     /// When the page was heard last.
     heard: Instant,
     /// It said that it closes, with so many events of the round so far.
@@ -54,10 +67,9 @@ struct Open {
 
 /// What the page has not seen yet.
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct News {
-    /// Whether there is a Tilee on this computer, as far as that is known.
-    pub has_tilee: Option<bool>,
+    #[serde(flatten)]
+    pub task: Task,
     pub round: u64,
     pub running: bool,
     pub events: Vec<Value>,
@@ -65,7 +77,18 @@ pub struct News {
 
 impl Default for Talk {
     fn default() -> Self {
-        let state = State { german: false, has_tilee: None, round: 0, running: false, events: Vec::new(), open: None, heard: Instant::now(), left: None, aside: None };
+        let state = State {
+            german: false,
+            task: Task::default(),
+            round: 0,
+            running: false,
+            events: Vec::new(),
+            open: None,
+            given_up: false,
+            heard: Instant::now(),
+            left: None,
+            aside: None,
+        };
         Self { state: Mutex::new(state), grown: watch::channel(()).0 }
     }
 }
@@ -87,18 +110,18 @@ impl Talk {
         self.state().german
     }
 
-    pub fn knows_of_tilee(&self, has_tilee: Option<bool>) {
-        self.change(|state| state.has_tilee = has_tilee);
+    pub fn is_running(&self) -> bool {
+        self.state().running
     }
 
-    /// Begins a round in this language, unless one goes on.
-    pub fn begin(&self, german: bool) -> bool {
+    /// Begins a round for this in this language, unless one goes on.
+    pub fn begin(&self, german: bool, task: Task) -> bool {
         self.change(|state| {
             let begins = !state.running;
             if begins {
-                state.german = german;
+                (state.german, state.task) = (german, task);
                 state.round += 1;
-                state.running = true;
+                (state.running, state.given_up) = (true, false);
                 state.events.clear();
             }
             begins
@@ -109,7 +132,11 @@ impl Talk {
         self.change(|state| {
             state.running = false;
             state.open = None;
-            state.events.push(json!({ "type": "end", "code": code, "gone": gone }));
+            let mut end = json!({ "type": "end", "code": code, "gone": gone });
+            if state.given_up {
+                end["left"] = true.into();
+            }
+            state.events.push(end);
         });
     }
 
@@ -122,14 +149,20 @@ impl Talk {
         self.change(|state| state.events.push(json!(event)));
     }
 
-    /// Begins the next round in place of the one that goes on.
-    pub fn begin_anew(&self) {
-        let german = {
+    /// Begins the next round in place of the one that somebody went back from; false when they want no more of it, which is
+    /// its end.
+    pub fn begin_anew(&self) -> bool {
+        let (german, task) = {
             let mut state = self.state();
+            if state.given_up {
+                drop(state);
+                self.end(0, false);
+                return false;
+            }
             state.running = false;
-            state.german
+            (state.german, state.task.clone())
         };
-        self.begin(german);
+        self.begin(german, task)
     }
 
     /// Asks and waits for the answer; nothing when the person wants to go back to the start, which a question can offer.
@@ -143,15 +176,15 @@ impl Talk {
     }
 
     /// Goes back to the start from the question at this place, if that is the open one and offers it. The start itself
-    /// begins anew only in another language.
-    pub fn goes_back(&self, round: u64, place: usize, german: bool) -> bool {
+    /// begins anew only in another language. Whoever `leaves` wants no other round after that.
+    pub fn goes_back(&self, round: u64, place: usize, german: bool, leaves: bool) -> bool {
         self.change(|state| {
             let back = state.events.get(place).filter(|_| state.round == round).and_then(|question| question["back"].as_bool());
-            let offers = back.is_some_and(|back| back || german != state.german);
+            let offers = back.is_some_and(|back| back || leaves || german != state.german);
             // Whoever asks hears that by the other end, which is dropped here.
             let goes = state.open.take_if(|open| offers && open.place == place).is_some();
             if goes {
-                state.german = german;
+                (state.german, state.given_up) = (german, leaves);
             }
             goes
         })
@@ -187,7 +220,7 @@ impl Talk {
         state.heard = Instant::now();
         state.left = None;
         let seen = if state.round == round { seen } else { 0 };
-        News { has_tilee: state.has_tilee, round: state.round, running: state.running, events: state.events.get(seen..).unwrap_or_default().to_vec() }
+        News { task: state.task.clone(), round: state.round, running: state.running, events: state.events.get(seen..).unwrap_or_default().to_vec() }
     }
 
     /// The page closes, or is loaded anew: then it is heard again at once.
@@ -253,8 +286,8 @@ mod tests {
     #[tokio::test]
     async fn an_answer_goes_to_the_question_it_was_given_for() {
         let talk = Arc::new(Talk::default());
-        assert!(talk.begin(false));
-        assert!(!talk.begin(false), "one round at a time");
+        assert!(talk.begin(false, Task::default()));
+        assert!(!talk.begin(false, Task::default()), "one round at a time");
         talk.tell(json!({ "type": "say", "text": "Hello" }));
         let asking = tokio::spawn({
             let talk = talk.clone();
@@ -277,13 +310,13 @@ mod tests {
     #[tokio::test]
     async fn the_start_itself_changes_with_the_language() {
         let talk = Arc::new(Talk::default());
-        talk.begin(false);
+        talk.begin(false, Task::default());
         let asking = tokio::spawn({
             let talk = talk.clone();
             async move { talk.ask(json!({ "type": "question", "kind": "choose", "back": false })).await }
         });
         talk.news(1, 0, Duration::from_secs(5)).await;
-        assert!(!talk.goes_back(1, 0, false) && talk.goes_back(1, 0, true));
+        assert!(!talk.goes_back(1, 0, false, false) && talk.goes_back(1, 0, true, false));
         assert_eq!(asking.await.unwrap(), None);
         talk.begin_anew();
         assert!(talk.german());
@@ -292,20 +325,20 @@ mod tests {
     #[tokio::test]
     async fn a_question_that_offers_it_leads_back_to_the_start() {
         let talk = Arc::new(Talk::default());
-        talk.begin(false);
+        talk.begin(false, Task::default());
         let asks = |back: bool| {
             let talk = talk.clone();
             tokio::spawn(async move { talk.ask(json!({ "type": "question", "kind": "text", "back": back })).await })
         };
         let first = asks(false);
         talk.news(1, 0, Duration::from_secs(5)).await;
-        assert!(!talk.goes_back(1, 0, false), "the start itself");
+        assert!(!talk.goes_back(1, 0, false, false), "the start itself");
         assert!(talk.answer(1, 0, "4"));
         assert_eq!(first.await.unwrap().as_deref(), Some("4"));
         let second = asks(true);
         talk.news(1, 2, Duration::from_secs(5)).await;
-        assert!(!talk.goes_back(1, 0, false) && !talk.goes_back(2, 2, false), "neither an answered question nor another round's");
-        assert!(talk.goes_back(1, 2, false));
+        assert!(!talk.goes_back(1, 0, false, false) && !talk.goes_back(2, 2, false, false), "neither an answered question nor another round's");
+        assert!(talk.goes_back(1, 2, false, false));
         assert_eq!(second.await.unwrap(), None);
         assert!(!talk.answer(1, 2, "ann"), "it is no longer open");
         talk.begin_anew();
@@ -314,12 +347,33 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn whoever_leaves_a_round_gets_no_other_one() {
+        let talk = Arc::new(Talk::default());
+        let task = Task { does: "invite".to_owned(), with: vec!["ann".to_owned()] };
+        talk.begin(false, task.clone());
+        let asking = tokio::spawn({
+            let talk = talk.clone();
+            async move { talk.ask(json!({ "type": "question", "kind": "text", "back": false })).await }
+        });
+        talk.news(1, 0, Duration::from_secs(5)).await;
+        assert!(talk.goes_back(1, 0, false, true), "from the first question too");
+        assert_eq!(asking.await.unwrap(), None);
+        assert!(!talk.begin_anew());
+        let news = talk.news(1, 1, NOW).await;
+        assert_eq!((news.round, news.running, &news.events[..]), (1, false, &[json!({ "type": "end", "code": 0, "gone": false, "left": true })][..]));
+        assert_eq!(news.task, task);
+        assert!(talk.begin(false, Task::default()));
+        talk.end(0, false);
+        assert_eq!(talk.news(2, 0, NOW).await.events, [json!({ "type": "end", "code": 0, "gone": false })]);
+    }
+
+    #[tokio::test]
     async fn a_page_from_before_gets_the_whole_new_round() {
         let talk = Talk::default();
-        talk.begin(false);
+        talk.begin(false, Task::default());
         talk.tell(json!({ "type": "say", "text": "one" }));
         talk.end(1, false);
-        assert!(talk.begin(false));
+        assert!(talk.begin(false, Task::default()));
         talk.tell(json!({ "type": "say", "text": "two" }));
         let news = talk.news(1, 2, Duration::from_secs(5)).await;
         assert_eq!((news.round, news.events), (2, vec![json!({ "type": "say", "text": "two" })]));
@@ -335,7 +389,7 @@ mod tests {
         assert!(talk.is_over(&gone));
         talk.news(0, 0, NOW).await;
         assert!(!talk.is_over(&gone), "it was only loaded anew");
-        talk.begin(false);
+        talk.begin(false, Task::default());
         talk.leaves();
         assert!(!talk.is_over(&gone), "work goes on");
 
@@ -363,7 +417,7 @@ mod tests {
     #[test]
     fn a_page_that_was_closed_is_called_back_when_it_is_needed() {
         let talk = Talk::default();
-        talk.begin(false);
+        talk.begin(false, Task::default());
         talk.tell(json!({ "type": "step", "text": "Installing Docker" }));
         assert!(!talk.calls_back(NOW), "it is open");
         talk.leaves();
@@ -381,7 +435,7 @@ mod tests {
     async fn a_window_goes_aside_while_something_is_at_work_and_comes_back() {
         let talk = Arc::new(Talk::default());
         assert!(!talk.goes_aside(), "there is nothing to wait for");
-        talk.begin(false);
+        talk.begin(false, Task::default());
         assert!(talk.goes_aside());
         talk.tell(json!({ "type": "step", "text": "Installing Docker" }));
         talk.news(1, 0, NOW).await;

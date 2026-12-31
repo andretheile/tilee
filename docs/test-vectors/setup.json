@@ -12,6 +12,8 @@
     {"type":"waited"},
     {"type":"output","text":"a line of another program's"},
     {"type":"gone"},
+    {"type":"stage","of":"way"},
+    {"type":"state","state":{"version":"0.7.0","newest":"0.7.1","url":"https://tilee.example.org","picture":"<svg/>","way":"tailscale","runs":"yes","makes":true,"reached":"yes","ends":"2027-06-26","awaits":"ann","people":[{"handle":"ann","name":"Ann","is":"person","state":"active","seen":"2026-12-31T10:00:00.000Z"},{"handle":"choir","name":"The choir","is":"page","state":"suspended","seen":null}],"workspaces":{"ann":"running"},"models":[{"name":"Glimmer-30B","on":"computer","computer":"PC","everyone":true,"there":true}],"disk":{"free":120,"size":500},"memory":{"free":3200,"size":7800},"copies":{"place":"Ann's NAS","kept":3,"last":{"at":"2026-12-31T03:00:00Z","name":"2026-12-31.tar.age","bytes":465000000},"failed":{"at":"2026-12-31T03:00:00Z","why":"no such host"}},"settings":{"ADMINS":"ann","APP_NAME":"Tilee"},"cannot":["SERVERS"],"logs":["board-hub","server.log"]}},
     {"type":"question","kind":"text","text":"What is your name?","default":"ann"},
     {"type":"question","kind":"secret","text":"The key","default":""},
     {"type":"question","kind":"yes","text":"Is that right?","default":"y"},
