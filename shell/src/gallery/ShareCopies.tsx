@@ -101,7 +101,7 @@ function Path({ tile, title, place, ask, shown }: PathProps & { ask: BuilderAsk;
   const offered = live !== null && (prepared === null || live.same);
   const { full, error: fullError, again: onStale } = useOfferedEntry(proposals && live ? live.id : null, live?.version ?? 0);
   /** Why the proposal of a new version did not go, after its offer did: said at stage 3. */
-  const [carried, setCarried] = useState<string | null>(null);
+  const [carried, setCarried] = useState<unknown>(null);
   if (!known) return null;
 
   const making = inChat ? t('The builder is making the copy.') : t('The builder is making the copy. You can close this: you get a notification when the copy is ready.');
@@ -125,8 +125,8 @@ function Path({ tile, title, place, ask, shown }: PathProps & { ask: BuilderAsk;
           working={ask.working}
           now={now}
           onFix={fix}
-          onDone={(proposeError) => {
-            setCarried(proposeError);
+          onDone={(notProposed) => {
+            setCarried(notProposed);
             reload();
           }}
         />

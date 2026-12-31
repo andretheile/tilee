@@ -90,9 +90,11 @@ describe('an idea that the gallery has already', () => {
   it('is replaced by a higher version alone, with nothing left of the one before', async () => {
     const { host } = here;
     const others = { 'README.md': '# Ideas\n', 'tiles/other/idea.json': '{ "version": 4 }\n' };
-    host.seed({ ...others, 'tiles/tap-tally/idea.json': '{ "version": 1 }\n', 'tiles/tap-tally/old.css': 'old', 'tiles/tap-tally/parts/a.js': 'old' });
     const entry = await here.offers();
-    const first = await here.trySend(await here.proposes(entry));
+    const proposed = await here.proposes(entry);
+    // It got there by another way while this one waits.
+    host.seed({ ...others, 'tiles/tap-tally/idea.json': '{ "version": 1 }\n', 'tiles/tap-tally/old.css': 'old', 'tiles/tap-tally/parts/a.js': 'old' });
+    const first = await here.trySend(proposed);
     expect([...refusal(first), first.body.failure, first.body.proposal.state]).toEqual([409, 'send_failed', expect.objectContaining({ code: 'version', detail: '1' }), 'waiting']);
     expect(host.writes()).toEqual([]);
     // The person is told which one the gallery has, and starts from the one after it.
@@ -111,7 +113,9 @@ describe('an idea that the gallery has already', () => {
     // Another entry under the same name, once the gallery has version 2.
     host.mergePull(1);
     const another = await here.offers('another');
-    expect((await here.trySend(await here.proposes(another))).body.failure).toMatchObject({ code: 'version', detail: '2' });
+    const refused = await here.tryPropose(another);
+    expect([...refusal(refused), refused.body.version]).toEqual([409, 'version', 3]);
+    await here.proposes(another, { version: 3 });
     expect((await here.own(another)).proposalCard!.version).toBe(3);
   });
 
@@ -145,10 +149,10 @@ describe('an idea that the gallery has already', () => {
     const notices = async (kind: string) => (await here.notices('alice')).filter((notice) => notice.kind === kind);
     expect(await notices('proposal')).toMatchObject([{ key: `proposal:${one.id}:merged` }]);
 
-    // The gallery took version 2 meanwhile: another version 2 is the person's problem.
-    host.mergePull(3);
+    // The gallery takes version 2 while another version 2 waits, which is the person's problem.
     const fourth = await next(4);
     const late = await here.proposes(fourth, { version: 2 });
+    host.mergePull(3);
     expect((await here.trySend(late)).body.failure).toMatchObject({ code: 'version', detail: '2' });
     expect(await notices('proposal-failed')).toMatchObject([{ group: 'problems', proposal: late.id, title: TYPED.en.title, has: 2, tile: null, dismissable: true }]);
     expect((await here.own(fourth)).proposalCard!.version).toBe(3);

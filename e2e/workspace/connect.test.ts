@@ -56,6 +56,9 @@ printf '%s' '${JSON.stringify(manifest)}' > widget.json`);
     return { id, step, says: async (code: string) => page.asks('POST', `/api/connects/${id}/code`, await encryptLoginCode(code, id, (await step('need-code')).publicKey)) };
   }
 
+  /** What the person types. Digits alone would also stand in one of the log's ids now and then. */
+  const CODE = 'heron-4711';
+
   const ASKS = `
     echo "starting, which is no step"
     printf '{"step":"link","url":"https://service.example/allow?client=%s","note":"Allow it for %s"}\\n' "$CLIENT_ID" "$CLIENT_ID"
@@ -70,24 +73,24 @@ printf '%s' '${JSON.stringify(manifest)}' > widget.json`);
     const connection = await presses();
     expect(await connection.step('link')).toMatchObject({ url: 'https://service.example/allow?client=tilee-client', note: 'Allow it for [secret CLIENT_ID]', widget: 'runs' });
     expect(await connection.step('need-code')).toMatchObject({ label: 'The code it shows' });
-    expect(await connection.says('4711')).toMatchObject({ ok: true });
+    expect(await connection.says(CODE)).toMatchObject({ ok: true });
     expect(await connection.step('done')).toMatchObject({ ok: true, message: 'Connected with [secret SERVICE_TOKEN]' });
     await waitFor(async () => (await names()).join() === 'CLIENT_ID,SERVICE_TOKEN');
 
     const kept = () => workspace.asRoot('cat /home/runner/.board/secrets.json');
     expect(await page.asks('POST', '/api/workspace/refresh/runs')).toMatchObject({ ok: false, message: 'with [secret SERVICE_TOKEN] as [secret CLIENT_ID]' });
     // Also one that failed keeps what the service gave it.
-    expect(await kept()).toContain('"next-of-first-4711"');
+    expect(await kept()).toContain(`"next-of-first-${CODE}"`);
     await page.asks('POST', '/api/workspace/refresh/runs');
-    expect(await kept()).toContain('"next-of-next-of-first-4711"');
-    expect(workspace.log.join('\n')).not.toMatch(/4711|tilee-client/);
+    expect(await kept()).toContain(`"next-of-next-of-first-${CODE}"`);
+    expect(workspace.log.join('\n')).not.toMatch(/heron|tilee-client/);
   });
 
   test('that is not connected after all is as it was', async () => {
     await set('SERVICE_TOKEN', 'the one before');
     await makes(`${ASKS}\necho '{"step":"done","ok":false,"message":"The service refused it"}'`, 'true');
     const refused = await presses();
-    await refused.says('4711');
+    await refused.says(CODE);
     expect(await refused.step('done')).toMatchObject({ ok: false, message: 'The service refused it' });
 
     // The person may give up, and a script that goes on is ended.

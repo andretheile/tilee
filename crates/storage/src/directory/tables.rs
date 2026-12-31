@@ -28,6 +28,7 @@ impl Tables {
             include_str!("computer.sql"),
             include_str!("models.sql"),
             include_str!("model_titles.sql"),
+            include_str!("withdrawn.sql"),
         ],
     };
 

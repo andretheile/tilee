@@ -525,6 +525,10 @@
   gap: 10px;
 }
 
+.copy-everyone > .panel-notice {
+  margin: 0;
+}
+
 /* A file's long lines scroll in its own box, never widen the copy. */
 .copy-view,
 .copy-files {

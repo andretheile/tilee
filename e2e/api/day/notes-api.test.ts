@@ -104,7 +104,7 @@ describe('who sees an assistant\'s notes', () => {
       const bytes = fs.readFileSync(path.join(file.parentPath, file.name));
       for (const word of [MARK, FILE]) expect(bytes.includes(word), `${word} in ${file.name}`).toBe(false);
     }
-    expect(world.log.join('\n')).not.toMatch(/7731/);
+    expect(world.log.join('\n')).not.toMatch(/heron|emil/i);
   });
 
   it('an answer in another form than the runner\'s is not passed on', async () => {

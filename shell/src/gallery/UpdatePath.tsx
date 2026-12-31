@@ -10,7 +10,7 @@ import { t } from '../i18n/index.ts';
 import type { ContributionRequest, LibraryEntryFull, OwnEntryState, PreparedOffer, ProposalCard, ProposalView } from '../server/index.ts';
 import { EveryoneConsent, ServerConsent } from './Consents.tsx';
 import { CopyView } from './CopyView.tsx';
-import { cardText, ideaOf, proposalError, type CardText } from './idea-card.ts';
+import { cardText, ideaOf, type CardText } from './idea-card.ts';
 import { IdeaCardFields } from './IdeaCardFields.tsx';
 import { contributionStanding, propose } from './proposals.ts';
 import { Failed, Stage } from './Stage.tsx';
@@ -31,8 +31,8 @@ interface Props {
   working: boolean;
   now: number;
   onFix: () => void;
-  /** It is offered. `proposeError`: why it was not proposed as well. */
-  onDone: (proposeError: string | null) => void;
+  /** It is offered. `notProposed`: why it was not proposed as well; null: it was, or was not to be. */
+  onDone: (notProposed: unknown) => void;
 }
 
 /** Last time's card and proposal, where the new version goes to everyone too. */
@@ -63,12 +63,12 @@ export function UpdatePath({ tile, title, shown, prepared, entry, full, loading,
   const go = async () => {
     setBusy(true);
     const made = await server.offer(prepared);
-    let failed: string | null = null;
+    let failed: unknown = null;
     if (made && last) {
       try {
         await propose(made.id, { ...ideaOf(text ?? cardText(last.card), last.card.version, made), ...(await purposeOf(made)) });
       } catch (failure) {
-        failed = proposalError(failure);
+        failed = failure;
       }
     }
     setBusy(false);
@@ -86,7 +86,7 @@ export function UpdatePath({ tile, title, shown, prepared, entry, full, loading,
           <ServerConsent offer={server} blocked={problems} problems={problems} />
         </Stage>
         {last && (
-          <Stage n={3} stage="everyone" state="open" title={t('Version {version} for everyone too', { version })}>
+          <Stage n={3} stage="everyone" state="open" title={t('Version {version} in the gallery for everyone', { version: last.card.version })}>
             <LastCard card={last.card} text={text} onChange={setText} />
             {last.proposal.state !== 'merged' && <p className="share-hint">{t('It takes the place of your proposal that has not ended yet.')}</p>}
             {text && <IdeaCardFields value={text} onChange={setText} nameFixed={last.card.nameFixed} />}
