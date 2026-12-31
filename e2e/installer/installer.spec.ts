@@ -126,7 +126,6 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
 
     // Copies of them go to a folder of this computer, as to one on another disk.
     const copies = fs.mkdtempSync(path.join(os.homedir(), 'Copies of Tilee '));
-    await press(page, 'Done');
     await press(page, 'Choose a place');
     await choose(page, /^Where should copies of your backups go\?/, /^A folder/);
     await fill(page, /^The whole path of the folder/, copies);
