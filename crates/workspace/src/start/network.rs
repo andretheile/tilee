@@ -9,15 +9,16 @@ use std::process::{Command, Stdio};
 
 use super::home_rules::{HOME_RANGES, HomeRules, HomeUser, Range};
 use super::say;
-use super::services::{FENCED, MAIL, PROJECTS};
+use super::services::{ACTIONS, FENCED, MAIL, PROJECTS};
 use crate::agents::CLIS;
 use crate::ids::Account;
 use crate::refusal::{About as _, Refusal, Result};
 
 const NFT: &str = "/usr/sbin/nft";
-/// A project's port at the runner's proxy is this and its number. They lie below the range that the kernel gives
-/// out for connections that go away from here.
+/// A project's port at the runner's proxy is this and its number, and that of an action's user is the other and its
+/// number. They lie below the range that the kernel gives out for connections that go away from here.
 const PROXY: u16 = 4600;
+const PROXY_FOR_ACTIONS: u16 = 4610;
 /// What is no public address, which the runner checks as well before it hands one to the mail helper.
 const CLOSED_V4: &str = "0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.88.99.0/24, \
      192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/4, 240.0.0.0/4";
@@ -44,14 +45,17 @@ pub fn for_a_workspace() -> Result<()> {
     set(Table { name: "board-quiet", keeps: "quiet from the network", chains: vec![(OUT, nothing(uids(&["quiet"])?))] })?;
     set(own_sockets(&uids(&CLIS.map(|cli| cli.user))?))?;
 
-    // A project reaches its own port of the runner's proxy, which looks names up for it, and nobody else can
-    // stand there in the proxy's place.
-    let projects = uids(&PROJECTS)?;
-    let ports: Vec<u16> = (PROXY + 1..).take(projects.len()).collect();
-    let mut rules: Vec<String> = projects.iter().zip(&ports).map(|(uid, port)| format!("meta skuid {uid} ip daddr 127.0.0.1 tcp dport {port} accept")).collect();
-    rules.extend(nothing(projects));
-    rules.push(format!("tcp sport {} ct direction reply meta skuid != {runner} counter drop", one_of(&ports)));
-    set(Table { name: "board-projects", keeps: "the projects' users to the proxy", chains: vec![(OUT, rules)] })?;
+    // Each of these reaches its own port of the runner's proxy, which looks names up for it, and nobody else can stand
+    // there in the proxy's place.
+    let to_the_proxy = |uids: Vec<u32>, above: u16| {
+        let ports: Vec<u16> = (above + 1..).take(uids.len()).collect();
+        let mut rules: Vec<String> = uids.iter().zip(&ports).map(|(uid, port)| format!("meta skuid {uid} ip daddr 127.0.0.1 tcp dport {port} accept")).collect();
+        rules.extend(nothing(uids));
+        rules.push(format!("tcp sport {} ct direction reply meta skuid != {runner} counter drop", one_of(&ports)));
+        vec![(OUT, rules)]
+    };
+    set(Table { name: "board-projects", keeps: "the projects' users to the proxy", chains: to_the_proxy(uids(&PROJECTS)?, PROXY) })?;
+    set(Table { name: "board-actions", keeps: "the users of actions to the proxy", chains: to_the_proxy(uids(&ACTIONS)?, PROXY_FOR_ACTIONS) })?;
 
     // The runner looks the name of a mail server up and hands the helper the address that it checked.
     let mail = Account::of(MAIL)?.uid;

@@ -2,8 +2,9 @@
 //!
 //! They all run as one user, one after another: that user keeps nothing from one to the next, so none can wait for
 //! another's secrets. Those that run by themselves begin once the hub has said how they were before this start. The long
-//! ones that a person starts, the jobs, run beside them as another user.
+//! ones that a person starts, the jobs, run beside them as another user, and so do the actions of tiles.
 
+mod actions;
 mod connect;
 mod declared;
 mod jobs;
@@ -26,6 +27,7 @@ use crate::reports::{Kind, Report, Reports};
 use crate::secrets::News;
 use crate::triggers::Kinds;
 use declared::Tiles;
+pub use actions::Actions;
 pub use declared::{Program, not_startable, secrets as declared_secrets};
 pub use jobs::Jobs;
 pub use readers::{NotProposed, Parts as ReaderParts, Readers, is_in_files};
@@ -175,7 +177,8 @@ pub mod tests {
     use crate::repo::tests::Workspace;
     use crate::reports::Reporter;
     use crate::secrets::Secrets;
-    use crate::users::{User, Users};
+    use crate::settings::StandIns;
+    use crate::users::{Seat, User, Users};
 
     /// The scripts of a workspace, none of which runs before they are kept.
     pub fn scripts(workspace: &Workspace, callers: Callers, secrets: Secrets, hub: &Hub, reports: Reports) -> Scripts {
@@ -190,7 +193,7 @@ pub mod tests {
             database: crate::database::tests::none(hub),
             allowance: crate::allowance::tests::of_nothing(hub),
             launcher: Launcher {
-                writable: Writable::open(&users, &workspace.path(".."), [User::Script, User::Job]).unwrap(),
+                writable: Writable::open(&users, &workspace.path(".."), [User::Script, User::Job].into_iter().chain(Seat::all().map(User::Action))).unwrap(),
                 users,
                 callers,
                 secrets,
@@ -233,6 +236,7 @@ pub mod tests {
             let callers = Callers::default();
             let starter = starter(&workspace, callers.clone(), secrets.clone(), &hub);
             let jobs = Jobs::open(Arc::clone(&starter), workspace.path("../jobs.json"), hub.clone(), log.clone()).unwrap();
+            let actions = Actions::open(Arc::clone(&starter), StandIns::default(), hub.clone(), log.clone()).unwrap();
             let scripts = Scripts::new(starter, hub.clone(), reports.clone(), log);
             let mut reporter = Reporter::new(reports.clone(), hub.clone());
             reporter.add(Kind::Scripts, scripts.report());
@@ -240,6 +244,7 @@ pub mod tests {
             let mut kinds = Kinds::default();
             scripts.answer(&mut kinds);
             jobs.answer(&mut kinds);
+            actions.answer(&mut kinds);
             secrets.answer(&mut kinds);
             let going = vec![tokio::spawn(reporter.send()).abort_handle(), tokio::spawn(scripts.clone().keep(news)).abort_handle()];
             reports.changed(Kind::Draft);

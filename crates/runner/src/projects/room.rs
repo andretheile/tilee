@@ -20,8 +20,8 @@ use tokio::sync::watch;
 use tokio::time::{Instant, timeout_at};
 
 use super::place::SEARCH_PATH;
-use super::proxy::Gate;
 use crate::allowance::Allowance;
+use crate::proxy::Gate;
 use crate::users::{Command, Slot, User, Users};
 
 const HELPER: &str = "/opt/board/runner/exec/board-project";

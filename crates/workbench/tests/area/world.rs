@@ -178,7 +178,8 @@ impl World {
         let request = Request::builder().method(method).uri(path);
         let request = match who {
             As::Person(name) => request.header(header::COOKIE, format!("__Host-board_session={name}")).header(header::ORIGIN, PAGE),
-            As::Workspace(name) => request.header(header::AUTHORIZATION, format!("Bearer bw_{name}")),
+            // Its runner can do what every runner of this version can.
+            As::Workspace(name) => request.header(header::AUTHORIZATION, format!("Bearer bw_{name}")).header("x-board-knows", "intake, scripts, actions"),
             As::Token(token) => request.header(header::AUTHORIZATION, format!("Bearer {token}")),
             As::Nobody => request.header(header::ORIGIN, PAGE),
         };

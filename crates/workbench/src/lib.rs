@@ -3,9 +3,10 @@
 //! So far: refreshing tiles, the addresses at which others send them contents, and the sources that publish tiles and sites;
 //! the secrets that scripts get, connecting a service, connectors, which run some of these scripts at the person's home, and
 //! a person's own scripts; what tiles ask the workspace's database and which of its tables the assistant may write; the
-//! originals that tiles keep, jobs, the mailbox that the assistant reads, how a person wishes their assistants to be,
+//! originals that tiles keep, jobs, what a tile's buttons do, the mailbox that the assistant reads, how a person wishes their assistants to be,
 //! projects of others, and an archive of all tiles.
 
+mod actions;
 mod connectors;
 mod connects;
 mod export;
@@ -51,6 +52,7 @@ pub use sealed::{Limit, PublicKey, Sealed};
 pub use stands::{Refreshed, Stand};
 pub use usage::Usage;
 
+use actions::Actions;
 use connectors::Connectors;
 use connects::Connects;
 use export::Exports;
@@ -79,6 +81,7 @@ pub struct Workbench {
     refreshes: Arc<Refreshes>,
     queries: Arc<Queries>,
     jobs: Arc<Jobs>,
+    actions: Arc<Actions>,
     connects: Arc<Connects>,
     scripts: Arc<Scripts>,
     mailboxes: Arc<Mailboxes>,
@@ -106,6 +109,7 @@ impl Workbench {
         let secrets = Secrets::new(kit, workspaces, boards);
         let queries = Queries::new(kit, workspaces, boards, &secrets);
         let jobs = Jobs::new(kit, workspaces, boards, &secrets);
+        let actions = Actions::new(kit, workspaces, boards, &secrets);
         let connects = Connects::new(kit, workspaces, boards, &secrets);
         let scripts = Scripts::new(kit, workspaces);
         let mailboxes = Mailboxes::new(kit, workspaces, &secrets);
@@ -123,6 +127,7 @@ impl Workbench {
             refreshes,
             queries,
             jobs,
+            actions,
             connects,
             scripts,
             mailboxes,
@@ -180,6 +185,7 @@ impl Workbench {
             refresh::routes(&self.refreshes),
             queries::routes(&self.queries),
             jobs::routes(&self.jobs),
+            actions::routes(&self.actions),
             connects::routes(&self.connects),
             scripts::routes(&self.scripts),
             mailbox::routes(&self.mailboxes),

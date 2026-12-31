@@ -33,6 +33,8 @@ mod own_file;
 mod person;
 #[cfg(target_os = "linux")]
 mod projects;
+
+mod proxy;
 #[cfg(target_os = "linux")]
 mod repo;
 #[cfg(target_os = "linux")]
