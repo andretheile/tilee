@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{Request, header};
-use futures_util::future::select;
+use futures_util::future::{Either, select};
 use futures_util::stream::once;
 use serde_json::{Value, json};
 use tilee_chat::{Conversation, FileShown, HasFiles, Notice, OfferCard, Routine, Standing, Status};
@@ -342,13 +342,17 @@ async fn what_a_workspace_says_is_taken_in_its_order_also_when_it_arrives_slowly
     let hub = Hub::new().await;
     let _runner = hub.runner().await;
     let run = hub.run("assistant", "Hi").await;
-    let (arrives, arrived) = oneshot::channel::<()>();
+    let ((begins, begun), (arrives, arrived)) = (oneshot::channel(), oneshot::channel::<()>());
     let slow = async move {
+        // What it holds is read once it has its turn, and not before.
+        begins.send(()).unwrap();
         arrived.await.unwrap();
         Ok::<_, Infallible>(json!({ "events": [{ "type": "text", "text": "One, " }] }).to_string())
     };
     let slow = Request::post(format!("/api/workspace/runs/{run}/events")).header(header::AUTHORIZATION, "Bearer bw_anna").body(Body::from_stream(once(slow)));
-    let (mut first, mut second) = (pin!(hub.call(slow.unwrap())), pin!(hub.says(&run, json!([{ "type": "text", "text": "two." }]))));
+    let mut first = pin!(hub.call(slow.unwrap()));
+    assert!(matches!(select(&mut first, begun).await, Either::Right((Ok(()), _))));
+    let mut second = pin!(hub.says(&run, json!([{ "type": "text", "text": "two." }])));
     // The second is here in whole, and waits for the first.
     assert!(timeout(Duration::from_millis(100), select(&mut first, &mut second)).await.is_err());
     arrives.send(()).unwrap();

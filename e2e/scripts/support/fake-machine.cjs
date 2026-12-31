@@ -52,6 +52,7 @@ module.exports = (name, dir) => {
   // The release's own scripts.
   if (name === 'up') {
     if (s.faults.includes('up')) refuse('the hub does not start');
+    s.stopped = false;
     s.hub = path.dirname(path.dirname(process.argv[1]));
     save();
     answer('started');
@@ -60,6 +61,30 @@ module.exports = (name, dir) => {
   if (name === 'backup') {
     fs.mkdirSync(args[0], { recursive: true });
     answer('backed up');
+  }
+  if (name === 'copies') {
+    const folder = path.join(path.dirname(path.dirname(process.argv[1])), 'copies');
+    const [command, ...rest] = args;
+    if (command === 'obscure') answer(`obscured-${fs.readFileSync(0, 'utf8').trim()}`);
+    if (command === 'set') {
+      s.given = fs.readFileSync(0, 'utf8');
+      const fails = s.faults.includes('no-place');
+      s.faults = s.faults.filter((fault) => fault !== 'no-place');
+      save();
+      if (fails) refuse('copies: nothing can be kept there: 403 Forbidden');
+      const words = rest.filter((word, at) => !word.startsWith('--') && !['--keep', '--folder'].includes(rest[at - 1]));
+      fs.mkdirSync(folder, { recursive: true });
+      for (const [file, text] of Object.entries({ settings: 'KEEP=7', id: 'aaaaaa', key: 'made-up-key', 'state.json': JSON.stringify({ place: words[0], kept: Number(rest[rest.indexOf('--keep') + 1]) }) })) fs.writeFileSync(path.join(folder, file), text);
+      answer('set');
+    }
+    if (command === 'list') answer(s.copies.map((one) => `${one} 5000000 ${one.startsWith('tilee-aaaaaa') ? 'this' : 'another'} server`).join('\n'));
+    if (command === 'fetch') {
+      s.given = fs.readFileSync(0, 'utf8');
+      save();
+      fs.mkdirSync(rest[1]);
+    }
+    if (command === 'off') for (const file of ['settings', 'state.json']) fs.rmSync(path.join(folder, file));
+    answer('done');
   }
   if (name === 'update-workspaces') answer('', s.faults.includes('in-use') ? 4 : 0);
   if (name === 'ws') {
@@ -80,7 +105,7 @@ module.exports = (name, dir) => {
     }
     // Deleting it all: what is there, by labels and names as Docker finds them, and what of it goes.
     const kept = s.objects[a];
-    if (kept && b === 'ls' && (args.includes('--filter') || a === 'image')) {
+    if (kept && b === 'ls' && (args.includes('--filter') || args.includes('--all') || a === 'image')) {
       const wanted = args.flatMap((arg, at) => (args[at - 1] === '--filter' ? [arg] : []));
       const fits = ([name, labels]) => a === 'image' ? name.split(/[:@]/)[0] === args.at(-1) : wanted.every((filter) => {
         const [, kind, label, value] = /^(label|name)=([^=]+)(?:=(.*))?$/.exec(filter);
@@ -89,7 +114,7 @@ module.exports = (name, dir) => {
       const found = Object.entries(kept).filter(fits);
       if (a === 'image') answer(found.map(([name]) => (name.includes('@') ? `${name.replace('@', '|<none>|')}` : `${name.replace(':', '|')}|<none>`)).join('\n'));
       const shown = args[args.indexOf('--format') + 1];
-      answer(found.map(([name, labels]) => shown.replace(/\{\{\.Names?\}\}/, name).replace(/\{\{\.Label "([^"]+)"\}\}/g, (_, label) => labels[label] ?? '')).join('\n'));
+      answer(found.map(([name, labels]) => shown.replace(/\{\{\.(Names?|ID)\}\}/, name).replace('{{.State}} {{.Status}}', s.stopped ? 'exited Exited (0) 2 minutes ago' : 'running Up 2 minutes (healthy)').replace(/\{\{\.Label "([^"]+)"\}\}/g, (_, label) => labels[label] ?? '')).join('\n'));
     }
     if (kept && b === 'rm') {
       const names = args.slice(2).filter((arg) => arg !== '--force');
@@ -121,8 +146,12 @@ module.exports = (name, dir) => {
       // This program's own container.
       if (format === '{{.Image}}') answer(`sha256:${'5'.repeat(64)}`);
       if (format.includes('docker.sock')) answer(s.socket);
-      const there = { 'board-hub': s.hub !== null, 'board-provisioner': s.hub !== null, 'board-caddy': s.caddy, 'board-tailscale': s.tunnel.running, 'board-ws-ann': s.workspace }[which];
+      const there = { 'board-hub': s.hub !== null, 'board-provisioner': s.hub !== null, 'board-caddy': s.caddy, 'board-tailscale': s.tunnel.running, 'board-ws-ann': s.workspace, 'board-copies': 'board-copies' in s.objects.container }[which];
+      // Several at once, which is how the workspaces are looked at.
+      if (format === '{{.Name}} {{.State.Status}}' && args.length === 4) refuse('"docker container inspect" requires at least 1 argument.');
+      if (format === '{{.Name}} {{.State.Status}}') answer(args.slice(4).map((one) => `/${one} ${s.asleep.includes(one) ? 'exited' : 'running'}`).join('\n'));
       if (!there) refuse(`Error: No such container: ${which}`);
+      if (format.startsWith('{{.State.Status}}')) answer(s.stopped ? 'exited unhealthy' : `running ${s.faults.includes('unhealthy') ? 'unhealthy' : 'healthy'}`);
       if (format.includes('working_dir')) answer(s.hub);
       if (format.includes('Health')) answer(s.faults.includes('unhealthy') ? 'unhealthy' : 'healthy');
       if (format.includes('State.Running')) answer('true');
@@ -133,11 +162,18 @@ module.exports = (name, dir) => {
       if (args.includes('--images')) answer('board-hub:latest\ncaddy:2.11-alpine');
       if (b === 'config' && s.faults.includes('compose')) refuse('service "extra" depends on undefined service "caddy"');
       if (args.includes('down')) s.hub = null;
+      if (b === 'stop') s.stopped = true;
       save();
       answer('');
     }
     if (a === 'logs') answer(s.log);
     if (a === 'restart') answer(args[1]);
+    if (a === 'stop' || a === 'start') {
+      const names = args.slice(1);
+      s.asleep = a === 'stop' ? [...s.asleep, ...names] : s.asleep.filter((one) => !names.includes(one));
+      save();
+      answer(names.join('\n'));
+    }
     // curl beside Caddy or the hub: whether it answers there with a good certificate.
     if (a === 'run' && line.includes('--entrypoint curl')) answer('', s.inside ? 0 : 60);
     if (a === 'run') answer('');
@@ -165,6 +201,14 @@ module.exports = (name, dir) => {
     }
     if (a === 'exec' && args.slice(1, 4).join(' ') === 'board-hub tilee-hub admin') {
       const [command, ...more] = args.slice(4);
+      if (command === 'users' && more[0] === '--json') s.faults.includes('--json') ? refuse('it is given as: users', 2) : answer(JSON.stringify(s.accounts.map((handle) => ({ handle, name: handle, is: 'person', state: s.suspended.includes(handle) ? 'suspended' : 'active', seen: null }))));
+      if (command === 'suspend' || command === 'unsuspend') {
+        if (!s.accounts.includes(more[0])) refuse(`Failed: no account "${more[0]}"`);
+        s.suspended = [...s.suspended.filter((one) => one !== more[0]), ...(command === 'suspend' ? more : [])];
+        save();
+        answer('');
+      }
+      if (command === 'models') s.models === null ? refuse('there is no command models', 2) : answer(JSON.stringify(s.models));
       if (command === 'users') answer(s.accounts.map((one) => `${one}  person`).join('\n'));
       if (command === 'invite' && more[0] === '--handle') {
         const [, handle, anew] = more;

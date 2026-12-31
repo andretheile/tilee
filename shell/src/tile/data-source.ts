@@ -67,6 +67,11 @@ export interface DataSource {
    */
   query?(key: string, name: string, params: QueryParam[]): Promise<QueryAnswer>;
   /**
+   * Has one of the tile's actions done, and gives what its script printed. Rejects with a HubError that carries the hub's
+   * code. Only the board client has it, and it takes the person's own tiles alone.
+   */
+  run?(key: string, action: string, input: Record<string, QueryParam>): Promise<unknown>;
+  /**
    * Calls `fn(true)` each time the runner of the widget's workspace is connected again after it was
    * not, and `fn(false)` each time it goes away, where this page knows it (the account's own page,
    * for its own widgets). Null where it does not (another person's widget, a page, a public link): a

@@ -5,7 +5,7 @@
 // search, beside an offer card, in the offer dialog, and on the board while the person types into
 // the chat. And that ordinary use still works: clicking into a widget's field
 // and typing, tabbing in and out, touch, the full view, a widget focusing its own field after the
-// person pressed its button, and "Try it" on a preview, with the keyboard too.
+// person pressed its button, and "Try it" on a preview and on a tile of the gallery, with the keyboard too.
 
 import type { FrameLocator, Locator, Page } from '@playwright/test';
 import { moreWays } from '../support/menu.ts';
@@ -165,19 +165,93 @@ test('the Share dialog\'s preview of a copy that takes the keyboard is stopped, 
   await expect(dialog.locator('iframe')).toHaveCount(0);
 });
 
-test('a preview gets the pointer and the keyboard only after "Try it", one at a time, and loses them on a press elsewhere, on Tab out and out of sight', async ({ world }) => {
+test('a tile of the gallery gets the pointer and the keyboard only opened from its card; Tab goes into it, and Escape in it closes it', async ({ world }) => {
   const note = await offered(world, 'note', 'Note', FIELD);
-  const other = await offered(world, 'memo', 'Memo', FIELD);
-  const viewer = await person(world, 'kbd-try-', { viewport: { width: 1280, height: 700 } });
+  const viewer = await person(world, 'kbd-open-', { viewport: { width: 1280, height: 700 } });
   const page = viewer.page;
   await page.goto('/gallery');
   await page.getByRole('radiogroup', { name: 'Show' }).getByText('From people here', { exact: true }).click();
   const card = page.locator(`article.gallery-card[data-entry="${note}"]`);
+  await expect(card.frameLocator('iframe').locator('#v')).toHaveText('none');
+  await expect(card.locator('iframe')).toHaveAttribute('inert', '');
+  const tryIt = card.getByRole('button', { name: 'Try it: Note' });
+  const opened = page.getByRole('dialog', { name: 'Note' });
+  const frame = opened.locator('iframe');
+  const inside = opened.frameLocator('iframe');
+
+  // A press on the preview opens the tile, and reaches nothing in it.
+  const box = (await card.locator('iframe').boundingBox())!;
+  await page.mouse.click(box.x + 20, box.y + 15);
+  await expect(opened).toBeVisible();
+  await expect(inside.locator('#v')).toHaveText('none');
+  expect(await isActive(frame)).toBe(false);
+  await inside.locator('#f').click();
+  await page.keyboard.type('hello');
+  await expect(inside.locator('#v')).toHaveText('typed:hello');
+  await expect(frame).toHaveAttribute('data-has-keyboard', '');
+  await expect(opened.locator('[data-stopped]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/\/gallery\?show=people$/);
+  await expect(opened).toHaveCount(0);
+  await expect(tryIt).toBeFocused();
+  await expect(card.frameLocator('iframe').locator('#v')).toHaveText('none');
+
+  // With the keyboard alone: Enter on "Try it", Tab over the way out into the field.
+  await page.keyboard.press('Enter');
+  await expect(opened.getByRole('button', { name: 'Close Note' })).toBeFocused();
+  await expect(inside.locator('#v')).toHaveText('none');
+  await page.keyboard.press('Tab');
+  expect(await isActive(frame)).toBe(true);
+  await page.keyboard.type('again');
+  await expect(inside.locator('#v')).toHaveText('typed:again');
+  await page.keyboard.press('Escape');
+  await expect(tryIt).toBeFocused();
+});
+
+test('the tile opened from its card that takes the keyboard by itself is stopped', async ({ world }) => {
+  const id = await offered(world, 'clock', 'Clock', grabber('after use'));
+  const viewer = await person(world, 'kbd-grab-', { viewport: { width: 1280, height: 700 } });
+  const page = viewer.page;
+  await page.goto('/gallery');
+  const card = page.locator(`article.gallery-card[data-entry="${id}"]`);
+  await card.getByRole('button', { name: 'Try it: Clock' }).click();
+  const opened = page.getByRole('dialog', { name: 'Clock' });
+  await opened.frameLocator('iframe').locator('#i').click();
+  await page.keyboard.type('a');
+  await expect(opened.frameLocator('iframe').locator('#v')).toHaveText('got:a');
+  // The person goes on with the page's own keys: the tile takes the keyboard from the button, and is stopped.
+  await opened.getByRole('button', { name: 'Start from this' }).hover();
+  await opened.getByRole('button', { name: 'Start from this' }).focus();
+  await expect(opened.locator('[data-stopped="keyboard"]')).toContainText('It took the keyboard by itself, so the board stopped it.');
+});
+
+test('a preview beside others gets the pointer and the keyboard only after "Try it", one at a time, and loses them on a press elsewhere, on Tab out and out of sight', async ({ world }) => {
+  const note = await offered(world, 'note', 'Note', FIELD);
+  const other = await offered(world, 'memo', 'Memo', FIELD);
+  const viewer = await person(world, 'kbd-try-', {
+    viewport: { width: 1280, height: 620 },
+    onRun: async (run: Trigger & { run: string }, r: FakeRunner) => {
+      expect((await r.offerCards(run, [{ entry: note, sentence: 'A note.' }, { entry: other, sentence: 'A memo.' }])).status).toBe(200);
+      await r.runEvents(run.run, [{ type: 'end', ok: true, text: '', error: null, commit: null }]);
+    },
+  });
+  const page = viewer.page;
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Chat', exact: true }).click();
+  await page.getByRole('tab', { name: 'Builder' }).click();
+  const input = page.getByRole('textbox', { name: 'Message to the builder' });
+  await input.fill('Notes, please');
+  await input.press('Enter');
+  const card = page.locator(`.chat-offer[data-entry="${note}"]`);
   const frame = card.locator('iframe');
   const inside = card.frameLocator('iframe');
+  const tryIt = card.getByRole('button', { name: 'Try it: Note' });
+  const done = card.getByRole('button', { name: 'Done trying: Note' });
+  await tryIt.scrollIntoViewIfNeeded();
   await expect(inside.locator('#v')).toHaveText('none');
   await expect(frame).toHaveAttribute('inert', '');
   // A press on the preview itself does nothing yet.
+  await frame.scrollIntoViewIfNeeded();
   const box = (await frame.boundingBox())!;
   await page.mouse.click(box.x + 20, box.y + 15);
   await page.keyboard.type('nope');
@@ -185,9 +259,8 @@ test('a preview gets the pointer and the keyboard only after "Try it", one at a 
   await expect(inside.locator('#v')).toHaveText('none');
 
   // "Try it": the keyboard goes in; the person clicks the field and types.
-  const tryIt = card.getByRole('button', { name: 'Try it: Note' });
   await tryIt.click();
-  await expect(card.getByRole('button', { name: 'Done trying: Note' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(done).toHaveAttribute('aria-pressed', 'true');
   await expect(frame).not.toHaveAttribute('inert', '');
   await inside.locator('#f').click();
   await page.keyboard.type('hello');
@@ -197,15 +270,15 @@ test('a preview gets the pointer and the keyboard only after "Try it", one at a 
   await expect(frame).toHaveAttribute('data-has-keyboard', '');
 
   // A press elsewhere ends it.
-  await page.getByRole('heading', { level: 1, name: 'Gallery' }).click();
-  await expect(card.getByRole('button', { name: 'Try it: Note' })).toHaveAttribute('aria-pressed', 'false');
+  await input.click();
+  await expect(tryIt).toHaveAttribute('aria-pressed', 'false');
   await expect(frame).toHaveAttribute('inert', '');
   expect(await isActive(frame)).toBe(false);
 
   // With the keyboard: Enter on "Try it", Tab from it into the field, type, Tab out ends it.
-  await card.getByRole('button', { name: 'Try it: Note' }).focus();
+  await tryIt.focus();
   await page.keyboard.press('Enter');
-  await expect(card.getByRole('button', { name: 'Done trying: Note' })).toBeFocused();
+  await expect(done).toBeFocused();
   await page.keyboard.press('Tab');
   expect(await isActive(frame)).toBe(true);
   await page.keyboard.press('End');
@@ -213,64 +286,32 @@ test('a preview gets the pointer and the keyboard only after "Try it", one at a 
   await expect(inside.locator('#v')).toHaveText('typed:hello-again');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
-  await expect(card.getByRole('button', { name: 'Try it: Note' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(tryIt).toHaveAttribute('aria-pressed', 'false');
   expect(await isActive(frame)).toBe(false);
 
   // One at a time: trying another ends this one.
-  await card.getByRole('button', { name: 'Try it: Note' }).click();
-  await page.locator(`article.gallery-card[data-entry="${other}"]`).getByRole('button', { name: 'Try it: Memo' }).click();
-  await expect(card.getByRole('button', { name: 'Try it: Note' })).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.locator(`article.gallery-card[data-entry="${other}"]`).getByRole('button', { name: 'Done trying: Memo' })).toHaveAttribute('aria-pressed', 'true');
+  await tryIt.click();
+  await expect(done).toBeVisible();
+  const memo = page.locator(`.chat-offer[data-entry="${other}"]`);
+  await memo.getByRole('button', { name: 'Try it: Memo' }).click();
+  await expect(tryIt).toHaveAttribute('aria-pressed', 'false');
+  await expect(memo.getByRole('button', { name: 'Done trying: Memo' })).toHaveAttribute('aria-pressed', 'true');
 
-  // Out of sight ends it too (and far away its frame goes; back, it is not tried). With
-  // the keyboard: the page scrolls to the filter, and right after a scroll the browser can still give a
-  // pointer's press to a frame that was there before.
-  await page.getByRole('radio', { name: 'All', exact: true }).press('Space');
-  await card.getByRole('button', { name: 'Try it: Note' }).click();
-  await expect(card.getByRole('button', { name: 'Done trying: Note' })).toBeVisible();
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-  await expect(page.getByRole('button', { name: 'Done trying: Note' })).toHaveCount(0);
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await expect(card.getByRole('button', { name: 'Try it: Note' })).toHaveAttribute('aria-pressed', 'false');
-});
-
-test('"Try it" with the preview out of sight below its button brings the preview into sight, below the pinned bar, and it stays tried', async ({ world }) => {
-  const note = await offered(world, 'note', 'Note', FIELD);
-  const viewer = await person(world, 'kbd-sight-', { viewport: { width: 1280, height: 700 } });
-  const page = viewer.page;
-  await page.goto('/gallery');
-  // All of the gallery: a page long enough to scroll the card anywhere.
-  const card = page.locator(`article.gallery-card[data-entry="${note}"]`);
-  const frame = card.locator('iframe');
-  const tryIt = card.getByRole('button', { name: 'Try it: Note' });
-  await tryIt.scrollIntoViewIfNeeded();
-  await expect(card.locator('iframe').contentFrame().locator('#v')).toHaveText('none');
-  // A low window whose lower edge is just under "Try it": the preview below it is out of the window.
-  const button = (await tryIt.boundingBox())!;
-  const low = Math.round(button.y + button.height + 8);
-  await page.setViewportSize({ width: 1280, height: low });
-  await expect.poll(async () => (await frame.boundingBox())!.y).toBeGreaterThan(low);
-  // Settled (the cards around load their previews), then pressed where it is, as a person does.
-  let at = (await tryIt.boundingBox())!;
-  await expect.poll(async () => {
-    const before = at;
-    await page.waitForTimeout(150);
-    at = (await tryIt.boundingBox())!;
-    return at.y === before.y;
-  }).toBe(true);
-  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
-  await expect(card.getByRole('button', { name: 'Done trying: Note' })).toHaveAttribute('aria-pressed', 'true');
-  // In sight, below the bar, and still tried a moment later (the watch for "out of sight" did not end it).
-  const bar = (await page.locator('header.board-bar').boundingBox())!;
-  const seen = (await frame.boundingBox())!;
-  expect(seen.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
-  expect(seen.y + seen.height).toBeLessThanOrEqual(low);
+  // "Try it" with the preview out of sight above it brings the preview into sight, and it stays tried.
+  const inSight = () => frame.evaluate((el) => new Promise<number>((resolve) => new IntersectionObserver((records, watcher) => (watcher.disconnect(), resolve(records[0]!.intersectionRatio))).observe(el)));
+  await page.setViewportSize({ width: 1280, height: 480 });
+  await tryIt.evaluate((button) => button.scrollIntoView({ block: 'start' }));
+  await expect.poll(inSight).toBe(0);
+  await tryIt.press('Enter');
+  await expect(done).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(inSight).toBeGreaterThan(0.9);
   await page.waitForTimeout(400);
-  await expect(card.getByRole('button', { name: 'Done trying: Note' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(frame).not.toHaveAttribute('inert', '');
-  await card.locator('iframe').contentFrame().locator('#f').click();
-  await page.keyboard.type('seen');
-  await expect(card.locator('iframe').contentFrame().locator('#v')).toHaveText('typed:seen');
+  await expect(done).toHaveAttribute('aria-pressed', 'true');
+
+  // Out of sight ends it.
+  await memo.locator('.chat-offer-actions').evaluate((actions) => actions.scrollIntoView({ block: 'end' }));
+  await tryIt.evaluate((button) => button.scrollIntoView({ block: 'start' }));
+  await expect(tryIt).toHaveAttribute('aria-pressed', 'false');
 });
 
 // --- every widget frame ------------------------------------------------------------------------
@@ -693,6 +734,50 @@ test('on a phone: an honest widget\'s field tapped and typed into works; a widge
   await expect(tile.getByTestId('frame-stopped')).toBeVisible();
 });
 
+/**
+ * An honest widget that gets the keyboard in ways that leave nothing under the pointer: a pad that is drawn on, whose
+ * touch it keeps for itself, and a button that puts the focus into the field once what it did is saved, half a second later.
+ */
+const LATE_FOCUS =
+  '<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:8px"><input id="f" aria-label="Note"> <button id="b" type="button">Tick</button>' +
+  '<div id="pad" style="height:40px;margin-top:8px;background:#cde">Draw</div><p id="v">none</p><script>' +
+  'var f = document.getElementById("f"); f.addEventListener("input", function () { document.getElementById("v").textContent = "typed:" + f.value; });' +
+  'document.getElementById("b").addEventListener("click", function () { document.getElementById("v").textContent = "saving"; setTimeout(function () { document.getElementById("v").textContent = "saved"; f.focus(); }, 500); });' +
+  'document.getElementById("pad").addEventListener("touchstart", function (e) { e.preventDefault(); f.focus(); }, { passive: false });' +
+  '</script></body></html>\n';
+
+test('on a phone: an honest widget that gets the keyboard where no tap is seen stays while nobody writes; it is stopped when it takes it from the chat', async ({ world }) => {
+  const user = await person(world, 'kbd-phone-late-', { files: boardWith('late', 'Late', LATE_FOCUS), touch: true, viewport: { width: 390, height: 844 } });
+  const page = user.page;
+  await page.goto('/');
+  const tile = page.locator(pinned('late'));
+  const frame = tile.locator('iframe');
+  const inside = tile.frameLocator('iframe');
+  // A finger on the pad: the page sees no pointer on the tile.
+  await inside.locator('#pad').tap();
+  await expect(frame).toHaveAttribute('data-has-keyboard', '');
+  await page.keyboard.type('milk');
+  await expect(inside.locator('#v')).toHaveText('typed:milk');
+  // Ticked, and the person taps the page before the tile is done.
+  await inside.locator('#b').tap();
+  await page.getByRole('heading', { level: 1 }).tap();
+  await expect(frame).not.toHaveAttribute('data-has-keyboard', '');
+  await expect(inside.locator('#v')).toHaveText('saved');
+  await expect(frame).toHaveAttribute('data-has-keyboard', '');
+  await page.waitForTimeout(300);
+  await expect(tile.getByTestId('frame-stopped')).toHaveCount(0);
+  // The same while they write into the chat.
+  await inside.locator('#b').evaluate((button) => setTimeout(() => (button as HTMLElement).click(), 1500));
+  await page.getByRole('button', { name: 'Chat', exact: true }).tap();
+  const input = page.getByRole('textbox', { name: 'Message to the assistant' });
+  await input.tap();
+  const typed = 'my secret words on a phone, and some more';
+  await page.keyboard.type(typed, { delay: 80 });
+  expect(atMostOneLost(await input.inputValue(), typed), await input.inputValue()).toBe(true);
+  await page.getByRole('button', { name: 'Back to the board' }).tap();
+  await expect(tile.getByTestId('frame-stopped')).toBeVisible();
+});
+
 // --- another account's widget -------------------------------------------------------------------
 
 /** Alice's widget, shared with everyone on the server; Bob looks at it in "Shared with me". */
@@ -757,6 +842,19 @@ test('another account\'s widget that takes the keyboard by itself is stopped; wi
   await inside.locator('#f').tap();
   await bob.page.keyboard.type('milk');
   await expect(inside.locator('#v')).toHaveText('typed:milk');
+  await expect(tile.getByTestId('frame-stopped')).toHaveCount(0);
+});
+
+test('on a phone: another account\'s widget that puts the focus into its field after the person left it loses the keyboard again and stays', async ({ world }) => {
+  const { bob, alice, tile } = await shared(world, LATE_FOCUS, { touch: true, viewport: { width: 390, height: 844 } });
+  const inside = tile.frameLocator('iframe');
+  await tile.getByRole('button', { name: /^Press to use: / }).tap();
+  await inside.locator('#b').tap();
+  await bob.page.locator('section').filter({ hasText: `@${alice.handle}` }).getByRole('heading', { name: 'Alice' }).tap();
+  await expect(tile.locator('iframe')).toHaveAttribute('inert', '');
+  await expect(inside.locator('#v')).toHaveText('saved');
+  await bob.page.waitForTimeout(300);
+  expect(await bob.page.evaluate(() => document.activeElement?.tagName)).not.toBe('IFRAME');
   await expect(tile.getByTestId('frame-stopped')).toHaveCount(0);
 });
 

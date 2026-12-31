@@ -121,13 +121,45 @@ sequenceDiagram
 
 When the tile changed in the meantime, the file is read again against what it holds then. A run of the assistant can ask for the same with `bin/board data propose <tile> --file <path>`, and it waits for the same yes.
 
-## 5. A rule of what must fit
+## 5. A button of a tile does something
+
+A tile can have buttons that change something at a service on the internet, such as the volume of the kitchen's speaker (`actions` in its `widget.json`).
+
+```mermaid
+sequenceDiagram
+    actor Owner as Owner's page
+    participant Tile
+    participant Hub
+    participant Runner
+    participant Script as Tile's script, as user "action1"
+    participant Out as Music service
+
+    Note over Owner,Hub: once: the owner sees which actions, hosts and keys, and allows them
+    Owner->>Tile: presses a button
+    Tile->>Owner: board.run("volume", { percent: 40 })
+    Owner->>Hub: POST, with the session: only after a press in that tile
+    Hub->>Hub: the owner? allowed? the values as declared? not too often?
+    Hub-->>Runner: request: this action, and what was allowed
+    Runner->>Script: starts it, with the keys that were allowed
+    Script->>Out: through a proxy that knows the allowed hosts alone
+    Script-->>Runner: prints the answer
+    Runner->>Hub: the answer, without a value of a key in it
+    Hub-->>Owner: to the tile that asked, and nowhere else
+```
+
+**The yes** is asked for once. It holds as long as the tile asks for no more: another action, host or key, or an action that only read before and now changes something, is asked for again. The runner compares what it is about to run with the same yes, so a script changed between the two gets nothing more. One press in the tile's menu switches all of it off.
+
+**What only reads** (`"reads": true`) the tile may ask for without a press, while its owner looks at it. Out of view, or while the workspace is away, it waits. What changes something goes on only within seconds of a press in the tile.
+
+**Nothing happens later.** An action that cannot run now is refused, and an answer is stored nowhere. Whoever the tile is shared with has neither the buttons nor what they tell, and no agent, routine or app reaches those routes.
+
+## 6. A rule of what must fit
 
 A person tells the assistant "every match has four cars". It makes a rule of that, a small piece of data in a fixed form (`bin/board rule add`). The hub checks it once, and the page shows the sentence, what the rule reads in the page's own words, and what it finds. It counts from the person's "Watch this".
 
 From then on the hub hears every change of the tiles the rule reads and checks it a few seconds later, and at midnight. No agent and no workspace runs for it. What does not fit is a line in Today. A rule that can no longer be checked, because a share ended for example, says so in a notice instead. A rule is about the entries of a list. With `every` it is about days as well, each of which must have one, so that a day nobody has entered is found too.
 
-## 6. What the assistant noted
+## 7. What the assistant noted
 
 Notes are Markdown pages in the workspace's `memory/`, a folder for each chat: a title, a kind, facts with where each comes from, and links. The assistant writes them with `bin/board notes`, which gives every fact a lasting mark. The hub keeps none of them, but for copies of what the person shows to others.
 
@@ -157,7 +189,7 @@ sequenceDiagram
 
 When the owner corrects such a note on the page, the copy follows. What an assistant changed is found by its hash, and the page asks. After each run, and when a workspace is back, the hub looks whether what is shown still exists, and takes away what does not. What the other person links to it is a line in their own notes. [More for operators](../operator-guide.md#notes-shown-to-others).
 
-## 7. A workspace falls asleep and wakes
+## 8. A workspace falls asleep and wakes
 
 Most of a server's memory is workspaces that are awake, so one stops when nothing needs it.
 
@@ -180,7 +212,7 @@ sequenceDiagram
 
 A page, a message, a routine or a refresh that is due, or a question of a viewer's that the hub cannot answer from what it holds starts it again. If the memory for workspaces is used up, the one that has been without an open page the longest is stopped first. A workspace on its person's own computer never sleeps.
 
-## 8. A tile goes to somebody on another server
+## 9. A tile goes to somebody on another server
 
 ```mermaid
 sequenceDiagram
@@ -205,7 +237,7 @@ sequenceDiagram
 
 The owner's server decides at every `read`. When the owner stops, it answers `gone` from that moment. [Between servers](../between-servers.md) has every message and every check.
 
-## 9. The hub starts again
+## 10. The hub starts again
 
 After an update, a crash or a power cut:
 

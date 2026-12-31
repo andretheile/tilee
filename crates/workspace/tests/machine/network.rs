@@ -30,6 +30,8 @@ fn an_assistants_commands_and_a_projects_reach_no_network() {
             ("quiet", false),
             ("project1", false),
             ("projcmd2", false),
+            ("action1", false),
+            ("action2", false),
             ("intake", false),
             ("browser", false),
             ("imap", false),
@@ -50,6 +52,18 @@ fn a_project_reaches_its_own_port_of_the_runner_and_nobody_else_there() {
     assert_eq!(container.connect("project1", "127.0.0.1:4601"), "uid 1001");
     assert_eq!(container.connect("project2", "127.0.0.1:4601"), "ConnectionRefused");
     assert_eq!(container.connect("project2", "127.0.0.1:4602"), "TimedOut");
+}
+
+#[test]
+#[ignore = "needs root"]
+fn an_action_reaches_its_own_port_of_the_runner_and_nobody_else_there() {
+    let container = Container::workspace();
+    container.serve("runner", "127.0.0.1:4611");
+    container.serve("work", "127.0.0.1:4612");
+    assert_eq!(container.connect("action1", "127.0.0.1:4611"), "uid 1001");
+    assert_eq!(container.connect("action2", "127.0.0.1:4611"), "ConnectionRefused");
+    assert_eq!(container.connect("project1", "127.0.0.1:4611"), "ConnectionRefused");
+    assert_eq!(container.connect("action2", "127.0.0.1:4612"), "TimedOut");
 }
 
 #[test]

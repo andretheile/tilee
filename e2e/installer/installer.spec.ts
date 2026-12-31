@@ -35,6 +35,7 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
   const { installer, address, ended, page: opened } = await opens(context, IMAGES ? { TILEE_SERVER_IMAGE: 'board-server:latest', TILEE_IMAGES: 'here' } : {});
   let page = opened;
   try {
+    await expect(page.getByRole('heading', { name: 'Set up Tilee' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Go on' })).toBeVisible();
     windows('opened');
     await press(page, 'Go on');
@@ -58,8 +59,8 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
 
     // That link gets lost before anybody has used it, and is made anew: the way in that it shows then, in the same browser.
     await expect(open).toBeVisible();
-    await press(page, 'What else you can do');
-    await choose(page, /^Your Tilee .* You have no account there yet\. What next\?$/, /^Make my own account/);
+    await press(page, 'To the overview');
+    await press(page, 'Show my link');
     await expect(page.getByText(/^This link is your own way in: .* An earlier one leads nowhere now\.$/)).toBeVisible(minutes(2));
     const inBrowser = IN_WINDOW ? context.newPage() : context.waitForEvent('page');
     await open.last().click();
@@ -68,7 +69,7 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
       // The person's own browser has it now, and this one after it.
       await board.goto((await open.last().getAttribute('href'))!);
       windows('the link');
-      expect(page.url()).toBe(address);
+      expect(page.url().replace('?tab=overview', ''), 'its own window still shows the program').toBe(address);
       expect(OWN_PLACE.every(fs.existsSync), 'it is in the Start menu').toBe(true);
     }
     await board.getByLabel('Your name').fill('Mira');
@@ -78,28 +79,77 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     await board.getByRole('button', { name: 'Go to my board' }).click();
     await expect(board.locator('.account-button')).toBeVisible(minutes(2));
 
-    // Later on, the same program looks after it.
-    await press(page, 'What else you can do');
-    await choose(page, /^Your Tilee .* is at http:\/\/localhost:4400\. What next\?$/, 'Check whether everything works');
+    // Later on, the same program looks after it, each thing in its tab.
+    await press(page, 'Done');
+    await expect(page.getByRole('heading', { name: 'Your Tilee runs' })).toBeVisible();
+    await expect(page.getByText('You have no account there yet, mira.'), 'it sees that there is one now').toBeHidden(minutes(1));
+    await press(page, 'Check everything');
     await expect(page.getByText(/^✓ The server runs/)).toBeVisible(minutes(2));
     await expect(page.getByText('✓ Workspaces are made by themselves')).toBeVisible(minutes(2));
-    await press(page, 'What else you can do');
-    await choose(page, /What next\?$/, 'Back up now');
+    await press(page, 'Done');
+
+    await press(page, 'People');
+    await expect(page.locator('summary', { hasText: 'mira' })).toHaveText(/runs this Tilee, awake/, minutes(2));
+    await press(page, 'Invite somebody');
+    await expect(open).toHaveAttribute('href', /^http:\/\/localhost:4400\/./, minutes(2));
+    await press(page, 'Done');
+
+    await press(page, 'Settings');
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Our Tilee');
+    await press(page, 'Save');
+    await expect(page.getByRole('status')).toHaveText('Saved.', minutes(5));
+    await expect(async () => {
+      await board.goto('http://localhost:4400/', { timeout: 10_000 });
+      await expect(board).toHaveTitle(/Our Tilee/, { timeout: 3000 });
+    }).toPass(minutes(2));
+
+    await press(page, 'Logs');
+    await expect(page.getByRole('log')).toContainText('hub, server mode', minutes(1));
+
+    await press(page, 'Overview');
+    await press(page, 'Stop');
+    await expect(page.getByRole('heading', { name: 'Your Tilee is stopped' })).toBeVisible(minutes(3));
+    expect(await fetch('http://localhost:4400/').then(() => true, () => false), 'nobody gets in').toBe(false);
+    await press(page, 'Start');
+    await expect(page.getByRole('heading', { name: 'Your Tilee runs' })).toBeVisible(minutes(5));
+    await expect(async () => {
+      await board.goto('http://localhost:4400/', { timeout: 10_000 });
+      await expect(board.locator('.account-button')).toBeVisible({ timeout: 10_000 });
+    }).toPass(minutes(2));
+
+    await press(page, 'Backups');
+    await press(page, 'Back up now');
     await expect(page.getByText(/^The backup is in /)).toBeVisible(minutes(5));
     const backups = path.join(os.homedir(), 'Tilee Backups');
     expect(fs.readdirSync(backups).some((name) => fs.statSync(path.join(backups, name)).size > 10_000)).toBe(true);
+    await expect(page.getByRole('listitem').filter({ hasText: '.tar' })).not.toHaveCount(0);
 
-    // And takes all of it away again, but the backups and Docker.
-    await press(page, 'What else you can do');
-    await choose(page, /What next\?$/, 'Remove Tilee completely');
+    // Copies of them go to a folder of this computer, as to one on another disk.
+    const copies = fs.mkdtempSync(path.join(os.homedir(), 'Copies of Tilee '));
+    await press(page, 'Choose a place');
+    await choose(page, /^Where should copies of your backups go\?/, /^A folder/);
+    await fill(page, /^The whole path of the folder/, copies);
+    await fill(page, /^How many copies stay there\?/, '2');
+    await expect(page.getByText(/^This key opens the copies\./)).toBeVisible(minutes(5));
+    await press(page, 'I have it in another place');
+    await expect(page.getByText('It has arrived.')).toBeVisible(minutes(5));
+    const copied = () => fs.readdirSync(copies).filter((name) => name.endsWith('.tar.age'));
+    expect(copied()).toHaveLength(1);
+    await press(page, 'Done');
+    await expect(page.getByText(/; the newest 2 stay$/)).toBeVisible(minutes(1));
+
+    // And takes all of it away again, but the backups, their copies and Docker.
+    await press(page, 'Settings');
+    await press(page, 'Remove Tilee completely');
     await expect(page.getByText(/^This deletes your Tilee from this machine, for good: .* \(mira\)/)).toBeVisible(minutes(2));
     await deletes(page);
     await nothingIsLeft();
     expect(fs.readdirSync(backups)).not.toEqual([]);
+    expect(copied()).toHaveLength(1);
 
     await closes(page);
     if (!IN_WINDOW) await expect(page.getByText('You can close this page.')).toBeVisible();
-    await ended;
+    await ended();
     if (IN_WINDOW) await expect.poll(() => OWN_PLACE.filter(fs.existsSync), minutes(1)).toEqual([]);
   } finally {
     installer.kill();
@@ -120,8 +170,12 @@ test('a computer with an earlier release gets the newest setup, which can take a
     await choose(before.page, 'Is that right?', 'Yes');
     if (IN_WINDOW) await goesAsideAndComesBack(before.page, before.installer.pid!);
     await expect(before.page.getByRole('link', { name: 'Open' })).toBeVisible(minutes(15));
-    await closes(before.page);
-    await before.ended;
+    // Whoever has no use for it now closes it as any other page or window, and it ends. The link comes before the last
+    // sentences, and until those are there something is still at work.
+    await expect(before.page.getByRole('button', { name: 'To the overview' })).toBeVisible(minutes(1));
+    if (IN_WINDOW) closesWindow(before.installer.pid!);
+    else await before.page.close();
+    await before.ended();
   } finally {
     before.installer.kill();
   }
@@ -129,13 +183,24 @@ test('a computer with an earlier release gets the newest setup, which can take a
 
   const { installer, page, ended } = await opens(context, {});
   try {
-    // It begins with that by itself.
-    await choose(page, /^Your Tilee 0\.6\.8 is at http:\/\/localhost:4400\./, 'Remove Tilee completely');
+    // The setup of a release before 0.6.16 cannot say how the server is, and has a menu in place of the tabs. That can
+    // change while somebody looks at it, as soon as the newest one is there.
+    const [settings, goesOn] = ['Settings', 'Go on'].map((name) => page.getByRole('button', { name, exact: true }));
+    await expect(async () => {
+      if (await settings!.isVisible()) {
+        await settings!.click();
+        await page.getByRole('button', { name: 'Remove Tilee completely' }).click({ timeout: 5_000 });
+      } else {
+        if (await goesOn!.isVisible()) await goesOn!.click();
+        await page.getByRole('group', { name: /^Your Tilee 0\.6\.8 is at http:\/\/localhost:4400\./ }).getByRole('button', { name: 'Remove Tilee completely' }).click(minutes(3));
+      }
+      await expect(page.getByRole('group', { name: 'Back up before that?' })).toBeVisible();
+    }).toPass(minutes(8));
     expect(inDocker('image', 'inspect', '--format', '{{index .Config.Labels "org.opencontainers.image.version"}}', `${image}:latest`).trim()).not.toBe('0.6.8');
     await deletes(page);
     await nothingIsLeft();
     await closes(page);
-    await ended;
+    await ended();
   } finally {
     installer.kill();
   }
@@ -150,7 +215,8 @@ async function opens(context: BrowserContext, images: Record<string, string>) {
     installer.stdout.once('data', (line: Buffer) => said(line.toString().trim()));
     installer.once('exit', (code) => failed(new Error(`the installer ended with ${code}`)));
   });
-  const ended = new Promise((done) => installer.once('exit', done));
+  // With a limit of its own, so that one that stays is seen here and not at the end of all the time there is.
+  const ended = () => expect.poll(() => installer.exitCode ?? installer.signalCode, { message: 'the program ends', timeout: 60_000 }).not.toBeNull();
   const page = IN_WINDOW ? await inWindow(address) : await context.newPage();
   if (!IN_WINDOW) await page.goto(address);
   return { installer, address, ended, page };
@@ -167,7 +233,8 @@ async function deletes(page: Page): Promise<void> {
   await choose(page, 'Back up before that?', 'No backup');
   await fill(page, /^This cannot be undone\. Type DELETE/, 'DELETE');
   await expect(page.getByText('Your Tilee is deleted.')).toBeVisible(minutes(5));
-  await expect(page.getByRole('button', { name: 'Set it up anew' })).toBeVisible();
+  // The images of the program go once the last of its containers has ended.
+  await expect(page.getByRole('button', { name: 'Set it up anew' })).toBeVisible(minutes(3));
 }
 
 /** The volume of the program that did it goes a moment after it. */
@@ -202,15 +269,17 @@ const OWN_PLACE = IN_WINDOW
   ? [path.join(process.env.LOCALAPPDATA!, 'Programs', 'Tilee Server'), path.join(process.env.APPDATA!, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Tilee Server.lnk')]
   : [];
 
+/** As the button at its corner does. */
+const closesWindow = (program: number) => itsWindow(program, '[Tilee.Windows]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)');
+
 /** Closed while something is at work, the window is only in the taskbar, and opened once more it is the same one. */
 async function goesAsideAndComesBack(page: Page, program: number): Promise<void> {
   await expect(page.getByText(/^You can put this window aside/)).toBeVisible();
-  // As the button at its corner does.
-  itsWindow(program, '[Tilee.Windows]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)');
+  closesWindow(program);
   const isAside = () => itsWindow(program, '[Tilee.Windows]::IsIconic($window)');
   await expect.poll(isAside, { message: 'it is put aside' }).toBe('True');
   windows('put aside');
-  execFileSync(PROGRAM);
+  execFileSync(PROGRAM, { timeout: 60_000 });
   await expect.poll(isAside, { message: 'it is there again' }).toBe('False');
 }
 
@@ -241,13 +310,16 @@ public static IntPtr Of(uint program) {
 '@
 $window = [Tilee.Windows]::Of(${program})
 if ($window -eq [IntPtr]::Zero) { 'no window' } else { ${asks} }`;
-  return execFileSync('powershell.exe', ['-NoProfile', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { encoding: 'utf8' }).trim();
+  return execFileSync('powershell.exe', ['-NoProfile', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 60_000 }).trim();
 }
 
-/** What Docker says. On Linux the session of this test is from before its person was allowed to use it. */
+/**
+ * What Docker says. On Linux the session of this test is from before its person was allowed to use it. The images take a
+ * Mac of GitHub's four to six minutes.
+ */
 function inDocker(...words: string[]): string {
   const command = [...(process.platform === 'linux' ? ['sudo'] : []), DOCKER, ...words];
-  return execFileSync(command[0]!, command.slice(1), { encoding: 'utf8' });
+  return execFileSync(command[0]!, command.slice(1), { encoding: 'utf8', timeout: 15 * 60_000, killSignal: 'SIGKILL' });
 }
 
 /** Docker is there, or gets there, up to the first question; and then the images are, which a release would fetch. */
@@ -280,12 +352,12 @@ function windows(when: string): string {
   const screen = test.info().outputPath(`${when}.png`);
   const looks = {
     darwin: () => {
-      execFileSync('/usr/sbin/screencapture', ['-x', screen]);
+      execFileSync('/usr/sbin/screencapture', ['-x', screen], { timeout: 20_000 });
       return execFileSync('/usr/bin/osascript', ['-e', 'tell application "System Events" to get name of windows of (processes whose background only is false)'], { timeout: 20_000 });
     },
     win32: () => {
       const picture = `Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [System.Windows.Forms.SystemInformation]::VirtualScreen; $p = New-Object System.Drawing.Bitmap $b.Width, $b.Height; [System.Drawing.Graphics]::FromImage($p).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $p.Save('${screen}')`;
-      return execFileSync('powershell.exe', ['-NoProfile', '-Command', `${picture}; Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ': ' + $_.MainWindowTitle }`]);
+      return execFileSync('powershell.exe', ['-NoProfile', '-Command', `${picture}; Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ': ' + $_.MainWindowTitle }`], { timeout: 60_000 });
     },
   }[process.platform as string];
   if (!looks) return '';

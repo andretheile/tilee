@@ -1,11 +1,13 @@
-//! The way out of a project's programs.
+//! The way out of the programs that reach only what their person agreed to: a project's, and what a tile's actions run.
 //!
-//! The packet filter of the workspace lets each project's user reach one port of this machine alone, which is that user's
-//! own one here. So whatever the project's code does, it comes only this way, and gets only a connection to a host that
-//! is open to it now, at a public address, for HTTPS. While the runner itself has a step of the project done, such as a
-//! build, only that step's hosts are open, for at most so many bytes.
+//! The packet filter of the workspace lets the user of each reach one port of this machine alone, which is that user's own
+//! one here. So whatever the code does, it comes only this way, and gets only a connection to a host that is open to it
+//! now, at a public address, for HTTPS. While the runner itself has a step of a project done, such as a build, only that
+//! step's hosts are open, for at most so many bytes, and an action's are only while it runs.
 
+use std::collections::BTreeMap;
 use std::convert::Infallible;
+use std::fmt;
 use std::io;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering::Relaxed;
@@ -23,12 +25,13 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use tokio::time::{Instant, sleep, sleep_until, timeout};
 
-use crate::users::Slot;
+use crate::users::{Seat, Slot};
 
-/// The port of a slot is as many above this one as its number, which the packet filter names too
-/// (`tilee_workspace::start`).
-const PORTS: u16 = 4600;
-/// So many connections of a slot are there at once. One more is closed.
+/// The port of a project's slot is as many above this one as its number, and that of an action's seat as many above the
+/// other. The packet filter names them too (`tilee_workspace::start`).
+const PROJECTS: u16 = 4600;
+const ACTIONS: u16 = 4610;
+/// So many connections of one user are there at once. One more is closed.
 const AT_ONCE: usize = 64;
 /// So many of them look for their host at once. The others wait for that.
 const LOOKING: usize = 8;
@@ -41,7 +44,14 @@ const CONNECTING: Duration = Duration::from_secs(30);
 /// A connection on which nothing goes either way ends after this time.
 const IDLE: Duration = Duration::from_secs(120);
 
-/// What the programs of one slot reach now. A copy of it is the same one.
+/// Whose programs go this way.
+#[derive(Clone, Copy, Debug)]
+pub enum Whose {
+    Project(Slot),
+    Tile(Seat),
+}
+
+/// What the programs of one user reach now. A copy of it is the same one.
 #[derive(Clone, Default)]
 pub struct Gate(Arc<Mutex<Open>>);
 
@@ -96,19 +106,45 @@ impl Through {
     }
 }
 
-/// Where the programs of a slot find it.
-pub fn address(slot: Slot) -> String {
-    format!("http://127.0.0.1:{}", port(slot))
+impl Whose {
+    /// Where its programs find it.
+    pub fn address(self) -> String {
+        format!("http://127.0.0.1:{}", self.port())
+    }
+
+    const fn port(self) -> u16 {
+        match self {
+            Self::Project(slot) => PROJECTS + slot.number() as u16,
+            Self::Tile(seat) => ACTIONS + seat.number() as u16,
+        }
+    }
+
+    /// What tells its programs of it, whatever language they are in. `authority`: a test's, which signed what stands in for
+    /// the hosts out there.
+    pub fn variables(self, authority: Option<&str>) -> BTreeMap<String, String> {
+        let mut env = BTreeMap::new();
+        for name in ["HTTPS_PROXY", "HTTP_PROXY"] {
+            env.extend([name.to_owned(), name.to_ascii_lowercase()].map(|name| (name, self.address())));
+        }
+        env.extend(["NO_PROXY", "no_proxy"].map(|name| (name.to_owned(), String::new())));
+        env.insert("NODE_USE_ENV_PROXY".to_owned(), "1".to_owned());
+        if let Some(authority) = authority {
+            env.extend(["SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE"].map(|name| (name.to_owned(), authority.to_owned())));
+        }
+        env
+    }
 }
 
-const fn port(slot: Slot) -> u16 {
-    PORTS + slot.number() as u16
+impl fmt::Display for Whose {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(if matches!(self, Self::Project(_)) { "project" } else { "tile" })
+    }
 }
 
-/// The proxy of one slot.
+/// The proxy of one user.
 #[derive(Clone)]
 pub struct Proxy {
-    slot: Slot,
+    whose: Whose,
     gate: Gate,
     net: Net,
     log: Log,
@@ -133,16 +169,16 @@ const FORBIDDEN: &str = "403 Forbidden";
 const BAD_GATEWAY: &str = "502 Bad Gateway";
 
 impl Proxy {
-    pub fn new(slot: Slot, gate: Gate, net: Net, log: Log) -> Self {
-        Self { slot, gate, net, log, looking: Arc::new(Semaphore::new(LOOKING)), new: Arc::new(Mutex::new((TOGETHER, Instant::now()))) }
+    pub fn new(whose: Whose, gate: Gate, net: Net, log: Log) -> Self {
+        Self { whose, gate, net, log, looking: Arc::new(Semaphore::new(LOOKING)), new: Arc::new(Mutex::new((TOGETHER, Instant::now()))) }
     }
 
-    /// Serves the slot for as long as this is held.
+    /// Serves its programs for as long as this is held.
     pub async fn keep(self) -> Infallible {
-        match TcpListener::bind(("127.0.0.1", port(self.slot))).await {
+        match TcpListener::bind(("127.0.0.1", self.whose.port())).await {
             Ok(listener) => self.serve(listener).await,
             Err(error) => {
-                self.log.error("projects.proxy-failed", &[("slot", &self.slot), ("error", &error), ("effect", &"its project reaches no host")]);
+                self.log.error("proxy.failed", &[("of", &self.whose), ("port", &self.whose.port()), ("error", &error), ("effect", &"it reaches no host")]);
                 std::future::pending().await
             }
         }
@@ -173,7 +209,7 @@ impl Proxy {
         let wanted = wanted(&head);
         let connected = match &wanted {
             Ok(host) => self.connect(host, &through).await,
-            Err(status) => Err(no(status, if *status == FORBIDDEN { "only port 443" } else { "A project reaches its hosts over https only, through CONNECT." })),
+            Err(status) => Err(no(status, if *status == FORBIDDEN { "only port 443" } else { "The hosts are reached over https only, through CONNECT." })),
         };
         match connected {
             Ok(mut server) => {
@@ -183,7 +219,7 @@ impl Proxy {
             }
             Err(No { status, why, logged }) => {
                 if let (Some(reason), Ok(host)) = (logged, &wanted) {
-                    self.log.info("projects.proxy-refused", &[("slot", &self.slot), ("host", &first(host, 100)), ("reason", &reason)]);
+                    self.log.info("proxy.refused", &[("of", &self.whose), ("port", &self.whose.port()), ("host", &first(host, 100)), ("reason", &reason)]);
                 }
                 let _ = client.write_all(format!("HTTP/1.1 {status}\r\ncontent-type: text/plain\r\nconnection: close\r\n\r\n{why}\n").as_bytes()).await;
             }
@@ -195,7 +231,7 @@ impl Proxy {
             return Err(No { logged: Some("too many connections a minute"), ..no("429 Too Many Requests", format!("at most {A_MINUTE} connections a minute")) });
         }
         if !through.hosts.iter().any(|open| open.is_for(host)) {
-            return Err(No { logged: Some("not on its list"), ..no(FORBIDDEN, format!("{host} is not on this project's list of hosts")) });
+            return Err(No { logged: Some("not on its list"), ..no(FORBIDDEN, format!("{host} is not on this {}'s list of hosts", self.whose)) });
         }
         if through.is_used_up() {
             return Err(no(FORBIDDEN, "this step has moved as much as it may"));
@@ -320,7 +356,7 @@ mod tests {
         });
         let (gate, listener) = (Gate::default(), TcpListener::bind("127.0.0.1:0").await.unwrap());
         let at = listener.local_addr().unwrap();
-        tokio::spawn(Proxy::new(Slot::all().next().unwrap(), gate.clone(), net, Log::new(Box::new(drop))).serve(listener));
+        tokio::spawn(Proxy::new(Whose::Project(Slot::all().next().unwrap()), gate.clone(), net, Log::new(Box::new(drop))).serve(listener));
         (gate, at)
     }
 

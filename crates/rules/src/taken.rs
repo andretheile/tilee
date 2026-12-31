@@ -256,6 +256,9 @@ fn judge_manifest(text: &str, vouched: impl Fn(&str) -> bool) -> Result<Map<Stri
     if has("queries") {
         return Err("widget.json declares queries, which an entry may not have");
     }
+    if has("actions") {
+        return Err("widget.json declares actions, which an entry may not have yet");
+    }
     if has("intake") {
         return Err("widget.json declares a script that reads files (intake), which an entry may not have yet");
     }
@@ -435,6 +438,7 @@ mod tests {
         for (fields, more, why) in [
             (json!({ "queries": { "a": { "sql": "select 1" } } }), vec![], "queries"),
             (json!({ "project": "coach", "queries": {} }), vec![], "queries"),
+            (json!({ "actions": { "command": "./action.mjs" } }), vec![], "actions"),
             (json!({ "intake": {} }), vec![], "reads files"),
             (json!({ "kind": "embed" }), vec![], "an embed"),
             (json!({ "embed": { "url": "https://example.org" } }), vec![], "an embed"),

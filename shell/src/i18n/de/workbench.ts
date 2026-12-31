@@ -13,6 +13,38 @@ export const workbench = {
     'Dieser Job wurde geändert, nachdem er angezeigt wurde. Sieh dir an, was er jetzt ausführt, und starte ihn dann neu.',
   'This request waited more than 24 hours and has ended. Ask the builder again if you still want it.':
     'Diese Anfrage hat mehr als 24 Stunden gewartet und ist abgelaufen. Frag den Builder nochmal, wenn du sie noch willst.',
+  // --- What the buttons of a tile do outside of it --------------------------------------------------
+  'The buttons of tiles need an update of this server first. Ask your administrator.':
+    'Für Knöpfe in Kacheln braucht dieser Server zuerst ein Update. Frag deinen Admin.',
+  'The buttons of tiles need an update of your AI first.': 'Für Knöpfe in Kacheln braucht deine KI zuerst ein Update.',
+  'This tile asks for something else now than what you saw. Look at it again.':
+    'Diese Kachel verlangt jetzt etwas anderes, als du gesehen hast. Sieh es dir nochmal an.',
+  'This tile has no such buttons any more.': 'Diese Kachel hat keine solchen Knöpfe mehr.',
+  'What the buttons of “{title}” may do': 'Was die Knöpfe von „{title}“ dürfen',
+  'What its buttons may do…': 'Was ihre Knöpfe dürfen…',
+  'Its buttons work': 'Ihre Knöpfe gehen',
+  'Switched off, the buttons of this tile do nothing outside of Tilee':
+    'Ausgeschaltet tun die Knöpfe dieser Kachel nichts außerhalb von Tilee',
+  'Switch the buttons off': 'Knöpfe ausschalten',
+  'The buttons of this tile wait for your yes.': 'Die Knöpfe dieser Kachel warten auf dein Ja.',
+  'This tile asks for more than you allowed. Its buttons wait for your yes.':
+    'Diese Kachel verlangt mehr, als du erlaubt hast. Ihre Knöpfe warten auf dein Ja.',
+  'You switched them off {when}.': 'Du hast sie {when} ausgeschaltet.',
+  'You allowed this {when}.': 'Du hast das {when} erlaubt.',
+  'This tile asks for more than you allowed. Until you allow it again its buttons do nothing.':
+    'Diese Kachel verlangt mehr, als du erlaubt hast. Bis du es wieder erlaubst, tun ihre Knöpfe nichts.',
+  'This tile has buttons that do something outside of Tilee. They do nothing until you allow them.':
+    'Diese Kachel hat Knöpfe, die etwas außerhalb von Tilee tun. Bis du sie erlaubst, tun sie nichts.',
+  'They may do this': 'Das dürfen sie',
+  'New#action': 'Neu',
+  '{name} (new)': '{name} (neu)',
+  'also by itself, while you look at the tile': 'auch von selbst, solange du die Kachel ansiehst',
+  'Your keys that go along: {names}': 'Diese Schlüssel von dir gehen mit: {names}',
+  'None of your keys goes along.': 'Keiner deiner Schlüssel geht mit.',
+  'Only you can press them. Whoever you share the tile with sees neither the buttons nor their answers.':
+    'Nur du kannst sie drücken. Wer die Kachel von dir geteilt bekommt, sieht weder die Knöpfe noch ihre Antworten.',
+  'You are asked again when an action, a key or an address is added, but not when the tile gets a new look or a repaired script. What a key allows at a service, a script can do there.':
+    'Du wirst wieder gefragt, wenn eine Aktion, ein Schlüssel oder eine Adresse dazukommt, aber nicht bei einem neuen Aussehen oder einem reparierten Skript. Was ein Schlüssel bei einem Dienst erlaubt, kann ein Skript dort tun.',
   '{n} h': '{n} Std.',
   '{n} min': '{n} Min.',
   'Runs#job': 'Führt aus',

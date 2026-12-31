@@ -9,17 +9,28 @@ use anyhow::{Context as _, Result, bail};
 use serde_json::json;
 use tilee_setup::{Event, Question};
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
+use tokio::process::Child;
 use tokio::sync::mpsc;
 
 use crate::ai::Ai;
 use crate::computer::{self, Computer, Docker, Found, Installed, System};
 use crate::page::Installer;
-use crate::talk::Talk;
+use crate::talk::{Talk, Task};
 
 /// The ready server's image (docker/server.Dockerfile), as a release publishes it.
 const IMAGE: &str = "ghcr.io/andretheile/tilee-server:latest";
 /// The volume that program keeps the server in.
-const VOLUME: &str = "tilee";
+pub(crate) const VOLUME: &str = "tilee";
+/// That image, or another one that somebody named (TILEE_SERVER_IMAGE), which is never fetched while it is here.
+pub(crate) fn image() -> String {
+    own_image().unwrap_or_else(|| IMAGE.to_owned())
+}
+fn own_image() -> Option<String> {
+    std::env::var("TILEE_SERVER_IMAGE").ok().filter(|image| !image.is_empty())
+}
+pub(crate) fn is_own_image() -> bool {
+    own_image().is_some()
+}
 const TERMS: &str = "https://www.docker.com/legal/docker-subscription-service-agreement/";
 
 /// How long Docker may take to answer once it was started: the first time it sets itself up.
@@ -89,27 +100,35 @@ enum Ended {
     Back,
 }
 
-pub async fn round(installer: &Installer) {
+pub async fn round(installer: &Installer, task: &Task) {
     loop {
         let said = Said { talk: &installer.talk, german: installer.talk.german(), leads_back: false.into(), went_back: false.into() };
         let ended = match docker(&installer.computer, &said).await {
+            Some(_) if task.does == "docker" => Ended::With(0),
             Some(docker) => {
                 let had_tilee = docker.has_tilee().await;
-                said.talk.knows_of_tilee(had_tilee);
-                let ended = server(installer, &docker, &said, had_tilee == Some(true)).await;
-                let has_tilee = docker.has_tilee().await;
-                said.talk.knows_of_tilee(has_tilee);
-                if has_tilee == Some(true) {
+                let ended = server(installer, &docker, task, &said, had_tilee == Some(true)).await;
+                if docker.has_tilee().await == Some(true) && !installer.is_kept.swap(true, Ordering::Relaxed) {
                     stays(&installer.computer, &said, had_tilee != Some(true)).await;
                 }
                 ended
             }
             None => Ended::With(1),
         };
-        match ended {
-            Ended::With(code) => return installer.talk.end(code, false),
-            Ended::Gone => return installer.talk.end(0, true),
-            Ended::Back => installer.talk.begin_anew(),
+        let is_over = match ended {
+            Ended::With(code) => {
+                installer.talk.end(code, false);
+                true
+            }
+            Ended::Gone => {
+                installer.talk.end(0, true);
+                true
+            }
+            Ended::Back => !installer.talk.begin_anew(),
+        };
+        installer.look.looks_again();
+        if is_over {
+            return;
         }
     }
 }
@@ -331,23 +350,20 @@ pub(crate) async fn download(talk: &Talk, address: &str, file: &Path) -> Result<
 }
 
 /// The ready server's program from its start to its end.
-async fn server(installer: &Installer, docker: &Docker, said: &Said<'_>, had_tilee: bool) -> Ended {
-    let own = std::env::var("TILEE_SERVER_IMAGE").ok().filter(|image| !image.is_empty());
-    let is_own = own.is_some();
-    let image = own.unwrap_or_else(|| IMAGE.to_owned());
-    let is_here = docker.has_image(&image).await;
+async fn server(installer: &Installer, docker: &Docker, task: &Task, said: &Said<'_>, had_tilee: bool) -> Ended {
+    let image = image();
     // One that is here may be of an earlier release: it would set up that one, and lacks what came since.
-    if !is_here || (!is_own && !installer.has_newest.load(Ordering::Relaxed)) {
+    if !installer.has_newest(docker).await {
         // Without a connection it still looks after a Tilee that is here.
-        let is_enough = is_here && had_tilee;
+        let is_enough = had_tilee && docker.has_image(&image).await;
         let fetches = async {
-            match docker.fetch(&image).await {
+            match installer.fetches_newest(docker).await {
                 Err(_) if is_enough => Ok(false),
                 fetched => fetched.map(|()| true),
             }
         };
         match said.step("Fetching the newest setup", "Hole die neueste Einrichtung", fetches).await {
-            Some(true) => installer.has_newest.store(true, Ordering::Relaxed),
+            Some(true) => {}
             Some(false) => said.say("It cannot be fetched now. The one that is here goes on.", "Sie lässt sich gerade nicht holen. Die vorhandene macht weiter."),
             None => {
                 said.stop("Is this computer connected to the internet?", "Ist dieser Rechner mit dem Internet verbunden?");
@@ -355,7 +371,7 @@ async fn server(installer: &Installer, docker: &Docker, said: &Said<'_>, had_til
             }
         }
     }
-    match speak(installer, docker, &image, said).await {
+    match speak(installer, docker, &image, task, said).await {
         Ok(ended) => ended,
         Err(why) => {
             said.talk.tell(Event::Stop { text: format!("{why:#}") });
@@ -364,27 +380,36 @@ async fn server(installer: &Installer, docker: &Docker, said: &Said<'_>, had_til
     }
 }
 
-async fn speak(installer: &Installer, docker: &Docker, image: &str, said: &Said<'_>) -> Result<Ended> {
+/// Starts the ready server's program with these words behind it. It speaks this language, "de" or "en"; with "" the one that
+/// it spoke last.
+pub(crate) async fn starts_program(installer: &Installer, docker: &Docker, language: &str, words: &[&str]) -> Result<Child> {
+    let image = image();
     let socket = format!("{}:/var/run/docker.sock", docker.socket(installer.computer.system).await);
-    let language = format!("TILEE_LANGUAGE={}", if said.german { "de" } else { "en" });
+    let language = format!("TILEE_LANGUAGE={language}");
     let address = format!("TILEE_ADDRESS={}", computer::address_at_home().unwrap_or_default());
     // For whoever tries images of their own: scripts/server says what it does.
     let images = format!("TILEE_IMAGES={}", std::env::var("TILEE_IMAGES").unwrap_or_default());
     // An older image does not know this one, and never asks for it.
     let computer = &installer.computer;
     let on = |on: bool| if on { "1" } else { "" };
-    let brings_ai = format!("TILEE_BRINGS_AI={}", on(computer.ai().is_some() || computer.named_ai.is_some()));
+    let brings_ai = format!("TILEE_BRINGS_AI={}", on(computer.brings_ai()));
     let person = format!("TILEE_PERSON={}", computer.name_of_person());
     let starts = format!("TILEE_DOCKER_STARTS={}", on(computer.docker_starts().await));
     let env = ["TILEE_TALK=1", &language, &address, &images, &brings_ai, &person, &starts];
     let mut args = vec!["run", "--rm", "--interactive", "--log-driver", "none", "--volume", &socket];
     args.extend(env.iter().flat_map(|setting| ["--env", setting]));
-    args.push(image);
-    let mut program = docker.command(&args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().context("docker")?;
+    args.push(&image);
+    args.extend(words);
+    docker.command(&args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().context("docker")
+}
+
+async fn speak(installer: &Installer, docker: &Docker, image: &str, task: &Task, said: &Said<'_>) -> Result<Ended> {
+    let words: Vec<&str> = std::iter::once(&task.does).filter(|does| !does.is_empty()).chain(&task.with).map(String::as_str).collect();
+    let mut program = starts_program(installer, docker, if said.german { "de" } else { "en" }, &words).await?;
     // Closed once somebody goes back to the start: the program ends with the question that it waits at, and puts back what it
     // had changed until then.
     let mut answers = Some(program.stdin.take().context("docker's input")?);
-    let (mut ai, mut asked_before, mut is_gone, mut is_newer) = (Ai::new(computer), false, false, false);
+    let (mut ai, mut asked_before, mut is_gone, mut is_newer) = (Ai::new(&installer.computer), false, false, false);
     let (heard, mut lines) = mpsc::channel(64);
     listen(program.stdout.take().context("docker's output")?, heard.clone());
     listen(program.stderr.take().context("docker's complaints")?, heard);
@@ -394,6 +419,8 @@ async fn speak(installer: &Installer, docker: &Docker, image: &str, said: &Said<
             None | Some(Event::Unknown) => continue,
             Some(Event::Gone) => {
                 is_gone = true;
+                // What looks at it ends now, which takes a slow computer a while.
+                installer.look.lets_go();
                 continue;
             }
             Some(Event::Question(question)) => question,
@@ -429,6 +456,7 @@ async fn speak(installer: &Installer, docker: &Docker, image: &str, said: &Said<
     }
     let code = program.wait().await?.code().unwrap_or(1);
     if is_gone {
+        // What is left goes once nobody holds it.
         let images = [image, "board-server:latest"];
         let is_done = said.step("Clearing up", "Räume auf", docker.forgets(&images)).await.is_some();
         return Ok(if is_done { Ended::Gone } else { Ended::With(1) });
@@ -443,7 +471,7 @@ async fn speak(installer: &Installer, docker: &Docker, image: &str, said: &Said<
     Ok(if answers.is_some() { Ended::With(code) } else { Ended::Back })
 }
 
-fn listen(output: impl tokio::io::AsyncRead + Unpin + Send + 'static, heard: mpsc::Sender<String>) {
+pub(crate) fn listen(output: impl tokio::io::AsyncRead + Unpin + Send + 'static, heard: mpsc::Sender<String>) {
     tokio::spawn(async move {
         let mut output = BufReader::new(output);
         let mut line = Vec::new();
@@ -457,7 +485,7 @@ fn listen(output: impl tokio::io::AsyncRead + Unpin + Send + 'static, heard: mps
 }
 
 /// A line of the program's; what is no event are words of Docker's.
-fn event(line: &str) -> Option<Event> {
+pub(crate) fn event(line: &str) -> Option<Event> {
     let line = line.trim();
     (!line.is_empty()).then(|| serde_json::from_str(line).unwrap_or_else(|_| Event::Output { text: line.to_owned() }))
 }
@@ -466,7 +494,7 @@ fn event(line: &str) -> Option<Event> {
 async fn take_backup(installer: &Installer, docker: &Docker, image: &str, folder: &str, said: &Said<'_>) -> String {
     let day = jiff::Timestamp::now().strftime("%Y-%m-%d").to_string();
     let names = std::iter::once(format!("Tilee {day}.tar")).chain((2..).map(|n| format!("Tilee {day} ({n}).tar")));
-    let file = names.map(|name| installer.home.join("Tilee Backups").join(name)).find(|file| !file.exists()).unwrap_or_default();
+    let file = names.map(|name| installer.backups().join(name)).find(|file| !file.exists()).unwrap_or_default();
     let copied = said.step("Putting the backup into your folder", "Lege die Sicherung in deinen Ordner", async {
         std::fs::create_dir_all(file.parent().context("the folder")?)?;
         let mut options = std::fs::OpenOptions::new();

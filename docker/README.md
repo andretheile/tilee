@@ -32,9 +32,23 @@ In English or German it asks where the machine stands, how people get to it and 
 
 ### Tilee Server, without a terminal
 
-The same for a computer at home: a program to download for macOS, Windows and Linux, on the page `/selfhost` of a server that is open to everyone (such as tilee.app) and on [the page of each release](https://github.com/andretheile/tilee/releases/latest). It opens a window, on Linux a page in the browser: "Set up Tilee", with the questions above to click. Opened again later, that is "Manage Tilee", with the menu below. What it can find out it does not ask: the computer's address at home, or whether it stands at home. Before the sign-in at Tailscale, three pictures show what that is for, and the steps there are named.
+The same for a computer at home: a program to download for macOS, Windows and Linux, on the page `/selfhost` of a server that is open to everyone (such as tilee.app) and on [the page of each release](https://github.com/andretheile/tilee/releases/latest). It opens a window, on Linux a page in the browser: "Set up Tilee", with the questions above to click, in stages from Docker to your own account. What it can find out it does not ask: the computer's address at home, or whether it stands at home. Before the sign-in at Tailscale, three pictures show what that is for, and the steps there are named.
 
 What it shows is a page on an address of that computer alone (`127.0.0.1`), and only the window or browser that the program opened gets in. Closed in the middle, the set-up goes on: the window is only put aside, comes back when the program needs an answer, and Tilee Server opened again shows it where it is. The window has the browser engine that the system brings. A Windows 10 without [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) shows the page in the browser too.
+
+**Its tabs.** Once your Tilee is set up, the same window looks after it:
+
+| Tab | What is there |
+|---|---|
+| **Set up** | The stages with what you chose, to change how people get to it or which AI it has |
+| **Overview** | Whether it runs, its address with a picture for a phone's camera, and what is for you to do: a new version, a way in that ends, a backup that is missing, too little room. Check everything, update, restart, stop and start it |
+| **People** | Who has an account and whose workspace is awake. Invite somebody, make a link for a new password, enter an AI key for somebody, suspend them and let them in again |
+| **AI** | The [server's own AI](#the-servers-own-ai), and this computer as one |
+| **Backups** | Those in your folder, and a button for a new one. [Copies in another place](#copies-in-another-place): where they go, when the last one did, and what is wrong if not |
+| **Logs** | What the server, the tunnel, each workspace and the setting up write, as it is written; only the problems, if you like, and to copy for somebody who helps you |
+| **Settings** | Its name, who runs it, how many people have room and how much memory their workspaces get, passkeys, AI apps, mailboxes, public pages, and other Tilee servers. "Remove Tilee completely" is there too |
+
+What has a page on the board already, such as open invitations or a paid model for everybody, is a link to it. The first time that a newer version of Tilee Server meets a server from before 0.6.16, it fetches the newest setup, which can say all of this; without a connection to the internet it has a menu instead.
 
 **Finding it again.** On a Mac it is among your applications. On Windows, a copy of it stays in the Start menu once your Tilee is set up, so the download can go.
 
@@ -48,11 +62,11 @@ Docker Desktop is free for private use, for learning and for small companies; it
 
 **The first time, the system refuses.** Neither Apple nor Microsoft knows the program: that takes a certificate, which costs money every year. On macOS, open the System Settings after the first try, go to Privacy & Security, scroll down to Security and press "Open Anyway". On Windows, press "More info" in the blue window, then "Run anyway". Whether a file is the one that this repository's release built, GitHub's program tells you: `gh attestation verify Tilee-Server-Windows.exe --repo andretheile/tilee`.
 
-**Backups** from its page go into the folder "Tilee Backups" in your own folder, as one file each.
+**Backups** go into the folder "Tilee Backups" in your own folder, as one file each.
 
-**This computer as the AI.** On a computer that is strong enough it offers one question more: whether an open model on it is to be the [server's own AI](#the-servers-own-ai). It names the best one that fits its graphics card, with the size of the download, and starts it. Nobody needs a key or a subscription then, and nobody is asked for one. "This computer as the AI" in the menu does it later, or takes another model.
+**This computer as the AI.** On a computer that is strong enough it offers one question more: whether an open model on it is to be the [server's own AI](#the-servers-own-ai). It names the best one that fits its graphics card, with the size of the download, and starts it. Nobody needs a key or a subscription then, and nobody is asked for one. The tab "AI" does it later, takes another model, or takes it away.
 
-**Taking it away.** "Remove Tilee completely" in the menu deletes everything of it on this computer, after a backup if you like: boards, accounts, the images, the open model with the entry by which that starts, and on Windows Tilee Server's own entry in the Start menu. Docker stays, and so does the computer's entry at Tailscale, which you delete there.
+**Taking it away.** "Remove Tilee completely" in the settings deletes everything of it on this computer, after a backup if you like: boards, accounts, the images, the open model with the entry by which that starts, and on Windows Tilee Server's own entry in the Start menu. Docker stays, and so does the computer's entry at Tailscale, which you delete there.
 
 **Another Docker than Docker's.** It takes the `docker` it finds, OrbStack's or Colima's too. `TILEE_DOCKER=<path>` names one in an unusual place, and `tilee-server --no-browser` prints the page's address in place of opening it. `TILEE_AI=<path>` names another `tilee-ai` than the release's.
 
@@ -76,17 +90,22 @@ Without a command it shows a menu, once Tilee runs. As long as whoever set it up
 |---|---|
 | `check` | Says whether everything runs and whether people get in, and what to do if not. Its exit code is 0 when all is well |
 | `invite [<handle>]` | An invitation, as a link and as a picture. With a handle, a link that was made for it before ends, so this also helps when that was lost. An administrator makes them on the page too (Settings, Admin, New accounts) |
+| `own` | A link for the first account, the one of whoever set it up, also when the first one was lost |
 | `password <handle>` | A link with which this person sets a new password |
+| `suspend <handle>`, `unsuspend <handle>` | Locks this person out, and lets them in again. Nothing is deleted. Whoever runs the server cannot be suspended |
 | `ai <handle>` | Gives this person's OpenCode the key of an AI provider, which they can also enter on the page (below) |
+| `set <NAME>=<value> …` | Changes settings and starts the server with them: `APP_NAME`, `ADMINS`, `MAX_WORKSPACES`, `PROVISION_MEMORY_BUDGET` and some more, which it names when you give none |
+| `stop`, `start`, `restart` | Stops all of it until you start it again, also over a restart of the machine; workspaces that were awake are so again afterwards |
 | `update` | The newest release, once its signature is good, after a backup, of which the last one is kept. A workspace in use is left as it is and named |
 | `backup [<folder>]` | A backup with everyone's files into that folder of the machine, best on another disk ([Backups](#backups)) |
+| `copies [now]` | Every night an encrypted copy of a backup in another place: a disk, a Nextcloud, storage with an access key, or anything else that rclone knows. It asks for the place the first time; later it makes one now, shows the key, brings one back, or ends it ([Copies in another place](#copies-in-another-place)) |
 | `setup` | The questions again |
 | `remove` | Deletes all of it, for good ([Removing it](#removing-it)) |
 | `shell [<command>]` | A shell in the server's folder, where everything in this guide works as in a copy of the repository: `.env` is there to change (with `nano`), and `scripts/up --no-build` starts the server with it |
 
 **The AI.** With a PC with a graphics card or a Mac at home, the server needs nobody's subscription or key: Tilee Server sets that up on the computer it runs on, and any other one is connected in Settings, Admin, Server AI. It is then [the server's own AI](#the-servers-own-ai) for whom you choose, on their boards and in a chat of its own at `/chat`. Beside that the ready server's workspaces have [OpenCode](https://opencode.ai), whose licence lets anyone pass it on; it works with the key of one of many providers, which each person enters on the page. The other vendors' programs (Claude Code, Codex, GitHub Copilot CLI, Grok Build and the Antigravity CLI) are not in the image, but each person can install them for their own workspace, in Settings, Your AI ([Programs that people install themselves](#programs-that-people-install-themselves)).
 
-**What it is.** The container runs only while you talk to it. It holds the release's compose files and scripts, puts them with `.env` into the Docker volume `tilee`, and runs them from there. With the Docker socket it is as mighty as root on the machine, like everybody who may use Docker. It changes nothing outside Docker, but writes a backup into a folder that you name.
+**What it is.** The container runs only while you talk to it. It holds the release's compose files and scripts, puts them with `.env` into the Docker volume `tilee`, and runs them from there. With the Docker socket it is as mighty as root on the machine, like everybody who may use Docker. It changes nothing outside Docker, but writes a backup into a folder that you name. Once you have chosen a place for copies, a second container stays, `board-copies`: it makes them at night, and has the Docker socket too, but no network.
 
 **Not in it.** [Finding widgets by meaning](#finding-widgets-by-meaning), [Speaking to Tilee](#speaking-to-tilee) and [Workspaces on other machines](#workspaces-on-other-machines) need images that are not published, so they need a copy of this repository. The same goes for a server where another web server has ports 80 and 443 already ([Behind an existing Traefik](#behind-an-existing-traefik)). Mail, Telegram and the other optional parts work from its `shell`: their files go beside `.env`.
 
@@ -94,7 +113,7 @@ Without a command it shows a menu, once Tilee runs. As long as whoever set it up
 
 ### Removing it
 
-"Remove Tilee completely" in the menu, or the command `remove`, deletes it all from the machine, for good: the server, everybody's boards, files, chats and tiles, their workspaces, Tilee's images, and the open model where the same computer is the AI. It offers a backup first, says what goes, and starts only when you type DELETE. Docker stays, with everything else in it, and so does the folder "Tilee Backups". What it cannot do itself it names at the end: the machine in Tailscale's list, ports that you opened, the program that you downloaded.
+"Remove Tilee completely" in the menu, or the command `remove`, deletes it all from the machine, for good: the server, everybody's boards, files, chats and tiles, their workspaces, Tilee's images, and the open model where the same computer is the AI. It offers a backup first, says what goes, and starts only when you type DELETE. Docker stays, with everything else in it, and so do the folder "Tilee Backups" and the copies in another place. It shows the key of those once more, as that goes too. What it cannot do itself it names at the end: the machine in Tailscale's list, ports that you opened, the program that you downloaded.
 
 `shell docker compose down` only stops the server and deletes nothing.
 
@@ -1357,7 +1376,7 @@ What a machine that you add could do in the wrong hands is in [`docs/operator-gu
 | Command | What it does |
 |---|---|
 | `invite [--handle <handle> [--anew] [--take-listed]] [--note <text>]` | Prints a one-time invitation link, valid for 7 days; with `--handle` the person gets exactly that handle (`--anew`: also when a link for it was made before and lost, which then ends; `--take-listed`: see [Restoring](#restoring)). Needs a place left (`MAX_WORKSPACES`); refused while `REGISTRATION=closed` |
-| `users` | Lists accounts, whether a workspace token exists, and when their runner was last seen; an account being deleted is marked `[being deleted]` until the hub has finished |
+| `users [--json]` | Lists accounts, whether a workspace token exists, and when their runner was last seen; an account being deleted is marked `[being deleted]` until the hub has finished. With `--json`, one line for a program |
 | `reset-password <handle>` | Prints a one-time link to set a new password, valid for 24 hours. Setting it signs the person out everywhere, removes their passkeys, and ends a workspace token the person made themselves (their board is then kept by the hub again) |
 | `passkeys [<handle>]`, `remove-passkeys <handle> [<id>]` | Lists an account's passkeys (or how many each account has), and removes them all or one; with mail, the person is told |
 | `remove-address <handle>` | Removes an account's mail address |
@@ -1372,6 +1391,7 @@ What a machine that you add could do in the wrong hands is in [`docs/operator-gu
 | `agents <handle>` | What the runner last reported of its agents |
 | `provision <handle>` | With the provisioner: makes an account's workspace again after its last try failed for good, as "Try again" in the page does |
 | `model-computer` | Makes the code with which a computer has a model of the [server's own AI](#the-servers-own-ai), as the page's line has it, but for everyone here; `model-computer show` names the computers that have one |
+| `models` | The models of the server's own AI, as JSON for a program: the name, where each is, whether everyone here may use it, and whether it is there |
 | `provisioner-token [<machine>]` | Makes the provisioner's token (`scripts/start-provisioner` does this) |
 | `jobs` | The provisioner's open jobs and the last 20 that ended |
 | `forget-inventory <machine>` | Forgets the last report of a machine whose provisioner is gone for good ([Deleting an account](#deleting-an-account)); refused while it counts as connected (a report within the last 15 minutes). Its token stays |
@@ -1444,7 +1464,7 @@ A workspace brings its tooling (`bin/board`, `AGENTS.md` with `manual/`, `ASSIST
 `scripts/up` builds the hub on your server from this folder. Instead, you can run the image the project published for a release. Then you, and later other servers, can see that it is the project's own build:
 
 ```sh
-git fetch --tags && git checkout v0.6.15    # the release's own scripts and compose files
+git fetch --tags && git checkout v0.6.16    # the release's own scripts and compose files
 scripts/official-build get                 # fetches its hub, checks the signature, names it board-hub:latest
 scripts/up --no-build                      # starts it; without --no-build, scripts/up would build again
 scripts/official-build show                # which build the hub runs
@@ -1452,13 +1472,13 @@ scripts/official-build show                # which build the hub runs
 
 Every release has signed images. Back up first, as before every update. With `--no-build` nothing else is built either: when you use the provisioner, fetch it too (`scripts/official-build get hub provisioner`); when you use search by meaning or speaking to Tilee, build their images first (`docker build -f docker/embed.Dockerfile -t board-embed:latest .`, `docker build -f docker/speech.Dockerfile -t board-speech:latest .`).
 
-**What is published.** `ghcr.io/andretheile/tilee-hub`, `tilee-workspace`, `tilee-provisioner` and `tilee-server` ([the ready server](#the-ready-server)), for x86-64 and arm64, under the version (`0.6.15`). The provisioner, the ready server and OpenCode in the workspace image are there since 0.6.8. OpenCode is the only agent program in it, because its licence lets anyone pass it on, and each person can [install the others](#programs-that-people-install-themselves) in their own workspace: fetch it with `scripts/official-build get hub provisioner workspace`. For workspaces that have the other vendors' agents from the start, build the image here as before.
+**What is published.** `ghcr.io/andretheile/tilee-hub`, `tilee-workspace`, `tilee-provisioner` and `tilee-server` ([the ready server](#the-ready-server)), for x86-64 and arm64, under the version (`0.6.16`). The provisioner, the ready server and OpenCode in the workspace image are there since 0.6.8. OpenCode is the only agent program in it, because its licence lets anyone pass it on, and each person can [install the others](#programs-that-people-install-themselves) in their own workspace: fetch it with `scripts/official-build get hub provisioner workspace`. For workspaces that have the other vendors' agents from the start, build the image here as before.
 
 **What is checked.** GitHub's release workflow (`.github/workflows/release.yml`) signs each image with a certificate made for that one run, which names the repository, the workflow and the version's tag; no signing key exists that could be stolen. The signature gets an entry in the public log of [Sigstore](https://www.sigstore.dev/), where anyone can see it and nobody can take it back. `scripts/official-build` asks for exactly that signer and that version, and names no image otherwise. Sigstore's own program does the check, in a container without rights; the server needs to reach `ghcr.io`, `pkg-containers.githubusercontent.com` and `tuf-repo-cdn.sigstore.dev`. With GitHub's command-line program you can check the same by hand:
 
 ```sh
-gh attestation verify oci://ghcr.io/andretheile/tilee-hub:0.6.15 --repo andretheile/tilee \
-  --signer-workflow andretheile/tilee/.github/workflows/release.yml --source-ref refs/tags/v0.6.15
+gh attestation verify oci://ghcr.io/andretheile/tilee-hub:0.6.16 --repo andretheile/tilee \
+  --signer-workflow andretheile/tilee/.github/workflows/release.yml --source-ref refs/tags/v0.6.16
 ```
 
 **What it does not prove.** The signature proves where an image comes from, not what a server runs. A hub started from an official build knows its release and the image's checksum and can name them to another server, and one built with `BUILD_SOURCE` says that it is changed; but a changed hub could name the official checksum just as well. Whoever controls the repository or GitHub itself can also publish an official build.
@@ -1481,6 +1501,7 @@ The images are built from fixed versions: the base images by digest, pnpm, and i
 | Tailscale's program | `image` in `compose.tailscale.yaml` | `docker buildx imagetools inspect tailscale/tailscale:v<version>`, as for the base images. Read the release's notes for `tailscale funnel` and `tailscale status --json`, which `scripts/server` uses |
 | BuildKit, with which GitHub builds the published images | `driver-opts` of `docker/setup-buildx-action` in `.github/workflows/release.yml` (twice), `hub-image.yml` and `workspace-image.yml`, the same value in all four places | `docker buildx imagetools inspect moby/buildkit:buildx-stable-1`: the first `Digest`; `docker run --rm --entrypoint buildkitd moby/buildkit@<digest> --version` says the version to write before it |
 | cosign, which checks an official build's signature | `COSIGN_IMAGE` in `scripts/official-build` | `docker buildx imagetools inspect ghcr.io/sigstore/cosign/cosign:v<version>`: the first `Digest`; write the version in the comment above it |
+| rclone, which brings copies of the backups to another place | `RCLONE_IMAGE` in `scripts/copies` | `docker buildx imagetools inspect rclone/rclone:<version>`: the first `Digest`; write the version in the comment above it |
 | Trivy, which looks for known holes | `TRIVY_IMAGE` in `.github/actions/known-holes/action.yml` | `docker buildx imagetools inspect ghcr.io/aquasecurity/trivy:<version>`: the first `Digest`; write the version in the comment above it. Take one that has been out for some weeks: its releases were replaced by harmful ones once |
 | Claude Code | `CLAUDE_CODE_VERSION` | `curl -fsS https://downloads.claude.ai/claude-code/apt/stable/dists/stable/main/binary-amd64/Packages \| grep '^Version'`: the package version with its `-1`. For those who install it themselves, `crates/runner/src/agents/programs.rs` needs the size and checksum of the same version: `npm view @anthropic-ai/claude-code-linux-x64@<version> dist.integrity` and `-linux-arm64`, and the size of each `dist.tarball` (a test compares the versions) |
 | Codex | `CODEX_VERSION` | `npm view @openai/codex version`, and for `crates/runner/src/agents/programs.rs` the `dist.integrity` and the size of `@openai/codex@<version>-linux-x64` and `-linux-arm64` |
@@ -1531,8 +1552,39 @@ With `--files` it also brings a copy of every file space up to date in `/srv/bac
 - The `board-ws-*-home` volumes are never included: they hold the agents' sign-ins and the secrets for tiles' scripts. Losing one means signing in and entering secrets again. Nor are the tiles' Python environments (`.board/venvs`), which `bin/board venv` makes again.
 - The target folder, each dated folder and every file are readable only by you, also when the folder existed with wider rights; a target folder you do not own is refused.
 - The archives hold everyone's tile data and history: store them as carefully as the server itself. The hub's data can also hold a mail that waits to be sent, for at most 5 minutes, with its address and text (for a code mail, the code; such a code is of no use later).
-- Run it daily, for example from cron (`0 3 * * * cd /path/to/this/repository && scripts/backup /srv/backups/board`), copy the folders off the server, and keep a copy of `.env`, `smtp-password`, `telegram-token`, `gallery-app-key.pem`, `metrics-token` and `events-token` with them: the backup does not hold these.
+- Run it daily, for example from cron (`0 3 * * * cd /path/to/this/repository && scripts/backup /srv/backups/board`), copy the folders off the server ([Copies in another place](#copies-in-another-place) does both), and keep a copy of `.env`, `smtp-password`, `telegram-token`, `gallery-app-key.pem`, `metrics-token` and `events-token` with them: the backup does not hold these.
 - `tar` keeps the hard links between board files; a copy without them is correct and only larger. Never keep a backup made with hard links (rsnapshot, `cp -al`) on the same disk as the hub's volume: it holds a second name of every file, so the hub can never free one and the disk only grows.
+
+### Copies in another place
+
+A backup on the server's own disk helps after a mistake, not when the disk breaks or the server is gone. In [a ready server](#tilee-server-without-a-terminal) the menu has "Copies of the backups in another place", which asks for all of it and makes one every night. Everywhere else `scripts/copies` makes a backup, encrypts it, sends it to a place of your choice and keeps the newest few there:
+
+```sh
+scripts/copies set --folder /mnt/usb/tilee                         # a folder on another disk, or of a NAS that is mounted
+scripts/copies set "Our cloud" my-bucket/tilee --keep 7 <my.conf   # any storage that rclone knows
+scripts/copies key                                                 # what opens them: write it down in another place
+scripts/copies now                                                 # a first one
+```
+
+For every night, from cron: `0 3 * * * cd /path/to/this/repository && scripts/copies now`. It ends with 1 and the reason when something went wrong, and `copies/state.json` holds when the last one went.
+
+**The place** is a storage that [rclone](https://rclone.org/overview/) knows, given as the section of rclone's configuration file for it, or as what `rclone config dump` prints for that one. `set` writes a small file there, reads it and deletes it before it takes the place.
+
+| Place | Its section |
+|---|---|
+| Storage with an access key (S3): Backblaze B2, Hetzner, IONOS, Cloudflare R2, Amazon, or Google Cloud Storage with an [HMAC key](https://cloud.google.com/storage/docs/authentication/hmackeys) | `[place]`, `type = s3`, `provider = Other` (`GCS` for Google, `AWS` for Amazon, `Cloudflare` for R2), `endpoint = https://…`, `region = …` where the provider names one, `access_key_id = …`, `secret_access_key = …`. The bucket has to be there, and a key for that bucket alone does |
+| Nextcloud and other WebDAV | `[place]`, `type = webdav`, `vendor = nextcloud` (or `other`), `url = https://…/remote.php/dav/files/<user>`, `user = …`, `pass = …`: an app password, as `rclone obscure` prints it |
+| Another computer (SFTP), Google Drive, Dropbox, OneDrive and the rest | `rclone config` on any computer asks for what it needs; then `rclone config dump` |
+
+- **A copy is one file,** `tilee-<this server>-<date and time>.tar.age`: the backup with everyone's file spaces, and `.env` with the other files that no backup holds. It is encrypted before it leaves the machine, so whoever runs the storage cannot read it.
+- **The key is made once and is only on this server.** Without it nobody opens a copy, so keep it somewhere else too, in a password manager for one. A copy also opens without these scripts: `age --decrypt --output copy.tar tilee-….tar.age` asks for the key.
+- **How many stay:** `--keep`, 7 when it is left out. The older ones go only when the new one has arrived whole. Copies of another server in the same place are never touched, so a new server cannot push out those of one that is lost.
+- **Mind the price of "cold" storage.** Archive and similar classes bill a file for at least 30 to 365 days even when it goes after a few, so copies that change every night cost less in the ordinary class.
+- **Room:** putting one together takes about twice the size of a backup on the server's disk, for some minutes. With less it starts nothing and says so. Every night the whole copy is sent.
+- **Not in a copy:** what is not in a backup either, the agents' sign-ins and the tiles' secrets.
+- rclone comes as a container that gets the encrypted copy and the place's sign-in, and nothing else of the machine. If others' data is in your copies, whoever stores them works for you: name them in your privacy notice.
+
+**Bringing one back:** `scripts/copies list` shows them, and `scripts/copies fetch <copy> <folder>` fetches one, opens it, checks it and puts it into a new folder. On a new server, `set` the same place first; a copy of the old one then asks for the old one's key. `backup/` in that folder is the `B` of the next section, `files/` the file spaces, and `settings/` has the old `.env`.
 
 ### Restoring
 

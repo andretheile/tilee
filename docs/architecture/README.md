@@ -9,7 +9,7 @@ How Tilee is built, and why it is built that way, for whoever works on it or dec
 | [3. Context and scope](03-context-and-scope.md) | Who and what is around Tilee, and over which way they talk to it |
 | [4. Solution strategy](04-solution-strategy.md) | The whole idea on one page |
 | [5. Building blocks](05-building-blocks.md) | The programs and crates, what each one hides, and what is built of them |
-| [6. Runtime view](06-runtime-view.md) | How the parts work together, in nine scenes |
+| [6. Runtime view](06-runtime-view.md) | How the parts work together, in ten scenes |
 | [7. Deployment](07-deployment-view.md) | What runs on which machine |
 | [8. Concepts](08-concepts.md) | What holds everywhere: accounts and addresses, where data is, order, trust, rules for the code |
 | [9. Decisions](09-decisions.md) | What was decided, against what, and why |

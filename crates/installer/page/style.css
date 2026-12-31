@@ -4,9 +4,11 @@
   color-scheme: light dark;
   --bg: linear-gradient(160deg, #f3f4f7, #e9e9f1);
   --surface: #ffffff;
+  --chosen: #ffffff;
   --fg: #000000;
   --muted: #494949;
   --line: #d5d8de;
+  --subtle: #f4f5f7;
   --line-control: #8a8f99;
   --accent: #26303d;
   --accent-fg: #ffffff;
@@ -19,9 +21,11 @@
   :root {
     --bg: linear-gradient(160deg, #14171d, #0c0d10);
     --surface: #17191d;
+    --chosen: #262a31;
     --fg: #ffffff;
     --muted: #b9bdc4;
     --line: #2c3037;
+    --subtle: #111318;
     --line-control: #767c87;
     --accent: #e6e9ef;
     --accent-fg: #0b0b10;
@@ -35,40 +39,111 @@
 * {
   box-sizing: border-box;
 }
+[hidden] {
+  display: none !important;
+}
 body {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template: 'tabs content' minmax(0, 1fr) 'tabs stay' auto / 232px minmax(0, 1fr);
   margin: 0;
-  min-height: 100vh;
+  height: 100vh;
   background: var(--bg) fixed;
   color: var(--fg);
   font: 16px/1.55 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
-header,
-main {
-  width: min(100% - 32px, 680px);
-  margin-inline: auto;
-}
+
+/* ---- The tabs, on the left as in the settings of a board; above the rest where there is no room. */
 header {
+  grid-area: tabs;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 18px 12px 14px;
+  border-right: 1px solid var(--line);
+  background: var(--subtle);
+}
+.brand {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding-block: 20px 12px;
-}
-.name {
+  padding-inline: 10px;
   font-weight: 600;
-  margin-right: auto;
+}
+nav {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  flex: 1;
+  overflow: auto;
+}
+nav button {
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font-weight: 500;
+  white-space: nowrap;
+}
+nav button:hover {
+  box-shadow: none;
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+nav button[aria-current] {
+  background: var(--chosen);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+nav button:focus-visible {
+  outline-offset: -3px;
+}
+nav .mark {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+nav .mark.goes-on {
+  border: 2px solid var(--fg);
+  border-top-color: transparent;
+  animation: turn 1s linear infinite;
+}
+nav .mark.theirs {
+  background: var(--picture);
 }
 main {
+  grid-area: content;
+  overflow: auto;
+  outline: 0;
+}
+.panel,
+.round,
+.logs {
   display: grid;
-  flex: 1;
   align-content: start;
+  gap: 18px;
+  width: min(100% - 48px, 680px);
+  margin-inline: auto;
+  padding-block: 40px 48px;
+}
+.panel > section {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+.panel > .card {
+  margin-top: 0;
+}
+.talk {
+  display: grid;
   gap: 14px;
-  padding-bottom: 40vh;
+}
+.talk:empty {
+  display: none;
 }
 h1 {
-  margin: 28px 0 0;
-  font-size: 30px;
+  margin: 0;
+  font-size: 28px;
   line-height: 1.2;
 }
 h2 {
@@ -76,9 +151,26 @@ h2 {
   font-size: 19px;
   line-height: 1.35;
 }
+h3 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.35;
+}
 p {
   margin: 0;
   overflow-wrap: break-word;
+}
+.lead {
+  max-width: 60ch;
+}
+.hint {
+  color: var(--muted);
+  font-size: 15px;
+}
+.notice {
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--success) 12%, var(--surface));
 }
 a {
   color: inherit;
@@ -112,6 +204,28 @@ button:hover,
 .button:hover {
   box-shadow: 0 0 0 1px var(--line-control);
 }
+button:disabled {
+  opacity: 0.5;
+  box-shadow: none;
+  cursor: default;
+}
+button.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+button.quiet {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+button.quiet:hover {
+  box-shadow: none;
+  color: var(--fg);
+}
 :focus-visible {
   outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
   outline-offset: 2px;
@@ -119,18 +233,22 @@ button:hover,
 .row {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 10px;
 }
 .languages {
+  align-self: center;
   display: flex;
+  margin-top: auto;
   gap: 2px;
   padding: 3px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--fg) 8%, transparent);
 }
 .languages button {
-  min-height: 36px;
-  padding: 4px 14px;
+  min-height: 34px;
+  padding: 3px 14px;
+  font-size: 14px;
   border: 0;
   background: none;
   box-shadow: none;
@@ -249,21 +367,8 @@ details summary {
 .answers span {
   color: var(--muted);
 }
-.card .back {
-  justify-self: start;
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.card .back:hover {
-  box-shadow: none;
-  color: var(--fg);
-}
-input {
+input:not([type='checkbox']),
+select {
   width: 100%;
   min-height: 46px;
   padding: 8px 14px;
@@ -283,8 +388,8 @@ input {
   font-size: 14px;
 }
 .link img {
-  width: 148px;
-  height: 148px;
+  width: 136px;
+  height: 136px;
   border-radius: 8px;
   background: #ffffff;
 }
@@ -297,7 +402,7 @@ ul {
   display: grid;
   gap: 8px;
 }
-h3 {
+h4 {
   margin: 0;
   font-size: 16px;
 }
@@ -358,7 +463,7 @@ svg .tunnel {
 .wait {
   padding: 28px 24px;
 }
-.wait h2 {
+.wait h3 {
   font-size: 24px;
   line-height: 1.25;
 }
@@ -417,10 +522,374 @@ svg .tunnel {
   color: var(--muted);
 }
 
+/* ---- The first tab: one stage below the other, on a line. */
+.stages {
+  gap: 0;
+  padding: 0;
+  list-style: none;
+}
+.stage {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 0 14px;
+  padding-bottom: 18px;
+}
+.stage::before {
+  content: '';
+  position: absolute;
+  top: 28px;
+  bottom: 0;
+  left: 13px;
+  width: 2px;
+  background: var(--line);
+}
+.stage:last-child::before {
+  display: none;
+}
+.stage > .mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--line-control);
+  border-radius: 50%;
+  background: var(--surface);
+}
+.stage.past > .mark {
+  border-color: var(--success);
+  color: var(--success);
+}
+.stage.past > .mark::before {
+  content: '✓';
+  font-size: 15px;
+  font-weight: 700;
+}
+.stage.now > .mark {
+  border-color: var(--accent);
+}
+.stage.now > .mark::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.stage h2 {
+  font-size: 17px;
+  line-height: 28px;
+}
+.stage .about,
+.stage > .talk {
+  grid-column: 2 / -1;
+}
+.stages.chosen .about {
+  grid-column: 2;
+}
+.stage .about {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.stage.now .about {
+  display: none;
+}
+.stages.chosen .stage > .row {
+  grid-area: 1 / 3 / 3;
+  align-self: center;
+}
+.stage > .talk {
+  margin-top: 10px;
+}
+.stage.past > .talk {
+  display: none;
+}
+.stage .more[aria-expanded='true'] ~ .talk {
+  display: grid;
+}
+.stage .more {
+  min-height: 28px;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+/* ---- What a tab lists, a row each. */
+.rows {
+  gap: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow), 0 0 0 1px var(--line);
+  overflow: hidden;
+}
+.rows > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 18px;
+}
+.rows > li + li {
+  border-top: 1px solid var(--line);
+}
+.rows > li > p {
+  min-width: 0;
+}
+.rows > li > :not(p, details) {
+  flex: none;
+}
+.rows strong {
+  display: block;
+  font-weight: 600;
+}
+.rows span {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.rows span.bad {
+  color: var(--danger);
+}
+.people > li {
+  display: block;
+  padding: 0;
+}
+.people summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 52px;
+  padding: 10px 18px;
+  color: var(--fg);
+  list-style: none;
+}
+.people summary::-webkit-details-marker {
+  display: none;
+}
+.people summary span {
+  margin-left: auto;
+  text-align: right;
+}
+.people summary::after {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  border: solid var(--line-control);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.people details[open] summary::after {
+  margin-top: 4px;
+  transform: rotate(-135deg);
+}
+.people summary:hover {
+  background: color-mix(in srgb, var(--fg) 4%, transparent);
+}
+.people summary:focus-visible {
+  outline-offset: -3px;
+}
+.people .row {
+  padding: 4px 18px 16px;
+}
+
+/* ---- How it is. */
+.runs {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.runs::before {
+  content: '';
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--line-control);
+}
+.runs.yes::before {
+  background: var(--success);
+}
+.runs.no::before {
+  background: var(--danger);
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 16px 20px;
+  margin: 6px 0;
+}
+.facts dt {
+  color: var(--muted);
+  font-size: 15px;
+}
+.facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- What the programs write. */
+.logs {
+  grid-template-rows: auto auto minmax(0, 1fr);
+  width: calc(100% - 48px);
+  height: 100%;
+  padding-block: 40px 24px;
+}
+.logs select {
+  width: auto;
+  max-width: 100%;
+}
+.lines {
+  overflow: auto;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+  font: 13px/1.55 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+.line {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 0 14px;
+}
+.line time {
+  color: var(--muted);
+}
+.line span {
+  grid-column: 2;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.line.on {
+  display: block;
+  padding: 10px 0 4px;
+  color: var(--muted);
+}
+.line.on:first-child {
+  padding-top: 0;
+}
+.line.says-step {
+  margin-top: 8px;
+  font-weight: 700;
+}
+.line.warn span {
+  font-weight: 600;
+}
+.line.error span {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* ---- Its settings. */
+.settings,
+.field,
+.switches {
+  display: grid;
+  gap: 24px;
+}
+.field {
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.field > label,
+.field > legend {
+  padding: 0 0 2px;
+  font-weight: 600;
+}
+.field > input {
+  max-width: 320px;
+}
+input:invalid {
+  border-color: var(--danger);
+}
+.field > .tick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  font-weight: 400;
+}
+.tick input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.switches {
+  gap: 0;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.switch {
+  display: inline-flex;
+  align-items: center;
+  flex-direction: row-reverse;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.switch.wide {
+  flex-direction: row;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 12px 18px;
+}
+.switch.wide + .switch.wide {
+  border-top: 1px solid var(--line);
+}
+.switch.wide strong {
+  display: block;
+  font-weight: 600;
+}
+.switch.wide span span {
+  color: var(--muted);
+  font-size: 15px;
+}
+.switch.off {
+  cursor: default;
+}
+.switch input {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  margin: 0;
+  border: 1px solid var(--line-control);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 10%, var(--surface));
+  cursor: inherit;
+}
+.switch input::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--line-control);
+  transition: transform 120ms;
+}
+.switch input:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.switch input:checked::before {
+  background: var(--accent-fg);
+  transform: translateX(18px);
+}
+.switch input:disabled {
+  opacity: 0.5;
+}
+
 /* ---- While something is at work, at the foot of the window. */
 .stay {
-  position: sticky;
-  bottom: 0;
+  grid-area: stay;
   padding: 10px 16px;
   border-top: 1px solid var(--line);
   background: var(--surface);
@@ -428,16 +897,70 @@ svg .tunnel {
   font-size: 14px;
   text-align: center;
 }
-.stay[hidden] {
+
+/* ---- Nothing to choose between yet, or no room beside it: then they stand above. */
+.without-tabs nav {
   display: none;
+}
+@media (max-width: 760px) {
+  body {
+    grid-template: 'tabs' auto 'content' minmax(0, 1fr) 'stay' auto / minmax(0, 1fr);
+  }
+  header {
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    padding: 8px 12px 6px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .languages {
+    margin: 0;
+  }
+  nav {
+    order: 1;
+    flex: 1 0 100%;
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 2px;
+  }
+  .panel,
+  .round,
+  .logs {
+    width: calc(100% - 32px);
+    padding-block: 24px 40px;
+  }
+  .logs {
+    padding-bottom: 16px;
+  }
+  .line {
+    grid-template-columns: minmax(0, 1fr);
+    margin-bottom: 6px;
+  }
+  .line span {
+    grid-column: 1;
+  }
 }
 @media (max-width: 620px) {
   .explained .pictures {
     grid-template-columns: 1fr;
   }
+  .rows > li {
+    flex-wrap: wrap;
+  }
 }
 @media (max-width: 480px) {
   .link {
     grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  nav .mark.goes-on {
+    animation-duration: 6s;
+  }
+  .switch input::before {
+    transition: none;
   }
 }

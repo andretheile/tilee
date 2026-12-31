@@ -591,15 +591,6 @@ button.tile-news-text {
 
 /* ---------------------------------------------------------------- a preview (Preview.tsx) */
 
-/* A press anywhere on the card opens its tile, but for what has a press of its own. */
-.preview-try-card::after {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  border-radius: inherit;
-  content: '';
-}
-
 /* The tile itself, without a frame of its own: the card is its frame. */
 .tile.gallery-preview {
   height: 290px;
@@ -631,19 +622,13 @@ button.tile-news-text {
   content: none;
 }
 
-/* Opened by "Try it" (Preview.tsx): as high as its fields and its list need, and still whole on a phone. */
+/* The whole tile in a window (Preview.tsx, `live`): as high as its fields and its list need, and still whole on a phone. */
 .tile.gallery-preview:has(> .preview[data-open]) {
-  flex-basis: clamp(280px, 70vh, 460px);
   height: clamp(280px, 70vh, 460px);
 }
 
 .tile.gallery-preview:has(> .preview[data-open])::after {
   content: none;
-}
-
-/* The cards beside it keep their own height. */
-.gallery-grid:has(.preview[data-open]) {
-  align-items: start;
 }
 
 /* Soft bottom fade prevents clipped preview content from slicing text lines harshly at the edge. */
@@ -668,7 +653,7 @@ button.tile-news-text {
   }
 }
 
-/* A preview of the library: the frame fills its tile; "Try it" stands beside the card's name or among its buttons. */
+/* A preview of the library: the frame fills its tile; "Try it" stands among its card's buttons. */
 .preview {
   position: absolute;
   inset: 0;

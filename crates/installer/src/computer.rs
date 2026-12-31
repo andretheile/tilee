@@ -76,6 +76,11 @@ impl Computer {
         }
     }
 
+    /// Whether this computer can be the AI of its server.
+    pub fn brings_ai(&self) -> bool {
+        self.ai().is_some() || self.named_ai.is_some()
+    }
+
     /// Where Docker's program is on this system, wherever it came from. The search path of a program that was opened
     /// with a click has none of these on a Mac.
     fn places(&self) -> Vec<PathBuf> {
@@ -122,16 +127,6 @@ impl Computer {
             return if through_group.answers().await.is_ok() { Found::Ready(through_group) } else { Found::NotAllowed(docker) };
         }
         Found::Stopped(docker)
-    }
-
-    /// Whether a Tilee is set up on this computer; nothing when Docker, which has it, cannot be asked now. And whether
-    /// Docker has to be installed first.
-    pub async fn looks(&self) -> (Option<bool>, bool) {
-        match self.docker().await {
-            Found::Ready(docker) => (docker.has_tilee().await, false),
-            Found::Nothing => (Some(false), true),
-            Found::NotAllowed(_) | Found::Stopped(_) => (None, false),
-        }
     }
 
     /// Where Docker Desktop keeps what is set in it. An older one has it elsewhere, which is not looked for.
@@ -318,17 +313,22 @@ impl Docker {
         found.ok().map(|found| !found.trim().is_empty())
     }
 
+    /// What Docker calls this image, which another one of the same name has not; none when it is not here.
+    pub async fn id_of(&self, image: &str) -> Option<String> {
+        said(&mut self.command(&["image", "inspect", "--format", "{{.Id}}", image])).await.ok()
+    }
     pub async fn has_image(&self, image: &str) -> bool {
-        said(&mut self.command(&["image", "inspect", "--format", "{{.Id}}", image])).await.is_ok()
+        self.id_of(image).await.is_some()
     }
 
     pub async fn fetch(&self, image: &str) -> Result<()> {
         said(&mut self.command(&["pull", "--quiet", image])).await.map(drop)
     }
 
-    /// Deletes those of these images that are there. A container that ends just now may use one for some seconds more.
+    /// Deletes those of these images that are there. A container that ends just now may use one for some seconds more, and
+    /// a slow Mac needed fifteen for that.
     pub async fn forgets(&self, images: &[&str]) -> Result<()> {
-        let until = tokio::time::Instant::now() + Duration::from_secs(30);
+        let until = tokio::time::Instant::now() + Duration::from_secs(120);
         for image in images {
             while self.has_image(image).await {
                 let deleted = said(&mut self.command(&["image", "rm", image])).await;
@@ -380,6 +380,17 @@ pub fn open(system: System, address: &str) -> Result<()> {
         System::Linux => command("xdg-open"),
     };
     command.arg(address).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().context("the browser")?;
+    Ok(())
+}
+
+/// Shows a folder in the system's own window for files.
+pub fn open_folder(system: System, folder: &Path) -> Result<()> {
+    let mut command = command(match system {
+        System::Mac => "/usr/bin/open",
+        System::Windows => "explorer.exe",
+        System::Linux => "xdg-open",
+    });
+    command.arg(folder).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().context("the folder")?;
     Ok(())
 }
 

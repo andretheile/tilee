@@ -201,6 +201,8 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Without a terminal it is the same program again.** For somebody who has none, a small program for each system, Tilee Server, starts the image and draws its questions as a page. The questions stay in one place. On a Mac and on Windows the page stands in a window of its own, drawn by the browser engine that the system brings; on Linux, where not every system brings one, it opens in the browser.
 
+**Looking after it is that page too, and no program of its own.** Later the same page has tabs: how the server is, its people, the AI, backups, logs, settings. A toolkit such as Qt would bring a second set of controls for the three systems, a much larger download, and the questions a second time. As it is, whatever a tab does is a command of the server's program, which works over a terminal just the same, and what has a page on the board already is a link to it.
+
 **It is not signed yet.** Apple and Microsoft let a program pass without a warning only with a certificate that costs money every year. Until there is one, the page says what to press.
 
 **It costs** a program in Bash with every sentence in two languages, one more image, and a Docker socket in the hands of whoever starts it, who has it already.
@@ -288,6 +290,36 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 **It costs** time: a tile takes about half as long again as with OpenCode 1.19. And it takes the old conversations over by itself in the background, for as long as it runs. A run begins only once its own is there, which took some seconds with a thousand of them.
 
 **It searches the web with Exa,** where a run may use the internet. That asks for no key and no account, so it works with every model. The words that it searches for go to that service, and the page and the [operator guide](../operator-guide.md#how-much-internet-a-run-has) say so.
+
+## 26. A tile's buttons reach a service through a script of the tile
+
+**Question.** People want a tile that does something: play the next song, dim a lamp. A tile has no network, and that is most of what keeps a board safe. How does a press get out?
+
+**Decided.** The tile asks for an action by its name, and a script of the tile does it in its person's workspace. `widget.json` says which actions there are, in words, and which hosts and keys the script gets. The person agrees to that once, and is asked again when it becomes more.
+
+**Why not open the network for the tile's page.** Then its page would hold the key, and could send what it shows to any host it was given, for everyone who looks at it. A script gets the key, and the page never does.
+
+**Why not calls that the hub makes.** A service's calls could be described in `widget.json`, with the key put in by the hub. Then the hub would hold keys that it cannot read today, and would call strangers' addresses with them. And most services need more than one call for one press: a sign-in renewed, a device looked for first.
+
+**Why a script anew for each press.** Nothing has to be kept alive, restarted or watched, and nothing of one press is left for the next. A program that waited for presses would save 50 milliseconds of about half a second, which the service's own answer takes.
+
+**Why users of their own, and why two.** A press must not wait behind a refresh, which may take a minute, and what it reaches is narrower: the hosts that were agreed to. Two of them let two tiles go at once. A third would cost memory in every workspace for a moment that hardly comes.
+
+**A press, and not a promise of the tile's.** The browser tells the page that somebody pressed inside the tile's frame, not what. So the page can hold back what a tile does by itself, and cannot tell a press on "Next" from one on "Buy". That is said where the person agrees, and it is why a tile with buttons can be neither shared with its buttons nor offered in a gallery yet.
+
+**Not done yet:** buttons for people the owner names, tiles from a gallery with buttons, the actions of a project (its own contract would name them), and devices at home through the connector.
+
+## 27. Copies of the backups go wherever the operator likes
+
+**Question.** A backup on the server's own disk is lost with it. Where should a copy go, and who may read it there?
+
+**Decided.** Wherever whoever runs the server likes. [rclone](https://rclone.org) knows a folder, a Nextcloud, storage with an access key and some seventy other services, so Tilee has code for none of them. A copy is encrypted before it leaves, with [age](https://age-encryption.org), which the workspaces' image has anyway. The place is therefore only a matter of price and trust in its reliability, not of who can read it.
+
+**The key is made by the server and shown once a place is set.** A password that somebody thinks up is weaker, and they would type it once and forget it. A key that only the server has would be lost with the server. So it asks the person to keep it somewhere else, and shows it again at any time, also before Tilee is removed.
+
+**Each server has a mark of its own in the names,** and clears up only its own copies. After a disaster the new server is often given the same place, and must not push out the copies it is about to need.
+
+**It costs** the whole copy every night, as an encrypted file has nothing in common with the one before it. A program such as restic sends only what changed, but its copies open only with that program, and a broken part can take several of them with it. At the size of a household's Tilee the whole copy is cheap enough.
 
 ## Put off
 
