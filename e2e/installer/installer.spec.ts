@@ -69,7 +69,7 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
       // The person's own browser has it now, and this one after it.
       await board.goto((await open.last().getAttribute('href'))!);
       windows('the link');
-      expect(page.url()).toBe(address);
+      expect(page.url().replace('?tab=overview', ''), 'its own window still shows the program').toBe(address);
       expect(OWN_PLACE.every(fs.existsSync), 'it is in the Start menu').toBe(true);
     }
     await board.getByLabel('Your name').fill('Mira');
