@@ -263,7 +263,7 @@ async function goesAsideAndComesBack(page: Page, program: number): Promise<void>
   const isAside = () => itsWindow(program, '[Tilee.Windows]::IsIconic($window)');
   await expect.poll(isAside, { message: 'it is put aside' }).toBe('True');
   windows('put aside');
-  execFileSync(PROGRAM);
+  execFileSync(PROGRAM, { timeout: 60_000 });
   await expect.poll(isAside, { message: 'it is there again' }).toBe('False');
 }
 
@@ -294,13 +294,13 @@ public static IntPtr Of(uint program) {
 '@
 $window = [Tilee.Windows]::Of(${program})
 if ($window -eq [IntPtr]::Zero) { 'no window' } else { ${asks} }`;
-  return execFileSync('powershell.exe', ['-NoProfile', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { encoding: 'utf8' }).trim();
+  return execFileSync('powershell.exe', ['-NoProfile', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 60_000 }).trim();
 }
 
 /** What Docker says. On Linux the session of this test is from before its person was allowed to use it. */
 function inDocker(...words: string[]): string {
   const command = [...(process.platform === 'linux' ? ['sudo'] : []), DOCKER, ...words];
-  return execFileSync(command[0]!, command.slice(1), { encoding: 'utf8' });
+  return execFileSync(command[0]!, command.slice(1), { encoding: 'utf8', timeout: 5 * 60_000, killSignal: 'SIGKILL' });
 }
 
 /** Docker is there, or gets there, up to the first question; and then the images are, which a release would fetch. */
@@ -333,12 +333,12 @@ function windows(when: string): string {
   const screen = test.info().outputPath(`${when}.png`);
   const looks = {
     darwin: () => {
-      execFileSync('/usr/sbin/screencapture', ['-x', screen]);
+      execFileSync('/usr/sbin/screencapture', ['-x', screen], { timeout: 20_000 });
       return execFileSync('/usr/bin/osascript', ['-e', 'tell application "System Events" to get name of windows of (processes whose background only is false)'], { timeout: 20_000 });
     },
     win32: () => {
       const picture = `Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [System.Windows.Forms.SystemInformation]::VirtualScreen; $p = New-Object System.Drawing.Bitmap $b.Width, $b.Height; [System.Drawing.Graphics]::FromImage($p).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $p.Save('${screen}')`;
-      return execFileSync('powershell.exe', ['-NoProfile', '-Command', `${picture}; Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ': ' + $_.MainWindowTitle }`]);
+      return execFileSync('powershell.exe', ['-NoProfile', '-Command', `${picture}; Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ': ' + $_.MainWindowTitle }`], { timeout: 60_000 });
     },
   }[process.platform as string];
   if (!looks) return '';
