@@ -419,6 +419,8 @@ async fn speak(installer: &Installer, docker: &Docker, image: &str, task: &Task,
             None | Some(Event::Unknown) => continue,
             Some(Event::Gone) => {
                 is_gone = true;
+                // What looks at it ends now, which takes a slow computer a while.
+                installer.look.lets_go();
                 continue;
             }
             Some(Event::Question(question)) => question,
@@ -455,7 +457,6 @@ async fn speak(installer: &Installer, docker: &Docker, image: &str, task: &Task,
     let code = program.wait().await?.code().unwrap_or(1);
     if is_gone {
         // What is left goes once nobody holds it.
-        installer.look.lets_go();
         let images = [image, "board-server:latest"];
         let is_done = said.step("Clearing up", "Räume auf", docker.forgets(&images)).await.is_some();
         return Ok(if is_done { Ended::Gone } else { Ended::With(1) });

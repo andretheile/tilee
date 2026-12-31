@@ -218,7 +218,8 @@ async function deletes(page: Page): Promise<void> {
   await choose(page, 'Back up before that?', 'No backup');
   await fill(page, /^This cannot be undone\. Type DELETE/, 'DELETE');
   await expect(page.getByText('Your Tilee is deleted.')).toBeVisible(minutes(5));
-  await expect(page.getByRole('button', { name: 'Set it up anew' })).toBeVisible();
+  // The images of the program go once the last of its containers has ended.
+  await expect(page.getByRole('button', { name: 'Set it up anew' })).toBeVisible(minutes(3));
 }
 
 /** The volume of the program that did it goes a moment after it. */

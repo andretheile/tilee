@@ -325,9 +325,10 @@ impl Docker {
         said(&mut self.command(&["pull", "--quiet", image])).await.map(drop)
     }
 
-    /// Deletes those of these images that are there. A container that ends just now may use one for some seconds more.
+    /// Deletes those of these images that are there. A container that ends just now may use one for some seconds more, and
+    /// a slow Mac needed fifteen for that.
     pub async fn forgets(&self, images: &[&str]) -> Result<()> {
-        let until = tokio::time::Instant::now() + Duration::from_secs(30);
+        let until = tokio::time::Instant::now() + Duration::from_secs(120);
         for image in images {
             while self.has_image(image).await {
                 let deleted = said(&mut self.command(&["image", "rm", image])).await;
