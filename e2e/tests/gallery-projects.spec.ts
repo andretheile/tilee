@@ -146,10 +146,11 @@ test('a gallery’s tile with a project: the card names its package and hosts; t
   const runs = card(page, IDEA);
   await expect(runs).toBeVisible({ timeout: 15_000 });
   await expect(runs.locator('.gallery-by')).toHaveText('From the Tilee gallery');
-  await expect((await openCard(runs)).getByTestId('gallery-project')).toHaveText('Sets up example-sync 1.2.0 from PyPI, as the gallery has it, reaching api.example.org and *.cdn.example.org');
-  await shot(runs, 'card');
+  const opened = await openCard(runs);
+  await expect(opened.getByTestId('gallery-project')).toHaveText('Sets up example-sync 1.2.0 from PyPI, as the gallery has it, reaching api.example.org and *.cdn.example.org');
+  await shot(opened, 'opened');
 
-  await runs.getByRole('button', { name: 'Add to my board' }).click();
+  await opened.getByRole('button', { name: 'Add to my board' }).click();
   const dialog = page.locator('dialog.take-dialog');
   const part = dialog.getByTestId('take-project');
   await expect(part.getByRole('heading')).toHaveText('Its project: example_sync');
@@ -196,9 +197,10 @@ test('in German, at a phone’s width: the card and the take’s yes', async ({ 
   const runs = card(page, IDEA);
   await expect(runs).toBeVisible({ timeout: 15_000 });
   await expect(runs.locator('.gallery-card-title')).toHaveText('Läufe');
-  await expect((await openCard(runs)).getByTestId('gallery-project')).toHaveText(inGerman('Sets up {package} {version} from PyPI, as the gallery has it, reaching {hosts}', { package: 'example-sync', version: '1.2.0', hosts: 'api.example.org und *.cdn.example.org' }));
-  await shot(runs, 'card-de-phone');
-  await runs.getByRole('button', { name: inGerman('Add to my board') }).click();
+  const opened = await openCard(runs);
+  await expect(opened.getByTestId('gallery-project')).toHaveText(inGerman('Sets up {package} {version} from PyPI, as the gallery has it, reaching {hosts}', { package: 'example-sync', version: '1.2.0', hosts: 'api.example.org und *.cdn.example.org' }));
+  await shot(opened, 'opened-de-phone');
+  await opened.getByRole('button', { name: inGerman('Add to my board') }).click();
   const dialog = page.locator('dialog.take-dialog');
   await expect(dialog.getByTestId('take-project-purpose')).toHaveText(inGerman('What the gallery says it is for: {purpose}', { purpose: PURPOSE.de }));
   await expect(dialog.getByTestId('take-project-gallery')).toHaveText(inGerman('The project comes from the gallery shared with everyone, as its maintainers merged it; nobody on this server checked its packages.'));
