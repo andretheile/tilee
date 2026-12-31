@@ -7,8 +7,8 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use super::proxy;
 use super::room::Room;
+use crate::proxy::Whose;
 use tilee_rules::projects::agreed::Project;
 
 /// Where the programs of the image are.
@@ -27,15 +27,7 @@ pub fn for_scripts(project: &Project, room: &Room, every: &Env, authority: Optio
     for (name, inner) in [("HOME", "home"), ("TMPDIR", "tmp")] {
         env.insert(name.to_owned(), folder.join(inner).display().to_string());
     }
-    let proxy = proxy::address(room.slot());
-    for name in ["HTTPS_PROXY", "HTTP_PROXY"] {
-        env.extend([name.to_owned(), name.to_ascii_lowercase()].map(|name| (name, proxy.clone())));
-    }
-    env.extend(["NO_PROXY", "no_proxy"].map(|name| (name.to_owned(), String::new())));
-    env.insert("NODE_USE_ENV_PROXY".to_owned(), "1".to_owned());
-    if let Some(authority) = authority {
-        env.extend(["SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE"].map(|name| (name.to_owned(), authority.to_owned())));
-    }
+    env.extend(Whose::Project(room.slot()).variables(authority));
     env
 }
 

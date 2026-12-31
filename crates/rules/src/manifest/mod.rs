@@ -1,9 +1,10 @@
-//! What a tile's `widget.json` says: what it is called, how large it is, what kind of tile it makes and which scripts and
-//! queries it has.
+//! What a tile's `widget.json` says: what it is called, how large it is, what kind of tile it makes and which scripts,
+//! queries and actions it has.
 //!
 //! An agent writes the file, and a person reads what is wrong with it. So a file is read as far as it goes: a part that
 //! is not right is left out and said, and only what a tile cannot be shown without makes it none.
 
+mod actions;
 mod kind;
 mod queries;
 mod run;
@@ -31,6 +32,7 @@ use crate::secrets::SecretName;
 use crate::text::{code_points, first_units, is_control_or_bidi, trim, units};
 use crate::{Language, json, projects, say};
 
+pub use actions::{Acting, Action, Actions, Agreed, NOT_AGREED};
 pub use kind::{Kind, Reach};
 pub use queries::{Parameter, Query};
 pub use run::{LongScript, Refreshing, Script, secrets, uses_database};
@@ -106,6 +108,9 @@ pub struct Manifest {
     /// Long scripts that the person starts.
     #[serde(skip_serializing_if = "IndexMap::is_empty")]
     pub jobs: IndexMap<String, Job>,
+    /// What its buttons do at a service, once its person agreed to it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub actions: Option<Actions>,
     /// What the person does to set it up, in this order.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub setup: Vec<Step>,
@@ -211,7 +216,7 @@ impl Manifest {
     /// The keys that its scripts get, by their names; one that several get is there for each.
     pub fn secrets(&self) -> impl Iterator<Item = &SecretName> {
         let scripts = self.refresh.iter().flat_map(|refresh| &refresh.secrets).chain(self.connect.iter().flat_map(|connect| &connect.secrets));
-        scripts.chain(self.jobs.values().flat_map(|job| &job.secrets))
+        scripts.chain(self.jobs.values().flat_map(|job| &job.secrets)).chain(self.actions.iter().flat_map(|actions| &actions.secrets))
     }
 
     /// What of it is told to anybody but its owner: what the tile shows, and nothing of how it is made.
@@ -262,6 +267,7 @@ impl Manifest {
             intake: None,
             queries: IndexMap::new(),
             jobs: IndexMap::new(),
+            actions: None,
             setup: Vec::new(),
             runs_at: None,
         }
@@ -357,6 +363,7 @@ impl Reading<'_> {
                 "connect",
                 "queries",
                 "jobs",
+                "actions",
                 "setup",
                 "from",
                 "project",
@@ -416,6 +423,7 @@ impl Reading<'_> {
         manifest.connect = object.get("connect").and_then(|connect| self.connect(connect, &manifest.title));
         manifest.queries = object.get("queries").map(|queries| self.queries(queries)).unwrap_or_default();
         manifest.jobs = object.get("jobs").map(|jobs| self.jobs(jobs)).unwrap_or_default();
+        manifest.actions = object.get("actions").and_then(|actions| self.actions(actions, object));
         manifest.setup = object.get("setup").map(|setup| self.setup(setup, &manifest)).unwrap_or_default();
         manifest.runs_at = self.runs_at(object, manifest.refresh.as_mut());
         manifest
@@ -433,7 +441,7 @@ impl Reading<'_> {
         if has(object, &["connect"]) {
             self.remark(say!("problem.embed_connect"));
         }
-        if has(object, &["queries", "jobs"]) {
+        if has(object, &["queries", "jobs", "actions"]) {
             self.remark(say!("problem.embed_queries"));
         }
         let manifest = Manifest { embed: head.embed, ..self.origin(object, manifest) };
@@ -450,7 +458,7 @@ impl Reading<'_> {
         if head.embed.is_some() {
             self.remark(say!("problem.embed_not_read"));
         }
-        if has(object, &["refresh", "connect", "queries", "jobs"]) {
+        if has(object, &["refresh", "connect", "queries", "jobs", "actions"]) {
             self.remark(say!("problem.site_no_data"));
         }
         self.no_setup(object);
@@ -462,7 +470,7 @@ impl Reading<'_> {
         if head.embed.is_some() {
             self.remark(say!("problem.embed_not_read"));
         }
-        if has(object, &["refresh", "connect", "queries", "jobs", "intake", "setup", "runsAt", "reaches", "project"]) {
+        if has(object, &["refresh", "connect", "queries", "jobs", "actions", "intake", "setup", "runsAt", "reaches", "project"]) {
             self.remark(say!("problem.memory_no_data"));
         }
         manifest
@@ -474,7 +482,7 @@ impl Reading<'_> {
             self.fault(say!("problem.script_none"));
             return None;
         };
-        if has(object, &["embed", "connect", "queries", "jobs", "intake", "setup", "runsAt", "reaches", "takes"]) {
+        if has(object, &["embed", "connect", "queries", "jobs", "actions", "intake", "setup", "runsAt", "reaches", "takes"]) {
             self.remark(say!("problem.script_ignored"));
         }
         Some(Manifest { refresh: Some(self.refresh(object, command, every)), project: head.project, ..manifest })

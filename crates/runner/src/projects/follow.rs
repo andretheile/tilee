@@ -20,8 +20,9 @@ use super::commands::{self, callable};
 use super::room::{Room, Step};
 use super::shown::last_line_of;
 use super::slots::{Held, Reading};
-use super::{How, MAX, Name, Parts, Projects, Standing, UNREADABLE, proxy};
+use super::{How, MAX, Name, Parts, Projects, Standing, UNREADABLE};
 use crate::hub::{Id, Patience};
+use crate::proxy::Whose;
 use crate::reports::Kind;
 use crate::triggers::Answer;
 use crate::users::{GONE, Slot, User};
@@ -244,7 +245,7 @@ impl Projects {
     pub(super) async fn build(&self, step: &Step, project: &Project) -> Result<New, Failure> {
         self.may_write()?;
         let stand_ins = &self.0.with.stand_ins;
-        let way = Way { proxy: Some(proxy::address(step.slot())), ca: stand_ins.authority.clone(), index: stand_ins.index.clone() };
+        let way = Way { proxy: Some(Whose::Project(step.slot()).address()), ca: stand_ins.authority.clone(), index: stand_ins.index.clone() };
         let (ask, hosts) = match &project.of {
             Of::Repository(_) => {
                 let Locks { kind, .. } = step.ask_inside(&Ask::LockFile).await?;
@@ -302,7 +303,7 @@ impl Projects {
             }
             None => None,
         };
-        Ok(Source { address: address.clone(), secret, proxy: Some(proxy::address(step.slot())), ca: self.0.with.stand_ins.authority.clone() })
+        Ok(Source { address: address.clone(), secret, proxy: Some(Whose::Project(step.slot()).address()), ca: self.0.with.stand_ins.authority.clone() })
     }
 
     /// Nothing is fetched into a workspace that is full.

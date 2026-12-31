@@ -2,15 +2,14 @@
 // (TileNews.tsx): it was opened, or it was in view for ten seconds in a row. The hub keeps when
 // (crates/sharing); a change made in the tile counts too, which is said with the change itself (data.ts). Never on a wall, where whoever looks is not the account.
 //
-// "In view" is asked for anew each second while a tile waits for its ten: the page is visible, at least
-// half of the tile shows (or it fills half the window), and nothing lies over the middle of what shows, be
-// it a dialog, another tile's sheet or the chat on a phone. Data that somebody else changes after that has
-// to be looked at again.
+// Whether it is in view (in-view.ts) is asked for anew each second while a tile waits for its ten. Data that somebody else
+// changes after that has to be looked at again.
 
 import { useEffect, type RefObject } from 'react';
 import { wall } from '../parts/wall.ts';
 import { around } from './around.ts';
 import { subscribeData } from './data.ts';
+import { inView } from './in-view.ts';
 import { tileOpened, tileSeen } from './news.ts';
 
 const LOOK_SECONDS = 10;
@@ -24,16 +23,6 @@ interface Waiting {
 
 const waiting = new Map<HTMLElement, Waiting>();
 let ticking: number | undefined;
-
-function inView(tile: HTMLElement): boolean {
-  if (document.visibilityState !== 'visible') return false;
-  const box = tile.getBoundingClientRect();
-  const [left, right] = [Math.max(box.left, 0), Math.min(box.right, window.innerWidth)];
-  const [top, bottom] = [Math.max(box.top, 0), Math.min(box.bottom, window.innerHeight)];
-  if (right <= left || bottom <= top) return false;
-  if (bottom - top < Math.min(box.height, window.innerHeight) / 2 || right - left < box.width / 2) return false;
-  return tile.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
-}
 
 function tick(): void {
   for (const [tile, one] of [...waiting]) {

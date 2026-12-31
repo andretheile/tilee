@@ -86,7 +86,7 @@ What the hub does depends on who is active, not on who has an account.
 - **Who is concerned is asked once, for all of them together,** never one by one: everybody who may see a tile that changed, for example. It is the same rule as for one person, in `crates/storage/src/directory/sharing/access.rs`.
 - **What takes long has its own threads and its own bounds**, so that it holds up nobody who does not need it.
 - **What is for many is written once.**
-- **Nobody comes back at the same moment** ([after a restart](06-runtime-view.md#9-the-hub-starts-again)).
+- **Nobody comes back at the same moment** ([after a restart](06-runtime-view.md#10-the-hub-starts-again)).
 
 [The hub under load](../../eval/README.md#the-hub-under-load) measures it with made-up accounts.
 
@@ -142,6 +142,7 @@ flowchart LR
 - **Who may see a tile is one function** (`admit` in `access.rs`), for one person and for thousands. What is refused looks like what does not exist.
 - **Only a person in the page, with a session, changes who sees something**, allows a routine, lets an app in or makes a token. No agent, script or app reaches those routes.
 - **What an agent proposes waits for a yes**: a routine or a change of one, a package, contents for a tile, a question to others, a change of the person's settings.
+- **What a tile's buttons do outside of Tilee has a yes of its own**, once for each tile, to the actions, hosts and keys together, and only its owner presses them. An agent can write such a tile, and neither agree for its person nor press.
 - **What another person wishes for waits for the owner's press.** No text of somebody else's starts an agent. The owner reads it, hands it on, and what comes of it is theirs alone until they give it to everybody.
 - **What decides who may do what cannot be proposed at all**: sharing, how much of the internet an agent has, signing in, apps with access. An agent can hand over the page of the settings where that is decided, and no more.
 - **An agent asks for a key by its name.** The page draws the field, outside any tile and only for a key that a tile of the person's names. The value goes from there to the workspace or the connector as from the settings, and nothing about it passes the chat.

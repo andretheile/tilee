@@ -8,8 +8,8 @@ use serde_json::{Map, Value};
 use super::scripts::is_name;
 use super::{Reading, sql};
 use crate::checked::words;
-use crate::json;
 use crate::text::{first_units, trim, units};
+use crate::{clock, json};
 
 const QUERIES_MAX: usize = 20;
 const PARAMETERS_MAX: usize = 10;
@@ -26,9 +26,29 @@ pub struct Query {
 }
 
 words! {
-    /// What a parameter of a query is.
+    /// What a parameter of a query is, or a value of an action.
     #[schemars(rename = "QueryParamKind")]
     Parameter, "a kind of parameter" { Text = "text", Number = "number", Date = "date", Boolean = "boolean" }
+}
+
+/// How long a text may be that a tile gives for one, in UTF-16 units.
+const TEXT_MAX: usize = 1000;
+
+impl Parameter {
+    /// What is wrong with a value that a tile gives for one of this kind, which may be null too.
+    pub fn fault(self, value: &Value) -> Option<&'static str> {
+        match (self, value) {
+            (_, Value::Null) | (Self::Number, Value::Number(_)) | (Self::Boolean, Value::Bool(_)) => None,
+            (Self::Text, Value::String(text)) if units(text) > TEXT_MAX => Some("has more than 1000 characters"),
+            (Self::Text, Value::String(text)) if text.contains('\0') => Some("must not contain a NUL character"),
+            (Self::Text, Value::String(_)) => None,
+            (Self::Date, Value::String(date)) if clock::day(date).is_some() || clock::moment(date).is_some() => None,
+            (Self::Text, _) => Some("must be a text"),
+            (Self::Number, _) => Some("must be a finite number"),
+            (Self::Boolean, _) => Some("must be true or false"),
+            (Self::Date, _) => Some("must be a date such as \"2026-11-27\" or a date and time with its time zone, such as \"2026-11-27T07:00:00Z\""),
+        }
+    }
 }
 
 impl Reading<'_> {

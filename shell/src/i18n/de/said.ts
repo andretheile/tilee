@@ -620,10 +620,10 @@ export const said = {
   'embed is only read when "kind" is "embed"; it is ignored': 'embed wird nur gelesen, wenn "kind" gleich "embed" ist; es wird ignoriert',
   'an embed has no data, so its refresh is ignored': 'eine eingebettete Seite hat keine Daten, deshalb wird ihr refresh ignoriert',
   'an embed has no data, so its connect is ignored': 'eine eingebettete Seite hat keine Daten, deshalb wird ihr connect ignoriert',
-  'an embed has no data, so its queries and jobs are ignored': 'eine eingebettete Seite hat keine Daten, deshalb werden ihre queries und jobs ignoriert',
+  'an embed has no data, so its queries, jobs and actions are ignored': 'eine eingebettete Seite hat keine Daten, deshalb werden ihre queries, jobs und actions ignoriert',
   'a site needs "site": the name of its folder under sites/': 'eine Website braucht "site": den Namen ihres Ordners unter sites/',
   'site is only read when "kind" is "site"; it is ignored': 'site wird nur gelesen, wenn "kind" "site" ist; es wird ignoriert',
-  'a site has no data, so its refresh, connect, queries and jobs are ignored': 'eine Website hat keine Daten, deshalb werden ihre refresh, connect, queries und jobs ignoriert',
+  'a site has no data, so its refresh, connect, queries, jobs and actions are ignored': 'eine Website hat keine Daten, deshalb werden ihre refresh, connect, queries, jobs und actions ignoriert',
   'a tile of what the assistant knows has no data and no script; all it needs beside "kind" is its title and size, and the rest is ignored':
     'eine Kachel mit dem, was der Assistent weiß, hat keine Daten und kein Skript; neben "kind" braucht sie nur Titel und Größe, und alles andere wird ignoriert',
   'this tile shows what the assistant knows, not a document; this file is ignored': 'diese Kachel zeigt, was der Assistent weiß, und kein Dokument; diese Datei wird ignoriert',
@@ -846,6 +846,8 @@ export const said = {
   'widget.json names {command}, which is not in this offer.': 'widget.json nennt {command}, das nicht in diesem Angebot ist.',
   'The instructions for the assistant do not have the form they must have: {problem}': 'Die Anweisungen für den Assistenten haben nicht die Form, die sie haben müssen: {problem}',
   'widget.json does not name this script; an offer holds only the scripts its widget.json names.': 'widget.json nennt dieses Skript nicht; ein Angebot enthält nur die Skripte, die seine widget.json nennt.',
+  'A tile whose buttons do something at a service ("actions" in widget.json) cannot be offered yet. Without them, it can.':
+    'Eine Kachel, deren Knöpfe etwas bei einem Dienst tun („actions“ in widget.json), lässt sich noch nicht anbieten. Ohne sie geht es.',
   'A tile with a script of its own that reads files ("intake" in widget.json) cannot be offered yet. Without it, it can.':
     'Eine Kachel mit einem eigenen Skript, das Dateien liest („intake“ in widget.json), lässt sich noch nicht anbieten. Ohne es geht es.',
   'A tile with queries cannot be offered: they would read the database of whoever takes it.': 'Eine Kachel mit Abfragen lässt sich nicht anbieten: Sie würden die Datenbank dessen lesen, der sie übernimmt.',

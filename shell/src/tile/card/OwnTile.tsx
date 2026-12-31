@@ -1,16 +1,18 @@
 // A tile of the person's own: its page with everything that they can do for it.
 
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { t } from '../../i18n/index.ts';
 import { useAsksForKey } from '../../parts/asking.ts';
 import { useHeld } from '../../parts/held.ts';
 import type { BoardResponse, EmbedInfo, SiteInfo } from '../../server/index.ts';
 import { hasOwnPage, type ThemeTokens } from '../../shared/index.ts';
 import { wall } from '../../parts/wall.ts';
+import { useTileActions } from '../actions.ts';
 import { putData, waitingTiles } from '../data.ts';
 import { EmbedBody, EmbedNote } from '../Embed.tsx';
 import { EmbedConsentDialog } from '../EmbedConsent.tsx';
 import { useFit } from '../fit.ts';
+import type { FrameDoes } from '../frame-talk.ts';
 import { useLooked } from '../looked.ts';
 import { shownTitle } from '../names.ts';
 import { tellsNews } from '../news.ts';
@@ -75,6 +77,7 @@ export function OwnTile({ name, board, info, tokens, at, folder, onSecrets, onPr
   const files = useTileFiles(board, name, folder, board.mode === 'server' && !wall && (board.view ?? 'draft') === 'draft' && hasOwnPage(info.manifest) && !folderCover);
   const shows = whatShows(info, trouble.stopped, added.instead);
   const framed = shows === 'page';
+  const does = useDoes({ name, board, info, article, upkeep, added });
   const graph = useGraph(name, board, { opened: zone === 'full', framed, article });
   // A tile with a strip under its bar has something to tell the person: never collapsed by itself.
   const changesWait = useHeld(waitingTiles).includes(name);
@@ -137,6 +140,7 @@ export function OwnTile({ name, board, info, tokens, at, folder, onSecrets, onPr
           asks={questions.forPage}
           onAsk={questions.onAsk && ((request, offered) => questions.onAsk?.({ request, offered }))}
           onGraph={graph.onGraph}
+          does={does}
           openNote={graph.openNote}
           covered={graph.covers}
           // The owner's own widget: its writes need no gesture.
@@ -172,6 +176,36 @@ function Strips({ title, upkeep, of, question, waits, onSecrets }: { title: stri
     </>
   );
 }
+
+/** What the page of the tile may do outside of it, and start: where its scripts run, on the owner's own draft board. */
+function useDoes({ name, board, info, article, upkeep, added }: { name: string; board: BoardResponse; info: TileInfo; article: RefObject<HTMLElement | null>; upkeep: Upkeep; added: Added }): FrameDoes | undefined {
+  const actions = useTileActions(name, board);
+  if (board.mode !== 'server' || (board.view ?? 'draft') !== 'draft') return undefined;
+  const { command } = upkeep;
+  const refreshes = info.manifest.refresh !== undefined && !info.routine && command !== undefined;
+  const { onJobs, onActions } = added;
+  return {
+    actions,
+    onAllow: onActions,
+    starts: [...(refreshes ? ['refresh'] : []), ...(onJobs ? Object.keys(info.manifest.jobs ?? {}).map((job) => `job:${job}`) : [])],
+    onStart: (what) => {
+      if (what !== 'refresh') {
+        const button = article.current?.querySelector<HTMLElement>('.tile-menu-button');
+        if (button) onJobs?.(button);
+        return button ? null : NO_MENU;
+      }
+      if (command?.disabled) return command.title ?? GOES_ALREADY;
+      command?.run();
+      return null;
+    },
+  };
+}
+
+// For the tile's developer.
+// i18n-ignore
+const GOES_ALREADY = 'The refresh goes on already.';
+// i18n-ignore
+const NO_MENU = 'The jobs of this tile cannot be shown here.';
 
 /** What went wrong in its frame, for the notices, which list it among the problems while it lasts. */
 function useNoted(name: string, { stopped, threw }: PageTrouble): void {

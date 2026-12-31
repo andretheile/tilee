@@ -21,6 +21,7 @@ use crate::checked::{Not, checked_text, words};
 use crate::hash::Sha256;
 use crate::internet::{Level, Site};
 use crate::json::said;
+use crate::manifest::Agreed;
 use crate::names::{KeptFile, SourceVersion, TileName};
 use crate::notes::{Change, EntryId};
 use crate::projects::agreed::{Project, Repository, with_hash};
@@ -331,6 +332,18 @@ kinds! {
 
     /// Ends the job that has the id of this trigger.
     "job-stop" JobStop {}
+
+    /// Runs one action of a tile, which its person agreed to.
+    "action-run" ActionRun {
+        widget: TileName,
+        action: String,
+        /// The values that the action takes, or null in their place.
+        input: Map<String, Value>,
+        /// What the person agreed to. It is run while it asks for no more than that.
+        agreed: Agreed,
+        /// How long it may take, in milliseconds, with its wait for a place.
+        ms: u32,
+    }
 
     /// Has a tile read a file that its person handed to it.
     "intake" Intake {
