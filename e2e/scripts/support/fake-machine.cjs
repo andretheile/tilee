@@ -105,7 +105,7 @@ module.exports = (name, dir) => {
     }
     // Deleting it all: what is there, by labels and names as Docker finds them, and what of it goes.
     const kept = s.objects[a];
-    if (kept && b === 'ls' && (args.includes('--filter') || a === 'image')) {
+    if (kept && b === 'ls' && (args.includes('--filter') || args.includes('--all') || a === 'image')) {
       const wanted = args.flatMap((arg, at) => (args[at - 1] === '--filter' ? [arg] : []));
       const fits = ([name, labels]) => a === 'image' ? name.split(/[:@]/)[0] === args.at(-1) : wanted.every((filter) => {
         const [, kind, label, value] = /^(label|name)=([^=]+)(?:=(.*))?$/.exec(filter);
@@ -114,7 +114,7 @@ module.exports = (name, dir) => {
       const found = Object.entries(kept).filter(fits);
       if (a === 'image') answer(found.map(([name]) => (name.includes('@') ? `${name.replace('@', '|<none>|')}` : `${name.replace(':', '|')}|<none>`)).join('\n'));
       const shown = args[args.indexOf('--format') + 1];
-      answer(found.map(([name, labels]) => shown.replace(/\{\{\.Names?\}\}/, name).replace(/\{\{\.Label "([^"]+)"\}\}/g, (_, label) => labels[label] ?? '')).join('\n'));
+      answer(found.map(([name, labels]) => shown.replace(/\{\{\.(Names?|ID)\}\}/, name).replace('{{.State}} {{.Status}}', s.stopped ? 'exited Exited (0) 2 minutes ago' : 'running Up 2 minutes (healthy)').replace(/\{\{\.Label "([^"]+)"\}\}/g, (_, label) => labels[label] ?? '')).join('\n'));
     }
     if (kept && b === 'rm') {
       const names = args.slice(2).filter((arg) => arg !== '--force');

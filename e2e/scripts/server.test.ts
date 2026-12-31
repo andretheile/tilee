@@ -820,6 +820,18 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
         expect(new Set(all.map((state) => JSON.stringify(state))).size).toBe(all.length);
       });
 
+      it('asks Docker for no more than the pulse while nothing happens', () => {
+        const machine = new Machine();
+        expect(machine.run([], HOME).code).toBe(0);
+        machine.change({ accounts: ['ann'], objects: { container: { 'board-hub': { 'com.docker.compose.project.working_dir': machine.folder } }, volume: {}, network: {}, image: {} } });
+        machine.calls();
+        expect(states(machine.run(['watch'], [], talking, false, 12).out).at(-1)).toMatchObject({ runs: 'yes', newest: '9.9.9' });
+        const calls = machine.calls().map((call) => call.args.join(' '));
+        const [pulses, looks] = [/^container ls --all --format \{\{\.ID/, /^container inspect -f \{\{\.State\.Status\}\} \{\{if/].map((what) => calls.filter((call) => what.test(call)).length);
+        // It looks at once, and again when it has heard what the newest version is.
+        expect([pulses, looks]).toEqual([3, 2]);
+      });
+
       it('of one that is stopped, says what can be known, and what this way does not allow', () => {
         const machine = new Machine();
         expect(machine.run([], HOME).code).toBe(0);

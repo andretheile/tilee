@@ -1761,10 +1761,14 @@ list_of_lines() {
   printf '[%s]' "$all"
 }
 
+# What is different as soon as something happens here: each container, whether it runs, and whether it says that it is well.
+pulse_now() { docker container ls --all --format '{{.ID}} {{.State}} {{.Status}}' 2>/dev/null | awk '{ print $1, $2, match($0, /\([^)]*\)$/) ? substr($0, RSTART) : "" }'; }
+
 # Says how the server is (State in crates/setup), and again whenever that has changed, until nobody listens any more. A
-# line from there has it look at everything at once.
+# line from there has it look at everything at once. Else that is done twice a minute, or when the pulse is another one: it
+# asks Docker a dozen things, which a small computer would feel for as long as the window is open.
 watch() {
-  local last="" now line code runs spaces before="" slow=0 aside old newest url picture="" of_url="" people="" models="" ends="" awaits="" disk="" memory="" makes state
+  local last="" now line code runs spaces before="" pulse felt="" slow=0 aside old newest url picture="" of_url="" people="" models="" ends="" awaits="" disk="" memory="" makes state
   local -A due=([newest]=0 [reached]=0)
   if ! is_set_up; then
     printf '{"type":"state","state":{}}\n'
@@ -1774,7 +1778,21 @@ watch() {
   aside="$(mktemp -d)"
   # shellcheck disable=SC2064
   trap "rm -rf '$aside'" EXIT
+  # Waits a moment for a line; false once nobody is there any more.
+  listens() {
+    code=0
+    IFS= read -r -t 5 line || code=$?
+    if ((code == 0)); then slow=0; fi
+    # More than 128 says that nobody wrote anything.
+    ((code == 0 || code > 128))
+  }
   while :; do
+    pulse="$(pulse_now || true; cat "$aside/newest" "$aside/reached" 2>/dev/null || true)"
+    if ((SECONDS < slow)) && [[ "$pulse" == "$felt" ]]; then
+      listens || return 0
+      continue
+    fi
+    felt="$pulse"
     runs="$(runs_now)"
     url="$(url_now)"
     if [[ "$url" != "$of_url" ]]; then picture="$(qrencode -t SVG -m 2 -o - -- "$url" || true)" of_url="$url"; fi
@@ -1817,10 +1835,7 @@ watch() {
       printf '{"type":"state","state":%s}\n' "$now"
       last="$now"
     fi
-    code=0
-    IFS= read -r -t 5 line || code=$?
-    # More than 128 says that nobody wrote anything; anything else is the end.
-    if ((code == 0)); then slow=0; elif ((code <= 128)); then return; fi
+    listens || return 0
   done
 }
 
