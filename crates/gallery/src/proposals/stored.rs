@@ -392,24 +392,23 @@ impl<'a> Stored<'a> {
         entries.into_iter().map(|(entry, mut all)| Ok((entry, Proposed { card: self.card(&all)?, proposal: all.pop().map(|last| last.told) }))).collect()
     }
 
-    /// What the next proposal starts from after these of the same entry: what was typed the last time, and the version
-    /// after the last one that the gallery took or had.
+    /// What the next proposal starts from after these of the same entry: what was typed the last time, and its version.
     fn card(&self, before: &[Proposal]) -> Result<Option<NextCard>> {
         let Some(last) = before.last() else { return Ok(None) };
         let said = "SELECT json_extract(value, '$.content') FROM gallery_proposals p, json_each(files)
                     WHERE p.id = ? AND json_extract(value, '$.path') = iif(p.kind = 'look', p.name || '.json', ?)";
         let Typed { credit, words } = self.db.prepare_cached(said)?.query_one([&last.told.id, Card::FILE], |row| json(row, 0))?;
-        let merged = || before.iter().map(|one| &one.told).filter(|one| one.state == State::Merged);
-        let has = merged().map(|one| one.version).chain(before.iter().filter_map(|one| one.told.gallery_has)).max().unwrap_or(0);
-        let name = merged().next_back().unwrap_or(&last.told).name.clone();
-        Ok(Some(NextCard { name, name_fixed: merged().next().is_some(), version: has + 1, credit, en: words.en, de: words.de }))
+        let merged = before.iter().rfind(|one| one.told.state == State::Merged);
+        let name = merged.unwrap_or(last).told.name.clone();
+        Ok(Some(NextCard { version: next_version(before, &name, None), name, name_fixed: merged.is_some(), credit, en: words.en, de: words.de }))
     }
 
     // The person
 
     /// Keeps a proposal, in the place of the one of its entry that waits, and gives the ids of both. What was sent stays
-    /// until this one is sent as well, and what came to nothing goes.
-    pub fn propose(&self, of: &Offered<'_>, new: &New<'_>) -> Answer<(String, Option<String>)> {
+    /// until this one is sent as well, and what came to nothing goes. `there` is the version that the gallery has of a tile
+    /// of this name, if it said one.
+    pub fn propose(&self, of: &Offered<'_>, new: &New<'_>, there: Option<u32>) -> Answer<(String, Option<String>)> {
         let Offered { account, person, entry, version } = *of;
         let before = self.of_entry(entry)?;
         if before.iter().any(|one| one.told.state == State::Sending) {
@@ -420,10 +419,12 @@ impl<'a> Stored<'a> {
             let why = format!("the gallery took this entry as {}; a new version keeps that name", card.name);
             return Err(Refusal::conflict("name_fixed", why).beside("card", card));
         }
-        // A look has its number from here ([`Self::next_look`]).
-        let next = card.as_ref().map_or(1, |card| card.version);
+        // A look has its number from here ([`Self::next_look`]). Of a tile its person says it, so that they know what theirs
+        // takes the place of: somebody else may have put that there.
+        let next = next_version(&before, new.name, there);
         if new.of == Thing::Tile && new.version != next {
-            return Err(Refusal::conflict("version", format!("a proposal of this entry is version {next} in the gallery now")).beside("card", card));
+            let why = format!("the next version of {} in the gallery is {next}; it takes the place of what is there", new.name);
+            return Err(Refusal::conflict("version", why).beside("version", next));
         }
         let replaced = before.into_iter().map(|one| one.told).find(|one| one.state == State::Waiting).map(|one| one.id);
         self.change("DELETE FROM gallery_proposals WHERE entry_id = ? AND state IN ('waiting', 'declined', 'refused')", [entry])?;
@@ -592,6 +593,13 @@ impl<'a> Stored<'a> {
     fn change(&self, sql: &str, values: impl Params) -> Result<usize> {
         self.db.prepare_cached(sql)?.execute(values)
     }
+}
+
+/// The version that comes next in the gallery under this name, after these proposals of an entry: the one after all that the
+/// gallery is known to have. `there` is what it said right now. A proposal was the next version when it was made.
+fn next_version(before: &[Proposal], name: &str, there: Option<u32>) -> u32 {
+    let had = |one: &Told| if one.state == State::Merged { one.version } else { one.gallery_has.unwrap_or(one.version - 1) };
+    before.iter().map(|one| &one.told).filter(|one| one.name == name).map(had).chain(there).max().unwrap_or(0) + 1
 }
 
 /// How many proposals there are in each state, in words.

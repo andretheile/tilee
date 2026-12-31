@@ -19,6 +19,8 @@ use tilee_rules::taken::{EXAMPLE, File, PLAYBOOK};
 
 use super::entry::{Facts, Words};
 use crate::ids::Id;
+use crate::proposals::Thing;
+use crate::withdrawn::Withdrawn;
 use crate::{json, tile};
 
 type Result<T> = rusqlite::Result<T>;
@@ -227,8 +229,8 @@ impl<'a> Offers<'a> {
         .map(drop)
     }
 
-    /// Offers a copy to everybody, as the first or the next version of what the account offers of this tile. `by` is the
-    /// person who said yes to the text of this name, also where they act for the account.
+    /// Offers a copy to everybody, as the first or the next version of what the account offers of this tile, or did until it
+    /// withdrew it. `by` is the person who said yes to the text of this name, also where they act for the account.
     pub fn put(&self, account: &str, tile: &TileName, copy: &Copy, (by, consent): (&str, &str)) -> Answer<String> {
         let at = self.now.to_string();
         let there = self.db.prepare_cached("SELECT id, version FROM library_entries WHERE user_id = ? AND widget = ?")?;
@@ -240,9 +242,11 @@ impl<'a> Offers<'a> {
                 (id, version + 1)
             }
             None => {
-                let id = format!("le_{}", random::<9>());
-                self.change("INSERT INTO library_entries (id, user_id, widget, version, created_at) VALUES (?, ?, ?, 1, ?)", [&id, account, tile, &at])?;
-                (id, 1)
+                let before = Withdrawn::again(self.db, account, Thing::Tile, tile)?;
+                let Withdrawn { id, version, taken } = before.unwrap_or_else(|| Withdrawn { id: format!("le_{}", random::<9>()), version: 0, taken: 0 });
+                let sql = "INSERT INTO library_entries (id, user_id, widget, version, created_at, taken) VALUES (?, ?, ?, ?, ?, ?)";
+                self.change(sql, params![id, account, &**tile, version + 1, at, taken])?;
+                (id, version + 1)
             }
         };
         self.change(
@@ -272,11 +276,18 @@ impl<'a> Offers<'a> {
         Ok(id)
     }
 
-    /// Takes back what an account offered: all of it goes, and what was proposed of it and never sent to the gallery. False
-    /// when the account offers no such thing.
+    /// Takes back what an account offered: all of it goes, and what was proposed of it and never sent to the gallery. Offered
+    /// again, it goes on from its last version, unless an administrator took it down. False when the account offers no such
+    /// thing.
     pub fn withdraw(&self, account: &str, id: &str) -> Result<bool> {
-        if self.change("DELETE FROM library_entries WHERE id = ? AND user_id = ?", [id, account])? == 0 {
-            return Ok(false);
+        let sql = "DELETE FROM library_entries WHERE id = ? AND user_id = ? RETURNING widget, version, taken, removed_at IS NOT NULL";
+        let gone = self.db.prepare_cached(sql)?.query_row([id, account], |row| {
+            let is_removed: bool = row.get(3)?;
+            Ok((row.get::<_, String>(0)?, (!is_removed).then_some(Withdrawn { id: id.to_owned(), version: row.get(1)?, taken: row.get(2)? })))
+        });
+        let Some((tile, withdrawn)) = gone.optional()? else { return Ok(false) };
+        if let Some(withdrawn) = withdrawn {
+            withdrawn.keep(self.db, account, Thing::Tile, &tile)?;
         }
         self.change("DELETE FROM library_vectors WHERE entry_id = ?", [id])?;
         self.change("DELETE FROM gallery_proposals WHERE entry_id = ? AND state IN ('waiting', 'declined', 'refused')", [id])?;

@@ -66,6 +66,19 @@ export function ideaOf(text: CardText, version: number, entry: LibraryEntryFull)
   };
 }
 
+/** The version that something of this name gets in the gallery. */
+export interface NextVersion {
+  name: string;
+  version: number;
+}
+
+/** What the hub says when the gallery has more of this name than was thought; null for any other failure. */
+export function nextVersion(failure: unknown, name: string): NextVersion | null {
+  if (!(failure instanceof HubError) || failure.code !== 'version') return null;
+  const { version } = failure.details;
+  return typeof version === 'number' && version > 1 ? { name, version } : null;
+}
+
 /** Why it could not be proposed, in the page's words. */
 export function proposalError(error: unknown): string {
   switch (error instanceof HubError ? error.code : '') {

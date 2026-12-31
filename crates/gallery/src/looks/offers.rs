@@ -12,7 +12,9 @@ use tilee_kit::{Answer, Everyone, Refusal, Time};
 use tilee_rules::names::TileName;
 
 use crate::ids::Id;
+use crate::proposals::Thing;
 use crate::tile;
+use crate::withdrawn::Withdrawn;
 
 type Result<T> = rusqlite::Result<T>;
 
@@ -94,22 +96,31 @@ impl<'a> LookOffers<'a> {
         self.db.prepare_cached("SELECT COUNT(*) FROM look_offers WHERE user_id = ?")?.query_one([account], |row| row.get(0))
     }
 
-    /// Shares a look with everybody, as the first or the next version of what the account shares of it. `by` is the person who
-    /// said yes to the text of this name, also where they act for the account.
+    /// Shares a look with everybody, as the first or the next version of what the account shares of it, or did until it took it
+    /// back. `by` is the person who said yes to the text of this name, also where they act for the account.
     pub fn put(&self, account: &str, look: &Look, (by, consent): (&str, &str)) -> Result<String> {
-        let before = self.db.prepare_cached("SELECT version FROM look_offers WHERE user_id = ? AND name = ?")?.query_row([account, &look.name], |row| row.get::<_, u32>(0));
-        let look = Look { version: before.optional()?.unwrap_or(0) + 1, ..look.clone() };
-        let sql = "INSERT INTO look_offers (id, user_id, name, version, look, consent, offered_by, offered_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-                   ON CONFLICT (user_id, name) DO UPDATE SET version = ?4, look = ?5, consent = ?6, offered_by = ?7, offered_at = ?8 RETURNING id";
-        let id = format!("lo_{}", random::<9>());
-        self.db.prepare_cached(sql)?.query_one(params![id, account, look.name, look.version, look.text(), consent, by, self.now.to_string()], |row| row.get(0))
+        let before = "SELECT id, version, taken FROM look_offers WHERE user_id = ? AND name = ?";
+        let before = self.db.prepare_cached(before)?.query_row([account, &look.name], |row| Ok(Withdrawn { id: row.get(0)?, version: row.get(1)?, taken: row.get(2)? }));
+        let before = before.optional()?.map_or_else(|| Withdrawn::again(self.db, account, Thing::Look, &look.name), |before| Ok(Some(before)))?;
+        let Withdrawn { id, version, taken } = before.unwrap_or_else(|| Withdrawn { id: format!("lo_{}", random::<9>()), version: 0, taken: 0 });
+        let look = Look { version: version + 1, ..look.clone() };
+        let sql = "INSERT INTO look_offers (id, user_id, name, version, look, consent, offered_by, offered_at, taken) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                   ON CONFLICT (user_id, name) DO UPDATE SET version = ?4, look = ?5, consent = ?6, offered_by = ?7, offered_at = ?8";
+        self.change(sql, params![id, account, look.name, look.version, look.text(), consent, by, self.now.to_string(), taken])?;
+        Ok(id)
     }
 
-    /// Takes back what an account shared, and what was proposed of it and never sent to the gallery. False when the account
-    /// shares no such look.
+    /// Takes back what an account shared, and what was proposed of it and never sent to the gallery. Shared again, it goes on
+    /// from its last version, unless an administrator took it down. False when the account shares no such look.
     pub fn withdraw(&self, account: &str, id: &str) -> Result<bool> {
-        if self.change("DELETE FROM look_offers WHERE id = ? AND user_id = ?", [id, account])? == 0 {
-            return Ok(false);
+        let sql = "DELETE FROM look_offers WHERE id = ? AND user_id = ? RETURNING name, version, taken, removed_at IS NOT NULL";
+        let gone = self.db.prepare_cached(sql)?.query_row([id, account], |row| {
+            let is_removed: bool = row.get(3)?;
+            Ok((row.get::<_, String>(0)?, (!is_removed).then_some(Withdrawn { id: id.to_owned(), version: row.get(1)?, taken: row.get(2)? })))
+        });
+        let Some((look, withdrawn)) = gone.optional()? else { return Ok(false) };
+        if let Some(withdrawn) = withdrawn {
+            withdrawn.keep(self.db, account, Thing::Look, &look)?;
         }
         self.change("DELETE FROM gallery_proposals WHERE entry_id = ? AND state IN ('waiting', 'declined', 'refused')", [id])?;
         Ok(true)
