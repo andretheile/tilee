@@ -126,7 +126,7 @@ impl Look {
     /// Lets go of everything that is part of a Tilee: it is deleted.
     pub fn lets_go(&self) {
         *locked(&self.logs) = None;
-        self.knows(|known| (known.has_tilee, known.state) = (Some(false), None));
+        self.knows(|known| (known.has_tilee, known.state, known.cannot_say) = (Some(false), None, false));
         self.gone.notify_waiters();
     }
 
@@ -134,9 +134,11 @@ impl Look {
         locked(&self.asked).elapsed() < WITHOUT_PAGE
     }
 
-    /// The first setting up goes on, and there is nothing to watch yet.
-    fn is_watched(&self) -> bool {
-        self.known.borrow().1.state.as_ref().is_some_and(|state| !state.runs.is_empty())
+    /// While the first setting up goes on, which says itself how far it is, there is nothing to see yet. Docker may be
+    /// starting then, for the first time: that takes all that a small computer has, and each question more of it.
+    fn has_to_see(&self, is_at_work: bool) -> bool {
+        let known = &self.known.borrow().1;
+        !is_at_work || known.docker.is_none() || known.state.as_ref().is_some_and(|state| !state.runs.is_empty())
     }
 }
 
@@ -145,7 +147,8 @@ async fn goes_on(installer: Arc<Installer>) {
     let look = &installer.look;
     let mut silent = 0;
     loop {
-        if look.is_wanted() {
+        let mut pause = PAUSE;
+        if look.is_wanted() && look.has_to_see(installer.talk.is_running()) {
             let found = installer.computer.docker().await;
             let name = match &found {
                 Found::Nothing => "nothing",
@@ -162,12 +165,14 @@ async fn goes_on(installer: Arc<Installer>) {
                 known.docker = Some(name);
                 known.has_tilee = has_tilee;
                 if has_tilee != Some(true) {
-                    known.state = None;
+                    (known.state, known.cannot_say) = (None, false);
                 }
             });
-            if let (Found::Ready(docker), Some(true)) = (&found, has_tilee)
-                && (look.is_watched() || !installer.talk.is_running())
-            {
+            // Whatever is done here is seen at once all the same.
+            if matches!(found, Found::Ready(_)) && has_tilee == Some(false) {
+                (pause, silent) = (PAUSE * 5, 0);
+            }
+            if let (Found::Ready(docker), Some(true)) = (&found, has_tilee) {
                 match listens(&installer, docker).await {
                     // Three times is no accident.
                     Heard::Nothing => silent += 1,
@@ -177,7 +182,9 @@ async fn goes_on(installer: Arc<Installer>) {
                 look.knows(|known| known.cannot_say = silent >= 3);
             }
         }
-        let pause = if silent >= 3 { PAUSE * 20 } else { PAUSE };
+        if silent >= 3 {
+            pause = PAUSE * 20;
+        }
         let _ = tokio::time::timeout(pause, look.again.notified()).await;
     }
 }

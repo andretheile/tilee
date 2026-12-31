@@ -275,6 +275,14 @@ async fn an_older_setup_has_its_menu_until_the_newest_one_is_there() {
     assert_eq!(page.begin("", &[]).await, 204);
     let known = page.knows(|known| known["state"]["runs"] == "yes").await;
     assert_eq!(known["cannotSay"], false);
+
+    // One that is gone has nothing left that could not say how it is.
+    let page = with_a_tilee(&["old", "offline"]).await;
+    page.knows(|known| known["cannotSay"] == true).await;
+    std::fs::remove_file(page.there().join("tilee")).unwrap();
+    assert_eq!(page.begin("", &[]).await, 204);
+    let known = page.knows(|known| known["hasTilee"] == false).await;
+    assert_eq!((&known["cannotSay"], &known["state"]), (&json!(false), &json!(null)));
 }
 
 #[tokio::test]
@@ -496,6 +504,21 @@ async fn an_older_setup_does_not_go_on() {
         page.until(|event| event["kind"] == "text").await;
         assert_eq!(pulled(), "pull --quiet ghcr.io/andretheile/tilee-server:latest\n");
     }
+}
+
+/// Docker may be starting for the first time then, and each question takes more of a small computer.
+#[tokio::test]
+async fn docker_is_left_alone_while_the_first_setting_up_goes_on() {
+    let page = Page::with(&setting_up().replace("version*)", "version*) echo >> looked;"), None).await;
+    page.knows(|known| known["docker"] == "ready").await;
+    assert_eq!(page.begin("", &[]).await, 204);
+    page.until(|event| event["type"] == "question").await;
+    let looked = || std::fs::read(page.there().join("looked")).unwrap().len();
+    // One look may have begun before that.
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    let before = looked();
+    tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+    assert_eq!(looked(), before);
 }
 
 /// An image of one's own is not here yet, cannot be fetched, and is put here by hand meanwhile: it is taken as it is.

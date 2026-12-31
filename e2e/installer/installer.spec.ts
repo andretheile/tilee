@@ -297,10 +297,13 @@ if ($window -eq [IntPtr]::Zero) { 'no window' } else { ${asks} }`;
   return execFileSync('powershell.exe', ['-NoProfile', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 60_000 }).trim();
 }
 
-/** What Docker says. On Linux the session of this test is from before its person was allowed to use it. */
+/**
+ * What Docker says. On Linux the session of this test is from before its person was allowed to use it. The images take a
+ * Mac of GitHub's four to six minutes.
+ */
 function inDocker(...words: string[]): string {
   const command = [...(process.platform === 'linux' ? ['sudo'] : []), DOCKER, ...words];
-  return execFileSync(command[0]!, command.slice(1), { encoding: 'utf8', timeout: 5 * 60_000, killSignal: 'SIGKILL' });
+  return execFileSync(command[0]!, command.slice(1), { encoding: 'utf8', timeout: 15 * 60_000, killSignal: 'SIGKILL' });
 }
 
 /** Docker is there, or gets there, up to the first question; and then the images are, which a release would fetch. */
