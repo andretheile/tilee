@@ -1521,7 +1521,7 @@ workspaces_now() {
   names="$(of_workspaces container | grep '^board-ws-' || true)"
   while [[ -n "$names" ]] && read -r name state; do
     all+="${all:+,}$(json "${name#/board-ws-}"):$(json "$state")"
-  done < <(xargs docker container inspect -f '{{.Name}} {{.State.Status}}' <<<"$names" 2>/dev/null)
+  done < <([[ -z "$names" ]] || xargs docker container inspect -f '{{.Name}} {{.State.Status}}' <<<"$names" 2>/dev/null || true)
   printf '{%s}' "$all"
 }
 settings_now() {

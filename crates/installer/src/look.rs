@@ -209,6 +209,10 @@ async fn listens(installer: &Arc<Installer>, docker: &Docker) -> Heard {
     let (Some(output), Some(mut input)) = (program.stdout.take(), program.stdin.take()) else { return Heard::Nothing };
     let (says, mut lines) = mpsc::channel(16);
     listen(output, says);
+    // Nobody reads what it complains about, and it must not wait for somebody who does.
+    if let Some(mut complaints) = program.stderr.take() {
+        tokio::spawn(async move { tokio::io::copy(&mut complaints, &mut tokio::io::sink()).await });
+    }
     let (mut heard, mut has_newest) = (Heard::Nothing, false);
     loop {
         tokio::select! {

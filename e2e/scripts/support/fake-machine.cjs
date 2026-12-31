@@ -124,6 +124,7 @@ module.exports = (name, dir) => {
       if (format.includes('docker.sock')) answer(s.socket);
       const there = { 'board-hub': s.hub !== null, 'board-provisioner': s.hub !== null, 'board-caddy': s.caddy, 'board-tailscale': s.tunnel.running, 'board-ws-ann': s.workspace }[which];
       // Several at once, which is how the workspaces are looked at.
+      if (format === '{{.Name}} {{.State.Status}}' && args.length === 4) refuse('"docker container inspect" requires at least 1 argument.');
       if (format === '{{.Name}} {{.State.Status}}') answer(args.slice(4).map((one) => `/${one} ${s.asleep.includes(one) ? 'exited' : 'running'}`).join('\n'));
       if (!there) refuse(`Error: No such container: ${which}`);
       if (format.startsWith('{{.State.Status}}')) answer(s.stopped ? 'exited unhealthy' : `running ${s.faults.includes('unhealthy') ? 'unhealthy' : 'healthy'}`);

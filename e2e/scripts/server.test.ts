@@ -714,7 +714,10 @@ describe.skipIf(process.platform !== 'linux')('scripts/server', () => {
         const machine = new Machine();
         expect(machine.run([], HOME).code).toBe(0);
         machine.change({ stopped: true });
-        const [state] = states(machine.run(['watch'], [], talking).out);
+        const { out } = machine.run(['watch'], [], talking);
+        // Nobody has a workspace there yet, which is no fault.
+        expect(out).not.toContain('did not expect');
+        const [state] = states(out);
         expect(state).toMatchObject({ runs: 'stopped', way: 'home', url: 'http://192.168.1.20:4400', reached: '', awaits: '', cannot: ['PASSKEYS', 'MCP', 'SERVERS'] });
         expect(state).not.toHaveProperty('people');
       });
