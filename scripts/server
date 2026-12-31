@@ -6,12 +6,15 @@
 #
 #   docker run --rm -it -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/andretheile/tilee-server [command]
 #
-#   (none)              a few questions, then Tilee runs; once it does, a menu of the commands below
+#   (none)              a few questions, then Tilee runs; once it does, a menu of what people do most often
 #   setup               the questions again: another way to reach it, another address
 #   check               whether it runs and people get in, and what is wrong if not
 #   invite [<handle>]   an invitation, as a link and as a picture to scan
 #   password <handle>   a link to set a new password with
+#   suspend <handle>    locks this person out, and unsuspend <handle> lets them in again; nothing is deleted
 #   ai <handle>         gives this person's OpenCode the key of an AI provider
+#   set <NAME>=<value>  changes a setting, such as APP_NAME="Our Tilee"; without one, it says which there are
+#   stop                stops it until somebody says start, also over a restart of the machine; restart does both
 #   update              the newest release, after a backup
 #   backup [<folder>]   a backup into that folder of this machine; without one, beside the server
 #   shell [<command>]   a shell in the server's folder, where every command of docker/README.md works
@@ -32,7 +35,9 @@
 # has them all). TILEE_ADDRESS is then this machine's address in its own network, where Docker runs in
 # a small machine of its own and cannot know it; TILEE_PERSON is what the person is called on it, and with
 # TILEE_DOCKER_STARTS=1 Docker starts with the computer already. With TILEE_BRINGS_AI=1 that program can make the
-# computer it runs on the server's AI (crates/ai), and does what is asked of it for that.
+# computer it runs on the server's AI (crates/ai), and does what is asked of it for that. Three commands are for that
+# program alone: watch says how the server is, for as long as somebody listens; own makes the link of whoever set it up
+# and has no account yet; computer [set|remove] is that AI.
 #
 # Every sentence a person sees is here in English and in German.
 set -euo pipefail
@@ -102,6 +107,8 @@ say() {
   if [[ -n "$TALK" ]]; then event say text "$(words "$1" "$2")"; else words "$1" "$2" | fold -s -w 80; fi
 }
 gap() { [[ -n "$TALK" ]] || echo; }
+# To a program: which part of the setting up begins.
+stage() { if [[ -n "$TALK" ]]; then event stage of "$1"; fi; }
 # The same as a paragraph, after an empty line.
 tell() {
   gap
@@ -388,6 +395,16 @@ way_now() {
 url_now() {
   if [[ "$(way_now)" == home ]]; then env_setting PUBLIC_ORIGIN; else echo "https://$(env_setting BOARD_HOST)"; fi
 }
+# The settings that the hub cannot have switched on with this way: passkeys and other servers need a name, and an AI app's
+# sign-in needs encryption. This machine alone counts as encrypted, as in a browser.
+cannot_now() {
+  local way at_home=""
+  way="$(way_now)"
+  if [[ "$way" == home && "$(url_now)" != http://localhost:* ]]; then at_home=1; fi
+  if [[ "$way" == address || -n "$at_home" ]]; then echo PASSKEYS; fi
+  if [[ -n "$at_home" ]]; then echo MCP; fi
+  if [[ "$way" == address || "$way" == home ]]; then echo SERVERS; fi
+}
 tiles_url_now() {
   if [[ "$(way_now)" == home ]]; then env_setting WIDGET_ORIGIN; else echo "https://$(env_setting WIDGET_HOST)"; fi
 }
@@ -583,6 +600,9 @@ write_way() {
     set_setting PUBLIC_ORIGIN ""
     set_setting WIDGET_ORIGIN ""
   fi
+  # With one of these switched on the hub would not start.
+  local name
+  for name in $(cannot_now); do set_setting "$name" ""; done
 }
 
 # ---------------------------------------------------------------- the tunnel
@@ -642,6 +662,7 @@ awaits() {
 
 # Signs this machine in at Tailscale, opens the two ports and sets NAME and TILES to what it is called.
 open_tunnel() {
+  stage tunnel
   if [[ -n "$TALK" ]]; then
     explain_tunnel
     ask "On to Tailscale" "Weiter zu Tailscale" "" next
@@ -717,11 +738,18 @@ connect_ai() {
     "Alle, die du einlädst, können sie benutzen. Auf der Seite kannst du sie in den Einstellungen unter Server AI auf einige beschränken."
 }
 
-# The menu's entry.
+# The menu's entry; $1 is what to do, set or remove, where that is known.
 computer_ai() {
-  choose "This computer as the AI" "Dieser Rechner als KI" 1 \
-    "Set it up, or choose another model" "Einrichten oder ein anderes Modell wählen" \
-    "Take it away: the model is deleted from this computer" "Wegnehmen: Das Modell wird von diesem Rechner gelöscht"
+  brings_ai || stop "That is for the program with the window, on the computer that is to be the AI." "Das ist für das Programm mit dem Fenster, auf dem Rechner, der die KI sein soll."
+  case "${1:-}" in
+    set) ANSWER=1 ;;
+    remove) ANSWER=2 ;;
+    *)
+      choose "This computer as the AI" "Dieser Rechner als KI" 1 \
+        "Set it up, or choose another model" "Einrichten oder ein anderes Modell wählen" \
+        "Take it away: the model is deleted from this computer" "Wegnehmen: Das Modell wird von diesem Rechner gelöscht"
+      ;;
+  esac
   if [[ "$ANSWER" == 1 ]]; then
     choose_model choose
     [[ -z "$MODEL" ]] || connect_ai || exit 1
@@ -916,6 +944,12 @@ reachable() {
 
 is_healthy() { [[ "$(docker container inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$HUB_CONTAINER" 2>/dev/null)" == healthy ]]; }
 
+# The version of the newest release; nothing when it cannot be known, or this server is not of the releases.
+newest_release() {
+  if [[ "${TILEE_IMAGES:-}" == here ]]; then return 0; fi
+  curl --silent --max-time 5 --output /dev/null --write-out '%{redirect_url}' "https://github.com/$OFFICIAL_REPOSITORY/releases/latest" 2>/dev/null | sed -n 's#.*/tag/v\([0-9][0-9A-Za-z.-]*\)$#\1#p' || true
+}
+
 check() {
   local bad=0 newest
   gap
@@ -933,11 +967,9 @@ check() {
     bad=1
   fi
   reachable 60 || bad=1
-  if [[ "${TILEE_IMAGES:-}" != here ]]; then
-    newest="$(curl --silent --max-time 5 --output /dev/null --write-out '%{redirect_url}' "https://github.com/$OFFICIAL_REPOSITORY/releases/latest" 2>/dev/null | sed -n 's#.*/tag/v\([0-9][0-9A-Za-z.-]*\)$#\1#p')"
-    if [[ -n "$newest" && "$newest" != "$(version_of "$FOLDER")" ]]; then
-      say "! Version $newest is out: you get it with $(command_or_menu update "" "Update it" "Aktualisieren")" "! Version $newest ist da: Du holst sie mit $(command_or_menu update "" "Update it" "Aktualisieren")"
-    fi
+  newest="$(newest_release)"
+  if [[ -n "$newest" && "$newest" != "$(version_of "$FOLDER")" ]]; then
+    say "! Version $newest is out: you get it with $(command_or_menu update "" "Update it" "Aktualisieren")" "! Version $newest ist da: Du holst sie mit $(command_or_menu update "" "Update it" "Aktualisieren")"
   fi
   exit "$bad"
 }
@@ -1005,15 +1037,20 @@ setup() {
   who="$(env_setting ADMINS)"
   if [[ -z "$who" ]]; then who="$(tr '[:upper:]' '[:lower:]' <<<"${TILEE_PERSON:-}" | sed 's/[^a-z0-9_-]//g; s/^[-_]*//' | cut -c1-40)"; fi
   while :; do
+    stage way
     ask_way
     if ((again_now == 0)); then
+      stage person
       while :; do
         ask "Your own user name here, in small letters, such as ann" "Dein eigener Benutzername hier, klein geschrieben, etwa anna" "$who"
         handle="$(tr '[:upper:]' '[:lower:]' <<<"$ANSWER")"
         if [[ "$handle" =~ ^[a-z0-9][a-z0-9_-]{0,39}$ && "$handle" != local ]]; then break; fi
         say "Only a to z, 0 to 9, - and _, please." "Bitte nur a bis z, 0 bis 9, - und _."
       done
-      if brings_ai; then choose_model offer; fi
+      if brings_ai; then
+        stage ai
+        choose_model offer
+      fi
     fi
     case "$WAY" in
       tailscale) tell "So: from everywhere, through Tailscale." "Also: von überall, durch Tailscale." ;;
@@ -1058,6 +1095,7 @@ setup() {
     open_tunnel
     write_way
   fi
+  stage start
   tell "That was all you had to do. The rest takes some minutes." "Das war alles, was du tun musstest. Der Rest dauert ein paar Minuten."
   gap
   if ((again_now == 0)); then
@@ -1084,6 +1122,7 @@ setup() {
     tell "Tilee runs, with the accounts that were on this machine before: $(url_now)" "Tilee läuft, mit den Konten, die es auf diesem Rechner schon gab: $(url_now)"
     exit "$fine"
   fi
+  stage account
   link="$(hub_admin invite --handle "$handle" 2>>"$LOG" | tail -n 1)" || stop "Your invitation could not be made; try it with $(command_or_menu invite "$handle" "Invite somebody" "Jemanden einladen")." "Deine Einladung ließ sich nicht machen; versuche es mit $(command_or_menu invite "$handle" "Invite somebody" "Jemanden einladen")."
   if ((fine)); then
     tell "Keep this link: it is your own way in, and opens as soon as that address works." "Heb diesen Link auf: Er ist dein eigener Zugang und geht auf, sobald die Adresse funktioniert."
@@ -1124,6 +1163,15 @@ link_for() {
   hub_admin invite --handle "$1" 2>>"$LOG" | tail -n 1 || hub_admin invite --handle "$1" --anew 2>>"$LOG" | tail -n 1
 }
 
+own() {
+  local who
+  who="$(still_to_come)"
+  if [[ -z "$who" ]]; then
+    tell "You have your account already. If you forgot your password, make a link for a new one." "Du hast dein Konto schon. Hast du dein Passwort vergessen, dann mach einen Link für ein neues."
+    return
+  fi
+  own_account "$who"
+}
 # The way in for whoever set this up and has no account yet.
 own_account() {
   local link
@@ -1282,6 +1330,276 @@ to_newest() {
   newest_image
   SOCKET="$BOARD_DOCKER_SOCKET"
   again board-server:latest update
+}
+
+# ---- locking somebody out, and letting them in again
+
+suspend() {
+  access suspend "${1:-}"
+  tell "$1 is suspended: nobody signs in as $1, and what they share is not there meanwhile. Nothing was deleted." "$1 ist gesperrt: Niemand meldet sich als $1 an, und was $1 teilt, ist so lange nicht da. Nichts wurde gelöscht."
+}
+unsuspend() {
+  access unsuspend "${1:-}"
+  tell "$1 can sign in again, and everything is as it was." "$1 kann sich wieder anmelden, und alles ist, wie es war."
+}
+# $1 suspend or unsuspend, $2 the user name.
+access() {
+  local said
+  [[ -n "$2" ]] || stop "Whom? Name the user name: $1 ann" "Wen? Nenne den Benutzernamen: $1 anna"
+  check_handle "$2"
+  if [[ "$1" == suspend && ",$(env_setting ADMINS | tr -d ' ')," == *",$2,"* ]]; then
+    stop "$2 is an administrator of this Tilee. Take $2 out of the administrators first." "$2 verwaltet dieses Tilee. Nimm $2 erst aus der Liste derer, die es verwalten."
+  fi
+  if ! said="$(hub_admin "$1" "$2" 2>&1)"; then
+    show <<<"$said" >&2
+    stop "That did not work." "Das hat nicht geklappt."
+  fi
+}
+
+# ---- stopping and starting it
+
+# Those workspaces that run now, by their containers.
+workspaces_running() {
+  local names
+  names="$(of_workspaces container | grep '^board-ws-' || true)"
+  [[ -n "$names" ]] || return 0
+  xargs docker container inspect -f '{{.Name}} {{.State.Status}}' <<<"$names" | sed -n 's#^/\(.*\) running$#\1#p'
+}
+# Docker leaves what somebody stopped as it is, after a restart of the machine too.
+rest() {
+  local names
+  # The provisioner first, which would wake a workspace again.
+  if container_running "$PROVISIONER_CONTAINER"; then docker stop "$PROVISIONER_CONTAINER"; fi
+  names="$(workspaces_running)"
+  if [[ -n "$names" ]]; then
+    printf '%s\n' "$names" >"$FOLDER/.stopped"
+    xargs docker stop <<<"$names"
+  fi
+  compose stop
+}
+rise() {
+  "$FOLDER/scripts/up" --no-build
+  # One that slept is woken when somebody comes.
+  if [[ -f "$FOLDER/.stopped" ]]; then
+    xargs docker start <"$FOLDER/.stopped" || true
+    rm -f "$FOLDER/.stopped"
+  fi
+}
+stop_it() {
+  alone
+  step "Stopping it" "Halte es an" rest || exit 1
+  tell "Tilee is stopped, and nobody gets in. It stays so until you start it again." "Tilee ist angehalten, und niemand kommt herein. Das bleibt so, bis du es wieder startest."
+}
+start_it() {
+  alone
+  step "Starting it" "Starte es" rise || exit 1
+  tell "Tilee runs: $(url_now)" "Tilee läuft: $(url_now)"
+}
+restart_it() {
+  alone
+  step "Stopping it for a moment" "Halte es kurz an" rest || exit 1
+  step "Starting it" "Starte es" rise || exit 1
+  tell "Tilee runs: $(url_now)" "Tilee läuft: $(url_now)"
+}
+
+# ---- its settings
+
+# Those that can be changed here; docker/README.md has them all, and what each means.
+SETTINGS="APP_NAME ADMINS MAX_WORKSPACES PROVISION_MEMORY_BUDGET PASSKEYS MCP MAILBOXES PAGES SERVERS"
+# Stops unless the setting $1 can have the value $2.
+need_fitting() {
+  local name="$1" value="$2" one people total
+  case "$name" in
+    APP_NAME)
+      # Compose reads the file too, and these mean something to it.
+      [[ ${#value} -le 40 && "$value" != *[\"\\\$\`\#]* && ! "$value" =~ [[:cntrl:]] ]] \
+        || stop "The name has at most 40 letters, and none of these: \" \\ \$ \` #" "Der Name hat höchstens 40 Zeichen, und keins davon: \" \\ \$ \` #"
+      ;;
+    ADMINS)
+      [[ -n "${value//[, ]/}" ]] || stop "Somebody has to run this Tilee: name at least one." "Jemand muss dieses Tilee verwalten: Nenne mindestens eine Person."
+      people="$(hub_admin users 2>/dev/null | awk '{ print $1 }' || true)"
+      for one in ${value//,/ }; do
+        if [[ ! "$one" =~ ^[a-z0-9][a-z0-9_-]{0,39}$ ]] || { [[ -n "$people" && ",$(env_setting ADMINS | tr -d ' ')," != *",$one,"* ]] && ! grep -qxF -- "$one" <<<"$people"; }; then
+          stop "Nobody here is called $one." "Hier heißt niemand $one."
+        fi
+      done
+      ;;
+    MAX_WORKSPACES)
+      [[ "$value" =~ ^[1-9][0-9]{0,2}$ ]] || stop "The places are a number from 1 to 999." "Die Plätze sind eine Zahl von 1 bis 999."
+      ;;
+    PROVISION_MEMORY_BUDGET)
+      total="$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo)"
+      # Below that no workspace runs at all.
+      [[ "$value" =~ ^[1-9][0-9]{2,6}m$ ]] && ((${value%m} >= 1536 && ${value%m} <= (total > 1536 ? total : 1536))) \
+        || stop "The memory for workspaces is from 1536m to ${total}m, which is all there is." "Der Speicher für Arbeitsbereiche liegt zwischen 1536m und ${total}m, mehr ist nicht da."
+      ;;
+    PASSKEYS | MCP | MAILBOXES | PAGES | SERVERS)
+      [[ "$value" == on || "$value" == off ]] || stop "$name is on or off." "$name ist on oder off."
+      if [[ "$value" == on ]] && grep -qx "$name" <<<"$(cannot_now)"; then
+        stop "$name needs another way to this Tilee: one with a name that is encrypted." "$name braucht einen anderen Weg zu diesem Tilee: einen mit einem Namen, der verschlüsselt ist."
+      fi
+      ;;
+    *) stop "There is no setting $name here. There are: $SETTINGS. All others stand in .env, in the server's folder (docker/README.md)." "Eine Einstellung $name gibt es hier nicht. Es gibt: $SETTINGS. Alle anderen stehen in .env, im Ordner des Servers (docker/README.md)." ;;
+  esac
+}
+change_settings() {
+  local one name value
+  [[ $# -gt 0 ]] || stop "Which setting, and what is it to be? For example: set APP_NAME=\"Our Tilee\". There are: $SETTINGS" "Welche Einstellung, und wie soll sie sein? Zum Beispiel: set APP_NAME=\"Unser Tilee\". Es gibt: $SETTINGS"
+  alone
+  for one in "$@"; do
+    [[ "$one" == *=* ]] || stop "A setting is given as NAME=value: $one" "Eine Einstellung gibst du als NAME=Wert an: $one"
+    need_fitting "${one%%=*}" "${one#*=}"
+  done
+  cp "$FOLDER/.env" "$FOLDER/.env.before"
+  chmod 600 "$FOLDER/.env.before"
+  for one in "$@"; do
+    name="${one%%=*}" value="${one#*=}"
+    case "$name" in
+      APP_NAME) set_setting APP_NAME "${value:+\"$value\"}" ;;
+      # The hub counts places, and the provisioner the containers of the same.
+      MAX_WORKSPACES)
+        set_setting MAX_WORKSPACES "$value"
+        set_setting PROVISION_MAX_WORKSPACES "$value"
+        ;;
+      *) set_setting "$name" "$value" ;;
+    esac
+  done
+  if [[ "$(runs_now)" == stopped ]]; then
+    rm -f "$FOLDER/.env.before"
+    tell "Saved. It holds from the next start on." "Gespeichert. Es gilt ab dem nächsten Start."
+    return
+  fi
+  trap way_back EXIT
+  step "Starting it with that" "Starte es damit" "$FOLDER/scripts/up" --no-build || exit 1
+  trap - EXIT
+  rm -f "$FOLDER/.env.before"
+  tell "Saved." "Gespeichert."
+}
+
+# ---- watching it
+
+# How the server is: yes, it runs; starting; stopped; or no, when it is there and does not work.
+runs_now() {
+  case "$(docker container inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' "$HUB_CONTAINER" 2>/dev/null || true)" in
+    "running healthy") echo yes ;;
+    "running starting") echo starting ;;
+    running* | restarting* | paused*) echo no ;;
+    *) echo stopped ;;
+  esac
+}
+# Whether somebody gets in: yes, no, or signed-out when Tailscale no longer knows this machine.
+reached_now() {
+  if [[ "$(way_now)" == tailscale ]] && is_signed_out; then echo signed-out; elif answers_here >/dev/null 2>&1; then echo yes; else echo no; fi
+}
+# The accounts as JSON. A hub from before 0.6.16 has them for people alone.
+people_now() {
+  local said line is state all=""
+  said="$(hub_admin users --json 2>/dev/null || true)"
+  if [[ "$said" == \[*\] ]]; then
+    printf '%s' "$said"
+    return
+  fi
+  said="$(hub_admin users 2>/dev/null)" || return 0
+  while IFS= read -r line; do
+    if [[ -z "$line" || "$line" == HANDLE* ]]; then continue; fi
+    is=person state=active
+    if [[ "$line" == *"[page account]"* ]]; then is=page; fi
+    if [[ "$line" == *"[suspended]"* ]]; then state=suspended; fi
+    all+="${all:+,}{\"handle\":$(json "${line%% *}"),\"is\":\"$is\",\"state\":\"$state\"}"
+  done <<<"$said"
+  printf '[%s]' "$all"
+}
+# The models that are there for everybody or for some, as JSON; nothing from a hub that cannot say it.
+models_now() {
+  local said
+  said="$(hub_admin models 2>/dev/null || true)"
+  if [[ "$said" == \[*\] ]]; then printf '%s' "$said"; fi
+}
+# What each workspace does, by the handle, as JSON.
+workspaces_now() {
+  local names name state all=""
+  names="$(of_workspaces container | grep '^board-ws-' || true)"
+  while [[ -n "$names" ]] && read -r name state; do
+    all+="${all:+,}$(json "${name#/board-ws-}"):$(json "$state")"
+  done < <(xargs docker container inspect -f '{{.Name}} {{.State.Status}}' <<<"$names" 2>/dev/null)
+  printf '{%s}' "$all"
+}
+settings_now() {
+  local name value all=""
+  for name in $SETTINGS; do
+    value="$(env_setting "$name")"
+    if [[ -n "$value" ]]; then all+="${all:+,}\"$name\":$(json "$value")"; fi
+  done
+  printf '{%s}' "$all"
+}
+# Lines as a list of texts in JSON.
+list_of_lines() {
+  local line all=""
+  while IFS= read -r line; do if [[ -n "$line" ]]; then all+="${all:+,}$(json "$line")"; fi; done
+  printf '[%s]' "$all"
+}
+
+# Says how the server is (State in crates/setup), and again whenever that has changed, until nobody listens any more. A
+# line from there has it look at everything at once.
+watch() {
+  local last="" now line code runs spaces before="" slow=0 aside old newest url picture="" of_url="" people="" models="" ends="" awaits="" disk="" memory="" makes state
+  local -A due=([newest]=0 [reached]=0)
+  if ! is_set_up; then
+    printf '{"type":"state","state":{}}\n'
+    return
+  fi
+  # What can take a minute is looked at beside the rest, and what it said lies there.
+  aside="$(mktemp -d)"
+  # shellcheck disable=SC2064
+  trap "rm -rf '$aside'" EXIT
+  while :; do
+    runs="$(runs_now)"
+    url="$(url_now)"
+    if [[ "$url" != "$of_url" ]]; then picture="$(qrencode -t SVG -m 2 -o - -- "$url" || true)" of_url="$url"; fi
+    spaces="$(workspaces_now)"
+    # A new account has a new workspace.
+    if ((SECONDS >= slow)) || [[ "$runs $spaces" != "$before" ]]; then
+      slow=$((SECONDS + 30))
+      people="" models="" ends="" awaits=""
+      if [[ "$runs" == yes ]]; then
+        people="$(people_now)" models="$(models_now)" awaits="$(still_to_come)"
+        if [[ "$(way_now)" == tailscale ]]; then ends="$(tunnel_says Self.KeyExpiry | cut -c1-10)"; fi
+      fi
+      # Docker has its data where this volume is.
+      disk="$(df --block-size=1000000000 --output=avail,size "$MOUNTED" | awk 'NR == 2 { printf "{\"free\":%d,\"size\":%d}", $1, $2 }')"
+      memory="$(awk '/^MemTotal:/ { size = $2 } /^MemAvailable:/ { free = $2 } END { printf "{\"free\":%d,\"size\":%d}", int(free / 102400) * 100, size / 1024 }' /proc/meminfo)"
+    fi
+    if ((SECONDS >= due[newest])); then
+      due[newest]=$((SECONDS + 3600))
+      { newest_release >"$aside/newest.new" && mv "$aside/newest.new" "$aside/newest"; } 2>/dev/null &
+    fi
+    if [[ "$runs" != yes ]]; then
+      rm -f "$aside/reached"
+      due[reached]=0
+    elif ((SECONDS >= due[reached])); then
+      # A new name at Tailscale takes its time, and somebody may be waiting for it.
+      due[reached]=$((SECONDS + $([[ "$(cat "$aside/reached" 2>/dev/null)" == yes ]] && echo 300 || echo 60)))
+      { reached_now >"$aside/reached.new" && mv "$aside/reached.new" "$aside/reached"; } 2>/dev/null &
+    fi
+    before="$runs $spaces"
+    old="$(version_of "$FOLDER")"
+    newest="$(newer_of "$(version_of "$RELEASE")" "$(cat "$aside/newest" 2>/dev/null || echo 0)")"
+    if [[ "$(newer_of "$old" "$newest")" == "$old" ]]; then newest=""; fi
+    makes=false
+    if container_running "$PROVISIONER_CONTAINER" && ! container_restarting "$PROVISIONER_CONTAINER"; then makes=true; fi
+    now="{\"version\":$(json "$old"),\"newest\":$(json "$newest"),\"url\":$(json "$url"),\"picture\":$(json "$picture"),\"way\":$(json "$(way_now)")"
+    now+=",\"runs\":\"$runs\",\"makes\":$makes,\"reached\":$(json "$(cat "$aside/reached" 2>/dev/null || true)"),\"ends\":$(json "$ends"),\"awaits\":$(json "$awaits")"
+    now+="${people:+,\"people\":$people},\"workspaces\":$spaces${models:+,\"models\":$models},\"disk\":$disk,\"memory\":$memory"
+    now+=",\"settings\":$(settings_now),\"cannot\":$(cannot_now | list_of_lines),\"logs\":$({ of_server; of_workspaces container; echo server.log; } | list_of_lines)}"
+    if [[ "$now" != "$last" ]]; then
+      printf '{"type":"state","state":%s}\n' "$now"
+      last="$now"
+    fi
+    code=0
+    IFS= read -r -t 5 line || code=$?
+    # More than 128 says that nobody wrote anything; anything else is the end.
+    if ((code == 0)); then slow=0; elif ((code <= 128)); then return; fi
+  done
 }
 
 # ---- deleting it
@@ -1514,21 +1832,27 @@ second() {
   case "$command" in
     "") if is_set_up; then menu; else setup; fi ;;
     setup) setup ;;
-    check | invite | password | ai | backup | update | remove)
+    watch) watch ;;
+    check | own | invite | password | suspend | unsuspend | ai | backup | update | remove)
       need_set_up
       case "$command" in update | backup) alone ;; esac
       "$command" "$@"
+      ;;
+    # The names of these are taken in bash, or here.
+    computer | set | start | stop | restart)
+      need_set_up
+      case "$command" in computer) computer_ai "$@" ;; set) change_settings "$@" ;; *) "${command}_it" ;; esac
       ;;
     shell)
       need_set_up
       open_shell "$@"
       ;;
-    *) stop "There is no command $command. The commands: setup, check, invite, password, ai, update, backup, remove, shell." "Einen Befehl $command gibt es nicht. Die Befehle: setup, check, invite, password, ai, update, backup, remove, shell." ;;
+    *) stop "There is no command $command. The commands: setup, check, invite, password, suspend, unsuspend, ai, set, stop, start, restart, update, backup, remove, shell." "Einen Befehl $command gibt es nicht. Die Befehle: setup, check, invite, password, suspend, unsuspend, ai, set, stop, start, restart, update, backup, remove, shell." ;;
   esac
 }
 
 if [[ "${1:-}" == -h || "${1:-}" == --help || "${1:-}" == help ]]; then
-  sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
 fi
 if [[ -n "$FOLDER" ]]; then second "$@"; else first "$@"; fi

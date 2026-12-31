@@ -30,9 +30,15 @@ const FRESH = {
   inside: true,
   /** The folder the running hub was set up from; null while none runs. */
   hub: null as string | null,
+  /** Whether somebody stopped it, and which containers of workspaces sleep. */
+  stopped: false,
+  asleep: [] as string[],
   caddy: false,
   workspace: true,
   accounts: [] as string[],
+  suspended: [] as string[],
+  /** The models the hub says there are; null from one that cannot say it. */
+  models: null as { name: string | null; on: string }[] | null,
   /** Whom an invitation is for that nobody has used. */
   invited: [] as string[],
   signedIn: false,
@@ -47,7 +53,7 @@ const FRESH = {
   objects: { container: {}, volume: {}, network: {}, image: {} } as Record<'container' | 'volume' | 'network' | 'image', Record<string, Record<string, string>>>,
   /** The computers that have an AI model for the server, one on each line: what it says the first time, and so on. The last stays. */
   computers: [''],
-  /** up, signature, backup, in-use, compose, pull, unhealthy: what goes wrong. */
+  /** up, signature, backup, in-use, compose, pull, unhealthy, --json: what goes wrong. */
   faults: [] as string[],
 };
 type State = typeof FRESH;

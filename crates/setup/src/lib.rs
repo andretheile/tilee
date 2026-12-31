@@ -9,6 +9,8 @@
 //!
 //! `scripts/server` is no Rust. It is held to this by `docs/test-vectors/setup.json`, which has each form once.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 /// What the ready server's program says when it is started with `TILEE_TALK=1`, each as one line of JSON.
@@ -59,6 +61,16 @@ pub enum Event {
     Output {
         text: String,
     },
+    /// A stage of the setting up begins: `way`, how people get to it; `person`, who sets it up; `ai`; `tunnel`, the sign-in at
+    /// Tailscale; `start`; and `account`, the person's own way in. The installer has one before them, for Docker.
+    Stage {
+        of: String,
+    },
+    /// How the server is now, which `watch` says at once and whenever it changed, until its input ends. A line there has it look
+    /// at everything again.
+    State {
+        state: Box<State>,
+    },
     /// This Tilee is deleted but for this program's own image, which the installer deletes once the program has ended.
     Gone,
     /// The program waits for one line. When there will be none, as the person went back to the start, it ends and puts back
@@ -67,6 +79,118 @@ pub enum Event {
     /// One of a newer program.
     #[serde(other)]
     Unknown,
+}
+
+/// A server that is set up. What cannot be told is left out or empty: nobody knows the people of a server that is stopped.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct State {
+    pub version: String,
+    /// The newest release, once somebody has looked.
+    pub newest: String,
+    /// Where people open it, and the same as a picture (SVG) for a phone's camera.
+    pub url: String,
+    pub picture: String,
+    /// How they get there: `tailscale`, `name`, `address` or `home`.
+    pub way: String,
+    /// `yes`, `starting`, `stopped`, or `no` when it is there and does not work.
+    pub runs: String,
+    /// Workspaces are made by themselves.
+    pub makes: bool,
+    /// Whether somebody outside gets in: `yes`, `no`, or `signed-out` when Tailscale no longer knows this computer.
+    pub reached: String,
+    /// The day on which Tailscale ends the way in, if it does.
+    pub ends: String,
+    /// Who set it up and has no account yet.
+    pub awaits: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub people: Option<Vec<Person>>,
+    /// By the handle: `running`, `exited` for one that sleeps, or another word of Docker's.
+    pub workspaces: BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub models: Option<Vec<Model>>,
+    /// In GB (10⁹ bytes), and in MB: of what Docker has.
+    pub disk: Room,
+    pub memory: Room,
+    /// Copies of the backups at a place of the person's; none from a program that makes no such copies.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub copies: Option<Copies>,
+    /// Those that `set` changes, each with what stands in `.env`; nothing where the server's own default holds.
+    pub settings: BTreeMap<String, String>,
+    /// Which of them cannot be switched on with this way to it.
+    pub cannot: Vec<String>,
+    /// What there is to read: the names of containers, and `server.log` for what this program did.
+    pub logs: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Person {
+    pub handle: String,
+    #[serde(default)]
+    pub name: String,
+    /// `person` or `page`.
+    #[serde(default)]
+    pub is: String,
+    /// `active`, `suspended` or `deleting`.
+    #[serde(default)]
+    pub state: String,
+    /// When their workspace was last there.
+    #[serde(default)]
+    pub seen: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Model {
+    /// None while a computer has not said yet which one it has.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// `program`, `computer` or `provider`.
+    #[serde(default)]
+    pub on: String,
+    /// What that computer is called.
+    #[serde(default)]
+    pub computer: Option<String>,
+    /// Everybody here may use it, and not only those who were chosen.
+    #[serde(default)]
+    pub everyone: bool,
+    /// It has come, and can answer.
+    #[serde(default)]
+    pub there: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Copies {
+    /// What the person calls it; empty until they have chosen one.
+    pub place: String,
+    /// So many of them stay there.
+    pub kept: u64,
+    /// The newest one that arrived whole.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last: Option<Copied>,
+    /// What went wrong since.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failed: Option<NotCopied>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Copied {
+    pub at: String,
+    pub name: String,
+    pub bytes: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NotCopied {
+    pub at: String,
+    pub why: String,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Room {
+    pub free: u64,
+    pub size: u64,
 }
 
 /// What is asked. An empty answer means the `default`.

@@ -201,6 +201,8 @@ What was decided, against what, and why, so that nobody has to guess and nobody 
 
 **Without a terminal it is the same program again.** For somebody who has none, a small program for each system, Tilee Server, starts the image and draws its questions as a page. The questions stay in one place. On a Mac and on Windows the page stands in a window of its own, drawn by the browser engine that the system brings; on Linux, where not every system brings one, it opens in the browser.
 
+**Looking after it is that page too, and no program of its own.** Later the same page has tabs: how the server is, its people, the AI, backups, logs, settings. A toolkit such as Qt would bring a second set of controls for the three systems, a much larger download, and the questions a second time. As it is, whatever a tab does is a command of the server's program, which works over a terminal just the same, and what has a page on the board already is a link to it.
+
 **It is not signed yet.** Apple and Microsoft let a program pass without a warning only with a certificate that costs money every year. Until there is one, the page says what to press.
 
 **It costs** a program in Bash with every sentence in two languages, one more image, and a Docker socket in the hands of whoever starts it, who has it already.

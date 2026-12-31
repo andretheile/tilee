@@ -103,8 +103,8 @@ impl<'a> Ai<'a> {
         let Some(looks) = said.step("Looking whether this computer can be the AI, too", "Sehe nach, ob dieser Rechner auch die KI sein kann", self.looks(version, said)).await
         else {
             said.say(
-                "It goes on without that. You can try it again later: open Tilee Server and choose “This computer as the AI”.",
-                "Es geht ohne das weiter. Du kannst es später noch einmal versuchen: Öffne Tilee Server und wähle „Dieser Rechner als KI“.",
+                "It goes on without that. You can try it again later here, under “AI”.",
+                "Es geht ohne das weiter. Du kannst es später hier noch einmal versuchen, unter „KI“.",
             );
             return None;
         };

@@ -391,9 +391,12 @@ async fn the_code_of_whoever_runs_the_server_is_for_everybody_there() {
     let (status, came) = hub.json("/api/model/computer", "", comes.clone()).await;
     assert_eq!(status, 200, "{came}");
     let token = came["token"].as_str().unwrap();
+    let models = async || serde_json::from_str::<Value>(&does(&["models"]).await.unwrap()).unwrap();
+    assert_eq!(models().await, json!([{ "name": null, "on": "computer", "computer": "PC", "everyone": true, "there": false }]));
     hub.line(token, &[]).await;
     assert_eq!((hub.offers("anna").await.len(), hub.offers("ben").await.len()), (1, 1));
     assert_eq!(does(&["model-computer", "show"]).await.as_deref(), Some("PC"));
+    assert_eq!(models().await, json!([{ "name": "glimmer-30b", "on": "computer", "computer": "PC", "everyone": true, "there": true }]));
     assert_eq!(hub.json("/api/model/computer", "", comes).await.0, 403);
 }
 

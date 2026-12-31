@@ -1,11 +1,12 @@
 //! What an operator does about accounts on the server itself. The running hub notices it within seconds, as it looks again
 //! and again whether each session and token still holds.
 
+use serde_json::{Value, json};
 use tilee_gallery::{Down, Subject, Was};
 use tilee_kit::secrets::{hash, random_secret};
 use tilee_kit::{Commands, Failed, Order, columns, moment};
 use tilee_net::Net;
-use tilee_storage::{Kind, State};
+use tilee_storage::{Kind, Listed, State};
 
 use crate::store::ways_in;
 use crate::{deletion, invitations, page_accounts, passkeys};
@@ -23,7 +24,7 @@ pub fn commands(net: &Net) -> Commands {
              older than it).",
             invitations::command,
         )
-        .at("users", "List the accounts, whether a workspace token exists, and when their runner was last seen.", users)
+        .at("users [--json]", "List the accounts, whether a workspace token exists, and when their runner was last seen; with --json for a program.", users)
         .at("reset-password <handle>", "Print a one-time link to set a new password, valid for 24 hours. Setting it removes the account's passkeys too.", reset_password)
         .and(passkeys::commands(net))
         .at(
@@ -57,13 +58,26 @@ pub fn commands(net: &Net) -> Commands {
         .at("remove-address <handle>", "Remove the e-mail address of an account. It then signs in with its handle only, and gets a new password by reset-password.", remove_address)
 }
 
-async fn users(order: Order) -> Result<(), Failed> {
+async fn users(mut order: Order) -> Result<(), Failed> {
+    let as_json = order.takes("--json");
     let [] = order.words()?;
     let all = order.kit.look_at_all(|everyone| {
         let all = everyone.accounts()?.into_iter().map(|listed| Ok((everyone.state(&listed.account.id)?, listed)));
         all.collect::<Result<Vec<_>, tilee_kit::Refusal>>()
     });
     let all = all.await?;
+    if as_json {
+        let all = all.into_iter().map(|(state, Listed { account, last_seen, .. })| {
+            let state = match state {
+                State::Deleting => "deleting",
+                State::Suspended => "suspended",
+                _ => "active",
+            };
+            json!({ "handle": account.handle, "name": account.name, "is": if account.kind == Kind::Page { "page" } else { "person" }, "state": state, "seen": last_seen })
+        });
+        order.out(all.collect::<Value>());
+        return Ok(());
+    }
     if all.is_empty() {
         order.say("No users yet. Create an invite with: invite");
         return Ok(());

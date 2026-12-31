@@ -35,6 +35,7 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
   const { installer, address, ended, page: opened } = await opens(context, IMAGES ? { TILEE_SERVER_IMAGE: 'board-server:latest', TILEE_IMAGES: 'here' } : {});
   let page = opened;
   try {
+    await expect(page.getByRole('heading', { name: 'Set up Tilee' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Go on' })).toBeVisible();
     windows('opened');
     await press(page, 'Go on');
@@ -58,8 +59,8 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
 
     // That link gets lost before anybody has used it, and is made anew: the way in that it shows then, in the same browser.
     await expect(open).toBeVisible();
-    await press(page, 'What else you can do');
-    await choose(page, /^Your Tilee .* You have no account there yet\. What next\?$/, /^Make my own account/);
+    await press(page, 'To the overview');
+    await press(page, 'Show my link');
     await expect(page.getByText(/^This link is your own way in: .* An earlier one leads nowhere now\.$/)).toBeVisible(minutes(2));
     const inBrowser = IN_WINDOW ? context.newPage() : context.waitForEvent('page');
     await open.last().click();
@@ -78,20 +79,52 @@ test('a computer becomes a Tilee, with clicks alone', async ({ context }) => {
     await board.getByRole('button', { name: 'Go to my board' }).click();
     await expect(board.locator('.account-button')).toBeVisible(minutes(2));
 
-    // Later on, the same program looks after it.
-    await press(page, 'What else you can do');
-    await choose(page, /^Your Tilee .* is at http:\/\/localhost:4400\. What next\?$/, 'Check whether everything works');
+    // Later on, the same program looks after it, each thing in its tab.
+    await press(page, 'Done');
+    await expect(page.getByRole('heading', { name: 'Your Tilee runs' })).toBeVisible();
+    await expect(page.getByText('You have no account there yet, mira.'), 'it sees that there is one now').toBeHidden(minutes(1));
+    await press(page, 'Check everything');
     await expect(page.getByText(/^✓ The server runs/)).toBeVisible(minutes(2));
     await expect(page.getByText('✓ Workspaces are made by themselves')).toBeVisible(minutes(2));
-    await press(page, 'What else you can do');
-    await choose(page, /What next\?$/, 'Back up now');
+    await press(page, 'Done');
+
+    await press(page, 'People');
+    await expect(page.locator('summary', { hasText: 'mira' })).toHaveText(/runs this Tilee, awake/, minutes(2));
+    await press(page, 'Invite somebody');
+    await expect(open).toHaveAttribute('href', /^http:\/\/localhost:4400\/./, minutes(2));
+    await press(page, 'Done');
+
+    await press(page, 'Settings');
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Our Tilee');
+    await press(page, 'Save');
+    await expect(page.getByRole('status')).toHaveText('Saved.', minutes(5));
+    await expect(async () => {
+      await board.goto('http://localhost:4400/');
+      await expect(board).toHaveTitle(/Our Tilee/, { timeout: 3000 });
+    }).toPass(minutes(2));
+
+    await press(page, 'Logs');
+    await expect(page.getByRole('log')).toContainText('hub, server mode', minutes(1));
+
+    await press(page, 'Overview');
+    await press(page, 'Stop');
+    await expect(page.getByRole('heading', { name: 'Your Tilee is stopped' })).toBeVisible(minutes(3));
+    expect(await fetch('http://localhost:4400/').then(() => true, () => false), 'nobody gets in').toBe(false);
+    await press(page, 'Start');
+    await expect(page.getByRole('heading', { name: 'Your Tilee runs' })).toBeVisible(minutes(5));
+    await board.goto('http://localhost:4400/');
+    await expect(board.locator('.account-button')).toBeVisible(minutes(2));
+
+    await press(page, 'Backups');
+    await press(page, 'Back up now');
     await expect(page.getByText(/^The backup is in /)).toBeVisible(minutes(5));
     const backups = path.join(os.homedir(), 'Tilee Backups');
     expect(fs.readdirSync(backups).some((name) => fs.statSync(path.join(backups, name)).size > 10_000)).toBe(true);
+    await expect(page.getByRole('listitem').filter({ hasText: '.tar' })).not.toHaveCount(0);
 
     // And takes all of it away again, but the backups and Docker.
-    await press(page, 'What else you can do');
-    await choose(page, /What next\?$/, 'Remove Tilee completely');
+    await press(page, 'Settings');
+    await press(page, 'Remove Tilee completely');
     await expect(page.getByText(/^This deletes your Tilee from this machine, for good: .* \(mira\)/)).toBeVisible(minutes(2));
     await deletes(page);
     await nothingIsLeft();
@@ -120,7 +153,9 @@ test('a computer with an earlier release gets the newest setup, which can take a
     await choose(before.page, 'Is that right?', 'Yes');
     if (IN_WINDOW) await goesAsideAndComesBack(before.page, before.installer.pid!);
     await expect(before.page.getByRole('link', { name: 'Open' })).toBeVisible(minutes(15));
-    await closes(before.page);
+    // Whoever has no use for it now closes it as any other page or window, and it ends.
+    if (IN_WINDOW) closesWindow(before.installer.pid!);
+    else await before.page.close();
     await before.ended;
   } finally {
     before.installer.kill();
@@ -129,8 +164,19 @@ test('a computer with an earlier release gets the newest setup, which can take a
 
   const { installer, page, ended } = await opens(context, {});
   try {
-    // It begins with that by itself.
-    await choose(page, /^Your Tilee 0\.6\.8 is at http:\/\/localhost:4400\./, 'Remove Tilee completely');
+    // The setup of a release before 0.6.16 cannot say how the server is, and has a menu in place of the tabs. That can
+    // change while somebody looks at it, as soon as the newest one is there.
+    const [settings, goesOn] = ['Settings', 'Go on'].map((name) => page.getByRole('button', { name, exact: true }));
+    await expect(async () => {
+      if (await settings!.isVisible()) {
+        await settings!.click();
+        await page.getByRole('button', { name: 'Remove Tilee completely' }).click({ timeout: 5_000 });
+      } else {
+        await goesOn!.click({ timeout: 5_000 });
+        await page.getByRole('group', { name: /^Your Tilee 0\.6\.8 is at http:\/\/localhost:4400\./ }).getByRole('button', { name: 'Remove Tilee completely' }).click(minutes(3));
+      }
+      await expect(page.getByRole('group', { name: 'Back up before that?' })).toBeVisible();
+    }).toPass(minutes(8));
     expect(inDocker('image', 'inspect', '--format', '{{index .Config.Labels "org.opencontainers.image.version"}}', `${image}:latest`).trim()).not.toBe('0.6.8');
     await deletes(page);
     await nothingIsLeft();
@@ -202,11 +248,13 @@ const OWN_PLACE = IN_WINDOW
   ? [path.join(process.env.LOCALAPPDATA!, 'Programs', 'Tilee Server'), path.join(process.env.APPDATA!, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Tilee Server.lnk')]
   : [];
 
+/** As the button at its corner does. */
+const closesWindow = (program: number) => itsWindow(program, '[Tilee.Windows]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)');
+
 /** Closed while something is at work, the window is only in the taskbar, and opened once more it is the same one. */
 async function goesAsideAndComesBack(page: Page, program: number): Promise<void> {
   await expect(page.getByText(/^You can put this window aside/)).toBeVisible();
-  // As the button at its corner does.
-  itsWindow(program, '[Tilee.Windows]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)');
+  closesWindow(program);
   const isAside = () => itsWindow(program, '[Tilee.Windows]::IsIconic($window)');
   await expect.poll(isAside, { message: 'it is put aside' }).toBe('True');
   windows('put aside');

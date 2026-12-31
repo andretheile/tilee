@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use serde_json::json;
+use serde_json::{Value, json};
 use tilee_kit::Suspended;
 use tilee_stand_ins::Fault;
 
@@ -43,8 +43,17 @@ berta   Berta                                 no     never                 2026-
 carl    Carl [being deleted]                  yes    2026-12-03 00:00:00Z  2026-12-01 00:00:00Z  4
 choir   The choir [page account] [suspended]  no     never                 2026-12-01 00:00:00Z  3";
     assert_eq!(world.does_admin(&["users"]).await, all);
+    let of = |handle: &str, name: &str, is: &str, state: &str, seen: Value| json!({ "handle": handle, "name": name, "is": is, "state": state, "seen": seen });
+    let for_a_program = json!([
+        of("anna", "Anna A.", "person", "suspended", Value::Null),
+        of("berta", "Berta", "person", "active", Value::Null),
+        of("carl", "Carl", "person", "deleting", json!("2026-12-03T00:00:00.000Z")),
+        of("choir", "The choir", "page", "suspended", Value::Null),
+    ]);
+    assert_eq!(serde_json::from_str::<Value>(&world.does_admin(&["users", "--json"]).await).unwrap(), for_a_program);
     assert_eq!(world.admin(&["users", "anna"]).await.0, 2);
     world.does("DELETE FROM account_deletions; DELETE FROM users");
+    assert_eq!(world.does_admin(&["users", "--json"]).await, "[]");
     assert_eq!(world.does_admin(&["users"]).await, "No users yet. Create an invite with: invite");
 }
 

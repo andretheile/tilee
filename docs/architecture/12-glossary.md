@@ -43,7 +43,7 @@ What words mean here. In the page, some have a German name beside them.
 | **Stage** | A server that follows a branch: `dev.tilee.app`, `tilee.app` |
 | **Starter** | A ready-made tile that comes with Tilee |
 | **Tile** | An app on a board: a card at rest, and the whole of it opened. `widget` in files, code and the API |
-| **Tilee Server** | The program with which somebody without a terminal sets up a Tilee at home and looks after it. In code the installer |
+| **Tilee Server** | The program with which somebody without a terminal sets up a Tilee at home and looks after it, in a window with tabs. In code the installer |
 | **`tilee-ai`** | The program on a computer at home that has one of the server's models |
 | **Today** | The strip on top of a board with what matters today. `Now` in older code |
 | **Trigger** | A request of the hub's to a runner, on the stream the runner holds open |
