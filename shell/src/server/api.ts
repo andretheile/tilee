@@ -101,6 +101,47 @@ export type ActAs = {
   handle: string;
 };
 
+/** What the tile's script printed, or null. */
+export type ActionAnswer = {
+  answer: unknown;
+};
+
+/** The values for an action, by their names. Nothing sent is none. */
+export type ActionInput = {
+  input?: Record<string, unknown>;
+};
+
+/** What the page showed when its person agreed. */
+export type ActionsAllowed = {
+  digest: string;
+};
+
+/** What a person agrees to for one tile. */
+export type ActionsOfTile = {
+  widget: TileName;
+  stand: ActionsStand;
+  /** Says what is shown here. Whoever agrees to it names it. */
+  digest: string;
+  actions: Array<{
+    name: string;
+    title: string;
+    reads: boolean;
+  }>;
+  /** The hosts that a project's programs reach, in the order a person is shown them, each once. Two lists of the same hosts are equal, whatever their order. */
+  hosts: Array<Host>;
+  secrets: Array<SecretName>;
+  /** When they agreed or switched them off, and what of this they had never agreed to until then. Both are left out while they were never asked. */
+  at?: Time;
+  added?: {
+    actions: Array<string>;
+    hosts: Array<string>;
+    secrets: Array<SecretName>;
+  };
+};
+
+/** How the actions of a tile stand. */
+export type ActionsStand = 'allowed' | 'off' | 'waiting';
+
 /** The one that answers it now. */
 export type ActiveAgent = {
   active: AgentName;
@@ -4947,7 +4988,7 @@ export type PutDataResponse = {
   by: TileWriter | null;
 };
 
-/** What a parameter of a query is. */
+/** What a parameter of a query is, or a value of an action. */
 export type QueryParamKind = 'text' | 'number' | 'date' | 'boolean';
 
 /** Why a share ended, as this side keeps it. */
@@ -6123,6 +6164,12 @@ export type ThemeToday = 'headline' | 'card';
 /** A look in other colours. Which style has which, its look says. */
 export type ThemeVariant = 'calm' | 'atelier' | 'clean' | 'paper' | 'soft' | 'neon' | 'mint' | 'butter' | 'sky' | 'stone' | 'green' | 'amber' | 'blue';
 
+export type TileActions = {
+  available: boolean;
+  reason: 'not_protected' | 'needs_update' | null;
+  tiles: Array<ActionsOfTile>;
+};
+
 /** One as a page gets it. */
 export type TileChat = {
   conversation: Conversation;
@@ -6586,6 +6633,25 @@ export type WantedSecret = {
 /** A day of the week, in JSON as `mon` to `sun`. */
 export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 
+/** One of them. */
+export type WidgetAction = {
+  /** What the person agrees to, in a few words. */
+  title: string;
+  /** It changes nothing, so the tile may have it done by itself while the person looks at it. */
+  reads?: boolean;
+  /** What the tile gives it, by name. */
+  input?: Record<string, QueryParamKind>;
+};
+
+/** The actions of a tile, and what their script gets. */
+export type WidgetActions = {
+  command: string;
+  /** All that the script reaches. */
+  hosts: Array<Host>;
+  secrets?: Array<SecretName>;
+  can: Record<string, WidgetAction>;
+};
+
 /** The script that connects a service, which only the person starts. */
 export type WidgetConnect = {
   command: string;
@@ -6724,6 +6790,8 @@ export type WidgetManifest = {
   queries?: Record<string, WidgetQuery>;
   /** Long scripts that the person starts. */
   jobs?: Record<string, WidgetJob>;
+  /** What its buttons do at a service, once its person agreed to it. */
+  actions?: WidgetActions;
   /** What the person does to set it up, in this order. */
   setup?: Array<WidgetSetupStep>;
   runsAt?: WidgetRunsAt;
@@ -6939,6 +7007,7 @@ export type WorkspaceUsage = {
 
 export interface Routes {
   'PATCH /api/account': { body: AccountSettings; answer: AccountSettingsResponse };
+  'GET /api/actions': { answer: TileActions };
   'GET /api/admin/accounts': { answer: AdminAccounts };
   'DELETE /api/admin/accounts/{handle}': { body: SureToDelete; answer: AccountsDeleted };
   'PUT /api/admin/accounts/{handle}/builder': { body: AccountSwitch; answer: AdminAccounts };
@@ -7254,6 +7323,9 @@ export interface Routes {
   'POST /api/wake': { answer: WakeResponse };
   'POST /api/widget-errors': { body: TileFailed; answer: Done };
   'DELETE /api/widgets/{tile}': { answer: BoardChanged };
+  'POST /api/widgets/{tile}/actions/allow': { body: ActionsAllowed; answer: ActionsOfTile };
+  'POST /api/widgets/{tile}/actions/off': { answer: ActionsOfTile };
+  'POST /api/widgets/{tile}/actions/{action}/run': { body: ActionInput; answer: ActionAnswer };
   'POST /api/widgets/{tile}/connect': { answer: ConnectBegun };
   'DELETE /api/widgets/{tile}/contents': { answer: EarlierForgotten };
   'GET /api/widgets/{tile}/contents': { answer: EarlierContentsResponse };

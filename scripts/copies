@@ -109,7 +109,7 @@ except (OSError, ValueError):
 now = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
 state |= {'place': place, 'kept': int(kept)}
 if what == 'last':
-    state['last'] = {'at': now, 'size': int(more[1])}
+    state['last'] = {'at': now, 'name': more[0], 'bytes': int(more[1])}
     state.pop('failed', None)
 elif what == 'failed':
     state['failed'] = {'at': now, 'why': more[0]}

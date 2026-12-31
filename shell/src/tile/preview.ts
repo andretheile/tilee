@@ -8,7 +8,7 @@
 // example as its data and the viewer's theme; `board:set-data` answered as the board would answer
 // it, kept in this frame's memory alone; a theme that changes. What it never gets: anything of the
 // viewer (no widget's name or data, no token, no `by`), an answer to a query (`board:query` is
-// refused), a tab (`board:open-link` is ignored), or a request to the hub on its behalf (its
+// refused) or an action (`board:run`, too), a tab (`board:open-link` is ignored), or a request to the hub on its behalf (its
 // `board:error` is ignored too, never reported). This module imports nothing that talks to the hub,
 // and needs no DOM: Preview.tsx listens to the frames and posts what this answers.
 
@@ -27,6 +27,8 @@ export const PREVIEW_DATA_MAX_BYTES = 1024 * 1024;
 // What a preview's code is told is for its developer, and stays English.
 // i18n-ignore
 const NO_QUERIES = 'Queries are not available in a preview: it has no data of anyone.';
+// i18n-ignore
+const NO_ACTIONS = 'A preview does nothing outside of itself: board.run and board.start work only on the board of the tile\'s owner.';
 // i18n-ignore
 const NOT_JSON = 'board.setData: the value is not JSON, or larger than 1 MB.';
 
@@ -112,6 +114,12 @@ export function previewAnswerer(options: PreviewOptions): PreviewAnswerer {
           const id = message.id;
           if (!isId(id)) return [];
           return [{ type: 'board:query-result', id, ok: false, error: NO_QUERIES, code: 'not_available' }];
+        }
+        case 'board:run':
+        case 'board:start': {
+          const id = message.id;
+          if (!isId(id)) return [];
+          return [{ type: message.type === 'board:run' ? 'board:run-result' : 'board:start-result', id, ok: false, error: NO_ACTIONS, code: 'not_here' }];
         }
         // A link opens no tab, and an error goes nowhere: neither is anybody's business here.
         case 'board:open-link':

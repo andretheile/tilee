@@ -154,6 +154,7 @@ fn a_manifest_may_say_only_what_goes_with_the_tile() {
         (json!({ "kind": "memory" }), &["embed"]),
         (json!({ "queries": { "all": { "sql": "select 1" } } }), &["queries"]),
         (json!({ "intake": { "command": "./intake.mjs", "accepts": ["csv"] } }), &["not_allowed"]),
+        (json!({ "actions": { "command": "./action.mjs", "hosts": ["example.org"], "can": { "a": { "title": "A" } } } }), &["not_allowed"]),
         (json!({ "jobs": { "all": { "command": "./job.mjs", "title": "All" } } }), &["jobs"]),
         (json!({ "project": "sync" }), &["project"]),
         (json!({ "title": "Coun\u{202e}ter" }), &["control_characters"]),

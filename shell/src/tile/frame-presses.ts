@@ -88,6 +88,16 @@ export function frameMarks(): (talk: FrameTalk, message: Said<'board:mark'>) => 
   };
 }
 
+/**
+ * Before a window of the page opens at a press in the frame, the keyboard leaves it for the tile's menu button, which gets it
+ * back when the window closes: given back to the frame it would look as if the tile had taken it by itself.
+ */
+export function leaves(frame: HTMLIFrameElement): void {
+  const back = frame.closest('article')?.querySelector<HTMLElement>('.tile-menu-button');
+  if (back) back.focus({ preventScroll: true });
+  else frame.blur();
+}
+
 /** The tile wants to ask its people something: the page opens its own window, filled in. What then asks is the window's own button. */
 export function askOthers({ element, now, post }: FrameTalk, message: Said<'board:ask'>): void {
   const refuse = (code: string, error: string) => post({ type: 'board:ask-result', id: message.id, ok: false, error, code });
@@ -112,13 +122,7 @@ export function askOthers({ element, now, post }: FrameTalk, message: Said<'boar
   }
   // In the seconds after the person opened the tile, a press in it looks like the one that opened it.
   const offered = cameInByItself(frame);
-  if (!offered) {
-    // The keyboard leaves the frame first, for the tile's menu button, which gets it back when the
-    // window closes: given back to the frame it would look as if the tile had taken it by itself.
-    const back = frame.closest('article')?.querySelector<HTMLElement>('.tile-menu-button');
-    if (back) back.focus({ preventScroll: true });
-    else frame.blur();
-  }
+  if (!offered) leaves(frame);
   open(message.request, offered);
   post({ type: 'board:ask-result', id: message.id, ok: true });
 }

@@ -11,7 +11,6 @@ mod commands;
 mod follow;
 mod named;
 mod place;
-mod proxy;
 mod room;
 mod shown;
 mod slots;
@@ -45,6 +44,7 @@ use crate::allowance::Allowance;
 use crate::database::Database;
 use crate::hub::Hub;
 use crate::person::Person;
+use crate::proxy::{Proxy, Whose};
 use crate::repo::Repository;
 use crate::reports::{Report, Reports, Whole};
 use crate::secrets::Secrets;
@@ -54,7 +54,6 @@ use crate::users::{Slot, User, Users};
 use agreed::Agreed;
 pub use commands::NotRun;
 use commands::{Ran, Runs};
-use proxy::Proxy;
 pub use room::By;
 use room::{Room, Turn};
 use slots::Slots;
@@ -238,7 +237,7 @@ impl Projects {
             std::future::pending::<()>().await;
         }
         let Inner { with: Parts { database, log, .. }, net, rooms, left, .. } = &*self.0;
-        let proxies = join_all(rooms.values().map(|(room, _)| Proxy::new(room.slot(), room.gate().clone(), net.clone(), log.clone()).keep()));
+        let proxies = join_all(rooms.values().map(|(room, _)| Proxy::new(Whose::Project(room.slot()), room.gate().clone(), net.clone(), log.clone()).keep()));
         let left = left.lock().unwrap_or_else(PoisonError::into_inner).take();
         let hears = async {
             let (mut left, mut now) = (left, database.changes());

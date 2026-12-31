@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use tilee_installer::computer::Computer;
 use tilee_installer::page::{Installer, router};
+use tilee_setup::{Event, State};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -46,6 +47,7 @@ esac
 
 struct Page {
     address: SocketAddr,
+    token: String,
     folder: TempDir,
 }
 
@@ -71,7 +73,7 @@ impl Page {
         let installer: Arc<Installer> = Installer::new(computer, folder.path().to_owned(), address, TOKEN.to_owned());
         assert_eq!(installer.address(), format!("http://{address}/#{TOKEN}"));
         tokio::spawn(async move { axum::serve(listener, router(installer)).await });
-        Self { address, folder }
+        Self { address, token: TOKEN.to_owned(), folder }
     }
 
     fn there(&self) -> &Path {
@@ -90,7 +92,7 @@ impl Page {
     }
 
     async fn call(&self, name: &str, body: Value) -> (u16, String) {
-        let headers = format!("Content-Type: application/json\r\nX-Tilee-Token: {TOKEN}\r\n");
+        let headers = format!("Content-Type: application/json\r\nX-Tilee-Token: {}\r\n", self.token);
         self.ask(&format!("POST /api/{name}"), &self.address.to_string(), &headers, &body.to_string()).await
     }
 
@@ -155,15 +157,9 @@ async fn a_whole_conversation() {
     assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
 }
 
-/// The page opens with the menu where there is a Tilee, and its first question changes with the language.
 #[tokio::test]
-async fn it_knows_whether_there_is_a_tilee_here() {
+async fn the_first_question_changes_with_the_language() {
     let page = Page::with(&setting_up(), None).await;
-    let looks = async || serde_json::from_str::<Value>(&page.call("looks", json!({})).await.1).unwrap();
-    assert_eq!(looks().await, json!({ "hasTilee": false, "needsDocker": false }));
-    std::fs::write(page.there().join("tilee"), "").unwrap();
-    assert_eq!(looks().await, json!({ "hasTilee": true, "needsDocker": false }));
-
     page.call("begin", json!({ "german": false })).await;
     page.until(|event| event["kind"] == "text").await;
     assert!(std::fs::read_to_string(page.there().join("args")).unwrap().contains("--env TILEE_LANGUAGE=en "));
@@ -171,6 +167,160 @@ async fn it_knows_whether_there_is_a_tilee_here() {
     assert_eq!(page.call("back", json!({ "round": 1, "from": 2, "german": true })).await.0, 204);
     page.until(|_| page.there().join("args").exists()).await;
     assert!(std::fs::read_to_string(page.there().join("args")).unwrap().contains("--env TILEE_LANGUAGE=de "));
+}
+
+/// A Tilee that is here, in a stand-in that has how it is in the file `state`.
+const LOOKED_AFTER: &str = r#"
+    case "$*" in
+      *" watch")
+        if [ -e old ] && [ ! -e pulled ]; then echo '{"type":"stop","text":"There is no such command."}'; exit 64; fi
+        while cat state; do read -r again || exit 0; done ;;
+      *"--entrypoint sh"*) echo "== 2026-12-31T09:00:00Z set up"; cat > /dev/null; exit 0 ;;
+    esac
+    echo "$*" > args
+    case "$*" in
+      *" stop") sed -i.before 's/"runs":"yes"/"runs":"stopped"/' state ;;
+      *" ai ben") echo '{"type":"question","kind":"text","text":"Whose key?"}'; read -r whose || exit 1 ;;
+    esac
+    exit 0 ;;
+  "volume inspect") ;;
+  logs*)
+    # It has the last line before that moment, too, and the container starts anew.
+    case "$*" in *--since*) echo "2026-12-31T10:00:02.5Z two"; echo "2026-12-31T10:00:03.5Z three" ;; *) echo "2026-12-31T10:00:01.5Z one"; echo "2026-12-31T10:00:02.5Z two" >&2 ;; esac ;;
+"#;
+
+/// With a Tilee that runs, and these files beside it.
+async fn with_a_tilee(files: &[&str]) -> Page {
+    let docker = speaking(LOOKED_AFTER).replace("echo sha256:5", "if [ -e pulled ]; then echo sha256:6; else echo sha256:5; fi");
+    let page = Page::with(&docker, None).await;
+    let state = State { runs: "yes".to_owned(), logs: vec!["board-hub".to_owned(), "server.log".to_owned()], ..State::default() };
+    std::fs::write(page.there().join("state"), format!("{}\n", json!(Event::State { state: Box::new(state) }))).unwrap();
+    for file in files.iter().chain([&"tilee"]) {
+        std::fs::write(page.there().join(file), "").unwrap();
+    }
+    page
+}
+
+impl Page {
+    /// What is known of the server, once it `is` so.
+    async fn knows(&self, is: impl Fn(&Value) -> bool) -> Value {
+        let mut seen = json!(0);
+        let known = async {
+            loop {
+                let (status, state) = self.call("state", json!({ "seen": seen })).await;
+                assert_eq!(status, 200);
+                let mut state: Value = serde_json::from_str(&state).unwrap();
+                if is(&state["known"]) {
+                    return state["known"].take();
+                }
+                seen = state["number"].take();
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(15), known).await.expect("it is never known")
+    }
+
+    async fn begin(&self, does: &str, with: &[&str]) -> u16 {
+        self.call("begin", json!({ "german": false, "does": does, "with": with })).await.0
+    }
+
+    fn args(&self) -> String {
+        std::fs::read_to_string(self.there().join("args")).unwrap_or_default()
+    }
+}
+
+#[tokio::test]
+async fn it_shows_how_the_server_is_and_what_became_of_it() {
+    let page = Page::with(&setting_up(), None).await;
+    let nothing = json!({ "docker": "ready", "hasTilee": false, "state": null, "cannotSay": false });
+    assert_eq!(page.knows(|known| known["docker"] == "ready").await, nothing);
+
+    let page = with_a_tilee(&[]).await;
+    let known = page.knows(|known| known["state"]["runs"] == "yes").await;
+    assert_eq!((&known["hasTilee"], &known["cannotSay"]), (&json!(true), &json!(false)));
+    assert_eq!(page.begin("stop", &[]).await, 204);
+    page.until(|event| event["type"] == "end").await;
+    assert!(page.args().contains(" --env TILEE_TALK=1 ") && page.args().ends_with(":latest stop\n"), "{}", page.args());
+    page.knows(|known| known["state"]["runs"] == "stopped").await;
+}
+
+/// The page has the server's program do some things, and is no way to all of it.
+#[tokio::test]
+async fn it_does_what_the_tabs_offer_and_nothing_else() {
+    let page = with_a_tilee(&[]).await;
+    for (does, with) in [("sh", &[][..]), ("watch", &[]), ("stop", &["now"]), ("set", &[]), ("set", &["NAME=a\nADMINS=eve"]), ("password", &["ben", "eve"])] {
+        assert_eq!(page.begin(does, with).await, 400, "{does} {with:?}");
+    }
+    assert_eq!(page.args(), "");
+    assert_eq!(page.begin("set", &["NAME=Our Tilee", "PASSKEYS=off"]).await, 204);
+    page.until(|event| event["type"] == "end").await;
+    assert!(page.args().ends_with(" set NAME=Our Tilee PASSKEYS=off\n"), "{}", page.args());
+
+    // One at a time; and whoever does not want it after all leaves it.
+    assert_eq!(page.begin("ai", &["ben"]).await, 204);
+    let events = page.until(|event| event["type"] == "question").await;
+    assert_eq!(page.begin("stop", &[]).await, 409);
+    assert_eq!(page.call("back", json!({ "round": 2, "from": events.len() - 1, "german": false, "leaves": true })).await.0, 204);
+    let events = page.until(|event| event["type"] == "end").await;
+    assert_eq!(events.last().unwrap()["left"], true);
+    assert_eq!(page.begin("stop", &[]).await, 204);
+}
+
+/// The setup that is here is of a release that could not say how the server is, and there is no newer one to be had.
+#[tokio::test]
+async fn an_older_setup_has_its_menu_until_the_newest_one_is_there() {
+    let page = with_a_tilee(&["old", "offline"]).await;
+    let known = page.knows(|known| known["cannotSay"] == true).await;
+    assert_eq!((&known["hasTilee"], &known["state"]), (&json!(true), &json!(null)));
+    std::fs::remove_file(page.there().join("offline")).unwrap();
+    assert_eq!(page.begin("", &[]).await, 204);
+    let known = page.knows(|known| known["state"]["runs"] == "yes").await;
+    assert_eq!(known["cannotSay"], false);
+
+    // One that is gone has nothing left that could not say how it is.
+    let page = with_a_tilee(&["old", "offline"]).await;
+    page.knows(|known| known["cannotSay"] == true).await;
+    std::fs::remove_file(page.there().join("tilee")).unwrap();
+    assert_eq!(page.begin("", &[]).await, 204);
+    let known = page.knows(|known| known["hasTilee"] == false).await;
+    assert_eq!((&known["cannotSay"], &known["state"]), (&json!(false), &json!(null)));
+}
+
+#[tokio::test]
+async fn it_reads_the_logs_and_lists_the_backups() {
+    let page = with_a_tilee(&[]).await;
+    let reads = async |of: &str, run: &Value, seen: &Value| {
+        let (status, log) = page.call("logs", json!({ "of": of, "run": run, "seen": seen })).await;
+        (status, serde_json::from_str::<Value>(&log).unwrap_or_default())
+    };
+    page.knows(|known| known["state"]["runs"] == "yes").await;
+    assert_eq!(reads("somebody-elses", &json!(0), &json!(0)).await.0, 404);
+    let (mut log, mut lines) = (json!({ "run": 0, "seen": 0 }), Vec::new());
+    while lines.len() < 3 {
+        let (status, new) = reads("board-hub", &log["run"], &log["seen"]).await;
+        assert_eq!(status, 200);
+        lines.extend(new["lines"].as_array().unwrap().clone());
+        log = new;
+    }
+    // What came on the two ways may come in either order.
+    assert_eq!(lines[2], "2026-12-31T10:00:03.5Z three", "{lines:?}");
+    let mut lines = Vec::new();
+    while lines.is_empty() {
+        let (_, new) = reads("server.log", &log["run"], &log["seen"]).await;
+        lines.extend(new["lines"].as_array().unwrap().clone());
+        log = new;
+    }
+    assert_eq!(lines, ["== 2026-12-31T09:00:00Z set up"]);
+
+    let folder = page.there().join("Tilee Backups");
+    let listed = async || serde_json::from_str::<Value>(&page.call("backups", json!({})).await.1).unwrap();
+    assert_eq!(listed().await, json!({ "folder": folder.display().to_string(), "files": [] }));
+    std::fs::create_dir(&folder).unwrap();
+    for (name, day) in [("Tilee 2026-12-30.tar", 1), ("Tilee 2026-12-31.tar", 2), ("notes.txt", 3)] {
+        let file = std::fs::File::create(folder.join(name)).unwrap();
+        file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(day * 86400)).unwrap();
+    }
+    let files = json!([{ "name": "Tilee 2026-12-31.tar", "size": 0, "at": "1970-01-03T00:00:00Z" }, { "name": "Tilee 2026-12-30.tar", "size": 0, "at": "1970-01-02T00:00:00Z" }]);
+    assert_eq!(listed().await["files"], files);
 }
 
 /// The ready server's program with somebody who wants this computer to be the AI, and `tilee-ai` in the middle of it.
@@ -354,6 +504,48 @@ async fn an_older_setup_does_not_go_on() {
         page.until(|event| event["kind"] == "text").await;
         assert_eq!(pulled(), "pull --quiet ghcr.io/andretheile/tilee-server:latest\n");
     }
+}
+
+/// Docker may be starting for the first time then, and each question takes more of a small computer.
+#[tokio::test]
+async fn docker_is_left_alone_while_the_first_setting_up_goes_on() {
+    let page = Page::with(&setting_up().replace("version*)", "version*) echo >> looked;"), None).await;
+    page.knows(|known| known["docker"] == "ready").await;
+    assert_eq!(page.begin("", &[]).await, 204);
+    page.until(|event| event["type"] == "question").await;
+    let looked = || std::fs::read(page.there().join("looked")).unwrap().len();
+    // One look may have begun before that.
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    let before = looked();
+    tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+    assert_eq!(looked(), before);
+}
+
+/// An image of one's own is not here yet, cannot be fetched, and is put here by hand meanwhile: it is taken as it is.
+#[tokio::test]
+async fn an_image_of_ones_own_is_never_fetched_once_it_is_here() {
+    use tokio::io::AsyncBufReadExt as _;
+    let docker = setting_up().replace(r#""image inspect") echo sha256:5 ;;"#, r#""image inspect") if [ -e loaded ]; then echo sha256:5; else exit 1; fi ;;"#);
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("docker");
+    std::fs::write(&file, docker).unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(folder.path().join("offline"), "").unwrap();
+    let mut program = tokio::process::Command::new(env!("CARGO_BIN_EXE_tilee-server"));
+    program.arg("--no-browser").env("HOME", folder.path()).env_remove("XDG_STATE_HOME").env("TILEE_DOCKER", &file).env("TILEE_SERVER_IMAGE", "my-own:latest");
+    let mut program = program.stdout(std::process::Stdio::piped()).kill_on_drop(true).spawn().unwrap();
+    let address = tokio::io::BufReader::new(program.stdout.take().unwrap()).lines().next_line().await.unwrap().unwrap();
+    let (address, token) = address.trim_start_matches("http://").split_once("/#").unwrap();
+    let page = Page { address: address.parse().unwrap(), token: token.to_owned(), folder };
+
+    assert_eq!(page.begin("", &[]).await, 204);
+    let events = page.until(|event| event["type"] == "end").await;
+    assert_eq!(events[events.len() - 2], json!({ "type": "stop", "text": "Is this computer connected to the internet?" }));
+    std::fs::write(page.there().join("loaded"), "").unwrap();
+    assert_eq!(page.begin("", &[]).await, 204);
+    let events = page.until(|event| event["kind"] == "text" || event["type"] == "end").await;
+    assert_eq!(events[0]["kind"], "text", "{events:?}");
+    assert!(page.args().contains(" my-own:latest"), "{}", page.args());
 }
 
 fn setting_up() -> String {

@@ -1108,6 +1108,32 @@
   font-family: var(--mono);
 }
 
+/* What a tile's buttons do outside of it: its actions, the hosts and the keys, and the yes. */
+.tile-does {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tile-does-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0 0 0 1.2em;
+}
+
+.tile-does-list .field-hint {
+  display: block;
+  margin: 0;
+}
+
+.tile-does-new {
+  margin-left: 6px;
+  color: var(--board-warning);
+  font-size: var(--fs-s);
+}
+
 .tile-run-places .input[aria-invalid='true'] {
   border-color: var(--board-danger);
 }

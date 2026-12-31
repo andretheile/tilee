@@ -11,5 +11,5 @@ export default defineConfig({
   timeout: 40 * 60_000,
   expect: { timeout: 15_000 },
   reporter: [['list']],
-  use: { ...devices['Desktop Chrome'], actionTimeout: 15_000, screenshot: 'on', trace: 'on' },
+  use: { ...devices['Desktop Chrome'], actionTimeout: 15_000, navigationTimeout: 60_000, screenshot: 'on', trace: 'on' },
 });

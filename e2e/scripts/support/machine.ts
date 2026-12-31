@@ -30,9 +30,15 @@ const FRESH = {
   inside: true,
   /** The folder the running hub was set up from; null while none runs. */
   hub: null as string | null,
+  /** Whether somebody stopped it, and which containers of workspaces sleep. */
+  stopped: false,
+  asleep: [] as string[],
   caddy: false,
   workspace: true,
   accounts: [] as string[],
+  suspended: [] as string[],
+  /** The models the hub says there are; null from one that cannot say it. */
+  models: null as { name: string | null; on: string }[] | null,
   /** Whom an invitation is for that nobody has used. */
   invited: [] as string[],
   signedIn: false,
@@ -50,7 +56,7 @@ const FRESH = {
   /** What scripts/copies was given on its standard input, and the copies that are at the place. */
   given: '',
   copies: [] as string[],
-  /** no-place, up, signature, backup, in-use, compose, pull, unhealthy: what goes wrong. */
+  /** no-place, up, signature, backup, in-use, compose, pull, unhealthy, --json: what goes wrong. */
   faults: [] as string[],
 };
 type State = typeof FRESH;

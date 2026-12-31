@@ -34,6 +34,9 @@ interface BoardMark {
   readonly at: string;
 }
 
+/** `ready`; `waiting` for the owner's yes, which the board asks for; switched `off`; or `away`, as the workspace is not there now. */
+type BoardActions = import('../../../../shell/src/tile/frame-messages.ts').ActionsState;
+
 /** An open question of the tile to its people: numbers, and names only of those who show theirs in it. */
 type BoardAsk = import('../../../../shell/src/rules/ask.ts').TileAsk;
 
@@ -65,6 +68,18 @@ interface BoardSdk {
   update(fn: (data: unknown) => unknown): Promise<unknown>;
   onTheme(fn: (theme: BoardThemeTokens) => void): () => void;
   query(name: string, params?: unknown[]): Promise<BoardQueryAnswer>;
+  /** How the actions of widget.json stand for the person looking; null where there are none to press: for everyone but the owner, and on a page or a link. */
+  readonly actions: BoardActions | null;
+  onActions(fn: (actions: BoardActions | null) => void): () => void;
+  /**
+   * Has an action of widget.json done and resolves with what the tile's script printed. One that changes something goes on
+   * only right after the person's own press on this tile; one that reads waits while nobody looks at the tile.
+   */
+  run(name: string, input?: Record<string, unknown>): Promise<any>;
+  /** Whether a button of the tile may start this here: `refresh`, or `job:<name>`. */
+  canStart(what: string): boolean;
+  /** Runs the tile's refresh, or opens the board's window that starts the job, right after the person's own press on this tile. */
+  start(what: string): Promise<void>;
   /** Sealed address of a picture kept for this widget, or null. */
   picture(key: string): string | null;
   /**

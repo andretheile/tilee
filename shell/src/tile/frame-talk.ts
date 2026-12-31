@@ -2,8 +2,9 @@
 // page's answers works with (FrameTalk). The answers are in frame-answers.ts.
 
 import type { FrameAsks, ThemeTokens, TileAskRequest } from '../shared/index.ts';
+import type { WidgetManifest } from '../server/index.ts';
 import type { DataEntry, DataSource, WriteHow } from './data-source.ts';
-import type { ShellToWidgetMessage, WidgetDataState, WidgetToShellMessage } from './frame-messages.ts';
+import type { ActionsState, ShellToWidgetMessage, WidgetDataState, WidgetToShellMessage } from './frame-messages.ts';
 
 type TileView = 'cover' | 'open';
 
@@ -59,6 +60,8 @@ export interface FrameProps {
    * for the frame's life.
    */
   onGraph?: (note: string | null) => void;
+  /** What its page may do outside of the tile: only of a tile of the person's own, on their board. */
+  does?: FrameDoes;
   /** The note the person chose there: told to the tile once for each such object. */
   openNote?: { id: string } | null;
   /** The page stands in the tile's place: its document stays as it is, out of sight, and nobody gets into it. */
@@ -96,6 +99,18 @@ export interface FrameProps {
   fit?: boolean;
   /** A file is dragged over the frame, and the tile takes none itself (`board:file-drag`). */
   onFileDrag?: () => void;
+}
+
+/** What the page of a tile of the person's own does at services on the internet (`board.run`) and starts (`board.start`). */
+export interface FrameDoes {
+  /** The actions of its `widget.json` and how they stand; none without such. */
+  actions?: { state: ActionsState; can: NonNullable<WidgetManifest['actions']>['can'] };
+  /** Opens the page's window in which the person allows them. */
+  onAllow?: () => void;
+  /** What a button of the tile may start: `refresh`, and `job:<name>` for each of its jobs. */
+  starts: readonly string[];
+  /** Runs its refresh, or opens the page's window in which the person starts its jobs. Why it cannot now, else null. */
+  onStart: (what: string) => string | null;
 }
 
 /** The band of a cover in which something is drawn, in the frame's pixels, and whether more runs below it. */

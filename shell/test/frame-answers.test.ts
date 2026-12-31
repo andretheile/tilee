@@ -4,7 +4,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DataEntry, DataSource, PeopleChange } from '../src/tile/data-source.ts';
-import type { FrameNow, FrameTerms } from '../src/tile/frame-talk.ts';
+import type { ActionsState } from '../src/tile/frame-messages.ts';
+import type { FrameDoes, FrameNow, FrameTerms } from '../src/tile/frame-talk.ts';
 
 let hears: (event: object) => void = () => {};
 vi.stubGlobal('window', globalThis);
@@ -20,8 +21,13 @@ vi.stubGlobal('navigator', { userActivation: activation, language: 'en', languag
 let cameIn = false;
 vi.mock('../src/parts/focus-guard.ts', () => ({ cameInByItself: () => cameIn, keyboardSeenAt: () => Number.NEGATIVE_INFINITY }));
 
+/** Whether the person can look at the frame's tile now. */
+let seen = true;
+vi.mock('../src/tile/in-view.ts', () => ({ inView: () => seen }));
+
 const { DEFAULT_THEME, resolveTheme } = await import('../src/shared/index.ts');
 const { ChangedError } = await import('../src/tile/data-source.ts');
+const { HubError } = await import('../src/server/index.ts');
 const { frameAnswers } = await import('../src/tile/frame-answers.ts');
 
 const DARK = resolveTheme(DEFAULT_THEME, true);
@@ -87,6 +93,7 @@ beforeEach(() => {
   activation.isActive = false;
   page.activeElement = null;
   cameIn = false;
+  seen = true;
 });
 afterEach(() => void vi.useRealTimers());
 
@@ -330,6 +337,149 @@ describe('what a frame gets only at a press in it', () => {
     frame.draw({ inUse: true });
     frame.says({ type: 'board:open' });
     expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('what a tile does outside of itself', () => {
+  const can = { now: { title: 'See what plays', reads: true }, find: { title: 'Search', reads: true, input: { text: 'text' } }, volume: { title: 'Change the volume', input: { percent: 'number' } } } as const;
+  const does = (state: ActionsState, more: Partial<FrameDoes> = {}): Partial<FrameNow> => ({ does: { actions: { state, can }, starts: [], onStart: () => null, ...more } });
+  const run = (id: number, name: string, input: unknown = {}) => ({ type: 'board:run', id, name, input });
+  const answers = () => vi.fn(async (_tile: string, action: string, input: object) => ({ action, ...input }) as unknown);
+
+  it('is told at the start and at every change how its actions stand, only where it has some', async () => {
+    const without = open({}, { does: { starts: [], onStart: () => null } });
+    expect(Object.keys((await without.start())[0]!)).not.toContain('actions');
+    const frame = open({}, does('away', { starts: ['refresh'] }));
+    expect(await frame.start()).toMatchObject([{ type: 'board:init', actions: 'away', starts: ['refresh'] }]);
+    frame.draw(does('ready'));
+    frame.draw(does('ready'));
+    expect(frame.since()).toEqual([{ type: 'board:actions', actions: 'ready' }]);
+  });
+
+  it('changes something only right after a press in it, and does several things at one press', async () => {
+    vi.useFakeTimers();
+    const act = answers();
+    const onRuntimeError = vi.fn();
+    const frame = open({}, { ...does('ready'), onRuntimeError }, { run: act });
+    frame.says(run(1, 'volume', { percent: 40 }));
+    expect(frame.since()).toMatchObject([{ type: 'board:run-result', id: 1, ok: false, code: 'no_press' }]);
+    expect(onRuntimeError).toHaveBeenCalledTimes(1);
+    frame.press();
+    frame.says(run(2, 'volume', { percent: 40 }));
+    frame.press(false);
+    vi.advanceTimersByTime(9000);
+    frame.says(run(3, 'volume', { percent: 50 }));
+    vi.advanceTimersByTime(2000);
+    frame.says(run(4, 'volume', { percent: 60 }));
+    await settled();
+    expect(frame.since()).toMatchObject([{ id: 4, code: 'no_press' }, { id: 2, ok: true, answer: { action: 'volume', percent: 40 } }, { id: 3, ok: true, answer: { percent: 50 } }]);
+    expect(act.mock.calls.map(([tile]) => tile)).toEqual(['list', 'list']);
+  });
+
+  it('does nothing it does not have, nor with values that are none, nor where nobody may press', async () => {
+    const act = answers();
+    const frame = open({}, does('ready'), { run: act });
+    frame.press();
+    frame.says(run(1, 'toString'));
+    frame.says(run(2, 'volume', { percent: {} }));
+    frame.says(run(3, 'volume', [40]));
+    const shared = open({}, {}, { run: act });
+    shared.press();
+    shared.says(run(4, 'volume', { percent: 40 }));
+    shared.says({ type: 'board:start', id: 5, what: 'refresh' });
+    expect([...frame.since(), ...shared.since()].map(({ code }) => code)).toEqual(['unknown_action', 'invalid_input', 'invalid_input', 'not_here', 'not_here']);
+    expect(act).not.toHaveBeenCalled();
+  });
+
+  it('looks something up while the person looks at it, else once they do, and once for all who wait for the same', async () => {
+    vi.useFakeTimers();
+    const act = answers();
+    const frame = open({}, does('ready'), { run: act });
+    frame.says(run(1, 'now'));
+    await settled();
+    expect(frame.since()).toMatchObject([{ id: 1, ok: true }]);
+    seen = false;
+    frame.says(run(2, 'now'));
+    frame.says(run(3, 'now'));
+    frame.says(run(4, 'find', { text: 'a' }));
+    frame.says(run(5, 'find', { text: 'b' }));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(frame.since()).toMatchObject([
+      { type: 'board:run-waits', id: 2, waiting: true },
+      { type: 'board:run-waits', id: 3, waiting: true },
+      { type: 'board:run-waits', id: 4, waiting: true },
+      { type: 'board:run-waits', id: 5, waiting: true },
+      { type: 'board:run-result', id: 4, ok: false, code: 'replaced' },
+    ]);
+    expect(act).toHaveBeenCalledTimes(1);
+    seen = true;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(act.mock.calls.slice(1).map(([, action, input]) => [action, input])).toEqual([['now', {}], ['find', { text: 'b' }]]);
+    expect(frame.since().filter(({ ok }) => ok).map(({ id }) => id)).toEqual([2, 3, 5]);
+    expect(vi.getTimerCount()).toBe(0);
+    // One that is gone waits for nothing.
+    seen = false;
+    frame.says(run(6, 'now'));
+    frame.end();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('is refused what it wants to change while the workspace is away, and looks up once that is back', async () => {
+    vi.useFakeTimers();
+    const act = answers();
+    const frame = open({}, does('away'), { run: act });
+    frame.press();
+    frame.says(run(1, 'volume', { percent: 40 }));
+    frame.says(run(2, 'now'));
+    expect(frame.since()).toMatchObject([{ id: 1, code: 'workspace_away' }, { type: 'board:run-waits', id: 2 }]);
+    frame.draw(does('ready'));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(act.mock.calls).toEqual([['list', 'now', {}]]);
+    frame.since();
+    frame.draw(does('away'));
+    frame.says(run(3, 'now'));
+    frame.draw(does('off'));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(frame.since().at(-1)).toMatchObject({ id: 3, code: 'not_allowed' });
+  });
+
+  it('brings the window that asks the person up at their press, and never by itself', () => {
+    const onAllow = vi.fn();
+    const frame = open({}, does('waiting', { onAllow }), { run: answers() });
+    frame.says(run(1, 'now'));
+    frame.press();
+    // The press that opened the tile looks like one in it.
+    cameIn = true;
+    frame.says(run(2, 'volume', { percent: 40 }));
+    expect(onAllow).not.toHaveBeenCalled();
+    cameIn = false;
+    frame.says(run(3, 'volume', { percent: 40 }));
+    expect(onAllow).toHaveBeenCalledTimes(1);
+    expect(frame.element.blur).toHaveBeenCalledTimes(1);
+    frame.draw(does('off', { onAllow }));
+    frame.says(run(4, 'volume', { percent: 40 }));
+    expect(onAllow).toHaveBeenCalledTimes(1);
+    expect(frame.since().filter(({ type }) => type === 'board:run-result').map(({ code }) => code)).toEqual(Array(4).fill('not_allowed'));
+  });
+
+  it('says why something did not work', async () => {
+    const frame = open({}, does('ready'), { run: () => Promise.reject(new HubError('the speaker sleeps', 'action_failed', 502)) });
+    frame.says(run(1, 'now'));
+    await settled();
+    expect(frame.since()).toEqual([{ type: 'board:run-result', id: 1, ok: false, code: 'action_failed', error: 'the speaker sleeps' }]);
+  });
+
+  it('starts its own refresh, or the window of its jobs, at a press in it', () => {
+    const onStart = vi.fn((what: string) => (what === 'refresh' ? null : 'not now'));
+    const frame = open({}, { does: { starts: ['refresh', 'job:all'], onStart } });
+    const start = (id: number, what: string) => frame.says({ type: 'board:start', id, what });
+    start(1, 'refresh');
+    frame.press();
+    start(2, 'refresh');
+    start(3, 'job:all');
+    start(4, 'job:other');
+    expect(frame.since()).toMatchObject([{ id: 1, code: 'no_press' }, { type: 'board:start-result', id: 2, ok: true }, { id: 3, code: 'not_now', error: 'not now' }, { id: 4, code: 'not_here' }]);
+    expect(onStart.mock.calls).toEqual([['refresh'], ['job:all']]);
   });
 });
 

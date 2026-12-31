@@ -51,7 +51,7 @@ class Installation {
   there(folder = ''): string[] {
     return fs.readdirSync(path.join(this.place, folder)).filter((name) => name.endsWith('.age')).sort();
   }
-  get state(): { place: string; kept: number; last?: { at: string; size: number }; failed?: { at: string; why: string } } {
+  get state(): { place: string; kept: number; last?: { at: string; name: string; bytes: number }; failed?: { at: string; why: string } } {
     return JSON.parse(fs.readFileSync(path.join(this.root, 'copies/state.json'), 'utf8'));
   }
   calls(): string[] {
@@ -67,10 +67,10 @@ describe.skipIf(process.platform !== 'linux')('scripts/copies', () => {
     expect(code, out).toBe(0);
     const [name] = server.there();
     expect(name).toMatch(/^tilee-[0-9a-f]{6}-\d{4}-\d\d-\d\dT\d{6}Z\.tar\.age$/);
-    expect(server.state).toEqual({ place: server.place, kept: 3, last: { at: expect.any(String), size: fs.statSync(path.join(server.place, name!)).size } });
+    expect(server.state).toEqual({ place: server.place, kept: 3, last: { at: expect.any(String), name, bytes: fs.statSync(path.join(server.place, name!)).size } });
     expect(fs.existsSync(path.join(server.root, 'copies/work'))).toBe(false);
     for (const file of ['', 'key', 'settings', 'state.json']) expect(fs.statSync(path.join(server.root, 'copies', file)).mode & 0o077, file).toBe(0);
-    expect(server.run(['list']).out).toBe(`${name} ${server.state.last!.size} this server\n`);
+    expect(server.run(['list']).out).toBe(`${name} ${server.state.last!.bytes} this server\n`);
 
     const back = path.join(server.dir, 'back');
     expect(server.run(['fetch', name!, back]).out).toContain('open and whole');
@@ -128,7 +128,7 @@ describe.skipIf(process.platform !== 'linux')('scripts/copies', () => {
     server.faults('backup-lacks');
     expect(server.run(['now']).code).toBe(1);
     expect(server.there()).toHaveLength(1);
-    expect(server.state).toMatchObject({ last: { size: expect.any(Number) }, failed: { why: 'not everything is in the last copy: board-ws-ann-repo' } });
+    expect(server.state).toMatchObject({ last: { bytes: expect.any(Number) }, failed: { why: 'not everything is in the last copy: board-ws-ann-repo' } });
   });
 
   it('a disk that is not connected is not taken for an empty one', () => {

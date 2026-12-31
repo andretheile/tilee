@@ -32,9 +32,23 @@ In English or German it asks where the machine stands, how people get to it and 
 
 ### Tilee Server, without a terminal
 
-The same for a computer at home: a program to download for macOS, Windows and Linux, on the page `/selfhost` of a server that is open to everyone (such as tilee.app) and on [the page of each release](https://github.com/andretheile/tilee/releases/latest). It opens a window, on Linux a page in the browser: "Set up Tilee", with the questions above to click. Opened again later, that is "Manage Tilee", with the menu below. What it can find out it does not ask: the computer's address at home, or whether it stands at home. Before the sign-in at Tailscale, three pictures show what that is for, and the steps there are named.
+The same for a computer at home: a program to download for macOS, Windows and Linux, on the page `/selfhost` of a server that is open to everyone (such as tilee.app) and on [the page of each release](https://github.com/andretheile/tilee/releases/latest). It opens a window, on Linux a page in the browser: "Set up Tilee", with the questions above to click, in stages from Docker to your own account. What it can find out it does not ask: the computer's address at home, or whether it stands at home. Before the sign-in at Tailscale, three pictures show what that is for, and the steps there are named.
 
 What it shows is a page on an address of that computer alone (`127.0.0.1`), and only the window or browser that the program opened gets in. Closed in the middle, the set-up goes on: the window is only put aside, comes back when the program needs an answer, and Tilee Server opened again shows it where it is. The window has the browser engine that the system brings. A Windows 10 without [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) shows the page in the browser too.
+
+**Its tabs.** Once your Tilee is set up, the same window looks after it:
+
+| Tab | What is there |
+|---|---|
+| **Set up** | The stages with what you chose, to change how people get to it or which AI it has |
+| **Overview** | Whether it runs, its address with a picture for a phone's camera, and what is for you to do: a new version, a way in that ends, a backup that is missing, too little room. Check everything, update, restart, stop and start it |
+| **People** | Who has an account and whose workspace is awake. Invite somebody, make a link for a new password, enter an AI key for somebody, suspend them and let them in again |
+| **AI** | The [server's own AI](#the-servers-own-ai), and this computer as one |
+| **Backups** | Those in your folder, and a button for a new one. [Copies in another place](#copies-in-another-place): where they go, when the last one did, and what is wrong if not |
+| **Logs** | What the server, the tunnel, each workspace and the setting up write, as it is written; only the problems, if you like, and to copy for somebody who helps you |
+| **Settings** | Its name, who runs it, how many people have room and how much memory their workspaces get, passkeys, AI apps, mailboxes, public pages, and other Tilee servers. "Remove Tilee completely" is there too |
+
+What has a page on the board already, such as open invitations or a paid model for everybody, is a link to it. The first time that a newer version of Tilee Server meets a server from before 0.6.16, it fetches the newest setup, which can say all of this; without a connection to the internet it has a menu instead.
 
 **Finding it again.** On a Mac it is among your applications. On Windows, a copy of it stays in the Start menu once your Tilee is set up, so the download can go.
 
@@ -48,11 +62,11 @@ Docker Desktop is free for private use, for learning and for small companies; it
 
 **The first time, the system refuses.** Neither Apple nor Microsoft knows the program: that takes a certificate, which costs money every year. On macOS, open the System Settings after the first try, go to Privacy & Security, scroll down to Security and press "Open Anyway". On Windows, press "More info" in the blue window, then "Run anyway". Whether a file is the one that this repository's release built, GitHub's program tells you: `gh attestation verify Tilee-Server-Windows.exe --repo andretheile/tilee`.
 
-**Backups** from its page go into the folder "Tilee Backups" in your own folder, as one file each.
+**Backups** go into the folder "Tilee Backups" in your own folder, as one file each.
 
-**This computer as the AI.** On a computer that is strong enough it offers one question more: whether an open model on it is to be the [server's own AI](#the-servers-own-ai). It names the best one that fits its graphics card, with the size of the download, and starts it. Nobody needs a key or a subscription then, and nobody is asked for one. "This computer as the AI" in the menu does it later, or takes another model.
+**This computer as the AI.** On a computer that is strong enough it offers one question more: whether an open model on it is to be the [server's own AI](#the-servers-own-ai). It names the best one that fits its graphics card, with the size of the download, and starts it. Nobody needs a key or a subscription then, and nobody is asked for one. The tab "AI" does it later, takes another model, or takes it away.
 
-**Taking it away.** "Remove Tilee completely" in the menu deletes everything of it on this computer, after a backup if you like: boards, accounts, the images, the open model with the entry by which that starts, and on Windows Tilee Server's own entry in the Start menu. Docker stays, and so does the computer's entry at Tailscale, which you delete there.
+**Taking it away.** "Remove Tilee completely" in the settings deletes everything of it on this computer, after a backup if you like: boards, accounts, the images, the open model with the entry by which that starts, and on Windows Tilee Server's own entry in the Start menu. Docker stays, and so does the computer's entry at Tailscale, which you delete there.
 
 **Another Docker than Docker's.** It takes the `docker` it finds, OrbStack's or Colima's too. `TILEE_DOCKER=<path>` names one in an unusual place, and `tilee-server --no-browser` prints the page's address in place of opening it. `TILEE_AI=<path>` names another `tilee-ai` than the release's.
 
@@ -76,8 +90,12 @@ Without a command it shows a menu, once Tilee runs. As long as whoever set it up
 |---|---|
 | `check` | Says whether everything runs and whether people get in, and what to do if not. Its exit code is 0 when all is well |
 | `invite [<handle>]` | An invitation, as a link and as a picture. With a handle, a link that was made for it before ends, so this also helps when that was lost. An administrator makes them on the page too (Settings, Admin, New accounts) |
+| `own` | A link for the first account, the one of whoever set it up, also when the first one was lost |
 | `password <handle>` | A link with which this person sets a new password |
+| `suspend <handle>`, `unsuspend <handle>` | Locks this person out, and lets them in again. Nothing is deleted. Whoever runs the server cannot be suspended |
 | `ai <handle>` | Gives this person's OpenCode the key of an AI provider, which they can also enter on the page (below) |
+| `set <NAME>=<value> …` | Changes settings and starts the server with them: `APP_NAME`, `ADMINS`, `MAX_WORKSPACES`, `PROVISION_MEMORY_BUDGET` and some more, which it names when you give none |
+| `stop`, `start`, `restart` | Stops all of it until you start it again, also over a restart of the machine; workspaces that were awake are so again afterwards |
 | `update` | The newest release, once its signature is good, after a backup, of which the last one is kept. A workspace in use is left as it is and named |
 | `backup [<folder>]` | A backup with everyone's files into that folder of the machine, best on another disk ([Backups](#backups)) |
 | `copies [now]` | Every night an encrypted copy of a backup in another place: a disk, a Nextcloud, storage with an access key, or anything else that rclone knows. It asks for the place the first time; later it makes one now, shows the key, brings one back, or ends it ([Copies in another place](#copies-in-another-place)) |
@@ -1358,7 +1376,7 @@ What a machine that you add could do in the wrong hands is in [`docs/operator-gu
 | Command | What it does |
 |---|---|
 | `invite [--handle <handle> [--anew] [--take-listed]] [--note <text>]` | Prints a one-time invitation link, valid for 7 days; with `--handle` the person gets exactly that handle (`--anew`: also when a link for it was made before and lost, which then ends; `--take-listed`: see [Restoring](#restoring)). Needs a place left (`MAX_WORKSPACES`); refused while `REGISTRATION=closed` |
-| `users` | Lists accounts, whether a workspace token exists, and when their runner was last seen; an account being deleted is marked `[being deleted]` until the hub has finished |
+| `users [--json]` | Lists accounts, whether a workspace token exists, and when their runner was last seen; an account being deleted is marked `[being deleted]` until the hub has finished. With `--json`, one line for a program |
 | `reset-password <handle>` | Prints a one-time link to set a new password, valid for 24 hours. Setting it signs the person out everywhere, removes their passkeys, and ends a workspace token the person made themselves (their board is then kept by the hub again) |
 | `passkeys [<handle>]`, `remove-passkeys <handle> [<id>]` | Lists an account's passkeys (or how many each account has), and removes them all or one; with mail, the person is told |
 | `remove-address <handle>` | Removes an account's mail address |
@@ -1373,6 +1391,7 @@ What a machine that you add could do in the wrong hands is in [`docs/operator-gu
 | `agents <handle>` | What the runner last reported of its agents |
 | `provision <handle>` | With the provisioner: makes an account's workspace again after its last try failed for good, as "Try again" in the page does |
 | `model-computer` | Makes the code with which a computer has a model of the [server's own AI](#the-servers-own-ai), as the page's line has it, but for everyone here; `model-computer show` names the computers that have one |
+| `models` | The models of the server's own AI, as JSON for a program: the name, where each is, whether everyone here may use it, and whether it is there |
 | `provisioner-token [<machine>]` | Makes the provisioner's token (`scripts/start-provisioner` does this) |
 | `jobs` | The provisioner's open jobs and the last 20 that ended |
 | `forget-inventory <machine>` | Forgets the last report of a machine whose provisioner is gone for good ([Deleting an account](#deleting-an-account)); refused while it counts as connected (a report within the last 15 minutes). Its token stays |

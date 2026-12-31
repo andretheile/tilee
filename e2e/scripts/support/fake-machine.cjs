@@ -52,6 +52,7 @@ module.exports = (name, dir) => {
   // The release's own scripts.
   if (name === 'up') {
     if (s.faults.includes('up')) refuse('the hub does not start');
+    s.stopped = false;
     s.hub = path.dirname(path.dirname(process.argv[1]));
     save();
     answer('started');
@@ -145,8 +146,12 @@ module.exports = (name, dir) => {
       // This program's own container.
       if (format === '{{.Image}}') answer(`sha256:${'5'.repeat(64)}`);
       if (format.includes('docker.sock')) answer(s.socket);
-      const there = { 'board-hub': s.hub !== null, 'board-provisioner': s.hub !== null, 'board-caddy': s.caddy, 'board-tailscale': s.tunnel.running, 'board-ws-ann': s.workspace }[which];
+      const there = { 'board-hub': s.hub !== null, 'board-provisioner': s.hub !== null, 'board-caddy': s.caddy, 'board-tailscale': s.tunnel.running, 'board-ws-ann': s.workspace, 'board-copies': 'board-copies' in s.objects.container }[which];
+      // Several at once, which is how the workspaces are looked at.
+      if (format === '{{.Name}} {{.State.Status}}' && args.length === 4) refuse('"docker container inspect" requires at least 1 argument.');
+      if (format === '{{.Name}} {{.State.Status}}') answer(args.slice(4).map((one) => `/${one} ${s.asleep.includes(one) ? 'exited' : 'running'}`).join('\n'));
       if (!there) refuse(`Error: No such container: ${which}`);
+      if (format.startsWith('{{.State.Status}}')) answer(s.stopped ? 'exited unhealthy' : `running ${s.faults.includes('unhealthy') ? 'unhealthy' : 'healthy'}`);
       if (format.includes('working_dir')) answer(s.hub);
       if (format.includes('Health')) answer(s.faults.includes('unhealthy') ? 'unhealthy' : 'healthy');
       if (format.includes('State.Running')) answer('true');
@@ -157,11 +162,18 @@ module.exports = (name, dir) => {
       if (args.includes('--images')) answer('board-hub:latest\ncaddy:2.11-alpine');
       if (b === 'config' && s.faults.includes('compose')) refuse('service "extra" depends on undefined service "caddy"');
       if (args.includes('down')) s.hub = null;
+      if (b === 'stop') s.stopped = true;
       save();
       answer('');
     }
     if (a === 'logs') answer(s.log);
     if (a === 'restart') answer(args[1]);
+    if (a === 'stop' || a === 'start') {
+      const names = args.slice(1);
+      s.asleep = a === 'stop' ? [...s.asleep, ...names] : s.asleep.filter((one) => !names.includes(one));
+      save();
+      answer(names.join('\n'));
+    }
     // curl beside Caddy or the hub: whether it answers there with a good certificate.
     if (a === 'run' && line.includes('--entrypoint curl')) answer('', s.inside ? 0 : 60);
     if (a === 'run') answer('');
@@ -189,6 +201,14 @@ module.exports = (name, dir) => {
     }
     if (a === 'exec' && args.slice(1, 4).join(' ') === 'board-hub tilee-hub admin') {
       const [command, ...more] = args.slice(4);
+      if (command === 'users' && more[0] === '--json') s.faults.includes('--json') ? refuse('it is given as: users', 2) : answer(JSON.stringify(s.accounts.map((handle) => ({ handle, name: handle, is: 'person', state: s.suspended.includes(handle) ? 'suspended' : 'active', seen: null }))));
+      if (command === 'suspend' || command === 'unsuspend') {
+        if (!s.accounts.includes(more[0])) refuse(`Failed: no account "${more[0]}"`);
+        s.suspended = [...s.suspended.filter((one) => one !== more[0]), ...(command === 'suspend' ? more : [])];
+        save();
+        answer('');
+      }
+      if (command === 'models') s.models === null ? refuse('there is no command models', 2) : answer(JSON.stringify(s.models));
       if (command === 'users') answer(s.accounts.map((one) => `${one}  person`).join('\n'));
       if (command === 'invite' && more[0] === '--handle') {
         const [, handle, anew] = more;
