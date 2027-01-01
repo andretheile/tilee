@@ -91,55 +91,19 @@ jobs:
           & wsl.exe -d Tilee -u root --exec cat /var/log/tilee.log
           Get-Process | Where-Object { $_.ProcessName -match '^wsl|vmmem|conhost' } | Format-Table ProcessName, Id, SessionId, MainWindowTitle
           "this session: $((Get-Process -Id $PID).SessionId)"
-      - name: Its Linux is put out, and comes back
+      - name: A port for the home network, over the sixth protocol, with the way through before the Linux and after it
         run: |
           $env:WSL_UTF8 = '1'
-          & wsl.exe -d Tilee -u root --exec docker run --detach --restart unless-stopped --name web --publish 8088:80 nginx:alpine
-          Start-Sleep 3
-          & wsl.exe --shutdown
-          $begun = Get-Date
-          # Nobody asks, as that alone would start the Linux.
-          Start-Sleep 90
-          & wsl.exe --list --running
-          Get-ScheduledTask -TaskName 'Tilee Server' | Get-ScheduledTaskInfo | Format-List LastRunTime, LastTaskResult, NumberOfMissedRuns
+          & wsl.exe -d Tilee -u root --exec docker run --quiet --detach --restart unless-stopped --name web --publish '[::]:8088:80' nginx:alpine
           & wsl.exe -d Tilee -u root --exec docker ps
-          & wsl.exe -d Tilee -u root --exec cat /var/log/tilee.log
-      - name: A port for the home network, with this one before the Linux and after it
-        run: |
-          $env:WSL_UTF8 = '1'
           $own = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.PrefixOrigin -eq 'Dhcp' } | Select-Object -First 1).IPAddress
           function Asks($where) { curl.exe --silent --max-time 5 --output NUL --write-out "$where %{http_code}`n" "http://${where}:8088/" }
-          'no way through'; Asks 'localhost'; Asks '127.0.0.1'; Asks $own
-          netsh interface portproxy add v4tov4 listenaddress=0.0.0.0 listenport=8088 connectaddress=127.0.0.1 connectport=8088
-          Start-Sleep 3; 'everywhere, after the Linux'; Asks 'localhost'; Asks '127.0.0.1'; Asks $own
-          Get-NetTCPConnection -LocalPort 8088 -State Listen | Format-Table LocalAddress, OwningProcess
+          function Shows { Asks 'localhost'; Asks '127.0.0.1'; Asks '[::1]'; Asks $own; Get-NetTCPConnection -LocalPort 8088 -State Listen | Format-Table LocalAddress, OwningProcess }
+          Start-Sleep 5; 'no way through'; Shows
+          netsh interface portproxy add v4tov6 listenaddress=0.0.0.0 listenport=8088 connectaddress=::1 connectport=8088
+          Start-Sleep 3; 'everywhere, after the Linux'; Shows
           & wsl.exe --shutdown; Start-Sleep 90
-          'everywhere, before the Linux'; Asks 'localhost'; Asks '127.0.0.1'; Asks $own
-          Get-NetTCPConnection -LocalPort 8088 -State Listen | Format-Table LocalAddress, OwningProcess
-          netsh interface portproxy show v4tov4
-      - name: With the network of Windows itself
-        run: |
-          $env:WSL_UTF8 = '1'
-          $own = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.PrefixOrigin -eq 'Dhcp' } | Select-Object -First 1).IPAddress
-          function Asks($where) { curl.exe --silent --max-time 5 --output NUL --write-out "$where %{http_code}`n" "http://${where}:8088/" }
-          & wsl.exe -d Tilee -u root --exec wslinfo --networking-mode
-          Set-Content "$env:USERPROFILE\.wslconfig" "[wsl2]`r`nnetworkingMode=mirrored"
-          & wsl.exe --shutdown; Start-Sleep 90
-          & wsl.exe -d Tilee -u root --exec wslinfo --networking-mode
-          'with the way through'; Asks 'localhost'; Asks '127.0.0.1'; Asks $own
-          & wsl.exe -d Tilee -u root --exec docker ps --all
-          netsh interface portproxy reset
-          & wsl.exe --shutdown; Start-Sleep 90
-          'without'; Asks 'localhost'; Asks '127.0.0.1'; Asks $own
-          & wsl.exe -d Tilee -u root --exec docker ps --all
-          Remove-Item "$env:USERPROFILE\.wslconfig"
-          & wsl.exe -d Tilee -u root --exec tail -n 30 /var/log/tilee.log
-      - name: For somebody who is no administrator, in their session and without a window
-        run: |
-          $env:WSL_UTF8 = '1'
-          Unregister-ScheduledTask -TaskName 'Tilee Server' -Confirm:$false; & wsl.exe --shutdown
-          Start-Process "$env:SystemRoot\System32\conhost.exe" -ArgumentList '--headless', "$env:SystemRoot\System32\wsl.exe", '-d', 'Tilee', '-u', 'root', '--exec', '/usr/local/bin/starts'
-          Start-Sleep 30
-          Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ': ' + $_.MainWindowTitle }
-          & wsl.exe -d Tilee -u root --exec docker ps
-          Get-Process | Where-Object { $_.ProcessName -match '^wsl|vmmem|conhost' } | Format-Table ProcessName, Id, SessionId, MainWindowTitle
+          'everywhere, before the Linux'; Shows
+          & wsl.exe -d Tilee -u root --exec wget -q -O - http://127.0.0.1:8088/ | Select-Object -First 3
+          "in the Linux: $LASTEXITCODE"
+          & wsl.exe -d Tilee -u root --exec netstat -ltn
