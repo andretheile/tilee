@@ -2,11 +2,13 @@
 // over them.
 
 import { useEffect, useRef, type ReactNode } from 'react';
+import { BesideChat, wideQuery } from '../parts/beside-chat.ts';
 import type { Connection } from '../parts/Connection.tsx';
 import { EyeIcon } from '../parts/icons.tsx';
 import { FirstSteps, showFirstSteps, useFirstStepsAsked } from '../entry/index.ts';
 import { t } from '../i18n/index.ts';
 import { PageFoot } from '../parts/Foot.tsx';
+import { useMedia } from '../parts/hooks.ts';
 import type { MenuEntry } from '../parts/MenuPopover.tsx';
 import { openSettings } from '../parts/settings-window.ts';
 import type { Read } from '../parts/store.ts';
@@ -19,6 +21,7 @@ import { wall } from '../parts/wall.ts';
 import { ArrangeBar } from './ArrangeBar.tsx';
 import { BoardHeading, FolderHeading } from './BoardHeading.tsx';
 import { useDrawn } from './drawn.ts';
+import { DAY_BESIDE } from './grid-places.ts';
 import { WorkspaceWait } from './EmptyBoard.tsx';
 import type { LineAway } from './list.ts';
 import { showView } from './loaded.ts';
@@ -70,8 +73,9 @@ export function Board({ board: whole, tokens, connection, today, linesAway, open
   const drawn = useDrawn(here);
   const bar = useRef<HTMLElement>(null);
   const title = boardTitle(board.board.title);
+  const beside = useMedia(wideQuery(DAY_BESIDE, chat.open));
   return (
-    <div className="page board-page" data-chat-open={chat.open ? '' : undefined} data-has-dock={server && !wall && !chat.inBar ? '' : undefined} data-wall={wall ? '' : undefined}>
+    <div className="page board-page" data-chat-open={chat.open ? '' : undefined} data-beside={beside ? '' : undefined} data-has-dock={server && !wall && !chat.inBar ? '' : undefined} data-wall={wall ? '' : undefined}>
       {/* On a wall (wall.ts) the tiles have the screen: no chat or foot, hardly a notice, and no bar but a folder's name and the way back. */}
       <TopBar
         bar={bar}
@@ -101,7 +105,11 @@ export function Board({ board: whole, tokens, connection, today, linesAway, open
             }}
           />
         )}
-        {wait.shown ? <WorkspaceWait message={wait.failure} /> : !wait.inCard && <Tiles here={here} day={day} drawn={drawn} newOf={newOf} firstSteps={firstSteps} />}
+        {wait.shown ? <WorkspaceWait message={wait.failure} /> : !wait.inCard && (
+          <BesideChat value={chat.open}>
+            <Tiles here={here} day={day} drawn={drawn} newOf={newOf} firstSteps={firstSteps} />
+          </BesideChat>
+        )}
       </main>
       {!wall && !sheet && !chat.inBar && chat.dock}
       {!wall && <ToTop bar={bar} />}

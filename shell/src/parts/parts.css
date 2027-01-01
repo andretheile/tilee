@@ -6,11 +6,13 @@
 /* ---------------------------------------------------------------- a page, its head and what it says on top */
 
 .page {
+  /* More than the left side's while the chat stands beside the page (board.css). */
+  --pad-right: var(--pad);
   max-width: 1680px;
   margin: 0 auto;
   padding: 0 var(--pad) calc(var(--pad) + 24px);
   /* A phone on its side: nothing under the notch or the rounded corners (viewport-fit=cover). */
-  padding-right: max(var(--pad), env(safe-area-inset-right));
+  padding-right: max(var(--pad-right), env(safe-area-inset-right));
   padding-left: max(var(--pad), env(safe-area-inset-left));
 }
 

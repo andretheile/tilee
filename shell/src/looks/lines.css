@@ -24,6 +24,8 @@
   --line-row: calc(54px * var(--fs));
   --line-title: calc(188px * var(--fs));
   --rule: 2px solid var(--board-fg);
+  /* Where the list ends and the open tiles begin. */
+  --half: 50%;
   --dots: 2px dotted var(--board-border);
 }
 
@@ -33,6 +35,18 @@
   :root[data-style='lines'] .board-page {
     --pad: max(48px, calc(50vw - 860px));
     max-width: none;
+  }
+}
+
+/* Beside the chat (board/board.css) the board is a page of its own, as wide as what the chat leaves. */
+@media (min-width: 1160px) {
+  :root[data-style='lines']:has(.board-page[data-chat-open]) {
+    --half: calc(50% - 216px);
+  }
+
+  :root[data-style='lines'] .board-page[data-chat-open] {
+    --pad: max(48px, calc(50vw - 216px - 860px));
+    --pad-right: calc(var(--pad) + 432px);
   }
 }
 
@@ -68,47 +82,45 @@
 }
 
 /* Between a phone and a desk an open tile stands before the lines, at its height on the grid; a folder is as high as its lines. */
-@media (min-width: 721px) and (max-width: 999px) {
-  :root[data-style='lines'] .grid[data-list] > .cell:not([data-line], [data-folder]) {
+@media (min-width: 721px) {
+  :root[data-style='lines'] :where(.board-page:not([data-beside])) .grid[data-list] > .cell:not([data-line], [data-folder]) {
     height: calc(1.15 * (var(--h) * var(--row) + (var(--h) - 1) * var(--grid-gap)));
   }
 }
 
-/* From here on (DAY_BESIDE in board/grid-places.ts) the list has the left half, and the right half is the open tiles'. */
-@media (min-width: 1000px) {
-  :root[data-style='lines'] body:has(.grid[data-list]),
-  :root[data-style='lines'] .board-page:has(.grid[data-list]) > .board-bar {
-    background: linear-gradient(90deg, var(--board-bg) 50%, var(--board-surface) 50%);
-  }
+/* On a page that is wide enough (`data-beside`, DAY_BESIDE in board/grid-places.ts) the list has the left half, and the right half is the open tiles'. */
+:root[data-style='lines'] body:has(.board-page[data-beside] .grid[data-list]),
+:root[data-style='lines'] .board-page:where([data-beside]):has(.grid[data-list]) > .board-bar {
+  background: linear-gradient(90deg, var(--board-bg) var(--half), var(--board-surface) var(--half));
+}
 
-  :root[data-style='lines'] .board-page > .board-bar > .topbar-heading {
-    flex: 0 0 calc(50% - 48px);
-  }
+:root[data-style='lines'] .board-page:where([data-beside]) > .board-bar > .topbar-heading {
+  flex: 0 0 calc(50% - 48px);
+}
 
-  :root[data-style='lines'] .board-page > .board-bar > .topbar-actions {
-    flex: 0 1 auto;
-  }
+:root[data-style='lines'] .board-page:where([data-beside]) > .board-bar > .topbar-actions {
+  flex: 0 1 auto;
+}
 
-  :root[data-style='lines'] .grid[data-list] {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-auto-rows: var(--line-row);
-  }
+:root[data-style='lines'] :where(.board-page[data-beside]) .grid[data-list] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-auto-rows: var(--line-row);
+}
 
-  :root[data-style='lines'] .grid[data-list] > * {
-    padding: 0 48px 0 var(--pad);
-  }
+:root[data-style='lines'] :where(.board-page[data-beside]) .grid[data-list] > * {
+  padding: 0 48px 0 var(--pad);
+}
 
-  :root[data-style='lines'] .grid[data-list] > .cell:not([data-line]) {
-    padding: 0 var(--pad) 0 48px;
-  }
+:root[data-style='lines'] :where(.board-page[data-beside]) .grid[data-list] > .cell:not([data-line]) {
+  padding: 0 var(--pad) 0 48px;
+}
 
-  :root[data-style='lines'] .page-foot {
-    max-width: 50%;
-    margin-right: auto;
-    margin-left: calc(-1 * var(--pad));
-    padding-left: 48px;
-  }
+:root[data-style='lines'] :where(.board-page[data-beside]) .page-foot {
+  max-width: 50%;
+  margin-right: auto;
+  margin-left: calc(-1 * var(--pad));
+  padding-left: 48px;
 }
 
 /* ---------------------------------------------------------------- the bar */
@@ -412,15 +424,13 @@
 /* ---------------------------------------------------------------- a line of the list */
 
 /* The rule under the day opens the list, as one opens each tile that stands open after the first. */
-@media (min-width: 1000px) {
-  :root[data-style='lines'] .grid[data-list] > .today-open::after {
-    content: '';
-    position: sticky;
-    bottom: 0;
-    flex: none;
-    margin-top: auto;
-    border-bottom: var(--rule);
-  }
+:root[data-style='lines'] :where(.board-page[data-beside]) .grid[data-list] > .today-open::after {
+  content: '';
+  position: sticky;
+  bottom: 0;
+  flex: none;
+  margin-top: auto;
+  border-bottom: var(--rule);
 }
 
 :root[data-style='lines'] .grid[data-list] > .cell > .tile[data-line] {
@@ -669,14 +679,12 @@
   font-weight: 700;
 }
 
-@media (min-width: 1000px) {
-  /* As wide as the page and on the list's ground, also over the open tiles' half. */
-  :root[data-style='lines'] .board-page:has(.grid[data-list]) .first-steps {
-    margin-right: calc(-1 * var(--pad));
-    margin-left: calc(-1 * var(--pad));
-    padding-right: calc(var(--pad) - 16px);
-    padding-left: calc(var(--pad) - 16px);
-  }
+/* As wide as the page and on the list's ground, also over the open tiles' half. */
+:root[data-style='lines'] .board-page:where([data-beside]):has(.grid[data-list]) .first-steps {
+  margin-right: calc(-1 * var(--pad));
+  margin-left: calc(-1 * var(--pad));
+  padding-right: calc(var(--pad) - 16px);
+  padding-left: calc(var(--pad) - 16px);
 }
 
 /* Arranging the list: its lines with their buttons, as wide as they were. */
@@ -771,64 +779,62 @@
 }
 
 /* Beside the list, in the place of the open tiles; with the chat open, in what is left of the page. */
-@media (min-width: 1000px) {
-  :root[data-style='lines'] .board-page:has(.grid[data-list]) .dialog.tile-sheet:not([data-full]) {
-    top: 0;
-    right: 0;
-    bottom: 0;
-    left: auto;
-    width: 50%;
-    max-width: none;
-    height: 100vh;
-    height: 100dvh;
-    margin: 0;
-    border: 0;
-    background: var(--board-surface);
-    box-shadow: none;
-  }
+:root[data-style='lines'] .board-page:where([data-beside]):has(.grid[data-list]) .dialog.tile-sheet:not([data-full]) {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: auto;
+  width: var(--half);
+  max-width: none;
+  height: 100vh;
+  height: 100dvh;
+  margin: 0;
+  border: 0;
+  background: var(--board-surface);
+  box-shadow: none;
+}
 
-  :root[data-style='lines'] .board-page:has(.grid[data-list]) .tile-sheet:not([data-full]) .tile-bar {
-    margin: 0 var(--board-gap);
-    padding: 0;
-  }
+:root[data-style='lines'] .board-page:where([data-beside]):has(.grid[data-list]) .tile-sheet:not([data-full]) .tile-bar {
+  margin: 0 var(--board-gap);
+  padding: 0;
+}
 
-  /* The chat stays where it stands in the bar: at the head of the page, before the sheet's buttons. */
-  :root[data-style='lines'] .board-page:has(.grid[data-list]) .tile-sheet:not([data-full]) .board-dock-wrap {
-    top: 18px;
-    right: calc(var(--pad) + 136px);
-    bottom: auto;
-    left: auto;
-    padding: 0;
-  }
+/* The chat stays where it stands in the bar: at the head of the page, before the sheet's buttons. */
+:root[data-style='lines'] .board-page:where([data-beside]):has(.grid[data-list]) .tile-sheet:not([data-full]) .board-dock-wrap {
+  top: 18px;
+  right: calc(var(--pad) + 136px);
+  bottom: auto;
+  left: auto;
+  padding: 0;
+}
 
-  :root[data-style='lines'] .board-page:has(.grid[data-list]) .tile-sheet:not([data-full]) .board-dock .chat-button {
-    height: 40px;
-    padding: 0 18px;
-    box-shadow: none;
-    font-size: 16px;
-  }
+:root[data-style='lines'] .board-page:where([data-beside]):has(.grid[data-list]) .tile-sheet:not([data-full]) .board-dock .chat-button {
+  height: 40px;
+  padding: 0 18px;
+  box-shadow: none;
+  font-size: 16px;
+}
 
-  :root[data-style='lines'] .board-page:not([data-chat-open]):has(.grid[data-list]) .tile-sheet:not([data-full]) .tile-bar > .tile-title {
-    padding-right: 148px;
-  }
+:root[data-style='lines'] .board-page:where([data-beside]):not([data-chat-open]):has(.grid[data-list]) .tile-sheet:not([data-full]) .tile-bar > .tile-title {
+  padding-right: 148px;
+}
 
-  :root[data-style='lines'] .board-page:has(.grid[data-list]) .dialog.tile-sheet:not([data-full])::backdrop {
-    background: none;
-  }
+:root[data-style='lines'] .board-page:where([data-beside]):has(.grid[data-list]) .dialog.tile-sheet:not([data-full])::backdrop {
+  background: none;
+}
 
-  :root[data-style='lines'] .board-page[data-chat-open]:has(.grid[data-list]) .dialog.tile-sheet:not([data-full]) {
-    right: calc(max(12px, env(safe-area-inset-right)) + 420px);
-    border-right: var(--rule);
-    border-left: var(--rule);
-  }
+:root[data-style='lines'] .board-page:where([data-beside])[data-chat-open]:has(.grid[data-list]) .dialog.tile-sheet:not([data-full]) {
+  right: calc(max(12px, env(safe-area-inset-right)) + 420px);
+  border-right: var(--rule);
+  border-left: var(--rule);
+}
 
-  :root[data-style='lines'] .board-page:has(.grid[data-list]) .tile-sheet:not([data-full]) > .tile {
-    padding: 0 calc(var(--pad) - var(--edge)) 0 calc(48px - var(--edge));
-  }
+:root[data-style='lines'] .board-page:where([data-beside]):has(.grid[data-list]) .tile-sheet:not([data-full]) > .tile {
+  padding: 0 calc(var(--pad) - var(--edge)) 0 calc(48px - var(--edge));
+}
 
-  :root[data-style='lines'] .board-page[data-chat-open]:has(.grid[data-list]) .tile-sheet:not([data-full]) > .tile {
-    padding-right: 24px;
-  }
+:root[data-style='lines'] .board-page:where([data-beside])[data-chat-open]:has(.grid[data-list]) .tile-sheet:not([data-full]) > .tile {
+  padding-right: 24px;
 }
 
 /* ---------------------------------------------------------------- controls */

@@ -52,9 +52,9 @@
     position: sticky;
     top: 0;
     z-index: 25;
-    margin-right: calc(-1 * var(--pad));
+    margin-right: calc(-1 * var(--pad-right));
     margin-left: calc(-1 * var(--pad));
-    padding-right: var(--pad);
+    padding-right: var(--pad-right);
     padding-left: var(--pad);
     /* Its height changes at once, not over time: use-pinned-bar.ts measures what the smaller form leaves. */
     transition: background-color 0.18s ease, box-shadow 0.18s ease;
@@ -100,17 +100,28 @@
 }
 
 /*
- * With the chat open beside the board, the bar's buttons stand left of the chat's panel (420 pixels
- * and its 12 from the edge, and 12 between), so the bell and the person's button and their menus,
- * which open leftwards under them, stay in reach. Only the bar's inner room changes: it keeps its
- * one row and its height, the board's name shortens, and nothing under the bar moves. The page is
- * centred at most 1680 wide, so what lies beside it already counts. On a phone the chat is the whole
- * screen.
+ * The page beside the chat. In a wide window the page gives the chat its room (its panel of 420 pixels,
+ * the 12 from the edge, and 16 between), so that nothing lies under it: the tiles keep their places and
+ * their heights and become narrower. The page is centred at most 1680 wide, so what lies beside it
+ * already counts. From 1160 on, which leaves the grid the width it has in the narrowest window with one
+ * (721). What asks how much fits beside each other asks for the page's width (parts/beside-chat.ts, where
+ * both numbers stand too).
+ */
+@media (min-width: 1160px) {
+  .page[data-chat-open] {
+    --pad-right: max(var(--pad), calc(448px - max(0px, (100vw - 1680px) / 2)));
+  }
+}
+
+/*
+ * In a narrower window the chat lies over the page, and only the bar's inner room changes: its buttons
+ * stand left of the panel, so the bell and the person's button and their menus, which open leftwards
+ * under them, stay in reach. It keeps its one row and its height, the board's name shortens, and nothing
+ * under the bar moves. On a phone the chat is the whole screen.
  */
 @media (min-width: 721px) {
   .page[data-chat-open] .board-bar {
     flex-wrap: nowrap;
-    padding-right: max(0px, calc(444px - var(--pad) - max(0px, (100vw - 1680px) / 2)));
   }
 
   .page[data-chat-open] .board-bar .topbar-actions {
@@ -118,10 +129,16 @@
   }
 }
 
-/* Where the bar stays in view, it reaches the page's edge (above) and holds the page's room itself. */
-@media (min-width: 721px) and (min-height: 501px) {
+@media (min-width: 721px) and (max-width: 1159px) {
   .page[data-chat-open] .board-bar {
-    padding-right: max(var(--pad), calc(444px - max(0px, (100vw - 1680px) / 2)));
+    padding-right: calc(444px - var(--pad));
+  }
+}
+
+/* Where the bar stays in view, it reaches the page's edge (above) and holds the page's room itself. */
+@media (min-width: 721px) and (max-width: 1159px) and (min-height: 501px) {
+  .page[data-chat-open] .board-bar {
+    padding-right: 444px;
   }
 }
 
