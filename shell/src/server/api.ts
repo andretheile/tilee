@@ -569,7 +569,7 @@ export type AskedSettings = {
   run: string;
 };
 
-/** What a person answers. Their page has changed the settings by the time that it says so. */
+/** What a person answers. Their page has changed the settings by the time that it says so, also where it takes a yes back. */
 export type AskedSettingsAnswer = {
   set: boolean;
 };

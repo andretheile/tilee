@@ -132,12 +132,12 @@ test('a sign-in that does not work says why, and nothing of it goes on', async (
   const refused = await signIn('claude');
   await refused.next();
   await refused.pastes('a-wrong-one');
-  expect(await refused.next()).toMatchObject({ step: 'done', ok: false, message: 'The sign-in didn’t finish: Claude exited with code 1.' });
+  expect(await refused.next()).toMatchObject({ step: 'done', ok: false, message: 'The sign-in did not finish: Claude exited with code 1.' });
 
   await new StandIn(workspace, 'codex').will({ login: 'fail' });
   const failed = await signIn('codex');
   await failed.next();
-  expect(await failed.next()).toMatchObject({ step: 'done', ok: false, message: expect.stringMatching(/^The sign-in didn’t finish: ChatGPT exited with code 1\. ./) });
+  expect(await failed.next()).toMatchObject({ step: 'done', ok: false, message: expect.stringMatching(/^The sign-in did not finish: ChatGPT exited with code 1\. ./) });
 
   expect((await agents()).agents).toMatchObject({ claude: { signedIn: false }, codex: { signedIn: false } });
 });
