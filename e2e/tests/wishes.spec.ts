@@ -1,4 +1,4 @@
-// "Wish for a change", in the browser: from the menu of a tile that somebody else shares, to its owner, who has their
+// "Request a change", in the browser: from the menu of a tile that somebody else shares, to its owner, who has their
 // builder make it with one press. Until the owner gives the new version to everybody, the others have the one before; or
 // the owner takes it back.
 
@@ -55,7 +55,7 @@ const waiting = (page: Page) => page.locator(pinned('keys')).getByTestId('tile-w
 const withheld = (page: Page) => page.locator(pinned('keys')).getByTestId('tile-withheld');
 
 /** Opens the window from the tile's menu. */
-async function openWindow(page: Page, tile: string, entry = 'Wish for a change…'): Promise<Locator> {
+async function openWindow(page: Page, tile: string, entry = 'Request a change…'): Promise<Locator> {
   const window = page.getByTestId('wish-window');
   // A page that still arranges its tiles scrolls, and that closes a menu: then it is opened once more.
   await expect(async () => {
@@ -176,7 +176,7 @@ test('in German, on a phone', async ({ world }) => {
   await theo.page.setViewportSize({ width: 390, height: 844 });
   await ada.page.reload();
   await theo.page.reload();
-  const window = await openWindow(theo.page, ref, G('Wish for a change…'));
+  const window = await openWindow(theo.page, ref, G('Request a change…'));
   await window.getByLabel(G('What should be different?')).fill('Zeig, wer den Schlüssel hat');
   await window.getByTestId('wish-send').click();
   await expect(window.locator('[data-state="open"]')).toBeVisible();

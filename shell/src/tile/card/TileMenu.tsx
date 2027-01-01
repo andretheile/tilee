@@ -70,7 +70,7 @@ function peopleOf({ onShare, onAsk, onWish, phone, news }: TileMenuProps): (Comm
   return [
     onShare && { key: 'share', ...command(t('Share'), <ShareIcon size={14} />, withFocus(onShare), { dialog: true }) },
     onAsk && { key: 'ask', ...command(t('Ask the others…'), <HelpIcon size={14} />, withFocus(onAsk), { dialog: true }) },
-    onWish && { key: 'wish', ...command(t('Wish for a change…'), <PencilIcon size={14} />, withFocus(onWish), { dialog: true, title: t('Tell its owner what should be different') }) },
+    onWish && { key: 'wish', ...command(t('Request a change…'), <PencilIcon size={14} />, withFocus(onWish), { dialog: true, title: t('Tell its owner what should be different') }) },
     // Beside Share: who else gets what the tile says. A switch, which the menu shows on or off.
     phone && {
       key: 'phone',

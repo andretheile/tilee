@@ -546,13 +546,13 @@ async fn a_topic_is_made_only_after_a_yes() {
     hub.has("bo", chat_of("bins", "Bins")).await;
     hub.kit.change("bo", |own| Ok(own.delete::<TileChat>("bins")?)).await.unwrap();
     let (on_screen, now) = world.presses(&hub, BO, "Yes").await;
-    assert_eq!((on_screen.as_str(), now.text.as_str(), labels(&now).len()), ("This tile chat is no longer there.", "This tile chat is no longer there.", 0));
+    assert_eq!((on_screen.as_str(), now.text.as_str(), labels(&now).len()), ("This tile chat no longer exists.", "This tile chat no longer exists.", 0));
     world.pair(&hub, "anna", ANNA).await;
     hub.has("anna", chat_of("todo", "Zu tun")).await;
     let hers = world.telegram.said_to(ANNA).pop().unwrap();
     assert_eq!(hers.text, "Soll dein Kachel-Chat „Zu tun“ hier ein eigenes Thema bekommen? Sonst landen seine Nachrichten in „Allgemein“.");
     let his = world.telegram.press(&Said { chat: BO, ..hers }, "Ja");
-    assert_eq!((world.telegram.on_screen(his).await.as_str(), made()), ("This tile chat is no longer there.", 1));
+    assert_eq!((world.telegram.on_screen(his).await.as_str(), made()), ("This tile chat no longer exists.", 1));
 }
 
 #[tokio::test]
